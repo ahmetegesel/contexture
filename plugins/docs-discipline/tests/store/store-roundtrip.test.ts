@@ -2,13 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fresh } from '@support/snapshot';
-import { sqliteAvailable } from '@support/stage';
-import { docs, sqliteCorpus, stagedDocs } from '../support/corpus';
+import { docs, stagedDocs, storeCorpus } from '../support/corpus';
 
-describe.skipIf(!sqliteAvailable())('the corpus in the sqlite store', { concurrent: true }, () => {
+describe('the corpus in a store driver\'s store', { concurrent: true }, () => {
   let corpus: string;
   beforeAll(async () => {
-    corpus = await sqliteCorpus('corpus');
+    corpus = await storeCorpus('corpus');
   });
 
   it('RS8 [docs-module-r1, plugins-r2] every staged doc was written through ctx docs write, and the docs folder is gone', async () => {

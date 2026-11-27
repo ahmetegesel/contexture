@@ -36,7 +36,7 @@ const projects = [
   area('base'),
   area('store-module'),
   area('integration'),
-  area('sqlite-smoke'),
+  area('driver-smoke'),
   ...pluginProjects,
 ];
 

@@ -13,7 +13,7 @@ import { refused } from '../support/wire';
 
 const scratch = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp')).filter((f) => f !== 'locks').sort();
 const added = (sb: string, before: readonly string[]): string[] => scratch(sb).filter((f) => !before.includes(f));
-const RESIDUE = /^(backlog|knowledge|state|journal|payload|rec|sqlite-ws)\./;
+const RESIDUE = /^(backlog|knowledge|state|journal|payload|rec)\./;
 const CEILING_MS = 60_000;
 
 function groupGone(pid: number): boolean {
@@ -116,7 +116,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
 
   it('[the-engine-r-mvf01, the-engine-r21]: while storage is being moved, a unit write and a lane write refuse rc 2 under their own labels with the freeze\'s message and code, every view unchanged', async () => {
     const sb = fresh(sb0);
-    holdMove(sb, 'sqlite', 'live');
+    holdMove(sb, 'fixture', 'live');
     const moving = 'storage is being moved to another driver; retry after the move ends';
     refused(await unit(sb, 'task', 'add', 'w-unit', 'w-c', '--objective=Task C'), 'task.add', 2, 'ERR_STORAGE_LOCKED', moving);
     refused(await unit(sb, 'record', 'w-unit', '--what=never lands'), 'entry.record', 2, 'ERR_STORAGE_LOCKED', moving);

@@ -1,0 +1,109 @@
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ctx } from '../support/ctx';
+import { FIXTURE_PLACE } from '../support/drawer';
+import { exec, type Run } from '../support/exec';
+import { extPath, fixtureCopy, isExec, out } from '../support/packages';
+import { FIXTURE_PACKAGE, stage } from '../support/stage';
+import { put, treeState } from '../support/tree';
+
+const SLOW = { timeout: 1_200_000 };
+const run = (sb: string, args: readonly string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, timeout: 600_000 });
+const scan = async (sb: string, driver: string, ns: string): Promise<string> =>
+  (await exec('./.contexture/storage/scripts/driver-resolver', [`--driver=${driver}`, 'store.scan', ns], { cwd: sb, env: { CTX_ROOT: sb } })).stdout;
+const conf = (sb: string): string => (existsSync(join(sb, '.contexture/config')) ? readFileSync(join(sb, '.contexture/config'), 'utf8') : '');
+const tree = (sb: string): string => treeState(sb).split('\n').filter((l) => !l.startsWith('.contexture/tmp') && !l.startsWith('plugins/')).join('\n');
+const PART = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
+const pkgv = async (field: string): Promise<string> => out(await ctx(stage('posix', 'fixture-manifest'), '_package', join(FIXTURE_PACKAGE, 'manifest'), field));
+
+async function seeded(label: string): Promise<string> {
+  const sb = stage('posix', label);
+  fixtureCopy(sb);
+  expect((await run(sb, ['unit', 'bootstrap', 'demo', 'a unit to move'])).code).toBe(0);
+  expect((await run(sb, ['unit', 'record', 'demo', '--what=an event to move'])).code).toBe(0);
+  return sb;
+}
+
+describe('the fixture driver package moves the record through the driver package lifecycle', { concurrent: true }, () => {
+  it('[the-engine-r17, plugins-r9] an install over a seeded record moves it below the fixture\'s place byte equal and its uninstall moves it back, the finish hook backing the place up under the run\'s stamp', SLOW, async () => {
+    const sb = await seeded('fixture-life');
+    const before = await scan(sb, 'posix', 'unit');
+    const r = await run(sb, ['package', 'install', 'storage-fixture', '--delete-old']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('unit: 4 keys copied, dumps equal\n');
+    expect(conf(sb)).toMatch(/^storage\.driver: fixture$/m);
+    expect(existsSync(join(sb, FIXTURE_PLACE))).toBe(true);
+    expect(await scan(sb, 'fixture', 'unit')).toBe(before);
+    expect(JSON.parse(await scan(sb, 'posix', 'unit')).items).toEqual([]);
+    const u = await run(sb, ['package', 'uninstall', 'storage-fixture', '--backup-old']);
+    expect(u.code, u.stderr).toBe(0);
+    const stamp = /the 'fixture' driver's own storage, the old copy, moved into the backup stamped ([0-9]{8}-[0-9]{6}-[0-9]+)\n/.exec(u.stdout)?.[1];
+    expect(stamp, u.stdout).toBeDefined();
+    expect(await scan(sb, 'posix', 'unit')).toBe(before);
+    expect(existsSync(join(sb, FIXTURE_PLACE))).toBe(false);
+    expect(readdirSync(join(sb, `.contexture/backups/move-${stamp}/@fixture`))).toContain(basename(FIXTURE_PLACE));
+    expect(conf(sb)).not.toMatch(/storage\.driver/);
+  });
+
+  it('[the-engine-r17] the prepare hook refuses a store already at the place, an absent folder above it, and a place outside the workspace, writing nothing', SLOW, async () => {
+    const sb = await seeded('fixture-prepare');
+    put(join(sb, FIXTURE_PLACE, 'old'), 'an old store\n');
+    const before = tree(sb);
+    const r = await run(sb, ['package', 'install', 'storage-fixture', '--backup-old']);
+    expect([r.code, r.stdout]).toEqual([2, '']);
+    expect(r.stderr).toBe("package-install: the install failed at the driver's prepare (it refused: a store already sits at the configured place and a move fills an empty store only: move it away, or name another place with --driver-config=root=<folder>); the install is undone\n");
+    expect(tree(sb)).toBe(before);
+    const away = await run(sb, ['package', 'install', 'storage-fixture', '--backup-old', '--driver-config=root=nowhere/store']);
+    expect([away.code, away.stdout]).toEqual([2, '']);
+    expect(away.stderr).toContain('(it refused: the folder above the configured place does not exist: make it, or name another place with --driver-config=root=<folder>)');
+    expect(tree(sb)).toBe(before);
+    const outside = await run(sb, ['package', 'install', 'storage-fixture', '--backup-old', '--driver-config=root=../outside']);
+    expect([outside.code, outside.stdout]).toEqual([2, '']);
+    expect(outside.stderr).toContain('(it refused: the configured place leaves the workspace: name a folder inside it with --driver-config=root=<folder>)');
+    expect(tree(sb)).toBe(before);
+    expect(conf(sb)).toBe('');
+  });
+
+  it('[the-engine-r17] a failure after the copy runs the cleanup hook, which removes the place the move made', SLOW, async () => {
+    const sb = await seeded('fixture-cleanup');
+    writeFileSync(join(sb, '.contexture/config'), Buffer.from('# \xff a note\n', 'latin1'));
+    const before = tree(sb);
+    const r = await run(sb, ['package', 'install', 'storage-fixture', '--backup-old']);
+    expect([r.code, r.stdout]).toEqual([2, '']);
+    expect(r.stderr).toMatch(/^package-install: the install failed at the switch \(.*\); unwound: unit 4 written, 4 deleted; the install is undone\n$/);
+    expect(existsSync(join(sb, FIXTURE_PLACE))).toBe(false);
+    expect(tree(sb)).toBe(before);
+  });
+
+  it('[the-engine-r19, the-engine-r23, plugins-r6] installed, it resolves from the extension root and never lists, and its uninstall removes the driver, while the retired driver name fts5 resolves nothing', SLOW, async () => {
+    const sb = stage('posix', 'fixture-resolve');
+    const pkg = fixtureCopy(sb);
+    expect((await run(sb, ['package', 'install', pkg])).code).toBe(0);
+    expect(isExec(extPath(sb, 'storage/drivers/fixture/driver'))).toBe(true);
+    const got = await exec('./.contexture/storage/scripts/driver-resolver', ['resolve'], { cwd: sb, env: { CTX_STORAGE_DRIVER: 'fixture' } });
+    expect(out(got)).toBe(join(realpathSync(sb), '.contexture/extensions/storage/drivers/fixture/driver'));
+    const retired = await exec('./.contexture/storage/scripts/driver-resolver', ['resolve'], { cwd: sb, env: { CTX_STORAGE_DRIVER: 'fts5' } });
+    expect([retired.code === 0, retired.stdout]).toEqual([false, '']);
+    expect((await run(sb, ['help', '--all'])).stdout).not.toContain('storage-fixture');
+    expect((await run(sb, ['package', 'uninstall', pkg])).code).toBe(0);
+    expect(existsSync(extPath(sb, 'storage/drivers/fixture/driver'))).toBe(false);
+  });
+
+  it('[plugins-r9, modules-r16] its manifest validates and reads its kind, driver name, storage format, and part as declared', async () => {
+    expect((await ctx(stage('posix', 'fixture-validate'), '_package', join(FIXTURE_PACKAGE, 'manifest'), 'validate')).code).toBe(0);
+    expect(await pkgv('kind')).toBe('driver');
+    expect(await pkgv('driver')).toBe('fixture');
+    expect(await pkgv('format')).toBe('1');
+    expect(await pkgv('parts')).toBe('driver storage/drivers/fixture');
+  });
+
+  it('[plugins-r9, the-engine-r23] its driver sits at the extension-relative driver path with no module file and declares fixture, 4.0.0, contract 4', async () => {
+    expect(existsSync(join(PART, 'module'))).toBe(false);
+    expect(isExec(join(PART, 'driver'))).toBe(true);
+    const cap = (await exec('sh', [join(PART, 'driver'), 'capability'], { cwd: stage('posix', 'fixture-card') })).stdout;
+    expect(cap).toContain('"driver":"fixture"');
+    expect(cap).toContain('"version":"4.0.0"');
+    expect(cap).toContain('"contract":"4"');
+  });
+});

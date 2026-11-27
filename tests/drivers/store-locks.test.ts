@@ -4,12 +4,12 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { driverPath } from '../support/driver';
 import { launch } from '../support/exec';
-import { lockPath, namespaceLock } from '../support/drawer';
+import { lockPath, namespaceLock, placed } from '../support/drawer';
 import { holdLock } from '../support/locks';
 import { pathPlant } from '../support/plants';
 import { sandbox } from '../support/sandbox';
 import { fresh } from '../support/snapshot';
-import { DRIVERS, sqliteAvailable } from '../support/stage';
+import { DRIVERS, type Driver } from '../support/stage';
 import { docsStore, listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
 
@@ -21,13 +21,13 @@ async function until(check: () => boolean, ms = 60_000): Promise<boolean> {
 }
 
 const scratch = (sb: string) => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n !== 'locks').sort();
-const residue = (sb: string) => readdirSync(join(sb, 'docs/workspace')).filter((n) => !/^[^.][^/]*\.md$/.test(n));
+const residue = (sb: string, driver: Driver) => readdirSync(join(sb, placed(driver, 'docs/workspace'))).filter((n) => !/^[^.][^/]*\.md$/.test(n));
 
 const PARTIAL = 'the first chunk of a payload the TERM cuts short\n';
 
-function reading(sb: string): boolean {
+function reading(sb: string, driver: Driver): boolean {
   try {
-    return ['docs', '.contexture/tmp'].map((dir) => join(sb, dir)).filter((dir) => existsSync(dir))
+    return [placed(driver, 'docs'), '.contexture/tmp'].map((dir) => join(sb, dir)).filter((dir) => existsSync(dir))
       .some((dir) => readdirSync(dir, { recursive: true, encoding: 'utf8' })
         .some((name) => statSync(join(dir, name)).isFile() && readFileSync(join(dir, name), 'utf8') === PARTIAL));
   } catch {
@@ -36,7 +36,7 @@ function reading(sb: string): boolean {
 }
 
 for (const driver of DRIVERS) {
-  describe.skipIf(driver === 'sqlite' && !sqliteAvailable())(`the namespace lock on ${driver}`, { concurrent: true }, () => {
+  describe(`the namespace lock on ${driver}`, { concurrent: true }, () => {
     let empty: string;
     beforeAll(async () => {
       empty = await docsStore(driver, false);
@@ -57,13 +57,13 @@ for (const driver of DRIVERS) {
       const before = scratch(sb);
       const { child, result, signal } = launch(driverPath(sb, driver), ['store.put', 'docs', 'workspace/held'], { cwd: sb, input: null, group: true });
       child.stdin!.write(PARTIAL);
-      expect(await until(() => reading(sb))).toBe(true);
+      expect(await until(() => reading(sb, driver))).toBe(true);
       expect(existsSync(lockPath(sb, LOCK))).toBe(true);
       signal('SIGTERM');
       expect((await result).code).not.toBe(0);
       expect(await until(() => !existsSync(lockPath(sb, LOCK)))).toBe(true);
       expect(scratch(sb)).toEqual(before);
-      if (driver === 'posix') expect(residue(sb)).toEqual([]);
+      expect(residue(sb, driver)).toEqual([]);
       refused(await store(sb, driver).get('docs', 'workspace/held'), 'store.get', 1, 'ERR_ENTITY_NOT_FOUND', "key 'workspace/held' not found in namespace 'docs'");
     });
 
@@ -120,12 +120,10 @@ for (const driver of DRIVERS) {
       for (const r of runs) expect(r.stdout).toBe('{"namespace":"docs","actions":2}\n');
       expect((await s.list('docs')).stdout).toBe(listAnswer('docs', keys.flat().sort()));
       expect(existsSync(lockPath(sb, LOCK))).toBe(false);
-      if (driver === 'posix') {
-        expect(residue(sb)).toEqual([]);
-        await s.put('docs', 'workspace/c0a', 'x\n');
-        writeFileSync(join(sb, 'docs/workspace/c0a.md.Ab12Cd'), 'leak');
-        expect(residue(sb)).toEqual(['c0a.md.Ab12Cd']);
-      }
+      expect(residue(sb, driver)).toEqual([]);
+      await s.put('docs', 'workspace/c0a', 'x\n');
+      writeFileSync(join(sb, placed(driver, 'docs/workspace/c0a.md.Ab12Cd')), 'leak');
+      expect(residue(sb, driver)).toEqual(['c0a.md.Ab12Cd']);
     });
   });
 }

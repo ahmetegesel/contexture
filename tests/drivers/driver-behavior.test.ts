@@ -2,20 +2,20 @@ import { cpSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { dataFile } from '../support/data-file';
-import { SQLITE_DB } from '../support/drawer';
+import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, launch } from '../support/exec';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { alive } from '../support/procs';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { sqliteAvailable, stage } from '../support/stage';
+import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { treeState } from '../support/tree';
 import { waitFor } from '../support/unit';
 
 const SCRIPT = '.contexture/storage/scripts/driver-behavior';
 const RESOLVER = '.contexture/storage/scripts/driver-resolver';
 const POSIX_PART = join(ROOT, 'base/.contexture/storage/drivers/posix');
-const SQLITE_PART = join(ROOT, 'plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite');
+const FIXTURE_PART = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
 const STEPS = 100;
 const BOUND_MS = 60_000;
 const RUN_MS = 180_000;
@@ -71,14 +71,14 @@ describe('the driver behavior test: a candidate the same as posix', () => {
     expect(treeState(scratch(sb))).toBe(before);
   });
 
-  it.skipIf(!sqliteAvailable())('[the-engine-r-bhv01] the sqlite part reads same within 60 s', async () => {
-    const sb = stage('posix', 'behavior-sqlite');
+  it('[the-engine-r-bhv01] the fixture driver part, carrying its own storage core helpers, reads same within 60 s', async () => {
+    const sb = stage('posix', 'behavior-fixture');
     const before = treeState(scratch(sb));
     const t0 = Date.now();
-    const r = await behavior(sb, [SQLITE_PART, '--all']);
+    const r = await behavior(sb, [FIXTURE_PART, '--all']);
     const took = Date.now() - t0;
     expect(r.stderr).toBe('');
-    expect(r.stdout).toBe(same('sqlite'));
+    expect(r.stdout).toBe(same('fixture'));
     expect(r.code).toBe(0);
     expect(took, `the run took ${took} ms`).toBeLessThan(BOUND_MS);
     expect(treeState(scratch(sb))).toBe(before);
@@ -164,23 +164,23 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
     expect(r.code).toBe(0);
   });
 
-  it.skipIf(!sqliteAvailable())('[the-engine-r-bhv01] from a live workspace whose storage variables all name it, a run leaves that workspace byte identical and its scratch folder as found, while a naive call lands in it', async () => {
-    const live = stage('sqlite', 'behavior-live');
+  it('[the-engine-r-bhv01] from a live workspace whose storage variables all name it, a run leaves that workspace byte identical and its scratch folder as found, while a naive call lands in it', async () => {
+    const live = stage('fixture', 'behavior-live');
     dataFile(live, 'modules', 'live', 'key: <a>/<b>\n');
     const seed = await exec(join(live, RESOLVER), ['store.put', 'live', 'live/one'], { cwd: live, input: 'live value\n', env: { CTX_ROOT: live } });
     expect(seed.code).toBe(0);
     const env = {
       CTX_ROOT: live,
       CTX_DIR: join(live, '.contexture'),
-      CTX_STORAGE_DRIVER: 'sqlite',
+      CTX_STORAGE_DRIVER: 'fixture',
       CTX_SCRATCH_ROOT: join(scratch(live), 'verb.1'),
     };
     const outside = () => treeState(live).split('\n').filter((l) => !l.startsWith('.contexture/tmp/')).join('\n');
     const fingerprint = outside();
     const found = treeState(scratch(live));
-    expect(fingerprint).toContain(`${SQLITE_DB} `);
-    const r = await behavior(live, [join(live, '.contexture/extensions/storage/drivers/sqlite')], env);
-    expect(r.stdout).toBe(same('sqlite'));
+    expect(fingerprint).toContain(`${FIXTURE_PLACE}/live/live/one `);
+    const r = await behavior(live, [join(live, '.contexture/extensions/storage/drivers/fixture')], env);
+    expect(r.stdout).toBe(same('fixture'));
     expect(r.code).toBe(0);
     expect(outside()).toBe(fingerprint);
     expect(treeState(scratch(live))).toBe(found);

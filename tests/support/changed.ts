@@ -24,7 +24,7 @@ if (selected.size === 0) {
   process.stdout.write('changed: nothing to run\n');
   process.exit(0);
 }
-const projects = selected.has(EVERY) ? (selected.has('sqlite-smoke') ? [] : ['!sqlite-smoke']) : [...selected].sort();
+const projects = selected.has(EVERY) ? (selected.has('driver-smoke') ? [] : ['!driver-smoke']) : [...selected].sort();
 process.stdout.write(`changed: running ${selected.has(EVERY) ? 'every default project' : projects.join(' ')}\n`);
 const run = spawnSync(join(ROOT, 'tests/node_modules/.bin/vitest'), ['run', ...projects.flatMap((p) => ['--project', p]), ...forwarded], {
   cwd: join(ROOT, 'tests'),

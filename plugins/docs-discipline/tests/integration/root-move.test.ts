@@ -4,7 +4,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
 import { sandbox } from '@support/sandbox';
 import { fresh, seed } from '@support/snapshot';
-import { sqliteAvailable } from '@support/stage';
 import { CORPUS, docs, PLUGIN, SAMPLE } from '../support/corpus';
 import { git, gitCommit, gitInit } from '../support/git';
 
@@ -191,12 +190,12 @@ describe('the one time root move and the install hook guard', { concurrent: true
     expect((await docs(sb, ['query', '--index'])).stderr).toBe('ctx docs query: the corpus is empty\n');
   });
 
-  it.skipIf(!sqliteAvailable())('[plugins-r2] under a store driver the guard never runs: a corpus doc stranded at the old place does not refuse the install', async () => {
+  it('[plugins-r2] under a store driver the guard never runs: a corpus doc stranded at the old place does not refuse the install', async () => {
     const sb = await seed(async (s) => {
       mkdirSync(join(s, 'docs/workspace'), { recursive: true });
       cpSync(join(SAMPLE, 'docs/workspace/conventions.md'), join(s, 'docs/workspace/conventions.md'));
-    }, 'sqlite', 'root-store');
-    expect((await ctx(sb, ['store', 'config', 'get', 'driver'])).stdout).toBe('sqlite\n');
+    }, 'fixture', 'root-store');
+    expect((await ctx(sb, ['store', 'config', 'get', 'driver'])).stdout).toBe('fixture\n');
     const r = await install(sb);
     expect(r.code, r.stdout + r.stderr).toBe(0);
     expect(r.stdout + r.stderr).not.toContain('docs install');

@@ -2,16 +2,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fresh } from '@support/snapshot';
-import { sqliteAvailable } from '@support/stage';
-import { docs, sqliteCorpus, TESTS } from '../support/corpus';
+import { docs, storeCorpus, TESTS } from '../support/corpus';
 
 const expected = (path: string): string => readFileSync(join(TESTS, 'unit/expected', path), 'utf8');
 const asTheVerbPrints = (engine: string): string => engine.replace(/\n+$/, '\n');
 
-describe.skipIf(!sqliteAvailable())('the read verbs on the sqlite store answer what the engines answer over files', { concurrent: true }, () => {
+describe('the read verbs on a store driver\'s store answer what the engines answer over files', { concurrent: true }, () => {
   let corpus: string;
   beforeAll(async () => {
-    corpus = await sqliteCorpus('corpus');
+    corpus = await storeCorpus('corpus');
   });
 
   it.each([

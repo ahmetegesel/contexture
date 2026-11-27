@@ -105,7 +105,7 @@ describe.concurrent('the store records: put, set, delete, get', () => {
     const sb = sandbox();
     await store(sb, ['put', 'ideas/one', '--stdin=what'], 'one\n');
     const before = [storeState(sb), (await store(sb, ['get', 'ideas/one'])).stdout, (await store(sb, ['list', 'ideas'])).stdout];
-    holdMove(sb, 'sqlite', 'live');
+    holdMove(sb, 'fixture', 'live');
     for (const [verb, args] of [['put', ['put', 'ideas/two', '--stdin=what']], ['set', ['set', 'ideas/one', '--status=PICKED']]] as const) {
       const r = await store(sb, args, 'two\n');
       expect([r.code, r.stdout, r.stderr], verb).toEqual([2, '', `store ${verb}: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n`]);

@@ -204,21 +204,6 @@ scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	dd_old	assigned $DOCS_SCRATCH/old
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	ds_base	assigned ${TMPDIR:-/tmp}
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	FIXTURE_DIR	assigned $DOCS_SCRATCH/matrix
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	DB_TMP	assigned $ROOT/.contexture/tmp
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	LOCK_BASE	assigned $ROOT/.contexture/tmp
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	SCRATCH	assigned $(mktemp -d $(scratch_base)/sqlite-ws.XXXXXX)
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	STORE_LOCK	assigned $sl_lock
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	STORE_SDERR	assigned $(mktemp $(scratch_base)/store-data.XXXXXX 2>/dev/null)
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	STORE_TMP	assigned only an empty value, naming no path
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	sb_v	assigned $SCRATCH/batch-val.$sb_n
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	scratch_add:sa_f	assigned $1
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	scratch_base	assigned $(scratch_base)
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	scratch_new:sw_f	assigned $@
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	sl_lock	assigned $LOCK_BASE/locks/store-$1.lock
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	sn_filtered	assigned $(mktemp $(scratch_base)/store-keys-out.XXXXXX 2>/dev/null)
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	sn_tmp	assigned $(mktemp $(scratch_base)/store-keys.XXXXXX 2>/dev/null)
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	ss_err	assigned $SCRATCH/search-err
-scratch	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	su_lock	assigned $STORE_LOCK
 from	base/.contexture/modules/lane/scripts/create	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/lane/scripts/report	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/rhythm/scripts/current	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
@@ -295,11 +280,6 @@ operand	install.sh	download_file:2	download_file writes the download into the fi
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_delta_decode:2	docs_delta_decode writes the left-out spellings into the docs scratch list its caller names, the docs scratch unread list by default
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_engine:5	docs_engine writes the edit engine's answer into the docs scratch file its caller names
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_read_doc:3	docs_read_doc writes the document into the docs scratch file its caller names
-operand	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	batch_decode:2	batch_decode writes a decoded batch value into the driver scratch file its caller names
-operand	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	scratch_add:1	scratch_add appends to the driver scratch file its caller names
-operand	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	scratch_new:@	scratch_new empties the driver scratch files its caller names
-operand	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	store_live:2	store_live writes the live key list into the driver scratch file its caller names
-operand	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	store_stage:1	store_stage copies stdin into the driver scratch file its caller names
 bound	base/.contexture/config-lib	DL_SCR	package-install and package-uninstall set it to their own scratch folder before the driver run steps
 bound	base/.contexture/modules/unit/lib/fold-carried-scan.awk	dir	the fold passes its verb scratch folder as -v dir
 bound	base/.contexture/modules/unit/lib/fold-check-scan.awk	dir	the fold passes its verb scratch folder as -v dir
@@ -327,8 +307,6 @@ bound	base/.contexture/storage/scripts/store-move	dir	the batch builder held in 
 bound	base/.contexture/storage/scripts/store-pack	sp_unpack:TP	the awk unpack writes each value into the path the targets file lists, the paths store_get_into's caller named
 bound	base/.contexture/storage/scripts/store-pack	sp_unpack:up_p	sp_unpack writes each value into the path the library's store_get_into caller listed in its targets file, judged at the call through the targets file alone
 bound	install.sh	archive	the release archive: the download into the install stage, or the --from archive the installer only reads
-bound	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	st_f	the exit cleanup removes the temps store_temp registered, each a mktemp in the driver scratch
-bound	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	store_unlock:su_p	the folders between the released namespace lock and the lock folder, the loop stopping at the lock folder
 
 # backups
 backups	base/.contexture/config-lib	a driver finish hook's backup folder (@driver) under the move backup, made for it and removed when left empty	      rmdir "${dlo_b%/*}" 2>/dev/null
@@ -339,7 +317,6 @@ backups	base/.contexture/storage/drivers/posix/driver	the posix sweep moves left
 backups	base/.contexture/storage/scripts/store-move	the move engine's stamped move backup beside the sweep backups	      { mkdir -p "$SM_WS/.contexture/backups" && mkdir "$sm_bk"; } 2>/dev/null \
 backups	base/.contexture/storage/scripts/store-move	the move engine's stamped move backup beside the sweep backups	      { mkdir -p "$SM_WS/.contexture/backups" && { [ -d "$sm_bk" ] || mkdir "$sm_bk"; }; } 2>/dev/null \
 backups	base/.contexture/storage/scripts/store-move	the move engine's stamped move backup beside the sweep backups	      { { [ -n "$SM_STAMP" ] && [ -d "$sm_bk/$ns" ] || mkdir "$sm_bk/$ns"; } && cp "$SM_RUN/checked.$ns" "$sm_bk/$ns/scan" && cp "$SM_WORK/count.$ns" "$sm_bk/$ns/count"; } 2>/dev/null \
-backups	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/hooks/finish	the sqlite finish hook backs up its own database files	      mv -f "$f" "$CTX_DRIVER_BACKUP/" 2>/dev/null || {
 
 # config
 config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	            if rm -rf "$cwl_lock" 2>/dev/null; then
@@ -492,10 +469,6 @@ store	base/.contexture/storage/drivers/posix/driver	the posix driver's own stora
 store	base/.contexture/storage/drivers/posix/driver	the posix driver's own storage: its namespace roots and the write temp inside a root	  mv "$STORE_WS/$SD_FALLBACK/$1" "$lf_to" 2>/dev/null || return 2
 store	base/.contexture/storage/drivers/posix/driver	the posix driver's own storage: its namespace roots and the write temp inside a root	  rmdir "$STORE_WS/$SD_FALLBACK" 2>/dev/null
 store	base/.contexture/storage/drivers/posix/driver	the posix driver's own storage: its namespace roots and the write temp inside a root	  { [ -d "${lf_to%/*}" ] || mkdir -p "${lf_to%/*}"; } 2>/dev/null || return 2
-store	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/db-init.sh	the sqlite driver's own storage: its database file and its WAL and shared memory files	  mkdir -p "$(dirname "$DB_PATH")"
-store	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/db-init.sh	the sqlite driver's own storage: its database file and its WAL and shared memory files	  sqlite3 -cmd ".timeout 10000" "$@"
-store	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/hooks/cleanup	the sqlite driver's own storage: its database file and its WAL and shared memory files	  rm -f "$f" 2>/dev/null
-store	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/hooks/finish	the sqlite driver's own storage: its database file and its WAL and shared memory files	      rm -f "$f" 2>/dev/null
 
 # tmp-fallback
 tmp-fallback	base/.contexture/ctx	the engine's run capture falls back to the system temp when the drawer cannot hold it	  compact_tmpdir="${TMPDIR:-/tmp}"
@@ -505,5 +478,3 @@ tmp-fallback	base/.contexture/package-uninstall	the uninstaller's scratch falls 
 tmp-fallback	base/.contexture/storage/drivers/posix/driver	the posix driver's scratch and lock folder fall back to a per user folder in the system temp	    d="${TMPDIR:-/tmp}/contexture-${USER:-}"
 tmp-fallback	base/.contexture/storage/scripts/driver-resolver	the key gate's payload stage falls back to a per user folder in the system temp	    ks_dir="${TMPDIR:-/tmp}/contexture-${USER:-}"
 tmp-fallback	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	the docs module's scratch falls back to the system temp when the drawer cannot hold it	  ds_base="${TMPDIR:-/tmp}"
-tmp-fallback	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	the sqlite driver's lock folder falls back to the posix driver's per user folder in the system temp	  LOCK_BASE="${TMPDIR:-/tmp}/contexture-${USER:-}"
-tmp-fallback	plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver	the sqlite driver's scratch falls back to the system temp when the drawer cannot hold it	  DB_TMP="${TMPDIR:-/tmp}"

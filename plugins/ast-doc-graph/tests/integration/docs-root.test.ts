@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { exec } from '@support/exec';
 import { ROOT } from '@support/root';
 import { sqlite } from '@support/sqlite';
-import { sqliteAvailable, stage } from '@support/stage';
+import { stage } from '@support/stage';
 import { astDocIndex, compilerApi, count, FIXTURES, graphQuery, miniRepo, NO_NODE_SQLITE, fallbackReachable, sqliteFts5, TYPESCRIPT } from '../support/graph';
 
 // the docs walk follows the docs namespace's declared root, read through the drawer's storage
@@ -138,9 +138,9 @@ describe.skipIf(!sqliteFts5 || !compilerApi())('the docs walk at the declared ro
   });
 });
 
-describe.skipIf(!sqliteFts5 || !compilerApi() || !sqliteAvailable())('the docs walk under a store driver', () => {
+describe.skipIf(!sqliteFts5 || !compilerApi())('the docs walk under a store driver', () => {
   it('[ast-doc-graph-p2] the corpus lives in the store, so the declared root holds no doc and the docs side is empty, its code indexed', async () => {
-    const repo = stage('sqlite', 'root-store');
+    const repo = stage('fixture', 'root-store');
     const install = await exec('./.contexture/ctx', ['package', 'install', join(ROOT, 'plugins/docs-discipline')], { cwd: repo });
     expect(install.code, install.stdout + install.stderr).toBe(0);
     const written = await exec('./.contexture/ctx', ['docs', 'write', 'workspace', 'conventions'], { cwd: repo, input: readFileSync(join(ROOT, 'plugins/docs-discipline/tests/sample/docs/workspace/conventions.md'), 'utf8') });

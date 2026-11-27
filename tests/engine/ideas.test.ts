@@ -597,7 +597,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     const sb = sandbox();
     await must(ideas(sb, ['add', 'kept', '--what=k']));
     const before = [state(sb), (await ideas(sb, ['get', 'kept'])).stdout, (await ideas(sb, ['list'])).stdout];
-    holdMove(sb, 'sqlite', 'live');
+    holdMove(sb, 'fixture', 'live');
     for (const [verb, args] of [['add', ['add', 'moved', '--what=m']], ['pick', ['pick', 'kept', '--by=demo']]] as const) {
       const r = await ideas(sb, args);
       expect([r.code, r.stdout, r.stderr], verb).toEqual([2, '', `ideas ${verb}: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n`]);

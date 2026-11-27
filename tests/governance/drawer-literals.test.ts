@@ -5,13 +5,13 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { kids, moduleDirs, text, walk } from './walk';
 
-const DRAWER_LITERAL = /\.contexture\/(sessions|units)|sessions\.db|tmp\/locks|locks\/unit|store-[^ \/]*\.lock/;
+const DRAWER_LITERAL = /\.contexture\/(sessions|units)|tmp\/locks|locks\/unit|store-[^ \/]*\.lock/;
 const COMMENT = /^[ \t]*(#|\/\/)/;
 
 const UNIT = 'base/.contexture/modules/unit';
 const POSIX = 'base/.contexture/storage/drivers/posix/driver';
-const SQLITE = 'plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/driver';
-const SQLITE_LOCATION = 'plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite/location.sh';
+const FIXTURE_PART = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture';
+const FIXTURE = `${FIXTURE_PART}/driver`;
 const LIBRARY = 'base/.contexture/storage/scripts/library';
 const BEHAVIOR = 'base/.contexture/storage/scripts/driver-behavior';
 const RESOLVER = 'base/.contexture/storage/scripts/driver-resolver';
@@ -23,9 +23,9 @@ const OWNERS: readonly [file: string, line: string, why: string][] = [
   [`${UNIT}/scripts/data`, '  U_LT="$u_tmp/locks/unit/$1.lock"', 'the unit lock (u_lock)'],
   [POSIX, '  sl_lock="$(get_lock_dir)/store-$1.lock"', 'the posix namespace lock (store_lock)'],
   [POSIX, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the posix namespace lock probe (store_lock_held)'],
-  [SQLITE_LOCATION, '  DB_PATH="$ROOT/.contexture/sessions.db"', 'the sqlite database default name, in the one location reader the driver and its hooks share'],
-  [SQLITE, '  sl_lock="$LOCK_BASE/locks/store-$1.lock"', 'the sqlite namespace lock (store_lock)'],
-  [SQLITE, '  lh_lock="$LOCK_BASE/locks/store-$1.lock"', 'the sqlite namespace lock probe (store_lock_held)'],
+  [FIXTURE, '  sl_lock="$(get_lock_dir)/store-$1.lock"', 'the fixture driver\'s namespace lock (store_lock), the posix one by copy'],
+  [FIXTURE, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the fixture driver\'s namespace lock probe (store_lock_held), the posix one by copy'],
+  [`${FIXTURE_PART}/scripts/library`, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder in the fixture driver\'s own copy of the library'],
   [LIBRARY, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder, its own family (lib_lock)'],
   [BEHAVIOR, '  BL_DIR="$1/.contexture/tmp/locks/store-$2.lock"', 'the namespace lock the behavior test plants in a scratch workspace for its locked health step (bh_lock)'],
   ['base/.contexture/config-lib', '    cwl_lock_dir="$cwl_ctx/tmp/locks"', 'the config lock folder (cfg_write_locked)'],
@@ -38,7 +38,7 @@ const one = (path: string): string[] => (existsSync(path) && statSync(path).isFi
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   ['the storage core', (root) => walk(join(root, 'base/.contexture/storage')), 7],
-  ['the plugin storage drivers', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
+  ['the driver packages', (root) => [...kids(join(root, 'plugins')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
   ['the engine', (root) => one(join(root, 'base/.contexture/ctx')), 1],
   ['the config library', (root) => one(join(root, 'base/.contexture/config-lib')), 1],
   ['the composer', (root) => one(join(root, 'base/.contexture/laws/compose')), 1],
@@ -71,7 +71,7 @@ function scan(root: string) {
   return { counts, flagged, remainder };
 }
 
-const TEST_LITERAL = /\.contexture\/(sessions|units)|sessions\.db|tmp\/locks|locks\/unit|store-[^ \/]*\.lock|\.contexture,\s*(sessions|units)|tmp,\s*locks|locks,\s*unit/;
+const TEST_LITERAL = /\.contexture\/(sessions|units)|tmp\/locks|locks\/unit|store-[^ \/]*\.lock|\.contexture,\s*(sessions|units)|tmp,\s*locks|locks,\s*unit/;
 const TEST_COMMENT = /^[ \t]*(\/\/|\*|\/\*)/;
 const HELPER = 'tests/support/drawer.ts';
 const QUOTING = ['tests/governance/store-bypass.test.ts', 'tests/governance/drawer-literals.test.ts'];
@@ -79,9 +79,9 @@ const LIST_OPEN = /^const (ALLOW|OWNERS|TEST_PATTERNS)\b.*= \[$/;
 const PLANTS_OPEN = /^ {2}it\.each\(\[$/;
 
 const TEST_PATTERNS: readonly [file: string, line: string, why: string][] = [
-  ['tests/governance/store-bypass.test.ts', "const STORE_REACH = /\\.contexture\\/(sessions|units)|sessions\\.db|storage\\/drivers\\/|drivers\\/[a-z0-9_-]+\\/driver|driver-resolver[^|;]* resolve([^a-z]|$)|sqlite3|tmp\\/locks/;", 'the store-bypass pattern'],
-  ['tests/governance/drawer-literals.test.ts', 'const DRAWER_LITERAL = /\\.contexture\\/(sessions|units)|sessions\\.db|tmp\\/locks|locks\\/unit|store-[^ \\/]*\\.lock/;', 'the census pattern'],
-  ['tests/governance/drawer-literals.test.ts', 'const TEST_LITERAL = /\\.contexture\\/(sessions|units)|sessions\\.db|tmp\\/locks|locks\\/unit|store-[^ \\/]*\\.lock|\\.contexture,\\s*(sessions|units)|tmp,\\s*locks|locks,\\s*unit/;', 'the census pattern over the tests'],
+  ['tests/governance/store-bypass.test.ts', "const STORE_REACH = /\\.contexture\\/(sessions|units)|storage\\/drivers\\/|drivers\\/[a-z0-9_-]+\\/driver|driver-resolver[^|;]* resolve([^a-z]|$)|sqlite3|tmp\\/locks/;", 'the store-bypass pattern'],
+  ['tests/governance/drawer-literals.test.ts', 'const DRAWER_LITERAL = /\\.contexture\\/(sessions|units)|tmp\\/locks|locks\\/unit|store-[^ \\/]*\\.lock/;', 'the census pattern'],
+  ['tests/governance/drawer-literals.test.ts', 'const TEST_LITERAL = /\\.contexture\\/(sessions|units)|tmp\\/locks|locks\\/unit|store-[^ \\/]*\\.lock|\\.contexture,\\s*(sessions|units)|tmp,\\s*locks|locks,\\s*unit/;', 'the census pattern over the tests'],
 ];
 
 const patternLines = new Set(TEST_PATTERNS.map(([file, line]) => `${file}\n${line}`));
@@ -138,8 +138,8 @@ function plantedTree(rel: string, line: string): string {
   return tree;
 }
 
-describe.concurrent('the drawer literal census: the record root, the database name, and the lock layout live with their owners', () => {
-  it('[the-record-r10] the storage core, the plugin drivers, the engine, the composer, the package overlay, and the module roots name a drawer literal only on an owner line', () => {
+describe.concurrent('the drawer literal census: the record root and the lock layout live with their owners', () => {
+  it('[the-record-r10] the storage core, the driver packages, the engine, the composer, the package overlay, and the module roots name a drawer literal only on an owner line', () => {
     const r = scan(ROOT);
     for (const [name, , floor] of SCAN_ROOTS) expect(r.counts[name], `${name} scanned too few files`).toBeGreaterThanOrEqual(floor);
     expect(r.remainder.join('\n')).toBe('');
@@ -148,7 +148,7 @@ describe.concurrent('the drawer literal census: the record root, the database na
 
   it.each([
     ['a record read in a copied posix driver', POSIX, 'cat "$STORE_WS/.contexture/sessions/$1/state.md"'],
-    ['a database path in a copied sqlite driver', SQLITE, 'sqlite3 "$ROOT/.contexture/sessions.db" "SELECT 1;"'],
+    ['a lock folder in the copied fixture driver', FIXTURE, 'rm -rf "$STORE_WS/.contexture/tmp/locks/unit"'],
     ['a lock folder in a copied composer', 'base/.contexture/laws/compose', 'rm -rf "$root/.contexture/tmp/locks/unit"'],
     ['a record root split by quoting', 'base/.contexture/storage/scripts/library', 'cat "$sr_root/.contexture/"sess"ions/u/state.md"'],
     ['a record root in an escaped regex', 'base/.contexture/storage/scripts/store-data', "grep -E '\\.contexture\\/sessions' \"$sd_file\""],
@@ -159,7 +159,7 @@ describe.concurrent('the drawer literal census: the record root, the database na
     expect(r.remainder[0]).toContain(line);
   });
 
-  it('the tests read the record root, the database name, and the lock layout through tests/support/drawer.ts alone', () => {
+  it('the tests read the record root and the lock layout through tests/support/drawer.ts alone', () => {
     const r = scanTests(ROOT);
     for (const [name, , floor] of TEST_ROOTS) expect(r.counts[name], `${name} scanned too few files`).toBeGreaterThanOrEqual(floor);
     expect(r.remainder.join('\n')).toBe('');
@@ -170,7 +170,7 @@ describe.concurrent('the drawer literal census: the record root, the database na
     ['a record path in a core test', 'tests/drivers/store-posix.test.ts', "const planted = join(sb, '.contexture/sessions/u/state.md');"],
     ['a join split record root in a plugin test', 'plugins/docs-discipline/tests/unit/io-helpers.test.ts', "const planted = join(sb, '.contexture', 'sessions', 'u');"],
     ['a lock folder split by join in a support helper', 'tests/support/record.ts', "const held = join(sb, '.contexture', 'tmp', 'locks', 'store-unit.lock');"],
-    ['the database name in a template literal', 'plugins/storage-sqlite/tests/sqlite-store.test.ts', 'const db = `${sb}/.contexture/sessions.db`;'],
+    ['a lock folder in a template literal', 'plugins/docs-discipline/tests/store/store-roundtrip.test.ts', 'const held = `${sb}/.contexture/tmp/locks/store-docs.lock`;'],
     ['a join split new record root in a core test', 'tests/drivers/store-posix.test.ts', "const planted = join(sb, '.contexture', 'units', 'u');"],
   ])('%s reads red with exactly one remainder', (_name, rel, line) => {
     const r = scanTests(plantedTree(rel, line));

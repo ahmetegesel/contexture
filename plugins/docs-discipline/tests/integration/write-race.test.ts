@@ -149,7 +149,7 @@ describe('every docs write refuses while storage is being moved', { concurrent: 
   it.for(WRITES)('[the-engine-r-mvf01, docs-module-r18] ctx docs %s refuses rc 2 under its own name with the freeze\'s message and code, nothing written', async ([verb, args]) => {
     const sb = fresh(wtest);
     const before = await stored(sb, 'unit');
-    holdMove(sb, 'sqlite', 'live');
+    holdMove(sb, 'fixture', 'live');
     const r = await docs(sb, args);
     expect([r.code, r.stdout, r.stderr]).toEqual([2, '', MOVING(verb)]);
     expect(await stored(sb, 'unit')).toBe(before);

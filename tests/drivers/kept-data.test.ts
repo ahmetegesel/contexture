@@ -6,7 +6,7 @@ import { exec, type Run } from '../support/exec';
 import { holdMove } from '../support/locks';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { DRIVERS, sqliteAvailable, stage } from '../support/stage';
+import { DRIVERS, stage } from '../support/stage';
 import { type Action, batchPayload, listAnswer } from '../support/store';
 import { put } from '../support/tree';
 import { answer, refused } from '../support/wire';
@@ -109,7 +109,7 @@ describe.concurrent('store-data: the kept data tier', () => {
 });
 
 for (const driver of DRIVERS) {
-  describe.skipIf(driver === 'sqlite' && !sqliteAvailable())(`kept data through the resolver and store-clear on ${driver}`, { concurrent: true }, () => {
+  describe(`kept data through the resolver and store-clear on ${driver}`, { concurrent: true }, () => {
     const rsv = (sb: string, args: readonly string[], input = '', env: Record<string, string> = {}): Promise<Run> =>
       exec(join(sb, '.contexture/storage/scripts/driver-resolver'), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
     const clear = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>

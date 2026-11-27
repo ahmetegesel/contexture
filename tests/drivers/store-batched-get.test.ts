@@ -6,7 +6,7 @@ import { exec } from '../support/exec';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { moduleCall, moduleScript } from '../support/sh';
 import { fresh } from '../support/snapshot';
-import { DRIVERS, sqliteAvailable } from '../support/stage';
+import { DRIVERS } from '../support/stage';
 import { docsStore, plantScript, store } from '../support/store';
 import { answer, refused } from '../support/wire';
 
@@ -34,7 +34,7 @@ function targets(sb: string, name: string, keys: readonly string[]): { file: str
 }
 
 for (const driver of DRIVERS) {
-  describe.skipIf(driver === 'sqlite' && !sqliteAvailable())(`the batched store.get on ${driver}`, { concurrent: true }, () => {
+  describe(`the batched store.get on ${driver}`, { concurrent: true }, () => {
     let empty: string;
     let keyed: string;
     beforeAll(async () => {
@@ -84,7 +84,7 @@ for (const driver of DRIVERS) {
 
     it('[the-engine-r19, the-engine-r21] a value holding a NUL byte its encoder cannot read whole refuses the batch rc 2 naming the key, never packing part of it', async () => {
       const sb = fresh(keyed);
-      plantScript(sb, 'store-b64', "printf 'YQ'\nexit 2");
+      plantScript(sb, 'store-b64', "printf 'YQ'\nexit 2", driver);
       refused(await store(sb, driver).op('store.get', ['docs', 'workspace/a', 'workspace/binary']), 'store.get', 2, 'ERR_STORAGE_READ', "cannot read key 'workspace/binary' in namespace 'docs'");
     });
 

@@ -5,7 +5,7 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { moduleDirs, text, walk } from './walk';
 
-const STORE_REACH = /\.contexture\/(sessions|units)|sessions\.db|storage\/drivers\/|drivers\/[a-z0-9_-]+\/driver|driver-resolver[^|;]* resolve([^a-z]|$)|sqlite3|tmp\/locks/;
+const STORE_REACH = /\.contexture\/(sessions|units)|storage\/drivers\/|drivers\/[a-z0-9_-]+\/driver|driver-resolver[^|;]* resolve([^a-z]|$)|sqlite3|tmp\/locks/;
 const COMMENT = /^[ \t]*(#|\/\/)/;
 
 const UNIT = 'base/.contexture/modules/unit';

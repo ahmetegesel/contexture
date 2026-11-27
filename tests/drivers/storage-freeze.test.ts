@@ -10,7 +10,7 @@ import { ROOT_USER, chmodPlant, pathPlant, shimPath } from '../support/plants';
 import { alive } from '../support/procs';
 import { sandbox } from '../support/sandbox';
 import { fresh, seed } from '../support/snapshot';
-import { DRIVERS, type Driver, sqliteAvailable, stage } from '../support/stage';
+import { DRIVERS, type Driver, stage } from '../support/stage';
 import { batchPayload, listAnswer } from '../support/store';
 import { waitFor } from '../support/unit';
 import { answer, overridden, refused } from '../support/wire';
@@ -26,7 +26,7 @@ const held = (sb: string): Record<string, string> | undefined =>
   existsSync(marker(sb)) ? Object.fromEntries(readdirSync(marker(sb)).sort().map((f) => [f, readFileSync(join(marker(sb), f), 'utf8')])) : undefined;
 const staged = (sb: string) => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('store-gate.'));
 const own = (message: string, code: string) => `driver-resolver: ERROR: ${message} (${code})\n`;
-const other = (driver: Driver): string => (driver === 'posix' ? 'sqlite' : 'posix');
+const other = (driver: Driver): string => (driver === 'posix' ? 'fixture' : 'posix');
 const PID = String(process.pid);
 
 function frozen(r: Run, fn: string): void {
@@ -128,7 +128,7 @@ describe('the storage moving freeze at the dispatch, over a recording driver', {
 });
 
 for (const driver of DRIVERS) {
-  describe.skipIf(driver === 'sqlite' && !sqliteAvailable())(`the storage moving freeze on ${driver}`, { concurrent: true }, () => {
+  describe(`the storage moving freeze on ${driver}`, { concurrent: true }, () => {
     let base: string;
     let shims: string;
     beforeAll(async () => {
@@ -283,11 +283,11 @@ for (const driver of DRIVERS) {
         expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([rc, '', line]);
         expect(held(sb)).toBeUndefined();
       }
-      holdMove(sb, 'sqlite', 'live', driver);
+      holdMove(sb, other(driver), 'live', driver);
       const before = held(sb);
       const t0 = performance.now();
       const r = await rsv(sb, ['move-freeze', PID, 'posix']);
-      expect([r.code, r.stdout, r.stderr]).toEqual([2, '', own("storage is already being moved to driver 'sqlite'; one move at a time", LOCKED)]);
+      expect([r.code, r.stdout, r.stderr]).toEqual([2, '', own(`storage is already being moved to driver '${other(driver)}'; one move at a time`, LOCKED)]);
       expect(performance.now() - t0, 'one move at a time refuses at once').toBeLessThan(20_000);
       expect(held(sb)).toEqual(before);
     });
@@ -308,16 +308,16 @@ for (const driver of DRIVERS) {
     it('[the-engine-r-mvf01] a take reports a dead holder\'s marker naming its target, removes it, and takes the freeze; a pid-less one after ten polls of grace', async () => {
       const notice = (t: string) => `driver-resolver: notice: a crashed move to driver '${t}' left its freeze, removed now; that move needs its recovery\n`;
       const dead = fresh(base);
-      holdMove(dead, 'sqlite', 'dead', driver);
+      holdMove(dead, other(driver), 'dead', driver);
       const d = sleepCount();
       const r = await rsv(dead, ['move-freeze', PID, 'posix'], '', d.env);
-      expect([r.code, r.stdout, r.stderr]).toEqual([0, '', notice('sqlite')]);
+      expect([r.code, r.stdout, r.stderr]).toEqual([0, '', notice(other(driver))]);
       expect(held(dead)).toEqual({ pid: `${PID}\n`, source: `${driver}\n`, target: 'posix\n' });
       const pidless = fresh(base);
-      holdMove(pidless, 'sqlite', 'pidless', driver);
+      holdMove(pidless, other(driver), 'pidless', driver);
       const p = sleepCount();
       const q = await rsv(pidless, ['move-freeze', PID, 'posix'], '', p.env);
-      expect([q.code, q.stdout, q.stderr]).toEqual([0, '', notice('sqlite')]);
+      expect([q.code, q.stdout, q.stderr]).toEqual([0, '', notice(other(driver))]);
       expect(p.count() - d.count(), 'the pid-less marker\'s grace pauses').toBe(9);
       const bare = fresh(base);
       holdMove(bare, '', 'pidless', driver);
@@ -329,7 +329,7 @@ for (const driver of DRIVERS) {
     it('[the-engine-r-mvf01] move-release removes only the named holder\'s marker: an absent one answers rc 0, another holder\'s stays', async () => {
       const sb = fresh(base);
       expect([(await rsv(sb, ['move-release', PID])).code, held(sb)]).toEqual([0, undefined]);
-      holdMove(sb, 'sqlite', 'live', driver);
+      holdMove(sb, other(driver), 'live', driver);
       const before = held(sb);
       for (const [args, line] of [
         [['move-release', '1'], own("the storage moving freeze is not held by pid '1'", 'ERR_INVALID_ARGUMENT')],
@@ -341,7 +341,7 @@ for (const driver of DRIVERS) {
         expect(held(sb)).toEqual(before);
       }
       const pidless = fresh(base);
-      holdMove(pidless, 'sqlite', 'pidless', driver);
+      holdMove(pidless, other(driver), 'pidless', driver);
       expect((await rsv(pidless, ['move-release', PID])).code).toBe(1);
       expect(held(pidless)).toBeDefined();
       expect((await rsv(sb, ['move-release', PID])).code).toBe(0);
@@ -356,7 +356,7 @@ for (const driver of DRIVERS) {
       };
       const sb = fresh(base);
       expect(await state(sb)).toBe('free\n');
-      for (const [holder, target, line] of [['live', 'sqlite', 'held sqlite\n'], ['dead', 'sqlite', 'stale sqlite\n'], ['pidless', 'sqlite', 'held sqlite\n'], ['pidless', '', 'held\n']] as const) {
+      for (const [holder, target, line] of [['live', other(driver), `held ${other(driver)}\n`], ['dead', other(driver), `stale ${other(driver)}\n`], ['pidless', other(driver), `held ${other(driver)}\n`], ['pidless', '', 'held\n']] as const) {
         const release = holdMove(sb, target, holder, driver);
         expect(await state(sb), `${holder} ${target}`).toBe(line);
         release();
@@ -419,8 +419,8 @@ describe('the drain reads the namespaces of the workspace it freezes', () => {
   });
 });
 
-describe.skipIf(!sqliteAvailable())('the move\'s own writes between two drivers', { concurrent: true }, () => {
-  for (const [source, target] of [['posix', 'sqlite'], ['sqlite', 'posix']] as const) {
+describe('the move\'s own writes between two drivers', { concurrent: true }, () => {
+  for (const [source, target] of [['posix', 'fixture'], ['fixture', 'posix']] as const) {
     describe(`${source} to ${target}`, { concurrent: true }, () => {
       let base: string;
       beforeAll(async () => {
@@ -432,7 +432,7 @@ describe.skipIf(!sqliteAvailable())('the move\'s own writes between two drivers'
           answer(await rsv(sb, ['store.put', 'mv', 'a/old'], 'old\n'), 'store.put');
           answer(await rsv(sb, ['store.delete', 'mv', 'a/old']), 'store.delete');
           writeFileSync(join(sb, '.contexture/config'), `storage.driver: ${source}\n`);
-        }, 'sqlite', `freeze-${source}-${target}`);
+        }, 'fixture', `freeze-${source}-${target}`);
       });
       const at = (sb: string, driver: string, ...args: string[]) => rsv(sb, [`--driver=${driver}`, ...args]);
 

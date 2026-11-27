@@ -7,7 +7,7 @@ import { sandbox } from '../support/sandbox';
 import { exec } from '../support/exec';
 import { moduleCall, moduleScript, shFunction } from '../support/sh';
 import { fresh, seed } from '../support/snapshot';
-import { DRIVERS, type Driver, sqliteAvailable } from '../support/stage';
+import { DRIVERS, type Driver } from '../support/stage';
 import { batchPayload } from '../support/store';
 import { answer, refused, refusedLike } from '../support/wire';
 
@@ -20,7 +20,7 @@ const own = (sb: string, fn: string, args: string[] = [], input = '', env: Recor
 const SHELLS = ['sh', ...(['/bin/dash', '/usr/bin/dash'].some((p) => existsSync(p)) ? ['dash'] : [])];
 
 for (const driver of DRIVERS) {
-  describe.skipIf(driver === 'sqlite' && !sqliteAvailable())(`the library's store calls on ${driver}`, { concurrent: true }, () => {
+  describe(`the library's store calls on ${driver}`, { concurrent: true }, () => {
     let snap: string;
     beforeAll(async () => {
       snap = await seed(async (sb) => void dataFile(sb, 'modules', 'libprobe', LIBPROBE), driver, 'library');
@@ -52,8 +52,7 @@ for (const driver of DRIVERS) {
 
     it('[the-engine-r-b3r6t] store_promote reaches the driver\'s optional promotion through the core resolver', async () => {
       const r = await own(fresh(snap), 'store_promote', ['x/']);
-      if (driver === 'posix') expect(answer(r, 'store.promote')).toEqual({ namespace: 'libprobe', prefix: 'x/', state: 'none' });
-      else refused(r, 'store.promote', 2, 'ERR_CAPABILITY_UNSUPPORTED', "unknown function 'store.promote'");
+      expect(answer(r, 'store.promote')).toEqual({ namespace: 'libprobe', prefix: 'x/', state: 'none' });
     });
 
     it('[the-engine-r9, the-engine-r19] answers the batch and the scan, and an escaped search query', async () => {

@@ -110,7 +110,7 @@ async function writeCorpus(sb: string): Promise<void> {
   if (pending.length) throw new Error(`the store seed refused: ${pending.map(([k]) => k).join(', ')}`);
 }
 
-export const sqliteCorpus = seedSteps('docs-sqlite', [
+export const storeCorpus = seedSteps('docs-store', [
   {
     name: 'corpus',
     build: async (sb) => {
@@ -119,4 +119,4 @@ export const sqliteCorpus = seedSteps('docs-sqlite', [
       rmSync(join(sb, CORPUS), { recursive: true });
     },
   },
-], 'sqlite');
+], 'fixture');

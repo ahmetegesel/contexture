@@ -3,13 +3,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DOCS_SHAPED, dataFile } from '../support/data-file';
-import { RECORD_ROOT, namespaceLock } from '../support/drawer';
+import { RECORD_ROOT, namespaceLock, placed } from '../support/drawer';
 import { holdLock, sleepShim } from '../support/locks';
 import { ROOT_USER, chmodPlant, pathPlant } from '../support/plants';
 import { sandbox } from '../support/sandbox';
 import { NEEDLE_ROWS, SEARCH_DATA, SEARCH_VALUES, modeList, searchAnswer } from '../support/search-fixture';
 import { fresh } from '../support/snapshot';
-import { DRIVERS, sqliteAvailable, stage } from '../support/stage';
+import { DRIVERS, stage } from '../support/stage';
 import { DOCS_KEYS, docsStore, listAnswer, plantScript, store } from '../support/store';
 import { answer, refused, refusedLike } from '../support/wire';
 
@@ -17,12 +17,12 @@ const ALL_KEYS = DOCS_KEYS.map(([k]) => k);
 
 const CARDS = {
   posix: `${JSON.stringify({ driver: 'posix', version: '4.0.0', contract: '4', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote'] })}\n`,
-  sqlite: `${JSON.stringify({ driver: 'sqlite', version: '4.0.0', contract: '4', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store'] })}\n`,
+  fixture: `${JSON.stringify({ driver: 'fixture', version: '4.0.0', contract: '4', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote'] })}\n`,
 };
 
 const HEALTH_ABSENT = {
   posix: { driver: 'posix', health: 'degraded', detail: 'the storage layer is not made yet for the namespace (the first write makes it)', store: 'absent' },
-  sqlite: { driver: 'sqlite', health: 'degraded', detail: 'database not created yet (will be initialized on the first write)', store: 'absent' },
+  fixture: { driver: 'fixture', health: 'degraded', detail: 'the storage layer is not made yet for the namespace (the first write makes it)', store: 'absent' },
 };
 
 async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise<{ driver: string; health: string; detail: string; store: string }> {
@@ -32,7 +32,7 @@ async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise
 }
 
 for (const driver of DRIVERS) {
-  describe.skipIf(driver === 'sqlite' && !sqliteAvailable())(`the store contract on ${driver}`, { concurrent: true }, () => {
+  describe(`the store contract on ${driver}`, { concurrent: true }, () => {
     let empty: string;
     let keyed: string;
     beforeAll(async () => {
@@ -279,7 +279,7 @@ for (const driver of DRIVERS) {
 
       it('[the-engine-r21] re-frames a failing search engine as the store.search line alone', async () => {
         const sb = fresh(keyed);
-        const restore = plantScript(sb, 'store-search', 'printf "store-search: error: planted search read failure (ERR_STORAGE_READ)\\n" >&2\nexit 2');
+        const restore = plantScript(sb, 'store-search', 'printf "store-search: error: planted search read failure (ERR_STORAGE_READ)\\n" >&2\nexit 2', driver);
         refused(await store(sb, driver).search('docs', 'exact', '20', q('a')), 'store.search', 2, 'ERR_STORAGE_READ', 'planted search read failure');
         restore();
         answer(await store(sb, driver).search('docs', 'exact', '20', q('a')), 'store.search');
@@ -338,18 +338,12 @@ for (const driver of DRIVERS) {
     });
 
     describe('faults the driver re-frames', () => {
-      it('[the-engine-r21] a failing value read leaves no partial scan answer: posix, its one pass read failing, names the key its encoder then failed on, sqlite refuses its one read whole', async () => {
+      it('[the-engine-r21] a failing value read leaves no partial scan answer: its one pass read failing, the driver names the key its encoder then failed on', async () => {
         const sb = fresh(keyed);
-        if (driver === 'posix') {
-          plantScript(sb, 'store-b64', 'printf "store-b64: planted encoder failure\\n" >&2\nexit 2');
-          const od = spawnSync('sh', ['-c', 'command -v od'], { encoding: 'utf8' }).stdout.trim();
-          const plant = pathPlant('od', `case "$3" in -tx1) printf 'od: planted read failure\\n' >&2; exit 1 ;; esac\nexec "${od}" "$@"`);
-          refused(await store(sb, driver, plant).scan('docs'), 'store.scan', 2, 'ERR_STORAGE_READ', "cannot read key 'workspace/B' in namespace 'docs'");
-          return;
-        }
-        const real = spawnSync('sh', ['-c', 'command -v sqlite3'], { encoding: 'utf8' }).stdout.trim();
-        const plant = pathPlant('sqlite3', `case "$*" in *"hex(value)"*) printf 'Error: planted read failure\\n' >&2; exit 1 ;; esac\nexec "${real}" "$@"`);
-        refused(await store(sb, driver, plant).scan('docs'), 'store.scan', 2, 'ERR_STORAGE_READ', 'the storage read failed');
+        plantScript(sb, 'store-b64', 'printf "store-b64: planted encoder failure\\n" >&2\nexit 2', driver);
+        const od = spawnSync('sh', ['-c', 'command -v od'], { encoding: 'utf8' }).stdout.trim();
+        const plant = pathPlant('od', `case "$3" in -tx1) printf 'od: planted read failure\\n' >&2; exit 1 ;; esac\nexec "${od}" "$@"`);
+        refused(await store(sb, driver, plant).scan('docs'), 'store.scan', 2, 'ERR_STORAGE_READ', "cannot read key 'workspace/B' in namespace 'docs'");
       });
     });
 
@@ -360,10 +354,9 @@ for (const driver of DRIVERS) {
         expect(r.stdout).toBe(CARDS[driver]);
       });
 
-      it('[the-engine-r-b3r6t, the-engine-r19] store.promote: posix answers none for a namespace with no fallback root; sqlite declares no promotion and answers its unknown function line', async () => {
+      it('[the-engine-r-b3r6t, the-engine-r19] store.promote answers none for a namespace with no fallback root', async () => {
         const r = await store(fresh(empty), driver).op('store.promote', ['docs', 'workspace/']);
-        if (driver === 'posix') expect(answer(r, 'store.promote')).toEqual({ namespace: 'docs', prefix: 'workspace/', state: 'none' });
-        else refused(r, 'store.promote', 2, 'ERR_CAPABILITY_UNSUPPORTED', "unknown function 'store.promote'");
+        expect(answer(r, 'store.promote')).toEqual({ namespace: 'docs', prefix: 'workspace/', state: 'none' });
       });
 
       it('[the-engine-r24] reports the store absent on a fresh stage, then present and ok once a value lands', async () => {
@@ -402,7 +395,7 @@ for (const driver of DRIVERS) {
 
       it('[the-engine-r24] refuses rc 2 ERR_STORAGE_READ when the core cannot read the declaration or stage its reader\'s stderr', async () => {
         const sb = fresh(empty);
-        const restore = plantScript(sb, 'store-data', 'printf "store-data: planted unreadable drawer\\n" >&2\nexit 2');
+        const restore = plantScript(sb, 'store-data', 'printf "store-data: planted unreadable drawer\\n" >&2\nexit 2', driver);
         refused(await store(sb, driver).op('storage.health', ['unit']), 'storage.health', 2, 'ERR_STORAGE_READ', 'planted unreadable drawer');
         restore();
         refused(await store(sb, driver, pathPlant('mktemp', 'exit 1')).op('storage.health', ['unit']), 'storage.health', 2, 'ERR_STORAGE_READ', "cannot create the driver's scratch file");
@@ -410,7 +403,7 @@ for (const driver of DRIVERS) {
 
       it('[the-engine-r24] scopes presence and the lock to the named namespace: a docs key and a held docs lock leave unit absent and unlocked', async () => {
         const sb = fresh(keyed);
-        if (driver === 'posix') mkdirSync(join(sb, RECORD_ROOT), { recursive: true });
+        mkdirSync(join(sb, placed(driver, RECORD_ROOT)), { recursive: true });
         const s = store(sb, driver);
         expect(await healthOf(s, 'unit')).toMatchObject({ health: 'ok', store: 'absent' });
         expect(await healthOf(s, 'docs')).toMatchObject({ health: 'ok', store: 'present' });

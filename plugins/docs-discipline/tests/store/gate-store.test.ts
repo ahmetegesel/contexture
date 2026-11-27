@@ -3,18 +3,17 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Run } from '@support/exec';
 import { fresh } from '@support/snapshot';
-import { sqliteAvailable } from '@support/stage';
 import { docs, gwWorkspace } from '../support/corpus';
 import { git, gitCommit } from '../support/git';
 
 const PROCESS_OWNED = 'UNTRACKED CLAIMANT: workspace/gw-unit';
 const CLEAN = 'CLEAN (PROCESS-OWNED)';
 
-describe.skipIf(!sqliteAvailable())('the gate on sqlite the posix way: git carries the delta, the store keeps no corpus file, so every claimant reads untracked', { concurrent: true }, () => {
+describe('the gate on a store driver the posix way: git carries the delta, the store keeps no corpus file at the docs root, so every claimant reads untracked', { concurrent: true }, () => {
   let gw: string;
   let px: string;
   beforeAll(async () => {
-    [gw, px] = await Promise.all([gwWorkspace('sqlite', 'gw-gate'), gwWorkspace('posix', 'gw-gate-posix')]);
+    [gw, px] = await Promise.all([gwWorkspace('fixture', 'gw-gate'), gwWorkspace('posix', 'gw-gate-posix')]);
   });
 
   const committed = async (snap: string): Promise<string> => {

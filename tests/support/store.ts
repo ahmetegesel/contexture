@@ -48,8 +48,10 @@ export function docsStore(driver: Driver, withKeys: boolean): Promise<string> {
   }, driver, withKeys ? 'docs-keys' : 'docs-store');
 }
 
-export function plantScript(sb: string, script: string, body: string): () => void {
-  const path = join(sb, '.contexture/storage/scripts', script);
+// plantScript: one storage core helper replaced in the sandbox, the fixture driver's own copy
+// when the fixture is the driver whose call meets it
+export function plantScript(sb: string, script: string, body: string, driver: Driver = 'posix'): () => void {
+  const path = join(sb, driver === 'fixture' ? '.contexture/extensions/storage/drivers/fixture/scripts' : '.contexture/storage/scripts', script);
   const saved = `${path}.real`;
   copyFileSync(path, saved);
   writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });

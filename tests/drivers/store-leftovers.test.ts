@@ -7,7 +7,7 @@ import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { driverPath } from '../support/driver';
 import { launch } from '../support/exec';
 import { ROOT_USER, chmodPlant } from '../support/plants';
-import { DRIVERS, sqliteAvailable, stage } from '../support/stage';
+import { stage } from '../support/stage';
 import { listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
 
@@ -198,12 +198,3 @@ describe('the leftovers probe on posix', { concurrent: true }, () => {
     refused(await s.op('storage.leftovers', ['nope']), 'storage.leftovers', 1, 'ERR_ENTITY_NOT_FOUND', "namespace 'nope' is declared by no module data file");
   });
 });
-
-for (const driver of DRIVERS.filter((d) => d === 'sqlite')) {
-  describe.skipIf(!sqliteAvailable())('the leftovers probe on sqlite', () => {
-    it('[the-engine-r-lf7vr] a driver that keeps no file tree answers its unknown function line rc 2', async () => {
-      const sb = stage(driver, 'leftovers-sqlite');
-      refused(await store(sb, driver).op('storage.leftovers', ['unit']), 'storage.leftovers', 2, 'ERR_CAPABILITY_UNSUPPORTED', "unknown function 'storage.leftovers'");
-    });
-  });
-}

@@ -77,3 +77,10 @@ export function catalogCopy(sb: string, plugin: string): string {
   cpSync(join(ROOT, 'plugins', plugin), join(sb, 'plugins', plugin), { recursive: true });
   return plugin;
 }
+
+// fixtureCopy: the fixture driver package placed in the sandbox's catalog fallback under its
+// package name, installed by name as a catalog package is
+export function fixtureCopy(sb: string): string {
+  cpSync(join(ROOT, 'tests/fixtures/storage-fixture'), join(sb, 'plugins/storage-fixture'), { recursive: true });
+  return 'storage-fixture';
+}

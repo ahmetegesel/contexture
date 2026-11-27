@@ -8,7 +8,7 @@ import { exec, launch } from '../support/exec';
 import { shimPath } from '../support/plants';
 import { alive } from '../support/procs';
 import { moduleCall } from '../support/sh';
-import { DRIVERS, sqliteAvailable, stage } from '../support/stage';
+import { DRIVERS, stage } from '../support/stage';
 import { batchPayload, listAnswer, store } from '../support/store';
 import { waitFor } from '../support/unit';
 import { answer, refused } from '../support/wire';
@@ -161,7 +161,7 @@ describe('the key and value gate at the resolver\'s dispatch', { concurrent: tru
 });
 
 for (const driver of DRIVERS) {
-  describe.skipIf(driver === 'sqlite' && !sqliteAvailable())(`the key and value rule at its boundaries on ${driver}, through the resolver`, { concurrent: true }, () => {
+  describe(`the key and value rule at its boundaries on ${driver}, through the resolver`, { concurrent: true }, () => {
     const seg = (c: string, n: number) => c.repeat(n);
     const sandboxOf = (label: string) => {
       const sb = stage(driver, label);
@@ -207,7 +207,7 @@ for (const driver of DRIVERS) {
 }
 
 for (const driver of DRIVERS) {
-  describe.skipIf(driver === 'sqlite' && !sqliteAvailable())(`the twin check in one pass per batch on ${driver}`, () => {
+  describe(`the twin check in one pass per batch on ${driver}`, () => {
     let shims: string;
     beforeAll(() => {
       shims = shimPath();

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import { dataFile } from '../support/data-file';
-import { RECORD_ROOT, SQLITE_DB, declaredRoot, leaks, lockPath, moveMarker } from '../support/drawer';
+import { FIXTURE_PLACE, RECORD_ROOT, declaredRoot, leaks, lockPath, moveMarker } from '../support/drawer';
 import { exec, launch, type Run } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
 import { plantDriver } from '../support/planted';
@@ -11,7 +11,6 @@ import { alive } from '../support/procs';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { fresh, seedSteps } from '../support/snapshot';
-import { sqliteAvailable } from '../support/stage';
 import { type Action, batchPayload, listAnswer } from '../support/store';
 import { put } from '../support/tree';
 import { waitFor } from '../support/unit';
@@ -58,8 +57,8 @@ const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', e
   exec(resolver(sb), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
 const engine = (sb: string) => join(sb, '.contexture/storage/scripts/store-move');
 
-function configure(sb: string, driver?: string, database?: string): void {
-  const lines = [driver && `storage.driver: ${driver}`, database && `storage.database: ${database}`].filter(Boolean);
+function configure(sb: string, driver?: string, place?: string): void {
+  const lines = [driver && `storage.driver: ${driver}`, place && `storage.root: ${place}`].filter(Boolean);
   writeFileSync(join(sb, '.contexture/config'), lines.map((l) => `${l}\n`).join(''));
 }
 
@@ -139,7 +138,7 @@ const snap = seedSteps('store-move', [
         ...Array.from({ length: 200 }, (_, i): Action => ({ action: 'put', key: `wide/w${String(i + 1).padStart(3, '0')}`, value: `w${i}\n` })),
       ]),
   },
-], 'sqlite');
+], 'fixture');
 
 async function scans(sb: string, driver?: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
@@ -185,17 +184,17 @@ function pathless(sb: string, ...runs: Run[]): void {
 
 const runFolder = (sb: string) => join(sb, '.contexture/tmp/store-move');
 
-describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { concurrent: true }, () => {
-  it('[the-engine-r-mov01] posix to sqlite and back over every namespace, an empty value, a kept namespace, and a 6 MiB value: each leg copies, checks after the switch, and retires the old copy, the way back reading byte equal and the backup restoring by one batch', { timeout: 600_000 }, async () => {
+describe('store-move between posix and the fixture driver', { concurrent: true }, () => {
+  it('[the-engine-r-mov01] posix to the fixture driver and back over every namespace, an empty value, a kept namespace, and a 6 MiB value: each leg copies, checks after the switch, and retires the old copy, the way back reading byte equal and the backup restoring by one batch', { timeout: 600_000 }, async () => {
     const sb = fresh(await snap('big'));
     const before = await scans(sb, 'posix');
     const counts = { ...COUNT, store: 21 };
 
     let t = performance.now();
-    const there = await move(sb, ['copy', 'posix', 'sqlite']);
+    const there = await move(sb, ['copy', 'posix', 'fixture']);
     const thereMs = performance.now() - t;
     expect([there.code, there.stdout, there.stderr]).toEqual([0, copied(counts), '']);
-    configure(sb, 'sqlite');
+    configure(sb, 'fixture');
     const check = await move(sb, ['check', 'posix']);
     expect([check.code, check.stdout, check.stderr]).toEqual([0, checked(counts), '']);
     const retire = await move(sb, ['retire', 'posix', 'backup']);
@@ -211,37 +210,37 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
     }
 
     t = performance.now();
-    const back = await move(sb, ['copy', 'sqlite', 'posix']);
+    const back = await move(sb, ['copy', 'fixture', 'posix']);
     const backMs = performance.now() - t;
     expect([back.code, back.stdout, back.stderr]).toEqual([0, copied(counts), '']);
     configure(sb);
-    const recheck = await move(sb, ['check', 'sqlite']);
+    const recheck = await move(sb, ['check', 'fixture']);
     expect([recheck.code, recheck.stdout, recheck.stderr]).toEqual([0, checked(counts), '']);
-    const reretire = await move(sb, ['retire', 'sqlite', 'delete']);
+    const reretire = await move(sb, ['retire', 'fixture', 'delete']);
     expect([reretire.code, reretire.stderr]).toEqual([0, '']);
     expect(reretire.stdout.split('\n').slice(-2)).toEqual(['retired 82 keys in 4 namespaces, no backup kept', '']);
-    for (const ns of NAMESPACES) expect(await listed(sb, 'sqlite', ns), `${ns} retired`).toEqual([]);
+    for (const ns of NAMESPACES) expect(await listed(sb, 'fixture', ns), `${ns} retired`).toEqual([]);
 
     expect(await scans(sb, 'posix')).toEqual(before);
     expect(readdirSync(runFolder(sb)), 'the run keeps nothing once retired').toEqual([]);
     pathless(sb, there, check, retire, back, recheck, reretire);
-    expect(thereMs, 'the copy into sqlite with a 6 MiB value').toBeLessThan(180_000);
+    expect(thereMs, 'the copy into the fixture driver with a 6 MiB value').toBeLessThan(180_000);
     expect(backMs, 'the copy back into posix with a 6 MiB value').toBeLessThan(180_000);
 
     for (const ns of NAMESPACES) {
       const items: { key: string; value_b64: string }[] = JSON.parse(readFileSync(join(backup, ns, 'scan'), 'utf8')).items;
-      await load(sb, ns, items.map((i) => ({ action: 'put', key: i.key, value: unb64(i.value_b64) })), 'sqlite');
+      await load(sb, ns, items.map((i) => ({ action: 'put', key: i.key, value: unb64(i.value_b64) })), 'fixture');
     }
-    expect(await scans(sb, 'sqlite')).toEqual(before);
+    expect(await scans(sb, 'fixture')).toEqual(before);
   });
 
-  it('[the-engine-r-mov01] preflight answers the count to copy per namespace and writes nothing: no target database, the source unchanged', async () => {
+  it('[the-engine-r-mov01] preflight answers the count to copy per namespace and writes nothing: no target store, the source unchanged', async () => {
     const sb = fresh(await snap('base'));
     const before = await scans(sb, 'posix');
-    const r = await move(sb, ['preflight', 'posix', 'sqlite']);
+    const r = await move(sb, ['preflight', 'posix', 'fixture']);
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).toBe(`${NAMESPACES.map((ns) => `${ns}: ${COUNT[ns]} keys to copy${ns === 'notebook' ? KEPT : ''}\n`).join('')}ready to copy 81 keys in 4 namespaces\n`);
-    expect(existsSync(join(sb, SQLITE_DB)), 'no target database is made').toBe(false);
+    expect(existsSync(join(sb, FIXTURE_PLACE)), 'no target store is made').toBe(false);
     expect(await scans(sb, 'posix')).toEqual(before);
   });
 
@@ -252,7 +251,7 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
     ['adding', 'the dumps differ; the counts differ (source list 20, source scan 20, written 21, target scan 21, target list 21)', ['zz/extra: extra in the target']],
   ] as const)('[the-engine-r-mov01] the %s target fails the verify rc 2, the diagnosis naming each key from the two dumps, the namespaces before it copied', async (plant, why, details) => {
     const sb = fresh(await snap('base'));
-    plantDriver(sb, plant, plant, 'sqlite', 'store');
+    plantDriver(sb, plant, plant, 'fixture', 'store');
     const r = await move(sb, ['copy', 'posix', plant]);
     expect(r.stdout).toBe(`docs: 20 keys copied, dumps equal\nnotebook: 20 keys copied, dumps equal${KEPT}\n`);
     refusal(r, 'copy', 2, 'ERR_STORAGE_WRITE', `the copy of namespace 'store' fails: ${why}`, details);
@@ -262,35 +261,35 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
   it('[the-engine-r-mov01] a scan blind source (its list holding keys, its scan none) passes the dump compare and fails the counts', async () => {
     const sb = fresh(await snap('base'));
     plantDriver(sb, 'scanblind', 'scanblind', 'posix', 'store');
-    const r = await move(sb, ['copy', 'scanblind', 'sqlite']);
+    const r = await move(sb, ['copy', 'scanblind', 'fixture']);
     refusal(r, 'copy', 2, 'ERR_STORAGE_WRITE', "the copy of namespace 'store' fails: the counts differ (source list 20, source scan 0, written 0, target scan 0, target list 0)");
   });
 
   it('[the-engine-r-mov01] a wholly blind source (list and scan empty) fails on its storage health reading the store present, before any write', async () => {
     const sb = fresh(await snap('base'));
     plantDriver(sb, 'allblind', 'allblind', 'posix', 'store');
-    const r = await move(sb, ['copy', 'allblind', 'sqlite']);
+    const r = await move(sb, ['copy', 'allblind', 'fixture']);
     expect(r.stdout).toBe('');
     refusal(r, 'copy', 2, 'ERR_STORAGE_READ', 'the source lists no key of a namespace whose store its storage health reads present, so it cannot be read whole', ['store']);
-    expect(existsSync(join(sb, SQLITE_DB))).toBe(false);
+    expect(existsSync(join(sb, FIXTURE_PLACE))).toBe(false);
   });
 
   it('[the-engine-r-mov01] a target already holding keys refuses rc 1 ERR_ENTITY_EXISTS naming each namespace\'s count, nothing written', async () => {
     const sb = fresh(await snap('base'));
-    await load(sb, 'docs', [{ action: 'put', key: 'workspace/old', value: 'old\n' }], 'sqlite');
-    await load(sb, 'unit', [{ action: 'put', key: 'u9/state', value: 'old\n' }, { action: 'put', key: 'u9/backlog', value: 'old\n' }], 'sqlite');
-    const r = await move(sb, ['copy', 'posix', 'sqlite']);
+    await load(sb, 'docs', [{ action: 'put', key: 'workspace/old', value: 'old\n' }], 'fixture');
+    await load(sb, 'unit', [{ action: 'put', key: 'u9/state', value: 'old\n' }, { action: 'put', key: 'u9/backlog', value: 'old\n' }], 'fixture');
+    const r = await move(sb, ['copy', 'posix', 'fixture']);
     expect(r.stdout).toBe('');
     refusal(r, 'copy', 1, 'ERR_ENTITY_EXISTS', 'the target already holds keys and a move never merges, counted below', ['docs: 1 keys', 'unit: 2 keys']);
-    expect(await listed(sb, 'sqlite', 'store')).toEqual([]);
-    expect(await listed(sb, 'sqlite', 'docs')).toEqual(['workspace/old']);
+    expect(await listed(sb, 'fixture', 'store')).toEqual([]);
+    expect(await listed(sb, 'fixture', 'docs')).toEqual(['workspace/old']);
   });
 
   it('[the-engine-r-mov01] a source key outside the core key rule and one outside the document rules refuse rc 1, each named on its own line', async () => {
     const sb = fresh(await snap('base'));
     await load(sb, 'unit', [{ action: 'put', key: 'u1/other', value: 'x\n' }]);
     plantDriver(sb, 'listing', 'listing', 'posix', 'docs');
-    const r = await move(sb, ['preflight', 'listing', 'sqlite']);
+    const r = await move(sb, ['preflight', 'listing', 'fixture']);
     expect(r.stdout).toBe('');
     refusal(r, 'preflight', 1, 'ERR_INVALID_ARGUMENT', 'the source holds keys the move cannot carry, named below; rename or remove them and run again', [
       "docs: 'zz/Bad Key' is outside the key rule",
@@ -304,7 +303,7 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
     put(join(sb, STORE_ROOT, 'containers', 'bad name'), 'x\n');
     put(join(sb, DOCS_ROOT, 'workspace', 'bad name.md'), 'x\n');
     put(join(sb, STORE_ROOT, 'containers', '.c05Ab12Cd'), 'half\n');
-    const r = await move(sb, ['preflight', 'posix', 'sqlite']);
+    const r = await move(sb, ['preflight', 'posix', 'fixture']);
     expect(r.stdout).toBe('');
     refusal(r, 'preflight', 1, 'ERR_INVALID_ARGUMENT', "the source's posix store holds keys the move cannot carry, counted below; clear them and run again", [
       "docs: refused keys 1, keys outside the document rules 0; no sweep serves this namespace, so clearing them is the human's own act",
@@ -318,9 +317,9 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
   it('[the-engine-r-mov01] a killed writer\'s temp in an empty suffix namespace is never copied', async () => {
     const sb = fresh(await snap('base'));
     put(join(sb, STORE_ROOT, 'containers', '.c05Ab12Cd'), 'half\n');
-    const r = await move(sb, ['copy', 'posix', 'sqlite']);
+    const r = await move(sb, ['copy', 'posix', 'fixture']);
     expect([r.code, r.stdout]).toEqual([0, copied(COUNT)]);
-    expect(await listed(sb, 'sqlite', 'store')).toEqual(SEED.store.map((a) => a.key));
+    expect(await listed(sb, 'fixture', 'store')).toEqual(SEED.store.map((a) => a.key));
   });
 
   it('[the-engine-r-mov01] a namespace named like the preflight\'s own findings (blind, keys, left, say, target) preflights and copies as any other', async () => {
@@ -333,37 +332,37 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
     const all = [...NAMESPACES, ...names].sort();
     const n = (ns: string): number => (names.includes(ns) ? 1 : COUNT[ns as Namespace]);
     const keptBy = (ns: string): string => (ns === 'notebook' ? KEPT : '');
-    const pre = await move(sb, ['preflight', 'posix', 'sqlite']);
+    const pre = await move(sb, ['preflight', 'posix', 'fixture']);
     expect([pre.code, pre.stdout, pre.stderr]).toEqual([0, `${all.map((ns) => `${ns}: ${n(ns)} keys to copy${keptBy(ns)}\n`).join('')}ready to copy 86 keys in 9 namespaces\n`, '']);
-    const r = await move(sb, ['copy', 'posix', 'sqlite']);
+    const r = await move(sb, ['copy', 'posix', 'fixture']);
     expect([r.code, r.stdout, r.stderr]).toEqual([0, `${all.map((ns) => `${ns}: ${n(ns)} keys copied, dumps equal${keptBy(ns)}\n`).join('')}copied 86 keys in 9 namespaces\n`, '']);
   });
 
   it.each([
-    [{ CTX_STORAGE_CUSTOM_PATH: 'elsewhere.db' }, 'CTX_STORAGE_CUSTOM_PATH'],
-    [{ CTX_STORAGE_DRIVER: 'sqlite', CTX_STORAGE_MOVE: '1' }, 'CTX_STORAGE_DRIVER'],
+    [{ CTX_STORAGE_CUSTOM_PATH: 'elsewhere' }, 'CTX_STORAGE_CUSTOM_PATH'],
+    [{ CTX_STORAGE_DRIVER: 'fixture', CTX_STORAGE_MOVE: '1' }, 'CTX_STORAGE_DRIVER'],
   ])('[the-engine-r-mov01] a storage variable other than the token refuses every command rc 1, named, before any read', async (env, name) => {
     const sb = fresh(await snap('base'));
-    for (const args of [['preflight', 'posix', 'sqlite'], ['copy', 'posix', 'sqlite'], ['check', 'posix'], ['unwind', 'sqlite'], ['retire', 'posix', 'delete']]) {
+    for (const args of [['preflight', 'posix', 'fixture'], ['copy', 'posix', 'fixture'], ['check', 'posix'], ['unwind', 'fixture'], ['retire', 'posix', 'delete']]) {
       refusal(await move(sb, args, env), args[0], 1, 'ERR_INVALID_ARGUMENT',
         `the environment sets ${name}; a storage variable other than the move's token can point a driver elsewhere, so unset it and run again`);
     }
-    expect(existsSync(join(sb, SQLITE_DB))).toBe(false);
+    expect(existsSync(join(sb, FIXTURE_PLACE))).toBe(false);
   });
 
   it('[the-engine-r-mov01, the-engine-r-cj0ey] a namespace listing that leaves a module out refuses rc 2 quoting the reader\'s first reason', async () => {
     const sb = fresh(await snap('base'));
     dataFile(sb, 'modules', 'broken', 'key: <a>\nbogus: x\n');
-    const r = await move(sb, ['copy', 'posix', 'sqlite']);
+    const r = await move(sb, ['copy', 'posix', 'fixture']);
     expect([r.code, r.stdout]).toEqual([2, '']);
     expect(r.stderr).toMatch(/^store-move copy: error: the namespace listing left a module out: .*bogus.* \(ERR_STORAGE_READ\)\n$/);
   });
 
   it('[the-engine-r-mov01] check catches a source write that slipped in after the copy, naming the key', async () => {
     const sb = fresh(await snap('base'));
-    expect((await move(sb, ['copy', 'posix', 'sqlite'])).code).toBe(0);
+    expect((await move(sb, ['copy', 'posix', 'fixture'])).code).toBe(0);
     await load(sb, 'store', [{ action: 'put', key: 'containers/late', value: 'late\n' }]);
-    configure(sb, 'sqlite');
+    configure(sb, 'fixture');
     const r = await move(sb, ['check', 'posix']);
     expect(r.stdout).toBe(`docs: 20 keys, dumps equal through the configured driver\nnotebook: 20 keys, dumps equal through the configured driver${KEPT}\n`);
     refusal(r, 'check', 2, 'ERR_STORAGE_WRITE',
@@ -373,9 +372,9 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
 
   it('[the-engine-r-mov01] check catches a target the configured driver resolves elsewhere, and refuses while the configured driver is still the source', async () => {
     const sb = fresh(await snap('base'));
-    expect((await move(sb, ['copy', 'posix', 'sqlite'])).code).toBe(0);
+    expect((await move(sb, ['copy', 'posix', 'fixture'])).code).toBe(0);
     refusal(await move(sb, ['check', 'posix']), 'check', 1, 'ERR_INVALID_ARGUMENT', "the configured driver is still the source 'posix'; switch the storage driver before the check");
-    configure(sb, 'sqlite', '.contexture/tmp/elsewhere.db');
+    configure(sb, 'fixture', '.contexture/tmp/elsewhere');
     const r = await move(sb, ['check', 'posix']);
     expect(r.stdout).toBe('');
     expect(r.code).toBe(2);
@@ -386,10 +385,10 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
 
   it('[the-engine-r-mov01] once the check passes the unwind refuses, and a retire given the run\'s stamp writes into that one backup beside what the run already put there, a rerun in the same run writing it again', { timeout: 300_000 }, async () => {
     const sb = fresh(await snap('base'));
-    expect((await move(sb, ['copy', 'posix', 'sqlite'])).code).toBe(0);
-    configure(sb, 'sqlite');
+    expect((await move(sb, ['copy', 'posix', 'fixture'])).code).toBe(0);
+    configure(sb, 'fixture');
     expect((await move(sb, ['check', 'posix'])).code).toBe(0);
-    refusal(await move(sb, ['unwind', 'sqlite']), 'unwind', 1, 'ERR_INVALID_ARGUMENT', "this run holds a passed check of the source 'posix', so the configured driver holds the record; finish the old copy step with store-move retire instead");
+    refusal(await move(sb, ['unwind', 'fixture']), 'unwind', 1, 'ERR_INVALID_ARGUMENT', "this run holds a passed check of the source 'posix', so the configured driver holds the record; finish the old copy step with store-move retire instead");
     const stamp = '20261126-101010-4242';
     const bk = join(sb, `.contexture/backups/move-${stamp}`);
     put(join(bk, '@other/kept'), 'a part the run backed up first\n');
@@ -406,7 +405,7 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
 
   it('[the-engine-r-mov01] check and retire refuse a run that holds no copy or no passed check', async () => {
     const sb = fresh(await snap('base'));
-    configure(sb, 'sqlite');
+    configure(sb, 'fixture');
     refusal(await move(sb, ['check', 'posix']), 'check', 1, 'ERR_INVALID_ARGUMENT', "this run holds no copy from 'posix'; run store-move copy in the same run first");
     refusal(await move(sb, ['retire', 'posix', 'backup']), 'retire', 1, 'ERR_INVALID_ARGUMENT', "this run holds no passed check of the source 'posix'; run store-move check first");
     expect(await listed(sb, 'posix', 'unit')).toHaveLength(21);
@@ -414,34 +413,34 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
 
   it('[the-engine-r-mov01] unwind deletes exactly the keys the run wrote, sparing a key it did not write, and refuses a driver that is not the run\'s target', async () => {
     const sb = fresh(await snap('base'));
-    expect((await move(sb, ['copy', 'posix', 'sqlite'])).code).toBe(0);
-    await load(sb, 'unit', [{ action: 'put', key: 'zz/kept', value: 'mine\n' }], 'sqlite');
-    refusal(await move(sb, ['unwind', 'posix']), 'unwind', 1, 'ERR_INVALID_ARGUMENT', "this run wrote into 'sqlite', not 'posix'; unwind the run's own target");
+    expect((await move(sb, ['copy', 'posix', 'fixture'])).code).toBe(0);
+    await load(sb, 'unit', [{ action: 'put', key: 'zz/kept', value: 'mine\n' }], 'fixture');
+    refusal(await move(sb, ['unwind', 'posix']), 'unwind', 1, 'ERR_INVALID_ARGUMENT', "this run wrote into 'fixture', not 'posix'; unwind the run's own target");
     expect(await listed(sb, 'posix', 'unit')).toHaveLength(21);
-    const r = await move(sb, ['unwind', 'sqlite']);
+    const r = await move(sb, ['unwind', 'fixture']);
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).toBe(`${NAMESPACES.map((ns) => `${ns}: ${COUNT[ns]} keys unwound\n`).join('')}unwound 81 keys in 4 namespaces\n`);
-    for (const ns of ['docs', 'notebook', 'store']) expect(await listed(sb, 'sqlite', ns)).toEqual([]);
-    expect(await listed(sb, 'sqlite', 'unit')).toEqual(['zz/kept']);
-    expect((await move(sb, ['unwind', 'sqlite'])).stdout).toBe('unwound 0 keys in 0 namespaces\n');
+    for (const ns of ['docs', 'notebook', 'store']) expect(await listed(sb, 'fixture', ns)).toEqual([]);
+    expect(await listed(sb, 'fixture', 'unit')).toEqual(['zz/kept']);
+    expect((await move(sb, ['unwind', 'fixture'])).stdout).toBe('unwound 0 keys in 0 namespaces\n');
     expect(await scans(sb, 'posix')).toEqual(await scans(fresh(await snap('base')), 'posix'));
   });
 
   it('[the-engine-r-mov01] a refused batch stops the copy rc 2 naming the namespace and the keys written so far, and the unwind leaves every target namespace listing no key', async () => {
     const sb = fresh(await snap('wide'));
-    plantDriver(sb, 'refusing', 'refusing', 'sqlite', 'store');
+    plantDriver(sb, 'refusing', 'refusing', 'fixture', 'store');
     const r = await move(sb, ['copy', 'posix', 'refusing']);
     expect(r.stdout).toBe(`docs: 20 keys copied, dumps equal\nnotebook: 20 keys copied, dumps equal${KEPT}\n`);
     refusal(r, 'copy', 2, 'ERR_STORAGE_WRITE', "copying namespace 'store' stopped after 21 of 222 keys were written: the planted refusal");
-    expect(await listed(sb, 'sqlite', 'store')).toHaveLength(21);
+    expect(await listed(sb, 'fixture', 'store')).toHaveLength(21);
     const u = await move(sb, ['unwind', 'refusing']);
     expect([u.code, u.stdout, u.stderr]).toEqual([0, 'docs: 20 keys unwound\nnotebook: 20 keys unwound\nstore: 21 keys unwound\nunit: 0 keys unwound\nunwound 61 keys in 4 namespaces\n', '']);
-    for (const ns of NAMESPACES) expect(await listed(sb, 'sqlite', ns), ns).toEqual([]);
+    for (const ns of NAMESPACES) expect(await listed(sb, 'fixture', ns), ns).toEqual([]);
   });
 
   it('[the-engine-r-mov01] the copy writes in batches of at most 200 actions and 8 MiB of values, a value that does not fit opening its own batch', async () => {
     const sb = fresh(await snap('wide'));
-    const dir = plantDriver(sb, 'counting', 'counting', 'sqlite', 'store');
+    const dir = plantDriver(sb, 'counting', 'counting', 'fixture', 'store');
     const r = await move(sb, ['copy', 'posix', 'counting']);
     expect(r.code).toBe(2);
     const log = readFileSync(join(dir, 'log'), 'utf8').trim().split('\n').map((l) => l.split(' ').map(Number));
@@ -455,31 +454,31 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
     const sb = fresh(await snap('base'));
     const run = sandbox('move-run');
     const other = sandbox('move-other');
-    expect((await move(sb, ['copy', 'posix', 'sqlite'], { CTX_SCRATCH_ROOT: run })).code).toBe(0);
+    expect((await move(sb, ['copy', 'posix', 'fixture'], { CTX_SCRATCH_ROOT: run })).code).toBe(0);
     expect(readdirSync(run).sort()).toEqual([...NAMESPACES.map((ns) => `copied.${ns}`), 'move', ...NAMESPACES.map((ns) => `written.${ns}`)].sort());
     expect(readFileSync(join(run, 'written.docs'), 'utf8')).toBe(SEED.docs.map((a) => `${a.key}\n`).join(''));
-    expect((await move(sb, ['unwind', 'sqlite'], { CTX_SCRATCH_ROOT: other })).stdout).toBe('unwound 0 keys in 0 namespaces\n');
-    expect(await listed(sb, 'sqlite', 'docs')).toHaveLength(20);
-    expect((await move(sb, ['unwind', 'sqlite'], { CTX_SCRATCH_ROOT: run })).stdout).toContain('unwound 81 keys in 4 namespaces\n');
-    for (const ns of NAMESPACES) expect(await listed(sb, 'sqlite', ns)).toEqual([]);
+    expect((await move(sb, ['unwind', 'fixture'], { CTX_SCRATCH_ROOT: other })).stdout).toBe('unwound 0 keys in 0 namespaces\n');
+    expect(await listed(sb, 'fixture', 'docs')).toHaveLength(20);
+    expect((await move(sb, ['unwind', 'fixture'], { CTX_SCRATCH_ROOT: run })).stdout).toContain('unwound 81 keys in 4 namespaces\n');
+    for (const ns of NAMESPACES) expect(await listed(sb, 'fixture', ns)).toEqual([]);
   });
 
   it('[the-engine-r-mov01, the-engine-r-mvf01] under a held freeze the copy refuses without the token and the whole move runs with it: copy, check, and retire', async () => {
     const sb = fresh(await snap('base'));
-    const release = holdMove(sb, 'sqlite', 'live', 'posix');
+    const release = holdMove(sb, 'fixture', 'live', 'posix');
     try {
-      const no = await move(sb, ['copy', 'posix', 'sqlite']);
+      const no = await move(sb, ['copy', 'posix', 'fixture']);
       expect(no.stdout).toBe('');
       refusal(no, 'copy', 2, 'ERR_STORAGE_WRITE', "copying namespace 'docs' stopped after 0 of 20 keys were written: storage is being moved to another driver; retry after the move ends");
-      expect((await move(sb, ['unwind', 'sqlite'], moveToken())).code).toBe(0);
-      const r = await move(sb, ['copy', 'posix', 'sqlite'], moveToken());
+      expect((await move(sb, ['unwind', 'fixture'], moveToken())).code).toBe(0);
+      const r = await move(sb, ['copy', 'posix', 'fixture'], moveToken());
       expect([r.code, r.stdout]).toEqual([0, copied(COUNT)]);
-      configure(sb, 'sqlite');
+      configure(sb, 'fixture');
       expect((await move(sb, ['check', 'posix'], moveToken())).code).toBe(0);
       const retire = await move(sb, ['retire', 'posix', 'delete'], moveToken());
       expect([retire.code, retire.stderr]).toEqual([0, '']);
       for (const ns of NAMESPACES) expect(await listed(sb, 'posix', ns)).toEqual([]);
-      expect(await listed(sb, 'sqlite', 'unit')).toHaveLength(21);
+      expect(await listed(sb, 'fixture', 'unit')).toHaveLength(21);
     } finally {
       release();
     }
@@ -487,7 +486,7 @@ describe.skipIf(!sqliteAvailable())('store-move between posix and sqlite', { con
 
   it.each([['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const)('[the-engine-r-mov01] a %s stops the batch in flight at once, removes the work folder, and keeps the written keys for the unwind, its caller holding stdin open', async (sig, code) => {
     const sb = fresh(await snap('base'));
-    const dir = plantDriver(sb, 'hanging', 'hanging', 'sqlite', 'docs');
+    const dir = plantDriver(sb, 'hanging', 'hanging', 'fixture', 'docs');
     holdMove(sb, 'hanging', 'live', 'posix');
     const run = launch(engine(sb), ['copy', 'posix', 'hanging'], { cwd: sb, input: null, env: { CTX_ROOT: sb, ...moveToken() }, timeout: 60_000 });
     expect(await waitFor(() => existsSync(join(dir, 'pid')), 30_000)).toBe(true);

@@ -8,7 +8,7 @@ import { holdMove, moveToken } from '../support/locks';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { sandbox } from '../support/sandbox';
 import { fresh, seed } from '../support/snapshot';
-import { DRIVERS, sqliteAvailable } from '../support/stage';
+import { DRIVERS } from '../support/stage';
 import { batchPayload, listAnswer } from '../support/store';
 import { answer, overridden } from '../support/wire';
 
@@ -514,7 +514,7 @@ describe('the resolver', { concurrent: true }, () => {
 });
 
 for (const driver of DRIVERS) {
-  describe.skipIf(driver === 'sqlite' && !sqliteAvailable())(`the dispatch handshake serving ${driver}`, { concurrent: true }, () => {
+  describe(`the dispatch handshake serving ${driver}`, { concurrent: true }, () => {
     let snap: string;
     beforeAll(async () => {
       snap = await seed(async () => undefined, driver, 'handshake');
@@ -526,7 +526,7 @@ for (const driver of DRIVERS) {
       expect((await rsv(sb, ['has', 'store'])).code).toBe(0);
       expect((await rsv(sb, ['has', 'search.mode.exact'])).code).toBe(0);
       for (const retired of ['store.changelog', 'search.schema', 'search.mode.hybrid', 'search.mode.trigram']) expect([retired, (await rsv(sb, ['has', retired])).code]).toEqual([retired, 1]);
-      expect((await rsv(sb, ['has', 'store.promote'])).code).toBe(driver === 'posix' ? 0 : 1);
+      expect((await rsv(sb, ['has', 'store.promote'])).code).toBe(0);
     });
 
     it('[the-engine-r8] serves a card declaring the store.promote token, and the check of the configured driver passes', async () => {

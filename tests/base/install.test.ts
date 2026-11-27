@@ -5,10 +5,10 @@ import { ctx } from '../support/ctx';
 import { exec } from '../support/exec';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { sqliteAvailable } from '../support/stage';
+import { FIXTURE_PACKAGE } from '../support/stage';
 
 const INSTALL_SH = join(ROOT, 'install.sh');
-const CATALOG = ['ast-doc-graph', 'docs-discipline', 'git', 'starter-rhythms', 'storage-sqlite', 'toolchain-filters'];
+const CATALOG = ['ast-doc-graph', 'docs-discipline', 'git', 'starter-rhythms', 'toolchain-filters'];
 const SKIP_BASE = new Set(['tmp', 'AGENTS.generated.md']);
 
 function baseExecutables(dir = join(ROOT, 'base'), rel = ''): string[] {
@@ -41,6 +41,15 @@ function buildCleanBaseCopy(dest: string): void {
     },
   });
   cpSync(join(ROOT, 'plugins'), join(dest, 'plugins'), { recursive: true });
+}
+
+// driverSource: a source tree holding the payload, the catalog, and the fixture driver package
+// in it, so the installer's driver first order meets a driver package
+function driverSource(label: string): string {
+  const src = sandbox(label);
+  buildCleanBaseCopy(src);
+  cpSync(FIXTURE_PACKAGE, join(src, 'plugins/storage-fixture'), { recursive: true });
+  return src;
 }
 
 function pathWithoutGit(label: string): string {
@@ -208,26 +217,27 @@ describe.concurrent('the root installer install.sh', () => {
     expect(list.stdout).toContain('0 drift');
   });
 
-  it.skipIf(!sqliteAvailable())('--non-interactive --plugins=storage-sqlite (alone or after another plugin) installs the driver package first, moving the empty record into it, and closes naming the active storage driver with no activation step', { timeout: 600_000 }, async () => {
-    const sbSolo = sandbox('install-sqlite-solo');
-    const caller = sandbox('install-sqlite-caller');
-    const rSolo = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sbSolo, '--non-interactive', '--plugins=storage-sqlite'], { cwd: caller, timeout: 300_000 });
+  it('--non-interactive --plugins=storage-fixture (alone or after another plugin) installs the driver package first, moving the empty record into it, and closes naming the active storage driver with no activation step', { timeout: 600_000 }, async () => {
+    const src = driverSource('install-fixture-src');
+    const sbSolo = sandbox('install-fixture-solo');
+    const caller = sandbox('install-fixture-caller');
+    const rSolo = await exec('sh', [INSTALL_SH, '--from', src, '--dir', sbSolo, '--non-interactive', '--plugins=storage-fixture'], { cwd: caller, timeout: 300_000 });
     expect(rSolo.code, rSolo.stderr).toBe(0);
-    expect(rSolo.stdout).toContain('plugins installed: storage-sqlite');
-    expect(rSolo.stdout).toContain('storage driver: sqlite (its package install moved the record into it)');
+    expect(rSolo.stdout).toContain('plugins installed: storage-fixture');
+    expect(rSolo.stdout).toContain('storage driver: fixture (its package install moved the record into it)');
     expect(rSolo.stdout).not.toContain('store config set driver');
     expect(rSolo.stdout).not.toContain('installed: activate');
-    expect(readFileSync(join(sbSolo, '.contexture/config'), 'utf8')).toContain('package.storage-sqlite:');
-    expect(readFileSync(join(sbSolo, '.contexture/config'), 'utf8')).toMatch(/^storage\.driver: sqlite$/m);
+    expect(readFileSync(join(sbSolo, '.contexture/config'), 'utf8')).toContain('package.storage-fixture:');
+    expect(readFileSync(join(sbSolo, '.contexture/config'), 'utf8')).toMatch(/^storage\.driver: fixture$/m);
 
-    const sbMulti = sandbox('install-sqlite-multi');
-    const rMulti = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sbMulti, '--non-interactive', '--plugins=git,storage-sqlite'], { cwd: caller, timeout: 300_000 });
+    const sbMulti = sandbox('install-fixture-multi');
+    const rMulti = await exec('sh', [INSTALL_SH, '--from', src, '--dir', sbMulti, '--non-interactive', '--plugins=git,storage-fixture'], { cwd: caller, timeout: 300_000 });
     expect(rMulti.code, rMulti.stderr).toBe(0);
-    expect(rMulti.stdout).toContain('plugins installed: storage-sqlite git');
-    expect(rMulti.stdout).toContain('storage driver: sqlite (its package install moved the record into it)');
+    expect(rMulti.stdout).toContain('plugins installed: storage-fixture git');
+    expect(rMulti.stdout).toContain('storage driver: fixture (its package install moved the record into it)');
     expect(rMulti.stdout).not.toContain('store config set driver');
-    expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toMatch(/^storage\.driver: sqlite$/m);
-    expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toContain('package.storage-sqlite:');
+    expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toMatch(/^storage\.driver: fixture$/m);
+    expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toContain('package.storage-fixture:');
     expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toContain('package.git:');
   });
 
@@ -252,21 +262,22 @@ describe.concurrent('the root installer install.sh', () => {
     expect(gate.stderr).toContain('ctx docs gate: the corpus is empty');
   });
 
-  it.skipIf(!sqliteAvailable())('--non-interactive --plugins=docs-discipline,storage-sqlite installs storage-sqlite first, so its move finds the record empty and needs no old copy answer, and the docs corpus lives in the sqlite store', { timeout: 600_000 }, async () => {
-    const sb = sandbox('install-sqlite-docs');
-    const caller = sandbox('install-sqlite-docs-caller');
-    const r = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sb, '--non-interactive', '--plugins=docs-discipline,storage-sqlite'], { cwd: caller, timeout: 300_000 });
+  it('--non-interactive --plugins=docs-discipline,storage-fixture installs storage-fixture first, so its move finds the record empty and needs no old copy answer, and the docs corpus lives in the fixture store', { timeout: 600_000 }, async () => {
+    const src = driverSource('install-fixture-docs-src');
+    const sb = sandbox('install-fixture-docs');
+    const caller = sandbox('install-fixture-docs-caller');
+    const r = await exec('sh', [INSTALL_SH, '--from', src, '--dir', sb, '--non-interactive', '--plugins=docs-discipline,storage-fixture'], { cwd: caller, timeout: 300_000 });
     expect(r.code, r.stderr).toBe(0);
-    expect(r.stdout).toContain('plugins installed: storage-sqlite docs-discipline');
-    expect(r.stdout).toContain('storage driver: sqlite (its package install moved the record into it)');
+    expect(r.stdout).toContain('plugins installed: storage-fixture docs-discipline');
+    expect(r.stdout).toContain('storage driver: fixture (its package install moved the record into it)');
     expect(r.stdout).not.toContain('store config set driver');
     expect(r.stdout).not.toContain('installed: activate');
     const cfg = readFileSync(join(sb, '.contexture/config'), 'utf8');
-    expect(cfg).toMatch(/^storage\.driver: sqlite$/m);
-    expect(cfg).toContain('package.storage-sqlite:');
+    expect(cfg).toMatch(/^storage\.driver: fixture$/m);
+    expect(cfg).toContain('package.storage-fixture:');
     expect(cfg).toContain('package.docs-discipline:');
 
-    expect((await ctx(sb, 'store', 'config', 'get', 'driver')).stdout.trim()).toBe('sqlite');
+    expect((await ctx(sb, 'store', 'config', 'get', 'driver')).stdout.trim()).toBe('fixture');
     expect((await ctx(sb, 'docs', 'query', '--index')).stderr).toContain('ctx docs query: the corpus is empty');
     mkdirSync(join(sb, 'src'));
     writeFileSync(join(sb, 'src/demo.sh'), '#!/bin/sh\n');
@@ -328,7 +339,7 @@ describe.concurrent('the root installer install.sh', () => {
 
     const sbPick = sandbox('install-tty-pick');
     const ttyPick = join(caller, 'tty-pick.txt');
-    // catalog order: 1 ast-doc-graph, 2 docs-discipline, 3 git, 4 starter-rhythms, 5 storage-sqlite, 6 toolchain-filters
+    // catalog order: 1 ast-doc-graph, 2 docs-discipline, 3 git, 4 starter-rhythms, 5 toolchain-filters
     writeFileSync(ttyPick, 'y\ninfo git\n4\nn\nstarter-rhythms,3\ny\n');
     const picked = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sbPick], {
       cwd: caller,

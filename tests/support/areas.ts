@@ -1,6 +1,6 @@
 export const EVERY = '*';
 
-const CORE = ['harness', 'drivers', 'unit-record', 'unit-verbs', 'governance', 'filters', 'engine', 'hooks', 'laws', 'packages', 'base', 'store-module', 'integration', 'sqlite-smoke'];
+const CORE = ['harness', 'drivers', 'unit-record', 'unit-verbs', 'governance', 'filters', 'engine', 'hooks', 'laws', 'packages', 'base', 'store-module', 'integration', 'driver-smoke'];
 
 export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['tests/support/**', [EVERY]],
@@ -11,28 +11,28 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['tests/README.md', ['governance']],
   ...CORE.map((p): readonly [string, readonly string[]] => [`tests/${p}/**`, [p]]),
   ['tests/fixtures/compliance/**', ['unit-record']],
-  ['tests/fixtures/worked-package/**', ['packages', 'sqlite-smoke', 'governance']],
+  ['tests/fixtures/worked-package/**', ['packages', 'driver-smoke', 'governance']],
+  ['tests/fixtures/storage-fixture/**', ['drivers', 'harness', 'packages', 'base', 'engine', 'unit-verbs', 'store-module', 'driver-smoke', 'docs-discipline', 'ast-doc-graph']],
   ['base/AGENTS.md', ['laws', 'governance']],
   ['base/.contexture/ONBOARDING.md', ['governance']],
   ['base/.contexture/ctx', ['engine', 'filters', 'hooks', 'laws', 'packages', 'base', 'integration', 'governance']],
-  ['base/.contexture/config-lib', ['engine', 'drivers', 'packages', 'unit-verbs', 'unit-record', 'store-module', 'storage-sqlite', 'sqlite-smoke', 'integration', 'docs-discipline', 'governance', 'base']],
+  ['base/.contexture/config-lib', ['engine', 'drivers', 'packages', 'unit-verbs', 'unit-record', 'store-module', 'driver-smoke', 'integration', 'docs-discipline', 'governance', 'base']],
   ['base/.contexture/laws/**', ['laws', 'governance']],
   ['base/.contexture/laws/compose', ['governance', 'engine']],
   ['base/.contexture/package-install', ['packages', 'laws', 'governance']],
   ['base/.contexture/package-uninstall', ['packages', 'laws', 'governance']],
   ['base/.contexture/modules/run/**', ['filters', 'engine', 'toolchain-filters', 'governance']],
-  ['base/.contexture/modules/unit/**', ['unit-record', 'unit-verbs', 'hooks', 'base', 'integration', 'sqlite-smoke', 'governance']],
+  ['base/.contexture/modules/unit/**', ['unit-record', 'unit-verbs', 'hooks', 'base', 'integration', 'driver-smoke', 'governance']],
   ['base/.contexture/modules/lane/**', ['unit-verbs', 'base', 'integration', 'governance']],
   ['base/.contexture/modules/store/**', ['store-module', 'base', 'engine', 'laws', 'governance']],
   ['base/.contexture/modules/rhythm/**', ['unit-verbs', 'base', 'packages', 'laws', 'engine', 'integration', 'governance']],
-  ['base/.contexture/storage/**', ['drivers', 'storage-sqlite', 'unit-record', 'unit-verbs', 'engine', 'base', 'store-module', 'integration', 'sqlite-smoke', 'docs-discipline', 'packages', 'governance']],
+  ['base/.contexture/storage/**', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'packages', 'governance']],
   // the workspace's own ideas module, tracked in the live drawer and never shipped: its suite is the engine project's, and the governance split census reads it
   ['.contexture/modules/ideas/**', ['engine', 'governance']],
   ['plugins/*/manifest', ['packages', 'governance']],
   ['plugins/*/.contexture/**', ['governance']],
   ['plugins/*/hooks/**', ['packages', 'governance']],
   ['plugins/*/README.md', ['governance']],
-  ['plugins/storage-sqlite/**', ['storage-sqlite', 'drivers', 'sqlite-smoke', 'packages']],
   ['plugins/docs-discipline/**', ['docs-discipline', 'packages', 'governance']],
   ['plugins/ast-doc-graph/**', ['ast-doc-graph', 'governance']],
   ['plugins/git/**', ['packages', 'laws', 'governance']],

@@ -1,18 +1,13 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { FALLBACK_ROOT, SQLITE_DB, RECORD_ROOT, declaredRoots } from '../support/drawer';
+import { FALLBACK_ROOT, FIXTURE_PLACE, RECORD_ROOT, declaredRoots } from '../support/drawer';
 import { exec } from '../support/exec';
-import { probeSqlite, stage } from '../support/stage';
+import { stage } from '../support/stage';
 import { unit } from '../support/unit';
 
-export function needSqlite(): void {
-  expect(probeSqlite(), 'sqlite3 3.44 or later on PATH: the pre-release set fails without it, since a skipped bypass guard proves nothing').toBe(true);
-}
-
-export function sqliteStage(label: string): string {
-  needSqlite();
-  return stage('sqlite', label);
+export function fixtureStage(label: string): string {
+  return stage('fixture', label);
 }
 
 function dataFiles(sb: string): string[] {
@@ -34,10 +29,10 @@ export async function storeKeys(sb: string, ns: string): Promise<string[]> {
   return JSON.parse(r.stdout).keys;
 }
 
-export async function inSqliteStore(sb: string, ns: string, keys: readonly string[]): Promise<void> {
-  expect(existsSync(join(sb, SQLITE_DB)), 'the store is the SQLite database').toBe(true);
+export async function inFixtureStore(sb: string, ns: string, keys: readonly string[]): Promise<void> {
+  expect(existsSync(join(sb, FIXTURE_PLACE)), 'the store is the fixture driver\'s place').toBe(true);
   expect(namespaceRoots(sb)).toEqual(expect.arrayContaining([RECORD_ROOT, FALLBACK_ROOT]));
-  expect(residue(sb), 'a namespace root folder under a SQLite store is a posix residue').toEqual([]);
+  expect(residue(sb), 'a namespace root folder under a store driver is a posix residue').toEqual([]);
   expect(await storeKeys(sb, ns)).toEqual(expect.arrayContaining([...keys]));
 }
 

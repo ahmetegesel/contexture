@@ -37,7 +37,11 @@ export function parseFallbackRoot(dataFile: string = UNIT_DATA): string {
 
 export const FALLBACK_ROOT = parseFallbackRoot();
 
-export const SQLITE_DB = '.contexture/sessions.db';
+// the fixture driver's default place, holding every namespace's root under that driver
+export const FIXTURE_PLACE = '.contexture/fixture';
+
+// placed: a declared root as the named driver keeps it, below the fixture's place or as declared
+export const placed = (driver: string, root: string): string => (driver === 'fixture' ? join(FIXTURE_PLACE, root) : root);
 
 // the leftovers nudge's day mark in the drawer's scratch (the unit verb library's stamp)
 export const LEFTOVERS_STAMP = '.contexture/tmp/unit-leftovers.stamp';
@@ -61,7 +65,7 @@ const LOCK_SEGMENTS = lockPath('/', unitLock('u')).split('/').filter(Boolean);
 const NAMESPACE_LOCK = namespaceLock('\0').split('\0').map(escRe).join('[^ ]*');
 
 export const RECORD_LEAK = new RegExp(
-  [RECORD_ROOT, FALLBACK_ROOT, SQLITE_DB.split('/').pop() ?? '', LOCK_SEGMENTS.slice(1, 3).join('/'), LOCK_SEGMENTS.slice(2, 4).join('/')]
+  [RECORD_ROOT, FALLBACK_ROOT, LOCK_SEGMENTS.slice(1, 3).join('/'), LOCK_SEGMENTS.slice(2, 4).join('/')]
     .map(escRe)
     .concat([NAMESPACE_LOCK, 'lanes\\/[^ ]*\\/(recipe|journal|report)', '(state|backlog|journal|knowledge|recipe|report)\\.md', 'sessions? (folder|drawer|directory)', '\\.contexture\\/(extensions\\/)?modules\\b', '\\.contexture\\/config\\b', '\\.contexture\\/storage\\.conf\\b', 'config\\.lock', escRe(moveMarker())])
     .join('|'),

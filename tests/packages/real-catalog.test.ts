@@ -4,15 +4,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { ctx, ctxIn } from '../support/ctx';
 import { exec } from '../support/exec';
 import { compose, count, layer, layerBytes, lineOf } from '../support/laws';
-import { catalogCopy, extPath, install, isExec, out, uninstall } from '../support/packages';
+import { catalogCopy, extPath, install, out, uninstall } from '../support/packages';
 import { ROOT } from '../support/root';
-import { sqliteAvailable, stage } from '../support/stage';
+import { stage } from '../support/stage';
 import { firstByteDifference } from '../support/tree';
 
 const sandbox = () => stage('posix', 'pkg-catalog');
-const PLUGINS = ['docs-discipline', 'ast-doc-graph', 'storage-sqlite', 'toolchain-filters', 'starter-rhythms', 'git'] as const;
+const PLUGINS = ['docs-discipline', 'ast-doc-graph', 'toolchain-filters', 'starter-rhythms', 'git'] as const;
 const manifest = (p: string): string => join(ROOT, 'plugins', p, 'manifest');
-const SQLITE = join(ROOT, 'plugins/storage-sqlite/.contexture/extensions/storage/drivers/sqlite');
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 
 describe.concurrent('the real catalog installs by catalog name through ctx package', () => {
@@ -73,20 +72,6 @@ describe.concurrent('the real catalog installs by catalog name through ctx packa
     ]);
   });
 
-  it.skipIf(!sqliteAvailable())('[the-engine-r19, the-engine-r23, plugins-r6] storage-sqlite installs, moving the record in, resolves from the extension root, never lists, and uninstalls, moving it back, while the retired driver name fts5 resolves nothing', { timeout: 900_000 }, async () => {
-    const sb = sandbox();
-    const sqlitePkg = catalogCopy(sb, 'storage-sqlite');
-    expect((await install(sb, sqlitePkg)).code).toBe(0);
-    expect(isExec(extPath(sb, 'storage/drivers/sqlite/driver'))).toBe(true);
-    const got = await exec('./.contexture/storage/scripts/driver-resolver', ['resolve'], { cwd: sb, env: { CTX_STORAGE_DRIVER: 'sqlite' } });
-    expect(out(got)).toBe(join(realpathSync(sb), '.contexture/extensions/storage/drivers/sqlite/driver'));
-    const retired = await exec('./.contexture/storage/scripts/driver-resolver', ['resolve'], { cwd: sb, env: { CTX_STORAGE_DRIVER: 'fts5' } });
-    expect([retired.code === 0, retired.stdout]).toEqual([false, '']);
-    expect((await ctx(sb, 'help', '--all')).stdout).not.toContain('storage-sqlite');
-    expect((await uninstall(sb, sqlitePkg)).code).toBe(0);
-    expect(existsSync(extPath(sb, 'storage/drivers/sqlite/driver'))).toBe(false);
-  });
-
   it.each([
     ['ast-doc-graph', 'modules/ast-doc-graph/module'],
     ['toolchain-filters', 'modules/toolchain-filters/filters'],
@@ -141,20 +126,7 @@ describe.concurrent('the real package manifests', () => {
     expect(await pkgv('starter-rhythms', 'parts')).toBe('rhythms rhythms');
     expect(await pkgv('git', 'kind')).toBe('feature');
     expect(await pkgv('git', 'parts')).toBe('module modules/git');
-    expect(await pkgv('storage-sqlite', 'kind')).toBe('driver');
-    expect(await pkgv('storage-sqlite', 'driver')).toBe('sqlite');
-    expect(await pkgv('storage-sqlite', 'format')).toBe('6');
-    expect(await pkgv('storage-sqlite', 'parts')).toBe('driver storage/drivers/sqlite');
-    for (const p of PLUGINS.filter((n) => n !== 'storage-sqlite')) expect(await pkgv(p, 'format')).toBe('');
-  });
-
-  it('[plugins-r9, the-engine-r23] the sqlite driver sits at its extension-relative driver path with no module file and declares sqlite, 4.0.0, contract 4', async () => {
-    expect(existsSync(join(SQLITE, 'module'))).toBe(false);
-    expect(isExec(join(SQLITE, 'driver'))).toBe(true);
-    const cap = (await exec('sh', [join(SQLITE, 'driver'), 'capability'], { cwd: sb })).stdout;
-    expect(cap).toContain('"driver":"sqlite"');
-    expect(cap).toContain('"version":"4.0.0"');
-    expect(cap).toContain('"contract":"4"');
+    for (const p of PLUGINS) expect(await pkgv(p, 'format')).toBe('');
   });
 
   it('[plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata and passes ctx package catalog and info', async () => {
