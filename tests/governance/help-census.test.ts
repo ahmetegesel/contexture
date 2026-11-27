@@ -5,6 +5,7 @@ import { ctx } from '../support/ctx';
 import { exec } from '../support/exec';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
+import { writeModule } from '../support/modules';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { kids } from './walk';
@@ -39,10 +40,28 @@ function arms(stdout: string, root = ROOT): string[] {
     });
 }
 
+// no shipped verb declares the help hook, so the census plants one: a workspace module whose
+// verb computes a manual in help mode, which keeps the hook cases below from going blind
+const PLANTED_HOOK = 'hookplant manual';
+const plantedHook = [
+  '#!/bin/sh',
+  '# summary: the planted help hook verb: a manual computed in help mode',
+  '# usage: ctx hookplant manual',
+  '# help: the fixed line above the computed manual',
+  '# help-from: code',
+  'if [ "${CTX_HELP:-}" = 1 ]; then',
+  '  printf "The manual of ctx %s %s, computed in help mode.\\n" "$CTX_HELP_MODULE" "$CTX_HELP_VERB"',
+  '  exit 0',
+  'fi',
+  'printf "manual\\n"',
+  '',
+].join('\n');
+
 function staged(label: string): string {
   const sb = stage('posix', label);
   for (const p of kids(join(ROOT, 'plugins'))) if (existsSync(join(p, '.contexture'))) cpSync(join(p, '.contexture'), join(sb, '.contexture'), { recursive: true });
   if (existsSync(IDEAS)) cpSync(IDEAS, join(sb, '.contexture/modules/ideas'), { recursive: true });
+  writeModule(sb, 'modules', 'hookplant', { manifest: '# summary: the help census plant\n', files: { 'scripts/manual': plantedHook } });
   return sb;
 }
 
@@ -64,7 +83,7 @@ async function subcommands(sb: string, shipped: readonly [string, string][]): Pr
   return out;
 }
 
-// every shipped verb declaring the help hook, as <module> <module dir> <verb>
+// every verb declaring the help hook (the shipped ones and the plant), as <module> <module dir> <verb>
 function hooked(sb: string): [string, string, string][] {
   const roots = [join(sb, '.contexture/modules'), join(sb, '.contexture/extensions/modules')];
   return roots.flatMap((r) =>
@@ -157,9 +176,9 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
     expect(r.stdout).toContain('files 1 arms 7');
   });
 
-  it('[the-engine-r7] every shipped verb\'s sole -h and --help print ctx <module> help <verb> byte for byte on stdout rc 0 with an empty stderr', async () => {
+  it('[the-engine-r7] every listed verb\'s sole -h and --help print ctx <module> help <verb> byte for byte on stdout rc 0 with an empty stderr', async () => {
     expect(shipped.length).toBeGreaterThanOrEqual(VERB_FLOOR);
-    for (const must of ['unit fold', 'unit objective', 'lane create', 'rhythm show', 'store config', 'ideas add', 'docs search', 'ast-doc-graph query']) expect(shipped.map((s) => s.join(' '))).toContain(must);
+    for (const must of [PLANTED_HOOK, 'unit objective', 'lane create', 'rhythm show', 'store config', 'ideas add', 'docs search', 'ast-doc-graph query']) expect(shipped.map((s) => s.join(' '))).toContain(must);
     const bad = (
       await Promise.all(
         shipped.map(async ([m, v]) => {
@@ -171,9 +190,9 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
     expect(bad).toEqual([]);
   });
 
-  it('[the-engine-r7, modules-r2] every shipped verb declaring the help hook, run directly in help mode, exits 0 with an empty stderr, its stdout the tail ctx <module> help <verb> prints after the table; a plant without the line yields no tail', async () => {
+  it('[the-engine-r7, modules-r2] every verb declaring the help hook, the planted one among them, run directly in help mode, exits 0 with an empty stderr, its stdout the tail ctx <module> help <verb> prints after the table; a plant without the line yields no tail', async () => {
     const hooks = hooked(sb);
-    expect(hooks.map(([m, , v]) => `${m} ${v}`)).toContain('unit fold');
+    expect(hooks.map(([m, , v]) => `${m} ${v}`)).toContain(PLANTED_HOOK);
     const plain = staged('help-census-plain');
     for (const [m, md, v] of hooks) {
       const [full, run] = await Promise.all([ctx(sb, m, 'help', v), direct(sb, m, md, v)]);
