@@ -19,7 +19,7 @@ asset inside the module, enforced by the write verbs), and the workspace gets it
 storage driver holds them (posix as files under the docs
 namespace's root in the drawer, `.contexture/docs/<repo>/<slug>.md`, beside the
 other modules' data, so the repository's own `docs/` folder belongs to people;
-a store driver such as the storage-sqlite plugin's in its store) and every verb reaches
+a store driver package's driver in its own storage) and every verb reaches
 them through it; the write verbs change a doc block by block; `ctx docs search` finds the entities a term names and `ctx docs get` prints one; `ctx docs query` serves the index, the projections, the lookups, and the
 rule and pitfall views; `ctx docs check` compares a git change delta against
 the corpus (coverage, freshness, and dead sources: a deleted file a doc still
@@ -62,7 +62,7 @@ What lands where:
 | `.contexture/extensions/rhythms/docs-authoring.md`, `.contexture/extensions/rhythms/docs-drift.md` | the two procedure rhythms | install (rhythms part) |
 | `docs/work.md` | the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW | reference (copy it into the workspace's own `.contexture/rhythms/` to own it; the starter-rhythms plugin owns the installed generic `work`) |
 | `tests/sample/` | the fictional two-repo demo corpus (a workspace conventions doc among it) plus a demo backlog | reference (never copied) |
-| `tests/` | the plugin's vitest project `docs-discipline`: the engines and helpers alone (`unit/`), the census, the grammar agreement, the flag collision check, the glob rule's one home, and the package shape (`static/`), the verbs end to end on posix (`integration/`), the read refusal on a driver without a store (`fault/`), and the git path cases on sqlite (`store/`) | reference (never copied) |
+| `tests/` | the plugin's vitest project `docs-discipline`: the engines and helpers alone (`unit/`), the census, the grammar agreement, the flag collision check, the glob rule's one home, and the package shape (`static/`), the verbs end to end on posix (`integration/`), the read refusal on a driver without a store (`fault/`), and the git path cases under a store driver, the test suite's fixture driver package (`store/`) | reference (never copied) |
 | `tests/write/` | the edit engine's seeds, payloads, and goldens: every write verb's result byte for byte | reference (never copied) |
 | `tests/census.awk`, `tests/census-allow.txt` | the single-door census of the module and its classified allow-list | reference (never copied) |
 | `tests/grammar-agreement.awk` | the grammar agreement check the static tests run: the `#%` schema, the prose shapes, and the audit's kind and block lists agree | reference (never copied) |
@@ -243,7 +243,7 @@ into an existing file; `seed` means it is starting content to adapt; and
    fictional and never part of the adopted corpus; `tests/` holds the
    plugin's own vitest project (the engines, the write verbs, the read verbs,
    the gate matrix over the sample, the census, the grammar agreement check,
-   and the git path cases on sqlite), lives with the plugin, and is never
+   and the git path cases under a store driver), lives with the plugin, and is never
    copied.
 
 ## Verify
@@ -413,7 +413,7 @@ it walk below runs every one of these.
   logical address `docs/<repo>/<slug>.md`, whatever the caller's spelling.
 - A driver that does not serve the store contract (without the capability `store`)
   makes every read verb refuse rc 2 naming the capability.
-- Under a store driver (the storage-sqlite plugin among them) the corpus leaves
+- Under a store driver (any driver package) the corpus leaves
   git and no driver keeps a change log, so the check and the gate read git's
   delta as they do under posix with an untracked corpus: a doc
   write rides no git delta, every claimant reads untracked, and a changed
@@ -595,7 +595,7 @@ from the release that carries the generic storage layer; an older base makes eve
 read verb refuse rc 2), and git for the close gate's delta, the check's claimant trackedness
 probe, and the matrix's planted fixture repository (a non-repository run of
 the check reads claimants untracked and reports the process-owned verdict;
-the audit needs no repository). A store driver brings its own needs (the storage-sqlite plugin: sqlite3 3.44 or later).
+the audit needs no repository). A store driver package brings its own needs.
 Nothing is installed: no runtime, no network.
 The optional ast-doc-graph plugin pairs with this one: its docs extractor
 reads the corpus grammar.
@@ -607,8 +607,9 @@ the plugin's test, and the plugin's vitest project (`bun run
 test:docs-discipline` from the repository's `tests/` folder) drives the
 engines, the verbs, and the gate matrix, staged from the repository's shipped
 core (`base/`) and this plugin's own copies, never an adopted drawer; the
-logic runs once on posix, and the git path cases run on sqlite (the
-storage-sqlite plugin's copy configured; skipped without sqlite3 3.44 or later). The
+logic runs once on posix, and the git path cases run under a store driver (the
+test suite's fixture driver package configured, a renamed copy of the posix driver
+keeping the store below its own folder of the drawer). The
 project also runs the single-door census (`tests/census.awk` over
 `tests/census-allow.txt`): a new corpus read or path print outside
 `scripts/docs-io.sh` fails it until the allow-list names it on purpose. The
@@ -642,7 +643,7 @@ drawer; it commits the corpus in a repository of its own, since the check reads
 a claimant outside git as untracked (the process-owned verdict) and never as
 stale. The commands then run through the staged `ctx` (in an adopted workspace
 the same commands run as `ctx docs ...`). The first part runs on posix, the
-second on the sqlite store.
+second under a store driver.
 
 ```sh
 scratch="../../.contexture/tmp/docs-walk"
@@ -1043,17 +1044,19 @@ kept a block scalar, the new rule placed after its neighbor):
     evidence: "publishOrderAccepted"
 ```
 
-The same corpus on the sqlite store (the storage-sqlite plugin beside this one;
-needs sqlite3 3.44 or later). Installing the driver package moves the corpus with
-the rest of the record: the installer copies every namespace from posix into the
-database, verifies it, switches the driver, and deletes the old posix copy as the
+The same corpus under a store driver (here the test suite's fixture driver
+package, a renamed copy of the posix driver that keeps the store below its own
+folder of the drawer; any driver package reads the same). Installing the driver
+package moves the corpus with the rest of the record: the installer copies every
+namespace from posix into the driver's store, verifies it, switches the driver,
+and deletes the old posix copy as the
 human answered (here `--delete-old`, given ahead), so the corpus files leave the
 drawer. The writes are committed first, and after the move the files leave git in
 a commit of their own:
 
 ```sh
 git -c user.name=walk -c user.email=walk@example.invalid commit -qam writes
-./.contexture/ctx package install ../../../plugins/storage-sqlite --delete-old
+./.contexture/ctx package install ../../../tests/fixtures/storage-fixture --delete-old
 git -c user.name=walk -c user.email=walk@example.invalid commit -qam "the corpus moves into the store"
 ```
 
@@ -1066,11 +1069,11 @@ unit: 0 keys copied, dumps equal
 copied 5 keys in 2 namespaces
 retired 5 keys in 2 namespaces, no backup kept
 compose: composed AGENTS.generated.md
-package-install: installed storage-sqlite (the SQLite storage driver) into .contexture/extensions (9 files: 9 added, 0 updated; 0 stale removed, 0 preserved); the record reads from the 'sqlite' driver
+package-install: installed storage-fixture (the fixture storage driver, the test suite's second driver) into .contexture/extensions (14 files: 14 added, 0 updated; 0 stale removed, 0 preserved); the record reads from the 'fixture' driver
 ```
 
-With no corpus folder left in the drawer, the verbs read the store and print what
-posix printed:
+With no corpus document left at the docs namespace's root, the verbs read the
+store and print what posix printed:
 
 ```sh
 ./.contexture/ctx docs audit
@@ -1165,7 +1168,7 @@ docs-check: CLEAN: all touched code files are covered and fresh.
 | `tests/sample/docs/...` | authored fresh: a fictional two-repo demo (a map, two unit docs, one operational doc) |
 | `tests/sample/docs/workspace/conventions.md` | the former install seed, moved verbatim: neutralized from the source ruleset (the docs, git, security, and typography rules, the authoring and drift procedure rules), now sample data the query, store, and rule cases read; the docs rules it holds ride the module's laws and rhythms |
 | `tests/sample/backlog.md` | authored fresh: a demo backlog used by the nudge walk |
-| `tests/` (the vitest project) | authored fresh: the engines alone over the sample, the write goldens, and committed expected output; the verbs end to end on posix; the read refusal on a planted driver; the git path cases on sqlite; the corpus under an alias's declared folder |
+| `tests/` (the vitest project) | authored fresh: the engines alone over the sample, the write goldens, and committed expected output; the verbs end to end on posix; the read refusal on a planted driver; the git path cases under the fixture driver; the corpus under an alias's declared folder |
 | `tests/write/` | authored fresh: the write verbs' seeds, payloads, and expected docs |
 | `tests/census.awk`, `tests/census-allow.txt` | authored fresh: the single-door census of the module (two instruments, names read with quotes deleted and the file-reading commands of a shell script counted, the classified allow-list by file and exact line, remainder zero) |
 | `tests/grammar-agreement.awk` | authored fresh: the agreement check of the `#%` schema, the prose shapes, and the audit's lists, refusing an empty side as a pass |

@@ -168,7 +168,7 @@ the refusal, the variable by package folder and by entry file, and the
 refusal of a variable without the API; a refusal case skips, naming the
 need, when a TypeScript 5 or 6 is reachable from the module or the sandbox
 ancestors.
-`integration/docs-root` proves the walk at the declared root: at the drawer root the same unit ids, rules, pitfalls, and governance edges a root `docs` walk gives, an adopter page in `docs/` unread, the walk folder recorded, a corpus edit refreshed by the query, a removal leaving on a delta, the roots refusal writing no database, the outside root notice, the generic walk when no docs namespace is declared, an old `graph_meta` answering and gaining its column under both loader branches, and the empty docs side under the sqlite store.
+`integration/docs-root` proves the walk at the declared root: at the drawer root the same unit ids, rules, pitfalls, and governance edges a root `docs` walk gives, an adopter page in `docs/` unread, the walk folder recorded, a corpus edit refreshed by the query, a removal leaving on a delta, the roots refusal writing no database, the outside root notice, the generic walk when no docs namespace is declared, an old `graph_meta` answering and gaining its column under both loader branches, and the empty docs side under a store driver (the test suite's fixture driver).
 `integration/docs-walk`, `rebuild`, and `removed-files` prove a rule or
 pitfall before any `@doc` line skipped with its one warning, a code-only
 repository indexing rc 0, a repository with no docs folder walking its root

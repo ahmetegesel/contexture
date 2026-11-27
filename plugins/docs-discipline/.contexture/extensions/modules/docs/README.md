@@ -335,8 +335,8 @@ The plugin's tests are the vitest project `docs-discipline` in
 harness). Every test stages a sandbox under the workspace's `.contexture/tmp/`
 from the shipped copies alone: the runtime, the unit and lane modules, and the
 storage core from `base/`, this module (its grammar asset riding inside it)
-from the plugin, and on sqlite the storage-sqlite plugin's driver copy with
-`storage.driver: sqlite`; the engines run under the system awk. The logic runs
+from the plugin, and under a store driver the test suite's fixture driver part
+with `storage.driver: fixture`; the engines run under the system awk. The logic runs
 once, on posix. `unit/` drives each engine alone over files: `docs-edit.awk`
 against the `tests/write/` goldens (every success byte for byte, every
 refusal) and the opaque ids under a fixed seed (the draw, the draw again past
@@ -431,14 +431,13 @@ the index and every projection equal, the move first keeping every doc byte,
 the move form refusing an existing target, a fresh install beside pages that
 are no corpus docs passing and seeding nothing, two planted repos named, and a
 store driver never refusing. `store/` keeps the
-cases on the sqlite driver: the corpus written through `ctx docs write` with the
+cases under a store driver, the fixture driver: the corpus written through `ctx docs write` with the
 docs folder removed and read back unchanged through `ctx docs write --replace
 --dry-run`, the gate on the git path (a code change alone reading `UNTRACKED
 CLAIMANT` and the process-owned clean with the same lines posix prints, a doc
 written through the store never riding, the `--since` notice, `--stdin`), and a
-parity smoke of the read verbs against the engines' expected output; it skips when
-sqlite3 3.44 or later is absent. Needs: POSIX awk and sh, `base/` beside `plugins/`, git,
-and for `store/` sqlite3 3.44 or later.
+parity smoke of the read verbs against the engines' expected output. Needs: POSIX
+awk and sh, `base/` beside `plugins/`, and git.
 
 ## The gate's matrix
 
