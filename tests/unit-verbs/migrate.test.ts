@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync 
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
+import { driverPath } from '../support/driver';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { must, run, seedUnit, unit } from '../support/unit';
@@ -201,5 +202,35 @@ describe.concurrent('the gradual record root move: the fallback read, the warnin
     expect(r.stdout).toContain('--forward=<old prefix>=<new prefix>, once per run, forwards the addresses of entities that moved to a new owner');
     expect(r.stdout).toContain('target not found, owner not installed, owner has no get verb, or target not checked');
     expect(r.stdout).not.toMatch(/\.contexture|\//);
+  });
+});
+
+// noPromote: the configured driver a driver package of no fallback root stands for, planted at the
+// extension root: the sandbox's posix driver behind a card without the store.promote token, its
+// store.promote answering the unknown function line
+function noPromote(sb: string): void {
+  const card = '{"driver":"nopromote","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"the exact rule"}],"optional":["store"]}';
+  const dir = join(sb, '.contexture/extensions/storage/drivers/nopromote');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'driver'), [
+    '#!/bin/sh',
+    'case "${1:-}" in',
+    `  capability) printf '%s\\n' '${card}'; exit 0 ;;`,
+    `  store.promote) printf "store.promote: error: unknown function 'store.promote' (ERR_CAPABILITY_UNSUPPORTED)\\n" >&2; exit 2 ;;`,
+    'esac',
+    `exec "${driverPath(sb, 'posix')}" "$@"`,
+    '',
+  ].join('\n'), { mode: 0o755 });
+  writeFileSync(join(sb, '.contexture/config'), 'storage.driver: nopromote\n');
+}
+
+describe('ctx unit migrate under a store that keeps no fallback root', () => {
+  it('[the-record-r-4gj4k] under a driver declaring no store.promote, migrate --all prints that nothing moves, rc 0, never calling the promotion its driver refuses', async () => {
+    const sb = stage('posix', 'migrate-nopromote');
+    noPromote(sb);
+    await seedUnit(sb, 'f-u');
+    const r = await unit(sb, 'migrate', '--all');
+    expect([r.code, r.stderr, r.stdout.split('\n')[0]]).toEqual([0, '', 'root move: nothing moves, the storage layer keeps no fallback']);
+    expect(r.stdout.endsWith('migrated: 0\n')).toBe(true);
   });
 });
