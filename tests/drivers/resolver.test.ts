@@ -254,7 +254,8 @@ describe('the resolver', { concurrent: true }, () => {
     const help = 'driver-resolver: ERROR: store.put refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)\n';
     const release = holdMove(sb, 'posix', 'live', 'posix');
     try {
-      for (const env of [{ CTX_HELP: '1' }, { CTX_HELP: '1', ...moveToken() }, { CTX_HELP: '1', CTX_STORAGE_DRIVER: 'nosuch' }]) {
+      const envs: Record<string, string>[] = [{ CTX_HELP: '1' }, { CTX_HELP: '1', ...moveToken() }, { CTX_HELP: '1', CTX_STORAGE_DRIVER: 'nosuch' }];
+      for (const env of envs) {
         const r = await rsv(sb, ['store.put', 'unit', 'unit/probe/x'], 'frozen help probe\n', env);
         expect([r.code, r.stdout, r.stderr], JSON.stringify(env)).toEqual([1, '', help]);
       }
