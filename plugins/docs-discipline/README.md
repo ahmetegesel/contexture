@@ -1051,8 +1051,8 @@ package moves the corpus with the rest of the record: the installer copies every
 namespace from posix into the driver's store, verifies it, switches the driver,
 and deletes the old posix copy as the
 human answered (here `--delete-old`, given ahead), so the corpus files leave the
-drawer. The writes are committed first, and after the move the files leave git in
-a commit of their own:
+docs namespace's root. The writes are committed first, and after the move the files
+leave git in a commit of their own:
 
 ```sh
 git -c user.name=walk -c user.email=walk@example.invalid commit -qam writes
