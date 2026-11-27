@@ -41,15 +41,13 @@ functions plus the search entry, and the record's operations live in the unit mo
 the store. The health probes the named namespace's store, validated through `store-data`
 like any store function (a missing, extra, or malformed argument refuses rc 1
 `ERR_INVALID_ARGUMENT`, an undeclared namespace rc 1 `ERR_ENTITY_NOT_FOUND`, a
-declaration the core cannot read rc 2 `ERR_STORAGE_READ`), by one table on both drivers:
-the store not made (posix: the declared root and the declared fallback root both absent;
-sqlite: no database file, or a file holding no table) reads `degraded`, absent; made but
-unreadable (posix: either existing root) reads `error`, absent; presence is then counted
-(posix: the first key the namespace's pattern admits under its root or its fallback root,
-never a stray file; sqlite: the namespace's rows alone); unwritable (posix: either existing
-root) reads `error` with that presence, as do the sqlite checks (another schema reads
-present, a failed integrity check, an sqlite3 older than 3.44 with the store by the
-file's existence); `locked` replaces `ok` whatever the presence; the detail names no
+declaration the core cannot read rc 2 `ERR_STORAGE_READ`), by one table every driver
+answers in its own terms: the store not made (posix: the declared root and the declared
+fallback root both absent) reads `degraded`, absent; made but unreadable (posix: either
+existing root) reads `error`, absent; presence is then counted (posix: the first key the
+namespace's pattern admits under its root or its fallback root, never a stray file);
+unwritable (posix: either existing root) reads `error` with that presence; `locked`
+replaces `ok` whatever the presence; the detail names no
 folder, and the probe prints no fallback notice.
 
 The resolver holds every driver but the bundled posix one to the card at dispatch: the
@@ -103,8 +101,8 @@ kinds `stray_files`, `nonkey_folders`, `empty_folders`, `links`, `special_files`
 `newline_names` in that order, each `{"count","bytes"}` (`keys` is `documents` plus the
 `outside_keys` count, a refused key never a key; `entries` counts each name holding a newline once) (a leftover folder counts once,
 its regular files' bytes rolled in; a file `wc` cannot read and an unreadable folder count
-0 bytes). The sqlite driver keeps one database and no key file tree, so
-it answers its unknown function line rc 2 `ERR_CAPABILITY_UNSUPPORTED`. A walk costs what
+0 bytes). A driver that keeps no key file tree answers its unknown function
+line rc 2 `ERR_CAPABILITY_UNSUPPORTED`. A walk costs what
 the roots hold, every entry once: it is the whole walk the leftovers explain, so it runs
 only where a caller asks for it (`ctx unit diagnose --leftovers`, `ctx store check
 --leftovers`), never inside another function.
@@ -164,8 +162,8 @@ sweep would move the folder it moves into, or the lock it holds); a root that is
 another namespace's root or fallback root (as `store-data --list` names them) refuses rc 1
 `ERR_INVALID_ARGUMENT` naming both namespaces, a listing that cannot be read whole rc 2
 `ERR_STORAGE_READ`; a missing, unknown, or repeated argument, a malformed stamp or
-prefix, and both scopes refuse rc 1. The sqlite driver answers its unknown function line rc
-2. Its callers are `ctx unit migrate --sweep`
+prefix, and both scopes refuse rc 1. A driver that keeps no key file tree answers its
+unknown function line rc 2. Its callers are `ctx unit migrate --sweep`
 (per unit under its unit lock, `--prefix=<unit>/`, then `--loose` under `--all`) and
 `ctx store check --leftovers --sweep` (the store namespace whole).
 
@@ -193,14 +191,12 @@ the posix driver encodes per line and the reader decodes per escape; a value hol
 byte, which awk cannot carry, travels in base64 instead, encoded by `store-b64` before the
 line is packed, so a value it cannot read whole refuses the call as unreadable. Inside a
 value every double quote is escaped, so the item separator and a key's closing quote cannot
-occur in one. Both drivers pack the line with `store-pack`, which hands the value paths to
-`wc` and `cat` in runs of at most 32768 bytes, so a batched get of any size answers, and
-their answers are byte identical; the posix
-driver finds the asked keys by listing their own folders alone, one level each, in runs
+occur in one. The posix driver packs the line with `store-pack`, which hands the value paths to
+`wc` and `cat` in runs of at most 32768 bytes, so a batched get of any size answers; it
+finds the asked keys by listing their own folders alone, one level each, in runs
 bounded below the system's argument limit, as the walk of their common folder would list
 them (the exact stored spelling, the root's copy first), so a read across many units never
-walks the namespace, and sqlite writes them in one
-`sqlite3` call.
+walks the namespace.
 
 Keys are exact and meet one key and value rule, the text of `scripts/store-key.awk`, so
 every key any caller can write is one every driver, posix included, can hold on any
@@ -294,8 +290,8 @@ first, a killed writer's residue moving with the folder), the card declaring the
 `store.promote` token; a move that empties the fallback root removes it as the write
 path's does, and a `none` answer over an empty fallback root removes that root too, so a
 sweep after every prefix has moved leaves no empty deprecated root, while the storage
-layer keeps its empty root when it holds no unit, the sweep then promoting nothing; sqlite keeps namespace and key
-with no root, never reads a fallback, and does not declare it. The batch holds that lock once, validates the whole action list against the live keys, stages
+layer keeps its empty root when it holds no unit, the sweep then promoting nothing; a driver
+that keeps no root never reads a fallback and does not declare the token. The batch holds that lock once, validates the whole action list against the live keys, stages
 a value per put, and commits every key under one store-scope undo log; its first failure
 prints `store.batch: error: action <n> (<op> '<key>'): <message> (<CODE>)`, 1-based, and
 nothing is written. The namespace lock (`.contexture/tmp/locks/store-<namespace>.lock`
@@ -569,8 +565,8 @@ line when none applies) and the rules from line 12, the form the posix driver re
 order) answers, after the rules, one tagged line per declared field,
 `@field<TAB><name>: <spec>`, in declaration order, the form the library's `fields_own`
 reads; no document rule starts with `@`, and a reader that does not ask never sees the
-family, so the plain and fallback answers stay byte for byte as before (the sqlite driver
-reads only its fixed lines, so a field line never reaches it); `store-data <namespace> --with-unsearched`, beside the other flags in
+family, so the plain and fallback answers stay byte for byte as before (a driver reading
+only the fixed lines never meets a field line); `store-data <namespace> --with-unsearched`, beside the other flags in
 any order, answers after the rules and before any field line one tagged line per
 `unsearched` line, `<TAB><pattern>`, in declaration order, the form the posix
 driver's leftovers probe and sweep read, every other answer byte for byte as without it;
@@ -733,11 +729,11 @@ and `retire` `<ns>: <n> keys retired` and `retired <n> keys in <m> namespaces` c
 `backup stamped <stamp>`, `no backup kept`, or `nothing to back up`. A refusal is one stderr
 line, `store-move <command>: error: <message> (<CODE>)`, rc 1 semantic and rc 2 storage over
 the existing codes, its keys, counts, or diagnosis on indented lines after it; nothing printed
-names a storage, scratch, or driver path. Measured on one host through the storage-sqlite
-install and uninstall at 3428 records (37.9 MB of unit values): the copy into sqlite takes
-about 106 s (the posix scans 13 s, the sqlite batches 76 s), its check 29 s, and its retire
-57 s; the copy back into posix about 104 s (the posix batches 76 s, the posix verify scan
-13 s) and its check 29 s. A posix scan of that unit namespace takes about 12.5 s, 3.7 ms a
+names a storage, scratch, or driver path. Measured on one host through a database driver
+package's install and uninstall at 3428 records (37.9 MB of unit values): the copy into the
+database takes about 106 s (the posix scans 13 s, the database batches 76 s), its check 29 s,
+and its retire 57 s; the copy back into posix about 104 s (the posix batches 76 s, the posix
+verify scan 13 s) and its check 29 s. A posix scan of that unit namespace takes about 12.5 s, 3.7 ms a
 key, where a key by key scan took about 60 s.
 
 ## The behavior test a driver meets
@@ -868,8 +864,8 @@ other name rc 1 `ERR_INVALID_ARGUMENT` before any path is built:
 2. any other name: the extension root's package driver,
    `.contexture/extensions/storage/drivers/<name>/driver` or the single file
    `.contexture/extensions/storage/drivers/<name>`, read by its path with no install record
-   read (the sqlite driver is installed there; the behavior test and the test harness stage
-   candidates there).
+   read (an installed driver package's driver lands there; the behavior test and the test
+   harness stage candidates there).
 
 A name found in neither refuses rc 2 `ERR_DRIVER_NOT_FOUND` with the resolver's own line
 naming the core posix driver and the installed driver packages. The workspace custom drivers

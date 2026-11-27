@@ -125,7 +125,7 @@ parse_plugins_arg() {
     return 0
   fi
   if [ "$pa_raw" = "all" ]; then
-    die 1 "--plugins=all is not supported (git has no default and storage-sqlite changes the storage driver; list plugins explicitly)"
+    die 1 "--plugins=all is not supported (git has no default and a driver package changes the storage driver; list plugins explicitly)"
   fi
   pa_rest=$pa_raw
   pa_out=""
@@ -633,7 +633,7 @@ interactive_select_plugins() {
 
   printf '\n'
   printf 'Core is ready now: unit memory, subagent lanes, workflow rhythms, key-value store, and command compaction need no install.\n'
-  printf 'Optional plugins add project capabilities (docs discipline, TypeScript graph, git rules, test filters, starter rhythms, SQLite storage); pick below or press Enter for core only.\n'
+  printf 'Optional plugins add project capabilities (docs discipline, TypeScript graph, git rules, test filters, starter rhythms); pick below or press Enter for core only.\n'
   printf '\n'
   run_ctx package catalog || exit $?
   printf '\n'
