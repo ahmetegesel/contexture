@@ -12,7 +12,7 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ...CORE.map((p): readonly [string, readonly string[]] => [`tests/${p}/**`, [p]]),
   ['tests/fixtures/compliance/**', ['unit-record']],
   ['tests/fixtures/worked-package/**', ['packages', 'driver-smoke', 'governance']],
-  ['tests/fixtures/storage-fixture/**', ['drivers', 'harness', 'packages', 'base', 'engine', 'unit-verbs', 'store-module', 'driver-smoke', 'docs-discipline', 'ast-doc-graph']],
+  ['tests/fixtures/storage-fixture/**', ['drivers', 'harness', 'packages', 'base', 'engine', 'unit-verbs', 'store-module', 'driver-smoke', 'docs-discipline', 'ast-doc-graph', 'governance']],
   ['base/AGENTS.md', ['laws', 'governance']],
   ['base/.contexture/ONBOARDING.md', ['governance']],
   ['base/.contexture/ctx', ['engine', 'filters', 'hooks', 'laws', 'packages', 'base', 'integration', 'governance']],
