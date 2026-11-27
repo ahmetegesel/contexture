@@ -1,0 +1,2 @@
+root: optional path
+  The fixture driver's place, a folder relative to the workspace root holding every namespace's root (the driver's built-in .contexture/fixture when unset).

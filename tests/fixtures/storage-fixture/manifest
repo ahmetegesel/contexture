@@ -1,0 +1,13 @@
+# summary: the fixture storage driver, the test suite's second driver
+# version: 1.0.0
+# kind: driver
+# driver: fixture
+# format: 1
+# part: driver storage/drivers/fixture
+# category: storage
+# pitch: a renamed copy of the posix driver keeping the store below its own folder
+# when: a test needs a driver package other than posix: a move, a freeze, the behavior test, or the store bypass guard
+# needs: sh and awk
+# tags: storage driver fixture test
+# description:
+# Contract 4 store-only test driver: the core posix driver renamed fixture, every namespace's root kept below one place (storage.root, else .contexture/fixture), carrying its own copies of the storage core helpers it calls, so it answers exactly what posix answers and keeps working whatever the storage core replaces. Never shipped: it lives under the tests and installs only into scratch workspaces.

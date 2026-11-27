@@ -1,0 +1,2495 @@
+#!/bin/sh
+# driver: the fixture storage driver, the test suite's second driver (contract 4,
+# docs/the-engine.md, The descriptor and the handshake): a renamed copy of the core posix
+# driver that keeps every namespace's declared root and fallback root below its own place
+# (location.sh: the configuration's storage.root, else .contexture/fixture) and calls only
+# the copies of the storage core helpers its scripts folder carries, so it answers what posix
+# answers under its own name and needs nothing of the storage core but the resolver that
+# dispatches it. What follows is the posix driver's own description. The driver is store-only: it answers capability,
+# storage.health, storage.leftovers, and storage.sweep as its own methods and the six generic module store functions
+# (store.list, store.get, store.put, store.delete, store.batch, store.scan)
+# over a module's declared data file and root, plus the store.search entry. The record's
+# operations live in the unit module's data script over this store; the driver keeps no
+# record function. store.list takes an optional literal key prefix; store.search carries
+# the document rules' entity_type and entity_id, collects every match, and applies the
+# limit (0 = all) after the walk.
+#
+# A namespace may declare a fallback root, a deprecated root the store reads after its
+# root and never writes: get, list, scan, search, and the key probe read the root first,
+# then the fallback, the root's copy shadowing; put and batch write the root alone, and a
+# delete (alone or as a batch action) removes the key from both, then each folder it
+# emptied up to the root, never the root itself. Under the namespace lock a put, a delete, and a batch
+# first move each written key's top segment folder from the fallback to the root when the
+# fallback alone holds it (one rename; both roots holding it refuses). A call that served
+# a key from the fallback and answers rc 0 prints one notice line on stderr naming the
+# function and the namespace. The optional store.promote moves a whole key prefix from the
+# fallback to the root.
+#
+# Writes: the namespace lock (.contexture/tmp/locks/store-<namespace>.lock, carrying its
+# holder pid) is held across the batch or put, each put is a same-directory temp renamed
+# over the key, and a batch commits every key under one store-scope undo log so a failed
+# step restores the earlier ones; a refusal stages nothing. Every awk runs in the C locale
+# (bytes) and takes every value through the environment or a file, never through awk -v.
+
+set -u
+
+case "$0" in */*) SCRIPT_DIR=${0%/*} ;; *) SCRIPT_DIR=. ;; esac
+SCRIPT_DIR=$(CDPATH="" cd "$SCRIPT_DIR" && pwd)
+. "$SCRIPT_DIR/location.sh"
+LC_ALL=C
+export LC_ALL
+
+find_workspace_root() {
+  curr="$PWD"
+  while [ -n "$curr" ] && [ "$curr" != "/" ]; do
+    if [ -d "$curr/.contexture" ]; then
+      printf '%s\n' "$curr"
+      return 0
+    fi
+    curr=${curr%/*}
+  done
+  printf '%s\n' "$PWD"
+}
+
+get_tmp_dir() {
+  ws=$(find_workspace_root)
+  if [ -d "$ws/.contexture/tmp" ] && [ -w "$ws/.contexture/tmp" ]; then
+    printf '%s/.contexture/tmp\n' "$ws"
+  elif mkdir -p "$ws/.contexture/tmp" 2>/dev/null && [ -w "$ws/.contexture/tmp" ]; then
+    printf '%s/.contexture/tmp\n' "$ws"
+  else
+    d="${TMPDIR:-/tmp}/contexture-${USER:-}"
+    mkdir -p "$d" 2>/dev/null || true
+    printf '%s\n' "$d"
+  fi
+}
+
+get_lock_dir() {
+  tmp_d=$(get_tmp_dir)
+  mkdir -p "$tmp_d/locks" 2>/dev/null || true
+  printf '%s/locks\n' "$tmp_d"
+}
+
+# scratch_dir: the per-verb root ctx exported (created on first use), else the drawer;
+# every transient file stages here so a killed verb's root holds its residue
+scratch_dir() {
+  if [ -n "${CTX_SCRATCH_ROOT:-}" ] && { [ -d "$CTX_SCRATCH_ROOT" ] || mkdir -p "$CTX_SCRATCH_ROOT" 2>/dev/null; } \
+    && [ -d "$CTX_SCRATCH_ROOT" ] && [ -w "$CTX_SCRATCH_ROOT" ]; then
+    printf '%s\n' "$CTX_SCRATCH_ROOT"
+  else
+    get_tmp_dir
+  fi
+}
+
+escape_json() {
+  # every escape is written by split and concatenation (bs_double, sjoin), never by a gsub
+  # replacement: awk builds read a backslash inside a replacement differently (busybox awk
+  # and gawk --posix yield one backslash from four, Debian's busybox awk drops the backslash
+  # before a quote, r, or t)
+  printf '%s' "$1" | awk '
+    function bs_double(s,    n, p, i, o) { n = split(s, p, /\\/); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o "\\" "\\" p[i]; return o }
+    function sjoin(s, sep, lit,    n, p, i, o) { n = split(s, p, sep); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o lit p[i]; return o }
+    BEGIN { ORS="" }
+    {
+      if (NR > 1) printf "\\n";
+      s = bs_double($0);
+      s = sjoin(s, "[\"]", "\\" "\"");
+      s = sjoin(s, "[\r]", "\\" "r");
+      s = sjoin(s, "[\t]", "\\" "t");
+      printf "%s", s;
+    }
+  '
+}
+
+escape_json_lines() {
+  # every line of a file as a comma-separated JSON string, in one awk pass
+  awk '
+    function bs_double(s,    n, p, i, o) { n = split(s, p, /\\/); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o "\\" "\\" p[i]; return o }
+    function sjoin(s, sep, lit,    n, p, i, o) { n = split(s, p, sep); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o lit p[i]; return o }
+    BEGIN { ORS = ""; first = 1 }
+    {
+      if (!first) printf ","
+      first = 0
+      s = bs_double($0);
+      s = sjoin(s, "[\"]", "\\" "\"");
+      s = sjoin(s, "[\r]", "\\" "r");
+      s = sjoin(s, "[\t]", "\\" "t");
+      printf "\"%s\"", s
+    }
+  ' "$1"
+}
+
+
+# ==============================================================================
+# The store contract
+# ==============================================================================
+FN=""
+
+# refuse <rc> <CODE> <message>: the one fixed stderr line of a refusal
+refuse() {
+  printf '%s: error: %s (%s)\n' "$FN" "$3" "$2" >&2
+  exit "$1"
+}
+
+# scratch_new <file>...: each of this call's scratch files made empty; scratch_add <file>
+# <format> [<args>...]: one printf appended to such a file. Both are silent (a shell reports a
+# failing redirect before a trailing 2>/dev/null applies, so the group carries it) and
+# answer nonzero when the write fails, for the caller to refuse rc 2 ERR_STORAGE_WRITE: a
+# lost line would let a batch commit part of its actions or a read answer short. A file is
+# emptied by true, never by the special builtin colon, whose failing redirect ends a dash
+# shell before the caller's refusal
+scratch_new() {
+  for sw_f in "$@"; do
+    { true > "$sw_f"; } 2>/dev/null || return 1
+  done
+}
+
+scratch_add() {
+  sa_f=$1
+  shift
+  { printf "$@" >> "$sa_f"; } 2>/dev/null
+}
+
+SCRATCH_FAILED="cannot write the driver's scratch file"
+
+# ==============================================================================
+# The generic module store (the storage core's store contract)
+# ==============================================================================
+# Six data functions over a module's declared data file: store.list, store.get,
+# store.put, store.delete, store.batch, and store.scan. The data file
+# (modules/<module>/data) is read and validated by the storage core's private store-data
+# script; the posix mapping is <root>/<key><suffix> under the workspace root, the root
+# store-data answers (the declared one, or the namespace when none is declared or the
+# module is installed under an alias).
+# Keys are exact and meet the storage core's one key rule (store-key.awk), no two keys'
+# leading runs of segments fold onto each other under ASCII case, list is bytewise and
+# filtered by the key rule and the module pattern, put is a same-directory temp (a dot, the
+# key file name, then the mktemp tail, a name the key rule refuses) moved over the key
+# under one namespace scope lock. The batch holds that same namespace lock once, validates its whole action
+# list, stages a put value per action, and commits every key under one store-scope undo
+# log so it lands whole or not at all; the scan answers every admitted key with its raw
+# value in base64.
+STORE_WS=""
+STORE_TMP=""
+STORE_LOCK=""
+STORE_BATCH_STAGE=""
+STORE_SDERR=""
+STORE_TEMPS=""
+STORE_FB_SERVED=0
+SB_ON=0
+SC_BG=""
+
+# store_temp <path>: a read's temp file, named for store_cleanup as soon as mktemp answers it,
+# so a HUP, INT, or TERM during the read removes it (a signal inside mktemp's own fork,
+# before the name is back, is the one window left)
+store_temp() {
+  STORE_TEMPS="$STORE_TEMPS$1
+"
+}
+
+store_cleanup() {
+  if [ -n "${SC_BG:-}" ]; then
+    SC_BG=""
+    set +u
+    [ -z "$!" ] || { kill "$!"; wait "$!"; } 2>/dev/null
+    set -u
+  fi
+  [ "${SB_ON:-0}" -eq 1 ] && sb_rollback
+  SB_ON=0
+  [ -n "${STORE_SDERR:-}" ] && rm -f "$STORE_SDERR" 2>/dev/null
+  STORE_SDERR=""
+  if [ -n "${STORE_TEMPS:-}" ]; then
+    printf '%s' "$STORE_TEMPS" | while IFS= read -r st_f; do
+      [ -n "$st_f" ] && rm -f "$st_f" 2>/dev/null
+    done
+    STORE_TEMPS=""
+  fi
+  [ -n "${STORE_TMP:-}" ] && rm -f "$STORE_TMP" 2>/dev/null
+  STORE_TMP=""
+  [ -n "${STORE_BATCH_STAGE:-}" ] && rm -rf "$STORE_BATCH_STAGE" 2>/dev/null
+  STORE_BATCH_STAGE=""
+  [ -n "${SW_STAGE:-}" ] && rm -rf "$SW_STAGE" 2>/dev/null
+  SW_STAGE=""
+  store_unlock
+  return 0
+}
+
+store_unlock() {
+  [ -n "${STORE_LOCK:-}" ] || return 0
+  su_lock=$STORE_LOCK
+  STORE_LOCK=""
+  rm -rf "$su_lock" 2>/dev/null
+  su_base=$(get_lock_dir)
+  su_p=$(dirname "$su_lock")
+  while [ "$su_p" != "$su_base" ] && [ "$su_p" != "/" ]; do
+    rmdir "$su_p" 2>/dev/null || break
+    su_p=$(dirname "$su_p")
+  done
+  return 0
+}
+
+# store_lock <namespace>: one namespace scope lock shared by store.put, store.delete, and
+# store.batch, a folder under the drawer's lock folder, held until store_unlock. The folder
+# carries its holder pid; a waiter removes a lock whose pid is gone, gives a lock with no
+# pid file ten polls of grace for its holder to write one, and refuses a live holder rc 2
+# ERR_STORAGE_LOCKED after 600 polls 0.1 s apart, 60 s of sleep (the unit lock's wait;
+# where sleep refuses a fraction, a poll sleeps 1 s and counts as ten). STORE_LOCK names
+# the folder only once mkdir holds it, so a waiter's interrupt trap removes nothing.
+store_lock() {
+  sl_lock="$(get_lock_dir)/store-$1.lock"
+  mkdir -p "$(dirname "$sl_lock")" 2>/dev/null || refuse 2 ERR_STORAGE_WRITE "cannot make the storage layer's lock folder"
+  sl_n=0
+  sl_miss=0
+  while [ "$sl_n" -lt 600 ]; do
+    if mkdir "$sl_lock" 2>/dev/null; then
+      STORE_LOCK=$sl_lock
+      { printf '%s\n' "$$" > "$STORE_LOCK/pid"; } 2>/dev/null || {
+        rm -rf "$STORE_LOCK" 2>/dev/null
+        STORE_LOCK=""
+        refuse 2 ERR_STORAGE_WRITE "cannot write the storage layer's lock holder pid"
+      }
+      return 0
+    fi
+    sl_pid=$(cat "$sl_lock/pid" 2>/dev/null)
+    case "$sl_pid" in
+      ""|*[!0-9]*)
+        sl_miss=$((sl_miss + 1))
+        if [ "$sl_miss" -ge 10 ]; then rm -rf "$sl_lock" 2>/dev/null; sl_miss=0; continue; fi
+        ;;
+      *)
+        if kill -0 "$sl_pid" 2>/dev/null; then sl_miss=0
+        else rm -rf "$sl_lock" 2>/dev/null; continue
+        fi
+        ;;
+    esac
+    sl_n=$((sl_n + 1))
+    sleep 0.1 2>/dev/null || { sleep 1; sl_n=$((sl_n + 9)); }
+  done
+  refuse 2 ERR_STORAGE_LOCKED "the storage layer's namespace '$1' is locked (60 s timeout)${SL_TAIL:-}"
+}
+
+# store_lock_held <namespace>: rc 0 while a writer holds the namespace lock, found without a
+# write in the folder get_lock_dir answers (the drawer's while its scratch folder is
+# writable, else the fallback). Held follows the waiter's rule: a pid-less lock is held, a
+# lock whose pid is gone is not, since the next writer removes it.
+store_lock_held() {
+  lh_tmp="$(find_workspace_root)/.contexture/tmp"
+  [ -d "$lh_tmp" ] && [ -w "$lh_tmp" ] || lh_tmp="${TMPDIR:-/tmp}/contexture-${USER:-}"
+  lh_lock="$lh_tmp/locks/store-$1.lock"
+  [ -d "$lh_lock" ] || return 1
+  lh_pid=$(cat "$lh_lock/pid" 2>/dev/null)
+  case "$lh_pid" in
+    ""|*[!0-9]*) return 0 ;;
+  esac
+  kill -0 "$lh_pid" 2>/dev/null
+}
+
+SD_NL='
+'
+
+# store_data <function> <namespace>: the validated fields of the namespace's data file in
+# SD_NS, SD_ROOT, SD_FALLBACK (empty when none is declared), SD_SUFFIX, and SD_KEYPAT;
+# the caller's function name frames the refusal. The storage core's store-data script owns the grammar (the core is
+# base, so no module's parser enters base). The cleanup traps stand before the reader's
+# stderr file exists, so a HUP, INT, or TERM while the reader runs removes it. A scratch
+# file that cannot be made refuses as a write, and for the health probe, which writes
+# nothing, as a read.
+store_data() {
+  FN=$1
+  sd_ns=$2
+  case "$FN" in
+    storage.health|storage.leftovers) sd_scratch_code=ERR_STORAGE_READ ;;
+    *) sd_scratch_code=ERR_STORAGE_WRITE ;;
+  esac
+  # the leftovers probe and the sweep read the unsearched documents too, as tagged lines after
+  # the rules; every other function asks the plain fallback form, byte for byte as before
+  case "$FN" in
+    storage.leftovers|storage.sweep) sd_flags="--with-fallback --with-unsearched" ;;
+    *) sd_flags=--with-fallback ;;
+  esac
+  sd_ws=$(find_workspace_root)
+  sd_script=""
+  for sd_c in "$SCRIPT_DIR/scripts/store-data"; do
+    if [ -x "$sd_c" ]; then sd_script=$sd_c; break; fi
+  done
+  [ -n "$sd_script" ] || refuse 2 ERR_STORAGE_READ "the storage core data reader is not installed"
+  SD_SCRIPT=$sd_script
+  trap 'store_cleanup' EXIT
+  trap 'store_cleanup; exit 129' HUP
+  trap 'store_cleanup; exit 130' INT
+  trap 'store_cleanup; exit 143' TERM
+  STORE_SDERR=$(mktemp "$(scratch_dir)/store-data.XXXXXX" 2>/dev/null) || refuse 2 "$sd_scratch_code" "cannot create the driver's scratch file"
+  scratch_new "$STORE_SDERR" || refuse 2 "$sd_scratch_code" "$SCRATCH_FAILED"
+  # shellcheck disable=SC2086
+  sd_out=$(CTX_STORE_WORKSPACE="$sd_ws" "$sd_script" "$sd_ns" $sd_flags 2>"$STORE_SDERR")
+  sd_rc=$?
+  sd_msg=$(head -n 1 "$STORE_SDERR" 2>/dev/null)
+  rm -f "$STORE_SDERR"
+  STORE_SDERR=""
+  case "$sd_msg" in store-data:\ *) sd_msg=${sd_msg#store-data: } ;; esac
+  [ -n "$sd_msg" ] || sd_msg="the namespace '$sd_ns' is not declared by a usable data file"
+  case "$sd_rc" in
+    0) ;;
+    3) refuse 1 ERR_ENTITY_NOT_FOUND "$sd_msg" ;;
+    2) refuse 2 ERR_STORAGE_READ "$sd_msg" ;;
+    *) refuse 1 ERR_INVALID_ARGUMENT "$sd_msg" ;;
+  esac
+  sd_rest="$sd_out
+"
+  for sd_f in SD_NS SD_ROOT SD_SUFFIX SD_KEYPAT SD_FILE SD_FORM SD_FORMAT SD_FIELDS SD_TITLE SD_SNIPPET SD_FALLBACK; do
+    case "$sd_rest" in
+      *"$SD_NL"*) sd_v=${sd_rest%%"$SD_NL"*}; sd_rest=${sd_rest#*"$SD_NL"} ;;
+      *) sd_v=$sd_rest; sd_rest="" ;;
+    esac
+    eval "$sd_f=\$sd_v"
+  done
+  SD_DOCS=${sd_rest%"$SD_NL"}
+  STORE_WS=$sd_ws
+  FX_PLACE=$(fx_place "$sd_ws") || refuse 1 ERR_INVALID_ARGUMENT "the fixture driver's place (storage.root) must name a folder inside the workspace"
+  SD_ROOT=$FX_PLACE/$SD_ROOT
+  [ -z "$SD_FALLBACK" ] || SD_FALLBACK=$FX_PLACE/$SD_FALLBACK
+  kr_load
+}
+
+# kr_load: the storage core's one key rule (store-key.awk) in KR, read once per call; every
+# key check, the listing walk, and the leftovers classification run its functions
+KR=""
+kr_load() {
+  [ -z "$KR" ] || return 0
+  kr_ws=$(find_workspace_root)
+  for kr_c in "$SCRIPT_DIR/scripts/store-key.awk"; do
+    [ -f "$kr_c" ] && [ -r "$kr_c" ] || continue
+    while IFS= read -r kr_l || [ -n "$kr_l" ]; do KR="$KR$kr_l$SD_NL"; done < "$kr_c"
+    return 0
+  done
+  refuse 2 ERR_STORAGE_READ "the storage core key rule is not installed"
+}
+
+# PX_KEY: the awk functions reading a stored file's path, relative to its root folder, as the
+# key it holds when the key rule (KR, prepended) and the module pattern admit it, else as
+# nothing: px_init reads the suffix and the pattern from PX_SUFFIX and PX_KEYPAT once
+PX_KEY='
+function px_init(   i) {
+  px_sfx = ENVIRON["PX_SUFFIX"]
+  px_m = split(ENVIRON["PX_KEYPAT"], px_p, /\//)
+  for (i = 1; i <= px_m; i++) px_mul[i] = (px_p[i] ~ /^<[A-Za-z][A-Za-z0-9_]*\.\.\.>$/)
+}
+function px_key(key,   n, k, i) {
+  if (px_sfx != "") {
+    if (length(key) < length(px_sfx) || substr(key, length(key) - length(px_sfx) + 1) != px_sfx) return ""
+    key = substr(key, 1, length(key) - length(px_sfx))
+  }
+  if (px_m < 1 || !kr_key(key, px_sfx, px_mul[px_m])) return ""
+  n = split(key, k, /\//)
+  if (px_mul[px_m]) { if (n < px_m) return "" } else if (n != px_m) return ""
+  for (i = 1; i < px_m; i++) if (px_p[i] !~ /^<[A-Za-z][A-Za-z0-9_]*>$/ || k[i] == "") return ""
+  if (px_mul[px_m]) { for (i = px_m; i <= n; i++) if (k[i] == "") return "" }
+  else if (px_p[px_m] !~ /^<[A-Za-z][A-Za-z0-9_]*>$/ || k[px_m] == "") return ""
+  return key
+}
+'
+
+# store_prefix_ok <list|whole> <prefix>: a store.list prefix (whole segments, then a part of
+# one, or a slash) or a whole segment prefix ending in a slash (promote, sweep), under the key rule
+store_prefix_ok() {
+  kr_load
+  SP_MODE=$1 SP_PREFIX=$2 LC_ALL=C awk "$KR"'BEGIN {
+    s = ENVIRON["SP_PREFIX"]
+    exit !(ENVIRON["SP_MODE"] == "list" ? kr_list_prefix(s, "", 0) : kr_whole_prefix(s, "", 0))
+  }'
+}
+
+# store_key_check <key>: malformed when the key rule refuses the key (the namespace's suffix
+# clause included), pattern when the module pattern does not admit it, else nothing
+store_key_check() {
+  kr_load
+  SK_KEY="$1" SSP_P="$SD_KEYPAT" SK_SFX="$SD_SUFFIX" LC_ALL=C awk "$KR"'BEGIN {
+    s = ENVIRON["SK_KEY"]
+    if (!kr_key(s, ENVIRON["SK_SFX"], kr_multi(ENVIRON["SSP_P"]))) { print "malformed"; exit }
+    n = split(s, k, /\//)
+    m = split(ENVIRON["SSP_P"], p, /\//)
+    if (m < 1) { print "pattern"; exit }
+    multi = (p[m] ~ /^<[A-Za-z][A-Za-z0-9_]*\.\.\.>$/)
+    if (multi) { if (n < m) { print "pattern"; exit } } else if (n != m) { print "pattern"; exit }
+    for (i = 1; i < m; i++) if (p[i] !~ /^<[A-Za-z][A-Za-z0-9_]*>$/) { print "pattern"; exit }
+    if (!multi && p[m] !~ /^<[A-Za-z][A-Za-z0-9_]*>$/) print "pattern"
+  }'
+}
+
+# store_key_for <function> <namespace> <key>: the key rule and the module pattern before a
+# key reaches the filesystem
+store_key_for() {
+  FN=$1
+  sk_key=$3
+  kr_load
+  sk_bad=$(store_key_check "$sk_key")
+  case "$sk_bad" in
+    malformed) refuse 1 ERR_INVALID_ARGUMENT "malformed key '$sk_key'" ;;
+    pattern) refuse 1 ERR_INVALID_ARGUMENT "key '$sk_key' does not match the namespace pattern '$SD_KEYPAT'" ;;
+  esac
+}
+
+# store_path <key>: the posix mapping of a validated key
+store_path() {
+  printf '%s/%s/%s%s\n' "$STORE_WS" "$SD_ROOT" "$1" "$SD_SUFFIX"
+}
+
+# store_list_keys [<prefix>] [first]: every key in the namespace, bytewise, the root's and
+# the fallback root's together, each key once; a key only the fallback holds sets
+# STORE_FB_SERVED when the call runs in the function's own shell. With first, the walk of
+# each root stops at its first admitted key.
+store_list_keys() {
+  if [ -z "$SD_FALLBACK" ]; then
+    store_list_root "$STORE_WS/$SD_ROOT" "${1:-}" "${2:-}"
+    return
+  fi
+  slk_p=$(store_list_root "$STORE_WS/$SD_ROOT" "${1:-}" "${2:-}")
+  slk_f=$(store_list_root "$STORE_WS/$SD_FALLBACK" "${1:-}" "${2:-}")
+  if [ -n "$slk_f" ] && [ -n "$( { printf '%s\n' "$slk_p" | sed 's/^/p /'; printf '%s\n' "$slk_f" | sed 's/^/f /'; } \
+    | LC_ALL=C awk '{ k = substr($0, 3); if (k == "") next; if (substr($0, 1, 1) == "p") p[k] = 1; else if (!(k in p)) { print 1; exit } }')" ]; then
+    STORE_FB_SERVED=1
+  fi
+  printf '%s\n%s\n' "$slk_p" "$slk_f" | LC_ALL=C awk 'NF' | LC_ALL=C sort -u
+}
+
+# store_dir_exact <folder> <path>: the path's folders under <folder>, each segment in its
+# stored spelling at its own directory, so a case twin of a folder is absent
+store_dir_exact() {
+  sde_dir=$1
+  sde_rest=$2
+  while [ -n "$sde_rest" ]; do
+    case "$sde_rest" in
+      */*) sde_seg=${sde_rest%%/*}; sde_rest=${sde_rest#*/} ;;
+      *) sde_seg=$sde_rest; sde_rest= ;;
+    esac
+    sde_hit=0
+    for sde_e in "$sde_dir"/* "$sde_dir"/.[!.]* "$sde_dir"/..?*; do
+      if [ "${sde_e##*/}" = "$sde_seg" ]; then sde_hit=1; break; fi
+    done
+    [ "$sde_hit" -eq 1 ] || return 1
+    sde_dir="$sde_dir/$sde_seg"
+    [ -d "$sde_dir" ] || return 1
+  done
+}
+
+# store_list_root <folder> [<prefix>] [first]: every key under one root folder, bytewise,
+# only those the module pattern admits and, when a prefix is given, those that start with
+# it; the folder entries are read as stored, so a case twin of a key never appears. The key
+# rule and the module pattern run in one awk pass, and a prefix ending on a slash starts
+# the walk at that directory in its stored spelling (or answers nothing when the root holds
+# no such directory, a case twin of it included), so a per-unit read does not pay for the
+# namespace. With first, the walk stops at the first admitted key, the presence probe of
+# the health.
+store_list_root() {
+  sl_dir=$1
+  sl_prefix=${2:-}
+  sl_first=${3:-}
+  [ -d "$sl_dir" ] || return 0
+  sl_scan=$sl_dir
+  if [ -n "$sl_prefix" ]; then
+    case "$sl_prefix" in
+      */)
+        sl_sub=${sl_prefix%/}
+        [ -d "$sl_dir/$sl_sub" ] || return 0
+        store_dir_exact "$sl_dir" "$sl_sub" || return 0
+        sl_scan="$sl_dir/$sl_sub"
+        ;;
+    esac
+  fi
+  kr_load
+  find "$sl_scan" -type f -print 2>/dev/null | SL_DIR="$sl_dir" PX_SUFFIX="$SD_SUFFIX" PX_KEYPAT="$SD_KEYPAT" SL_PREFIX="$sl_prefix" SL_FIRST="$sl_first" LC_ALL=C awk "$KR$PX_KEY"'
+    BEGIN { dir = ENVIRON["SL_DIR"]; pre = ENVIRON["SL_PREFIX"]; first = (ENVIRON["SL_FIRST"] != ""); px_init() }
+    {
+      if (substr($0, 1, length(dir) + 1) != dir "/") next
+      key = px_key(substr($0, length(dir) + 2))
+      if (key == "" || (pre != "" && substr(key, 1, length(pre)) != pre)) next
+      print key
+      if (first) exit
+    }' | LC_ALL=C sort
+}
+
+# store_entries <folder> <ops> <scratch>: the entries of <folder> and of each folder <ops>
+# names (./<path>/., one a line), one level each, folders in <scratch>.d and files in
+# <scratch>.f as find prints them from <folder>; a symbolic link is never followed, so a
+# folder that is one, the root included, lists nothing. The folders reach find in runs of
+# at most 32768 bytes, so however many or deep the keys, no call meets the system's
+# argument limit, whose failure would read as folders holding nothing
+store_entries() {
+  scratch_new "$3.d" "$3.f" || return 1
+  [ -d "$1" ] && [ ! -h "$1" ] || return 0
+  (
+    CDPATH="" cd "$1" 2>/dev/null || exit 0
+    set -f
+    IFS='
+'
+    se_run=.
+    se_len=1
+    for se_op in $2; do
+      if [ $((se_len + ${#se_op})) -ge 32768 ]; then
+        find $se_run ! -name . -prune -type d -print >> "$3.d" 2>/dev/null
+        find $se_run ! -name . -prune -type f -print >> "$3.f" 2>/dev/null
+        se_run=""
+        se_len=0
+      fi
+      se_run="$se_run$SD_NL$se_op"
+      se_len=$((se_len + ${#se_op} + 1))
+    done
+    find $se_run ! -name . -prune -type d -print >> "$3.d" 2>/dev/null
+    find $se_run ! -name . -prune -type f -print >> "$3.f" 2>/dev/null
+    exit 0
+  )
+}
+
+# store_list_asked <folder> <prefix> <keys> <scratch>: the keys of the file <keys> (each under
+# <prefix>, the key rule and the pattern already passed) that the root folder holds, as the
+# walk of the prefix's folder would list them: each folder on the way a directory and each
+# key a regular file in its stored spelling, a symbolic link never followed. Only the folders
+# of the asked keys are read, one level each, in one find per entry type, so a read across
+# many units pays for the folders it asks, never for the namespace.
+store_list_asked() {
+  la_dir=$1; la_pre=$2; la_keys=$3; la_st=$4
+  [ -d "$la_dir" ] || return 0
+  la_scan=$la_dir
+  if [ -n "$la_pre" ]; then
+    la_sub=${la_pre%/}
+    [ -d "$la_dir/$la_sub" ] || return 0
+    store_dir_exact "$la_dir" "$la_sub" || return 0
+    la_scan="$la_dir/$la_sub"
+  fi
+  [ ! -h "$la_scan" ] || return 0
+  la_ops=$(LA_PRE="$la_pre" LC_ALL=C awk '{
+      n = split(substr($0, length(ENVIRON["LA_PRE"]) + 1), s, /\//)
+      f = "."
+      for (i = 1; i < n; i++) { f = f "/" s[i]; if (!(f in seen)) { seen[f] = 1; print f "/." } }
+    }' "$la_keys") || return 1
+  store_entries "$la_scan" "$la_ops" "$la_st" || return 1
+  LA_PRE="$la_pre" LA_SFX="$SD_SUFFIX" LC_ALL=C awk '
+    function entry(l,    r, i) {
+      if (substr(l, 1, 2) != "./") return ""
+      r = substr(l, 3)
+      i = index(r, "/./")
+      if (i) return substr(r, 1, i - 1) SUBSEP substr(r, i + 3)
+      return SUBSEP r
+    }
+    FILENAME == ARGV[1] { e = entry($0); if (e != "") D[e] = 1; next }
+    FILENAME == ARGV[2] { e = entry($0); if (e != "") F[e] = 1; next }
+    {
+      n = split(substr($0, length(ENVIRON["LA_PRE"]) + 1), s, /\//)
+      f = ""
+      ok = 1
+      for (i = 1; i < n; i++) {
+        if (!((f SUBSEP s[i]) in D)) { ok = 0; break }
+        f = (i == 1 ? s[i] : f "/" s[i])
+      }
+      if (ok && ((f SUBSEP s[n] ENVIRON["LA_SFX"]) in F)) print
+    }' "$la_st.d" "$la_st.f" "$la_keys"
+}
+
+# store_key_exists <key>: the exact key the store lists, in the root or the fallback root
+store_key_exists() {
+  store_key_exists_in "$STORE_WS/$SD_ROOT" "$1" && return 0
+  [ -n "$SD_FALLBACK" ] && store_key_exists_in "$STORE_WS/$SD_FALLBACK" "$1"
+}
+
+# store_read_path <key>: SR_PATH names the file a read of the key takes, the root's copy
+# first, then the fallback's (which sets STORE_FB_SERVED); rc 1 when neither root holds it
+store_read_path() {
+  SR_PATH=""
+  if store_key_exists_in "$STORE_WS/$SD_ROOT" "$1"; then
+    SR_PATH=$(store_path "$1")
+    return 0
+  fi
+  if [ -n "$SD_FALLBACK" ] && store_key_exists_in "$STORE_WS/$SD_FALLBACK" "$1"; then
+    SR_PATH="$STORE_WS/$SD_FALLBACK/$1$SD_SUFFIX"
+    STORE_FB_SERVED=1
+    return 0
+  fi
+  return 1
+}
+
+# store_notice: the one notice line of a call that served a key from the fallback root
+store_notice() {
+  [ "$STORE_FB_SERVED" -eq 1 ] || return 0
+  printf '%s: notice: namespace '\''%s'\'' was read from its deprecated fallback root\n' "$FN" "$SD_NS" >&2
+}
+
+# store_key_exists_in <folder> <key>: the exact key under one root folder (a case twin is
+# absent). The walk checks each path segment's stored spelling at its own directory, so a
+# case fold in any ancestor is refused and the namespace is never listed.
+store_key_exists_in() {
+  ske_key=$2
+  ske_dir=$1
+  [ -d "$ske_dir" ] || return 1
+  ske_rest=$ske_key
+  while :; do
+    case "$ske_rest" in
+      */*) ske_seg=${ske_rest%%/*}; ske_rest=${ske_rest#*/} ;;
+      *) ske_seg=$ske_rest$SD_SUFFIX; ske_rest= ;;
+    esac
+    [ -e "$ske_dir/$ske_seg" ] || return 1
+    ske_hit=0
+    for ske_e in "$ske_dir"/* "$ske_dir"/.[!.]* "$ske_dir"/..?*; do
+      if [ "${ske_e##*/}" = "$ske_seg" ]; then ske_hit=1; break; fi
+    done
+    [ "$ske_hit" -eq 1 ] || return 1
+    [ -n "$ske_rest" ] || return 0
+    ske_dir="$ske_dir/$ske_seg"
+    [ -d "$ske_dir" ] || return 1
+  done
+}
+
+# store_twin <key>: the twin pass's line for one put of <key> against the live key list
+store_twin() {
+  store_list_keys | ST_KEY="$1" LC_ALL=C awk "$KR"'
+    { if ($0 != "") kr_fold_add($0) }
+    END { k = ENVIRON["ST_KEY"]; if (kr_twin(k)) printf "twin\t1\t%s\t%s\t%s\t%s\n", k, KR_TWIN, KR_AT, KR_WHOLE }'
+}
+
+# store_twin_pass <live keys file> <actions file>: the leading run twin pass of the key rule
+# (kr_pass_line) over the live key list, folded once, and the actions in order: nothing, or
+# the first failure's line (twin or missing)
+store_twin_pass() {
+  LC_ALL=C awk "$KR"'{ if (kr_pass_line($0)) exit }' "$1" "$2"
+}
+
+# store_twin_refuse <line> [<action n>]: the refusal of a twin pass failure, ERR_ENTITY_EXISTS
+# for a put whose leading run of segments folds onto a stored run of another spelling (the
+# whole key's line kept when the run is the whole key), ERR_ENTITY_NOT_FOUND for a delete of
+# an absent key; a batch frames it with its action line
+store_twin_refuse() {
+  stf_r=$1
+  stf_kind=${stf_r%%	*}; stf_r=${stf_r#*	}
+  stf_n=${stf_r%%	*}; stf_r=${stf_r#*	}
+  stf_key=${stf_r%%	*}; stf_r=${stf_r#*	}
+  if [ "$stf_kind" = missing ]; then
+    stf_code=ERR_ENTITY_NOT_FOUND; stf_op=delete
+    stf_msg="key '$stf_key' not found in namespace '$SD_NS'"
+  else
+    stf_code=ERR_ENTITY_EXISTS; stf_op=put
+    stf_twin=${stf_r%%	*}; stf_r=${stf_r#*	}
+    stf_at=${stf_r%%	*}; stf_whole=${stf_r#*	}
+    if [ "$stf_whole" = 1 ]; then
+      stf_msg="key '$stf_key' folds onto '$stf_twin' under ASCII case; keys differing only by case never coexist in namespace '$SD_NS'"
+    else
+      stf_msg="key '$stf_key' folds onto '$stf_twin' under ASCII case at its leading segments '$stf_at'; keys whose leading segments differ only by case never coexist in namespace '$SD_NS'"
+    fi
+  fi
+  [ "$FN" = store.batch ] && batch_refuse 1 "$stf_n" "$stf_op" "$stf_key" "$stf_code" "$stf_msg"
+  store_unlock
+  refuse 1 "$stf_code" "$stf_msg"
+}
+
+# store_fold_twin <key> <path>: a stored key whose file the path resolves to while the exact
+# key is absent. A case-insensitive filesystem can fold more than ASCII (a Unicode case
+# variant), so a put that wrote without this check would replace the stored key and lose the
+# requested one; the exact key must always be the key the store lists.
+store_fold_twin() {
+  sft_key=$1
+  sft_path=$2
+  store_key_exists "$sft_key" && return 0
+  [ -e "$sft_path" ] || return 0
+  sft_ino=$(ls -di "$sft_path" 2>/dev/null | awk '{print $1}')
+  [ -n "$sft_ino" ] || return 0
+  store_list_keys | while IFS= read -r sft_k; do
+    [ "$sft_k" = "$sft_key" ] && continue
+    sft_p=$(store_path "$sft_k")
+    sft_kino=$(ls -di "$sft_p" 2>/dev/null | awk '{print $1}')
+    if [ -n "$sft_kino" ] && [ "$sft_kino" = "$sft_ino" ]; then
+      printf '%s\n' "$sft_k"
+      break
+    fi
+  done
+}
+
+# store_fold_refusal <namespace> <key> <stored key>: the fixed line for a key the filesystem
+# cannot hold exactly beside <stored key>
+store_fold_refusal() {
+  refuse 1 ERR_ENTITY_EXISTS "key '$2' cannot be represented exactly beside '$3' under the filesystem's case folding; the two keys never coexist in namespace '$1'"
+}
+
+store_list() {
+  FN=store.list
+  [ $# -ge 1 ] && [ $# -le 2 ] || refuse 1 ERR_INVALID_ARGUMENT "store.list takes the namespace and an optional key prefix"
+  sn_ns=$1
+  sn_prefix=${2:-}
+  if [ -n "$sn_prefix" ]; then
+    store_prefix_ok list "$sn_prefix" || refuse 1 ERR_INVALID_ARGUMENT "malformed key prefix '$sn_prefix'"
+  fi
+  store_data store.list "$sn_ns"
+  sn_tmp=$(mktemp "$(scratch_dir)/store-keys.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_WRITE "cannot create the driver's scratch file"
+  store_temp "$sn_tmp"
+  if ! { store_list_keys "$sn_prefix" > "$sn_tmp"; } 2>/dev/null; then
+    rm -f "$sn_tmp"
+    refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  fi
+  printf '{"namespace":"%s","keys":[' "$(escape_json "$sn_ns")"
+  escape_json_lines "$sn_tmp"
+  rm -f "$sn_tmp"
+  printf ']}\n'
+  store_notice
+}
+
+store_get() {
+  FN=store.get
+  [ $# -ge 2 ] || refuse 1 ERR_INVALID_ARGUMENT "store.get takes the namespace and the key"
+  [ $# -eq 2 ] || { store_get_many "$@"; return; }
+  sg_ns=$1; sg_key=$2
+  store_data store.get "$sg_ns"
+  store_key_for store.get "$sg_ns" "$sg_key"
+  store_read_path "$sg_key" || refuse 1 ERR_ENTITY_NOT_FOUND "key '$sg_key' not found in namespace '$sg_ns'"
+  cat "$SR_PATH" 2>/dev/null || refuse 2 ERR_STORAGE_READ "cannot read key '$sg_key' in namespace '$sg_ns'"
+  store_notice
+}
+
+# store_get_many <namespace> <key> <key>...: the batched read, one compact JSON line
+# {namespace, items} packed by the storage core's codec, one item per asked key in the asked
+# order. Every key passes the key rule and the pattern first (the first failure refuses
+# with the one key form's line); presence is the exact stored spelling the walk of the
+# keys' common folder would list, read from the asked keys' own folders alone, the root's
+# copy first, then the fallback's; an absent key is an item marked missing, and a present
+# key that cannot be read refuses rc 2.
+store_get_many() {
+  gm_ns=$1
+  shift
+  store_data store.get "$gm_ns"
+  gm_bad=$(GM_PAT="$SD_KEYPAT" GM_SFX="$SD_SUFFIX" LC_ALL=C awk "$KR"'BEGIN {
+    m = split(ENVIRON["GM_PAT"], p, /\//)
+    multi = (m >= 1 && p[m] ~ /^<[A-Za-z][A-Za-z0-9_]*\.\.\.>$/)
+    for (a = 1; a < ARGC; a++) {
+      s = ARGV[a]
+      if (!kr_key(s, ENVIRON["GM_SFX"], multi)) { printf "malformed\t%s", s; exit }
+      n = split(s, k, /\//)
+      shape = (m >= 1)
+      if (shape) { if (multi) { if (n < m) shape = 0 } else if (n != m) shape = 0 }
+      for (i = 1; shape && i < m; i++) if (p[i] !~ /^<[A-Za-z][A-Za-z0-9_]*>$/ || k[i] == "") shape = 0
+      if (shape && !multi && (p[m] !~ /^<[A-Za-z][A-Za-z0-9_]*>$/ || k[m] == "")) shape = 0
+      if (!shape) { printf "pattern\t%s", s; exit }
+    }
+  }' "$@")
+  case "$gm_bad" in
+    malformed*) refuse 1 ERR_INVALID_ARGUMENT "malformed key '${gm_bad#*	}'" ;;
+    pattern*) refuse 1 ERR_INVALID_ARGUMENT "key '${gm_bad#*	}' does not match the namespace pattern '$SD_KEYPAT'" ;;
+  esac
+  gm_pack=""
+  for gm_c in "$SCRIPT_DIR/scripts/store-pack"; do
+    if [ -x "$gm_c" ]; then gm_pack=$gm_c; break; fi
+  done
+  [ -n "$gm_pack" ] || refuse 2 ERR_STORAGE_READ "the storage core codec is not installed"
+  STORE_BATCH_STAGE=$(mktemp -d "$(scratch_dir)/store-get.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_WRITE "cannot create the driver's scratch file"
+  gm_dir=$STORE_BATCH_STAGE
+  case "$1" in */*) gm_pre=${1%/*} ;; *) gm_pre="" ;; esac
+  for gm_k in "$@"; do
+    while [ -n "$gm_pre" ]; do
+      case "$gm_k" in "$gm_pre"/*) break ;; esac
+      case "$gm_pre" in */*) gm_pre=${gm_pre%/*} ;; *) gm_pre="" ;; esac
+    done
+  done
+  [ -z "$gm_pre" ] || gm_pre="$gm_pre/"
+  { printf '%s\n' "$@" > "$gm_dir/keys" \
+      && store_list_asked "$STORE_WS/$SD_ROOT" "$gm_pre" "$gm_dir/keys" "$gm_dir/r" > "$gm_dir/root" \
+      && true > "$gm_dir/fallback"; } 2>/dev/null || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  if [ -n "$SD_FALLBACK" ]; then
+    { store_list_asked "$STORE_WS/$SD_FALLBACK" "$gm_pre" "$gm_dir/keys" "$gm_dir/f" > "$gm_dir/fallback"; } 2>/dev/null || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  fi
+  gm_fb=$(GM_MAN="$gm_dir/man" GM_WS="$STORE_WS" GM_ROOT="$SD_ROOT" GM_FB="$SD_FALLBACK" GM_SFX="$SD_SUFFIX" LC_ALL=C awk '
+    FILENAME == ARGV[1] { R[$0] = 1; next }
+    FILENAME == ARGV[2] { F[$0] = 1; next }
+    {
+      if ($0 in R) p = ENVIRON["GM_WS"] "/" ENVIRON["GM_ROOT"] "/" $0 ENVIRON["GM_SFX"]
+      else if ($0 in F) { p = ENVIRON["GM_WS"] "/" ENVIRON["GM_FB"] "/" $0 ENVIRON["GM_SFX"]; fb = 1 }
+      else p = ""
+      print $0 "\t" p > ENVIRON["GM_MAN"]
+    }
+    END { close(ENVIRON["GM_MAN"]); if (fb) print 1 }' "$gm_dir/root" "$gm_dir/fallback" "$gm_dir/keys") || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  [ -f "$gm_dir/man" ] || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  [ -n "$gm_fb" ] && STORE_FB_SERVED=1
+  while IFS='	' read -r gm_k gm_p; do
+    [ -n "$gm_p" ] || continue
+    [ -f "$gm_p" ] && [ -r "$gm_p" ] || refuse 2 ERR_STORAGE_READ "cannot read key '$gm_k' in namespace '$gm_ns'"
+  done < "$gm_dir/man"
+  "$gm_pack" pack "$gm_ns" "$gm_dir/man" > "$gm_dir/answer" 2> "$gm_dir/err"
+  case $? in
+    0) ;;
+    3) refuse 2 ERR_STORAGE_READ "cannot read key '$(head -n 1 "$gm_dir/err")' in namespace '$gm_ns'" ;;
+    *) refuse 2 ERR_STORAGE_READ "the batched read of namespace '$gm_ns' failed" ;;
+  esac
+  cat "$gm_dir/answer" 2>/dev/null || refuse 2 ERR_STORAGE_READ "the batched read of namespace '$gm_ns' failed"
+  store_notice
+}
+
+# store_fallback_drop: the fallback root folder removed when it holds nothing; rmdir refuses
+# silently while any entry remains, so the answer is always rc 0 and nothing is printed; a
+# namespace that declares no fallback removes nothing
+store_fallback_drop() {
+  [ -n "$SD_FALLBACK" ] || return 0
+  rmdir "$STORE_WS/$SD_FALLBACK" 2>/dev/null
+  return 0
+}
+
+# store_lift <folder>: the fallback root's folder (a key prefix without its slash) moved to
+# the root by one rename, under the namespace lock the caller holds, then the fallback root
+# dropped when the move emptied it; rc 0 when it moved or the fallback holds no such folder
+# (a namespace without a fallback checks no folder), rc 1 when the root holds it too, rc 2
+# when the move failed. The caller frames the refusal.
+store_lift() {
+  [ -n "$SD_FALLBACK" ] && [ -d "$STORE_WS/$SD_FALLBACK/$1" ] || return 0
+  lf_to="$STORE_WS/$SD_ROOT/$1"
+  [ -e "$lf_to" ] && return 1
+  { [ -d "${lf_to%/*}" ] || mkdir -p "${lf_to%/*}"; } 2>/dev/null || return 2
+  mv "$STORE_WS/$SD_FALLBACK/$1" "$lf_to" 2>/dev/null || return 2
+  store_fallback_drop
+}
+
+# store_lift_for <namespace> <key>: store_lift of the key's top segment folder before a put
+# or a delete writes it, a refusal in the function's own frame
+store_lift_for() {
+  store_lift "${2%%/*}"
+  case $? in
+    0) return 0 ;;
+    1) store_unlock; refuse 1 ERR_ENTITY_EXISTS "key prefix '${2%%/*}/' is held in both roots of namespace '$1'" ;;
+    *) store_unlock; refuse 2 ERR_STORAGE_WRITE "the move of key prefix '${2%%/*}/' in namespace '$1' failed" ;;
+  esac
+}
+
+# store_prune <root folder> <relative key file>: each folder above the key file removed while
+# it is empty, from the file's own folder upward, stopping at the first folder that still
+# holds an entry and never removing the root folder itself; rmdir refuses a folder holding
+# anything, so a folder still holding a key, a leftover, or a folder stays, silently. The
+# delete runs it under the namespace lock it already holds
+store_prune() {
+  spr_base=$1
+  spr_rel=$2
+  while :; do
+    case "$spr_rel" in
+      */*) spr_rel=${spr_rel%/*} ;;
+      *) return 0 ;;
+    esac
+    rmdir "$spr_base/$spr_rel" 2>/dev/null || return 0
+  done
+}
+
+store_put() {
+  FN=store.put
+  [ $# -ge 2 ] || refuse 1 ERR_INVALID_ARGUMENT "store.put takes the namespace and the key"
+  [ $# -eq 2 ] || refuse 1 ERR_INVALID_ARGUMENT "unknown argument '$3'"
+  sp_ns=$1; sp_key=$2
+  store_data store.put "$sp_ns"
+  store_key_for store.put "$sp_ns" "$sp_key"
+  trap 'store_cleanup' EXIT
+  trap 'store_cleanup; exit 129' HUP
+  trap 'store_cleanup; exit 130' INT
+  trap 'store_cleanup; exit 143' TERM
+  store_lock "$sp_ns"
+  sp_twin=$(store_twin "$sp_key")
+  [ -z "$sp_twin" ] || store_twin_refuse "$sp_twin"
+  sp_path=$(store_path "$sp_key")
+  sp_fold=$(store_fold_twin "$sp_key" "$sp_path")
+  if [ -n "$sp_fold" ]; then
+    store_unlock
+    store_fold_refusal "$sp_ns" "$sp_key" "$sp_fold"
+  fi
+  store_lift_for "$sp_ns" "$sp_key"
+  mkdir -p "$(dirname "$sp_path")" 2>/dev/null || {
+    store_unlock
+    refuse 2 ERR_STORAGE_WRITE "the storage write of key '$sp_key' failed"
+  }
+  STORE_TMP=$(mktemp "${sp_path%/*}/.${sp_path##*/}XXXXXX" 2>/dev/null) || {
+    store_unlock
+    refuse 2 ERR_STORAGE_WRITE "the storage write of key '$sp_key' failed"
+  }
+  chmod "$(umask -S | tr -d x)" "$STORE_TMP" 2>/dev/null || true
+  if ! { cat > "$STORE_TMP"; } 2>/dev/null || ! mv -f "$STORE_TMP" "$sp_path" 2>/dev/null; then
+    rm -f "$STORE_TMP"
+    STORE_TMP=""
+    store_unlock
+    refuse 2 ERR_STORAGE_WRITE "the storage write of key '$sp_key' failed"
+  fi
+  STORE_TMP=""
+  # the write must list the key it echoes; a folded directory or file name is refused and
+  # the just-written file removed, so a successful put never loses its key
+  sp_fold=$(store_fold_twin "$sp_key" "$sp_path")
+  if [ -n "$sp_fold" ]; then
+    rm -f "$sp_path"
+    store_unlock
+    store_fold_refusal "$sp_ns" "$sp_key" "$sp_fold"
+  fi
+  store_unlock
+  printf '{"namespace":"%s","key":"%s"}\n' "$(escape_json "$sp_ns")" "$(escape_json "$sp_key")"
+}
+
+store_delete() {
+  FN=store.delete
+  [ $# -ge 2 ] || refuse 1 ERR_INVALID_ARGUMENT "store.delete takes the namespace and the key"
+  [ $# -eq 2 ] || refuse 1 ERR_INVALID_ARGUMENT "unknown argument '$3'"
+  sx_ns=$1; sx_key=$2
+  store_data store.delete "$sx_ns"
+  store_key_for store.delete "$sx_ns" "$sx_key"
+  trap 'store_cleanup' EXIT
+  trap 'store_cleanup; exit 129' HUP
+  trap 'store_cleanup; exit 130' INT
+  trap 'store_cleanup; exit 143' TERM
+  store_lock "$sx_ns"
+  if ! store_key_exists "$sx_key"; then
+    store_unlock
+    refuse 1 ERR_ENTITY_NOT_FOUND "key '$sx_key' not found in namespace '$sx_ns'"
+  fi
+  store_lift_for "$sx_ns" "$sx_key"
+  for sx_path in "$(store_path "$sx_key")" ${SD_FALLBACK:+"$STORE_WS/$SD_FALLBACK/$sx_key$SD_SUFFIX"}; do
+    if ! rm -f "$sx_path" 2>/dev/null || [ -e "$sx_path" ]; then
+      store_unlock
+      refuse 2 ERR_STORAGE_WRITE "the storage remove of key '$sx_key' failed"
+    fi
+  done
+  store_prune "$STORE_WS/$SD_ROOT" "$sx_key$SD_SUFFIX"
+  [ -z "$SD_FALLBACK" ] || store_prune "$STORE_WS/$SD_FALLBACK" "$sx_key$SD_SUFFIX"
+  store_unlock
+  printf '{"namespace":"%s","key":"%s"}\n' "$(escape_json "$sx_ns")" "$(escape_json "$sx_key")"
+}
+
+# ==============================================================================
+# The transactional batch and the scan
+# ==============================================================================
+# The batch wire (stdin, the driver's escaped payload format): an action=put or
+# action=delete line opens an action, then key=<escaped key> and, for a put,
+# value_b64=<base64>; any other line refuses. The action list is validated whole under the
+# namespace lock, staged, and committed under one store-scope undo log; the first failure
+# prints store.batch: error: action <n> (<op> '<key>'): <message> (<CODE>), 1-based, and
+# nothing is written.
+batch_unescape() {
+  BU_RAW="$1" LC_ALL=C awk 'BEGIN {
+    s = ENVIRON["BU_RAW"]; out = ""
+    for (i = 1; i <= length(s); i++) {
+      c = substr(s, i, 1)
+      if (c == "\\") {
+        i++
+        c = substr(s, i, 1)
+        if (c == "n") out = out "\n"
+        else if (c == "t") out = out "\t"
+        else if (c == "r") out = out "\r"
+        else out = out c
+      } else out = out c
+    }
+    printf "%s", out
+  }'
+}
+
+# batch_decode <base64> <out>: decode one value: rc 0 staged, 1 not base64 (the caller's
+# input), 2 the decoded value cannot be written (a storage failure). The value is decoded
+# into /dev/null first, so a write failure never reads as bad input; the base64 command
+# differs only in its decode flag, so the GNU/Darwin spelling is tried first and the BSD
+# one second
+batch_decode() {
+  bd_flag=""
+  for bd_f in -d -D; do
+    if printf '%s' "$1" | base64 "$bd_f" > /dev/null 2>&1; then bd_flag=$bd_f; break; fi
+  done
+  [ -n "$bd_flag" ] || return 1
+  printf '%s' "$1" | { base64 "$bd_flag" > "$2"; } 2>/dev/null && return 0
+  rm -f "$2" 2>/dev/null
+  return 2
+}
+
+# batch_refuse <rc> <n> <op> <key> <CODE> <message>: the batch's one failure line
+batch_refuse() {
+  printf 'store.batch: error: action %s (%s '\''%s'\''): %s (%s)\n' "$2" "$3" "$4" "$6" "$5" >&2
+  exit "$1"
+}
+
+# batch_key_for <n> <op> <key>: the key rule and the module pattern, framed by the action
+batch_key_for() {
+  bk_key=$3
+  case "$(store_key_check "$bk_key")" in
+    malformed) batch_refuse 1 "$1" "$2" "$bk_key" ERR_INVALID_ARGUMENT "malformed key '$bk_key'" ;;
+    pattern) batch_refuse 1 "$1" "$2" "$bk_key" ERR_INVALID_ARGUMENT "key '$bk_key' does not match the namespace pattern '$SD_KEYPAT'" ;;
+  esac
+}
+
+# batch_close_action: validate the action being parsed and append it to the staging
+# manifest (n, op, key, value path, tab separated; a key never holds a tab)
+batch_close_action() {
+  [ "$sb_open" -eq 1 ] || return 0
+  sb_open=0
+  SB_N=$((SB_N + 1))
+  [ "$sb_seen_key" -eq 1 ] && [ -n "$sb_key" ] || batch_refuse 1 "$SB_N" "$sb_op" "?" ERR_INVALID_ARGUMENT "the action carries no key"
+  batch_key_for "$SB_N" "$sb_op" "$sb_key"
+  case "$sb_op" in
+    put)
+      [ "$sb_seen_val" -eq 1 ] || batch_refuse 1 "$SB_N" put "$sb_key" ERR_INVALID_ARGUMENT "a put carries no value"
+      sb_v="$STORE_BATCH_STAGE/val.$SB_N"
+      batch_decode "$sb_val" "$sb_v"
+      case $? in
+        0) ;;
+        1) batch_refuse 1 "$SB_N" put "$sb_key" ERR_INVALID_ARGUMENT "malformed base64 value" ;;
+        *) batch_refuse 2 "$SB_N" put "$sb_key" ERR_STORAGE_WRITE "cannot stage the value" ;;
+      esac
+      scratch_add "$STORE_BATCH_STAGE/man" '%s\t%s\t%s\t%s\n' "$SB_N" put "$sb_key" "$sb_v" \
+        || batch_refuse 2 "$SB_N" put "$sb_key" ERR_STORAGE_WRITE "cannot stage the action"
+      ;;
+    delete)
+      [ "$sb_seen_val" -eq 0 ] || batch_refuse 1 "$SB_N" delete "$sb_key" ERR_INVALID_ARGUMENT "a delete carries no value"
+      scratch_add "$STORE_BATCH_STAGE/man" '%s\t%s\t%s\t\n' "$SB_N" delete "$sb_key" \
+        || batch_refuse 2 "$SB_N" delete "$sb_key" ERR_STORAGE_WRITE "cannot stage the action"
+      ;;
+  esac
+}
+
+# batch_parse: read the action payload from stdin; values stage under STORE_BATCH_STAGE
+batch_parse() {
+  STORE_BATCH_STAGE=$(mktemp -d "$(get_tmp_dir)/store-batch.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_WRITE "cannot create the batch staging folder"
+  scratch_new "$STORE_BATCH_STAGE/man" || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  SB_N=0
+  sb_open=0
+  sb_op=""; sb_key=""; sb_val=""; sb_seen_key=0; sb_seen_val=0
+  while IFS= read -r sb_l || [ -n "$sb_l" ]; do
+    case "$sb_l" in *"$cr_byte") sb_l=${sb_l%?} ;; esac
+    case "$sb_l" in
+      '') continue ;;
+      action=*)
+        batch_close_action
+        sb_open=1
+        sb_op=${sb_l#action=}
+        case "$sb_op" in
+          put|delete) ;;
+          *) batch_refuse 1 "$((SB_N + 1))" "$sb_op" "?" ERR_INVALID_ARGUMENT "unknown action '$sb_op' (put or delete)" ;;
+        esac
+        sb_key=""; sb_val=""; sb_seen_key=0; sb_seen_val=0
+        ;;
+      key=*)
+        [ "$sb_open" -eq 1 ] || batch_refuse 1 1 "?" "?" ERR_INVALID_ARGUMENT "a payload line outside an action"
+        [ "$sb_seen_key" -eq 0 ] || batch_refuse 1 "$((SB_N + 1))" "$sb_op" "${sb_key:-?}" ERR_INVALID_ARGUMENT "duplicate payload line 'key='"
+        sb_seen_key=1
+        sb_key=$(batch_unescape "${sb_l#key=}")
+        ;;
+      value_b64=*)
+        [ "$sb_open" -eq 1 ] || batch_refuse 1 1 "?" "?" ERR_INVALID_ARGUMENT "a payload line outside an action"
+        [ "$sb_seen_val" -eq 0 ] || batch_refuse 1 "$((SB_N + 1))" "$sb_op" "${sb_key:-?}" ERR_INVALID_ARGUMENT "duplicate payload line 'value_b64='"
+        sb_seen_val=1
+        sb_val=${sb_l#??????????}
+        ;;
+      *) batch_refuse 1 "$((SB_N + 1))" "${sb_op:-?}" "${sb_key:-?}" ERR_INVALID_ARGUMENT "unknown payload line '$sb_l'" ;;
+    esac
+  done
+  if [ "$sb_open" -eq 1 ]; then batch_close_action; fi
+  [ "$SB_N" -gt 0 ] || batch_refuse 1 1 "?" "?" ERR_INVALID_ARGUMENT "the batch carries no actions"
+}
+
+# batch_live: SB_LIVE holds the live keys the twin pass needs, read from the entries of the
+# folders on each action key's path alone (the root's and each folder's along the key's
+# leading runs, one level each, in both roots), so a batch never walks the namespace. A
+# folder's entries count only when each folder above it is listed in its own exact spelling.
+# Each action run gathers its spellings: the actions' own, its stored folders', and its
+# stored keys'. Where every run has one spelling no twin can fire and no count reaches the
+# answer, so the pass needs only the live keys among them; a run of two spellings (a twin, a
+# case mismatch, a legacy pair) has each of its stored folders walked whole and the set
+# sorted, so the pass reads every key a fold of that run holds as the namespace walk gives it.
+batch_live() {
+  bl_st=$STORE_BATCH_STAGE
+  bl_ops=$(LC_ALL=C awk -F '\t' '{
+      n = split($3, s, /\//); f = "."
+      for (i = 1; i < n; i++) { f = f "/" s[i]; if (!(f in seen)) { seen[f] = 1; print f "/." } }
+    }' "$bl_st/man") || return 1
+  store_entries "$STORE_WS/$SD_ROOT" "$bl_ops" "$bl_st/r" || return 1
+  if [ -n "$SD_FALLBACK" ]; then
+    store_entries "$STORE_WS/$SD_FALLBACK" "$bl_ops" "$bl_st/f" || return 1
+  else
+    scratch_new "$bl_st/f.d" "$bl_st/f.f" || return 1
+  fi
+  bl_walk=$(BL_LIVE="$SB_LIVE" PX_SUFFIX="$SD_SUFFIX" PX_KEYPAT="$SD_KEYPAT" LC_ALL=C awk "$KR$PX_KEY"'
+    function entry(l,   r, i) {
+      if (substr(l, 1, 2) != "./") return ""
+      r = substr(l, 3)
+      i = index(r, "/./")
+      if (i) return substr(r, 1, i - 1) SUBSEP substr(r, i + 3)
+      return SUBSEP r
+    }
+    function valid(t, p,   n, s, i, f) {
+      if (p == "") return 1
+      if ((t SUBSEP p) in OK) return OK[t, p]
+      n = split(p, s, /\//); f = ""; OK[t, p] = 0
+      for (i = 1; i <= n; i++) {
+        if (!((t SUBSEP f SUBSEP s[i]) in D)) return 0
+        f = (i == 1 ? s[1] : f "/" s[i])
+      }
+      return OK[t, p] = 1
+    }
+    function spell(f, r) { if (!((f SUBSEP r) in SP)) { SP[f, r] = 1; NS[f]++ } }
+    BEGIN { px_init(); live = ENVIRON["BL_LIVE"]; printf "" > live }
+    FILENAME == ARGV[1] {
+      split($0, a, /\t/); n = split(a[3], s, /\//); r = ""
+      for (i = 1; i <= n; i++) { r = (i == 1 ? s[1] : r "/" s[i]); AF[tolower(r)] = 1; spell(tolower(r), r) }
+      next
+    }
+    { e = entry($0); if (e == "") next }
+    FILENAME == ARGV[2] || FILENAME == ARGV[4] { t = (FILENAME == ARGV[2] ? "r" : "f"); D[t SUBSEP e] = 1; DL[++dn] = t SUBSEP e; next }
+    { FL[++fn] = (FILENAME == ARGV[3] ? "r" : "f") SUBSEP e }
+    END {
+      for (i = 1; i <= dn; i++) {
+        split(DL[i], x, SUBSEP)
+        if (!valid(x[1], x[2])) continue
+        r = (x[2] == "" ? x[3] : x[2] "/" x[3]); f = tolower(r)
+        if (!(f in AF)) continue
+        spell(f, r); C[++cn] = x[1] SUBSEP r SUBSEP f
+      }
+      for (i = 1; i <= fn; i++) {
+        split(FL[i], x, SUBSEP)
+        if (!valid(x[1], x[2])) continue
+        k = px_key(x[2] == "" ? x[3] : x[2] "/" x[3])
+        if (k == "" || !(tolower(k) in AF)) continue
+        spell(tolower(k), k); print k > live
+      }
+      close(live)
+      for (f in NS) if (NS[f] > 1) { print "sort"; break }
+      for (i = 1; i <= cn; i++) { split(C[i], x, SUBSEP); if (NS[x[3]] > 1) W[x[1] SUBSEP x[2]] = 1 }
+      for (w in W) {
+        split(w, x, SUBSEP); n = split(x[2], s, /\//); r = ""; top = 1
+        for (i = 1; i < n && top; i++) { r = (i == 1 ? s[1] : r "/" s[i]); if ((x[1] SUBSEP r) in W) top = 0 }
+        if (top) printf "%s\t%s\n", x[1], x[2]
+      }
+    }' "$bl_st/man" "$bl_st/r.d" "$bl_st/r.f" "$bl_st/f.d" "$bl_st/f.f") || return 1
+  [ -n "$bl_walk" ] || return 0
+  printf '%s\n' "$bl_walk" | while IFS='	' read -r bl_t bl_p; do
+    case "$bl_t" in
+      r) store_list_root "$STORE_WS/$SD_ROOT" "$bl_p/" || exit 1 ;;
+      f) store_list_root "$STORE_WS/$SD_FALLBACK" "$bl_p/" || exit 1 ;;
+    esac
+  done >> "$SB_LIVE" || return 1
+  LC_ALL=C sort -u -o "$SB_LIVE" "$SB_LIVE"
+}
+
+# batch_validate: the whole action list against the live keys in one pass, under the
+# namespace lock: the live set batch_live reads from the folders the keys touch, folded once
+# into its leading runs, a delete finding its key live at its place in the order, a put never
+# beside a leading run twin (both checked and applied in action order, the first failing
+# action named)
+batch_validate() {
+  SB_LIVE="$STORE_BATCH_STAGE/live"
+  batch_live 2>/dev/null || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  sb_fail=$(store_twin_pass "$SB_LIVE" "$STORE_BATCH_STAGE/man") || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  [ -z "$sb_fail" ] || store_twin_refuse "$sb_fail"
+}
+
+# batch_lift: each action's top key segment folder moved from the fallback root to the root
+# (store_lift) after the validation and before the commit, each folder checked once; a
+# folder both roots hold refuses with the action's line and nothing written
+batch_lift() {
+  [ -n "$SD_FALLBACK" ] || return 0
+  bl_last=""
+  while IFS='	' read -r sb_i sb_op sb_key sb_val; do
+    bl_top=${sb_key%%/*}
+    [ "$bl_top" = "$bl_last" ] && continue
+    bl_last=$bl_top
+    store_lift "$bl_top"
+    case $? in
+      0) ;;
+      1) batch_refuse 1 "$sb_i" "$sb_op" "$sb_key" ERR_ENTITY_EXISTS "key prefix '$bl_top/' is held in both roots of namespace '$SB_NS'" ;;
+      *) batch_refuse 2 "$sb_i" "$sb_op" "$sb_key" ERR_STORAGE_WRITE "the move of key prefix '$bl_top/' in namespace '$SB_NS' failed" ;;
+    esac
+  done < "$STORE_BATCH_STAGE/man"
+}
+
+# sb_note <f|d> <path> <backup>: one undo step; the store-scope log the batch commits under.
+# A step the log cannot hold answers nonzero before its change is made, so a rollback never
+# misses a landed step
+sb_note() {
+  scratch_add "$STORE_BATCH_STAGE/undo" '%s\t%s\t%s\n' "$1" "$2" "${3:-}"
+}
+
+# sb_rollback: every noted step undone, the last first
+sb_rollback() {
+  [ -f "$STORE_BATCH_STAGE/undo" ] || return 0
+  awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' "$STORE_BATCH_STAGE/undo" |
+    while IFS='	' read -r sb_k sb_p sb_b; do
+      case "$sb_k" in
+        f) if [ -n "$sb_b" ]; then mv -f "$sb_b" "$sb_p" 2>/dev/null; else rm -f "$sb_p" 2>/dev/null; fi ;;
+        d) rmdir "$sb_p" 2>/dev/null ;;
+      esac
+    done
+}
+
+# sb_dir <folder>: the folder made when absent, noted so a rollback removes it again
+sb_dir() {
+  [ -d "$1" ] && return 0
+  sb_up=$(dirname "$1")
+  sb_dir "$sb_up" || return 1
+  sb_note d "$1" "" || return 1
+  mkdir "$1" 2>/dev/null || [ -d "$1" ] || return 1
+}
+
+# sb_backup <path>: a hard link of the file about to be replaced or removed, kept in the
+# stage (the same filesystem), a copy where the link is refused; sets SB_BAK to the backup
+# path (empty when the file was new). The counter advances in this shell, not a
+# substitution, so every action gets its own backup file
+sb_backup() {
+  SB_BAK=""
+  [ -f "$1" ] || return 0
+  SB_BAK_N=$((SB_BAK_N + 1))
+  sb_b="$STORE_BATCH_STAGE/bak.$SB_BAK_N"
+  ln "$1" "$sb_b" 2>/dev/null || cp -p "$1" "$sb_b" 2>/dev/null || return 1
+  SB_BAK=$sb_b
+  return 0
+}
+
+# batch_commit: every action applied in order under one undo log; any failure prints its
+# action line and store_cleanup rolls the earlier steps back
+batch_commit() {
+  SB_ON=1
+  SB_BAK_N=0
+  while IFS='	' read -r sb_i sb_op sb_key sb_val; do
+    sb_path=$(store_path "$sb_key")
+    case "$sb_op" in
+      put)
+        sb_dir "$(dirname "$sb_path")" || batch_refuse 2 "$sb_i" put "$sb_key" ERR_STORAGE_WRITE "the storage write of key '$sb_key' failed"
+        sb_backup "$sb_path" || batch_refuse 2 "$sb_i" put "$sb_key" ERR_STORAGE_WRITE "the storage write of key '$sb_key' failed"
+        sb_note f "$sb_path" "$SB_BAK" || batch_refuse 2 "$sb_i" put "$sb_key" ERR_STORAGE_WRITE "the storage write of key '$sb_key' failed"
+        mv -f "$sb_val" "$sb_path" 2>/dev/null || batch_refuse 2 "$sb_i" put "$sb_key" ERR_STORAGE_WRITE "the storage write of key '$sb_key' failed"
+        ;;
+      delete)
+        for sb_dp in "$sb_path" ${SD_FALLBACK:+"$STORE_WS/$SD_FALLBACK/$sb_key$SD_SUFFIX"}; do
+          [ -f "$sb_dp" ] || continue
+          sb_backup "$sb_dp" || batch_refuse 2 "$sb_i" delete "$sb_key" ERR_STORAGE_WRITE "the storage remove of key '$sb_key' failed"
+          sb_note f "$sb_dp" "$SB_BAK" || batch_refuse 2 "$sb_i" delete "$sb_key" ERR_STORAGE_WRITE "the storage remove of key '$sb_key' failed"
+          rm -f "$sb_dp" 2>/dev/null && [ ! -f "$sb_dp" ] || batch_refuse 2 "$sb_i" delete "$sb_key" ERR_STORAGE_WRITE "the storage remove of key '$sb_key' failed"
+        done
+        ;;
+    esac
+  done < "$STORE_BATCH_STAGE/man"
+  # the write must list the key it echoes; a folded file name is refused and rolls back
+  while IFS='	' read -r sb_i sb_op sb_key sb_val; do
+    [ "$sb_op" = put ] || continue
+    sb_fold=$(store_fold_twin "$sb_key" "$(store_path "$sb_key")")
+    [ -z "$sb_fold" ] || batch_refuse 1 "$sb_i" put "$sb_key" ERR_ENTITY_EXISTS "key '$sb_key' cannot be represented exactly beside '$sb_fold' under the filesystem's case folding; the two keys never coexist in namespace '$SB_NS'"
+  done < "$STORE_BATCH_STAGE/man"
+  SB_ON=0
+}
+
+# batch_prune: after the whole commit landed (never inside it, since the undo log restores a
+# removed file into its folder), each delete action's emptied folders removed in both roots
+# by store_prune, under the namespace lock the batch still holds; a folder a later put of
+# the batch filled, or one holding anything else, stays
+batch_prune() {
+  while IFS='	' read -r sb_i sb_op sb_key sb_val; do
+    [ "$sb_op" = delete ] || continue
+    store_prune "$STORE_WS/$SD_ROOT" "$sb_key$SD_SUFFIX"
+    [ -z "$SD_FALLBACK" ] || store_prune "$STORE_WS/$SD_FALLBACK" "$sb_key$SD_SUFFIX"
+  done < "$STORE_BATCH_STAGE/man"
+  return 0
+}
+
+store_batch() {
+  FN=store.batch
+  [ $# -eq 1 ] || refuse 1 ERR_INVALID_ARGUMENT "store.batch takes one argument, the namespace"
+  SB_NS=$1
+  store_data store.batch "$SB_NS"
+  trap 'store_cleanup' EXIT
+  trap 'store_cleanup; exit 129' HUP
+  trap 'store_cleanup; exit 130' INT
+  trap 'store_cleanup; exit 143' TERM
+  batch_parse
+  store_lock "$SB_NS"
+  batch_validate
+  batch_lift
+  batch_commit
+  batch_prune
+  store_cleanup
+  printf '{"namespace":"%s","actions":%s}\n' "$(escape_json "$SB_NS")" "$SB_N"
+}
+
+# SC_ENC: the awk of one run of the one pass scan. Its first file is the run's wc -c answer, a
+# size and a path a line in the run's order (a total line ignored); stdin is od -An -v -tx1 of
+# the run's files, one stream split back into the files by those sizes. Each path (./, the
+# root or the fallback root, the key, the suffix) opens its item, and its bytes are encoded in
+# groups of three from a buffer never longer than one od line, two table lookups a group, so
+# the time is linear in a value's size on every awk. A run whose answer does not name its paths
+# in order, or whose stream is not the sizes' sum in hex, exits 3.
+SC_ENC='
+function item(   p, k) {
+  for (;;) {
+    if (++cur > np) return
+    p = P[cur]
+    k = (substr(p, 1, lr) == pr) ? substr(p, lr + 1) : substr(p, lf + 1)
+    printf "%s{\"key\":\"%s\",\"value_b64\":\"", sep, substr(k, 1, length(k) - ls)
+    sep = ","
+    left = S[cur]
+    if (left > 0) return
+    printf "\"}"
+  }
+}
+function enc(   n, m, j, o) {
+  n = length(h)
+  m = n - n % 6
+  o = ""
+  for (j = 1; j <= m; j += 6) o = o T[substr(h, j, 3)] T[substr(h, j + 3, 3)]
+  printf "%s", o
+  h = substr(h, m + 1)
+}
+function done(   a, c) {
+  if (length(h) == 2) {
+    a = V[h]
+    printf "%s%s==", substr(B, int(a / 4) + 1, 1), substr(B, (a % 4) * 16 + 1, 1)
+  } else if (length(h) == 4) {
+    a = V[substr(h, 1, 2)]
+    c = V[substr(h, 3, 2)]
+    printf "%s%s%s=", substr(B, int(a / 4) + 1, 1), substr(B, (a % 4) * 16 + int(c / 16) + 1, 1), substr(B, (c % 16) * 4 + 1, 1)
+  }
+  h = ""
+  printf "\"}"
+  item()
+}
+BEGIN {
+  B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  H = "0123456789abcdefABCDEF"
+  for (i = 1; i <= 22; i++) D[i] = (i <= 16) ? i - 1 : i - 7
+  for (a = 1; a <= 22; a++) for (b = 1; b <= 22; b++) {
+    v = D[a] * 16 + D[b]
+    x = substr(H, a, 1) substr(H, b, 1)
+    V[x] = v
+    for (c = 1; c <= 22; c++) {
+      n = v * 16 + D[c]
+      T[x substr(H, c, 1)] = substr(B, int(n / 64) + 1, 1) substr(B, n % 64 + 1, 1)
+    }
+  }
+  np = split(ENVIRON["SC_RUN"], P, /\t/)
+  pr = "./" ENVIRON["SC_ROOT"] "/"
+  lr = length(pr)
+  lf = length("./" ENVIRON["SC_FB"] "/")
+  ls = length(ENVIRON["SC_SFX"])
+  sep = ENVIRON["SC_SEP"]
+}
+FILENAME == ARGV[1] {
+  if (substr($2, 1, 2) != "./") next
+  if (++ns > np || $2 != P[ns] || $1 !~ /^[0-9]+$/) bad = 1
+  S[ns] = $1 + 0
+  next
+}
+!go {
+  if (bad || ns != np) { bad = 1; exit }
+  go = 1
+  item()
+}
+{
+  gsub(/[ \t]/, "")
+  s = $0
+  if (length(s) % 2 || s ~ /[^0-9a-fA-F]/) { bad = 1; exit }
+  while (s != "") {
+    if (cur > np) { bad = 1; exit }
+    t = 2 * left
+    if (length(s) < t) { h = h s; left -= length(s) / 2; s = "" }
+    else { h = h substr(s, 1, t); s = substr(s, t + 1); left = 0 }
+    enc()
+    if (left == 0) done()
+  }
+}
+END {
+  if (!bad && !go) {
+    if (ns != np) bad = 1
+    else { go = 1; item() }
+  }
+  if (bad || cur <= np) exit 3
+}'
+
+# store_scan_run <paths> <separator>: one run of the one pass scan appended to the answer: the
+# run's paths (relative to the workspace root, tab separated, at most 32768 bytes, so no call
+# meets the system's argument limit) sized by wc -c, read by one od into SC_ENC, and sized
+# again; rc 1 when a file cannot be sized or read, or changed size while the run read it, so
+# the bytes of one value never land in another's. The od and its awk run in the background
+# under the wait builtin, which a trapped signal interrupts at once, and the trap stops them
+# (SC_BG marks the job from before its fork, so $! names its awk, and the od ends on its pipe).
+store_scan_run() {
+  sc_s1=$(set -f; IFS='	'; CDPATH="" cd "$STORE_WS" 2>/dev/null && exec wc -c $1 < /dev/null 2>/dev/null) || return 1
+  { printf '%s\n' "$sc_s1" > "$sc_keys.sizes"; } 2>/dev/null || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  SC_BG=1
+  (set -f; IFS='	'; CDPATH="" cd "$STORE_WS" && exec od -An -v -tx1 $1) 2>/dev/null \
+    | SC_RUN="$1" SC_ROOT="$SD_ROOT" SC_FB="$SD_FALLBACK" SC_SFX="$SD_SUFFIX" SC_SEP="$2" LC_ALL=C \
+      awk "$SC_ENC" "$sc_keys.sizes" - 2>/dev/null >> "$sc_out" &
+  wait "$!"
+  sc_rc=$?
+  SC_BG=""
+  [ "$sc_rc" -eq 0 ] || return 1
+  sc_s2=$(set -f; IFS='	'; CDPATH="" cd "$STORE_WS" 2>/dev/null && exec wc -c $1 < /dev/null 2>/dev/null) || return 1
+  [ "$sc_s1" = "$sc_s2" ]
+}
+
+# store_scan_pass: the answer's items in one pass over the namespace's files: the root's keys
+# as the listing walk reads them, then each key only the fallback root lists resolved as a read
+# resolves it (the root's copy when the root holds it in its stored spelling, a key that is no
+# regular file skipped), merged in bytewise order into runs of paths, each run read by
+# store_scan_run, so the external commands of a scan grow with its runs, never with its keys;
+# rc 1 when a run cannot be read in one pass
+store_scan_pass() {
+  { store_list_root "$STORE_WS/$SD_ROOT" > "$sc_keys"; } 2>/dev/null || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  store_temp "$sc_keys.more"
+  store_temp "$sc_keys.runs"
+  store_temp "$sc_keys.sizes"
+  scratch_new "$sc_keys.more" || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  if [ -n "$SD_FALLBACK" ]; then
+    store_temp "$sc_keys.fb"
+    store_temp "$sc_keys.fb.only"
+    { store_list_root "$STORE_WS/$SD_FALLBACK" > "$sc_keys.fb" \
+        && LC_ALL=C awk 'FILENAME == ARGV[1] { R[$0] = 1; next } !($0 in R)' "$sc_keys" "$sc_keys.fb" > "$sc_keys.fb.only"; } 2>/dev/null \
+      || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+    [ -s "$sc_keys.fb.only" ] && STORE_FB_SERVED=1
+    while IFS= read -r sc_key; do
+      if store_key_exists_in "$STORE_WS/$SD_ROOT" "$sc_key"; then sc_dir=$SD_ROOT; else sc_dir=$SD_FALLBACK; fi
+      [ -f "$STORE_WS/$sc_dir/$sc_key$SD_SUFFIX" ] || continue
+      scratch_add "$sc_keys.more" '%s\t./%s/%s%s\n' "$sc_key" "$sc_dir" "$sc_key" "$SD_SUFFIX" || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+    done < "$sc_keys.fb.only"
+  fi
+  { SC_ROOT="$SD_ROOT" SC_SFX="$SD_SUFFIX" LC_ALL=C awk '
+    function add(p) {
+      if (n && len + length(p) + 1 > 32768) { printf "\n"; n = len = 0 }
+      printf "%s%s", (n ? "\t" : ""), p
+      n++
+      len += length(p) + 1
+    }
+    FILENAME == ARGV[1] { i = index($0, "\t"); m++; MK[m] = substr($0, 1, i - 1); MP[m] = substr($0, i + 1); next }
+    {
+      k = $0 ""
+      while (j < m && MK[j + 1] < k) add(MP[++j])
+      add("./" ENVIRON["SC_ROOT"] "/" k ENVIRON["SC_SFX"])
+    }
+    END {
+      while (j < m) add(MP[++j])
+      if (n) printf "\n"
+    }' "$sc_keys.more" "$sc_keys" > "$sc_keys.runs"; } 2>/dev/null || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  sc_sep=""
+  while IFS= read -r sc_run; do
+    store_scan_run "$sc_run" "$sc_sep" || return 1
+    sc_sep=,
+  done < "$sc_keys.runs"
+  return 0
+}
+
+# store_scan: every key the module pattern admits with its raw value in base64, bytewise,
+# one compact JSON answer; no limit (the module stops after the keys it needs). The one pass
+# (store_scan_pass) answers it; when a run cannot be read in one pass (a value that cannot be
+# read, or one written while the scan read it), the scan is read again key by key through the
+# storage core's encoder, which skips a key gone since the listing and names the key it cannot
+# read. The answer is staged and printed whole, so a read failure mid-scan prints nothing on
+# stdout: the refusal is the one stderr line and the call is all or none.
+store_scan() {
+  FN=store.scan
+  [ $# -eq 1 ] || refuse 1 ERR_INVALID_ARGUMENT "store.scan takes one argument, the namespace"
+  sc_ns=$1
+  store_data store.scan "$sc_ns"
+  sc_b64=""
+  for sc_c in "$SCRIPT_DIR/scripts/store-b64"; do
+    if [ -x "$sc_c" ]; then sc_b64=$sc_c; break; fi
+  done
+  [ -n "$sc_b64" ] || refuse 2 ERR_STORAGE_READ "the storage core base64 encoder is not installed"
+  sc_keys=$(mktemp "$(scratch_dir)/store-scan.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_WRITE "cannot create the driver's scratch file"
+  store_temp "$sc_keys"
+  sc_out=$(mktemp "$(scratch_dir)/store-scan-out.XXXXXX" 2>/dev/null) || { rm -f "$sc_keys"; refuse 2 ERR_STORAGE_WRITE "cannot create the driver's scratch file"; }
+  store_temp "$sc_out"
+  sc_head=$(escape_json "$sc_ns")
+  scratch_add "$sc_out" '{"namespace":"%s","items":[' "$sc_head" || { rm -f "$sc_keys" "$sc_out"; refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"; }
+  if ! store_scan_pass; then
+    store_scan_keys
+  fi
+  rm -f "$sc_keys" "$sc_keys.more" "$sc_keys.runs" "$sc_keys.sizes" "$sc_keys.fb" "$sc_keys.fb.only"
+  scratch_add "$sc_out" ']}\n' || { rm -f "$sc_out"; refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"; }
+  cat "$sc_out"
+  rm -f "$sc_out"
+  store_notice
+}
+
+# store_scan_keys: the answer read again key by key from a fresh listing, each value through
+# the storage core's encoder
+store_scan_keys() {
+  STORE_FB_SERVED=0
+  { store_list_keys > "$sc_keys"; } 2>/dev/null \
+    && scratch_new "$sc_out" && scratch_add "$sc_out" '{"namespace":"%s","items":[' "$sc_head" \
+    || { rm -f "$sc_keys" "$sc_out"; refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"; }
+  sc_first=1
+  while IFS= read -r sc_key; do
+    [ -n "$sc_key" ] || continue
+    store_read_path "$sc_key" || continue
+    sc_path=$SR_PATH
+    [ -f "$sc_path" ] || continue
+    sc_v=$("$sc_b64" "$sc_path" 2>/dev/null) || { rm -f "$sc_keys" "$sc_out"; refuse 2 ERR_STORAGE_READ "cannot read key '$sc_key' in namespace '$sc_ns'"; }
+    sc_sep=','
+    if [ "$sc_first" -eq 1 ]; then sc_first=0; sc_sep=''; fi
+    scratch_add "$sc_out" '%s{"key":"%s","value_b64":"%s"}' "$sc_sep" "$(escape_json "$sc_key")" "$sc_v" \
+      || { rm -f "$sc_keys" "$sc_out"; refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"; }
+  done < "$sc_keys"
+}
+
+# store_query_read: the query payload line, decoded (backslash, n, t, r), with a sentinel
+# so a trailing newline survives the command substitution
+cr_byte=$(printf '\r')
+store_query_read() {
+  sq_seen=0; sq_raw=""
+  while IFS= read -r sq_l || [ -n "$sq_l" ]; do
+    sq_l=${sq_l%"$cr_byte"}
+    case "$sq_l" in
+      query=*)
+        [ "$sq_seen" -eq 0 ] || refuse 1 ERR_INVALID_ARGUMENT "duplicate payload line 'query='"
+        sq_seen=1; sq_raw=${sq_l#query=} ;;
+      '') ;;
+      *) refuse 1 ERR_INVALID_ARGUMENT "unknown payload line '$sq_l' (query= only)" ;;
+    esac
+  done
+  [ "$sq_seen" -eq 1 ] || refuse 1 ERR_INVALID_ARGUMENT "missing the query payload"
+  SQ_RAW="$sq_raw" LC_ALL=C awk 'BEGIN {
+    s = ENVIRON["SQ_RAW"]; out = ""
+    for (i = 1; i <= length(s); i++) {
+      c = substr(s, i, 1)
+      if (c == "\\") {
+        i++
+        c = substr(s, i, 1)
+        if (c == "n") out = out "\n"
+        else if (c == "t") out = out "\t"
+        else if (c == "r") out = out "\r"
+        else out = out c
+      } else out = out c
+    }
+    printf "%sX", out
+  }'
+}
+
+# store_search <namespace> <mode> [<limit>]: the exact rule over the raw stored values; the
+# query travels on stdin as a query= payload line. Any other mode refuses here, since posix
+# registers exact alone.
+store_search() {
+  FN=store.search
+  [ $# -ge 2 ] && [ $# -le 3 ] || refuse 1 ERR_INVALID_ARGUMENT "store.search takes the namespace, the mode, and an optional limit"
+  ss_ns=$1; ss_mode=$2; ss_lim=${3:-20}
+  case "$ss_mode" in
+    ''|[!a-z]*|*[!a-z0-9_-]*) refuse 1 ERR_INVALID_ARGUMENT "malformed mode '$ss_mode'" ;;
+  esac
+  case "$ss_lim" in
+    ''|*[!0-9]*) refuse 1 ERR_INVALID_ARGUMENT "--limit takes a number, 0 for every result: '$ss_lim'" ;;
+  esac
+  store_data store.search "$ss_ns"
+  [ "$ss_mode" = exact ] || refuse 1 ERR_CAPABILITY_UNSUPPORTED "mode '$ss_mode' is not registered; registered modes: exact"
+  ss_q=$(store_query_read) || exit $?
+  ss_q=${ss_q%X}
+  case "$ss_q" in *[![:space:]]*) ;; *) refuse 1 ERR_INVALID_ARGUMENT "the search query is empty" ;; esac
+  ss_core=""
+  for ss_c in "$SCRIPT_DIR/scripts/store-search"; do
+    if [ -x "$ss_c" ]; then ss_core=$ss_c; break; fi
+  done
+  [ -n "$ss_core" ] || refuse 2 ERR_STORAGE_READ "the storage core search engine is not installed"
+  ss_keytmp=$(mktemp "$(scratch_dir)/store-search.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_WRITE "cannot create the driver's scratch file"
+  store_temp "$ss_keytmp"
+  ss_err=$(mktemp "$(scratch_dir)/store-search-err.XXXXXX" 2>/dev/null) || { rm -f "$ss_keytmp"; refuse 2 ERR_STORAGE_WRITE "cannot create the driver's scratch file"; }
+  store_temp "$ss_err"
+  ss_man="${ss_keytmp}.man"
+  store_temp "$ss_man"
+  { store_list_keys > "$ss_keytmp"; } 2>/dev/null && scratch_new "$ss_err" "$ss_man" \
+    || { rm -f "$ss_keytmp" "$ss_err" "$ss_man"; refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"; }
+  while IFS= read -r ss_k; do
+    [ -n "$ss_k" ] || continue
+    store_read_path "$ss_k" || continue
+    ss_p=$SR_PATH
+    [ -f "$ss_p" ] || continue
+    scratch_add "$ss_man" '%s\t%s\n' "$ss_k" "$ss_p" \
+      || { rm -f "$ss_keytmp" "$ss_err" "$ss_man"; refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"; }
+  done < "$ss_keytmp"
+  rm -f "$ss_keytmp"
+  ss_out=$("$ss_core" exact "$SD_FILE" "$ss_ns" "$ss_q" "$ss_lim" "$ss_man" 2>"$ss_err")
+  ss_rc=$?
+  if [ "$ss_rc" -ne 0 ]; then
+    ss_msg=$(head -n 1 "$ss_err" 2>/dev/null)
+    rm -f "$ss_err" "$ss_man"
+    case "$ss_msg" in store-search:\ error:\ *) ss_msg=${ss_msg#store-search: error: } ;; esac
+    [ -n "$ss_msg" ] || ss_msg="the storage layer search failed"
+    ss_code=""
+    case "$ss_msg" in
+      *' ('*')')
+        ss_code=${ss_msg##*' ('}
+        ss_code=${ss_code%)}
+        ss_msg=${ss_msg%' ('*}
+        ;;
+    esac
+    [ -n "$ss_code" ] || ss_code=ERR_STORAGE_READ
+    [ "$ss_rc" -eq 1 ] || ss_rc=2
+    refuse "$ss_rc" "$ss_code" "$ss_msg"
+  fi
+  rm -f "$ss_err" "$ss_man"
+  printf '%s\n' "$ss_out"
+  store_notice
+  exit 0
+}
+
+
+# ==============================================================================
+# The descriptor, the health, and the dispatch
+# ==============================================================================
+# capability: the contract 4 store-only card at driver version 4.0.0: the driver, the
+# version, contract 4, the six data names in the fixed order, the exact search mode, and the
+# optional tokens (store, and store.promote for the fallback root move). The card carries
+# no record function family; capability and storage.health are the driver's own methods
+# the handshake and the diagnose call.
+capability() {
+  printf '{"driver":"fixture","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote"]}\n'
+}
+
+# store.promote <namespace> <prefix>: the optional move of one whole key prefix (whole key
+# segments ending in a slash) from the namespace's fallback root to its root, one folder
+# rename under the namespace lock; state moved, or none when the fallback holds no folder
+# for the prefix or the namespace declares no fallback; the root already holding a folder
+# for the prefix refuses rc 1 ERR_ENTITY_EXISTS with nothing moved. A move that empties the
+# fallback root, or a none answer over an empty fallback root, removes that root.
+store_promote() {
+  FN=store.promote
+  [ $# -eq 2 ] || refuse 1 ERR_INVALID_ARGUMENT "store.promote takes the namespace and a key prefix ending in a slash"
+  pm_ns=$1; pm_prefix=$2
+  case "$pm_prefix" in
+    */) store_prefix_ok whole "$pm_prefix" || refuse 1 ERR_INVALID_ARGUMENT "malformed key prefix '$pm_prefix' (whole key segments ending in a slash)" ;;
+    *) refuse 1 ERR_INVALID_ARGUMENT "malformed key prefix '$pm_prefix' (whole key segments ending in a slash)" ;;
+  esac
+  store_data store.promote "$pm_ns"
+  pm_state=none
+  pm_src="$STORE_WS/$SD_FALLBACK/${pm_prefix%/}"
+  if [ -n "$SD_FALLBACK" ] && [ -d "$pm_src" ]; then
+    store_lock "$pm_ns"
+    store_lift "${pm_prefix%/}"
+    case $? in
+      0) ;;
+      1) store_unlock; refuse 1 ERR_ENTITY_EXISTS "key prefix '$pm_prefix' is held in both roots of namespace '$pm_ns'" ;;
+      *) store_unlock; refuse 2 ERR_STORAGE_WRITE "the move of key prefix '$pm_prefix' in namespace '$pm_ns' failed" ;;
+    esac
+    store_unlock
+    pm_state=moved
+  elif [ -n "$SD_FALLBACK" ]; then
+    store_fallback_drop
+  fi
+  printf '{"namespace":"%s","prefix":"%s","state":"%s"}\n' "$(escape_json "$pm_ns")" "$(escape_json "$pm_prefix")" "$pm_state"
+}
+
+# storage.health <namespace>: a probe of the named namespace's store, never a write, and the
+# backend's health alone (no record count: the record's active listing is the unit
+# module's). The namespace's declared root and fallback root are the store: neither made
+# reads degraded, either unreadable reads error, then presence is the first key the
+# namespace's pattern admits in either; either unwritable reads error with that presence,
+# and the namespace's store lock held reads locked in place of ok. No detail names a folder.
+storage_health() {
+  store_data storage.health "$1"
+  sh_health="ok"
+  sh_store="absent"
+  sh_made=0; sh_unread=0; sh_unwrite=0
+  for sh_root in "$STORE_WS/$SD_ROOT" ${SD_FALLBACK:+"$STORE_WS/$SD_FALLBACK"}; do
+    [ -d "$sh_root" ] || continue
+    sh_made=1
+    if [ ! -r "$sh_root" ] || [ ! -x "$sh_root" ]; then sh_unread=1
+    elif [ ! -w "$sh_root" ]; then sh_unwrite=1
+    fi
+  done
+  if [ "$sh_made" -eq 0 ]; then
+    sh_health="degraded"
+    sh_detail="the storage layer is not made yet for the namespace (the first write makes it)"
+  elif [ "$sh_unread" -eq 1 ]; then
+    sh_health="error"
+    sh_detail="the storage layer is not readable for the namespace"
+  else
+    [ -n "$(store_list_keys "" first)" ] && sh_store="present"
+    if [ "$sh_unwrite" -eq 1 ]; then
+      sh_health="error"
+      sh_detail="the storage layer is not writable for the namespace"
+    elif store_lock_held "$SD_NS"; then
+      sh_health="locked"
+      sh_detail="the storage layer's namespace '$SD_NS' is locked by a writer"
+    elif [ "$sh_store" = present ]; then
+      sh_detail="the storage layer is writable and unlocked for the namespace"
+    else
+      sh_detail="the storage layer is writable and holds no key of the namespace yet"
+    fi
+  fi
+  printf '{"driver":"fixture","health":"%s","detail":"%s","store":"%s"}\n' "$sh_health" "$sh_detail" "$sh_store"
+}
+
+# LO_NLPAT: the walk's pattern for a name holding a newline (find -name and -path take it with
+# a literal newline): such a name is pruned from every listing and never parsed, since the
+# listing is one entry per line
+LO_NLPAT="*$SD_NL*"
+
+# LO_FUNCS: the awk functions the walk and the sweep's guard share: a path's parent and base;
+# admit, whether the namespace's pattern admits a path as a key (its key in KEY_OF); isdoc,
+# whether a key is a document (a pattern of LO_DOCS names it: the document rules and the
+# unsearched lines, one per line; a namespace declaring none counts every key a document);
+# lo_init reads the suffix, the key pattern, and the document patterns from the environment
+LO_FUNCS='
+function parent(p) { return match(p, /\/[^\/]*$/) ? substr(p, 1, RSTART - 1) : "" }
+function base(p) { return match(p, /[^\/]*$/) ? substr(p, RSTART) : p }
+function admit(p,   key, n, k, i) {
+  key = p
+  if (sfx != "") {
+    if (length(key) < length(sfx) || substr(key, length(key) - length(sfx) + 1) != sfx) return 0
+    key = substr(key, 1, length(key) - length(sfx))
+  }
+  if (!kr_key(key, sfx, multi)) return 0
+  n = split(key, k, /\//)
+  if (m < 1) return 0
+  if (multi) { if (n < m) return 0 } else if (n != m) return 0
+  for (i = 1; i < m; i++) if (pp[i] !~ /^<[A-Za-z][A-Za-z0-9_]*>$/) return 0
+  if (!multi && pp[m] !~ /^<[A-Za-z][A-Za-z0-9_]*>$/) return 0
+  KEY_OF = key
+  return 1
+}
+function refused(p,   key, n, k, i) {
+  key = p
+  if (sfx != "") {
+    if (length(key) < length(sfx) || substr(key, length(key) - length(sfx) + 1) != sfx) return 0
+    key = substr(key, 1, length(key) - length(sfx))
+  }
+  if (key == "" || m < 1) return 0
+  n = split(key, k, /\//)
+  if (multi) { if (n < m) return 0 } else if (n != m) return 0
+  for (i = 1; i <= n; i++) if (k[i] == "" || substr(k[i], 1, 1) == ".") return 0
+  return !kr_key(key, sfx, multi)
+}
+function isdoc(key,   n, ks, j, i, ok) {
+  if (ndp == 0) return 1
+  n = split(key, ks, /\//)
+  for (j = 1; j <= ndp; j++) {
+    if (DM[j]) { if (n < DN[j]) continue } else if (n != DN[j]) continue
+    ok = 1
+    for (i = 1; i <= DN[j]; i++) {
+      if (i == DN[j] && DM[j]) break
+      if (DS[j, i] ~ /^<[A-Za-z][A-Za-z0-9_]*>$/) { if (ks[i] == "") { ok = 0; break } }
+      else if (DS[j, i] != ks[i]) { ok = 0; break }
+    }
+    if (ok) return 1
+  }
+  return 0
+}
+function lo_init(   j, i, nd0, D0, T) {
+  sfx = ENVIRON["LO_SFX"]
+  m = split(ENVIRON["LO_KEYPAT"], pp, /\//)
+  multi = (m >= 1 && pp[m] ~ /^<[A-Za-z][A-Za-z0-9_]*\.\.\.>$/)
+  nd0 = split(ENVIRON["LO_DOCS"], D0, "\n")
+  ndp = 0
+  for (j = 1; j <= nd0; j++) {
+    if (D0[j] == "") continue
+    ndp++
+    DN[ndp] = split(D0[j], T, /\//)
+    for (i = 1; i <= DN[ndp]; i++) DS[ndp, i] = T[i]
+    DM[ndp] = (T[DN[ndp]] ~ /^<[A-Za-z][A-Za-z0-9_]*\.\.\.>$/)
+  }
+}
+'
+
+# LO_AWK: the leftovers walk's one awk program over a root's typed listing (d, f, l, or o, a
+# tab, and ./<path> per entry, from find's batched printf; n, a tab, and the parent folder of
+# each name holding a newline, which the walk pruned and never lists) and its sizes (wc -c
+# lines, keyed by the same ./<path>; a summary total line skipped). Any other line stops the
+# program rc 3, nothing answered: a name is never continued across lines. LO_PASS=empty prints
+# the folders with no entry (the readability candidates), after an empty line when a name
+# holding a newline was found; LO_PASS=walk (the probe) and LO_PASS=sweep (the sweep's plan)
+# classify: a regular file the pattern admits is a key (written to LO_KEYS when set; in the
+# fallback a key LO_SHADOW names is a shadowed key), a document or a key outside the document
+# rules (LO_FUNCS); a regular file whose suffix and segment count the pattern admits while the
+# key rule refuses its name (refused, a name opening with a dot aside) is a refused key; each
+# folder above a key, or above a refused key outside the loose sweep, is a key folder (and
+# every folder LO_CTX names, the
+# ancestors of a sweep's prefix folder, which the walk does not list), and each folder above a
+# folder the walk cannot read or enter (named in LO_UNREAD) or above a name holding a newline
+# is an open folder; the entries of the root, of a key folder, and of an open folder are
+# classified one by one, every other entry belongs to the folder above it that holds no key.
+# Such a folder: unreadable, a lock remnant (.lock or *.lock), a non-key folder (it holds a
+# file, link, or special file), else empty; its bytes the regular files below it. A file: a
+# key outside the document rules, a shadowed key, a lock or write remnant (a lock name, or a
+# killed writer's temp: .<key file name>XXXXXX, or the older <key file name>.XXXXXX), a
+# refused key, else a stray file; a link and a special file
+# count apart; the names holding a newline count as their own kind, their bytes LO_NLBYTES.
+# The probe prints one JSON object {state, entries, keys, documents, kinds}, never a path.
+# The sweep never plans an unreadable folder (it counts them as left) and moves a key folder
+# holding no document below it (and no open folder) as one item, its entries still counted
+# by kind; LO_LOOSE=1 keeps only the entries at the top of the root that hold no key. It writes
+# one item per line to LO_ITEMS, grouped by parent folder: its kind, the entries it counts,
+# their bytes, the folders it clears, the walk entries it covers, its type, and its path with
+# a backslash, a tab, a newline, and every other control character escaped; and prints
+# {state, kinds, emptied, left}, emptied the key folders holding no document it clears (each
+# moved inside its item) and left the unreadable folders it leaves untouched.
+LO_AWK="$LO_FUNCS"'
+function enc(s,   o, i, n, c) {
+  if (s !~ /[[:cntrl:]]/ && !index(s, "\\")) return s
+  o = ""; n = length(s)
+  for (i = 1; i <= n; i++) {
+    c = substr(s, i, 1)
+    if (c == "\\") o = o "\\" "\\"
+    else if (c == "\t") o = o "\\" "t"
+    else if (c == "\n") o = o "\\" "n"
+    else if (c in ORD) o = o "\\" sprintf("%03o", ORD[c])
+    else o = o c
+  }
+  return o
+}
+function lockname(nm) { return nm == ".lock" || nm ~ /\.lock$/ }
+function tempname(nm,   L, ls) {
+  L = length(nm); ls = length(sfx)
+  if (L < ls + 8) return 0
+  if (substr(nm, L - 5) !~ /^[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]$/) return 0
+  if (substr(nm, 1, 1) == ".") return substr(nm, L - 5 - ls, ls) == sfx
+  if (substr(nm, L - 6, 1) != ".") return 0
+  return substr(nm, L - 6 - ls, ls) == sfx
+}
+function topc(p,   q) {
+  if (p in TOPC) return TOPC[p]
+  q = parent(p)
+  TOPC[p] = (q in COLL) ? topc(q) : p
+  return TOPC[p]
+}
+function tally(kind, b) { C[kind]++; B[kind] += b }
+function item(kind, n, b, e, w, t, p,   pa) {
+  ni++
+  if ((p in DP) || (p in HDP)) blocked++
+  IL[ni] = sprintf("%s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\t%s", kind, n, b, e, w, t, enc(p))
+  pa = parent(p)
+  if (!(pa in GHEAD)) { ng++; GORD[ng] = pa; GHEAD[pa] = ni } else NEXT[GTAIL[pa]] = ni
+  GTAIL[pa] = ni
+}
+function kind(name, last) { printf "\"%s\":{\"count\":%.0f,\"bytes\":%.0f}%s", name, C[name] + 0, B[name] + 0, last ? "" : "," }
+BEGIN {
+  lo_init()
+  for (i = 1; i < 32; i++) ORD[sprintf("%c", i)] = i
+  ORD[sprintf("%c", 127)] = 127
+}
+{
+  line = $0
+  if (line == "d\t.") next
+  c = substr(line, 1, 1)
+  if (substr(line, 2, 3) == "\t./" && (c == "d" || c == "f" || c == "l" || c == "o")) {
+    nt++; TT[nt] = c; TP[nt] = substr(line, 5); next
+  }
+  if (substr(line, 1, 2) == "n\t") {
+    s = substr(line, 3)
+    if (s == ".") s = ""
+    else if (substr(s, 1, 2) == "./") s = substr(s, 3)
+    else { bad++; next }
+    nn++; NP[nn] = s; next
+  }
+  if (line ~ /^ *[0-9][0-9]* \.\//) {
+    s = line
+    while (substr(s, 1, 1) == " ") s = substr(s, 2)
+    sp = index(s, " ")
+    ns++; SN[ns] = substr(s, 1, sp - 1) + 0; SP[ns] = substr(s, sp + 3); next
+  }
+  if (line ~ /^ *[0-9][0-9]* total$/) next
+  bad++
+}
+END {
+  if (bad) exit 3
+  for (i = 1; i <= nt; i++) KIDS[parent(TP[i])]++
+  for (i = 1; i <= nn; i++) KIDS[NP[i]]++
+  if (ENVIRON["LO_PASS"] == "empty") {
+    if (nn) print ""
+    for (i = 1; i <= nt; i++) if (TT[i] == "d" && !((TP[i]) in KIDS)) print TP[i]
+    exit 0
+  }
+  sweep = (ENVIRON["LO_PASS"] == "sweep")
+  loose = (ENVIRON["LO_LOOSE"] == "1")
+  items_out = sweep ? ENVIRON["LO_ITEMS"] : ""
+  for (i = 1; i <= ns; i++) SZ[SP[i]] = SN[i]
+  f = ENVIRON["LO_UNREAD"]
+  if (f != "") while ((getline l < f) > 0) { UNR[l] = 1; for (q = parent(l); q != ""; q = parent(q)) UC[q] = 1 }
+  for (i = 1; i <= nn; i++) for (q = NP[i]; q != ""; q = parent(q)) UC[q] = 1
+  f = ENVIRON["LO_SHADOW"]
+  if (f != "") while ((getline l < f) > 0) SHADOW[l] = 1
+  nc = split(ENVIRON["LO_CTX"], CX, "\n")
+  for (j = 1; j <= nc; j++) if (CX[j] != "") HK[CX[j]] = 1
+  keys_out = ENVIRON["LO_KEYS"]
+  for (i = 1; i <= nt; i++) {
+    p = TP[i]; t = TT[i]
+    pa = parent(p)
+    for (q = pa; q != ""; q = parent(q)) DESC[q]++
+    if (sweep && t == "l" && admit(p) && isdoc(KEY_OF) && !(KEY_OF in SHADOW)) { DP[p] = 1; for (q = pa; q != ""; q = parent(q)) HDP[q] = 1 }
+    if (t == "d") continue
+    for (q = pa; q != ""; q = parent(q)) HOLD[q] = 1
+    if (t != "f") continue
+    for (q = pa; q != ""; q = parent(q)) BY[q] += SZ[p]
+    if (!admit(p)) {
+      if (!loose && refused(p)) { RK[p] = 1; for (q = pa; q != ""; q = parent(q)) HK[q] = 1 }
+      continue
+    }
+    for (q = pa; q != ""; q = parent(q)) HK[q] = 1
+    if (KEY_OF in SHADOW) { SH[p] = 1; continue }
+    KEY[p] = 1; nk++
+    if (keys_out != "") print KEY_OF > keys_out
+    if (isdoc(KEY_OF)) { nd++; for (q = pa; q != ""; q = parent(q)) HD[q] = 1 }
+    else OUT[p] = 1
+  }
+  if (sweep && !loose) for (i = 1; i <= nt; i++) { p = TP[i]; if (TT[i] == "d" && (p in HK) && !(p in HD) && !(p in UC)) COLL[p] = 1 }
+  for (i = 1; i <= nt; i++) {
+    p = TP[i]; t = TT[i]; pa = parent(p)
+    if (pa != "" && !(pa in HK) && !(pa in UC)) continue
+    if (loose && pa != "") { tp = p; sub(/\/.*/, "", tp); if (tp in HK) continue }
+    nm = base(p)
+    if (t == "d") {
+      if (p in HK) {
+        if (p in COLL) { ne++; EMP[topc(p)]++; if (!(pa in COLL)) { nct++; CT[nct] = p } }
+        continue
+      }
+      if (p in UC) continue
+      if (p in UNR) { k = "unreadable_folders"; b = 0 }
+      else if (lockname(nm)) { k = "remnants"; b = BY[p] }
+      else if (p in HOLD) { k = "nonkey_folders"; b = BY[p] }
+      else { k = "empty_folders"; b = 0 }
+    } else if (t == "l") { k = "links"; b = 0 }
+    else if (t == "o") { k = "special_files"; b = 0 }
+    else if (p in OUT) { k = "outside_keys"; b = SZ[p] }
+    else if (p in KEY) continue
+    else if (p in SH) { k = "shadowed_keys"; b = SZ[p] }
+    else if (lockname(nm) || tempname(nm)) { k = "remnants"; b = SZ[p] }
+    else if (p in RK) { k = "refused_keys"; b = SZ[p] }
+    else { k = "stray_files"; b = SZ[p] }
+    if (sweep && k == "unreadable_folders") { left++; continue }
+    tally(k, b)
+    if (!sweep) continue
+    if (pa in COLL) { tc = topc(pa); CN[tc]++; CB[tc] += b }
+    else item(k, 1, b, 0, (t == "d" ? 1 + DESC[p] : 1), t, p)
+  }
+  for (j = 1; j <= nct; j++) { p = CT[j]; item("folders_holding_no_document", CN[p], CB[p], EMP[p], 1 + DESC[p], "d", p) }
+  if (blocked) exit 4
+  if (keys_out != "") close(keys_out)
+  if (items_out != "" && ni) {
+    for (g = 1; g <= ng; g++) for (i = GHEAD[GORD[g]]; i; i = NEXT[i]) print IL[i] > items_out
+    close(items_out)
+  }
+  C["newline_names"] = nn; B["newline_names"] = ENVIRON["LO_NLBYTES"] + 0
+  if (sweep) printf "{\"state\":\"walked\",\"kinds\":{"
+  else printf "{\"state\":\"walked\",\"entries\":%.0f,\"keys\":%.0f,\"documents\":%.0f,\"kinds\":{", nt + nn, nk + 0, nd + 0
+  kind("stray_files"); kind("nonkey_folders"); kind("empty_folders"); kind("links")
+  kind("special_files"); kind("unreadable_folders"); kind("remnants"); kind("shadowed_keys")
+  kind("outside_keys"); kind("refused_keys"); kind("newline_names", 1)
+  if (sweep) printf "},\"emptied\":%.0f,\"left\":%.0f}", ne + 0, left + 0
+  else printf "}}"
+}'
+
+# lo_docs: the namespace's document key patterns, one per line, from the declaration's
+# document rules and its unsearched lines (store_data reads both for the probe and the
+# sweep); empty when the namespace declares neither, so every key counts a document
+lo_docs() {
+  printf '%s\n' "$SD_DOCS" | LC_ALL=C awk -F '\t' '$1 == "@unsearched" { print $2; next } $1 != "" && substr($1, 1, 1) != "@" { print $1 }'
+}
+
+# lo_root <folder> <walk file> <keys file or empty> <shadow file or empty> [<items file>
+# <start> <context> <loose>]: one root of the leftovers walk as its JSON object: absent (not
+# made), link (a symbolic link, which the store never walks), unreadable (the folder cannot
+# be read or entered), or walked. One find from inside the folder lists every entry by type
+# and sizes every regular file (wc -c, which stats a regular file), symbolic links never
+# followed, and prunes every name holding a newline, printing only its parent folder; when it
+# found one, a second find sums the regular files at or below such names (wc -c reading each
+# on stdin, so no name is printed). With an items file the walk is the sweep's plan: it starts
+# at <start> (./ and a prefix folder, whose every ancestor below the root must be a folder,
+# never a link, else nothing lies in reach), <context> names the prefix folder's ancestors
+# (key folders the walk does not list), and <loose> keeps the items at the top of the root
+# alone; rc 1 when a scratch file cannot be written, rc 3 when the listing holds a line the
+# walk cannot parse, for the caller to refuse (lo_fail)
+lo_root() {
+  lr_dir=$1; lr_walk=$2; lr_keys=$3; lr_shadow=$4
+  lr_items=${5:-}; lr_start=${6:-.}; lr_ctx=${7:-}; lr_loose=${8:-}
+  if [ -h "$lr_dir" ]; then printf '{"state":"link"}'; return 0; fi
+  [ -d "$lr_dir" ] || { printf '{"state":"absent"}'; return 0; }
+  { [ -r "$lr_dir" ] && [ -x "$lr_dir" ]; } || { printf '{"state":"unreadable"}'; return 0; }
+  scratch_new "$lr_walk" "$lr_walk.e" "$lr_walk.u" || return 1
+  if [ -n "$lr_keys" ]; then scratch_new "$lr_keys" || return 1; fi
+  if [ -n "$lr_items" ]; then scratch_new "$lr_items" || return 1; fi
+  lr_reach=1
+  if [ "$lr_start" != . ]; then
+    lr_a=""
+    lr_rest=${lr_start#./}
+    while :; do
+      case "$lr_rest" in */*) ;; *) break ;; esac
+      lr_a="$lr_a${lr_a:+/}${lr_rest%%/*}"
+      lr_rest=${lr_rest#*/}
+      if [ -h "$lr_dir/$lr_a" ] || [ ! -d "$lr_dir/$lr_a" ]; then lr_reach=0; break; fi
+    done
+  fi
+  if [ "$lr_reach" -eq 1 ]; then
+    (
+      CDPATH="" cd "$lr_dir" 2>/dev/null || exit 0
+      find "$lr_start" \( -name "$LO_NLPAT" -prune -exec sh -c 'for f in "$@"; do printf "n\t%s\n" "${f%/*}"; done' sh {} + \) \
+        -o \( -type d -exec printf 'd\t%s\n' {} + \) \
+        -o \( -type f -exec printf 'f\t%s\n' {} + -exec wc -c {} + \) \
+        -o \( -type l -exec printf 'l\t%s\n' {} + \) \
+        -o -exec printf 'o\t%s\n' {} +
+      exit 0
+    ) > "$lr_walk" 2>/dev/null || return 1
+  fi
+  LO_PASS=empty LC_ALL=C awk "$KR$LO_AWK" "$lr_walk" > "$lr_walk.e" 2>/dev/null
+  case $? in 0) ;; 3) return 3 ;; *) return 1 ;; esac
+  lr_nl=0
+  while IFS= read -r lr_e; do
+    if [ -z "$lr_e" ]; then lr_nl=1; continue; fi
+    { [ -r "$lr_dir/$lr_e" ] && [ -x "$lr_dir/$lr_e" ]; } && continue
+    scratch_add "$lr_walk.u" '%s\n' "$lr_e" || return 1
+  done < "$lr_walk.e"
+  lr_nlb=0
+  if [ "$lr_nl" -eq 1 ]; then
+    lr_nlb=$( (
+      CDPATH="" cd "$lr_dir" 2>/dev/null || exit 0
+      find "$lr_start" -path "*$SD_NL*" -type f -exec sh -c 'for f in "$@"; do wc -c < "$f"; done' sh {} +
+      exit 0
+    ) 2>/dev/null | LC_ALL=C awk '{ s += $1 } END { printf "%.0f", s + 0 }')
+  fi
+  lr_pass=walk
+  [ -z "$lr_items" ] || lr_pass=sweep
+  LO_PASS=$lr_pass LO_SFX="$SD_SUFFIX" LO_KEYPAT="$SD_KEYPAT" LO_DOCS="$LO_DOCS" LO_UNREAD="$lr_walk.u" LO_KEYS="$lr_keys" \
+    LO_SHADOW="$lr_shadow" LO_ITEMS="$lr_items" LO_CTX="$lr_ctx" LO_LOOSE="$lr_loose" LO_NLBYTES="$lr_nlb" \
+    LC_ALL=C awk "$KR$LO_AWK" "$lr_walk" 2>/dev/null
+  case $? in 0) return 0 ;; 3) return 3 ;; 4) return 4 ;; *) return 1 ;; esac
+}
+
+# lo_fail <rc> <code>: a walk that lo_root could not answer refuses rc 2: rc 3 a listing line
+# it cannot parse, rc 4 (the sweep's plan alone) an item that is, or holds, a symbolic link at
+# a document's key path (a read follows it, so the store may read it as the document), else a
+# scratch file it cannot write
+lo_fail() {
+  case "$1" in
+    3) refuse 2 "$2" "the walk's listing holds a line it cannot parse, so nothing is answered" ;;
+    4) refuse 2 "$2" "an entry the sweep would take is, or holds, a symbolic link at a document's key path, which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first)" ;;
+    *) refuse 2 "$2" "$SCRATCH_FAILED" ;;
+  esac
+}
+
+# storage.leftovers <namespace>: what the named namespace's declared root and fallback root
+# hold beyond the documents its declaration names, a read only walk of each, never a write,
+# never a lock, and no folder named in the answer: one compact object {driver, namespace,
+# root, fallback}, each root {state} for absent, link, unreadable, or none (the namespace
+# declares no fallback root), else {state: walked, entries, keys, documents, kinds}, the
+# kinds stray_files, nonkey_folders, empty_folders, links, special_files, unreadable_folders,
+# remnants, shadowed_keys, outside_keys, refused_keys, and newline_names, each {count, bytes},
+# in that order; a fallback key the root also holds is a shadowed key, never a key, keys
+# splits into documents and the outside_keys count, and a refused key (a file the suffix and
+# segment count admit whose name the key rule refuses) is never a key. It prints no fallback
+# notice, since it serves no key.
+storage_leftovers() {
+  store_data storage.leftovers "$1"
+  LO_DOCS=$(lo_docs)
+  lo_keys=$(mktemp "$(scratch_dir)/store-leftovers.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_READ "cannot create the driver's scratch file"
+  store_temp "$lo_keys"
+  for lo_x in walk walk.e walk.u fwalk fwalk.e fwalk.u; do store_temp "$lo_keys.$lo_x"; done
+  lo_r=$(lo_root "$STORE_WS/$SD_ROOT" "$lo_keys.walk" "$lo_keys" "") || lo_fail $? ERR_STORAGE_READ
+  lo_f='{"state":"none"}'
+  if [ -n "$SD_FALLBACK" ]; then
+    lo_f=$(lo_root "$STORE_WS/$SD_FALLBACK" "$lo_keys.fwalk" "" "$lo_keys") || lo_fail $? ERR_STORAGE_READ
+  fi
+  rm -f "$lo_keys" "$lo_keys.walk" "$lo_keys.walk.e" "$lo_keys.walk.u" "$lo_keys.fwalk" "$lo_keys.fwalk.e" "$lo_keys.fwalk.u"
+  printf '{"driver":"fixture","namespace":"%s","root":%s,"fallback":%s}\n' "$(escape_json "$SD_NS")" "$lo_r" "$lo_f"
+}
+
+# SW_BATCH, SW_WEIGHT, SW_GAP: the bounds of the sweep's acts. A batch holds at most SW_BATCH
+# items and SW_WEIGHT walk entries at and below them under one hold of the namespace lock, and
+# the sweep waits SW_GAP seconds with the lock released before each later batch, longer than
+# a waiting writer's 0.1 s poll, so a writer takes the lock between two batches and never
+# waits for the whole run. Measured on the macOS host (README, the sweep): a batch of 500
+# items holds the lock about 0.1 to 0.2 s.
+SW_BATCH=1000
+SW_WEIGHT=4000
+SW_GAP=0.2
+SW_STAGE=""
+
+# SW_PLAN_AWK: the one decode pass over a root's items file: each item's path decoded from the
+# walk's escapes (a backslash, a tab, a newline, or a three digit octal code), a path that
+# would hold a newline stopping the pass rc 3; the items split into batches, one closed at SW_B
+# items or when the next item would carry it past SW_W walk entries; batch <n> writes three
+# files: <SW_PRE>.<n>, one tab separated line per item (its type, its kind's text name, the
+# entries it counts, the folders it clears, and its path last); <SW_PRE>.<n>.a, one line of
+# every item's ./<path> quoted for the shell's eval; <SW_PRE>.<n>.m, one line per run of
+# siblings, their parent folder then their ./<path>, quoted alike. It prints the batch count.
+SW_PLAN_AWK='
+function dec(s,   o, i, n, c, d) {
+  if (!index(s, "\\")) return s
+  o = ""; n = length(s)
+  for (i = 1; i <= n; i++) {
+    c = substr(s, i, 1)
+    if (c != "\\") { o = o c; continue }
+    d = substr(s, ++i, 1)
+    if (d == "\\") o = o "\\"
+    else if (d == "t") o = o "\t"
+    else if (d == "n") o = o "\n"
+    else { o = o sprintf("%c", d * 64 + substr(s, i + 1, 1) * 8 + substr(s, i + 2, 1)); i += 2 }
+  }
+  return o
+}
+function q(s,   n, P, o, i) { n = split(s, P, "[" SQ "]"); o = P[1]; for (i = 2; i <= n; i++) o = o SQ "\\" SQ SQ P[i]; return SQ o SQ }
+function flush() {
+  if (!nb) return
+  if (G != "") M = M G "\n"
+  printf "%s\n", A > (f ".a"); close(f ".a")
+  printf "%s", M > (f ".m"); close(f ".m")
+  close(f)
+}
+BEGIN { FS = "\t"; SQ = "\047"; pre = ENVIRON["SW_PRE"]; mb = ENVIRON["SW_B"] + 0; mw = ENVIRON["SW_W"] + 0 }
+{
+  p = dec($7)
+  if (index(p, "\n")) exit 3
+  if (nb == 0 || inb >= mb || (inb > 0 && wb + $5 > mw)) { flush(); nb++; f = pre "." nb; inb = 0; wb = 0; A = ""; M = ""; G = ""; cp = "" }
+  nm = $1; gsub(/_/, " ", nm)
+  printf "%s\t%s\t%s\t%s\t%s\n", $6, nm, $2, $4, p > f
+  a = q("./" p)
+  A = A (A == "" ? "" : " ") a
+  par = p
+  if (!sub(/\/[^\/]*$/, "", par)) par = ""
+  if (G == "" || par != cp) { if (G != "") M = M G "\n"; G = q(par) " " a; cp = par } else G = G " " a
+  inb++; wb += $5
+}
+END { flush(); print nb + 0 }'
+
+# SW_GUARD_AWK: the guard's reading of one batch's listing (d, f, l, or o, a tab, and ./<path>;
+# n for each name holding a newline): it prints X for a line it cannot parse, N for a name
+# holding a newline, else E and a tab before each listed folder showing no entry (for the
+# shell to test it can be read and entered) and D and a tab before the key of every regular
+# file or symbolic link (a read follows one) at a document's key path
+SW_GUARD_AWK='
+BEGIN { lo_init() }
+{
+  line = $0
+  if (line == "n") { nl = 1; next }
+  c = substr(line, 1, 1)
+  if (substr(line, 2, 3) == "\t./" && (c == "d" || c == "f" || c == "l" || c == "o")) { n++; GT[n] = c; GP[n] = substr(line, 5); next }
+  bad = 1
+}
+END {
+  if (bad) { print "X"; exit 0 }
+  if (nl) { print "N"; exit 0 }
+  for (i = 1; i <= n; i++) KIDS[parent(GP[i])]++
+  for (i = 1; i <= n; i++) {
+    if (GT[i] == "d" && !((GP[i]) in KIDS)) print "E\t" GP[i]
+    if ((GT[i] == "f" || GT[i] == "l") && admit(GP[i]) && isdoc(KEY_OF)) print "D\t" KEY_OF
+  }
+}'
+
+# sw_refuse <message>: a sweep that cannot go on stops there, rc 2, its line naming why and how
+# many items the run swept before it, never a path; the items swept before it stay swept
+# (moved into the backup, or removed)
+sw_refuse() {
+  store_unlock
+  refuse 2 ERR_STORAGE_WRITE "$1 ($SW_DONE items swept before it)"
+}
+
+# sw_fields <line>: one batch line split into SF_T (the planned type), SF_NAME (the kind's text
+# name), SF_N (the entries it counts), SF_E (the folders it clears), and SF_P (the path, the
+# rest of the line, tabs and all)
+sw_fields() {
+  sf_r=$1
+  SF_T=${sf_r%%"$SW_TAB"*}; sf_r=${sf_r#*"$SW_TAB"}
+  SF_NAME=${sf_r%%"$SW_TAB"*}; sf_r=${sf_r#*"$SW_TAB"}
+  SF_N=${sf_r%%"$SW_TAB"*}; sf_r=${sf_r#*"$SW_TAB"}
+  SF_E=${sf_r%%"$SW_TAB"*}; SF_P=${sf_r#*"$SW_TAB"}
+}
+
+# sw_there <path> <type>: rc 0 when the path still holds an entry of the planned type (d a
+# folder, f a regular file, l a symbolic link, o anything else), a link never followed
+sw_there() {
+  case "$2" in
+    d) [ -d "$1" ] && [ ! -h "$1" ] ;;
+    f) [ -f "$1" ] && [ ! -h "$1" ] ;;
+    l) [ -h "$1" ] ;;
+    *) [ -e "$1" ] && [ ! -h "$1" ] && [ ! -d "$1" ] && [ ! -f "$1" ] ;;
+  esac
+}
+
+# sw_guard <label> <folder> <batch file> <path>...: the document guard before a batch acts: one
+# find from inside the root over the batch's paths, symbolic links never followed, read by
+# SW_GUARD_AWK. A path at a document's key path, an item's own or one below it, stops the run,
+# except in the fallback root a key the root still holds (the root's copy shadows it); so does
+# a name holding a newline, a folder the guard can no longer read or enter, and a line it
+# cannot parse
+sw_guard() {
+  sg_label=$1; sg_dir=$2; sg_f=$3
+  shift 3
+  (
+    CDPATH="" cd "$sg_dir" 2>/dev/null || exit 1
+    find "$@" \( -name "$LO_NLPAT" -prune -exec printf 'n%.0s\n' {} + \) \
+      -o \( -type d -exec printf 'd\t%s\n' {} + \) \
+      -o \( -type f -exec printf 'f\t%s\n' {} + \) \
+      -o \( -type l -exec printf 'l\t%s\n' {} + \) \
+      -o -exec printf 'o\t%s\n' {} +
+    exit 0
+  ) < /dev/null > "$sg_f.g" 2>/dev/null || sw_refuse "$SCRATCH_FAILED"
+  LO_SFX="$SD_SUFFIX" LO_KEYPAT="$SD_KEYPAT" LO_DOCS="$LO_DOCS" LC_ALL=C awk "$KR$LO_FUNCS$SW_GUARD_AWK" "$sg_f.g" > "$sg_f.o" 2>/dev/null \
+    || sw_refuse "$SCRATCH_FAILED"
+  while IFS= read -r sg_l; do
+    case "$sg_l" in
+      X) sw_refuse "the guard's listing of one batch holds a line it cannot parse, so the sweep stopped" ;;
+      N) sw_refuse "a name holding a newline appeared in one of the items the sweep planned, so it stopped" ;;
+      E?*)
+        sg_p=${sg_l#??}
+        { [ -r "$sg_dir/$sg_p" ] && [ -x "$sg_dir/$sg_p" ]; } \
+          || sw_refuse "one of the items the sweep planned holds a folder it can no longer read or enter, so it stopped" ;;
+      D?*)
+        sg_k=${sg_l#??}
+        if [ "$sg_label" = fallback ] && [ -f "$STORE_WS/$SD_ROOT/$sg_k$SD_SUFFIX" ]; then continue; fi
+        sw_refuse "one of the items the sweep planned is or holds a document, so it stopped" ;;
+    esac
+  done < "$sg_f.o"
+  return 0
+}
+
+# sw_move <folder> <label> <parent> <path>...: sibling paths under one parent folder moved by
+# one mv into their place in the backup (<label>/<parent>/), its folder made first; a failure
+# shows in the batch's check that follows
+sw_move() {
+  sm_dir=$1
+  sm_to="$SW_BACKUP/$2${3:+/$3}"
+  shift 3
+  mkdir -p "$sm_to" 2>/dev/null || return 0
+  ( CDPATH="" cd "$sm_dir" && mv -- "$@" "$sm_to/" ) < /dev/null > /dev/null 2>&1
+  return 0
+}
+
+# sw_batch <label> <folder> <batch file>: one batch of a root's plan under the namespace lock
+# the caller holds: each item re-checked (still there, of its planned type, and in a move its
+# backup place free), the guard over every item, the acts (one rm, or one mkdir and one mv per
+# run of siblings), then the check that each item left its place; SW_DONE and SW_EMPTIED add
+# the entries and the folders the batch swept
+sw_batch() {
+  sb_label=$1; sb_dir=$2; sb_file=$3
+  while IFS= read -r sb_l; do
+    sw_fields "$sb_l"
+    sw_there "$sb_dir/$SF_P" "$SF_T" || sw_refuse "one of the $SF_NAME the sweep planned is gone or changed, so it stopped"
+    if [ "$SW_DELETE" -eq 0 ] && { [ -e "$SW_BACKUP/$sb_label/$SF_P" ] || [ -h "$SW_BACKUP/$sb_label/$SF_P" ]; }; then
+      sw_refuse "the sweep's backup already holds the place of one of the $SF_NAME"
+    fi
+  done < "$sb_file"
+  sb_a=""
+  IFS= read -r sb_a < "$sb_file.a"
+  [ -n "$sb_a" ] || sw_refuse "$SCRATCH_FAILED"
+  eval "set -- $sb_a"
+  sw_guard "$sb_label" "$sb_dir" "$sb_file" "$@"
+  if [ "$SW_DELETE" -eq 1 ]; then
+    ( CDPATH="" cd "$sb_dir" && rm -rf -- "$@" ) < /dev/null > /dev/null 2>&1
+  else
+    while IFS= read -r sb_g; do
+      eval "set -- $sb_g"
+      sw_move "$sb_dir" "$sb_label" "$@"
+    done < "$sb_file.m"
+  fi
+  sb_fail=""
+  while IFS= read -r sb_l; do
+    sw_fields "$sb_l"
+    if [ -e "$sb_dir/$SF_P" ] || [ -h "$sb_dir/$SF_P" ]; then
+      if [ -z "$sb_fail" ]; then
+        if [ "$SW_DELETE" -eq 1 ]; then
+          sb_fail="the sweep could not remove one of the $SF_NAME"
+        else
+          case "$SF_P" in */*) sb_par=${SF_P%/*} ;; *) sb_par="" ;; esac
+          if [ -d "$SW_BACKUP/$sb_label${sb_par:+/$sb_par}" ]; then sb_fail="the sweep could not move one of the $SF_NAME"
+          else sb_fail="the sweep could not make its backup folder for one of the $SF_NAME"
+          fi
+        fi
+      fi
+      continue
+    fi
+    SW_DONE=$((SW_DONE + SF_N))
+    SW_EMPTIED=$((SW_EMPTIED + SF_E))
+  done < "$sb_file"
+  [ -z "$sb_fail" ] || sw_refuse "$sb_fail"
+  return 0
+}
+
+# sw_root <label> <folder> <items file>: the acts over one root's plan: one awk pass decodes it
+# into batches, and each batch takes the namespace lock, runs sw_batch, and releases it, the
+# sweep waiting SW_GAP seconds before every batch after the run's first
+sw_root() {
+  sr_label=$1; sr_dir=$2; sr_items=$3
+  [ -s "$sr_items" ] || return 0
+  sr_n=$(SW_PRE="$SW_STAGE/$sr_label" SW_B="$SW_BATCH" SW_W="$SW_WEIGHT" LC_ALL=C awk "$SW_PLAN_AWK" "$sr_items" 2>/dev/null) \
+    || sw_refuse "$SCRATCH_FAILED"
+  sr_i=0
+  while [ "$sr_i" -lt "$sr_n" ]; do
+    sr_i=$((sr_i + 1))
+    if [ "$SW_HELD" -eq 1 ]; then sleep "$SW_GAP" 2>/dev/null || sleep 1; fi
+    SL_TAIL=" ($SW_DONE items swept before it)"
+    store_lock "$SD_NS"
+    sw_batch "$sr_label" "$sr_dir" "$SW_STAGE/$sr_label.$sr_i"
+    store_unlock
+    SW_HELD=1
+  done
+  return 0
+}
+
+# sw_newlines <root answer>: SW_NL set to the names holding a newline its walk found, 0 for a
+# root it did not walk
+sw_newlines() {
+  case "$1" in
+    *'"newline_names":{"count":'*) SW_NL=${1#*'"newline_names":{"count":'}; SW_NL=${SW_NL%%,*} ;;
+    *) SW_NL=0 ;;
+  esac
+}
+
+# sw_nested: a root of the namespace that is, or holds, another namespace's root or fallback
+# root refuses rc 1 naming both namespaces, since its walk would take that storage for
+# leftovers; a declaration listing that cannot be read whole refuses rc 2, the nesting unknown
+sw_nested() {
+  sn_list=$(CTX_STORE_WORKSPACE="$STORE_WS" "$SD_SCRIPT" --list 2>/dev/null) \
+    || refuse 2 ERR_STORAGE_READ "the module declarations cannot be listed whole, so the sweep cannot rule out another namespace's root inside a root of namespace '$SD_NS'"
+  sn_hit=$(printf '%s\n' "$sn_list" | SN_NS="$SD_NS" SN_R="$SD_ROOT" SN_F="$SD_FALLBACK" SN_P="$FX_PLACE" LC_ALL=C awk -F '\t' '
+    function inside(o, r) { return r != "" && o != "" && (o == r || index(o, r "/") == 1) }
+    $1 == ENVIRON["SN_NS"] { next }
+    { for (i = 2; i <= NF; i++) if ($i != "" && (inside(ENVIRON["SN_P"] "/" $i, ENVIRON["SN_R"]) || inside(ENVIRON["SN_P"] "/" $i, ENVIRON["SN_F"]))) { print $1; exit } }')
+  [ -z "$sn_hit" ] || refuse 1 ERR_INVALID_ARGUMENT "a root of namespace '$SD_NS' holds the storage of namespace '$sn_hit', so it cannot be swept"
+}
+
+# storage.sweep <namespace> [--dry-run] [--delete] [--stamp=<stamp>] [--prefix=<prefix> |
+# --loose]: every leftover of the namespace's root and fallback root, the probe's kinds and
+# the keys outside the document rules, moved into a stamped sweep folder under the drawer's
+# backups folder with its root label and relative layout kept (<namespace>/<root|fallback>/
+# <path>), or with --delete removed outright, no backup kept; a key folder holding no document
+# below it goes as one item, and a fallback root the sweep left empty is dropped as the write
+# path drops one. A document never moves: the plan never holds one, and before each batch acts
+# a guard re-walks its items and stops the run at a document's key path. A folder the walk
+# cannot read or enter is never moved or removed, in either form: the sweep leaves it and
+# counts it as left; a name holding a newline anywhere in the walk's reach refuses the run rc
+# 2 naming the count, the dry run too, since the sweep never parses such a name; a root that
+# is or holds another namespace's root refuses rc 1. --prefix=<prefix> (whole key segments
+# ending in a slash) sweeps that folder of each root alone; --loose sweeps the entries at the
+# top of each root that hold no key; neither sweeps both roots whole. A run plans under the
+# namespace lock, then acts in batches (SW_BATCH), each under its own hold of the lock with
+# every item re-checked first; --dry-run takes no lock, writes nothing, and answers exactly
+# what the run would do. The answer is one compact object {driver, namespace, mode, dry_run,
+# stamp, root, fallback}, mode move or delete, stamp the backup's (null for --delete, a dry
+# run, and a run that moved nothing), each root {state} for absent, link, unreadable, or
+# none, else {state: walked, kinds, emptied, left}, the probe's ten kinds each {count, bytes}
+# of what the run swept, emptied the key folders holding no document it cleared, and left the
+# unreadable folders it left untouched; it names no folder.
+storage_sweep() {
+  FN=storage.sweep
+  [ $# -ge 1 ] || refuse 1 ERR_INVALID_ARGUMENT "storage.sweep takes the namespace"
+  sw_ns=$1
+  shift
+  SW_DRY=0; SW_DELETE=0; sw_stamp=""; sw_prefix=""; sw_loose=""; sw_seen=" "
+  for sw_a in "$@"; do
+    sw_flag=${sw_a%%=*}
+    case "$sw_seen" in *" $sw_flag "*) refuse 1 ERR_INVALID_ARGUMENT "the flag '$sw_flag' is given twice" ;; esac
+    sw_seen="$sw_seen$sw_flag "
+    case "$sw_a" in
+      --dry-run) SW_DRY=1 ;;
+      --delete) SW_DELETE=1 ;;
+      --loose) sw_loose=1 ;;
+      --stamp=*)
+        sw_stamp=${sw_a#--stamp=}
+        case "$sw_stamp" in
+          ""|*[!A-Za-z0-9_-]*|-*) refuse 1 ERR_INVALID_ARGUMENT "malformed stamp '$sw_stamp' (letters, digits, underscore, and dash, not starting with a dash)" ;;
+        esac
+        ;;
+      --prefix=*)
+        sw_prefix=${sw_a#--prefix=}
+        case "$sw_prefix" in
+          */) store_prefix_ok whole "$sw_prefix" || refuse 1 ERR_INVALID_ARGUMENT "malformed key prefix '$sw_prefix' (whole key segments ending in a slash)" ;;
+          *) refuse 1 ERR_INVALID_ARGUMENT "malformed key prefix '$sw_prefix' (whole key segments ending in a slash)" ;;
+        esac
+        ;;
+      *) refuse 1 ERR_INVALID_ARGUMENT "unknown argument '$sw_a'" ;;
+    esac
+  done
+  [ -z "$sw_prefix" ] || [ -z "$sw_loose" ] || refuse 1 ERR_INVALID_ARGUMENT "--prefix and --loose name two scopes; give one or neither"
+  store_data storage.sweep "$sw_ns"
+  # the drawer's backups and scratch folders never lie in a root, nor a root in the backups
+  # folder: a sweep would move the folder it moves into, or the lock it holds
+  for sw_r in "$SD_ROOT" ${SD_FALLBACK:+"$SD_FALLBACK"}; do
+    for sw_k in .contexture/backups .contexture/tmp; do
+      case "$sw_k/" in "$sw_r"/*) refuse 1 ERR_INVALID_ARGUMENT "a root of namespace '$SD_NS' holds the drawer's backups or scratch folder, so it cannot be swept" ;; esac
+    done
+    case "$sw_r/" in .contexture/backups/*) refuse 1 ERR_INVALID_ARGUMENT "a root of namespace '$SD_NS' lies in the drawer's backups folder, so it cannot be swept" ;; esac
+  done
+  sw_nested
+  LO_DOCS=$(lo_docs)
+  SW_TAB='	'
+  sw_mode=move
+  [ "$SW_DELETE" -eq 0 ] || sw_mode=delete
+  if [ "$SW_DRY" -eq 1 ] || [ "$SW_DELETE" -eq 1 ]; then
+    sw_stamp=""
+  elif [ -z "$sw_stamp" ]; then
+    sw_stamp="$(date +%Y%m%d-%H%M%S)-$$"
+  fi
+  SW_BACKUP="$STORE_WS/.contexture/backups/sweep-$sw_stamp/$SD_NS"
+  sw_start=.
+  sw_ctx=""
+  if [ -n "$sw_prefix" ]; then
+    sw_top=${sw_prefix%/}
+    sw_start="./$sw_top"
+    sw_ctx=$(printf '%s\n' "$sw_top" | LC_ALL=C awk -F / '{ a = ""; for (i = 1; i < NF; i++) { a = a (i > 1 ? "/" : "") $i; print a } }')
+  fi
+  sw_t=$(mktemp "$(scratch_dir)/store-sweep.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_WRITE "cannot create the driver's scratch file"
+  store_temp "$sw_t"
+  for sw_x in walk walk.e walk.u items fwalk fwalk.e fwalk.u fitems; do store_temp "$sw_t.$sw_x"; done
+  trap 'store_cleanup' EXIT
+  trap 'store_cleanup; exit 129' HUP
+  trap 'store_cleanup; exit 130' INT
+  trap 'store_cleanup; exit 143' TERM
+  # the plan: both walks under one hold of the namespace lock, so no live write's temp is
+  # planned; the acts take the lock again, batch by batch
+  [ "$SW_DRY" -eq 1 ] || store_lock "$SD_NS"
+  sw_r=$(lo_root "$STORE_WS/$SD_ROOT" "$sw_t.walk" "$sw_t" "" "$sw_t.items" "$sw_start" "$sw_ctx" "$sw_loose") \
+    || { sw_rc=$?; store_unlock; lo_fail "$sw_rc" ERR_STORAGE_WRITE; }
+  sw_f='{"state":"none"}'
+  if [ -n "$SD_FALLBACK" ]; then
+    sw_f=$(lo_root "$STORE_WS/$SD_FALLBACK" "$sw_t.fwalk" "" "$sw_t" "$sw_t.fitems" "$sw_start" "$sw_ctx" "$sw_loose") \
+      || { sw_rc=$?; store_unlock; lo_fail "$sw_rc" ERR_STORAGE_WRITE; }
+  fi
+  store_unlock
+  sw_newlines "$sw_r"; sw_nl=$SW_NL
+  sw_newlines "$sw_f"; sw_nl=$((sw_nl + SW_NL))
+  if [ "$sw_nl" -gt 0 ]; then
+    if [ "$sw_nl" -eq 1 ]; then sw_w="1 entry whose name holds a newline lies"; else sw_w="$sw_nl entries whose names hold a newline lie"; fi
+    refuse 2 ERR_STORAGE_READ "$sw_w in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first)"
+  fi
+  if [ "$SW_DRY" -eq 0 ]; then
+    SW_DONE=0; SW_EMPTIED=0; SW_HELD=0
+    SW_STAGE=$(mktemp -d "$(scratch_dir)/store-sweep-stage.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_WRITE "cannot create the driver's scratch file"
+    case "$sw_r" in *'"walked"'*)
+      sw_e=$SW_EMPTIED
+      sw_root root "$STORE_WS/$SD_ROOT" "$sw_t.items"
+      sw_r="${sw_r%%,\"emptied\":*},\"emptied\":$((SW_EMPTIED - sw_e)),\"left\":${sw_r##*\"left\":}" ;;
+    esac
+    case "$sw_f" in *'"walked"'*)
+      sw_e=$SW_EMPTIED
+      sw_root fallback "$STORE_WS/$SD_FALLBACK" "$sw_t.fitems"
+      sw_f="${sw_f%%,\"emptied\":*},\"emptied\":$((SW_EMPTIED - sw_e)),\"left\":${sw_f##*\"left\":}"
+      SL_TAIL=" ($SW_DONE items swept before it)"
+      store_lock "$SD_NS"
+      store_fallback_drop
+      store_unlock ;;
+    esac
+    rm -rf "$SW_STAGE" 2>/dev/null
+    SW_STAGE=""
+    # no item moved, so no backup folder was made: the answer names no stamp
+    [ "$SW_DONE" -gt 0 ] || sw_stamp=""
+  fi
+  rm -f "$sw_t" "$sw_t.walk" "$sw_t.walk.e" "$sw_t.walk.u" "$sw_t.items" "$sw_t.fwalk" "$sw_t.fwalk.e" "$sw_t.fwalk.u" "$sw_t.fitems"
+  if [ "$SW_DRY" -eq 1 ]; then sw_dj=true; else sw_dj=false; fi
+  if [ -n "$sw_stamp" ]; then sw_sj="\"$sw_stamp\""; else sw_sj=null; fi
+  printf '{"driver":"fixture","namespace":"%s","mode":"%s","dry_run":%s,"stamp":%s,"root":%s,"fallback":%s}\n' \
+    "$(escape_json "$SD_NS")" "$sw_mode" "$sw_dj" "$sw_sj" "$sw_r" "$sw_f"
+}
+
+# px_extra <n> <argv...>: no argument beyond the n the function takes
+px_extra() {
+  pe_n=$1
+  shift
+  [ $# -le "$pe_n" ] || refuse 1 ERR_INVALID_ARGUMENT "unexpected argument '$(eval "printf '%s' \"\${$((pe_n + 1))}\"")'"
+}
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+FN=$cmd
+
+case "$cmd" in
+  capability) capability; exit 0 ;;
+  store.list) store_list "$@"; exit $? ;;
+  store.get) store_get "$@"; exit $? ;;
+  store.put) store_put "$@"; exit $? ;;
+  store.delete) store_delete "$@"; exit $? ;;
+  store.batch) store_batch "$@"; exit $? ;;
+  store.scan) store_scan "$@"; exit $? ;;
+  store.search) store_search "$@"; exit $? ;;
+  store.promote) store_promote "$@"; exit $? ;;
+  storage.health)
+    [ $# -ge 1 ] || refuse 1 ERR_INVALID_ARGUMENT "storage.health takes the namespace"
+    px_extra 1 "$@"
+    storage_health "$1"
+    exit 0
+    ;;
+  storage.leftovers)
+    [ $# -ge 1 ] || refuse 1 ERR_INVALID_ARGUMENT "storage.leftovers takes the namespace"
+    px_extra 1 "$@"
+    storage_leftovers "$1"
+    exit 0
+    ;;
+  storage.sweep) storage_sweep "$@"; exit $? ;;
+  *) refuse 2 ERR_CAPABILITY_UNSUPPORTED "unknown function '$cmd'" ;;
+esac
+exit 0
