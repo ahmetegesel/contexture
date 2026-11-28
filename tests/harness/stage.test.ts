@@ -1,11 +1,13 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { FIXTURE_PLACE, RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
-import { CARGO_FILES, isCargoFile, NATIVE_BINARY, PLACED } from '../support/native';
+import { exitedPid } from '../support/locks';
+import { CARGO_FILES, isCargoFile, NATIVE_BINARY, PLACED, placeNative } from '../support/native';
 import { ROOT } from '../support/root';
+import { sandbox } from '../support/sandbox';
 import { DRIVERS, probeFts5, stage } from '../support/stage';
 
 function files(dir: string, skip: string): string[] {
@@ -37,6 +39,19 @@ describe('stage', () => {
     for (const s of shipped) {
       expect((statSync(join(sb, s.path)).mode & 0o111) !== 0, `${s.path} executable`).toBe(s.exec);
     }
+  });
+
+  it('the placement removes a copy a placement left when its process ended before the rename, and keeps a live placement\'s copy', () => {
+    const root = sandbox('placing');
+    const dest = join(root, PLACED[0]!);
+    mkdirSync(dirname(dest), { recursive: true });
+    const dead = `${dest}.placing-${exitedPid()}`;
+    const live = `${dest}.placing-${process.ppid}`;
+    const other = `${dest}.placing-x1`;
+    for (const f of [dead, live, other]) writeFileSync(f, 'partial');
+    placeNative(root);
+    expect([existsSync(dead), existsSync(live), existsSync(other)]).toEqual([false, true, true]);
+    for (const p of PLACED) expect(readFileSync(join(root, p)).equals(readFileSync(NATIVE_BINARY)), p).toBe(true);
   });
 
   for (const driver of DRIVERS) {

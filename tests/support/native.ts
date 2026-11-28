@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { ROOT } from './root';
 
 // the native ctx: one multi call binary built from base/Cargo.toml into target/ at the
@@ -37,16 +37,37 @@ export function buildNative(): void {
   placeNative();
 }
 
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
+// removes a placement's copy a process left when it ended between the copy and the rename
+// (<dest>.placing-<pid>, its pid gone); a live placement's copy stays
+function sweepPlacing(dest: string): void {
+  const dir = dirname(dest);
+  const lead = `${basename(dest)}.placing-`;
+  for (const name of existsSync(dir) ? readdirSync(dir) : []) {
+    const pid = name.startsWith(lead) ? name.slice(lead.length) : '';
+    if (/^[1-9][0-9]*$/.test(pid) && !alive(Number(pid))) rmSync(join(dir, name), { force: true });
+  }
+}
+
 // copies the binary to each replaced path through a rename, so a process running the old
 // copy keeps its file, and leaves an equal copy untouched
-export function placeNative(): void {
-  const bin = readFileSync(NATIVE_BINARY);
+export function placeNative(root: string = ROOT, binary: string = NATIVE_BINARY): void {
+  const bin = readFileSync(binary);
   for (const rel of PLACED) {
-    const dest = join(ROOT, rel);
+    const dest = join(root, rel);
+    sweepPlacing(dest);
     if (existsSync(dest) && readFileSync(dest).equals(bin)) continue;
     mkdirSync(dirname(dest), { recursive: true });
     const tmp = `${dest}.placing-${process.pid}`;
-    copyFileSync(NATIVE_BINARY, tmp);
+    copyFileSync(binary, tmp);
     chmodSync(tmp, 0o755);
     renameSync(tmp, dest);
   }
