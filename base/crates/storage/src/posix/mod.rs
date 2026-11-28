@@ -56,6 +56,15 @@ fn state() -> MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The system temp's contexture folder for this user.
+fn tmp_fallback() -> Vec<u8> {
+    let mut base = env_bytes("TMPDIR");
+    if base.is_empty() {
+        base = b"/tmp".to_vec();
+    }
+    q(&[&base, b"/contexture-", &env_bytes("USER")])
+}
+
 /// The drawer's scratch folder when it is (or can be made) a writable folder, else the system
 /// temp's contexture folder for this user.
 pub(crate) fn tmp_dir(ws: &[u8]) -> Vec<u8> {
@@ -63,13 +72,20 @@ pub(crate) fn tmp_dir(ws: &[u8]) -> Vec<u8> {
     if (is_dir(&t) && writable(&t)) || (mkdir_p(&t) && writable(&t)) {
         return t;
     }
-    let mut base = env_bytes("TMPDIR");
-    if base.is_empty() {
-        base = b"/tmp".to_vec();
-    }
-    let d = q(&[&base, b"/contexture-", &env_bytes("USER")]);
+    let d = tmp_fallback();
     mkdir_p(&d);
     d
+}
+
+/// The folder tmp_dir answers when it already stands, read without making either, so a read
+/// writes nothing to find it; none when neither stands.
+pub(crate) fn tmp_found(ws: &[u8]) -> Option<Vec<u8>> {
+    let t = q(&[ws, b"/.contexture/tmp"]);
+    if is_dir(&t) && writable(&t) {
+        return Some(t);
+    }
+    let d = tmp_fallback();
+    is_dir(&d).then_some(d)
 }
 
 /// The lock folder beside the drawer's scratch folder, made when absent.

@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::fs;
 
 use super::write::prune;
-use super::{q, state, tmp_dir, Drv, WRITE};
+use super::{q, state, tmp_found, Drv, WRITE};
 use crate::sys::{alive, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree};
 
 pub(crate) const LOG: &[u8] = b"log";
@@ -190,7 +190,7 @@ impl Drv {
     /// namespace's or workspace's, the call's own, and a folder holding no native log are never
     /// among them.
     fn dead_stages(&self) -> Vec<Log> {
-        let base = tmp_dir(&self.ws);
+        let Some(base) = tmp_found(&self.ws) else { return Vec::new() };
         let own = state().stage.clone();
         let me = std::process::id().to_string().into_bytes();
         let mut found = names(&base).unwrap_or_default();

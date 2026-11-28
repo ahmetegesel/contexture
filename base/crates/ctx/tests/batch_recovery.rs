@@ -241,3 +241,15 @@ fn a_read_leaves_the_batch_to_a_live_lock_holder_and_the_probes_write_nothing() 
         assert!(s.join("log").is_file(), "{args:?} leaves the stage");
     }
 }
+
+#[test]
+fn a_data_read_makes_no_scratch_folder_to_look_for_a_stage() {
+    let w = workspace("read-no-scratch");
+    put(&w, "data/x/old.md", "old\n");
+    fs::remove_dir_all(w.join(".contexture/tmp")).unwrap();
+    for args in [vec!["store.get", "m", "x/old"], vec!["store.list", "m"], vec!["store.scan", "m"]] {
+        let o = driver(&w, &args, "");
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        assert!(!w.join(".contexture/tmp").exists(), "{args:?} made the drawer's scratch folder");
+    }
+}
