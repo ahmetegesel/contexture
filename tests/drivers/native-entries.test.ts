@@ -108,6 +108,52 @@ describe('the storage path starts no sh or awk', { concurrent: true }, () => {
     expect(ran()).toEqual([]);
   });
 
+  it('every other form of the entries (the resolver\'s other commands and driver forms, the posix driver by its path, store-data\'s listings, store-clear\'s deletes, store-move\'s unwind) answers under the same PATH, and none of the three runs', { timeout: 600_000 }, async () => {
+    const { env, ran } = failingShells();
+    const sb = stage('posix', 'no-shell-forms');
+    const rsv = (args: readonly string[], input: string | Buffer = '') => tool(sb, 'driver-resolver', args, input, env);
+    const puts = ['c1', 'c2', 'c3', 'c4'].map((c) => ({ action: 'put' as const, key: `containers/${c}`, value: `${c}\n` }));
+    ok(await rsv(['store.batch', 'store'], batchPayload(puts)), 'the seed');
+    for (const args of [['modes'], ['require', 'store'], ['has', 'store'], ['verify'], ['posix'], ['help'], ['exec', 'store.list', 'store'], ['--driver=posix', 'store.list', 'store'], ['-d', 'posix', 'store.get', 'store', 'containers/c1'], ['store.promote', 'store', 'containers/'], ['storage.sweep', 'store', '--dry-run', '--stamp=s1']]) {
+      ok(await rsv(args), args.join(' '));
+    }
+    ok(await rsv(['move-freeze', String(process.pid), 'posix']), 'move-freeze');
+    const state = await rsv(['move-state']);
+    expect([state.code, state.stdout, state.stderr]).toEqual([0, 'held posix\n', '']);
+    ok(await rsv(['move-release', String(process.pid)]), 'move-release');
+
+    const driver = join(sb, '.contexture/storage/drivers/posix/driver');
+    for (const args of [['capability'], ['store.list', 'store'], ['store.get', 'store', 'containers/c1', 'containers/c2']]) {
+      const r = await exec(driver, args, { cwd: sb, env: { CTX_ROOT: sb, ...env }, timeout: RUN_MS });
+      ok(r, `the driver's ${args.join(' ')}`);
+    }
+
+    ok(await tool(sb, 'store-data', ['--list'], '', env), 'store-data --list');
+    ok(await tool(sb, 'store-data', ['--retained'], '', env), 'store-data --retained');
+    ok(await tool(sb, 'store-data', ['store', '--with-fallback', '--with-fields', '--with-unsearched'], '', env), 'store-data with every family');
+
+    const keys = join(sandbox('no-shell-keys'), 'keys');
+    writeFileSync(keys, 'containers/c1\ncontainers/c2\n');
+    ok(await tool(sb, 'store-clear', ['keys', 'store', keys], '', env), 'store-clear keys');
+    ok(await tool(sb, 'store-clear', ['namespace', 'store'], '', env), 'store-clear namespace');
+    expect(answer(await rsv(['store.list', 'store']), 'store.list').keys).toEqual([]);
+
+    const empty = stage('posix', 'no-shell-unwind');
+    nativePackage(empty, 'nat');
+    const move = async (args: readonly string[]) => {
+      const release = holdMove(empty, 'nat', 'live', 'posix');
+      try {
+        return await tool(empty, 'store-move', args, '', { ...moveToken(), ...env });
+      } finally {
+        release();
+      }
+    };
+    ok(await move(['copy', 'posix', 'nat']), 'copy');
+    ok(await move(['unwind', 'nat']), 'unwind');
+
+    expect(ran()).toEqual([]);
+  });
+
   it('the instrument: a shell driver run through the same resolver under the same PATH meets the failing awk, which logs that it ran', async () => {
     const { env, ran } = failingShells();
     const sb = stage('fixture', 'no-shell-fixture');
