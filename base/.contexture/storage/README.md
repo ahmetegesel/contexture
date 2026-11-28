@@ -376,6 +376,59 @@ reports `locked` in place of `ok` on either driver, and another namespace's lock
 unlocked; a pid-less lock counts as held, a lock whose holder pid
 is gone does not, since the next writer removes it.
 
+A posix batch stays all or none when its writer dies mid commit (a SIGKILL, a crash, a power
+loss): the next call of its namespace that writes, or reads its data, rolls the dead writer's
+batch back before it goes on. The batch's stage, `.contexture/tmp/store-batch.XXXXXX` (a
+folder only its user reaches, in the per-user system temp folder when the drawer's scratch
+folder cannot be written), keeps an undo log in its `log` file. Its first line, written before
+the first value is staged (or with the records when the batch stages none), names the batch:
+`posix-batch 1 <pid> <namespace> <workspace root>`, the root's backslashes and newlines
+escaped. Under the namespace lock, after the validation and the fallback lifts and before the
+first act, the batch appends one record per act in act order: `d - <path>` a folder a put
+needs that does not stand yet (parents first), `p <bak.N|-> <path>` a put of a key's file,
+`x <bak.N|-> <path>` a delete of one root's copy, each path relative to the workspace root;
+`bak.N` names the stage's hard link (a copy where a link is refused) of the file the path held
+when the batch first touched it, made before the first act, and `-` a path that held no file
+or that an earlier act of the batch touched. The stage folder is then synced and the log fully
+synced (`F_FULLFSYNC` on macOS), one sync point per batch, so every record and backup is on
+stable storage before any act can be (a sync per act would cost about 5 ms each on macOS);
+then the acts run in record order, each under the state lock a hangup, interrupt, or
+termination's cleanup takes. The commit point renames `log` to `done`; the deletes' emptied
+folders are pruned, the marker is renamed `gone`, and the stage is removed, its marker last.
+The rollback reads each path's first record alone, since undoing it restores the path as it
+stood before the batch whatever later acts did: a backup still in the stage is renamed back
+over its path (a no-op while the act was not taken, the backup being a link to the same
+file), a path that held no file has the file the batch made removed, and then each folder the
+batch made is removed again, deepest first, kept while it holds an entry. Every step can run
+again, so a rollback stopped midway is finished by the next call, and the marker is renamed
+`gone` before that call goes on, so no rollback ever runs over a later write. A last record
+without its newline is torn and names nothing, and since every record precedes the first act a
+torn log means no act was taken. The same rollback serves a batch's own refusal or
+interruption; when a step of it fails, the stage keeps its `log` for the next call instead of
+being removed. A stage is a dead writer's when its header names this namespace and this
+workspace and a pid no signal reaches (`kill -0`), the namespace lock's own rule; a live
+writer's stage, another namespace's or workspace's, the call's own, and a folder holding no
+`log`, `done`, or `gone` (the shell fixture driver's stage holds its `undo` and `man` files)
+are never touched. Every writer settles each dead writer's stage right after it wins the
+namespace lock and before its own checks: `store.put`, `store.delete`, `store.batch`,
+`store.promote` (when it locks), and `storage.sweep` (at each hold): a `log` stage rolled back,
+a `done` stage's prune finished with its values kept, a `gone` stage removed. A stage that
+cannot be settled stays and refuses the call rc 2 `ERR_STORAGE_WRITE` (`<function>: error:
+the batch a dead writer left in namespace '<namespace>' cannot be rolled back`), so no write
+lands over a half rolled back batch. The data reads (`store.list`, `store.get`, `store.scan`,
+`store.search`) settle it too when one stands, taking the lock once without waiting: a lock a
+live writer holds is left to that writer, which settles the stage once it wins, and a lock or
+a rollback that cannot be had leaves the read to answer from what the store holds, never a
+refusal. So a list taken before a write never names a key the write's own settling removes
+(the storage move's unwind and retire list, then delete), and a move never copies a batch its
+dead writer left half done, since its preflight lists every namespace first. The probes that
+promise no write (`storage.health`, `storage.leftovers`, and the sweep's dry run) leave a dead
+writer's stage as it stands. A read concurrent with a live batch's commit can still see part of
+it, as before: the store promises no read isolation. Past the commit point the values are as
+durable as a put's, which syncs none. The shell fixture driver keeps the shell driver's undo
+file and manifest and recovers no dead writer's batch, a named departure: the behavior test
+never crashes a call.
+
 A storage move stops every writer at once through the resolver's own marker,
 `.contexture/tmp/locks/storage-moving`, a folder beside the lock families named to meet
 none of them, and never in the system temp. `driver-resolver move-freeze <pid> <target>`
