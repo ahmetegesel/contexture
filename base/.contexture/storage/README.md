@@ -270,10 +270,12 @@ dot) (ERR_INVALID_ARGUMENT)`, a batch action `store.batch: error: action <n> (pu
 twin pass (`kr_put`, which `kr_pass_line` runs for each put action and the single put's
 `store_twin` runs once) asks it after the twin check, for each leading run of the key ending
 in a reserved segment, and refuses only a run no live key held when the call began
-(`kr_hold` keeps those runs as the live list is read, `KR_HELD`), so an existing reserved
-key stays fully writable: a unit named `con` keeps recording, a batch deleting every key
-below such a folder and putting one again passes, and once its last key is deleted the name
-is new and refuses. Since the batch's live list holds only the keys its actions touch,
+(`kr_hold` keeps those runs as the live list is read, `KR_HELD`; the single put holds them
+only when its own key holds a reserved segment, so an ordinary put pays nothing per stored
+key), so an existing reserved key stays fully writable: a unit named `con` keeps recording,
+a batch deleting every key below such a folder and putting one again passes, and once its
+last key is deleted the name is new and refuses. Since the batch's live list holds only the
+keys its actions touch,
 `batch_live` adds the first key of each stored folder on an action's path whose name is a
 reserved segment (one `store_list_root ... first` per such folder, a rare case), so the
 batch finds that run stored as the namespace walk of the single put does. Every other

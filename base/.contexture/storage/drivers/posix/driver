@@ -650,8 +650,8 @@ store_twin() {
   st_move=0
   store_move_own && st_move=1
   store_list_keys | ST_KEY="$1" ST_MOVE=$st_move LC_ALL=C awk "$KR"'
-    BEGIN { KR_MOVE = (ENVIRON["ST_MOVE"] == 1) }
-    { if ($0 != "") { kr_fold_add($0); kr_hold($0) } }
+    BEGIN { KR_MOVE = (ENVIRON["ST_MOVE"] == 1); hold = !KR_MOVE && kr_new_reserved(ENVIRON["ST_KEY"]) }
+    { if ($0 != "") { kr_fold_add($0); if (hold) kr_hold($0) } }
     END { kr_put(1, ENVIRON["ST_KEY"]) }'
 }
 
