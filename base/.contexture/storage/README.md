@@ -65,6 +65,15 @@ places the binary, and the suite's global setup does the same before any test, r
 with that command when cargo is missing or the build fails. It needs Rust stable and no
 crate beyond the standard library.
 
+Measured on one host (Apple M4 Max, macOS, arm64) by `bun run bench:storage` from `tests/`
+(`tests/support/bench-storage.ts`), the median of seven runs in a workspace installed from
+v0.85.0, whose storage core is shell, against one installed from this build: a 1000 put
+`store.batch` through the resolver takes about 17.5 s against 0.13 s, `ctx store search` over a
+container of 500 records about 29 s against 0.29 s, a unit load 0.31 s against 0.19 s, a
+journal write 0.32 s against 0.16 s, and `ctx unit search` 0.39 s against 0.18 s; what a record
+verb still costs is the shell engine above the storage core. The script runs under bun on any
+host, given the installed workspaces to time.
+
 ## The store contract
 
 The store-only driver card is contract 4, which describes posix exactly: the driver
@@ -783,12 +792,7 @@ and `retire` `<ns>: <n> keys retired` and `retired <n> keys in <m> namespaces` c
 `backup stamped <stamp>`, `no backup kept`, or `nothing to back up`. A refusal is one stderr
 line, `store-move <command>: error: <message> (<CODE>)`, rc 1 semantic and rc 2 storage over
 the existing codes, its keys, counts, or diagnosis on indented lines after it; nothing printed
-names a storage, scratch, or driver path. Measured on one host through a database driver
-package's install and uninstall at 3428 records (37.9 MB of unit values): the copy into the
-database takes about 106 s (the posix scans 13 s, the database batches 76 s), its check 29 s,
-and its retire 57 s; the copy back into posix about 104 s (the posix batches 76 s, the posix
-verify scan 13 s) and its check 29 s. A posix scan of that unit namespace takes about 12.5 s, 3.7 ms a
-key, where a key by key scan took about 60 s.
+names a storage, scratch, or driver path.
 
 ## The behavior test a driver meets
 
@@ -808,7 +812,7 @@ under the installer's driver name rule (letters, digits, dot, underscore, dash, 
 with a dot), `posix` refused; `--all` prints every differing step. A bad argument refuses
 rc 1 with one line, `driver-behavior: error: <message> (ERR_INVALID_ARGUMENT)`.
 
-What it stages: one work root by `mktemp -d` in the drawer's scratch folder (a drawer that
+What it stages: one private work root (`bt.` and a random tail) in the drawer's scratch folder (a drawer that
 cannot hold it answers cannot run, never the system temp) holding two scratch workspaces,
 each a copy of this storage folder, the configuration library, and two synthetic namespaces
 declared by data files alone: `flat` (`key: <a>/<b>`, no suffix) and `deep` (`key: <p...>`
@@ -868,7 +872,8 @@ A difference names the first differing step; with `--all` every differing step's
 first and the answer line last. A hangup, interrupt, or termination stops both sides (each
 sends a termination to its call in flight and waits for it), removes the work root, and
 exits 129, 130, or 143; every run leaves the drawer's scratch folder as it found it and no
-process behind. No per step watchdog runs: a hung candidate waits until interrupted.
+process behind, a read only folder the candidate part holds included (its copy is made owner
+writable when it stops the work root's first removal). No per step watchdog runs: a hung candidate waits until interrupted.
 
 The isolation requirement a driver meets: run from a scratch workspace root as that
 workspace's configured driver with only the environment above, it keeps every byte it
