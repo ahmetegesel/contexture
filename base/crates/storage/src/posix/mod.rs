@@ -14,6 +14,7 @@
 
 mod batch;
 mod read;
+pub(crate) use read::b64;
 mod search;
 mod sweep;
 mod walk;

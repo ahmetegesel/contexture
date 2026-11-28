@@ -1,0 +1,670 @@
+//! driver-behavior: the storage core's private differential driver behavior test, answering the
+//! shell tool's calling convention byte for byte. It stages two scratch workspaces in one work
+//! root under the drawer's scratch folder, the reference with the core posix driver and the
+//! candidate with the driver part it is given as its configured driver at the extension tier,
+//! runs the fixed step set through each workspace's own resolver under a cleared environment,
+//! both sides at once, and compares every step: the exit code, the stdout bytes, and the
+//! stderr shape. posix is the reference, so no answer is kept here; each step carries only its
+//! intent (hold or refuse), and a reference that contradicts one proves nothing.
+//!
+//! Usage: driver-behavior <driver part> [--all]
+//!   driver behavior: same: <name> answers the <n> steps as posix does         rc 0
+//!   driver behavior: differs at step <id> (<title>): <what differed>           rc 1
+//!   driver behavior: cannot run: <reason>                                      rc 2
+//! A bad argument refuses rc 1 with one stderr line; a hangup, interrupt, or termination stops
+//! both sides and each call in flight, removes the work root, and exits 129, 130, or 143.
+
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::Write;
+use std::process::Command;
+
+use crate::posix::b64;
+use crate::sys::{is_dir, is_file, os_bytes, path_of, q, searchable};
+use crate::tool;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Intent {
+    Hold,
+    Refuse,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Card,
+    Health,
+    Full,
+}
+
+/// One step: its id, intent, compare mode, stdin fixture, title, and resolver call, or a lock
+/// planted (`@lock`) and removed (`@unlock`) in each side's drawer.
+struct Step {
+    id: &'static str,
+    intent: Intent,
+    mode: Mode,
+    input: &'static str,
+    title: &'static str,
+    call: &'static str,
+}
+
+const fn s(id: &'static str, intent: Intent, mode: Mode, input: &'static str, title: &'static str, call: &'static str) -> Step {
+    Step { id, intent, mode, input, title, call }
+}
+
+use Intent::{Hold as H, Refuse as R};
+use Mode::{Card as C, Full as F, Health as HE};
+
+/// The fixed step set; `{S200}`, `{K512}`, `{D512}` stand for the longest keys.
+const STEPS: &[Step] = &[
+    s("k01", H, C, "none", "the card through the resolver check", "check"),
+    s("h01", H, HE, "none", "health of the empty store", "storage.health flat"),
+    s("l01", H, F, "none", "list of the empty store", "store.list flat"),
+    s("c00", H, F, "none", "scan of the empty store", "store.scan flat"),
+    s("g00", R, F, "none", "get of an absent key", "store.get flat a/none"),
+    s("p01", H, F, "one", "put a value", "store.put flat a/k1"),
+    s("g01", H, F, "none", "get the value", "store.get flat a/k1"),
+    s("p02", H, F, "two", "overwrite with a value without a final newline", "store.put flat a/k1"),
+    s("g02", H, F, "none", "get the overwritten value", "store.get flat a/k1"),
+    s("p03", H, F, "empty", "put an empty value", "store.put flat a/empty"),
+    s("g03", H, F, "none", "get the empty value", "store.get flat a/empty"),
+    s("p04", H, F, "nul", "put a value holding NUL bytes", "store.put flat a/nulbytes"),
+    s("g04", H, F, "none", "get the value holding NUL bytes", "store.get flat a/nulbytes"),
+    s("p05", H, F, "bad", "put a value of invalid UTF-8", "store.put flat a/bad"),
+    s("g05", H, F, "none", "get the value of invalid UTF-8", "store.get flat a/bad"),
+    s("p06", H, F, "all", "put every byte value", "store.put flat a/all"),
+    s("g06", H, F, "none", "get every byte value", "store.get flat a/all"),
+    s("h02", H, HE, "none", "health of a store holding keys", "storage.health flat"),
+    s("p07", H, F, "one", "put a key of digits with a leading digit", "store.put flat k0/0123456789"),
+    s("p08", H, F, "one", "put a key of every lower case letter", "store.put flat k1/abcdefghijklmnopqrstuvwxyz"),
+    s("p09", H, F, "one", "put a key of every upper case letter", "store.put flat k2/ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+    s("p10", H, F, "one", "put a key holding dot, underscore, and dash", "store.put flat k3/x.y_z-w"),
+    s("q01", H, F, "one", "put the order key o", "store.put deep o"),
+    s("q02", H, F, "one", "put the order key o-a", "store.put deep o-a"),
+    s("q03", H, F, "one", "put the order key o.a", "store.put deep o.a"),
+    s("q04", H, F, "one", "put the order key o/a, a key below another key", "store.put deep o/a"),
+    s("q05", H, F, "one", "put the order key o0", "store.put deep o0"),
+    s("q06", H, F, "one", "put the order key oB", "store.put deep oB"),
+    s("q07", H, F, "one", "put the order key o_a", "store.put deep o_a"),
+    s("q08", H, F, "one", "put the order key oa", "store.put deep oa"),
+    s("l02", H, F, "none", "list order across dash, dot, slash, digit, upper case, underscore, lower case", "store.list deep"),
+    s("l03", H, F, "none", "list a prefix ending mid segment", "store.list deep o"),
+    s("l04", H, F, "none", "list a prefix ending on a slash", "store.list deep o/"),
+    s("l05", H, F, "none", "list a prefix ending on a dot", "store.list deep o."),
+    s("l06", H, F, "none", "list a prefix ending on an underscore, a literal", "store.list deep o_"),
+    s("l07", H, F, "none", "list a prefix in the other case, nothing", "store.list deep O"),
+    s("l08", H, F, "none", "list a prefix ending on a dash", "store.list deep o-"),
+    s("l09", H, F, "none", "list a prefix naming a whole key", "store.list deep oa"),
+    s("p20", H, F, "one", "put a 200 byte final segment", "store.put deep {S200}"),
+    s("g20", H, F, "none", "get the 200 byte final segment", "store.get deep {S200}"),
+    s("p21", H, F, "two", "put a 512 byte key of three segments", "store.put deep {K512}"),
+    s("g21", H, F, "none", "get the 512 byte key of three segments", "store.get deep {K512}"),
+    s("l10", H, F, "none", "list below the 200 byte segment", "store.list deep {S200}/"),
+    s("p22", H, F, "three", "put a 512 byte key of 256 segments", "store.put deep {D512}"),
+    s("g22", H, F, "none", "get the 512 byte key of 256 segments", "store.get deep {D512}"),
+    s("l11", H, F, "none", "list below the deep folders", "store.list deep d/d/"),
+    s("t01", H, F, "one", "put a mixed case key", "store.put flat t/Alpha"),
+    s("t02", R, F, "two", "put a case twin of the whole key", "store.put flat t/alpha"),
+    s("t03", R, F, "none", "get the key in another case", "store.get flat t/ALPHA"),
+    s("t04", R, F, "two", "put a key whose leading segment is a case twin", "store.put flat T/beta"),
+    s("t05", H, F, "none", "get the stored spelling", "store.get flat t/Alpha"),
+    s("t06", R, F, "t06", "batch putting a case twin of a stored leading segment", "store.batch flat"),
+    s("t07", H, F, "none", "list after the refused twin batch", "store.list flat u/"),
+    s("t08", R, F, "t08", "batch putting two case twins", "store.batch flat"),
+    s("t09", H, F, "none", "list after the batch of two twins", "store.list flat v/"),
+    s("b01", H, F, "b01", "batch in order, a key put, deleted, and put again", "store.batch flat"),
+    s("b02", H, F, "none", "get the key put again in the batch", "store.get flat b/1"),
+    s("b03", H, F, "none", "get the other key of the batch", "store.get flat b/2"),
+    s("b04", R, F, "b04", "batch whose third action fails", "store.batch flat"),
+    s("b05", H, F, "none", "list after the batch whose third action failed", "store.list flat c/"),
+    s("b06", R, F, "b06", "batch holding a case twin", "store.batch flat"),
+    s("b07", H, F, "none", "list after the batch holding a case twin", "store.list flat d/"),
+    s("b08", H, F, "b08", "batch putting and deleting one key", "store.batch flat"),
+    s("b09", R, F, "none", "get the key the batch deleted", "store.get flat e/1"),
+    s("b10", H, F, "b10", "batch of NUL, invalid UTF-8, and empty values", "store.batch flat"),
+    s("b11", H, F, "none", "get the batch value holding NUL bytes", "store.get flat g/nulbytes"),
+    s("b12", H, F, "none", "get the batch value of invalid UTF-8", "store.get flat g/bad"),
+    s("b13", H, F, "none", "get the empty batch value", "store.get flat g/empty"),
+    s("b14", R, F, "b14", "batch holding a malformed base64 value", "store.batch flat"),
+    s("b15", H, F, "none", "list after the batch holding a malformed value", "store.list flat h/"),
+    s("b16", R, F, "b16", "batch holding an unknown payload line", "store.batch flat"),
+    s("b17", H, F, "none", "list after the batch holding an unknown line", "store.list flat i/"),
+    s("b18", H, F, "b18", "batch putting one key twice", "store.batch flat"),
+    s("b19", H, F, "none", "get the key the batch put twice", "store.get flat j/1"),
+    s("m01", H, F, "none", "batched get: present, empty, NUL, invalid UTF-8, missing, repeated, in order", "store.get flat a/k1 a/empty a/nulbytes a/bad a/none a/k1 g/bad"),
+    s("s01", H, F, "s1", "put the first search value", "store.put flat s/1"),
+    s("s02", H, F, "s2", "put the upper case search value", "store.put flat s/2"),
+    s("s03", H, F, "s3", "put the search value matching only on a hash line", "store.put flat s/3"),
+    s("s04", H, F, "q", "exact search, case insensitive, never on a hash line", "store.search flat exact 20"),
+    s("s05", H, F, "q", "exact search with its limit after the walk", "store.search flat exact 1"),
+    s("s06", R, F, "q", "ranked search mode refused", "store.search flat hybrid 5"),
+    s("c01", H, F, "none", "scan of the flat namespace", "store.scan flat"),
+    s("c02", H, F, "none", "scan of the deep namespace", "store.scan deep"),
+    s("r01", R, F, "one", "put a key outside the pattern", "store.put flat x"),
+    s("r02", R, F, "none", "list an undeclared namespace", "store.list nosuch"),
+    s("r03", R, F, "none", "an unknown function", "store.nosuch flat"),
+    s("r04", R, F, "one", "put with an extra argument", "store.put flat a/k9 extra"),
+    s("r05", R, F, "none", "get with no key", "store.get flat"),
+    s("@lock", H, F, "", "", "flat"),
+    s("h03", H, HE, "none", "health while a writer holds the namespace lock", "storage.health flat"),
+    s("@unlock", H, F, "", "", "flat"),
+    s("v01", H, F, "big", "put the 16 MiB value", "store.put flat z/big"),
+    s("v02", H, F, "none", "get the 16 MiB value", "store.get flat z/big"),
+    s("v03", H, F, "none", "delete the 16 MiB value", "store.delete flat z/big"),
+    s("x01", H, F, "none", "delete a key", "store.delete flat a/k1"),
+    s("x02", R, F, "none", "delete the deleted key again", "store.delete flat a/k1"),
+    s("x03", R, F, "none", "get the deleted key", "store.get flat a/k1"),
+    s("x04", H, F, "x04", "batch deleting every flat key the run wrote", "store.batch flat"),
+    s("x05", H, F, "x05", "batch deleting every deep key the run wrote", "store.batch deep"),
+    s("x06", H, F, "none", "list the flat namespace, empty", "store.list flat"),
+    s("x07", H, F, "none", "list the deep namespace, empty", "store.list deep"),
+    s("h04", H, HE, "none", "health after the deletes", "storage.health flat"),
+];
+
+const SFX: &[u8] = b".sfx0123456789abcdefghijklmnopqrstuvwxyzABCDEFGH";
+const PART_NEED: &[u8] = b"takes one driver part: a folder holding an executable driver, or the executable itself";
+
+/// The longest keys: a 200 byte segment cycling the key alphabet, a 512 byte key of three
+/// segments, and a 512 byte key of 256 segments.
+struct Long {
+    s200: Vec<u8>,
+    k512: Vec<u8>,
+    d512: Vec<u8>,
+}
+
+impl Long {
+    fn new() -> Self {
+        let a = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ._-";
+        let s200: Vec<u8> = (0..200).map(|i| a[i % a.len()]).collect();
+        let k512 = q(&[&s200, b"/", &s200, b"/", &s200[..110]]);
+        let d512 = q(&[&b"d/".repeat(255), b"dd"]);
+        Long { s200, k512, d512 }
+    }
+
+    fn words(&self, call: &str) -> Vec<Vec<u8>> {
+        call.split(' ')
+            .map(|w| {
+                let w = w.as_bytes();
+                let mut o = w.to_vec();
+                for (t, v) in [(&b"{S200}"[..], &self.s200), (b"{K512}", &self.k512), (b"{D512}", &self.d512)] {
+                    if let Some(rest) = w.strip_prefix(t) {
+                        o = q(&[v, rest]);
+                    }
+                }
+                o
+            })
+            .collect()
+    }
+}
+
+fn bh_bad(msg: &[u8]) -> ! {
+    tool::warn(&q(&[b"driver-behavior: error: ", msg, b" (ERR_INVALID_ARGUMENT)\n"]));
+    std::process::exit(1)
+}
+
+fn bh_cannot(why: &[u8]) -> ! {
+    tool::say(&q(&[b"driver behavior: cannot run: ", why]));
+    tool::exit(2)
+}
+
+/// `${p%/*}`: the text before its last slash, the whole text when it holds none.
+fn up(p: &[u8]) -> Vec<u8> {
+    match p.iter().rposition(|&c| c == b'/') {
+        Some(i) => p[..i].to_vec(),
+        None => p.to_vec(),
+    }
+}
+
+/// cp -R of one entry as BSD cp copies it: a folder with its entries and its own mode, a file
+/// with its bytes and the source's mode less the umask, a link as a link.
+fn cp_r(from: &[u8], to: &[u8]) -> bool {
+    let Some(m) = crate::sys::lstat(from) else { return false };
+    let ft = m.file_type();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+        if ft.is_symlink() {
+            return std::fs::read_link(path_of(from)).and_then(|t| std::os::unix::fs::symlink(t, path_of(to))).is_ok();
+        }
+        let mode = m.permissions().mode() & 0o7777;
+        if ft.is_dir() {
+            if std::fs::DirBuilder::new().mode(0o700).create(path_of(to)).is_err() {
+                return false;
+            }
+            for n in crate::sys::names(from).unwrap_or_default() {
+                if !cp_r(&q(&[from, b"/", &n]), &q(&[to, b"/", &n])) {
+                    return false;
+                }
+            }
+            return std::fs::set_permissions(path_of(to), std::fs::Permissions::from_mode(mode)).is_ok();
+        }
+        let (Ok(mut src), Ok(mut dst)) = (File::open(path_of(from)), std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(mode & !0o6000).open(path_of(to))) else { return false };
+        std::io::copy(&mut src, &mut dst).is_ok()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (ft, m);
+        crate::sys::copy_tree(from, to)
+    }
+}
+
+struct Bh {
+    name: Vec<u8>,
+    form: Vec<u8>,
+    cand: Vec<u8>,
+    storage: Vec<u8>,
+    drawer: Vec<u8>,
+    work: Vec<u8>,
+    long: Long,
+}
+
+impl Bh {
+    fn fx(&self, n: &str) -> Vec<u8> {
+        q(&[&self.work, b"/x/", n.as_bytes()])
+    }
+
+    /// bh_fixtures: every step's stdin, made once and read by both sides; the value at the cap
+    /// holds every byte value, a newline every 65281 bytes.
+    fn bh_fixtures(&self) -> bool {
+        if std::fs::create_dir(path_of(&q(&[&self.work, b"/x"]))).is_err() {
+            return false;
+        }
+        let all: Vec<u8> = (0..=255u8).collect();
+        let f: Vec<u8> = (0..=255u8).filter(|&b| b != 10).collect::<Vec<u8>>().repeat(256);
+        let u = q(&[&f, b"\n"]).repeat(256);
+        let big = q(&[&all, &u, &f[..65024]]);
+        let (one, two, three, nul, bad) = (&b"one\n"[..], &b"two"[..], &b"three\n"[..], &b"a\0b\0"[..], &b"\xff\xfe\x80\xc0\xaf\xed\xa0\x80x"[..]);
+        let put = |k: &[u8], v: &[u8]| q(&[b"action=put\nkey=", k, b"\nvalue_b64=", &b64(v), b"\n"]);
+        let raw = |k: &[u8], v: &[u8]| q(&[b"action=put\nkey=", k, b"\nvalue_b64=", v, b"\n"]);
+        let del = |ks: &[&[u8]]| ks.iter().flat_map(|k| q(&[b"action=delete\nkey=", k, b"\n"])).collect::<Vec<u8>>();
+        let l = &self.long;
+        let files: Vec<(&str, Vec<u8>)> = vec![
+            ("none", Vec::new()),
+            ("empty", Vec::new()),
+            ("one", one.to_vec()),
+            ("two", two.to_vec()),
+            ("three", three.to_vec()),
+            ("nul", nul.to_vec()),
+            ("bad", bad.to_vec()),
+            ("all", all.clone()),
+            ("big", big),
+            ("s1", b"alpha\nneedle one\n".to_vec()),
+            ("s2", b"NEEDLE caps\n".to_vec()),
+            ("s3", b"# needle heading\nno match\n".to_vec()),
+            ("q", b"query=needle\n".to_vec()),
+            ("b01", q(&[&put(b"b/1", one), &put(b"b/2", two), &del(&[b"b/1"]), &put(b"b/1", three)])),
+            ("b04", q(&[&put(b"c/1", one), &put(b"c/2", two), &del(&[b"c/9"])])),
+            ("b06", q(&[&put(b"d/Q", one), &put(b"d/q", two)])),
+            ("b08", q(&[&put(b"e/1", one), &del(&[b"e/1"])])),
+            ("b10", q(&[&put(b"g/nulbytes", nul), &put(b"g/bad", bad), &raw(b"g/empty", b"")])),
+            ("b14", q(&[&put(b"h/1", one), &raw(b"h/2", b"***")])),
+            ("b16", q(&[&put(b"i/1", one), b"head=none\n"])),
+            ("b18", q(&[&put(b"j/1", one), &put(b"j/1", two)])),
+            ("t06", q(&[&put(b"u/1", one), &put(b"T/gamma", two)])),
+            ("t08", q(&[&put(b"v/1", one), &put(b"V/2", two)])),
+            ("x04", del(&[b"a/all", b"a/bad", b"a/empty", b"a/nulbytes", b"b/1", b"b/2", b"g/bad", b"g/empty", b"g/nulbytes", b"j/1", b"k0/0123456789", b"k1/abcdefghijklmnopqrstuvwxyz", b"k2/ABCDEFGHIJKLMNOPQRSTUVWXYZ", b"k3/x.y_z-w", b"s/1", b"s/2", b"s/3", b"t/Alpha"])),
+            ("x05", del(&[b"o", b"o-a", b"o.a", b"o/a", b"o0", b"oB", b"o_a", b"oa", &l.s200, &l.k512, &l.d512])),
+        ];
+        files.into_iter().all(|(n, b)| std::fs::write(path_of(&self.fx(n)), b).is_ok())
+    }
+
+    /// bh_stage: a scratch workspace holding a copy of the storage core and the configuration
+    /// library and the two synthetic namespaces; a candidate is copied to the extension tier
+    /// and named as the workspace's configured driver.
+    fn bh_stage(&self, root: &[u8], candidate: bool) -> bool {
+        let d = |p: &[u8]| q(&[root, p]);
+        for p in [&b""[..], b"/.contexture", b"/.contexture/tmp", b"/.contexture/modules", b"/.contexture/modules/flat", b"/.contexture/modules/deep"] {
+            if std::fs::create_dir(path_of(&d(p))).is_err() {
+                return false;
+            }
+        }
+        if !cp_r(&self.storage, &d(b"/.contexture/storage")) || !cp_r(&q(&[&self.drawer, b"/config-lib"]), &d(b"/.contexture/config-lib")) {
+            return false;
+        }
+        if std::fs::write(path_of(&d(b"/.contexture/modules/flat/data")), b"key: <a>/<b>\n").is_err()
+            || std::fs::write(path_of(&d(b"/.contexture/modules/deep/data")), q(&[b"key: <p...>\nsuffix: ", SFX, b"\n"])).is_err()
+        {
+            return false;
+        }
+        if !candidate {
+            return true;
+        }
+        crate::sys::mkdir_p(&d(b"/.contexture/extensions/storage/drivers"))
+            && cp_r(&self.cand, &d(&q(&[b"/.contexture/extensions/storage/drivers/", &self.name])))
+            && std::fs::write(path_of(&d(b"/.contexture/config")), q(&[b"storage.driver: ", &self.name, b"\n"])).is_ok()
+    }
+
+    /// bh_call: the root's own resolver from the root, with only PATH, HOME, USER, TZ, the C
+    /// locale, and a TMPDIR, a CTX_ROOT, and a CTX_SCRATCH_ROOT inside the root.
+    fn bh_call(&self, root: &[u8], words: &[Vec<u8>], input: &[u8], out: &[u8], err: &[u8]) -> i32 {
+        let mut c = Command::new(path_of(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])));
+        c.args(words.iter().map(|w| path_of(w).into_os_string()));
+        c.env_clear();
+        let path = std::env::var_os("PATH").filter(|p| !p.is_empty()).unwrap_or_else(|| "/usr/bin:/bin".into());
+        c.env("PATH", path);
+        for k in ["HOME", "USER", "TZ"] {
+            if let Some(v) = std::env::var_os(k) {
+                c.env(k, v);
+            }
+        }
+        c.env("LC_ALL", "C")
+            .env("TMPDIR", path_of(&q(&[root, b"/.contexture/tmp"])))
+            .env("CTX_ROOT", path_of(root))
+            .env("CTX_SCRATCH_ROOT", path_of(&q(&[root, b"/.contexture/tmp/v"])));
+        c.current_dir(path_of(root));
+        tool::run_files(&mut c, input, out, err)
+    }
+
+    /// bh_side: every step through the root's resolver, one call at a time; each step's exit
+    /// code, or none when the side could not run.
+    fn bh_side(&self, root: &[u8], out: &[u8]) -> Option<Vec<i32>> {
+        std::fs::create_dir(path_of(out)).ok()?;
+        let lock = q(&[root, b"/.contexture/tmp/locks/store-flat.lock"]);
+        let mut rcs = Vec::new();
+        for st in STEPS {
+            match st.id {
+                "@lock" => {
+                    let _h = tool::held();
+                    if !(crate::sys::mkdir_p(&lock) && std::fs::write(path_of(&q(&[&lock, b"/pid"])), format!("{}\n", std::process::id())).is_ok()) {
+                        return None;
+                    }
+                }
+                "@unlock" => {
+                    let _h = tool::held();
+                    if !crate::sys::remove_tree(&lock) {
+                        return None;
+                    }
+                }
+                id => {
+                    let o = q(&[out, b"/", id.as_bytes()]);
+                    rcs.push(self.bh_call(root, &self.long.words(st.call), &self.fx(st.input), &q(&[&o, b".out"]), &q(&[&o, b".err"])));
+                }
+            }
+        }
+        Some(rcs)
+    }
+}
+
+/// bh_shape: the stderr file's line count, the code in the last parentheses ending its first
+/// line, and the function before its `: error: ` (the resolver's own line before `: ERROR: `).
+fn bh_shape(err: &[u8]) -> (usize, Vec<u8>, Vec<u8>) {
+    let recs: Vec<&[u8]> = crate::json::lines(err).collect();
+    let l = recs.first().copied().unwrap_or_default();
+    let find = |n: &[u8]| l.windows(n.len()).position(|w| w == n);
+    let f = find(b": error: ").or_else(|| find(b": ERROR: ")).map_or(Vec::new(), |i| l[..i].to_vec());
+    let c = match (l.last(), l.iter().rposition(|&c| c == b'(')) {
+        (Some(b')'), Some(i)) => {
+            let inner = &l[i + 1..l.len() - 1];
+            let ok = inner.first().is_some_and(u8::is_ascii_uppercase) && inner.iter().all(|&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_');
+            if ok { inner.to_vec() } else { Vec::new() }
+        }
+        _ => Vec::new(),
+    };
+    (recs.len(), c, f)
+}
+
+/// bh_health: the health and store fields of a health answer in its shape, one stdout line
+/// holding exactly the keys driver, health, detail, and store in that order.
+fn bh_health(out: &[u8]) -> Vec<u8> {
+    let recs: Vec<&[u8]> = crate::json::lines(out).collect();
+    if recs.is_empty() {
+        return b"health none, store none".to_vec();
+    }
+    let t: Vec<u8> = recs.concat();
+    let mut ok = recs.len() == 1;
+    let mut p = 0usize;
+    let lit = |p: &mut usize, s: &[u8], ok: &mut bool| {
+        if t.get(*p..*p + s.len()) != Some(s) {
+            *ok = false;
+        }
+        *p += s.len();
+    };
+    let word = |p: &mut usize| {
+        let st = *p;
+        while t.get(*p).is_some_and(u8::is_ascii_lowercase) {
+            *p += 1;
+        }
+        t[st.min(t.len())..(*p).min(t.len())].to_vec()
+    };
+    let str_ = |p: &mut usize, ok: &mut bool| {
+        while *p < t.len() {
+            match t[*p] {
+                b'\\' => *p += 2,
+                b'"' => {
+                    *p += 1;
+                    return;
+                }
+                _ => *p += 1,
+            }
+        }
+        *ok = false;
+    };
+    lit(&mut p, b"{\"driver\":\"", &mut ok);
+    str_(&mut p, &mut ok);
+    lit(&mut p, b",\"health\":\"", &mut ok);
+    let h = word(&mut p);
+    lit(&mut p, b"\"", &mut ok);
+    lit(&mut p, b",\"detail\":\"", &mut ok);
+    str_(&mut p, &mut ok);
+    lit(&mut p, b",\"store\":\"", &mut ok);
+    let st = word(&mut p);
+    lit(&mut p, b"\"}", &mut ok);
+    if !ok || p != t.len() || h.is_empty() || st.is_empty() {
+        b"an answer outside the health shape".to_vec()
+    } else {
+        q(&[b"health ", &h, b", store ", &st])
+    }
+}
+
+pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+    let mut all = false;
+    let mut part: Option<Vec<u8>> = None;
+    for a in args.iter().map(|s| os_bytes(s)) {
+        if a == b"--all" {
+            all = true;
+        } else if a.first() == Some(&b'-') {
+            bh_bad(&q(&[b"unknown option '", &a, b"'"]));
+        } else {
+            if part.is_some() {
+                bh_bad(PART_NEED);
+            }
+            part = Some(a);
+        }
+    }
+    let mut part = part.unwrap_or_default();
+    while part.last() == Some(&b'/') {
+        part.pop();
+    }
+    if part.is_empty() {
+        bh_bad(PART_NEED);
+    }
+    let (pd, name) = match part.iter().rposition(|&c| c == b'/') {
+        Some(i) => (part[..i].to_vec(), part[i + 1..].to_vec()),
+        None => (b".".to_vec(), part.clone()),
+    };
+    let pd = if pd.is_empty() { b"/".to_vec() } else { pd };
+    if name.first() == Some(&b'.') || !name.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-')) {
+        bh_bad(b"the driver part's name is not a driver name (letters, digits, dot, underscore, dash, not opening with a dot)");
+    }
+    if name == b"posix" {
+        bh_bad(b"the driver part takes the reference driver's name, posix");
+    }
+    let Some(pd) = tool::enter(&pd) else { bh_bad(PART_NEED) };
+    let cand = if pd.ends_with(b"/") { q(&[&pd, &name]) } else { q(&[&pd, b"/", &name]) };
+    let form = if is_dir(&cand) {
+        let d = q(&[&cand, b"/driver"]);
+        if !(is_file(&d) && searchable(&d)) {
+            bh_bad(PART_NEED);
+        }
+        q(&[&name, b"/driver"])
+    } else if is_file(&cand) && searchable(&cand) {
+        name.clone()
+    } else {
+        bh_bad(PART_NEED)
+    };
+
+    let Some(home) = tool::home(argv0) else {
+        tool::say(b"driver behavior: cannot run: the storage core cannot be found");
+        std::process::exit(2)
+    };
+    let storage = up(&home);
+    let drawer = up(&storage);
+    if !(searchable(&q(&[&home, b"/driver-resolver"])) && is_file(&q(&[&drawer, b"/config-lib"]))) {
+        tool::say(b"driver behavior: cannot run: the storage core or the configuration library is not installed");
+        std::process::exit(2)
+    }
+    tool::arm();
+
+    let tmp = q(&[&drawer, b"/tmp"]);
+    let work = {
+        let mut h = tool::held();
+        if !is_dir(&tmp) && std::fs::create_dir(path_of(&tmp)).is_ok() {
+            h.made(&tmp);
+        }
+        let w = crate::sys::mktemp_dir(&q(&[&tmp, b"/bt."]));
+        if let Some(w) = &w {
+            h.hold(w);
+        }
+        w
+    };
+    let Some(work) = work.filter(|w| is_dir(w)) else { bh_cannot(b"the drawer's scratch folder cannot hold the work root") };
+    let bh = Bh { name, form, cand, storage, drawer, work, long: Long::new() };
+
+    if !{
+        let _h = tool::held();
+        bh.bh_fixtures()
+    } {
+        bh_cannot(b"the step fixtures cannot be made");
+    }
+    let (a, b) = (q(&[&bh.work, b"/a"]), q(&[&bh.work, b"/b"]));
+    if !{
+        let _h = tool::held();
+        bh.bh_stage(&a, false) && bh.bh_stage(&b, true)
+    } {
+        bh_cannot(b"the scratch workspaces cannot be staged");
+    }
+    let res = q(&[&bh.work, b"/resolved"]);
+    let rc = bh.bh_call(&b, &[b"resolve".to_vec()], b"/dev/null", &res, b"/dev/null");
+    let resolved = if rc == 0 { tool::slurp(&res) } else { Vec::new() };
+    let mut end = resolved.len();
+    while end > 0 && resolved[end - 1] == b'\n' {
+        end -= 1;
+    }
+    if resolved[..end] != q(&[&b, b"/.contexture/extensions/storage/drivers/", &bh.form])[..] {
+        bh_cannot(b"the candidate does not resolve as its scratch workspace's configured driver");
+    }
+
+    let (oa, ob) = (q(&[&bh.work, b"/oa"]), q(&[&bh.work, b"/ob"]));
+    let (ra, rb) = std::thread::scope(|sc| {
+        let ta = sc.spawn(|| bh.bh_side(&a, &oa));
+        let tb = sc.spawn(|| bh.bh_side(&b, &ob));
+        (ta.join().ok().flatten(), tb.join().ok().flatten())
+    });
+    let (Some(ra), Some(rb)) = (ra, rb) else { bh_cannot(b"a scratch workspace could not run its steps") };
+
+    let mut n = 0;
+    let mut first: Option<Vec<u8>> = None;
+    let mut lines: Vec<u8> = Vec::new();
+    let mut k = 0;
+    for st in STEPS.iter().filter(|st| !st.id.starts_with('@')) {
+        n += 1;
+        let at = q(&[b"step ", st.id.as_bytes(), b" (", st.title.as_bytes(), b")"]);
+        let (Some(&xa), Some(&xb)) = (ra.get(k), rb.get(k)) else { bh_cannot(&q(&[b"a scratch workspace did not answer ", &at])) };
+        k += 1;
+        match st.intent {
+            Intent::Hold if xa != 0 => bh_cannot(&q(&[b"posix refused ", &at, b", which it must hold; nothing is proven"])),
+            Intent::Refuse if xa == 0 => bh_cannot(&q(&[b"posix held ", &at, b", which it must refuse; nothing is proven"])),
+            _ => {}
+        }
+        let file = |o: &[u8], ext: &[u8]| q(&[o, b"/", st.id.as_bytes(), ext]);
+        let (na, ca, fa) = bh_shape(&tool::slurp(&file(&oa, b".err")));
+        if xa == 0 {
+            if na != 0 {
+                bh_cannot(&q(&[b"posix wrote to stderr while it held ", &at, b"; nothing is proven"]));
+            }
+        } else if na != 1 || ca.is_empty() || fa.is_empty() {
+            bh_cannot(&q(&[b"posix refused ", &at, b" without one line naming its function and code; nothing is proven"]));
+        }
+        if first.is_some() && !all {
+            continue;
+        }
+        let read = |p: &[u8]| std::fs::read(path_of(p));
+        let size = |p: &[u8]| std::fs::metadata(path_of(p)).map(|m| m.len()).unwrap_or(0);
+        let (outa, outb) = (file(&oa, b".out"), file(&ob, b".out"));
+        let what: Option<Vec<u8>> = if xa != xb {
+            Some(format!("exit code {xa} on posix, {xb} on ").into_bytes())
+        } else if st.mode == Mode::Full && !matches!((read(&outa), read(&outb)), (Ok(x), Ok(y)) if x == y) {
+            Some(format!("stdout differs, {} bytes on posix, {} on ", size(&outa), size(&outb)).into_bytes())
+        } else if st.mode == Mode::Health && bh_health(&tool::slurp(&outa)) != bh_health(&tool::slurp(&outb)) {
+            Some(q(&[&bh_health(&tool::slurp(&outa)), b" on posix, ", &bh_health(&tool::slurp(&outb)), b" on "]))
+        } else {
+            let (nb, cb, fb) = bh_shape(&tool::slurp(&file(&ob, b".err")));
+            if na != nb {
+                Some(format!("stderr lines, {na} on posix, {nb} on ").into_bytes())
+            } else if fa != fb {
+                let fb = if fb.is_empty() || !fb.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-')) { b"another function".to_vec() } else { fb };
+                Some(q(&[b"the refusal names ", &fa, b" on posix, ", &fb, b" on "]))
+            } else if ca != cb {
+                Some(q(&[b"the refusal code is ", &ca, b" on posix, ", if cb.is_empty() { b"none" } else { &cb }, b" on "]))
+            } else {
+                None
+            }
+        };
+        let Some(what) = what else { continue };
+        let line = q(&[b"driver behavior: differs at ", &at, b": ", &what, &bh.name]);
+        if first.is_none() {
+            first = Some(line.clone());
+        }
+        if all {
+            lines.extend_from_slice(&line);
+            lines.push(b'\n');
+        }
+    }
+    let Some(first) = first else {
+        tool::say(&q(&[b"driver behavior: same: ", &bh.name, format!(" answers the {n} steps as posix does").as_bytes()]));
+        tool::exit(0)
+    };
+    {
+        let mut o = std::io::stdout().lock();
+        let _ = o.write_all(&lines).and_then(|_| o.flush());
+    }
+    tool::say(&first);
+    tool::exit(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{bh_health, bh_shape, Long, STEPS};
+
+    #[test]
+    fn the_step_set_holds_100_steps_with_unique_ids() {
+        let ids: Vec<&str> = STEPS.iter().map(|s| s.id).filter(|i| !i.starts_with('@')).collect();
+        assert_eq!(ids.len(), 100);
+        let mut u = ids.clone();
+        u.sort();
+        u.dedup();
+        assert_eq!(u.len(), 100);
+    }
+
+    #[test]
+    fn the_longest_keys_meet_their_caps() {
+        let l = Long::new();
+        assert_eq!((l.s200.len(), l.k512.len(), l.d512.len()), (200, 512, 512));
+        assert_eq!(l.words("store.list deep {S200}/")[2], [&l.s200[..], b"/"].concat());
+    }
+
+    #[test]
+    fn reads_the_stderr_shape() {
+        assert_eq!(bh_shape(b""), (0, Vec::new(), Vec::new()));
+        assert_eq!(bh_shape(b"store.get: error: key 'a' (ERR_ENTITY_NOT_FOUND)\n"), (1, b"ERR_ENTITY_NOT_FOUND".to_vec(), b"store.get".to_vec()));
+        assert_eq!(bh_shape(b"driver-resolver: ERROR: x (ERR_A)\nmore"), (2, b"ERR_A".to_vec(), b"driver-resolver".to_vec()));
+        assert_eq!(bh_shape(b"f: error: no code (lower)\n"), (1, Vec::new(), b"f".to_vec()));
+    }
+
+    #[test]
+    fn reads_the_health_shape() {
+        assert_eq!(bh_health(b""), b"health none, store none");
+        assert_eq!(bh_health(b"{\"driver\":\"posix\",\"health\":\"ok\",\"detail\":\"a \\\"b\\\"\",\"store\":\"present\"}\n"), b"health ok, store present");
+        assert_eq!(bh_health(b"{\"health\":\"ok\",\"store\":\"present\"}\n"), b"an answer outside the health shape");
+        assert_eq!(bh_health(b"{\"driver\":\"p\",\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}\nmore\n"), b"an answer outside the health shape");
+    }
+}
