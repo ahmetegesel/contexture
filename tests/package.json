@@ -27,6 +27,7 @@
     "test:docs-discipline": "vitest run --project docs-discipline",
     "test:ast-doc-graph": "vitest run --project ast-doc-graph",
     "build:native": "bun support/build-native.ts",
+    "bench:storage": "bun support/bench-storage.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
