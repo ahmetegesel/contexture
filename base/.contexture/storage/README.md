@@ -11,18 +11,19 @@ storage/
                             the storage moving freeze (move-freeze, move-release, move-state):
                             the native ctx binary, placed here by the build (see The native build)
   scripts/driver-behavior   the private differential behavior test a driver meets: posix and the
-                            candidate in two scratch workspaces, one step set compared
+                            candidate in two scratch workspaces, one step set compared: the
+                            native ctx binary, placed here by the build (see The native build)
   scripts/store-data        the private reader and validator of a module's data file, and its
                             listings (every declaration, the kept data ones among them): the
                             native ctx binary, placed here by the build (see The native build)
   scripts/store-clear       the private counter and deleter of one named namespace's keys,
-                            through the resolver in bounded batches (the uninstall's delete)
+                            through the resolver in bounded batches (the uninstall's delete):
+                            the native ctx binary, placed here by the build (see The native build)
   scripts/store-move        the private move engine: every namespace from one driver to another
-                            (preflight, copy and verify, check, unwind, retire), through the resolver
-  scripts/store-key.awk     the one key rule: the awk functions the move engine reads (the key,
-                            the prefixes, the leading run fold set, and the put paths' test of a
-                            segment Windows cannot store as a file name); the native resolver's
-                            dispatch gate and the native posix driver carry the same rule in process
+                            (preflight, copy and verify, check, unwind, retire), through the
+                            resolver: the native ctx binary, placed here by the build (see The
+                            native build), the one key rule in process (as in the resolver's
+                            dispatch gate and the posix driver)
   scripts/store-b64         the private base64 encoder of a stored value
   scripts/store-pack        the private codec of a batched store.get answer: pack, unpack
   scripts/store-fields.awk  the private field validator engine the library's fields functions
@@ -49,7 +50,8 @@ output to `target/` at the repository root, outside `base/` (cargo run inside `b
 `CARGO_TARGET_DIR` writes `base/target/`, which git ignores and the stage leaves out too),
 and the build step places a
 copy of the binary at each replaced path, where git ignores it. Today those paths are
-`scripts/store-data`, `scripts/driver-resolver`, and `drivers/posix/driver`; the binary
+`scripts/store-data`, `scripts/driver-resolver`, `scripts/store-clear`, `scripts/store-move`,
+`scripts/driver-behavior`, and `drivers/posix/driver`; the binary
 answers the posix driver's functions by the name `driver`, so a copy of it at another driver
 part's path (a test's renamed copy) answers alike, and the resolver's commands by the name
 `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
@@ -216,8 +218,8 @@ finds the asked keys by listing their own folders alone, one level each, as the 
 common folder would list them (the exact stored spelling, the root's copy first), so a read
 across many units never walks the namespace.
 
-Keys are exact and meet one key and value rule, the text of `scripts/store-key.awk` for the
-shell callers and the same rule in process in the native binary (`keyrule.rs`), so every key any caller can write is one every driver, posix included, can hold on any
+Keys are exact and meet one key and value rule, held in process by the native binary
+(`keyrule.rs`) in the resolver's gate, the posix driver, and the move engine, so every key any caller can write is one every driver, posix included, can hold on any
 volume. A key is one or more segments joined by a slash; each segment opens with a letter
 or a digit and holds only letters, digits, dot, underscore, and dash, at most 200 bytes; the
 whole key is at most 512 bytes (so a posix path stays inside a 1024 byte `PATH_MAX`); and in
@@ -283,8 +285,8 @@ key alphabet already). The line is `<function>: error: key '<key>' holds segment
 '<segment>', which Windows cannot store as a file name (a reserved device name or a trailing
 dot) (ERR_INVALID_ARGUMENT)`, a batch action `store.batch: error: action <n> (put '<key>'):
 ` and the same message, nothing written. The test is a function of its own that the segment
-and key rules never call (`kr_reserved` in `scripts/store-key.awk`, the one the fixture
-driver's copy runs, and the native driver's same rule): the twin pass asks it after the
+and key rules never call (`reserved` in the native key rule; the fixture
+driver runs its own copy of the retired `store-key.awk`, its `kr_reserved`): the twin pass asks it after the
 twin check, for each put action of a batch and for the single put, for each leading run of
 the key ending in a reserved segment, and refuses only a run no live key held when the call
 began (those runs held as the live list is read; the single put holds them only when its
@@ -687,7 +689,7 @@ exits non zero refuses rc 2
 `ERR_STORAGE_READ` quoting its first reason. The preflight reads every namespace, then
 refuses in this order: rc 2 `ERR_STORAGE_READ` a source namespace whose `store.list` reads
 no key while its `storage.health` reads the store present (a blind source); rc 1
-`ERR_INVALID_ARGUMENT` each source key outside the core key rule (`store-key.awk`) or
+`ERR_INVALID_ARGUMENT` each source key outside the core key rule (the native key rule) or
 outside the declaration's document patterns (its `document` and `unsearched` lines, read
 from `store-data <ns> --with-unsearched`, every key a document when it declares neither),
 one indented line per key; on a source named `posix`, rc 1 `ERR_INVALID_ARGUMENT` when
@@ -700,13 +702,13 @@ copied); and rc 1 `ERR_ENTITY_EXISTS` a target namespace that already lists a ke
 count, since a move never merges.
 
 The copy runs the preflight, then for each namespace scans the source once into scratch,
-splits the scan line on the item brace (`tr '{' '\n'`, so no awk record holds the whole
-namespace), turns each item into `action=put`, `key=<the scan's key string>`,
+reads the scan line item by item (split on the item brace), turns each item into `action=put`, `key=<the scan's key string>`,
 `value_b64=<the scan's base64>` with no decode, and writes the target in `store.batch` calls
 of at most 200 puts and 8 MiB of decoded values, a larger value alone. Each batch's keys are
 appended to the namespace's written keys file before the batch is sent, so the unwind
 covers a batch that landed while a signal stopped the engine. The verify scans the target,
-compares the two scans with `cmp` (its exit code read alone), and counts five ways, the
+compares the two scans byte for byte (a dump that cannot be read reads as one that cannot
+be compared), and counts five ways, the
 source list, the source scan's items, the sum of the batch answers' `actions`, the target
 scan's items, and the target list, all equal, with `storage.health` reading the store
 present on each side exactly when its count is above zero: two empty dumps compare equal,
@@ -789,9 +791,8 @@ key, where a key by key scan took about 60 s.
 ## The behavior test a driver meets
 
 The handshake reads a driver's card; `scripts/driver-behavior` holds its behavior to posix.
-It is a private script (no summary line, so never a verb) in plain POSIX sh and awk with the
-utilities the core already uses (`cat`, `cmp`, `cp`, `dd`, `env`, `mkdir`, `mktemp`, `mv`,
-`rm`, `rmdir`, `wc`, and `od` through `store-b64`), so an adopter needs no test harness. Its
+It is a private tool (no summary line, so never a verb), the native ctx binary the build
+places there, its 100 steps carried in the binary, so an adopter needs no test harness. Its
 caller is the package installer, which runs it in the foreground on an
 incoming driver part after the package files land and before the driver's prepare hook, rc 0
 letting the install go on and any other answer unwinding it, its one line relayed. A driver author runs it by
@@ -814,11 +815,11 @@ exactly, the suffix and the 7 byte temp tail added). The reference keeps the cor
 driver; the candidate holds the part at `.contexture/extensions/storage/drivers/<name>` with
 `storage.driver: <name>`, its configured driver, never an override or a path, and a
 candidate that does not resolve there (a core driver of its name shadowing it) answers
-cannot run. Every call runs that workspace's own `driver-resolver` from its root under
-`env -i` with `PATH`, `HOME`, `USER`, `TZ`, `LC_ALL=C`, `TMPDIR` and `CTX_SCRATCH_ROOT`
+cannot run. Every call runs that workspace's own `driver-resolver` from its root under a
+cleared environment holding only `PATH`, `HOME`, `USER`, `TZ`, `LC_ALL=C`, `TMPDIR` and `CTX_SCRATCH_ROOT`
 inside the root, and `CTX_ROOT` the root, so an exported `CTX_ROOT`, a `CTX_DIR`, a
 `CTX_STORAGE_DRIVER` override, and any other `CTX_STORAGE_` variable never reach it. The
-two sides run as two background jobs over the same steps, every one through the resolver's
+two sides run at once over the same steps, every one through the resolver's
 dispatch (the handshake and the key and value gate before the driver) and none sending an
 input the gate refuses, since that compares the core with itself.
 
@@ -840,8 +841,8 @@ input the gate refuses, since that compares the core with itself.
 | `v01` to `v03` | the value at the cap: 16777216 bytes holding every byte value with a newline every 65281 bytes, by put, get, and delete alone, never in a scan or a batched get |
 | `x01` to `x07`, `h04` | the deletes: a key, the same key again, a get of it, a batch per namespace deleting every key the run wrote, both lists empty, health ok with the store absent |
 
-The comparison: the exit code, the stdout bytes by `cmp -s` on captured files (never a
-shell variable or awk), and the stderr shape, nothing on rc 0 and on a refusal one line on
+The comparison: the exit code, the stdout bytes compared byte for byte on captured files,
+and the stderr shape, nothing on rc 0 and on a refusal one line on
 both sides with the same function before `: error: ` (the resolver's `driver-resolver:
 ERROR:` line counting as its function) and the same code in its last parentheses, the
 message free. `k01` compares the exit code and the stderr shape alone; the health steps
