@@ -237,6 +237,32 @@ pub fn remove_tree(p: &[u8]) -> bool {
     }
 }
 
+/// rm -rf of a scratch tree the run made, its folders made owner listable and writable when the
+/// first removal fails, so a read only folder copied into it never leaves the tree behind (where
+/// the shell tools' rm -rf stopped).
+pub fn remove_scratch(p: &[u8]) -> bool {
+    remove_tree(p) || {
+        open_up(p);
+        remove_tree(p)
+    }
+}
+
+#[cfg(unix)]
+fn open_up(p: &[u8]) {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(m) = lstat(p) else { return };
+    if !m.file_type().is_dir() {
+        return;
+    }
+    let _ = fs::set_permissions(path_of(p), fs::Permissions::from_mode(m.permissions().mode() | 0o700));
+    for n in names(p).unwrap_or_default() {
+        open_up(&q(&[p, b"/", &n]));
+    }
+}
+
+#[cfg(not(unix))]
+fn open_up(_p: &[u8]) {}
+
 /// date +<format> in local time.
 #[cfg(unix)]
 pub fn local_time(format: &str) -> Vec<u8> {

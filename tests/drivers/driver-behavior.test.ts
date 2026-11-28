@@ -174,6 +174,20 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
     expect(treeState(scratch(sb))).toBe(before);
   });
 
+  it.skipIf(ROOT_USER)('[the-engine-r-bhv01] a candidate holding a read only folder reads same and leaves the drawer\'s scratch folder as found, its copy made removable', async () => {
+    const sb = stage('posix', 'behavior-readonly');
+    const candidate = part('readonly');
+    mkdirSync(join(candidate, 'sub', 'deeper'), { recursive: true });
+    writeFileSync(join(candidate, 'sub', 'deeper', 'f'), 'x');
+    const before = treeState(scratch(sb));
+    chmodPlant(join(candidate, 'sub', 'deeper'), 0o555, 0o755, onTestFinished);
+    chmodPlant(join(candidate, 'sub'), 0o555, 0o755, onTestFinished);
+    const r = await behavior(sb, [candidate]);
+    expect(r.stdout).toBe(same('readonly'));
+    expect(r.code).toBe(0);
+    expect(treeState(scratch(sb))).toBe(before);
+  });
+
   it('[the-engine-r-bhv01, the-engine-r19] a storage core driver of the candidate\'s name never shadows it: the core answers posix alone, so the candidate is tested as itself', async () => {
     const sb = stage('posix', 'behavior-shadow');
     mkdirSync(join(sb, '.contexture/storage/drivers/shadow'), { recursive: true });

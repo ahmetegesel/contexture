@@ -40,7 +40,7 @@ impl Held {
 
     fn clean(&mut self) {
         for t in self.trees.drain(..) {
-            crate::sys::remove_tree(&t);
+            crate::sys::remove_scratch(&t);
         }
         if let Some(d) = self.made.take() {
             let _ = std::fs::remove_dir(path_of(&d));
