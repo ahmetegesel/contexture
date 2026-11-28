@@ -283,6 +283,27 @@ describe.concurrent('the LF line endings setting', () => {
     expect(fences[0]!.split('\n').slice(1, -1)).toEqual(LF_BLOCK);
   });
 
+  it("the guide's scoped renormalize, written alike in both paragraphs, stages the covered CRLF files alone under core.autocrlf, where an unscoped one restages the project's own", () => {
+    const commands = [...guide().matchAll(/`(git ls-files -z -- [^`]*\| git add --renormalize [^`]*)`/g)].map((m) => m[1]!);
+    expect(commands).toHaveLength(2);
+    expect(new Set(commands).size).toBe(1);
+    const sb = sandbox('lf-renormalize');
+    const crlf = 'a\r\nb\r\n';
+    plant(sb, { 'AGENTS.md': crlf, '.contexture/config': crlf, 'src/main.c': crlf, 'sub/AGENTS.md': crlf });
+    for (const args of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't'], ['config', 'core.autocrlf', 'false'], ['add', '-A'], ['commit', '-qm', 'before'], ['config', 'core.autocrlf', 'true']]) {
+      const r = git(sb, ...args);
+      expect(r.status, `git ${args.join(' ')}: ${r.stderr}`).toBe(0);
+    }
+    writeFileSync(join(sb, '.gitattributes'), `${LF_BLOCK.join('\n')}\n`);
+    const staged = (): string[] => git(sb, 'diff', '--cached', '--name-only').stdout.split('\n').filter(Boolean);
+    const scoped = spawnSync('sh', ['-c', commands[0]!], { cwd: sb, encoding: 'utf8' });
+    expect(scoped.status, scoped.stderr).toBe(0);
+    expect(staged()).toEqual(['.contexture/config', 'AGENTS.md']);
+    expect(git(sb, 'reset', '-q').status).toBe(0);
+    expect(git(sb, 'add', '--renormalize', '.').status).toBe(0);
+    expect(staged()).toContain('src/main.c');
+  });
+
   it('every parent workspace whitelist names .gitattributes: the adoption block, the onboarding list, and the git package law', () => {
     const block = guide().match(/```\n\*\n!\.gitignore\n[\s\S]*?```/)?.[0].split('\n') ?? [];
     expect(block).toContain('!.gitattributes');
