@@ -18,7 +18,7 @@ ships no code.
 |---|---|
 | `.contexture/extensions/modules/git/module` | the module summary and description |
 | `.contexture/extensions/modules/git/laws` | the `@git` section and the `@boot` ground clause |
-| `manifest` | the package manifest, version 1.0.0 |
+| `manifest` | the package manifest: summary, version, kind, the module part, and the catalog metadata |
 | `README.md` | this page |
 
 ## Adoption
