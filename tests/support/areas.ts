@@ -42,6 +42,9 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['README.md', ['governance']],
   ['install.sh', ['base', 'governance']],
   ['AGENTS.workspace.md', ['governance']],
+  // the root LF setting and the deny-by-default ignore file: the governance LF line endings cases pin the one and read the other's whitelist
+  ['.gitattributes', ['governance']],
+  ['.gitignore', ['governance']],
 ];
 
 function pattern(glob: string): RegExp {

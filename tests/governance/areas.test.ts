@@ -60,4 +60,10 @@ describe.concurrent('the changed-files map selects a project for every tracked p
   it('the root installer maps to base and governance', () => {
     expect(projectsOf('install.sh')).toEqual(['base', 'governance']);
   });
+
+  it('the root .gitattributes and .gitignore map to governance, whose LF line endings cases read both; a nested one maps to nothing', () => {
+    expect(projectsOf('.gitattributes')).toEqual(['governance']);
+    expect(projectsOf('.gitignore')).toEqual(['governance']);
+    expect(projectsOf('zz/.gitattributes')).toEqual([]);
+  });
 });
