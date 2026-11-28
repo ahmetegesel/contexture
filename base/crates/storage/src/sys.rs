@@ -308,9 +308,24 @@ fn sig_set(sigs: &[i32]) -> SigSet {
 #[cfg(unix)]
 pub fn on_signals(handler: fn(i32) -> !) {
     use std::os::raw::c_int;
-    fn set() -> SigSet {
-        sig_set(&[1, 2, 15])
+    extern "C" {
+        fn signal(signum: c_int, handler: usize) -> usize;
     }
+    // a signal ignored on entry stays ignored, as a shell can neither trap nor reset one: Linux
+    // queues a blocked signal even while its action is to ignore it, so sigwait would take it
+    let ignored = |sig: c_int| {
+        // SAFETY: the action is read by setting it to ignore and restoring the one returned
+        unsafe {
+            let prev = signal(sig, 1);
+            signal(sig, prev);
+            prev == 1
+        }
+    };
+    let sigs: Vec<c_int> = [1, 2, 15].into_iter().filter(|&s| !ignored(s)).collect();
+    if sigs.is_empty() {
+        return;
+    }
+    let set = move || sig_set(&sigs);
     let s = set();
     // SAFETY: the mask applies to the calling thread; the old mask is not wanted
     unsafe {
