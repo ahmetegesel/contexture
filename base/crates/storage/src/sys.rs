@@ -165,6 +165,25 @@ pub fn sync_dir(_p: &[u8]) -> bool {
     true
 }
 
+/// The two paths name one folder: the same bytes, or (through a link, or another case of a
+/// case insensitive volume) the same device and inode.
+#[cfg(unix)]
+pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    if a == b {
+        return true;
+    }
+    match (fs::metadata(path_of(a)), fs::metadata(path_of(b))) {
+        (Ok(x), Ok(y)) => x.is_dir() && y.is_dir() && x.dev() == y.dev() && x.ino() == y.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
+    a == b || matches!((fs::canonicalize(path_of(a)), fs::canonicalize(path_of(b))), (Ok(x), Ok(y)) if x == y)
+}
+
 /// A folder only this user reaches, as mktemp -d makes one.
 #[cfg(unix)]
 pub fn mkdir_private(p: &[u8]) -> std::io::Result<()> {

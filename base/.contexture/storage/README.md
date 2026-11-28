@@ -406,7 +406,10 @@ without its newline is torn and names nothing, and since every record precedes t
 torn log means no act was taken. The same rollback serves a batch's own refusal or
 interruption; when a step of it fails, the stage keeps its `log` for the next call instead of
 being removed. A stage is a dead writer's when its header names this namespace and this
-workspace and a pid no signal reaches (`kill -0`), the namespace lock's own rule; a live
+workspace and a pid no signal reaches (`kill -0`), the namespace lock's own rule; the
+workspace is the folder its root names, whatever the spelling (a link, or another case on a
+case insensitive volume, reaches the same namespace lock, so a call under any spelling settles
+the stage before it writes); a live
 writer's stage, another namespace's or workspace's, the call's own, and a folder holding no
 `log`, `done`, or `gone` (the shell fixture driver's stage holds its `undo` and `man` files)
 are never touched. Every writer settles each dead writer's stage right after it wins the

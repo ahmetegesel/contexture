@@ -261,6 +261,22 @@ fn a_data_read_in_help_mode_settles_nothing() {
 }
 
 #[test]
+fn a_stage_written_under_another_spelling_of_the_workspace_is_this_workspaces() {
+    let (w, before, s) = crashed("spelled", dead_pid(), LOG);
+    let link = w.with_file_name("spelled-link");
+    let _ = fs::remove_file(&link);
+    std::os::unix::fs::symlink(&w, &link).unwrap();
+    let o = driver(&link, &["store.put", "m", "x/old"], "later\n");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(!s.exists(), "the call under the link's spelling settles the stage");
+    let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    let want: Vec<_> = plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]).into_iter().map(|(p, b)| if p == "data/x/old.md" { (p, Some("later\n".into())) } else { (p, b) }).collect();
+    assert_eq!(tree(&w, "data"), want, "no rollback runs over the later write");
+    fs::remove_file(&link).unwrap();
+}
+
+#[test]
 fn a_data_read_makes_no_scratch_folder_to_look_for_a_stage() {
     let w = workspace("read-no-scratch");
     put(&w, "data/x/old.md", "old\n");

@@ -11,7 +11,7 @@ use std::fs;
 
 use super::write::prune;
 use super::{q, state, tmp_found, Drv, WRITE};
-use crate::sys::{alive, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree};
+use crate::sys::{alive, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree, same_dir};
 
 pub(crate) const LOG: &[u8] = b"log";
 pub(crate) const DONE: &[u8] = b"done";
@@ -186,9 +186,10 @@ impl Drv {
     }
 
     /// Every stage of this namespace and workspace whose writer is dead, as its log reads. Dead
-    /// is the lock's pid rule: a header pid no signal reaches. A live writer's stage, another
-    /// namespace's or workspace's, the call's own, and a folder holding no native log are never
-    /// among them.
+    /// is the lock's pid rule: a header pid no signal reaches. The workspace is the folder the
+    /// header names, whatever its spelling, since every spelling shares the one namespace lock.
+    /// A live writer's stage, another namespace's or workspace's, the call's own, and a folder
+    /// holding no native log are never among them.
     fn dead_stages(&self) -> Vec<Log> {
         let Some(base) = tmp_found(&self.ws) else { return Vec::new() };
         let own = state().stage.clone();
@@ -202,7 +203,7 @@ impl Drv {
                 continue;
             }
             let Some((mark, head, recs)) = read_stage(&s) else { continue };
-            if head.ns != self.sd.ns || head.ws != self.ws || (head.pid != me && alive(&head.pid)) {
+            if head.ns != self.sd.ns || !same_dir(&head.ws, &self.ws) || (head.pid != me && alive(&head.pid)) {
                 continue;
             }
             logs.push(Log { stage: s, ws: self.ws.clone(), roots: self.roots(), recs, mark });
