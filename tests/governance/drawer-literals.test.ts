@@ -68,7 +68,7 @@ function scan(root: string) {
 const TEST_LITERAL = /\.contexture\/(sessions|units)|tmp\/locks|locks\/unit|store-[^ \/]*\.lock|\.contexture,\s*(sessions|units)|tmp,\s*locks|locks,\s*unit/;
 const TEST_COMMENT = /^[ \t]*(\/\/|\*|\/\*)/;
 const HELPER = 'tests/support/drawer.ts';
-const QUOTING = ['tests/governance/store-bypass.test.ts', 'tests/governance/drawer-literals.test.ts'];
+const QUOTING = ['tests/governance/store-bypass.test.ts', 'tests/governance/drawer-literals.test.ts', 'tests/governance/native-census.test.ts'];
 const LIST_OPEN = /^const (ALLOW|OWNERS|TEST_PATTERNS)\b.*= \[$/;
 const PLANTS_OPEN = /^ {2}it\.each\(\[$/;
 

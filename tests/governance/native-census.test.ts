@@ -1,0 +1,166 @@
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ROOT } from '../support/root';
+import { sandbox } from '../support/sandbox';
+import { type Census, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-lines';
+
+// The native censuses, the Rust counterparts of the shell censuses that read the storage core's
+// retired sh files: every write primitive of the native code stands on the table under its
+// class (the durable write census's counterpart), every literal naming the record roots or the
+// lock layout stands on an owner row (the drawer literal census's), and every process launch is
+// named with its reason, no launch starting sh, bash, or awk but the driver script fallback.
+const rows = readTable(join(ROOT, TABLE));
+const WRITE_CLASSES = ['backups', 'cache', 'helper', 'lock', 'scratch', 'store', 'tmp-fallback'];
+const LAUNCH_CLASSES = ['driver', 'resolver', 'shell', 'tool'];
+
+const WRITES = 'base/crates/storage/src/posix/write.rs';
+const MOVER = 'base/crates/storage/src/mover.rs';
+const RESOLVER = 'base/crates/storage/src/resolver/mod.rs';
+
+// one source copied into a sandbox tree at its own path, the planted lines put first, ahead of
+// the source's unit test module
+function planted(rel: string, lines: readonly string[]): { root: string; file: string } {
+  const root = sandbox('native-plant');
+  const file = join(root, rel);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${lines.join('\n')}\n${readFileSync(join(ROOT, rel), 'utf8')}`);
+  return { root, file };
+}
+
+const plantedRemainder = (census: Census, rel: string, lines: readonly string[]): string[] => {
+  const p = planted(rel, lines);
+  return scan(p.root, census, rows, [p.file]).remainder;
+};
+
+describe.concurrent('the native write census: every write of the native storage code is classed', () => {
+  it('[the-record-r10] every write primitive and every helper call in the crates\' sources stands on one table row, the flagged count the rows\' count, no row dead', () => {
+    const r = scan(ROOT, 'write', rows);
+    expect(r.files).toBeGreaterThanOrEqual(20);
+    expect(r.remainder.join('\n')).toBe('');
+    expect(r.dead.join('\n')).toBe('');
+    expect(r.flagged.length).toBe(rows.filter((x) => x.census === 'write').length);
+    expect(r.flagged.length).toBeGreaterThan(100);
+    expect([...new Set(r.flagged.map((l) => l.cls))].sort()).toEqual(WRITE_CLASSES);
+  });
+
+  it('[the-record-r10] a helper row stands in a helper\'s own body, and every other row outside one', () => {
+    const r = scan(ROOT, 'write', rows);
+    expect(r.flagged.filter((l) => (l.cls === 'helper') !== HELPERS.includes(l.fn)).map((l) => `${l.file}:${l.at} ${l.fn}`)).toEqual([]);
+  });
+
+  it('[the-record-r10] a row no line holds reads dead, and a second row for a line held once reads dead', () => {
+    const extra = [
+      { census: 'write' as const, cls: 'store', file: WRITES, why: 'a line no file holds', text: 'fs::remove_dir_all(path_of(&gone)).ok();' },
+      rows.find((x) => x.census === 'write' && x.file === WRITES && x.text.startsWith('let ok = fs::rename('))!,
+    ];
+    const r = scan(ROOT, 'write', [...rows, ...extra]);
+    expect(r.remainder).toEqual([]);
+    expect(r.dead.sort()).toEqual([`DEAD write ${WRITES}: fs::remove_dir_all(path_of(&gone)).ok();`, `DEAD write ${WRITES}: let ok = fs::rename(path_of(&tmp), path_of(&path)).is_ok();`]);
+  });
+
+  it('[the-record-r10] an empty census flags nothing, so the floors of the census case read red', () => {
+    const r = scan(ROOT, 'write', rows, []);
+    expect([r.flagged.length, r.remainder.length]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ['an fs write', 'fn plant(p: &[u8]) { let _ = std::fs::write(path_of(p), b"x"); }'],
+    ['a file create', 'fn plant(p: &[u8]) { let _ = File::create(path_of(p)); }'],
+    ['an open for writing', 'fn plant(p: &[u8]) { let _ = std::fs::OpenOptions::new().append(true).open(path_of(p)); }'],
+    ['a rename', 'fn plant(a: &[u8], b: &[u8]) { let _ = fs::rename(path_of(a), path_of(b)); }'],
+    ['a tree removal', 'fn plant(p: &[u8]) { let _ = std::fs::remove_dir_all(path_of(p)); }'],
+    ['a mode change', 'fn plant(p: &[u8], m: std::fs::Permissions) { let _ = std::fs::set_permissions(path_of(p), m); }'],
+    ['a link', 'fn plant(a: &[u8], b: &[u8]) { let _ = std::fs::hard_link(path_of(a), path_of(b)); }'],
+    ['a helper call', 'fn plant(p: &[u8]) { crate::sys::remove_tree(p); }'],
+    ['a helper call without its path', 'fn plant(p: &[u8]) { mkdir_p(p); }'],
+    ['a move helper\'s state write', 'fn plant(p: &[u8]) { write_file(p, b"x"); }'],
+  ])('[the-record-r10] %s planted in a source reads one remainder', (_name, line) => {
+    const rest = plantedRemainder('write', WRITES, [line]);
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain(line);
+  });
+
+  it.each([
+    ['a read', 'fn plant(p: &[u8]) -> Vec<u8> { std::fs::read(path_of(p)).unwrap_or_default() }'],
+    ['a comment naming a write', '// std::fs::write(path_of(p), b"x")'],
+    ['a method of another name', 'fn plant(v: &mut Vec<u8>) { v.write_all_bytes(); }'],
+  ])('[the-record-r10] %s adds no remainder', (_name, line) => {
+    expect(plantedRemainder('write', WRITES, [line])).toEqual([]);
+  });
+
+  it('[the-record-r10] a write inside a unit test module adds no remainder', () => {
+    const p = planted(WRITES, []);
+    appendFileSync(p.file, '#[cfg(test)]\nmod more {\n    fn plant() { let _ = std::fs::write("x", b"x"); }\n}\n');
+    expect(scan(p.root, 'write', rows, [p.file]).remainder).toEqual([]);
+  });
+});
+
+describe.concurrent('the native drawer literal census: the lock layout and the record roots live on owner lines', () => {
+  it('[the-record-r10] every literal naming a lock folder, a lock, the storage moving marker, or a record root stands on an owner row', () => {
+    const r = scan(ROOT, 'literal', rows);
+    expect(r.remainder.join('\n')).toBe('');
+    expect(r.dead.join('\n')).toBe('');
+    expect(r.flagged.length).toBe(rows.filter((x) => x.census === 'literal').length);
+    expect(r.flagged.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it.each([
+    ['a record root', 'fn plant(ws: &[u8]) -> Vec<u8> { q(&[ws, b"/.contexture/units/u/state"]) }'],
+    ['the deprecated record root', 'fn plant(ws: &[u8]) -> Vec<u8> { q(&[ws, b"/.contexture/sessions"]) }'],
+    ['a lock folder', 'fn plant(ws: &[u8]) -> Vec<u8> { q(&[ws, b"/.contexture/tmp/locks/unit"]) }'],
+    ['a lock name', 'fn plant(ws: &[u8]) -> Vec<u8> { q(&[ws, b"/x/store-docs.lock"]) }'],
+    ['the marker', 'fn plant(ws: &[u8]) -> Vec<u8> { q(&[ws, b"/x/storage-moving"]) }'],
+  ])('[the-record-r10] %s planted in a source reads one remainder', (_name, line) => {
+    const rest = plantedRemainder('literal', MOVER, [line]);
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain(line);
+  });
+
+  it('[the-record-r10] prose naming a lock adds no remainder', () => {
+    expect(plantedRemainder('literal', MOVER, ['fn plant() -> &\'static [u8] { b"cannot make the storage layer\'s lock folder" }'])).toEqual([]);
+  });
+});
+
+describe.concurrent('the native process launch census: every program the native code starts is named', () => {
+  it('every launch stands on a row naming what it starts, and only the driver script fallback starts a shell', () => {
+    const r = scan(ROOT, 'launch', rows);
+    expect(r.remainder.join('\n')).toBe('');
+    expect(r.dead.join('\n')).toBe('');
+    expect(r.flagged.length).toBe(rows.filter((x) => x.census === 'launch').length);
+    expect([...new Set(r.flagged.map((l) => l.cls))].sort()).toEqual(LAUNCH_CLASSES);
+    expect(r.flagged.filter((l) => /\b(?:sh|bash|awk)\b/.test(l.text)).map((l) => [l.file, l.cls])).toEqual([[RESOLVER, 'shell']]);
+    expect(r.flagged.filter((l) => l.cls === 'shell').map((l) => l.fn)).toEqual(['command', 'exec']);
+  });
+
+  it.each([
+    ['an awk', 'fn plant() { let _ = Command::new("awk").status(); }'],
+    ['a shell', 'fn plant() { let _ = std::process::Command::new("sh").arg("-c").arg("true").output(); }'],
+    ['a spawn', 'fn plant(c: &mut Command) { let _ = c.spawn(); }'],
+    ['a system extern', 'extern "C" { fn system(cmd: *const u8) -> i32; }'],
+    ['a fork extern', 'extern "C" { fn fork() -> i32; }'],
+  ])('%s planted in a source reads one remainder', (_name, line) => {
+    const rest = plantedRemainder('launch', RESOLVER, [line]);
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain(line);
+  });
+
+  it('a line copied from a listed launch reads one remainder, since a row allows one line', () => {
+    const line = rows.find((x) => x.census === 'launch' && x.cls === 'shell' && x.text.startsWith('let mut c'))!.text;
+    const rest = plantedRemainder('launch', RESOLVER, [line]);
+    expect(rest).toHaveLength(1);
+  });
+});
+
+describe('the native census table', () => {
+  it('names a known census, a known class, a reason, and a line on every row', () => {
+    const classes: Record<string, string[]> = { write: WRITE_CLASSES, literal: ['owner'], launch: LAUNCH_CLASSES };
+    for (const r of rows) {
+      expect(classes[r.census], `${r.census} ${r.file}`).toContain(r.cls);
+      expect(r.why.length, `${r.file}: ${r.text}`).toBeGreaterThan(10);
+      expect(r.text.length).toBeGreaterThan(0);
+    }
+    expect(rustFiles(ROOT).map((f) => f.slice(ROOT.length + 1))).toContain(WRITES);
+  });
+
+});
