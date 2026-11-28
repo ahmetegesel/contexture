@@ -420,11 +420,21 @@ namespace lock and before its own checks: `store.put`, `store.delete`, `store.ba
 a `done` stage's prune finished with its values kept, a `gone` stage removed. A stage that
 cannot be settled stays and refuses the call rc 2 `ERR_STORAGE_WRITE` (`<function>: error:
 the batch a dead writer left in namespace '<namespace>' cannot be rolled back`), so no write
-lands over a half rolled back batch. The data reads (`store.list`, `store.get`, `store.scan`,
-`store.search`) settle it too when one stands, taking the lock once without waiting: a lock a
-live writer holds is left to that writer, which settles the stage once it wins, and a lock or
-a rollback that cannot be had leaves the read to answer from what the store holds, never a
-refusal. In help mode (`CTX_HELP=1`) a data read settles nothing, since help writes nothing:
+lands over a half rolled back batch. Only the lock's holder writes records, and it settles its
+stage before it gives the lock back, so under the lock a writer just won a stage of a live pid
+(not the call's own) that holds a record, or is marked `done` or `gone`, can only be a dead
+writer's whose pid another process took, or one whose lock was broken (removed by hand, say):
+the writer refuses rc 2 `ERR_STORAGE_LOCKED` before it settles anything (`<function>: error:
+the namespace '<namespace>' holds a batch whose writer pid <pid> is live but holds no lock, so
+it is left as it is; retry once that process ends`, a sweep's later hold adding the items
+swept before it as its 60 s refusal does), the stage left as it stands, and once that process
+ends the next call settles the batch as a dead writer's. A live writer's stage holding its
+header alone (a batch still staging, or waiting for the lock) is left to it and the call goes
+on. The data reads (`store.list`, `store.get`, `store.scan`,
+`store.search`) settle a dead writer's stage too when one stands, taking the lock once without
+waiting: a lock a live writer holds is left to that writer, which settles the stage once it
+wins, a live pid's stage is left as it stands, and a lock or a rollback that cannot be had
+leaves the read to answer from what the store holds, never a refusal. In help mode (`CTX_HELP=1`) a data read settles nothing, since help writes nothing:
 it answers from what the store holds and leaves the stage to the next call. So a list taken before a write never names a key the write's own settling removes
 (the storage move's unwind and retire list, then delete), and a move never copies a batch its
 dead writer left half done, since its preflight lists every namespace first. The probes that

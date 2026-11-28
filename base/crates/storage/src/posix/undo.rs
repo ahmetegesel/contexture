@@ -185,15 +185,13 @@ impl Drv {
         [self.root_dir(), if self.sd.fallback.is_empty() { Vec::new() } else { self.fallback_dir() }]
     }
 
-    /// Every stage of this namespace and workspace whose writer is dead, as its log reads. Dead
-    /// is the lock's pid rule: a header pid no signal reaches. The workspace is the folder the
-    /// header names, whatever its spelling, since every spelling shares the one namespace lock.
-    /// A live writer's stage, another namespace's or workspace's, the call's own, and a folder
-    /// holding no native log are never among them.
-    fn dead_stages(&self) -> Vec<Log> {
+    /// Every stage of this namespace and workspace but the call's own, as its log reads, with
+    /// its header's writer pid. The workspace is the folder the header names, whatever its
+    /// spelling, since every spelling shares the one namespace lock. Another namespace's or
+    /// workspace's stage and a folder holding no native log are never among them.
+    fn stages(&self) -> Vec<(Vec<u8>, Log)> {
         let Some(base) = tmp_found(&self.ws) else { return Vec::new() };
         let own = state().stage.clone();
-        let me = std::process::id().to_string().into_bytes();
         let mut found = names(&base).unwrap_or_default();
         found.sort();
         let mut logs = Vec::new();
@@ -203,34 +201,52 @@ impl Drv {
                 continue;
             }
             let Some((mark, head, recs)) = read_stage(&s) else { continue };
-            if head.ns != self.sd.ns || !same_dir(&head.ws, &self.ws) || (head.pid != me && alive(&head.pid)) {
+            if head.ns != self.sd.ns || !same_dir(&head.ws, &self.ws) {
                 continue;
             }
-            logs.push(Log { stage: s, ws: self.ws.clone(), roots: self.roots(), recs, mark });
+            logs.push((head.pid, Log { stage: s, ws: self.ws.clone(), roots: self.roots(), recs, mark }));
         }
         logs
+    }
+
+    /// Every stage of this namespace and workspace whose writer is dead: the lock's pid rule, a
+    /// header pid no signal reaches, or the call's own pid, which another stage can carry only
+    /// as a dead writer's pid reused by this call.
+    fn dead_stages(&self) -> Vec<Log> {
+        self.stages().into_iter().filter(|(pid, _)| dead(pid)).map(|(_, log)| log).collect()
     }
 
     /// Each dead writer's stage settled and removed under the namespace lock the call holds;
     /// false when one could not be settled, which stays.
     fn settle_dead(&self) -> bool {
-        let mut ok = true;
-        for log in self.dead_stages() {
-            if log.settle() {
-                remove_stage(&log.stage);
-            } else {
-                ok = false;
-            }
-        }
-        ok
+        settle_all(self.dead_stages())
     }
 
     /// A writer's recovery, under the namespace lock it just won and before its own checks. A
-    /// stage holding records was written by the lock's holder, which settles it before giving
-    /// the lock back, so its writer lost the lock to the pid rule. A stage that cannot be
-    /// settled refuses the call, so no write lands over a half rolled back batch.
-    pub(crate) fn recover(&self) {
-        if !self.settle_dead() {
+    /// stage holding a record, or marked done or gone, was written by the lock's holder, which
+    /// settles it before giving the lock back. Its writer dead, it lost the lock to the pid
+    /// rule and is settled; its pid live, it is a dead writer's whose pid another process took,
+    /// or one whose lock was broken, so the call refuses rather than land over it, the stage
+    /// left as it stands. A live writer's stage holding its header alone is a batch still
+    /// staging or waiting for the lock, and stays. A stage that cannot be settled refuses the
+    /// call, so no write lands over a half rolled back batch. The tail closes the refusal.
+    pub(crate) fn recover(&self, tail: &[u8]) {
+        let (settle, live): (Vec<_>, Vec<_>) = self.stages().into_iter().partition(|(pid, _)| dead(pid));
+        if let Some((pid, _)) = live.iter().find(|(_, log)| !log.recs.is_empty() || log.mark != LOG) {
+            self.refuse(
+                2,
+                "ERR_STORAGE_LOCKED",
+                &q(&[
+                    b"the namespace '",
+                    &self.sd.ns,
+                    b"' holds a batch whose writer pid ",
+                    pid,
+                    b" is live but holds no lock, so it is left as it is; retry once that process ends",
+                    tail,
+                ]),
+            );
+        }
+        if !settle_all(settle.into_iter().map(|(_, log)| log).collect()) {
             self.refuse(2, WRITE, &q(&[b"the batch a dead writer left in namespace '", &self.sd.ns, b"' cannot be rolled back"]));
         }
     }
@@ -248,6 +264,25 @@ impl Drv {
         self.settle_dead();
         self.unlock();
     }
+}
+
+/// A stage header's writer counts as dead: no signal reaches its pid, or the pid is the call's
+/// own.
+fn dead(pid: &[u8]) -> bool {
+    pid == std::process::id().to_string().as_bytes() || !alive(pid)
+}
+
+/// Each log settled and its stage removed; false when one could not be settled, which stays.
+fn settle_all(logs: Vec<Log>) -> bool {
+    let mut ok = true;
+    for log in logs {
+        if log.settle() {
+            remove_stage(&log.stage);
+        } else {
+            ok = false;
+        }
+    }
+    ok
 }
 
 /// The stage removed: every entry but its marker, then the marker, then the folder, so a removal

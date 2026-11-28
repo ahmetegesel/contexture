@@ -35,7 +35,8 @@ impl Drv {
     /// a lock with no pid ten polls of grace for its holder to write one, and refuses a live
     /// holder rc 2 ERR_STORAGE_LOCKED after 600 polls 0.1 s apart. The lock is the call's only
     /// once the folder is made, so an interrupted waiter removes nothing. Once won, every batch
-    /// of the namespace a dead writer left is settled before the call goes on.
+    /// of the namespace a dead writer left is settled before the call goes on, and a batch
+    /// whose writer pid lives without the lock refuses the call ERR_STORAGE_LOCKED.
     pub fn lock(&self, tail: &[u8]) {
         let lock = self.lock_path();
         if !mkdir_p(&dirname(&lock)) {
@@ -45,7 +46,7 @@ impl Drv {
         while n < 600 {
             match self.take_lock(&lock) {
                 Some(true) => {
-                    self.recover();
+                    self.recover(tail);
                     return;
                 }
                 Some(false) => self.refuse(2, WRITE, b"cannot write the storage layer's lock holder pid"),
