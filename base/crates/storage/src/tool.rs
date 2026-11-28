@@ -101,18 +101,15 @@ pub(crate) fn status_rc(s: ExitStatus) -> i32 {
     s.code().unwrap_or(1)
 }
 
-/// A call started with an empty signal mask and marked as in flight under one hold, so a
-/// signal that arrives as it starts finds it.
-pub(crate) fn spawn(c: &mut Command) -> std::io::Result<Child> {
-    crate::sys::clear_sigmask(c);
-    let mut h = held();
-    let child = c.spawn()?;
-    h.children.push(child.id() as i32);
-    Ok(child)
+/// A filesystem act in the scratch held, taken whole under the hold a signal's cleanup takes,
+/// so the cleanup never meets an entry made while it removes the tree.
+pub(crate) fn locked<T>(f: impl FnOnce() -> T) -> T {
+    let _h = held();
+    f()
 }
 
 /// The call's exit code as the wait builtin answers it, the call no longer in flight.
-pub(crate) fn wait(mut child: Child) -> i32 {
+fn wait(mut child: Child) -> i32 {
     let pid = child.id() as i32;
     let rc = child.wait().map(status_rc).unwrap_or(127);
     held().children.retain(|&p| p != pid);
@@ -127,14 +124,23 @@ fn cannot_run(e: &std::io::Error) -> (i32, String) {
 
 /// One call with its stdin from a file and its stdout and stderr into files; the exit code.
 /// A redirection that fails answers 2 with nothing run (the shell's line for it is its own);
-/// a program that cannot run writes `<program>: <reason>` into the stderr file.
+/// a program that cannot run writes `<program>: <reason>` into the stderr file. The files are
+/// made and the call started with an empty signal mask under one hold, the call then marked as
+/// in flight, so a signal that arrives meanwhile finds both.
 pub(crate) fn run_files(c: &mut Command, input: &[u8], out: &[u8], err: &[u8]) -> i32 {
+    let mut h = held();
     let (Ok(i), Ok(o), Ok(mut e)) = (File::open(path_of(input)), File::create(path_of(out)), File::create(path_of(err))) else {
         return 2;
     };
     let Ok(e2) = e.try_clone() else { return 2 };
     c.stdin(Stdio::from(i)).stdout(Stdio::from(o)).stderr(Stdio::from(e2));
-    match spawn(c) {
+    crate::sys::clear_sigmask(c);
+    let started = c.spawn();
+    if let Ok(child) = &started {
+        h.children.push(child.id() as i32);
+    }
+    drop(h);
+    match started {
         Ok(child) => wait(child),
         Err(x) => {
             let (rc, why) = cannot_run(&x);

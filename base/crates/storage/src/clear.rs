@@ -19,7 +19,7 @@ use std::process::Command;
 use crate::json::{flatten, lines, listed_keys};
 use crate::keyrule::namespace_ok;
 use crate::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, readable, searchable, writable};
-use crate::tool::{self, first_line, relay_parse, run_files, say, slurp};
+use crate::tool::{self, first_line, locked, relay_parse, run_files, say, slurp};
 
 const BATCH: usize = 200;
 const INVALID: &[u8] = b"ERR_INVALID_ARGUMENT";
@@ -155,7 +155,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
 
     // the listing: every key the namespace lists, in the payload escape
     let none = sc.at("none");
-    let _ = std::fs::File::create(path_of(&none));
+    let _ = locked(|| std::fs::File::create(path_of(&none)));
     let rc = sc.sc_call(&none, &sc.at("list.json"), &sc.at("list.err"), b"store.list");
     if rc != 0 {
         sc.sc_relay(rc, &sc.at("list.err"), READ, &q(&[b"the keys of namespace '", &sc.ns, b"' cannot be listed"]));
@@ -185,14 +185,14 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
 
     // the batches: at most 200 delete actions each, staged before the first is sent
     let dir = sc.at("batches");
-    if std::fs::create_dir(path_of(&dir)).is_err() {
+    if locked(|| std::fs::create_dir(path_of(&dir))).is_err() {
         sc.refuse(2, WRITE, b"the batches cannot be staged");
     }
     let mut files: Vec<(Vec<u8>, usize)> = Vec::new();
     for (b, chunk) in doomed.chunks(BATCH).enumerate() {
         let f = q(&[&dir, b"/", format!("{b:08}").as_bytes()]);
         let body: Vec<u8> = chunk.iter().flat_map(|k| q(&[b"action=delete\nkey=", k, b"\n"])).collect();
-        if std::fs::write(path_of(&f), body).is_err() {
+        if locked(|| std::fs::write(path_of(&f), body)).is_err() {
             sc.refuse(2, WRITE, b"the batches cannot be staged");
         }
         files.push((f, chunk.len()));
@@ -206,7 +206,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             sc.sc_relay(rc, &sc.at("batch.err"), WRITE, &lead);
         }
         done += n;
-        let _ = std::fs::remove_file(path_of(&f));
+        let _ = locked(|| std::fs::remove_file(path_of(&f)));
     }
     say(done.to_string().as_bytes());
     tool::exit(0)

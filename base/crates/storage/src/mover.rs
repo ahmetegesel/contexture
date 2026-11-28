@@ -24,7 +24,7 @@ use std::process::Command;
 use crate::json::{after, flatten, joined, lines, listed_keys};
 use crate::keyrule::{is_multi_placeholder, is_placeholder, key_ok, multi, segments};
 use crate::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, searchable, writable};
-use crate::tool::{self, first_line, relay_parse, run_files, say, slurp};
+use crate::tool::{self, first_line, locked, relay_parse, run_files, say, slurp};
 
 const BATCH: u64 = 200;
 const BYTES: i64 = 8_388_608;
@@ -321,12 +321,6 @@ fn isdoc(key: &[u8], pats: &[DocPat]) -> bool {
 fn refuse_as(label: &[u8], rc: i32, code: &[u8], msg: &[u8], detail: &[u8]) -> ! {
     tool::warn(&q(&[label, b": error: ", msg, b" (", code, b")\n", detail]));
     tool::exit(rc)
-}
-
-/// A write into the run folder made whole before a signal's cleanup can start.
-fn locked<T>(f: impl FnOnce() -> T) -> T {
-    let _h = tool::held();
-    f()
 }
 
 fn write_file(p: &[u8], b: &[u8]) -> bool {
@@ -685,15 +679,14 @@ impl Sm {
                 self.relay_err(rc, READ, &q(&[b"the source's namespace '", &ns, b"' cannot be scanned"]));
             }
             let dir = self.at(b"batches");
-            crate::sys::remove_tree(&dir);
-            if std::fs::create_dir(path_of(&dir)).is_err() {
+            if !locked(|| crate::sys::remove_tree(&dir) && std::fs::create_dir(path_of(&dir)).is_ok()) {
                 self.refuse(2, WRITE, SCRATCH);
             }
             let staged = sm_build(&slurp(&self.at(b"src")), &ns).and_then(|(n, bs)| {
                 let mut files = Vec::new();
                 for (i, b) in bs.into_iter().enumerate() {
                     let f = q(&[&dir, b"/", format!("{i:08}").as_bytes()]);
-                    std::fs::write(path_of(&f), &b).ok()?;
+                    locked(|| std::fs::write(path_of(&f), &b)).ok()?;
                     files.push((f, b));
                 }
                 Some((n, files))
@@ -720,7 +713,7 @@ impl Sm {
                     self.refuse(2, WRITE, &q(&[&stopped, b": the target's batch answer is malformed"]))
                 };
                 w += num(&a);
-                let _ = std::fs::remove_file(path_of(&f));
+                let _ = locked(|| std::fs::remove_file(path_of(&f)));
             }
             if !write_file(&self.state_path(&q(&[b"copied.", &ns])), format!("{w}\n").as_bytes()) {
                 self.refuse(2, WRITE, SCRATCH);
@@ -729,7 +722,7 @@ impl Sm {
             let w_b = w.to_string().into_bytes();
             self.sm_judge(&ns, b"target", &self.at(b"src"), &self.at(b"dst"), [&sl, &ss, &w_b, &ts, &tl], &sh, &th, b"the copy");
             for x in [&b"src"[..], b"dst"] {
-                let _ = std::fs::remove_file(path_of(&self.at(x)));
+                let _ = locked(|| std::fs::remove_file(path_of(&self.at(x))));
             }
             say(&q(&[&ns, b": ", &w_b, b" keys copied, dumps equal", &self.sm_kept(&ns)]));
             all += w;
@@ -806,7 +799,7 @@ impl Sm {
             if !locked(|| crate::sys::move_entry(&self.at(b"src"), &to)) {
                 self.refuse(2, WRITE, SCRATCH);
             }
-            let _ = std::fs::remove_file(path_of(&self.at(b"dst")));
+            let _ = locked(|| std::fs::remove_file(path_of(&self.at(b"dst"))));
             say(&q(&[&ns, b": ", &ss, b" keys, dumps equal through the configured driver", &self.sm_kept(&ns)]));
             all += num(&ss);
             m += 1;
@@ -939,7 +932,7 @@ impl Sm {
         for ns in self.ns.clone() {
             let doomed = self.at(b"doomed");
             let keys = sm_dump_keys(&slurp(&self.state_path(&q(&[b"checked.", &ns]))));
-            if std::fs::write(path_of(&doomed), keys).is_err() {
+            if locked(|| std::fs::write(path_of(&doomed), keys)).is_err() {
                 self.refuse(2, WRITE, SCRATCH);
             }
             let lead = q(&[b"retiring namespace '", &ns, b"' of the source stopped"]);

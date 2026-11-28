@@ -356,7 +356,7 @@ impl Bh {
     /// bh_side: every step through the root's resolver, one call at a time; each step's exit
     /// code, or none when the side could not run.
     fn bh_side(&self, root: &[u8], out: &[u8]) -> Option<Vec<i32>> {
-        std::fs::create_dir(path_of(out)).ok()?;
+        tool::locked(|| std::fs::create_dir(path_of(out))).ok()?;
         let lock = q(&[root, b"/.contexture/tmp/locks/store-flat.lock"]);
         let mut rcs = Vec::new();
         for st in STEPS {
