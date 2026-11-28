@@ -57,12 +57,15 @@ describe.concurrent('the unit lock wait', () => {
 describe.concurrent('the namespace lock wait', () => {
   for (const driver of DRIVERS) {
     describe(driver, () => {
-      it(`[the-engine-r18] a live holder refuses store.put ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, in seconds under the sleep shim, and nothing lands`, async () => {
+      // the shell fixture sleeps through the sleep command, so its wait runs in seconds under the
+      // sleep shim; the native posix driver sleeps in process, so its wait is the whole 60 s
+      it(`[the-engine-r18] a live holder refuses store.put ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, and nothing lands`, { timeout: (WAIT_S + 60) * 1000 }, async () => {
         const sb = stage(driver);
         const release = holdLock(sb, namespaceLock('unit'), 'live');
-        const [r, ms] = await timed(() => driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'never lands\n', sleepShim()));
+        const [r, ms] = await timed(() => driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'never lands\n', driver === 'fixture' ? sleepShim() : {}));
         refused(r, 'store.put', 2, 'ERR_STORAGE_LOCKED', `the storage layer's namespace 'unit' is locked (${WAIT_S} s timeout)`);
-        expect(ms).toBeLessThan(SHIMMED_MS);
+        if (driver === 'fixture') expect(ms).toBeLessThan(SHIMMED_MS);
+        else expect(ms, `waited ${ms} ms`).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);
         release();
         refused(await driverOp(sb, driver, 'store.get', ['unit', 'lw-unit/note']), 'store.get', 1, 'ERR_ENTITY_NOT_FOUND', "key 'lw-unit/note' not found in namespace 'unit'");
       });

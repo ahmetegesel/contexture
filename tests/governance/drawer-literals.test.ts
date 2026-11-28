@@ -9,7 +9,6 @@ const DRAWER_LITERAL = /\.contexture\/(sessions|units)|tmp\/locks|locks\/unit|st
 const COMMENT = /^[ \t]*(#|\/\/)/;
 
 const UNIT = 'base/.contexture/modules/unit';
-const POSIX = 'base/.contexture/storage/drivers/posix/driver';
 const FIXTURE_PART = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture';
 const FIXTURE = `${FIXTURE_PART}/driver`;
 const LIBRARY = 'base/.contexture/storage/scripts/library';
@@ -21,10 +20,8 @@ const OWNERS: readonly [file: string, line: string, why: string][] = [
   [`${UNIT}/data`, 'fallback_root: .contexture/sessions', 'the record\'s deprecated root, declared once by the unit module'],
   [`${UNIT}/scripts/data`, '  mkdir -p "$u_tmp/locks/unit" 2>/dev/null || u_refuse 2 ERR_STORAGE_WRITE "cannot create the lock folder"', 'the unit lock folder (u_lock)'],
   [`${UNIT}/scripts/data`, '  U_LT="$u_tmp/locks/unit/$1.lock"', 'the unit lock (u_lock)'],
-  [POSIX, '  sl_lock="$(get_lock_dir)/store-$1.lock"', 'the posix namespace lock (store_lock)'],
-  [POSIX, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the posix namespace lock probe (store_lock_held)'],
-  [FIXTURE, '  sl_lock="$(get_lock_dir)/store-$1.lock"', 'the fixture driver\'s namespace lock (store_lock), the posix one by copy'],
-  [FIXTURE, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the fixture driver\'s namespace lock probe (store_lock_held), the posix one by copy'],
+  [FIXTURE, '  sl_lock="$(get_lock_dir)/store-$1.lock"', 'the fixture driver\'s namespace lock (store_lock), the folder the native posix driver takes'],
+  [FIXTURE, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the fixture driver\'s namespace lock probe (store_lock_held), the folder the native posix driver reads'],
   [`${FIXTURE_PART}/scripts/library`, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder in the fixture driver\'s own copy of the library'],
   [LIBRARY, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder, its own family (lib_lock)'],
   [BEHAVIOR, '  BL_DIR="$1/.contexture/tmp/locks/store-$2.lock"', 'the namespace lock the behavior test plants in a scratch workspace for its locked health step (bh_lock)'],
@@ -147,12 +144,12 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
   });
 
   it.each([
-    ['a record read in a copied posix driver', POSIX, 'cat "$STORE_WS/.contexture/sessions/$1/state.md"'],
+    ['a record read in a copied resolver', RESOLVER, 'cat "$CTX_DIR/sessions/$1/state.md" "$PWD/.contexture/sessions/$1/state.md"'],
     ['a lock folder in the copied fixture driver', FIXTURE, 'rm -rf "$STORE_WS/.contexture/tmp/locks/unit"'],
     ['a lock folder in a copied composer', 'base/.contexture/laws/compose', 'rm -rf "$root/.contexture/tmp/locks/unit"'],
     ['a record root split by quoting', 'base/.contexture/storage/scripts/library', 'cat "$sr_root/.contexture/"sess"ions/u/state.md"'],
     ['a record root in an escaped regex', 'base/.contexture/storage/scripts/store-pack', "grep -E '\\.contexture\\/sessions' \"$sp_file\""],
-    ['the new record root in a copied posix driver', POSIX, 'ls "$STORE_WS/.contexture/units"'],
+    ['the new record root in a copied resolver', RESOLVER, 'ls "$PWD/.contexture/units"'],
   ])('[the-record-r10] %s reads red with exactly one remainder', (_name, rel, line) => {
     const r = scan(plantedTree(rel, line));
     expect(r.remainder).toHaveLength(1);

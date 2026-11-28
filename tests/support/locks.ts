@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { lockPath, moveMarker } from './drawer';
 import { pathPlant } from './plants';
 import { sandbox } from './sandbox';
@@ -30,6 +30,24 @@ export function catShim(): { env: Record<string, string>; reads: () => string[] 
 
 export function exitedPid(): number {
   return Number(spawnSync('sh', ['-c', 'echo $$'], { encoding: 'utf8' }).stdout.trim());
+}
+
+// takeLock: the lock taken as a writer takes it, one mkdir that waits while another holds it, then
+// this process's pid; a sweep standing between two batches waits on it, so a test holds the
+// sweep there for as long as it needs, then releases it
+export async function takeLock(sb: string, lock: string): Promise<() => void> {
+  const dir = lockPath(sb, lock);
+  mkdirSync(dirname(dir), { recursive: true });
+  for (;;) {
+    try {
+      mkdirSync(dir);
+      break;
+    } catch {
+      await new Promise((done) => setTimeout(done, 2));
+    }
+  }
+  writeFileSync(join(dir, 'pid'), `${process.pid}\n`);
+  return () => rmSync(dir, { recursive: true, force: true });
 }
 
 export function holdLock(sb: string, lock: string, holder: Holder): () => void {

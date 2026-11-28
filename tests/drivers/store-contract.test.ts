@@ -277,12 +277,20 @@ for (const driver of DRIVERS) {
           "mode 'fuzzy' is not registered; registered modes: exact");
       });
 
-      it('[the-engine-r21] re-frames a failing search engine as the store.search line alone', async () => {
+      it.runIf(driver === 'fixture')('[the-engine-r21] re-frames a failing search engine as the store.search line alone', async () => {
         const sb = fresh(keyed);
         const restore = plantScript(sb, 'store-search', 'printf "store-search: error: planted search read failure (ERR_STORAGE_READ)\\n" >&2\nexit 2', driver);
         refused(await store(sb, driver).search('docs', 'exact', '20', q('a')), 'store.search', 2, 'ERR_STORAGE_READ', 'planted search read failure');
         restore();
         answer(await store(sb, driver).search('docs', 'exact', '20', q('a')), 'store.search');
+      });
+
+      it('[the-engine-r21] relays the search\'s one refusal, a key whose document rules disagree on the section, inside its own frame and writes no answer', async () => {
+        const sb = fresh(empty);
+        dataFile(sb, 'modules', 'clash', 'key: <a>/<b>\nsuffix: .md\ndocument: <a>/<b> one doc -\ndocument: x/<b> two doc @h\n');
+        answer(await store(sb, driver).put('clash', 'x/y', 'a line\n'), 'store.put');
+        refused(await store(sb, driver).search('clash', 'exact', '20', q('line')), 'store.search', 1, 'ERR_INVALID_ARGUMENT',
+          "store.search: error: key 'x/y' matches document rules with different sections");
       });
     });
 
@@ -338,7 +346,14 @@ for (const driver of DRIVERS) {
     });
 
     describe('faults the driver re-frames', () => {
-      it('[the-engine-r21] a failing value read leaves no partial scan answer: its one pass read failing, the driver names the key its encoder then failed on', async () => {
+      it.skipIf(ROOT_USER)('[the-engine-r21] a value the store cannot read leaves no partial scan answer and names the first such key', async ({ onTestFinished }) => {
+        const sb = fresh(keyed);
+        chmodPlant(join(sb, placed(driver, 'docs/workspace/a.md')), 0o000, 0o644, onTestFinished);
+        const r = await store(sb, driver).scan('docs');
+        refused(r, 'store.scan', 2, 'ERR_STORAGE_READ', "cannot read key 'workspace/a' in namespace 'docs'");
+      });
+
+      it.runIf(driver === 'fixture')('[the-engine-r21] a failing value read leaves no partial scan answer: its one pass read failing, the driver names the key its encoder then failed on', async () => {
         const sb = fresh(keyed);
         plantScript(sb, 'store-b64', 'printf "store-b64: planted encoder failure\\n" >&2\nexit 2', driver);
         const od = spawnSync('sh', ['-c', 'command -v od'], { encoding: 'utf8' }).stdout.trim();
@@ -393,7 +408,13 @@ for (const driver of DRIVERS) {
         refused(await store(fresh(empty), driver).op('storage.health', args), 'storage.health', 1, code, message);
       });
 
-      it('[the-engine-r24] refuses rc 2 ERR_STORAGE_READ when the core cannot read the declaration or stage its reader\'s stderr', async () => {
+      it.runIf(driver === 'posix' && !ROOT_USER)('[the-engine-r24] refuses rc 2 ERR_STORAGE_READ naming why when the core cannot read the namespace\'s declaration', async ({ onTestFinished }) => {
+        const sb = fresh(empty);
+        chmodPlant(join(sb, '.contexture/modules/unit/data'), 0o000, 0o644, onTestFinished);
+        refused(await store(sb, driver).op('storage.health', ['unit']), 'storage.health', 2, 'ERR_STORAGE_READ', "the data file of namespace 'unit' cannot be read");
+      });
+
+      it.runIf(driver === 'fixture')('[the-engine-r24] refuses rc 2 ERR_STORAGE_READ when the core cannot read the declaration or stage its reader\'s stderr', async () => {
         const sb = fresh(empty);
         const restore = plantScript(sb, 'store-data', 'printf "store-data: planted unreadable drawer\\n" >&2\nexit 2', driver);
         refused(await store(sb, driver).op('storage.health', ['unit']), 'storage.health', 2, 'ERR_STORAGE_READ', 'planted unreadable drawer');

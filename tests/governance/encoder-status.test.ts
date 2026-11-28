@@ -16,11 +16,9 @@ const ASSIGNED = /(?:^|;|&&|\|\||(?<!\$)\(|(?<!\$)\{\s|!\s|\b(?:then|do|else|if|
 
 const UNIT = 'base/.contexture/modules/unit';
 const STORE = 'base/.contexture/modules/store/scripts/store';
-const POSIX = 'base/.contexture/storage/drivers/posix/driver';
 const DOCS_IO = 'plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh';
 
 const ALLOW: readonly [file: string, line: string, why: string][] = [
-  [POSIX, "  (set -f; IFS='\t'; CDPATH=\"\" cd \"$STORE_WS\" && exec od -An -v -tx1 $1) 2>/dev/null \\", 'the one pass scan: SC_ENC counts the stream against the run\'s sizes, read before and after, and a short or failed od fails the run, which is read again key by key through store-b64'],
   [STORE, "    mi_r=$(od -An -N5 -tu1 /dev/urandom 2>/dev/null | awk -v s=\"$$$mi_n\" 'BEGIN { c = \"abcdefghijklmnopqrstuvwxyz0123456789\" }", 'random bytes for a generated id, never a stored value: the id is checked free before it is written'],
   [DOCS_IO, "  di_seed=$(od -An -N4 -tu4 /dev/urandom 2> /dev/null | tr -dc '0-9')", 'random bytes for a seed, never a stored value'],
 ];
@@ -115,7 +113,6 @@ describe.concurrent('the encoder census: every value encoder call in the shipped
 
   it('[the-record-r10] the census names the calls through a variable assigned from the encoder', () => {
     const r = census(ROOT);
-    expect(r.calls.filter((c) => c.file === POSIX && c.line.includes('"$sc_b64"')).map((c) => c.verdict)).toEqual(['read']);
     expect(r.calls.filter((c) => c.file === `${UNIT}/scripts/data` && c.line.includes('"$U_B64"')).map((c) => c.verdict)).toEqual(['read', 'read']);
   });
 

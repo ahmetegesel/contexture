@@ -6,7 +6,7 @@ import { dataFile } from '../support/data-file';
 import { driverPath } from '../support/driver';
 import { FALLBACK_ROOT, RECORD_ROOT, namespaceLock } from '../support/drawer';
 import { launch } from '../support/exec';
-import { holdLock } from '../support/locks';
+import { holdLock, takeLock } from '../support/locks';
 import { ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
 import { store } from '../support/store';
@@ -54,13 +54,12 @@ async function sweep(sb: string, namespace: string, ...flags: string[]): Promise
 
 const counts = (a: Answer) => ({ root: a.root, fallback: a.fallback });
 
-// the sandbox copy of the driver with its act bounds narrowed, so a test sees its batches and
-// the gaps between them; the shipped bounds stay in the shipped driver
-function narrowBatches(sb: string, batch: number, gap: number): void {
-  const path = driverPath(sb, 'posix');
-  const text = readFileSync(path, 'utf8');
-  const narrowed = text.replace(/^SW_BATCH=.*$/m, `SW_BATCH=${batch}`).replace(/^SW_GAP=.*$/m, `SW_GAP=${gap}`);
-  writeFileSync(path, narrowed);
+// a nonkey folder holding n stray files below a scratch folder of its own: one sweep item whose
+// walk entries (n + 2) put it past half a batch's 4000, so two such folders never share a batch
+function heavyFolder(sb: string, rel: string, n = 2001): void {
+  const dir = join(sb, rel, 'scratch');
+  mkdirSync(dir, { recursive: true });
+  for (let i = 0; i < n; i++) writeFileSync(join(dir, `f${i}.txt`), 'x');
 }
 
 async function until(what: string, cond: () => boolean, ms = 60_000): Promise<void> {
@@ -284,43 +283,56 @@ describe('the sweep on posix', { concurrent: true }, () => {
     expect(readFileSync(join(held, RECORD_ROOT, 'u2/state.md'), 'utf8')).toBe('the state\n');
   });
 
-  it('[the-engine-r-swp01] before each batch acts the guard re-walks its items: a document written into a planned folder after the plan stops the run rc 2, the document left in place and the items swept before it kept in the backup', async () => {
-    const sb = stage('posix', 'sweep-guard');
-    const s = store(sb, 'posix');
-    for (const key of ['u1/state', 'u1/lanes/l1/report']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
-    plant(sb, join(RECORD_ROOT, 'u1/lanes/la/scratch/a.md'), 'a');
-    plant(sb, join(RECORD_ROOT, 'u1/lanes/lb/scratch/b.md'), 'b');
-    narrowBatches(sb, 1, 5);
-    const lanes = join(sb, RECORD_ROOT, 'u1/lanes');
-    const run = launch(driverPath(sb, 'posix'), ['storage.sweep', 'unit', '--stamp=guard'], { cwd: sb });
-    await until('the first batch moved one planned folder', () => !existsSync(join(lanes, 'la')) || !existsSync(join(lanes, 'lb')));
-    const other = existsSync(join(lanes, 'la')) ? 'la' : 'lb';
-    plant(sb, join(RECORD_ROOT, `u1/lanes/${other}/journal.md`), 'a journal written after the plan\n');
-    const r = await run.result;
-    refused(r, 'storage.sweep', 2, 'ERR_STORAGE_WRITE', 'one of the items the sweep planned is or holds a document, so it stopped (1 items swept before it)');
-    expect(readFileSync(join(lanes, other, 'journal.md'), 'utf8')).toBe('a journal written after the plan\n');
-    expect(existsSync(join(lanes, other, 'scratch'))).toBe(true);
-    const moved = other === 'la' ? 'lb' : 'la';
-    expect(existsSync(join(sb, BACKUPS, 'sweep-guard/unit/root/u1/lanes', moved, 'scratch'))).toBe(true);
+  it('[the-engine-r-swp01] before each batch acts the guard re-walks its items: a document written into a planned folder after the plan stops the run rc 2, the document left in place and the items swept before it kept in the backup', { timeout: 180_000 }, async () => {
+    // the sweep releases the lock and waits 0.2 s before its second batch; the test takes the
+    // lock in that gap, writes the document, and releases it, so the second batch's guard meets
+    // it; a gap the test misses (both folders moved) runs the case again
+    for (let attempt = 1; ; attempt++) {
+      const sb = stage('posix', `sweep-guard-${attempt}`);
+      const s = store(sb, 'posix');
+      for (const key of ['u1/state', 'u1/lanes/l1/report']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
+      heavyFolder(sb, join(RECORD_ROOT, 'u1/lanes/la'));
+      heavyFolder(sb, join(RECORD_ROOT, 'u1/lanes/lb'));
+      const lanes = join(sb, RECORD_ROOT, 'u1/lanes');
+      const run = launch(driverPath(sb, 'posix'), ['storage.sweep', 'unit', '--stamp=guard'], { cwd: sb });
+      await until('the first batch moved one planned folder', () => !existsSync(join(lanes, 'la')) || !existsSync(join(lanes, 'lb')));
+      const release = await takeLock(sb, namespaceLock('unit'));
+      const other = existsSync(join(lanes, 'la')) ? 'la' : 'lb';
+      if (!existsSync(join(lanes, other))) {
+        release();
+        await run.result;
+        expect(attempt, 'the test met the gap between the batches').toBeLessThan(5);
+        continue;
+      }
+      plant(sb, join(RECORD_ROOT, `u1/lanes/${other}/journal.md`), 'a journal written after the plan\n');
+      release();
+      const r = await run.result;
+      refused(r, 'storage.sweep', 2, 'ERR_STORAGE_WRITE', 'one of the items the sweep planned is or holds a document, so it stopped (1 items swept before it)');
+      expect(readFileSync(join(lanes, other, 'journal.md'), 'utf8')).toBe('a journal written after the plan\n');
+      expect(existsSync(join(lanes, other, 'scratch'))).toBe(true);
+      const moved = other === 'la' ? 'lb' : 'la';
+      expect(existsSync(join(sb, BACKUPS, 'sweep-guard/unit/root/u1/lanes', moved, 'scratch'))).toBe(true);
+      return;
+    }
   });
 
-  it('[the-engine-r-swp01] the acts run in bounded batches that release the namespace lock between them: a writer waiting during a sweep lands before the sweep ends', async () => {
+  it('[the-engine-r-swp01] the acts run in bounded batches that release the namespace lock between them: a writer waiting during a sweep lands before the sweep ends', { timeout: 180_000 }, async () => {
     const sb = stage('posix', 'sweep-batches');
     const s = store(sb, 'posix');
     for (const key of ['u1/state', 'u1/lanes/l1/report', 'u2/state']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
-    for (let i = 0; i < 8; i++) plant(sb, join(RECORD_ROOT, `u1/lanes/l1/f${i}.md`), `${i}`);
-    narrowBatches(sb, 2, 1);
-    const left = () => readdirSync(join(sb, RECORD_ROOT, 'u1/lanes/l1')).filter((n) => /^f[0-9]\.md$/.test(n)).length;
+    const heavy = ['h1', 'h2', 'h3', 'h4', 'h5'];
+    for (const h of heavy) heavyFolder(sb, join(RECORD_ROOT, `u1/lanes/${h}`));
+    const left = () => heavy.filter((h) => existsSync(join(sb, RECORD_ROOT, 'u1/lanes', h))).length;
     let ended = false;
     const run = launch(driverPath(sb, 'posix'), ['storage.sweep', 'unit', '--prefix=u1/'], { cwd: sb });
     const settled = run.result.then((r) => { ended = true; return r; });
-    await until('the first batch moved its items', () => left() < 8 || ended);
+    await until('the first batch moved its item', () => left() < heavy.length || ended);
     const w = await s.put('unit', 'u2/journal', 'written during the sweep\n');
     const endedBeforeWriter = ended;
     expect(w.code, w.stderr).toBe(0);
     expect(endedBeforeWriter, 'the writer landed while the sweep still had batches to run').toBe(false);
     const done = answer(await settled, 'storage.sweep');
-    expect(done.root).toEqual({ state: 'walked', kinds: kinds({ outside_keys: [8, 8] }), emptied: 0, left: 0 });
+    expect(done.root).toEqual({ state: 'walked', kinds: kinds({ nonkey_folders: [5, 5 * 2001] }), emptied: 0, left: 0 });
     expect(left()).toBe(0);
     expect(readFileSync(join(sb, RECORD_ROOT, 'u2/journal.md'), 'utf8')).toBe('written during the sweep\n');
   });

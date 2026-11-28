@@ -7,7 +7,6 @@ import { holdLock } from '../support/locks';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
-import { plantScript } from '../support/store';
 import { must, seedUnit, unit } from '../support/unit';
 
 describe.concurrent('ctx unit diagnose', () => {
@@ -73,9 +72,9 @@ describe.concurrent('ctx unit diagnose', () => {
     expect(await health()).toMatchObject({ health: 'locked', store: 'present' });
   });
 
-  it('X-f [the-engine-r24]: diagnose prints a health the driver cannot report as error with the store absent', async () => {
+  it.skipIf(ROOT_USER)('X-f [the-engine-r24]: diagnose prints a health the driver cannot report as error with the store absent', async ({ onTestFinished }) => {
     const sb = fresh(sb0);
-    plantScript(sb, 'store-data', 'printf "store-data: planted unreadable drawer\\n" >&2\nexit 2');
+    chmodPlant(join(sb, '.contexture/modules/unit/data'), 0o000, 0o644, onTestFinished);
     const r = await unit(sb, 'diagnose', '--json');
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout).storage).toMatchObject({ health: 'error', store: 'absent' });
@@ -106,12 +105,12 @@ describe.concurrent('ctx unit diagnose', () => {
     expect((await unit(sb, 'diagnose', '--leftovers')).stdout).toMatch(/^ {4}root: \d+ documents in \d+ entries, nothing beyond them\n {4}fallback root: absent \(not made yet\)\n$/m);
   });
 
-  it('[the-engine-r-lf7vr] diagnose --leftovers reads a probe that refuses as unknown with its message, null in --json, every other line printed, rc 0', async () => {
+  it.skipIf(ROOT_USER)('[the-engine-r-lf7vr] diagnose --leftovers reads a probe that refuses as unknown with its message, null in --json, every other line printed, rc 0', async ({ onTestFinished }) => {
     const sb = fresh(sb0);
-    plantScript(sb, 'store-data', 'printf "store-data: planted unreadable drawer\\n" >&2\nexit 2');
+    chmodPlant(join(sb, '.contexture/modules/unit/data'), 0o000, 0o644, onTestFinished);
     const text = await unit(sb, 'diagnose', '--leftovers');
     expect([text.code, text.stderr]).toEqual([0, '']);
-    expect(text.stdout).toMatch(/^ {2}leftovers: {7}unknown \(planted unreadable drawer \(ERR_STORAGE_READ\)\)$/m);
+    expect(text.stdout).toMatch(/^ {2}leftovers: {7}unknown \(the data file of namespace 'unit' cannot be read \(ERR_STORAGE_READ\)\)$/m);
     const json = await unit(sb, 'diagnose', '--leftovers', '--json');
     expect(json.code).toBe(0);
     expect(JSON.parse(json.stdout).storage).toMatchObject({ leftovers: null, health: 'error' });

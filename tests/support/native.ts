@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, readFileSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { ROOT } from './root';
 
 // the native ctx: one multi call binary built from base/Cargo.toml into target/ at the
 // repository root, then placed at each shell file it replaces (gitignored there)
 export const NATIVE_BINARY = join(ROOT, 'target', 'release', 'ctx');
-export const PLACED: readonly string[] = ['base/.contexture/storage/scripts/store-data'];
+export const PLACED: readonly string[] = ['base/.contexture/storage/scripts/store-data', 'base/.contexture/storage/drivers/posix/driver'];
 // the Rust sources under base/, and cargo's output when it runs inside base/ without
 // CARGO_TARGET_DIR, never shipped: the stage, the payload censuses, and install.sh's payload
 // copy leave them out
@@ -37,6 +37,7 @@ export function placeNative(): void {
   for (const rel of PLACED) {
     const dest = join(ROOT, rel);
     if (existsSync(dest) && readFileSync(dest).equals(bin)) continue;
+    mkdirSync(dirname(dest), { recursive: true });
     const tmp = `${dest}.placing-${process.pid}`;
     copyFileSync(NATIVE_BINARY, tmp);
     chmodSync(tmp, 0o755);

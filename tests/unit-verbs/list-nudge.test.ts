@@ -2,9 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks } from '../support/drawer';
+import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks, namespaceLock } from '../support/drawer';
 import { launch } from '../support/exec';
-import { sweepGate } from '../support/plants';
+import { takeLock } from '../support/locks';
 import { fresh, seed } from '../support/snapshot';
 import { must, run, seedUnit, unit, waitFor } from '../support/unit';
 
@@ -191,18 +191,20 @@ describe.concurrent('ctx unit list: the leftovers nudge', () => {
 
   it('[the-record-r-nudge] a sweep stopped by a signal removes its mark, so the next listing measures the remainder again', { timeout: 300_000 }, async () => {
     const sb = fresh(snap);
-    const total = 2500;
+    const total = 4500;
     for (let i = 0; i < total; i++) writeFileSync(join(sb, RECORD_ROOT, 'ln-a', `k${i}.md`), '');
     const left = () => readdirSync(join(sb, RECORD_ROOT, 'ln-a')).filter((n) => /^k[0-9]+\.md$/.test(n)).length;
-    // the gate holds the sweep at its gap before its second batch, so the signal finds it
-    // running with work left however long the test takes to send it
-    const gate = sweepGate(sb);
-    const sweep = launch('./.contexture/ctx', ['unit', 'migrate', '--sweep', 'ln-a'], { cwd: sb, input: null, env: gate.env, timeout: 180_000 });
-    expect(await waitFor(gate.reached, 120_000, 50), 'the sweep stands between two batches').toBe(true);
-    expect(await waitFor(() => left() < total, 60_000, 50), 'the first batch moved').toBe(true);
+    // the test takes the namespace lock once the first batch moved, so the sweep waits for it
+    // before its next batch and the signal finds it running with work left however long the
+    // test takes to send it
+    const sweep = launch('./.contexture/ctx', ['unit', 'migrate', '--sweep', 'ln-a'], { cwd: sb, input: null, timeout: 180_000 });
+    expect(await waitFor(() => left() < total, 120_000, 20), 'the first batch moved').toBe(true);
+    const release = await takeLock(sb, namespaceLock('unit'));
+    expect(left(), 'the sweep stands between two batches').toBeGreaterThan(0);
     expect(mark(sb), 'the running sweep marks the day with its own pid').toBe(`${today()} sweeping ${sweep.child.pid}\n`);
     sweep.signal('SIGTERM');
     const r = await sweep.result;
+    release();
     expect(r.code).toBe(143);
     const remaining = left();
     expect(remaining).toBeGreaterThan(0);

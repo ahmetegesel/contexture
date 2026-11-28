@@ -1,7 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { newPkg } from './packages';
+import { FIXTURE_PACKAGE } from './stage';
 import { put } from './tree';
+
+const FIXTURE_DRIVER = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
 
 export interface TwinOptions {
   name?: string;
@@ -19,9 +22,10 @@ export interface TwinOptions {
 // behavior test runs the twin from its own scratch workspaces, where no seam exists
 export const SEAMS = '.contexture/twin-seams';
 
-// twinPkg: a driver package whose driver is the sandbox's own core posix driver with its roots
-// rebased under one drawer folder (.contexture/<root>) and its card naming the twin, so it
-// stores apart from posix and answers the behavior test as posix does. A wrapper in front
+// twinPkg: a driver package whose driver is the fixture driver (the shell twin of posix the
+// suite keeps) with its place fixed at one drawer folder (.contexture/<root>) and its card and
+// move target naming the twin, so it stores apart from posix and answers the behavior test as
+// posix does. A wrapper in front
 // reads the seams: fail-batch refuses every batch, slow-batch holds a batch (its pid noted in
 // the drawer's scratch), slow-check holds a scan through the twin once the configuration names
 // it (the check's), flip-scan changes the values of a namespace's second scan on, and scanFlip
@@ -36,14 +40,13 @@ export function twinPkg(sb: string, o: TwinOptions = {}): string {
   const root = o.root ?? 'twin';
   const p = newPkg(sb, name);
   const part = join(p, '.contexture/extensions/storage/drivers', driver);
-  const posix = readFileSync(join(sb, '.contexture/storage/drivers/posix/driver'), 'utf8');
-  const body = posix
-    .split('\n')
-    .flatMap((l) => (l === '  STORE_WS=$sd_ws' ? [l, `  SD_ROOT=.contexture/${root}/$SD_ROOT`, `  [ -z "$SD_FALLBACK" ] || SD_FALLBACK=.contexture/${root}/$SD_FALLBACK`] : [l]))
-    .join('\n')
-    .replaceAll('{"driver":"posix"', `{"driver":"${driver}"`);
-  if (!body.includes(`.contexture/${root}/$SD_ROOT`)) throw new Error('twinPkg: the posix driver no longer assigns STORE_WS=$sd_ws');
+  const target = '[ "$smo_target" = fixture ]';
+  const fixture = readFileSync(join(FIXTURE_DRIVER, 'driver'), 'utf8');
+  if (!fixture.includes(target)) throw new Error('twinPkg: the fixture driver no longer checks its move target by name');
+  const body = fixture.replaceAll('{"driver":"fixture"', `{"driver":"${driver}"`).replace(target, `[ "$smo_target" = ${driver} ]`);
   put(join(part, 'body'), body, 0o644);
+  cpSync(join(FIXTURE_DRIVER, 'scripts'), join(part, 'scripts'), { recursive: true });
+  put(join(part, 'location.sh'), `${readFileSync(join(FIXTURE_DRIVER, 'location.sh'), 'utf8')}\nfx_place() { printf '%s\\n' .contexture/${root}; }\n`, 0o644);
   const flip = o.scanFlip ? `\n    [ "$2" != ${o.scanFlip} ] || { sh "$(dirname "$0")/body" "$@" | sed 's/"value_b64":"/"value_b64":"QUFB/'; exit 0; }` : '';
   put(join(part, 'driver'), [
     '#!/bin/sh',

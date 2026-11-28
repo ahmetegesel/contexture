@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { driverPath } from '../support/driver';
-import { launch } from '../support/exec';
+import { exec, launch } from '../support/exec';
 import { lockPath, namespaceLock, placed } from '../support/drawer';
 import { readOnlyLockShim } from '../support/locks';
 import { ROOT_USER, chmodPlant, mktempPlant, pathPlant } from '../support/plants';
@@ -23,7 +23,7 @@ async function until(check: () => boolean, ms = 60_000): Promise<boolean> {
   return check();
 }
 
-const stages = (sb: string) => walk(sb).filter((p) => /\/\.stage/.test(p));
+const batchStages = (sb: string) => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('store-batch.'));
 const scratch = (sb: string) => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n !== 'locks').sort();
 
 async function seeded(snapshot: string, driver: Driver, keys: Record<string, string>): Promise<string> {
@@ -39,6 +39,12 @@ async function bytesOf(sb: string, driver: Driver, keys: string[]): Promise<stri
 
 const OLD = { 'workspace/x': 'old x\n', 'workspace/y': 'old y\n' };
 const NEW = [{ action: 'put', key: 'workspace/x', value: 'new x\n' }, { action: 'put', key: 'workspace/y', value: 'new y\n' }] as const;
+
+// a driver call under umask 0222: every folder the call makes is read only for its owner (the
+// native lock folder, so its holder pid cannot be written, and the batch's stage, so a value
+// cannot be staged), the way the shell fixture's mkdir and mktemp plants fail those writes
+const underUmask = (sb: string, driver: Driver, args: readonly string[], input: string) =>
+  exec('/bin/sh', ['-c', 'umask 0222; exec "$0" "$@"', driverPath(sb, driver), ...args], { cwd: sb, input });
 
 const scratchPlant = (entry: string): Record<string, string> =>
   mktempPlant(`case "$p" in\n  */store-batch.*) /bin/mkdir "$p/${entry}" ;;\n  */store-keys.*) chmod 400 "$p" ;;\nesac`);
@@ -74,45 +80,36 @@ describe.skipIf(ROOT_USER)('posix write faults', { concurrent: true }, () => {
   });
 
   it('[the-engine-r18, the-engine-r19] a rename failing between the batch renames rolls the first back and leaves no stage', async () => {
-    const sb = await seeded(empty, 'posix', OLD);
-    const mv = pathPlant('mv', 'for a in "$@"; do last=$a; done\ncase "$last" in */y.md) exit 1 ;; esac\nexec /bin/mv "$@"');
-    const r = await store(sb, 'posix', mv).batch('docs', NEW);
-    expect(r.code).toBe(2);
-    expect(r.stderr).toMatch(/^store\.batch: error: .*\(ERR_STORAGE_WRITE\)\n$/);
-    expect(await bytesOf(sb, 'posix', Object.keys(OLD))).toEqual(Object.values(OLD));
-    expect(stages(sb)).toEqual([]);
+    const sb = await seeded(empty, 'posix', { 'workspace/x': 'old x\n' });
+    mkdirSync(join(sb, 'docs/workspace/y.md/held'), { recursive: true });
+    const r = await store(sb, 'posix').batch('docs', NEW);
+    refused(r, 'store.batch', 2, 'ERR_STORAGE_WRITE', "action 2 (put 'workspace/y'): the storage write of key 'workspace/y' failed");
+    expect(await bytesOf(sb, 'posix', ['workspace/x'])).toEqual(['old x\n']);
+    expect(batchStages(sb)).toEqual([]);
   });
 
-  it('[the-engine-r18, the-engine-r19, the-engine-r21] a batch whose undo log cannot be written refuses rc 2 before its first rename, so a later failing rename leaves nothing written', async () => {
+  it('[the-engine-r18] a TERM at any point of a batch leaves both keys whole, no stage, and the lock released', { timeout: 180_000 }, async () => {
     const sb = await seeded(empty, 'posix', OLD);
-    const mv = pathPlant('mv', 'for a in "$@"; do last=$a; done\ncase "$last" in */y.md) exit 1 ;; esac\nexec /bin/mv "$@"');
-    const undo = mktempPlant('case "$p" in */store-batch.*) /bin/mkdir "$p/undo" ;; esac');
-    const r = await store(sb, 'posix', { PATH: `${undo.PATH.split(':')[0]}:${mv.PATH}` }).batch('docs', NEW);
-    expect(await bytesOf(sb, 'posix', Object.keys(OLD)), `rc ${r.code} [${r.stderr}]`).toEqual(Object.values(OLD));
-    refusedLike(r, 'store.batch', 2, 'ERR_STORAGE_WRITE', "action 1 (put 'workspace/x'): ");
-  });
-
-  it('[the-engine-r21] a list whose key listing cannot be written refuses rc 2 with its one line, never an empty answer', async () => {
-    const sb = await seeded(empty, 'posix', OLD);
-    refusedLike(await store(sb, 'posix', mktempPlant('case "$p" in */store-keys.*) chmod 400 "$p" ;; esac')).list('docs'), 'store.list', 2, 'ERR_STORAGE_WRITE');
-  });
-
-  it('[the-engine-r18] a TERM between the batch renames leaves both keys whole, no stage, and the lock released', async ({ onTestFinished }) => {
-    const sb = await seeded(empty, 'posix', OLD);
-    const dir = sandbox('wa-mark');
-    const [mark, go] = [join(dir, 'mark'), join(dir, 'go')];
-    onTestFinished(() => writeFileSync(go, ''));
-    const mv = pathPlant('mv', `for a in "$@"; do last=$a; done\ncase "$last" in */y.md) : > "${mark}"; while [ ! -e "${go}" ]; do sleep 0.1 2>/dev/null || sleep 1; done ;; esac\nexec /bin/mv "$@"`);
-    const { child, result } = launch(driverPath(sb, 'posix'), ['store.batch', 'docs'], { cwd: sb, input: batchPayload(NEW), env: mv });
-    expect(await until(() => existsSync(mark))).toBe(true);
-    child.kill('SIGTERM');
-    writeFileSync(go, '');
-    expect((await result).code).not.toBe(0);
-    await wait(2500);
-    const after = await bytesOf(sb, 'posix', Object.keys(OLD));
-    expect([Object.values(OLD), NEW.map((a) => a.value)]).toContainEqual(after);
-    expect(stages(sb)).toEqual([]);
-    expect(existsSync(lockPath(sb, namespaceLock('docs')))).toBe(false);
+    const big = [{ action: 'put', key: 'workspace/x', value: 'x'.repeat(4 << 20) }, { action: 'put', key: 'workspace/y', value: 'y'.repeat(4 << 20) }] as const;
+    const input = batchPayload(big);
+    const codes: number[] = [];
+    for (const delay of [0, 2, 5, 10, 20, 40, 80, 160, 320]) {
+      const { result, signal } = launch(driverPath(sb, 'posix'), ['store.batch', 'docs'], { cwd: sb, input, group: true });
+      await wait(delay);
+      try {
+        signal('SIGTERM');
+      } catch {
+        // the batch already ended: its answer is checked as any other
+      }
+      const r = await result;
+      codes.push(r.code);
+      expect([0, 143], `rc ${r.code} [${r.stderr}]`).toContain(r.code);
+      const after = await bytesOf(sb, 'posix', Object.keys(OLD));
+      expect([Object.values(OLD), big.map((a) => a.value)], `after a TERM ${delay} ms in`).toContainEqual(after);
+      expect(batchStages(sb)).toEqual([]);
+      expect(existsSync(lockPath(sb, namespaceLock('docs')))).toBe(false);
+    }
+    expect(codes, 'some TERM landed while the batch ran').toContain(143);
   });
 });
 
@@ -141,7 +138,9 @@ for (const driver of DRIVERS) {
   });
 }
 
-for (const driver of DRIVERS) {
+// the native posix driver reads the declaration in process: no reader process to interrupt and
+// no scratch of it, so these cases hold the shell fixture alone
+for (const driver of DRIVERS.filter((d) => d === 'fixture')) {
   describe(`an interrupt while the ${driver} driver reads the namespace declaration`, { concurrent: true }, () => {
     let empty: string;
     beforeAll(async () => {
@@ -173,12 +172,9 @@ const realBin = (name: string): string => spawnSync('sh', ['-c', `command -v ${n
 const readBlock = (cmd: string, temps: readonly string[], mark: string): Record<string, string> =>
   pathPlant(cmd, `for t in ${temps.map((t) => `.contexture/tmp/${t}.*`).join(' ')}; do\n  [ -e "$t" ] && { : > "${mark}"; exec sleep 30; }\ndone\nexec "${realBin(cmd)}" "$@"`);
 
+// the native posix driver's reads make no temp and run no find, so these cases hold the shell
+// fixture alone
 const READS = [
-  ['posix', 'store.list', 'SIGHUP', [], 'find', ['store-keys']],
-  ['posix', 'store.list', 'SIGINT', [], 'find', ['store-keys']],
-  ['posix', 'store.list', 'SIGTERM', [], 'find', ['store-keys']],
-  ['posix', 'store.scan', 'SIGTERM', [], 'find', ['store-scan', 'store-scan-out']],
-  ['posix', 'store.search', 'SIGTERM', ['exact', '20'], 'find', ['store-search', 'store-search-err']],
   ['fixture', 'store.list', 'SIGHUP', [], 'find', ['store-keys']],
   ['fixture', 'store.list', 'SIGINT', [], 'find', ['store-keys']],
   ['fixture', 'store.list', 'SIGTERM', [], 'find', ['store-keys']],
@@ -186,7 +182,7 @@ const READS = [
   ['fixture', 'store.search', 'SIGTERM', ['exact', '20'], 'find', ['store-search', 'store-search-err']],
 ] as const;
 
-for (const driver of DRIVERS) {
+for (const driver of DRIVERS.filter((d) => d === 'fixture')) {
   describe(`an interrupt while the ${driver} driver reads the store`, { concurrent: true }, () => {
     let keyed: string;
     beforeAll(async () => {
@@ -217,21 +213,25 @@ for (const driver of DRIVERS) {
 
     it('[the-engine-r18, the-engine-r21] a put whose lock holder pid cannot be written refuses with nothing else on stderr and leaves no lock', async () => {
       const sb = await seeded(empty, driver, OLD);
-      refused(await store(sb, driver, readOnlyLockShim()).put('docs', 'workspace/x', 'never lands\n'), 'store.put', 2, 'ERR_STORAGE_WRITE', 'cannot write the storage layer\'s lock holder pid');
+      const r = driver === 'fixture'
+        ? await store(sb, driver, readOnlyLockShim()).put('docs', 'workspace/x', 'never lands\n')
+        : await underUmask(sb, driver, ['store.put', 'docs', 'workspace/x'], 'never lands\n');
+      refused(r, 'store.put', 2, 'ERR_STORAGE_WRITE', 'cannot write the storage layer\'s lock holder pid');
       expect(existsSync(lockPath(sb, namespaceLock('docs')))).toBe(false);
       expect(await bytesOf(sb, driver, Object.keys(OLD))).toEqual(Object.values(OLD));
     });
 
     it('[the-engine-r21] a batch whose value cannot be staged refuses rc 2 ERR_STORAGE_WRITE naming its action, with nothing else on stderr', async () => {
       const sb = await seeded(empty, driver, OLD);
-      const r = await store(sb, driver, scratchPlant('val.1')).batch('docs', NEW);
+      const r = driver === 'fixture' ? await store(sb, driver, scratchPlant('val.1')).batch('docs', NEW) : await underUmask(sb, driver, ['store.batch', 'docs'], batchPayload(NEW));
       refused(r, 'store.batch', 2, 'ERR_STORAGE_WRITE', "action 1 (put 'workspace/x'): cannot stage the value");
       expect(await bytesOf(sb, driver, Object.keys(OLD))).toEqual(Object.values(OLD));
     });
 
     it('[the-engine-r18, the-engine-r21] a batch value both malformed and unstageable refuses as the input it is, rc 1 ERR_INVALID_ARGUMENT', async () => {
       const sb = await seeded(empty, driver, OLD);
-      const r = await store(sb, driver, scratchPlant('val.1')).batch('docs', 'action=put\nkey=workspace/x\nvalue_b64=***\n');
+      const bad = 'action=put\nkey=workspace/x\nvalue_b64=***\n';
+      const r = driver === 'fixture' ? await store(sb, driver, scratchPlant('val.1')).batch('docs', bad) : await underUmask(sb, driver, ['store.batch', 'docs'], bad);
       refused(r, 'store.batch', 1, 'ERR_INVALID_ARGUMENT', "action 1 (put 'workspace/x'): malformed base64 value");
       expect(await bytesOf(sb, driver, Object.keys(OLD))).toEqual(Object.values(OLD));
     });
@@ -245,7 +245,8 @@ const manifestPlant = (): Record<string, string> => {
   return pathPlant('base64', `for m in .contexture/tmp/store-batch.*/man; do\n  [ -f "$m" ] && [ "$(wc -l < "$m")" -eq 1 ] && chmod 400 "$m"\ndone\nexec "${BASE64}" "$@"`);
 };
 
-for (const driver of DRIVERS) {
+// the native posix driver keeps its batch manifest in process, so no append can fail there
+for (const driver of DRIVERS.filter((d) => d === 'fixture')) {
   describe.skipIf(ROOT_USER)(`a batch on ${driver} whose manifest append fails after its first action`, { concurrent: true }, () => {
     let empty: string;
     beforeAll(async () => {

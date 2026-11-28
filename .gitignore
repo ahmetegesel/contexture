@@ -45,5 +45,6 @@ base/AGENTS.generated.md
 /target/
 /base/target/
 base/.contexture/storage/scripts/store-data
+base/.contexture/storage/drivers/posix/driver
 # local tooling stays untracked
 /tools/

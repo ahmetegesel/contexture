@@ -67,11 +67,15 @@ for (const driver of DRIVERS) {
       refused(await store(sb, driver).get('docs', 'workspace/held'), 'store.get', 1, 'ERR_ENTITY_NOT_FOUND', "key 'workspace/held' not found in namespace 'docs'");
     });
 
+    // a put waiting on the live holder, signalled TERM once it waits: the shell fixture's wait
+    // shows by its first sleep command; the native posix driver sleeps in process, so the
+    // signal comes once the waiter has run for half a second, long past its first poll
     async function termWaiter(sb: string): Promise<void> {
       const mark = join(sandbox('waiting'), 'mark');
-      const env = pathPlant('sleep', `: > "${mark}"\nexec /bin/sleep "$@"`);
+      const env = driver === 'fixture' ? pathPlant('sleep', `: > "${mark}"\nexec /bin/sleep "$@"`) : {};
       const { result, signal } = launch(driverPath(sb, driver), ['store.put', 'docs', 'workspace/waiter'], { cwd: sb, input: 'never lands\n', env, group: true });
-      expect(await until(() => existsSync(mark))).toBe(true);
+      if (driver === 'fixture') expect(await until(() => existsSync(mark))).toBe(true);
+      else await wait(500);
       signal('SIGTERM');
       expect((await result).code).not.toBe(0);
       await wait(200);

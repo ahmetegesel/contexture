@@ -241,11 +241,6 @@ const READ_ROWS: readonly [string, string[], string][] = [
   ['journal', ['unit', 'board', 'r-unit'], 'session.board'],
 ];
 
-const LIST_ROWS: readonly [string[], string][] = [
-  [['unit', 'list'], 'session.active'],
-  [['lane', 'show', 'r-unit', 'nolane', 'report'], 'lane.get'],
-];
-
 const LOCKED = "the storage layer's namespace 'unit' is locked (60 s timeout)";
 
 const STORE_ROWS: readonly [string, string[], string, string, string][] = [
@@ -299,12 +294,6 @@ describe.concurrent('a record function whose store call refuses: its own one lin
       refused(await run(sb, argv), fn, 2, 'ERR_STORAGE_READ', `cannot read key 'r-unit/${artifact}' in namespace 'unit'`);
     });
   }
-
-  it.for(LIST_ROWS.map(([argv, fn]) => [argv.join(' '), argv, fn] as const))('[the-engine-r21] a store.list that cannot make its scratch through ctx %s refuses rc 2 with the record function\'s line alone, keeping the store\'s ERR_STORAGE_WRITE', async ([, argv, fn]) => {
-    const sb = fresh(snap);
-    const r = await run(sb, argv, { env: mktempPlant('case "$p" in */store-keys.*) rm -f "$p"; exit 1 ;; esac') });
-    refused(r, fn, 2, 'ERR_STORAGE_WRITE', "cannot create the driver's scratch file");
-  });
 
   it('[the-engine-r21] a held namespace lock refuses ctx unit record with the entry.record line alone and writes nothing; a planted relay of the store\'s line reads red', async () => {
     const sb = fresh(snap);

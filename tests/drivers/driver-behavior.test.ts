@@ -37,10 +37,14 @@ function part(name: string, from = POSIX_PART): string {
   return dir;
 }
 
-// a copy of the posix part whose driver runs a planted shell line before the real driver
+// a copy of the posix part whose driver runs a planted shell line before the real driver; the
+// real driver keeps its name in a folder of its own (the native binary answers by the name it is
+// invoked under), reached through driver.real
 function wrapped(name: string, line: string): string {
   const dir = part(name);
-  renameSync(join(dir, 'driver'), join(dir, 'driver.real'));
+  mkdirSync(join(dir, 'real'));
+  renameSync(join(dir, 'driver'), join(dir, 'real', 'driver'));
+  writeFileSync(join(dir, 'driver.real'), '#!/bin/sh\nexec "$(dirname "$0")/real/driver" "$@"\n', { mode: 0o755 });
   writeFileSync(join(dir, 'driver'), `#!/bin/sh\n${line}\nexec "$0.real" "$@"\n`, { mode: 0o755 });
   return dir;
 }

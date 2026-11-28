@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { dataFile } from '../support/data-file';
+import { placed } from '../support/drawer';
 import { exec } from '../support/exec';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { moduleCall, moduleScript } from '../support/sh';
@@ -82,7 +83,13 @@ for (const driver of DRIVERS) {
       expect([r.code, r.stdout, r.stderr]).toEqual([0, '{"namespace":"docs","items":[{"key":"Workspace/a","missing":true},{"key":"workspace/a","value":"a\\n"},{"key":"Other/c","missing":true},{"key":"other/c","value":"c\\n"}]}\n', '']);
     });
 
-    it('[the-engine-r19, the-engine-r21] a value holding a NUL byte its encoder cannot read whole refuses the batch rc 2 naming the key, never packing part of it', async () => {
+    it.skipIf(ROOT_USER)('[the-engine-r19, the-engine-r21] a value holding a NUL byte the store cannot read refuses the batch rc 2 naming the key, never packing part of it', async ({ onTestFinished }) => {
+      const sb = fresh(keyed);
+      chmodPlant(join(sb, placed(driver, 'docs/workspace/binary.md')), 0o000, 0o644, onTestFinished);
+      refused(await store(sb, driver).op('store.get', ['docs', 'workspace/a', 'workspace/binary']), 'store.get', 2, 'ERR_STORAGE_READ', "cannot read key 'workspace/binary' in namespace 'docs'");
+    });
+
+    it.runIf(driver === 'fixture')('[the-engine-r19, the-engine-r21] a value holding a NUL byte its encoder cannot read whole refuses the batch rc 2 naming the key, never packing part of it', async () => {
       const sb = fresh(keyed);
       plantScript(sb, 'store-b64', "printf 'YQ'\nexit 2", driver);
       refused(await store(sb, driver).op('store.get', ['docs', 'workspace/a', 'workspace/binary']), 'store.get', 2, 'ERR_STORAGE_READ', "cannot read key 'workspace/binary' in namespace 'docs'");

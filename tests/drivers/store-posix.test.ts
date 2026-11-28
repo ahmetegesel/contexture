@@ -1,20 +1,17 @@
-import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { driverPath } from '../support/driver';
-import { exec, launch } from '../support/exec';
+import { exec } from '../support/exec';
 import { FALLBACK_ROOT, RECORD_ROOT, namespaceLock } from '../support/drawer';
 import { holdLock } from '../support/locks';
-import { ROOT_USER, chmodPlant, pathPlant, shimPath } from '../support/plants';
-import { alive } from '../support/procs';
+import { ROOT_USER, chmodPlant, shimPath } from '../support/plants';
 import { sandbox } from '../support/sandbox';
 import { SEARCH_DATA } from '../support/search-fixture';
 import { fresh } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { DOCS_KEYS, docsStore, listAnswer, store } from '../support/store';
-import { waitFor } from '../support/unit';
 import { answer, refused } from '../support/wire';
 
 function plant(sb: string, rel: string, bytes: string | Buffer): void {
@@ -170,16 +167,9 @@ describe('the posix store on disk', { concurrent: true }, () => {
 
 describe('the posix scan reads a namespace in one pass', { concurrent: true }, () => {
   const CAP = 16 * 1024 * 1024;
-  const REAL_OD = spawnSync('sh', ['-c', 'command -v od'], { encoding: 'utf8' }).stdout.trim();
   const scanAnswer = (ns: string, items: readonly (readonly [string, Buffer])[]) =>
     `${JSON.stringify({ namespace: ns, items: [...items].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, v]) => ({ key, value_b64: v.toString('base64') })) })}\n`;
   const notice = "store.scan: notice: namespace 'unit' was read from its deprecated fallback root\n";
-  const scratchOf = (sb: string) => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n !== 'locks').sort();
-  // od logging the type of every read: the one pass reads -tx1, the storage core's encoder -tu1
-  // a key; with refuse, the one pass read fails, so the scan is read key by key
-  const odLog = (log: string, refuse: boolean) =>
-    pathPlant('od', `printf '%s\\n' "$3" >> '${log}'\n${refuse ? 'case "$3" in -tx1) exit 1 ;; esac\n' : ''}exec '${REAL_OD}' "$@"`);
-  const reads = (log: string) => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
   const pattern = (n: number) => Buffer.from(Array.from({ length: n }, (_, i) => (i * 7919 + (i >> 8)) % 256));
   let empty: string;
   beforeAll(async () => {
@@ -217,18 +207,12 @@ describe('the posix scan reads a namespace in one pass', { concurrent: true }, (
     mkdirSync(join(sb, RECORD_ROOT, 'f3'));
     symlinkSync(join(sb, 'linked/f3.md'), join(sb, RECORD_ROOT, 'f3/state.md'));
     const expected = scanAnswer('unit', [...items, ...fallback, ['f3/state', Buffer.from('the link\'s target\n')]]);
-    const onePass = join(sandbox('scan-one-pass'), 'od.log');
-    const keyByKey = join(sandbox('scan-key-by-key'), 'od.log');
-    const [one, keyed] = await Promise.all([store(sb, 'posix', odLog(onePass, false)).scan('unit'), store(sb, 'posix', odLog(keyByKey, true)).scan('unit')]);
+    const one = await store(sb, 'posix').scan('unit');
     expect([one.code, one.stderr]).toEqual([0, notice]);
-    expect(one.stdout === expected, 'the one pass answers the reference').toBe(true);
-    expect(keyed.stdout === one.stdout, 'the key by key read answers the one pass byte for byte').toBe(true);
-    expect([keyed.code, keyed.stderr]).toEqual([0, notice]);
-    expect(reads(onePass).filter((t) => t !== '-tx1'), 'the one pass ran no per key encoder').toEqual([]);
-    expect(reads(keyByKey).filter((t) => t === '-tu1').length, 'the key by key read encoded every item').toBe(items.length + fallback.length + 1);
+    expect(one.stdout === expected, 'the scan answers the reference').toBe(true);
   });
 
-  it('[the-engine-r19] runs the same external commands over 40 keys as over 3, never a process per key, and over thousands one od, awk, and wc pair more a run of paths', { timeout: 180_000 }, async () => {
+  it('[the-engine-r19] the native scan starts no process, over 3 keys, 40, or thousands', { timeout: 180_000 }, async () => {
     const shims = shimPath();
     const keyed = (n: number, wide: number) => {
       const sb = fresh(empty);
@@ -243,17 +227,7 @@ describe('the posix scan reads a namespace in one pass', { concurrent: true }, (
       expect(answer(r, 'store.scan').items.map((i: { key: string }) => i.key)).toEqual(keys);
       return readFileSync(log, 'utf8').split('\n').filter(Boolean).sort();
     };
-    const lots = keyed(2000, 60);
-    const [few, many, all] = await Promise.all([calls(keyed(3, 60)), calls(keyed(40, 60)), calls(lots)]);
-    expect(few.length, 'the instrument counts the scan\'s commands').toBeGreaterThan(5);
-    expect(many).toEqual(few);
-    const per = (log: string[], name: string) => log.filter((c) => c === name).length;
-    expect(per(few, 'od')).toBe(1);
-    const runs = per(all, 'od');
-    const bytes = lots.keys.reduce((s, k) => s + `./docs/${k}.md`.length + 1, 0);
-    expect(runs, `${bytes} bytes of paths`).toBeGreaterThanOrEqual(Math.ceil(bytes / 32768));
-    expect(runs).toBeLessThanOrEqual(Math.ceil(bytes / (32768 - 200)));
-    expect(all).toEqual([...few, ...Array.from({ length: runs - 1 }, () => ['awk', 'od', 'wc', 'wc']).flat()].sort());
+    expect(await Promise.all([calls(keyed(3, 60)), calls(keyed(40, 60)), calls(keyed(2000, 60))])).toEqual([[], [], []]);
   });
 
   it('[the-engine-r19] scans a value of 2 MiB and one byte in time linear in its size, its base64 the core encoder\'s', async () => {
@@ -267,51 +241,43 @@ describe('the posix scan reads a namespace in one pass', { concurrent: true }, (
     expect(took, `the scan took ${took} ms`).toBeLessThan(30_000);
   });
 
-  it.each([
-    ['fails after its first line', 'exit 1'],
-    ['succeeds after its first line', 'exit 0'],
-  ])('[the-engine-r19, the-engine-r21] a key by key read whose encoder\'s od %s refuses rc 2 naming the key, never answering part of the value', async (_, end) => {
+  it('[the-engine-r21] answers every value whole while writes keep replacing the values it reads', { timeout: 120_000 }, async () => {
     const sb = fresh(empty);
-    plant(sb, 'docs/workspace/a.md', pattern(100));
-    const od = pathPlant('od', `case "$3" in -tx1) exit 1 ;; -tu1) '${REAL_OD}' "$@" | head -n 1; ${end} ;; esac\nexec '${REAL_OD}' "$@"`);
-    refused(await store(sb, 'posix', od).scan('docs'), 'store.scan', 2, 'ERR_STORAGE_READ', "cannot read key 'workspace/a' in namespace 'docs'");
+    const short = 'short\n';
+    const long = 'a much longer value than the other one\n';
+    plant(sb, 'docs/workspace/a.md', short);
+    plant(sb, 'docs/workspace/b.md', long);
+    const dir = join(sb, 'docs/workspace');
+    let go = true;
+    const swaps = (async () => {
+      let n = 0;
+      while (go) {
+        renameSync(join(dir, 'a.md'), join(dir, 't'));
+        renameSync(join(dir, 'b.md'), join(dir, 'a.md'));
+        renameSync(join(dir, 't'), join(dir, 'b.md'));
+        n++;
+        await new Promise((done) => setImmediate(done));
+      }
+      return n;
+    })();
+    // a scan answers rc 0 with whole values, or, when a value it listed is gone again at its
+    // second reading, refuses rc 2 naming it; never a value cut short or two values mixed
+    const seen = new Set<string>();
+    let answered = 0;
+    for (let i = 0; i < 40; i++) {
+      const r = await store(sb, 'posix').scan('docs');
+      if (r.code === 2) {
+        expect(r.stderr).toMatch(/^store\.scan: error: cannot read key 'workspace\/[ab]' in namespace 'docs' \(ERR_STORAGE_READ\)\n$/);
+        expect(r.stdout).toBe('');
+        continue;
+      }
+      answered++;
+      for (const it of answer(r, 'store.scan').items as { key: string; value_b64: string }[]) seen.add(Buffer.from(it.value_b64, 'base64').toString());
+    }
+    go = false;
+    expect(await swaps, 'the writes ran while the scans read').toBeGreaterThan(0);
+    expect(answered, 'most scans answered').toBeGreaterThan(20);
+    for (const v of seen) expect([short, long]).toContain(v);
   });
 
-  it.each([
-    ['two values swapping places, the read\'s length unchanged', '(cd docs/workspace && mv a.md t && mv b.md a.md && mv t b.md)'],
-    ['a value grown', "printf 'grown by a write between the sizing and the read\\n' > docs/workspace/a.new && mv docs/workspace/a.new docs/workspace/a.md"],
-  ])('[the-engine-r21] answers every value whole when a write lands between a run\'s sizing and its read: %s', async (_, write) => {
-    const sb = fresh(empty);
-    plant(sb, 'docs/workspace/a.md', 'short\n');
-    plant(sb, 'docs/workspace/b.md', 'a much longer value than the other one\n');
-    const mark = join(sandbox('scan-write'), 'done');
-    const plantEnv = pathPlant('od', `if [ "$3" = -tx1 ] && [ ! -f '${mark}' ]; then : > '${mark}'; ${write}; fi\nexec '${REAL_OD}' "$@"`);
-    const r = await store(sb, 'posix', plantEnv).scan('docs');
-    expect(existsSync(mark), 'the write landed inside the run').toBe(true);
-    expect(r.stdout).toBe(scanAnswer('docs', ['a', 'b'].map((k): [string, Buffer] => [`workspace/${k}`, readFileSync(join(sb, `docs/workspace/${k}.md`))])));
-  });
-
-  it.each([
-    ['SIGINT', true, 130],
-    ['SIGTERM', false, 143],
-  ] as const)('[the-engine-r28] a scan under %s (to its group: %s) while a run reads its values stops at once, exits %s, and leaves no temp and no process', { timeout: 180_000 }, async (sig, group, code) => {
-    const sb = fresh(empty);
-    plant(sb, 'docs/workspace/big.md', pattern(CAP));
-    const t0 = Date.now();
-    answer(await store(sb, 'posix').scan('docs'), 'store.scan');
-    const whole = Date.now() - t0;
-    const before = scratchOf(sb);
-    const mark = join(sandbox('scan-signal'), 'reading');
-    const run = launch(driverPath(sb, 'posix'), ['store.scan', 'docs'], { cwd: sb, input: '', group, env: pathPlant('od', `[ "$3" = -tx1 ] && : > '${mark}'\nexec '${REAL_OD}' "$@"`) });
-    expect(await waitFor(() => existsSync(mark), 60_000), 'the run reads its values').toBe(true);
-    await new Promise((done) => setTimeout(done, 200));
-    const t1 = Date.now();
-    run.signal(sig);
-    const r = await run.result;
-    const stopped = Date.now() - t1;
-    expect([r.code, r.stdout]).toEqual([code, '']);
-    expect(stopped, `stopped in ${stopped} ms, a whole scan ${whole} ms`).toBeLessThan(whole / 2);
-    expect(scratchOf(sb)).toEqual(before);
-    expect(await waitFor(() => !alive(-(run.child.pid as number)), 5_000), 'no process of the scan is left').toBe(true);
-  });
 });
