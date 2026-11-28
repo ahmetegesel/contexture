@@ -63,7 +63,7 @@ describe.concurrent('the bare base: the record and lane smoke over the shipped u
     expect(claim.stdout).toMatch(/^@claim probe-claim/m);
   });
 
-  it('[the-record-r13] the reads: board, load to its complete page, audit, the exact search by default, the state never a row, get, and the fold plan', async () => {
+  it('[the-record-r13] the reads: board, load to its complete page, audit, the exact search by default, the state never a row, and get', async () => {
     const sb = fresh(await snap('written'));
     expect((await unit(sb, 'board', U)).code).toBe(0);
     let pages = '';
@@ -81,7 +81,6 @@ describe.concurrent('the bare base: the record and lane smoke over the shipped u
       expect(r.code, ref).toBe(0);
       expect(r.stdout).toMatch(head);
     }
-    expect((await unit(sb, 'fold', U)).code).toBe(0);
   });
 
   it('[the-record-r11, the-record-r21] stamp, refresh, close, the closed refusal, reopen, and a write after reopen', async () => {

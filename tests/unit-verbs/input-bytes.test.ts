@@ -26,6 +26,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
       await seedUnit(sb, 'in-unit', 'input bytes unit');
       await must(unit(sb, 'task', 'add', 'in-unit', 'in-task', '--objective=a task'));
       await must(unit(sb, 'finding', 'add', 'in-unit', 'IN_ONE', '--summary=One'));
+      await must(unit(sb, 'record', 'in-unit', '--what=a closer target', `--slug=${D}-in-target`));
       await must(createLane(sb, 'in-unit', 'in-lane'));
     }, 'posix', 'input-bytes');
     untouched = await picture(fresh(sb0));
@@ -145,6 +146,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     ['task add --desc', ['unit', 'task', 'add', 'in-unit', 'y-cr', '--objective=CR task', `--desc=${CR}`]],
     ['finding add --summary', ['unit', 'finding', 'add', 'in-unit', 'Y_CR', `--summary=${CR}`]],
     ['record --what', ['unit', 'record', 'in-unit', `--what=${CR}`]],
+    ['record --closes', ['unit', 'record', 'in-unit', '--what=one line', `--closes=${D}-in-target (folded: ${CR})`]],
     ['lane record --what', ['lane', 'record', 'in-unit', 'in-lane', `--what=${CR}`]],
   ] as const)('Y-c R2 [the-record-r9, the-record-r12]: %s with a carriage return refuses rc 1 and changes nothing', async ([, argv]) => {
     const sb = fresh(sb0);

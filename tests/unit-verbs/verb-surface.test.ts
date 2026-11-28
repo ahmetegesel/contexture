@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { stage } from '../support/stage';
 import { lane, run, unit } from '../support/unit';
 
-export const DECLARED = ['audit', 'board', 'bootstrap', 'close', 'diagnose', 'entry', 'finding', 'fold', 'get', 'list', 'load', 'migrate', 'objective', 'record', 'refresh', 'refs', 'refs-to', 'reopen', 'search', 'stamp', 'task', 'transfer'];
+export const DECLARED = ['audit', 'board', 'bootstrap', 'close', 'diagnose', 'entry', 'finding', 'get', 'list', 'load', 'migrate', 'objective', 'record', 'refresh', 'refs', 'refs-to', 'reopen', 'search', 'stamp', 'task', 'transfer'];
 const NO_ARG_OK = new Set(['diagnose', 'list']);
 const verbsIn = (help: string): string[] => (help.split(/^verbs:$/m)[1] ?? '').split(/\n\n/)[0]!.split('\n').filter((l) => /^ {2}[a-z]/.test(l));
 
@@ -14,11 +14,11 @@ describe.concurrent('the unit and lane verb surface', () => {
     sb = stage('posix', 'verb-surface');
   });
 
-  it('V-b [modules-r2]: the verb scripts on disk are the declared 22', () => {
+  it('V-b [modules-r2]: the verb scripts on disk are the declared 21', () => {
     const dir = join(sb, '.contexture/modules/unit/scripts');
     const verbs = readdirSync(dir).filter((f) => !f.startsWith('.') && /^# summary: /m.test(readFileSync(join(dir, f), 'utf8'))).sort();
     expect(verbs).toEqual(DECLARED);
-    expect(DECLARED).toHaveLength(22);
+    expect(DECLARED).toHaveLength(21);
   });
 
   it('V-b [the-engine-r5]: the retired index verb of the unit module refuses rc 1 as an unknown verb, the module help on stderr', async () => {
@@ -27,6 +27,19 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect(r.stderr).toMatch(/^ctx: unknown verb: index$/m);
     expect(r.stderr).toMatch(/^ctx unit: the unit module: /m);
     expect(verbsIn((await unit(sb, 'help')).stdout).map((l) => l.trim().split(/ +/)[0])).not.toContain('index');
+  });
+
+  it('V-b [the-engine-r5]: the retired fold verb of the unit module refuses rc 1 as an unknown verb, the module help on stderr, bare, with a unit, and with its old flags', async () => {
+    for (const args of [['fold'], ['fold', 'u1'], ['fold', 'u1', '--check'], ['fold', 'u1', '--finish'], ['fold', '--help']]) {
+      const r = await unit(sb, ...args);
+      expect([r.code, r.stdout], args.join(' ')).toEqual([1, '']);
+      expect(r.stderr).toMatch(/^ctx: unknown verb: fold$/m);
+      expect(r.stderr).toMatch(/^ctx unit: the unit module: /m);
+    }
+    expect(verbsIn((await unit(sb, 'help')).stdout).map((l) => l.trim().split(/ +/)[0])).not.toContain('fold');
+    const help = await unit(sb, 'help', 'fold');
+    expect([help.code, help.stdout]).toEqual([1, '']);
+    expect(help.stderr).toMatch(/^ctx: unknown verb: fold$/m);
   });
 
   it('V-b: ctx session refuses rc 1 naming ctx unit; unit help answers rc 0', async () => {
@@ -60,11 +73,11 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect(r.stderr).toContain('reserved name refused (shadow): flip');
   });
 
-  it('V-c [the-engine-r2, the-engine-r4]: unit help of a retired verb prints its replacement; the help tables list 22 unit and 4 lane verbs', async () => {
+  it('V-c [the-engine-r2, the-engine-r4]: unit help of a retired verb prints its replacement; the help tables list 21 unit and 4 lane verbs', async () => {
     const r = await unit(sb, 'help', 'query');
     expect(r.code).toBe(1);
     expect(r.stderr).toMatch(/^ctx unit query retired: use entry show/m);
-    expect(verbsIn((await unit(sb, 'help')).stdout)).toHaveLength(22);
+    expect(verbsIn((await unit(sb, 'help')).stdout)).toHaveLength(21);
     expect(verbsIn((await lane(sb, 'help')).stdout)).toHaveLength(4);
   });
 
@@ -140,9 +153,6 @@ describe.concurrent('the unit and lane verb surface', () => {
     await ok(lane(w, 'record', 'help', 'help', '--what=a lane event'), 'lane record');
     await ok(run(w, ['lane', 'report', 'help', 'help', '--body=@report help']), 'lane report');
     expect(await ok(lane(w, 'show', 'help', 'help', 'journal'), 'lane show')).toContain('a lane event');
-    const fold = await unit(w, 'fold', 'help', '--lane=x');
-    expect([fold.code, fold.stdout]).toEqual([1, '']);
-    expect(fold.stderr).toContain("no active fold for unit 'help'");
     await ok(unit(w, 'close', 'help'), 'close', 'WARNING: open tasks: h-task\n');
     await ok(unit(w, 'reopen', 'help'), 'reopen');
   });

@@ -108,7 +108,6 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
         R('a missing entry', U('entry', 'show', 'ru', 'nope')),
         R('a missing reference', U('get', 'ru/task/nope')),
         R('a missing entity', U('get', 'ru/task/nope')),
-        R('a missing plan', U('fold', 'ru', '--check')),
         R('a missing unit to move', U('migrate', 'nounit')),
         R('a missing lane', ['lane', 'show', 'ru', 'nolane']),
         R('a write to a missing lane', ['lane', 'record', 'ru', 'nolane', '--what=the missing lane write']),
@@ -229,10 +228,6 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
       await u('migrate', '--sweep', '--all');
       await take(['store', 'check', '--leftovers', '--sweep', '--dry-run']);
       await take(['store', 'check', '--leftovers', '--sweep']);
-      const plan = await u('fold', 'cu');
-      await u('fold', 'cu');
-      const foldLane = /--lane=([A-Za-z0-9_-]+)/.exec(plan.stdout)?.[1] ?? '';
-      await u('fold', 'cu', `--lane=${foldLane}`);
       await u('objective', 'cu', 'the census unit, reworded');
       await u('close', 'cu');
       await u('reopen', 'cu');
@@ -247,7 +242,6 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
     for (const module of MODULES) expect(want.some((k) => k.startsWith(`${module} `))).toBe(true);
     const keys = new Set(rows.map((r) => r.key));
     expect(want.filter((k) => !keys.has(k))).toEqual([]);
-    expect(rows.filter((r) => r.key === 'unit fold').length).toBe(3);
     expect(rows.filter((r) => r.key === 'lane show').length).toBe(3);
     expect(keyOf(tables, ['lane', 'show', 'cu', 'cl', 'journal'])).toBe('lane show');
     expect(keyOf(tables, ['unit', 'task', 'add', 'cu', 't1'])).toBe('unit task add');

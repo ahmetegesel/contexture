@@ -56,7 +56,6 @@ scratch	base/.contexture/modules/store/scripts/store	SCR	assigned $(mktemp -d $s
 scratch	base/.contexture/modules/store/scripts/store	scratch	assigned ${CTX_SCRATCH_ROOT:-$CTX_ROOT/.contexture/tmp}
 scratch	base/.contexture/modules/store/scripts/store	sn_f	assigned $@
 scratch	base/.contexture/modules/store/scripts/store	su_f	assigned $1
-scratch	base/.contexture/modules/unit/lib/fold-plan-gen.awk	out	assigned $dir/plan.json
 scratch	base/.contexture/modules/unit/lib/migrate.awk	CENSUS	assigned ${MG_CENSUS}
 scratch	base/.contexture/modules/unit/lib/migrate.awk	CHANGEDF	assigned ${MG_CHANGED}
 scratch	base/.contexture/modules/unit/lib/migrate.awk	FWDOUT	assigned ${MG_FWD_OUT}
@@ -208,7 +207,6 @@ from	base/.contexture/modules/lane/scripts/create	VB_DIR	base/.contexture/module
 from	base/.contexture/modules/lane/scripts/report	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/rhythm/scripts/current	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/unit/scripts/diagnose	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
-from	base/.contexture/modules/unit/scripts/fold	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/unit/scripts/get	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/unit/scripts/load	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/unit/scripts/migrate	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
@@ -281,11 +279,6 @@ operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_engine:5	docs_engine writes the edit engine's answer into the docs scratch file its caller names
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_read_doc:3	docs_read_doc writes the document into the docs scratch file its caller names
 bound	base/.contexture/config-lib	DL_SCR	package-install and package-uninstall set it to their own scratch folder before the driver run steps
-bound	base/.contexture/modules/unit/lib/fold-carried-scan.awk	dir	the fold passes its verb scratch folder as -v dir
-bound	base/.contexture/modules/unit/lib/fold-check-scan.awk	dir	the fold passes its verb scratch folder as -v dir
-bound	base/.contexture/modules/unit/lib/fold-hint.awk	dir	the fold passes its verb scratch folder as -v dir
-bound	base/.contexture/modules/unit/lib/fold-plan-gen.awk	dir	the fold passes its verb scratch folder as -v dir
-bound	base/.contexture/modules/unit/lib/fold-plan-load.awk	dir	the fold passes its verb scratch folder as -v dir
 bound	base/.contexture/modules/unit/lib/migrate.awk	MG_CENSUS	ctx unit migrate exports its census list in its scratch folder
 bound	base/.contexture/modules/unit/lib/migrate.awk	MG_CHANGED	ctx unit migrate exports its changed list in its scratch folder
 bound	base/.contexture/modules/unit/lib/migrate.awk	MG_FWD_OUT	ctx unit migrate exports its forward list in its scratch folder

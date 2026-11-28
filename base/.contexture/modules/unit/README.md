@@ -14,7 +14,7 @@ top README.
 
 The engine discovers `.contexture/modules/unit/`, reads the summary for `ctx help`, and
 builds the verb table from `scripts/*`: an extension-less file with a `# summary:` header
-is a verb. `scripts/data` carries no summary and is private; the 22 verbs are the record's
+is a verb. `scripts/data` carries no summary and is private; the 21 verbs are the record's
 public surface, and `ctx session` is retired (a line naming `ctx unit`).
 
 ## Layout
@@ -28,7 +28,7 @@ laws              the sweep-consent law under @laws (no sweep that writes withou
 data              the storage declaration (the namespace is the folder name, unit):
                   root .contexture/units, fallback_root .contexture/sessions, suffix .md,
                   key <unit>/<path...>, the document set as seven unsearched lines
-scripts/<verb>    the 22 record verbs (sh), each sourcing lib/verb.sh
+scripts/<verb>    the 21 record verbs (sh), each sourcing lib/verb.sh
 scripts/data      the record operations over the storage layer (sh, private), and
                   outside them unit.migrate (the migrations behind migrate),
                   unit.sweep (the sweep behind migrate --sweep), and unit.transfer
@@ -42,11 +42,6 @@ lib/ops.awk       the record rules: the writes, the reads, the audit, the livene
 lib/search.awk    the exact search over the canonical render
 lib/refs.awk      the refs of a write payload
 lib/payfield.awk  one decoded payload value
-lib/fold-*.awk    the fold verb's programs, each run with fold-lib.awk (the flat answer
-                  reader): fold-find-active.awk (the live fold start), fold-plan-gen.awk
-                  and fold-plan-load.awk (the plan written and read back),
-                  fold-carried-scan.awk (the carried open threads), fold-hint.awk (the
-                  record hint of a fetch), fold-check-scan.awk (the batches and defects)
 ```
 
 ## The artifact model
@@ -170,10 +165,9 @@ the record function prints the fixed line of its call instead, `the storage laye
 failed (ERR_STORAGE_WRITE)`, so the one line always carries a code. The verb library relays the line in one place: `vb_relay` holds a succeeded
 call's stderr in the verb's scratch, and the verb's exit prints it once, after the answer,
 only when the verb ends rc 0; `vb_ok` relays through it in every verb that calls it (list
-before its render, fold on its board read, which every fold view makes first), and audit,
-board, and diagnose call it after their render, so a verb level refusal after a read (a
-load page out of range, a claim the report lacks, a unit no other unit references) prints
-its line alone, and a fold check with defects ends rc 1 with no warning.
+before its render), and audit, board, and diagnose call it after their render, so a verb
+level refusal after a read (a load page out of range, a claim the report lacks, a unit no
+other unit references) prints its line alone.
 A verb that runs other verbs as its children holds their relays: refresh runs board and
 audit each with a scratch root of its own and `VB_RELAY_HOLD` naming refresh's own held
 relay, so a child ending rc 0 hands its held warning to that hold instead of printing it,
@@ -376,9 +370,9 @@ render, and payload programs each tested alone. The vitest project
 unit projects) proves the `ctx unit` and `ctx lane` verbs once, on posix: one file per verb
 family, each over its own seeded snapshot built through the verbs, the input matrices of
 `lib/verb.sh` (the REF shapes, the UTF-8 and NUL checks, the newline and carriage return
-refusals) one function at a time with one wiring test per write path, the fold protocol
-and its defect classes, and the fault cases (a read-only store, an interrupted waiter, a
-killed writer, a held lock, concurrent writers, and an encoder whose `od` fails or reads
-short under a write and under the pointer rewrite). The store fuzzer's
+refusals) one function at a time with one wiring test per write path, the record an
+old consolidation fold left read from planted static bytes, and the fault cases (a
+read-only store, an interrupted waiter, a killed writer, a held lock, concurrent writers,
+and an encoder whose `od` fails or reads short under a write and under the pointer rewrite). The store fuzzer's
 unit-shaped profile (`tests/drivers/store-fuzz.test.ts`) is the seeded differential proof of the
 store calls the module makes across posix and the test suite's fixture driver.

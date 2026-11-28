@@ -56,7 +56,7 @@ describe.concurrent('the store driver smoke set: every command family lands in t
     await inFixtureStore(sb, 'unit', [`${U}/backlog`]);
   });
 
-  it('SF3 [the-record-r2, the-record-r10] the journal family: record with a closer; entry show, list, closure, and the fold plan read them', async () => {
+  it('SF3 [the-record-r2, the-record-r10] the journal family: record with a closer; entry show, list, closure, and the board read them', async () => {
     const sb = fresh(seeded);
     const first = `${DATE}-sq-first`;
     expect(await recordAndList(sb, U, first, 'the first fixture entry')).toEqual({ code: 0, listed: true, residue: [] });
@@ -64,7 +64,9 @@ describe.concurrent('the store driver smoke set: every command family lands in t
     expect(await show(sb, 'entry', 'show', U, first)).toContain('the first fixture entry');
     expect(await show(sb, 'entry', 'list', U)).toContain(`${DATE}-sq-second`);
     expect(await show(sb, 'entry', 'closure', U, first)).toContain('closed by the smoke');
-    await must(unit(sb, 'fold', U));
+    const board = await show(sb, 'board', U);
+    expect(board).toContain(`@entry ${DATE}-sq-second`);
+    expect(board).not.toContain(`@entry ${first}`);
     await inFixtureStore(sb, 'unit', [`${U}/journal`]);
   });
 
