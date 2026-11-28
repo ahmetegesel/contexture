@@ -271,30 +271,45 @@ pub fn local_time(_format: &str) -> Vec<u8> {
 /// whatever the calling thread was doing, and ends the process itself. The handler takes the
 /// exit code the shell's trap gives (129, 130, 143).
 #[cfg(unix)]
+#[repr(C)]
+struct SigSet([u64; 16]);
+
+#[cfg(unix)]
+extern "C" {
+    fn sigemptyset(set: *mut SigSet) -> std::os::raw::c_int;
+    fn sigaddset(set: *mut SigSet, signum: std::os::raw::c_int) -> std::os::raw::c_int;
+    fn pthread_sigmask(how: std::os::raw::c_int, set: *const SigSet, old: *mut SigSet) -> std::os::raw::c_int;
+    fn sigwait(set: *const SigSet, sig: *mut std::os::raw::c_int) -> std::os::raw::c_int;
+}
+
+#[cfg(all(unix, target_os = "linux"))]
+const SIG_BLOCK: std::os::raw::c_int = 0;
+#[cfg(all(unix, not(target_os = "linux")))]
+const SIG_BLOCK: std::os::raw::c_int = 1;
+#[cfg(all(unix, target_os = "linux"))]
+const SIG_UNBLOCK: std::os::raw::c_int = 1;
+#[cfg(all(unix, not(target_os = "linux")))]
+const SIG_UNBLOCK: std::os::raw::c_int = 2;
+
+/// A signal set of the given signals.
+#[cfg(unix)]
+fn sig_set(sigs: &[i32]) -> SigSet {
+    let mut s = SigSet([0; 16]);
+    // SAFETY: s is a zeroed buffer larger than any platform's sigset_t
+    unsafe {
+        sigemptyset(&mut s);
+        for &sig in sigs {
+            sigaddset(&mut s, sig);
+        }
+    }
+    s
+}
+
+#[cfg(unix)]
 pub fn on_signals(handler: fn(i32) -> !) {
     use std::os::raw::c_int;
-    #[repr(C)]
-    struct SigSet([u64; 16]);
-    extern "C" {
-        fn sigemptyset(set: *mut SigSet) -> c_int;
-        fn sigaddset(set: *mut SigSet, signum: c_int) -> c_int;
-        fn pthread_sigmask(how: c_int, set: *const SigSet, old: *mut SigSet) -> c_int;
-        fn sigwait(set: *const SigSet, sig: *mut c_int) -> c_int;
-    }
-    #[cfg(target_os = "linux")]
-    const SIG_BLOCK: c_int = 0;
-    #[cfg(not(target_os = "linux"))]
-    const SIG_BLOCK: c_int = 1;
     fn set() -> SigSet {
-        let mut s = SigSet([0; 16]);
-        // SAFETY: s is a zeroed buffer larger than any platform's sigset_t
-        unsafe {
-            sigemptyset(&mut s);
-            for sig in [1, 2, 15] {
-                sigaddset(&mut s, sig);
-            }
-        }
-        s
+        sig_set(&[1, 2, 15])
     }
     let s = set();
     // SAFETY: the mask applies to the calling thread; the old mask is not wanted
@@ -321,6 +336,109 @@ pub fn exit_now(code: i32) -> ! {
     }
     // SAFETY: ends the process; nothing after the call runs
     unsafe { _exit(code) }
+}
+
+/// The process ends by the signal's default action, as a shell with no trap for it ends: the
+/// signal unblocked on the calling thread and raised there.
+#[cfg(unix)]
+pub fn die_by(sig: i32) -> ! {
+    use std::os::raw::c_int;
+    extern "C" {
+        fn signal(signum: c_int, handler: usize) -> usize;
+        fn raise(sig: c_int) -> c_int;
+    }
+    let s = sig_set(&[sig]);
+    // SAFETY: restores the default action, then delivers the signal to this thread alone
+    unsafe {
+        signal(sig, 0);
+        pthread_sigmask(SIG_UNBLOCK, &s, std::ptr::null_mut());
+        raise(sig);
+    }
+    exit_now(128 + sig)
+}
+
+#[cfg(not(unix))]
+pub fn die_by(sig: i32) -> ! {
+    exit_now(128 + sig)
+}
+
+/// A child's signal mask emptied between its fork and its exec: the mask on_signals sets is
+/// inherited across both, and std's Command does not reset it, so without this a child would
+/// start with hangup, interrupt, and termination blocked. Async signal safe.
+#[cfg(unix)]
+pub fn clear_sigmask(c: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt;
+    #[cfg(target_os = "linux")]
+    const SIG_SETMASK: std::os::raw::c_int = 2;
+    #[cfg(not(target_os = "linux"))]
+    const SIG_SETMASK: std::os::raw::c_int = 3;
+    // SAFETY: the closure runs in the forked child and calls only sigemptyset and
+    // pthread_sigmask, both async signal safe
+    unsafe {
+        c.pre_exec(|| {
+            let s = sig_set(&[]);
+            pthread_sigmask(SIG_SETMASK, &s, std::ptr::null_mut());
+            Ok(())
+        });
+    }
+}
+
+#[cfg(not(unix))]
+pub fn clear_sigmask(_c: &mut std::process::Command) {}
+
+/// kill <pid>; wait <pid>: a child sent the termination signal and reaped.
+#[cfg(unix)]
+pub fn stop_child(pid: i32) {
+    use std::os::raw::c_int;
+    extern "C" {
+        fn kill(pid: i32, sig: c_int) -> c_int;
+        fn waitpid(pid: i32, status: *mut c_int, options: c_int) -> i32;
+    }
+    let mut status: c_int = 0;
+    // SAFETY: the pid is a child this process started and has not reaped
+    unsafe {
+        kill(pid, 15);
+        waitpid(pid, &mut status, 0);
+    }
+}
+
+#[cfg(not(unix))]
+pub fn stop_child(_pid: i32) {}
+
+/// exec < <file>: the open file becomes the standard input.
+#[cfg(unix)]
+pub fn stdin_from(f: &fs::File) -> bool {
+    use std::os::fd::AsRawFd;
+    extern "C" {
+        fn dup2(old: std::os::raw::c_int, new: std::os::raw::c_int) -> std::os::raw::c_int;
+    }
+    // SAFETY: f's descriptor is open for the call; descriptor 0 is replaced
+    unsafe { dup2(f.as_raw_fd(), 0) == 0 }
+}
+
+#[cfg(not(unix))]
+pub fn stdin_from(_f: &fs::File) -> bool {
+    false
+}
+
+/// mktemp <prefix>XXXXXX: a new file only this user reads, its path and its handle.
+pub fn mktemp(prefix: &[u8]) -> Option<(Vec<u8>, fs::File)> {
+    for _ in 0..100 {
+        let p = cat(prefix, &temp_tail());
+        let mut o = fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            o.mode(0o600);
+        }
+        match o.open(path_of(&p)) {
+            Ok(f) => return Some((p, f)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 /// The shell's working folder: PWD when it is absolute and names the working folder, else

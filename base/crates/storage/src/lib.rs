@@ -5,5 +5,6 @@ pub mod datafile;
 pub mod fields;
 pub mod keyrule;
 pub mod posix;
+pub mod resolver;
 pub mod store_data;
 pub mod sys;

@@ -1,0 +1,573 @@
+//! driver-resolver: the storage core's driver resolver, answering the shell resolver's calling
+//! convention byte for byte. It finds the drawer, takes the configured driver's name, and
+//! either answers its own commands (resolve, capability, modes, check, require, has, and the
+//! storage moving freeze's move-freeze, move-release, move-state) or dispatches one function to
+//! the driver after its gates in order: help mode, the freeze, the override rule, the key and
+//! value gate with its staging, the freeze again over the staged payload, resolution, the
+//! handshake, then the exec of the driver with the staged payload as its stdin.
+//!
+//! Exit codes: 0 success; 1 an argument or semantic refusal (ERR_INVALID_ARGUMENT), and has's
+//! silent miss; 2 a storage, driver, or protocol refusal; 129, 130, 143 a hangup, interrupt, or
+//! termination while staging or in move-freeze; on dispatch, the driver's own.
+
+mod card;
+mod config;
+mod freeze;
+mod gate;
+
+use std::ffi::OsString;
+use std::io::Write;
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::{Mutex, MutexGuard, Once};
+
+use crate::sys::{cat, dirname, env_bytes, is_dir, is_file, os_bytes, path_of, q, searchable, shell_pwd, stdout_writer};
+
+pub(crate) const INVALID: &str = "ERR_INVALID_ARGUMENT";
+pub(crate) const READ: &str = "ERR_STORAGE_READ";
+pub(crate) const WRITE: &str = "ERR_STORAGE_WRITE";
+pub(crate) const LOCKED: &str = "ERR_STORAGE_LOCKED";
+
+const ENOEXEC: i32 = 8;
+
+const USAGE: &[u8] = b"usage: driver-resolver [options] [command] [args...]
+commands:
+  resolve [name]                    print resolved driver executable path
+  capability [name]                 validate capability handshake and print capabilities
+  check [name]                      verify resolution and capabilities
+  require <capability>...           rc 0 when the driver declares every one, rc 2 naming the missing
+  has <capability>                  rc 0 declared, rc 1 not declared, no message
+  modes [name]                      the search mode registry: one name TAB description line per mode
+  exec <subsystem>.<method> [args]  dispatch call to active driver (stdin passes through)
+  <subsystem>.<method> [args]       direct dispatch form
+  move-freeze <pid> <target>        freeze every write but the move's own, once the writes in flight drain
+  move-release <pid>                end the freeze the named holder took
+  move-state                        free, held <target>, or stale <target>
+options:
+  --driver=<name>, -d <name>        read through another driver; writes go through the configured one
+";
+
+/// What a hangup, interrupt, or termination cleans up: armed once the call stages a payload or
+/// takes the freeze (the shell's traps), the staged file, the take's waited child, and the
+/// take's own marker.
+struct Held {
+    armed: bool,
+    stage: Option<Vec<u8>>,
+    child: i32,
+    marker: Option<Vec<u8>>,
+}
+
+static HELD: Mutex<Held> = Mutex::new(Held { armed: false, stage: None, child: 0, marker: None });
+static TRAPS: Once = Once::new();
+
+fn held() -> MutexGuard<'static, Held> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn release_held(h: &mut Held) {
+    if h.child > 0 {
+        crate::sys::stop_child(h.child);
+        h.child = 0;
+    }
+    if let Some(s) = h.stage.take() {
+        let _ = std::fs::remove_file(path_of(&s));
+    }
+    if let Some(m) = h.marker.take() {
+        crate::sys::remove_tree(&m);
+    }
+}
+
+fn on_signal(code: i32) -> ! {
+    let mut h = held();
+    if !h.armed {
+        crate::sys::die_by(code - 128);
+    }
+    release_held(&mut h);
+    crate::sys::exit_now(code)
+}
+
+/// The traps set: from here a hangup, interrupt, or termination cleans up and exits 129, 130,
+/// or 143.
+fn arm() {
+    TRAPS.call_once(|| crate::sys::on_signals(on_signal));
+    held().armed = true;
+}
+
+/// The call ends: what it holds given back (the shell's EXIT trap and move_abort), then rc.
+fn bail(code: i32) -> ! {
+    release_held(&mut held());
+    std::process::exit(code)
+}
+
+/// One stderr line.
+fn err_line(line: &[u8]) {
+    let _ = std::io::stderr().write_all(&cat(line, b"\n"));
+}
+
+/// The answer on stdout; an output that refuses it refuses the call rc 2.
+fn out(b: &[u8]) {
+    let ok = stdout_writer().and_then(|mut w| w.write_all(b).and_then(|_| w.flush())).is_ok();
+    if !ok {
+        err_line(b"driver-resolver: ERROR: the answer cannot be written (ERR_STORAGE_WRITE)");
+        bail(2);
+    }
+}
+
+/// A path canonicalized as the shell's logical cd reads it: . and empty segments dropped, ..
+/// taking the segment before it.
+fn logical(p: &[u8]) -> Vec<u8> {
+    let mut segs: Vec<&[u8]> = Vec::new();
+    for s in p.split(|&c| c == b'/') {
+        match s {
+            b"" | b"." => {}
+            b".." => {
+                segs.pop();
+            }
+            _ => segs.push(s),
+        }
+    }
+    let mut o = Vec::new();
+    for s in segs {
+        o.push(b'/');
+        o.extend_from_slice(s);
+    }
+    if o.is_empty() {
+        o.push(b'/');
+    }
+    o
+}
+
+fn status_rc(s: ExitStatus) -> i32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        s.code().unwrap_or_else(|| 128 + s.signal().unwrap_or(0))
+    }
+    #[cfg(not(unix))]
+    s.code().unwrap_or(1)
+}
+
+/// The exit code a shell gives a command it cannot run: 127 not found, else 126.
+fn spawn_rc(e: &std::io::Error) -> i32 {
+    if e.kind() == std::io::ErrorKind::NotFound {
+        127
+    } else {
+        126
+    }
+}
+
+/// The line a shell prints for a command it cannot run, its script and line number aside:
+/// <resolver>: <path>: <reason>.
+fn spawn_line(me: &[u8], path: &[u8], e: &std::io::Error) -> Vec<u8> {
+    let text = e.to_string();
+    let why = if is_dir(path) { "is a directory" } else { text.split(" (os error").next().unwrap_or_default() };
+    q(&[me, b": ", path, b": ", why.as_bytes()])
+}
+
+/// The resolver's state for one call.
+pub(crate) struct Res {
+    /// the drawer (CTX_DIR as found)
+    ctx: Vec<u8>,
+    /// the resolver's own file ($0), whose time a cached verdict must pass
+    me: Vec<u8>,
+    /// the shell's working folder at the start
+    pwd: Vec<u8>,
+    /// variables a started driver sees with a value of the resolver's (CTX_DIR when inherited,
+    /// the take's workspace and folder)
+    env: Vec<(Vec<u8>, Vec<u8>)>,
+    cli: Vec<u8>,
+    target: Vec<u8>,
+    method: Vec<u8>,
+    mark: Vec<u8>,
+    mv: freeze::Marker,
+    source_pass: bool,
+    decl: gate::Decl,
+    staged: gate::Staged,
+}
+
+impl Res {
+    /// A command for a driver: the file itself, or /bin/sh reading it as a script when the file
+    /// is no binary and has no #! line (a shell runs such a file so).
+    fn command(&self, prog: &[u8], args: &[&[u8]], as_script: bool) -> Command {
+        let mut c = if as_script {
+            let mut c = Command::new("/bin/sh");
+            c.arg(path_of(prog));
+            c
+        } else {
+            Command::new(path_of(prog))
+        };
+        c.args(args.iter().map(|a| path_of(a).into_os_string()));
+        for (k, v) in &self.env {
+            c.env(path_of(k), path_of(v));
+        }
+        crate::sys::clear_sigmask(&mut c);
+        c
+    }
+
+    /// `<driver> capability` from /dev/null, its stderr to the file given (else nowhere): the
+    /// exit code and the card as $(...) captures it; a driver that cannot be run answers the
+    /// shell's exit code, its line written to the file given.
+    fn capture(&self, path: &[u8], errf: Option<&std::fs::File>) -> (i32, Vec<u8>) {
+        let run = |as_script: bool| {
+            let mut c = self.command(path, &[b"capability"], as_script);
+            c.stdin(Stdio::null());
+            c.stderr(match errf.and_then(|f| f.try_clone().ok()) {
+                Some(f) => Stdio::from(f),
+                None => Stdio::null(),
+            });
+            c.output()
+        };
+        let r = match run(false) {
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => run(true),
+            r => r,
+        };
+        match r {
+            Ok(o) => {
+                let mut card = o.stdout;
+                card.retain(|&c| c != 0);
+                (status_rc(o.status), card::strip_nl(card))
+            }
+            Err(e) => {
+                if let Some(mut f) = errf {
+                    let _ = f.write_all(&cat(&spawn_line(&self.me, path, &e), b"\n"));
+                }
+                (spawn_rc(&e), Vec::new())
+            }
+        }
+    }
+
+    /// One drain probe: `<source driver> storage.health <ns>` from /dev/null, its answer into the
+    /// probe file, its stderr nowhere; the take's signal handler stops it.
+    fn probe(&self, src: &[u8], ns: &[u8], answer: std::fs::File) -> i32 {
+        let spawn = |as_script: bool| {
+            let mut c = self.command(src, &[b"storage.health", ns], as_script);
+            c.stdin(Stdio::null()).stderr(Stdio::null());
+            c.stdout(answer.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null()));
+            c.spawn()
+        };
+        let child = match spawn(false) {
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => spawn(true),
+            r => r,
+        };
+        let mut child = match child {
+            Ok(c) => c,
+            Err(e) => return spawn_rc(&e),
+        };
+        held().child = child.id() as i32;
+        let rc = child.wait().map(status_rc).unwrap_or(1);
+        held().child = 0;
+        rc
+    }
+
+    /// exec "$DRIVER_PATH" "$METHOD" "$@": the driver takes the process over, run by its full
+    /// path beside the working folder as the shell's exec builtin runs a relative one (its
+    /// argument zero kept as given).
+    #[cfg(unix)]
+    fn exec(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
+        use std::os::unix::process::CommandExt;
+        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice()).chain(a.iter().map(|x| x.as_slice())).collect();
+        let full = if path.first() == Some(&b'/') {
+            path.to_vec()
+        } else {
+            let rel = path.strip_prefix(b"./").unwrap_or(path);
+            if self.pwd.ends_with(b"/") { cat(&self.pwd, rel) } else { q(&[&self.pwd, b"/", rel]) }
+        };
+        let mut e = self.command(&full, &args, false).arg0(path_of(path)).exec();
+        if e.raw_os_error() == Some(ENOEXEC) {
+            e = self.command(&full, &args, true).exec();
+        }
+        err_line(&spawn_line(&self.me, path, &e));
+        std::process::exit(spawn_rc(&e))
+    }
+
+    #[cfg(not(unix))]
+    fn exec(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
+        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice()).chain(a.iter().map(|x| x.as_slice())).collect();
+        match self.command(path, &args, false).status() {
+            Ok(s) => std::process::exit(status_rc(s)),
+            Err(e) => std::process::exit(spawn_rc(&e)),
+        }
+    }
+
+    /// The configured driver's name in its precedence: the override, CTX_STORAGE_DRIVER, the
+    /// configuration, else posix.
+    fn configured(&self) -> Vec<u8> {
+        let env = env_bytes("CTX_STORAGE_DRIVER");
+        let name = if !self.cli.is_empty() {
+            self.cli.clone()
+        } else if !env.is_empty() {
+            env
+        } else {
+            config::conf_driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec())
+        };
+        card::strip_nl(name)
+    }
+
+    /// find_driver_executable: posix in the storage core, then its base mirror copy; any other
+    /// name at the extension root, a folder's driver or a single file.
+    fn find(&self, name: &[u8]) -> Option<Vec<u8>> {
+        if name == b"posix" {
+            return [q(&[&self.ctx, b"/storage/drivers/posix/driver"]), q(&[&self.ctx, b"/../base/.contexture/storage/drivers/posix/driver"])]
+                .into_iter()
+                .find(|p| is_file(p) && searchable(p));
+        }
+        let dir = q(&[&self.ctx, b"/extensions/storage/drivers/", name]);
+        let inner = q(&[&dir, b"/driver"]);
+        if searchable(&inner) {
+            return Some(inner);
+        }
+        (is_file(&dir) && searchable(&dir)).then_some(dir)
+    }
+
+    /// resolve_target_driver: the driver's path, the core posix driver's canonical path when it
+    /// is found nowhere; else the refusal printed and its rc.
+    fn resolve(&self, name: &[u8]) -> Result<Vec<u8>, i32> {
+        let name_ok = !name.is_empty() && name[0] != b'.' && name.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
+        if !name_ok {
+            err_line(&q(&[b"driver-resolver: ERROR: malformed storage driver name '", name, b"' (letters, digits, dot, underscore, hyphen; not opening with a dot) (ERR_INVALID_ARGUMENT)"]));
+            return Err(1);
+        }
+        if let Some(p) = self.find(name).filter(|p| searchable(p)) {
+            return Ok(p);
+        }
+        if name == b"posix" {
+            return Ok(q(&[&self.ctx, b"/storage/drivers/posix/driver"]));
+        }
+        err_line(&q(&[b"driver-resolver: ERROR: storage driver '", name, b"' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)"]));
+        Err(2)
+    }
+
+    fn resolved(&self) -> Vec<u8> {
+        self.resolve(&self.target).unwrap_or_else(|rc| bail(rc))
+    }
+
+    /// The dispatch: the gates in order, then the driver takes the process over.
+    fn dispatch(&mut self, a: Vec<Vec<u8>>) -> ! {
+        self.move_check(&a);
+        self.move_override(&a);
+        self.kv_gate(&a);
+        self.move_staged();
+        let path = self.resolved();
+        if !searchable(&path) {
+            err_line(&q(&[b"driver-resolver: ERROR: driver '", &self.target, b"' executable not found at ", &path, b" (ERR_DRIVER_NOT_FOUND)"]));
+            bail(2);
+        }
+        if self.handshake(&path, &self.target).is_err() {
+            bail(2);
+        }
+        self.handoff();
+        self.exec(&path, &a)
+    }
+}
+
+/// The resolver's own file as the shell names it in $0.
+fn self_path(argv0: &OsString) -> Vec<u8> {
+    let b = os_bytes(argv0);
+    if b.contains(&b'/') {
+        return b;
+    }
+    std::env::current_exe().map(|p| os_bytes(p.as_os_str())).unwrap_or(b)
+}
+
+/// The script's folder as `cd "$(dirname "$0")" && pwd` answers it: logical, else physical.
+fn script_dir(me: &[u8], pwd: &[u8]) -> Option<Vec<u8>> {
+    let d = dirname(me);
+    let base = if d.first() == Some(&b'/') { d.clone() } else { q(&[pwd, b"/", &d]) };
+    let l = logical(&base);
+    if is_dir(&l) {
+        return Some(l);
+    }
+    std::fs::canonicalize(path_of(&d)).ok().map(|p| os_bytes(p.as_os_str()))
+}
+
+/// find_ctx_dir: CTX_DIR when a folder, else $CTX_ROOT/.contexture, else the walk up from the
+/// working folder, else the walk up from the script's own folder, else ./.contexture.
+fn find_ctx_dir(me: &[u8], pwd: &[u8]) -> Option<Vec<u8>> {
+    let ctx = env_bytes("CTX_DIR");
+    if !ctx.is_empty() && is_dir(&ctx) {
+        return Some(ctx);
+    }
+    let root = env_bytes("CTX_ROOT");
+    if !root.is_empty() && is_dir(&q(&[&root, b"/.contexture"])) {
+        return Some(q(&[&root, b"/.contexture"]));
+    }
+    let mut curr = pwd.to_vec();
+    while !curr.is_empty() && curr != b"/" {
+        if is_dir(&q(&[&curr, b"/.contexture"])) {
+            return Some(q(&[&curr, b"/.contexture"]));
+        }
+        curr = dirname(&curr);
+    }
+    let mut curr = script_dir(me, pwd).unwrap_or_default();
+    while !curr.is_empty() && curr != b"/" {
+        if is_dir(&q(&[&curr, b"/.contexture"])) {
+            return Some(q(&[&curr, b"/.contexture"]));
+        }
+        if curr.rsplit(|&c| c == b'/').next() == Some(b".contexture") {
+            return Some(curr);
+        }
+        curr = dirname(&curr);
+    }
+    is_dir(b".contexture").then(|| q(&[pwd, b"/.contexture"]))
+}
+
+pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    let me = self_path(argv0);
+    let pwd = shell_pwd();
+    let Some(ctx) = find_ctx_dir(&me, &pwd).map(card::strip_nl) else {
+        err_line(b"driver-resolver: ERROR: could not locate .contexture root directory");
+        return 2;
+    };
+    let mut env = Vec::new();
+    if std::env::var_os("CTX_DIR").is_some() {
+        env.push((b"CTX_DIR".to_vec(), ctx.clone()));
+    }
+    let mut r = Res {
+        mark: q(&[&ctx, b"/tmp/locks/storage-moving"]),
+        ctx,
+        me,
+        pwd,
+        env,
+        cli: Vec::new(),
+        target: Vec::new(),
+        method: Vec::new(),
+        mv: freeze::Marker::default(),
+        source_pass: false,
+        decl: gate::Decl::default(),
+        staged: gate::Staged::default(),
+    };
+    let mut i = 0;
+    let mut command: Vec<u8> = Vec::new();
+    while i < a.len() {
+        let w = &a[i];
+        i += 1;
+        if let Some(d) = w.strip_prefix(b"--driver=") {
+            r.cli = d.to_vec();
+        } else if w == b"-d" {
+            let Some(d) = a.get(i) else {
+                err_line(b"driver-resolver: ERROR: -d requires driver name (ERR_INVALID_ARGUMENT)");
+                return 1;
+            };
+            r.cli = d.clone();
+            i += 1;
+        } else if w == b"--help" || w == b"-h" || w == b"help" {
+            out(USAGE);
+            return 0;
+        } else {
+            command = w.clone();
+            break;
+        }
+    }
+    let rest: Vec<Vec<u8>> = a[i..].to_vec();
+    if env_bytes("CTX_HELP") == b"1" {
+        let m: &[u8] = if command == b"exec" || command == b"dispatch" { rest.first().map_or(b"", |x| x.as_slice()) } else { &command };
+        if matches!(m, b"store.put" | b"store.delete" | b"store.batch" | b"store.promote" | b"storage.sweep") {
+            err_line(&q(&[b"driver-resolver: ERROR: ", m, b" refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)"]));
+            return 1;
+        }
+    }
+    r.target = r.configured();
+    let named = |r: &mut Res| {
+        if let Some(n) = rest.first() {
+            r.target = n.clone();
+        }
+    };
+    match command.as_slice() {
+        b"" | b"resolve" | b"--resolve" => {
+            named(&mut r);
+            let p = r.resolved();
+            out(&cat(&p, b"\n"));
+            0
+        }
+        b"capability" | b"--capability" | b"capabilities" | b"--capabilities" => {
+            named(&mut r);
+            let p = r.resolved();
+            match r.verify(&p, &r.target) {
+                Ok(c) => {
+                    out(&cat(&c, b"\n"));
+                    0
+                }
+                Err(()) => 2,
+            }
+        }
+        b"modes" => {
+            if rest.len() > 1 {
+                err_line(b"driver-resolver: ERROR: modes takes at most a driver name (ERR_INVALID_ARGUMENT)");
+                return 1;
+            }
+            named(&mut r);
+            let p = r.resolved();
+            let Ok(c) = r.verify(&p, &r.target) else { return 2 };
+            if let Some(m) = card::desc_modes(&c) {
+                out(&m);
+            }
+            0
+        }
+        b"check" | b"verify" => {
+            named(&mut r);
+            let p = r.resolved();
+            if r.verify(&p, &r.target).is_err() {
+                return 2;
+            }
+            out(&q(&[b"OK: storage driver '", &r.target, b"' verified at ", &p, b"\n"]));
+            0
+        }
+        b"require" | b"has" => {
+            let has = command == b"has";
+            if rest.is_empty() || (has && rest.len() != 1) {
+                err_line(if has { &b"driver-resolver: ERROR: has takes exactly one capability (ERR_INVALID_ARGUMENT)"[..] } else { b"driver-resolver: ERROR: require takes one or more capabilities (ERR_INVALID_ARGUMENT)" });
+                return 1;
+            }
+            for c in &rest {
+                let ok = c.first().is_some_and(u8::is_ascii_lowercase) && c.iter().all(|&b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_');
+                if !ok {
+                    err_line(&q(&[b"driver-resolver: ERROR: malformed capability '", c, b"' (ERR_INVALID_ARGUMENT)"]));
+                    return 1;
+                }
+            }
+            let p = r.resolved();
+            match r.require(has, &p, &r.target, &rest) {
+                Ok(true) => 0,
+                Ok(false) if has => 1,
+                _ => 2,
+            }
+        }
+        b"move-freeze" => r.take(&rest),
+        b"move-release" => r.release(&rest),
+        b"move-state" => r.state(&rest),
+        b"exec" | b"dispatch" => {
+            let Some(m) = rest.first() else {
+                err_line(b"driver-resolver: ERROR: exec requires <subsystem>.<method> argument (ERR_INVALID_ARGUMENT)");
+                return 1;
+            };
+            r.method = m.clone();
+            r.dispatch(rest[1..].to_vec())
+        }
+        c if c.contains(&b'.') => {
+            r.method = command.clone();
+            r.dispatch(rest)
+        }
+        _ => {
+            if rest.is_empty() {
+                r.target = command.clone();
+                let p = r.resolved();
+                out(&cat(&p, b"\n"));
+                return 0;
+            }
+            err_line(&q(&[b"driver-resolver: ERROR: unknown command or invalid method: '", &command, b"' (ERR_INVALID_ARGUMENT)"]));
+            1
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::logical;
+
+    #[test]
+    fn logical_paths() {
+        assert_eq!(logical(b"/a/./b//c/../d"), b"/a/b/d");
+        assert_eq!(logical(b"/.."), b"/");
+        assert_eq!(logical(b"/"), b"/");
+    }
+}
