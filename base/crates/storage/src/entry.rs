@@ -1,10 +1,11 @@
 //! The state the caller left the process in, recorded before the Rust runtime's start changes
 //! it: which of the descriptors 0, 1, and 2 were closed, whether SIGPIPE was ignored, and the
 //! blocked signal mask. The binary's start runs record from a constructor, so every entry
-//! answers as the shell file it replaces: a closed descriptor holds a placeholder that refuses
-//! every read or write (the null device opened the other way) and closes at any exec, so a
-//! child sees it closed as a shell's child did; a child starts with the entry mask, SIGPIPE
-//! ignored when the caller ignored it; this process keeps an ignored SIGPIPE ignored.
+//! answers as the shell file it replaces: a closed descriptor holds a placeholder (the null
+//! device opened the other way, so a read of stdin or a write of stdout or stderr refuses) that
+//! closes at any exec, so a child sees it closed as a shell's child did; a child starts with
+//! the entry mask, SIGPIPE ignored when the caller ignored it; this process keeps an ignored
+//! SIGPIPE ignored.
 
 #[cfg(unix)]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -119,8 +120,8 @@ pub fn sigpipe() {
 pub fn sigpipe() {}
 
 /// A child starts in the signal state the caller left this process in, as a shell's child
-/// did: the entry mask (the mask on_signals adds and the empty one std's Command sets both
-/// replaced), and SIGPIPE ignored when the caller ignored it (std's Command resets it). The
+/// did: the entry mask (replacing the mask on_signals adds, which std's Command passes on),
+/// and SIGPIPE ignored when the caller ignored it (std's Command resets it). The
 /// placeholders of closed descriptors close at the exec by themselves. Async signal safe.
 #[cfg(unix)]
 pub fn child(c: &mut std::process::Command) {
