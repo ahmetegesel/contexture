@@ -156,6 +156,37 @@ pub fn glob_names(dir: &[u8], leaf: &[u8]) -> Vec<Vec<u8>> {
     names
 }
 
+/// The standard output as a writer reporting every refused write: the std handle counts a
+/// write refused as a bad descriptor as done, which would lose an answer at rc 0.
+#[cfg(unix)]
+pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
+    use std::os::fd::AsFd;
+    Ok(Box::new(fs::File::from(std::io::stdout().as_fd().try_clone_to_owned()?)))
+}
+
+#[cfg(not(unix))]
+pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
+    Ok(Box::new(std::io::stdout()))
+}
+
+/// A broken pipe ends the process by SIGPIPE, as it ends the shell file each entry replaces;
+/// the Rust runtime ignores the signal, which would turn the write into a failed one.
+#[cfg(unix)]
+pub fn default_sigpipe() {
+    extern "C" {
+        fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
+    }
+    const SIGPIPE: std::os::raw::c_int = 13;
+    const SIG_DFL: usize = 0;
+    // SAFETY: restores one signal's default disposition before any thread or child starts
+    unsafe {
+        signal(SIGPIPE, SIG_DFL);
+    }
+}
+
+#[cfg(not(unix))]
+pub fn default_sigpipe() {}
+
 /// The base name of an invoked program, as the shell's ${0##*/}.
 pub fn base_name(argv0: &OsString) -> Vec<u8> {
     let b = os_bytes(argv0);

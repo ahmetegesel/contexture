@@ -7,6 +7,7 @@ use std::io::Write;
 const ENTRIES: &[&str] = &["store-data"];
 
 fn main() {
+    ctx_storage::sys::default_sigpipe();
     let mut args = std::env::args_os();
     let argv0 = args.next().unwrap_or_default();
     let rest: Vec<OsString> = args.collect();

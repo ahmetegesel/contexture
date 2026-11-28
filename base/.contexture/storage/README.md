@@ -630,7 +630,11 @@ a data file names no search modes, and a `modes` line refuses as an unknown fiel
 the fix;
 any other argument after the namespace, or a repeated flag, refuses rc 1; the reader checks
 the field lines in process, writing no scratch file, and a data file it cannot read refuses
-rc 2 naming no path. The data file reads LF and CRLF alike (a carriage return ending a line
+rc 2 naming no path. An output that refuses the answer (a full disk, a descriptor not open
+for writing) refuses rc 2, `store-data: the answer cannot be written`, a listing included,
+so a reader never takes a lost answer for the whole; a broken pipe ends the reader by
+SIGPIPE, as it ended the shell reader, and a closed output reads as the null device. The
+data file reads LF and CRLF alike (a carriage return ending a line
 is dropped before the line is read). `store-data --list` answers
 every valid declaration of both module roots, one `<namespace><TAB><root>` line each (the root the
 namespace when none is declared or the module is installed under an alias, then

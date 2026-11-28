@@ -2,8 +2,8 @@
 //! shell reader's calling convention byte for byte (its arguments, its ten line answer and
 //! tagged families, its listings, its refusal lines under `store-data: `, and its exit codes:
 //! 0 the answer, 1 a malformed declaration or argument or a listing that left one out, 2 an
-//! unreadable drawer, install record area, or data file, 3 no data file declares the
-//! namespace).
+//! unreadable drawer, install record area, or data file, or an answer the output refused, 3
+//! no data file declares the namespace).
 
 use std::ffi::OsString;
 use std::fs;
@@ -13,21 +13,37 @@ use crate::datafile::{self, awk_fields, records, Want};
 use crate::keyrule::namespace_ok;
 use crate::sys::{
     cat, dirname, env_bytes, exists, glob_names, is_dir, is_file, os_bytes, path_of, readable, searchable, shell_pwd,
+    stdout_writer,
 };
 
 struct Out {
-    stdout: io::BufWriter<io::Stdout>,
+    /// none when the standard output cannot be taken as a writer
+    stdout: Option<io::BufWriter<Box<dyn Write>>>,
+    /// the output refused a write, so what the reader got is not the whole answer
+    lost: bool,
 }
 
 impl Out {
     fn put(&mut self, b: &[u8]) {
-        let _ = self.stdout.write_all(b);
+        if self.lost {
+            return;
+        }
+        self.lost = match self.stdout.as_mut() {
+            Some(w) => w.write_all(b).is_err(),
+            None => true,
+        };
+    }
+
+    fn flush(&mut self) {
+        if let (false, Some(w)) = (self.lost, self.stdout.as_mut()) {
+            self.lost = w.flush().is_err();
+        }
     }
 
     /// One refusal line, after whatever the answer printed so far, as the shell's streams
     /// interleave.
     fn err(&mut self, m: &[u8]) {
-        let _ = self.stdout.flush();
+        self.flush();
         let mut line = b"store-data: ".to_vec();
         line.extend_from_slice(m);
         line.push(b'\n');
@@ -166,9 +182,13 @@ fn workspace() -> Vec<u8> {
 }
 
 pub fn main(args: &[OsString]) -> i32 {
-    let mut out = Out { stdout: io::BufWriter::new(io::stdout()) };
+    let mut out = Out { stdout: stdout_writer().ok().map(io::BufWriter::new), lost: false };
     let code = run(args, &mut out);
-    let _ = out.stdout.flush();
+    out.flush();
+    if out.lost {
+        out.err(b"the answer cannot be written");
+        return 2;
+    }
     code
 }
 
