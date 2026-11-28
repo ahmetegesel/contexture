@@ -1,9 +1,10 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { FIXTURE_PLACE, RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
+import { CARGO_FILES, isCargoFile, NATIVE_BINARY, PLACED } from '../support/native';
 import { ROOT } from '../support/root';
 import { DRIVERS, probeFts5, stage } from '../support/stage';
 
@@ -14,7 +15,7 @@ function files(dir: string, skip: string): string[] {
 }
 
 describe('stage', () => {
-  it('the stage holds exactly the tracked base/ payload with its executable modes', async () => {
+  it('the stage holds exactly the tracked base/ payload with its executable modes, the native binary at each placed path, and no Rust source', async () => {
     const sb = stage();
     const tracked = await exec('git', ['ls-files', '-s', 'base'], { cwd: ROOT });
     expect(tracked.code, tracked.stderr).toBe(0);
@@ -23,9 +24,14 @@ describe('stage', () => {
       .split('\n')
       .map((l) => {
         const [meta, path] = l.split('\t');
-        return { path: relative('base', path), exec: meta.startsWith('100755') };
+        return { path: path!, exec: meta!.startsWith('100755') };
       })
+      .filter((s) => !isCargoFile(s.path))
+      .concat(PLACED.map((p) => ({ path: p, exec: true })))
+      .map((s) => ({ path: relative('base', s.path), exec: s.exec }))
       .sort((a, b) => (a.path < b.path ? -1 : 1));
+    expect(CARGO_FILES.filter((c) => existsSync(join(sb, relative('base', c))))).toEqual([]);
+    for (const p of PLACED) expect(readFileSync(join(sb, relative('base', p))).equals(readFileSync(NATIVE_BINARY)), p).toBe(true);
     expect(shipped.length).toBeGreaterThan(0);
     expect(files(sb, join('.contexture', 'tmp'))).toEqual(shipped.map((s) => s.path));
     for (const s of shipped) {

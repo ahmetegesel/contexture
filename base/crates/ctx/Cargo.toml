@@ -1,0 +1,15 @@
+[package]
+name = "ctx"
+description = "The native ctx: one binary answering each replaced file by the name it is invoked under"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ctx"
+path = "src/main.rs"
+
+[dependencies]
+ctx-storage = { path = "../storage" }

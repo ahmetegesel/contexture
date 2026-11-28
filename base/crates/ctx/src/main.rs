@@ -1,0 +1,27 @@
+//! The native ctx: one binary placed at each replaced file's path, answering that file's
+//! calling convention by the base name it is invoked under.
+
+use std::ffi::OsString;
+use std::io::Write;
+
+const ENTRIES: &[&str] = &["store-data"];
+
+fn main() {
+    let mut args = std::env::args_os();
+    let argv0 = args.next().unwrap_or_default();
+    let rest: Vec<OsString> = args.collect();
+    let name = ctx_storage::sys::base_name(&argv0);
+    let code = match name.as_slice() {
+        b"store-data" => ctx_storage::store_data::main(&rest),
+        _ => {
+            let _ = writeln!(
+                std::io::stderr(),
+                "ctx: no native entry is named '{}' (the entries: {})",
+                String::from_utf8_lossy(&name),
+                ENTRIES.join(", ")
+            );
+            2
+        }
+    };
+    std::process::exit(code);
+}

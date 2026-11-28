@@ -1,5 +1,6 @@
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { CARGO_FILES } from './native';
 import { PRERELEASE, probeFts5 } from './probe';
 import { ROOT } from './root';
 import { sandbox } from './sandbox';
@@ -16,8 +17,14 @@ export const DRIVERS: readonly Driver[] = ALL.filter((d) => SELECTED.split(',').
 const BASE = join(ROOT, 'base');
 export const FIXTURE_PACKAGE = join(ROOT, 'tests/fixtures/storage-fixture');
 const FIXTURE_DRIVER = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
-// the legacy layer path stays unshipped until the idea legacy-sunset retires the composer's cleanup
-const UNSHIPPED = [join('.contexture', 'tmp'), 'AGENTS.generated.md', join('.contexture', 'laws', 'AGENTS.generated.md')];
+// the legacy layer path stays unshipped until the idea legacy-sunset retires the composer's
+// cleanup; the native ctx's Rust sources never ship, its placed binary does
+const UNSHIPPED = [
+  join('.contexture', 'tmp'),
+  'AGENTS.generated.md',
+  join('.contexture', 'laws', 'AGENTS.generated.md'),
+  ...CARGO_FILES.map((c) => relative('base', c)),
+];
 
 function shipped(src: string): boolean {
   const rel = relative(BASE, src);

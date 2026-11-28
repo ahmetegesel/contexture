@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isCargoFile } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, kids, text } from './walk';
@@ -382,12 +383,18 @@ describe('the payload path tables', () => {
       expect(tracked.length).toBeGreaterThan(0);
     });
 
+    // the loader and the native ctx's Rust sources are the tracked base/ paths outside the payload roots
+    const outside = (p: string): boolean => p !== 'base/AGENTS.md' && !isCargoFile(p) && !declared.some((r) => under(p, r));
+
     it('every tracked base/ path sits under a declared root', () => {
-      expect(tracked.filter((p) => p !== 'base/AGENTS.md' && !declared.some((r) => under(p, r)))).toEqual([]);
+      expect(tracked.filter(outside)).toEqual([]);
     });
 
     it('the instrument flags a path outside the declared roots', () => {
-      expect(['base/.contexture/stray', 'base/.contexture/ctx'].filter((p) => !declared.some((r) => under(p, r)))).toEqual(['base/.contexture/stray']);
+      expect(['base/.contexture/stray', 'base/.contexture/ctx', 'base/Cargo.toml', 'base/crates/ctx/src/main.rs', 'base/cratesx'].filter(outside)).toEqual([
+        'base/.contexture/stray',
+        'base/cratesx',
+      ]);
     });
 
     it.each(declared)('the payload root %s carries tracked files', (root) => {

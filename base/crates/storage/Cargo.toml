@@ -1,0 +1,12 @@
+[package]
+name = "ctx-storage"
+description = "The storage core of the native ctx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ctx_storage"
+path = "src/lib.rs"

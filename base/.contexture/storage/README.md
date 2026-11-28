@@ -34,6 +34,22 @@ storage/
   README.md                 this contract
 ```
 
+## The native build
+
+The storage core is moving to the native ctx piece by piece: one Rust binary that answers
+each replaced shell file by the name it is invoked under, its calling convention kept byte
+for byte (arguments, answers, refusal lines, exit codes). Its sources sit beside the
+payload in the repository, `base/Cargo.toml` (the Cargo workspace) and `base/crates/`
+(`storage`, the storage core's code and unit tests; `ctx`, the binary dispatching on its
+name), and never ship: the test stage and the payload censuses leave them out, and
+`install.sh` copies only `base/.contexture/` and `base/AGENTS.md`. The build writes its
+output to `target/` at the repository root, outside `base/`, and the build step places a
+copy of the binary at each replaced path, where git ignores it. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
+cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
+places the binary, and the suite's global setup does the same before any test, refusing
+with that command when cargo is missing or the build fails. It needs Rust stable and no
+crate beyond the standard library.
+
 ## The store contract
 
 The store-only driver card is contract 4, which describes posix exactly: the driver

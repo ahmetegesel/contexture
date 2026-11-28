@@ -26,6 +26,7 @@
     "test:toolchain-filters": "vitest run --project toolchain-filters",
     "test:docs-discipline": "vitest run --project docs-discipline",
     "test:ast-doc-graph": "vitest run --project ast-doc-graph",
+    "build:native": "bun support/build-native.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

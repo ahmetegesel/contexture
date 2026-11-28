@@ -1,0 +1,359 @@
+//! store-data: the storage core's private reader of a module's data file, answering the
+//! shell reader's calling convention byte for byte (its arguments, its ten line answer and
+//! tagged families, its listings, its refusal lines under `store-data: `, and its exit codes:
+//! 0 the answer, 1 a malformed declaration or argument or a listing that left one out, 2 an
+//! unreadable drawer, install record area, or data file, 3 no data file declares the
+//! namespace).
+
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Write};
+
+use crate::datafile::{self, awk_fields, records, Want};
+use crate::keyrule::namespace_ok;
+use crate::sys::{
+    cat, dirname, env_bytes, exists, glob_names, is_dir, is_file, os_bytes, path_of, readable, searchable, shell_pwd,
+};
+
+struct Out {
+    stdout: io::BufWriter<io::Stdout>,
+}
+
+impl Out {
+    fn put(&mut self, b: &[u8]) {
+        let _ = self.stdout.write_all(b);
+    }
+
+    /// One refusal line, after whatever the answer printed so far, as the shell's streams
+    /// interleave.
+    fn err(&mut self, m: &[u8]) {
+        let _ = self.stdout.flush();
+        let mut line = b"store-data: ".to_vec();
+        line.extend_from_slice(m);
+        line.push(b'\n');
+        let _ = io::stderr().write_all(&line);
+    }
+}
+
+fn q(parts: &[&[u8]]) -> Vec<u8> {
+    parts.concat()
+}
+
+struct Drawer {
+    modules: Vec<u8>,
+    extension_modules: Vec<u8>,
+    state: Vec<u8>,
+    retained: Vec<u8>,
+}
+
+impl Drawer {
+    fn new(ws: &[u8]) -> Self {
+        let state = cat(ws, b"/.contexture/extensions/.state");
+        Drawer {
+            modules: cat(ws, b"/.contexture/modules"),
+            extension_modules: cat(ws, b"/.contexture/extensions/modules"),
+            retained: cat(&state, b"/retained"),
+            state,
+        }
+    }
+
+    /// The kept data's folder can be walked or does not exist; else its one line, when loud.
+    fn retained_ok(&self, out: &mut Out, loud: bool) -> bool {
+        let walkable = |p: &[u8]| is_dir(p) && readable(p) && searchable(p);
+        if exists(&self.state) && !walkable(&self.state) {
+            if loud {
+                out.err(b"the install record area cannot be read, so the kept data declarations are unknown");
+            }
+            return false;
+        }
+        if exists(&self.retained) && !walkable(&self.retained) {
+            if loud {
+                out.err(b"the kept data declarations cannot be read");
+            }
+            return false;
+        }
+        true
+    }
+
+    /// A module root holds a data carrying module of that name, which then serves it.
+    fn shadowed(&self, ns: &[u8]) -> bool {
+        is_file(&q(&[&self.modules, b"/", ns, b"/data"])) || is_file(&q(&[&self.extension_modules, b"/", ns, b"/data"]))
+    }
+
+    /// The parse of the namespace's data file at path, with the alias read from the install
+    /// records (an extension module) or the kept data's origin; Err carries the exit code and
+    /// the refusal.
+    fn parse(&self, ns: &[u8], path: &[u8], want: Want) -> Result<(Vec<u8>, datafile::Declaration), (i32, Vec<u8>)> {
+        let mut recs: Vec<Vec<u8>> = Vec::new();
+        let unknown_root = || {
+            (2, q(&[b"the install record area cannot be read, so the storage root of namespace '", ns, b"' is unknown"]))
+        };
+        let origin_unread = || {
+            (2, q(&[b"the origin of the kept data of namespace '", ns, b"' cannot be read, so its storage root is unknown"]))
+        };
+        if path.starts_with(&cat(&self.extension_modules, b"/")) {
+            if exists(&self.state) {
+                if !is_dir(&self.state) || !readable(&self.state) || !searchable(&self.state) {
+                    return Err(unknown_root());
+                }
+                let Ok(rd) = fs::read_dir(path_of(&self.state)) else { return Err(unknown_root()) };
+                let mut names: Vec<Vec<u8>> = rd
+                    .filter_map(|e| e.ok())
+                    .map(|e| os_bytes(&e.file_name()))
+                    .filter(|n| n.first() != Some(&b'.') && n.ends_with(b".files"))
+                    .collect();
+                names.sort();
+                for n in names {
+                    let rec = q(&[&self.state, b"/", &n]);
+                    if !is_file(&rec) {
+                        continue;
+                    }
+                    if !readable(&rec) {
+                        return Err(unknown_root());
+                    }
+                    recs.push(rec);
+                }
+            }
+        } else if path.starts_with(&cat(&self.retained, b"/")) {
+            let origin = cat(path.strip_suffix(b"/data").unwrap_or(path), b"/origin");
+            if !is_file(&origin) || !readable(&origin) {
+                return Err(origin_unread());
+            }
+            recs.push(origin);
+        }
+        let mut aliased = false;
+        for r in &recs {
+            let Ok(content) = fs::read(path_of(r)) else {
+                return Err(if path.starts_with(&cat(&self.retained, b"/")) { origin_unread() } else { unknown_root() });
+            };
+            for line in records(&content) {
+                let f = awk_fields(line);
+                if f.len() == 3 && f[0] == b"module" && f[1] == ns && f[2] != ns {
+                    aliased = true;
+                }
+            }
+        }
+        let Ok(content) = fs::read(path_of(path)) else {
+            return Err((2, q(&[b"the data file of namespace '", ns, b"' cannot be read"])));
+        };
+        let fname = path.rsplit(|&c| c == b'/').next().unwrap_or(path);
+        let decl = datafile::parse(&content, fname, ns, aliased).map_err(|m| (1, m))?;
+        datafile::check_field_lines(&decl).map_err(|m| (1, m))?;
+        Ok((datafile::answer(&decl, path, want), decl))
+    }
+}
+
+/// The workspace root: CTX_STORE_WORKSPACE, else the nearest folder holding .contexture
+/// walking up from the working folder, else the working folder.
+fn workspace() -> Vec<u8> {
+    let ws = env_bytes("CTX_STORE_WORKSPACE");
+    if !ws.is_empty() {
+        return ws;
+    }
+    let pwd = shell_pwd();
+    let mut cur = pwd.clone();
+    while !cur.is_empty() && cur != b"/" {
+        if is_dir(&cat(&cur, b"/.contexture")) {
+            return cur;
+        }
+        let up = dirname(&cur);
+        if up == cur {
+            break;
+        }
+        cur = up;
+    }
+    pwd
+}
+
+pub fn main(args: &[OsString]) -> i32 {
+    let mut out = Out { stdout: io::BufWriter::new(io::stdout()) };
+    let code = run(args, &mut out);
+    let _ = out.stdout.flush();
+    code
+}
+
+fn run(args: &[OsString], out: &mut Out) -> i32 {
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    let first = a.first().cloned().unwrap_or_default();
+    let listing = first == b"--list" || first == b"--retained";
+    let mut want = Want::default();
+    if listing {
+        if a.len() > 1 {
+            out.err(&q(&[b"unexpected argument '", &a[1], b"' (store-data ", &first, b" takes no argument)"]));
+            return 1;
+        }
+    } else {
+        for arg in &a[a.len().min(1)..] {
+            match arg.as_slice() {
+                b"--with-fallback" if !want.fallback => want.fallback = true,
+                b"--with-fields" if !want.fields => want.fields = true,
+                b"--with-unsearched" if !want.unsearched => want.unsearched = true,
+                _ => {
+                    out.err(&q(&[
+                        b"unexpected argument '",
+                        arg,
+                        b"' (store-data <namespace> [--with-fallback] [--with-fields] [--with-unsearched], store-data --list, or store-data --retained)",
+                    ]));
+                    return 1;
+                }
+            }
+        }
+        if !namespace_ok(&first) {
+            out.err(&q(&[b"malformed namespace '", &first, b"'"]));
+            return 1;
+        }
+    }
+
+    let ws = workspace();
+    let d = Drawer::new(&ws);
+    if !is_dir(&d.modules) {
+        out.err(b"no module drawer at the workspace root");
+        return 2;
+    }
+
+    if first == b"--retained" {
+        return retained(&d, out);
+    }
+    if first == b"--list" {
+        return list(&d, out);
+    }
+
+    let ns = first;
+    let mut found: Option<Vec<u8>> = None;
+    for root in [&d.modules, &d.extension_modules] {
+        let f = q(&[root, b"/", &ns, b"/data"]);
+        if is_file(&f) {
+            found = Some(f);
+            break;
+        }
+    }
+    if found.is_none() {
+        if !d.retained_ok(out, false) {
+            out.err(&q(&[b"the install record area cannot be read, so whether namespace '", &ns, b"' is kept data is unknown"]));
+            return 2;
+        }
+        let f = q(&[&d.retained, b"/", &ns, b"/data"]);
+        if is_file(&f) {
+            found = Some(f);
+        }
+    }
+    let Some(path) = found else {
+        out.err(&q(&[b"namespace '", &ns, b"' is declared by no module data file"]));
+        return 3;
+    };
+    match d.parse(&ns, &path, want) {
+        Ok((ans, _)) => {
+            out.put(&ans);
+            0
+        }
+        Err((code, m)) => {
+            out.err(&m);
+            code
+        }
+    }
+}
+
+/// store-data --retained: namespace TAB package TAB original module name per kept
+/// declaration no module root shadows.
+fn retained(d: &Drawer, out: &mut Out) -> i32 {
+    let mut left = 0;
+    if !d.retained_ok(out, true) {
+        return 1;
+    }
+    let mut rows: Vec<Vec<u8>> = Vec::new();
+    for ns in glob_names(&d.retained, b"data") {
+        if !is_file(&q(&[&d.retained, b"/", &ns, b"/data"])) {
+            continue;
+        }
+        if !namespace_ok(&ns) {
+            out.err(&q(&[b"the kept data folder '", &ns, b"' names no namespace"]));
+            left = 1;
+            continue;
+        }
+        if d.shadowed(&ns) {
+            out.err(&q(&[b"the kept data of namespace '", &ns, b"' is shadowed by a module of that name, so it is left out"]));
+            left = 1;
+            continue;
+        }
+        let origin = fs::read(path_of(&q(&[&d.retained, b"/", &ns, b"/origin"]))).ok();
+        let (mut p, mut m): (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
+        for line in origin.as_deref().map(records).unwrap_or_default() {
+            let f = awk_fields(line);
+            if f.len() == 2 && f[0] == b"package" && p.is_empty() {
+                p = f[1].to_vec();
+            }
+            if f.len() == 3 && f[0] == b"module" && f[1] == ns.as_slice() && m.is_empty() {
+                m = f[2].to_vec();
+            }
+        }
+        if p.is_empty() || m.is_empty() {
+            out.err(&q(&[b"the origin of the kept data of namespace '", &ns, b"' cannot be read"]));
+            left = 1;
+            continue;
+        }
+        rows.push(q(&[&ns, b"\t", &p, b"\t", &m, b"\n"]));
+    }
+    rows.sort();
+    for r in rows {
+        out.put(&r);
+    }
+    left
+}
+
+/// store-data --list: namespace TAB root [TAB fallback root] per valid declaration of both
+/// module roots and the kept data, the workspace module serving a name both roots hold.
+fn list(d: &Drawer, out: &mut Out) -> i32 {
+    let mut left = 0;
+    let mut seen = b" ".to_vec();
+    let mut rows: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    for (root, kept) in [(&d.modules, false), (&d.extension_modules, false), (&d.retained, true)] {
+        for ns in glob_names(root, b"data") {
+            let path = q(&[root, b"/", &ns, b"/data"]);
+            if !is_file(&path) {
+                continue;
+            }
+            let probe = q(&[b" ", &ns, b" "]);
+            if seen.windows(probe.len()).any(|w| w == probe.as_slice()) {
+                if kept {
+                    out.err(&q(&[b"the kept data of namespace '", &ns, b"' is shadowed by a module of that name, so it is left out"]));
+                    left = 1;
+                }
+                continue;
+            }
+            seen.extend_from_slice(&ns);
+            seen.push(b' ');
+            if !namespace_ok(&ns) {
+                out.err(&q(&[
+                    b"the module folder '",
+                    &ns,
+                    b"' names no namespace: a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit",
+                ]));
+                left = 1;
+                continue;
+            }
+            rows.push((ns, path));
+        }
+    }
+    rows.sort_by(|a, b| q(&[&a.0, b"\t", &a.1]).cmp(&q(&[&b.0, b"\t", &b.1])));
+    let want = Want { fallback: true, ..Want::default() };
+    for (ns, path) in rows {
+        match d.parse(&ns, &path, want) {
+            Ok((_, decl)) => {
+                let mut row = q(&[&ns, b"\t", &decl.root]);
+                if !decl.fallback.is_empty() {
+                    row = q(&[&row, b"\t", &decl.fallback]);
+                }
+                row.push(b'\n');
+                out.put(&row);
+            }
+            Err((_, m)) => {
+                out.err(&q(&[b"namespace '", &ns, b"': ", &m]));
+                left = 1;
+            }
+        }
+    }
+    if left == 0 && !d.retained_ok(out, true) {
+        left = 1;
+    }
+    left
+}

@@ -14,7 +14,7 @@ Plugin pairs live under the plugin (`plugins/toolchain-filters/tests/`) and run 
 
 ## The vitest harness
 
-TypeScript tests that drive the shipped product (sh and the system awk, staged from `base/` and `plugins/` as shipped) as child processes. Every command runs from this folder; the first time, `bun install --frozen-lockfile` restores the tooling.
+TypeScript tests that drive the shipped product (sh and the system awk, staged from `base/` and `plugins/` as shipped) as child processes. Every command runs from this folder; the first time, `bun install --frozen-lockfile` restores the tooling. The native ctx (the Rust binary replacing the storage core's shell files one by one, its sources in `base/Cargo.toml` and `base/crates/`) is built before any test: the global setup (`support/global-setup.ts`) runs `support/native.ts`, which builds it with cargo into `target/` at the repository root and places a copy at each replaced path (`support/native.ts` names them), or refuses naming the command `CARGO_TARGET_DIR=target cargo build --release --manifest-path base/Cargo.toml`; `bun run build:native` does the same alone. The stage copies the placed binary and never the Rust sources.
 
 - `package.json`: the test tooling, installed with bun from this folder (`bun.lock` is tracked, `node_modules/` is not); its only dev dependencies are vitest, typescript, and @types/node, pinned exactly. The commands:
   - `bun run test`: every default project (all but `driver-smoke`, through vitest's negated project filter `--project '!driver-smoke'`); the whole suite during the work.

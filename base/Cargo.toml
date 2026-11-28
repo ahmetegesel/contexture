@@ -1,0 +1,17 @@
+# the native ctx: one multi call binary (crates/ctx) over the storage crate (crates/storage);
+# build it from the repository root with
+#   CARGO_TARGET_DIR=target cargo build --release --manifest-path base/Cargo.toml
+# (the test suite's global setup runs that and places the binary at each replaced path)
+[workspace]
+resolver = "2"
+members = ["crates/ctx", "crates/storage"]
+
+[workspace.package]
+version = "0.85.0"
+edition = "2021"
+rust-version = "1.93"
+license = "MIT"
+publish = false
+
+[profile.release]
+strip = true

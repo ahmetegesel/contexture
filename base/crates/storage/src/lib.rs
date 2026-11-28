@@ -1,0 +1,8 @@
+//! The storage core of the native ctx: each module answers one piece of the shell storage
+//! core byte for byte, the shell engine being the parity target.
+
+pub mod datafile;
+pub mod fields;
+pub mod keyrule;
+pub mod store_data;
+pub mod sys;
