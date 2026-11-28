@@ -47,16 +47,18 @@ options:
 ";
 
 /// What a hangup, interrupt, or termination cleans up: armed once the call stages a payload or
-/// takes the freeze (the shell's traps), the staged file, the take's waited child, and the
-/// take's own marker.
+/// takes the freeze (the shell's traps), the staged file, the child in flight (a handshake's
+/// driver call or the take's drain probe) with the handshake's scratch file, and the take's own
+/// marker.
 struct Held {
     armed: bool,
     stage: Option<Vec<u8>>,
     child: i32,
+    errf: Option<Vec<u8>>,
     marker: Option<Vec<u8>>,
 }
 
-static HELD: Mutex<Held> = Mutex::new(Held { armed: false, stage: None, child: 0, marker: None });
+static HELD: Mutex<Held> = Mutex::new(Held { armed: false, stage: None, child: 0, errf: None, marker: None });
 static TRAPS: Once = Once::new();
 
 fn held() -> MutexGuard<'static, Held> {
@@ -67,6 +69,9 @@ fn release_held(h: &mut Held) {
     if h.child > 0 {
         crate::sys::stop_child(h.child);
         h.child = 0;
+    }
+    if let Some(f) = h.errf.take() {
+        let _ = std::fs::remove_file(path_of(&f));
     }
     if let Some(s) = h.stage.take() {
         let _ = std::fs::remove_file(path_of(&s));
@@ -90,6 +95,20 @@ fn on_signal(code: i32) -> ! {
 fn arm() {
     TRAPS.call_once(|| crate::sys::on_signals(on_signal));
     held().armed = true;
+}
+
+/// A child started and marked as the one in flight under one hold of HELD, so a signal that
+/// arrives as it starts finds it (the shell's $! names the child from its fork).
+fn start(c: &mut Command) -> std::io::Result<std::process::Child> {
+    let mut h = held();
+    let child = c.spawn()?;
+    h.child = child.id() as i32;
+    Ok(child)
+}
+
+/// The child in flight has ended and been reaped.
+fn ended() {
+    held().child = 0;
 }
 
 /// The call ends: what it holds given back (the shell's EXIT trap and move_abort), then rc.
@@ -205,16 +224,19 @@ impl Res {
 
     /// `<driver> capability` from /dev/null, its stderr to the file given (else nowhere): the
     /// exit code and the card as $(...) captures it; a driver that cannot be run answers the
-    /// shell's exit code, its line written to the file given.
+    /// shell's exit code, its line written to the file given. The call is the child in flight,
+    /// so a signal while the gate holds a stage ends it with the resolver.
     fn capture(&self, path: &[u8], errf: Option<&std::fs::File>) -> (i32, Vec<u8>) {
         let run = |as_script: bool| {
             let mut c = self.command(path, &[b"capability"], as_script);
-            c.stdin(Stdio::null());
+            c.stdin(Stdio::null()).stdout(Stdio::piped());
             c.stderr(match errf.and_then(|f| f.try_clone().ok()) {
                 Some(f) => Stdio::from(f),
                 None => Stdio::null(),
             });
-            c.output()
+            let out = start(&mut c)?.wait_with_output();
+            ended();
+            out
         };
         let r = match run(false) {
             Err(e) if e.raw_os_error() == Some(ENOEXEC) => run(true),
@@ -242,7 +264,7 @@ impl Res {
             let mut c = self.command(src, &[b"storage.health", ns], as_script);
             c.stdin(Stdio::null()).stderr(Stdio::null());
             c.stdout(answer.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null()));
-            c.spawn()
+            start(&mut c)
         };
         let child = match spawn(false) {
             Err(e) if e.raw_os_error() == Some(ENOEXEC) => spawn(true),
@@ -252,9 +274,8 @@ impl Res {
             Ok(c) => c,
             Err(e) => return spawn_rc(&e),
         };
-        held().child = child.id() as i32;
         let rc = child.wait().map(status_rc).unwrap_or(1);
-        held().child = 0;
+        ended();
         rc
     }
 

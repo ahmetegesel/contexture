@@ -2,7 +2,7 @@
 //! handshake every driver but the core posix path proves before it serves, the require and has
 //! probes, and the verdicts cached in the drawer's scratch while fresh.
 
-use super::{err_line, Res};
+use super::{err_line, held, Res};
 use crate::sys::{is_file, mkdir_p, mktemp, path_of, q, searchable};
 
 const STORE_FUNCTIONS: &[u8] = b"list get put delete batch scan";
@@ -270,10 +270,12 @@ impl Res {
     /// of the drawer; a failing driver refuses with its first stderr line, else its exit code.
     fn card(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
         let errf = if mkdir_p(&q(&[&self.ctx, b"/tmp"])) { mktemp(&q(&[&self.ctx, b"/tmp/cap-err."])) } else { None };
+        held().errf = errf.as_ref().map(|(p, _)| p.clone());
         let (rc, out) = self.capture(path, errf.as_ref().map(|(_, f)| f));
         let first = errf.as_ref().map(|(p, _)| {
             let b = std::fs::read(path_of(p)).unwrap_or_default();
             let _ = std::fs::remove_file(path_of(p));
+            held().errf = None;
             let mut l = b.split(|&c| c == b'\n').next().unwrap_or_default().to_vec();
             l.retain(|&c| c != 0);
             l

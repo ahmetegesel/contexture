@@ -150,6 +150,21 @@ describe('the key and value gate at the resolver\'s dispatch', { concurrent: tru
     expect(await signalStaging('gate-signal-alone', sig, false)).toEqual([rc, '', [], [], true]);
   });
 
+  it.each([['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const)('[the-engine-r-kvr01, the-engine-r28] a %s to the resolver alone while a staged put waits on the driver\'s handshake stops that capability call, removes the staged file and the handshake\'s scratch, and exits %d', async (sig, rc) => {
+    const r = recorder('gate-signal-handshake');
+    const pidFile = join(r.sb, 'cap.pid');
+    // the driver's card never comes: its capability call records its pid and sleeps
+    writeFileSync(join(r.sb, '.contexture/extensions/storage/drivers/rec/driver'), `#!/bin/sh\nprintf '%s\\n' $$ > '${pidFile}'\nexec sleep 30\n`, { mode: 0o755 });
+    const run = launch(resolver(r.sb), ['store.put', 'deep', 'u/a'], { cwd: r.sb, input: 'v', timeout: 30_000, env: { CTX_ROOT: r.sb } });
+    expect(await waitFor(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8').endsWith('\n'), 20_000, 25), 'the handshake runs').toBe(true);
+    const capability = Number(readFileSync(pidFile, 'utf8'));
+    run.signal(sig);
+    const done = await run.result;
+    const tmp = join(r.sb, '.contexture/tmp');
+    const scratch = readdirSync(tmp).filter((n) => n.startsWith('cap-err.'));
+    expect([done.code, done.stdout, staged(tmp), scratch, r.log(), await waitFor(() => !alive(capability), 5_000)]).toEqual([rc, '', [], [], [], true]);
+  });
+
   it('[the-engine-r-kvr01, the-engine-r26] a module call through the library meets the same line, and no driver runs', async () => {
     const r = recorder('gate-library');
     const call = (fn: string, ...args: string[]) => moduleCall(r.sb, 'deep', join(r.sb, LIBRARY), fn, args, { input: 'v', env: { CTX_STORE_ROOT: r.sb } });
