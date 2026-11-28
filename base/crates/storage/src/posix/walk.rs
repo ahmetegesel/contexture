@@ -166,22 +166,26 @@ impl Drv {
         all
     }
 
-    fn names_of(&mut self, dir: &[u8]) -> Option<HashSet<Vec<u8>>> {
-        if let Some(c) = self.cache.as_mut() {
-            if let Some(hit) = c.get(dir) {
-                return hit.clone();
-            }
-            let v = names(dir).map(|n| n.into_iter().collect::<HashSet<_>>());
-            c.insert(dir.to_vec(), v.clone());
-            return v;
+    /// The folder holds an entry of exactly this name; a folder that cannot be read holds none.
+    fn has_name(&mut self, dir: &[u8], name: &[u8]) -> bool {
+        let Some(c) = self.cache.as_mut() else {
+            return names(dir).is_some_and(|n| n.iter().any(|e| e == name));
+        };
+        if !c.contains_key(dir) {
+            c.insert(dir.to_vec(), names(dir).map(|n| n.into_iter().collect()));
         }
-        names(dir).map(|n| n.into_iter().collect())
+        c.get(dir).is_some_and(|v| v.as_ref().is_some_and(|n| n.contains(name)))
     }
 
     /// Folder listings reused for the rest of the call: a read only walk asks one folder for
     /// many keys.
     pub fn cache_listings(&mut self) {
         self.cache = Some(HashMap::new());
+    }
+
+    /// The reused listings dropped: the next read asks each folder again.
+    pub fn drop_listings(&mut self) {
+        self.cache = None;
     }
 
     /// The exact key under one root folder (a case twin is absent): each path segment's stored
@@ -199,7 +203,7 @@ impl Drv {
             if !crate::sys::exists(&p) {
                 return false;
             }
-            if !self.names_of(&d).is_some_and(|n| n.contains(&name)) {
+            if !self.has_name(&d, &name) {
                 return false;
             }
             if last {

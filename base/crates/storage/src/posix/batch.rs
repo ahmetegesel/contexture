@@ -444,6 +444,8 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8]) {
             }
         }
     }
+    // the commit landed whole under the lock, so each folder's listing is read once for every put
+    d.cache_listings();
     for x in acts.iter().filter(|x| x.put) {
         let path = d.path(&x.key);
         if let Some(f) = d.fold_twin(&x.key, &path) {
@@ -465,6 +467,7 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8]) {
             );
         }
     }
+    d.drop_listings();
     state().undo = None;
 }
 
