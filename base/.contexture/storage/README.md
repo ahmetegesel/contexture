@@ -262,8 +262,9 @@ and no count reaches the answer, so the pass reads only the live keys among them
 holding a second spelling (a twin, a case mismatch on a folding volume, legacy twins on a
 case sensitive one) has each of its stored folders walked whole and the list sorted, so the
 pass answers as over the whole namespace. So a one action unit write reads the same folders
-at 0 and at 33510 keys, never the namespace root's whole tree (a `store.put` alone still
-lists the namespace for its twin check).
+at 0 and at 33510 keys, never the namespace root's whole tree; the native posix `store.put`
+reads its one key's folders the same way, while the fixture driver's shell put still lists
+the namespace for its twin check.
 
 Keys Windows cannot store as file names. In the same pass, on every operating system, a put
 whose leading run is new and ends in a segment Windows cannot store as a file name refuses
@@ -287,7 +288,8 @@ a batch deleting every key below such a folder and putting one again passes, and
 last key is deleted the name is new and refuses. Since the batch's live list holds only the
 keys its actions touch, the batch adds the first key of each stored folder on an action's
 path whose name is a reserved segment (one walk to its first key per such folder, a rare
-case), so the batch finds that run stored as the namespace walk of the single put does. Every other
+case), so the batch, and the native single put through the same read, finds that run stored
+as a walk of the whole namespace would. Every other
 function (get, delete, list, scan, promote, the leftovers probe, the sweep, and the move's
 preflight) reads keys by `kr_key` alone, so a stored reserved key stays readable, listable,
 deletable, and movable. The storage move's own calls skip the test: a put or batch carrying

@@ -312,6 +312,12 @@ describe('the posix batch reads the folders its keys touch, never the namespace'
     expect(batch, `a batch ${batch.toFixed(1)} ms, a whole listing ${list.toFixed(1)} ms`).toBeLessThan(list / 4);
   });
 
+  it('[the-engine-r-kvr01] a single native put into 33510 keys reads its key\'s folders alone, a fraction of a whole namespace listing\'s time', { timeout: 120_000 }, async () => {
+    const single = await fastest(large, 'store.put', ['unit', 'zbench/state'], 'v\n');
+    const list = await fastest(large, 'store.list', ['unit']);
+    expect(single, `a put ${single.toFixed(1)} ms, a whole listing ${list.toFixed(1)} ms`).toBeLessThan(list / 4);
+  });
+
   it('[the-engine-r-kvr01] a one action write into a stored unit\'s lane runs the same external commands at 30 keys and at 33510', { timeout: 120_000 }, async () => {
     const small = stage('posix', 'walk-small');
     plantUnits(small, 1);

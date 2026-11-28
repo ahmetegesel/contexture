@@ -241,7 +241,7 @@ pub(crate) fn put(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.lock(b"");
     let mut fold = FoldSet::new(d.move_own());
     let hold = !fold.moving && fold.new_reserved(key).is_some();
-    for k in d.list_keys(b"", false, false) {
+    for k in d.live_for(&[key.as_slice()]) {
         fold.add(&k);
         if hold {
             fold.hold(&k);

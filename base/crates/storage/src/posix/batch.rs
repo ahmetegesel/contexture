@@ -63,17 +63,17 @@ impl Drv {
         }
     }
 
-    /// The live keys the twin pass needs, read from the entries of the folders on each action
-    /// key's path alone (the root's and each folder's along the key's leading runs, one level
-    /// each, in both roots), so a batch never walks the namespace: where every run has one
-    /// spelling only the live keys among them count; a run of two spellings has each of its
-    /// stored folders walked whole; a stored folder whose name is a reserved segment adds the
-    /// first key it holds.
-    fn batch_live(&self, acts: &[Action]) -> Vec<Vec<u8>> {
+    /// The live keys the twin pass of a batch or a put needs, read from the entries of the
+    /// folders on each written key's path alone (the root's and each folder's along the key's
+    /// leading runs, one level each, in both roots), so a write never walks the namespace: where
+    /// every run has one spelling only the live keys among them count; a run of two spellings
+    /// has each of its stored folders walked whole; a stored folder whose name is a reserved
+    /// segment adds the first key it holds. The pass answers as it would over every key.
+    pub fn live_for(&self, keys: &[&[u8]]) -> Vec<Vec<u8>> {
         let mut ops: Vec<Vec<u8>> = vec![Vec::new()];
         let mut seen: HashSet<Vec<u8>> = HashSet::new();
-        for a in acts {
-            let s: Vec<&[u8]> = a.key.split(|&c| c == b'/').collect();
+        for k in keys {
+            let s: Vec<&[u8]> = k.split(|&c| c == b'/').collect();
             let mut f: Vec<u8> = Vec::new();
             for seg in &s[..s.len() - 1] {
                 f = if f.is_empty() { seg.to_vec() } else { q(&[&f, b"/", seg]) };
@@ -130,9 +130,9 @@ impl Drv {
         };
         let mut af: HashSet<Vec<u8>> = HashSet::new();
         let mut spell: HashMap<Vec<u8>, HashSet<Vec<u8>>> = HashMap::new();
-        for a in acts {
+        for k in keys {
             let mut r: Vec<u8> = Vec::new();
-            for seg in a.key.split(|&c| c == b'/') {
+            for seg in k.split(|&c| c == b'/') {
                 r = if r.is_empty() { seg.to_vec() } else { q(&[&r, b"/", seg]) };
                 let f = r.to_ascii_lowercase();
                 af.insert(f.clone());
@@ -230,7 +230,8 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     let acts = parse(d, &stage);
     d.lock(b"");
     // the twin pass over the live keys, folded once, and the actions in order
-    let live = d.batch_live(&acts);
+    let keys: Vec<&[u8]> = acts.iter().map(|x| x.key.as_slice()).collect();
+    let live = d.live_for(&keys);
     let mut fold = FoldSet::new(d.move_own());
     for k in &live {
         if !k.is_empty() {
