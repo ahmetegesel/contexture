@@ -155,14 +155,22 @@ pub(crate) fn first_line(t: &[u8]) -> &[u8] {
     t.split(|&c| c == b'\n').next().unwrap_or_default()
 }
 
-/// One stdout line, written at once.
-pub(crate) fn say(line: &[u8]) {
+/// Bytes to stdout, written at once under the hold a signal's cleanup takes, so nothing
+/// prints once the cleanup has started (a file it removed can read as a refusal).
+pub(crate) fn emit(b: &[u8]) {
+    let _h = held();
     let mut o = std::io::stdout().lock();
-    let _ = o.write_all(line).and_then(|_| o.write_all(b"\n")).and_then(|_| o.flush());
+    let _ = o.write_all(b).and_then(|_| o.flush());
 }
 
-/// Bytes to stderr as they are.
+/// One stdout line, written at once.
+pub(crate) fn say(line: &[u8]) {
+    emit(&[line, b"\n"].concat());
+}
+
+/// Bytes to stderr as they are, under the same hold.
 pub(crate) fn warn(b: &[u8]) {
+    let _h = held();
     let _ = std::io::stderr().write_all(b);
 }
 

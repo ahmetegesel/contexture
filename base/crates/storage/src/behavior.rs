@@ -16,7 +16,6 @@
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::io::Write;
 use std::process::Command;
 
 use crate::posix::b64;
@@ -623,10 +622,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         tool::say(&q(&[b"driver behavior: same: ", &bh.name, format!(" answers the {n} steps as posix does").as_bytes()]));
         tool::exit(0)
     };
-    {
-        let mut o = std::io::stdout().lock();
-        let _ = o.write_all(&lines).and_then(|_| o.flush());
-    }
+    tool::emit(&lines);
     tool::say(&first);
     tool::exit(1)
 }

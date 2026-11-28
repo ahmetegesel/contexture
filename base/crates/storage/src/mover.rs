@@ -617,8 +617,7 @@ impl Sm {
             self.refuse_with(1, b"ERR_ENTITY_EXISTS", b"the target already holds keys and a move never merges, counted below", &target);
         }
         if print {
-            let mut o = std::io::stdout().lock();
-            let _ = o.write_all(&say_lines).and_then(|_| o.flush());
+            tool::emit(&say_lines);
             say(format!("ready to copy {total} keys in {m} namespaces").as_bytes());
         }
         seen
