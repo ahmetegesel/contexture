@@ -11,7 +11,7 @@ use std::fs;
 
 use super::write::prune;
 use super::{q, state, tmp_found, Drv, WRITE};
-use crate::sys::{alive, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree};
+use crate::sys::{alive, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree};
 
 pub(crate) const LOG: &[u8] = b"log";
 pub(crate) const DONE: &[u8] = b"done";
@@ -238,9 +238,10 @@ impl Drv {
     /// taken once without waiting and the stage settled as a writer settles it, so a read never
     /// serves a batch its dead writer left half done. A lock a live writer holds is left to that
     /// writer, which settles the stage once it wins; a lock or a rollback that cannot be had
-    /// leaves the read to answer from what the store holds.
+    /// leaves the read to answer from what the store holds. In help mode (CTX_HELP=1) a read
+    /// settles nothing, since help writes nothing.
     pub(crate) fn recover_for_read(&self) {
-        if self.dead_stages().is_empty() || !self.try_lock() {
+        if env_bytes("CTX_HELP") == b"1" || self.dead_stages().is_empty() || !self.try_lock() {
             return;
         }
         self.settle_dead();

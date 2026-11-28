@@ -21,8 +21,13 @@ fn workspace(name: &str) -> PathBuf {
 }
 
 fn driver(w: &Path, args: &[&str], input: &str) -> Output {
+    driver_with(w, args, input, &[])
+}
+
+fn driver_with(w: &Path, args: &[&str], input: &str, env: &[(&str, &str)]) -> Output {
     let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
     c.arg0("driver").args(args).current_dir(w).env_clear().env("PWD", w).env("TMPDIR", w.join(".contexture/tmp"));
+    c.envs(env.iter().copied());
     c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = c.spawn().unwrap();
     std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).unwrap();
@@ -239,6 +244,19 @@ fn a_read_leaves_the_batch_to_a_live_lock_holder_and_the_probes_write_nothing() 
         assert_eq!(o.status.code(), Some(0), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
         assert_eq!(tree(&w, "data"), partial, "{args:?} writes nothing");
         assert!(s.join("log").is_file(), "{args:?} leaves the stage");
+    }
+}
+
+#[test]
+fn a_data_read_in_help_mode_settles_nothing() {
+    for args in [vec!["store.get", "m", "x/old"], vec!["store.list", "m"], vec!["store.scan", "m"]] {
+        let (w, _, s) = crashed("read-help", dead_pid(), LOG);
+        let partial = tree(&w, "data");
+        let o = driver_with(&w, &args, "", &[("CTX_HELP", "1")]);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(tree(&w, "data"), partial, "{args:?}: help writes nothing");
+        assert!(s.join("log").is_file(), "{args:?}: the stage stays");
+        assert!(w.join(".contexture/tmp/locks/store-m.lock/pid").is_file(), "{args:?}: the dead writer's lock stays");
     }
 }
 

@@ -419,7 +419,8 @@ lands over a half rolled back batch. The data reads (`store.list`, `store.get`, 
 `store.search`) settle it too when one stands, taking the lock once without waiting: a lock a
 live writer holds is left to that writer, which settles the stage once it wins, and a lock or
 a rollback that cannot be had leaves the read to answer from what the store holds, never a
-refusal. So a list taken before a write never names a key the write's own settling removes
+refusal. In help mode (`CTX_HELP=1`) a data read settles nothing, since help writes nothing:
+it answers from what the store holds and leaves the stage to the next call. So a list taken before a write never names a key the write's own settling removes
 (the storage move's unwind and retire list, then delete), and a move never copies a batch its
 dead writer left half done, since its preflight lists every namespace first. The probes that
 promise no write (`storage.health`, `storage.leftovers`, and the sweep's dry run) leave a dead
