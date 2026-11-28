@@ -301,7 +301,7 @@ path whose name is a reserved segment (one walk to its first key per such folder
 case), so the batch, and the native single put through the same read, finds that run stored
 as a walk of the whole namespace would. Every other
 function (get, delete, list, scan, promote, the leftovers probe, the sweep, and the move's
-preflight) reads keys by `kr_key` alone, so a stored reserved key stays readable, listable,
+preflight) reads keys by the plain key rule alone (`key_ok`), so a stored reserved key stays readable, listable,
 deletable, and movable. The storage move's own calls skip the test: a put or batch carrying
 `CTX_STORAGE_MOVE` equal to the live holder pid of the freeze marker beside the namespace
 locks, the marker naming this driver as the move's target (the token the resolver's exec
