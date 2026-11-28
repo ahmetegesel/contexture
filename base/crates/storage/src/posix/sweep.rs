@@ -871,3 +871,26 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.answer(&o);
     done()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{ancestors, lockname, tempname};
+
+    #[test]
+    fn remnant_names() {
+        assert!(lockname(b".lock") && lockname(b"x.lock") && !lockname(b"lock"));
+        assert!(tempname(b".k1.mdAb12Cd", b".md"));
+        assert!(tempname(b"k1.md.Xy12Zw", b".md"));
+        assert!(!tempname(b"k1.mdAb12Cd", b".md"));
+        assert!(!tempname(b".k1.mdAb12C-", b".md"));
+        assert!(!tempname(b".k1.txAb12Cd", b".md"));
+        assert!(tempname(b".aAbc123", b""));
+        assert!(!tempname(b".abc123", b""));
+    }
+
+    #[test]
+    fn ancestors_stop_below_the_root() {
+        assert_eq!(ancestors(b"a/b/c"), vec![&b"a/b"[..], b"a"]);
+        assert!(ancestors(b"a").is_empty());
+    }
+}

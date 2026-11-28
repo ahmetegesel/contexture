@@ -382,3 +382,34 @@ pub(crate) fn search(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.notice();
     done()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{pat_match, Engine};
+    use std::collections::HashSet;
+
+    fn snippet(line: &[u8]) -> Option<Vec<u8>> {
+        let mut e = Engine { q: b"needle".to_vec(), seen: HashSet::new(), hits: Vec::new() };
+        e.match_line(b"k", b"body", b"document", b"k", line);
+        e.hits.pop().map(|h| h.snip)
+    }
+
+    #[test]
+    fn the_exact_line_rule() {
+        assert_eq!(snippet(b"a NEEDLE here"), Some(b"a NEEDLE here".to_vec()));
+        assert_eq!(snippet(b"# needle"), None);
+        assert_eq!(snippet(b"  # needle"), Some(b"# needle".to_vec()));
+        assert_eq!(snippet(b"  WHAT: \"  a needle  \"  "), Some(b"a needle".to_vec()));
+        assert_eq!(snippet(b"OBJECTIVE:needle"), Some(b"needle".to_vec()));
+        assert_eq!(snippet(b"nothing"), None);
+    }
+
+    #[test]
+    fn document_patterns() {
+        assert!(pat_match(b"<unit>/state", b"u1/state"));
+        assert!(!pat_match(b"<unit>/state", b"u1/backlog"));
+        assert!(pat_match(b"<unit>/lanes/<lane>/<rest...>", b"u1/lanes/l1/a/b"));
+        assert!(!pat_match(b"<unit>/lanes/<lane>/<rest...>", b"u1/lanes/l1"));
+        assert!(!pat_match(b"", b"a"));
+    }
+}

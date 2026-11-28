@@ -187,10 +187,31 @@ fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
     done()
 }
 
+/// The scan's items from one listing: each key resolved as a read resolves it, a key gone or no
+/// regular file skipped; Err names the first key whose value could not be read.
+fn scan_items(d: &mut Drv) -> Result<Vec<u8>, Vec<u8>> {
+    let keys = d.list_keys(b"", false, true);
+    let mut o = Vec::new();
+    for k in &keys {
+        let Some(p) = d.read_path(k) else { continue };
+        if !regular(&p) {
+            continue;
+        }
+        let Ok(v) = fs::read(path_of(&p)) else { return Err(k.clone()) };
+        if !o.is_empty() {
+            o.push(b',');
+        }
+        o.extend_from_slice(&q(&[b"{\"key\":\"", &esc(k), b"\",\"value_b64\":\"", &b64(&v), b"\"}"]));
+    }
+    Ok(o)
+}
+
 /// Every key the module pattern admits with its raw value in base64, bytewise, one compact JSON
 /// answer: the root's keys as the listing walk reads them, then each key only the fallback root
-/// lists resolved as a read resolves it (a key that is no regular file skipped); a value that
-/// cannot be read refuses rc 2 naming the first such key, and nothing is printed then.
+/// lists resolved as a read resolves it. When a value cannot be read (one written or removed
+/// while the scan read, or unreadable), the scan is read again from a fresh listing, which skips
+/// a key gone since and refuses rc 2 naming the first value it still cannot read; nothing is
+/// printed then.
 pub(crate) fn scan(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.fname = b"store.scan".to_vec();
     if a.len() != 1 {
@@ -199,25 +220,15 @@ pub(crate) fn scan(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     let ns = &a[0];
     d.store_data(b"store.scan", ns);
     d.cache_listings();
-    let keys = d.list_keys(b"", false, true);
-    let mut o = q(&[b"{\"namespace\":\"", &esc(ns), b"\",\"items\":["]);
-    let mut first = true;
-    for k in &keys {
-        let Some(p) = d.read_path(k) else { continue };
-        if !regular(&p) {
-            continue;
+    let items = match scan_items(d) {
+        Ok(items) => items,
+        Err(_) => {
+            d.cache_listings();
+            d.fb_served = false;
+            scan_items(d).unwrap_or_else(|k| d.refuse(2, READ, &q(&[b"cannot read key '", &k, b"' in namespace '", ns, b"'"])))
         }
-        let Ok(v) = fs::read(path_of(&p)) else {
-            d.refuse(2, READ, &q(&[b"cannot read key '", k, b"' in namespace '", ns, b"'"]));
-        };
-        if !first {
-            o.push(b',');
-        }
-        first = false;
-        o.extend_from_slice(&q(&[b"{\"key\":\"", &esc(k), b"\",\"value_b64\":\"", &b64(&v), b"\"}"]));
-    }
-    o.extend_from_slice(b"]}\n");
-    d.answer(&o);
+    };
+    d.answer(&q(&[b"{\"namespace\":\"", &esc(ns), b"\",\"items\":[", &items, b"]}\n"]));
     d.notice();
     done()
 }

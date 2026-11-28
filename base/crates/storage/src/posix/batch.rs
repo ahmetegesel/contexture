@@ -459,3 +459,20 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8]) {
     }
     state().undo = None;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::decode;
+
+    #[test]
+    fn strict_base64() {
+        assert_eq!(decode(b""), Some(Vec::new()));
+        assert_eq!(decode(b"QQ=="), Some(b"A".to_vec()));
+        assert_eq!(decode(b"QUI="), Some(b"AB".to_vec()));
+        assert_eq!(decode(b"QUJD"), Some(b"ABC".to_vec()));
+        assert_eq!(decode(b"+/8="), Some(vec![0xfb, 0xff]));
+        for bad in [&b"QQ"[..], b"QQ=", b"Q", b"***", b"QR==", b"QUK=", b"QQ==QQ==", b"Q===", b"====", b"QU JD", b"_-8=", b"QQ==x", b"=QQ="] {
+            assert_eq!(decode(bad), None, "{:?}", String::from_utf8_lossy(bad));
+        }
+    }
+}

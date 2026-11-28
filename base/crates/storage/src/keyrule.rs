@@ -300,4 +300,51 @@ mod tests {
         assert!(ends_multi(b"<a>/<b...>"));
         assert!(!ends_multi(b"<a>/<b>"));
     }
+
+    #[test]
+    fn the_key_rule() {
+        let s200 = [b'a'; 200];
+        let s201 = [b'a'; 201];
+        assert!(seg_ok(&s200) && !seg_ok(&s201));
+        for bad in [&b""[..], b".a", b"_a", b"-a", b"a b", b"a/b", b"caf\xc3\xa9"] {
+            assert!(!seg_ok(bad), "{:?}", String::from_utf8_lossy(bad));
+        }
+        assert!(key_ok(b"a/b.c_d-e/9", b"", false));
+        assert!(!key_ok(b"", b"", false) && !key_ok(b"/a", b"", false) && !key_ok(b"a/", b"", false) && !key_ok(b"a//b", b"", false));
+        let k512 = [&s200[..], b"/", &s200[..], b"/", &[b'b'; 110][..]].concat();
+        assert_eq!(k512.len(), 512);
+        assert!(key_ok(&k512, b"", false) && !key_ok(&[&k512[..], b"c"].concat(), b"", false));
+        assert!(!key_ok(b"a.md/b", b".md", true) && key_ok(b"a/b.md", b".md", true) && key_ok(b"a.md/b", b".md", false));
+        assert!(list_prefix_ok(b"a/", b"", false) && list_prefix_ok(b"a/b", b"", false) && !list_prefix_ok(b"a//", b"", false));
+        assert!(whole_prefix_ok(b"a/b/", b"", false) && !whole_prefix_ok(b"a/b", b"", false) && !whole_prefix_ok(b"/", b"", false));
+        assert!(multi(b"<a>/<b...>") && !multi(b"<a>/<b>") && !multi(b""));
+    }
+
+    #[test]
+    fn windows_reserved_segments() {
+        for r in [&b"con"[..], b"CON", b"Aux", b"nul.md", b"com0", b"LPT9", b"lpt1.x.y", b"a.", b"x..", b"con."] {
+            assert!(reserved(r), "{:?}", String::from_utf8_lossy(r));
+        }
+        for ok in [&b"console"[..], b"x.con", b"com10", b"lpt", b"nul2", b"auxiliary", b"con_", b"0con", b"comx"] {
+            assert!(!reserved(ok), "{:?}", String::from_utf8_lossy(ok));
+        }
+    }
+
+    #[test]
+    fn the_fold_set() {
+        let mut f = FoldSet::new(false);
+        f.add(b"t/Alpha");
+        assert_eq!(f.put(b"t/alpha"), Some(PutRefusal::Twin { twin: b"t/Alpha".to_vec(), at: b"t/alpha".to_vec(), whole: true }));
+        assert_eq!(f.put(b"T/beta"), Some(PutRefusal::Twin { twin: b"t".to_vec(), at: b"T".to_vec(), whole: false }));
+        assert_eq!(f.put(b"t/Alpha"), None);
+        assert!(f.remove(b"t/Alpha") && !f.remove(b"t/Alpha"));
+        assert_eq!(f.put(b"T/beta"), None);
+        assert_eq!(f.put(b"x/con/y"), Some(PutRefusal::Reserved { seg: b"con".to_vec() }));
+        f.add(b"x/con/z");
+        f.hold(b"x/con/z");
+        assert_eq!(f.put(b"x/con/y"), None, "a run stored as the call began stays writable");
+        assert_eq!(f.put(b"x/nul/y"), Some(PutRefusal::Reserved { seg: b"nul".to_vec() }));
+        let moving = FoldSet::new(true);
+        assert_eq!(moving.put(b"x/nul/y"), None, "the move's own call skips the reserved test");
+    }
 }
