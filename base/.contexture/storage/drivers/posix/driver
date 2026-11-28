@@ -632,24 +632,43 @@ store_key_exists_in() {
   done
 }
 
-# store_twin <key>: the twin pass's line for one put of <key> against the live key list
+# store_move_own: rc 0 when the call is the storage move's own toward this driver: the move's
+# freeze marker beside the namespace locks stands, its holder pid lives and equals the token
+# the resolver passed on (CTX_STORAGE_MOVE), and the marker names this driver as the target
+store_move_own() {
+  case "${CTX_STORAGE_MOVE:-}" in ""|*[!0-9]*) return 1 ;; esac
+  smo_mark="$(get_lock_dir)/storage-moving"
+  [ -d "$smo_mark" ] || return 1
+  smo_pid=""; smo_target=""
+  { IFS= read -r smo_pid < "$smo_mark/pid"; } 2>/dev/null
+  { IFS= read -r smo_target < "$smo_mark/target"; } 2>/dev/null
+  [ "$smo_pid" = "$CTX_STORAGE_MOVE" ] && [ "$smo_target" = posix ] && kill -0 "$smo_pid" 2>/dev/null
+}
+
+# store_twin <key>: the twin pass's line for one put of <key> against the live key list (kr_put)
 store_twin() {
-  store_list_keys | ST_KEY="$1" LC_ALL=C awk "$KR"'
-    { if ($0 != "") kr_fold_add($0) }
-    END { k = ENVIRON["ST_KEY"]; if (kr_twin(k)) printf "twin\t1\t%s\t%s\t%s\t%s\n", k, KR_TWIN, KR_AT, KR_WHOLE }'
+  st_move=0
+  store_move_own && st_move=1
+  store_list_keys | ST_KEY="$1" ST_MOVE=$st_move LC_ALL=C awk "$KR"'
+    BEGIN { KR_MOVE = (ENVIRON["ST_MOVE"] == 1) }
+    { if ($0 != "") { kr_fold_add($0); kr_hold($0) } }
+    END { kr_put(1, ENVIRON["ST_KEY"]) }'
 }
 
 # store_twin_pass <live keys file> <actions file>: the leading run twin pass of the key rule
 # (kr_pass_line) over the live key list, folded once, and the actions in order: nothing, or
-# the first failure's line (twin or missing)
+# the first failure's line (twin, reserved, or missing)
 store_twin_pass() {
-  LC_ALL=C awk "$KR"'{ if (kr_pass_line($0)) exit }' "$1" "$2"
+  stp_move=0
+  store_move_own && stp_move=1
+  ST_MOVE=$stp_move LC_ALL=C awk "$KR"'BEGIN { KR_MOVE = (ENVIRON["ST_MOVE"] == 1) } { if (kr_pass_line($0)) exit }' "$1" "$2"
 }
 
 # store_twin_refuse <line> [<action n>]: the refusal of a twin pass failure, ERR_ENTITY_EXISTS
 # for a put whose leading run of segments folds onto a stored run of another spelling (the
-# whole key's line kept when the run is the whole key), ERR_ENTITY_NOT_FOUND for a delete of
-# an absent key; a batch frames it with its action line
+# whole key's line kept when the run is the whole key), ERR_INVALID_ARGUMENT for a put whose
+# new leading run ends in a segment Windows cannot store as a file name, ERR_ENTITY_NOT_FOUND
+# for a delete of an absent key; a batch frames it with its action line
 store_twin_refuse() {
   stf_r=$1
   stf_kind=${stf_r%%	*}; stf_r=${stf_r#*	}
@@ -658,6 +677,9 @@ store_twin_refuse() {
   if [ "$stf_kind" = missing ]; then
     stf_code=ERR_ENTITY_NOT_FOUND; stf_op=delete
     stf_msg="key '$stf_key' not found in namespace '$SD_NS'"
+  elif [ "$stf_kind" = reserved ]; then
+    stf_code=ERR_INVALID_ARGUMENT; stf_op=put
+    stf_msg="key '$stf_key' holds segment '$stf_r', which Windows cannot store as a file name (a reserved device name or a trailing dot)"
   else
     stf_code=ERR_ENTITY_EXISTS; stf_op=put
     stf_twin=${stf_r%%	*}; stf_r=${stf_r#*	}
@@ -1076,6 +1098,8 @@ batch_parse() {
 # answer, so the pass needs only the live keys among them; a run of two spellings (a twin, a
 # case mismatch, a legacy pair) has each of its stored folders walked whole and the set
 # sorted, so the pass reads every key a fold of that run holds as the namespace walk gives it.
+# A stored folder on an action's path whose name is a reserved segment (kr_reserved) adds the
+# first key it holds, so the pass finds that run stored as the namespace walk would.
 batch_live() {
   bl_st=$STORE_BATCH_STAGE
   bl_ops=$(LC_ALL=C awk -F '\t' '{
@@ -1139,12 +1163,20 @@ batch_live() {
         for (i = 1; i < n && top; i++) { r = (i == 1 ? s[1] : r "/" s[i]); if ((x[1] SUBSEP r) in W) top = 0 }
         if (top) printf "%s\t%s\n", x[1], x[2]
       }
+      for (i = 1; i <= cn; i++) {
+        split(C[i], x, SUBSEP)
+        if (NS[x[3]] > 1) continue
+        n = split(x[2], s, /\//)
+        if (kr_reserved(s[n])) printf "%s\t%s\n", (x[1] == "r" ? "R" : "F"), x[2]
+      }
     }' "$bl_st/man" "$bl_st/r.d" "$bl_st/r.f" "$bl_st/f.d" "$bl_st/f.f") || return 1
   [ -n "$bl_walk" ] || return 0
   printf '%s\n' "$bl_walk" | while IFS='	' read -r bl_t bl_p; do
     case "$bl_t" in
       r) store_list_root "$STORE_WS/$SD_ROOT" "$bl_p/" || exit 1 ;;
       f) store_list_root "$STORE_WS/$SD_FALLBACK" "$bl_p/" || exit 1 ;;
+      R) store_list_root "$STORE_WS/$SD_ROOT" "$bl_p/" first || exit 1 ;;
+      F) store_list_root "$STORE_WS/$SD_FALLBACK" "$bl_p/" first || exit 1 ;;
     esac
   done >> "$SB_LIVE" || return 1
   LC_ALL=C sort -u -o "$SB_LIVE" "$SB_LIVE"

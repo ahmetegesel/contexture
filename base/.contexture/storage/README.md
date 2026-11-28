@@ -253,7 +253,41 @@ holding a second spelling (a twin, a case mismatch on a folding volume, legacy t
 case sensitive one) has each of its stored folders walked whole and the list sorted, so the
 pass answers as over the whole namespace. So a one action unit write runs the same
 processes at 0 and at 33510 keys, and never a `find` over the namespace root (a `store.put`
-alone still lists the namespace for its twin check). A read or delete acts on the exact key alone, and list is bytewise. The module
+alone still lists the namespace for its twin check).
+
+Keys Windows cannot store as file names. In the same pass, on every operating system, a put
+whose leading run is new and ends in a segment Windows cannot store as a file name refuses
+rc 1 `ERR_INVALID_ARGUMENT`, so a workspace shared through git holds keys every machine can
+check out: a segment ending in a dot, or whose part before its first dot is a reserved
+device name, `con`, `prn`, `aux`, `nul`, `com0` to `com9`, or `lpt0` to `lpt9`, in any
+letter case (`a/con`, `a/CON.md`, `a/Lpt1/x`, `a/v1.` alike; `console`, `nul2`, `comx`,
+`com10`, `lpt`, and `x.con` pass; the superscript forms and a trailing space lie outside the
+key alphabet already). The line is `<function>: error: key '<key>' holds segment
+'<segment>', which Windows cannot store as a file name (a reserved device name or a trailing
+dot) (ERR_INVALID_ARGUMENT)`, a batch action `store.batch: error: action <n> (put '<key>'):
+` and the same message, nothing written. The test is `kr_reserved` in
+`scripts/store-key.awk`, a function of its own that `kr_seg` and `kr_key` never call: the
+twin pass (`kr_put`, which `kr_pass_line` runs for each put action and the single put's
+`store_twin` runs once) asks it after the twin check, for each leading run of the key ending
+in a reserved segment, and refuses only a run no live key held when the call began
+(`kr_hold` keeps those runs as the live list is read, `KR_HELD`), so an existing reserved
+key stays fully writable: a unit named `con` keeps recording, a batch deleting every key
+below such a folder and putting one again passes, and once its last key is deleted the name
+is new and refuses. Since the batch's live list holds only the keys its actions touch,
+`batch_live` adds the first key of each stored folder on an action's path whose name is a
+reserved segment (one `store_list_root ... first` per such folder, a rare case), so the
+batch finds that run stored as the namespace walk of the single put does. Every other
+function (get, delete, list, scan, promote, the leftovers probe, the sweep, and the move's
+preflight) reads keys by `kr_key` alone, so a stored reserved key stays readable, listable,
+deletable, and movable. The storage move's own calls skip the test: `store_move_own`
+passes a put or batch carrying `CTX_STORAGE_MOVE` equal to the live holder pid of the
+freeze marker beside the namespace locks, the marker naming this driver as the move's
+target, the token the resolver's exec hands on (the driver sets `KR_MOVE` for the pass), so
+a move copies a stored reserved key into the target and back. The resolver's dispatch gate
+does not check this rule, so a driver package outside the core holds it only by running
+the same test in its own twin pass, as the fixture driver's copy does.
+
+A read or delete acts on the exact key alone, and list is bytewise. The module
 pattern filters list and scan and refuses a key outside it; `store.list` takes an optional
 literal bytewise key prefix (possibly ending on a slash) so a module reads its own keys
 without walking the namespace. The posix mapping is

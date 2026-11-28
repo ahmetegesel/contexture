@@ -7,9 +7,20 @@
 # no segment but the last ends with the namespace's suffix, so no key's folder is another
 # key's file. The fold set holds the live keys' leading runs of segments folded under ASCII
 # case, so a put whose leading run folds onto a stored run of another spelling is found in
-# one pass over the live list.
+# one pass over the live list. A put's new leading run may not end in a segment Windows
+# cannot store as a file name (kr_reserved), a test of the put paths alone: a run already
+# stored stays writable, and every other function reads keys by kr_key, which never asks it.
 
 function kr_seg(s) { return length(s) <= 200 && s ~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/ }
+
+# kr_reserved: a segment that ends in a dot, or whose part before its first dot is a device
+# name Windows reserves (con, prn, aux, nul, com0 to com9, lpt0 to lpt9) in any letter case
+function kr_reserved(s,   i) {
+  if (substr(s, length(s), 1) == ".") return 1
+  i = index(s, ".")
+  if (i) s = substr(s, 1, i - 1)
+  return tolower(s) ~ /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/
+}
 
 function kr_ends(s, sfx) { return sfx != "" && length(s) >= length(sfx) && substr(s, length(s) - length(sfx) + 1) == sfx }
 
@@ -84,15 +95,50 @@ function kr_twin(k,   n, p, i, r, f) {
   return 0
 }
 
+# kr_hold: each leading run of a live key that ends in a reserved segment, kept in KR_HELD as
+# the call found it, so a batch deleting such a key and putting its run again keeps the name
+function kr_hold(k,   n, p, i, r) {
+  n = split(k, p, /\//)
+  r = ""
+  for (i = 1; i <= n; i++) {
+    r = (i == 1 ? p[1] : r "/" p[i])
+    if (kr_reserved(p[i])) KR_HELD[r] = 1
+  }
+}
+
+# kr_new_reserved: the first leading run of the key ending in a reserved segment that no live
+# key held when the call began, its segment in KR_SEG
+function kr_new_reserved(k,   n, p, i, r) {
+  n = split(k, p, /\//)
+  r = ""
+  for (i = 1; i <= n; i++) {
+    r = (i == 1 ? p[1] : r "/" p[i])
+    if (kr_reserved(p[i]) && !(r in KR_HELD)) { KR_SEG = p[i]; return 1 }
+  }
+  return 0
+}
+
+# kr_put: one put of the key as action n against the fold set and the held runs, a leading
+# run twin first, then a new reserved run unless the caller set KR_MOVE (the storage move's
+# own call toward its target); a failure printed as twin, n, key, the stored run, the run of
+# the key, and whole (1 when the run is the whole key), or reserved, n, key, the segment
+function kr_put(n, k) {
+  if (kr_twin(k)) { printf "twin\t%s\t%s\t%s\t%s\t%s\n", n, k, KR_TWIN, KR_AT, KR_WHOLE; return 1 }
+  if (!KR_MOVE && kr_new_reserved(k)) { printf "reserved\t%s\t%s\t%s\n", n, k, KR_SEG; return 1 }
+  return 0
+}
+
 # kr_pass: the twin pass over two files, the live keys (one per line) then the actions (n,
-# op, key, tab separated): each put checked against the fold set and added in action order,
-# each delete found live and removed; the first failure printed as twin, n, key, the stored
-# run, the run of the key, and whole (1 when the run is the whole key), or missing, n, key
+# op, key, tab separated): each put checked by kr_put and added in action order, each delete
+# found live and removed; the first failure printed as kr_put prints it, or missing, n, key
 function kr_pass_line(line,   a) {
-  if (FILENAME == ARGV[1]) { if (line != "") kr_fold_add(line); return 0 }
+  if (FILENAME == ARGV[1]) {
+    if (line != "") { kr_fold_add(line); kr_hold(line) }
+    return 0
+  }
   split(line, a, /\t/)
   if (a[2] == "put") {
-    if (kr_twin(a[3])) { printf "twin\t%s\t%s\t%s\t%s\t%s\n", a[1], a[3], KR_TWIN, KR_AT, KR_WHOLE; return 1 }
+    if (kr_put(a[1], a[3])) return 1
     kr_fold_add(a[3])
   } else if (a[2] == "delete") {
     if (!kr_fold_del(a[3])) { printf "missing\t%s\t%s\n", a[1], a[3]; return 1 }
