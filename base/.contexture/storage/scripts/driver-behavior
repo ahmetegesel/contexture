@@ -185,13 +185,13 @@ bh_fixtures() {
   { bh_put c/1 "$b_one" && bh_put c/2 "$b_two" && bh_del c/9; } > "$BH_FX/b04" || return 1
   { bh_put d/Q "$b_one" && bh_put d/q "$b_two"; } > "$BH_FX/b06" || return 1
   { bh_put e/1 "$b_one" && bh_del e/1; } > "$BH_FX/b08" || return 1
-  { bh_put g/nul "$b_nul" && bh_put g/bad "$b_bad" && bh_put g/empty ""; } > "$BH_FX/b10" || return 1
+  { bh_put g/nulbytes "$b_nul" && bh_put g/bad "$b_bad" && bh_put g/empty ""; } > "$BH_FX/b10" || return 1
   { bh_put h/1 "$b_one" && bh_put h/2 '***'; } > "$BH_FX/b14" || return 1
   { bh_put i/1 "$b_one" && printf 'head=none\n'; } > "$BH_FX/b16" || return 1
   { bh_put j/1 "$b_one" && bh_put j/1 "$b_two"; } > "$BH_FX/b18" || return 1
   { bh_put u/1 "$b_one" && bh_put T/gamma "$b_two"; } > "$BH_FX/t06" || return 1
   { bh_put v/1 "$b_one" && bh_put V/2 "$b_two"; } > "$BH_FX/t08" || return 1
-  bh_del a/all a/bad a/empty a/nul b/1 b/2 g/bad g/empty g/nul j/1 k0/0123456789 k1/abcdefghijklmnopqrstuvwxyz \
+  bh_del a/all a/bad a/empty a/nulbytes b/1 b/2 g/bad g/empty g/nulbytes j/1 k0/0123456789 k1/abcdefghijklmnopqrstuvwxyz \
     k2/ABCDEFGHIJKLMNOPQRSTUVWXYZ k3/x.y_z-w s/1 s/2 s/3 t/Alpha > "$BH_FX/x04" || return 1
   bh_del o o-a o.a o/a o0 oB o_a oa "$BH_S200" "$BH_K512" "$BH_D512" > "$BH_FX/x05" || return 1
 }
@@ -212,8 +212,8 @@ bh_steps() {
       'g02|hold|full|none|get the overwritten value|store.get flat a/k1' \
       'p03|hold|full|empty|put an empty value|store.put flat a/empty' \
       'g03|hold|full|none|get the empty value|store.get flat a/empty' \
-      'p04|hold|full|nul|put a value holding NUL bytes|store.put flat a/nul' \
-      'g04|hold|full|none|get the value holding NUL bytes|store.get flat a/nul' \
+      'p04|hold|full|nul|put a value holding NUL bytes|store.put flat a/nulbytes' \
+      'g04|hold|full|none|get the value holding NUL bytes|store.get flat a/nulbytes' \
       'p05|hold|full|bad|put a value of invalid UTF-8|store.put flat a/bad' \
       'g05|hold|full|none|get the value of invalid UTF-8|store.get flat a/bad' \
       'p06|hold|full|all|put every byte value|store.put flat a/all' \
@@ -268,7 +268,7 @@ bh_steps() {
       'b08|hold|full|b08|batch putting and deleting one key|store.batch flat' \
       'b09|refuse|full|none|get the key the batch deleted|store.get flat e/1' \
       'b10|hold|full|b10|batch of NUL, invalid UTF-8, and empty values|store.batch flat' \
-      'b11|hold|full|none|get the batch value holding NUL bytes|store.get flat g/nul' \
+      'b11|hold|full|none|get the batch value holding NUL bytes|store.get flat g/nulbytes' \
       'b12|hold|full|none|get the batch value of invalid UTF-8|store.get flat g/bad' \
       'b13|hold|full|none|get the empty batch value|store.get flat g/empty' \
       'b14|refuse|full|b14|batch holding a malformed base64 value|store.batch flat' \
@@ -277,7 +277,7 @@ bh_steps() {
       'b17|hold|full|none|list after the batch holding an unknown line|store.list flat i/' \
       'b18|hold|full|b18|batch putting one key twice|store.batch flat' \
       'b19|hold|full|none|get the key the batch put twice|store.get flat j/1' \
-      'm01|hold|full|none|batched get: present, empty, NUL, invalid UTF-8, missing, repeated, in order|store.get flat a/k1 a/empty a/nul a/bad a/none a/k1 g/bad' \
+      'm01|hold|full|none|batched get: present, empty, NUL, invalid UTF-8, missing, repeated, in order|store.get flat a/k1 a/empty a/nulbytes a/bad a/none a/k1 g/bad' \
       's01|hold|full|s1|put the first search value|store.put flat s/1' \
       's02|hold|full|s2|put the upper case search value|store.put flat s/2' \
       's03|hold|full|s3|put the search value matching only on a hash line|store.put flat s/3' \
