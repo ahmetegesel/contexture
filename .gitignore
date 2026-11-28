@@ -1,6 +1,7 @@
 # deny by default: nothing shares unless whitelisted below
 *
 !.gitignore
+!.gitattributes
 !AGENTS.workspace.md
 !CLAUDE.md
 !GEMINI.md
