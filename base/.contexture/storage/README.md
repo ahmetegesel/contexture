@@ -399,7 +399,9 @@ The rollback reads each path's first record alone, since undoing it restores the
 stood before the batch whatever later acts did: a backup still in the stage is renamed back
 over its path (a no-op while the act was not taken, the backup being a link to the same
 file), a path that held no file has the file the batch made removed, and then each folder the
-batch made is removed again, deepest first, kept while it holds an entry. Every step can run
+batch made is removed again, deepest first, kept while it holds an entry. The fallback lifts
+the batch took before its records stay, as a put's lift does: a rolled back batch leaves its
+namespace's keys and values as they stood, the lifted folders' files in the root. Every step can run
 again, so a rollback stopped midway is finished by the next call, and the marker is renamed
 `gone` before that call goes on, so no rollback ever runs over a later write. A last record
 without its newline is torn and names nothing, and since every record precedes the first act a
