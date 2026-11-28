@@ -168,8 +168,8 @@ fn run(argv0: &OsString, check: bool) -> Run<()> {
         read.push((name, m));
     }
 
-    let records = install_records(&drawer)?;
-    for (r, abs) in standalone(&root, &records)? {
+    let (cands, records) = standalone(&root, &drawer)?;
+    for (r, abs) in cands {
         if module_law_paths.contains(&r) || laws.iter().any(|l| l.rel == r && l.label.starts_with(b"law:")) {
             continue;
         }
@@ -352,7 +352,7 @@ fn effective_modules(drawer: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
 
 /// The install records under .contexture/extensions/.state, in byte order of their file names:
 /// each line's blank separated fields, a carriage return before the newline read away.
-fn install_records(drawer: &[u8]) -> Run<Vec<(Vec<u8>, Vec<Vec<Vec<u8>>>)>> {
+fn install_records(drawer: &[u8]) -> Run<Records> {
     let state = q(&[drawer, b"/extensions/.state"]);
     let mut out = Vec::new();
     if !is_dir(&state) {
@@ -379,10 +379,14 @@ fn install_records(drawer: &[u8]) -> Run<Vec<(Vec<u8>, Vec<Vec<Vec<u8>>>)>> {
     Ok(out)
 }
 
-/// The standalone law parts as (path from the root, absolute path), sorted and unique: the
-/// extension root's laws file, or every regular file under its laws folder, then every law line
-/// of the install records.
-fn standalone(root: &[u8], records: &[(Vec<u8>, Vec<Vec<Vec<u8>>>)]) -> Run<Vec<(Vec<u8>, Vec<u8>)>> {
+/// The install records, read once for their law lines and again, by the caller, for their
+/// package and version lines.
+type Records = Vec<(Vec<u8>, Vec<Vec<Vec<u8>>>)>;
+
+/// The standalone law parts as (path from the root, absolute path), sorted and unique, with the
+/// install records: the extension root's laws file, or every regular file under its laws
+/// folder, then every law line of the install records, read in the shell composer's order.
+fn standalone(root: &[u8], drawer: &[u8]) -> Run<(Vec<(Vec<u8>, Vec<u8>)>, Records)> {
     let mut cands: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     let el = q(&[root, b"/", EXT_LAWS]);
     if exists(&el) || is_link(&el) {
@@ -404,6 +408,7 @@ fn standalone(root: &[u8], records: &[(Vec<u8>, Vec<Vec<Vec<u8>>>)]) -> Run<Vec<
             return refuse(2, b"the standalone laws part is neither a file nor a folder: .contexture/extensions/laws");
         }
     }
+    let records = install_records(drawer)?;
     if !records.is_empty() {
         let mut paths: Vec<Vec<u8>> = records.iter().flat_map(|(_, ls)| ls.iter()).filter(|f| f.first().is_some_and(|k| k == b"law")).map(|f| f.get(1).cloned().unwrap_or_default()).filter(|p| !p.is_empty()).collect();
         paths.sort();
@@ -418,7 +423,7 @@ fn standalone(root: &[u8], records: &[(Vec<u8>, Vec<Vec<Vec<u8>>>)]) -> Run<Vec<
     }
     cands.sort_by(|a, b| q(&[&a.0, b"\t", &a.1]).cmp(&q(&[&b.0, b"\t", &b.1])));
     cands.dedup();
-    Ok(cands)
+    Ok((cands, records))
 }
 
 /// find <dir> -type f: every regular file below the folder, links never followed; false when
