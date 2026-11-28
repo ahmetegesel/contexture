@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::io::Write;
 
-const ENTRIES: &[&str] = &["store-data"];
+const ENTRIES: &[&str] = &["store-data", "driver"];
 
 fn main() {
     ctx_storage::sys::default_sigpipe();
@@ -14,6 +14,7 @@ fn main() {
     let name = ctx_storage::sys::base_name(&argv0);
     let code = match name.as_slice() {
         b"store-data" => ctx_storage::store_data::main(&rest),
+        b"driver" => ctx_storage::posix::main(&rest),
         _ => {
             let _ = writeln!(
                 std::io::stderr(),

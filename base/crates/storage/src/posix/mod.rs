@@ -1,0 +1,461 @@
+//! The posix driver: the zero dependency storage driver of contract 4, store only, answering
+//! the shell driver's calling convention byte for byte: capability, storage.health,
+//! storage.leftovers, and storage.sweep as its own methods, the six store functions (store.list,
+//! store.get, store.put, store.delete, store.batch, store.scan), store.search, and the optional
+//! store.promote, over each namespace's declared data file, root, and fallback root.
+//!
+//! A key's file is <workspace>/<root>/<key><suffix>; a namespace's fallback root is read after
+//! its root and never written, and a put, a delete, or a batch first lifts the key's top folder
+//! from the fallback to the root. Writes hold the namespace lock (a folder under the drawer's
+//! lock folder holding its holder pid, shared with every other writer of the layout), a put is
+//! a temp beside the key renamed over it, and a batch lands whole under one undo log. A hangup,
+//! interrupt, or termination after the declaration read rolls a batch back, removes the temps
+//! and the stage, releases the lock, and exits 129, 130, or 143.
+
+mod batch;
+mod read;
+mod search;
+mod sweep;
+mod walk;
+mod write;
+
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::io::Write;
+use std::sync::{Mutex, MutexGuard, Once};
+
+use crate::keyrule;
+use crate::store_data;
+use crate::sys::{dirname, env_bytes, is_dir, mkdir_p, os_bytes, path_of, remove_tree, shell_pwd, stdout_writer, writable};
+
+pub(crate) const READ: &str = "ERR_STORAGE_READ";
+pub(crate) const WRITE: &str = "ERR_STORAGE_WRITE";
+pub(crate) const INVALID: &str = "ERR_INVALID_ARGUMENT";
+pub(crate) const NOT_FOUND: &str = "ERR_ENTITY_NOT_FOUND";
+pub(crate) const EXISTS: &str = "ERR_ENTITY_EXISTS";
+
+pub(crate) fn q(parts: &[&[u8]]) -> Vec<u8> {
+    parts.concat()
+}
+
+/// One step of a batch's undo log: a file to restore from its backup (none: remove it) or a
+/// folder the batch made.
+enum Undo {
+    File(Vec<u8>, Option<Vec<u8>>),
+    Dir(Vec<u8>),
+}
+
+/// What a call holds that its cleanup gives back: the namespace lock, its temps, a batch's stage
+/// folder, and a batch's undo log while its commit runs.
+struct State {
+    ws: Vec<u8>,
+    lock: Option<Vec<u8>>,
+    temps: Vec<Vec<u8>>,
+    stage: Option<Vec<u8>>,
+    undo: Option<Vec<Undo>>,
+}
+
+static STATE: Mutex<State> = Mutex::new(State { ws: Vec::new(), lock: None, temps: Vec::new(), stage: None, undo: None });
+static TRAPS: Once = Once::new();
+
+fn state() -> MutexGuard<'static, State> {
+    STATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The drawer's scratch folder when it is (or can be made) a writable folder, else the system
+/// temp's contexture folder for this user.
+pub(crate) fn tmp_dir(ws: &[u8]) -> Vec<u8> {
+    let t = q(&[ws, b"/.contexture/tmp"]);
+    if (is_dir(&t) && writable(&t)) || (mkdir_p(&t) && writable(&t)) {
+        return t;
+    }
+    let mut base = env_bytes("TMPDIR");
+    if base.is_empty() {
+        base = b"/tmp".to_vec();
+    }
+    let d = q(&[&base, b"/contexture-", &env_bytes("USER")]);
+    mkdir_p(&d);
+    d
+}
+
+/// The lock folder beside the drawer's scratch folder, made when absent.
+pub(crate) fn lock_dir(ws: &[u8]) -> Vec<u8> {
+    let d = q(&[&tmp_dir(ws), b"/locks"]);
+    mkdir_p(&d);
+    d
+}
+
+fn unlock(st: &mut State) {
+    let Some(lock) = st.lock.take() else { return };
+    remove_tree(&lock);
+    let base = lock_dir(&st.ws);
+    let mut p = dirname(&lock);
+    while p != base && p != b"/" {
+        if std::fs::remove_dir(path_of(&p)).is_err() {
+            break;
+        }
+        p = dirname(&p);
+    }
+}
+
+fn rollback(undo: Vec<Undo>) {
+    for step in undo.into_iter().rev() {
+        match step {
+            Undo::File(p, Some(b)) => {
+                crate::sys::move_entry(&b, &p);
+            }
+            Undo::File(p, None) => {
+                let _ = std::fs::remove_file(path_of(&p));
+            }
+            Undo::Dir(p) => {
+                let _ = std::fs::remove_dir(path_of(&p));
+            }
+        }
+    }
+}
+
+fn cleanup(st: &mut State) {
+    if let Some(undo) = st.undo.take() {
+        rollback(undo);
+    }
+    for t in std::mem::take(&mut st.temps) {
+        let _ = std::fs::remove_file(path_of(&t));
+    }
+    if let Some(s) = st.stage.take() {
+        remove_tree(&s);
+    }
+    unlock(st);
+}
+
+fn on_signal(code: i32) -> ! {
+    let mut st = state();
+    cleanup(&mut st);
+    crate::sys::exit_now(code)
+}
+
+/// The call ends: what it holds given back, then the exit code.
+pub(crate) fn finish(code: i32) -> ! {
+    let mut st = state();
+    cleanup(&mut st);
+    let _ = std::io::stderr().flush();
+    std::process::exit(code)
+}
+
+/// The workspace root: the nearest folder holding .contexture walking up from the working
+/// folder (the root folder itself never tested), else the working folder.
+fn find_workspace_root() -> Vec<u8> {
+    let pwd = shell_pwd();
+    let mut curr = pwd.clone();
+    while !curr.is_empty() && curr != b"/" {
+        if is_dir(&q(&[&curr, b"/.contexture"])) {
+            return curr;
+        }
+        match curr.iter().rposition(|&c| c == b'/') {
+            Some(i) => curr.truncate(i),
+            None => break,
+        }
+    }
+    pwd
+}
+
+/// The namespace's declaration as the data reader answers it.
+#[derive(Default)]
+pub(crate) struct Sd {
+    pub ns: Vec<u8>,
+    pub root: Vec<u8>,
+    pub suffix: Vec<u8>,
+    pub keypat: Vec<u8>,
+    pub file: Vec<u8>,
+    pub fallback: Vec<u8>,
+    /// the document rules' lines, then the @unsearched lines when asked
+    pub docs: Vec<u8>,
+}
+
+pub(crate) struct Drv {
+    pub fname: Vec<u8>,
+    pub ws: Vec<u8>,
+    pub sd: Sd,
+    /// a key served from the fallback root: one notice line after an rc 0 read
+    pub fb_served: bool,
+    out: Option<Box<dyn Write>>,
+    /// folder listings a read only walk reuses within the call
+    cache: Option<HashMap<Vec<u8>, Option<HashSet<Vec<u8>>>>>,
+}
+
+impl Drv {
+    fn new(fname: &[u8]) -> Self {
+        Drv { fname: fname.to_vec(), ws: Vec::new(), sd: Sd::default(), fb_served: false, out: None, cache: None }
+    }
+
+    /// The one fixed stderr line of a refusal, then the call ends.
+    pub fn refuse(&self, rc: i32, code: &str, msg: &[u8]) -> ! {
+        let line = q(&[&self.fname, b": error: ", msg, b" (", code.as_bytes(), b")\n"]);
+        let _ = std::io::stderr().write_all(&line);
+        finish(rc)
+    }
+
+    /// A batch's one failure line, framed by its action.
+    pub fn batch_refuse(&self, rc: i32, n: usize, op: &[u8], key: &[u8], code: &str, msg: &[u8]) -> ! {
+        let line = q(&[
+            b"store.batch: error: action ",
+            n.to_string().as_bytes(),
+            b" (",
+            op,
+            b" '",
+            key,
+            b"'): ",
+            msg,
+            b" (",
+            code.as_bytes(),
+            b")\n",
+        ]);
+        let _ = std::io::stderr().write_all(&line);
+        finish(rc)
+    }
+
+    /// Bytes of the answer on stdout; an output that refuses them refuses the call rc 2.
+    pub fn answer(&mut self, b: &[u8]) {
+        if self.out.is_none() {
+            match stdout_writer() {
+                Ok(w) => self.out = Some(w),
+                Err(_) => self.refuse(2, WRITE, b"the answer cannot be written"),
+            }
+        }
+        if self.out.as_mut().is_some_and(|w| w.write_all(b).is_err()) {
+            self.refuse(2, WRITE, b"the answer cannot be written");
+        }
+    }
+
+    /// The one notice line of a read that served a key from the fallback root.
+    pub fn notice(&self) {
+        if self.fb_served {
+            let line = q(&[&self.fname, b": notice: namespace '", &self.sd.ns, b"' was read from its deprecated fallback root\n"]);
+            let _ = std::io::stderr().write_all(&line);
+        }
+    }
+
+    /// The validated declaration of the namespace, read in process by the data reader; the
+    /// function's name frames a refusal. From here a hangup, interrupt, or termination cleans
+    /// up and exits 129, 130, or 143.
+    pub fn store_data(&mut self, fname: &[u8], ns: &[u8]) {
+        self.fname = fname.to_vec();
+        let ws = find_workspace_root();
+        state().ws = ws.clone();
+        TRAPS.call_once(|| crate::sys::on_signals(on_signal));
+        let mut args: Vec<&[u8]> = vec![ns, b"--with-fallback"];
+        if fname == b"storage.leftovers" || fname == b"storage.sweep" {
+            args.push(b"--with-unsearched");
+        }
+        let (rc, out, err) = store_data::call(&ws, &args);
+        let mut msg: &[u8] = err.split(|&c| c == b'\n').next().unwrap_or_default();
+        msg = msg.strip_prefix(b"store-data: ").unwrap_or(msg);
+        let msg = if msg.is_empty() { q(&[b"the namespace '", ns, b"' is not declared by a usable data file"]) } else { msg.to_vec() };
+        match rc {
+            0 => {}
+            3 => self.refuse(1, NOT_FOUND, &msg),
+            2 => self.refuse(2, READ, &msg),
+            _ => self.refuse(1, INVALID, &msg),
+        }
+        let mut body = out.as_slice();
+        while let Some(b) = body.strip_suffix(b"\n") {
+            body = b;
+        }
+        let mut rest = q(&[body, b"\n"]);
+        let mut take = || -> Vec<u8> {
+            match rest.iter().position(|&c| c == b'\n') {
+                Some(i) => {
+                    let v = rest[..i].to_vec();
+                    rest.drain(..=i);
+                    v
+                }
+                None => std::mem::take(&mut rest),
+            }
+        };
+        let mut f: Vec<Vec<u8>> = (0..11).map(|_| take()).collect();
+        let docs = rest.strip_suffix(b"\n").unwrap_or(&rest).to_vec();
+        self.sd = Sd {
+            ns: std::mem::take(&mut f[0]),
+            root: std::mem::take(&mut f[1]),
+            suffix: std::mem::take(&mut f[2]),
+            keypat: std::mem::take(&mut f[3]),
+            file: std::mem::take(&mut f[4]),
+            fallback: std::mem::take(&mut f[10]),
+            docs,
+        };
+        self.ws = ws;
+    }
+
+    /// The key rule and the module pattern before a key reaches the filesystem.
+    pub fn key_for(&self, key: &[u8]) {
+        match self.key_check(key) {
+            Some(KeyBad::Malformed) => self.refuse(1, INVALID, &q(&[b"malformed key '", key, b"'"])),
+            Some(KeyBad::Pattern) => self.refuse(
+                1,
+                INVALID,
+                &q(&[b"key '", key, b"' does not match the namespace pattern '", &self.sd.keypat, b"'"]),
+            ),
+            None => {}
+        }
+    }
+
+    /// malformed when the key rule refuses the key (the namespace's suffix clause included),
+    /// pattern when the module pattern does not admit it
+    pub fn key_check(&self, key: &[u8]) -> Option<KeyBad> {
+        if !keyrule::key_ok(key, &self.sd.suffix, keyrule::multi(&self.sd.keypat)) {
+            return Some(KeyBad::Malformed);
+        }
+        let n = keyrule::segments(key).len();
+        let p = keyrule::segments(&self.sd.keypat);
+        let m = p.len();
+        if m < 1 {
+            return Some(KeyBad::Pattern);
+        }
+        let multi = keyrule::is_multi_placeholder(p[m - 1]);
+        if (multi && n < m) || (!multi && n != m) {
+            return Some(KeyBad::Pattern);
+        }
+        if p[..m - 1].iter().any(|s| !keyrule::is_placeholder(s)) || (!multi && !keyrule::is_placeholder(p[m - 1])) {
+            return Some(KeyBad::Pattern);
+        }
+        None
+    }
+
+    /// The posix mapping of a validated key in the root.
+    pub fn path(&self, key: &[u8]) -> Vec<u8> {
+        q(&[&self.ws, b"/", &self.sd.root, b"/", key, &self.sd.suffix])
+    }
+
+    pub fn root_dir(&self) -> Vec<u8> {
+        q(&[&self.ws, b"/", &self.sd.root])
+    }
+
+    pub fn fallback_dir(&self) -> Vec<u8> {
+        q(&[&self.ws, b"/", &self.sd.fallback])
+    }
+
+    /// The storage move's own call toward this driver: its freeze marker beside the namespace
+    /// locks stands, its holder pid lives and equals the token the resolver passed on
+    /// (CTX_STORAGE_MOVE), and the marker names this driver as the target.
+    pub fn move_own(&self) -> bool {
+        let token = env_bytes("CTX_STORAGE_MOVE");
+        if token.is_empty() || !token.iter().all(u8::is_ascii_digit) {
+            return false;
+        }
+        let mark = q(&[&lock_dir(&self.ws), b"/storage-moving"]);
+        if !is_dir(&mark) {
+            return false;
+        }
+        let first = |f: &[u8]| -> Vec<u8> {
+            let b = std::fs::read(path_of(&q(&[&mark, b"/", f]))).unwrap_or_default();
+            b.split(|&c| c == b'\n').next().unwrap_or_default().to_vec()
+        };
+        let pid = first(b"pid");
+        pid == token && first(b"target") == b"posix" && crate::sys::alive(&pid)
+    }
+}
+
+pub(crate) enum KeyBad {
+    Malformed,
+    Pattern,
+}
+
+/// A JSON string body as the shell driver's escape_json writes one: the text's lines (a
+/// trailing newline ending the last) joined by \n, each with its backslashes, quotes, carriage
+/// returns, and tabs escaped.
+pub(crate) fn esc(s: &[u8]) -> Vec<u8> {
+    let body = s.strip_suffix(b"\n").unwrap_or(s);
+    let mut o = Vec::with_capacity(body.len());
+    if s.is_empty() {
+        return o;
+    }
+    for &c in body {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            _ => o.push(c),
+        }
+    }
+    o
+}
+
+/// Lines of the standard input as the shell's read -r gives them: split at newlines, a last
+/// line without one still read, NUL bytes dropped.
+pub(crate) fn stdin_lines() -> Vec<Vec<u8>> {
+    use std::io::Read;
+    let mut all = Vec::new();
+    let _ = std::io::stdin().lock().read_to_end(&mut all);
+    all.retain(|&c| c != 0);
+    let mut lines: Vec<Vec<u8>> = all.split(|&c| c == b'\n').map(|l| l.to_vec()).collect();
+    if lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop();
+    }
+    lines
+}
+
+/// The payload decode of the batch's key= and the search's query=: \n, \t, \r, and any other
+/// escaped byte as itself, a lone trailing backslash dropped.
+pub(crate) fn unescape(s: &[u8]) -> Vec<u8> {
+    let mut o = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] == b'\\' {
+            i += 1;
+            match s.get(i) {
+                Some(b'n') => o.push(b'\n'),
+                Some(b't') => o.push(b'\t'),
+                Some(b'r') => o.push(b'\r'),
+                Some(&c) => o.push(c),
+                None => {}
+            }
+        } else {
+            o.push(s[i]);
+        }
+        i += 1;
+    }
+    o
+}
+
+pub fn main(args: &[OsString]) -> i32 {
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    let cmd = a.first().cloned().unwrap_or_default();
+    let rest: Vec<Vec<u8>> = a.iter().skip(1).cloned().collect();
+    let mut d = Drv::new(&cmd);
+    match cmd.as_slice() {
+        b"capability" => {
+            d.answer(br#"{"driver":"posix","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote"]}"#);
+            d.answer(b"\n");
+            0
+        }
+        b"store.list" => read::list(&mut d, &rest),
+        b"store.get" => read::get(&mut d, &rest),
+        b"store.put" => write::put(&mut d, &rest),
+        b"store.delete" => write::delete(&mut d, &rest),
+        b"store.batch" => batch::batch(&mut d, &rest),
+        b"store.scan" => read::scan(&mut d, &rest),
+        b"store.search" => search::search(&mut d, &rest),
+        b"store.promote" => write::promote(&mut d, &rest),
+        b"storage.health" | b"storage.leftovers" => {
+            if rest.is_empty() {
+                d.refuse(1, INVALID, &q(&[&cmd, b" takes the namespace"]));
+            }
+            if rest.len() > 1 {
+                d.refuse(1, INVALID, &q(&[b"unexpected argument '", &rest[1], b"'"]));
+            }
+            if cmd == b"storage.health" {
+                read::health(&mut d, &rest[0])
+            } else {
+                sweep::leftovers(&mut d, &rest[0])
+            }
+        }
+        b"storage.sweep" => sweep::sweep(&mut d, &rest),
+        _ => d.refuse(2, "ERR_CAPABILITY_UNSUPPORTED", &q(&[b"unknown function '", &cmd, b"'"])),
+    }
+}
+
+/// The call's end once it answered: what it holds given back, then rc 0.
+pub(crate) fn done() -> i32 {
+    finish(0)
+}

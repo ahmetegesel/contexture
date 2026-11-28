@@ -1,0 +1,873 @@
+//! storage.leftovers and storage.sweep: what a namespace's roots hold beyond the documents its
+//! declaration names, read by one walk of each root, and the sweep that moves those leftovers
+//! into a stamped backup (or removes them), batch by batch under the namespace lock, a guard
+//! before each batch stopping at a document.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+
+use super::walk::{entries, px_key};
+use super::{done, esc, q, Drv, INVALID, READ, WRITE};
+use crate::keyrule::{is_placeholder, key_ok, multi, segments, whole_prefix_ok};
+use crate::sys::{exists, is_dir, is_file, is_link, lstat, mkdir_p, readable, remove_tree, searchable};
+
+const SCRATCH_FAILED: &[u8] = b"cannot write the driver's scratch file";
+const SW_BATCH: usize = 1000;
+const SW_WEIGHT: u64 = 4000;
+
+fn parent(p: &[u8]) -> &[u8] {
+    match p.iter().rposition(|&c| c == b'/') {
+        Some(i) => &p[..i],
+        None => b"",
+    }
+}
+
+fn base(p: &[u8]) -> &[u8] {
+    match p.iter().rposition(|&c| c == b'/') {
+        Some(i) => &p[i + 1..],
+        None => p,
+    }
+}
+
+/// The folders above a path, its own parent first, the root ("") never among them.
+fn ancestors(p: &[u8]) -> Vec<&[u8]> {
+    let mut out = Vec::new();
+    let mut q = parent(p);
+    while !q.is_empty() {
+        out.push(q);
+        q = parent(q);
+    }
+    out
+}
+
+/// A walk's typed listing: each entry's type (d, f, l, o) and path relative to the root folder,
+/// the parent folder of each name holding a newline (pruned, never listed), and each regular
+/// file's size.
+#[derive(Default)]
+struct Listing {
+    tt: Vec<u8>,
+    tp: Vec<Vec<u8>>,
+    np: Vec<Vec<u8>>,
+    sz: HashMap<Vec<u8>, u64>,
+}
+
+/// find <start> from inside <dir>, depth first in read order, symbolic links never followed: a
+/// name holding a newline pruned and its parent noted, every other entry typed, each regular
+/// file sized when it can be read. The start "." itself is not listed.
+fn walk(dir: &[u8], starts: &[Vec<u8>], l: &mut Listing) {
+    fn visit(dir: &[u8], rel: &[u8], t: fs::FileType, l: &mut Listing) {
+        let full = if rel.is_empty() { dir.to_vec() } else { q(&[dir, b"/", rel]) };
+        if !rel.is_empty() {
+            let kind = if t.is_dir() {
+                b'd'
+            } else if t.is_file() {
+                b'f'
+            } else if t.is_symlink() {
+                b'l'
+            } else {
+                b'o'
+            };
+            l.tt.push(kind);
+            l.tp.push(rel.to_vec());
+            if kind == b'f' && readable(&full) {
+                l.sz.insert(rel.to_vec(), lstat(&full).map(|m| m.len()).unwrap_or(0));
+            }
+        }
+        if !t.is_dir() {
+            return;
+        }
+        for (n, ct) in entries(&full) {
+            let r = if rel.is_empty() { n.clone() } else { q(&[rel, b"/", &n]) };
+            if n.contains(&b'\n') {
+                l.np.push(rel.to_vec());
+                continue;
+            }
+            visit(dir, &r, ct, l);
+        }
+    }
+    for s in starts {
+        let full = if s.is_empty() { dir.to_vec() } else { q(&[dir, b"/", s]) };
+        if let Some(m) = lstat(&full) {
+            visit(dir, s, m.file_type(), l);
+        }
+    }
+}
+
+/// The bytes of the regular files at or below the start whose path holds a newline.
+fn newline_bytes(dir: &[u8], start: &[u8]) -> u64 {
+    fn visit(full: &[u8], nl: bool, sum: &mut u64) {
+        let Some(m) = lstat(full) else { return };
+        if m.file_type().is_file() {
+            if nl && readable(full) {
+                *sum += m.len();
+            }
+            return;
+        }
+        if m.file_type().is_dir() {
+            for (n, _) in entries(full) {
+                visit(&q(&[full, b"/", &n]), nl || n.contains(&b'\n'), sum);
+            }
+        }
+    }
+    let mut sum = 0;
+    visit(&if start.is_empty() { dir.to_vec() } else { q(&[dir, b"/", start]) }, false, &mut sum);
+    sum
+}
+
+/// The pattern reading a walk shares with the guard: whether the namespace's pattern admits a
+/// path as a key, whether the key rule refuses a path the pattern's shape admits, and whether a
+/// key is a document (a pattern of the document rules or the unsearched lines names it; a
+/// namespace declaring none counts every key a document).
+struct Pat<'a> {
+    sfx: &'a [u8],
+    keypat: &'a [u8],
+    docs: Vec<Vec<Vec<u8>>>,
+}
+
+impl<'a> Pat<'a> {
+    fn new(d: &'a Drv) -> Self {
+        let mut docs = Vec::new();
+        for line in d.sd.docs.split(|&c| c == b'\n') {
+            let f: Vec<&[u8]> = line.split(|&c| c == b'\t').collect();
+            let pat = if f[0] == b"@unsearched" {
+                f.get(1).copied().unwrap_or_default()
+            } else if !f[0].is_empty() && f[0][0] != b'@' {
+                f[0]
+            } else {
+                continue;
+            };
+            if !pat.is_empty() {
+                docs.push(segments(pat).into_iter().map(|s| s.to_vec()).collect());
+            }
+        }
+        Pat { sfx: &d.sd.suffix, keypat: &d.sd.keypat, docs }
+    }
+
+    fn admit(&self, p: &[u8]) -> Option<Vec<u8>> {
+        px_key(p, self.sfx, self.keypat)
+    }
+
+    fn refused(&self, p: &[u8]) -> bool {
+        let key = if self.sfx.is_empty() {
+            p
+        } else {
+            if p.len() < self.sfx.len() || !p.ends_with(self.sfx) {
+                return false;
+            }
+            &p[..p.len() - self.sfx.len()]
+        };
+        let pp = segments(self.keypat);
+        let m = pp.len();
+        if key.is_empty() || m < 1 {
+            return false;
+        }
+        let k = segments(key);
+        let ml = multi(self.keypat);
+        if (ml && k.len() < m) || (!ml && k.len() != m) {
+            return false;
+        }
+        if k.iter().any(|s| s.is_empty() || s[0] == b'.') {
+            return false;
+        }
+        !key_ok(key, self.sfx, ml)
+    }
+
+    fn isdoc(&self, key: &[u8]) -> bool {
+        if self.docs.is_empty() {
+            return true;
+        }
+        let ks = segments(key);
+        let n = ks.len();
+        'pats: for ds in &self.docs {
+            let dn = ds.len();
+            let dm = ds.last().is_some_and(|s| crate::keyrule::is_multi_placeholder(s));
+            if (dm && n < dn) || (!dm && n != dn) {
+                continue;
+            }
+            for i in 0..dn {
+                if i + 1 == dn && dm {
+                    break;
+                }
+                if is_placeholder(&ds[i]) {
+                    if ks[i].is_empty() {
+                        continue 'pats;
+                    }
+                } else if ds[i] != ks[i] {
+                    continue 'pats;
+                }
+            }
+            return true;
+        }
+        false
+    }
+}
+
+fn lockname(nm: &[u8]) -> bool {
+    nm.ends_with(b".lock")
+}
+
+/// A killed writer's temp: .<key file name>XXXXXX, or the older <key file name>.XXXXXX.
+fn tempname(nm: &[u8], sfx: &[u8]) -> bool {
+    let (l, ls) = (nm.len(), sfx.len());
+    if l < ls + 8 || !nm[l - 6..].iter().all(u8::is_ascii_alphanumeric) {
+        return false;
+    }
+    if nm[0] == b'.' {
+        return &nm[l - 6 - ls..l - 6] == sfx;
+    }
+    nm[l - 7] == b'.' && &nm[l - 7 - ls..l - 7] == sfx
+}
+
+const KINDS: [&str; 11] = [
+    "stray_files",
+    "nonkey_folders",
+    "empty_folders",
+    "links",
+    "special_files",
+    "unreadable_folders",
+    "remnants",
+    "shadowed_keys",
+    "outside_keys",
+    "refused_keys",
+    "newline_names",
+];
+
+/// One planned act of the sweep: its kind, the entries it counts, their bytes, the key folders
+/// holding no document it clears, the walk entries it covers, its type, and its path.
+#[derive(Clone)]
+struct Item {
+    kind: &'static str,
+    n: u64,
+    e: u64,
+    w: u64,
+    t: u8,
+    p: Vec<u8>,
+}
+
+struct Plan {
+    json: Vec<u8>,
+    walked: bool,
+    items: Vec<Item>,
+    keys: Vec<Vec<u8>>,
+    /// the walk's kinds JSON body and its emptied and left counts, for the sweep's answer
+    kinds: Vec<u8>,
+    left: u64,
+    newlines: u64,
+}
+
+struct Opts<'a> {
+    shadow: Option<&'a HashSet<Vec<u8>>>,
+    sweep: bool,
+    start: Vec<u8>,
+    ctx: Vec<Vec<u8>>,
+    loose: bool,
+}
+
+/// One root of the walk as its JSON object: absent, link, unreadable, or walked; Err(4) when
+/// the sweep's plan holds an item that is, or holds, a symbolic link at a document's key path.
+fn lo_root(d: &Drv, dir: &[u8], o: &Opts) -> Result<Plan, i32> {
+    let none = |s: &[u8]| Plan { json: s.to_vec(), walked: false, items: Vec::new(), keys: Vec::new(), kinds: Vec::new(), left: 0, newlines: 0 };
+    if is_link(dir) {
+        return Ok(none(b"{\"state\":\"link\"}"));
+    }
+    if !is_dir(dir) {
+        return Ok(none(b"{\"state\":\"absent\"}"));
+    }
+    if !(readable(dir) && searchable(dir)) {
+        return Ok(none(b"{\"state\":\"unreadable\"}"));
+    }
+    let mut reach = true;
+    if !o.start.is_empty() {
+        let segs: Vec<&[u8]> = o.start.split(|&c| c == b'/').collect();
+        let mut a: Vec<u8> = Vec::new();
+        for seg in &segs[..segs.len() - 1] {
+            a = if a.is_empty() { seg.to_vec() } else { q(&[&a, b"/", seg]) };
+            let p = q(&[dir, b"/", &a]);
+            if is_link(&p) || !is_dir(&p) {
+                reach = false;
+                break;
+            }
+        }
+    }
+    let mut l = Listing::default();
+    if reach {
+        walk(dir, std::slice::from_ref(&o.start), &mut l);
+    }
+    let mut kids: HashMap<&[u8], u64> = HashMap::new();
+    for p in &l.tp {
+        *kids.entry(parent(p)).or_insert(0) += 1;
+    }
+    for p in &l.np {
+        *kids.entry(p.as_slice()).or_insert(0) += 1;
+    }
+    let mut unr: HashSet<Vec<u8>> = HashSet::new();
+    for (i, p) in l.tp.iter().enumerate() {
+        if l.tt[i] == b'd' && !kids.contains_key(p.as_slice()) {
+            let full = q(&[dir, b"/", p]);
+            if !(readable(&full) && searchable(&full)) {
+                unr.insert(p.clone());
+            }
+        }
+    }
+    let nlb = if l.np.is_empty() { 0 } else { newline_bytes(dir, &o.start) };
+    let pat = Pat::new(d);
+
+    let mut uc: HashSet<&[u8]> = HashSet::new();
+    for u in &unr {
+        uc.extend(ancestors(u));
+    }
+    for n in &l.np {
+        if !n.is_empty() {
+            uc.insert(n);
+            uc.extend(ancestors(n));
+        }
+    }
+    let mut hk: HashSet<&[u8]> = o.ctx.iter().filter(|c| !c.is_empty()).map(|c| c.as_slice()).collect();
+    let (mut desc, mut by): (HashMap<&[u8], u64>, HashMap<&[u8], u64>) = (HashMap::new(), HashMap::new());
+    let (mut dp, mut hdp, mut hold, mut rk, mut sh, mut key, mut hd, mut out): (
+        HashSet<&[u8]>,
+        HashSet<&[u8]>,
+        HashSet<&[u8]>,
+        HashSet<&[u8]>,
+        HashSet<&[u8]>,
+        HashSet<&[u8]>,
+        HashSet<&[u8]>,
+        HashSet<&[u8]>,
+    ) = Default::default();
+    let mut keys_out: Vec<Vec<u8>> = Vec::new();
+    let (mut nk, mut nd) = (0u64, 0u64);
+    let shadowed = |k: &[u8]| o.shadow.is_some_and(|s| s.contains(k));
+    for (i, p) in l.tp.iter().enumerate() {
+        let t = l.tt[i];
+        let up = ancestors(p);
+        for a in &up {
+            *desc.entry(a).or_insert(0) += 1;
+        }
+        if o.sweep && t == b'l' {
+            if let Some(k) = pat.admit(p) {
+                if pat.isdoc(&k) && !shadowed(&k) {
+                    dp.insert(p);
+                    hdp.extend(up.iter().copied());
+                }
+            }
+        }
+        if t == b'd' {
+            continue;
+        }
+        hold.extend(up.iter().copied());
+        if t != b'f' {
+            continue;
+        }
+        let size = l.sz.get(p).copied().unwrap_or(0);
+        for a in &up {
+            *by.entry(a).or_insert(0) += size;
+        }
+        let Some(k) = pat.admit(p) else {
+            if !o.loose && pat.refused(p) {
+                rk.insert(p);
+                hk.extend(up.iter().copied());
+            }
+            continue;
+        };
+        hk.extend(up.iter().copied());
+        if shadowed(&k) {
+            sh.insert(p);
+            continue;
+        }
+        key.insert(p);
+        nk += 1;
+        if pat.isdoc(&k) {
+            nd += 1;
+            hd.extend(up.iter().copied());
+        } else {
+            out.insert(p);
+        }
+        keys_out.push(k);
+    }
+    let mut coll: HashSet<&[u8]> = HashSet::new();
+    if o.sweep && !o.loose {
+        for (i, p) in l.tp.iter().enumerate() {
+            if l.tt[i] == b'd' && hk.contains(p.as_slice()) && !hd.contains(p.as_slice()) && !uc.contains(p.as_slice()) {
+                coll.insert(p);
+            }
+        }
+    }
+    let topc = |p: &[u8]| -> Vec<u8> {
+        let mut c = p;
+        while coll.contains(parent(c)) {
+            c = parent(c);
+        }
+        c.to_vec()
+    };
+    let mut c: HashMap<&str, (u64, u64)> = HashMap::new();
+    let (mut ne, mut left) = (0u64, 0u64);
+    let mut emp: HashMap<Vec<u8>, u64> = HashMap::new();
+    let mut cn: HashMap<Vec<u8>, (u64, u64)> = HashMap::new();
+    let mut ct: Vec<&[u8]> = Vec::new();
+    let mut items: Vec<Item> = Vec::new();
+    let mut blocked = false;
+    let mut item = |items: &mut Vec<Item>, kind: &'static str, n: u64, e: u64, w: u64, t: u8, p: &[u8]| {
+        if dp.contains(p) || hdp.contains(p) {
+            blocked = true;
+        }
+        items.push(Item { kind, n, e, w, t, p: p.to_vec() });
+    };
+    for (i, p) in l.tp.iter().enumerate() {
+        let (t, p) = (l.tt[i], p.as_slice());
+        let pa = parent(p);
+        if !pa.is_empty() && !hk.contains(pa) && !uc.contains(pa) {
+            continue;
+        }
+        if o.loose && !pa.is_empty() && hk.contains(p.split(|&c| c == b'/').next().unwrap_or(p)) {
+            continue;
+        }
+        let nm = base(p);
+        let size = l.sz.get(p).copied().unwrap_or(0);
+        let (k, b): (&'static str, u64) = if t == b'd' {
+            if hk.contains(p) {
+                if coll.contains(p) {
+                    ne += 1;
+                    *emp.entry(topc(p)).or_insert(0) += 1;
+                    if !coll.contains(pa) {
+                        ct.push(p);
+                    }
+                }
+                continue;
+            }
+            if uc.contains(p) {
+                continue;
+            }
+            if unr.contains(p) {
+                ("unreadable_folders", 0)
+            } else if lockname(nm) {
+                ("remnants", by.get(p).copied().unwrap_or(0))
+            } else if hold.contains(p) {
+                ("nonkey_folders", by.get(p).copied().unwrap_or(0))
+            } else {
+                ("empty_folders", 0)
+            }
+        } else if t == b'l' {
+            ("links", 0)
+        } else if t == b'o' {
+            ("special_files", 0)
+        } else if out.contains(p) {
+            ("outside_keys", size)
+        } else if key.contains(p) {
+            continue;
+        } else if sh.contains(p) {
+            ("shadowed_keys", size)
+        } else if lockname(nm) || tempname(nm, pat.sfx) {
+            ("remnants", size)
+        } else if rk.contains(p) {
+            ("refused_keys", size)
+        } else {
+            ("stray_files", size)
+        };
+        if o.sweep && k == "unreadable_folders" {
+            left += 1;
+            continue;
+        }
+        let e = c.entry(k).or_insert((0, 0));
+        e.0 += 1;
+        e.1 += b;
+        if !o.sweep {
+            continue;
+        }
+        if coll.contains(pa) {
+            let x = cn.entry(topc(pa)).or_insert((0, 0));
+            x.0 += 1;
+            x.1 += b;
+        } else {
+            let w = if t == b'd' { 1 + desc.get(p).copied().unwrap_or(0) } else { 1 };
+            item(&mut items, k, 1, 0, w, t, p);
+        }
+    }
+    for p in ct {
+        let (n, _) = cn.get(p).copied().unwrap_or((0, 0));
+        item(&mut items, "folders_holding_no_document", n, emp.get(p).copied().unwrap_or(0), 1 + desc.get(p).copied().unwrap_or(0), b'd', p);
+    }
+    if blocked {
+        return Err(4);
+    }
+    // the items grouped by parent folder, the groups in the order their first item came
+    let mut order: Vec<Vec<u8>> = Vec::new();
+    let mut groups: HashMap<Vec<u8>, Vec<Item>> = HashMap::new();
+    for it in items {
+        let pa = parent(&it.p).to_vec();
+        if !groups.contains_key(&pa) {
+            order.push(pa.clone());
+        }
+        groups.entry(pa).or_default().push(it);
+    }
+    let items: Vec<Item> = order.into_iter().flat_map(|g| groups.remove(&g).unwrap_or_default()).collect();
+    let nn = l.np.len() as u64;
+    let mut kinds = Vec::new();
+    for (i, k) in KINDS.iter().enumerate() {
+        let (cnt, b) = if *k == "newline_names" { (nn, nlb) } else { c.get(k).copied().unwrap_or((0, 0)) };
+        if i > 0 {
+            kinds.push(b',');
+        }
+        kinds.extend_from_slice(format!("\"{}\":{{\"count\":{},\"bytes\":{}}}", k, cnt, b).as_bytes());
+    }
+    let json = if o.sweep {
+        format!("{{\"state\":\"walked\",\"kinds\":{{{}}},\"emptied\":{},\"left\":{}}}", String::from_utf8_lossy(&kinds), ne, left).into_bytes()
+    } else {
+        let mut j = format!("{{\"state\":\"walked\",\"entries\":{},\"keys\":{},\"documents\":{},\"kinds\":{{", l.tp.len() as u64 + nn, nk, nd).into_bytes();
+        j.extend_from_slice(&kinds);
+        j.extend_from_slice(b"}}");
+        j
+    };
+    Ok(Plan { json, walked: true, items, keys: keys_out, kinds, left, newlines: nn })
+}
+
+impl Drv {
+    fn lo_fail(&self, rc: i32, code: &str) -> ! {
+        match rc {
+            3 => self.refuse(2, code, b"the walk's listing holds a line it cannot parse, so nothing is answered"),
+            4 => self.refuse(
+                2,
+                code,
+                b"an entry the sweep would take is, or holds, a symbolic link at a document's key path, which a read follows as the document, so it swept nothing (put the document in place of the link or remove the link first)",
+            ),
+            _ => self.refuse(2, code, SCRATCH_FAILED),
+        }
+    }
+}
+
+/// storage.leftovers <namespace>: a read only walk of each root, never a write, never a lock,
+/// and no folder named in the answer.
+pub(crate) fn leftovers(d: &mut Drv, ns: &[u8]) -> i32 {
+    d.store_data(b"storage.leftovers", ns);
+    let base_opts = Opts { shadow: None, sweep: false, start: Vec::new(), ctx: Vec::new(), loose: false };
+    let r = lo_root(d, &d.root_dir(), &base_opts).unwrap_or_else(|rc| d.lo_fail(rc, READ));
+    let mut f = b"{\"state\":\"none\"}".to_vec();
+    if !d.sd.fallback.is_empty() {
+        let shadow: HashSet<Vec<u8>> = r.keys.iter().cloned().collect();
+        let fo = Opts { shadow: Some(&shadow), ..base_opts };
+        f = lo_root(d, &d.fallback_dir(), &fo).unwrap_or_else(|rc| d.lo_fail(rc, READ)).json;
+    }
+    let o = q(&[b"{\"driver\":\"posix\",\"namespace\":\"", &esc(&d.sd.ns), b"\",\"root\":", &r.json, b",\"fallback\":", &f, b"}\n"]);
+    d.answer(&o);
+    done()
+}
+
+struct Sweep {
+    delete: bool,
+    backup: Vec<u8>,
+    done: u64,
+    emptied: u64,
+    held: bool,
+}
+
+impl Drv {
+    fn sw_refuse(&self, s: &Sweep, msg: &[u8]) -> ! {
+        self.unlock();
+        self.refuse(2, WRITE, &q(&[msg, b" (", s.done.to_string().as_bytes(), b" items swept before it)"]))
+    }
+
+    /// The document guard before a batch acts: a walk over the batch's paths, symbolic links
+    /// never followed; a path at a document's key path, an item's own or one below it, stops
+    /// the run, except in the fallback root a key the root still holds; so does a name holding
+    /// a newline and a folder the guard can no longer read or enter.
+    fn sw_guard(&self, s: &Sweep, label: &[u8], dir: &[u8], batch: &[Item]) {
+        if !searchable(dir) {
+            self.sw_refuse(s, SCRATCH_FAILED);
+        }
+        let mut l = Listing::default();
+        let starts: Vec<Vec<u8>> = batch.iter().map(|i| i.p.clone()).collect();
+        walk(dir, &starts, &mut l);
+        if !l.np.is_empty() {
+            self.sw_refuse(s, b"a name holding a newline appeared in one of the items the sweep planned, so it stopped");
+        }
+        let mut kids: HashSet<&[u8]> = HashSet::new();
+        for p in &l.tp {
+            kids.insert(parent(p));
+        }
+        let pat = Pat::new(self);
+        for (i, p) in l.tp.iter().enumerate() {
+            let t = l.tt[i];
+            if t == b'd' && !kids.contains(p.as_slice()) {
+                let full = q(&[dir, b"/", p]);
+                if !(readable(&full) && searchable(&full)) {
+                    self.sw_refuse(s, b"one of the items the sweep planned holds a folder it can no longer read or enter, so it stopped");
+                }
+            }
+            if t == b'f' || t == b'l' {
+                if let Some(k) = pat.admit(p) {
+                    if pat.isdoc(&k) {
+                        if label == b"fallback" && is_file(&q(&[&self.root_dir(), b"/", &k, &self.sd.suffix])) {
+                            continue;
+                        }
+                        self.sw_refuse(s, b"one of the items the sweep planned is or holds a document, so it stopped");
+                    }
+                }
+            }
+        }
+    }
+
+    /// One batch of a root's plan under the namespace lock the caller holds: each item
+    /// re-checked (still there, of its planned type, and in a move its backup place free), the
+    /// guard over every item, the acts, then the check that each item left its place.
+    fn sw_batch(&self, s: &mut Sweep, label: &[u8], dir: &[u8], batch: &[Item]) {
+        let name = |i: &Item| i.kind.replace('_', " ").into_bytes();
+        for it in batch {
+            let p = q(&[dir, b"/", &it.p]);
+            let there = match it.t {
+                b'd' => is_dir(&p) && !is_link(&p),
+                b'f' => is_file(&p) && !is_link(&p),
+                b'l' => is_link(&p),
+                _ => exists(&p) && !is_link(&p) && !is_dir(&p) && !is_file(&p),
+            };
+            if !there {
+                self.sw_refuse(s, &q(&[b"one of the ", &name(it), b" the sweep planned is gone or changed, so it stopped"]));
+            }
+            let b = q(&[&s.backup, b"/", label, b"/", &it.p]);
+            if !s.delete && (exists(&b) || is_link(&b)) {
+                self.sw_refuse(s, &q(&[b"the sweep's backup already holds the place of one of the ", &name(it)]));
+            }
+        }
+        self.sw_guard(s, label, dir, batch);
+        if s.delete {
+            for it in batch {
+                remove_tree(&q(&[dir, b"/", &it.p]));
+            }
+        } else {
+            let mut made: Option<(Vec<u8>, bool)> = None;
+            for it in batch {
+                let pa = parent(&it.p);
+                let to = if pa.is_empty() { q(&[&s.backup, b"/", label]) } else { q(&[&s.backup, b"/", label, b"/", pa]) };
+                if made.as_ref().is_none_or(|(m, _)| *m != to) {
+                    let ok = mkdir_p(&to);
+                    made = Some((to.clone(), ok));
+                }
+                if made.as_ref().is_some_and(|(_, ok)| *ok) {
+                    crate::sys::move_entry(&q(&[dir, b"/", &it.p]), &q(&[&to, b"/", base(&it.p)]));
+                }
+            }
+        }
+        let mut fail: Option<Vec<u8>> = None;
+        for it in batch {
+            let p = q(&[dir, b"/", &it.p]);
+            if exists(&p) || is_link(&p) {
+                if fail.is_none() {
+                    fail = Some(if s.delete {
+                        q(&[b"the sweep could not remove one of the ", &name(it)])
+                    } else {
+                        let pa = parent(&it.p);
+                        let bp = if pa.is_empty() { q(&[&s.backup, b"/", label]) } else { q(&[&s.backup, b"/", label, b"/", pa]) };
+                        if is_dir(&bp) {
+                            q(&[b"the sweep could not move one of the ", &name(it)])
+                        } else {
+                            q(&[b"the sweep could not make its backup folder for one of the ", &name(it)])
+                        }
+                    });
+                }
+                continue;
+            }
+            s.done += it.n;
+            s.emptied += it.e;
+        }
+        if let Some(f) = fail {
+            self.sw_refuse(s, &f);
+        }
+    }
+
+    /// The acts over one root's plan, in batches of at most SW_BATCH items and SW_WEIGHT walk
+    /// entries, each under its own hold of the namespace lock, the sweep waiting 0.2 s with the
+    /// lock released before every batch after the run's first.
+    fn sw_root(&self, s: &mut Sweep, label: &[u8], dir: &[u8], items: &[Item]) {
+        let mut batches: Vec<Vec<Item>> = Vec::new();
+        let mut wb = 0u64;
+        for it in items {
+            let full = batches.last().is_none_or(|b| b.len() >= SW_BATCH || (!b.is_empty() && wb + it.w > SW_WEIGHT));
+            if full {
+                batches.push(Vec::new());
+                wb = 0;
+            }
+            if let Some(b) = batches.last_mut() {
+                b.push(it.clone());
+            }
+            wb += it.w;
+        }
+        for b in &batches {
+            if s.held {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            self.lock(&q(&[b" (", s.done.to_string().as_bytes(), b" items swept before it)"]));
+            self.sw_batch(s, label, dir, b);
+            self.unlock();
+            s.held = true;
+        }
+    }
+}
+
+/// storage.sweep <namespace> [--dry-run] [--delete] [--stamp=<stamp>] [--prefix=<prefix> |
+/// --loose]: every leftover of the namespace's roots moved into a stamped sweep folder under the
+/// drawer's backups folder (or with --delete removed outright); a run plans under the namespace
+/// lock, then acts in batches; --dry-run takes no lock, writes nothing, and answers exactly what
+/// the run would do.
+pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+    d.fname = b"storage.sweep".to_vec();
+    if a.is_empty() {
+        d.refuse(1, INVALID, b"storage.sweep takes the namespace");
+    }
+    let ns = &a[0];
+    let (mut dry, mut delete, mut loose) = (false, false, false);
+    let (mut stamp, mut prefix): (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
+    let mut seen = b" ".to_vec();
+    for arg in &a[1..] {
+        let flag = arg.split(|&c| c == b'=').next().unwrap_or(arg);
+        let probe = q(&[b" ", flag, b" "]);
+        if seen.windows(probe.len()).any(|w| w == probe.as_slice()) {
+            d.refuse(1, INVALID, &q(&[b"the flag '", flag, b"' is given twice"]));
+        }
+        seen = q(&[&seen, flag, b" "]);
+        match arg.as_slice() {
+            b"--dry-run" => dry = true,
+            b"--delete" => delete = true,
+            b"--loose" => loose = true,
+            _ if arg.starts_with(b"--stamp=") => {
+                stamp = arg[8..].to_vec();
+                if stamp.is_empty() || stamp[0] == b'-' || !stamp.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
+                    d.refuse(1, INVALID, &q(&[b"malformed stamp '", &stamp, b"' (letters, digits, underscore, and dash, not starting with a dash)"]));
+                }
+            }
+            _ if arg.starts_with(b"--prefix=") => {
+                prefix = arg[9..].to_vec();
+                if !(prefix.ends_with(b"/") && whole_prefix_ok(&prefix, b"", false)) {
+                    d.refuse(1, INVALID, &q(&[b"malformed key prefix '", &prefix, b"' (whole key segments ending in a slash)"]));
+                }
+            }
+            _ => d.refuse(1, INVALID, &q(&[b"unknown argument '", arg, b"'"])),
+        }
+    }
+    if !prefix.is_empty() && loose {
+        d.refuse(1, INVALID, b"--prefix and --loose name two scopes; give one or neither");
+    }
+    d.store_data(b"storage.sweep", ns);
+    let mut roots = vec![d.sd.root.clone()];
+    if !d.sd.fallback.is_empty() {
+        roots.push(d.sd.fallback.clone());
+    }
+    for r in &roots {
+        let rs = q(&[r, b"/"]);
+        for k in [&b".contexture/backups/"[..], b".contexture/tmp/"] {
+            if k.starts_with(&rs) {
+                d.refuse(1, INVALID, &q(&[b"a root of namespace '", &d.sd.ns, b"' holds the drawer's backups or scratch folder, so it cannot be swept"]));
+            }
+        }
+        if rs.starts_with(b".contexture/backups/") {
+            d.refuse(1, INVALID, &q(&[b"a root of namespace '", &d.sd.ns, b"' lies in the drawer's backups folder, so it cannot be swept"]));
+        }
+    }
+    let (rc, list, _) = crate::store_data::call(&d.ws, &[b"--list"]);
+    if rc != 0 {
+        d.refuse(
+            2,
+            READ,
+            &q(&[b"the module declarations cannot be listed whole, so the sweep cannot rule out another namespace's root inside a root of namespace '", &d.sd.ns, b"'"]),
+        );
+    }
+    let inside = |o: &[u8], r: &[u8]| !r.is_empty() && !o.is_empty() && (o == r || o.starts_with(&q(&[r, b"/"])));
+    for row in list.split(|&c| c == b'\n').filter(|r| !r.is_empty()) {
+        let f: Vec<&[u8]> = row.split(|&c| c == b'\t').collect();
+        if f[0] == d.sd.ns.as_slice() {
+            continue;
+        }
+        if f[1..].iter().any(|o| inside(o, &d.sd.root) || inside(o, &d.sd.fallback)) {
+            d.refuse(1, INVALID, &q(&[b"a root of namespace '", &d.sd.ns, b"' holds the storage of namespace '", f[0], b"', so it cannot be swept"]));
+        }
+    }
+    let mode: &[u8] = if delete { b"delete" } else { b"move" };
+    if dry || delete {
+        stamp.clear();
+    } else if stamp.is_empty() {
+        stamp = q(&[&crate::sys::local_time("%Y%m%d-%H%M%S"), b"-", std::process::id().to_string().as_bytes()]);
+    }
+    let backup = q(&[&d.ws, b"/.contexture/backups/sweep-", &stamp, b"/", &d.sd.ns]);
+    let (start, ctx) = match prefix.strip_suffix(b"/") {
+        Some(top) => {
+            let s: Vec<&[u8]> = top.split(|&c| c == b'/').collect();
+            let ctx: Vec<Vec<u8>> = (1..s.len()).map(|i| s[..i].join(&b'/')).collect();
+            (top.to_vec(), ctx)
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+    if !dry {
+        d.lock(b"");
+    }
+    let ro = Opts { shadow: None, sweep: true, start: start.clone(), ctx: ctx.clone(), loose };
+    let rd = d.root_dir();
+    let mut r = match lo_root(d, &rd, &ro) {
+        Ok(p) => p,
+        Err(rc) => {
+            d.unlock();
+            d.lo_fail(rc, WRITE)
+        }
+    };
+    let shadow: HashSet<Vec<u8>> = r.keys.iter().cloned().collect();
+    let mut f: Option<Plan> = None;
+    if !d.sd.fallback.is_empty() {
+        let fo = Opts { shadow: Some(&shadow), sweep: true, start, ctx, loose };
+        match lo_root(d, &d.fallback_dir(), &fo) {
+            Ok(p) => f = Some(p),
+            Err(rc) => {
+                d.unlock();
+                d.lo_fail(rc, WRITE)
+            }
+        }
+    }
+    d.unlock();
+    let nl = r.newlines + f.as_ref().map_or(0, |p| p.newlines);
+    if nl > 0 {
+        let w = if nl == 1 {
+            b"1 entry whose name holds a newline lies".to_vec()
+        } else {
+            q(&[nl.to_string().as_bytes(), b" entries whose names hold a newline lie"])
+        };
+        d.refuse(2, READ, &q(&[&w, b" in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first)"]));
+    }
+    if !dry {
+        let mut s = Sweep { delete, backup, done: 0, emptied: 0, held: false };
+        let rewrite = |p: &mut Plan, emptied: u64| {
+            p.json = format!("{{\"state\":\"walked\",\"kinds\":{{{}}},\"emptied\":{},\"left\":{}}}", String::from_utf8_lossy(&p.kinds), emptied, p.left).into_bytes();
+        };
+        if r.walked {
+            let e = s.emptied;
+            d.sw_root(&mut s, b"root", &rd, &r.items);
+            rewrite(&mut r, s.emptied - e);
+        }
+        if let Some(fp) = f.as_mut() {
+            if fp.walked {
+                let e = s.emptied;
+                d.sw_root(&mut s, b"fallback", &d.fallback_dir(), &fp.items);
+                rewrite(fp, s.emptied - e);
+                d.lock(&q(&[b" (", s.done.to_string().as_bytes(), b" items swept before it)"]));
+                d.fallback_drop();
+                d.unlock();
+            }
+        }
+        if s.done == 0 {
+            stamp.clear();
+        }
+    }
+    let fj = f.map_or(b"{\"state\":\"none\"}".to_vec(), |p| p.json);
+    let stamp_json = if stamp.is_empty() { b"null".to_vec() } else { q(&[b"\"", &stamp, b"\""]) };
+    let o = q(&[
+        b"{\"driver\":\"posix\",\"namespace\":\"",
+        &esc(&d.sd.ns),
+        b"\",\"mode\":\"",
+        mode,
+        b"\",\"dry_run\":",
+        if dry { b"true" } else { b"false" },
+        b",\"stamp\":",
+        &stamp_json,
+        b",\"root\":",
+        &r.json,
+        b",\"fallback\":",
+        &fj,
+        b"}\n",
+    ]);
+    d.answer(&o);
+    done()
+}

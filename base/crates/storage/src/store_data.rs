@@ -21,10 +21,16 @@ struct Out {
     stdout: Option<io::BufWriter<Box<dyn Write>>>,
     /// the output refused a write, so what the reader got is not the whole answer
     lost: bool,
+    /// an in process call's answer and refusal lines, in place of the two streams
+    cap: Option<(Vec<u8>, Vec<u8>)>,
 }
 
 impl Out {
     fn put(&mut self, b: &[u8]) {
+        if let Some((o, _)) = self.cap.as_mut() {
+            o.extend_from_slice(b);
+            return;
+        }
         if self.lost {
             return;
         }
@@ -43,10 +49,14 @@ impl Out {
     /// One refusal line, after whatever the answer printed so far, as the shell's streams
     /// interleave.
     fn err(&mut self, m: &[u8]) {
-        self.flush();
         let mut line = b"store-data: ".to_vec();
         line.extend_from_slice(m);
         line.push(b'\n');
+        if let Some((_, e)) = self.cap.as_mut() {
+            e.extend_from_slice(&line);
+            return;
+        }
+        self.flush();
         let _ = io::stderr().write_all(&line);
     }
 }
@@ -159,10 +169,10 @@ impl Drawer {
     }
 }
 
-/// The workspace root: CTX_STORE_WORKSPACE, else the nearest folder holding .contexture
-/// walking up from the working folder, else the working folder.
-fn workspace() -> Vec<u8> {
-    let ws = env_bytes("CTX_STORE_WORKSPACE");
+/// The workspace root: the one given (CTX_STORE_WORKSPACE), else the nearest folder holding
+/// .contexture walking up from the working folder, else the working folder.
+fn workspace(given: Vec<u8>) -> Vec<u8> {
+    let ws = given;
     if !ws.is_empty() {
         return ws;
     }
@@ -182,8 +192,9 @@ fn workspace() -> Vec<u8> {
 }
 
 pub fn main(args: &[OsString]) -> i32 {
-    let mut out = Out { stdout: stdout_writer().ok().map(io::BufWriter::new), lost: false };
-    let code = run(args, &mut out);
+    let mut out = Out { stdout: stdout_writer().ok().map(io::BufWriter::new), lost: false, cap: None };
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    let code = run(&a, &mut out, env_bytes("CTX_STORE_WORKSPACE"));
     out.flush();
     if out.lost {
         out.err(b"the answer cannot be written");
@@ -192,8 +203,17 @@ pub fn main(args: &[OsString]) -> i32 {
     code
 }
 
-fn run(args: &[OsString], out: &mut Out) -> i32 {
-    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+/// The reader called in process as CTX_STORE_WORKSPACE=<ws> store-data <args>: its exit
+/// code, its answer, and its refusal lines, each opening "store-data: ".
+pub fn call(ws: &[u8], args: &[&[u8]]) -> (i32, Vec<u8>, Vec<u8>) {
+    let mut out = Out { stdout: None, lost: false, cap: Some((Vec::new(), Vec::new())) };
+    let a: Vec<Vec<u8>> = args.iter().map(|s| s.to_vec()).collect();
+    let code = run(&a, &mut out, ws.to_vec());
+    let (o, e) = out.cap.unwrap_or_default();
+    (code, o, e)
+}
+
+fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
     let first = a.first().cloned().unwrap_or_default();
     let listing = first == b"--list" || first == b"--retained";
     let mut want = Want::default();
@@ -224,7 +244,7 @@ fn run(args: &[OsString], out: &mut Out) -> i32 {
         }
     }
 
-    let ws = workspace();
+    let ws = workspace(given_ws);
     let d = Drawer::new(&ws);
     if !is_dir(&d.modules) {
         out.err(b"no module drawer at the workspace root");

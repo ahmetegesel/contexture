@@ -81,6 +81,243 @@ pub fn searchable(p: &[u8]) -> bool {
     access(p, 1)
 }
 
+/// test -w
+pub fn writable(p: &[u8]) -> bool {
+    access(p, 2)
+}
+
+/// The entry's own metadata, a symbolic link not followed.
+pub fn lstat(p: &[u8]) -> Option<fs::Metadata> {
+    fs::symlink_metadata(path_of(p)).ok()
+}
+
+/// test -h: a symbolic link.
+pub fn is_link(p: &[u8]) -> bool {
+    lstat(p).map(|m| m.file_type().is_symlink()).unwrap_or(false)
+}
+
+/// mkdir -p: the folder and its parents made, an existing folder (or a link to one) kept.
+pub fn mkdir_p(p: &[u8]) -> bool {
+    fs::create_dir_all(path_of(p)).is_ok()
+}
+
+/// The names one folder holds, in its read order (the order find and a walk of it meet them);
+/// none when it cannot be read.
+pub fn names(dir: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let rd = fs::read_dir(path_of(dir)).ok()?;
+    Some(rd.filter_map(|e| e.ok()).map(|e| os_bytes(&e.file_name())).collect())
+}
+
+/// kill -0 <pid>: the digits name a live process this user may signal (the shell's builtin
+/// takes a number past the pid range as no process).
+#[cfg(unix)]
+pub fn alive(pid: &[u8]) -> bool {
+    extern "C" {
+        fn kill(pid: i32, sig: std::os::raw::c_int) -> std::os::raw::c_int;
+    }
+    let Some(n) = std::str::from_utf8(pid).ok().and_then(|s| s.parse::<u64>().ok()) else { return false };
+    if n > i32::MAX as u64 {
+        return false;
+    }
+    // SAFETY: signal 0 only probes the pid, it delivers nothing
+    unsafe { kill(n as i32, 0) == 0 }
+}
+
+#[cfg(not(unix))]
+pub fn alive(_pid: &[u8]) -> bool {
+    false
+}
+
+/// The file mode bits a new file takes under the process umask (0666 less the umask), as a
+/// shell's chmod "$(umask -S | tr -d x)" sets them.
+#[cfg(unix)]
+pub fn create_new(p: &[u8]) -> std::io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new().write(true).create_new(true).mode(0o666).open(path_of(p))
+}
+
+#[cfg(not(unix))]
+pub fn create_new(p: &[u8]) -> std::io::Result<fs::File> {
+    fs::OpenOptions::new().write(true).create_new(true).open(path_of(p))
+}
+
+/// A folder only this user reaches, as mktemp -d makes one.
+#[cfg(unix)]
+pub fn mkdir_private(p: &[u8]) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    fs::DirBuilder::new().mode(0o700).create(path_of(p))
+}
+
+#[cfg(not(unix))]
+pub fn mkdir_private(p: &[u8]) -> std::io::Result<()> {
+    fs::create_dir(path_of(p))
+}
+
+/// The six letters and digits a mktemp template's tail takes.
+pub fn temp_tail() -> Vec<u8> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    static SEED: AtomicU64 = AtomicU64::new(0);
+    const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
+    let mut x = SEED.fetch_add(0x9e37_79b9_7f4a_7c15, Ordering::Relaxed) ^ nanos ^ ((std::process::id() as u64) << 32);
+    let mut out = Vec::with_capacity(6);
+    for _ in 0..6 {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        out.push(ABC[(x % ABC.len() as u64) as usize]);
+    }
+    out
+}
+
+/// mv: a rename, or across file systems a copy of the entry (its mode and times kept) and the
+/// removal of the source.
+pub fn move_entry(from: &[u8], to: &[u8]) -> bool {
+    match fs::rename(path_of(from), path_of(to)) {
+        Ok(()) => true,
+        Err(e) if e.raw_os_error() == Some(18) => copy_tree(from, to) && remove_tree(from),
+        Err(_) => false,
+    }
+}
+
+/// cp -pR of one entry: a folder with its entries, a file with its mode and times, a link as a
+/// link.
+pub fn copy_tree(from: &[u8], to: &[u8]) -> bool {
+    let Some(m) = lstat(from) else { return false };
+    let ft = m.file_type();
+    if ft.is_symlink() {
+        #[cfg(unix)]
+        {
+            let Ok(t) = fs::read_link(path_of(from)) else { return false };
+            return std::os::unix::fs::symlink(t, path_of(to)).is_ok();
+        }
+        #[cfg(not(unix))]
+        return false;
+    }
+    if ft.is_dir() {
+        if fs::create_dir(path_of(to)).is_err() {
+            return false;
+        }
+        for n in names(from).unwrap_or_default() {
+            if !copy_tree(&[from, b"/", &n].concat(), &[to, b"/", &n].concat()) {
+                return false;
+            }
+        }
+        return fs::set_permissions(path_of(to), m.permissions()).is_ok();
+    }
+    copy_file(from, to)
+}
+
+/// cp -p of one file: its bytes, its mode, and its times.
+pub fn copy_file(from: &[u8], to: &[u8]) -> bool {
+    let Ok(m) = fs::metadata(path_of(from)) else { return false };
+    if fs::copy(path_of(from), path_of(to)).is_err() {
+        return false;
+    }
+    if let (Ok(a), Ok(md)) = (m.accessed(), m.modified()) {
+        if let Ok(f) = fs::File::options().write(true).open(path_of(to)) {
+            let _ = f.set_times(fs::FileTimes::new().set_accessed(a).set_modified(md));
+        }
+    }
+    true
+}
+
+/// rm -rf of one entry: a folder with everything below it, a link as a link.
+pub fn remove_tree(p: &[u8]) -> bool {
+    match lstat(p) {
+        None => true,
+        Some(m) if m.file_type().is_dir() => fs::remove_dir_all(path_of(p)).is_ok(),
+        Some(_) => fs::remove_file(path_of(p)).is_ok(),
+    }
+}
+
+/// date +<format> in local time.
+#[cfg(unix)]
+pub fn local_time(format: &str) -> Vec<u8> {
+    use std::os::raw::{c_char, c_void};
+    extern "C" {
+        fn time(t: *mut i64) -> i64;
+        fn localtime_r(t: *const i64, tm: *mut c_void) -> *mut c_void;
+        fn strftime(s: *mut c_char, max: usize, format: *const c_char, tm: *const c_void) -> usize;
+    }
+    let mut tm = [0u64; 16];
+    let mut buf = [0u8; 64];
+    let Ok(f) = std::ffi::CString::new(format) else { return Vec::new() };
+    // SAFETY: tm is larger than any platform's struct tm and only libc reads or writes it;
+    // buf bounds the formatted text, whose length strftime returns
+    let n = unsafe {
+        let t = time(std::ptr::null_mut());
+        if localtime_r(&t, tm.as_mut_ptr() as *mut c_void).is_null() {
+            return Vec::new();
+        }
+        strftime(buf.as_mut_ptr() as *mut c_char, buf.len(), f.as_ptr(), tm.as_ptr() as *const c_void)
+    };
+    buf[..n].to_vec()
+}
+
+#[cfg(not(unix))]
+pub fn local_time(_format: &str) -> Vec<u8> {
+    Vec::new()
+}
+
+/// HUP, INT, and TERM handed to one handler on a thread of their own: the calling thread
+/// blocks them first (a thread started after it inherits the mask), so the handler runs whole,
+/// whatever the calling thread was doing, and ends the process itself. The handler takes the
+/// exit code the shell's trap gives (129, 130, 143).
+#[cfg(unix)]
+pub fn on_signals(handler: fn(i32) -> !) {
+    use std::os::raw::c_int;
+    #[repr(C)]
+    struct SigSet([u64; 16]);
+    extern "C" {
+        fn sigemptyset(set: *mut SigSet) -> c_int;
+        fn sigaddset(set: *mut SigSet, signum: c_int) -> c_int;
+        fn pthread_sigmask(how: c_int, set: *const SigSet, old: *mut SigSet) -> c_int;
+        fn sigwait(set: *const SigSet, sig: *mut c_int) -> c_int;
+    }
+    #[cfg(target_os = "linux")]
+    const SIG_BLOCK: c_int = 0;
+    #[cfg(not(target_os = "linux"))]
+    const SIG_BLOCK: c_int = 1;
+    fn set() -> SigSet {
+        let mut s = SigSet([0; 16]);
+        // SAFETY: s is a zeroed buffer larger than any platform's sigset_t
+        unsafe {
+            sigemptyset(&mut s);
+            for sig in [1, 2, 15] {
+                sigaddset(&mut s, sig);
+            }
+        }
+        s
+    }
+    let s = set();
+    // SAFETY: the mask applies to the calling thread; the old mask is not wanted
+    unsafe {
+        pthread_sigmask(SIG_BLOCK, &s, std::ptr::null_mut());
+    }
+    std::thread::spawn(move || loop {
+        let s = set();
+        let mut sig: c_int = 0;
+        // SAFETY: sigwait fills sig with one of the blocked signals of the set
+        if unsafe { sigwait(&s, &mut sig) } == 0 {
+            handler(128 + sig);
+        }
+    });
+}
+
+#[cfg(not(unix))]
+pub fn on_signals(_handler: fn(i32) -> !) {}
+
+/// _exit: the process ends at once, no handler or buffer of this process run.
+pub fn exit_now(code: i32) -> ! {
+    extern "C" {
+        fn _exit(code: std::os::raw::c_int) -> !;
+    }
+    // SAFETY: ends the process; nothing after the call runs
+    unsafe { _exit(code) }
+}
+
 /// The shell's working folder: PWD when it is absolute and names the working folder, else
 /// the physical one, as sh sets $PWD at its start.
 pub fn shell_pwd() -> Vec<u8> {

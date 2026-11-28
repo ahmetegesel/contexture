@@ -70,6 +70,192 @@ pub fn ends_multi(k: &[u8]) -> bool {
     k.ends_with(b"...>")
 }
 
+/// awk's split(s, p, "/"): no piece for an empty string, else every piece between slashes.
+pub fn segments(s: &[u8]) -> Vec<&[u8]> {
+    if s.is_empty() {
+        return Vec::new();
+    }
+    s.split(|&c| c == b'/').collect()
+}
+
+/// One key segment: a letter or a digit, then letters, digits, dot, underscore, and dash, at
+/// most 200 bytes.
+pub fn seg_ok(s: &[u8]) -> bool {
+    s.len() <= 200
+        && match s.first() {
+            Some(c) if c.is_ascii_alphanumeric() => {
+                s.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+            }
+            _ => false,
+        }
+}
+
+/// A segment Windows cannot store as a file name: one ending in a dot, or whose part before
+/// its first dot is a reserved device name (con, prn, aux, nul, com0 to com9, lpt0 to lpt9) in
+/// any letter case.
+pub fn reserved(s: &[u8]) -> bool {
+    if s.last() == Some(&b'.') {
+        return true;
+    }
+    let base = match s.iter().position(|&c| c == b'.') {
+        Some(i) => &s[..i],
+        None => s,
+    };
+    let l = base.to_ascii_lowercase();
+    matches!(l.as_slice(), b"con" | b"prn" | b"aux" | b"nul")
+        || (l.len() == 4 && (l.starts_with(b"com") || l.starts_with(b"lpt")) && l[3].is_ascii_digit())
+}
+
+/// The segment ends with the namespace's suffix (an empty suffix ends nothing).
+pub fn ends_with_suffix(s: &[u8], sfx: &[u8]) -> bool {
+    !sfx.is_empty() && s.ends_with(sfx)
+}
+
+/// The key pattern's last segment is a `<name...>` placeholder.
+pub fn multi(pat: &[u8]) -> bool {
+    segments(pat).last().is_some_and(|s| is_multi_placeholder(s))
+}
+
+/// A key: one or more segments, at most 512 bytes; with multi no segment but the last ends
+/// with the suffix, so no key's folder is another key's file.
+pub fn key_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
+    if s.is_empty() || s.len() > 512 {
+        return false;
+    }
+    let p = segments(s);
+    let n = p.len();
+    p.iter().enumerate().all(|(i, seg)| seg_ok(seg) && !(multi && i + 1 < n && ends_with_suffix(seg, sfx)))
+}
+
+/// A listing prefix: whole segments, then a part of one or a slash.
+pub fn list_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
+    if s.is_empty() || s.len() > 512 {
+        return false;
+    }
+    let p = segments(s);
+    let n = p.len();
+    p[..n - 1].iter().all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx))) && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
+}
+
+/// A whole segment prefix ending in a slash.
+pub fn whole_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
+    if s.len() < 2 || s.len() > 512 || s.last() != Some(&b'/') {
+        return false;
+    }
+    segments(&s[..s.len() - 1]).iter().all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx)))
+}
+
+/// The leading runs of a key with the segment each ends in: a, a/b, a/b/c.
+fn runs(k: &[u8]) -> Vec<(&[u8], &[u8])> {
+    let mut out = Vec::new();
+    let mut end = 0;
+    for (i, seg) in segments(k).into_iter().enumerate() {
+        end += seg.len() + usize::from(i > 0);
+        out.push((&k[..end], seg));
+    }
+    out
+}
+
+/// The refusal of one put against the fold set.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PutRefusal {
+    /// the put's leading run folds onto a stored run of another spelling: that stored run, the
+    /// put's run, and whether the run is the whole key
+    Twin { twin: Vec<u8>, at: Vec<u8>, whole: bool },
+    /// the put's new leading run ends in a segment Windows cannot store
+    Reserved { seg: Vec<u8> },
+}
+
+/// The fold set of the live keys' leading runs under ASCII case, each fold keeping the first
+/// spelling met and a count, and the runs ending in a reserved segment the live keys held as
+/// the call began; a put whose leading run folds onto a stored run of another spelling, or whose
+/// new run ends in a reserved segment, is found in one pass over the live list.
+#[derive(Default)]
+pub struct FoldSet {
+    live: std::collections::HashSet<Vec<u8>>,
+    run: std::collections::HashMap<Vec<u8>, Vec<u8>>,
+    count: std::collections::HashMap<Vec<u8>, i64>,
+    held: std::collections::HashSet<Vec<u8>>,
+    /// the storage move's own call toward this driver: the reserved run test skipped
+    pub moving: bool,
+}
+
+impl FoldSet {
+    pub fn new(moving: bool) -> Self {
+        FoldSet { moving, ..FoldSet::default() }
+    }
+
+    pub fn add(&mut self, k: &[u8]) {
+        if !self.live.insert(k.to_vec()) {
+            return;
+        }
+        for (r, _) in runs(k) {
+            let f = r.to_ascii_lowercase();
+            self.run.entry(f.clone()).or_insert_with(|| r.to_vec());
+            *self.count.entry(f).or_insert(0) += 1;
+        }
+    }
+
+    /// The key removed from the live set; false when it was not live.
+    pub fn remove(&mut self, k: &[u8]) -> bool {
+        if !self.live.remove(k) {
+            return false;
+        }
+        for (r, _) in runs(k) {
+            let f = r.to_ascii_lowercase();
+            let c = self.count.entry(f.clone()).or_insert(0);
+            *c -= 1;
+            if *c <= 0 {
+                self.count.remove(&f);
+                self.run.remove(&f);
+            }
+        }
+        true
+    }
+
+    fn twin(&self, k: &[u8]) -> Option<PutRefusal> {
+        let rs = runs(k);
+        let n = rs.len();
+        for (i, (r, _)) in rs.into_iter().enumerate() {
+            if let Some(stored) = self.run.get(&r.to_ascii_lowercase()) {
+                if stored.as_slice() != r {
+                    return Some(PutRefusal::Twin { twin: stored.clone(), at: r.to_vec(), whole: i + 1 == n });
+                }
+            }
+        }
+        None
+    }
+
+    /// Each leading run of the live key that ends in a reserved segment, held as found.
+    pub fn hold(&mut self, k: &[u8]) {
+        for (r, seg) in runs(k) {
+            if reserved(seg) {
+                self.held.insert(r.to_vec());
+            }
+        }
+    }
+
+    /// The segment of the first leading run of the key ending in a reserved segment no live key
+    /// held.
+    pub fn new_reserved(&self, k: &[u8]) -> Option<Vec<u8>> {
+        runs(k).into_iter().find(|(r, seg)| reserved(seg) && !self.held.contains(*r)).map(|(_, seg)| seg.to_vec())
+    }
+
+    /// One put against the fold set: a leading run twin first, then a new reserved run unless
+    /// the storage move makes the call.
+    pub fn put(&self, k: &[u8]) -> Option<PutRefusal> {
+        if let Some(t) = self.twin(k) {
+            return Some(t);
+        }
+        if !self.moving {
+            if let Some(seg) = self.new_reserved(k) {
+                return Some(PutRefusal::Reserved { seg });
+            }
+        }
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
