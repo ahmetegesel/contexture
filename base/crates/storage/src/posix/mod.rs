@@ -8,15 +8,17 @@
 //! its root and never written, and a put, a delete, or a batch first lifts the key's top folder
 //! from the fallback to the root. Writes hold the namespace lock (a folder under the drawer's
 //! lock folder holding its holder pid, shared with every other writer of the layout), a put is
-//! a temp beside the key renamed over it, and a batch lands whole under one undo log. A hangup,
-//! interrupt, or termination after the declaration read rolls a batch back, removes the temps
-//! and the stage, releases the lock, and exits 129, 130, or 143.
+//! a temp beside the key renamed over it, and a batch lands whole under one undo log kept in its
+//! stage, which the next call of the namespace that writes or reads its data rolls back when the
+//! batch's writer died. A hangup, interrupt, or termination after the declaration read rolls a
+//! batch back, removes the temps and the stage, releases the lock, and exits 129, 130, or 143.
 
 mod batch;
 mod read;
 pub(crate) use read::b64;
 mod search;
 mod sweep;
+mod undo;
 mod walk;
 mod write;
 
@@ -37,21 +39,14 @@ pub(crate) const EXISTS: &str = "ERR_ENTITY_EXISTS";
 
 pub(crate) use crate::sys::q;
 
-/// One step of a batch's undo log: a file to restore from its backup (none: remove it) or a
-/// folder the batch made.
-enum Undo {
-    File(Vec<u8>, Option<Vec<u8>>),
-    Dir(Vec<u8>),
-}
-
 /// What a call holds that its cleanup gives back: the namespace lock, its temps, a batch's stage
-/// folder, and a batch's undo log while its commit runs.
+/// folder, and a batch's undo log from its records' write to the stage's removal.
 struct State {
     ws: Vec<u8>,
     lock: Option<Vec<u8>>,
     temps: Vec<Vec<u8>>,
     stage: Option<Vec<u8>>,
-    undo: Option<Vec<Undo>>,
+    undo: Option<undo::Log>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State { ws: Vec::new(), lock: None, temps: Vec::new(), stage: None, undo: None });
@@ -97,31 +92,18 @@ fn unlock(st: &mut State) {
     }
 }
 
-fn rollback(undo: Vec<Undo>) {
-    for step in undo.into_iter().rev() {
-        match step {
-            Undo::File(p, Some(b)) => {
-                crate::sys::move_entry(&b, &p);
-            }
-            Undo::File(p, None) => {
-                let _ = std::fs::remove_file(path_of(&p));
-            }
-            Undo::Dir(p) => {
-                let _ = std::fs::remove_dir(path_of(&p));
-            }
-        }
-    }
-}
-
+/// What the call holds given back: a batch's log settled (rolled back, or its committed prune
+/// finished), its stage removed unless the rollback failed, which keeps the stage and its log
+/// for the next writer, then the temps and the lock.
 fn cleanup(st: &mut State) {
-    if let Some(undo) = st.undo.take() {
-        rollback(undo);
-    }
+    let settled = st.undo.take().is_none_or(|log| log.settle() || log.mark != undo::LOG);
     for t in std::mem::take(&mut st.temps) {
         let _ = std::fs::remove_file(path_of(&t));
     }
     if let Some(s) = st.stage.take() {
-        remove_tree(&s);
+        if settled {
+            undo::remove_stage(&s);
+        }
     }
     unlock(st);
 }
@@ -235,7 +217,7 @@ impl Drv {
 
     /// The validated declaration of the namespace, read in process by the data reader; the
     /// function's name frames a refusal. From here a hangup, interrupt, or termination cleans
-    /// up and exits 129, 130, or 143.
+    /// up and exits 129, 130, or 143. A data read first settles a batch a dead writer left.
     pub fn store_data(&mut self, fname: &[u8], ns: &[u8]) {
         self.fname = fname.to_vec();
         let ws = find_workspace_root();
@@ -282,6 +264,9 @@ impl Drv {
             docs,
         };
         self.ws = ws;
+        if matches!(fname, b"store.list" | b"store.get" | b"store.scan" | b"store.search") {
+            self.recover_for_read();
+        }
     }
 
     /// The key rule and the module pattern before a key reaches the filesystem.

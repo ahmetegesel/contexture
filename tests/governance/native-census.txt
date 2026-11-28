@@ -70,26 +70,30 @@ write	scratch	base/crates/storage/src/mover.rs	the run folder (tmp/store-move, o
 write	scratch	base/crates/storage/src/posix/batch.rs	a batch's stage folder in the drawer's scratch folder (mkdir_private)	match crate::sys::mkdir_private(&s) {
 write	scratch	base/crates/storage/src/posix/batch.rs	a staged value written into the stage, or removed when the stage refuses it	fs::write(path_of(&path), &v).is_ok()
 write	scratch	base/crates/storage/src/posix/batch.rs	a staged value written into the stage, or removed when the stage refuses it	let _ = fs::remove_file(path_of(&path));
-write	store	base/crates/storage/src/posix/batch.rs	a folder on a written key's path in the namespace root, noted for the undo	noted(Undo::Dir(p.to_vec()), || fs::create_dir(path_of(p)).is_ok() || is_dir(p))
-write	scratch	base/crates/storage/src/posix/batch.rs	a stored file's undo copy in the stage (a hard link, else a copy)	if fs::hard_link(path_of(p), path_of(&b)).is_ok() || crate::sys::copy_file(p, &b) {
-write	store	base/crates/storage/src/posix/batch.rs	the commit: a staged value moved onto its key's path, a deleted key's file removed, each noted for the undo	if !noted(Undo::File(path.clone(), b), || crate::sys::move_entry(&x.val, &path)) {
-write	store	base/crates/storage/src/posix/batch.rs	the commit: a staged value moved onto its key's path, a deleted key's file removed, each noted for the undo	if !noted(Undo::File(p.clone(), b), || fs::remove_file(path_of(&p)).is_ok() && !is_file(&p)) {
+write	scratch	base/crates/storage/src/posix/batch.rs	the batch's undo log in its stage: its header, written before the first staged value	fs::write(path_of(&q(&[stage, b"/", undo::LOG])), h).is_ok()
+write	scratch	base/crates/storage/src/posix/batch.rs	the batch's undo log in its stage: its records appended under the namespace lock, the header with them when no value was staged	let f = fs::OpenOptions::new().append(true).create(true).open(path_of(&log)).and_then(|mut f| f.write_all(&text).map(|()| f));
+write	scratch	base/crates/storage/src/posix/batch.rs	a stored file's undo copy in the stage (a hard link, else a copy), each made before the first act	fs::hard_link(path_of(&s.abs), path_of(&b)).is_ok() || crate::sys::copy_file(&s.abs, &b)
+write	store	base/crates/storage/src/posix/batch.rs	the commit's acts in record order: a folder a put needs, a staged value moved onto its key's path, a deleted key's file removed	b'd' => fs::create_dir(path_of(&s.abs)).is_ok() || is_dir(&s.abs),
+write	store	base/crates/storage/src/posix/batch.rs	the commit's acts in record order: a folder a put needs, a staged value moved onto its key's path, a deleted key's file removed	b'p' => crate::sys::move_entry(&s.src, &s.abs),
+write	store	base/crates/storage/src/posix/batch.rs	the commit's acts in record order: a folder a put needs, a staged value moved onto its key's path, a deleted key's file removed	_ => fs::remove_file(path_of(&s.abs)).is_ok() && !is_file(&s.abs),
+write	scratch	base/crates/storage/src/posix/batch.rs	the commit point: the batch's undo log renamed done in its stage	let ok = fs::rename(path_of(&log), path_of(&q(&[stage, b"/", undo::DONE]))).is_ok();
 write	scratch	base/crates/storage/src/posix/mod.rs	the drawer's scratch folder, made when absent	if (is_dir(&t) && writable(&t)) || (mkdir_p(&t) && writable(&t)) {
 write	tmp-fallback	base/crates/storage/src/posix/mod.rs	the system temp's contexture-<user> folder when the drawer's scratch folder cannot be made, as the shell driver fell back	mkdir_p(&d);
 write	lock	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder, made when absent	mkdir_p(&d);
 write	lock	base/crates/storage/src/posix/mod.rs	the namespace lock removed, then its emptied parent folders up to the lock folder	remove_tree(&lock);
 write	lock	base/crates/storage/src/posix/mod.rs	the namespace lock removed, then its emptied parent folders up to the lock folder	if std::fs::remove_dir(path_of(&p)).is_err() {
-write	store	base/crates/storage/src/posix/mod.rs	the undo of a failed batch commit: a backup moved back onto its key, a committed file or a made folder removed	crate::sys::move_entry(&b, &p);
-write	store	base/crates/storage/src/posix/mod.rs	the undo of a failed batch commit: a backup moved back onto its key, a committed file or a made folder removed	let _ = std::fs::remove_file(path_of(&p));
-write	store	base/crates/storage/src/posix/mod.rs	the undo of a failed batch commit: a backup moved back onto its key, a committed file or a made folder removed	let _ = std::fs::remove_dir(path_of(&p));
 write	store	base/crates/storage/src/posix/mod.rs	a put's temp beside its key removed on a signal	let _ = std::fs::remove_file(path_of(&t));
-write	scratch	base/crates/storage/src/posix/mod.rs	a batch's stage removed on a signal	remove_tree(&s);
 write	store	base/crates/storage/src/posix/sweep.rs	a leftover the sweep deletes from a namespace root	remove_tree(&q(&[dir, b"/", &it.p]));
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup folder, and a leftover moved into it	let ok = mkdir_p(&to);
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup folder, and a leftover moved into it	crate::sys::move_entry(&q(&[dir, b"/", &it.p]), &q(&[&to, b"/", base(&it.p)]));
+write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log: a backup moved back onto its key, a file the batch made removed, a folder the batch made removed	if lstat(&b).is_some() && !move_entry(&b, &p) {
+write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log: a backup moved back onto its key, a file the batch made removed, a folder the batch made removed	let _ = fs::remove_file(path_of(&p));
+write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log: a backup moved back onto its key, a file the batch made removed, a folder the batch made removed	let _ = fs::remove_dir(path_of(&self.abs(&r.path)));
+write	scratch	base/crates/storage/src/posix/undo.rs	a settled undo log's marker renamed gone in its stage	self.mark == GONE || fs::rename(path_of(&q(&[&self.stage, b"/", self.mark])), path_of(&q(&[&self.stage, b"/", GONE]))).is_ok()
+write	scratch	base/crates/storage/src/posix/undo.rs	a batch's stage removed: its entries, then its marker, then the folder	remove_tree(&q(&[stage, b"/", &n]));
+write	scratch	base/crates/storage/src/posix/undo.rs	a batch's stage removed: its entries, then its marker, then the folder	let _ = fs::remove_file(path_of(&q(&[stage, b"/", m])));
+write	scratch	base/crates/storage/src/posix/undo.rs	a batch's stage removed: its entries, then its marker, then the folder	let _ = fs::remove_dir(path_of(stage));
 write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if !mkdir_p(&dirname(&lock)) {
-write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if fs::create_dir(path_of(&lock)).is_ok() {
-write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if fs::write(path_of(&q(&[&lock, b"/pid"])), pid).is_ok() {
 write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	remove_tree(&lock);
 write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	remove_tree(&lock);
 write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	remove_tree(&lock);
@@ -103,6 +107,8 @@ write	store	base/crates/storage/src/posix/write.rs	a put: its key's folder, the 
 write	store	base/crates/storage/src/posix/write.rs	a put: its key's folder, the temp beside the key, the rename onto the key, the temp or a half written key removed on failure	let _ = fs::remove_file(path_of(&tmp));
 write	store	base/crates/storage/src/posix/write.rs	a put: its key's folder, the temp beside the key, the rename onto the key, the temp or a half written key removed on failure	let _ = fs::remove_file(path_of(&path));
 write	store	base/crates/storage/src/posix/write.rs	a delete: the key's file removed	Some(_) => fs::remove_file(path_of(p)).is_ok(),
+write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if fs::create_dir(path_of(lock)).is_err() {
+write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if fs::write(path_of(&q(&[lock, b"/pid"])), pid).is_ok() {
 write	cache	base/crates/storage/src/resolver/card.rs	the driver verdicts cache: its folder, a temp written and renamed onto a verdict, the temp removed on failure	if !mkdir_p(&self.verdicts()) {
 write	cache	base/crates/storage/src/resolver/card.rs	the driver verdicts cache: its folder, a temp written and renamed onto a verdict, the temp removed on failure	if std::fs::write(path_of(&tmp), line).is_ok() && std::fs::rename(path_of(&tmp), path_of(file)).is_err() {
 write	cache	base/crates/storage/src/resolver/card.rs	the driver verdicts cache: its folder, a temp written and renamed onto a verdict, the temp removed on failure	let _ = std::fs::remove_file(path_of(&tmp));
@@ -156,7 +162,7 @@ literal	owner	base/crates/storage/src/posix/mod.rs	the lock folder beside the dr
 literal	owner	base/crates/storage/src/posix/mod.rs	the storage moving marker the posix driver reads for the move's own calls (move_own)	let mark = q(&[&lock_dir(&self.ws), b"/storage-moving"]);
 literal	owner	base/crates/storage/src/posix/read.rs	the namespace lock probe of storage.health (lock_held)	let lock = q(&[&t, b"/locks/store-", &d.sd.ns, b".lock"]);
 literal	owner	base/crates/storage/src/posix/sweep.rs	a namespace lock's name, which the leftovers walk never counts (lockname)	nm.ends_with(b".lock")
-literal	owner	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock (Drv::lock)	let lock = q(&[&lock_dir(&self.ws), b"/store-", &self.sd.ns, b".lock"]);
+literal	owner	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock (Drv::lock_path)	q(&[&lock_dir(&self.ws), b"/store-", &self.sd.ns, b".lock"])
 literal	owner	base/crates/storage/src/resolver/mod.rs	the storage moving marker, the freeze the resolver takes, checks, and releases (Res.mark)	mark: q(&[&ctx, b"/tmp/locks/storage-moving"]),
 launch	resolver	base/crates/storage/src/behavior.rs	the scratch workspace's placed driver-resolver, one call per step on each side	let mut c = Command::new(path_of(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])));
 launch	resolver	base/crates/storage/src/clear.rs	the placed driver-resolver: the namespace's count, its listing, each delete batch	let mut c = Command::new(path_of(&self.resolver));

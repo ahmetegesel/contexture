@@ -1,0 +1,313 @@
+//! A batch's undo log, kept in its stage: the header naming the namespace, the writer, and the
+//! workspace; one record per commit act, written and made durable before the first act; the
+//! rollback a failed commit and the next call of the namespace both run from it; and the
+//! settling of a dead writer's stage under the namespace lock.
+//!
+//! The log's marker file moves through three names: log (records live: roll back), done (the
+//! commit landed: finish its prune), gone (settled: only to be removed).
+
+use std::collections::HashSet;
+use std::fs;
+
+use super::write::prune;
+use super::{q, state, tmp_dir, Drv, WRITE};
+use crate::sys::{alive, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree};
+
+pub(crate) const LOG: &[u8] = b"log";
+pub(crate) const DONE: &[u8] = b"done";
+pub(crate) const GONE: &[u8] = b"gone";
+const MARK: &[u8] = b"posix-batch 1 ";
+
+/// One act of a commit: d a folder the batch makes, p a put of a key's file, x a delete of one
+/// root's copy; bak the stage's backup of the file the path held when the batch first touched
+/// it; path relative to the workspace root.
+#[derive(Clone)]
+pub(crate) struct Rec {
+    pub kind: u8,
+    pub bak: Option<Vec<u8>>,
+    pub path: Vec<u8>,
+}
+
+pub(crate) struct Head {
+    pub pid: Vec<u8>,
+    pub ns: Vec<u8>,
+    pub ws: Vec<u8>,
+}
+
+/// A backslash and a newline escaped, so a path stays one line.
+fn escape(s: &[u8]) -> Vec<u8> {
+    let mut o = Vec::with_capacity(s.len());
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            _ => o.push(c),
+        }
+    }
+    o
+}
+
+pub(crate) fn header(pid: &[u8], ns: &[u8], ws: &[u8]) -> Vec<u8> {
+    q(&[MARK, pid, b" ", ns, b" ", &escape(ws), b"\n"])
+}
+
+pub(crate) fn line(r: &Rec) -> Vec<u8> {
+    q(&[&[r.kind], b" ", r.bak.as_deref().unwrap_or(b"-"), b" ", &escape(&r.path), b"\n"])
+}
+
+fn bak_ok(b: &[u8]) -> bool {
+    b.strip_prefix(b"bak.").is_some_and(|n| !n.is_empty() && n.iter().all(u8::is_ascii_digit))
+}
+
+/// The header and the records of a log's text; none when its first line is no complete native
+/// header. Only newline ended lines count, so a torn last record is left out, and the records
+/// stop at the first line that is not one.
+pub(crate) fn read_log(text: &[u8]) -> Option<(Head, Vec<Rec>)> {
+    let mut lines: Vec<&[u8]> = text.split(|&c| c == b'\n').collect();
+    lines.pop();
+    let (first, rest) = lines.split_first()?;
+    let mut f = first.strip_prefix(MARK)?.splitn(3, |&c| c == b' ');
+    let (pid, ns, ws) = (f.next()?, f.next()?, f.next()?);
+    if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) || ns.is_empty() || ws.is_empty() {
+        return None;
+    }
+    let mut recs = Vec::new();
+    for l in rest {
+        let mut f = l.splitn(3, |&c| c == b' ');
+        let (Some(k), Some(b), Some(p)) = (f.next(), f.next(), f.next()) else { break };
+        let path = super::unescape(p);
+        let kind = match k {
+            b"d" | b"p" | b"x" => k[0],
+            _ => break,
+        };
+        let bak = match b {
+            b"-" => None,
+            b if bak_ok(b) && kind != b'd' => Some(b.to_vec()),
+            _ => break,
+        };
+        if path.is_empty() || path[0] == b'/' {
+            break;
+        }
+        recs.push(Rec { kind, bak, path });
+    }
+    Some((Head { pid: pid.to_vec(), ns: ns.to_vec(), ws: super::unescape(ws) }, recs))
+}
+
+/// The stage's marker and what its log reads; none for a folder holding no native log.
+pub(crate) fn read_stage(stage: &[u8]) -> Option<(&'static [u8], Head, Vec<Rec>)> {
+    for m in [LOG, DONE, GONE] {
+        if let Ok(t) = fs::read(path_of(&q(&[stage, b"/", m]))) {
+            let (h, r) = read_log(&t)?;
+            return Some((m, h, r));
+        }
+    }
+    None
+}
+
+/// A batch's log as a call settles it: the in process commit's, or a dead writer's read back.
+pub(crate) struct Log {
+    pub stage: Vec<u8>,
+    pub ws: Vec<u8>,
+    /// the namespace's roots, absolute, the fallback empty when none is declared
+    pub roots: [Vec<u8>; 2],
+    pub recs: Vec<Rec>,
+    pub mark: &'static [u8],
+}
+
+impl Log {
+    fn abs(&self, p: &[u8]) -> Vec<u8> {
+        q(&[&self.ws, b"/", p])
+    }
+
+    /// The batch undone: each path's first record restores the path as it stood before the
+    /// batch, whatever its later acts did (its backup renamed back over it, a no-op while the
+    /// act was not taken, or the file the batch made there removed); then the folders the batch
+    /// made removed again, deepest first, each kept while it holds an entry. Every step can run
+    /// again, so a rollback stopped midway is finished by the next writer. False when a step
+    /// failed.
+    pub fn rollback(&self) -> bool {
+        let mut seen: HashSet<&[u8]> = HashSet::new();
+        let firsts: Vec<&Rec> = self.recs.iter().filter(|r| r.kind != b'd' && seen.insert(&r.path)).collect();
+        let mut ok = true;
+        for r in firsts.into_iter().rev() {
+            let p = self.abs(&r.path);
+            let file = |p: &[u8]| lstat(p).is_some_and(|m| !m.is_dir());
+            match &r.bak {
+                Some(b) => {
+                    let b = q(&[&self.stage, b"/", b]);
+                    if lstat(&b).is_some() && !move_entry(&b, &p) {
+                        ok = false;
+                    }
+                }
+                None if r.kind == b'p' && file(&p) => {
+                    let _ = fs::remove_file(path_of(&p));
+                    ok &= !file(&p);
+                }
+                None => {}
+            }
+        }
+        for r in self.recs.iter().rev().filter(|r| r.kind == b'd') {
+            let _ = fs::remove_dir(path_of(&self.abs(&r.path)));
+        }
+        ok
+    }
+
+    /// The folders each delete emptied, pruned in both roots as the delete itself prunes (from
+    /// the key's folder up to the first folder still holding an entry, never the root).
+    fn prune(&self) {
+        let roots: Vec<&Vec<u8>> = self.roots.iter().filter(|r| !r.is_empty()).collect();
+        for r in self.recs.iter().filter(|r| r.kind == b'x') {
+            let p = self.abs(&r.path);
+            let Some(rel) = roots.iter().find_map(|root| p.strip_prefix(root.as_slice()).and_then(|t| t.strip_prefix(b"/"))) else { continue };
+            for root in &roots {
+                prune(root, rel);
+            }
+        }
+    }
+
+    /// The log settled: a live log rolled back, a done log's prune finished, then the marker
+    /// renamed gone, after which no rollback runs again. False when the rollback failed or the
+    /// marker could not be renamed, the stage then kept as it is.
+    pub fn settle(&self) -> bool {
+        if self.mark == LOG && !self.rollback() {
+            return false;
+        }
+        if self.mark == DONE {
+            self.prune();
+        }
+        self.mark == GONE || fs::rename(path_of(&q(&[&self.stage, b"/", self.mark])), path_of(&q(&[&self.stage, b"/", GONE]))).is_ok()
+    }
+}
+
+impl Drv {
+    /// The namespace's roots, absolute, the fallback empty when none is declared.
+    pub(crate) fn roots(&self) -> [Vec<u8>; 2] {
+        [self.root_dir(), if self.sd.fallback.is_empty() { Vec::new() } else { self.fallback_dir() }]
+    }
+
+    /// Every stage of this namespace and workspace whose writer is dead, as its log reads. Dead
+    /// is the lock's pid rule: a header pid no signal reaches. A live writer's stage, another
+    /// namespace's or workspace's, the call's own, and a folder holding no native log are never
+    /// among them.
+    fn dead_stages(&self) -> Vec<Log> {
+        let base = tmp_dir(&self.ws);
+        let own = state().stage.clone();
+        let me = std::process::id().to_string().into_bytes();
+        let mut found = names(&base).unwrap_or_default();
+        found.sort();
+        let mut logs = Vec::new();
+        for n in found.into_iter().filter(|n| n.starts_with(b"store-batch.")) {
+            let s = q(&[&base, b"/", &n]);
+            if own.as_ref() == Some(&s) || is_link(&s) || !is_dir(&s) {
+                continue;
+            }
+            let Some((mark, head, recs)) = read_stage(&s) else { continue };
+            if head.ns != self.sd.ns || head.ws != self.ws || (head.pid != me && alive(&head.pid)) {
+                continue;
+            }
+            logs.push(Log { stage: s, ws: self.ws.clone(), roots: self.roots(), recs, mark });
+        }
+        logs
+    }
+
+    /// Each dead writer's stage settled and removed under the namespace lock the call holds;
+    /// false when one could not be settled, which stays.
+    fn settle_dead(&self) -> bool {
+        let mut ok = true;
+        for log in self.dead_stages() {
+            if log.settle() {
+                remove_stage(&log.stage);
+            } else {
+                ok = false;
+            }
+        }
+        ok
+    }
+
+    /// A writer's recovery, under the namespace lock it just won and before its own checks. A
+    /// stage holding records was written by the lock's holder, which settles it before giving
+    /// the lock back, so its writer lost the lock to the pid rule. A stage that cannot be
+    /// settled refuses the call, so no write lands over a half rolled back batch.
+    pub(crate) fn recover(&self) {
+        if !self.settle_dead() {
+            self.refuse(2, WRITE, &q(&[b"the batch a dead writer left in namespace '", &self.sd.ns, b"' cannot be rolled back"]));
+        }
+    }
+
+    /// A data read's recovery: when a dead writer's stage of the namespace stands, the lock is
+    /// taken once without waiting and the stage settled as a writer settles it, so a read never
+    /// serves a batch its dead writer left half done. A lock a live writer holds is left to that
+    /// writer, which settles the stage once it wins; a lock or a rollback that cannot be had
+    /// leaves the read to answer from what the store holds.
+    pub(crate) fn recover_for_read(&self) {
+        if self.dead_stages().is_empty() || !self.try_lock() {
+            return;
+        }
+        self.settle_dead();
+        self.unlock();
+    }
+}
+
+/// The stage removed: every entry but its marker, then the marker, then the folder, so a removal
+/// stopped midway leaves the marker for the next writer.
+pub(crate) fn remove_stage(stage: &[u8]) {
+    let marks = [LOG, DONE, GONE];
+    for n in names(stage).unwrap_or_default() {
+        if !marks.contains(&n.as_slice()) {
+            remove_tree(&q(&[stage, b"/", &n]));
+        }
+    }
+    for m in marks {
+        let _ = fs::remove_file(path_of(&q(&[stage, b"/", m])));
+    }
+    if is_dir(stage) {
+        let _ = fs::remove_dir(path_of(stage));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{header, line, read_log, Rec};
+
+    fn rec(kind: u8, bak: Option<&str>, path: &str) -> Rec {
+        Rec { kind, bak: bak.map(|b| b.as_bytes().to_vec()), path: path.as_bytes().to_vec() }
+    }
+
+    #[test]
+    fn a_log_reads_back_as_written() {
+        let recs = [rec(b'd', None, "data/a"), rec(b'p', Some("bak.1"), "data/a/k 1.md"), rec(b'x', None, "old/b\\c\nd.md")];
+        let mut t = header(b"4242", b"my.ns", b"/w s/\\x\ny");
+        for r in &recs {
+            t.extend(line(r));
+        }
+        let (h, got) = read_log(&t).expect("a native log");
+        assert_eq!((h.pid.as_slice(), h.ns.as_slice(), h.ws.as_slice()), (&b"4242"[..], &b"my.ns"[..], &b"/w s/\\x\ny"[..]));
+        assert_eq!(got.len(), 3);
+        for (a, b) in got.iter().zip(&recs) {
+            assert_eq!((a.kind, &a.bak, &a.path), (b.kind, &b.bak, &b.path));
+        }
+    }
+
+    #[test]
+    fn a_torn_or_broken_record_ends_the_records() {
+        let mut t = header(b"7", b"ns", b"/w");
+        t.extend(line(&rec(b'p', None, "r/a.md")));
+        let whole = t.clone();
+        t.extend(b"x bak.2 r/b".iter());
+        assert_eq!(read_log(&t).map(|(_, r)| r.len()), Some(1), "a last line without its newline is torn");
+        for bad in ["q - r/c.md\n", "p bak.x r/c.md\n", "d bak.1 r/c\n", "p - /etc/c\n", "p - \n", "p -\n"] {
+            let mut b = whole.clone();
+            b.extend(bad.as_bytes());
+            b.extend(line(&rec(b'p', None, "r/z.md")));
+            assert_eq!(read_log(&b).map(|(_, r)| r.len()), Some(1), "{bad:?} stops the records");
+        }
+    }
+
+    #[test]
+    fn no_native_header_reads_as_no_log() {
+        for t in ["", "posix-batch 1 12 ns /w", "posix-batch 2 12 ns /w\n", "posix-batch 1 x ns /w\n", "posix-batch 1 12  /w\n", "posix-batch 1 12 ns\n", "undo\n"] {
+            assert!(read_log(t.as_bytes()).is_none(), "{t:?}");
+        }
+        assert!(read_log(b"posix-batch 1 12 ns /w\n").is_some_and(|(_, r)| r.is_empty()));
+    }
+}

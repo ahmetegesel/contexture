@@ -1,13 +1,16 @@
 //! store.batch: the action list read whole from the wire, validated under the namespace lock
 //! against the live keys of the folders its keys touch, staged, and committed under one undo
-//! log, so it lands whole or not at all.
+//! log kept in its stage, so it lands whole or not at all, a crash mid commit included: the
+//! next call of the namespace that writes or reads its data rolls a dead writer's batch back
+//! from that log.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Write;
 
+use super::undo::{self, Log, Rec};
 use super::walk::{entries, px_key};
-use super::write::prune;
-use super::{done, esc, q, state, stdin_lines, tmp_dir, unescape, Drv, KeyBad, Undo, EXISTS, INVALID, NOT_FOUND, WRITE};
+use super::{done, esc, q, state, stdin_lines, tmp_dir, unescape, Drv, KeyBad, EXISTS, INVALID, NOT_FOUND, WRITE};
 use crate::keyrule::{reserved, FoldSet};
 use crate::sys::{dirname, is_dir, is_file, is_link, path_of, searchable};
 
@@ -227,7 +230,8 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             None => d.refuse(2, WRITE, b"cannot create the batch staging folder"),
         }
     };
-    let acts = parse(d, &stage);
+    let mut headed = false;
+    let acts = parse(d, &stage, &mut headed);
     d.lock(b"");
     // the twin pass over the live keys, folded once, and the actions in order
     let keys: Vec<&[u8]> = acts.iter().map(|x| x.key.as_slice()).collect();
@@ -266,14 +270,7 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             }
         }
     }
-    commit(d, &acts, &stage);
-    for x in acts.iter().filter(|x| !x.put) {
-        let rel = q(&[&x.key, &d.sd.suffix]);
-        prune(&d.root_dir(), &rel);
-        if !d.sd.fallback.is_empty() {
-            prune(&d.fallback_dir(), &rel);
-        }
-    }
+    commit(d, &acts, &stage, headed);
     {
         let mut st = state();
         super::cleanup(&mut st);
@@ -283,14 +280,23 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     done()
 }
 
+/// The log's header written into the stage, under the state lock so a signal's cleanup never
+/// removes the stage while it lands.
+fn head(d: &Drv, stage: &[u8]) -> bool {
+    let h = undo::header(std::process::id().to_string().as_bytes(), &d.sd.ns, &d.ws);
+    let _held = state();
+    fs::write(path_of(&q(&[stage, b"/", undo::LOG])), h).is_ok()
+}
+
 /// The action payload from stdin, every action checked as it closes and each put's value
-/// staged under the batch's folder.
-fn parse(d: &Drv, stage: &[u8]) -> Vec<Action> {
+/// staged under the batch's folder, the log's header before the first value, so a stage
+/// holding a value always names its namespace and its writer.
+fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
     let mut acts: Vec<Action> = Vec::new();
     let (mut open, mut op, mut key, mut val) = (false, Vec::new(), Vec::new(), Vec::new());
     let (mut seen_key, mut seen_val) = (false, false);
     let or_q = |s: &[u8]| if s.is_empty() { b"?".to_vec() } else { s.to_vec() };
-    let close = |acts: &mut Vec<Action>, open: &mut bool, op: &[u8], key: &[u8], val: &[u8], seen_key: bool, seen_val: bool| {
+    let close = |acts: &mut Vec<Action>, open: &mut bool, op: &[u8], key: &[u8], val: &[u8], seen_key: bool, seen_val: bool, headed: &mut bool| {
         if !*open {
             return;
         }
@@ -306,9 +312,10 @@ fn parse(d: &Drv, stage: &[u8]) -> Vec<Action> {
             }
             let Some(v) = decode(val) else { d.batch_refuse(1, n, b"put", key, INVALID, b"malformed base64 value") };
             let path = q(&[stage, b"/val.", n.to_string().as_bytes()]);
+            *headed = *headed || head(d, stage);
             // under the state lock, so a signal's cleanup never removes the stage while a value
             // lands in it
-            let staged = {
+            let staged = *headed && {
                 let _held = state();
                 fs::write(path_of(&path), &v).is_ok()
             };
@@ -332,7 +339,7 @@ fn parse(d: &Drv, stage: &[u8]) -> Vec<Action> {
             continue;
         }
         if let Some(o) = l.strip_prefix(b"action=") {
-            close(&mut acts, &mut open, &op, &key, &val, seen_key, seen_val);
+            close(&mut acts, &mut open, &op, &key, &val, seen_key, seen_val, headed);
             open = true;
             op = o.to_vec();
             if op != b"put" && op != b"delete" {
@@ -367,82 +374,140 @@ fn parse(d: &Drv, stage: &[u8]) -> Vec<Action> {
             d.batch_refuse(1, acts.len() + 1, &or_q(&op), &or_q(&key), INVALID, &q(&[b"unknown payload line '", &l, b"'"]));
         }
     }
-    close(&mut acts, &mut open, &op, &key, &val, seen_key, seen_val);
+    close(&mut acts, &mut open, &op, &key, &val, seen_key, seen_val, headed);
     if acts.is_empty() {
         d.batch_refuse(1, 1, b"?", b"?", INVALID, b"the batch carries no actions");
     }
     acts
 }
 
-/// One undo step noted and its change made as one act a signal never splits.
-fn noted<F: FnOnce() -> bool>(step: Undo, act: F) -> bool {
-    let mut st = state();
-    if let Some(u) = st.undo.as_mut() {
-        u.push(step);
-    }
-    act()
+/// One commit act with its record: the path it acts on, the staged value a put moves there,
+/// and the action a failure names.
+struct Step {
+    rec: Rec,
+    abs: Vec<u8>,
+    src: Vec<u8>,
+    n: usize,
+    put: bool,
+    key: Vec<u8>,
 }
 
-/// The folder made when absent, noted so a rollback removes it again.
-fn stage_dir(p: &[u8]) -> bool {
-    if is_dir(p) {
-        return true;
-    }
-    let up = dirname(p);
-    if up == p || !stage_dir(&up) {
-        return false;
-    }
-    noted(Undo::Dir(p.to_vec()), || fs::create_dir(path_of(p)).is_ok() || is_dir(p))
-}
-
-/// A hard link of the file about to be replaced or removed, kept in the stage, a copy where the
-/// link is refused: Ok(None) when the file was new. Made under the state lock, so a signal's
-/// cleanup never removes the stage while a backup lands in it.
-fn backup(p: &[u8], stage: &[u8], n: &mut usize) -> Result<Option<Vec<u8>>, ()> {
-    if !is_file(p) {
-        return Ok(None);
-    }
-    *n += 1;
-    let b = q(&[stage, b"/bak.", n.to_string().as_bytes()]);
-    let _held = state();
-    if fs::hard_link(path_of(p), path_of(&b)).is_ok() || crate::sys::copy_file(p, &b) {
-        Ok(Some(b))
-    } else {
-        Err(())
-    }
-}
-
-/// Every action applied in order under one undo log; any failure prints its action line and
-/// the cleanup rolls the earlier steps back.
-fn commit(d: &mut Drv, acts: &[Action], stage: &[u8]) {
-    state().undo = Some(Vec::new());
-    let mut nb = 0usize;
-    for x in acts {
-        let path = d.path(&x.key);
-        if x.put {
-            let failed = q(&[b"the storage write of key '", &x.key, b"' failed"]);
-            if !stage_dir(&dirname(&path)) {
-                d.batch_refuse(2, x.n, b"put", &x.key, WRITE, &failed);
-            }
-            let Ok(b) = backup(&path, stage, &mut nb) else { d.batch_refuse(2, x.n, b"put", &x.key, WRITE, &failed) };
-            if !noted(Undo::File(path.clone(), b), || crate::sys::move_entry(&x.val, &path)) {
-                d.batch_refuse(2, x.n, b"put", &x.key, WRITE, &failed);
-            }
+impl Step {
+    fn op(&self) -> &'static [u8] {
+        if self.put {
+            b"put"
         } else {
-            let failed = q(&[b"the storage remove of key '", &x.key, b"' failed"]);
-            let mut paths = vec![path];
+            b"delete"
+        }
+    }
+
+    fn failed(&self) -> Vec<u8> {
+        let what: &[u8] = if self.put { b"write" } else { b"remove" };
+        q(&[b"the storage ", what, b" of key '", &self.key, b"' failed"])
+    }
+}
+
+/// The commit's acts in action order, each with its record: every folder a put needs that does
+/// not stand yet (parents first), each put, and each delete of a root's copy present when its
+/// turn comes. Each path's file presence is followed through the action list from what the disk
+/// holds, so the first act on a path that held a file backs it up and no later one needs to.
+fn plan(d: &Drv, acts: &[Action]) -> Vec<Step> {
+    let top = d.ws.len() + 1;
+    let mut held: HashMap<Vec<u8>, bool> = HashMap::new();
+    let mut made: HashSet<Vec<u8>> = HashSet::new();
+    let mut nb = 0usize;
+    let mut steps = Vec::new();
+    for x in acts {
+        let mut step = |kind: u8, first_had: bool, abs: Vec<u8>, src: Vec<u8>| {
+            let bak = first_had.then(|| {
+                nb += 1;
+                q(&[b"bak.", nb.to_string().as_bytes()])
+            });
+            let path = abs.get(top..).unwrap_or_default().to_vec();
+            steps.push(Step { rec: Rec { kind, bak, path }, abs, src, n: x.n, put: x.put, key: x.key.clone() });
+        };
+        if x.put {
+            let p = d.path(&x.key);
+            let mut need = Vec::new();
+            let mut f = dirname(&p);
+            while f.len() > top && !made.contains(&f) && !is_dir(&f) {
+                need.push(f.clone());
+                f = dirname(&f);
+            }
+            for f in need.into_iter().rev() {
+                made.insert(f.clone());
+                step(b'd', false, f, Vec::new());
+            }
+            let first = !held.contains_key(&p);
+            let had = *held.entry(p.clone()).or_insert_with(|| is_file(&p));
+            step(b'p', first && had, p.clone(), x.val.clone());
+            held.insert(p, true);
+        } else {
+            let mut paths = vec![d.path(&x.key)];
             if !d.sd.fallback.is_empty() {
                 paths.push(q(&[&d.fallback_dir(), b"/", &x.key, &d.sd.suffix]));
             }
             for p in paths {
-                if !is_file(&p) {
+                let first = !held.contains_key(&p);
+                if !*held.entry(p.clone()).or_insert_with(|| is_file(&p)) {
                     continue;
                 }
-                let Ok(b) = backup(&p, stage, &mut nb) else { d.batch_refuse(2, x.n, b"delete", &x.key, WRITE, &failed) };
-                if !noted(Undo::File(p.clone(), b), || fs::remove_file(path_of(&p)).is_ok() && !is_file(&p)) {
-                    d.batch_refuse(2, x.n, b"delete", &x.key, WRITE, &failed);
-                }
+                step(b'x', first, p.clone(), Vec::new());
+                held.insert(p, false);
             }
+        }
+    }
+    steps
+}
+
+/// Every act applied in order under its undo log: the records written and, with every backup
+/// they name, made durable before the first act (the stage folder synced, then the log fully);
+/// a failure prints its action line and the cleanup rolls the acts taken back; the commit point
+/// renames the log done.
+fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
+    let steps = plan(d, acts);
+    let log = q(&[stage, b"/", undo::LOG]);
+    let mut text = if headed { Vec::new() } else { undo::header(std::process::id().to_string().as_bytes(), &d.sd.ns, &d.ws) };
+    for s in &steps {
+        text.extend(undo::line(&s.rec));
+    }
+    let file = {
+        let mut st = state();
+        let f = fs::OpenOptions::new().append(true).create(true).open(path_of(&log)).and_then(|mut f| f.write_all(&text).map(|()| f));
+        if f.is_ok() {
+            let recs = steps.iter().map(|s| s.rec.clone()).collect();
+            st.undo = Some(Log { stage: stage.to_vec(), ws: d.ws.clone(), roots: d.roots(), recs, mark: undo::LOG });
+        }
+        f
+    };
+    let Ok(file) = file else { d.refuse(2, WRITE, b"cannot write the batch's undo log") };
+    for s in &steps {
+        let Some(b) = &s.rec.bak else { continue };
+        let b = q(&[stage, b"/", b]);
+        let kept = {
+            let _held = state();
+            fs::hard_link(path_of(&s.abs), path_of(&b)).is_ok() || crate::sys::copy_file(&s.abs, &b)
+        };
+        if !kept {
+            d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed());
+        }
+    }
+    crate::sys::sync_dir(stage);
+    if file.sync_all().is_err() {
+        d.refuse(2, WRITE, b"cannot write the batch's undo log");
+    }
+    drop(file);
+    for s in &steps {
+        let ok = {
+            let _held = state();
+            match s.rec.kind {
+                b'd' => fs::create_dir(path_of(&s.abs)).is_ok() || is_dir(&s.abs),
+                b'p' => crate::sys::move_entry(&s.src, &s.abs),
+                _ => fs::remove_file(path_of(&s.abs)).is_ok() && !is_file(&s.abs),
+            }
+        };
+        if !ok {
+            d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed());
         }
     }
     // the commit landed whole under the lock, so each folder's listing is read once for every put
@@ -469,7 +534,17 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8]) {
         }
     }
     d.drop_listings();
-    state().undo = None;
+    let committed = {
+        let mut st = state();
+        let ok = fs::rename(path_of(&log), path_of(&q(&[stage, b"/", undo::DONE]))).is_ok();
+        if let Some(l) = st.undo.as_mut().filter(|_| ok) {
+            l.mark = undo::DONE;
+        }
+        ok
+    };
+    if !committed {
+        d.refuse(2, WRITE, b"cannot write the batch's undo log");
+    }
 }
 
 #[cfg(test)]

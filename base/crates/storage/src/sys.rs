@@ -146,6 +146,25 @@ pub fn create_new(p: &[u8]) -> std::io::Result<fs::File> {
     fs::OpenOptions::new().write(true).create_new(true).open(path_of(p))
 }
 
+/// fsync of a folder, so the entries just made in it reach the disk, its answer left to the
+/// caller (some file systems refuse a folder's sync). A plain fsync, never the full flush
+/// File::sync_all issues on macOS, which the caller's later full sync of a file brings.
+#[cfg(unix)]
+pub fn sync_dir(p: &[u8]) -> bool {
+    use std::os::unix::io::AsRawFd;
+    extern "C" {
+        fn fsync(fd: std::os::raw::c_int) -> std::os::raw::c_int;
+    }
+    let Ok(f) = fs::File::open(path_of(p)) else { return false };
+    // SAFETY: the descriptor is the open folder's, alive until f drops after the call
+    unsafe { fsync(f.as_raw_fd()) == 0 }
+}
+
+#[cfg(not(unix))]
+pub fn sync_dir(_p: &[u8]) -> bool {
+    true
+}
+
 /// A folder only this user reaches, as mktemp -d makes one.
 #[cfg(unix)]
 pub fn mkdir_private(p: &[u8]) -> std::io::Result<()> {

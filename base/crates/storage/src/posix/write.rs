@@ -9,31 +9,47 @@ use crate::keyrule::{whole_prefix_ok, FoldSet, PutRefusal};
 use crate::sys::{alive, dirname, exists, is_dir, mkdir_p, path_of, remove_tree};
 
 impl Drv {
+    /// The namespace lock's folder under the drawer's lock folder.
+    fn lock_path(&self) -> Vec<u8> {
+        q(&[&lock_dir(&self.ws), b"/store-", &self.sd.ns, b".lock"])
+    }
+
+    /// One try at the namespace lock: Some(true) taken with its holder pid written, Some(false)
+    /// made but its pid unwritable (nothing held), None while another holds it.
+    fn take_lock(&self, lock: &[u8]) -> Option<bool> {
+        let mut st = state();
+        if fs::create_dir(path_of(lock)).is_err() {
+            return None;
+        }
+        st.lock = Some(lock.to_vec());
+        let pid = q(&[std::process::id().to_string().as_bytes(), b"\n"]);
+        if fs::write(path_of(&q(&[lock, b"/pid"])), pid).is_ok() {
+            return Some(true);
+        }
+        super::unlock(&mut st);
+        Some(false)
+    }
+
     /// The namespace lock, a folder under the drawer's lock folder holding its holder pid,
     /// shared by every writer of the namespace: a waiter removes a lock whose pid is gone, gives
     /// a lock with no pid ten polls of grace for its holder to write one, and refuses a live
     /// holder rc 2 ERR_STORAGE_LOCKED after 600 polls 0.1 s apart. The lock is the call's only
-    /// once the folder is made, so an interrupted waiter removes nothing.
+    /// once the folder is made, so an interrupted waiter removes nothing. Once won, every batch
+    /// of the namespace a dead writer left is settled before the call goes on.
     pub fn lock(&self, tail: &[u8]) {
-        let lock = q(&[&lock_dir(&self.ws), b"/store-", &self.sd.ns, b".lock"]);
+        let lock = self.lock_path();
         if !mkdir_p(&dirname(&lock)) {
             self.refuse(2, WRITE, b"cannot make the storage layer's lock folder");
         }
         let (mut n, mut miss) = (0, 0);
         while n < 600 {
-            {
-                let mut st = state();
-                if fs::create_dir(path_of(&lock)).is_ok() {
-                    st.lock = Some(lock.clone());
-                    let pid = q(&[std::process::id().to_string().as_bytes(), b"\n"]);
-                    if fs::write(path_of(&q(&[&lock, b"/pid"])), pid).is_ok() {
-                        return;
-                    }
-                    remove_tree(&lock);
-                    st.lock = None;
-                    drop(st);
-                    self.refuse(2, WRITE, b"cannot write the storage layer's lock holder pid");
+            match self.take_lock(&lock) {
+                Some(true) => {
+                    self.recover();
+                    return;
                 }
+                Some(false) => self.refuse(2, WRITE, b"cannot write the storage layer's lock holder pid"),
+                None => {}
             }
             let pid = pid_of(&lock);
             if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) {
@@ -57,6 +73,23 @@ impl Drv {
             "ERR_STORAGE_LOCKED",
             &q(&[b"the storage layer's namespace '", &self.sd.ns, b"' is locked (60 s timeout)", tail]),
         );
+    }
+
+    /// The namespace lock taken once, without waiting and without refusing: a lock whose pid is
+    /// gone is removed and taken; a live holder's or a pid-less one is left. False when not taken.
+    pub fn try_lock(&self) -> bool {
+        let lock = self.lock_path();
+        for _ in 0..2 {
+            if let Some(taken) = self.take_lock(&lock) {
+                return taken;
+            }
+            let pid = pid_of(&lock);
+            if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) || alive(&pid) {
+                return false;
+            }
+            remove_tree(&lock);
+        }
+        false
     }
 
     pub fn unlock(&self) {
