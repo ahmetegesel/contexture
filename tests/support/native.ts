@@ -6,7 +6,7 @@ import { ROOT } from './root';
 // the native ctx: one multi call binary built from base/Cargo.toml into target/ at the
 // repository root, then placed at each shell file it replaces (gitignored there)
 export const NATIVE_BINARY = join(ROOT, 'target', 'release', 'ctx');
-export const PLACED: readonly string[] = [];
+export const PLACED: readonly string[] = ['base/.contexture/storage/scripts/store-data'];
 // the Rust sources under base/, never shipped: the stage, the payload censuses, and
 // install.sh's payload copy leave them out
 export const CARGO_FILES: readonly string[] = ['base/Cargo.toml', 'base/Cargo.lock', 'base/crates'];

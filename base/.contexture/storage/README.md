@@ -12,7 +12,8 @@ storage/
   scripts/driver-behavior   the private differential behavior test a driver meets: posix and the
                             candidate in two scratch workspaces, one step set compared
   scripts/store-data        the private reader and validator of a module's data file, and its
-                            listings (every declaration, the kept data ones among them)
+                            listings (every declaration, the kept data ones among them): the
+                            native ctx binary, placed here by the build (see The native build)
   scripts/store-clear       the private counter and deleter of one named namespace's keys,
                             through the resolver in bounded batches (the uninstall's delete)
   scripts/store-move        the private move engine: every namespace from one driver to another
@@ -25,7 +26,7 @@ storage/
   scripts/store-b64         the private base64 encoder of a stored value
   scripts/store-pack        the private codec of a batched store.get answer: pack, unpack
   scripts/store-fields.awk  the private field validator engine the library's fields functions
-                            and the data reader's field lines check run
+                            run (the data reader carries the same declaration check natively)
   scripts/json.awk          the one JSON flattener: a storage answer to path=value lines, read
                             by the unit, rhythm, and docs modules
   scripts/library           the module-facing interface, sourced by a module's scripts
@@ -44,7 +45,8 @@ payload in the repository, `base/Cargo.toml` (the Cargo workspace) and `base/cra
 name), and never ship: the test stage and the payload censuses leave them out, and
 `install.sh` copies only `base/.contexture/` and `base/AGENTS.md`. The build writes its
 output to `target/` at the repository root, outside `base/`, and the build step places a
-copy of the binary at each replaced path, where git ignores it. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
+copy of the binary at each replaced path, where git ignores it. Today that path is
+`scripts/store-data`. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
 cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
 places the binary, and the suite's global setup does the same before any test, refusing
 with that command when cargo is missing or the build fails. It needs Rust stable and no
@@ -560,8 +562,9 @@ field: status: optional line one-of OPEN|PICKED|DROPPED default OPEN
 field: dumped: optional line default today
 ```
 
-The reader checks every field line through the library's field validator (its engine and
-its reserved names, found beside the reader) at every read of the data file, and refuses a
+The reader checks every field line by the library's field validator's declaration rules
+(`fields_decl_check`'s grammar, reserved names, and reasons, carried in the reader itself) at
+every read of the data file, and refuses a
 malformed line, a reserved name, or a name declared twice rc 1 naming the data file line,
 `store-data: line <N>: <the validator's reason>`; a data file without a field line never
 runs the validator. The `fields` key above is the flat search schema's, a different key.
@@ -625,10 +628,10 @@ any order, answers after the rules and before any field line one tagged line per
 driver's leftovers probe and sweep read, every other answer byte for byte as without it;
 a data file names no search modes, and a `modes` line refuses as an unknown field naming
 the fix;
-any other argument after the namespace, or a repeated flag, refuses rc 1; the field lines
-run through the library's `fields_decl_check` over a scratch copy (the verb's scratch root,
-else the drawer's scratch folder), and a missing field validator or a scratch copy that
-cannot be written, when a field line needs them, refuses rc 2. `store-data --list` answers
+any other argument after the namespace, or a repeated flag, refuses rc 1; the reader checks
+the field lines in process, writing no scratch file, and a data file it cannot read refuses
+rc 2 naming no path. The data file reads LF and CRLF alike (a carriage return ending a line
+is dropped before the line is read). `store-data --list` answers
 every valid declaration of both module roots, one `<namespace><TAB><root>` line each (the root the
 namespace when none is declared or the module is installed under an alias, then
 `<TAB><fallback root>` when one applies), sorted

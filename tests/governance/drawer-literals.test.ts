@@ -151,7 +151,7 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
     ['a lock folder in the copied fixture driver', FIXTURE, 'rm -rf "$STORE_WS/.contexture/tmp/locks/unit"'],
     ['a lock folder in a copied composer', 'base/.contexture/laws/compose', 'rm -rf "$root/.contexture/tmp/locks/unit"'],
     ['a record root split by quoting', 'base/.contexture/storage/scripts/library', 'cat "$sr_root/.contexture/"sess"ions/u/state.md"'],
-    ['a record root in an escaped regex', 'base/.contexture/storage/scripts/store-data', "grep -E '\\.contexture\\/sessions' \"$sd_file\""],
+    ['a record root in an escaped regex', 'base/.contexture/storage/scripts/store-pack', "grep -E '\\.contexture\\/sessions' \"$sp_file\""],
     ['the new record root in a copied posix driver', POSIX, 'ls "$STORE_WS/.contexture/units"'],
   ])('[the-record-r10] %s reads red with exactly one remainder', (_name, rel, line) => {
     const r = scan(plantedTree(rel, line));

@@ -42,5 +42,6 @@ base/AGENTS.generated.md
 # the native ctx: cargo's build output (CARGO_TARGET_DIR=target at the root) and the binary
 # the build places at each shell file it replaces, built from base/Cargo.toml and base/crates
 /target/
+base/.contexture/storage/scripts/store-data
 # local tooling stays untracked
 /tools/

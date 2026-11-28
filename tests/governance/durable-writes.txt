@@ -171,8 +171,6 @@ scratch	base/.contexture/storage/scripts/store-clear	sc_b	assigned $SC_SCRATCH/b
 scratch	base/.contexture/storage/scripts/store-clear	sc_err	assigned $3
 scratch	base/.contexture/storage/scripts/store-clear	sc_out	assigned $2
 scratch	base/.contexture/storage/scripts/store-clear	sc_tmp	assigned ${CTX_SCRATCH_ROOT:-}
-scratch	base/.contexture/storage/scripts/store-data	sd_fc_decl	assigned $(mktemp $sd_fc_tmp/store-data-fields.XXXXXX 2>/dev/null)
-scratch	base/.contexture/storage/scripts/store-data	sd_fc_tmp	assigned ${CTX_SCRATCH_ROOT:-}
 scratch	base/.contexture/storage/scripts/store-move	SM_RUN	assigned ${CTX_SCRATCH_ROOT:-}
 scratch	base/.contexture/storage/scripts/store-move	SM_WORK	assigned $(mktemp -d $SM_RUN/work.XXXXXX 2>/dev/null)
 scratch	base/.contexture/storage/scripts/store-move	f	assigned $dir/N

@@ -1,14 +1,19 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { PLACED } from '../support/native';
 import { ROOT } from '../support/root';
+
+// the native binary placed at a replaced shell file is a build output, never text a census
+// of the shipped sources reads
+const NATIVE = new Set(PLACED.map((p) => join(ROOT, p)));
 
 export function walk(dir: string, skip: (path: string) => boolean = () => false): string[] {
   if (!existsSync(dir)) return [];
   const out: string[] = [];
   for (const name of readdirSync(dir).sort()) {
     const p = join(dir, name);
-    if (skip(p)) continue;
+    if (skip(p) || NATIVE.has(p)) continue;
     if (statSync(p).isDirectory()) out.push(...walk(p, skip));
     else out.push(p);
   }
