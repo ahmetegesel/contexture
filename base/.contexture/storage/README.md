@@ -18,11 +18,10 @@ storage/
                             through the resolver in bounded batches (the uninstall's delete)
   scripts/store-move        the private move engine: every namespace from one driver to another
                             (preflight, copy and verify, check, unwind, retire), through the resolver
-  scripts/store-key.awk     the one key rule: the awk functions the dispatch gate and every bundled
-                            driver read (the key, the prefixes, the leading run fold set, and the
-                            put paths' test of a segment Windows cannot store as a file name)
-  scripts/store-search      the private exact search engine
-  scripts/store-search.awk  the engine's parser, extractor, and matcher
+  scripts/store-key.awk     the one key rule: the awk functions the dispatch gate and the move
+                            engine read (the key, the prefixes, the leading run fold set, and the
+                            put paths' test of a segment Windows cannot store as a file name); the
+                            native posix driver carries the same rule in process
   scripts/store-b64         the private base64 encoder of a stored value
   scripts/store-pack        the private codec of a batched store.get answer: pack, unpack
   scripts/store-fields.awk  the private field validator engine the library's fields functions
@@ -31,7 +30,8 @@ storage/
                             by the unit, rhythm, and docs modules
   scripts/library           the module-facing interface, sourced by a module's scripts
   config                    the core storage configuration schema (driver: optional string default posix)
-  drivers/posix/            the zero-dependency baseline driver (sh and awk)
+  drivers/posix/driver      the zero-dependency baseline driver: the native ctx binary, placed here
+                            by the build (see The native build), the exact search engine in process
   README.md                 this contract
 ```
 
@@ -47,8 +47,10 @@ name), and never ship: the test stage and the payload censuses leave them out, a
 output to `target/` at the repository root, outside `base/` (cargo run inside `base/` without
 `CARGO_TARGET_DIR` writes `base/target/`, which git ignores and the stage leaves out too),
 and the build step places a
-copy of the binary at each replaced path, where git ignores it. Today that path is
-`scripts/store-data`. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
+copy of the binary at each replaced path, where git ignores it. Today those paths are
+`scripts/store-data` and `drivers/posix/driver`; the binary answers the posix driver's
+functions by the name `driver`, so a copy of it at another driver part's path (a test's
+renamed copy) answers alike. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
 cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
 places the binary, and the suite's global setup does the same before any test, refusing
 with that command when cargo is missing or the build fails. It needs Rust stable and no
@@ -83,15 +85,11 @@ against the contract it brings at its next call.
 The posix driver answers a third method of its own, `storage.leftovers <namespace>`: what
 the named namespace's declared root and fallback root hold beyond the documents its
 declaration names, a read only walk of each that writes nothing, takes no lock, and names no folder
-in its answer (the same argument refusals as the health). Each root is walked once: one
-`find` from inside the root lists every entry by type through batched `printf` calls and
-sizes every regular file through `wc -c` (which stats a regular file), a symbolic link
-never followed. The listing is one entry per line, so a name holding a newline could forge
-a line for another path: the `find` prunes every such name and prints only its parent
-folder, never the name, and when it found one a second `find` sums the regular files at
-or below such names through `wc -c` reading each file on its standard input, so no name
-is printed. One awk pass then classifies the listing; a line it cannot parse stops the
-probe rc 2 `ERR_STORAGE_READ`, a name never continued across lines. A regular file the
+in its answer (the same argument refusals as the health). Each root is walked once, in
+process: every entry by type and every regular file it can read sized, a symbolic link
+never followed. A name holding a newline is never parsed: the walk prunes every such name
+and notes only its parent folder, and when it found one a second walk sums the regular
+files at or below such names. One pass then classifies the listing. A regular file the
 pattern admits is a key (the storage layer's own list rule: the suffix, the key rule, the
 pattern), a document when a document rule or an `unsearched` line of the declaration
 names it (every key a document when the namespace declares neither), else a key outside
@@ -149,21 +147,17 @@ newline anywhere in the walk's reach refuses it rc 2 `ERR_STORAGE_READ` naming t
 count, since the sweep never parses such a name; the dry run refuses both alike.
 
 A run plans under the namespace lock (both walks under one hold, so no live write's temp
-is planned), then releases it and acts in batches. One awk pass decodes the plan (each
-path escaped in it: a backslash, a tab, a newline, and every other control character as a
-three digit octal code) and splits it into batches of at most 1000 items and 4000 walk
+is planned), then releases it and acts in batches of at most 1000 items and 4000 walk
 entries at and below them. Each batch takes the lock again, re-checks every item (still
-there, of its planned type, its backup place free), runs the document guard (one `find`
+there, of its planned type, its backup place free), runs the document guard (one walk
 over the batch's items, symbolic links never followed: a regular file or a link at a
 document's key path, the item's own or one below it, a name holding a newline, or a folder
 it can no longer read or enter stops the run, except in the fallback root a key the root
-still holds), acts (one `rm -rf`, or one `mkdir -p` and one `mv` per run of siblings),
-checks that each item left its place, and releases the lock. The sweep waits 0.2 s before
+still holds), acts (each item removed whole, or moved by one rename into its place in the
+backup, a run of siblings sharing one backup folder), checks that each item left its
+place, and releases the lock. The sweep waits 0.2 s before
 each later batch, longer than a waiting writer's 0.1 s poll, so a writer takes the lock
-between two batches instead of waiting out the run: measured on the macOS host, a batch
-of 1000 items holds the lock about 0.25 s, and 12000 keys outside the document rules
-beside a document sweep in about 6 s, a writer waiting during it landing in about 0.15 s
-(one lock hold over the whole run took about 108 s, and that writer refused after 60 s).
+between two batches instead of waiting out the run.
 A fallback root left empty is dropped as the write path drops one. `--prefix` (whole key
 segments ending in a slash) sweeps that folder of each root alone, the walk starting
 there (every ancestor below the root must be a folder, never a link); `--loose` sweeps
@@ -208,16 +202,14 @@ key that cannot be read refuses the whole call rc 2 with the one key form's line
 from a deprecated fallback root prints the one notice. The value travels as a JSON string:
 the backslash, the double quote, the tab, the carriage return, and the newline between
 lines escaped, every other byte below 0x20 as `\u00XX`, and the bytes from 0x80 as stored, so
-the posix driver encodes per line and the reader decodes per escape; a value holding a NUL
-byte, which awk cannot carry, travels in base64 instead, encoded by `store-b64` before the
-line is packed, so a value it cannot read whole refuses the call as unreadable. Inside a
-value every double quote is escaped, so the item separator and a key's closing quote cannot
-occur in one. The posix driver packs the line with `store-pack`, which hands the value paths to
-`wc` and `cat` in runs of at most 32768 bytes, so a batched get of any size answers; it
-finds the asked keys by listing their own folders alone, one level each, in runs
-bounded below the system's argument limit, as the walk of their common folder would list
-them (the exact stored spelling, the root's copy first), so a read across many units never
-walks the namespace.
+the posix driver encodes byte by byte and the reader decodes per escape; a value holding a
+NUL byte, which awk cannot carry, travels in base64 instead, so a value the driver cannot read
+whole refuses the call as unreadable. Inside a value every double quote is escaped, so the
+item separator and a key's closing quote cannot occur in one; the line is the one
+`store-pack pack` writes, so the library's `store-pack unpack` reads either. The posix driver
+finds the asked keys by listing their own folders alone, one level each, as the walk of their
+common folder would list them (the exact stored spelling, the root's copy first), so a read
+across many units never walks the namespace.
 
 Keys are exact and meet one key and value rule, the text of `scripts/store-key.awk`, so
 every key any caller can write is one every driver, posix included, can hold on any
@@ -261,20 +253,17 @@ ASCII case onto the same length run of a stored key with another spelling refuse
 `ERR_ENTITY_EXISTS` on every driver and volume (`A/x` beside `a/y`); the driver checks it
 under the namespace lock in one pass per call, the live key list folded once into its
 leading runs and each put of a batch checked and added in action order, the first failing
-action named. The posix batch reads that live list from the folders its keys touch alone
-(`batch_live`): a `find` pair (folders, then files) per root lists the namespace root's
-entries and each folder's along every action key's leading runs, one level each
-(`store_entries`, the listing the batched get reads), its folders handed over in runs of at
-most 32768 bytes, so no call meets the system's argument limit however many or deep the
-keys (one pair for any ordinary batch), a folder's entries counting only when each folder
-above it is listed in its own exact spelling. Where every run the actions fold
+action named. The posix batch reads that live list from the folders its keys touch alone:
+it lists the namespace root's entries and each folder's along every action key's leading
+runs, one level each (the listing the batched get reads), a folder's entries counting only
+when each folder above it is listed in its own exact spelling. Where every run the actions fold
 onto has one spelling (the actions', the stored folders', the stored keys') no twin can fire
 and no count reaches the answer, so the pass reads only the live keys among them; a run
 holding a second spelling (a twin, a case mismatch on a folding volume, legacy twins on a
 case sensitive one) has each of its stored folders walked whole and the list sorted, so the
-pass answers as over the whole namespace. So a one action unit write runs the same
-processes at 0 and at 33510 keys, and never a `find` over the namespace root (a `store.put`
-alone still lists the namespace for its twin check).
+pass answers as over the whole namespace. So a one action unit write reads the same folders
+at 0 and at 33510 keys, never the namespace root's whole tree (a `store.put` alone still
+lists the namespace for its twin check).
 
 Keys Windows cannot store as file names. In the same pass, on every operating system, a put
 whose leading run is new and ends in a segment Windows cannot store as a file name refuses
@@ -286,27 +275,25 @@ letter case (`a/con`, `a/CON.md`, `a/Lpt1/x`, `a/v1.` alike; `console`, `nul2`, 
 key alphabet already). The line is `<function>: error: key '<key>' holds segment
 '<segment>', which Windows cannot store as a file name (a reserved device name or a trailing
 dot) (ERR_INVALID_ARGUMENT)`, a batch action `store.batch: error: action <n> (put '<key>'):
-` and the same message, nothing written. The test is `kr_reserved` in
-`scripts/store-key.awk`, a function of its own that `kr_seg` and `kr_key` never call: the
-twin pass (`kr_put`, which `kr_pass_line` runs for each put action and the single put's
-`store_twin` runs once) asks it after the twin check, for each leading run of the key ending
-in a reserved segment, and refuses only a run no live key held when the call began
-(`kr_hold` keeps those runs as the live list is read, `KR_HELD`; the single put holds them
-only when its own key holds a reserved segment, so an ordinary put pays nothing per stored
-key), so an existing reserved key stays fully writable: a unit named `con` keeps recording,
+` and the same message, nothing written. The test is a function of its own that the segment
+and key rules never call (`kr_reserved` in `scripts/store-key.awk`, the one the fixture
+driver's copy runs, and the native driver's same rule): the twin pass asks it after the
+twin check, for each put action of a batch and for the single put, for each leading run of
+the key ending in a reserved segment, and refuses only a run no live key held when the call
+began (those runs held as the live list is read; the single put holds them only when its
+own key holds a reserved segment, so an ordinary put pays nothing per stored key), so an
+existing reserved key stays fully writable: a unit named `con` keeps recording,
 a batch deleting every key below such a folder and putting one again passes, and once its
 last key is deleted the name is new and refuses. Since the batch's live list holds only the
-keys its actions touch,
-`batch_live` adds the first key of each stored folder on an action's path whose name is a
-reserved segment (one `store_list_root ... first` per such folder, a rare case), so the
-batch finds that run stored as the namespace walk of the single put does. Every other
+keys its actions touch, the batch adds the first key of each stored folder on an action's
+path whose name is a reserved segment (one walk to its first key per such folder, a rare
+case), so the batch finds that run stored as the namespace walk of the single put does. Every other
 function (get, delete, list, scan, promote, the leftovers probe, the sweep, and the move's
 preflight) reads keys by `kr_key` alone, so a stored reserved key stays readable, listable,
-deletable, and movable. The storage move's own calls skip the test: `store_move_own`
-passes a put or batch carrying `CTX_STORAGE_MOVE` equal to the live holder pid of the
-freeze marker beside the namespace locks, the marker naming this driver as the move's
-target, the token the resolver's exec hands on (the driver sets `KR_MOVE` for the pass), so
-a move copies a stored reserved key into the target and back. The resolver's dispatch gate
+deletable, and movable. The storage move's own calls skip the test: a put or batch carrying
+`CTX_STORAGE_MOVE` equal to the live holder pid of the freeze marker beside the namespace
+locks, the marker naming this driver as the move's target (the token the resolver's exec
+hands on), passes, so a move copies a stored reserved key into the target and back. The resolver's dispatch gate
 does not check this rule, so a driver package outside the core holds it only by running
 the same test in its own twin pass, as the fixture driver's copy does.
 
@@ -412,22 +399,18 @@ TERM.
 
 The scan answers the namespace's admitted keys with the raw value in
 base64, no limit; the module decodes and stops after the keys it needs. The posix scan reads
-the namespace in one pass: the root's keys as the listing walk reads them and each key only
-the fallback root lists placed where a get reads it, merged bytewise into runs of paths of at
-most 32768 bytes (so no call meets the system's argument limit), each run sized by `wc -c`,
-read by one `od -tx1` into one `awk` that splits the stream back into the values by those
-sizes and encodes three bytes at a time from a buffer of at most one `od` line and two bytes (linear
-in a value's size on every supported awk), then sized again; its external commands grow with
-its runs, never with its keys. A run whose file cannot be sized or read, or changed size while
-the run read it (a write landing beside the unlocked scan), drops the pass, and the scan is
-read again key by key through `store-b64`, which skips a key gone since the listing and names
-the key it cannot read, so one value's bytes never land in another's. `store-b64` prints a
-value only when its `od` succeeded and read as many bytes as the file held, sized before or
-after the read (a value renamed over the file between the two answers one version whole), so
-a failed or short read refuses the scan rc 2 naming the key, never answering part of the
-value. Every caller reads that exit code before it uses the answer, the encoder's own line
-sent to `/dev/null` where the caller prints its own refusal: the scan's key by key read, the
-codec's NUL values (below), the behavior test's fixtures, the store module's block write and
+the namespace in one process and one pass: the root's keys as the listing walk reads them and
+each key only the fallback root lists placed where a get reads it, merged bytewise, each
+value read whole once (a value renamed over its file while the scan reads answers one version
+whole), starting no process. A value it cannot read (removed or replaced between the listing
+and the read, a write landing beside the unlocked scan, or unreadable) drops the pass, and
+the scan is read again from a fresh listing, which skips a key gone since and refuses rc 2
+naming the first value it still cannot read, never answering part of a value. `store-b64`
+prints a value only when its `od` succeeded and read as many bytes as the file held, sized
+before or after the read, so a failed or short read refuses rc 2 naming the key. Every caller
+reads that exit code before it uses the answer, the encoder's own line sent to `/dev/null`
+where the caller prints its own refusal: the codec's NUL values, the behavior test's
+fixtures, the store module's block write and
 the declaration its record delete and container drop rewrite (rc 2 `ERR_STORAGE_READ`,
 nothing written), and the unit module's batch values, which it encodes through this one
 encoder found beside the library it loaded (rc 2 `ERR_STORAGE_WRITE` naming the key, nothing
@@ -438,11 +421,8 @@ and a `command`, `env`, or shell word, reads its status (a `||` after it with no
 but redirections, the substitution's or a group's close, and further `&&` members, or the
 condition of an `if` or a loop before its `then` or `do`), an encoding embedded in another
 command's argument or in backticks reads red whatever its context, and the
-three calls that read no stored value whole by design stand on an exact allow list (this
-one pass `od`, whose stream the `awk` counts against the sizes, and the two `od` reads of
-random bytes for a generated id and a seed). A run's `od` and `awk`
-run in the background under the `wait` builtin, so a hangup, interrupt, or termination stops
-them at once, the `od` ending on its pipe. No driver keeps a
+two calls that read no stored value whole by design stand on an exact allow list (the two
+`od` reads of random bytes for a generated id and a seed). No driver keeps a
 change log: a module's delta is its own (the docs module's is git), and `store.changes` is
 an unknown function rc 2.
 
