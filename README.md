@@ -78,7 +78,7 @@ contexture separates what stays human from what stays structured. You think, con
 
 ### Write-time structure and subtractive liveness
 
-Most continuity problems begin at write time through unstructured notes that drift and bloat until nothing can be trusted on reload. contexture records work as typed, append-only events and settled findings grounded by exact references, then relies on subtractive liveness: as tasks finish, threads resolve, or decisions supersede earlier ones, the agent closes resolved entries by reference during the work itself so a fresh session boots onto only the unclosed working record. Mechanical integrity checks (`ctx unit audit`) enforce record structure, while unusually long units can consolidate history via `ctx unit fold` without losing the underlying trail.
+Most continuity problems begin at write time through unstructured notes that drift and bloat until nothing can be trusted on reload. contexture records work as typed, append-only events and settled findings grounded by exact references, then relies on subtractive liveness: as tasks finish, threads resolve, or decisions supersede earlier ones, the agent closes resolved entries by reference during the work itself so a fresh session boots onto only the unclosed working record. Mechanical integrity checks (`ctx unit audit`) enforce record structure.
 
 ### Convention-enforced extensibility and role separation
 
@@ -104,7 +104,7 @@ For the full `.contexture/` drawer layout and file ownership classes, see [The e
 
 Five modules ship inside `base/.contexture/modules/` and work out of the box with no installation:
 
-- **`unit`**: Owns the unit record (state, backlog, journal, knowledge, audit, fold, search, and lifecycle operations) over the storage layer.
+- **`unit`**: Owns the unit record (state, backlog, journal, knowledge, audit, search, and lifecycle operations) over the storage layer.
 - **`lane`**: Manages isolated subagent dispatch lanes (`create`, `record`, `report`, `show`).
 - **`rhythm`**: Lists workspace and installed rhythms, displays a rhythm whole, and reports the rhythm in force with its next gate.
 - **`store`**: Declares and manages schema-checked generic data containers through `ctx store`, and manages `storage.*` settings via `ctx store config` (the storage driver itself changes only through a driver package's install and uninstall).
@@ -128,7 +128,7 @@ For full catalog notes, module aliasing, and reproducing declared packages on a 
 
 ### Core architecture and concepts
 
-- [The record](docs/the-record.md): Unit artifacts, liveness, closure, folding, and query syntax
+- [The record](docs/the-record.md): Unit artifacts, liveness, closure, and query syntax
 - [The engine](docs/the-engine.md): Law composition, CLI dispatch, storage contract, drawer layout, and `ctx run` compaction
 - [Units and subagents](docs/units-and-lanes.md): Unit lifecycles and isolated subagent lanes
 - [Rhythms](docs/rhythms.md): Workflow grammar, activation modes, and the default design loop
