@@ -7,7 +7,8 @@
 //!
 //! Exit codes: 0 current or composed; 1 a usage or content refusal, or a stale layer under
 //! --check; 2 an I/O refusal; 130, 143 an interrupt or termination while composing, a hangup
-//! ending it by its signal, the scratch removed first.
+//! ending it by its signal, the scratch removed first; a broken pipe on stderr ends it by
+//! SIGPIPE once the scratch is gone, every note printed after it.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -51,9 +52,13 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             return 1;
         }
     };
-    let r = run(argv0, check);
+    let mut notes: Vec<&[u8]> = Vec::new();
+    let r = run(argv0, check, &mut notes);
     if let Some(w) = WORK.lock().ok().and_then(|mut w| w.take()) {
         remove_tree(&w);
+    }
+    for n in notes {
+        say(n);
     }
     match r {
         Ok(()) => 0,
@@ -107,7 +112,9 @@ fn listed(dir: &[u8]) -> Vec<Vec<u8>> {
     v
 }
 
-fn run(argv0: &OsString, check: bool) -> Run<()> {
+/// The composition; its stderr notes are printed by the caller once the scratch is gone, so a
+/// broken pipe that ends the run on a note leaves no scratch behind.
+fn run(argv0: &OsString, check: bool, notes: &mut Vec<&[u8]>) -> Run<()> {
     let Some(dir) = enter(&dirname(&self_path(argv0))) else { return refuse(2, b"") };
     let Some(root) = enter(&q(&[&dir, b"/../.."])) else { return refuse(2, b"") };
     let core = q(&[&dir, b"/core.md"]);
@@ -265,7 +272,7 @@ fn run(argv0: &OsString, check: bool) -> Run<()> {
         if !is_link(&out) && is_file(&out) && std::fs::read(path_of(&out)).is_ok_and(|b| b == g) {
             return Ok(());
         }
-        say(b"compose: stale: AGENTS.generated.md\n");
+        notes.push(b"compose: stale: AGENTS.generated.md\n");
         return Err(Refusal(1, Vec::new()));
     }
     if is_link(&out) || !is_file(&out) || std::fs::read(path_of(&out)).map_or(true, |b| b != g) {
@@ -277,13 +284,13 @@ fn run(argv0: &OsString, check: bool) -> Run<()> {
         if std::fs::write(path_of(&generated), &g).is_err() || !move_entry(&generated, &out) {
             return refuse(2, b"cannot write AGENTS.generated.md");
         }
-        say(b"compose: composed AGENTS.generated.md\n");
+        notes.push(b"compose: composed AGENTS.generated.md\n");
     }
     if exists(&legacy) || is_link(&legacy) {
         if std::fs::remove_file(path_of(&legacy)).is_err() {
             return refuse(2, b"cannot remove the legacy .contexture/laws/AGENTS.generated.md, the root layer already written");
         }
-        say(b"compose: removed legacy .contexture/laws/AGENTS.generated.md\n");
+        notes.push(b"compose: removed legacy .contexture/laws/AGENTS.generated.md\n");
     }
     Ok(())
 }
