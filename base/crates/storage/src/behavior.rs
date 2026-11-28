@@ -226,10 +226,13 @@ fn cp_r(from: &[u8], to: &[u8]) -> bool {
         }
         let mode = m.permissions().mode() & 0o7777;
         if ft.is_dir() {
+            // a folder that cannot be listed fails the copy, as cp -R fails it, before the copy
+            // takes a mode the work root's removal could not get past
+            let Some(names) = crate::sys::names(from) else { return false };
             if std::fs::DirBuilder::new().mode(0o700).create(path_of(to)).is_err() {
                 return false;
             }
-            for n in crate::sys::names(from).unwrap_or_default() {
+            for n in names {
                 if !cp_r(&q(&[from, b"/", &n]), &q(&[to, b"/", &n])) {
                     return false;
                 }

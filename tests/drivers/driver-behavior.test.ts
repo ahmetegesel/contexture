@@ -161,6 +161,19 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
     expect(r.code).toBe(2);
   });
 
+  it.skipIf(ROOT_USER)('[the-engine-r-bhv01] a candidate holding a folder its owner cannot list answers cannot run, never same, and leaves the drawer\'s scratch folder as found', async () => {
+    const sb = stage('posix', 'behavior-unlisted');
+    const candidate = part('unlisted');
+    mkdirSync(join(candidate, 'sub'));
+    writeFileSync(join(candidate, 'sub', 'f'), 'x');
+    const before = treeState(scratch(sb));
+    chmodPlant(join(candidate, 'sub'), 0o311, 0o755, onTestFinished);
+    const r = await behavior(sb, [candidate]);
+    expect(r.stdout).toBe('driver behavior: cannot run: the scratch workspaces cannot be staged\n');
+    expect(r.code).toBe(2);
+    expect(treeState(scratch(sb))).toBe(before);
+  });
+
   it('[the-engine-r-bhv01, the-engine-r19] a storage core driver of the candidate\'s name never shadows it: the core answers posix alone, so the candidate is tested as itself', async () => {
     const sb = stage('posix', 'behavior-shadow');
     mkdirSync(join(sb, '.contexture/storage/drivers/shadow'), { recursive: true });
