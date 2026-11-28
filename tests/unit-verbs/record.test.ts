@@ -195,6 +195,16 @@ describe.concurrent('ctx unit record and the entry reads', () => {
     expect((await unit(sb, 'entry', 'show', 'x-unit', `${D}-piped-event`)).stdout).toContain('piped event content');
   });
 
+  it('E-10b: a 2000-byte one-line WHAT round-trips through record and entry show byte for byte', async () => {
+    const sb = fresh(sb0);
+    const long = Array.from({ length: 200 }, (_, i) => `w${String(i).padStart(4, '0')}.abcd`).join('');
+    expect(long).toHaveLength(2000);
+    await must(unit(sb, 'record', 'x-unit', `--what=${long}`, `--slug=${D}-x-long`));
+    const shown = (await must(unit(sb, 'entry', 'show', 'x-unit', `${D}-x-long`))).stdout;
+    expect(shown.split('\n').find((l) => l.startsWith('  WHAT: '))).toBe(`  WHAT: "${long}"`);
+    expect(JSON.parse((await must(unit(sb, 'entry', 'show', 'x-unit', `${D}-x-long`, '--json'))).stdout).entry.what).toBe(long);
+  });
+
   it('E-13 and R-f: entry list and entry show read the entries; a missing slug refuses rc 1', async () => {
     const sb = fresh(sb0);
     expect((await unit(sb, 'entry', 'list', 'x-unit')).stdout).toContain('Resolvable entry');
