@@ -3,6 +3,7 @@
 //! refusal worded as the shell data reader words it.
 
 use crate::fields;
+use crate::sys::q;
 use crate::keyrule::{doc_pattern_ok, ends_multi, key_pattern_ok, namespace_ok, SUFFIX_CAP};
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -119,10 +120,6 @@ fn marker_ok(s: &[u8]) -> bool {
 
 fn name_token(s: &[u8]) -> bool {
     !s.is_empty() && s.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'-'))
-}
-
-fn q(parts: &[&[u8]]) -> Vec<u8> {
-    parts.concat()
 }
 
 /// Parses one data file of the namespace; `aliased` drops the declared roots (the install
@@ -426,7 +423,8 @@ pub fn check_field_lines(d: &Declaration) -> Result<(), Vec<u8>> {
 /// rules, then the asked tagged families.
 pub fn answer(d: &Declaration, path: &[u8], want: Want) -> Vec<u8> {
     let mut out = Vec::new();
-    for l in [&d.namespace, &d.root, &d.suffix, &d.key, &path.to_vec(), &d.form, &d.format, &d.fields, &d.title, &d.snippet] {
+    let lines: [&[u8]; 10] = [&d.namespace, &d.root, &d.suffix, &d.key, path, &d.form, &d.format, &d.fields, &d.title, &d.snippet];
+    for l in lines {
         out.extend_from_slice(l);
         out.push(b'\n');
     }

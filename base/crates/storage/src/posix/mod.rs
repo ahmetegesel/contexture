@@ -34,9 +34,7 @@ pub(crate) const INVALID: &str = "ERR_INVALID_ARGUMENT";
 pub(crate) const NOT_FOUND: &str = "ERR_ENTITY_NOT_FOUND";
 pub(crate) const EXISTS: &str = "ERR_ENTITY_EXISTS";
 
-pub(crate) fn q(parts: &[&[u8]]) -> Vec<u8> {
-    parts.concat()
-}
+pub(crate) use crate::sys::q;
 
 /// One step of a batch's undo log: a file to restore from its backup (none: remove it) or a
 /// folder the batch made.

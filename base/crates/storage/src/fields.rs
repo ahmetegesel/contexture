@@ -1,6 +1,8 @@
 //! The field declaration check: every line of a container's field declaration, as the
 //! module library's fields_decl_check answers it.
 
+use crate::sys::q;
+
 pub const RESERVED: [&str; 9] = ["json", "limit", "type", "mode", "container", "id", "ref", "unset", "stdin"];
 pub const RESERVED_PREFIXES: [&str; 2] = ["add-", "remove-"];
 
@@ -71,10 +73,6 @@ fn name_ok(n: &[u8]) -> bool {
     }
 }
 
-fn msg(parts: &[&[u8]]) -> Vec<u8> {
-    parts.concat()
-}
-
 /// Every field line checked in order: rc 0 as Ok, or the first refusal.
 pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
     let mut declared: Vec<&[u8]> = Vec::new();
@@ -84,21 +82,21 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
         let ln = i.to_string();
         let ln = ln.as_bytes();
         if l.contains(&b'\r') {
-            return fail(msg(&[b"declaration line ", ln, b" holds a carriage return"]));
+            return fail(q(&[b"declaration line ", ln, b" holds a carriage return"]));
         }
         if std::str::from_utf8(l).is_err() {
-            return fail(msg(&[b"declaration line ", ln, b" is not valid UTF-8"]));
+            return fail(q(&[b"declaration line ", ln, b" is not valid UTF-8"]));
         }
         if l.is_empty() {
-            return fail(msg(&[b"declaration line ", ln, b" is empty"]));
+            return fail(q(&[b"declaration line ", ln, b" is empty"]));
         }
         let c = index(l, b":");
         if c < 2 {
-            return fail(msg(&[b"declaration line ", ln, b": ", GRAMMAR.as_bytes()]));
+            return fail(q(&[b"declaration line ", ln, b": ", GRAMMAR.as_bytes()]));
         }
         let name = &l[..c - 1];
         let field = |m: &[&[u8]]| {
-            let mut v = msg(&[b"field '", name, b"': "]);
+            let mut v = q(&[b"field '", name, b"': "]);
             v.extend_from_slice(&m.concat());
             v
         };

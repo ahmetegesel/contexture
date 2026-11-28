@@ -32,6 +32,11 @@ pub fn env_bytes(name: &str) -> Vec<u8> {
     std::env::var_os(name).map(|v| os_bytes(&v)).unwrap_or_default()
 }
 
+/// The pieces joined as the shell joins "$a$b$c".
+pub fn q(parts: &[&[u8]]) -> Vec<u8> {
+    parts.concat()
+}
+
 /// `a` then `b` joined as the shell joins "$a$b".
 pub fn cat(a: &[u8], b: &[u8]) -> Vec<u8> {
     let mut v = Vec::with_capacity(a.len() + b.len());
@@ -383,13 +388,7 @@ pub fn glob_names(dir: &[u8], leaf: &[u8]) -> Vec<Vec<u8>> {
         .map(|e| os_bytes(&e.file_name()))
         .filter(|n| n.first() != Some(&b'.'))
         .collect();
-    let key = |n: &Vec<u8>| {
-        let mut k = n.clone();
-        k.push(b'/');
-        k.extend_from_slice(leaf);
-        k
-    };
-    names.sort_by_key(key);
+    names.sort_by_cached_key(|n| q(&[n, b"/", leaf]));
     names
 }
 

@@ -12,7 +12,7 @@ use std::io::{self, Write};
 use crate::datafile::{self, awk_fields, records, Want};
 use crate::keyrule::namespace_ok;
 use crate::sys::{
-    cat, dirname, env_bytes, exists, glob_names, is_dir, is_file, os_bytes, path_of, readable, searchable, shell_pwd,
+    cat, q, dirname, env_bytes, exists, glob_names, is_dir, is_file, os_bytes, path_of, readable, searchable, shell_pwd,
     stdout_writer,
 };
 
@@ -61,10 +61,6 @@ impl Out {
     }
 }
 
-fn q(parts: &[&[u8]]) -> Vec<u8> {
-    parts.concat()
-}
-
 struct Drawer {
     modules: Vec<u8>,
     extension_modules: Vec<u8>,
@@ -109,7 +105,7 @@ impl Drawer {
     /// The parse of the namespace's data file at path, with the alias read from the install
     /// records (an extension module) or the kept data's origin; Err carries the exit code and
     /// the refusal.
-    fn parse(&self, ns: &[u8], path: &[u8], want: Want) -> Result<(Vec<u8>, datafile::Declaration), (i32, Vec<u8>)> {
+    fn parse(&self, ns: &[u8], path: &[u8]) -> Result<datafile::Declaration, (i32, Vec<u8>)> {
         let mut recs: Vec<Vec<u8>> = Vec::new();
         let unknown_root = || {
             (2, q(&[b"the install record area cannot be read, so the storage root of namespace '", ns, b"' is unknown"]))
@@ -165,7 +161,7 @@ impl Drawer {
         let fname = path.rsplit(|&c| c == b'/').next().unwrap_or(path);
         let decl = datafile::parse(&content, fname, ns, aliased).map_err(|m| (1, m))?;
         datafile::check_field_lines(&decl).map_err(|m| (1, m))?;
-        Ok((datafile::answer(&decl, path, want), decl))
+        Ok(decl)
     }
 }
 
@@ -281,9 +277,9 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
         out.err(&q(&[b"namespace '", &ns, b"' is declared by no module data file"]));
         return 3;
     };
-    match d.parse(&ns, &path, want) {
-        Ok((ans, _)) => {
-            out.put(&ans);
+    match d.parse(&ns, &path) {
+        Ok(decl) => {
+            out.put(&datafile::answer(&decl, &path, want));
             0
         }
         Err((code, m)) => {
@@ -375,10 +371,9 @@ fn list(d: &Drawer, out: &mut Out) -> i32 {
         }
     }
     rows.sort_by(|a, b| q(&[&a.0, b"\t", &a.1]).cmp(&q(&[&b.0, b"\t", &b.1])));
-    let want = Want { fallback: true, ..Want::default() };
     for (ns, path) in rows {
-        match d.parse(&ns, &path, want) {
-            Ok((_, decl)) => {
+        match d.parse(&ns, &path) {
+            Ok(decl) => {
                 let mut row = q(&[&ns, b"\t", &decl.root]);
                 if !decl.fallback.is_empty() {
                     row = q(&[&row, b"\t", &decl.fallback]);
