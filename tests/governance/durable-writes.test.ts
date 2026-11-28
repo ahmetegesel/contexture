@@ -95,7 +95,7 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(files).toBe(s.files.length);
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
-    expect(scratch).toBeGreaterThan(1000);
+    expect(scratch).toBeGreaterThan(900);
     // the store class (a driver's own writes into its namespace roots) lists no shipped line: the
     // posix driver is the native binary, outside this shell census, and the class stays for a
     // shell driver that ships again

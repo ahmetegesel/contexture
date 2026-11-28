@@ -101,18 +101,6 @@ scratch	base/.contexture/storage/scripts/driver-behavior	BH_STEPS	assigned $BH_W
 scratch	base/.contexture/storage/scripts/driver-behavior	BH_WORK	assigned $(mktemp -d $BH_TMP/bt.XXXXXX 2>/dev/null)
 scratch	base/.contexture/storage/scripts/driver-behavior	BL_DIR	assigned $1/.contexture/tmp/locks/store-$2.lock
 scratch	base/.contexture/storage/scripts/driver-behavior	bd_out	assigned $2
-scratch	base/.contexture/storage/scripts/driver-resolver	CAP_ERR_FILE	assigned $(mktemp $CTX_DIR/tmp/cap-err.XXXXXX 2>/dev/null)
-scratch	base/.contexture/storage/scripts/driver-resolver	KV_STAGE	assigned $(mktemp $ks_dir/store-gate.XXXXXX 2>/dev/null)
-scratch	base/.contexture/storage/scripts/driver-resolver	MV_MARK	assigned $CTX_DIR/tmp/locks/storage-moving
-scratch	base/.contexture/storage/scripts/driver-resolver	hd_dir	assigned $CTX_DIR/tmp/driver-verdicts
-scratch	base/.contexture/storage/scripts/driver-resolver	hd_file	assigned $hd_dir/$hd_key
-scratch	base/.contexture/storage/scripts/driver-resolver	hd_tmp	assigned $hd_file.$$
-scratch	base/.contexture/storage/scripts/driver-resolver	ks_dir	assigned $CTX_SCRATCH_ROOT
-scratch	base/.contexture/storage/scripts/driver-resolver	md_probe	assigned $MV_MARK/probe
-scratch	base/.contexture/storage/scripts/driver-resolver	mt_dir	assigned ${MV_MARK%/*}
-scratch	base/.contexture/storage/scripts/driver-resolver	rq_dir	assigned $CTX_DIR/tmp/driver-verdicts
-scratch	base/.contexture/storage/scripts/driver-resolver	rq_file	assigned $rq_dir/$rq_key.require.$rq_tag
-scratch	base/.contexture/storage/scripts/driver-resolver	rq_tmp	assigned $rq_file.$$
 scratch	base/.contexture/storage/scripts/library	LIB_LOCK	assigned $ll_lock
 scratch	base/.contexture/storage/scripts/library	fa_tmp	assigned $4.fields.$$
 scratch	base/.contexture/storage/scripts/library	fg_r	assigned $2
@@ -237,7 +225,6 @@ bound	base/.contexture/modules/unit/scripts/data	MG_DIR	ctx unit migrate exports
 bound	base/.contexture/modules/unit/scripts/data	SW_DIR	ctx unit migrate exports its own sweep scratch folder for the data script's sweep answers
 bound	base/.contexture/modules/unit/scripts/migrate	sw_first	after its set -- of the sweep answer files in its scratch folder, the first of them
 bound	base/.contexture/storage/scripts/driver-behavior	BH_TMP	the behavior test's scratch: the drawer's tmp folder beside the storage core it runs from (its storage folder's parent)
-bound	base/.contexture/storage/scripts/driver-resolver	move_take:MV_MARK	move_take rebinds the storage moving marker to its absolute form through move_abs, the same path below the drawer's lock folder
 bound	base/.contexture/storage/scripts/library	store_get_into:sgi_p	store_get_into writes each key's value into the path its caller listed beside the key in the targets file, judged at the call through the targets file alone
 bound	base/.contexture/storage/scripts/library	store_sweep_text:@	after its set -- the operands are the sweep answer files its caller names (ctx unit migrate's verb scratch), the line reader cannot follow the set
 bound	base/.contexture/storage/scripts/store-move	dir	the batch builder held in SM_BUILD_AWK takes the run folder's batches folder as -v dir at its one call
@@ -392,5 +379,4 @@ tmp-fallback	base/.contexture/ctx	the engine's run capture falls back to the sys
 tmp-fallback	base/.contexture/ctx	the package probe's output falls back to the system temp when the drawer cannot hold it	    pr_out=$(mktemp "${TMPDIR:-/tmp}/pkg-probe.$$.XXXXXX" 2>/dev/null) || pr_out=""
 tmp-fallback	base/.contexture/package-install	the installer's scratch falls back to the system temp when the drawer cannot hold it	tmp_base=${TMPDIR:-/tmp}
 tmp-fallback	base/.contexture/package-uninstall	the uninstaller's scratch falls back to the system temp when the drawer cannot hold it	tmp_base=${TMPDIR:-/tmp}
-tmp-fallback	base/.contexture/storage/scripts/driver-resolver	the key gate's payload stage falls back to a per user folder in the system temp	    ks_dir="${TMPDIR:-/tmp}/contexture-${USER:-}"
 tmp-fallback	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	the docs module's scratch falls back to the system temp when the drawer cannot hold it	  ds_base="${TMPDIR:-/tmp}"

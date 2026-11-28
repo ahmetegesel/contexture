@@ -56,9 +56,11 @@ function planted(name: string, text: string): string {
   return dir;
 }
 
-async function groupCalls(pgid: number, sb: string): Promise<number> {
+// the calls in flight in a run's process group: a resolver, or the candidate's driver it
+// became (the native resolver execs the driver at once)
+async function groupCalls(pgid: number, sb: string, candidate: string): Promise<number> {
   const ps = await exec('ps', ['-A', '-o', 'pgid=', '-o', 'args='], { cwd: sb });
-  return ps.stdout.split('\n').filter((l) => l.trim().split(/\s+/)[0] === String(pgid) && l.includes(RESOLVER)).length;
+  return ps.stdout.split('\n').filter((l) => l.trim().split(/\s+/)[0] === String(pgid) && (l.includes(RESOLVER) || l.includes(candidate))).length;
 }
 
 describe('the driver behavior test: a candidate the same as posix', () => {
@@ -196,11 +198,12 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
   it.each([['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const)('[the-engine-r-bhv01] a %s to the run alone mid run, its stdin held open, stops both sides and every call, removes the work root, and exits %d', async (sig, rc) => {
     const sb = stage('posix', 'behavior-signal');
     const before = treeState(scratch(sb));
-    const run = launch(join(sb, SCRIPT), [part('sigcopy')], { cwd: sb, input: null, timeout: RUN_MS });
+    const candidate = wrapped('sigcopy', 'sleep 0.2');
+    const run = launch(join(sb, SCRIPT), [candidate], { cwd: sb, input: null, timeout: RUN_MS });
     const pgid = run.child.pid as number;
     let calls = 0;
     for (let i = 0; i < 600 && calls === 0; i++) {
-      calls = await groupCalls(pgid, sb);
+      calls = await groupCalls(pgid, sb, join(candidate, 'driver'));
       if (calls === 0) await pause(50);
     }
     expect(calls, 'a call in flight before the signal').toBeGreaterThan(0);

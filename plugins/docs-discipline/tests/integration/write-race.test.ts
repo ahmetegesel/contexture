@@ -1,41 +1,41 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { libraryLock, lockPath } from '@support/drawer';
 import { launch } from '@support/exec';
 import { holdLock, holdMove, sleepShim } from '@support/locks';
-import { pathPlant } from '@support/plants';
 import { sandbox } from '@support/sandbox';
 import { fresh } from '@support/snapshot';
 import { store } from '@support/store';
 import { docs, putDocs, stageSeed } from '../support/corpus';
 import { fixture } from '../support/edit';
 
-const MKTEMP = spawnSync('sh', ['-c', 'command -v mktemp'], { encoding: 'utf8' }).stdout.trim();
-
-// the barrier plant: the mktemp stub, which the storage core's dispatch gate runs as it
-// stages the doc's bytes for the put (docs_store calls store_put after docs_lock returned,
-// LIB_LOCK set), marks the barrier folder with its pid and waits there until a second writer
-// marks it too (up to 4 s), or, given a release file, until the test writes that file (up to
-// 60 s)
-const barrier = (dir = sandbox('write-race-barrier'), release = ''): Record<string, string> => {
+// the barrier plant: a wrapper at the sandbox's resolver path, which the library's store_put runs
+// for the doc's put once docs_lock returned (LIB_LOCK set), marks the barrier folder with its
+// pid and waits there until a second writer marks it too (up to 4 s), or, given a release
+// file, until the test writes that file (up to 60 s); then it execs the native resolver, which
+// keeps its name in a folder of its own (it answers by the name it is invoked under)
+const barrier = (sb: string, dir = sandbox('write-race-barrier'), release = ''): void => {
+  const scripts = join(sb, '.contexture/storage/scripts');
+  const real = join(scripts, 'real', 'driver-resolver');
+  mkdirSync(dirname(real));
+  renameSync(join(scripts, 'driver-resolver'), real);
   const wait = release
     ? `    while [ ! -e "${release}" ] && [ "$n" -lt 600 ]; do sleep 0.1; n=$((n + 1)); done`
     : `    while [ "$(ls "${dir}" | wc -l)" -lt 2 ] && [ "$n" -lt 40 ]; do sleep 0.1; n=$((n + 1)); done`;
-  return {
-    ...pathPlant('mktemp', [
-      'case " $* " in',
-      '  *store-gate.*)',
-      `    : > "${dir}/$$"`,
-      '    n=0',
-      wait,
-      '    ;;',
-      'esac',
-      `exec "${MKTEMP}" "$@"`,
-    ].join('\n')),
-  };
+  writeFileSync(join(scripts, 'driver-resolver'), [
+    '#!/bin/sh',
+    'case " $* " in',
+    "  *' store.put docs '*)",
+    `    : > "${dir}/$$"`,
+    '    n=0',
+    wait,
+    '    ;;',
+    'esac',
+    `exec "${real}" "$@"`,
+    '',
+  ].join('\n'), { mode: 0o755 });
 };
 
 let wtest: string;
@@ -48,7 +48,8 @@ const stored = async (sb: string, slug: string): Promise<string> => (await store
 describe('the docs write pipeline holds the library lock across its read, edit, and put', { concurrent: true }, () => {
   it('[modules-r9, docs-module-r18] two concurrent writers of one doc both land: neither edit is lost', async () => {
     const sb = fresh(wtest);
-    const env = { ...barrier(), GIT_CEILING_DIRECTORIES: dirname(sb) };
+    barrier(sb);
+    const env = { GIT_CEILING_DIRECTORIES: dirname(sb) };
     const one = launch('./.contexture/ctx', ['docs', 'header', 'wtest', 'unit', '--add-keyword=race-alpha'], { cwd: sb, env }).result;
     const two = launch('./.contexture/ctx', ['docs', 'header', 'wtest', 'unit', '--add-keyword=race-beta'], { cwd: sb, env }).result;
     const [a, b] = await Promise.all([one, two]);
@@ -61,7 +62,8 @@ describe('the docs write pipeline holds the library lock across its read, edit, 
 
   it('[docs-module-r18, docs-module-r23] two concurrent creators of one slug: exactly one lands, the other refuses ERR_ENTITY_EXISTS', async () => {
     const sb = fresh(wtest);
-    const env = { ...barrier(), GIT_CEILING_DIRECTORIES: dirname(sb) };
+    barrier(sb);
+    const env = { GIT_CEILING_DIRECTORIES: dirname(sb) };
     const create = (who: string) =>
       launch('./.contexture/ctx', ['docs', 'new', 'wtest', 'racer', '--kind=structural', `--description=written by ${who}`, '--sources=src/racer/**', '--keywords=racer'], { cwd: sb, env }).result;
     const runs = await Promise.all([create('one'), create('two')]);
@@ -79,7 +81,8 @@ describe('the docs write pipeline holds the library lock across its read, edit, 
     const marks = sandbox('write-race-barrier');
     const release = join(sandbox('write-race-release'), 'go');
     onTestFinished(() => writeFileSync(release, ''));
-    const env = { ...barrier(marks, release), GIT_CEILING_DIRECTORIES: dirname(sb) };
+    barrier(sb, marks, release);
+    const env = { GIT_CEILING_DIRECTORIES: dirname(sb) };
     const held = launch('./.contexture/ctx', ['docs', 'header', 'wtest', 'unit', '--add-keyword=race-stopped'], { cwd: sb, env });
     // the signal waits for the barrier's mark, never the lock folder: lib_lock makes the folder
     // before it writes the pid and sets LIB_LOCK, and a stop in that window leaves the folder

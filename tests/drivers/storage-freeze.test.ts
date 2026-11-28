@@ -5,8 +5,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { lockPath, moveMarker, namespaceLock } from '../support/drawer';
 import { exec, launch, type Run } from '../support/exec';
-import { exitedPid, holdLock, holdMove, moveToken, sleepShim } from '../support/locks';
-import { ROOT_USER, chmodPlant, pathPlant, shimPath } from '../support/plants';
+import { exitedPid, holdLock, holdMove, moveToken } from '../support/locks';
+import { ROOT_USER, chmodPlant, shimPath } from '../support/plants';
 import { alive } from '../support/procs';
 import { sandbox } from '../support/sandbox';
 import { fresh, seed } from '../support/snapshot';
@@ -31,13 +31,6 @@ const PID = String(process.pid);
 
 function frozen(r: Run, fn: string): void {
   refused(r, fn, 2, LOCKED, FROZEN);
-}
-
-// a sleep plant that counts the polls a take pauses for, each pause returning at once
-function sleepCount(): { env: Record<string, string>; count: () => number } {
-  const log = join(sandbox('sleep-count'), 'log');
-  const env = pathPlant('sleep', `printf 'x\\n' >> "${log}"`);
-  return { env, count: () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0) };
 }
 
 const MV = 'key: <c>/<id>\n';
@@ -186,12 +179,13 @@ for (const driver of DRIVERS) {
     // the external commands a call runs, by name, under a PATH of logging shims
     async function calls(sb: string, args: readonly string[], input: string): Promise<string[]> {
       const log = join(sb, 'calls.log');
+      writeFileSync(log, '');
       const r = await rsv(sb, args, input, { PATH: shims, SHIM_LOG: log });
       expect(r.code, r.stderr).toBe(0);
       return readFileSync(log, 'utf8').split('\n').filter(Boolean).sort();
     }
 
-    it('[the-engine-r-mvf01] cost: a write past a dead holder\'s marker runs the external commands of a write with no marker, and a read under a live holder those of a read with none', async () => {
+    it('[the-engine-r-mvf01] cost: a write past a dead holder\'s marker runs the external commands of a write with no marker, and a read under a live holder those of a read with none; the native resolver over the posix driver runs none at all', async () => {
       const [none, dead, noneBatch, deadBatch, read, frozenRead] = [fresh(base), fresh(base), fresh(base), fresh(base), fresh(base), fresh(base)];
       holdMove(dead, other(driver), 'dead', driver);
       holdMove(deadBatch, other(driver), 'dead', driver);
@@ -205,29 +199,11 @@ for (const driver of DRIVERS) {
         calls(read, ['store.get', 'mv', 'a/one'], ''),
         calls(frozenRead, ['store.get', 'mv', 'a/one'], ''),
       ]);
-      expect(w0.length, 'the instrument counts the write\'s commands').toBeGreaterThan(3);
+      if (driver === 'posix') expect([w0, w1, b0, b1, r0, r1], 'the native resolver and driver start no process').toEqual([[], [], [], [], [], []]);
+      else expect(w0.length, 'the instrument counts the shell driver\'s commands').toBeGreaterThan(3);
       expect(w1).toEqual(w0);
       expect(b1).toEqual(b0);
       expect(r1).toEqual(r0);
-    });
-
-    it('[the-engine-r-mvf01] cost: with no marker a put and a batch test for it twice (before the gate and after its staging), a delete, a promote, and a sweep once, a read never', async () => {
-      const tests = async (args: readonly string[], input: string): Promise<number> => {
-        const sb = fresh(base);
-        const r = await exec('sh', ['-x', resolver(sb), ...args], { cwd: sb, input, env: { CTX_ROOT: sb } });
-        return r.stderr.split('\n').filter((l) => /^\++ .*\[.* -d .*storage-moving/.test(l)).length;
-      };
-      const batch = batchPayload([{ action: 'put', key: 'a/two', value: 'two\n' }]);
-      const counts = await Promise.all([
-        tests(['store.put', 'mv', 'a/two'], 'two\n'),
-        tests(['store.batch', 'mv'], batch),
-        tests(['store.delete', 'mv', 'a/one'], ''),
-        tests(['store.promote', 'mv', 'a/'], ''),
-        tests(['storage.sweep', 'mv'], ''),
-        tests(['store.get', 'mv', 'a/one'], ''),
-        tests(['store.list', 'mv'], ''),
-      ]);
-      expect(counts).toEqual([2, 2, 1, 1, 1, 0, 0]);
     });
 
     it('[the-engine-r-mvf01] a write that passed the check before the take and still reads its stdin when the take answers refuses with the freeze line, nothing written; the holder\'s own put toward the target still passes', { timeout: DRAIN_CEILING }, async () => {
@@ -239,7 +215,7 @@ for (const driver of DRIVERS) {
       const mine = driver === 'posix' ? hold(['--driver=posix', 'store.put', 'mv', 'a/own'], moveToken()) : undefined;
       if (!mine) overridden(await rsv(sb, ['--driver=posix', 'store.put', 'mv', 'a/own'], 'own\n', moveToken()), 'store.put', 'posix', driver);
       expect(await waitFor(() => staged(sb).length === (mine ? 3 : 2), 30_000), 'every write past the check is staging its stdin').toBe(true);
-      const take = await rsv(sb, ['move-freeze', PID, 'posix'], '', sleepShim(), DRAIN_CEILING - 10_000);
+      const take = await rsv(sb, ['move-freeze', PID, 'posix'], '', {}, DRAIN_CEILING - 10_000);
       expect([take.code, take.stdout, take.stderr]).toEqual([0, '', '']);
       put.child.stdin!.end('late\n');
       batch.child.stdin!.end(batchPayload([{ action: 'put', key: 'a/late2', value: 'late\n' }]));
@@ -254,7 +230,7 @@ for (const driver of DRIVERS) {
 
     it('[the-engine-r-mvf01] move-freeze takes the marker (target, source, then the holder pid), move-state reads it held, and move-release ends it', async () => {
       const sb = fresh(base);
-      const take = await rsv(sb, ['move-freeze', PID, 'posix'], '', sleepShim());
+      const take = await rsv(sb, ['move-freeze', PID, 'posix']);
       expect([take.code, take.stdout, take.stderr]).toEqual([0, '', '']);
       expect(held(sb)).toEqual({ pid: `${PID}\n`, source: `${driver}\n`, target: 'posix\n' });
       expect((await rsv(sb, ['move-state'])).stdout).toBe('held posix\n');
@@ -309,19 +285,22 @@ for (const driver of DRIVERS) {
       const notice = (t: string) => `driver-resolver: notice: a crashed move to driver '${t}' left its freeze, removed now; that move needs its recovery\n`;
       const dead = fresh(base);
       holdMove(dead, other(driver), 'dead', driver);
-      const d = sleepCount();
-      const r = await rsv(dead, ['move-freeze', PID, 'posix'], '', d.env);
+      const r = await rsv(dead, ['move-freeze', PID, 'posix']);
       expect([r.code, r.stdout, r.stderr]).toEqual([0, '', notice(other(driver))]);
       expect(held(dead)).toEqual({ pid: `${PID}\n`, source: `${driver}\n`, target: 'posix\n' });
       const pidless = fresh(base);
       holdMove(pidless, other(driver), 'pidless', driver);
-      const p = sleepCount();
-      const q = await rsv(pidless, ['move-freeze', PID, 'posix'], '', p.env);
+      const t0 = performance.now();
+      const take = launch(resolver(pidless), ['move-freeze', PID, 'posix'], { cwd: pidless, env: { CTX_ROOT: pidless }, timeout: 60_000 });
+      const took = () => existsSync(join(marker(pidless), 'pid')) && readFileSync(join(marker(pidless), 'pid'), { encoding: 'utf8', flag: 'r' }) === `${PID}\n`;
+      expect(await waitFor(() => { try { return took(); } catch { return false; } }, 30_000)).toBe(true);
+      const grace = performance.now() - t0;
+      const q = await take.result;
       expect([q.code, q.stdout, q.stderr]).toEqual([0, '', notice(other(driver))]);
-      expect(p.count() - d.count(), 'the pid-less marker\'s grace pauses').toBe(9);
+      expect(grace, 'the pid-less marker stands through nine polls of 0.1 s before the take replaces it').toBeGreaterThanOrEqual(880);
       const bare = fresh(base);
       holdMove(bare, '', 'pidless', driver);
-      const b = await rsv(bare, ['move-freeze', PID, 'posix'], '', sleepShim());
+      const b = await rsv(bare, ['move-freeze', PID, 'posix']);
       expect([b.code, b.stderr]).toEqual([0, 'driver-resolver: notice: a crashed take left its freeze before naming its target, removed now\n']);
       expect(held(bare)?.pid).toBe(`${PID}\n`);
     });
@@ -383,10 +362,10 @@ for (const driver of DRIVERS) {
       expect(held(sb)?.pid).toBe(`${PID}\n`);
     });
 
-    it('[the-engine-r-mvf01] the take refuses past the shared 600 polls under the sleep shim, naming the namespace, and removes its marker', { timeout: DRAIN_CEILING }, async () => {
+    it('[the-engine-r-mvf01] the take refuses past the shared 600 polls of 0.1 s, naming the namespace, and removes its marker', { timeout: DRAIN_CEILING }, async () => {
       const sb = fresh(base);
       holdLock(sb, namespaceLock('mv'), 'live');
-      const r = await rsv(sb, ['move-freeze', PID, 'posix'], '', sleepShim(), DRAIN_CEILING - 10_000);
+      const r = await rsv(sb, ['move-freeze', PID, 'posix'], '', {}, DRAIN_CEILING - 10_000);
       expect([r.code, r.stdout, r.stderr]).toEqual([2, '', own("the storage layer's namespace 'mv' is still locked by a writer (60 s timeout)", LOCKED)]);
       expect(held(sb)).toBeUndefined();
       expect((await rsv(sb, ['move-state'])).stdout).toBe('free\n');
@@ -413,7 +392,7 @@ describe('the drain reads the namespaces of the workspace it freezes', () => {
     const sb = fresh(await seeded('posix', 'freeze-ws'));
     const elsewhere = stage('posix', 'freeze-elsewhere');
     holdLock(sb, namespaceLock('mv'), 'live');
-    const r = await rsv(sb, ['move-freeze', PID, 'posix'], '', { ...sleepShim(), CTX_STORE_WORKSPACE: elsewhere }, DRAIN_CEILING - 10_000);
+    const r = await rsv(sb, ['move-freeze', PID, 'posix'], '', { CTX_STORE_WORKSPACE: elsewhere }, DRAIN_CEILING - 10_000);
     expect([r.code, r.stdout, r.stderr]).toEqual([2, '', own("the storage layer's namespace 'mv' is still locked by a writer (60 s timeout)", LOCKED)]);
     expect(held(sb)).toBeUndefined();
   });

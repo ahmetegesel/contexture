@@ -13,7 +13,7 @@ const FIXTURE_PART = 'tests/fixtures/storage-fixture/.contexture/extensions/stor
 const FIXTURE = `${FIXTURE_PART}/driver`;
 const LIBRARY = 'base/.contexture/storage/scripts/library';
 const BEHAVIOR = 'base/.contexture/storage/scripts/driver-behavior';
-const RESOLVER = 'base/.contexture/storage/scripts/driver-resolver';
+const ENCODER = 'base/.contexture/storage/scripts/store-b64';
 
 const OWNERS: readonly [file: string, line: string, why: string][] = [
   [`${UNIT}/data`, 'root: .contexture/units', 'the record root, declared once by the unit module'],
@@ -26,7 +26,6 @@ const OWNERS: readonly [file: string, line: string, why: string][] = [
   [LIBRARY, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder, its own family (lib_lock)'],
   [BEHAVIOR, '  BL_DIR="$1/.contexture/tmp/locks/store-$2.lock"', 'the namespace lock the behavior test plants in a scratch workspace for its locked health step (bh_lock)'],
   ['base/.contexture/config-lib', '    cwl_lock_dir="$cwl_ctx/tmp/locks"', 'the config lock folder (cfg_write_locked)'],
-  [RESOLVER, 'MV_MARK="$CTX_DIR/tmp/locks/storage-moving"', 'the storage moving marker, the freeze the resolver takes, checks, and releases'],
 ];
 
 const owned = new Set(OWNERS.map(([file, line]) => `${file}\n${line}`));
@@ -144,12 +143,12 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
   });
 
   it.each([
-    ['a record read in a copied resolver', RESOLVER, 'cat "$CTX_DIR/sessions/$1/state.md" "$PWD/.contexture/sessions/$1/state.md"'],
+    ['a record read in a copied encoder', ENCODER, 'cat "$CTX_DIR/sessions/$1/state.md" "$PWD/.contexture/sessions/$1/state.md"'],
     ['a lock folder in the copied fixture driver', FIXTURE, 'rm -rf "$STORE_WS/.contexture/tmp/locks/unit"'],
     ['a lock folder in a copied composer', 'base/.contexture/laws/compose', 'rm -rf "$root/.contexture/tmp/locks/unit"'],
     ['a record root split by quoting', 'base/.contexture/storage/scripts/library', 'cat "$sr_root/.contexture/"sess"ions/u/state.md"'],
     ['a record root in an escaped regex', 'base/.contexture/storage/scripts/store-pack', "grep -E '\\.contexture\\/sessions' \"$sp_file\""],
-    ['the new record root in a copied resolver', RESOLVER, 'ls "$PWD/.contexture/units"'],
+    ['the new record root in a copied encoder', ENCODER, 'ls "$PWD/.contexture/units"'],
   ])('[the-record-r10] %s reads red with exactly one remainder', (_name, rel, line) => {
     const r = scan(plantedTree(rel, line));
     expect(r.remainder).toHaveLength(1);

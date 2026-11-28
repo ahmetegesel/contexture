@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { RECORD_ROOT } from '../support/drawer';
@@ -262,13 +262,13 @@ describe('the posix batch reads the folders its keys touch, never the namespace'
   let large: string;
   const listed = (stdout: string): string[] => JSON.parse(stdout).keys;
   beforeAll(async () => {
-    shims = shimPath(['find']);
+    shims = shimPath();
     large = stage('posix', 'walk-large');
     plantUnits(large, KEYS / 30);
     expect(listed((await rsv(large, ['store.list', 'unit'])).stdout)).toHaveLength(KEYS);
   }, 180_000);
 
-  // every external command of one call by name, a find with its folder and its arguments
+  // every external command of one call by name
   async function calls(sb: string, args: readonly string[], input = ''): Promise<string[]> {
     const log = join(sb, 'calls.log');
     writeFileSync(log, '');
@@ -276,13 +276,6 @@ describe('the posix batch reads the folders its keys touch, never the namespace'
     expect(r.code, r.stderr).toBe(0);
     return readFileSync(log, 'utf8').split('\n').filter(Boolean);
   }
-  const names = (log: string[]) => log.map((l) => l.split('\t')[0]).sort();
-  // a find that walks the namespace root: one starting at the root that prunes nothing
-  const walksRoot = (sb: string, line: string): boolean => {
-    const [name, cwd, ...args] = line.split('\t');
-    const root = realpathSync(join(sb, RECORD_ROOT));
-    return name === 'find' && !args.includes('-prune') && args.some((a) => existsSync(resolve(cwd, a)) && realpathSync(resolve(cwd, a)) === root);
-  };
   const put = (key: string) => batchPayload([{ action: 'put', key, value: 'v\n' }]);
 
   // the fastest of three runs of one direct driver call, in ms
@@ -296,7 +289,7 @@ describe('the posix batch reads the folders its keys touch, never the namespace'
     return Math.min(...times);
   }
 
-  it('[the-engine-r-kvr01] a one action unit batch into 33510 keys starts the processes of the same batch into a namespace of 0 keys, the resolver\'s alone, and takes a fraction of a whole namespace listing\'s time', { timeout: 120_000 }, async () => {
+  it('[the-engine-r-kvr01] a one action unit batch into 33510 keys starts no process, as into a namespace of 0 keys, and takes a fraction of a whole namespace listing\'s time', { timeout: 120_000 }, async () => {
     const zero = stage('posix', 'walk-zero');
     answer(await rsv(zero, ['store.put', 'unit', 'seed/state'], 'v\n'), 'store.put');
     answer(await rsv(zero, ['store.delete', 'unit', 'seed/state']), 'store.delete');
@@ -304,9 +297,7 @@ describe('the posix batch reads the folders its keys touch, never the namespace'
     expect(existsSync(join(zero, RECORD_ROOT)), 'the emptied namespace keeps its root').toBe(true);
     const none = await calls(zero, ['store.batch', 'unit'], put('zbench/state'));
     const full = await calls(large, ['store.batch', 'unit'], put('zbench/state'));
-    expect(none.length, 'the instrument counts the resolver\'s commands').toBeGreaterThan(3);
-    expect(names(full)).toEqual(names(none));
-    expect(full.filter((l) => l.startsWith('find\t'))).toEqual([]);
+    expect([none, full], 'the native resolver and driver start no process').toEqual([[], []]);
     const batch = await fastest(large, 'store.batch', ['unit'], put('zbench/state'));
     const list = await fastest(large, 'store.list', ['unit']);
     expect(batch, `a batch ${batch.toFixed(1)} ms, a whole listing ${list.toFixed(1)} ms`).toBeLessThan(list / 4);
@@ -318,13 +309,12 @@ describe('the posix batch reads the folders its keys touch, never the namespace'
     expect(single, `a put ${single.toFixed(1)} ms, a whole listing ${list.toFixed(1)} ms`).toBeLessThan(list / 4);
   });
 
-  it('[the-engine-r-kvr01] a one action write into a stored unit\'s lane runs the same external commands at 30 keys and at 33510', { timeout: 120_000 }, async () => {
+  it('[the-engine-r-kvr01] a one action write into a stored unit\'s lane starts no process at 30 keys or at 33510', { timeout: 120_000 }, async () => {
     const small = stage('posix', 'walk-small');
     plantUnits(small, 1);
     const one = await calls(small, ['store.batch', 'unit'], put('u0001/lanes/l9/report'));
     const full = await calls(large, ['store.batch', 'unit'], put('u0001/lanes/l9/report'));
-    expect(names(full)).toEqual(names(one));
-    expect(full.filter((l) => walksRoot(large, l))).toEqual([]);
+    expect([one, full], 'the native resolver and driver start no process').toEqual([[], []]);
   });
 });
 

@@ -392,7 +392,7 @@ describe('the resolver', { concurrent: true }, () => {
       expect(await resolved(sb, [])).toBe(at('six'));
     });
 
-    it('[the-engine-r25] resolves configured driver from a nested subdirectory and via inline fallback when config-lib is absent', async () => {
+    it('[the-engine-r25] resolves configured driver from a nested subdirectory, and reads the configuration in config-lib\'s grammar whether or not config-lib sits in the drawer', async () => {
       const sb = fresh(posix);
       const target = driverPath(sb, 'posix');
       plant(sb, 'nested', target);
@@ -405,12 +405,18 @@ describe('the resolver', { concurrent: true }, () => {
       expect([subRes.code, subRes.stderr]).toEqual([0, '']);
       expect(subRes.stdout.trim()).toBe(extPath(sb, 'nested'));
 
-      // Remove config-lib so read_conf_driver executes its inline fallback
+      // the native resolver reads config-lib's grammar itself: a drawer without config-lib reads alike
       rmSync(join(sb, '.contexture/config-lib'));
-      writeFileSync(join(sb, '.contexture/config'), "storage.driver = 'fallback' # inline fallback\n");
+      writeFileSync(join(sb, '.contexture/config'), "storage.driver = 'fallback' # quoted, commented\n");
       const fbRes = await rsv(sb, ['resolve']);
       expect([fbRes.code, fbRes.stderr]).toEqual([0, '']);
       expect(fbRes.stdout.trim()).toBe(extPath(sb, 'fallback'));
+      // a key with an inner blank is no storage.driver key, and a malformed quoted value skips its key for the legacy one
+      for (const [conf, want] of [['storage .driver: nested\n', target], ['storage.driver: "nested\nsession.storage.driver: fallback\n', extPath(sb, 'fallback')]] as const) {
+        writeFileSync(join(sb, '.contexture/config'), conf);
+        const r = await rsv(sb, ['resolve']);
+        expect([r.code, r.stdout.trim(), r.stderr], conf).toEqual([0, want, '']);
+      }
 
       writeFileSync(join(sb, '.contexture/config'), '');
       writeFileSync(join(sb, '.contexture/storage.conf'), 'session.storage.driver: "nested" # legacy fallback\n');
