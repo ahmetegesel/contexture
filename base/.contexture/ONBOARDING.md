@@ -103,6 +103,7 @@
       deny-by-default (*) allowed only if repo tracks contexture configuration alone
       whitelist shared files explicitly:
         !.gitignore
+        !.gitattributes
         !AGENTS.md
         !AGENTS.workspace.md
         !README.md
