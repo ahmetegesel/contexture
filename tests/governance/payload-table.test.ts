@@ -257,18 +257,24 @@ const LF_BLOCK = [
 ];
 
 describe.concurrent('the LF line endings setting', () => {
-  const ignored = (cwd: string): number | null => git(cwd, 'check-ignore', '-q', '.gitattributes').status;
+  // --no-index reads the ignore rules alone: by default git check-ignore skips a tracked path, so a removed whitelist line would read as not ignored
+  const ignored = (cwd: string): number | null => git(cwd, 'check-ignore', '-q', '--no-index', '.gitattributes').status;
 
   it('the repository keeps its text LF through one root .gitattributes line', () => {
     expect(text(join(ROOT, '.gitattributes'))).toBe('* text=auto eol=lf\n');
   });
 
-  it.skipIf(!rooted)('the deny-by-default ignore file whitelists .gitattributes, and the instrument reads a planted file without the line as ignored', () => {
+  it.skipIf(!rooted)('the deny-by-default ignore file whitelists .gitattributes by its rules alone, and the instrument reads a tracked planted file without the line as ignored', () => {
     expect(ignored(ROOT)).toBe(1);
     const planted = sandbox('gitattributes-ignored');
     expect(git(planted, 'init', '-q').status).toBe(0);
     writeFileSync(join(planted, '.gitignore'), '*\n!.gitignore\n');
+    writeFileSync(join(planted, '.gitattributes'), '* text=auto eol=lf\n');
+    expect(git(planted, 'add', '-f', '.gitignore', '.gitattributes').status).toBe(0);
+    expect(git(planted, 'check-ignore', '-q', '.gitattributes').status).toBe(1);
     expect(ignored(planted)).toBe(0);
+    writeFileSync(join(planted, '.gitignore'), '*\n!.gitignore\n!.gitattributes\n');
+    expect(ignored(planted)).toBe(1);
   });
 
   it('the adoption guide writes the marked LF block down once, every line text=auto, never a forced text', () => {
