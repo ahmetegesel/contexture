@@ -365,7 +365,7 @@ pub fn parse(content: &[u8], fname: &[u8], namespace: &[u8], aliased: bool) -> R
     if seen_fields {
         d.fields.retain(|&c| !is_space(c));
         let f = &d.fields;
-        if f.is_empty() || f.first() == Some(&b',') || f.last() == Some(&b',') || f.windows(2).any(|w| w == b",,") {
+        if f.is_empty() || f.first() == Some(&b',') || f.last() == Some(&b',') || crate::sys::find(f, b",,").is_some() {
             return Err(q(&[b"malformed fields '", f, b"'"]));
         }
         for p in f.split(|&c| c == b',') {

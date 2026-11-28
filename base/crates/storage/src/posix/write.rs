@@ -76,10 +76,7 @@ impl Drv {
         if exists(&to) {
             return Err(1);
         }
-        let parent = match to.iter().rposition(|&c| c == b'/') {
-            Some(i) => to[..i].to_vec(),
-            None => to.clone(),
-        };
+        let parent = crate::sys::dirname(&to);
         if !is_dir(&parent) && !mkdir_p(&parent) {
             return Err(2);
         }
@@ -165,21 +162,18 @@ impl Drv {
                     b"', which Windows cannot store as a file name (a reserved device name or a trailing dot)",
                 ]),
             ),
-            PutRefusal::Twin { twin, at, whole: true } => {
-                let _ = at;
-                (
-                    EXISTS,
-                    q(&[
-                        b"key '",
-                        key,
-                        b"' folds onto '",
-                        twin,
-                        b"' under ASCII case; keys differing only by case never coexist in namespace '",
-                        ns,
-                        b"'",
-                    ]),
-                )
-            }
+            PutRefusal::Twin { twin, whole: true, .. } => (
+                EXISTS,
+                q(&[
+                    b"key '",
+                    key,
+                    b"' folds onto '",
+                    twin,
+                    b"' under ASCII case; keys differing only by case never coexist in namespace '",
+                    ns,
+                    b"'",
+                ]),
+            ),
             PutRefusal::Twin { twin, at, whole: false } => (
                 EXISTS,
                 q(&[

@@ -391,7 +391,7 @@ impl Bh {
 fn bh_shape(err: &[u8]) -> (usize, Vec<u8>, Vec<u8>) {
     let recs: Vec<&[u8]> = crate::json::lines(err).collect();
     let l = recs.first().copied().unwrap_or_default();
-    let find = |n: &[u8]| l.windows(n.len()).position(|w| w == n);
+    let find = |n: &[u8]| crate::sys::find(l, n);
     let f = find(b": error: ").or_else(|| find(b": ERROR: ")).map_or(Vec::new(), |i| l[..i].to_vec());
     let c = match (l.last(), l.iter().rposition(|&c| c == b'(')) {
         (Some(b')'), Some(i)) => {

@@ -3,7 +3,7 @@
 //! probes, and the verdicts cached in the drawer's scratch while fresh.
 
 use super::{err_line, held, Res};
-use crate::sys::{is_file, mkdir_p, mktemp, path_of, q, searchable};
+use crate::sys::{find, is_file, mkdir_p, mktemp, path_of, q, searchable};
 
 const STORE_FUNCTIONS: &[u8] = b"list get put delete batch scan";
 
@@ -13,13 +13,6 @@ pub fn strip_nl(mut v: Vec<u8>) -> Vec<u8> {
         v.pop();
     }
     v
-}
-
-fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() || needle.len() > hay.len() {
-        return None;
-    }
-    hay.windows(needle.len()).position(|w| w == needle)
 }
 
 /// desc_field <key>: the first "<key>" anywhere in the card (key order matters), then a string

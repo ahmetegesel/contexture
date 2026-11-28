@@ -286,14 +286,8 @@ impl Drv {
 
     /// The key rule and the module pattern before a key reaches the filesystem.
     pub fn key_for(&self, key: &[u8]) {
-        match self.key_check(key) {
-            Some(KeyBad::Malformed) => self.refuse(1, INVALID, &q(&[b"malformed key '", key, b"'"])),
-            Some(KeyBad::Pattern) => self.refuse(
-                1,
-                INVALID,
-                &q(&[b"key '", key, b"' does not match the namespace pattern '", &self.sd.keypat, b"'"]),
-            ),
-            None => {}
+        if let Some(bad) = self.key_check(key) {
+            self.key_refuse(bad, key);
         }
     }
 
@@ -303,20 +297,7 @@ impl Drv {
         if !keyrule::key_ok(key, &self.sd.suffix, keyrule::multi(&self.sd.keypat)) {
             return Some(KeyBad::Malformed);
         }
-        let n = keyrule::segments(key).len();
-        let p = keyrule::segments(&self.sd.keypat);
-        let m = p.len();
-        if m < 1 {
-            return Some(KeyBad::Pattern);
-        }
-        let multi = keyrule::is_multi_placeholder(p[m - 1]);
-        if (multi && n < m) || (!multi && n != m) {
-            return Some(KeyBad::Pattern);
-        }
-        if p[..m - 1].iter().any(|s| !keyrule::is_placeholder(s)) || (!multi && !keyrule::is_placeholder(p[m - 1])) {
-            return Some(KeyBad::Pattern);
-        }
-        None
+        (!keyrule::pattern_admits(&self.sd.keypat, key)).then_some(KeyBad::Pattern)
     }
 
     /// The posix mapping of a validated key in the root.

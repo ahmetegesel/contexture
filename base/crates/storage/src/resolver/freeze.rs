@@ -253,7 +253,7 @@ impl Res {
                     self.move_fail(2, READ, &q(&[b"the health of namespace '", ns, b"' cannot be read through driver '", &self.target, b"'"]));
                 }
                 let line = first_line(&probe);
-                if line.windows(LOCKED_HEALTH.len()).any(|w| w == LOCKED_HEALTH) {
+                if crate::sys::find(&line, LOCKED_HEALTH).is_some() {
                     locked = Some(ns.clone());
                     break;
                 }

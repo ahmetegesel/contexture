@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use super::{q, Drv};
-use crate::keyrule::{is_multi_placeholder, is_placeholder, key_ok, segments};
-use crate::sys::{is_dir, is_file, lstat, names, path_of, searchable};
+use crate::keyrule::{key_ok, multi, pattern_admits};
+use crate::sys::{is_dir, lstat, names, path_of, searchable};
 
 /// A root's stored path, relative to the root, read as the key it holds when the key rule (the
 /// suffix clause included) and the module pattern admit it.
@@ -19,31 +19,7 @@ pub(crate) fn px_key(rel: &[u8], sfx: &[u8], keypat: &[u8]) -> Option<Vec<u8>> {
         }
         &rel[..rel.len() - sfx.len()]
     };
-    let p = segments(keypat);
-    let m = p.len();
-    if m < 1 {
-        return None;
-    }
-    let multi = is_multi_placeholder(p[m - 1]);
-    if !key_ok(key, sfx, multi) {
-        return None;
-    }
-    let k = segments(key);
-    let n = k.len();
-    if (multi && n < m) || (!multi && n != m) {
-        return None;
-    }
-    if (0..m - 1).any(|i| !is_placeholder(p[i]) || k[i].is_empty()) {
-        return None;
-    }
-    if multi {
-        if k[m - 1..].iter().any(|s| s.is_empty()) {
-            return None;
-        }
-    } else if !is_placeholder(p[m - 1]) || k[m - 1].is_empty() {
-        return None;
-    }
-    Some(key.to_vec())
+    (key_ok(key, sfx, multi(keypat)) && pattern_admits(keypat, key)).then(|| key.to_vec())
 }
 
 /// The entries one folder holds as a walk meets them, each with its own type (a symbolic
@@ -292,7 +268,3 @@ impl Drv {
     }
 }
 
-/// A regular file at the path, a symbolic link followed.
-pub(crate) fn regular(p: &[u8]) -> bool {
-    is_file(p)
-}

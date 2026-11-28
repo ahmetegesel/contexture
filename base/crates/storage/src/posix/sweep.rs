@@ -8,7 +8,7 @@ use std::fs;
 
 use super::walk::{entries, px_key};
 use super::{done, esc, q, Drv, INVALID, READ, WRITE};
-use crate::keyrule::{is_placeholder, key_ok, multi, segments, whole_prefix_ok};
+use crate::keyrule::{admits, key_ok, multi, segments, whole_prefix_ok};
 use crate::sys::{exists, is_dir, is_file, is_link, lstat, mkdir_p, readable, remove_tree, searchable};
 
 const SCRATCH_FAILED: &[u8] = b"cannot write the driver's scratch file";
@@ -177,28 +177,7 @@ impl<'a> Pat<'a> {
             return true;
         }
         let ks = segments(key);
-        let n = ks.len();
-        'pats: for ds in &self.docs {
-            let dn = ds.len();
-            let dm = ds.last().is_some_and(|s| crate::keyrule::is_multi_placeholder(s));
-            if (dm && n < dn) || (!dm && n != dn) {
-                continue;
-            }
-            for i in 0..dn {
-                if i + 1 == dn && dm {
-                    break;
-                }
-                if is_placeholder(&ds[i]) {
-                    if ks[i].is_empty() {
-                        continue 'pats;
-                    }
-                } else if ds[i] != ks[i] {
-                    continue 'pats;
-                }
-            }
-            return true;
-        }
-        false
+        self.docs.iter().any(|ds| admits(ds, &ks))
     }
 }
 
@@ -718,7 +697,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     for arg in &a[1..] {
         let flag = arg.split(|&c| c == b'=').next().unwrap_or(arg);
         let probe = q(&[b" ", flag, b" "]);
-        if seen.windows(probe.len()).any(|w| w == probe.as_slice()) {
+        if crate::sys::find(&seen, &probe).is_some() {
             d.refuse(1, INVALID, &q(&[b"the flag '", flag, b"' is given twice"]));
         }
         seen = q(&[&seen, flag, b" "]);

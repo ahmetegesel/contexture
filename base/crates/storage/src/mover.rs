@@ -22,8 +22,8 @@ use std::io::Write;
 use std::process::Command;
 
 use crate::json::{after, flatten, joined, lines, listed_keys};
-use crate::keyrule::{is_multi_placeholder, is_placeholder, key_ok, multi, segments};
-use crate::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, searchable, writable};
+use crate::keyrule::{admits, key_ok, multi, segments};
+use crate::sys::{env_bytes, find, is_dir, is_file, mkdir_p, os_bytes, path_of, q, searchable, writable};
 use crate::tool::{self, first_line, locked, relay_parse, run_files, say, slurp};
 
 const BATCH: u64 = 200;
@@ -76,10 +76,6 @@ fn braces(d: &[u8]) -> Vec<u8> {
 
 const KEY_OPEN: &[u8] = b"\"key\":\"";
 const VALUE_AT: &[u8] = b"\",\"value_b64\":\"";
-
-fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    hay.windows(needle.len()).position(|w| w == needle)
-}
 
 /// sm_items: the item count of a store.scan answer.
 fn sm_items(dump: &[u8]) -> usize {
@@ -293,11 +289,9 @@ fn segments_dot(p: &[u8]) -> Vec<&[u8]> {
     p.split(|&c| c == b'.').collect()
 }
 
-/// A document pattern of the declaration: its segments, the last a `<name...>` placeholder
-/// or not.
+/// A document pattern of the declaration, split at its slashes.
 struct DocPat {
     segs: Vec<Vec<u8>>,
-    multi: bool,
 }
 
 /// isdoc: every key a document when the declaration names no document pattern, else a key
@@ -307,14 +301,7 @@ fn isdoc(key: &[u8], pats: &[DocPat]) -> bool {
         return true;
     }
     let ks = segments(key);
-    let n = ks.len();
-    pats.iter().any(|p| {
-        let dn = p.segs.len();
-        if (p.multi && n < dn) || (!p.multi && n != dn) {
-            return false;
-        }
-        (0..dn).take_while(|&i| !(i + 1 == dn && p.multi)).all(|i| if is_placeholder(&p.segs[i]) { !ks[i].is_empty() } else { p.segs[i] == ks[i] })
-    })
+    pats.iter().any(|p| admits(&p.segs, &ks))
 }
 
 /// sm_refuse with no Sm at hand: the one refusal line, then the run's work folder removed.
@@ -524,9 +511,7 @@ impl Sm {
                     let f1 = f.next().unwrap_or_default();
                     let d = if f1 == b"@unsearched" { f.next().unwrap_or_default() } else if !f1.is_empty() && f1[0] != b'@' { f1 } else { return None };
                     (!d.is_empty()).then(|| {
-                        let segs: Vec<Vec<u8>> = segments(d).into_iter().map(<[u8]>::to_vec).collect();
-                        let multi = segs.last().is_some_and(|s| is_multi_placeholder(s));
-                        DocPat { segs, multi }
+                        DocPat { segs: segments(d).into_iter().map(<[u8]>::to_vec).collect() }
                     })
                 })
                 .collect();
@@ -1168,7 +1153,7 @@ mod tests {
 
     #[test]
     fn holds_keys_to_the_document_patterns() {
-        let p = |s: &str| DocPat { segs: s.split('/').map(|x| x.as_bytes().to_vec()).collect(), multi: s.ends_with("...>") };
+        let p = |s: &str| DocPat { segs: s.split('/').map(|x| x.as_bytes().to_vec()).collect() };
         assert!(isdoc(b"any/thing", &[]));
         let pats = [p("<unit>/state"), p("<unit>/lanes/<lane>/report"), p("docs/<rest...>")];
         assert!(isdoc(b"u1/state", &pats));

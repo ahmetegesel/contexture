@@ -5,9 +5,9 @@
 
 use std::collections::HashSet;
 
-use super::walk::regular;
 use super::{done, q, stdin_lines, unescape, Drv, INVALID};
-use crate::keyrule::{is_multi_placeholder, is_placeholder};
+use crate::keyrule::pattern_admits;
+use crate::sys::is_file;
 
 /// A file's records as awk's getline reads them: split at newlines (a last line without one
 /// still read), each cut at its first NUL byte; none when the file cannot be read.
@@ -98,40 +98,6 @@ fn parse_data(file: &[u8]) -> (Vec<u8>, Vec<Rule>) {
     (form, rules)
 }
 
-fn split_slash(s: &[u8]) -> Vec<&[u8]> {
-    crate::keyrule::segments(s)
-}
-
-/// A document key pattern against a key: a <name> placeholder per segment, a final <name...>
-/// admitting one or more segments, a literal segment exact.
-fn pat_match(pat: &[u8], key: &[u8]) -> bool {
-    let p = split_slash(pat);
-    let k = split_slash(key);
-    let (m, n) = (p.len(), k.len());
-    if m < 1 {
-        return false;
-    }
-    let multi = is_multi_placeholder(p[m - 1]);
-    if (multi && n < m) || (!multi && n != m) {
-        return false;
-    }
-    for i in 0..m - 1 {
-        if is_placeholder(p[i]) {
-            if k[i].is_empty() {
-                return false;
-            }
-        } else if p[i] != k[i] {
-            return false;
-        }
-    }
-    if multi {
-        k[m - 1..].iter().all(|s| !s.is_empty())
-    } else if is_placeholder(p[m - 1]) {
-        !k[m - 1].is_empty()
-    } else {
-        p[m - 1] == k[m - 1]
-    }
-}
 
 struct Hit {
     key: Vec<u8>,
@@ -153,7 +119,7 @@ impl Engine {
             return;
         }
         let low = line.to_ascii_lowercase();
-        if !low.windows(self.q.len()).any(|w| w == self.q.as_slice()) {
+        if crate::sys::find(&low, &self.q).is_none() {
             return;
         }
         if !self.seen.insert((key.to_vec(), sec.to_vec(), typ.to_vec(), id.to_vec())) {
@@ -197,7 +163,7 @@ fn process(d: &Drv, e: &mut Engine, form: &[u8], rules: &[Rule], key: &[u8], pat
     if !(form.is_empty() || form == b"flat") {
         let mut sec: &[u8] = b"";
         for r in rules {
-            if !pat_match(&r.pat, key) {
+            if !pattern_admits(&r.pat, key) {
                 continue;
             }
             if sec.is_empty() {
@@ -338,7 +304,7 @@ pub(crate) fn search(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     let mut man: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     for k in d.list_keys(b"", false, true) {
         let Some(p) = d.read_path(&k) else { continue };
-        if regular(&p) {
+        if is_file(&p) {
             man.push((k, p));
         }
     }
@@ -385,7 +351,7 @@ pub(crate) fn search(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{pat_match, Engine};
+    use super::{pattern_admits as pat_match, Engine};
     use std::collections::HashSet;
 
     fn snippet(line: &[u8]) -> Option<Vec<u8>> {

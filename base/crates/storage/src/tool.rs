@@ -10,7 +10,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 
 use crate::resolver::{logical, self_path};
-use crate::sys::{env_bytes, is_dir, path_of, q, searchable, shell_pwd};
+use crate::sys::{env_bytes, find, find_from, is_dir, path_of, q, rfind, searchable, shell_pwd};
 
 /// What a hangup, interrupt, or termination stops and removes: the calls in flight, the
 /// scratch trees, and a folder the run made to hold them.
@@ -217,23 +217,12 @@ pub(crate) fn workspace() -> Option<Vec<u8>> {
     None
 }
 
-fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
-    if from > hay.len() {
-        return None;
-    }
-    hay[from..].windows(needle.len()).position(|w| w == needle).map(|i| i + from)
-}
-
-fn rfind(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    hay.windows(needle.len()).rposition(|w| w == needle)
-}
-
 /// The glob `*<a>*<b>*)`: a, then b after it, and a closing parenthesis ending the text after
 /// both.
 fn holds_then_closes(t: &[u8], a: &[u8], b: &[u8]) -> bool {
-    let Some(i) = find(t, a, 0) else { return false };
+    let Some(i) = find(t, a) else { return false };
     let j = if b.is_empty() { i + a.len() } else {
-        let Some(j) = find(t, b, i + a.len()) else { return false };
+        let Some(j) = find_from(t, b, i + a.len()) else { return false };
         j
     };
     t.ends_with(b")") && t.len() > j + b.len()
@@ -253,7 +242,7 @@ fn split_code(m: &[u8]) -> (Vec<u8>, Vec<u8>) {
 /// ERR_ one, else the line whole with no code.
 pub(crate) fn relay_parse(line: &[u8]) -> (Vec<u8>, Option<Vec<u8>>) {
     if holds_then_closes(line, b": error: ", b" (") {
-        let at = find(line, b": error: ", 0).unwrap_or(0);
+        let at = find(line, b": error: ").unwrap_or(0);
         let (msg, code) = split_code(&line[at + 9..]);
         return (msg, Some(code));
     }

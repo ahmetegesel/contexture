@@ -116,6 +116,26 @@ pub fn multi(pat: &[u8]) -> bool {
     segments(pat).last().is_some_and(|s| is_multi_placeholder(s))
 }
 
+/// A key against a key or document pattern, both split at their slashes: a `<name>`
+/// placeholder takes one non empty segment, a final `<name...>` one or more, a literal segment
+/// (a document pattern's) only itself; no pattern admits nothing.
+pub fn admits<P: AsRef<[u8]>, K: AsRef<[u8]>>(p: &[P], k: &[K]) -> bool {
+    let (m, n) = (p.len(), k.len());
+    let Some(last) = p.last() else { return false };
+    let multi = is_multi_placeholder(last.as_ref());
+    if (multi && n < m) || (!multi && n != m) {
+        return false;
+    }
+    let one = |p: &[u8], k: &[u8]| if is_placeholder(p) { !k.is_empty() } else { p == k };
+    (0..m - 1).all(|i| one(p[i].as_ref(), k[i].as_ref()))
+        && if multi { k[m - 1..].iter().all(|s| !s.as_ref().is_empty()) } else { one(last.as_ref(), k[m - 1].as_ref()) }
+}
+
+/// admits over an unsplit pattern and key.
+pub fn pattern_admits(pat: &[u8], key: &[u8]) -> bool {
+    admits(&segments(pat), &segments(key))
+}
+
 /// A key: one or more segments, at most 512 bytes; with multi no segment but the last ends
 /// with the suffix, so no key's folder is another key's file.
 pub fn key_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
@@ -281,6 +301,22 @@ mod tests {
         assert!(is_multi_placeholder(b"<rest...>"));
         assert!(!is_multi_placeholder(b"<...>"));
         assert!(!is_multi_placeholder(b"<a..>"));
+    }
+
+    #[test]
+    fn one_check_admits_a_key_to_a_key_or_document_pattern() {
+        assert!(pattern_admits(b"<unit>/<file>", b"u1/state"));
+        assert!(!pattern_admits(b"<unit>/<file>", b"u1"));
+        assert!(!pattern_admits(b"<unit>/<file>", b"u1/a/b"));
+        assert!(pattern_admits(b"<a>/<rest...>", b"x/y"));
+        assert!(pattern_admits(b"<a>/<rest...>", b"x/y/z"));
+        assert!(!pattern_admits(b"<a>/<rest...>", b"x"));
+        assert!(!pattern_admits(b"<a>/<rest...>", b"x//z"));
+        assert!(pattern_admits(b"<unit>/lanes/<lane>/report", b"u1/lanes/l1/report"));
+        assert!(!pattern_admits(b"<unit>/lanes/<lane>/report", b"u1/lanes/l1/recipe"));
+        assert!(!pattern_admits(b"<a>", b""));
+        assert!(!pattern_admits(b"", b"a"));
+        assert!(admits(&[b"<a>".to_vec(), b"<b...>".to_vec()], &[&b"x"[..], b"y", b"z"]));
     }
 
     #[test]

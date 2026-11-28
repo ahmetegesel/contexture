@@ -228,6 +228,27 @@ pub fn copy_file(from: &[u8], to: &[u8]) -> bool {
     true
 }
 
+/// The first place a needle stands in hay at or after from; none for an empty needle.
+pub fn find_from(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if needle.is_empty() || from > hay.len() {
+        return None;
+    }
+    hay[from..].windows(needle.len()).position(|w| w == needle).map(|i| i + from)
+}
+
+/// The first place a needle stands in hay; none for an empty needle.
+pub fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    find_from(hay, needle, 0)
+}
+
+/// The last place a needle stands in hay; none for an empty needle.
+pub fn rfind(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() {
+        return None;
+    }
+    hay.windows(needle.len()).rposition(|w| w == needle)
+}
+
 /// rm -rf of one entry: a folder with everything below it, a link as a link.
 pub fn remove_tree(p: &[u8]) -> bool {
     match lstat(p) {
@@ -618,7 +639,17 @@ pub fn base_name(argv0: &OsString) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::dirname;
+    use super::{dirname, find, find_from, rfind};
+
+    #[test]
+    fn finds_a_needle_and_never_an_empty_one() {
+        assert_eq!(find(b"a: error: b: error: c", b": error: "), Some(1));
+        assert_eq!(find_from(b"a: error: b: error: c", b": error: ", 2), Some(11));
+        assert_eq!(rfind(b"a (b) (c)", b" ("), Some(5));
+        assert_eq!(find(b"ab", b"abc"), None);
+        assert_eq!(find_from(b"ab", b"b", 3), None);
+        assert_eq!((find(b"ab", b""), rfind(b"ab", b""), find(b"", b"")), (None, None, None));
+    }
 
     #[test]
     fn dirname_follows_posix() {

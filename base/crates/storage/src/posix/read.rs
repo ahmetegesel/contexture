@@ -4,10 +4,9 @@
 use std::fs;
 use std::io::Read;
 
-use super::walk::regular;
 use super::{done, esc, q, Drv, KeyBad, INVALID, NOT_FOUND, READ};
-use crate::keyrule::{is_multi_placeholder, is_placeholder, key_ok, list_prefix_ok, segments};
-use crate::sys::{is_dir, path_of, readable, searchable, writable};
+use crate::keyrule::list_prefix_ok;
+use crate::sys::{is_dir, is_file, path_of, readable, searchable, writable};
 
 pub(crate) const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -109,24 +108,9 @@ pub(crate) fn get(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
 /// be read refuses rc 2.
 fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
     d.store_data(b"store.get", ns);
-    let p = segments(&d.sd.keypat);
-    let m = p.len();
-    let multi = m >= 1 && is_multi_placeholder(p[m - 1]);
     for s in keys {
-        if !key_ok(s, &d.sd.suffix, multi) {
-            d.key_refuse(KeyBad::Malformed, s);
-        }
-        let k = segments(s);
-        let n = k.len();
-        let mut shape = m >= 1 && !((multi && n < m) || (!multi && n != m));
-        if shape && (0..m - 1).any(|i| !is_placeholder(p[i]) || k[i].is_empty()) {
-            shape = false;
-        }
-        if shape && !multi && (!is_placeholder(p[m - 1]) || k[m - 1].is_empty()) {
-            shape = false;
-        }
-        if !shape {
-            d.key_refuse(KeyBad::Pattern, s);
+        if let Some(bad) = d.key_check(s) {
+            d.key_refuse(bad, s);
         }
     }
     let mut pre: &[u8] = match keys[0].iter().rposition(|&c| c == b'/') {
@@ -159,7 +143,7 @@ fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
     let cannot = |k: &[u8]| q(&[b"cannot read key '", k, b"' in namespace '", ns, b"'"]);
     for (k, p) in &man {
         if let Some(p) = p {
-            if !regular(p) || !readable(p) {
+            if !is_file(p) || !readable(p) {
                 d.refuse(2, READ, &cannot(k));
             }
         }
@@ -194,7 +178,7 @@ fn scan_items(d: &mut Drv) -> Result<Vec<u8>, Vec<u8>> {
     let mut o = Vec::new();
     for k in &keys {
         let Some(p) = d.read_path(k) else { continue };
-        if !regular(&p) {
+        if !is_file(&p) {
             continue;
         }
         let Ok(v) = fs::read(path_of(&p)) else { return Err(k.clone()) };

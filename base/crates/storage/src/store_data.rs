@@ -349,7 +349,7 @@ fn list(d: &Drawer, out: &mut Out) -> i32 {
                 continue;
             }
             let probe = q(&[b" ", &ns, b" "]);
-            if seen.windows(probe.len()).any(|w| w == probe.as_slice()) {
+            if crate::sys::find(&seen, &probe).is_some() {
                 if kept {
                     out.err(&q(&[b"the kept data of namespace '", &ns, b"' is shadowed by a module of that name, so it is left out"]));
                     left = 1;

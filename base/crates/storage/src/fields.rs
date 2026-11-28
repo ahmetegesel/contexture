@@ -46,10 +46,7 @@ fn substr(s: &[u8], m: i64, n: Option<i64>) -> &[u8] {
 
 /// awk's index(s, t), 1 based, 0 for none.
 fn index(s: &[u8], t: &[u8]) -> usize {
-    if t.is_empty() {
-        return 0;
-    }
-    s.windows(t.len()).position(|w| w == t).map(|i| i + 1).unwrap_or(0)
+    crate::sys::find(s, t).map_or(0, |i| i + 1)
 }
 
 fn word(s: &[u8]) -> &[u8] {
