@@ -557,9 +557,14 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
 
     let (oa, ob) = (q(&[&bh.work, b"/oa"]), q(&[&bh.work, b"/ob"]));
     let (ra, rb) = std::thread::scope(|sc| {
-        let ta = sc.spawn(|| bh.bh_side(&a, &oa));
-        let tb = sc.spawn(|| bh.bh_side(&b, &ob));
-        (ta.join().ok().flatten(), tb.join().ok().flatten())
+        let side = |root: &'_ [u8], out: &'_ [u8]| {
+            let (root, out) = (root.to_vec(), out.to_vec());
+            let bh = &bh;
+            std::thread::Builder::new().stack_size(crate::sys::THREAD_STACK).spawn_scoped(sc, move || bh.bh_side(&root, &out))
+        };
+        let (ta, tb) = (side(&a, &oa), side(&b, &ob));
+        let joined = |t: std::io::Result<std::thread::ScopedJoinHandle<'_, Option<Vec<i32>>>>| t.ok().and_then(|h| h.join().ok()).flatten();
+        (joined(ta), joined(tb))
     });
     let (Some(ra), Some(rb)) = (ra, rb) else { bh_cannot(b"a scratch workspace could not run its steps") };
 

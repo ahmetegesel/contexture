@@ -57,7 +57,9 @@ part's path (a test's renamed copy) answers alike, and the resolver's commands b
 `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
 own). The resolver runs the driver it resolves, the core posix path included, by an exec of
 that path, so the driver keeps its own process, signals, and answers; a child it starts gets
-an empty signal mask, whatever the resolver blocks for its own cleanup. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
+an empty signal mask, whatever the resolver blocks for its own cleanup. The binary's own threads
+(the signal waiter of each tool, the behavior test's two sides) name their stack size, so
+`RUST_MIN_STACK` in the environment never stops a call. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
 cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
 places the binary, and the suite's global setup does the same before any test, refusing
 with that command when cargo is missing or the build fails. It needs Rust stable and no

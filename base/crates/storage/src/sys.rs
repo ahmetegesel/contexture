@@ -331,7 +331,9 @@ pub fn on_signals(handler: fn(i32) -> !) {
     unsafe {
         pthread_sigmask(SIG_BLOCK, &s, std::ptr::null_mut());
     }
-    std::thread::spawn(move || loop {
+    // the stack size named, so RUST_MIN_STACK cannot fail the start; a thread the system cannot
+    // start leaves the signals unblocked, their default action ending the process
+    let started = std::thread::Builder::new().stack_size(THREAD_STACK).spawn(move || loop {
         let s = set();
         let mut sig: c_int = 0;
         // SAFETY: sigwait fills sig with one of the blocked signals of the set
@@ -339,7 +341,17 @@ pub fn on_signals(handler: fn(i32) -> !) {
             handler(128 + sig);
         }
     });
+    if started.is_err() {
+        // SAFETY: the mask applies to the calling thread alone
+        unsafe {
+            pthread_sigmask(SIG_UNBLOCK, &s, std::ptr::null_mut());
+        }
+    }
 }
+
+/// The stack of a thread the storage core starts: std's default, named so the environment's
+/// RUST_MIN_STACK never reaches it.
+pub const THREAD_STACK: usize = 2 << 20;
 
 #[cfg(not(unix))]
 pub fn on_signals(_handler: fn(i32) -> !) {}

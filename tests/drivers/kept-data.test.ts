@@ -157,6 +157,11 @@ for (const driver of DRIVERS) {
       }
     });
 
+    it('[the-engine-r-cj0ey] store-clear and the resolver it calls take no thread stack size from the environment: a RUST_MIN_STACK no system can hold still counts', async () => {
+      const sb = await seeded(2);
+      expect(await clear(sb, ['count', 'notebook'], { RUST_MIN_STACK: '999999999999999' })).toMatchObject({ code: 0, stdout: '2\n', stderr: '' });
+    });
+
     it('[the-engine-r-cj0ey] store-clear refuses a bad argument rc 1 and an undeclared namespace with the listing\'s line', async () => {
       const sb = stage(driver, 'kept-clear-bad');
       refused(await clear(sb, []), 'store-clear', 1, 'ERR_INVALID_ARGUMENT', 'takes a command: count, namespace, or keys');
