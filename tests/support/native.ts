@@ -6,7 +6,14 @@ import { ROOT } from './root';
 // the native ctx: one multi call binary built from base/Cargo.toml into target/ at the
 // repository root, then placed at each shell file it replaces (gitignored there)
 export const NATIVE_BINARY = join(ROOT, 'target', 'release', 'ctx');
-export const PLACED: readonly string[] = ['base/.contexture/storage/scripts/store-data', 'base/.contexture/storage/drivers/posix/driver', 'base/.contexture/storage/scripts/driver-resolver'];
+export const PLACED: readonly string[] = [
+  'base/.contexture/storage/scripts/store-data',
+  'base/.contexture/storage/drivers/posix/driver',
+  'base/.contexture/storage/scripts/driver-resolver',
+  'base/.contexture/storage/scripts/store-clear',
+  'base/.contexture/storage/scripts/store-move',
+  'base/.contexture/storage/scripts/driver-behavior',
+];
 // the Rust sources under base/, and cargo's output when it runs inside base/ without
 // CARGO_TARGET_DIR, never shipped: the stage, the payload censuses, and install.sh's payload
 // copy leave them out

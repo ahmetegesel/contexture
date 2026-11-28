@@ -47,5 +47,8 @@ base/AGENTS.generated.md
 base/.contexture/storage/scripts/store-data
 base/.contexture/storage/drivers/posix/driver
 base/.contexture/storage/scripts/driver-resolver
+base/.contexture/storage/scripts/store-clear
+base/.contexture/storage/scripts/store-move
+base/.contexture/storage/scripts/driver-behavior
 # local tooling stays untracked
 /tools/

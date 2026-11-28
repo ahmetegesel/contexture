@@ -12,7 +12,6 @@ const UNIT = 'base/.contexture/modules/unit';
 const FIXTURE_PART = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture';
 const FIXTURE = `${FIXTURE_PART}/driver`;
 const LIBRARY = 'base/.contexture/storage/scripts/library';
-const BEHAVIOR = 'base/.contexture/storage/scripts/driver-behavior';
 const ENCODER = 'base/.contexture/storage/scripts/store-b64';
 
 const OWNERS: readonly [file: string, line: string, why: string][] = [
@@ -24,7 +23,6 @@ const OWNERS: readonly [file: string, line: string, why: string][] = [
   [FIXTURE, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the fixture driver\'s namespace lock probe (store_lock_held), the folder the native posix driver reads'],
   [`${FIXTURE_PART}/scripts/library`, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder in the fixture driver\'s own copy of the library'],
   [LIBRARY, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder, its own family (lib_lock)'],
-  [BEHAVIOR, '  BL_DIR="$1/.contexture/tmp/locks/store-$2.lock"', 'the namespace lock the behavior test plants in a scratch workspace for its locked health step (bh_lock)'],
   ['base/.contexture/config-lib', '    cwl_lock_dir="$cwl_ctx/tmp/locks"', 'the config lock folder (cfg_write_locked)'],
 ];
 
@@ -33,7 +31,7 @@ const owned = new Set(OWNERS.map(([file, line]) => `${file}\n${line}`));
 const one = (path: string): string[] => (existsSync(path) && statSync(path).isFile() ? [path] : []);
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
-  ['the storage core', (root) => walk(join(root, 'base/.contexture/storage')), 7],
+  ['the storage core', (root) => walk(join(root, 'base/.contexture/storage')), 6],
   ['the driver packages', (root) => [...kids(join(root, 'plugins')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
   ['the engine', (root) => one(join(root, 'base/.contexture/ctx')), 1],
   ['the config library', (root) => one(join(root, 'base/.contexture/config-lib')), 1],

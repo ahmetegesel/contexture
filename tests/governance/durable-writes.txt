@@ -92,15 +92,6 @@ scratch	base/.contexture/package-install	sd_ws	assigned $scratch/roots
 scratch	base/.contexture/package-install	tmp_base	assigned ${TMPDIR:-/tmp}
 scratch	base/.contexture/package-uninstall	scratch	assigned $(mktemp -d $tmp_base/pkg-uninstall.XXXXXX)
 scratch	base/.contexture/package-uninstall	tmp_base	assigned ${TMPDIR:-/tmp}
-scratch	base/.contexture/storage/scripts/driver-behavior	BH_A	assigned $BH_WORK/a
-scratch	base/.contexture/storage/scripts/driver-behavior	BH_B	assigned $BH_WORK/b
-scratch	base/.contexture/storage/scripts/driver-behavior	BH_FX	assigned $BH_WORK/x
-scratch	base/.contexture/storage/scripts/driver-behavior	BH_OA	assigned $BH_WORK/oa
-scratch	base/.contexture/storage/scripts/driver-behavior	BH_OB	assigned $BH_WORK/ob
-scratch	base/.contexture/storage/scripts/driver-behavior	BH_STEPS	assigned $BH_WORK/steps
-scratch	base/.contexture/storage/scripts/driver-behavior	BH_WORK	assigned $(mktemp -d $BH_TMP/bt.XXXXXX 2>/dev/null)
-scratch	base/.contexture/storage/scripts/driver-behavior	BL_DIR	assigned $1/.contexture/tmp/locks/store-$2.lock
-scratch	base/.contexture/storage/scripts/driver-behavior	bd_out	assigned $2
 scratch	base/.contexture/storage/scripts/library	LIB_LOCK	assigned $ll_lock
 scratch	base/.contexture/storage/scripts/library	fa_tmp	assigned $4.fields.$$
 scratch	base/.contexture/storage/scripts/library	fg_r	assigned $2
@@ -110,20 +101,6 @@ scratch	base/.contexture/storage/scripts/library	fwh_r	assigned $5
 scratch	base/.contexture/storage/scripts/library	ll_dir	assigned $(store_lib_root)/.contexture/tmp/locks/lib
 scratch	base/.contexture/storage/scripts/library	ll_lock	assigned $ll_dir/$ll_ns.lock
 scratch	base/.contexture/storage/scripts/library	sgi_t	assigned $1
-scratch	base/.contexture/storage/scripts/store-clear	SC_SCRATCH	assigned $(mktemp -d $sc_tmp/store-clear.XXXXXX 2>/dev/null)
-scratch	base/.contexture/storage/scripts/store-clear	dir	assigned $SC_SCRATCH/batches
-scratch	base/.contexture/storage/scripts/store-clear	f	assigned $dir/N
-scratch	base/.contexture/storage/scripts/store-clear	sc_b	assigned $SC_SCRATCH/batches/*
-scratch	base/.contexture/storage/scripts/store-clear	sc_err	assigned $3
-scratch	base/.contexture/storage/scripts/store-clear	sc_out	assigned $2
-scratch	base/.contexture/storage/scripts/store-clear	sc_tmp	assigned ${CTX_SCRATCH_ROOT:-}
-scratch	base/.contexture/storage/scripts/store-move	SM_RUN	assigned ${CTX_SCRATCH_ROOT:-}
-scratch	base/.contexture/storage/scripts/store-move	SM_WORK	assigned $(mktemp -d $SM_RUN/work.XXXXXX 2>/dev/null)
-scratch	base/.contexture/storage/scripts/store-move	f	assigned $dir/N
-scratch	base/.contexture/storage/scripts/store-move	sm_b	assigned $SM_WORK/batches/*
-scratch	base/.contexture/storage/scripts/store-move	sm_err	assigned $3
-scratch	base/.contexture/storage/scripts/store-move	sm_f	assigned $SM_RUN/written.*
-scratch	base/.contexture/storage/scripts/store-move	sm_out	assigned $2
 scratch	base/.contexture/storage/scripts/store-pack	UP_B64	assigned $up_t.b64
 scratch	base/.contexture/storage/scripts/store-pack	pk_man	assigned $2
 scratch	base/.contexture/storage/scripts/store-pack	up_t	assigned $2
@@ -181,8 +158,6 @@ operand	base/.contexture/modules/unit/scripts/data	u_rt_rows:3	u_rt_rows appends
 operand	base/.contexture/modules/unit/scripts/data	u_sweep_call:1	u_sweep_call writes the sweep answer into the data script scratch file its caller names
 operand	base/.contexture/modules/unit/scripts/data	u_sweep_twice:1	u_sweep_twice writes the sweep answer into the data script scratch file its caller names
 operand	base/.contexture/modules/unit/scripts/migrate	mg_sweep_items:1	mg_sweep_items writes the sweep items into the migrate scratch file its caller names
-operand	base/.contexture/storage/scripts/driver-behavior	bh_side:2	bh_side writes one side's answer into the run folder file its caller names
-operand	base/.contexture/storage/scripts/driver-behavior	bh_stage:1	bh_stage builds a scratch workspace at the folder its caller names under the behavior test's run folder
 operand	base/.contexture/storage/scripts/library	fields_apply:4	fields_apply writes the new record into the file its caller names (a library writer call, judged at each call)
 operand	base/.contexture/storage/scripts/library	fields_clean:1	fields_clean removes the checked record entry's scratch beside the record file its caller names
 operand	base/.contexture/storage/scripts/library	fields_get:2	fields_get writes the record into the file its caller names (a library writer call)
@@ -194,17 +169,6 @@ operand	base/.contexture/storage/scripts/library	store_get_into:1	store_get_into
 operand	base/.contexture/storage/scripts/library	store_leftovers_text:1	store_leftovers_text writes beside the answer file its caller names
 operand	base/.contexture/storage/scripts/library	store_lib_flat:2	store_lib_flat writes the flattened answer beside the file its caller names
 operand	base/.contexture/storage/scripts/library	store_sweep_text:1	store_sweep_text reads and removes the sweep answer files its caller names, the first among them
-operand	base/.contexture/storage/scripts/store-clear	sc_call:2	sc_call writes a call's answer into the scratch file its caller names
-operand	base/.contexture/storage/scripts/store-clear	sc_call:3	sc_call writes a call's errors into the scratch file its caller names
-operand	base/.contexture/storage/scripts/store-move	sm_call:2	sm_call hands the run folder file its caller names on to sm_run
-operand	base/.contexture/storage/scripts/store-move	sm_dump_keys:2	sm_dump_keys writes the key list into the move run folder file its caller names
-operand	base/.contexture/storage/scripts/store-move	sm_flat:1	sm_flat writes the flattened answer beside the run folder file its caller names
-operand	base/.contexture/storage/scripts/store-move	sm_keys:1	sm_keys flattens the answer beside the run folder file its caller names
-operand	base/.contexture/storage/scripts/store-move	sm_keys:2	sm_keys writes the key list into the run folder file its caller names
-operand	base/.contexture/storage/scripts/store-move	sm_list_n:1	sm_list_n flattens the answer beside the run folder file its caller names
-operand	base/.contexture/storage/scripts/store-move	sm_present:1	sm_present flattens the answer beside the run folder file its caller names
-operand	base/.contexture/storage/scripts/store-move	sm_run:2	sm_run writes a call's answer into the run folder file its caller names
-operand	base/.contexture/storage/scripts/store-move	sm_run:3	sm_run writes a call's errors into the run folder file its caller names
 operand	base/.contexture/storage/scripts/store-pack	sp_pack:2	sp_pack writes the pack manifest into the file its caller names (the library's scratch beside the targets file)
 operand	base/.contexture/storage/scripts/store-pack	sp_run:3	sp_run writes a call's answer beside the scratch path its caller names
 operand	base/.contexture/storage/scripts/store-pack	sp_unpack:2	sp_unpack reads the targets file its caller names and writes beside it
@@ -224,10 +188,8 @@ bound	base/.contexture/modules/unit/lib/verb.sh	VB_RELAY_HOLD	ctx unit refresh s
 bound	base/.contexture/modules/unit/scripts/data	MG_DIR	ctx unit migrate exports its own scratch folder for the data script's migrate lists
 bound	base/.contexture/modules/unit/scripts/data	SW_DIR	ctx unit migrate exports its own sweep scratch folder for the data script's sweep answers
 bound	base/.contexture/modules/unit/scripts/migrate	sw_first	after its set -- of the sweep answer files in its scratch folder, the first of them
-bound	base/.contexture/storage/scripts/driver-behavior	BH_TMP	the behavior test's scratch: the drawer's tmp folder beside the storage core it runs from (its storage folder's parent)
 bound	base/.contexture/storage/scripts/library	store_get_into:sgi_p	store_get_into writes each key's value into the path its caller listed beside the key in the targets file, judged at the call through the targets file alone
 bound	base/.contexture/storage/scripts/library	store_sweep_text:@	after its set -- the operands are the sweep answer files its caller names (ctx unit migrate's verb scratch), the line reader cannot follow the set
-bound	base/.contexture/storage/scripts/store-move	dir	the batch builder held in SM_BUILD_AWK takes the run folder's batches folder as -v dir at its one call
 bound	base/.contexture/storage/scripts/store-pack	sp_unpack:TP	the awk unpack writes each value into the path the targets file lists, the paths store_get_into's caller named
 bound	base/.contexture/storage/scripts/store-pack	sp_unpack:up_p	sp_unpack writes each value into the path the library's store_get_into caller listed in its targets file, judged at the call through the targets file alone
 bound	install.sh	archive	the release archive: the download into the install stage, or the --from archive the installer only reads
@@ -236,9 +198,6 @@ bound	install.sh	archive	the release archive: the download into the install stag
 backups	base/.contexture/config-lib	a driver finish hook's backup folder (@driver) under the move backup, made for it and removed when left empty	      rmdir "${dlo_b%/*}" 2>/dev/null
 backups	base/.contexture/config-lib	a driver finish hook's backup folder (@driver) under the move backup, made for it and removed when left empty	    if rmdir "$dlo_b" 2>/dev/null; then
 backups	base/.contexture/config-lib	a driver finish hook's backup folder (@driver) under the move backup, made for it and removed when left empty	    mkdir -p "$dlo_b" 2>/dev/null || { DL_LINE="the backup folder cannot be made in the drawer"; return 2; }
-backups	base/.contexture/storage/scripts/store-move	the move engine's stamped move backup beside the sweep backups	      { mkdir -p "$SM_WS/.contexture/backups" && mkdir "$sm_bk"; } 2>/dev/null \
-backups	base/.contexture/storage/scripts/store-move	the move engine's stamped move backup beside the sweep backups	      { mkdir -p "$SM_WS/.contexture/backups" && { [ -d "$sm_bk" ] || mkdir "$sm_bk"; }; } 2>/dev/null \
-backups	base/.contexture/storage/scripts/store-move	the move engine's stamped move backup beside the sweep backups	      { { [ -n "$SM_STAMP" ] && [ -d "$sm_bk/$ns" ] || mkdir "$sm_bk/$ns"; } && cp "$SM_RUN/checked.$ns" "$sm_bk/$ns/scan" && cp "$SM_WORK/count.$ns" "$sm_bk/$ns/count"; } 2>/dev/null \
 
 # config
 config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	            if rm -rf "$cwl_lock" 2>/dev/null; then

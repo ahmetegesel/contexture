@@ -18,7 +18,7 @@ const one = (path: string): string[] => (existsSync(path) && statSync(path).isFi
 const shipped = (path: string): boolean => !path.endsWith('.md') && !(DECLARATION.test(path) && !readFileSync(path, 'utf8').startsWith('#!'));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
-  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 67],
+  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 65],
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 4],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
@@ -95,7 +95,7 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(files).toBe(s.files.length);
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
-    expect(scratch).toBeGreaterThan(900);
+    expect(scratch).toBeGreaterThan(750);
     // the store class (a driver's own writes into its namespace roots) lists no shipped line: the
     // posix driver is the native binary, outside this shell census, and the class stays for a
     // shell driver that ships again
