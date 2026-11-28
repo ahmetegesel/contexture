@@ -245,6 +245,47 @@ describe.concurrent("the adoption procedure's gitignore guidance", () => {
   });
 });
 
+const LF_BLOCK = [
+  '# contexture: begin LF line endings',
+  '.contexture/** text=auto eol=lf',
+  '/AGENTS.md text=auto eol=lf',
+  '/AGENTS.workspace.md text=auto eol=lf',
+  '/AGENTS.local.md text=auto eol=lf',
+  '/CLAUDE.md text=auto eol=lf',
+  '/GEMINI.md text=auto eol=lf',
+  '# contexture: end LF line endings',
+];
+
+describe.concurrent('the LF line endings setting', () => {
+  const ignored = (cwd: string): number | null => git(cwd, 'check-ignore', '-q', '.gitattributes').status;
+
+  it('the repository keeps its text LF through one root .gitattributes line', () => {
+    expect(text(join(ROOT, '.gitattributes'))).toBe('* text=auto eol=lf\n');
+  });
+
+  it.skipIf(!rooted)('the deny-by-default ignore file whitelists .gitattributes, and the instrument reads a planted file without the line as ignored', () => {
+    expect(ignored(ROOT)).toBe(1);
+    const planted = sandbox('gitattributes-ignored');
+    expect(git(planted, 'init', '-q').status).toBe(0);
+    writeFileSync(join(planted, '.gitignore'), '*\n!.gitignore\n');
+    expect(ignored(planted)).toBe(0);
+  });
+
+  it('the adoption guide writes the marked LF block down once, every line text=auto, never a forced text', () => {
+    const fences = guide().match(/```\n# contexture: begin LF line endings\n[\s\S]*?```/g) ?? [];
+    expect(fences).toHaveLength(1);
+    expect(fences[0]!.split('\n').slice(1, -1)).toEqual(LF_BLOCK);
+  });
+
+  it('every parent workspace whitelist names .gitattributes: the adoption block, the onboarding list, and the git package law', () => {
+    const block = guide().match(/```\n\*\n!\.gitignore\n[\s\S]*?```/)?.[0].split('\n') ?? [];
+    expect(block).toContain('!.gitattributes');
+    expect(topology('parent workspace')).toContain('        !.gitattributes');
+    const law = text(join(ROOT, 'plugins/git/.contexture/extensions/modules/git/laws'));
+    expect(law.match(/whitelist shared files explicitly \(([^)]*)\)/)?.[1]?.split(', ')).toContain('.gitattributes');
+  });
+});
+
 describe.concurrent("the corpus root move's adoption steps against the docs install hook", () => {
   const hook = (): string => text(join(ROOT, 'plugins/docs-discipline/.contexture/extensions/modules/docs/install'));
   const paragraph = (lead: string): string => guide().split('\n').find((l) => l.startsWith(lead)) ?? '';
