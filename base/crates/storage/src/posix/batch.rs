@@ -305,7 +305,13 @@ fn parse(d: &Drv, stage: &[u8]) -> Vec<Action> {
             }
             let Some(v) = decode(val) else { d.batch_refuse(1, n, b"put", key, INVALID, b"malformed base64 value") };
             let path = q(&[stage, b"/val.", n.to_string().as_bytes()]);
-            if fs::write(path_of(&path), &v).is_err() {
+            // under the state lock, so a signal's cleanup never removes the stage while a value
+            // lands in it
+            let staged = {
+                let _held = state();
+                fs::write(path_of(&path), &v).is_ok()
+            };
+            if !staged {
                 let _ = fs::remove_file(path_of(&path));
                 d.batch_refuse(2, n, b"put", key, WRITE, b"cannot stage the value");
             }
@@ -389,13 +395,15 @@ fn stage_dir(p: &[u8]) -> bool {
 }
 
 /// A hard link of the file about to be replaced or removed, kept in the stage, a copy where the
-/// link is refused: Ok(None) when the file was new.
+/// link is refused: Ok(None) when the file was new. Made under the state lock, so a signal's
+/// cleanup never removes the stage while a backup lands in it.
 fn backup(p: &[u8], stage: &[u8], n: &mut usize) -> Result<Option<Vec<u8>>, ()> {
     if !is_file(p) {
         return Ok(None);
     }
     *n += 1;
     let b = q(&[stage, b"/bak.", n.to_string().as_bytes()]);
+    let _held = state();
     if fs::hard_link(path_of(p), path_of(&b)).is_ok() || crate::sys::copy_file(p, &b) {
         Ok(Some(b))
     } else {

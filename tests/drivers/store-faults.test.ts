@@ -111,6 +111,29 @@ describe.skipIf(ROOT_USER)('posix write faults', { concurrent: true }, () => {
     }
     expect(codes, 'some TERM landed while the batch ran').toContain(143);
   });
+
+  it('[the-engine-r18] a TERM while a batch stages thousands of values leaves no stage, no lock, and the stored keys whole', { timeout: 180_000 }, async () => {
+    const sb = await seeded(empty, 'posix', OLD);
+    const many = Array.from({ length: 3000 }, (_, i) => ({ action: 'put' as const, key: `many/k${i}`, value: `v${i}\n` }));
+    const input = batchPayload([...NEW, ...many]);
+    const codes: number[] = [];
+    for (const delay of [5, 10, 20, 30, 40, 60, 80, 120]) {
+      const { result, signal } = launch(driverPath(sb, 'posix'), ['store.batch', 'docs'], { cwd: sb, input, group: true });
+      await wait(delay);
+      try {
+        signal('SIGTERM');
+      } catch {
+        // the batch already ended: its answer is checked as any other
+      }
+      const r = await result;
+      codes.push(r.code);
+      expect([0, 143], `rc ${r.code} [${r.stderr}]`).toContain(r.code);
+      expect(batchStages(sb), `after a TERM ${delay} ms in`).toEqual([]);
+      expect(existsSync(lockPath(sb, namespaceLock('docs')))).toBe(false);
+      if (r.code === 143) expect(await bytesOf(sb, 'posix', Object.keys(OLD))).toEqual(Object.values(OLD));
+    }
+    expect(codes, 'some TERM landed while the batch ran').toContain(143);
+  });
 });
 
 for (const driver of DRIVERS) {
