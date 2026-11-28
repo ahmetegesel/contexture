@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { dataFile } from '../support/data-file';
+import { lockPath, moveMarker } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
 import { ROOT } from '../support/root';
@@ -175,7 +176,7 @@ describe('declarations and configuration read LF and CRLF alike, and the native 
     const sb = stage('fixture', 'lf-writes');
     const take = await tool(sb, 'driver-resolver', ['move-freeze', String(process.pid), 'posix']);
     ok(take, 'move-freeze');
-    const marker = join(sb, '.contexture/tmp/locks/storage-moving');
+    const marker = lockPath(sb, moveMarker());
     const markerText = ['target', 'source', 'pid'].map((f) => readFileSync(join(marker, f), 'utf8'));
     ok(await tool(sb, 'driver-resolver', ['move-release', String(process.pid)]), 'move-release');
     ok(await tool(sb, 'driver-resolver', ['store.list', 'store']), 'a dispatch through the fixture driver, its verdict cached');
