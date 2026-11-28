@@ -75,6 +75,11 @@ describe.concurrent('the native write census: every write of the native storage 
     ['a helper call', 'fn plant(p: &[u8]) { crate::sys::remove_tree(p); }'],
     ['a helper call without its path', 'fn plant(p: &[u8]) { mkdir_p(p); }'],
     ['a move helper\'s state write', 'fn plant(p: &[u8]) { write_file(p, b"x"); }'],
+    ['an fs write called bare after a use import', 'fn plant(a: &[u8], b: &[u8]) { let _ = rename(path_of(a), path_of(b)); }'],
+    ['an open file\'s mode change', 'fn plant(f: &File, m: std::fs::Permissions) { let _ = f.set_permissions(m); }'],
+    ['an open file\'s truncation', 'fn plant(f: &File) { let _ = f.set_len(0); }'],
+    ['an exclusive create', 'fn plant(p: &[u8]) { let _ = std::fs::File::create_new(path_of(p)); }'],
+    ['a declared C entry that writes', 'extern "C" { fn unlink(p: *const u8) -> i32; }'],
   ])('[the-record-r10] %s planted in a source reads one remainder', (_name, line) => {
     const rest = plantedRemainder('write', WRITES, [line]);
     expect(rest).toHaveLength(1);
@@ -85,6 +90,9 @@ describe.concurrent('the native write census: every write of the native storage 
     ['a read', 'fn plant(p: &[u8]) -> Vec<u8> { std::fs::read(path_of(p)).unwrap_or_default() }'],
     ['a comment naming a write', '// std::fs::write(path_of(p), b"x")'],
     ['a method of another name', 'fn plant(v: &mut Vec<u8>) { v.write_all_bytes(); }'],
+    ['a writer\'s write', 'fn plant(w: &mut Vec<u8>) { let _ = w.write(b"x"); }'],
+    ['a formatted write', 'fn plant(o: &mut Vec<u8>) { let _ = write!(o, "x"); }'],
+    ['a stream copy', 'fn plant(a: &mut File, b: &mut File) { let _ = std::io::copy(a, b); }'],
   ])('[the-record-r10] %s adds no remainder', (_name, line) => {
     expect(plantedRemainder('write', WRITES, [line])).toEqual([]);
   });
@@ -93,6 +101,18 @@ describe.concurrent('the native write census: every write of the native storage 
     const p = planted(WRITES, []);
     appendFileSync(p.file, '#[cfg(test)]\nmod more {\n    fn plant() { let _ = std::fs::write("x", b"x"); }\n}\n');
     expect(scan(p.root, 'write', rows, [p.file]).remainder).toEqual([]);
+  });
+
+  it.each([
+    ['write', 'fn plant(p: &[u8]) { let _ = std::fs::write(path_of(p), b"x"); }'],
+    ['literal', 'fn plant(ws: &[u8]) -> Vec<u8> { q(&[ws, b"/.contexture/units"]) }'],
+    ['launch', 'fn plant() { let _ = Command::new("sh").status(); }'],
+  ] as const)('[the-record-r10] a %s after a source\'s closing unit test module reads one remainder', (census, line) => {
+    const p = planted(MOVER, []);
+    appendFileSync(p.file, `${line}\n`);
+    const rest = scan(p.root, census, rows, [p.file]).remainder;
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain(line);
   });
 });
 
@@ -139,6 +159,7 @@ describe.concurrent('the native process launch census: every program the native 
     ['a spawn', 'fn plant(c: &mut Command) { let _ = c.spawn(); }'],
     ['a system extern', 'extern "C" { fn system(cmd: *const u8) -> i32; }'],
     ['a fork extern', 'extern "C" { fn fork() -> i32; }'],
+    ['a spawn through the Command path', 'fn plant(c: &mut Command) { let _ = Command::spawn(c); }'],
   ])('%s planted in a source reads one remainder', (_name, line) => {
     const rest = plantedRemainder('launch', RESOLVER, [line]);
     expect(rest).toHaveLength(1);

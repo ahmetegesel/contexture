@@ -20,9 +20,14 @@ export const HELPERS = [
   'write_file', 'cp', 'remove_glob', 'cp_r', 'run_files',
 ];
 
-const STD_WRITE = String.raw`fs::(?:write|create_dir_all|create_dir|remove_file|remove_dir_all|remove_dir|rename|copy|hard_link|set_permissions)|File::create|OpenOptions::new|File::options|DirBuilder::new|symlink|set_times`;
-export const WRITE = new RegExp(String.raw`(?:\b(?:${STD_WRITE})|(?<![\w.])(?:\w+::)*(?:${HELPERS.join('|')}))\s*\(`);
-export const LAUNCH = /\bCommand::new\s*\(|\.(?:spawn|exec|status|output)\s*\(\s*\)/;
+// the std::fs writers, called through fs:: or bare after a use import (never another path's
+// function of the same name, such as io::copy)
+const FS_WRITE = String.raw`(?<![\w.:])(?:(?:std::)?fs::)?(?:write|create_dir_all|create_dir|remove_file|remove_dir_all|remove_dir|rename|copy|hard_link|soft_link|set_permissions)`;
+const STD_WRITE = String.raw`\b(?:File::create(?:_new)?|OpenOptions::new|File::options|DirBuilder::new|symlink|set_times)|\.(?:set_permissions|set_len)`;
+export const WRITE = new RegExp(String.raw`(?:${FS_WRITE}|${STD_WRITE}|(?<![\w.])(?:\w+::)*(?:${HELPERS.join('|')}))\s*\(`);
+// a declared C entry that writes a path or a descriptor's file
+export const CWRITE = /\bfn\s+(?:unlink\w*|rename\w*|mkdir\w*|rmdir|open\w*|creat|chmod|fchmod\w*|lchmod|chown|fchown\w*|lchown|link\w*|symlink\w*|truncate|ftruncate|mkdtemp|mkstemp\w*|mkfifo\w*|mknod\w*|utimes|futimes|lutimes|utimensat|futimens|remove)\s*\([^)]*\)[^{]*;/;
+export const LAUNCH = /\bCommand::new\s*\(|\.(?:spawn|exec|status|output)\s*\(\s*\)|\bCommand(?:Ext)?::(?:spawn|output|status|exec)\s*\(/;
 // a declared C entry that starts a program: a signature closed by a semicolon, never a body
 export const EXTERN = /\bfn\s+(?:exec\w*|fork|vfork|posix_spawn\w*|system|popen)\s*\([^)]*\)[^{]*;/;
 // a literal naming the record roots or the lock layout: a locks folder segment, a .lock name,
@@ -37,18 +42,23 @@ export function rustFiles(root: string): string[] {
 
 const COMMENT = /^\s*\/\//;
 const TESTS = /^\s*#\[cfg\(test\)\]\s*$/;
-const MOD = /^\s*mod\s+\w+\s*\{/;
+const MOD = /^(\s*)mod\s+\w+\s*\{(\s*\}\s*$)?/;
 const FN = /\bfn\s+(\w+)/;
 
-// the code lines of one source: a unit test module (a #[cfg(test)] line opening a mod) and
-// every line after it left out, since each source closes with its tests
+// the code lines of one source: a unit test module (a #[cfg(test)] line opening a mod, through
+// the closing brace at the mod line's own indentation) left out, the code after it still read
 export function codeLines(root: string, file: string): RustLine[] {
   const lines = readFileSync(file, 'utf8').split('\n');
   const out: RustLine[] = [];
   let fn = '';
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (TESTS.test(line) && MOD.test(lines[i + 1] ?? '')) break;
+    const mod = TESTS.test(line) ? MOD.exec(lines[i + 1] ?? '') : null;
+    if (mod) {
+      i += 1;
+      if (!mod[2]) while (i + 1 < lines.length && lines[++i]!.trimEnd() !== `${mod[1]}}`);
+      continue;
+    }
     if (COMMENT.test(line) || line.trim() === '') continue;
     fn = FN.exec(line)?.[1] ?? fn;
     out.push({ file: relative(root, file), at: i + 1, text: line.trim(), fn });
@@ -65,7 +75,7 @@ export function flags(census: Census, l: RustLine): boolean {
   if (census === 'literal') return LITERAL.test(literals(l.text));
   // a function's own signature names it, never a call
   const t = l.text.replace(/\bfn\s+\w+\s*(?:<[^>]*>)?\s*\(/, 'fn (');
-  return census === 'write' ? WRITE.test(t) : LAUNCH.test(t) || EXTERN.test(l.text);
+  return census === 'write' ? WRITE.test(t) || CWRITE.test(l.text) : LAUNCH.test(t) || EXTERN.test(l.text);
 }
 
 export function readTable(path: string): Row[] {
