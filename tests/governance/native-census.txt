@@ -1,5 +1,13 @@
 # The native census table: one row per flagged line of the Rust sources (native-census.test.ts).
 # census<TAB>class<TAB>file<TAB>why<TAB>the line, trimmed; a row allows one line.
+write	scratch	base/crates/engine/src/compose.rs	the composer's scratch folder law-compose.<pid>.XXXXXX removed when the run ends	remove_tree(&w);
+write	scratch	base/crates/engine/src/compose.rs	the composer's scratch folder removed by a hangup, interrupt, or termination before the run ends by it	remove_tree(&w);
+write	laws	base/crates/engine/src/compose.rs	the root layer AGENTS.generated.md when it is a symbolic link, removed before the composed layer replaces it	if is_link(&out) && std::fs::remove_file(path_of(&out)).is_err() {
+write	laws	base/crates/engine/src/compose.rs	the composed layer written in the composer's scratch folder and moved over the root layer AGENTS.generated.md	if std::fs::write(path_of(&generated), &g).is_err() || !move_entry(&generated, &out) {
+write	laws	base/crates/engine/src/compose.rs	the legacy layer under the laws folder, removed once the root layer stands	if std::fs::remove_file(path_of(&legacy)).is_err() {
+write	scratch	base/crates/engine/src/compose.rs	the drawer's scratch folder, made when absent	if !mkdir_p(&tmp) {
+write	scratch	base/crates/engine/src/compose.rs	a dead composing run's scratch folder law-compose.<pid>.XXXXXX, swept	remove_tree(&d);
+write	scratch	base/crates/engine/src/compose.rs	the composer's scratch folder law-compose.<pid>.XXXXXX in the drawer's scratch	let Some(w) = mktemp_dir(&q(&[&tmp, b"/law-compose.", std::process::id().to_string().as_bytes(), b"."])) else {
 write	stdio	base/crates/storage/src/entry.rs	the null device opened on a standard descriptor the caller closed, the other way round so every read or write of it refuses, closed at an exec; no file written	fn open(path: *const c_char, flags: c_int, ...) -> c_int;
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	return std::fs::read_link(path_of(from)).and_then(|t| std::os::unix::fs::symlink(t, path_of(to))).is_ok();
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	if std::fs::DirBuilder::new().mode(0o700).create(path_of(to)).is_err() {

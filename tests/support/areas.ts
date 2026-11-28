@@ -28,9 +28,9 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['base/.contexture/modules/rhythm/**', ['unit-verbs', 'base', 'packages', 'laws', 'engine', 'integration', 'governance']],
   ['base/.contexture/storage/**', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'packages', 'governance']],
   // the native ctx's Rust sources: the binary they build is placed at storage core paths
-  ['base/Cargo.toml', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
-  ['base/Cargo.lock', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
-  ['base/crates/**', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
+  ['base/Cargo.toml', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
+  ['base/Cargo.lock', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
+  ['base/crates/**', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
   // the workspace's own ideas module, tracked in the live drawer and never shipped: its suite is the engine project's, and the governance split census reads it
   ['.contexture/modules/ideas/**', ['engine', 'governance']],
   ['plugins/*/manifest', ['packages', 'governance']],

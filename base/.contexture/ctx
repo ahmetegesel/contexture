@@ -2090,7 +2090,7 @@ EOF
     ctx_err "compose: missing composer: .contexture/laws/compose"
     exit 2
   fi
-  exec sh "$dir/laws/compose" "$@"
+  exec "$dir/laws/compose" "$@"
 }
 
 # ---------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 # (the test suite's global setup runs that and places the binary at each replaced path)
 [workspace]
 resolver = "2"
-members = ["crates/ctx", "crates/storage"]
+members = ["crates/ctx", "crates/engine", "crates/storage"]
 
 [workspace.package]
 version = "0.85.0"

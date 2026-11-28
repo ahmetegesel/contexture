@@ -1,0 +1,15 @@
+[package]
+name = "ctx-engine"
+description = "The engine of the native ctx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ctx_engine"
+path = "src/lib.rs"
+
+[dependencies]
+ctx-storage = { path = "../storage" }

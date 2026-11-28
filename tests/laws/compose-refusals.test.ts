@@ -108,17 +108,17 @@ describe.concurrent('the compose refusals', () => {
     await refusal(sb, 2, 'missing core law source');
   });
 
-  it('[modules-r19] keeps the direct composer call working, and refuses it rc2 without the engine, writing nothing', async () => {
+  it('[modules-r19] keeps the direct composer call working, and the native composer, reading the manifests itself, needs no engine', async () => {
     const sb = fresh(composed);
     const before = layerBytes(sb);
-    const direct = () => exec('sh', ['.contexture/laws/compose'], { cwd: sb });
+    const direct = () => exec('./.contexture/laws/compose', [], { cwd: sb });
     const ok = await direct();
     expect(ok.code).toBe(0);
     expect(ok.stderr).toBe('');
     rmSync(join(sb, '.contexture/ctx'));
     const r = await direct();
-    expect(r.code).toBe(2);
-    expect(r.stderr).toBe('compose: error: missing engine: .contexture/ctx\n');
+    expect(r.code).toBe(0);
+    expect(r.stderr).toBe('');
     expect(layerBytes(sb)).toEqual(before);
   });
 

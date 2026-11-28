@@ -18,7 +18,7 @@ const one = (path: string): string[] => (existsSync(path) && statSync(path).isFi
 const shipped = (path: string): boolean => !path.endsWith('.md') && !(DECLARATION.test(path) && !readFileSync(path, 'utf8').startsWith('#!'));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
-  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 65],
+  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 64],
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 4],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
@@ -73,7 +73,7 @@ const STORE = 'base/.contexture/modules/store/scripts/store';
 const RENDER = 'base/.contexture/modules/unit/lib/render.awk';
 const GRAPH_TS = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts';
 const GRAPH_INDEX = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
-const COMPOSE = 'base/.contexture/laws/compose';
+const INSTALL = 'install.sh';
 const LOAD = 'base/.contexture/modules/unit/scripts/load';
 const VERB = 'base/.contexture/modules/unit/lib/verb.sh';
 
@@ -95,11 +95,12 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(files).toBe(s.files.length);
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
-    expect(scratch).toBeGreaterThan(750);
-    // the store class (a driver's own writes into its namespace roots) lists no shipped line: the
-    // posix driver is the native binary, outside this shell census, and the class stays for a
-    // shell driver that ships again
-    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => c !== 'store').sort());
+    expect(scratch).toBeGreaterThan(740);
+    // the store class (a driver's own writes into its namespace roots) and the laws class (the
+    // generated law layer) list no shipped line: the posix driver and the composer are the native
+    // binary, outside this shell census (native-census.txt holds their writes), and the classes
+    // stay for a shell driver that ships again and for the table's vocabulary
+    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => c !== 'store' && c !== 'laws').sort());
     expect(Object.values(r.classes).reduce((a, b) => a + b, 0)).toBe(listed);
     expect(r.code).toBe(0);
   });
@@ -119,14 +120,15 @@ describe.concurrent('the durable write census: every write outside the store lan
     const s = scope(ROOT);
     const table = join(sandbox('durable-twice'), 'table.txt');
     cpSync(TABLE, table);
-    const entry = 'laws\tbase/.contexture/laws/compose\tthe composer writes the generated law layer and removes the legacy layer\t  mv -f "$work/generated" "$out" || die 2 "cannot write AGENTS.generated.md"';
+    const line = '    cp -p "$src_root/base/AGENTS.md" "$target_dir/AGENTS.md" || die 2 "cannot write $target_dir/AGENTS.md"';
+    const entry = `payload\tinstall.sh\tthe installer places the drawer code, the catalog, and the loader\t${line}`;
     expect(readFileSync(table, 'utf8').split('\n')).toContain(entry);
     appendFileSync(table, `${entry}\n`);
     const r = await census(ROOT, s.files, table);
     expect(r.code).toBe(1);
     expect(r.remainder).toEqual([]);
-    expect(r.dead).toEqual(['DEAD listed base/.contexture/laws/compose:   mv -f "$work/generated" "$out" || die 2 "cannot write AGENTS.generated.md"']);
-    const copied = await plantedRemainder(COMPOSE, ['  mv -f "$work/generated" "$out" || die 2 "cannot write AGENTS.generated.md"']);
+    expect(r.dead).toEqual([`DEAD listed install.sh: ${line}`]);
+    const copied = await plantedRemainder(INSTALL, [line]);
     expect(copied).toHaveLength(1);
     expect(copied[0]).toContain('already holds another line');
   });

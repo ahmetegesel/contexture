@@ -2,7 +2,7 @@
 
 ## What the engine is
 
-The engine is the part of contexture that runs and checks: the instruction files, the grammars, and the scripts. It is plain files and plain awk all the way down, the storage core one native binary beside them: no service, no database, no runtime.
+The engine is the part of contexture that runs and checks: the instruction files, the grammars, and the scripts. It is plain files and plain awk all the way down, the storage core and the composer one native binary beside them: no service, no database, no runtime.
 
 The division of labor is deliberate. The model does the work; the machinery holds the line. A record kept by memory drifts, so the parts that must not drift are mechanical instead: the shapes are pinned in files, the searches are plain shell tools, and the checks are small scripts that run at fixed points. Quality comes from the machinery, not from the model remembering.
 

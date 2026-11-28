@@ -35,7 +35,6 @@ const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], flo
   ['the driver packages', (root) => [...kids(join(root, 'plugins')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
   ['the engine', (root) => one(join(root, 'base/.contexture/ctx')), 1],
   ['the config library', (root) => one(join(root, 'base/.contexture/config-lib')), 1],
-  ['the composer', (root) => one(join(root, 'base/.contexture/laws/compose')), 1],
   ['the package installer', (root) => one(join(root, 'base/.contexture/package-install')), 1],
   ['the package uninstaller', (root) => one(join(root, 'base/.contexture/package-uninstall')), 1],
   ['the module roots', (root) => moduleDirs(root).flatMap((d) => walk(d)), 80],
@@ -133,7 +132,7 @@ function plantedTree(rel: string, line: string): string {
 }
 
 describe.concurrent('the drawer literal census: the record root and the lock layout live with their owners', () => {
-  it('[the-record-r10] the storage core, the driver packages, the engine, the composer, the package overlay, and the module roots name a drawer literal only on an owner line', () => {
+  it('[the-record-r10] the storage core, the driver packages, the engine, the package overlay, and the module roots name a drawer literal only on an owner line (the composer is native: the native literal census holds it)', () => {
     const r = scan(ROOT);
     for (const [name, , floor] of SCAN_ROOTS) expect(r.counts[name], `${name} scanned too few files`).toBeGreaterThanOrEqual(floor);
     expect(r.remainder.join('\n')).toBe('');
@@ -143,7 +142,7 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
   it.each([
     ['a record read in a copied encoder', ENCODER, 'cat "$CTX_DIR/sessions/$1/state.md" "$PWD/.contexture/sessions/$1/state.md"'],
     ['a lock folder in the copied fixture driver', FIXTURE, 'rm -rf "$STORE_WS/.contexture/tmp/locks/unit"'],
-    ['a lock folder in a copied composer', 'base/.contexture/laws/compose', 'rm -rf "$root/.contexture/tmp/locks/unit"'],
+    ['a lock folder in a copied package installer', 'base/.contexture/package-install', 'rm -rf "$ws/.contexture/tmp/locks/unit"'],
     ['a record root split by quoting', 'base/.contexture/storage/scripts/library', 'cat "$sr_root/.contexture/"sess"ions/u/state.md"'],
     ['a record root in an escaped regex', 'base/.contexture/storage/scripts/store-pack', "grep -E '\\.contexture\\/sessions' \"$sp_file\""],
     ['the new record root in a copied encoder', ENCODER, 'ls "$PWD/.contexture/units"'],

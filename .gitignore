@@ -50,5 +50,6 @@ base/.contexture/storage/scripts/driver-resolver
 base/.contexture/storage/scripts/store-clear
 base/.contexture/storage/scripts/store-move
 base/.contexture/storage/scripts/driver-behavior
+base/.contexture/laws/compose
 # local tooling stays untracked
 /tools/

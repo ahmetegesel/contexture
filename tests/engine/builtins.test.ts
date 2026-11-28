@@ -15,7 +15,7 @@ describe.concurrent('the compose builtin', () => {
     const direct = stage('posix', 'builtin-compose-direct');
     for (const args of [['--check'], [], [], ['--check']]) {
       const a = await run(viaCtx, ['compose', ...args]);
-      const b = await exec('sh', ['.contexture/laws/compose', ...args], { cwd: direct });
+      const b = await exec('./.contexture/laws/compose', args, { cwd: direct });
       expect({ code: a.code, stdout: a.stdout, stderr: a.stderr }).toEqual({ code: b.code, stdout: b.stdout, stderr: b.stderr });
     }
     expect(treeState(viaCtx)).toBe(treeState(direct));

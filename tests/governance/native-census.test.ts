@@ -11,7 +11,7 @@ import { type Census, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-
 // lock layout stands on an owner row (the drawer literal census's), and every process launch is
 // named with its reason, no launch starting sh, bash, or awk but the driver script fallback.
 const rows = readTable(join(ROOT, TABLE));
-const WRITE_CLASSES = ['backups', 'cache', 'helper', 'lock', 'scratch', 'stdio', 'store', 'tmp-fallback'];
+const WRITE_CLASSES = ['backups', 'cache', 'helper', 'laws', 'lock', 'scratch', 'stdio', 'store', 'tmp-fallback'];
 const LAUNCH_CLASSES = ['driver', 'resolver', 'shell', 'tool'];
 
 const WRITES = 'base/crates/storage/src/posix/write.rs';

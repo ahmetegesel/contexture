@@ -17,7 +17,8 @@
 #   <class>  <file> <reason> <the line as written>
 #   store         each driver's own storage, written by the driver code and its package hooks
 #   config        the workspace configuration, through the configuration library's locked writer
-#   laws          the generated law layer, through the composer
+#   laws          the generated law layer, through the composer (native since the composer is the
+#                 placed binary: its writes stand in native-census.txt, so it lists no line here)
 #   overlay       the package overlay: the extension tree, the install records, the stashed
 #                 uninstall hooks, the kept declarations, and the install stage
 #   backups       the sweep and move backups: the posix sweep, the move engine, and a driver
@@ -50,8 +51,6 @@ scratch	base/.contexture/ctx	stderr_tmp	assigned $(mktemp $compact_tmpdir/compac
 scratch	base/.contexture/ctx	stdout_tmp	assigned $(mktemp $compact_tmpdir/compact-stdout.XXXXXX)
 scratch	base/.contexture/ctx	vs_base	assigned $root/.contexture/tmp
 scratch	base/.contexture/ctx	vs_d	assigned $vs_base/verb.*
-scratch	base/.contexture/laws/compose	_stale	assigned $root/.contexture/tmp/law-compose.*
-scratch	base/.contexture/laws/compose	work	assigned $(mktemp -d $root/.contexture/tmp/law-compose.$$.XXXXXX 2>/dev/null)
 scratch	base/.contexture/modules/store/scripts/store	SCR	assigned $(mktemp -d $scratch/store.XXXXXX 2>/dev/null)
 scratch	base/.contexture/modules/store/scripts/store	scratch	assigned ${CTX_SCRATCH_ROOT:-$CTX_ROOT/.contexture/tmp}
 scratch	base/.contexture/modules/store/scripts/store	sn_f	assigned $@
@@ -265,9 +264,6 @@ graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/
 graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts	the graph database and its caller owned cache folder, derived and rebuilt from code and the corpus	  fs.mkdirSync(dbDir, { recursive: true });
 
 # laws
-laws	base/.contexture/laws/compose	the composer writes the generated law layer and removes the legacy layer	    rm -f "$out" 2>/dev/null || die 2 "cannot write AGENTS.generated.md"
-laws	base/.contexture/laws/compose	the composer writes the generated law layer and removes the legacy layer	  mv -f "$work/generated" "$out" || die 2 "cannot write AGENTS.generated.md"
-laws	base/.contexture/laws/compose	the composer writes the generated law layer and removes the legacy layer	  rm -f "$legacy" 2>/dev/null || die 2 "cannot remove the legacy .contexture/laws/AGENTS.generated.md, the root layer already written"
 
 # overlay
 overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	        mv -f "$stage/.backup/$_p" "$_t" 2>/dev/null
