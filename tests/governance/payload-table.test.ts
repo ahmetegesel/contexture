@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isCargoFile } from '../support/native';
+import { isCargoFile, PLACED } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, kids, text } from './walk';
@@ -395,6 +395,16 @@ describe('the payload path tables', () => {
         'base/.contexture/stray',
         'base/cratesx',
       ]);
+    });
+
+    // --no-index reads the ignore rules alone, so the verdict holds for an output not built yet
+    const ignoredByRules = (p: string): number | null => git(ROOT, 'check-ignore', '-q', '--no-index', p).status;
+
+    it("git ignores the native build's output (cargo run inside base/ included) and each placed binary, and never a tracked Rust source", () => {
+      for (const p of ['target/release/ctx', 'base/target/release/ctx', ...PLACED]) expect(ignoredByRules(p), p).toBe(0);
+      const sources = tracked.filter(isCargoFile);
+      expect(sources).toEqual(expect.arrayContaining(['base/Cargo.toml', 'base/Cargo.lock', 'base/crates/ctx/src/main.rs']));
+      for (const p of sources) expect(ignoredByRules(p), p).toBe(1);
     });
 
     it.each(declared)('the payload root %s carries tracked files', (root) => {

@@ -7,9 +7,10 @@ import { ROOT } from './root';
 // repository root, then placed at each shell file it replaces (gitignored there)
 export const NATIVE_BINARY = join(ROOT, 'target', 'release', 'ctx');
 export const PLACED: readonly string[] = ['base/.contexture/storage/scripts/store-data'];
-// the Rust sources under base/, never shipped: the stage, the payload censuses, and
-// install.sh's payload copy leave them out
-export const CARGO_FILES: readonly string[] = ['base/Cargo.toml', 'base/Cargo.lock', 'base/crates'];
+// the Rust sources under base/, and cargo's output when it runs inside base/ without
+// CARGO_TARGET_DIR, never shipped: the stage, the payload censuses, and install.sh's payload
+// copy leave them out
+export const CARGO_FILES: readonly string[] = ['base/Cargo.toml', 'base/Cargo.lock', 'base/crates', 'base/target'];
 export const BUILD_COMMAND = 'CARGO_TARGET_DIR=target cargo build --release --manifest-path base/Cargo.toml';
 
 export const isPlaced = (rel: string): boolean => PLACED.includes(rel);

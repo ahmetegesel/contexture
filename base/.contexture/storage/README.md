@@ -44,7 +44,9 @@ payload in the repository, `base/Cargo.toml` (the Cargo workspace) and `base/cra
 (`storage`, the storage core's code and unit tests; `ctx`, the binary dispatching on its
 name), and never ship: the test stage and the payload censuses leave them out, and
 `install.sh` copies only `base/.contexture/` and `base/AGENTS.md`. The build writes its
-output to `target/` at the repository root, outside `base/`, and the build step places a
+output to `target/` at the repository root, outside `base/` (cargo run inside `base/` without
+`CARGO_TARGET_DIR` writes `base/target/`, which git ignores and the stage leaves out too),
+and the build step places a
 copy of the binary at each replaced path, where git ignores it. Today that path is
 `scripts/store-data`. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
 cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
