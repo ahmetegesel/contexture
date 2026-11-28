@@ -46,7 +46,7 @@ impl Res {
     }
 
     /// move_marker: the marker's three files read, the pid first; false when no marker stands.
-    fn marker(&mut self) -> bool {
+    fn move_marker(&mut self) -> bool {
         self.mv = Marker::default();
         if !is_dir(&self.mark) {
             return false;
@@ -58,19 +58,19 @@ impl Res {
     }
 
     /// move_live: the marker read counts as held: no numeric holder pid, or a live one.
-    fn live(&self) -> bool {
+    fn move_live(&self) -> bool {
         !digits(&self.mv.pid) || alive(&self.mv.pid)
     }
 
     /// move_holder: the call carries the token of the marker read.
-    fn holder(&self) -> bool {
+    fn move_holder(&self) -> bool {
         digits(&self.mv.pid) && env_bytes("CTX_STORAGE_MOVE") == self.mv.pid
     }
 
     /// move_own: a held marker stands, the call carries its token, and the call's driver is
     /// the move's target.
-    fn own(&mut self) -> bool {
-        self.marker() && self.live() && self.holder() && self.target == self.mv.target
+    fn move_own(&mut self) -> bool {
+        self.move_marker() && self.move_live() && self.move_holder() && self.target == self.mv.target
     }
 
     fn move_refuse(&self) -> ! {
@@ -80,11 +80,11 @@ impl Res {
 
     /// move_pass: the move's own call or a holder that is gone passes; the holder's batch to
     /// the move's source waits for its payload check; every other call refuses.
-    fn pass(&mut self) {
-        if self.own() || !self.live() {
+    fn move_pass(&mut self) {
+        if self.move_own() || !self.move_live() {
             return;
         }
-        if !(self.holder() && self.method == b"store.batch" && self.target == self.mv.source) {
+        if !(self.move_holder() && self.method == b"store.batch" && self.target == self.mv.source) {
             self.move_refuse();
         }
         self.source_pass = true;
@@ -95,7 +95,7 @@ impl Res {
         if self.move_read(a) || !is_dir(&self.mark) {
             return;
         }
-        self.pass();
+        self.move_pass();
     }
 
     /// move_override: a one off override reads only: a write whose driver differs from the
@@ -104,10 +104,10 @@ impl Res {
         if self.cli.is_empty() && env_bytes("CTX_STORAGE_DRIVER").is_empty() {
             return;
         }
-        if self.move_read(a) || self.source_pass || self.own() {
+        if self.move_read(a) || self.source_pass || self.move_own() {
             return;
         }
-        let conf = super::config::conf_driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec());
+        let conf = super::config::read_conf_driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec());
         if self.target == conf {
             return;
         }
@@ -122,7 +122,7 @@ impl Res {
             if self.staged.file.is_none() || !is_dir(&self.mark) {
                 return;
             }
-            self.pass();
+            self.move_pass();
             if !self.source_pass {
                 return;
             }
@@ -149,7 +149,7 @@ impl Res {
 
     /// move-freeze <pid> <target>: the freeze taken for the holder, then the writes in flight
     /// drained; success leaves the marker.
-    pub fn take(&mut self, a: &[Vec<u8>]) -> ! {
+    pub fn move_take(&mut self, a: &[Vec<u8>]) -> ! {
         if a.len() != 2 {
             self.move_fail(1, INVALID, b"move-freeze takes the holder pid and the target driver");
         }
@@ -160,10 +160,10 @@ impl Res {
         if !alive(pid) {
             self.move_fail(1, INVALID, &q(&[b"the holder pid '", pid, b"' names no live process"]));
         }
-        if let Err(rc) = self.resolve(target) {
+        if let Err(rc) = self.resolve_target_driver(target) {
             bail(rc);
         }
-        let src = match self.resolve(&self.target.clone()) {
+        let src = match self.resolve_target_driver(&self.target.clone()) {
             Ok(p) => p,
             Err(rc) => bail(rc),
         };
@@ -190,7 +190,7 @@ impl Res {
             if !is_dir(&self.mark) {
                 self.move_fail(2, WRITE, b"the drawer's lock folder cannot hold the storage moving marker");
             }
-            self.marker();
+            self.move_marker();
             if !digits(&self.mv.pid) {
                 miss += 1;
                 if miss < 10 {
@@ -218,7 +218,7 @@ impl Res {
         if !wrote {
             self.move_fail(2, WRITE, b"the storage moving marker cannot be written");
         }
-        self.drain(&ws, &src);
+        self.move_drain(&ws, &src);
         let _ = std::fs::remove_file(file(b"probe"));
         let mut h = held();
         h.marker = None;
@@ -231,7 +231,7 @@ impl Res {
     /// source driver's storage.health until none reads locked for 20 polls in a row, 0.1 s
     /// apart; one still locked past the 600 polls every lock wait shares refuses the take. A
     /// namespace found locked is probed first from then on.
-    fn drain(&self, ws: &[u8], src: &[u8]) {
+    fn move_drain(&self, ws: &[u8], src: &[u8]) {
         let probe = q(&[&self.mark, b"/probe"]);
         let (rc, listing, _) = store_data::call(ws, &[b"--list"]);
         if rc != 0 {
@@ -279,14 +279,14 @@ impl Res {
     }
 
     /// move-release <pid>: the marker removed when the named holder holds it.
-    pub fn release(&mut self, a: &[Vec<u8>]) -> ! {
+    pub fn move_release(&mut self, a: &[Vec<u8>]) -> ! {
         if a.len() != 1 {
             self.move_fail(1, INVALID, b"move-release takes the holder pid");
         }
         if !digits(&a[0]) || a[0][0] == b'0' {
             self.move_fail(1, INVALID, &q(&[b"malformed holder pid '", &a[0], b"'"]));
         }
-        if !self.marker() {
+        if !self.move_marker() {
             std::process::exit(0);
         }
         if self.mv.pid != a[0] {
@@ -299,13 +299,13 @@ impl Res {
     }
 
     /// move-state: free, held <target>, or stale <target> (a holder pid that is gone).
-    pub fn state(&mut self, a: &[Vec<u8>]) -> ! {
+    pub fn move_state(&mut self, a: &[Vec<u8>]) -> ! {
         if !a.is_empty() {
             self.move_fail(1, INVALID, b"move-state takes no argument");
         }
-        let line = if !self.marker() {
+        let line = if !self.move_marker() {
             b"free\n".to_vec()
-        } else if self.live() {
+        } else if self.move_live() {
             if self.mv.target.is_empty() { b"held\n".to_vec() } else { q(&[b"held ", &self.mv.target, b"\n"]) }
         } else {
             q(&[b"stale ", &self.mv.target, b"\n"])

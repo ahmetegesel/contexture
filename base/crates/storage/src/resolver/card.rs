@@ -243,7 +243,7 @@ impl Res {
 
     /// verdict_fresh: the verdict stands while the driver exists and the verdict is strictly
     /// newer than it, than this resolver, and than the workspace configuration when present.
-    fn fresh(&self, verdict: &[u8], driver: &[u8]) -> bool {
+    fn verdict_fresh(&self, verdict: &[u8], driver: &[u8]) -> bool {
         if !(is_file(verdict) && is_file(driver) && newer(verdict, driver)) {
             return false;
         }
@@ -297,7 +297,7 @@ impl Res {
     /// verify_capabilities: the contract 4 card, the six store data names in the fixed order,
     /// the exact search mode alone, and the optional tokens inside store and store.promote; the
     /// card on success, else one refusal line (rc 2).
-    pub fn verify(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
+    pub fn verify_capabilities(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
         if !searchable(path) {
             err_line(&q(&[b"driver-resolver: ERROR: driver executable '", path, b"' not found or not executable (ERR_DRIVER_NOT_FOUND)"]));
             return Err(());
@@ -344,15 +344,15 @@ impl Res {
 
     /// handshake_at_dispatch: every driver but the core posix path proves its card before it
     /// serves, once per driver change: the verdict stands while fresh.
-    pub fn handshake(&self, path: &[u8], name: &[u8]) -> Result<(), ()> {
+    pub fn handshake_at_dispatch(&self, path: &[u8], name: &[u8]) -> Result<(), ()> {
         if path == q(&[&self.ctx, b"/storage/drivers/posix/driver"]) {
             return Ok(());
         }
         let file = q(&[&self.verdicts(), b"/", &verdict_key(path)]);
-        if self.fresh(&file, path) {
+        if self.verdict_fresh(&file, path) {
             return Ok(());
         }
-        self.verify(path, name)?;
+        self.verify_capabilities(path, name)?;
         self.cache(&file, &q(&[b"verified ", path, b"\n"]));
         Ok(())
     }
@@ -361,7 +361,7 @@ impl Res {
     /// are missing (named on stderr unless quiet), Err when the driver cannot answer its card. A
     /// require that passes caches its verdict per driver path and sorted capability set; has
     /// reads it and writes none.
-    pub fn require(&self, quiet: bool, path: &[u8], name: &[u8], caps: &[Vec<u8>]) -> Result<bool, ()> {
+    pub fn require_caps(&self, quiet: bool, path: &[u8], name: &[u8], caps: &[Vec<u8>]) -> Result<bool, ()> {
         let mut set = caps.to_vec();
         set.sort();
         set.dedup();
@@ -371,7 +371,7 @@ impl Res {
             err_line(&q(&[b"driver-resolver: ERROR: driver executable '", path, b"' not found or not executable (ERR_DRIVER_NOT_FOUND)"]));
             return Err(());
         }
-        if self.fresh(&file, path) {
+        if self.verdict_fresh(&file, path) {
             return Ok(true);
         }
         let have = driver_caps(&self.card(path, name)?);

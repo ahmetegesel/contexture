@@ -49,7 +49,7 @@ fn parse_val(rv: &[u8]) -> Option<Vec<u8>> {
 /// cfg_get_file <file> <key>: the first non empty value of the exact key; none when the file
 /// is absent, unreadable, holds a NUL byte, is not UTF-8, the key is absent or empty, or a
 /// line of the key holds a malformed quoted value.
-pub fn get_file(file: &[u8], key: &[u8]) -> Option<Vec<u8>> {
+pub fn cfg_get_file(file: &[u8], key: &[u8]) -> Option<Vec<u8>> {
     if !is_file(file) || !readable(file) {
         return None;
     }
@@ -77,14 +77,14 @@ pub fn get_file(file: &[u8], key: &[u8]) -> Option<Vec<u8>> {
 
 /// read_conf_driver: storage.driver, then session.storage.driver, from the drawer's config,
 /// then from its storage.conf.
-pub fn conf_driver(ctx: &[u8]) -> Option<Vec<u8>> {
+pub fn read_conf_driver(ctx: &[u8]) -> Option<Vec<u8>> {
     for name in [&b"/config"[..], b"/storage.conf"] {
         let file = q(&[ctx, name]);
         if !is_file(&file) {
             continue;
         }
         for key in [&b"storage.driver"[..], b"session.storage.driver"] {
-            if let Some(v) = get_file(&file, key) {
+            if let Some(v) = cfg_get_file(&file, key) {
                 return Some(v);
             }
         }

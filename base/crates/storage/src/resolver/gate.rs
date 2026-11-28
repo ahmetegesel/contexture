@@ -69,7 +69,7 @@ impl Res {
     /// kv_decl: the namespace's suffix and key pattern through the data reader, from the
     /// workspace the drivers find (the walk up from the working folder), read once; a declaration
     /// it cannot read leaves the refusal to the driver.
-    fn decl(&mut self, ns: &[u8]) {
+    fn kv_decl(&mut self, ns: &[u8]) {
         if self.decl.read {
             return;
         }
@@ -99,7 +99,7 @@ impl Res {
     /// <message> '<item>'.
     fn kv_check(&mut self, mode: Mode, ns: &[u8], msg: &[u8], items: &[Vec<u8>]) {
         if mode == Mode::Whole || items.iter().any(|i| i.contains(&b'/')) {
-            self.decl(ns);
+            self.kv_decl(ns);
         }
         let (sfx, multi) = (&self.decl.sfx, self.decl.multi);
         for s in items {
@@ -118,7 +118,7 @@ impl Res {
     /// else the system temp's contexture folder for this user; a batch (wire) without its NUL
     /// bytes. From the staging on a hangup, interrupt, or termination removes the file and exits
     /// 129, 130, or 143. Answers the bytes staged, a batch's kept.
-    fn stage(&mut self, wire: bool) -> u64 {
+    fn kv_stage(&mut self, wire: bool) -> u64 {
         arm();
         let scratch = env_bytes("CTX_SCRATCH_ROOT");
         let tmp = q(&[&self.ctx, b"/tmp"]);
@@ -171,7 +171,7 @@ impl Res {
 
     /// kv_value: a put's value staged and held to the cap.
     fn kv_value(&mut self, key: &[u8]) {
-        let size = self.stage(false);
+        let size = self.kv_stage(false);
         if size > CAP {
             self.kv_fail(1, INVALID, &q(&[b"the value of key '", key, b"' is ", size.to_string().as_bytes(), b" bytes, past the 16 MiB cap (16777216 bytes)"]));
         }
@@ -181,8 +181,8 @@ impl Res {
     /// trailing padding run aside) checked in action order as the driver parses them; a line
     /// outside the wire's shape ends the check there, so the driver names it.
     fn kv_batch(&mut self, ns: &[u8]) {
-        self.stage(true);
-        self.decl(ns);
+        self.kv_stage(true);
+        self.kv_decl(ns);
         let wire = self.staged.wire.take().unwrap_or_default();
         let bad = batch_check(&wire, &self.decl.sfx, self.decl.multi);
         self.staged.wire = Some(wire);
@@ -225,7 +225,7 @@ impl Res {
 
     /// kv_handoff: the staged payload becomes the driver's stdin, its file unlinked before the
     /// exec; from here a signal takes its default action again.
-    pub fn handoff(&self) {
+    pub fn kv_handoff(&self) {
         let Some(file) = self.staged.file.clone() else { return };
         if !readable(&file) {
             self.kv_fail(2, WRITE, b"cannot stage the payload");

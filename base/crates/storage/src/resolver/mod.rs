@@ -290,21 +290,21 @@ impl Res {
 
     /// The configured driver's name in its precedence: the override, CTX_STORAGE_DRIVER, the
     /// configuration, else posix.
-    fn configured(&self) -> Vec<u8> {
+    fn determine_driver_name(&self) -> Vec<u8> {
         let env = env_bytes("CTX_STORAGE_DRIVER");
         let name = if !self.cli.is_empty() {
             self.cli.clone()
         } else if !env.is_empty() {
             env
         } else {
-            config::conf_driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec())
+            config::read_conf_driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec())
         };
         card::strip_nl(name)
     }
 
     /// find_driver_executable: posix in the storage core, then its base mirror copy; any other
     /// name at the extension root, a folder's driver or a single file.
-    fn find(&self, name: &[u8]) -> Option<Vec<u8>> {
+    fn find_driver_executable(&self, name: &[u8]) -> Option<Vec<u8>> {
         if name == b"posix" {
             return [q(&[&self.ctx, b"/storage/drivers/posix/driver"]), q(&[&self.ctx, b"/../base/.contexture/storage/drivers/posix/driver"])]
                 .into_iter()
@@ -320,13 +320,13 @@ impl Res {
 
     /// resolve_target_driver: the driver's path, the core posix driver's canonical path when it
     /// is found nowhere; else the refusal printed and its rc.
-    fn resolve(&self, name: &[u8]) -> Result<Vec<u8>, i32> {
+    fn resolve_target_driver(&self, name: &[u8]) -> Result<Vec<u8>, i32> {
         let name_ok = !name.is_empty() && name[0] != b'.' && name.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
         if !name_ok {
             err_line(&q(&[b"driver-resolver: ERROR: malformed storage driver name '", name, b"' (letters, digits, dot, underscore, hyphen; not opening with a dot) (ERR_INVALID_ARGUMENT)"]));
             return Err(1);
         }
-        if let Some(p) = self.find(name).filter(|p| searchable(p)) {
+        if let Some(p) = self.find_driver_executable(name).filter(|p| searchable(p)) {
             return Ok(p);
         }
         if name == b"posix" {
@@ -337,7 +337,7 @@ impl Res {
     }
 
     fn resolved(&self) -> Vec<u8> {
-        self.resolve(&self.target).unwrap_or_else(|rc| bail(rc))
+        self.resolve_target_driver(&self.target).unwrap_or_else(|rc| bail(rc))
     }
 
     /// The dispatch: the gates in order, then the driver takes the process over.
@@ -351,10 +351,10 @@ impl Res {
             err_line(&q(&[b"driver-resolver: ERROR: driver '", &self.target, b"' executable not found at ", &path, b" (ERR_DRIVER_NOT_FOUND)"]));
             bail(2);
         }
-        if self.handshake(&path, &self.target).is_err() {
+        if self.handshake_at_dispatch(&path, &self.target).is_err() {
             bail(2);
         }
-        self.handoff();
+        self.kv_handoff();
         self.exec(&path, &a)
     }
 }
@@ -466,7 +466,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             return 1;
         }
     }
-    r.target = r.configured();
+    r.target = r.determine_driver_name();
     let named = |r: &mut Res| {
         if let Some(n) = rest.first() {
             r.target = n.clone();
@@ -482,7 +482,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         b"capability" | b"--capability" | b"capabilities" | b"--capabilities" => {
             named(&mut r);
             let p = r.resolved();
-            match r.verify(&p, &r.target) {
+            match r.verify_capabilities(&p, &r.target) {
                 Ok(c) => {
                     out(&cat(&c, b"\n"));
                     0
@@ -497,7 +497,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             }
             named(&mut r);
             let p = r.resolved();
-            let Ok(c) = r.verify(&p, &r.target) else { return 2 };
+            let Ok(c) = r.verify_capabilities(&p, &r.target) else { return 2 };
             if let Some(m) = card::desc_modes(&c) {
                 out(&m);
             }
@@ -506,7 +506,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         b"check" | b"verify" => {
             named(&mut r);
             let p = r.resolved();
-            if r.verify(&p, &r.target).is_err() {
+            if r.verify_capabilities(&p, &r.target).is_err() {
                 return 2;
             }
             out(&q(&[b"OK: storage driver '", &r.target, b"' verified at ", &p, b"\n"]));
@@ -526,15 +526,15 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 }
             }
             let p = r.resolved();
-            match r.require(has, &p, &r.target, &rest) {
+            match r.require_caps(has, &p, &r.target, &rest) {
                 Ok(true) => 0,
                 Ok(false) if has => 1,
                 _ => 2,
             }
         }
-        b"move-freeze" => r.take(&rest),
-        b"move-release" => r.release(&rest),
-        b"move-state" => r.state(&rest),
+        b"move-freeze" => r.move_take(&rest),
+        b"move-release" => r.move_release(&rest),
+        b"move-state" => r.move_state(&rest),
         b"exec" | b"dispatch" => {
             let Some(m) = rest.first() else {
                 err_line(b"driver-resolver: ERROR: exec requires <subsystem>.<method> argument (ERR_INVALID_ARGUMENT)");
