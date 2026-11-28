@@ -20,6 +20,7 @@ use std::io::Write;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 
+pub(crate) use crate::sys::{logical, self_path};
 use crate::sys::{cat, dirname, env_bytes, is_dir, is_file, os_bytes, path_of, q, searchable, shell_pwd, stdout_writer};
 
 pub(crate) const INVALID: &str = "ERR_INVALID_ARGUMENT";
@@ -131,29 +132,6 @@ fn out(b: &[u8]) {
     }
 }
 
-/// A path canonicalized as the shell's logical cd reads it: . and empty segments dropped, ..
-/// taking the segment before it.
-pub(crate) fn logical(p: &[u8]) -> Vec<u8> {
-    let mut segs: Vec<&[u8]> = Vec::new();
-    for s in p.split(|&c| c == b'/') {
-        match s {
-            b"" | b"." => {}
-            b".." => {
-                segs.pop();
-            }
-            _ => segs.push(s),
-        }
-    }
-    let mut o = Vec::new();
-    for s in segs {
-        o.push(b'/');
-        o.extend_from_slice(s);
-    }
-    if o.is_empty() {
-        o.push(b'/');
-    }
-    o
-}
 
 fn status_rc(s: ExitStatus) -> i32 {
     #[cfg(unix)]
@@ -218,7 +196,7 @@ impl Res {
         for (k, v) in &self.env {
             c.env(path_of(k), path_of(v));
         }
-        crate::sys::clear_sigmask(&mut c);
+        crate::entry::child(&mut c);
         c
     }
 
@@ -378,15 +356,6 @@ impl Res {
         self.kv_handoff();
         self.exec(&path, &a)
     }
-}
-
-/// The resolver's own file as the shell names it in $0.
-pub(crate) fn self_path(argv0: &OsString) -> Vec<u8> {
-    let b = os_bytes(argv0);
-    if b.contains(&b'/') {
-        return b;
-    }
-    std::env::current_exe().map(|p| os_bytes(p.as_os_str())).unwrap_or(b)
 }
 
 /// The script's folder as `cd "$(dirname "$0")" && pwd` answers it: logical, else physical.

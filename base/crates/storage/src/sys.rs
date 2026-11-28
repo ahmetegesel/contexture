@@ -357,28 +357,34 @@ pub fn local_time(_format: &str) -> Vec<u8> {
 /// exit code the shell's trap gives (129, 130, 143).
 #[cfg(unix)]
 #[repr(C)]
-struct SigSet([u64; 16]);
+#[derive(Clone, Copy)]
+pub(crate) struct SigSet(pub(crate) [u64; 16]);
 
 #[cfg(unix)]
 extern "C" {
     fn sigemptyset(set: *mut SigSet) -> std::os::raw::c_int;
     fn sigaddset(set: *mut SigSet, signum: std::os::raw::c_int) -> std::os::raw::c_int;
-    fn pthread_sigmask(how: std::os::raw::c_int, set: *const SigSet, old: *mut SigSet) -> std::os::raw::c_int;
+    pub(crate) fn sigismember(set: *const SigSet, signum: std::os::raw::c_int) -> std::os::raw::c_int;
+    pub(crate) fn pthread_sigmask(how: std::os::raw::c_int, set: *const SigSet, old: *mut SigSet) -> std::os::raw::c_int;
     fn sigwait(set: *const SigSet, sig: *mut std::os::raw::c_int) -> std::os::raw::c_int;
 }
 
 #[cfg(all(unix, target_os = "linux"))]
-const SIG_BLOCK: std::os::raw::c_int = 0;
+pub(crate) const SIG_BLOCK: std::os::raw::c_int = 0;
 #[cfg(all(unix, not(target_os = "linux")))]
-const SIG_BLOCK: std::os::raw::c_int = 1;
+pub(crate) const SIG_BLOCK: std::os::raw::c_int = 1;
 #[cfg(all(unix, target_os = "linux"))]
 const SIG_UNBLOCK: std::os::raw::c_int = 1;
 #[cfg(all(unix, not(target_os = "linux")))]
 const SIG_UNBLOCK: std::os::raw::c_int = 2;
+#[cfg(all(unix, target_os = "linux"))]
+pub(crate) const SIG_SETMASK: std::os::raw::c_int = 2;
+#[cfg(all(unix, not(target_os = "linux")))]
+pub(crate) const SIG_SETMASK: std::os::raw::c_int = 3;
 
 /// A signal set of the given signals.
 #[cfg(unix)]
-fn sig_set(sigs: &[i32]) -> SigSet {
+pub(crate) fn sig_set(sigs: &[i32]) -> SigSet {
     let mut s = SigSet([0; 16]);
     // SAFETY: s is a zeroed buffer larger than any platform's sigset_t
     unsafe {
@@ -397,7 +403,8 @@ pub fn on_signals(handler: fn(i32) -> !) {
         fn signal(signum: c_int, handler: usize) -> usize;
     }
     // a signal ignored on entry stays ignored, as a shell can neither trap nor reset one: Linux
-    // queues a blocked signal even while its action is to ignore it, so sigwait would take it
+    // queues a blocked signal even while its action is to ignore it, so sigwait would take it;
+    // a signal blocked on entry stays blocked, as the shell's trap never ran for one
     let ignored = |sig: c_int| {
         // SAFETY: the action is read by setting it to ignore and restoring the one returned
         unsafe {
@@ -406,7 +413,7 @@ pub fn on_signals(handler: fn(i32) -> !) {
             prev == 1
         }
     };
-    let sigs: Vec<c_int> = [1, 2, 15].into_iter().filter(|&s| !ignored(s)).collect();
+    let sigs: Vec<c_int> = [1, 2, 15].into_iter().filter(|&s| !ignored(s) && !crate::entry::blocked(s)).collect();
     if sigs.is_empty() {
         return;
     }
@@ -473,30 +480,6 @@ pub fn die_by(sig: i32) -> ! {
 pub fn die_by(sig: i32) -> ! {
     exit_now(128 + sig)
 }
-
-/// A child's signal mask emptied between its fork and its exec: the mask on_signals sets is
-/// inherited across both, and std's Command does not reset it, so without this a child would
-/// start with hangup, interrupt, and termination blocked. Async signal safe.
-#[cfg(unix)]
-pub fn clear_sigmask(c: &mut std::process::Command) {
-    use std::os::unix::process::CommandExt;
-    #[cfg(target_os = "linux")]
-    const SIG_SETMASK: std::os::raw::c_int = 2;
-    #[cfg(not(target_os = "linux"))]
-    const SIG_SETMASK: std::os::raw::c_int = 3;
-    // SAFETY: the closure runs in the forked child and calls only sigemptyset and
-    // pthread_sigmask, both async signal safe
-    unsafe {
-        c.pre_exec(|| {
-            let s = sig_set(&[]);
-            pthread_sigmask(SIG_SETMASK, &s, std::ptr::null_mut());
-            Ok(())
-        });
-    }
-}
-
-#[cfg(not(unix))]
-pub fn clear_sigmask(_c: &mut std::process::Command) {}
 
 /// kill <pid>; wait <pid>: a child sent the termination signal and reaped.
 #[cfg(unix)]
@@ -648,23 +631,62 @@ pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
     Ok(Box::new(std::io::stdout()))
 }
 
-/// A broken pipe ends the process by SIGPIPE, as it ends the shell file each entry replaces;
-/// the Rust runtime ignores the signal, which would turn the write into a failed one.
+/// The standard input as a reader reporting every refused read: the std handle reads a bad
+/// descriptor as an empty input, which would stage a closed input as an empty value.
 #[cfg(unix)]
-pub fn default_sigpipe() {
-    extern "C" {
-        fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
-    }
-    const SIGPIPE: std::os::raw::c_int = 13;
-    const SIG_DFL: usize = 0;
-    // SAFETY: restores one signal's default disposition before any thread or child starts
-    unsafe {
-        signal(SIGPIPE, SIG_DFL);
-    }
+pub fn stdin_reader() -> std::io::Result<Box<dyn std::io::Read>> {
+    use std::os::fd::AsFd;
+    Ok(Box::new(fs::File::from(std::io::stdin().as_fd().try_clone_to_owned()?)))
 }
 
 #[cfg(not(unix))]
-pub fn default_sigpipe() {}
+pub fn stdin_reader() -> std::io::Result<Box<dyn std::io::Read>> {
+    Ok(Box::new(std::io::stdin()))
+}
+
+/// A path canonicalized as the shell's logical cd reads it: . and empty segments dropped, ..
+/// taking the segment before it.
+pub fn logical(p: &[u8]) -> Vec<u8> {
+    let mut segs: Vec<&[u8]> = Vec::new();
+    for s in p.split(|&c| c == b'/') {
+        match s {
+            b"" | b"." => {}
+            b".." => {
+                segs.pop();
+            }
+            _ => segs.push(s),
+        }
+    }
+    let mut o = Vec::new();
+    for s in segs {
+        o.push(b'/');
+        o.extend_from_slice(s);
+    }
+    if o.is_empty() {
+        o.push(b'/');
+    }
+    o
+}
+
+/// `CDPATH= cd -- <p> && pwd`: the folder as a logical cd reads it, when it can be entered.
+pub fn enter(p: &[u8]) -> Option<Vec<u8>> {
+    if p.is_empty() {
+        return None;
+    }
+    let base = if p[0] == b'/' { p.to_vec() } else { q(&[&shell_pwd(), b"/", p]) };
+    let l = logical(&base);
+    (is_dir(&l) && searchable(&l)).then_some(l)
+}
+
+/// The program's own file as the shell names it in $0 (the running binary's when it was found
+/// by PATH).
+pub fn self_path(argv0: &OsString) -> Vec<u8> {
+    let b = os_bytes(argv0);
+    if b.contains(&b'/') {
+        return b;
+    }
+    std::env::current_exe().map(|p| os_bytes(p.as_os_str())).unwrap_or(b)
+}
 
 /// The base name of an invoked program, as the shell's ${0##*/}.
 pub fn base_name(argv0: &OsString) -> Vec<u8> {

@@ -56,8 +56,15 @@ answers the posix driver's functions by the name `driver`, so a copy of it at an
 part's path (a test's renamed copy) answers alike, and the resolver's commands by the name
 `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
 own). The resolver runs the driver it resolves, the core posix path included, by an exec of
-that path, so the driver keeps its own process, signals, and answers; a child it starts gets
-an empty signal mask, whatever the resolver blocks for its own cleanup. The binary's own threads
+that path, so the driver keeps its own process, signals, and answers. Every entry starts in
+the state its caller left it, as the shell file it replaces did: the binary records it
+before the Rust runtime's start would change it (a standard descriptor the caller closed, a
+SIGPIPE the caller ignored, the blocked signals), so a closed stdout refuses the answer rc 2,
+a closed stdin refuses a put or a batch rc 2 (`cannot stage the payload`), and the program
+a tool starts sees that descriptor closed again; an ignored SIGPIPE stays ignored, a write
+into a broken pipe then refusing rc 2 as the shell's did; a signal blocked on entry is never
+trapped; and a child it starts gets the caller's signal mask and SIGPIPE action, whatever
+the resolver blocks for its own cleanup. The binary's own threads
 (the signal waiter of each tool, the behavior test's two sides) name their stack size, so
 `RUST_MIN_STACK` in the environment never stops a call. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
 cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
@@ -704,8 +711,9 @@ any other argument after the namespace, or a repeated flag, refuses rc 1; the re
 the field lines in process, writing no scratch file, and a data file it cannot read refuses
 rc 2 naming no path. An output that refuses the answer (a full disk, a descriptor not open
 for writing) refuses rc 2, `store-data: the answer cannot be written`, a listing included,
-so a reader never takes a lost answer for the whole; a broken pipe ends the reader by
-SIGPIPE, as it ended the shell reader, and a closed output reads as the null device. The
+so a reader never takes a lost answer for the whole, a closed output refusing alike; a broken
+pipe ends the reader by SIGPIPE, as it ended the shell reader, unless its caller ignored the
+signal, when the write refuses rc 2. The
 data file reads LF and CRLF alike (a carriage return ending a line
 is dropped before the line is read). `store-data --list` answers
 every valid declaration of both module roots, one `<namespace><TAB><root>` line each (the root the

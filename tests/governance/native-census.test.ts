@@ -11,7 +11,7 @@ import { type Census, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-
 // lock layout stands on an owner row (the drawer literal census's), and every process launch is
 // named with its reason, no launch starting sh, bash, or awk but the driver script fallback.
 const rows = readTable(join(ROOT, TABLE));
-const WRITE_CLASSES = ['backups', 'cache', 'helper', 'lock', 'scratch', 'store', 'tmp-fallback'];
+const WRITE_CLASSES = ['backups', 'cache', 'helper', 'lock', 'scratch', 'stdio', 'store', 'tmp-fallback'];
 const LAUNCH_CLASSES = ['driver', 'resolver', 'shell', 'tool'];
 
 const WRITES = 'base/crates/storage/src/posix/write.rs';
@@ -33,7 +33,7 @@ const plantedRemainder = (census: Census, rel: string, lines: readonly string[])
   return scan(p.root, census, rows, [p.file]).remainder;
 };
 
-describe.concurrent('the native write census: every write of the native storage code is classed', () => {
+describe.concurrent('the native write census: every write of the native code is classed', () => {
   it('[the-record-r10] every write primitive and every helper call in the crates\' sources stands on one table row, the flagged count the rows\' count, no row dead', () => {
     const r = scan(ROOT, 'write', rows);
     expect(r.files).toBeGreaterThanOrEqual(20);

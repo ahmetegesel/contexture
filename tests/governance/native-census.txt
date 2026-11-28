@@ -1,5 +1,6 @@
 # The native census table: one row per flagged line of the Rust sources (native-census.test.ts).
 # census<TAB>class<TAB>file<TAB>why<TAB>the line, trimmed; a row allows one line.
+write	stdio	base/crates/storage/src/entry.rs	the null device opened on a standard descriptor the caller closed, the other way round so every read or write of it refuses, closed at an exec; no file written	fn open(path: *const c_char, flags: c_int, ...) -> c_int;
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	return std::fs::read_link(path_of(from)).and_then(|t| std::os::unix::fs::symlink(t, path_of(to))).is_ok();
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	if std::fs::DirBuilder::new().mode(0o700).create(path_of(to)).is_err() {
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	if !cp_r(&q(&[from, b"/", &n]), &q(&[to, b"/", &n])) {
@@ -173,4 +174,4 @@ launch	driver	base/crates/storage/src/resolver/mod.rs	the resolved driver run by
 launch	driver	base/crates/storage/src/resolver/mod.rs	the dispatch: the resolved driver takes the process over (exec), argument zero kept; the status form off unix	let mut e = self.command(&full, &args, false).arg0(path_of(path)).exec();
 launch	shell	base/crates/storage/src/resolver/mod.rs	the dispatch's retry when the driver file has no executable format (ENOEXEC): /bin/sh reads it as a script, as the shell's exec did; never on the core path	e = self.command(&full, &args, true).exec();
 launch	driver	base/crates/storage/src/resolver/mod.rs	the dispatch: the resolved driver takes the process over (exec), argument zero kept; the status form off unix	match self.command(path, &args, false).status() {
-launch	tool	base/crates/storage/src/tool.rs	a private tool's call from files, started with an empty signal mask and marked in flight	let started = c.spawn();
+launch	tool	base/crates/storage/src/tool.rs	a private tool's call from files, started in the caller's entry signal state and marked in flight	let started = c.spawn();

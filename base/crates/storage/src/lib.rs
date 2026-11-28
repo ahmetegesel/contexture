@@ -4,6 +4,7 @@
 pub mod behavior;
 pub mod clear;
 pub mod datafile;
+pub mod entry;
 pub mod fields;
 pub mod json;
 pub mod keyrule;

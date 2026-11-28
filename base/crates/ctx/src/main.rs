@@ -6,8 +6,16 @@ use std::io::Write;
 
 const ENTRIES: &[&str] = &["store-data", "driver", "driver-resolver", "store-clear", "store-move", "driver-behavior"];
 
+/// The caller's entry state recorded before the runtime's start, for every entry: a
+/// constructor runs before main and before the runtime touches a descriptor or a signal.
+#[cfg(unix)]
+#[used]
+#[cfg_attr(target_vendor = "apple", link_section = "__DATA,__mod_init_func")]
+#[cfg_attr(not(target_vendor = "apple"), link_section = ".init_array")]
+static RECORD_ENTRY: extern "C" fn() = ctx_storage::entry::record;
+
 fn main() {
-    ctx_storage::sys::default_sigpipe();
+    ctx_storage::entry::sigpipe();
     let mut args = std::env::args_os();
     let argv0 = args.next().unwrap_or_default();
     let rest: Vec<OsString> = args.collect();

@@ -144,7 +144,7 @@ impl Res {
         let mut kept = wire.then(Vec::new);
         let mut buf = vec![0u8; 1 << 16];
         let mut size = 0u64;
-        let mut input = std::io::stdin().lock();
+        let Ok(mut input) = crate::sys::stdin_reader() else { self.kv_fail(2, WRITE, b"cannot stage the payload") };
         loop {
             let n = match input.read(&mut buf) {
                 Ok(0) => break,

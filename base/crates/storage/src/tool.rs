@@ -9,8 +9,7 @@ use std::io::Write;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 
-use crate::resolver::{logical, self_path};
-use crate::sys::{env_bytes, find, find_from, is_dir, path_of, q, rfind, searchable, shell_pwd};
+use crate::sys::{env_bytes, find, find_from, is_dir, path_of, q, rfind, self_path, shell_pwd};
 
 /// What a hangup, interrupt, or termination stops and removes: the calls in flight, the
 /// scratch trees, and a folder the run made to hold them.
@@ -134,7 +133,7 @@ pub(crate) fn run_files(c: &mut Command, input: &[u8], out: &[u8], err: &[u8]) -
     };
     let Ok(e2) = e.try_clone() else { return 2 };
     c.stdin(Stdio::from(i)).stdout(Stdio::from(o)).stderr(Stdio::from(e2));
-    crate::sys::clear_sigmask(c);
+    crate::entry::child(c);
     let started = c.spawn();
     if let Ok(child) = &started {
         h.children.push(child.id() as i32);
@@ -180,15 +179,7 @@ pub(crate) fn warn(b: &[u8]) {
     let _ = std::io::stderr().write_all(b);
 }
 
-/// `CDPATH= cd -- <p> && pwd`: the folder as a logical cd reads it, when it can be entered.
-pub(crate) fn enter(p: &[u8]) -> Option<Vec<u8>> {
-    if p.is_empty() {
-        return None;
-    }
-    let base = if p[0] == b'/' { p.to_vec() } else { q(&[&shell_pwd(), b"/", p]) };
-    let l = logical(&base);
-    (is_dir(&l) && searchable(&l)).then_some(l)
-}
+pub(crate) use crate::sys::enter;
 
 /// The tool's own folder, `${0%/*}` entered (the running binary's when it was found by PATH).
 pub(crate) fn home(argv0: &OsString) -> Option<Vec<u8>> {

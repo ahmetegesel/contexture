@@ -309,7 +309,7 @@ pub(crate) fn put(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         d.unlock();
         d.refuse(2, WRITE, &failed);
     };
-    let copied = std::io::copy(&mut std::io::stdin().lock(), &mut f).is_ok() && f.flush().is_ok();
+    let copied = crate::sys::stdin_reader().and_then(|mut i| std::io::copy(&mut i, &mut f)).is_ok() && f.flush().is_ok();
     drop(f);
     let landed = copied && {
         let mut st = state();
