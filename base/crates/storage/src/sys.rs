@@ -456,6 +456,19 @@ pub fn mktemp(prefix: &[u8]) -> Option<(Vec<u8>, fs::File)> {
     None
 }
 
+/// mktemp -d <prefix>XXXXXX: a new folder only this user reaches, its path.
+pub fn mktemp_dir(prefix: &[u8]) -> Option<Vec<u8>> {
+    for _ in 0..100 {
+        let p = cat(prefix, &temp_tail());
+        match mkdir_private(&p) {
+            Ok(()) => return Some(p),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
 /// The shell's working folder: PWD when it is absolute and names the working folder, else
 /// the physical one, as sh sets $PWD at its start.
 pub fn shell_pwd() -> Vec<u8> {

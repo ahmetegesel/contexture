@@ -133,7 +133,7 @@ fn out(b: &[u8]) {
 
 /// A path canonicalized as the shell's logical cd reads it: . and empty segments dropped, ..
 /// taking the segment before it.
-fn logical(p: &[u8]) -> Vec<u8> {
+pub(crate) fn logical(p: &[u8]) -> Vec<u8> {
     let mut segs: Vec<&[u8]> = Vec::new();
     for s in p.split(|&c| c == b'/') {
         match s {
@@ -381,7 +381,7 @@ impl Res {
 }
 
 /// The resolver's own file as the shell names it in $0.
-fn self_path(argv0: &OsString) -> Vec<u8> {
+pub(crate) fn self_path(argv0: &OsString) -> Vec<u8> {
     let b = os_bytes(argv0);
     if b.contains(&b'/') {
         return b;
