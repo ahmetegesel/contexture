@@ -298,6 +298,8 @@ for (const driver of DRIVERS) {
       const q = await take.result;
       expect([q.code, q.stdout, q.stderr]).toEqual([0, '', notice(other(driver))]);
       expect(grace, 'the pid-less marker stands through nine polls of 0.1 s before the take replaces it').toBeGreaterThanOrEqual(880);
+      // about 1.0 s with sixteen takes at once; a grace of twenty polls or more reads red
+      expect(grace, 'the take replaces the pid-less marker at its tenth poll').toBeLessThan(2000);
       const bare = fresh(base);
       holdMove(bare, '', 'pidless', driver);
       const b = await rsv(bare, ['move-freeze', PID, 'posix']);
