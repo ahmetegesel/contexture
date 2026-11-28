@@ -203,7 +203,7 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
     const pgid = run.child.pid as number;
     let calls = 0;
     for (let i = 0; i < 600 && calls === 0; i++) {
-      calls = await groupCalls(pgid, sb, join(candidate, 'driver'));
+      calls = await groupCalls(pgid, sb, '/extensions/storage/drivers/sigcopy/driver');
       if (calls === 0) await pause(50);
     }
     expect(calls, 'a call in flight before the signal').toBeGreaterThan(0);
