@@ -8,7 +8,8 @@ library, the move engine, and the posix driver.
 ```text
 storage/
   scripts/driver-resolver   the resolver: selection, the capability handshake, dispatch, and
-                            the storage moving freeze (move-freeze, move-release, move-state)
+                            the storage moving freeze (move-freeze, move-release, move-state):
+                            the native ctx binary, placed here by the build (see The native build)
   scripts/driver-behavior   the private differential behavior test a driver meets: posix and the
                             candidate in two scratch workspaces, one step set compared
   scripts/store-data        the private reader and validator of a module's data file, and its
@@ -18,10 +19,10 @@ storage/
                             through the resolver in bounded batches (the uninstall's delete)
   scripts/store-move        the private move engine: every namespace from one driver to another
                             (preflight, copy and verify, check, unwind, retire), through the resolver
-  scripts/store-key.awk     the one key rule: the awk functions the dispatch gate and the move
-                            engine read (the key, the prefixes, the leading run fold set, and the
-                            put paths' test of a segment Windows cannot store as a file name); the
-                            native posix driver carries the same rule in process
+  scripts/store-key.awk     the one key rule: the awk functions the move engine reads (the key,
+                            the prefixes, the leading run fold set, and the put paths' test of a
+                            segment Windows cannot store as a file name); the native resolver's
+                            dispatch gate and the native posix driver carry the same rule in process
   scripts/store-b64         the private base64 encoder of a stored value
   scripts/store-pack        the private codec of a batched store.get answer: pack, unpack
   scripts/store-fields.awk  the private field validator engine the library's fields functions
@@ -48,9 +49,13 @@ output to `target/` at the repository root, outside `base/` (cargo run inside `b
 `CARGO_TARGET_DIR` writes `base/target/`, which git ignores and the stage leaves out too),
 and the build step places a
 copy of the binary at each replaced path, where git ignores it. Today those paths are
-`scripts/store-data` and `drivers/posix/driver`; the binary answers the posix driver's
-functions by the name `driver`, so a copy of it at another driver part's path (a test's
-renamed copy) answers alike. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
+`scripts/store-data`, `scripts/driver-resolver`, and `drivers/posix/driver`; the binary
+answers the posix driver's functions by the name `driver`, so a copy of it at another driver
+part's path (a test's renamed copy) answers alike, and the resolver's commands by the name
+`driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
+own). The resolver runs the driver it resolves, the core posix path included, by an exec of
+that path, so the driver keeps its own process, signals, and answers; a child it starts gets
+an empty signal mask, whatever the resolver blocks for its own cleanup. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
 cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
 places the binary, and the suite's global setup does the same before any test, refusing
 with that command when cargo is missing or the build fails. It needs Rust stable and no
@@ -211,8 +216,8 @@ finds the asked keys by listing their own folders alone, one level each, as the 
 common folder would list them (the exact stored spelling, the root's copy first), so a read
 across many units never walks the namespace.
 
-Keys are exact and meet one key and value rule, the text of `scripts/store-key.awk`, so
-every key any caller can write is one every driver, posix included, can hold on any
+Keys are exact and meet one key and value rule, the text of `scripts/store-key.awk` for the
+shell callers and the same rule in process in the native binary (`keyrule.rs`), so every key any caller can write is one every driver, posix included, can hold on any
 volume. A key is one or more segments joined by a slash; each segment opens with a letter
 or a digit and holds only letters, digits, dot, underscore, and dash, at most 200 bytes; the
 whole key is at most 512 bytes (so a posix path stays inside a 1024 byte `PATH_MAX`); and in
@@ -237,16 +242,14 @@ cannot hold it), a batch payload without its NUL bytes (an awk may cut a line at
 shell read drops it, so the gate checks the lines the driver reads), checks it there, and
 hands the staged file to the driver as its stdin, unlinked before the exec, so nothing stays
 behind; a hangup, interrupt, or termination while it stages removes the file and exits 129,
-130, or 143 at once, even while the caller still holds stdin open (under bash 3.2 alone, a
-signal landing just as the gate starts waiting on its copy of stdin is held until stdin
-ends, the one window left). A batch value's decoded size is read with its trailing padding run aside, so no
+130, or 143 at once, even while the caller still holds stdin open. A batch value's decoded size is read with its trailing padding run aside, so no
 decoder yields more, and a line outside the wire's shape (an unknown or repeated line, a line
 outside an action, an unknown action, an action with no key) ends the gate's batch check,
 so the driver names it. The suffix clause reads the namespace's suffix and key pattern
-through `store-data` when a checked key or prefix has a non final segment, and once for
+through the data reader, in process, when a checked key or prefix has a non final segment, and once for
 every batch; a declaration it cannot read leaves the refusal to the driver. The gate's refusals come before the driver's argument
 count, bounded flags, declaration, and pattern refusals. A direct driver call skips the
-gate (the one bypass), and every bundled driver reads the same text for its own argument
+gate (the one bypass), and every bundled driver applies the same rule for its own argument
 checks and for its list, scan, and leftovers classification, so a listing never names a key
 a read refuses. A put whose leading run of segments, the whole key included, folds under
 ASCII case onto the same length run of a stored key with another spelling refuses rc 1
@@ -878,10 +881,12 @@ move described above). The setting is the installer's: `ctx store config set dri
 `unset driver` refuse naming `ctx package install` and `ctx package uninstall` (an unset
 lands only while the configured driver resolves nothing, so nothing is reachable through it),
 and an installed driver package's own settings refuse a change while its driver holds data.
-The baseline is `posix`. `driver-resolver` reads configuration through the shared internal
-config library (`base/.contexture/config-lib`, unified `:` / `=` grammar, exact key
-matching, quote unwrapping, inline `#` comment stripping, first non-empty value wins). The
-legacy `.contexture/storage.conf` and the `session.storage.driver` key stay readable as
+The baseline is `posix`. `driver-resolver` reads the configuration in the shared config
+library's file grammar (`cfg_get_file` in `base/.contexture/config-lib`: unified `:` / `=`
+grammar, exact key matching, quote unwrapping, inline `#` comment stripping, first non-empty
+value wins), natively and without sourcing the library, so a drawer without it reads the
+same; a file holding a NUL byte or invalid UTF-8 reads as holding no value, and a malformed
+quoted value skips its key for the next one. The legacy `.contexture/storage.conf` and the `session.storage.driver` key stay readable as
 transitional compatibility.
 
 The one off overrides, `--driver=<name>` or `-d <name>` on the resolver and
