@@ -126,6 +126,18 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
     expect(r.code).toBe(1);
   });
 
+  it('[the-engine-r-bhv01] the fixture driver part with one planted divergence, a byte flip in one get, differs at that step against the native posix reference', async () => {
+    const sb = stage('posix', 'behavior-fixture-flip');
+    const dir = join(sandbox('part-fixflip'), 'fixflip');
+    cpSync(FIXTURE_PART, dir, { recursive: true });
+    // the fixture finds its scripts beside its own path, so its real driver stays in the folder
+    renameSync(join(dir, 'driver'), join(dir, 'driver.real'));
+    writeFileSync(join(dir, 'driver'), '#!/bin/sh\nif [ "$1" = store.get ] && [ $# -eq 3 ] && [ "$3" = a/bad ]; then "$0.real" "$@" | tr \'\\377\' \'\\376\'; exit 0; fi\nexec "$0.real" "$@"\n', { mode: 0o755 });
+    const r = await behavior(sb, [dir]);
+    expect(r.stdout).toBe('driver behavior: differs at step g05 (get the value of invalid UTF-8): stdout differs, 9 bytes on posix, 9 on fixflip\n');
+    expect(r.code).toBe(1);
+  });
+
   it('[the-engine-r-bhv01] a reference that refuses every step answers cannot run, never same, though the candidate refuses alike', async () => {
     const sb = stage('posix', 'behavior-refuser');
     writeFileSync(join(sb, '.contexture/storage/drivers/posix/driver'), REFUSER, { mode: 0o755 });
