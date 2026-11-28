@@ -18,7 +18,8 @@ storage/
   scripts/store-move        the private move engine: every namespace from one driver to another
                             (preflight, copy and verify, check, unwind, retire), through the resolver
   scripts/store-key.awk     the one key rule: the awk functions the dispatch gate and every bundled
-                            driver read (the key, the prefixes, the leading run fold set)
+                            driver read (the key, the prefixes, the leading run fold set, and the
+                            put paths' test of a segment Windows cannot store as a file name)
   scripts/store-search      the private exact search engine
   scripts/store-search.awk  the engine's parser, extractor, and matcher
   scripts/store-b64         the private base64 encoder of a stored value
