@@ -515,10 +515,15 @@ const HOST = (
 
 const cargoVersion = (): string => readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(/^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m)?.[1] ?? '';
 
-// a folder holding a uname that answers the given system and machine, put first on PATH
-function unameShim(os: string, arch: string): Record<string, string> {
+// a folder holding a uname that answers the given system and machine, put first on PATH; given
+// translated, a sysctl answering sysctl.proc_translated with it, or refusing the key when null
+function unameShim(os: string, arch: string, translated?: string | null): Record<string, string> {
   const bin = sandbox('uname-shim');
   put(join(bin, 'uname'), `#!/bin/sh\ncase "$1" in -m) echo ${arch} ;; *) echo ${os} ;; esac\n`, 0o755);
+  if (translated !== undefined) {
+    const answer = translated === null ? `echo "sysctl: unknown oid '$2'" >&2; exit 1` : `echo ${translated}`;
+    put(join(bin, 'sysctl'), `#!/bin/sh\n[ "$1 $2" = "-n sysctl.proc_translated" ] || exit 1\n${answer}\n`, 0o755);
+  }
   return { PATH: `${bin}:${process.env.PATH ?? ''}` };
 }
 
@@ -642,6 +647,20 @@ const served = (repo: string, env: Record<string, string> = {}): Record<string, 
       const r = await exec('sh', [INSTALL_SH, `--tag=${tag}`, '--dir', sb, '--dry-run'], { cwd: caller, env: served(repo, unameShim(os, arch)) });
       expect(r.code, r.stderr).toBe(0);
       expect(r.stdout).toContain(`file://${repo}/releases/download/${tag}/contexture-${triple}.tar.gz`);
+    }
+  });
+
+  it('a shell under Rosetta on Apple silicon (uname -m x86_64, sysctl.proc_translated 1) picks the native aarch64-apple-darwin archive, while an untranslated shell and an Intel Mac without the key keep x86_64-apple-darwin', async () => {
+    const caller = sandbox('install-rosetta-caller');
+    for (const [translated, triple] of [
+      ['1', 'aarch64-apple-darwin'],
+      ['0', 'x86_64-apple-darwin'],
+      [null, 'x86_64-apple-darwin'],
+    ] as const) {
+      const sb = sandbox('install-rosetta');
+      const r = await exec('sh', [INSTALL_SH, `--tag=${TAG}`, '--dir', sb, '--dry-run'], { cwd: caller, env: served(repo, unameShim('Darwin', 'x86_64', translated)) });
+      expect(r.code, r.stderr).toBe(0);
+      expect(r.stdout, `translated ${translated}`).toContain(`file://${repo}/releases/download/${TAG}/contexture-${triple}.tar.gz`);
     }
   });
 

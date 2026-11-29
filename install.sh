@@ -361,11 +361,18 @@ read_version_from_file() {
 SHIPPED_TRIPLES="aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-musl, aarch64-unknown-linux-musl"
 
 # platform_triple: this machine's target triple from uname -s and uname -m, nothing for a
-# platform no release ships
+# platform no release ships; a shell under Rosetta reads x86_64 on Apple silicon, where
+# sysctl.proc_translated answers 1 and the native arm64 build runs
 platform_triple() {
   case "$(uname -s 2>/dev/null)/$(uname -m 2>/dev/null)" in
     Darwin/arm64) printf 'aarch64-apple-darwin\n' ;;
-    Darwin/x86_64) printf 'x86_64-apple-darwin\n' ;;
+    Darwin/x86_64)
+      if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+        printf 'aarch64-apple-darwin\n'
+      else
+        printf 'x86_64-apple-darwin\n'
+      fi
+      ;;
     Linux/x86_64) printf 'x86_64-unknown-linux-musl\n' ;;
     Linux/aarch64|Linux/arm64) printf 'aarch64-unknown-linux-musl\n' ;;
   esac
