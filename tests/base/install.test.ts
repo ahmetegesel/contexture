@@ -1,5 +1,6 @@
 import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { exec } from '../support/exec';
@@ -521,6 +522,26 @@ function unameShim(os: string, arch: string): Record<string, string> {
   return { PATH: `${bin}:${process.env.PATH ?? ''}` };
 }
 
+// each entry of a gzipped tar whose header, or pax record, names an owner other than uid and gid
+// 0 with no account name: '<entry> <uid>:<gid>:<uname>:<gname> <pax owner records>'
+function ownedEntries(tgz: string): string[] {
+  const t = gunzipSync(readFileSync(tgz));
+  const field = (h: Buffer, at: number, n: number): string => h.subarray(at, at + n).toString('latin1').replace(/\0[\s\S]*$/, '');
+  const octal = (h: Buffer, at: number, n: number): number => parseInt(field(h, at, n).trim() || '0', 8);
+  const out: string[] = [];
+  for (let at = 0; at + 512 <= t.length; ) {
+    const h = t.subarray(at, at + 512);
+    if (h.every((b) => b === 0)) break;
+    const size = octal(h, 124, 12);
+    const owner = [octal(h, 108, 8), octal(h, 116, 8), field(h, 265, 32), field(h, 297, 32)].join(':');
+    const type = field(h, 156, 1);
+    const pax = type === 'x' || type === 'g' ? (t.subarray(at + 512, at + 512 + size).toString('latin1').match(/ (uid|gid|uname|gname)=[^\n]*/g) ?? []) : [];
+    if (owner !== '0:0::' || pax.some((r) => !/^ (uid=0|gid=0|uname=|gname=)$/.test(r))) out.push(`${field(h, 0, 100)} ${owner} ${pax.join('')}`);
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+
 // install.sh against a repository served from a folder: its release downloads and source
 // tarballs read as file:// URLs, so the download path runs with no network
 const served = (repo: string, env: Record<string, string> = {}): Record<string, string> => ({ CTX_INSTALL_REPO_URL: `file://${repo}`, ...env });
@@ -559,6 +580,14 @@ const served = (repo: string, env: Record<string, string> = {}): Record<string, 
     await expectBooted(sb);
     expect(readdirSync(join(sb, '.contexture/plugins')).sort()).toEqual(CATALOG);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((e) => e.startsWith('install.'))).toEqual([]);
+  });
+
+  it('the assembled archive owns every entry by uid and gid 0 with no account name, so an extraction as root never hands the drawer to the build machine account', async () => {
+    expect(ownedEntries(join(repo, 'releases/download', TAG, archiveName(HOST!)))).toEqual([]);
+    const planted = sandbox('owned-planted');
+    put(join(planted, 't/f'), 'x\n');
+    expect((await exec('tar', ['--owner=4242', '--group=4242', '-c', '-z', '-f', join(planted, 'o.tgz'), '-C', planted, 't'], { cwd: planted })).code).toBe(0);
+    expect(ownedEntries(join(planted, 'o.tgz'))).not.toEqual([]);
   });
 
   it('--from a local platform archive installs the binary at every placed path, and the workspace boots', async () => {

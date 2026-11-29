@@ -31,7 +31,8 @@ function recordSum(out: string, name: string): string {
 }
 
 // assembles <out>/contexture-<triple>.tar.gz from the tree HEAD commits with the binary at every
-// placed path, then records its sum; returns the sum line
+// placed path, each entry owned by uid and gid 0 with no account name (GNU tar and bsdtar take
+// the same flags), then records its sum; returns the sum line
 export function assemble(triple: string, binary: string, out: string): string {
   if (!TRIPLES.includes(triple)) throw new Error(`no release ships ${triple} (the shipped: ${TRIPLES.join(', ')})`);
   const bin = resolve(binary);
@@ -45,7 +46,7 @@ export function assemble(triple: string, binary: string, out: string): string {
     run('git', ['-c', 'tar.umask=022', 'archive', '--format=tar', '-o', join(stage, 'tree.tar'), 'HEAD', '--', ...ARCHIVED], ROOT);
     run('tar', ['-x', '-p', '-f', join(stage, 'tree.tar'), '-C', tree], stage);
     placeNative(tree, bin);
-    run('tar', ['--no-xattrs', '-c', '-z', '-f', join(dest, archiveName(triple)), '-C', tree, 'base', 'plugins'], stage);
+    run('tar', ['--no-xattrs', '--owner=0', '--group=0', '--numeric-owner', '-c', '-z', '-f', join(dest, archiveName(triple)), '-C', tree, 'base', 'plugins'], stage);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
