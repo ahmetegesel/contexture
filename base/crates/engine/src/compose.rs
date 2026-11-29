@@ -1,5 +1,5 @@
-//! compose: the core's composer, answering the shell composer's calling convention byte for
-//! byte. It composes the generated law layer AGENTS.generated.md at the workspace root from the
+//! compose: the core's composer, run in process by ctx compose and by the package installer,
+//! answering the shell composer's arguments, lines, and exit codes byte for byte. It composes the generated law layer AGENTS.generated.md at the workspace root from the
 //! core law source, the effective modules' manifests and laws fragments, and the standalone
 //! law parts, or verifies it current under --check, which writes nothing. Every source reads
 //! alike in LF and CRLF (a carriage return before a newline read away, the checksums taken
@@ -15,7 +15,7 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::sync::Mutex;
 
-use ctx_storage::sys::{alive, dirname, enter, exists, is_dir, is_file, is_link, mkdir_p, mktemp_dir, move_entry, names, os_bytes, path_of, q, readable, remove_tree, self_path};
+use ctx_storage::sys::{alive, enter, exists, is_dir, is_file, is_link, mkdir_p, mktemp_dir, move_entry, names, os_bytes, path_of, q, readable, remove_tree};
 
 use crate::discovery::{is_builtin, manifest, name_ok, space, Manifest, Reserved};
 
@@ -42,7 +42,8 @@ fn say(b: &[u8]) {
     let _ = std::io::stderr().write_all(b);
 }
 
-pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+/// ctx compose over the drawer's laws folder: the composition, or the check under --check.
+pub fn main(laws_dir: &[u8], args: &[OsString]) -> i32 {
     let check = match args {
         [] => false,
         [a] if a.is_empty() => false,
@@ -52,7 +53,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             return 1;
         }
     };
-    let Some(dir) = enter(&dirname(&self_path(argv0))) else { return 2 };
+    let Some(dir) = enter(laws_dir) else { return 2 };
     compose(&dir, check, true)
 }
 

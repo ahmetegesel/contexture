@@ -47,8 +47,8 @@ describe.concurrent('the changed-files map selects a project for every tracked p
     expect(projectsOf('.contexture/modules/unit/scripts/data')).toEqual([]);
   });
 
-  it('a composer change selects the engine project, whose builtin cases pin the composer usage and pass through', () => {
-    expect(projectsOf('base/.contexture/laws/compose')).toEqual(expect.arrayContaining(['engine', 'laws', 'governance']));
+  it('a composer change, a native source, selects the engine project, whose builtin cases pin the composer usage, and the laws project', () => {
+    expect(projectsOf('base/crates/engine/src/compose.rs')).toEqual(expect.arrayContaining(['engine', 'laws', 'governance']));
   });
 
   it('the map names only declared projects, and every declared project is reachable from it', () => {

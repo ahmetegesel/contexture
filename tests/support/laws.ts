@@ -16,7 +16,6 @@ export function synth(overlay?: string): string {
   mkdirSync(join(sb, '.contexture/laws'), { recursive: true });
   mkdirSync(join(sb, '.contexture/tmp'), { recursive: true });
   copyFileSync(join(ROOT, 'base/.contexture/ctx'), join(sb, '.contexture/ctx'));
-  copyFileSync(join(ROOT, 'base/.contexture/laws/compose'), join(sb, '.contexture/laws/compose'));
   copyFileSync(join(SYNTH, 'core.md'), join(sb, '.contexture/laws/core.md'));
   cpSync(join(SYNTH, 'modules'), join(sb, '.contexture/modules'), { recursive: true });
   cpSync(join(SYNTH, 'extensions'), join(sb, '.contexture/extensions'), { recursive: true });

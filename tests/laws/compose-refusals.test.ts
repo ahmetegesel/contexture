@@ -108,20 +108,6 @@ describe.concurrent('the compose refusals', () => {
     await refusal(sb, 2, 'missing core law source');
   });
 
-  it('[modules-r19] keeps the direct composer call working, and the native composer, reading the manifests itself, needs no engine', async () => {
-    const sb = fresh(composed);
-    const before = layerBytes(sb);
-    const direct = () => exec('./.contexture/laws/compose', [], { cwd: sb });
-    const ok = await direct();
-    expect(ok.code).toBe(0);
-    expect(ok.stderr).toBe('');
-    rmSync(join(sb, '.contexture/ctx'));
-    const r = await direct();
-    expect(r.code).toBe(0);
-    expect(r.stderr).toBe('');
-    expect(layerBytes(sb)).toEqual(before);
-  });
-
   it("[modules-r19] ends by SIGPIPE when its stderr is a broken pipe, the layer written and its scratch already removed, as the shell composer's exit trap removed it", async () => {
     const sb = stage('posix', 'compose-broken-stderr');
     const brokenStderr = 'pipe(R, W) or die; close R; open(STDERR, ">&", \\*W) or die; close W; $SIG{PIPE} = "DEFAULT"; exec @ARGV or die';

@@ -16,15 +16,14 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['base/AGENTS.md', ['laws', 'governance']],
   ['base/.contexture/ONBOARDING.md', ['governance']],
   ['base/.contexture/laws/**', ['laws', 'governance']],
-  ['base/.contexture/laws/compose', ['governance', 'engine']],
   ['base/.contexture/modules/run/**', ['filters', 'engine', 'toolchain-filters', 'governance']],
   ['base/.contexture/modules/unit/**', ['unit-record', 'unit-verbs', 'hooks', 'base', 'integration', 'driver-smoke', 'governance']],
   ['base/.contexture/modules/lane/**', ['unit-verbs', 'base', 'integration', 'governance']],
   ['base/.contexture/modules/store/**', ['store-module', 'base', 'engine', 'laws', 'governance']],
   ['base/.contexture/modules/rhythm/**', ['unit-verbs', 'base', 'packages', 'laws', 'engine', 'integration', 'governance']],
   ['base/.contexture/storage/**', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'packages', 'governance']],
-  // the native ctx's Rust sources: the binary they build is the engine at .contexture/ctx and is
-  // placed at the storage core's and the composer's paths
+  // the native ctx's Rust sources: the binary they build is the engine at .contexture/ctx, its
+  // composer included, and is placed at the storage core's paths
   ['base/Cargo.toml', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'filters', 'hooks', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'toolchain-filters', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
   ['base/Cargo.lock', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'filters', 'hooks', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'toolchain-filters', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
   ['base/crates/**', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'filters', 'hooks', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'toolchain-filters', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],

@@ -1,19 +1,14 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ROOT } from '../support/root';
 import { blockClauses, CORE_SRC } from '../support/laws';
-import { isPlaced, NATIVE_BINARY } from '../support/native';
+import { PLACED } from '../support/native';
 
-const COMPOSE = 'base/.contexture/laws/compose';
 const SKELETON = 'laws layout boot record journal backlog query interact rhythms subagents refresh close handoff update';
 
 describe.concurrent('the core law source and the composer', () => {
-  it('ships the core source, and the build places the native binary at the composer path, executable', () => {
+  it('ships the core source, and the composer is ctx compose itself: the build places nothing in the laws folder', () => {
     expect(existsSync(CORE_SRC)).toBe(true);
-    expect(isPlaced(COMPOSE)).toBe(true);
-    expect(statSync(join(ROOT, COMPOSE)).mode & 0o111).toBe(0o111);
-    expect(readFileSync(join(ROOT, COMPOSE)).equals(readFileSync(NATIVE_BINARY))).toBe(true);
+    expect(PLACED.filter((p) => p.startsWith('base/.contexture/laws/'))).toEqual([]);
   });
 
   it('keeps the 14-block skeleton in order, the version on line 1, the storage layout line, and an empty @record', () => {

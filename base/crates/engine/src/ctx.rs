@@ -12,7 +12,7 @@
 use std::ffi::OsString;
 use std::process::Command;
 
-use ctx_storage::sys::{is_file, os_bytes, path_of, q};
+use ctx_storage::sys::{os_bytes, path_of, q};
 
 use crate::help::{err, put, Help, To};
 use crate::listing::{module_dir, Drawer};
@@ -43,7 +43,7 @@ fn retired(v: &[u8]) -> Option<&'static [u8]> {
 
 const COMPOSE_HELP: &[u8] = b"usage: ctx compose [--check]
 composes the generated law layer from the core law source and the laws of the effective modules, or verifies it current; --check writes nothing and reads a stale layer as rc 1
-exit codes: 0 current or composed; 1 stale under --check, or a content refusal; 2 an I/O refusal or a missing composer
+exit codes: 0 current or composed; 1 stale under --check, or a content refusal; 2 an I/O refusal
 ";
 
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
@@ -98,8 +98,8 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     }
 }
 
-/// compose_builtin: a sole --help or -h answered here, else the core's composer exec'd with the
-/// arguments, streams, and exit code unchanged.
+/// compose_builtin: a sole --help or -h answered here, else the core's composer run in process
+/// over the drawer's laws folder.
 fn compose(d: &Drawer, args: &[OsString]) -> i32 {
     if let [one] = args {
         if one == "--help" || one == "-h" {
@@ -107,14 +107,7 @@ fn compose(d: &Drawer, args: &[OsString]) -> i32 {
             return 0;
         }
     }
-    let c = q(&[&d.dir, b"/laws/compose"]);
-    if !is_file(&c) {
-        err(b"compose: missing composer: .contexture/laws/compose");
-        return 2;
-    }
-    let mut cmd = Command::new(path_of(&c));
-    cmd.args(args);
-    exec(cmd, &c)
+    crate::compose::main(&q(&[&d.dir, b"/laws"]), args)
 }
 
 /// The program takes the process over in the caller's entry signal state; a file of no
