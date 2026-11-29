@@ -96,11 +96,12 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
     expect(scratch).toBeGreaterThan(740);
-    // the store class (a driver's own writes into its namespace roots) and the laws class (the
-    // generated law layer) list no shipped line: the posix driver and the composer are the native
-    // binary, outside this shell census (native-census.txt holds their writes), and the classes
-    // stay for a shell driver that ships again and for the table's vocabulary
-    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => c !== 'store' && c !== 'laws').sort());
+    // the store class (a driver's own writes into its namespace roots), the config class (the
+    // configuration's locked writer), and the laws class (the generated law layer) list no shipped
+    // line: the posix driver, the configuration owner, and the composer are the native binary,
+    // outside this shell census (native-census.txt holds their writes), and the classes stay for
+    // a shell writer that ships again and for the table's vocabulary
+    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => c !== 'store' && c !== 'config' && c !== 'laws').sort());
     expect(Object.values(r.classes).reduce((a, b) => a + b, 0)).toBe(listed);
     expect(r.code).toBe(0);
   });

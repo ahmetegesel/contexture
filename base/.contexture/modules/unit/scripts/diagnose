@@ -53,11 +53,10 @@ config_status="absent"
 config_driver=""
 if [ -f "$config_file" ]; then
   config_status="present"
-  if [ -n "${VB_CONFIG_LIB:-}" ] && [ -f "$VB_CONFIG_LIB" ]; then
-    . "$VB_CONFIG_LIB"
-    config_driver=$(cfg_get_file "$config_file" storage.driver 2>/dev/null) || config_driver=""
+  if [ -n "$VB_ENGINE" ]; then
+    config_driver=$("$VB_ENGINE" config get-file "$config_file" storage.driver 2>/dev/null) || config_driver=""
     if [ -z "$config_driver" ]; then
-      config_driver=$(cfg_get_file "$config_file" session.storage.driver 2>/dev/null) || config_driver=""
+      config_driver=$("$VB_ENGINE" config get-file "$config_file" session.storage.driver 2>/dev/null) || config_driver=""
     fi
   fi
 fi

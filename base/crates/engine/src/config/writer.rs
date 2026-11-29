@@ -1,0 +1,277 @@
+//! The configuration's locked writer (cfg_write_locked): the lock folder config.lock under the
+//! drawer's lock folder holding its holder pid, a dead holder's lock taken over at once and a
+//! pid-less one after ten polls of grace, a live holder refused after 600 polls 0.1 s apart; the
+//! new text staged beside the configuration as config.tmp.<pid> and renamed onto it, every
+//! other line kept byte for byte, CRLF included. A hangup, interrupt, or termination while it
+//! writes removes the stage and the lock and exits 129, 130, or 143.
+
+use std::sync::{Mutex, Once};
+
+use ctx_storage::conf::{line, records, text, Line};
+use ctx_storage::sys::{alive, copy_file, is_file, mkdir_p, path_of, q, remove_tree};
+
+use super::schema::line_value;
+use super::say;
+
+/// What a signal's cleanup removes while the writer runs.
+struct Hold {
+    active: bool,
+    lock: Option<Vec<u8>>,
+    tmp: Option<Vec<u8>>,
+}
+
+static HOLD: Mutex<Hold> = Mutex::new(Hold { active: false, lock: None, tmp: None });
+static TRAPS: Once = Once::new();
+
+fn hold() -> std::sync::MutexGuard<'static, Hold> {
+    HOLD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn clean(h: &mut Hold) {
+    if let Some(t) = h.tmp.take() {
+        let _ = std::fs::remove_file(path_of(&t));
+    }
+    if let Some(l) = h.lock.take() {
+        remove_tree(&l);
+    }
+}
+
+fn on_signal(code: i32) -> ! {
+    let mut h = hold();
+    if !h.active {
+        ctx_storage::sys::die_by(code - 128);
+    }
+    clean(&mut h);
+    ctx_storage::sys::exit_now(code)
+}
+
+pub enum Mode<'a> {
+    Set(&'a [u8]),
+    Raw(&'a [u8]),
+    Unset,
+    /// the saved file (or "-" for none) put back while the configuration equals the expected file
+    Restore(&'a [u8]),
+}
+
+/// cfg_validate_str: no carriage return, no newline, valid UTF-8.
+pub fn plain(label: &[u8], what: &[u8], v: &[u8]) -> Result<(), Vec<u8>> {
+    let why: &[u8] = if v.contains(&b'\r') {
+        b"holds a carriage return"
+    } else if v.contains(&b'\n') {
+        b"holds a newline"
+    } else if std::str::from_utf8(v).is_err() {
+        b"is not valid UTF-8"
+    } else {
+        return Ok(());
+    };
+    Err(q(&[label, b": error: ", what, b" ", why, b" (ERR_INVALID_ARGUMENT)"]))
+}
+
+/// cfg_write_key_ok
+fn key_ok(key: &[u8]) -> Result<(), Vec<u8>> {
+    if key.is_empty() {
+        return Err(b"config: error: configuration key cannot be empty (ERR_INVALID_ARGUMENT)".to_vec());
+    }
+    plain(b"config", &q(&[b"key '", key, b"'"]), key)?;
+    if key.iter().any(|c| b" \t\x0b\x0c:=#".contains(c)) {
+        return Err(q(&[b"config: error: malformed configuration key '", key, b"' (ERR_INVALID_ARGUMENT)"]));
+    }
+    Ok(())
+}
+
+/// The configuration's lines with the key's lines replaced by one (in the first one's place,
+/// else appended) or removed; none when an unset finds no line of the key. The last line keeps
+/// a missing newline when it is an untouched one.
+fn rewrite(content: &[u8], key: &[u8], new: Option<&[u8]>) -> Option<Vec<u8>> {
+    let no_nl = content.last().is_some_and(|&c| c != b'\n');
+    let mut out: Vec<(Vec<u8>, bool)> = Vec::new();
+    let (mut found, mut done) = (false, false);
+    for raw in records(content) {
+        if let Line::Entry(k, _) = line(raw) {
+            if k == key {
+                found = true;
+                if let (Some(l), false) = (new, done) {
+                    out.push((l.to_vec(), true));
+                    done = true;
+                }
+                continue;
+            }
+        }
+        out.push((raw.to_vec(), false));
+    }
+    match new {
+        None if !found => return None,
+        Some(l) if !done => out.push((l.to_vec(), true)),
+        _ => {}
+    }
+    let last = out.len().saturating_sub(1);
+    let mut b = Vec::with_capacity(content.len() + 64);
+    for (j, (l, modded)) in out.into_iter().enumerate() {
+        b.extend_from_slice(&l);
+        if !(j == last && no_nl && !modded) {
+            b.push(b'\n');
+        }
+    }
+    Some(b)
+}
+
+const WRITE_FAIL: &[u8] = b"config: error: cannot write the workspace configuration (ERR_STORAGE_WRITE)";
+const STAGE_FAIL: &[u8] = b"config: error: cannot stage the workspace configuration (ERR_STORAGE_WRITE)";
+
+/// One write of the drawer's configuration under its lock; its exit code, each refusal's line
+/// printed. A restore answers 3 and writes nothing when the configuration's bytes differ from
+/// the expected file's (another writer changed it).
+pub fn write(ctx: &[u8], key: &[u8], mode: Mode) -> i32 {
+    if !matches!(mode, Mode::Restore(_)) {
+        if let Err(e) = key_ok(key) {
+            return say(1, &e);
+        }
+    }
+    if let Mode::Set(v) | Mode::Raw(v) = mode {
+        if v.is_empty() {
+            return say(1, &q(&[b"config: error: empty value for key '", key, b"' (use unset to remove a key) (ERR_INVALID_ARGUMENT)"]));
+        }
+        if let Err(e) = plain(b"config", &q(&[b"value for '", key, b"'"]), v) {
+            return say(1, &e);
+        }
+    }
+    let conf = q(&[ctx, b"/config"]);
+    if matches!(mode, Mode::Unset) && !is_file(&conf) {
+        return 0;
+    }
+    TRAPS.call_once(|| ctx_storage::sys::on_signals(on_signal));
+    hold().active = true;
+    let rc = locked(ctx, &conf, key, mode);
+    let mut h = hold();
+    clean(&mut h);
+    h.active = false;
+    rc
+}
+
+fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
+    let dir = q(&[ctx, b"/tmp/locks"]);
+    if !mkdir_p(&dir) {
+        return say(2, b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)");
+    }
+    let lock = q(&[&dir, b"/config.lock"]);
+    let pid = std::process::id().to_string();
+    let (mut n, mut miss, mut held) = (0, 0, false);
+    while n < 600 {
+        {
+            let mut h = hold();
+            if std::fs::create_dir(path_of(&lock)).is_ok() {
+                h.lock = Some(lock.clone());
+                if std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[pid.as_bytes(), b"\n"])).is_err() {
+                    drop(h);
+                    return say(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
+                }
+                held = true;
+            }
+        }
+        if held {
+            break;
+        }
+        let mut p = std::fs::read(path_of(&q(&[&lock, b"/pid"]))).unwrap_or_default();
+        while p.last() == Some(&b'\n') {
+            p.pop();
+        }
+        if p.is_empty() || !p.iter().all(u8::is_ascii_digit) {
+            miss += 1;
+            if miss >= 10 {
+                miss = 0;
+                if remove_tree(&lock) {
+                    continue;
+                }
+            }
+        } else if alive(&p) {
+            miss = 0;
+        } else if remove_tree(&lock) {
+            continue;
+        }
+        n += 1;
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if !held {
+        return say(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
+    }
+    let tmp = q(&[ctx, b"/config.tmp.", pid.as_bytes()]);
+    let land = |h: &mut Hold| {
+        let ok = std::fs::rename(path_of(&tmp), path_of(conf)).is_ok();
+        h.tmp = None;
+        ok
+    };
+    if let Mode::Restore(expected) = mode {
+        let same = is_file(conf) && matches!((std::fs::read(path_of(conf)), std::fs::read(path_of(expected))), (Ok(a), Ok(b)) if a == b);
+        if !same {
+            return 3;
+        }
+        if key == b"-" {
+            return if std::fs::remove_file(path_of(conf)).is_ok() { 0 } else { say(2, WRITE_FAIL) };
+        }
+        hold().tmp = Some(tmp.clone());
+        if !copy_file(key, &tmp) || !land(&mut hold()) {
+            return say(2, WRITE_FAIL);
+        }
+        return 0;
+    }
+    if matches!(mode, Mode::Unset) && !is_file(conf) {
+        return 0;
+    }
+    let existing = match text(conf) {
+        None => None,
+        Some(Ok(c)) => Some(c),
+        Some(Err(e)) => return say(2, e),
+    };
+    hold().tmp = Some(tmp.clone());
+    if std::fs::File::create(path_of(&tmp)).is_err() {
+        hold().tmp = None;
+        return say(2, STAGE_FAIL);
+    }
+    let new_line = match mode {
+        Mode::Set(v) => Some(q(&[key, b": ", &line_value(v)])),
+        Mode::Raw(v) => Some(q(&[key, b": ", v])),
+        _ => None,
+    };
+    let body = match &existing {
+        Some(c) => match rewrite(c, key, new_line.as_deref()) {
+            Some(b) => b,
+            None => return 0,
+        },
+        None => q(&[new_line.as_deref().unwrap_or_default(), b"\n"]),
+    };
+    if std::fs::write(path_of(&tmp), body).is_err() {
+        return say(2, if existing.is_some() { STAGE_FAIL } else { WRITE_FAIL });
+    }
+    if !land(&mut hold()) {
+        return say(2, WRITE_FAIL);
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{key_ok, rewrite};
+
+    fn rw(c: &str, k: &str, n: Option<&str>) -> Option<String> {
+        rewrite(c.as_bytes(), k.as_bytes(), n.map(str::as_bytes)).map(|b| String::from_utf8(b).unwrap())
+    }
+
+    #[test]
+    fn rewrites_as_the_shell_writer() {
+        assert_eq!(rw("# top\nfoo.k = one\n# mid\nfoo.k: two\nother.k: keep\n", "foo.k", Some("foo.k: three")).as_deref(), Some("# top\nfoo.k: three\n# mid\nother.k: keep\n"));
+        assert_eq!(rw("alpha.x: 1\nbeta.y: 2", "alpha.x", None).as_deref(), Some("beta.y: 2"));
+        assert_eq!(rw("alpha.x: 1\nbeta.y: 2", "missing", None), None);
+        assert_eq!(rw("a: 1", "b", Some("b: 2")).as_deref(), Some("a: 1\nb: 2\n"));
+        assert_eq!(rw("k: 1\r\nm: old\n# f\r\n", "m", Some("m: new")).as_deref(), Some("k: 1\r\nm: new\n# f\r\n"));
+        assert_eq!(rw("only: 1\n", "only", None).as_deref(), Some(""));
+        assert_eq!(rw("", "a", Some("a: 1")).as_deref(), Some("a: 1\n"));
+    }
+
+    #[test]
+    fn refuses_keys_as_the_shell_writer() {
+        assert!(key_ok(b"a.b-c_d").is_ok());
+        for k in [&b""[..], b"a b", b"a:b", b"a=b", b"a#b", b"a\x0bb", b"a\rb", b"a\nb", b"\xff"] {
+            assert!(key_ok(k).is_err());
+        }
+    }
+}

@@ -232,9 +232,13 @@ if [ "$pkg_kind" = driver ]; then
   for _c in "$pi_home/config-lib" "$ws_root/.contexture/config-lib"; do
     if [ -f "$_c" ]; then pi_lib=$_c; break; fi
   done
-  [ -n "$pi_lib" ] || die 2 "the configuration library is not installed beside the installer"
+  pi_cfg=""
+  for _c in "$pi_home/engine" "$ws_root/.contexture/engine"; do
+    if [ -x "$_c" ]; then pi_cfg=$_c; break; fi
+  done
+  { [ -n "$pi_lib" ] && [ -n "$pi_cfg" ]; } || die 2 "the configuration library is not installed beside the installer"
   . "$pi_lib"
-  DL_WS=$ws_root DL_LABEL=package-install DL_BIN=$ctx_bin DL_SCR=$scratch DL_PKG=$pkg_name DL_PKG_ROOT=$pkg_root DL_ANSWER=${CTX_PACKAGE_OLD:-}
+  DL_WS=$ws_root DL_LABEL=package-install DL_BIN=$ctx_bin DL_CFG=$pi_cfg DL_SCR=$scratch DL_PKG=$pkg_name DL_PKG_ROOT=$pkg_root DL_ANSWER=${CTX_PACKAGE_OLD:-}
   dl_init
 fi
 
@@ -684,11 +688,7 @@ dl_exit() {
 driver_setting_ok() {
   _row=$(awk -F '\t' -v k="$1" '$1 == k { print; exit }' "$scratch/dcfg.rows")
   [ -n "$_row" ] || die 1 "$3: the '$pkg_driver' driver's config schema declares no key '$1'"
-  _t=$(printf '%s\n' "$_row" | awk -F '\t' '{ print $3 }')
-  _one=$(printf '%s\n' "$_row" | LC_ALL=C awk "$CFG_ESC_AWK"'BEGIN { FS = "\t" } { print cfg_unesc($4) }')
-  _min=$(printf '%s\n' "$_row" | awk -F '\t' '{ print $5 }')
-  _max=$(printf '%s\n' "$_row" | awk -F '\t' '{ print $6 }')
-  if ! { cfg_validate_str package-install "the value of '$1'" "$2" && cfg_schema_validate_value "$_t" "$_one" "$_min" "$_max" "$2" package-install "$1"; } 2> "$scratch/dcfg.err"; then
+  if ! "$pi_cfg" config setting-check "$payload_root/storage/drivers/$pkg_driver/config" "$1" "$2" package-install 2> "$scratch/dcfg.err"; then
     die 1 "$3: $(sed -n '1s/^package-install: error: //p' "$scratch/dcfg.err")"
   fi
 }
@@ -697,7 +697,7 @@ driver_settings_read() {
   : > "$scratch/dcfg.rows"
   _cf=$payload_root/storage/drivers/$pkg_driver/config
   if [ -f "$_cf" ]; then
-    cfg_schema_parse "$_cf" package-install > "$scratch/dcfg.rows" 2> "$scratch/dcfg.err" \
+    "$pi_cfg" config schema-parse "$_cf" package-install > "$scratch/dcfg.rows" 2> "$scratch/dcfg.err" \
       || die 1 "the '$pkg_driver' driver's config schema cannot be read: $(dl_first "$scratch/dcfg.err")"
   fi
   printf '%s' "${CTX_PACKAGE_DRIVER_CONFIG:-}" > "$scratch/dcfg.given"
@@ -719,15 +719,15 @@ driver_settings_read() {
 driver_settings_settle() {
   if [ "$dl_mode" = plain ]; then
     while IFS='	' read -r _k _val; do
-      _cur=$(cfg_get "storage.$_k" "$ws_root/.contexture" 2>/dev/null)
+      _cur=$("$pi_cfg" config get "storage.$_k" "$ws_root/.contexture" 2>/dev/null)
       [ "$_cur" = "$_val" ] || die 1 "--driver-config=$_k=$_val changes a setting of the configured driver '$pkg_driver', which holds the record: uninstall $pkg_name, then install it with --driver-config=$_k=$_val"
     done < "$scratch/dcfg.set"
     return 0
   fi
   for _k in $(awk -F '\t' '$2 == "required" && $7 == "0" { print $1 }' "$scratch/dcfg.rows"); do
     awk -F '\t' -v k="$_k" '$1 == k { f = 1 } END { exit(f ? 0 : 1) }' "$scratch/dcfg.set" && continue
-    _cur=$(cfg_get "storage.$_k" "$ws_root/.contexture" 2>/dev/null) && [ -n "$_cur" ] && continue
-    _val=$(cfg_answer_value package-install "installing '$pkg_name' needs the '$pkg_driver' driver's setting '$_k', which has no default" "--driver-config=$_k=<value>") || exit $?
+    _cur=$("$pi_cfg" config get "storage.$_k" "$ws_root/.contexture" 2>/dev/null) && [ -n "$_cur" ] && continue
+    _val=$("$pi_cfg" config answer-value package-install "installing '$pkg_name' needs the '$pkg_driver' driver's setting '$_k', which has no default" "--driver-config=$_k=<value>") || exit $?
     driver_setting_ok "$_k" "$_val" "the answer for '$_k'"
     printf '%s\t%s\n' "$_k" "$_val" >> "$scratch/dcfg.set"
   done
@@ -882,7 +882,7 @@ driver_pre() {
   dl_run_make || die 2 "the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing written)"
   trap 'dl_exit' EXIT
   dl_recover || exit $?
-  dl_conf=$(cfg_effective_driver "$ws_root/.contexture")
+  dl_conf=$("$pi_cfg" config driver "$ws_root/.contexture")
   if [ "$have_record" -eq 1 ] && [ "$dl_conf" = "$pkg_driver" ]; then
     dl_old_format=$(awk '$1 == "format" && NF == 2 { print $2; exit }' "$state_file")
     dl_old_format=${dl_old_format:-0}

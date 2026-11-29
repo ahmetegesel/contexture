@@ -5,7 +5,7 @@ import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { text } from './walk';
 
-const FORBID = /session\.sh|compact\.sh|session-[a-z]+\.awk|\.contexture\/scripts\/|laws\/compose(?![\w.-])|\.contexture\/package-(un)?install\b|plugins\/[^\s\/`'"]+\/(un)?install(?![\w.-])/;
+const FORBID = /session\.sh|compact\.sh|session-[a-z]+\.awk|\.contexture\/scripts\/|laws\/compose(?![\w.-])|\.contexture\/engine(?![\w.-])|\.contexture\/package-(un)?install\b|plugins\/[^\s\/`'"]+\/(un)?install(?![\w.-])/;
 
 const SURFACES = [
   'install.sh',
@@ -40,6 +40,10 @@ describe.concurrent('the main-surface forbid grep: no invocable raw tool path', 
 
   it('[modules-r19] the instrument reads the composer path and passes ctx compose and a test file name that only starts with it', () => {
     expect(hits('sh .contexture/laws/compose --check\nthe laws/compose-merge test\n.contexture/ctx compose\n')).toEqual(['sh .contexture/laws/compose --check']);
+  });
+
+  it('the instrument reads the private engine entry path and passes the public config verbs and other words', () => {
+    expect(hits('.contexture/engine config get search.timeout\nctx config get search.timeout\nthe engine config owner\n.contexture/engines/x\n')).toEqual(['.contexture/engine config get search.timeout']);
   });
 
   it('[the-engine-r22] the instrument reads the private installer paths and a plugin install script, and passes ctx package and the payload declaration', () => {

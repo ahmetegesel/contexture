@@ -265,7 +265,7 @@ describe.concurrent('the ctx search builtin', () => {
     expect((await run(sb, ['search', 'config', 'get', 'timeout'])).stdout).toBe('10\n');
   });
 
-  it('[the-engine-r-ha7uc] searches literal config via flag-first form, documents it in --help, covers search config sub-helps, and exits rc 2 cleanly without config-lib', async () => {
+  it('[the-engine-r-ha7uc] searches literal config via flag-first form, documents it in --help, covers search config sub-helps, and exits rc 2 cleanly without its configuration entry', async () => {
     const sb = fresh(base);
     const help = await run(sb, ['search', '--help']);
     expect([help.code, help.stderr]).toEqual([0, '']);
@@ -300,8 +300,8 @@ describe.concurrent('the ctx search builtin', () => {
     expect([bareConfigFlag.code, bareConfigFlag.stdout]).toEqual([1, '']);
     expect(bareConfigFlag.stderr).toContain("unknown subcommand '--module=unit'");
 
-    // Missing config-lib exits rc 2 cleanly for both search config and search
-    rmSync(join(sb, '.contexture/config-lib'));
+    // A missing configuration entry exits rc 2 cleanly for both search config and search
+    rmSync(join(sb, '.contexture/engine'));
     const noLibCfg = await run(sb, ['search', 'config', 'get', 'timeout']);
     expect([noLibCfg.code, noLibCfg.stdout]).toEqual([2, '']);
     expect(noLibCfg.stderr).toContain('missing internal config library');

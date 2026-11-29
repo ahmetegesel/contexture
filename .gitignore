@@ -41,7 +41,7 @@ base/.contexture/tmp/
 base/AGENTS.generated.md
 # the native ctx: cargo's build output (CARGO_TARGET_DIR=target at the root, or base/target/
 # when cargo runs inside base/ without it) and the binary the build places at each shell file
-# it replaces, built from base/Cargo.toml and base/crates
+# it replaces and at its private engine entry, built from base/Cargo.toml and base/crates
 /target/
 /base/target/
 base/.contexture/storage/scripts/store-data
@@ -51,5 +51,6 @@ base/.contexture/storage/scripts/store-clear
 base/.contexture/storage/scripts/store-move
 base/.contexture/storage/scripts/driver-behavior
 base/.contexture/laws/compose
+base/.contexture/engine
 # local tooling stays untracked
 /tools/

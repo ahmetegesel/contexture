@@ -105,7 +105,11 @@ pu_lib=""
 for _c in "$pu_home/config-lib" "$ws_root/.contexture/config-lib"; do
   if [ -f "$_c" ]; then pu_lib=$_c; break; fi
 done
-[ -n "$pu_lib" ] || die 2 "the configuration library is not installed beside the uninstaller"
+pu_cfg=""
+for _c in "$pu_home/engine" "$ws_root/.contexture/engine"; do
+  if [ -x "$_c" ]; then pu_cfg=$_c; break; fi
+done
+{ [ -n "$pu_lib" ] && [ -n "$pu_cfg" ]; } || die 2 "the configuration library is not installed beside the uninstaller"
 . "$pu_lib"
 
 # the kept data of this package: every kept declaration whose origin names the package
@@ -188,7 +192,7 @@ if [ -z "$answer" ] && [ -n "$held" ]; then
   else
     _subject="'$pkg_name' is not installed and keeps its data: $held"
   fi
-  answer=$(cfg_answer package-uninstall "$_subject" keep --keep-data delete --delete-data) || exit $?
+  answer=$("$pu_cfg" config answer package-uninstall "$_subject" keep --keep-data delete --delete-data) || exit $?
 fi
 
 # The driver package run (docs/the-engine.md, Moving a record between backends): before
@@ -212,7 +216,7 @@ if [ "$pkg_kind" = driver ]; then
     ""|backup|delete) ;;
     *) die 1 "malformed old copy answer '${CTX_PACKAGE_OLD:-}' (backup or delete)" ;;
   esac
-  DL_WS=$ws_root DL_LABEL=package-uninstall DL_BIN=$ctx_bin DL_SCR=$scratch DL_PKG=$pkg_name DL_PKG_ROOT=${pkg_root:-} DL_ANSWER=${CTX_PACKAGE_OLD:-}
+  DL_WS=$ws_root DL_LABEL=package-uninstall DL_BIN=$ctx_bin DL_CFG=$pu_cfg DL_SCR=$scratch DL_PKG=$pkg_name DL_PKG_ROOT=${pkg_root:-} DL_ANSWER=${CTX_PACKAGE_OLD:-}
   dl_init
   dl_part=$ext_root/storage/drivers/$pkg_driver
   _v=$(dl_env_vars)
@@ -243,7 +247,7 @@ if [ "$pkg_kind" = driver ]; then
   trap 'on_sig 143' TERM
 
   dl_recover || exit $?
-  if [ "$(cfg_effective_driver "$ws_root/.contexture")" = "$pkg_driver" ]; then
+  if [ "$("$pu_cfg" config driver "$ws_root/.contexture")" = "$pkg_driver" ]; then
     dl_mode=out
     _lead="uninstalling '$pkg_name' moves the record back into posix and leaves the '$pkg_driver' driver's own storage, the old copy"
   else
@@ -275,9 +279,9 @@ driver_finish_out() {
 }
 
 driver_settings_unset() {
-  if [ -f "$dl_part/config" ] && cfg_schema_parse "$dl_part/config" package-uninstall > "$scratch/dcfg.rows" 2>/dev/null; then
+  if [ -f "$dl_part/config" ] && "$pu_cfg" config schema-parse "$dl_part/config" package-uninstall > "$scratch/dcfg.rows" 2>/dev/null; then
     for _k in $(cut -f 1 "$scratch/dcfg.rows"); do
-      cfg_unset "storage.$_k" "$ws_root/.contexture" 2>/dev/null \
+      "$pu_cfg" config unset "storage.$_k" "$ws_root/.contexture" 2>/dev/null \
         || dl_err "warning: the setting storage.$_k cannot be unset; unset it with ctx store config unset $_k"
     done
   fi

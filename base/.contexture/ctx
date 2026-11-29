@@ -60,13 +60,17 @@
 # (.contexture/laws/compose) before discovery, the built-in package group
 # execs the private .contexture/package-install or package-uninstall, and the built-in
 # search runs every module's search verb as a bounded child and groups the answers.
+# Configuration is the native configuration owner's, reached through the private engine
+# entry .contexture/engine (engine config <form> ...): the built-in config execs its verb
+# form, search config its owner form, and the search bound and the package lines read and
+# write through it.
 
 dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$dir/.." && pwd)
 modules_root="$dir/modules"
 extension_modules_root="$dir/extensions/modules"
 ctx_bin="$dir/ctx"
-[ -f "$dir/config-lib" ] && . "$dir/config-lib"
+engine="$dir/engine"
 
 ctx_err() {
   printf 'ctx: %s\n' "$*" >&2
@@ -2214,14 +2218,14 @@ pkg_decl_lines() {
 # file made when absent and replaced whole, never half written; a removal the file holds no
 # line for writes nothing, so an absent file stays absent
 pkg_decl_write() {
-  if ! command -v cfg_set_raw >/dev/null 2>&1; then
+  if [ ! -f "$engine" ]; then
     ctx_err "package: missing internal config library"
     return 2
   fi
   if [ $# -gt 1 ]; then
-    cfg_set_raw "package.$1" "$2" "$dir"
+    "$engine" config set-raw "package.$1" "$2" "$dir"
   else
-    cfg_unset "package.$1" "$dir"
+    "$engine" config unset "package.$1" "$dir"
   fi
 }
 
@@ -3203,13 +3207,13 @@ search_refuse() {
 }
 
 # search_timeout: the bound in seconds from the search.timeout line of the workspace
-# configuration via config-lib; 10 when absent or empty
+# configuration read through the configuration owner; 10 when absent or empty
 search_timeout() {
-  if ! command -v cfg_get >/dev/null 2>&1; then
+  if [ ! -f "$engine" ]; then
     printf 'ctx search: missing internal config library\n' >&2
     return 2
   fi
-  st_v=$(cfg_get search.timeout "$dir")
+  st_v=$("$engine" config get search.timeout "$dir")
   st_rc=$?
   if [ "$st_rc" -eq 2 ]; then
     exit 2
@@ -3348,12 +3352,14 @@ search_builtin() {
   fi
   if [ "${1:-}" = "config" ]; then
     shift
-    if ! command -v config_owner_verb >/dev/null 2>&1; then
+    if [ ! -f "$engine" ]; then
       ctx_err "search config: missing internal config library"
       exit 2
     fi
-    CTX_DIR=$dir CTX_ROOT=$root config_owner_verb search "ctx search config" "" "$@"
-    exit $?
+    CTX_DIR=$dir
+    CTX_ROOT=$root
+    export CTX_DIR CTX_ROOT
+    exec "$engine" config owner search "ctx search config" "" "$@"
   fi
   sb_q=""; sb_qset=0; sb_type=""; sb_mode=exact; sb_limit=20; sb_json=0; sb_module=""; sb_modset=0; sb_modes=0; sb_flags=0
   for sb_a in "$@"; do
@@ -3491,181 +3497,21 @@ search_builtin() {
 
 # ---------------------------------------------------------------------------
 # config: read-only workspace configuration assembly, answered before discovery
-# so a broken module never blocks inspecting configuration. Mutations belong
-# to each owning domain verb (ctx store config, ctx search config, ctx package,
-# and each module's ctx <module> config).
+# so a broken module never blocks inspecting configuration, by the native
+# configuration owner's verb form. Mutations belong to each owning domain verb
+# (ctx store config, ctx search config, ctx package, and each module's
+# ctx <module> config).
 
 config_load_line="  ctx config load [--module=<ns>] [--json]  assemble effective workspace configuration; read only"
 config_get_line="  ctx config get <ns>.<key>        read one effective configuration value; read only"
 config_schema_line="  ctx config schema [<ns>] [--json]  show declared configuration schemas; read only"
 
-show_config_help() {
-  cat <<'EOF'
-ctx config: inspect effective workspace configuration and declared schemas (read only)
-
-usage:
-  ctx config load [--module=<ns>] [--json]  assemble effective workspace configuration; unset keys without defaults are omitted
-  ctx config get <ns>.<key>                 read one effective configuration value by <namespace>.<key>
-  ctx config schema [<ns>] [--json]         show declared configuration schemas across core and modules
-  ctx config help [<sub-verb>]              show this summary or one sub-verb's detail
-
-notes:
-  ctx config is read only; change settings through their owning verbs:
-  ctx store config, ctx search config, ctx package, or ctx <module> config
-EOF
-}
-
-show_config_verb_help() {
-  case "$1" in
-    load)
-      cat <<'EOF'
-usage: ctx config load [--module=<ns>] [--json]
-assembles effective workspace configuration from declared schemas and the workspace configuration; unset keys without defaults are omitted and package declarations are excluded
---module=<ns>: limit output to one configuration namespace
---json: emit one compact JSON object on stdout
-exit codes: 0 assembled (warnings for undeclared or legacy keys print on stderr without failing); 1 bad flag, unknown namespace, or malformed schema; 2 unreadable configuration or schema
-EOF
-      ;;
-    get)
-      cat <<'EOF'
-usage: ctx config get <namespace>.<key>
-reads one effective configuration value from the workspace configuration or its schema default; package declarations are managed by ctx package list
-exit codes: 0 value printed; 1 unknown namespace, unknown key, unset key without default, or package.* query; 2 unreadable configuration
-EOF
-      ;;
-    schema)
-      cat <<'EOF'
-usage: ctx config schema [<namespace>] [--json]
-shows declared configuration schemas, types, bounds, defaults, and descriptions across core and discovered modules
---json: emit one compact JSON object on stdout
-exit codes: 0 schemas printed; 1 bad flag, unknown namespace, or malformed schema; 2 unreadable schema
-EOF
-      ;;
-    help)
-      cat <<'EOF'
-usage: ctx config help [<sub-verb>]
-prints the ctx config command summary or detail for one sub-verb (load, get, schema, help)
-exit codes: 0 help printed; 1 unknown sub-verb or extra argument
-EOF
-      ;;
-    *)
-      ctx_err "config help: unknown sub-verb '$1' (load, get, schema, or help)"
-      return 1
-      ;;
-  esac
-  return 0
-}
-
 config_builtin() {
-  case "${1:-}" in
-    ""|--help|-h)
-      if [ $# -gt 1 ]; then
-        ctx_err "config: $1 takes no argument; ctx config help <sub-verb> prints one sub-verb's detail"
-        exit 1
-      fi
-      show_config_help
-      exit 0
-      ;;
-    help)
-      shift
-      if [ $# -eq 1 ]; then
-        case "$1" in
-          --help|-h)
-            show_config_verb_help help
-            exit 0
-            ;;
-        esac
-      fi
-      if [ $# -eq 0 ]; then
-        show_config_help
-        exit 0
-      fi
-      if [ $# -gt 1 ]; then
-        ctx_err "config help: takes at most one sub-verb name"
-        exit 1
-      fi
-      show_config_verb_help "$1" || exit 1
-      exit 0
-      ;;
-    set|unset)
-      ctx_err "config $1: ctx config is read only; use the owning domain verb: ctx store config, ctx search config, ctx package, or ctx <module> config"
-      exit 1
-      ;;
-    load|get|schema)
-      ;;
-    *)
-      ctx_err "config: unknown sub-verb: $1 (ctx config load, ctx config get, ctx config schema, or ctx config help)"
-      exit 1
-      ;;
-  esac
-
-  if ! command -v cfg_assembly_load >/dev/null 2>&1; then
+  if [ ! -f "$engine" ]; then
     ctx_err "config: missing internal config library"
     exit 2
   fi
-
-  cb_verb=$1
-  shift
-  if [ $# -eq 1 ]; then
-    case "$1" in
-      --help|-h)
-        show_config_verb_help "$cb_verb"
-        exit 0
-        ;;
-    esac
-  fi
-
-  case "$cb_verb" in
-    load)
-      cb_mod=""
-      cb_json=0
-      for cb_a in "$@"; do
-        case "$cb_a" in
-          --module=)
-            ctx_err "config load: --module= names no namespace"
-            exit 1
-            ;;
-          --module=*)
-            cb_mod=$cb_a
-            ;;
-          --json)
-            cb_json=1
-            ;;
-          -*)
-            ctx_err "config load: unknown option '$cb_a' (ctx config load [--module=<ns>] [--json])"
-            exit 1
-            ;;
-          *)
-            ctx_err "config load: unexpected argument '$cb_a' (ctx config load [--module=<ns>] [--json])"
-            exit 1
-            ;;
-        esac
-      done
-      set -- "ctx config" "$dir"
-      [ -z "$cb_mod" ] || set -- "$@" "$cb_mod"
-      [ "$cb_json" -eq 0 ] || set -- "$@" --json
-      cfg_assembly_load "$@"
-      exit $?
-      ;;
-    get)
-      if [ $# -ne 1 ]; then
-        ctx_err "config get: usage: ctx config get <namespace>.<key>"
-        exit 1
-      fi
-      case "$1" in
-        -*)
-          ctx_err "config get: unknown option '$1' (ctx config get <namespace>.<key>)"
-          exit 1
-          ;;
-      esac
-      cfg_assembly_get "ctx config" "$dir" "$1"
-      exit $?
-      ;;
-    schema)
-      cfg_assembly_schema "ctx config" "$dir" "$@"
-      exit $?
-      ;;
-  esac
+  exec "$engine" config verb "$@"
 }
 
 # ---------------------------------------------------------------------------

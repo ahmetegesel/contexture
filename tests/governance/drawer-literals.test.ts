@@ -23,7 +23,6 @@ const OWNERS: readonly [file: string, line: string, why: string][] = [
   [FIXTURE, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the fixture driver\'s namespace lock probe (store_lock_held), the folder the native posix driver reads'],
   [`${FIXTURE_PART}/scripts/library`, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder in the fixture driver\'s own copy of the library'],
   [LIBRARY, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder, its own family (lib_lock)'],
-  ['base/.contexture/config-lib', '    cwl_lock_dir="$cwl_ctx/tmp/locks"', 'the config lock folder (cfg_write_locked)'],
 ];
 
 const owned = new Set(OWNERS.map(([file, line]) => `${file}\n${line}`));

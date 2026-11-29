@@ -26,11 +26,7 @@ const REDIRECT = /(?<![<>&0-9])[0-9]*(?:>>|>\||<>|>(?!&)|<(?![<&]))\s*(\S+)/g;
 const DEVICE = /^\/dev\/(?:null|stdin|stdout|stderr|tty|fd\/[0-9]+)$/;
 const KEYWORD = /(?:^|[\s;])(?:if|elif|while|until|!)\s/g;
 
-const CONFIG_LIB = 'base/.contexture/config-lib';
-const TTY_WHY = 'the answer seam\'s stdin switch inside the asking subshell: dash ends the subshell rc 2 at a failed open, the answer its silent || exit 2 gives under bash';
-const ALLOW: readonly [file: string, line: string, why: string][] = [
-  [CONFIG_LIB, '      exec < "$CTX_PACKAGE_TTY" || exit 2', TTY_WHY],
-];
+const ALLOW: readonly [file: string, line: string, why: string][] = [];
 const allowed = new Set(ALLOW.map(([file, line]) => `${file}\n${line}`));
 
 type Redirect = { file: string; line: string; at: number; builtin: string; verdict: 'unguarded' | 'listed' | 'guarded' };

@@ -19,11 +19,11 @@ if [ -z "${CTX_ROOT:-}" ]; then
   exit 2
 fi
 
-CFG_LIB="$CTX_ROOT/.contexture/config-lib"
-if [ ! -f "$CFG_LIB" ]; then
+# the configuration owner through the private engine entry, the storage hook run before a
+# set or an unset writes
+engine="$CTX_ROOT/.contexture/engine"
+if [ ! -f "$engine" ]; then
   printf 'store config: error: the internal config library is not installed (ERR_DRIVER_NOT_FOUND)\n' >&2
   exit 2
 fi
-. "$CFG_LIB"
-
-config_owner_verb storage 'ctx store config' cfg_validate_storage_driver "$@"
+exec "$engine" config owner storage 'ctx store config' storage "$@"

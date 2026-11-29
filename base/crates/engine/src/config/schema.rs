@@ -1,0 +1,430 @@
+//! The configuration schema: its line grammar (cfg_schema_parse_stream), the value check every
+//! write and default meets (val_check), and the quoting and escaping the answers print.
+
+use ctx_storage::conf::{parse_val, records, trim, trim_end, trim_start};
+use ctx_storage::sys::{is_file, path_of, q, readable};
+
+/// One declared key, as the nine column row carried it.
+#[derive(Clone)]
+pub struct Key {
+    pub key: Vec<u8>,
+    pub presence: Vec<u8>,
+    pub typ: Vec<u8>,
+    pub one_of: Vec<u8>,
+    pub min: Vec<u8>,
+    pub max: Vec<u8>,
+    pub default: Option<Vec<u8>>,
+    pub desc: Vec<u8>,
+}
+
+/// The core search schema, declared by the engine and never stored as a module.
+pub const SEARCH: &[u8] = b"timeout: optional integer min 1 default 10\n  Maximum seconds per module during fan-out search.\n";
+
+fn blank(c: u8) -> bool {
+    c == b' ' || c == b'\t'
+}
+
+fn ctl(c: u8) -> bool {
+    (1..=31).contains(&c) || c == 127
+}
+
+/// awk's word(): the text before the first space, else before the first tab.
+fn word(s: &[u8]) -> &[u8] {
+    match s.iter().position(|&c| c == b' ').or_else(|| s.iter().position(|&c| c == b'\t')) {
+        Some(i) => &s[..i],
+        None => s,
+    }
+}
+
+pub fn integer(s: &[u8]) -> bool {
+    let d = s.strip_prefix(b"-").unwrap_or(s);
+    match d {
+        [b'0'] => true,
+        [b'1'..=b'9', rest @ ..] => rest.iter().all(u8::is_ascii_digit),
+        _ => false,
+    }
+}
+
+/// awk's numeric value of a string of the integer shape.
+fn num(s: &[u8]) -> f64 {
+    std::str::from_utf8(s).ok().and_then(|t| t.parse().ok()).unwrap_or(0.0)
+}
+
+fn key_name(k: &[u8]) -> bool {
+    k.first().is_some_and(u8::is_ascii_lowercase) && k.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
+}
+
+/// The fields awk's split(s, a, /[ \t]+/) makes: an empty field before a leading run and after a
+/// trailing one.
+fn split_blanks(s: &[u8]) -> Vec<&[u8]> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i < s.len() {
+        if blank(s[i]) {
+            out.push(&s[start..i]);
+            while i < s.len() && blank(s[i]) {
+                i += 1;
+            }
+            start = i;
+        } else {
+            i += 1;
+        }
+    }
+    out.push(&s[start..]);
+    out
+}
+
+/// match(after, /[ \t]+default([ \t]|$)/): where the run before a default clause starts.
+fn default_clause(after: &[u8]) -> Option<usize> {
+    for i in 0..after.len() {
+        if !blank(after[i]) {
+            continue;
+        }
+        let mut j = i;
+        while j < after.len() && blank(after[j]) {
+            j += 1;
+        }
+        if after[j..].starts_with(b"default") && after.get(j + 7).is_none_or(|&c| blank(c)) {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// The value's fault against its declared type and bounds: its message and its code.
+pub fn check(k: &Key, val: &[u8]) -> Option<(Vec<u8>, &'static str)> {
+    const SCHEMA: &str = "ERR_SCHEMA_VIOLATION";
+    const INVALID: &str = "ERR_INVALID_ARGUMENT";
+    if val.contains(&b'\r') || val.contains(&b'\n') {
+        return Some((b"holds a newline or carriage return".to_vec(), INVALID));
+    }
+    if std::str::from_utf8(val).is_err() {
+        return Some((b"is not valid UTF-8".to_vec(), INVALID));
+    }
+    match k.typ.as_slice() {
+        b"string" => {
+            if val.is_empty() {
+                return Some((b"cannot be empty".to_vec(), SCHEMA));
+            }
+            if !k.one_of.is_empty() && !k.one_of.split(|&c| c == b'|').any(|v| v == val) {
+                return Some((q(&[b"'", val, b"' is not one of ", &k.one_of]), SCHEMA));
+            }
+            None
+        }
+        b"integer" => {
+            if !integer(val) {
+                return Some((q(&[b"takes an integer, not '", val, b"'"]), SCHEMA));
+            }
+            if !k.min.is_empty() && num(val) < num(&k.min) {
+                return Some((q(&[val, b" is less than minimum ", &k.min]), SCHEMA));
+            }
+            if !k.max.is_empty() && num(val) > num(&k.max) {
+                return Some((q(&[val, b" exceeds maximum ", &k.max]), SCHEMA));
+            }
+            None
+        }
+        b"boolean" => (val != b"true" && val != b"false").then(|| (q(&[b"takes true or false, not '", val, b"'"]), SCHEMA)),
+        b"path" => {
+            if val.is_empty() {
+                return Some((b"path cannot be empty".to_vec(), SCHEMA));
+            }
+            val.iter().any(|&c| ctl(c)).then(|| (b"path holds a control character".to_vec(), INVALID))
+        }
+        t => Some((q(&[b"unknown type ", t]), SCHEMA)),
+    }
+}
+
+/// cfg_schema_parse_stream: the declared keys in order, or the refusal's message.
+pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
+    let mut keys: Vec<Key> = Vec::new();
+    let mut last: Option<usize> = None;
+    for (i, raw) in records(text).into_iter().enumerate() {
+        let n = (i + 1).to_string();
+        let n = n.as_bytes();
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if line.contains(&b'\r') {
+            return Err(q(&[b"line ", n, b" holds a carriage return"]));
+        }
+        if std::str::from_utf8(line).is_err() {
+            return Err(q(&[b"line ", n, b" is not valid UTF-8"]));
+        }
+        let lead = trim_start(line);
+        if lead.is_empty() || lead[0] == b'#' {
+            last = None;
+            continue;
+        }
+        if let Some(d) = line.strip_prefix(b"  ") {
+            let Some(at) = last else { return Err(q(&[b"line ", n, b": orphaned description line with no preceding key"])) };
+            let k = &mut keys[at];
+            let mut d = d;
+            if k.desc.is_empty() {
+                if let Some(rest) = d.strip_prefix(b"description:") {
+                    if rest.first().is_some_and(|&c| blank(c)) {
+                        d = trim_start(rest);
+                    }
+                }
+            }
+            if trim_start(d).is_empty() {
+                return Err(q(&[b"line ", n, b": empty description line for key '", &k.key, b"'"]));
+            }
+            if !k.desc.is_empty() {
+                k.desc.push(b'\n');
+            }
+            k.desc.extend_from_slice(d);
+            continue;
+        }
+        if blank(line[0]) {
+            return Err(q(&[b"line ", n, b": unexpected indentation (descriptions use 2 spaces)"]));
+        }
+        let c = match line.iter().position(|&c| c == b':') {
+            Some(c) if c > 0 => c,
+            _ => return Err(q(&[b"line ", n, b": expected <key>: <required|optional> <type> ..."])),
+        };
+        let key = &line[..c];
+        if key == b"namespace" {
+            return Err(q(&[b"line ", n, b": 'namespace:' is not allowed in a config schema"]));
+        }
+        if !key_name(key) {
+            return Err(q(&[b"line ", n, b": invalid key '", key, b"' (expected ^[a-z][a-z0-9_-]*$)"]));
+        }
+        if keys.iter().any(|k| k.key == key) {
+            return Err(q(&[b"line ", n, b": key '", key, b"' declared twice"]));
+        }
+        let fail = |what: &[u8]| q(&[b"key '", key, b"': ", what]);
+        let rest = &line[c + 1..];
+        if !rest.first().is_some_and(|&c| blank(c)) {
+            return Err(fail(b"expected space after ':'"));
+        }
+        let rest = trim(rest);
+        let pres = word(rest);
+        let rest = trim_start(&rest[pres.len()..]);
+        if pres != b"required" && pres != b"optional" {
+            return Err(fail(&q(&[b"presence must be required or optional, not '", pres, b"'"])));
+        }
+        let typ = word(rest);
+        let mut rest = trim_start(&rest[typ.len()..]);
+        if !matches!(typ, b"string" | b"integer" | b"boolean" | b"path") {
+            return Err(fail(&q(&[b"type must be string, integer, boolean, or path, not '", typ, b"'"])));
+        }
+        let mut k = Key { key: key.to_vec(), presence: pres.to_vec(), typ: typ.to_vec(), one_of: Vec::new(), min: Vec::new(), max: Vec::new(), default: None, desc: Vec::new() };
+        let (mut has_oneof, mut has_min, mut has_max) = (false, false, false);
+        while !rest.is_empty() {
+            let cl = word(rest);
+            if cl == b"default" {
+                if pres == b"required" {
+                    return Err(fail(b"required key cannot declare a default"));
+                }
+                let raw = trim_start(&rest[7..]);
+                if raw.is_empty() {
+                    return Err(fail(b"default clause requires a value"));
+                }
+                let Some(v) = parse_val(raw) else { return Err(fail(b"malformed quoted default value")) };
+                if v.is_empty() {
+                    return Err(fail(b"default clause requires a value"));
+                }
+                if raw[0] != b'"' && raw[0] != b'\'' && v.iter().any(|&c| blank(c)) {
+                    return Err(fail(b"default must be the final clause"));
+                }
+                k.default = Some(v);
+                break;
+            } else if typ == b"string" && cl == b"one-of" {
+                if has_oneof {
+                    return Err(fail(b"duplicate one-of clause"));
+                }
+                let after = trim_start(&rest[6..]);
+                let raw = match default_clause(after) {
+                    Some(at) => {
+                        rest = trim_start(&after[at..]);
+                        trim_end(&after[..at])
+                    }
+                    None => {
+                        rest = b"";
+                        after
+                    }
+                };
+                if raw.is_empty() {
+                    return Err(fail(b"one-of clause requires values"));
+                }
+                if raw.iter().any(|&c| ctl(c)) {
+                    return Err(fail(b"one-of set holds a control character"));
+                }
+                for v in raw.split(|&c| c == b'|') {
+                    if v.is_empty() {
+                        return Err(fail(&q(&[b"one-of set '", raw, b"' holds an empty value"])));
+                    }
+                    if v.iter().any(|&c| blank(c)) {
+                        let w = split_blanks(v);
+                        if w.len() >= 2 && !w[1].is_empty() {
+                            return Err(fail(&q(&[b"unexpected clause '", w[1], b"' after one-of"])));
+                        }
+                        return Err(fail(&q(&[b"one-of value '", v, b"' cannot contain whitespace"])));
+                    }
+                }
+                k.one_of = raw.to_vec();
+                has_oneof = true;
+            } else if typ == b"integer" && (cl == b"min" || cl == b"max") {
+                let is_min = cl == b"min";
+                if (is_min && has_min) || (!is_min && has_max) {
+                    return Err(fail(&q(&[b"duplicate ", cl, b" clause"])));
+                }
+                let r = trim_start(&rest[3..]);
+                let mv = word(r);
+                if !integer(mv) {
+                    return Err(fail(&q(&[cl, b" takes an integer, not '", mv, b"'"])));
+                }
+                if is_min {
+                    has_min = true;
+                    k.min = mv.to_vec();
+                } else {
+                    has_max = true;
+                    k.max = mv.to_vec();
+                }
+                rest = trim_start(&r[mv.len()..]);
+            } else {
+                return Err(fail(&q(&[b"unsupported clause '", cl, b"' for type ", typ])));
+            }
+        }
+        if has_min && has_max && num(&k.min) > num(&k.max) {
+            return Err(fail(&q(&[b"min (", &k.min, b") exceeds max (", &k.max, b")"])));
+        }
+        if let Some(d) = &k.default {
+            if let Some((why, _)) = check(&k, d) {
+                return Err(fail(&q(&[b"invalid default '", d, b"': ", &why])));
+            }
+        }
+        last = Some(keys.len());
+        keys.push(k);
+    }
+    Ok(keys)
+}
+
+/// cfg_schema_parse <file> <label>: the declared keys, or the refusal line and its exit code.
+pub fn parse_file(file: &[u8], label: &[u8]) -> Result<Vec<Key>, (i32, Vec<u8>)> {
+    let read = || if is_file(file) && readable(file) { std::fs::read(path_of(file)).ok() } else { None };
+    let Some(b) = read() else { return Err((2, q(&[label, b": error: cannot read schema file (ERR_STORAGE_READ)"]))) };
+    if b.contains(&0) {
+        return Err((1, q(&[label, b": error: schema file contains a NUL byte (ERR_INVALID_ARGUMENT)"])));
+    }
+    parse_text(&b, label)
+}
+
+pub fn parse_text(b: &[u8], label: &[u8]) -> Result<Vec<Key>, (i32, Vec<u8>)> {
+    parse(b).map_err(|m| (1, q(&[label, b": error: ", &m, b" (ERR_INVALID_ARGUMENT)"])))
+}
+
+/// cfg_esc: the tab separated transport's escapes.
+pub fn esc(s: &[u8]) -> Vec<u8> {
+    let mut o = Vec::with_capacity(s.len());
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            _ => o.push(c),
+        }
+    }
+    o
+}
+
+/// The nine column row cfg_schema_parse prints.
+pub fn row(k: &Key) -> Vec<u8> {
+    let def = k.default.as_deref().unwrap_or_default();
+    let has = if k.default.is_some() { b"1" } else { b"0" };
+    q(&[&k.key, b"\t", &k.presence, b"\t", &k.typ, b"\t", &esc(&k.one_of), b"\t", &k.min, b"\t", &k.max, b"\t", has, b"\t", &esc(def), b"\t", &esc(&k.desc), b"\n"])
+}
+
+/// cfg_jq: a JSON string, control characters escaped, other bytes as they are.
+pub fn jq(s: &[u8]) -> Vec<u8> {
+    let mut o = Vec::with_capacity(s.len() + 2);
+    o.push(b'"');
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            c if c < 32 || c == 127 => o.extend_from_slice(format!("\\u{c:04x}").as_bytes()),
+            c => o.push(c),
+        }
+    }
+    o.push(b'"');
+    o
+}
+
+/// A value quoted for a configuration line or a schema's text, its backslashes and double
+/// quotes escaped, when `need` says it must be.
+fn quoted(v: &[u8], need: bool) -> Vec<u8> {
+    if v.is_empty() {
+        return b"\"\"".to_vec();
+    }
+    if !need {
+        return v.to_vec();
+    }
+    let mut o = vec![b'"'];
+    for &c in v {
+        if c == b'\\' || c == b'"' {
+            o.push(b'\\');
+        }
+        o.push(c);
+    }
+    o.push(b'"');
+    o
+}
+
+fn special(v: &[u8]) -> bool {
+    v.iter().any(|c| b"\"'\\#".contains(c))
+}
+
+/// cfg_format_val: the value a configuration line carries, quoted when it opens or ends with a
+/// blank or holds a quote, a backslash, or a hash.
+pub fn line_value(v: &[u8]) -> Vec<u8> {
+    let edge = v.first().is_some_and(|&c| blank(c)) || v.last().is_some_and(|&c| blank(c));
+    quoted(v, edge || special(v))
+}
+
+/// cfg_schema_val: a default in the schema's text form, quoted when it holds a blank, a quote,
+/// a backslash, or a hash.
+pub fn schema_value(v: &[u8]) -> Vec<u8> {
+    quoted(v, v.iter().any(|&c| blank(c)) || special(v))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{default_clause, line_value, parse, schema_value, split_blanks, word};
+
+    fn err(s: &str) -> String {
+        String::from_utf8(parse(s.as_bytes()).err().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn parses_as_the_shell_awk() {
+        let k = parse(b"mode: optional string one-of a|b\tdefault a # c\n  description: Picks.\n  More.\nn: optional integer min -1 max 10 default 3\n").unwrap();
+        assert_eq!((k[0].one_of.as_slice(), k[0].default.as_deref(), k[0].desc.as_slice()), (&b"a|b"[..], Some(&b"a"[..]), &b"Picks.\nMore."[..]));
+        assert_eq!((k[1].min.as_slice(), k[1].max.as_slice()), (&b"-1"[..], &b"10"[..]));
+        assert_eq!(err("k: optional\tstring default x\n"), "key 'k': presence must be required or optional, not 'optional\tstring'");
+        assert_eq!(err("k: optional string one-of a| b\n"), "key 'k': unexpected clause 'b' after one-of");
+        assert_eq!(err("k: optional string one-of a |b\n"), "key 'k': one-of value 'a ' cannot contain whitespace");
+        assert_eq!(err("k: optional integer min\n"), "key 'k': min takes an integer, not ''");
+        assert_eq!(err("k: optional integer min 2 max 1\n"), "key 'k': min (2) exceeds max (1)");
+        assert_eq!(err("k: optional string\n  description: \n"), "line 2: empty description line for key 'k'");
+        assert_eq!(err(":x\n"), "line 1: expected <key>: <required|optional> <type> ...");
+        assert_eq!(err("k: optional string\r\r\n"), "line 1 holds a carriage return");
+    }
+
+    #[test]
+    fn words_splits_and_quoting() {
+        assert_eq!(word(b"a\tb c"), b"a\tb");
+        assert_eq!(word(b"a\tb"), b"a");
+        assert_eq!(split_blanks(b" b"), vec![&b""[..], b"b"]);
+        assert_eq!(split_blanks(b"a "), vec![&b"a"[..], b""]);
+        assert_eq!(default_clause(b"a|b  default x"), Some(3));
+        assert_eq!(default_clause(b"a|defaults"), None);
+        assert_eq!(line_value(b" x"), b"\" x\"");
+        assert_eq!(line_value(b"a b"), b"a b");
+        assert_eq!(schema_value(b"a b"), b"\"a b\"");
+        assert_eq!(schema_value(br#"a"\"#), br#""a\"\\""#);
+    }
+}

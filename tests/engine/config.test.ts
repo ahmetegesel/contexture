@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { leaks } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
-import { holdLock, sleepShim } from '../support/locks';
+import { holdLock } from '../support/locks';
 import { shVerb, writeModule } from '../support/modules';
 import { addModule, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
@@ -220,7 +220,7 @@ describe.concurrent('the ctx config builtin', () => {
     expect(treeState(sb)).toBe(before);
   });
 
-  it('[the-engine-r-08d1g] supports load/get on --as aliases, --module=storage legacy warnings, --module without config, malformed schemas rc 1, malformed keys, and missing config-lib rc 2', async () => {
+  it('[the-engine-r-08d1g] supports load/get on --as aliases, --module=storage legacy warnings, --module without config, malformed schemas rc 1, malformed keys, and a missing configuration entry rc 2', async () => {
     const sb = stage('posix', 'config-edges');
     const pkg = plantPkg(sb, 'pkg-memo', 'memo');
     put(join(pkg, '.contexture/extensions/modules/memo/config'), 'limit: optional integer min 1 default 20\n  Max memos.\n');
@@ -265,15 +265,15 @@ describe.concurrent('the ctx config builtin', () => {
     expect((await run(sb, ['config', 'load'])).code).toBe(1);
     expect((await run(sb, ['config', 'schema'])).code).toBe(1);
 
-    // Missing config-lib refuses cleanly rc 2
-    rmSync(join(sb, '.contexture/config-lib'));
+    // A missing configuration entry refuses cleanly rc 2
+    rmSync(join(sb, '.contexture/engine'));
     const noLib = await run(sb, ['config', 'load']);
     expect([noLib.code, noLib.stdout]).toEqual([2, '']);
     expect(noLib.stderr).toContain('missing internal config library');
   });
 });
 
-describe.concurrent('ctx package and config-lib locked writer integration', () => {
+describe.concurrent('ctx package and the configuration owner locked writer integration', () => {
   it('install/uninstall preserves comments and unrelated keys byte-exact, and waits cleanly on config.lock', async () => {
     const sb = stage('posix', 'config-pkg-lock');
     const preset = '# header comment\nstorage.driver: posix\nsearch.timeout: 15\n\n# trailing comment\n';
@@ -281,9 +281,9 @@ describe.concurrent('ctx package and config-lib locked writer integration', () =
     plantPkg(sb, 'pkg-one', 'one');
     plantPkg(sb, 'pkg-two', 'two');
 
-    // Held live lock causes package install write to refuse rc 2 cleanly with shim
+    // Held live lock causes package install write to refuse rc 2 cleanly after the native writer's 60 s wait
     const release = holdLock(sb, 'config.lock', 'live');
-    const locked = await exec('./.contexture/ctx', ['package', 'install', 'catalog/pkg-one'], { cwd: sb, env: sleepShim() });
+    const locked = await exec('./.contexture/ctx', ['package', 'install', 'catalog/pkg-one'], { cwd: sb, timeout: 180_000 });
     release();
     expect(locked.code).toBe(2);
     expect(locked.stderr).toContain('ERR_STORAGE_LOCKED');

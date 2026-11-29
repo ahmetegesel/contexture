@@ -199,20 +199,6 @@ backups	base/.contexture/config-lib	a driver finish hook's backup folder (@drive
 backups	base/.contexture/config-lib	a driver finish hook's backup folder (@driver) under the move backup, made for it and removed when left empty	    mkdir -p "$dlo_b" 2>/dev/null || { DL_LINE="the backup folder cannot be made in the drawer"; return 2; }
 
 # config
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	            if rm -rf "$cwl_lock" 2>/dev/null; then
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	            if rm -rf "$cwl_lock" 2>/dev/null; then
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	          }' < /dev/null > "$cwl_tmp" 2>/dev/null || {
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	        printf '%s: %s\n' "$cwl_key" "$cwl_val" > "$cwl_tmp" 2>/dev/null || {
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	        rm -f "$cwl_conf" 2>/dev/null || {
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	        { sh -c 'printf "%s\n" "$PPID"' > "$cwl_lock/pid" 2>/dev/null || printf '%s\n' "$$" > "$cwl_lock/pid"; } 2>/dev/null || {
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	        }' "$cwl_conf" > "$cwl_tmp"
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	      [ -z "$cwl_lock_held" ] || rm -rf "$cwl_lock_held" 2>/dev/null
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	      [ -z "$cwl_tmp" ] || rm -f "$cwl_tmp" 2>/dev/null
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	      cp -p "$cwl_key" "$cwl_tmp" 2>/dev/null && mv -f "$cwl_tmp" "$cwl_conf" 2>/dev/null || {
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	      if mkdir "$cwl_lock" 2>/dev/null; then
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	    mkdir -p "$cwl_lock_dir" 2>/dev/null || {
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	    mv -f "$cwl_tmp" "$cwl_conf" 2>/dev/null || {
-config	base/.contexture/config-lib	the configuration library's locked writer: its lock, its temp beside the configuration, and the move onto it	    { true > "$cwl_tmp"; } 2>/dev/null || {
 
 # graph
 graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	the graph database and its caller owned cache folder, derived and rebuilt from code and the corpus	        printf '%s\n' "$raw_f" >> "$DIRTY_LIST"

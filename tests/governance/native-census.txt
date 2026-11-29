@@ -183,3 +183,22 @@ launch	driver	base/crates/storage/src/resolver/mod.rs	the dispatch: the resolved
 launch	shell	base/crates/storage/src/resolver/mod.rs	the dispatch's retry when the driver file has no executable format (ENOEXEC): /bin/sh reads it as a script, as the shell's exec did; never on the core path	e = self.command(&full, &args, true).exec();
 launch	driver	base/crates/storage/src/resolver/mod.rs	the dispatch: the resolved driver takes the process over (exec), argument zero kept; the status form off unix	match self.command(path, &args, false).status() {
 launch	tool	base/crates/storage/src/tool.rs	a private tool's call from files, started in the caller's entry signal state and marked in flight	let started = c.spawn();
+write	config	base/crates/engine/src/config/writer.rs	the configuration writer's stage config.tmp.<pid> removed by its cleanup, a signal's or the run's end	let _ = std::fs::remove_file(path_of(&t));
+write	lock	base/crates/engine/src/config/writer.rs	the configuration lock config.lock released by the writer's cleanup	remove_tree(&l);
+write	lock	base/crates/engine/src/config/writer.rs	the drawer's lock folder made before the configuration lock is taken	if !mkdir_p(&dir) {
+write	lock	base/crates/engine/src/config/writer.rs	the configuration lock config.lock taken by one exclusive mkdir	if std::fs::create_dir(path_of(&lock)).is_ok() {
+write	lock	base/crates/engine/src/config/writer.rs	the configuration lock's holder pid written once it is taken	if std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[pid.as_bytes(), b"\n"])).is_err() {
+write	lock	base/crates/engine/src/config/writer.rs	a pid-less configuration lock removed after its ten polls of grace	if remove_tree(&lock) {
+write	lock	base/crates/engine/src/config/writer.rs	a dead holder's configuration lock removed at once	} else if remove_tree(&lock) {
+write	config	base/crates/engine/src/config/writer.rs	the staged configuration renamed onto the drawer's config under the lock	let ok = std::fs::rename(path_of(&tmp), path_of(conf)).is_ok();
+write	config	base/crates/engine/src/config/writer.rs	a restore of no saved configuration: the drawer's config removed under the lock while it holds the expected bytes	return if std::fs::remove_file(path_of(conf)).is_ok() { 0 } else { say(2, WRITE_FAIL) };
+write	config	base/crates/engine/src/config/writer.rs	a restore: the saved configuration copied with its mode and times into the stage under the lock	if !copy_file(key, &tmp) || !land(&mut hold()) {
+write	config	base/crates/engine/src/config/writer.rs	the stage config.tmp.<pid> beside the drawer's config made under the lock	if std::fs::File::create(path_of(&tmp)).is_err() {
+write	config	base/crates/engine/src/config/writer.rs	the new configuration written into its stage under the lock	if std::fs::write(path_of(&tmp), body).is_err() {
+literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's folder, the drawer's lock folder (writer::locked)	let dir = q(&[ctx, b"/tmp/locks"]);
+literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return say(2, b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)");
+literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock config.lock, its one name (writer::locked)	let lock = q(&[&dir, b"/config.lock"]);
+literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return say(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
+literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return say(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
+launch	tool	base/crates/engine/src/config/storage.rs	the store config hook's storage core tools beside the resolver (driver-resolver resolve, move-state, store.list through a driver; store-data --list), started in the caller's entry signal state	let mut c = Command::new(path_of(&q(&[&dirname(&rsv), b"/", tool])));
+launch	tool	base/crates/engine/src/config/storage.rs	the store config hook's storage core tool run to its answer	let out = c.output().ok()?;
