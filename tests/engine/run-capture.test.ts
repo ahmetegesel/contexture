@@ -1,6 +1,8 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { exec, type Run } from '../support/exec';
+import { writeModule } from '../support/modules';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
@@ -38,6 +40,30 @@ describe.concurrent('ctx run capture', () => {
     expect(r.stdout).not.toContain('err line');
     expect(r.stderr).toContain('err line');
     expect((await run(sb, ['run', 'sh', '-c', 'exit 7'])).code).toBe(7);
+  });
+});
+
+describe.concurrent('a reader that stops early', () => {
+  // the ctx run's status and stderr after its stdout reader closed the pipe at the first line
+  const early = (sb: string, script: string, head = 'head -n 1'): Promise<Run> => exec('sh', ['-c', `{ ${script}; echo "rc=$?" >&2; } | ${head}`], { cwd: sb });
+  const tail12 = 'i=0; while [ $i -lt 12 ]; do echo e$i >&2; i=$((i+1)); done';
+
+  it('[the-engine-r14] a raw passthrough stops writing and the run keeps the command\'s exit code and stderr, as the shell runner\'s cat did', async () => {
+    const sb = stage('posix', 'run-early');
+    const raw = await early(sb, `./.contexture/ctx run sh -c 'seq 1 200000; ${tail12}; exit 3'`);
+    expect(raw.stdout).toBe('1\n');
+    expect(raw.stderr).toBe(`${Array.from({ length: 12 }, (_, i) => `e${i}`).join('\n')}\nrc=3\n`);
+    const piped = await early(sb, 'seq 1 200000 | ./.contexture/ctx run');
+    expect([piped.stdout, piped.stderr]).toEqual(['1\n', 'rc=0\n']);
+    const binary = await early(sb, `./.contexture/ctx run sh -c 'head -c 300000 /dev/zero; echo e >&2; exit 4'`, 'head -c 2');
+    expect([binary.stdout, binary.stderr]).toEqual(['\0\0', 'e\nrc=4\n']);
+  });
+
+  it('[the-engine-r14] null check: a filtered output into the closed pipe ends the run by SIGPIPE, as the shell runner\'s printf did', async () => {
+    const sb = stage('posix', 'run-early');
+    writeModule(sb, 'modules', 'half', { files: { 'filters/half.awk': '# command: ^halfme\n{ if (NR % 2) print }\nEND { print "... (halved)" }\n' } });
+    const r = await early(sb, './.contexture/ctx run --filter=half seq 1 400000');
+    expect([r.stdout, r.stderr]).toEqual(['1\n', 'rc=141\n']);
   });
 });
 

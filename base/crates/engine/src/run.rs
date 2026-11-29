@@ -20,8 +20,8 @@ use crate::listing::{filter_modules, module_dir, Drawer};
 
 const USAGE: &[u8] = b"usage: ctx run [--filter=NAME] [--stats] [--diagnose] [cmd [args...]]\nenv: COMPACT_DISABLE=1 bypasses compaction; COMPACT_DEBUG=1 reports the selection\n";
 
-/// Bytes on stdout: a broken pipe ends the run by SIGPIPE, as the shell's printf and cat ended
-/// it, unless the caller ignored the signal; any other refused write is passed over.
+/// Bytes on stdout as the shell's printf wrote a filtered output: a broken pipe ends the run by
+/// SIGPIPE unless the caller ignored it; any other refused write is passed over.
 fn out(b: &[u8]) {
     if b.is_empty() {
         return;
@@ -30,6 +30,15 @@ fn out(b: &[u8]) {
         if e.kind() == std::io::ErrorKind::BrokenPipe && !ctx_storage::entry::pipe_ignored() {
             ctx_storage::sys::die_by(13);
         }
+    }
+}
+
+/// Bytes on stdout as the shell's `cat <&7 || :` passed the raw stream: a refused write, a
+/// broken pipe included, ends the copy and never the run, which still writes the command's
+/// stderr and answers its exit code.
+fn out_raw(b: &[u8]) {
+    if let Ok(mut o) = ctx_storage::sys::stdout_writer() {
+        let _ = o.write_all(b);
     }
 }
 
@@ -567,7 +576,7 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
         if cap.merged {
             out(&q(&[&cap.raw, b"\n"]));
         } else {
-            out(&read_all(&mut cap.stdout));
+            out_raw(&read_all(&mut cap.stdout));
         }
     };
     if head.is_empty() && cap.stderr.is_empty() {
@@ -575,7 +584,7 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
     }
     let head_empty = head.is_empty();
     if head.contains(&0) {
-        out(&bytes);
+        out_raw(&bytes);
         if run.stats {
             err(b"[ctx: binary stream passed through unchanged]\n");
         }
