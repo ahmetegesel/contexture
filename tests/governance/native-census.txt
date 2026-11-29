@@ -192,9 +192,10 @@ write	lock	base/crates/engine/src/config/writer.rs	a pid-less configuration lock
 write	lock	base/crates/engine/src/config/writer.rs	a dead holder's configuration lock removed at once	} else if remove_tree(&lock) {
 write	config	base/crates/engine/src/config/writer.rs	the staged configuration renamed onto the drawer's config under the lock	let ok = std::fs::rename(path_of(&tmp), path_of(conf)).is_ok();
 write	config	base/crates/engine/src/config/writer.rs	a restore of no saved configuration: the drawer's config removed under the lock while it holds the expected bytes	return if std::fs::remove_file(path_of(conf)).is_ok() { 0 } else { say(2, WRITE_FAIL) };
-write	config	base/crates/engine/src/config/writer.rs	a restore: the saved configuration copied with its mode and times into the stage under the lock	if !copy_file(key, &tmp) || !land(&mut hold()) {
-write	config	base/crates/engine/src/config/writer.rs	the stage config.tmp.<pid> beside the drawer's config made under the lock	if std::fs::File::create(path_of(&tmp)).is_err() {
-write	config	base/crates/engine/src/config/writer.rs	the new configuration written into its stage under the lock	if std::fs::write(path_of(&tmp), body).is_err() {
+write	config	base/crates/engine/src/config/writer.rs	the stage config.tmp.<pid> beside the drawer's config made exclusively under the lock and the cleanup mutex, its text written through that one descriptor	ctx_storage::sys::create_new(tmp)
+write	config	base/crates/engine/src/config/writer.rs	a stage name already there (a stale stage) opened for writing and truncated under the lock, never made	Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new().write(true).truncate(true).open(path_of(tmp)),
+write	config	base/crates/engine/src/config/writer.rs	a restore: the saved configuration's bytes and mode put into the open stage under the lock	if std::io::copy(&mut src, f).is_err() || f.set_permissions(m.permissions()).is_err() {
+write	config	base/crates/engine/src/config/writer.rs	a restore: the saved configuration's times put on the open stage under the lock	let _ = f.set_times(std::fs::FileTimes::new().set_accessed(a).set_modified(md));
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's folder, the drawer's lock folder (writer::locked)	let dir = q(&[ctx, b"/tmp/locks"]);
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return say(2, b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)");
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock config.lock, its one name (writer::locked)	let lock = q(&[&dir, b"/config.lock"]);
