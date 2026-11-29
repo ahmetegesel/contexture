@@ -107,7 +107,7 @@ impl Res {
         if self.move_read(a) || self.source_pass || self.move_own() {
             return;
         }
-        let conf = super::config::read_conf_driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec());
+        let conf = crate::conf::driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec());
         if self.target == conf {
             return;
         }

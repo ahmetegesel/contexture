@@ -11,7 +11,6 @@
 //! termination while staging or in move-freeze; on dispatch, the driver's own.
 
 mod card;
-mod config;
 mod freeze;
 mod gate;
 
@@ -296,7 +295,7 @@ impl Res {
         } else if !env.is_empty() {
             env
         } else {
-            config::read_conf_driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec())
+            crate::conf::driver(&self.ctx).unwrap_or_else(|| b"posix".to_vec())
         };
         card::strip_nl(name)
     }

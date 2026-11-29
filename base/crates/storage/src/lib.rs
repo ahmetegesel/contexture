@@ -3,6 +3,7 @@
 
 pub mod behavior;
 pub mod clear;
+pub mod conf;
 pub mod datafile;
 pub mod entry;
 pub mod fields;
