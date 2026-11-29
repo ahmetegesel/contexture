@@ -778,11 +778,20 @@ impl Dl {
         let pending = q(&[d, b"/pending"]);
         let sub = q(&[d, b"/in"]);
         let mut said = Vec::new();
-        if holds(&pending, b"retire") {
-            let Some(counts) = self.count(b"posix")? else {
+        let counts = if holds(&pending, b"retire") {
+            let Some(c) = self.count(b"posix")? else {
                 self.err(b"the namespaces cannot be listed, so a stopped run's old copy step cannot be finished");
                 return Ok(2);
             };
+            if holding(&c).is_empty() {
+                drop_pending(&pending, &[b"check", b"retire"]);
+                said = b"its old copy step had already run".to_vec();
+            }
+            c
+        } else {
+            Vec::new()
+        };
+        if holds(&pending, b"retire") {
             self.ask(&counts, &q(&[b"a stopped run of '", &pkg, b"' left the old posix copy of the record it moved into '", &drv, b"'"]))?;
             if self.take(b"posix", &drv)? != 0 {
                 self.err(&q(&[b"a stopped run's old copy step cannot be finished: the freeze cannot be taken (", &first(&self.scr_file(b"take.err")), b")"]));

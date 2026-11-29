@@ -483,6 +483,41 @@ describe.concurrent('crash recovery from the move state', () => {
     expect(await moveState(sb)).toBe('free');
   });
 
+  it('[the-engine-r17, the-engine-r-mvf01] a stopped run whose old copy step retired every posix key before the run could note it is finished by the next install with no second retire', SLOW, async () => {
+    const sb = sandbox();
+    await seed(sb);
+    const units = join(sb, RECORD_ROOT, 'demo');
+    chmodSync(units, 0o555);
+    let first: Run;
+    try {
+      first = await install(sb, twinPkg(sb), '--backup-old');
+    } finally {
+      chmodSync(units, 0o755);
+    }
+    expect(first.code, first.stderr).toBe(0);
+    const [run] = runs(sb);
+    const dir = join(sb, '.contexture/tmp', run);
+    // the stopped run's retire run to its end under a freeze, as a run killed before it noted
+    // the step leaves it
+    const me = String(process.pid);
+    expect((await resolver(sb, ['--driver=posix', 'move-freeze', me, 'twin'])).code).toBe(0);
+    const retire = await exec('./.contexture/storage/scripts/store-move', ['retire', 'posix', 'backup', readFileSync(join(dir, 'stamp'), 'utf8').trim()], {
+      cwd: sb,
+      env: { CTX_ROOT: sb, CTX_SCRATCH_ROOT: join(dir, 'in'), CTX_STORAGE_MOVE: me },
+    });
+    expect(retire.code, retire.stderr).toBe(0);
+    expect((await resolver(sb, ['move-release', me])).code).toBe(0);
+    expect(await keys(sb, 'posix', 'unit')).toEqual([]);
+    const again = await install(sb, twinPkg(sb), '--backup-old');
+    expect(again.code, again.stderr).toBe(0);
+    expect(again.stdout).toMatch(/^package-install: finished what a stopped run of 'twin-pkg' left after its verify: its old copy step had already run\n/m);
+    expect(runs(sb)).toEqual([]);
+    expect(await moveState(sb)).toBe('free');
+    const out = await uninstall(sb, 'twin-pkg', '--delete-old');
+    expect(out.code, out.stderr).toBe(0);
+    expect(await keys(sb, 'posix', 'unit')).toHaveLength(4);
+  });
+
   it('[the-engine-r17, the-engine-r-mvf01] a crash during the check, after the switch, is rolled forward by the next install: the check run again in the stopped run\'s folder, then its old copy step under its stamp', SLOW, async () => {
     const sb = sandbox();
     await seed(sb);
