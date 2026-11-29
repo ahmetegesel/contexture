@@ -1,0 +1,49 @@
+import { cpSync, existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { exec, type Run } from '../support/exec';
+import { holdMove, moveToken } from '../support/locks';
+import { ROOT } from '../support/root';
+import { sandbox } from '../support/sandbox';
+import { stage } from '../support/stage';
+
+// The storage core's private tools answer on stdout last; a reader gone before that answer ends
+// the tool by SIGPIPE (rc 141) as the shell tool's write ended it, and only after the tool has
+// removed the scratch it holds, as the shell tool's exit trap removed it.
+
+const SCRIPTS = '.contexture/storage/scripts';
+const POSIX_PART = join(ROOT, 'base/.contexture/storage/drivers/posix');
+const RUN_MS = 180_000;
+const BROKEN_STDOUT = 'pipe(R, W) or die; close R; open(STDOUT, ">&", \\*W) or die; close W; $SIG{PIPE} = "DEFAULT"; exec @ARGV or die';
+
+const intoBrokenStdout = (sb: string, tool: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
+  exec('perl', ['-e', BROKEN_STDOUT, join(sb, SCRIPTS, tool), ...args], { cwd: sb, env: { CTX_ROOT: sb, ...env }, timeout: RUN_MS });
+
+const left = (dir: string, lead: string): string[] => (existsSync(dir) ? readdirSync(dir).filter((n) => n.startsWith(lead)) : []);
+
+describe('a storage tool whose stdout reader is gone ends by SIGPIPE, its scratch removed first', { concurrent: true }, () => {
+  it('store-clear count', async () => {
+    const sb = stage('posix', 'pipe-clear');
+    const r = await intoBrokenStdout(sb, 'store-clear', ['count', 'store']);
+    expect([r.code, r.stderr]).toEqual([141, '']);
+    expect(left(join(sb, '.contexture/tmp'), 'store-clear.')).toEqual([]);
+  });
+
+  it('store-move preflight', async () => {
+    const sb = stage('posix', 'pipe-move');
+    cpSync(POSIX_PART, join(sb, '.contexture/extensions/storage/drivers/nat'), { recursive: true });
+    const release = holdMove(sb, 'nat', 'live', 'posix');
+    const r = await intoBrokenStdout(sb, 'store-move', ['preflight', 'posix', 'nat'], moveToken()).finally(release);
+    expect([r.code, r.stderr]).toEqual([141, '']);
+    expect(left(join(sb, '.contexture/tmp/store-move'), 'work.')).toEqual([]);
+  });
+
+  it('driver-behavior', async () => {
+    const sb = stage('posix', 'pipe-behavior');
+    const candidate = join(sandbox('pipe-part'), 'posix-copy');
+    cpSync(POSIX_PART, candidate, { recursive: true });
+    const r = await intoBrokenStdout(sb, 'driver-behavior', [candidate]);
+    expect([r.code, r.stderr]).toEqual([141, '']);
+    expect(left(join(sb, '.contexture/tmp'), 'bt.')).toEqual([]);
+  });
+});

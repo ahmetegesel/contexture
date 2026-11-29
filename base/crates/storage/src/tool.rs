@@ -69,18 +69,36 @@ fn stop_all(pids: &[i32]) {
 #[cfg(not(unix))]
 fn stop_all(_pids: &[i32]) {}
 
-fn on_signal(code: i32) -> ! {
-    let mut h = held();
+/// Every call in flight stopped (a termination, then a wait) and the scratch held removed.
+fn release(h: &mut Held) {
     let pids = std::mem::take(&mut h.children);
     stop_all(&pids);
     h.clean();
+}
+
+fn on_signal(code: i32) -> ! {
+    release(&mut held());
     crate::sys::exit_now(code)
 }
 
 /// The traps set: from here a hangup, interrupt, or termination stops every call in flight
-/// (a termination, then a wait), removes the scratch held, and exits 129, 130, or 143.
+/// (a termination, then a wait), removes the scratch held, and exits 129, 130, or 143; and
+/// SIGPIPE is ignored in process, so a broken pipe fails the write it meets (emit, warn).
 pub(crate) fn arm() {
-    TRAPS.call_once(|| crate::sys::on_signals(on_signal));
+    TRAPS.call_once(|| {
+        crate::sys::ignore_sigpipe();
+        crate::sys::on_signals(on_signal);
+    });
+}
+
+/// A write refused by a broken pipe ends the run by SIGPIPE once its calls and scratch are
+/// released, as the shell tool's exit trap ran before its death, unless the caller ignored
+/// the signal, when the write fails as the shell's printf failed; any other refusal passes.
+fn written(h: &mut Held, r: std::io::Result<()>) {
+    if r.is_err_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe) && !crate::entry::pipe_ignored() {
+        release(h);
+        crate::sys::die_by(13);
+    }
 }
 
 /// The run ends: the scratch held removed (the shell's EXIT trap), then rc.
@@ -163,9 +181,10 @@ pub(crate) fn first_line(t: &[u8]) -> &[u8] {
 /// Bytes to stdout, written at once under the hold a signal's cleanup takes, so nothing
 /// prints once the cleanup has started (a file it removed can read as a refusal).
 pub(crate) fn emit(b: &[u8]) {
-    let _h = held();
+    let mut h = held();
     let mut o = std::io::stdout().lock();
-    let _ = o.write_all(b).and_then(|_| o.flush());
+    let r = o.write_all(b).and_then(|_| o.flush());
+    written(&mut h, r);
 }
 
 /// One stdout line, written at once.
@@ -175,8 +194,9 @@ pub(crate) fn say(line: &[u8]) {
 
 /// Bytes to stderr as they are, under the same hold.
 pub(crate) fn warn(b: &[u8]) {
-    let _h = held();
-    let _ = std::io::stderr().write_all(b);
+    let mut h = held();
+    let r = std::io::stderr().write_all(b);
+    written(&mut h, r);
 }
 
 pub(crate) use crate::sys::enter;
