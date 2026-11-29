@@ -4,10 +4,14 @@
 //! \ddd octal, \x hex, any other escaped character itself), the dot, bracket expressions with
 //! ranges, negation, escapes, and the C locale's classes, ^ where a piece may start, $, groups,
 //! alternation, and the *, +, ?, and {n}, {n,}, {n,m} quantifiers. A pattern awk refuses is
-//! refused here (it matches nothing), and () matches nothing as in awk. A match is a search: the
-//! pattern matches anywhere in the line unless anchored. As in awk, the line reads as a start
-//! mark, its bytes, and an end mark: ^ takes the start mark and $ the end mark, each once, the dot
-//! and a negated bracket expression neither, so a second ^ or a piece after a $ never matches.
+//! refused here (it matches nothing); as in awk, () and a bracket expression left with no member
+//! match the empty string, an escape naming 0 (\0, \x with no digit, a trailing backslash) reads
+//! as $, an escape above 255 matches no byte, a ')' that closes no group is a character, and a
+//! quantifier after a bound takes the bound's last copy; a bound above 255 or a program past
+//! 65536 steps refuses. A match is a search: the pattern matches anywhere in the line unless
+//! anchored. As in awk, the line reads as a start mark, its bytes, and an end mark: ^ takes the
+//! start mark and $ the end mark, each once, the dot and a negated bracket expression neither,
+//! so a second ^ or a piece after a $ never matches.
 
 type Set = [u64; 4];
 
@@ -22,7 +26,6 @@ enum Ast {
     Star(Box<Ast>),
     Plus(Box<Ast>),
     Quest(Box<Ast>),
-    Rep(Box<Ast>, u32, Option<u32>),
 }
 
 /// The repetition bound: a larger count refuses, so a pattern never builds an unbounded program.
@@ -81,20 +84,22 @@ enum Tok {
     Close,
     Char(u8),
     Class(Set),
+    Empty,
 }
 
-/// The character after a backslash, as awk's quoted() reads it.
-fn quoted(p: &[u8], i: &mut usize) -> u8 {
+/// The character after a backslash, as awk's quoted() reads it: an octal escape may name a value
+/// above 255, which no byte matches, and a trailing backslash or a missing hex digit names 0.
+fn quoted(p: &[u8], i: &mut usize) -> u32 {
     let Some(&c) = p.get(*i) else { return 0 };
     *i += 1;
     match c {
-        b't' => b'\t',
-        b'n' => b'\n',
-        b'f' => 0x0c,
-        b'r' => b'\r',
-        b'b' => 0x08,
-        b'v' => 0x0b,
-        b'a' => 0x07,
+        b't' => 9,
+        b'n' => 10,
+        b'f' => 12,
+        b'r' => 13,
+        b'b' => 8,
+        b'v' => 11,
+        b'a' => 7,
         b'x' => {
             let mut v: u32 = 0;
             let mut n = 0;
@@ -104,7 +109,7 @@ fn quoted(p: &[u8], i: &mut usize) -> u8 {
                 *i += 1;
                 n += 1;
             }
-            v as u8
+            v
         }
         b'0'..=b'7' => {
             let mut v = (c - b'0') as u32;
@@ -117,23 +122,26 @@ fn quoted(p: &[u8], i: &mut usize) -> u8 {
                     _ => break,
                 }
             }
-            v as u8
+            v
         }
-        _ => c,
+        _ => c as u32,
     }
 }
 
 impl Parser<'_> {
     /// One bracket expression after its '[': the first character (after a '^') taken as itself,
-    /// a class name expanded in place, then escapes and ranges over the expanded run.
-    fn bracket(&mut self) -> Option<Set> {
+    /// a class name expanded in place, then escapes and ranges over the expanded run, which ends
+    /// at a member of value 0 (awk's class string ends at its first NUL). A set left with no
+    /// member reads as matching the empty string (awk's first() takes an empty class as one),
+    /// a member above 255 matches no byte.
+    fn bracket(&mut self) -> Option<Tok> {
         let p = self.p;
         let negate = p.get(self.i) == Some(&b'^');
         if negate {
             self.i += 1;
         }
-        // the raw run: (byte, escaped) pairs
-        let mut run: Vec<(u8, bool)> = Vec::new();
+        // the raw run: (value, escaped) pairs
+        let mut run: Vec<(u32, bool)> = Vec::new();
         let start = self.i;
         loop {
             let c = *p.get(self.i)?;
@@ -148,24 +156,24 @@ impl Parser<'_> {
                 match end.filter(|&e| rest.get(e + 1) == Some(&b']')).and_then(|e| class(&rest[..e]).map(|m| (e, m))) {
                     Some((e, members)) => {
                         self.i += e + 3;
-                        run.extend(members.into_iter().map(|m| (m, false)));
+                        run.extend(members.into_iter().map(|m| (u32::from(m), false)));
                     }
-                    None => run.push((c, false)),
+                    None => run.push((u32::from(c), false)),
                 }
             } else if self.i - 1 == start {
-                run.push((c, false));
+                run.push((u32::from(c), false));
             } else if c == b']' {
                 break;
             } else {
-                run.push((c, false));
+                run.push((u32::from(c), false));
             }
         }
-        let mut out: Vec<u8> = Vec::new();
+        let mut out: Vec<u32> = Vec::new();
         let mut k = 0;
         while k < run.len() {
             let (c, esc) = run[k];
             k += 1;
-            if c == b'-' && !esc && !out.is_empty() && out.last() != Some(&0) && k < run.len() {
+            if c == u32::from(b'-') && !esc && !out.is_empty() && out.last() != Some(&0) && k < run.len() {
                 let lo = out[out.len() - 1];
                 let (hi, _) = run[k];
                 k += 1;
@@ -173,13 +181,19 @@ impl Parser<'_> {
                     out.pop();
                     continue;
                 }
-                out.extend(lo.saturating_add(1)..=hi);
+                out.extend(lo + 1..=hi);
                 continue;
             }
             out.push(c);
         }
-        let s = set_of(out);
-        Some(if negate { [!s[0], !s[1], !s[2], !s[3]] } else { s })
+        if let Some(z) = out.iter().position(|&c| c == 0) {
+            out.truncate(z);
+        }
+        if out.is_empty() && !negate {
+            return Some(Tok::Empty);
+        }
+        let s = set_of(out.into_iter().filter_map(|c| u8::try_from(c).ok()));
+        Some(Tok::Class(if negate { [!s[0], !s[1], !s[2], !s[3]] } else { s }))
     }
 
     /// '{' after a digit: {n}, {n,}, or {n,m}; any other shape refuses (None); '{' before no
@@ -234,8 +248,11 @@ impl Parser<'_> {
             b'$' => Tok::Dollar,
             b'(' => Tok::Open,
             b')' => Tok::Close,
-            b'\\' => Tok::Char(quoted(self.p, &mut self.i)),
-            b'[' => Tok::Class(self.bracket().ok_or(())?),
+            b'\\' => match quoted(self.p, &mut self.i) {
+                0 => Tok::Dollar,
+                v => u8::try_from(v).map_or(Tok::Class([0; 4]), Tok::Char),
+            },
+            b'[' => self.bracket().ok_or(())?,
             b'{' => match self.rep() {
                 Some(r) => r?,
                 None => Tok::Char(b'{'),
@@ -248,6 +265,11 @@ impl Parser<'_> {
 struct Grammar<'a> {
     lex: Parser<'a>,
     tok: Tok,
+    /// The groups open around the token: a ')' that closes none is a character.
+    depth: usize,
+    /// The program steps the written out bounds added: past the program bound the pattern
+    /// refuses before its copies are made.
+    grown: usize,
 }
 
 impl Grammar<'_> {
@@ -269,13 +291,22 @@ impl Grammar<'_> {
     /// A primary, then the atoms a concatenation takes (never a ^ after the first).
     fn concat(&mut self) -> Result<Ast, ()> {
         let mut v = vec![self.primary()?];
-        while matches!(self.tok, Tok::Char(_) | Tok::Dot | Tok::Class(_) | Tok::Dollar | Tok::Open) {
+        while matches!(self.tok, Tok::Char(_) | Tok::Dot | Tok::Class(_) | Tok::Empty | Tok::Dollar | Tok::Open) || self.stray_close() {
             v.push(self.primary()?);
         }
         Ok(if v.len() == 1 { v.pop().unwrap_or(Ast::Empty) } else { Ast::Cat(v) })
     }
 
+    /// A ')' with no group open, which awk reads as a character.
+    fn stray_close(&self) -> bool {
+        self.depth == 0 && matches!(self.tok, Tok::Close)
+    }
+
     fn primary(&mut self) -> Result<Ast, ()> {
+        if self.stray_close() {
+            self.advance()?;
+            return self.unary(Ast::Set(set_of([b')'])));
+        }
         let atom = match std::mem::replace(&mut self.tok, Tok::End) {
             Tok::Char(c) => {
                 self.advance()?;
@@ -289,6 +320,10 @@ impl Grammar<'_> {
                 self.advance()?;
                 Ast::Set(s)
             }
+            Tok::Empty => {
+                self.advance()?;
+                Ast::Empty
+            }
             Tok::Hat => {
                 self.advance()?;
                 Ast::Bol
@@ -298,34 +333,79 @@ impl Grammar<'_> {
                 Ast::Eol
             }
             Tok::Open => {
+                self.depth += 1;
                 self.advance()?;
-                if matches!(self.tok, Tok::Close) {
-                    self.advance()?;
-                    Ast::Set([0; 4])
-                } else {
-                    let inner = self.regexp()?;
-                    if !matches!(self.tok, Tok::Close) {
-                        return Err(());
-                    }
-                    self.advance()?;
-                    inner
+                let inner = if matches!(self.tok, Tok::Close) { Ast::Empty } else { self.regexp()? };
+                if !matches!(self.tok, Tok::Close) {
+                    return Err(());
                 }
+                self.depth -= 1;
+                self.advance()?;
+                inner
             }
             _ => return Err(()),
         };
         self.unary(atom)
     }
 
+    /// The quantifiers after an atom. awk writes a bound out as copies of its atom, so a
+    /// quantifier after a bound takes its last copy: a{2}? reads as aa?, a{2}{3} as aaaa.
     fn unary(&mut self, mut a: Ast) -> Result<Ast, ()> {
+        let mut copies: Vec<Ast> = Vec::new();
         loop {
             a = match self.tok {
                 Tok::Star => Ast::Star(Box::new(a)),
                 Tok::Plus => Ast::Plus(Box::new(a)),
                 Tok::Quest => Ast::Quest(Box::new(a)),
-                Tok::Rep(lo, hi) => Ast::Rep(Box::new(a), lo, hi),
-                _ => return Ok(a),
+                Tok::Rep(lo, hi) => {
+                    let each = steps(&a);
+                    let mut units = written_out(a, lo, hi);
+                    self.grown = self.grown.saturating_add(units.iter().map(steps).sum::<usize>().saturating_sub(each));
+                    if self.grown > MAX_PROGRAM {
+                        return Err(());
+                    }
+                    let last = units.pop().unwrap_or(Ast::Empty);
+                    copies.append(&mut units);
+                    last
+                }
+                _ if copies.is_empty() => return Ok(a),
+                _ => {
+                    copies.push(a);
+                    return Ok(Ast::Cat(copies));
+                }
             };
             self.advance()?;
+        }
+    }
+}
+
+/// The program steps an expression compiles to.
+fn steps(a: &Ast) -> usize {
+    match a {
+        Ast::Empty => 0,
+        Ast::Set(_) | Ast::Bol | Ast::Eol => 1,
+        Ast::Cat(v) => v.iter().map(steps).sum(),
+        Ast::Alt(x, y) => 2 + steps(x) + steps(y),
+        Ast::Star(x) => 2 + steps(x),
+        Ast::Plus(x) | Ast::Quest(x) => 1 + steps(x),
+    }
+}
+
+/// A bound written out as awk's repeat() writes it: {0} nothing, {1} the atom, {n} n copies,
+/// {n,} n - 1 copies and the atom repeated, {n,m} n copies and m - n optional ones.
+fn written_out(a: Ast, lo: u32, hi: Option<u32>) -> Vec<Ast> {
+    let copies = |n: u32, x: &Ast| (0..n).map(|_| x.clone()).collect::<Vec<Ast>>();
+    match hi {
+        None if lo == 0 => vec![Ast::Star(Box::new(a))],
+        None => {
+            let mut v = copies(lo - 1, &a);
+            v.push(Ast::Plus(Box::new(a)));
+            v
+        }
+        Some(h) => {
+            let mut v = copies(lo, &a);
+            v.extend(copies(h - lo, &Ast::Quest(Box::new(a))));
+            v
         }
     }
 }
@@ -419,19 +499,6 @@ impl Compiler {
                 let end = self.prog.len();
                 self.patch(split, Inst::Split(split + 1, end));
             }
-            Ast::Rep(x, lo, hi) => {
-                for _ in 0..*lo {
-                    self.compile(x)?;
-                }
-                match hi {
-                    None => self.compile(&Ast::Star(x.clone()))?,
-                    Some(h) => {
-                        for _ in *lo..*h {
-                            self.compile(&Ast::Quest(x.clone()))?;
-                        }
-                    }
-                }
-            }
         }
         Ok(())
     }
@@ -443,7 +510,7 @@ impl Ere {
         let ast = if pattern.is_empty() {
             Ast::Empty
         } else {
-            let mut g = Grammar { lex: Parser { p: pattern, i: 0 }, tok: Tok::End };
+            let mut g = Grammar { lex: Parser { p: pattern, i: 0 }, tok: Tok::End, depth: 0, grown: 0 };
             g.advance().ok()?;
             let a = g.regexp().ok()?;
             if !matches!(g.tok, Tok::End) {
@@ -548,12 +615,11 @@ mod tests {
     #[test]
     fn edges_follow_awk() {
         assert!(m("", "anything"));
-        assert!(!m("a()b", "ab"));
+        assert!(m("a()b", "ab") && m("()", "") && m("a[z-a]b", "ab"));
         assert!(Ere::new(b"*a").is_none());
         assert!(Ere::new(b"a|").is_none());
         assert!(Ere::new(b"a^b").is_none());
         assert!(Ere::new(b"(a").is_none());
-        assert!(Ere::new(b"a)").is_none());
         assert!(Ere::new(b"a{2").is_none());
         assert!(Ere::new(b"a{3,2}").is_none());
         assert!(m("a{,2}", "a{,2}"));
@@ -564,7 +630,10 @@ mod tests {
         assert!(m("[^]a]", "b"));
         assert!(!m("[^]a]", "]"));
         assert!(m("[a-]", "-"));
-        assert!(!m("[z-a]", "z"));
+        assert!(m("[z-a]", "") && !m("^[z-a]$", "z"));
+        assert!(m("a\\0", "xa") && !m("a\\0", "ab") && m("\\", "") && m("[a\\0b]", "a") && !m("[a\\0b]", "b"));
+        assert!(Ere::new(b"\\777").is_some_and(|e| !e.is_match(b"\xff")));
+        assert!(m("a)", "a)") && m("(a))", "a)") && m("^)", ")") && Ere::new(b"(a|))").is_none());
         assert!(m("\\.", "."));
         assert!(!m("\\.", "x"));
         assert!(m("x$", "abx"));

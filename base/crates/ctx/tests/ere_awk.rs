@@ -213,3 +213,35 @@ fn generated_patterns_match_as_the_system_awk() {
     assert!(matched > 100, "the generated patterns meet the lines: {matched}");
     assert!(differ.is_empty(), "{} differ:\n{}", differ.len(), differ.iter().take(20).cloned().collect::<Vec<_>>().join("\n"));
 }
+
+/// Patterns outside the POSIX subset the shipped filters use, read as awk reads them: an empty
+/// group or bracket set matching the empty string, an escape naming 0 reading as $ (inside a
+/// bracket ending the set), an escape above 255 matching no byte, a ')' closing no group a
+/// character, a quantifier after a bound taking the bound's last copy.
+#[test]
+fn edge_patterns_match_as_the_system_awk() {
+    if !one_true_awk() {
+        eprintln!("skipped: the edge patterns are read against the one true awk alone");
+        return;
+    }
+    let pats = [
+        "()", "a()b", "()a", "(())", "(()|x)", "(()|())", "a()*b", "[z-a]", "a[z-a]b", "[z-a]+", "[z-a]?", "([z-a])", "[^z-a]", "[\\0-z]", "[a-\\0]",
+        "[\\0a]", "[a\\0b]", "[\\x]", "[a\\x]", "\\0", "a\\0", "\\0a", "(\\0)", "\\00", "\\x00", "\\x", "a\\x", "\\", "a\\", "a\\0$", "\\777", "\\401",
+        "[\\777]", "[a\\777]", "[\\401]", "\\777*", ")", "a)", "a)b", "())", "(a))", "a|)", ")*", "^)", "a)*", "(a|))",
+        "^a{2}?$", "^a{2}{3}$", "^(ab){2}*$", "^a{2,3}*$", "^a{0,2}+$", "^x{2,}?$", "^a{1}*$", "^a{0}*b$", "^a{2}+$",
+    ];
+    let lines: Vec<Vec<u8>> = [&b""[..], b"a", b"b", b"ab", b"ba", b"x", b"xa", b"a)", b"a()b", b"]", b"z", b"-", b"\xff", b"\x01", b"A", b")", b"aa", b"aaa", b"aaaa", b"aaaaaa", b"abab", b"xx", b"ababab"]
+        .iter()
+        .map(|l| l.to_vec())
+        .collect();
+    let corpus = corpus_file("edges", &lines);
+    let mut differ = Vec::new();
+    for p in pats {
+        let (a, n) = (awk_verdicts(p.as_bytes(), &corpus), native_verdicts(p.as_bytes(), &lines));
+        if a != n {
+            differ.push(format!("{p}: awk {a:?} native {n:?}"));
+        }
+    }
+    let _ = std::fs::remove_file(&corpus);
+    assert!(differ.is_empty(), "{} differ:\n{}", differ.len(), differ.join("\n"));
+}
