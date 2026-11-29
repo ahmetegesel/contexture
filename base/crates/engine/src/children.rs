@@ -71,9 +71,10 @@ pub fn note(folder: &[u8], group: i32) {
 }
 
 /// A dead run's noted group stopped by KILL only while its leader is still the noted process: a
-/// live leader of another start time is a reused id, and a group whose leader is gone cannot be
-/// told from one (its id may name a later group whose own leader exited), so either is left
-/// running and said; a group no process holds any more needs nothing.
+/// live leader of another start time is a reused id, a live leader whose start the note could
+/// not carry cannot be told from one, and neither can a group whose leader is gone (its id may
+/// name a later group whose own leader exited), so each is left running and said; a group no
+/// process holds any more needs nothing.
 pub fn stop_noted(folder: &[u8]) {
     let Ok(b) = std::fs::read(path_of(&q(&[folder, b"/held"]))) else { return };
     let mut w = b.split(|&c| c == b' ' || c == b'\n' || c == b'\r').filter(|w| !w.is_empty());
@@ -85,6 +86,7 @@ pub fn stop_noted(folder: &[u8]) {
     };
     match leader(group) {
         Some((_, start)) if noted != b"-" && start == noted => kill_group(group, KILL),
+        Some(_) if noted == b"-" => left("its leader's start was unreadable when a dead run noted it, so it cannot be told from a reused id"),
         Some(_) => left("its leader is not the process a dead run noted (a reused id)"),
         None if group_lives(group) => left("its leader is gone, so it cannot be told from a reused id"),
         None => {}

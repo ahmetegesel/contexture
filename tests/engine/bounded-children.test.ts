@@ -66,7 +66,7 @@ describe.concurrent('bounded children: process groups, notes, and the guarded sw
     }
   });
 
-  it('[the-engine-r20] a note with no start time and a live leader is left running too; a note naming no live process is stopped quietly', async () => {
+  it('[the-engine-r20] a note with no start time and a live leader is left running too, said as an unreadable start; a note naming no live process is stopped quietly', async () => {
     const sb = stage('posix', 'bounded-nostart');
     const other = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
     try {
@@ -79,7 +79,7 @@ describe.concurrent('bounded children: process groups, notes, and the guarded sw
       writeFileSync(join(quiet, 'held'), `${dead} 1.000001\n`);
       const r = await run(sb, ['unit', 'list']);
       expect(r.code).toBe(0);
-      expect(r.stderr.split('\n').filter(Boolean)).toEqual([`ctx: left process group ${other.pid} running: its leader is not the process a dead run noted (a reused id)`]);
+      expect(r.stderr.split('\n').filter(Boolean)).toEqual([`ctx: left process group ${other.pid} running: its leader's start was unreadable when a dead run noted it, so it cannot be told from a reused id`]);
       expect(alive(other.pid!)).toBe(true);
       expect([existsSync(left), existsSync(quiet)]).toEqual([false, false]);
     } finally {
