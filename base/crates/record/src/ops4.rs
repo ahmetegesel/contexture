@@ -5,6 +5,7 @@ use crate::model::{BlockKind, Kind};
 use crate::ops::{ident_valid, Engine};
 use crate::store::Fail;
 use crate::model::jstr_list;
+use ctx_storage::sys::path_of;
 use crate::text::{jstr, q_join};
 
 /// One refs-to row.
@@ -36,11 +37,12 @@ impl Engine {
     /// The REF and REFS values of one unit's stored artifacts that name the target.
     fn refs_rows(&mut self, u: &[u8], target: &[u8]) -> Result<Vec<Row>, Fail> {
         self.fetch_unit(u, &[], true, false, None, 0)?;
-        let parts: Vec<Vec<u8>> = self.arts.keys().filter_map(|k| {
+        let mut parts: Vec<Vec<u8>> = self.arts.keys().filter_map(|k| {
             let bar = k.iter().position(|&c| c == b'|')?;
             let (unit, part) = (&k[..bar], &k[bar + 1..]);
             (unit == u).then(|| part.to_vec())
         }).collect();
+        parts.sort_by(|a, b| part_rank(a).cmp(&part_rank(b)).then_with(|| a.cmp(b)));
         let mut rows = Vec::new();
         for part in parts {
             let art = self.art(u, &part);
@@ -89,9 +91,10 @@ impl Engine {
                     continue;
                 }
                 if t.starts_with(b"@task ") || t.starts_with(b"@entry ") || t.starts_with(b"@finding ") {
-                    let w = t[1..].trim_ascii_start();
-                    let w = w.split(|&c| c == b' ' || c == b'\t').next().unwrap_or_default();
-                    id = if kind == b"lane_entry" { q_join(&[&lane, b"/", w]) } else { w.to_vec() };
+                    let mut ws = t[1..].split(|&c| c == b' ' || c == b'\t').filter(|w| !w.is_empty());
+                    let _ty = ws.next().unwrap_or_default();
+                    let idw = ws.next().unwrap_or_default();
+                    id = if kind == b"lane_entry" { q_join(&[&lane, b"/", idw]) } else { idw.to_vec() };
                     continue;
                 }
                 if t.starts_with(b"  REF:") {
@@ -298,12 +301,22 @@ impl Engine {
             fsl.push(s);
         }
         let mut outside: Vec<Vec<u8>> = Vec::new();
+        let mut moved_refs: Vec<Vec<u8>> = Vec::new();
+        for s in &tsl {
+            moved_refs.push(q_join(&[b"unit#", &src, b"/task/", s]));
+        }
+        for s in &fsl {
+            moved_refs.push(q_join(&[b"unit#", &src, b"/finding/", s]));
+        }
         self.fetch_all(false)?;
         for u in self.active_units() {
             if u == src || u == tgt {
                 continue;
             }
             for r in self.refs_rows(&u, &src)? {
+                if !moved_refs.iter().any(|m| m == &r.reference) {
+                    continue;
+                }
                 outside.push(q_join(&[
                     b"{\"unit\":",
                     &jstr(&r.unit),
@@ -604,6 +617,7 @@ impl Engine {
         }
         let stamp = if dry || del { String::new() } else { format!("{}-{}", String::from_utf8_lossy(&ctx_storage::sys::local_time("%Y%m%d-%H%M%S")).to_string(), std::process::id()) };
         let _ = std::fs::write(ctx_storage::sys::path_of(&run_file), format!("{stamp}\n"));
+        let _ = std::fs::write(ctx_storage::sys::path_of(&q_join(&[&sw_dir, b"/sweep.tsv"])), b"");
         let mut fallback_asked = false;
         let mut fallback_walked = false;
         let mut tsv = Vec::new();
@@ -615,17 +629,34 @@ impl Engine {
             }
             let mut guard_file: Option<Vec<u8>> = None;
             if dry {
-                let ans = self.sweep_call(&sw_dir, calls, &what, &[b"--dry-run".as_slice(), &q_join(&[b"--prefix=", seg, b"/"])])?;
+                let mut dargs: Vec<Vec<u8>> = vec![b"--dry-run".to_vec()];
+                if del {
+                    dargs.push(b"--delete".to_vec());
+                }
+                dargs.push(q_join(&[b"--prefix=", seg, b"/"]));
+                let drefs: Vec<&[u8]> = dargs.iter().map(|a| a.as_slice()).collect();
+                let ans = self.sweep_call(&sw_dir, calls, &what, &drefs)?;
+                if let Some(n) = self.sweep_shadowed(&ans, &what, seg)? {
+                    if n > 0 {
+                        let w = if n == 1 { "1 key".to_string() } else { format!("{n} keys") };
+                        return Err(self.refuse(
+                            1,
+                            b"ERR_ENTITY_EXISTS",
+                            &q_join(&[&what, b": key prefix '", seg, b"/' is held in both roots of namespace '", &self.store.ns.clone(), b"', so the sweep would take the deprecated root's copy of ", w.as_bytes(), b" the root holds too; it swept nothing of it (ctx unit migrate refuses it too)"]),
+                        ));
+                    }
+                }
                 guard_file = Some(ans);
             } else if !fallback_asked || fallback_walked {
                 fallback_asked = true;
                 let ans = self.sweep_call(&sw_dir, calls + 100000, &what, &[b"--dry-run".as_slice(), &q_join(&[b"--prefix=", seg, b"/"])])?;
                 if let Some(n) = self.sweep_shadowed(&ans, &what, seg)? {
                     if n > 0 {
+                        let w = if n == 1 { "1 key".to_string() } else { format!("{n} keys") };
                         return Err(self.refuse(
                             1,
                             b"ERR_ENTITY_EXISTS",
-                            &q_join(&[&what, b": key prefix '", seg, b"/' is held in both roots of namespace '", &self.store.ns.clone(), b"', so the sweep would take the deprecated root's copy; it swept nothing of it (ctx unit migrate refuses it too)"]),
+                            &q_join(&[&what, b": key prefix '", seg, b"/' is held in both roots of namespace '", &self.store.ns.clone(), b"', so the sweep would take the deprecated root's copy of ", w.as_bytes(), b" the root holds too; it swept nothing of it (ctx unit migrate refuses it too)"]),
                         ));
                     }
                     fallback_walked = true;
@@ -649,13 +680,18 @@ impl Engine {
             } else {
                 let _ = guard_file;
             }
-            tsv.extend_from_slice(&q_join(&[kind, b"\t", seg, b"\t", format!("{calls}.json").as_bytes(), b"\n"]));
+            let line = q_join(&[kind, b"\t", seg, b"\t", format!("{calls}.json").as_bytes(), b"\n"]);
+            tsv.extend_from_slice(&line);
+            let _ = std::fs::OpenOptions::new().append(true).open(path_of(&q_join(&[&sw_dir, b"/sweep.tsv"]))).and_then(|mut f| std::io::Write::write_all(&mut f, &line));
         }
         if all {
             calls += 1;
             let mut targs: Vec<Vec<u8>> = Vec::new();
             if dry {
                 targs.push(b"--dry-run".to_vec());
+                if del {
+                    targs.push(b"--delete".to_vec());
+                }
             } else {
                 if del {
                     targs.push(b"--delete".to_vec());
@@ -667,7 +703,9 @@ impl Engine {
             targs.push(b"--loose".to_vec());
             let refs: Vec<&[u8]> = targs.iter().map(|a| a.as_slice()).collect();
             self.sweep_call(&sw_dir, calls, b"the top of the roots", &refs)?;
-            tsv.extend_from_slice(&q_join(&[b"top\t-\t", format!("{calls}.json").as_bytes(), b"\n"]));
+            let line = q_join(&[b"top\t-\t", format!("{calls}.json").as_bytes(), b"\n"]);
+            tsv.extend_from_slice(&line);
+            let _ = std::fs::OpenOptions::new().append(true).open(path_of(&q_join(&[&sw_dir, b"/sweep.tsv"]))).and_then(|mut f| std::io::Write::write_all(&mut f, &line));
         }
         let _ = std::fs::write(ctx_storage::sys::path_of(&q_join(&[&sw_dir, b"/sweep.tsv"])), &tsv);
         let mode = if del { "delete" } else { "move" };
@@ -686,11 +724,13 @@ impl Engine {
             Err(f) => {
                 let msg = first_line_msg(&f.stderr);
                 let done = msg
-                    .windows(9)
-                    .position(|w| w == b"items swept")
+                    .windows(b"items swept before it".len())
+                    .position(|w| w == b"items swept before it")
                     .map(|p| {
                         let b = &msg[..p];
-                        b.iter().rposition(|c| !c.is_ascii_digit()).map_or("0".to_string(), |q| String::from_utf8_lossy(&b[q + 1..]).to_string())
+                        let digits: Vec<u8> = b.iter().rev().skip_while(|c| **c == b' ').take_while(|c| c.is_ascii_digit()).copied().collect();
+                        let s: String = digits.iter().rev().map(|&c| c as char).collect();
+                        if s.is_empty() { "0".to_string() } else { s }
                     })
                     .unwrap_or_else(|| "0".to_string());
                 let _ = std::fs::write(ctx_storage::sys::path_of(&q_join(&[dir, b"/stop"])), format!("{done}\n"));
@@ -717,6 +757,16 @@ impl Engine {
         Ok(Some(String::from_utf8_lossy(&n[..len]).parse().unwrap_or(0)))
     }
 
+}
+
+fn part_rank(p: &[u8]) -> u8 {
+    match p {
+        b"state" => 0,
+        b"backlog" => 1,
+        b"journal" => 2,
+        b"knowledge" => 3,
+        _ => 4,
+    }
 }
 
 fn find_bytes(hay: &[u8], needle: &[u8]) -> Option<usize> {
