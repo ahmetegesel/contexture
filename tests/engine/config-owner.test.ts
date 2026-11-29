@@ -147,9 +147,9 @@ describe.concurrent('the configuration owner: the core storage schema and the re
     mkdirSync(join(sb, 'sub/deep'), { recursive: true });
     // the harness makes a drawer in the working folder it runs a call from, so the walk starts from a subfolder entered first
     expect((await exec('sh', ['-c', 'cd sub/deep && "$1" config get a.b', 'sh', entry(sb)], { cwd: sb })).stdout).toBe('here\n');
-    expect((await cfg(sb, 'get', ['a.b'], { env: { CTX_ROOT: sb } })).stdout).toBe('here\n');
     const other = stage('posix', 'cfg-drawer-other');
     writeFileSync(join(other, '.contexture/config'), 'a.b: there\n');
+    expect((await cfg(other, 'get', ['a.b'], { env: { CTX_ROOT: sb } })).stdout).toBe('here\n');
     expect((await cfg(sb, 'get', ['a.b'], { env: { CTX_DIR: join(other, '.contexture'), CTX_ROOT: sb } })).stdout).toBe('there\n');
     expect((await cfg(sb, 'get', ['a.b', join(other, '.contexture')], { env: { CTX_ROOT: sb } })).stdout).toBe('there\n');
     expect((await cfg(sb, 'driver', [join(sb, '.contexture')])).stdout).toBe('legacy\n');
@@ -231,6 +231,8 @@ describe.concurrent('the configuration owner: the locked writer and preservation
       ['set', ['bad:key', 'x', ctxDir], "malformed configuration key 'bad:key'"],
       ['set', ['bad=key', 'x', ctxDir], "malformed configuration key 'bad=key'"],
       ['set', ['bad key', 'x', ctxDir], "malformed configuration key 'bad key'"],
+      ['set', ['bad#key', 'x', ctxDir], "malformed configuration key 'bad#key'"],
+      ['set', ['#lead', 'x', ctxDir], "malformed configuration key '#lead'"],
       ['set', ['', 'x', ctxDir], 'configuration key cannot be empty'],
       ['unset', ['bad:key', ctxDir], "malformed configuration key 'bad:key'"],
     ] as const) {
@@ -617,13 +619,17 @@ describe.concurrent('the configuration owner: schema discovery, driver collision
     put(join(ctxDir, 'modules/help/config'), 'opt: optional string default h\n');
     put(join(ctxDir, 'modules/with/config'), 'opt: optional string default ok\n');
     put(join(ctxDir, 'extensions/modules/memo2/config'), 'retention: optional integer default 30\n');
-    put(join(ctxDir, 'extensions/.state/pkg-memo.files'), 'package pkg-memo\nmodule memo2 memo\n');
+    // the record's package line names the package, its file name only when it has none
+    put(join(ctxDir, 'extensions/.state/memo-record.files'), 'package pkg-memo\nmodule memo2 memo\n');
+    put(join(ctxDir, 'extensions/modules/notes2/config'), 'keep: optional boolean default true\n');
+    put(join(ctxDir, 'extensions/.state/pkg-notes.files'), 'module notes2 notes\n');
 
     const help = await run(ws, ['config', 'get', 'help.opt']);
     expect([help.code, help.stderr]).toEqual([1, "ctx config: error: unknown configuration namespace 'help' (ERR_ENTITY_NOT_FOUND)\n"]);
     expect((await run(ws, ['config', 'get', 'with.opt'])).stdout).toBe('ok\n');
     const memo = await run(ws, ['config', 'schema', 'memo2']);
     expect(memo.stdout).toBe('memo2 (alias of memo from package pkg-memo):\n  retention: optional integer default 30\n');
+    expect((await run(ws, ['config', 'schema', 'notes2'])).stdout).toBe('notes2 (alias of notes from package pkg-notes):\n  keep: optional boolean default true\n');
   });
 });
 
