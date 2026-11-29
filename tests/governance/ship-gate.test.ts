@@ -42,6 +42,7 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(build).toBeGreaterThan(breath.indexOf('stage the payload'));
     expect(breath.indexOf('stage the payload')).toBeGreaterThan(-1);
     expect(build).toBeLessThan(breath.indexOf(`the run green (${RELEASE} from tests/)`));
+    expect(breath).toContain('the build rewrites base/Cargo.lock to that version, staged again since both workflows build --locked');
     expect(breath).toContain('the tag starts the release workflow (.github/workflows/release.yml)');
     expect(breath).toContain('once every archive and SHA256SUMS are attached to its draft');
     expect(existsSync(join(ROOT, '.github/workflows/release.yml'))).toBe(true);
