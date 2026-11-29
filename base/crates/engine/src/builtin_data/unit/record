@@ -1,0 +1,19 @@
+#!/bin/sh
+# summary: record an append-only journal event with auto-injected date and anchor
+# usage: ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes=...]... [--supersedes=...]... [--knowledge] [--slug=...]
+# help: records an append-only journal event; the unit module takes the active anchor from the state and composes the slug from the local date and time the verb sends (entry.record)
+# help: options:
+# help:   --what="..."         event description (required)
+# help:   --group=...          topic group token
+# help:   --thread=...         what the unit awaits (default: none)
+# help:   --rhythm="..."       the process in force: <name> <N> <GATE>, a step and gate of the named rhythm (ctx rhythm list names them, ctx rhythm show <name> prints one); a stamped write prints the next gate
+# help:   --ref="..."          grounding reference: a full address <owner>#<path> (unit#<unit>/entry/<slug>, unit#<unit>/task/<slug>, unit#<unit>/finding/<NAME>, unit#<unit>/lane/<lane>/<artifact>[/<SECTION or slug>], file#<path>[#<symbol>], store#<container>/<id>, docs#<repo>/<slug>/<id>), one token without blanks, control characters, or double quotes, its target checked through its owner's get before any write (a short or legacy form refuses naming its full address); repeatable, one REF line each
+# help:   --closes="<slug> (<verdict>: <reason>)"   closes journal entry targets (one or more slugs before the parenthesis); the verdict done, superseded, dropped, folded, harvested, or discarded; repeatable, one CLOSES line each
+# help:   --supersedes="<slug> (<verdict>: <reason>)"   supersedes journal entry targets, the same form; repeatable, one SUPERSEDES line each
+# help:   --knowledge          flag for harvest
+# help:   --slug=...           override entry slug (today's date prefixed when it carries none)
+# help: a closer takes only the explicit form: a bare target list, a missing or unknown verdict, an empty reason, or a reason holding a parenthesis refuses rc 1 (ERR_INVALID_ARGUMENT) naming the form; every closer target must name an entry the journal holds; a CLOSED unit and a slug the journal holds refuse rc 1
+# help: a closer naming a target whose live (unclosed) occurrence carries KNOWLEDGE: true takes only the verdict harvested or discarded: any other verdict refuses rc 1 (ERR_INVALID_ARGUMENT) naming the target, nothing written; an occurrence already closed takes any verdict
+# help: a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME> (any unit): without one it refuses rc 1 (ERR_INVALID_ARGUMENT), nothing written
+# help: every flag value is one line: an embedded newline or carriage return refuses before any write
+

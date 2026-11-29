@@ -16,7 +16,7 @@ describe.concurrent('the unit and lane verb surface', () => {
 
   it('V-b [modules-r2]: the verb scripts on disk are the declared 21', () => {
     const dir = join(sb, '.contexture/modules/unit/scripts');
-    const verbs = readdirSync(dir).filter((f) => !f.startsWith('.') && /^# summary: /m.test(readFileSync(join(dir, f), 'utf8'))).sort();
+    const verbs = readdirSync(dir).filter((f) => f !== 'data' && !f.startsWith('.') && /^# summary: /m.test(readFileSync(join(dir, f), 'utf8'))).sort();
     expect(verbs).toEqual(DECLARED);
     expect(DECLARED).toHaveLength(21);
   });

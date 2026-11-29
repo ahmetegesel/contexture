@@ -403,7 +403,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 _ => return refuse(&q(&[b"module ", &module, b" is installed under several aliases (", &by.join(&b' '), b"); name one"])),
             }
         }
-        if !module_dir(&d, &module).is_some_and(|md| verb_exists(&r, &md, b"search")) {
+        if !module_dir(&d, &module).is_some_and(|md| verb_exists(&d, &r, &md, b"search")) {
             return refuse(&q(&[b"module ", &module, b" carries no search verb"]));
         }
         mods = vec![module];
@@ -432,7 +432,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         let Some(md) = module_dir(&d, m) else { continue };
         let alias = alias_of(&d, m).map(|(o, _)| o).unwrap_or_default();
         let akey = if alias.is_empty() { Vec::new() } else { q(&[b"\"alias\":\"", &alias, b"\","]) };
-        if !verb_exists(&r, &md, b"search") {
+        if !verb_exists(&d, &r, &md, b"search") {
             none.push(m.clone());
             groups.push(q(&[b"{\"module\":\"", m, b"\",", &akey, b"\"status\":\"not searched\"}"]));
             continue;

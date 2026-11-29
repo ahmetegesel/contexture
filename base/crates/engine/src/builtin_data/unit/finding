@@ -1,0 +1,19 @@
+#!/bin/sh
+# summary: finding operations (add, show, update, supersede, drop, list)
+# usage: ctx unit finding <subcommand> <unit> [args...]
+# help: --ref repeats (one REF line each), each a full address <owner>#<path> (unit#<unit>/entry/<slug>, unit#<unit>/task/<slug>, unit#<unit>/finding/<NAME>, unit#<unit>/lane/<lane>/<artifact>[/<SECTION or slug>], file#<path>[#<symbol>], store#<container>/<id>, docs#<repo>/<slug>/<id>), one token without blanks, control characters, or double quotes, its target checked through its owner's get before any write (a short or legacy form refuses naming its full address); an update with --ref replaces the list
+# help: the unit module holds the record rules: a CLOSED unit refuses every write; a NAME the knowledge already carries is refused (rc 1, ERR_ENTITY_EXISTS), a missing predecessor too (ERR_ENTITY_NOT_FOUND); a new NAME is upper case letters, digits, and underscores
+# subcommand: add add a finding to the knowledge
+# usage: ctx unit finding add <unit> <NAME> --summary="..." [--ref=...]... [--supersedes=...]
+# subcommand: show print one finding
+# usage: ctx unit finding show <unit> <NAME> [--json]
+# subcommand: update rewrite a finding's summary or refs
+# usage: ctx unit finding update <unit> <NAME> [--summary="..."] [--ref=...]...
+# help: update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --summary carrying no field
+# subcommand: supersede replace a finding with its successor
+# usage: ctx unit finding supersede <unit> <old-name> <new-name> --summary="..." [--ref=...]...
+# subcommand: drop remove a finding
+# usage: ctx unit finding drop <unit> <NAME>
+# subcommand: list list the knowledge's findings
+# usage: ctx unit finding list <unit> [--active-only] [--json]
+

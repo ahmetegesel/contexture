@@ -29,7 +29,10 @@ fn main() {
         b"store-move" => ctx_storage::mover::main(&argv0, &rest),
         b"driver-behavior" => ctx_storage::behavior::main(&argv0, &rest),
         b"engine" => ctx_engine::main(&argv0, &rest),
-        b"data" => ctx_record::main(&argv0, &rest),
+        b"data" => match ctx_engine::builtin::program(b"data").and_then(|p| p.native) {
+            Some(f) => f(&argv0, &rest),
+            None => 2,
+        },
         _ => {
             let _ = writeln!(
                 std::io::stderr(),

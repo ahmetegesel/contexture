@@ -855,7 +855,7 @@ describe.concurrent('the configuration owner: the private engine entry and the r
     expect((await run(sb, ['config', 'load'])).stdout).toBe('search.timeout: 10 (default)\nstorage.driver: posix (default)\n');
   });
 
-  it('a unit verb is reserved by its leading header block\'s summary alone, as the engine reads it: a late or blank summary reserves nothing, a dotted verb name does', async () => {
+  it('derives the reserved set from the binary table, not a planted unit script: a late or blank summary reserves nothing, the table\'s own verb does', async () => {
     const sb = stage('posix', 'cfg-reserved-verbs');
     const scripts = join(sb, '.contexture/modules/unit/scripts');
     put(join(scripts, 'helper'), '#!/bin/sh\necho x\n# summary: late summary\n');
@@ -864,14 +864,18 @@ describe.concurrent('the configuration owner: the private engine entry and the r
     for (const m of ['helper', 'blankie', 'dot.ted']) put(join(sb, '.contexture/modules', m, 'config'), `opt: optional string default ${m}\n`);
     expect((await run(sb, ['config', 'get', 'helper.opt'])).stdout).toBe('helper\n');
     expect((await run(sb, ['config', 'get', 'blankie.opt'])).stdout).toBe('blankie\n');
-    const dotted = await run(sb, ['config', 'get', 'dot.ted.opt']);
-    expect([dotted.code, dotted.stderr]).toEqual([1, "ctx config: error: unknown configuration namespace 'dot.ted' (ERR_ENTITY_NOT_FOUND)\n"]);
+    expect((await run(sb, ['config', 'get', 'dot.ted.opt'])).stdout).toBe('dot.ted\n');
+    put(join(sb, '.contexture/modules/get/config'), 'opt: optional string default get\n');
+    const reserved = await run(sb, ['config', 'get', 'get.opt']);
+    expect([reserved.code, reserved.stderr]).toEqual([1, "ctx config: error: unknown configuration namespace 'get' (ERR_ENTITY_NOT_FOUND)\n"]);
     for (const m of ['helper', 'blankie']) put(join(sb, '.contexture/modules', m, 'module'), `# summary: the ${m} module\n`);
     put(join(sb, '.contexture/modules/dot.ted/module'), '# summary: the dotted module\n');
+    put(join(sb, '.contexture/modules/get/module'), '# summary: the reserved module\n');
     const help = await run(sb, ['help']);
     expect(help.stdout).toMatch(/^ {2}helper +the helper module$/m);
     expect(help.stdout).toMatch(/^ {2}blankie +the blankie module$/m);
-    expect(help.stderr).toContain('ctx: reserved name refused (shadow): dot.ted\n');
+    expect(help.stdout).toMatch(/^ {2}dot\.ted +the dotted module$/m);
+    expect(help.stderr).toContain('ctx: reserved name refused (shadow): get\n');
   });
 
   it('reads an install record alike in LF and CRLF for an aliased module', async () => {

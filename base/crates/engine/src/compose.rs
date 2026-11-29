@@ -349,7 +349,7 @@ fn scratch(root: &[u8], traps: bool) -> Run<()> {
 /// extension module a builtin or a workspace folder shadows, and a name outside the rule left
 /// out.
 fn effective_modules(drawer: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
-    let reserved = Reserved::load(drawer);
+    let reserved = Reserved::load();
     let mut mods: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     let mut ws_names: Vec<Vec<u8>> = Vec::new();
     let ws = q(&[drawer, b"/modules"]);

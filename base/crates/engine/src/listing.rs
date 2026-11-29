@@ -7,7 +7,8 @@ use std::ffi::OsString;
 
 use ctx_storage::sys::{dirname, enter, is_dir, is_file, names, path_of, q, readable, self_path};
 
-use crate::discovery::{is_builtin, manifest, name_ok, space, trim, Reserved};
+use crate::builtin;
+use crate::discovery::{is_builtin, manifest, name_ok, space, Reserved};
 
 /// The drawer the entry sits in and its workspace root, each as a logical cd reads it.
 pub struct Drawer {
@@ -41,7 +42,7 @@ impl Drawer {
     }
 
     pub fn reserved(&self) -> Reserved {
-        Reserved::load(&self.dir)
+        Reserved::load()
     }
 }
 
@@ -80,19 +81,15 @@ const NAME_RULE: &[u8] = b"a module name is lowercase letters, digits, dot, unde
 /// trimmed of its blanks; empty when none.
 pub fn header_field(file: &[u8], key: &[u8]) -> Vec<u8> {
     let Ok(b) = std::fs::read(path_of(file)) else { return Vec::new() };
-    let prefix = q(&[b"# ", key, b": "]);
-    for line in crate::discovery::sh_lines(&b) {
-        if let Some(v) = line.strip_prefix(prefix.as_slice()) {
-            return trim(v).to_vec();
-        }
-        if line.first() == Some(&b'#') {
-            continue;
-        }
-        if line.iter().any(|&c| !space(c)) {
-            break;
-        }
-    }
-    Vec::new()
+    crate::discovery::field(&b, key)
+}
+
+/// The builtin module whose table answers for a module folder, when that folder is the
+/// workspace's builtin folder (never an extension's folder of the same name).
+pub fn builtin_at(d: &Drawer, md: &[u8]) -> Option<&'static builtin::Module> {
+    let n = md.rsplit(|&c| c == b'/').next()?;
+    let m = builtin::module(n)?;
+    (q(&[&d.modules_root(), b"/", n]) == md).then_some(m)
 }
 
 /// One listed module's shape, or the warning that skips it; none for a folder with neither a
@@ -129,6 +126,10 @@ pub fn modules(d: &Drawer, r: &Reserved) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
             continue;
         }
         ws_all.push(n.clone());
+        if is_builtin(&n) && builtin::module(&n).is_some() {
+            ws.push(n.clone());
+            continue;
+        }
         match shape(&q(&[&mr, b"/", &n]), &n) {
             Some(Ok(())) => ws.push(n),
             Some(Err(w)) => warn.push(w),
@@ -183,8 +184,12 @@ pub fn summary_files(dir: &[u8]) -> Vec<Vec<u8>> {
     v
 }
 
-/// verb_names: a module's verbs, help left out (with its warning).
-pub fn verb_names(md: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+/// verb_names: a module's verbs, help left out (with its warning). A builtin module answers from
+/// the binary's table, so its drawer needs no scripts.
+pub fn verb_names(d: &Drawer, md: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    if let Some(m) = builtin_at(d, md) {
+        return (m.verbs.iter().map(|v| v.name.to_vec()).collect(), Vec::new());
+    }
     let base = md.rsplit(|&c| c == b'/').next().unwrap_or(md);
     let mut warn = Vec::new();
     let verbs = summary_files(&q(&[md, b"/scripts"]))
@@ -200,12 +205,15 @@ pub fn verb_names(md: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
     (verbs, warn)
 }
 
-/// verb_exists: the unit module's verbs are the reserved set's, every other module's its own.
-pub fn verb_exists(r: &Reserved, md: &[u8], verb: &[u8]) -> bool {
+/// verb_exists: a builtin's table, else a module's own scripts.
+pub fn verb_exists(d: &Drawer, r: &Reserved, md: &[u8], verb: &[u8]) -> bool {
+    if let Some(b) = builtin_at(d, md) {
+        return verb != b"help" && b.verb(verb).is_some();
+    }
     if md.rsplit(|&c| c == b'/').next() == Some(b"unit") {
         return verb != b"help" && r.has_unit_verb(verb);
     }
-    verb_names(md).0.iter().any(|v| v == verb)
+    verb_names(d, md).0.iter().any(|v| v == verb)
 }
 
 /// filter_module_names: the modules whose filters merge after the run module's own, the

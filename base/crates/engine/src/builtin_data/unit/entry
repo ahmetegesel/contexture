@@ -1,0 +1,13 @@
+#!/bin/sh
+# summary: journal entry operations (show, list, closure)
+# usage: ctx unit entry <subcommand> <unit> [args...]
+# subcommand: show print one entry's canonical block
+# usage: ctx unit entry show <unit> <slug> [--json]
+# help: prints the entry's canonical block, the last occurrence of a repeated legacy slug
+# subcommand: list list the journal's entries
+# usage: ctx unit entry list <unit> [--anchor=A<N>] [--group=...] [--json]
+# help: prints one line per entry occurrence, filtered by anchor or group
+# subcommand: closure tell whether an entry is closed
+# usage: ctx unit entry closure <unit> <slug> [--json]
+# help: prints whether the entry is closed and every later closer naming it (positional: a closer closes the occurrences before it)
+

@@ -5,10 +5,10 @@
 //! then a module target's dispatch: discovery with its warnings on every attempt, the retired
 //! session target, the workspace root entered, the module's help forms, --diagnose, the retired
 //! unit verbs, the verb checked engine side with its sole help flags and its declared
-//! subcommand slot, and the verb's script exec'd from the workspace root with the dispatch
-//! exports (CTX_ROOT, CTX_MODULE_DIR, CTX_MODULE the installed name, CTX_BIN, LC_ALL=C) and its
-//! own scratch root, a dead run's root swept first. The workspace root is the parent of the
-//! folder holding ctx.
+//! subcommand slot, and the verb run in process when the binary carries its implementation,
+//! else its script exec'd from the workspace root with the dispatch exports (CTX_ROOT,
+//! CTX_MODULE_DIR, CTX_MODULE the installed name, CTX_BIN, LC_ALL=C) and its own scratch root,
+//! a dead run's root swept first. The workspace root is the parent of the folder holding ctx.
 
 use std::ffi::OsString;
 use std::process::Command;
@@ -16,7 +16,7 @@ use std::process::Command;
 use ctx_storage::sys::{os_bytes, path_of, q};
 
 use crate::help::{err, put, Help, To};
-use crate::listing::{module_dir, Drawer};
+use crate::listing::{builtin_at, module_dir, Drawer};
 
 /// cd to the workspace root, PWD following it as the shell's cd set it.
 pub fn enter_root(root: &[u8]) -> bool {
@@ -230,6 +230,11 @@ fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
 /// The verb's script exec'd from the workspace root with the dispatch exports; a scratch root
 /// exported when the dispatch named one (--diagnose names none, an inherited one passing).
 fn run(d: &Drawer, m: &[u8], md: &[u8], verb: &[u8], args: &[Vec<u8>], scratch: Option<Vec<u8>>) -> i32 {
+    if let Some(v) = builtin_at(d, md).and_then(|b| b.verb(verb)) {
+        if let Some(f) = v.native {
+            return f(&d.root, args);
+        }
+    }
     let file = q(&[md, b"/scripts/", verb]);
     let mut c = Command::new(path_of(&file));
     c.args(args.iter().map(|x| path_of(x)))

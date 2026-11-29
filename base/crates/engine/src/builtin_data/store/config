@@ -1,0 +1,16 @@
+#!/bin/sh
+# summary: inspect and update storage configuration (load, get, set, unset, schema)
+# usage: ctx store config <subcommand> [args...]
+# help: example: ctx store config get driver
+# subcommand: load show effective storage configuration
+# usage: ctx store config load [--json]
+# subcommand: get read one storage setting by local key name
+# usage: ctx store config get <key>
+# subcommand: set validate and write one storage setting to the workspace configuration
+# usage: ctx store config set <key> <value>
+# help: the driver belongs to the driver package lifecycle: set and unset of driver refuse, naming ctx package install and ctx package uninstall (an unset lands only while the configured driver resolves nothing); an installed driver package's setting refuses a change while its driver holds data or while the storage is being moved
+# subcommand: unset remove one storage setting from the workspace configuration
+# usage: ctx store config unset <key>
+# subcommand: schema show declared storage schema keys, types, defaults, and descriptions
+# usage: ctx store config schema [--json]
+

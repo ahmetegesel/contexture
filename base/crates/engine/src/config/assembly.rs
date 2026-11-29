@@ -158,7 +158,7 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
         b"search" => return search(),
         b"storage" => return storage_keys(ctx, lbl).map(|k| rows(b"storage", k, &none)),
         _ => {
-            let r = Reserved::load(ctx);
+            let r = Reserved::load();
             if !module_dir_valid(ctx, &r, ns) {
                 return Err((1, q(&[lbl, b": error: unknown configuration namespace '", ns, b"' (ERR_ENTITY_NOT_FOUND)"])));
             }
@@ -176,7 +176,7 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
     }
     let mut all = search()?;
     all.extend(rows(b"storage", storage_keys(ctx, lbl)?, &none));
-    let r = Reserved::load(ctx);
+    let r = Reserved::load();
     for (m, f, ext) in module_configs(ctx, &r) {
         let alias = if ext { alias_of(ctx, &m) } else { none.clone() };
         let keys = schema::parse_file(&f, &q(&[lbl, b" (", &m, b")"]))?;

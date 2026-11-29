@@ -1,0 +1,11 @@
+#!/bin/sh
+# summary: record subagent lane journal events isolated from the unit's main journal
+# usage: ctx lane record <unit> <lane-slug> --what="..." [--slug=...] [--thread=...] [--ref=...]...
+# help: appends an append-only event to the subagent lane journal (lane.record); the unit module composes the slug from the local date and time the verb sends, a second event in the same second taking a suffix
+# help: options:
+# help:   --what="..."         event description (required)
+# help:   --slug=...           override entry slug (default auto-generated with date)
+# help:   --thread=...         what the lane awaits (default: none); empty, true, or false refuses rc 1
+# help:   --ref="..."          grounding reference: a full address <owner>#<path> (unit#<unit>/entry/<slug>, unit#<unit>/task/<slug>, unit#<unit>/finding/<NAME>, unit#<unit>/lane/<lane>/<artifact>[/<SECTION or slug>], file#<path>[#<symbol>], store#<container>/<id>, docs#<repo>/<slug>/<id>), one token without blanks, control characters, or double quotes, its target checked through its owner's get before any write (a short or legacy form refuses naming its full address); repeatable, one REF line each
+# help: a CLOSED unit refuses rc 1; a slug the lane journal already carries refuses rc 1 (ERR_ENTITY_EXISTS); an absent lane refuses rc 1 (create it with ctx lane create)
+

@@ -1,0 +1,8 @@
+#!/bin/sh
+# summary: print one rhythm whole, then the stamp line that advances it
+# usage: ctx rhythm show <name>
+# help: prints the effective copy of the named rhythm byte for byte (the workspace copy when it shadows an installed one), then the stamp line: stamp: ctx unit record <unit> --rhythm="<name> <N> <GATE>" on each entry that advances this rhythm
+# help: a name no rhythm carries refuses rc 1 (ERR_ENTITY_NOT_FOUND, ctx rhythm list names them); a malformed name (a slash, a leading dot) refuses rc 1 before any read (ERR_INVALID_ARGUMENT)
+# help: exit codes: 0 the rhythm printed; 1 a missing or malformed name, or not exactly one argument
+# help: example: ctx rhythm show work
+

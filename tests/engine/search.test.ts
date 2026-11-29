@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, launch } from '../support/exec';
@@ -226,12 +226,12 @@ describe.concurrent('the ctx search builtin', () => {
     expect(JSON.parse(json.stdout)).toEqual([{ name: 'exact', description: 'a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver' }]);
   });
 
-  it('[the-engine-r-ha7uc] with no module carrying a search verb the run exits 0 and its closing line says so', async () => {
+  it('[the-engine-r-ha7uc] with no module in the drawer the run exits 0 and its closing line says so', async () => {
     const sb = stage('posix', 'search-none');
-    for (const m of ['unit', 'store']) writeFileSync(join(sb, '.contexture/modules', m, 'scripts/search'), '#!/bin/sh\n# private now\n');
+    for (const m of ['unit', 'lane', 'rhythm', 'store']) rmSync(join(sb, '.contexture/modules', m), { recursive: true, force: true });
     const r = await run(sb, ['search', 'needle']);
     expect(r.code).toBe(0);
-    expect(r.stdout).toMatch(/^searched 0, failed 0, not searched \d+ \(.*\): no module carries a search verb$/m);
+    expect(r.stdout).toMatch(/^searched 0, failed 0, not searched 0: no module carries a search verb$/m);
   });
 
   it('[the-engine-r-ha7uc] ctx search config manages search.timeout (load, get, set, unset, schema, --help) and ctx search honors the updated bound', async () => {

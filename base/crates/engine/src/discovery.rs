@@ -2,7 +2,7 @@
 //! reader ctx _module), the builtin and reserved name sets (ctx _builtin, ctx _reserved), and
 //! the module name rule.
 
-use ctx_storage::sys::{is_file, names, path_of, q};
+use ctx_storage::sys::{is_file, path_of, q};
 
 /// The manifest's fields: the summary, the version (empty when absent), and the description
 /// block, each of its lines ending with a newline.
@@ -46,7 +46,7 @@ pub fn manifest(file: &[u8]) -> Result<Manifest, Vec<u8>> {
     }
 }
 
-fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
+pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
     let mut m = Manifest { summary: Vec::new(), version: Vec::new(), description: Vec::new() };
     let (mut seen_summary, mut seen_version, mut seen_desc) = (false, false, false);
     for (i, raw) in sh_lines(bytes).iter().enumerate() {
@@ -126,6 +126,24 @@ fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
     Ok(m)
 }
 
+/// header_field's rule over bytes already read: the first '# <key>: ' line's value in the
+/// leading header block, trimmed of its blanks; empty when none.
+pub fn field(bytes: &[u8], key: &[u8]) -> Vec<u8> {
+    let prefix = q(&[b"# ", key, b": "]);
+    for line in sh_lines(bytes) {
+        if let Some(v) = line.strip_prefix(prefix.as_slice()) {
+            return trim(v).to_vec();
+        }
+        if line.first() == Some(&b'#') {
+            continue;
+        }
+        if line.iter().any(|&c| !space(c)) {
+            break;
+        }
+    }
+    Vec::new()
+}
+
 /// is_builtin: the shipped builtin modules.
 pub fn is_builtin(name: &[u8]) -> bool {
     matches!(name, b"unit" | b"run" | b"lane" | b"rhythm" | b"store")
@@ -138,26 +156,13 @@ pub fn name_ok(name: &[u8]) -> bool {
     name.first().is_some_and(word) && name.iter().all(|c| word(c) || b"._-".contains(c))
 }
 
-/// The engine's reserved names: the static list, help, and the unit module's verbs (the
-/// scripts carrying a summary line in their leading header block).
-pub struct Reserved {
-    unit_verbs: Vec<Vec<u8>>,
-}
+/// The engine's reserved names: the static list and the unit module's verb table, carried in the
+/// binary rather than read from the drawer's unit scripts.
+pub struct Reserved;
 
 impl Reserved {
-    /// load_unit_verbs over the drawer's unit scripts.
-    pub fn load(drawer: &[u8]) -> Reserved {
-        let sd = q(&[drawer, b"/modules/unit/scripts"]);
-        let unit_verbs = names(&sd)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|n| n.first() != Some(&b'.') && !n.iter().any(|&c| space(c)))
-            .filter(|n| {
-                let f = q(&[&sd, b"/", n]);
-                is_file(&f) && std::fs::read(path_of(&f)).is_ok_and(|b| summary_verb(&b))
-            })
-            .collect();
-        Reserved { unit_verbs }
+    pub fn load() -> Reserved {
+        Reserved
     }
 
     /// is_reserved
@@ -166,12 +171,12 @@ impl Reserved {
             b"refresh", b"run", b"hooks", b"compose", b"package", b"search", b"config", b"append", b"amend", b"query", b"flip", b"drop", b"next",
             b"resolve", b"help",
         ];
-        STATIC.contains(&name) || self.unit_verbs.iter().any(|v| v == name)
+        STATIC.contains(&name) || self.has_unit_verb(name)
     }
 
     /// One of the unit module's verbs.
     pub fn has_unit_verb(&self, name: &[u8]) -> bool {
-        self.unit_verbs.iter().any(|v| v == name)
+        crate::builtin::unit_verb(name)
     }
 }
 

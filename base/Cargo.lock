@@ -7,7 +7,6 @@ name = "ctx"
 version = "0.86.0"
 dependencies = [
  "ctx-engine",
- "ctx-record",
  "ctx-storage",
 ]
 
@@ -15,6 +14,7 @@ dependencies = [
 name = "ctx-engine"
 version = "0.86.0"
 dependencies = [
+ "ctx-record",
  "ctx-storage",
 ]
 

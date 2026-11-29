@@ -9,7 +9,7 @@ use std::io::Write;
 use ctx_storage::sys::q;
 
 use crate::discovery::{space, trim, Reserved};
-use crate::listing::{alias_of, header_field, module_dir, modules, verb_names, Drawer};
+use crate::listing::{alias_of, builtin_at, header_field, module_dir, modules, verb_names, Drawer};
 
 /// The stream a help table goes to.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -224,18 +224,34 @@ impl<'a> Help<'a> {
 
     /// verb_names: a module's verbs, the scripts/help warning printed.
     pub fn verbs(&self, md: &[u8]) -> Vec<Vec<u8>> {
-        let (v, warns) = verb_names(md);
+        let (v, warns) = verb_names(self.d, md);
         for w in warns {
             err(&w);
         }
         v
     }
 
+    /// A module's summary: the binary's manifest for a builtin, the module file otherwise.
+    fn module_summary(&self, m: &[u8], md: &[u8]) -> Vec<u8> {
+        match builtin_at(self.d, md) {
+            Some(b) => b.summary(),
+            None => header_field(&q(&[md, b"/module"]), b"summary"),
+        }
+    }
+
+    /// A verb's summary: the binary's header block for a builtin, the script otherwise.
+    fn verb_summary(&self, md: &[u8], v: &[u8]) -> Vec<u8> {
+        match builtin_at(self.d, md) {
+            Some(b) => b.verb(v).map(|x| crate::discovery::field(x.head, b"summary")).unwrap_or_default(),
+            None => header_field(&q(&[md, b"/scripts/", v]), b"summary"),
+        }
+    }
+
     /// verb_exists: the unit module's verbs the reserved set's, any other module's its own (its
     /// warning printed).
     pub fn verb_exists(&self, md: &[u8], verb: &[u8]) -> bool {
-        if md.rsplit(|&c| c == b'/').next() == Some(b"unit") {
-            return verb != b"help" && self.r.has_unit_verb(verb);
+        if let Some(b) = builtin_at(self.d, md) {
+            return verb != b"help" && b.verb(verb).is_some();
         }
         self.verbs(md).iter().any(|v| v == verb)
     }
@@ -263,7 +279,7 @@ impl<'a> Help<'a> {
         }
         let mut o = Vec::new();
         for n in mods {
-            let s = header_field(&q(&[&self.dir_of(&n), b"/module"]), b"summary");
+            let s = self.module_summary(&n, &self.dir_of(&n));
             o.extend_from_slice(&q(&[b"  ", &pad10(&n), b" ", &s, &self.alias_note(&n), b"\n"]));
         }
         put(to, &o);
@@ -271,7 +287,7 @@ impl<'a> Help<'a> {
 
     pub fn module(&self, m: &[u8], to: To) {
         let md = self.dir_of(m);
-        let s = header_field(&q(&[&md, b"/module"]), b"summary");
+        let s = self.module_summary(m, &md);
         put(to, &q(&[b"ctx ", m, b": ", &s, &self.alias_note(m), b"\n\nusage:\n  ctx ", m, b" <verb> [args...]\n  ctx ", m, b" help [<verb> [<sub>]]\n"]));
         let verbs = self.verbs(&md);
         let mut o = b"\nverbs:\n".to_vec();
@@ -281,16 +297,23 @@ impl<'a> Help<'a> {
             return;
         }
         for v in &verbs {
-            o.extend_from_slice(&q(&[b"  ", &pad10(v), b" ", &header_field(&q(&[&md, b"/scripts/", v]), b"summary"), b"\n"]));
+            o.extend_from_slice(&q(&[b"  ", &pad10(v), b" ", &self.verb_summary(&md, v), b"\n"]));
         }
         o.extend_from_slice(&q(&[b"\ndetail: ctx ", m, b" help <verb>\n"]));
         put(to, &o);
     }
 
-    /// A verb's header block read, its section warnings printed unless they already printed in
-    /// this run or the read is quiet.
+    /// A verb's header block: the binary's table for a builtin, the script otherwise; its
+    /// section warnings printed unless they already printed in this run or the read is quiet.
+    fn read_head(&self, md: &[u8], v: &[u8]) -> Head {
+        match builtin_at(self.d, md).and_then(|b| b.verb(v)) {
+            Some(x) => Head::parse(x.head),
+            None => Head::read(&q(&[md, b"/scripts/", v])),
+        }
+    }
+
     fn head(&self, m: &[u8], md: &[u8], v: &[u8], quiet: bool) -> Head {
-        let h = Head::read(&q(&[md, b"/scripts/", v]));
+        let h = self.read_head(md, v);
         if !quiet {
             for w in &h.warns {
                 put(To::Err, &q(&[b"ctx: ", m, b" ", v, b": ", w, b"\n"]));
@@ -309,7 +332,7 @@ impl<'a> Help<'a> {
 
     pub fn verb(&mut self, m: &[u8], v: &[u8], to: To) {
         let md = self.dir_of(m);
-        put(to, &q(&[b"ctx ", m, b" ", v, b": ", &header_field(&q(&[&md, b"/scripts/", v]), b"summary"), b"\n"]));
+        put(to, &q(&[b"ctx ", m, b" ", v, b": ", &self.verb_summary(&md, v), b"\n"]));
         let h = self.head(m, &md, v, self.quiet(&md, v));
         put(to, &h.table(m, v));
         self.mark(&md, v);
@@ -337,7 +360,7 @@ impl<'a> Help<'a> {
     /// verb_help_hook: a verb declaring '# help-from: code' run once in help mode, in process;
     /// any other value warns and the table stands.
     fn hook(&self, m: &[u8], md: &[u8], v: &[u8], s: &[u8], to: To) {
-        let Some(from) = Head::read(&q(&[md, b"/scripts/", v])).from.filter(|f| !f.is_empty()) else { return };
+        let Some(from) = self.read_head(md, v).from.filter(|f| !f.is_empty()) else { return };
         if from != b"code" {
             err(&q(&[m, b" ", v, b": help-from '", &from, b"' is not code; the header table stands"]));
             return;

@@ -1,0 +1,169 @@
+//! The five builtin modules as the binary carries them: each module's manifest, its public verb
+//! table with the verb's leading header block byte for byte, and its private programs. Help,
+//! listing, the reserved set, and dispatch read this table, so a builtin answers with no scripts
+//! in the drawer. A verb whose implementation is native runs in process; every other verb runs
+//! its script, as the shell engine did.
+
+use std::ffi::OsString;
+
+use crate::discovery::{parse_manifest, Manifest};
+
+/// A native verb implementation: the workspace root and the verb's arguments after its name.
+pub type Run = fn(&[u8], &[Vec<u8>]) -> i32;
+
+/// A native private program: the entry's own name and its arguments.
+pub type ProgramRun = fn(&OsString, &[OsString]) -> i32;
+
+pub struct Verb {
+    pub name: &'static [u8],
+    /// The script's leading header block, exactly the bytes help reads: shebang, blank lines,
+    /// and comment lines before the first code line.
+    pub head: &'static [u8],
+    /// The in-process implementation, when one exists.
+    pub native: Option<Run>,
+}
+
+pub struct Program {
+    pub name: &'static [u8],
+    /// The in-process implementation, when one exists; a script reached by path has none.
+    pub native: Option<ProgramRun>,
+}
+
+pub struct Module {
+    pub name: &'static [u8],
+    manifest: &'static [u8],
+    pub verbs: &'static [Verb],
+    pub programs: &'static [Program],
+}
+
+impl Module {
+    pub fn manifest(&self) -> Option<Manifest> {
+        parse_manifest(self.manifest).ok()
+    }
+
+    pub fn summary(&self) -> Vec<u8> {
+        self.manifest().map(|m| m.summary).unwrap_or_default()
+    }
+
+    pub fn verb(&self, name: &[u8]) -> Option<&'static Verb> {
+        self.verbs.iter().find(|v| v.name == name)
+    }
+
+    pub fn program(&self, name: &[u8]) -> Option<&'static Program> {
+        self.programs.iter().find(|p| p.name == name)
+    }
+}
+
+macro_rules! verb {
+    ($m:literal, $n:literal) => {
+        Verb { name: $n.as_bytes(), head: include_bytes!(concat!("builtin_data/", $m, "/", $n)), native: None }
+    };
+}
+
+const UNIT: Module = Module {
+    name: b"unit",
+    manifest: include_bytes!("builtin_data/unit/module"),
+    verbs: &[
+        verb!("unit", "audit"),
+        verb!("unit", "board"),
+        verb!("unit", "bootstrap"),
+        verb!("unit", "close"),
+        verb!("unit", "diagnose"),
+        verb!("unit", "entry"),
+        verb!("unit", "finding"),
+        verb!("unit", "get"),
+        verb!("unit", "list"),
+        verb!("unit", "load"),
+        verb!("unit", "migrate"),
+        verb!("unit", "objective"),
+        verb!("unit", "record"),
+        verb!("unit", "refresh"),
+        verb!("unit", "refs"),
+        verb!("unit", "refs-to"),
+        verb!("unit", "reopen"),
+        verb!("unit", "search"),
+        verb!("unit", "stamp"),
+        verb!("unit", "task"),
+        verb!("unit", "transfer"),
+    ],
+    programs: &[
+        Program { name: b"data", native: Some(ctx_record::main) },
+    ],
+};
+
+const LANE: Module = Module {
+    name: b"lane",
+    manifest: include_bytes!("builtin_data/lane/module"),
+    verbs: &[verb!("lane", "create"), verb!("lane", "record"), verb!("lane", "report"), verb!("lane", "show")],
+    programs: &[],
+};
+
+const RHYTHM: Module = Module {
+    name: b"rhythm",
+    manifest: include_bytes!("builtin_data/rhythm/module"),
+    verbs: &[verb!("rhythm", "current"), verb!("rhythm", "list"), verb!("rhythm", "show")],
+    programs: &[Program { name: b"resolve", native: None }],
+};
+
+const STORE: Module = Module {
+    name: b"store",
+    manifest: include_bytes!("builtin_data/store/module"),
+    verbs: &[
+        verb!("store", "check"),
+        verb!("store", "config"),
+        verb!("store", "delete"),
+        verb!("store", "get"),
+        verb!("store", "list"),
+        verb!("store", "put"),
+        verb!("store", "search"),
+        verb!("store", "set"),
+    ],
+    programs: &[Program { name: b"store", native: None }],
+};
+
+/// The builtin module tables the binary carries; the run module has filters, never verbs.
+static MODULES: &[Module] = &[UNIT, LANE, RHYTHM, STORE];
+
+pub fn modules() -> &'static [Module] {
+    MODULES
+}
+
+pub fn module(name: &[u8]) -> Option<&'static Module> {
+    MODULES.iter().find(|m| m.name == name)
+}
+
+/// one of the unit module's verbs, the reserved set's source.
+pub fn unit_verb(name: &[u8]) -> bool {
+    UNIT.verb(name).is_some()
+}
+
+/// A private program by name, whichever module carries it.
+pub fn program(name: &[u8]) -> Option<&'static Program> {
+    MODULES.iter().find_map(|m| m.program(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Module, Program, Verb};
+
+    fn planted(_root: &[u8], _args: &[Vec<u8>]) -> i32 {
+        7
+    }
+
+    static PLANT: Module = Module {
+        name: b"plant",
+        manifest: b"# summary: a planted module\n",
+        verbs: &[Verb { name: b"native", head: b"#!/bin/sh\n# summary: runs in process\n", native: Some(planted) }],
+        programs: &[Program { name: b"data", native: None }],
+    };
+
+    #[test]
+    fn a_native_verb_runs_in_process_and_every_builtin_table_reads() {
+        assert_eq!(super::modules().len(), 4);
+        assert!(super::module(b"unit").is_some_and(|m| m.verb(b"get").is_some() && m.verb(b"nosuch").is_none()));
+        assert!(super::unit_verb(b"get") && !super::unit_verb(b"data"));
+        assert_eq!((PLANT.verb(b"native").and_then(|v| v.native)).map(|f| f(b"/root", &[])), Some(7));
+        assert_eq!(PLANT.verb(b"native").map(|v| crate::discovery::field(v.head, b"summary")), Some(b"runs in process".to_vec()));
+        assert!(PLANT.manifest().is_some());
+    }
+}

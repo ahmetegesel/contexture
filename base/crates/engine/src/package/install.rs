@@ -516,7 +516,7 @@ impl In {
     }
 
     fn module_checks(&self) -> S<()> {
-        let reserved = Reserved::load(&q(&[&self.ws, b"/.contexture"]));
+        let reserved = Reserved::load();
         for (mo, mname) in &self.inames {
             if !name_ok(mname) {
                 return Err(refuse(

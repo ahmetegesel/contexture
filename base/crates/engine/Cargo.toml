@@ -13,3 +13,4 @@ path = "src/lib.rs"
 
 [dependencies]
 ctx-storage = { path = "../storage" }
+ctx-record = { path = "../record" }

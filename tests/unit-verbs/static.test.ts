@@ -7,7 +7,7 @@ import { ROOT } from '../support/root';
 const MODULES = ['base/.contexture/modules/unit/scripts', 'base/.contexture/modules/lane/scripts'];
 const MESSAGE_SCAN = [...MODULES, 'base/.contexture/modules/rhythm/scripts'];
 const verbScripts = (): [string, string][] =>
-  MODULES.flatMap((dir) => readdirSync(join(ROOT, dir)).map((f) => [`${dir}/${f}`, readFileSync(join(ROOT, dir, f), 'utf8')] as [string, string])).filter(([, text]) => /^# summary: /m.test(text));
+  MODULES.flatMap((dir) => readdirSync(join(ROOT, dir)).filter((f) => f !== 'data').map((f) => [`${dir}/${f}`, readFileSync(join(ROOT, dir, f), 'utf8')] as [string, string])).filter(([, text]) => /^# summary: /m.test(text));
 
 describe('the unit and lane verb scripts, read statically', () => {
   it('UP-d [the-record-r14]: no unit, lane, or rhythm script prints either record root in a message (comments and the WRITE SCOPE line aside)', () => {
