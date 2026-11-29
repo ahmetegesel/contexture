@@ -39,7 +39,7 @@ storage/
 
 ## The native build
 
-The storage core is moving to the native ctx piece by piece: one Rust binary that answers
+The storage core and the engine above it are the native ctx: one Rust binary that answers
 each replaced shell file by the name it is invoked under, its calling convention kept byte
 for byte (arguments, answers, refusal lines, exit codes). Its sources sit beside the
 payload in the repository, `base/Cargo.toml` (the Cargo workspace) and `base/crates/`
@@ -53,7 +53,8 @@ and the build step places a
 copy of the binary at each replaced path, where git ignores it. Today those paths are
 `scripts/store-data`, `scripts/driver-resolver`, `scripts/store-clear`, `scripts/store-move`,
 `scripts/driver-behavior`, and `drivers/posix/driver`, and outside the storage core the engine
-itself at `.contexture/ctx` and the composer at `.contexture/laws/compose`; the binary
+itself at `.contexture/ctx` (the composer and the package installer run inside it) and once
+more as the engine's private entry for the builtin modules' shell scripts; the binary
 answers the posix driver's functions by the name `driver`, so a copy of it at another driver
 part's path (a test's renamed copy) answers alike, and the resolver's commands by the name
 `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
@@ -72,7 +73,9 @@ the resolver blocks for its own cleanup. The binary's own threads
 cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
 places the binary, and the suite's global setup does the same before any test, refusing
 with that command when cargo is missing or the build fails. It needs Rust stable and no
-crate beyond the standard library.
+crate beyond the standard library. A checkout holds no placed binary until that build has
+run, so anything run from `base/` before it (a staged walk, an apply of `base/` onto a
+drawer) finds no engine; build first.
 
 Measured on one host (Apple M4 Max, macOS, arm64) by `bun run bench:storage` from `tests/`
 (`tests/support/bench-storage.ts`), the median of seven runs in a workspace installed from
