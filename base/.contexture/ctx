@@ -2297,6 +2297,7 @@ package_run_probe() {
     CTX_PACKAGE_VERSION=$pr_ver
     LC_ALL=C
     export CTX_ROOT CTX_BIN CTX_PACKAGE_NAME CTX_PACKAGE_ROOT CTX_PACKAGE_VERSION LC_ALL
+    unset CTX_MODULE CTX_MODULE_DIR
     if [ -x "$pr_hook" ]; then
       exec "$pr_hook" < /dev/null
     else

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -114,5 +114,22 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     expect(out.CTX_DRIVER_DIRECTION).toBe('out');
     expect(out.CTX_MODULE).toBeUndefined();
     expect(out.CTX_MODULE_DIR).toBeUndefined();
+  });
+
+  it('[the-engine-r12, modules-r13] the readiness probe ctx package catalog and info run carries no tag and no module folder, whatever the caller exported', async () => {
+    const sb = sandbox();
+    const p = newPkg(sb, 'pkg-probe');
+    addModule(p, 'probed');
+    writeManifest(p);
+    put(join(p, 'hooks/probe'), `${noting('probe-catalog')}exit 0\n`, 0o755);
+    cpSync(p, join(sb, 'plugins/pkg-probe'), { recursive: true });
+    for (const args of [['catalog'], ['info', 'pkg-probe']]) {
+      const r = await pkg(sb, args);
+      expect(r.code, r.stderr).toBe(0);
+      const env = noted(sb, 'probe-catalog');
+      expect(env.CTX_MODULE).toBeUndefined();
+      expect(env.CTX_MODULE_DIR).toBeUndefined();
+      expect(env).toMatchObject({ CTX_PACKAGE_NAME: 'pkg-probe', LC_ALL: 'C' });
+    }
   });
 });
