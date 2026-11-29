@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { libraryLock, lockPath, namespaceLock } from '../support/drawer';
-import { holdLock, sleepShim } from '../support/locks';
+import { holdLock, sleepCounter, sleepShim } from '../support/locks';
 import { pathPlant } from '../support/plants';
 import { moduleCall } from '../support/sh';
 import { fresh, seed } from '../support/snapshot';
@@ -14,7 +14,6 @@ import { batchPayload } from '../support/store';
 const LIBRARY = '.contexture/storage/scripts/library';
 const LIBPROBE = 'root: libprobe-root\nsuffix: .txt\nkey: <a>/<b>\n';
 const WAIT_S = 60;
-const SHIMMED_MS = (WAIT_S * 1000 * 3) / 4;
 
 const sh = (sb: string, script: string, env: Record<string, string> = {}, module = 'libprobe', shell = 'sh') =>
   moduleCall(sb, module, join(sb, LIBRARY), 'eval', [script], { env: { CTX_STORE_ROOT: sb, ...env }, shell });
@@ -59,12 +58,12 @@ for (const driver of DRIVERS) {
       expect(readFileSync(log, 'utf8')).toBe('first-in\nfirst-out\nsecond-in\n');
     });
 
-    it(`[the-engine-r-uv5a3, the-engine-r18] a live holder refuses the next ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, in seconds under the sleep shim, and the holder keeps its lock`, async () => {
+    it(`[the-engine-r-uv5a3, the-engine-r18] a live holder refuses the next ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, its ${WAIT_S * 10} polls counted under the sleep shim, and the holder keeps its lock`, async () => {
       const sb = fresh(snap);
       const release = holdLock(sb, libraryLock('libprobe'), 'live');
-      const t0 = performance.now();
-      const r = await sh(sb, 'lib_lock', sleepShim());
-      expect(performance.now() - t0).toBeLessThan(SHIMMED_MS);
+      const sleep = sleepCounter();
+      const r = await sh(sb, 'lib_lock', sleep.env);
+      expect(sleep.calls()).toBe(WAIT_S * 10);
       expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `lib.lock: error: the library lock of 'libprobe' is held (${WAIT_S} s timeout) (ERR_STORAGE_LOCKED)\n`]);
       expect(existsSync(lockPath(sb, libraryLock('libprobe')))).toBe(true);
       release();

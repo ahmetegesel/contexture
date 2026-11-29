@@ -17,6 +17,14 @@ export function sleepShim(): Record<string, string> {
   return { PATH: `${dir}:${process.env.PATH ?? ''}` };
 }
 
+// a sleep that returns at once and counts its calls, so a shell wait of a fixed number of polls
+// is proven by its count, whatever the load stretches its wall clock to
+export function sleepCounter(): { env: Record<string, string>; calls: () => number } {
+  const log = join(sandbox('sleep-count'), 'calls');
+  const env = pathPlant('sleep', `printf x >> "${log}"`);
+  return { env, calls: () => (existsSync(log) ? readFileSync(log, 'utf8').length : 0) };
+}
+
 export function readOnlyLockShim(): Record<string, string> {
   return pathPlant('mkdir', '/bin/mkdir "$@" || exit\nfor a in "$@"; do case "$a" in *.lock) chmod 555 "$a" ;; esac; done');
 }

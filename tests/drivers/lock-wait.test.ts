@@ -4,12 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { data } from '../support/data';
 import { driverOp } from '../support/driver';
 import { lockPath, namespaceLock, unitLock } from '../support/drawer';
-import { holdLock, sleepShim } from '../support/locks';
+import { holdLock, sleepCounter, sleepShim } from '../support/locks';
 import { DRIVERS, stage } from '../support/stage';
 import { answer, payload, refused } from '../support/wire';
 
 const WAIT_S = 60;
-const SHIMMED_MS = (WAIT_S * 1000 * 3) / 4;
+// a shell wait polls 600 times, one sleep 0.1 between polls
+const POLLS = WAIT_S * 10;
 
 async function timed<T>(call: () => Promise<T>): Promise<[T, number]> {
   const t0 = performance.now();
@@ -28,12 +29,13 @@ async function lockedUnit(): Promise<string> {
 }
 
 describe.concurrent('the unit lock wait', () => {
-  it(`[the-engine-r18] a live holder refuses the next writer ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, in seconds under the sleep shim, and nothing lands`, async () => {
+  it(`[the-engine-r18] a live holder refuses the next writer ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, its ${POLLS} polls counted under the sleep shim, and nothing lands`, async () => {
     const sb = await lockedUnit();
     const release = holdLock(sb, unitLock('lw-unit'), 'live');
-    const [r, ms] = await timed(() => data(sb, 'task.add', ['lw-unit', 'lw-task'], taskPayload(), sleepShim()));
+    const sleep = sleepCounter();
+    const r = await data(sb, 'task.add', ['lw-unit', 'lw-task'], taskPayload(), sleep.env);
     refused(r, 'task.add', 2, 'ERR_STORAGE_LOCKED', `the unit lock of 'lw-unit' is held (${WAIT_S} s timeout)`);
-    expect(ms).toBeLessThan(SHIMMED_MS);
+    expect(sleep.calls()).toBe(POLLS);
     expect(existsSync(lockPath(sb, unitLock('lw-unit')))).toBe(true);
     release();
     refused(await data(sb, 'task.get', ['lw-unit', 'lw-task']), 'task.get', 1, 'ERR_ENTITY_NOT_FOUND', "task 'lw-task' not found in unit 'lw-unit'");
@@ -57,14 +59,16 @@ describe.concurrent('the unit lock wait', () => {
 describe.concurrent('the namespace lock wait', () => {
   for (const driver of DRIVERS) {
     describe(driver, () => {
-      // the shell fixture sleeps through the sleep command, so its wait runs in seconds under the
-      // sleep shim; the native posix driver sleeps in process, so its wait is the whole 60 s
+      // the shell fixture sleeps through the sleep command, so its wait is counted in polls under
+      // the sleep shim; the native posix driver sleeps in process, so its wait is the whole 60 s,
+      // a lower bound no load breaks
       it(`[the-engine-r18] a live holder refuses store.put ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, and nothing lands`, { timeout: (WAIT_S + 60) * 1000 }, async () => {
         const sb = stage(driver);
         const release = holdLock(sb, namespaceLock('unit'), 'live');
-        const [r, ms] = await timed(() => driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'never lands\n', driver === 'fixture' ? sleepShim() : {}));
+        const sleep = sleepCounter();
+        const [r, ms] = await timed(() => driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'never lands\n', driver === 'fixture' ? sleep.env : {}));
         refused(r, 'store.put', 2, 'ERR_STORAGE_LOCKED', `the storage layer's namespace 'unit' is locked (${WAIT_S} s timeout)`);
-        if (driver === 'fixture') expect(ms).toBeLessThan(SHIMMED_MS);
+        if (driver === 'fixture') expect(sleep.calls()).toBe(POLLS);
         else expect(ms, `waited ${ms} ms`).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);
         release();
         refused(await driverOp(sb, driver, 'store.get', ['unit', 'lw-unit/note']), 'store.get', 1, 'ERR_ENTITY_NOT_FOUND', "key 'lw-unit/note' not found in namespace 'unit'");
