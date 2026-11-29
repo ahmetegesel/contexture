@@ -43,16 +43,17 @@ The storage core is moving to the native ctx piece by piece: one Rust binary tha
 each replaced shell file by the name it is invoked under, its calling convention kept byte
 for byte (arguments, answers, refusal lines, exit codes). Its sources sit beside the
 payload in the repository, `base/Cargo.toml` (the Cargo workspace) and `base/crates/`
-(`storage`, the storage core's code and unit tests; `engine`, the engine's pieces ported so
-far, the composer first; `ctx`, the binary dispatching on its name), and never ship: the test stage and the payload censuses leave them out, and
+(`storage`, the storage core's code and unit tests; `engine`, the engine: discovery, help,
+dispatch, the run engine, the hook runner, the search, the configuration owner, the package
+verbs and installer, and the composer; `ctx`, the binary dispatching on its name), and never ship: the test stage and the payload censuses leave them out, and
 `install.sh` copies only `base/.contexture/` and `base/AGENTS.md`. The build writes its
 output to `target/` at the repository root, outside `base/` (cargo run inside `base/` without
 `CARGO_TARGET_DIR` writes `base/target/`, which git ignores and the stage leaves out too),
 and the build step places a
 copy of the binary at each replaced path, where git ignores it. Today those paths are
 `scripts/store-data`, `scripts/driver-resolver`, `scripts/store-clear`, `scripts/store-move`,
-`scripts/driver-behavior`, and `drivers/posix/driver`, and outside the storage core the
-composer at `.contexture/laws/compose`; the binary
+`scripts/driver-behavior`, and `drivers/posix/driver`, and outside the storage core the engine
+itself at `.contexture/ctx` and the composer at `.contexture/laws/compose`; the binary
 answers the posix driver's functions by the name `driver`, so a copy of it at another driver
 part's path (a test's renamed copy) answers alike, and the resolver's commands by the name
 `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
