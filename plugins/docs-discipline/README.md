@@ -633,23 +633,27 @@ naming, and the test convention are in `docs/plugins.md`; the module shape is
 Every command below runs from the plugin root, in the repository that ships
 this plugin beside `base/`, and was run as written; the outputs are verbatim
 from that run (long ones abbreviated with `...` where the full output repeats
-the shown shape; a nonzero exit shows as `(exit N)`). The staging builds
-a scratch workspace from the shipped copies: the base runtime with its
-configuration library, its package installer, and its law sources (the second
-part installs a package), the storage core, its unit module (the record and
-storage driver the verbs reach the corpus through), and this plugin's module
-(its grammar rides inside), the corpus at the docs namespace's root in the
-drawer; it commits the corpus in a repository of its own, since the check reads
-a claimant outside git as untracked (the process-owned verdict) and never as
-stale. The commands then run through the staged `ctx` (in an adopted workspace
-the same commands run as `ctx docs ...`). The first part runs on posix, the
-second under a store driver.
+the shown shape; a nonzero exit shows as `(exit N)`). The staging first builds
+the native ctx and places it in the repository's `base/` (`bun run
+build:native` from the repository's `tests/` folder, which needs cargo and
+bun), then builds a scratch workspace from the shipped copies: the native ctx
+(the engine, carrying the package installer and the composer the second part
+uses when it installs a package), the law sources, the storage core with its
+placed binaries, its unit module (the record and storage driver the verbs
+reach the corpus through), and this plugin's module (its grammar rides
+inside), the corpus at the docs namespace's root in the drawer; it commits the
+corpus in a repository of its own, since the check reads a claimant outside
+git as untracked (the process-owned verdict) and never as stale. The commands
+then run through the staged `ctx` (in an adopted workspace the same commands
+run as `ctx docs ...`). The first part runs on posix, the second under a store
+driver.
 
 ```sh
+(cd ../../tests && bun run build:native)
 scratch="../../.contexture/tmp/docs-walk"
 rm -rf "$scratch"
 mkdir -p "$scratch/.contexture/modules" "$scratch/.contexture/extensions/modules" "$scratch/.contexture/docs"
-for f in ctx config-lib package-install; do cp "../../base/.contexture/$f" "$scratch/.contexture/$f"; done
+cp ../../base/.contexture/ctx "$scratch/.contexture/ctx"
 cp -R ../../base/.contexture/storage ../../base/.contexture/laws "$scratch/.contexture/"
 cp -R ../../base/.contexture/modules/unit "$scratch/.contexture/modules/"
 cp -R .contexture/extensions/modules/docs "$scratch/.contexture/extensions/modules/"
@@ -857,6 +861,7 @@ printf 'M\tprojects/demo-orders/src/order/validate.ts\ndocs/workspace/system-map
 ```
 
 ```text
+...
 --- FRESHNESS AUDIT ---
 FRESH (BLANKET): demo-orders > order-flow (counted fresh only because an architecture/overview/workspace doc was touched)
 ARCH-COVERED: 1 file(s) counted fresh ONLY because an architecture/overview/workspace doc was touched, not because their own claiming doc rode the change.
