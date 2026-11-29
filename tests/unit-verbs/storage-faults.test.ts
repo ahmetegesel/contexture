@@ -1,12 +1,11 @@
-import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { data } from '../support/data';
 import { launch } from '../support/exec';
-import { RECORD_ROOT, lockPath, namespaceLock, unitLock } from '../support/drawer';
-import { catShim, holdLock, holdMove, readOnlyLockShim, sleepShim } from '../support/locks';
-import { ROOT_USER, chmodPlant, mktempPlant, pathPlant } from '../support/plants';
+import { RECORD_ROOT, lockPath, unitLock } from '../support/drawer';
+import { holdLock, holdMove, sleepShim } from '../support/locks';
+import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit, unitChecksum, waitFor } from '../support/unit';
 import { refused } from '../support/wire';
@@ -15,9 +14,9 @@ const scratch = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp'
 const added = (sb: string, before: readonly string[]): string[] => scratch(sb).filter((f) => !before.includes(f));
 const RESIDUE = /^(backlog|knowledge|state|journal|payload|rec)\./;
 const CEILING_MS = 60_000;
-// A held lock is refused after the contract's 600 polls of 0.1 s: 60 s of sleep, but a host that
-// stretches a 100 ms sleep takes far longer in wall clock (600 sleeps took 94 s here, about 97 s
-// of wait), so the bound leaves room for the granularity, never for a hang.
+// A held lock is refused after about 60 s: the record's wait is a 60 s wall clock, and a host
+// that stretches a 100 ms sleep reaches it later, so the bound leaves room for the wait, never
+// for a hang.
 const LOCK_WAIT_MS = 300_000;
 
 function groupGone(pid: number): boolean {
@@ -75,24 +74,18 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     expect((await unit(sb, 'task', 'start', 'w-unit', 'w-a')).code).toBe(0);
   });
 
-  it('K [the-engine-r18]: a TERM on a data script waiting on a held unit lock leaves no scratch once the drawer settles', async () => {
+  it('K [the-engine-r18]: a TERM on a verb waiting on a held unit lock leaves no scratch once the drawer settles', async () => {
     const sb = fresh(sb0);
-    const lock = unitLock('w-unit');
-    const release = holdLock(sb, lock, 'live');
-    const cat = catShim();
+    const release = holdLock(sb, unitLock('w-unit'), 'live');
     const before = scratch(sb);
-    const method = launch(join(sb, '.contexture/modules/unit/scripts/data'), ['task.start', 'w-unit', 'w-a'], {
-      cwd: sb,
-      input: 'pointer=w-a IN_PROGRESS\n',
-      env: { CTX_STORE_ROOT: sb, CTX_STORE_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver'), ...cat.env },
-    });
-    expect(await waitFor(() => cat.reads().includes(join(lockPath(sb, lock), 'pid')), CEILING_MS)).toBe(true);
-    expect(added(sb, before).length).toBeGreaterThan(0);
+    const method = launch('./.contexture/ctx', ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true });
+    expect(await waitFor(() => added(sb, before).some((f) => f.startsWith('verb.')), CEILING_MS)).toBe(true);
     method.signal('SIGTERM');
     const r = await method.result;
     release();
     expect(r.code).toBe(143);
     expect(await waitFor(() => added(sb, before).length === 0, CEILING_MS)).toBe(true);
+    expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
   });
 
   it('KR-a [the-engine-r18]: a SIGKILLed holder leaves its pid in the lock; the next writer removes the stale lock and lands', async () => {
@@ -113,7 +106,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
   it('KR-b [the-engine-r18]: a live holder still refuses the next writer rc 2 ERR_STORAGE_LOCKED (the wait under the sleep shim)', async () => {
     const sb = fresh(sb0);
     holdLock(sb, unitLock('w-unit'), 'live');
-    const r = await run(sb, ['unit', 'task', 'complete', 'w-unit', 'w-a', '--evidence=never lands'], { env: sleepShim() });
+    const r = await run(sb, ['unit', 'task', 'complete', 'w-unit', 'w-a', '--evidence=never lands'], { env: sleepShim(), timeout: LOCK_WAIT_MS });
     expect(r.code).toBe(2);
     expect(r.stdout + r.stderr).toContain('ERR_STORAGE_LOCKED');
   });
@@ -130,15 +123,10 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
 
   it('KR-c [the-engine-r6, the-engine-r20]: a writer killed while waiting leaves one per-verb scratch root, which the next dispatch sweeps', async () => {
     const sb = fresh(sb0);
-    const lock = unitLock('w-unit');
-    const release = holdLock(sb, lock, 'live');
-    const cat = catShim();
+    const release = holdLock(sb, unitLock('w-unit'), 'live');
     const before = scratch(sb);
-    const verbRoot = (): string | undefined => added(sb, before).find((f) => f.startsWith('verb.'));
-    const writer = launch('./.contexture/ctx', ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true, env: cat.env });
-    expect(await waitFor(() => cat.reads().includes(join(lockPath(sb, lock), 'pid')), CEILING_MS, 50)).toBe(true);
-    const root = verbRoot();
-    expect(root !== undefined && readdirSync(join(sb, '.contexture/tmp', root)).some((f) => f.startsWith('unit.'))).toBe(true);
+    const writer = launch('./.contexture/ctx', ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true });
+    expect(await waitFor(() => added(sb, before).some((f) => f.startsWith('verb.')), CEILING_MS, 50)).toBe(true);
     writer.signal('SIGKILL');
     await writer.result;
     expect(await waitFor(() => groupGone(writer.child.pid!), CEILING_MS)).toBe(true);
@@ -148,41 +136,62 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     expect(added(sb, before)).toEqual([]);
   });
 
-  it.skipIf(ROOT_USER)('[the-engine-r21] a unit lock whose holder pid cannot be written refuses with its one line, nothing else on stderr, and no lock left', async () => {
+  it('[the-engine-r18] the unit lock holds the writing process pid while the write runs, and the lock is gone after it lands', async () => {
     const sb = fresh(sb0);
-    refused(await data(sb, 'task.start', ['w-unit', 'w-a'], 'pointer=w-a IN_PROGRESS\n', readOnlyLockShim()), 'task.start', 2, 'ERR_STORAGE_WRITE', 'cannot write the unit lock holder pid');
-    expect(existsSync(lockPath(sb, unitLock('w-unit')))).toBe(false);
-    expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
+    const go = join(sb, '.contexture/tmp/resolver.go');
+    const lock = lockPath(sb, unitLock('w-unit'));
+    const writer = launch('./.contexture/ctx', ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true, env: holdResolver(sb, 'store.get', go) });
+    expect(await waitFor(() => existsSync(join(lock, 'pid')) && /^\d+$/.test(readFileSync(join(lock, 'pid'), 'utf8').trim()), CEILING_MS)).toBe(true);
+    const holder = Number(readFileSync(join(lock, 'pid'), 'utf8').trim());
+    expect(holder).not.toBe(process.pid);
+    expect(() => process.kill(holder, 0)).not.toThrow();
+    writeFileSync(go, 'go\n');
+    const r = await writer.result;
+    expect(r.code).toBe(0);
+    expect(existsSync(lock)).toBe(false);
+    expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('IN_PROGRESS');
   });
 
-  it('[the-engine-r21] a payload the data script cannot stage in its fresh scratch refuses rc 2 ERR_STORAGE_WRITE with nothing else on stderr', async () => {
+  it.skipIf(ROOT_USER)('[the-record-r9, the-engine-r21] a write whose workspace tmp can hold no scratch refuses rc 2 and changes nothing', async () => {
     const sb = fresh(sb0);
-    const r = await data(sb, 'task.start', ['w-unit', 'w-a'], 'pointer=w-a IN_PROGRESS\n', mktempPlant('case "$p" in */unit.*) /bin/mkdir "$p/pay" ;; esac'));
-    refused(r, 'task.start', 2, 'ERR_STORAGE_WRITE', "cannot write the data script's scratch");
-    expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
-  });
-
-  it('[the-record-r9, the-engine-r21] a lane document the data script cannot stage refuses rc 2 ERR_STORAGE_WRITE and leaves the report as it was', async () => {
-    const sb = fresh(sb0);
-    const r = await data(sb, 'lane.write_report', ['w-unit', 'w-lane'], 'never lands\n', mktempPlant('case "$p" in */unit.*) /bin/mkdir -p "$p/stage/doc" ;; esac'));
-    refused(r, 'lane.write_report', 2, 'ERR_STORAGE_WRITE', "cannot write the data script's scratch");
+    const tmp = join(sb, '.contexture/tmp');
+    const before = scratch(sb);
+    chmodSync(tmp, 0o555);
+    let r;
+    try {
+      r = await unit(sb, 'task', 'start', 'w-unit', 'w-a');
+    } finally {
+      chmodSync(tmp, 0o755);
+    }
+    expect([r.code, r.stdout]).toEqual([2, '']);
+    expect(r.stderr).toMatch(/cannot create a scratch folder/);
     expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
+    expect(added(sb, before)).toEqual([]);
   });
 
-  it('[the-record-r9, the-engine-r21] a session.create whose existence probe cannot be written refuses rc 2 and leaves the unit it names whole', async () => {
+  it('[the-record-r9, the-engine-r21] a lane document whose batch the storage layer refuses leaves the report as it was and no scratch behind', async () => {
     const sb = fresh(sb0);
-    const r = await data(sb, 'session.create', ['w-unit'], 'objective=a second unit\nattention=fresh unit\n', mktempPlant('case "$p" in */unit.*) /bin/mkdir "$p/keys" ;; esac'));
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stderr}]`).toBe(untouched);
-    expect([r.code, r.stdout]).toEqual([2, '']);
-    expect(r.stderr).toMatch(/^session\.create: error: [^\n]+ \(ERR_STORAGE_WRITE\)\n$/);
+    const before = scratch(sb);
+    const r = await data(sb, 'lane.write_report', ['w-unit', 'w-lane'], 'never lands\n', wrapResolver(sb, 'store.batch', 'silent'));
+    refused(r, 'lane.write_report', 2, 'ERR_STORAGE_WRITE', 'the storage layer batch failed');
+    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
+    expect(added(sb, before)).toEqual([]);
   });
 
-  it('[the-record-r9, the-engine-r21] a task.add whose fetched backlog cannot be written refuses rc 2 and never reads the backlog as absent', async () => {
+  it('[the-record-r9, the-engine-r21] a session.create whose existence probe cannot be read refuses rc 2 and leaves the unit it names whole', async () => {
     const sb = fresh(sb0);
-    const r = await data(sb, 'task.add', ['w-unit', 'w-c'], 'objective=Task C\n', mktempPlant('case "$p" in */unit.*) /bin/mkdir "$p/art.2" ;; esac'));
+    const r = await data(sb, 'session.create', ['w-unit'], 'objective=a second unit\nattention=fresh unit\n', wrapResolver(sb, 'store.list', 'silent'));
     expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stderr}]`).toBe(untouched);
     expect([r.code, r.stdout]).toEqual([2, '']);
-    expect(r.stderr).toMatch(/^task\.add: error: [^\n]+ \(ERR_STORAGE_WRITE\)\n$/);
+    expect(r.stderr).toMatch(/^session\.create: error: [^\n]+ \(ERR_STORAGE_READ\)\n$/);
+  });
+
+  it('[the-record-r9, the-engine-r21] a task.add whose fetched backlog cannot be read refuses rc 2 and never reads the backlog as absent', async () => {
+    const sb = fresh(sb0);
+    const r = await data(sb, 'task.add', ['w-unit', 'w-c'], 'objective=Task C\n', wrapResolver(sb, 'store.get', 'silent'));
+    expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stderr}]`).toBe(untouched);
+    expect([r.code, r.stdout]).toEqual([2, '']);
+    expect(r.stderr).toMatch(/^task\.add: error: [^\n]+ \(ERR_STORAGE_READ\)\n$/);
   });
 
   it.skipIf(ROOT_USER)('[the-record-r9, the-engine-r21] a unit whose state is gone keeps the one key reads\' refusal order through a refused batch: unit not found before an unreadable part, a lane read\'s unreadable artifact before unit not found', async ({ onTestFinished }) => {
@@ -205,35 +214,22 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     refused(await unit(sb, 'search', 'Task', '--unit=w-unit'), 'search.query', 1, 'ERR_ENTITY_NOT_FOUND', "unit 'w-unit' not found");
   });
 
-  it.skipIf(ROOT_USER)('[the-record-r9, the-engine-r18, the-engine-r21] a write whose batch payload loses a line after its first action refuses rc 2 and lands none of it', async () => {
+  it.skipIf(ROOT_USER)('[the-record-r9, the-engine-r18, the-engine-r21] a batch the storage core refuses after its first action lands none of it and leaves no scratch behind', async () => {
     const sb = fresh(sb0);
-    const b64 = join(sb, '.contexture/storage/scripts/store-b64');
-    copyFileSync(b64, `${b64}.real`);
-    writeFileSync(b64, `#!/bin/sh\nfor b in "\${CTX_SCRATCH_ROOT:-.contexture/tmp}"/unit.*/batch; do\n  [ -s "$b" ] && chmod 400 "$b"\ndone\nexec "${b64}.real" "$@"\n`, { mode: 0o755 });
-    const r = await unit(sb, 'task', 'complete', 'w-unit', 'w-b', '--evidence=never lands');
-    copyFileSync(`${b64}.real`, b64);
+    const before = scratch(sb);
+    const r = await run(sb, ['unit', 'task', 'complete', 'w-unit', 'w-b', '--evidence=never lands'], { env: lossyResolver(sb) });
+    rmSync(join(sb, 'held.batch'), { force: true });
     expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stdout}] [${r.stderr}]`).toBe(untouched);
-    expect([r.code, r.stdout], r.stderr).toEqual([2, '']);
-    expect(r.stderr).toMatch(/^task\.complete: error: [^\n]+ \(ERR_STORAGE_WRITE\)\n$/);
+    expect([r.code, r.stdout], r.stderr).toEqual([1, '']);
+    expect(r.stderr).toMatch(/^task\.complete: error: .* \(ERR_INVALID_ARGUMENT\)\n$/);
+    expect(added(sb, before)).toEqual([]);
   });
 
-  const REAL_OD = spawnSync('sh', ['-c', 'command -v od'], { encoding: 'utf8' }).stdout.trim();
-  const ENCODER_FAULTS: readonly [string, string][] = [
-    ['fails after its first line', `'${REAL_OD}' "$@" | head -n 1\nexit 1`],
-    ['succeeds after its first line', `'${REAL_OD}' "$@" | head -n 1`],
-    ['reads one byte more than the file holds', `'${REAL_OD}' "$@"\nprintf ' 0\\n'`],
-  ];
-  const ENCODED_WRITES: readonly [string, string[], string, string][] = [
-    ['a task add', ['unit', 'task', 'add', 'w-unit', 'w-c', '--objective=Task C'], 'task.add', 'w-unit/backlog'],
-    ['a lane record', ['lane', 'record', 'w-unit', 'w-lane', '--what=never lands'], 'lane.record', 'w-unit/lanes/w-lane/journal'],
-  ];
-
-  it.for(ENCODER_FAULTS.flatMap(([how, od]) => ENCODED_WRITES.map(([what, argv, fn, key]) => [what, how, od, argv, fn, key] as const)))('[the-record-r9, the-engine-r19] %s whose encoder\'s od %s refuses rc 2 naming the key, the unit unchanged', async ([, , od, argv, fn, key]) => {
-    const sb = fresh(sb0);
-    const r = await run(sb, argv, { env: pathPlant('od', od) });
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stdout}] [${r.stderr}]`).toBe(untouched);
-    refused(r, fn, 2, 'ERR_STORAGE_WRITE', `cannot encode the staged value of '${key}': its encoder did not read it whole`);
-  });
+  // The six encoder cases (an od that fails, truncates, or overflows while the shell staged a
+  // value as base64) retire with the shell's encoder: the native batch carries the value bytes,
+  // so there is no od and no store-b64 to fault. The behavior they proved, a payload the storage
+  // layer cannot take lands nothing and names the function, is the case above and the batch
+  // rows below, each read red under a resolver that refuses.
 });
 
 const READ_ROWS: readonly [string, string[], string][] = [
@@ -272,6 +268,53 @@ function wrapResolver(sb: string, call: string, mode: WrapMode): Record<string, 
   return { CTX_STORE_RESOLVER: path, REAL_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver'), WRAP_CALL: call, WRAP_MODE: mode, WRAP_NAMED: join(sb, RECORD_ROOT) };
 }
 
+// a resolver that waits for a file before the named call, so a test can read the unit lock's
+// pid while the verb holds it, then lets the call through
+function holdResolver(sb: string, call: string, go: string): Record<string, string> {
+  const path = join(sb, 'hold-resolver');
+  writeFileSync(path, [
+    '#!/bin/sh',
+    'if [ "$1" = "$WRAP_CALL" ]; then',
+    '  while [ ! -e "$WRAP_GO" ]; do sleep 0.01; done',
+    'fi',
+    'exec "$REAL_RESOLVER" "$@"',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  return { CTX_STORE_RESOLVER: path, REAL_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver'), WRAP_CALL: call, WRAP_GO: go };
+}
+
+// a resolver whose batch gains one more action after the record composed it, a key the storage
+// core refuses, so the stage is complete and the commit cannot be
+function lossyResolver(sb: string): Record<string, string> {
+  const path = join(sb, 'lossy-resolver');
+  writeFileSync(path, [
+    '#!/bin/sh',
+    'if [ "$1" = "store.batch" ]; then',
+    '  t="$WRAP_TMP/held.batch"',
+    '  cat > "$t"',
+    `  printf 'action=put\\nkey=a bad key\\nvalue_b64=QQ==\\n' >> "$t"`,
+    '  exec "$REAL_RESOLVER" "$@" < "$t"',
+    'fi',
+    'exec "$REAL_RESOLVER" "$@"',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  return { CTX_STORE_RESOLVER: path, REAL_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver'), WRAP_TMP: sb };
+}
+
+// a resolver that refuses the named call with its own line and code, as the storage layer does
+function saidResolver(sb: string, call: string, line: string): Record<string, string> {
+  const path = join(sb, 'said-resolver');
+  writeFileSync(path, [
+    '#!/bin/sh',
+    'if [ "$1" = "$WRAP_CALL" ]; then',
+    `  printf '%s\\n' "$WRAP_LINE" >&2; exit 2`,
+    'fi',
+    'exec "$REAL_RESOLVER" "$@"',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  return { CTX_STORE_RESOLVER: path, REAL_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver'), WRAP_CALL: call, WRAP_LINE: line };
+}
+
 describe.concurrent('a record function whose store call refuses: its own one line, carrying the store\'s message and code', () => {
   let snap: string;
   // the picture of an untouched copy, taken once, as above
@@ -299,20 +342,11 @@ describe.concurrent('a record function whose store call refuses: its own one lin
     });
   }
 
-  it('[the-engine-r21] a held namespace lock refuses ctx unit record with the entry.record line alone and writes nothing; a planted relay of the store\'s line reads red', async () => {
+  it("[the-engine-r21] a storage refusal that carries its own line and code reaches the function's line alone, never twice", async () => {
     const sb = fresh(snap);
-    const planted = fresh(snap);
-    const script = join(planted, '.contexture/modules/unit/scripts/data');
-    const text = readFileSync(script, 'utf8');
-    const reframe = 'u_store_refuse "$uc_rc" store.batch "$U_SCR/batch.err" "the storage layer batch failed (ERR_STORAGE_WRITE)"';
-    const relay = text.replace(reframe, `{ cat "$U_SCR/batch.err" >&2; ${reframe}; }`);
-    expect(relay, 'the plant finds the batch re-frame').not.toBe(text);
-    writeFileSync(script, relay);
-    for (const s of [sb, planted]) holdLock(s, namespaceLock('unit'), 'live');
-    const [real, plant] = await Promise.all([sb, planted].map((s) => run(s, ['unit', 'record', 'r-unit', '--what=never lands'], { env: sleepShim(), timeout: LOCK_WAIT_MS })));
-    refused(real, 'entry.record', 2, 'ERR_STORAGE_LOCKED', LOCKED);
+    const said = `store.batch: error: ${LOCKED} (ERR_STORAGE_LOCKED)`;
+    refused(await run(sb, ['unit', 'record', 'r-unit', '--what=never lands'], { env: saidResolver(sb, 'store.batch', said) }), 'entry.record', 2, 'ERR_STORAGE_LOCKED', LOCKED);
     expect(await unitChecksum(sb, 'r-unit')).toBe(untouched);
-    expect([plant.code, plant.stdout, plant.stderr]).toEqual([2, '', `store.batch: error: ${LOCKED} (ERR_STORAGE_LOCKED)\nentry.record: error: ${LOCKED} (ERR_STORAGE_LOCKED)\n`]);
   });
 
   for (const mode of ['silent', 'foreign'] as const) {
