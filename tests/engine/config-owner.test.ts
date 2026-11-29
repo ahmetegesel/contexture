@@ -799,6 +799,21 @@ describe.concurrent('the configuration owner: the human\'s answer', () => {
 });
 
 describe.concurrent('the configuration owner: the private engine entry and the reserved names', () => {
+  it('an entry that is not executable refuses each caller as a missing one does, naming no private path and never reading a default', async () => {
+    const sb = stage('posix', 'cfg-entry-noexec');
+    writeFileSync(join(sb, '.contexture/config'), 'search.timeout: 3\n');
+    chmodSync(entry(sb), 0o644);
+    for (const [args, line] of [
+      [['config', 'load'], 'ctx: config: missing internal config library\n'],
+      [['search', 'config', 'get', 'timeout'], 'ctx: search config: missing internal config library\n'],
+      [['search', 'needle'], 'ctx search: missing internal config library\n'],
+      [['store', 'config', 'get', 'driver'], 'store config: error: the internal config library is not installed (ERR_DRIVER_NOT_FOUND)\n'],
+    ] as const) {
+      const r = await run(sb, [...args]);
+      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([2, '', line]);
+    }
+  });
+
   it('the entry answers its pieces and forms alone, refusing any other rc 1, and stays out of help', async () => {
     const sb = stage('posix', 'cfg-entry');
     const bare = await exec(entry(sb), [], { cwd: sb });

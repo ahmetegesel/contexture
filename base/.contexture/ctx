@@ -2218,7 +2218,7 @@ pkg_decl_lines() {
 # file made when absent and replaced whole, never half written; a removal the file holds no
 # line for writes nothing, so an absent file stays absent
 pkg_decl_write() {
-  if [ ! -f "$engine" ]; then
+  if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
     ctx_err "package: missing internal config library"
     return 2
   fi
@@ -3209,7 +3209,7 @@ search_refuse() {
 # search_timeout: the bound in seconds from the search.timeout line of the workspace
 # configuration read through the configuration owner; 10 when absent or empty
 search_timeout() {
-  if [ ! -f "$engine" ]; then
+  if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
     printf 'ctx search: missing internal config library\n' >&2
     return 2
   fi
@@ -3352,7 +3352,7 @@ search_builtin() {
   fi
   if [ "${1:-}" = "config" ]; then
     shift
-    if [ ! -f "$engine" ]; then
+    if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
       ctx_err "search config: missing internal config library"
       exit 2
     fi
@@ -3507,7 +3507,7 @@ config_get_line="  ctx config get <ns>.<key>        read one effective configura
 config_schema_line="  ctx config schema [<ns>] [--json]  show declared configuration schemas; read only"
 
 config_builtin() {
-  if [ ! -f "$engine" ]; then
+  if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
     ctx_err "config: missing internal config library"
     exit 2
   fi
