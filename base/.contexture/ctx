@@ -8,6 +8,10 @@
 # The help output is the contract surface; this header never prints.
 #
 # Maintainer note (off-path, never taught by help or top docs):
+# the run engine, the hook runner, the search fan out, the private readers _module,
+# _reserved, and _builtin, and the computed help's bounded child are the private engine
+# entry's native pieces (engine run|hooks|search|module|reserved|builtin|help-hook), each arm
+# here execing its piece; what follows describes the rules they keep.
 # discovery reads .contexture/modules/<name>/ and .contexture/extensions/modules/<name>/;
 # the directory name is the module name. The workspace modules list first, then the
 # extension modules; an extension name colliding with a workspace module, a builtin
@@ -79,50 +83,29 @@ ctx_err() {
 # ---------------------------------------------------------------------------
 # per-verb scratch: every dispatch names one root under the drawer and exports
 # it as CTX_SCRATCH_ROOT; a verb's scratch lives inside it and the verb removes
-# it on return. A root left by a SIGKILLed verb is swept by the next dispatch
-# when the pid in its name is gone (kill -0).
+# it on return. A root left by a SIGKILLed verb, and a SIGKILLed package
+# install's or uninstall's scratch, is swept by the next dispatch when the pid
+# in its name is gone (kill -0); a bounded child's group noted in it is stopped
+# first through the entry, which leaves a reused group id alone.
 verb_scratch() {
   vs_base="$root/.contexture/tmp"
   mkdir -p "$vs_base" 2>/dev/null || return 0
-  for vs_d in "$vs_base"/verb.*; do
+  for vs_d in "$vs_base"/verb.* "$vs_base"/pkg-install.* "$vs_base"/pkg-uninstall.*; do
     [ -d "$vs_d" ] || continue
     vs_n=${vs_d##*/}
-    vs_p=${vs_n#verb.}
+    vs_p=${vs_n#*.}
     vs_p=${vs_p%%.*}
     case "$vs_p" in
       ""|*[!0-9]*) continue ;;
     esac
-    kill -0 "$vs_p" 2>/dev/null || rm -rf "$vs_d" 2>/dev/null
+    kill -0 "$vs_p" 2>/dev/null && continue
+    if [ -f "$vs_d/held" ] && [ -x "$engine" ]; then
+      "$engine" held "$vs_d"
+    fi
+    rm -rf "$vs_d" 2>/dev/null
   done
   CTX_SCRATCH_ROOT="$vs_base/verb.$$.$(date +%s 2>/dev/null || printf '%s' "$$")"
   export CTX_SCRATCH_ROOT
-}
-
-# ---------------------------------------------------------------------------
-# bounded children: the search fan-out and the help hook run a verb as a child and stop it
-# with every descendant past its bound
-
-# child_tree <pid>: the pid and every descendant, from one ps snapshot
-child_tree() {
-  ps -A -o pid= -o ppid= 2>/dev/null | awk -v r="$1" '
-    { P[$1] = $2 }
-    END {
-      S[r] = 1
-      do { c = 0; for (p in P) if (!(p in S) && (P[p] in S)) { S[p] = 1; c = 1 } } while (c)
-      for (p in S) printf "%s ", p
-    }'
-}
-
-# child_stop <pid>: the pid and every descendant from one snapshot, TERM then KILL 0.2 s
-# later, then reaped; the caller discards stderr, where a shell reports a signalled job
-child_stop() {
-  cs_set=$(child_tree "$1")
-  # shellcheck disable=SC2086
-  kill -TERM $cs_set 2>/dev/null
-  sleep 0.2 2>/dev/null || sleep 1
-  # shellcheck disable=SC2086
-  kill -KILL $cs_set 2>/dev/null
-  wait "$1"
 }
 
 # the leading header block: the run from line 1 of comment lines (the shebang included) and
@@ -265,25 +248,6 @@ module_file_parse() {
   done < "$mf_file"
   [ "$mf_seen_summary" -eq 1 ] || { MF_ERROR="the module file carries no # summary: line"; return 1; }
   return 0
-}
-
-module_reader() {
-  if [ $# -ne 2 ]; then
-    ctx_err "_module: usage: ctx _module <file> validate|summary|version|description"
-    exit 1
-  fi
-  if ! module_file_parse "$1"; then
-    printf 'module-file: error: %s\n' "$MF_ERROR" >&2
-    exit 1
-  fi
-  case "$2" in
-    validate) exit 0 ;;
-    summary) printf '%s\n' "$mf_summary" ;;
-    version) printf '%s\n' "$mf_version" ;;
-    description) printf '%s' "$mf_desc" ;;
-    *) ctx_err "_module: unknown field: $2"; exit 1 ;;
-  esac
-  exit 0
 }
 
 # ---------------------------------------------------------------------------
@@ -757,56 +721,6 @@ module_name_ok() {
 # ---------------------------------------------------------------------------
 # discovery
 
-scan_module_dirs() {
-  # every module candidate directory in discovery order: the workspace modules
-  # (name-sorted), then the extension modules (name-sorted); reserved and
-  # hidden names stay out silently (the listing path owns the warnings); an
-  # extension name that collides with a workspace module or a builtin is
-  # never scanned twice
-  [ -d "$modules_root" ] || [ -d "$extension_modules_root" ] || return 0
-  load_unit_verbs
-  ws=""
-  if [ -d "$modules_root" ]; then
-    for d in "$modules_root"/*/; do
-      [ -d "$d" ] || continue
-      bn=${d%/}
-      bn=${bn##*/}
-      case "$bn" in
-        ""|.*|*[[:space:]]*|_hooks|_module|_package|_reserved|_builtin)
-          continue
-          ;;
-      esac
-      module_name_ok "$bn" || continue
-      if is_reserved "$bn" && ! is_builtin "$bn"; then
-        continue
-      fi
-      ws="$ws $bn"
-    done
-  fi
-  ext=""
-  if [ -d "$extension_modules_root" ]; then
-    for d in "$extension_modules_root"/*/; do
-      [ -d "$d" ] || continue
-      bn=${d%/}
-      bn=${bn##*/}
-      case "$bn" in
-        ""|.*|*[[:space:]]*|_hooks|_module|_package|_reserved|_builtin)
-          continue
-          ;;
-      esac
-      module_name_ok "$bn" || continue
-      case " $ws " in
-        *" $bn "*) continue ;;
-      esac
-      is_builtin "$bn" && continue
-      is_reserved "$bn" && continue
-      ext="$ext $bn"
-    done
-  fi
-  [ -z "$ws" ] || printf '%s\n' $ws | LC_ALL=C sort
-  [ -z "$ext" ] || printf '%s\n' $ext | LC_ALL=C sort
-}
-
 module_names() {
   # listed modules in discovery order: the workspace modules first, then the
   # extension modules; a broken shape warns and skips; an extension module
@@ -1219,82 +1133,42 @@ verb_help_sub() {
 }
 
 # verb_help_hook <module> <module dir> <verb> <sub>: a verb whose header declares
-# "# help-from: code" runs once in help mode (CTX_HELP=1 with the module, verb, and sub
-# names, no argument, stdin from /dev/null, the dispatch exports, its own scratch root) bounded
-# at 5 s of wall clock (a sleep 5 watchdog ends the wait, the tick count a cap); exit 0 appends
-# one empty line and its stdout below the header table; a nonzero exit, no exit status, or the
-# bound keeps the table alone with one stderr line; its stderr is discarded; any other
-# help-from value is ignored with one stderr line; the verb's declaration serves every section
+# "# help-from: code" runs once in help mode through the entry's bounded child (CTX_HELP=1 with
+# the module, verb, and sub names, no argument, stdin from /dev/null, the dispatch exports, its
+# own scratch root, a process group of its own) bounded at 5 s of wall clock; exit 0 appends
+# one empty line and its stdout below the header table; a nonzero exit or the bound keeps the
+# table alone with one stderr line; its stderr is discarded; any other help-from value is
+# ignored with one stderr line; the verb's declaration serves every section. The entry runs as
+# a job of its own, so a hangup, interrupt, or termination here reaches it as a termination,
+# which stops the hook with its group and removes its folders
 verb_help_hook() {
-  hh_f="$2/scripts/$3"
   hh_from=$(verb_head from "$1" "$2" "$3" 1)
   [ -n "$hh_from" ] || return 0
   if [ "$hh_from" != code ]; then
     ctx_err "$1 $3: help-from '$hh_from' is not code; the header table stands"
     return 0
   fi
-  hh_io="$root/.contexture/tmp/verb.$$.help.io"
-  hh_scratch="$root/.contexture/tmp/verb.$$.help"
-  hh_pid=""
-  hh_dog=""
-  rm -rf "$hh_io" "$hh_scratch" 2>/dev/null
-  if ! mkdir -p "$hh_io" "$hh_scratch" 2>/dev/null; then
-    ctx_err "$1 $3: the help hook has no scratch root; the header table stands"
+  if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
+    ctx_err "$1 $3: the help hook has no runner; the header table stands"
     return 0
   fi
-  if sleep 0.02 2>/dev/null; then hh_tick=0.02; hh_ticks=250; else hh_tick=1; hh_ticks=5; fi
+  hh_pid=""
   trap 'verb_help_abort 129' HUP
   trap 'verb_help_abort 130' INT
   trap 'verb_help_abort 143' TERM
-  (
-    cd "$root" || exit 2
-    CTX_ROOT=$root CTX_MODULE_DIR=$2 CTX_BIN=$ctx_bin CTX_SCRATCH_ROOT=$hh_scratch LC_ALL=C
-    CTX_HELP=1 CTX_HELP_MODULE=$1 CTX_HELP_VERB=$3 CTX_HELP_SUB=$4
-    export CTX_ROOT CTX_MODULE_DIR CTX_BIN CTX_SCRATCH_ROOT LC_ALL CTX_HELP CTX_HELP_MODULE CTX_HELP_VERB CTX_HELP_SUB
-    "$hh_f"
-    printf '%s\n' "$?" > "$hh_io/rc"
-  ) < /dev/null > "$hh_io/out" 2> "$hh_io/err" &
+  "$engine" help-hook "$1" "$2" "$3" "$4" &
   hh_pid=$!
-  sleep 5 2>/dev/null &
-  hh_dog=$!
-  hh_t=0
-  while [ ! -f "$hh_io/rc" ] && kill -0 "$hh_pid" 2>/dev/null && kill -0 "$hh_dog" 2>/dev/null && [ "$hh_t" -lt "$hh_ticks" ]; do
-    sleep "$hh_tick" 2>/dev/null || sleep 1
-    hh_t=$((hh_t + 1))
-  done
-  { kill "$hh_dog"; wait "$hh_dog"; } 2>/dev/null
-  hh_dog=""
-  hh_over=0
-  if [ ! -f "$hh_io/rc" ] && kill -0 "$hh_pid" 2>/dev/null; then
-    hh_over=1
-    { child_stop "$hh_pid"; } 2>/dev/null
-  else
-    wait "$hh_pid" 2>/dev/null
-  fi
+  wait "$hh_pid"
   hh_pid=""
   trap - HUP INT TERM
-  hh_rc=""
-  [ -f "$hh_io/rc" ] && hh_rc=$(cat "$hh_io/rc")
-  if [ "$hh_rc" = 0 ]; then
-    if [ -s "$hh_io/out" ]; then printf '\n'; cat "$hh_io/out"; fi
-  elif [ "$hh_over" = 1 ]; then
-    ctx_err "$1 $3: the help hook passed its 5 s bound; the header table stands"
-  elif [ -z "$hh_rc" ]; then
-    ctx_err "$1 $3: the help hook gave no exit status; the header table stands"
-  else
-    ctx_err "$1 $3: the help hook exited $hh_rc; the header table stands"
-  fi
-  rm -rf "$hh_io" "$hh_scratch" 2>/dev/null
   return 0
 }
 
-# verb_help_abort <rc>: a hangup, interrupt, or termination during a help hook run stops the
-# hook with every descendant and removes its folders before the engine exits
+# verb_help_abort <rc>: a hangup, interrupt, or termination during a help hook run reaches the
+# entry's bounded child as a termination before the engine exits
 verb_help_abort() {
   trap - HUP INT TERM
-  [ -z "$hh_dog" ] || { kill "$hh_dog"; wait "$hh_dog"; } 2>/dev/null
-  [ -z "$hh_pid" ] || { child_stop "$hh_pid"; } 2>/dev/null
-  rm -rf "$hh_io" "$hh_scratch" 2>/dev/null
+  [ -z "$hh_pid" ] || { kill -TERM "$hh_pid"; wait "$hh_pid"; } 2>/dev/null
   exit "$1"
 }
 
@@ -1332,718 +1206,6 @@ show_module_help_blocks() {
 $mods
 EOF
   return 0
-}
-
-# ---------------------------------------------------------------------------
-# built-in run: the selection body (one home). Labels and usage always read
-# ctx run; bracketed operational notices read [ctx: ...]. The
-# COMPACT_DISABLE and COMPACT_DEBUG contracts are unchanged.
-run_body() {
-  set -e
-  run_label="ctx run"
-  run_usage_line="usage: ctx run [--filter=NAME] [--stats] [--diagnose] [cmd [args...]]"
-
-  MODULES_DIR="$dir/modules"
-  FILTERS_DIR="$MODULES_DIR/run/filters"
-
-  if [ ! -d "$FILTERS_DIR" ]; then
-    if [ -d "./.contexture/modules/run/filters" ]; then
-      FILTERS_DIR="./.contexture/modules/run/filters"
-    fi
-  fi
-
-  # Sanctioned scratch: workspace .contexture/tmp when writable, else TMPDIR.
-  # Capture names are removed before the command runs (see Step 1).
-  compact_tmpdir="${TMPDIR:-/tmp}"
-  ctx_root_tmp="$root/.contexture/tmp"
-  if [ -d "$root/.contexture" ] && mkdir -p "$ctx_root_tmp" 2>/dev/null && [ -d "$ctx_root_tmp" ] && [ -w "$ctx_root_tmp" ]; then
-    compact_tmpdir="$ctx_root_tmp"
-  fi
-
-  diagnose_run() {
-    printf 'ctx run: runner compaction diagnostics\n'
-    printf '  workspace root:  %s\n' "$root"
-    if [ -w "$compact_tmpdir" ]; then
-      printf '  temp directory:  %s (writable)\n' "$compact_tmpdir"
-      printf '  capture mode:    anonymous (names removed before the command)\n'
-    else
-      printf '  temp directory:  %s (not writable)\n' "$compact_tmpdir"
-      printf '  capture mode:    anonymous (names removed before the command)\n'
-    fi
-    printf '  bypass config:   COMPACT_DISABLE=%s COMPACT_DEBUG=%s\n' "${COMPACT_DISABLE:-0}" "${COMPACT_DEBUG:-0}"
-    bf=""
-    if [ -d "$FILTERS_DIR" ]; then
-      for f in "$FILTERS_DIR"/*; do
-        [ -f "$f" ] || continue
-        name=$(basename "$f")
-        name=${name%.awk}
-        bf="$bf $name"
-      done
-    fi
-    printf '  builtin filters:%s\n' "${bf:- (none)}"
-    mf_count=0
-    for bn in $(filter_module_names); do
-      fd=$(module_dir "$bn") || continue
-      if [ -d "$fd/filters" ]; then
-        wf=""
-        for f in "$fd/filters"/*; do
-          [ -f "$f" ] || continue
-          name=$(basename "$f")
-          name=${name%.awk}
-          wf="$wf $name"
-          mf_count=$((mf_count + 1))
-        done
-        printf '  module filters (%s):%s\n' "$bn" "$wf"
-      fi
-    done
-    if [ "$mf_count" -eq 0 ]; then
-      printf '  module filters:  (none)\n'
-    fi
-  }
-
-  explicit_filter=""
-  stats=0
-  debug=0
-  if [ "${COMPACT_DEBUG:-0}" = "1" ]; then
-    debug=1
-  fi
-
-  # Emit the captured command stderr: whole on failure or empty stdout,
-  # tail-capped with its own notice otherwise
-  emit_stderr() {
-    if [ -z "$stderr_input" ]; then
-      return 0
-    fi
-    if [ "$cmd_status" -ne 0 ] || [ -z "$head_hex" ]; then
-      printf "%s\n" "$stderr_input" >&2
-      return 0
-    fi
-    stderr_lines=$(printf "%s\n" "$stderr_input" | wc -l | tr -d ' ')
-    if [ "$stderr_lines" -le 10 ]; then
-      printf "%s\n" "$stderr_input" >&2
-    else
-      printf "[ctx: stderr capped: showing the last 10 of %s lines; COMPACT_DISABLE=1 for the full stream]\n" "$stderr_lines" >&2
-      printf "%s\n" "$stderr_input" | tail -n 10 >&2
-    fi
-  }
-
-  emit_raw() {
-    if [ "$merged" -eq 1 ]; then
-      printf "%s\n" "$raw_input"
-    else
-      cat <&7 || :
-    fi
-  }
-
-  emit_filtered() {
-    if [ "$filtered_output" = "$raw_input" ]; then
-      emit_raw
-    else
-      printf "%s\n" "$filtered_output"
-    fi
-  }
-
-  # Read the first value of a filter header directive, trimmed of surrounding
-  # whitespace so an invisible blank never silently disables it
-  directive_value() {
-    sed -n "s/^# $1: //p" "$2" | head -n 1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
-  }
-
-  # Module directories whose filters/ folders merge after the run module's own:
-  # the workspace modules first (name-sorted, LC_ALL=C), then the extension
-  # modules; whitespace names never form; an extension name colliding with a
-  # workspace module or a builtin is skipped, never scanned twice
-  filter_module_names() {
-    [ -d "$modules_root" ] || [ -d "$extension_modules_root" ] || return 0
-    load_unit_verbs
-    ws=""
-    if [ -d "$modules_root" ]; then
-      for fd in "$modules_root"/*/; do
-        [ -d "$fd" ] || continue
-        bn=${fd%/}
-        bn=${bn##*/}
-        case "$bn" in
-          ""|.*|*[[:space:]]*|run|_hooks|_module|_package|_reserved|_builtin)
-            continue
-            ;;
-        esac
-        if is_reserved "$bn"; then
-          continue
-        fi
-        ws="$ws $bn"
-      done
-    fi
-    ext=""
-    if [ -d "$extension_modules_root" ]; then
-      for fd in "$extension_modules_root"/*/; do
-        [ -d "$fd" ] || continue
-        bn=${fd%/}
-        bn=${bn##*/}
-        case "$bn" in
-          ""|.*|*[[:space:]]*|_hooks|_module|_package|_reserved|_builtin)
-            continue
-            ;;
-        esac
-        case " $ws " in
-          *" $bn "*) continue ;;
-        esac
-        is_builtin "$bn" && continue
-        if is_reserved "$bn"; then
-          continue
-        fi
-        ext="$ext $bn"
-      done
-    fi
-    [ -z "$ws" ] || printf '%s\n' $ws | LC_ALL=C sort
-    [ -z "$ext" ] || printf '%s\n' $ext | LC_ALL=C sort
-    return 0
-  }
-
-  # The explicit --filter= name resolves over the run module first, then the
-  # modules in name order: the same scan order as command and signature
-  locate_filter() {
-    if [ -d "$FILTERS_DIR" ]; then
-      if [ -f "$FILTERS_DIR/$1.awk" ]; then
-        printf '%s\n' "$FILTERS_DIR/$1.awk"
-        return 0
-      fi
-      if [ -f "$FILTERS_DIR/$1" ]; then
-        printf '%s\n' "$FILTERS_DIR/$1"
-        return 0
-      fi
-    fi
-    for bn in $(filter_module_names); do
-      fd=$(module_dir "$bn") || continue
-      if [ -f "$fd/filters/$1.awk" ]; then
-        printf '%s\n' "$fd/filters/$1.awk"
-        return 0
-      fi
-      if [ -f "$fd/filters/$1" ]; then
-        printf '%s\n' "$fd/filters/$1"
-        return 0
-      fi
-    done
-    return 1
-  }
-
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --help|-h)
-        printf '%s\n' "$run_usage_line"
-        printf 'env: COMPACT_DISABLE=1 bypasses compaction; COMPACT_DEBUG=1 reports the selection\n'
-        exit 0
-        ;;
-      --diagnose)
-        diagnose_run
-        exit 0
-        ;;
-      --stats)
-        stats=1
-        shift
-        ;;
-      --filter=*)
-        explicit_filter="${1#--filter=}"
-        shift
-        ;;
-      --)
-        shift
-        break
-        ;;
-      -*)
-        printf '%s: unrecognized option: %s\n' "$run_label" "$1" >&2
-        exit 1
-        ;;
-      *)
-        break
-        ;;
-    esac
-  done
-
-  # Explicit bypass: raw execution, command exit code intact
-  if [ "${COMPACT_DISABLE:-0}" = "1" ]; then
-    if [ "$debug" -eq 1 ]; then
-      printf "[ctx: debug: bypassed (COMPACT_DISABLE=1)]\n" >&2
-    fi
-    if [ $# -gt 0 ]; then
-      rc=0
-      "$@" || rc=$?
-      exit "$rc"
-    fi
-    cat
-    exit 0
-  fi
-
-  # Step 1: Ingest input (from command execution or standard input)
-  cmd_status=0
-  stderr_input=""
-  stdout_tmp=""
-  stderr_tmp=""
-  raw_input=""
-  head_hex=""
-  merged=0
-
-  # The capture files live in the sanctioned scratch dir but their names are
-  # removed before the command runs. The open handles keep them alive; with no
-  # directory entry a recursive search cannot reach the command's own output.
-  # The kernel reclaims the inode when the last handle closes, even after a
-  # kill, so no cleanup trap is needed once the names are gone.
-  cleanup_capture() {
-    [ -z "$stdout_tmp" ] || rm -f "$stdout_tmp"
-    [ -z "$stderr_tmp" ] || rm -f "$stderr_tmp"
-  }
-
-  if [ $# -gt 0 ]; then
-    # Command wrapper mode: stdout and stderr captured separately, exit code kept
-    trap cleanup_capture EXIT
-    stdout_tmp=$(mktemp "$compact_tmpdir/compact-stdout.XXXXXX") || {
-      printf '%s: cannot create a capture file in %s\n' "$run_label" "$compact_tmpdir" >&2
-      exit 2
-    }
-    stderr_tmp=$(mktemp "$compact_tmpdir/compact-stderr.XXXXXX") || {
-      printf '%s: cannot create a capture file in %s\n' "$run_label" "$compact_tmpdir" >&2
-      exit 2
-    }
-    exec 3>"$stdout_tmp" 4<"$stdout_tmp" 7<"$stdout_tmp" 8<"$stdout_tmp" 5>"$stderr_tmp" 6<"$stderr_tmp"
-    rm -f "$stdout_tmp" "$stderr_tmp"
-    stdout_tmp=""
-    stderr_tmp=""
-    trap - EXIT
-    rc=0
-    ( exec 4<&- 6<&- 7<&- 8<&-; "$@" >&3 ) 2>&5 || rc=$?
-    cmd_status=$rc
-    exec 3>&- 5>&-
-    stderr_input=$(cat <&6)
-    exec 6<&-
-  else
-    # Stdin pipe mode
-    trap cleanup_capture EXIT
-    stdout_tmp=$(mktemp "$compact_tmpdir/compact-stdout.XXXXXX") || {
-      printf '%s: cannot create a capture file in %s\n' "$run_label" "$compact_tmpdir" >&2
-      cat
-      exit 0
-    }
-    exec 3>"$stdout_tmp" 4<"$stdout_tmp" 7<"$stdout_tmp" 8<"$stdout_tmp"
-    rm -f "$stdout_tmp"
-    stdout_tmp=""
-    trap - EXIT
-    cat >&3
-    exec 3>&-
-  fi
-
-  head_hex=$(od -An -tx1 -N 8000 <&8) || head_hex=" 00"
-  exec 8<&-
-
-  # If both streams are empty, exit cleanly preserving command exit code
-  if [ -z "$head_hex" ] && [ -z "$stderr_input" ]; then
-    exit "$cmd_status"
-  fi
-
-  case "$head_hex" in
-    *" 00"*)
-      cat <&7 || :
-      if [ "$stats" -eq 1 ]; then
-        printf "[ctx: binary stream passed through unchanged]\n" >&2
-      fi
-      if [ "$debug" -eq 1 ]; then
-        printf "[ctx: debug: binary stream passed through unchanged]\n" >&2
-      fi
-      emit_stderr
-      exit "$cmd_status"
-      ;;
-  esac
-
-  raw_input=$(cat <&4)
-  exec 4<&-
-
-  # Step 1b: Strip ANSI escape sequences before selection and filtering;
-  # raw bytes stay untouched for the fail-safe comparison
-  esc=$(printf '\033')
-  clean_input="$raw_input"
-  case "$raw_input" in
-    *"$esc"*)
-      clean_input=$(printf "%s\n" "$raw_input" | LC_ALL=C awk '{gsub(/\033\[[0-9;]*[a-zA-Z]/, ""); print}') || clean_input="$raw_input"
-      ;;
-  esac
-
-  # Step 2: Discover and select filter
-  selected_filter=""
-  default_filter=""
-
-  if [ -n "$explicit_filter" ]; then
-    candidate=$(locate_filter "$explicit_filter") || candidate=""
-    if [ -n "$candidate" ]; then
-      selected_filter="$candidate"
-    else
-      printf '%s: filter not found: %s in %s\n' "$run_label" "$explicit_filter" "$FILTERS_DIR" >&2
-      if [ -n "$head_hex" ]; then
-        emit_raw
-      fi
-      emit_stderr
-      exit "$cmd_status"
-    fi
-    if [ "$debug" -eq 1 ]; then
-      printf "[ctx: debug: selected %s (explicit)]\n" "$(basename "$selected_filter")" >&2
-    fi
-  else
-    # Runner mode selects by command identity first: the wrapped command line
-    # is the signal, never the output sample
-    if [ $# -gt 0 ]; then
-      cmd_line=""
-      cmd_first=1
-      for arg in "$@"; do
-        if [ "$cmd_first" -eq 1 ]; then
-          arg=$(basename "$arg")
-          cmd_first=0
-        fi
-        cmd_line="$cmd_line $arg"
-      done
-      cmd_line=${cmd_line# }
-
-      if [ -d "$FILTERS_DIR" ]; then
-        for f in "$FILTERS_DIR"/*.awk; do
-          [ -f "$f" ] || continue
-          pat=$(directive_value command "$f")
-          [ -n "$pat" ] || continue
-          if printf "%s\n" "$cmd_line" | COMPACT_PAT="$pat" awk '$0 ~ ENVIRON["COMPACT_PAT"] {found=1; exit} END{exit !found}' 2>/dev/null; then
-            if [ -z "$selected_filter" ]; then
-              selected_filter="$f"
-              if [ "$debug" -eq 1 ]; then
-                printf "[ctx: debug: selected %s (command match: %s)]\n" "$(basename "$f")" "$cmd_line" >&2
-              fi
-            else
-              printf "[ctx: shadow warning: %s and %s both claim: %s]\n" "$(basename "$selected_filter")" "$(basename "$f")" "$cmd_line" >&2
-            fi
-          fi
-        done
-      fi
-
-      # Module filters merge after the run module's own (name-sorted modules):
-      # first match wins; a later module match warns as shadow unless its
-      # header carries "# ctx-filter-priority: over", which replaces the
-      # selection
-      if [ -d "$modules_root" ] || [ -d "$extension_modules_root" ]; then
-        for bn in $(filter_module_names); do
-          fd=$(module_dir "$bn") || continue
-          for f in "$fd/filters"/*.awk; do
-            [ -f "$f" ] || continue
-            pat=$(directive_value command "$f")
-            [ -n "$pat" ] || continue
-            if printf "%s\n" "$cmd_line" | COMPACT_PAT="$pat" awk '$0 ~ ENVIRON["COMPACT_PAT"] {found=1; exit} END{exit !found}' 2>/dev/null; then
-              prio=$(directive_value ctx-filter-priority "$f")
-              rel="$bn/$(basename "$f")"
-              if [ "$prio" = "over" ]; then
-                selected_filter="$f"
-                if [ "$debug" -eq 1 ]; then
-                  printf "[ctx: debug: selected %s (command match: %s, priority over)]\n" "$rel" "$cmd_line" >&2
-                fi
-              elif [ -z "$selected_filter" ]; then
-                selected_filter="$f"
-                if [ "$debug" -eq 1 ]; then
-                  printf "[ctx: debug: selected %s (command match: %s)]\n" "$rel" "$cmd_line" >&2
-                fi
-              else
-                printf "[ctx: shadow warning: %s and %s both claim: %s]\n" "$(basename "$selected_filter")" "$rel" "$cmd_line" >&2
-              fi
-            fi
-          done
-        done
-      fi
-    fi
-
-    if [ -z "$selected_filter" ]; then
-      # Zero-parameter auto-discovery: sample stream head and check signatures
-      sample=$(printf "%s\n" "$clean_input" 2>/dev/null | sed 40q)
-
-      if [ -d "$FILTERS_DIR" ]; then
-        for f in "$FILTERS_DIR"/*.awk; do
-          [ -f "$f" ] || continue
-          pat=$(directive_value match "$f")
-          if [ -n "$pat" ]; then
-            if printf "%s\n" "$sample" | COMPACT_PAT="$pat" awk 'BEGIN{rc=1} $0 ~ ENVIRON["COMPACT_PAT"] {rc=0; exit} END{exit rc}' 2>/dev/null; then
-              selected_filter="$f"
-              if [ "$debug" -eq 1 ]; then
-                printf "[ctx: debug: selected %s (signature match: %s)]\n" "$(basename "$f")" "$pat" >&2
-                match_line=$(printf "%s\n" "$sample" | COMPACT_PAT="$pat" awk '$0 ~ ENVIRON["COMPACT_PAT"] {print; exit}' 2>/dev/null)
-                if [ -n "$match_line" ]; then
-                  printf "[ctx: debug: matched line: %s]\n" "$match_line" >&2
-                fi
-              fi
-              break
-            fi
-          elif grep -q '^# default' "$f" 2>/dev/null; then
-            default_filter="$f"
-          fi
-        done
-      fi
-
-      # Module signature merge after the run module's own: same first-match,
-      # shadow, and priority rules as the command loop
-      if [ -d "$modules_root" ] || [ -d "$extension_modules_root" ]; then
-        for bn in $(filter_module_names); do
-          fd=$(module_dir "$bn") || continue
-          for f in "$fd/filters"/*.awk; do
-            [ -f "$f" ] || continue
-            pat=$(directive_value match "$f")
-            [ -n "$pat" ] || continue
-            if printf "%s\n" "$sample" | COMPACT_PAT="$pat" awk 'BEGIN{rc=1} $0 ~ ENVIRON["COMPACT_PAT"] {rc=0; exit} END{exit rc}' 2>/dev/null; then
-              prio=$(directive_value ctx-filter-priority "$f")
-              rel="$bn/$(basename "$f")"
-              if [ "$prio" = "over" ]; then
-                selected_filter="$f"
-                if [ "$debug" -eq 1 ]; then
-                  printf "[ctx: debug: selected %s (signature match: %s, priority over)]\n" "$rel" "$pat" >&2
-                fi
-              elif [ -z "$selected_filter" ]; then
-                selected_filter="$f"
-                if [ "$debug" -eq 1 ]; then
-                  printf "[ctx: debug: selected %s (signature match: %s)]\n" "$rel" "$pat" >&2
-                fi
-              else
-                printf "[ctx: shadow warning: %s and %s both claim: %s]\n" "$(basename "$selected_filter")" "$rel" "$pat" >&2
-              fi
-            fi
-          done
-        done
-      fi
-
-      if [ -z "$selected_filter" ]; then
-        selected_filter="$default_filter"
-        if [ "$debug" -eq 1 ] && [ -n "$selected_filter" ]; then
-          printf "[ctx: debug: selected %s (default)]\n" "$(basename "$selected_filter")" >&2
-        fi
-      fi
-
-      # Module default fallback: fills an empty selection only; defaults
-      # never shadow a match, so priority does not apply here
-      if [ -z "$selected_filter" ] && { [ -d "$modules_root" ] || [ -d "$extension_modules_root" ]; }; then
-        for bn in $(filter_module_names); do
-          fd=$(module_dir "$bn") || continue
-          for f in "$fd/filters"/*.awk; do
-            [ -f "$f" ] || continue
-            if grep -q '^# default' "$f" 2>/dev/null; then
-              selected_filter="$f"
-              if [ "$debug" -eq 1 ]; then
-                printf "[ctx: debug: selected %s (module default)]\n" "$bn/$(basename "$f")" >&2
-              fi
-              break 2
-            fi
-          done
-        done
-      fi
-    fi
-  fi
-
-  # Merge stderr for filters that declare it (compiler-style tools)
-  stream_mode=""
-  if [ -n "$selected_filter" ] && [ -f "$selected_filter" ]; then
-    stream_mode=$(directive_value stream "$selected_filter")
-  fi
-  if [ "$stream_mode" = "merged" ] && [ -n "$stderr_input" ]; then
-    merged=1
-    if [ -n "$raw_input" ]; then
-      raw_input=$(printf "%s\n%s" "$raw_input" "$stderr_input")
-    else
-      raw_input="$stderr_input"
-    fi
-    stderr_input=""
-    clean_input="$raw_input"
-    case "$raw_input" in
-      *"$esc"*)
-        clean_input=$(printf "%s\n" "$raw_input" | LC_ALL=C awk '{gsub(/\033\[[0-9;]*[a-zA-Z]/, ""); print}') || clean_input="$raw_input"
-        ;;
-    esac
-  fi
-
-  # If still no filter found, fallback to raw input
-  if [ -z "$selected_filter" ] || [ ! -f "$selected_filter" ]; then
-    if [ -n "$head_hex" ]; then
-      emit_raw
-    fi
-    emit_stderr
-    exit "$cmd_status"
-  fi
-
-  # Empty stdout with no merged filter: stderr is the whole output
-  if [ "$merged" -eq 0 ] && [ -z "$head_hex" ]; then
-    emit_stderr
-    exit "$cmd_status"
-  fi
-
-  # Step 3: Execute filter and apply fail-safe and recovery guards
-  filtered_output=$(printf "%s\n" "$clean_input" | awk -v COMPACT_EXIT="$cmd_status" -f "$selected_filter" 7<&- 2>/dev/null) || true
-
-  raw_bytes=$(printf "%s\n" "$raw_input" | wc -c | tr -d ' ')
-  clean_bytes=$(printf "%s\n" "$clean_input" | wc -c | tr -d ' ')
-  out_bytes=$(printf "%s\n" "$filtered_output" | wc -c | tr -d ' ')
-  filter_name=$(basename "$selected_filter")
-
-  # A notice is a marker line: an elision, collapse, or recovery pointer; the
-  # marker vocabulary keeps bracketed data lines from reading as notices
-  notice_state=$(printf "%s\n" "$filtered_output" | LC_ALL=C awk '
-    /^[ \t]*\.\.\. \(/ { notice = 1; next }
-    /^[ \t]*\[[^]]*(collapsed|elided|repeated|capped|COMPACT_DISABLE)[^]]*\]/ { notice = 1; next }
-    /^[ \t]*$/ { next }
-    { other = 1 }
-    END { printf "%d %d\n", notice + 0, (other ? 0 : 1) }
-  ') || notice_state="0 0"
-  has_notice=${notice_state% *}
-  notice_only=${notice_state#* }
-
-  # A format-only filter declares that its marker-less reductions are layout,
-  # never lost content
-  format_only=""
-  if [ -f "$selected_filter" ]; then
-    format_only=$(directive_value format-only "$selected_filter")
-  fi
-
-  # Universal fail-safe: pass raw input if the filter produced empty output
-  if [ -z "$filtered_output" ]; then
-    emit_raw
-    if [ "$stats" -eq 1 ]; then
-      printf "[ctx: %s (fail-safe passthrough: %d bytes)]\n" "$filter_name" "$raw_bytes" >&2
-    fi
-    emit_stderr
-    exit "$cmd_status"
-  fi
-
-  # Notice-only output: the filter is signaling (a false-green guard, for
-  # example); pass it through, never revert the signal to raw
-  if [ "$notice_only" -eq 1 ]; then
-    emit_filtered
-    if [ "$stats" -eq 1 ]; then
-      printf "[ctx: %s (notice-only output passed through)]\n" "$filter_name" >&2
-    fi
-    emit_stderr
-    exit "$cmd_status"
-  fi
-
-  # Byte fail-safe: pass raw input if the filter grew the stream
-  if [ "$out_bytes" -gt "$raw_bytes" ]; then
-    emit_raw
-    if [ "$stats" -eq 1 ]; then
-      printf "[ctx: %s (fail-safe passthrough: %d bytes)]\n" "$filter_name" "$raw_bytes" >&2
-    fi
-    emit_stderr
-    exit "$cmd_status"
-  fi
-
-  # Recovery: a shrinking filter without a notice either truncated silently or
-  # only reformatted; format-only filters declare that, everything else goes raw
-  if [ "$out_bytes" -lt "$clean_bytes" ] && [ "$has_notice" -eq 0 ] && [ -z "$format_only" ]; then
-    emit_raw
-    if [ "$stats" -eq 1 ]; then
-      printf "[ctx: %s (recovery fallback: %d -> %d bytes, no notice)]\n" "$filter_name" "$clean_bytes" "$out_bytes" >&2
-    fi
-    emit_stderr
-    exit "$cmd_status"
-  fi
-
-  emit_filtered
-
-  if [ "$stats" -eq 1 ]; then
-    pct=0
-    if [ "$raw_bytes" -gt 0 ]; then
-      pct=$(( (raw_bytes - out_bytes) * 100 / raw_bytes ))
-    fi
-    printf "[ctx: %s, %d -> %d bytes (%d%% reduction)]\n" "$filter_name" "$raw_bytes" "$out_bytes" "$pct" >&2
-  fi
-
-  emit_stderr
-  exit "$cmd_status"
-}
-
-# ---------------------------------------------------------------------------
-# internal hook engine: ctx _hooks <point> [<ENVNAME> <value>]...
-# Hidden and unlisted. Hook files under modules/*/hooks/ declare
-# "# ctx-hook: <point>" and optionally "# ctx-hook-mode: block"; discovery
-# runs in module-name order (LC_ALL=C) then file-name order. CWD is the
-# workspace root; each hook gets CTX_HOOK_POINT and the passed context
-# exported. Default mode warns on a non-zero hook and continues (point rc
-# unaffected); block mode stops the point at the first failing hook and
-# fails rc=1. Zero hooks for the point = silent rc=0.
-run_hooks() {
-  if [ $# -lt 1 ]; then
-    ctx_err "_hooks: missing point"
-    exit 1
-  fi
-  point=$1
-  shift
-  while [ $# -gt 0 ]; do
-    name=$1
-    if [ $# -lt 2 ]; then
-      ctx_err "_hooks: context name without value: $name"
-      exit 1
-    fi
-    case "$name" in
-      [A-Za-z_]*)
-        case "$name" in
-          *[!A-Za-z0-9_]*)
-            ctx_err "_hooks: malformed context name: $name"
-            exit 1
-            ;;
-        esac
-        ;;
-      *)
-        ctx_err "_hooks: malformed context name: $name"
-        exit 1
-        ;;
-    esac
-    export "$name=$2"
-    shift 2
-  done
-  CTX_HOOK_POINT=$point
-  export CTX_HOOK_POINT
-
-  if ! cd "$root"; then
-    ctx_err "cannot enter workspace root: $root"
-    exit 1
-  fi
-
-  for n in $(scan_module_dirs); do
-    [ -n "$n" ] || continue
-    nd=$(module_dir "$n") || continue
-    hd="$nd/hooks"
-    [ -d "$hd" ] || continue
-    for h in $(hook_files "$hd"); do
-      [ -n "$h" ] || continue
-      hp=$(header_field "$h" ctx-hook)
-      [ -n "$hp" ] || continue
-      if [ "$hp" != "$point" ]; then
-        continue
-      fi
-      hmode=$(header_field "$h" ctx-hook-mode)
-      hrc=0
-      if [ -x "$h" ]; then
-        "$h" || hrc=$?
-      else
-        sh "$h" || hrc=$?
-      fi
-      if [ "$hrc" -ne 0 ]; then
-        if [ "$hmode" = "block" ]; then
-          ctx_err "hook blocked the point at $point: $n: ${h##*/} (rc=$hrc)"
-          exit 1
-        fi
-        ctx_err "hook failed at $point: $n: ${h##*/} (rc=$hrc); continuing"
-      fi
-    done
-  done
-  return 0
-}
-
-hook_files() {
-  # hook files of one module, file-name sorted (LC_ALL=C); hidden and
-  # whitespace names never form
-  hd=$1
-  for h in "$hd"/*; do
-    [ -f "$h" ] || continue
-    b=${h##*/}
-    case "$b" in
-      ""|.*|*[[:space:]]*)
-        continue
-        ;;
-    esac
-    printf '%s\n' "$h"
-  done | LC_ALL=C sort
 }
 
 # ---------------------------------------------------------------------------
@@ -2297,7 +1459,8 @@ package_run_probe() {
     CTX_PACKAGE_VERSION=$pr_ver
     LC_ALL=C
     export CTX_ROOT CTX_BIN CTX_PACKAGE_NAME CTX_PACKAGE_ROOT CTX_PACKAGE_VERSION LC_ALL
-    unset CTX_MODULE CTX_MODULE_DIR
+    unset CTX_MODULE CTX_MODULE_DIR CTX_DIR CTX_HOOK_POINT CTX_SCRATCH_ROOT CTX_DRIVER CTX_DRIVER_DIRECTION \
+      CTX_DRIVER_OLD_COPY CTX_DRIVER_BACKUP CTX_PACKAGE_AS CTX_PACKAGE_DATA CTX_PACKAGE_OLD CTX_PACKAGE_DRIVER_CONFIG
     if [ -x "$pr_hook" ]; then
       exec "$pr_hook" < /dev/null
     else
@@ -3162,313 +2325,6 @@ package_builtin() {
 
 search_line="  ctx search \"<query>\" [flags]     search every module that carries a search verb, one group per module; ctx search --modes lists modes; ctx search config manages search settings"
 
-search_help() {
-  cat <<'EOF'
-usage: ctx search "<query>" [--type=<type>] [--mode=<mode>] [--limit=N] [--json] [--module=<name>]
-       ctx search --modes [--json]
-       ctx search config <subcommand> [args...]
-runs every module that carries a verb named search, in discovery order, with the shared flags only (a module's own scope flags are never forwarded), and prints one group per module: its rows (type, address, snippet, read, label), failed with its reason, or not searched; no ranking crosses modules, and zero hits is an answer; a query cannot begin with a dash, which reads as a flag and refuses (no end of options marker, a stated limit)
---limit= is a positive whole number per module (default 20); --mode= takes exact, the one registered mode and the default (ctx search --modes lists it); --type= passes to every module; --module=<name> searches one module; only the --flag=value form is taken
-each module runs bounded by search.timeout in the workspace configuration (a positive whole number of seconds, default 10); a module past it is stopped with every descendant one process snapshot finds, and reads failed (a process forked after the snapshot, or reparented before it by a double fork, may escape, a stated limit)
-ctx search config manages search settings (load, get, set, unset, schema) in the workspace configuration; to search for the literal word 'config', put a flag first (for example, ctx search --mode=exact config)
-exit codes: 0 every searched module answered (zero hits included, or no module carries a search verb); 1 a bad argument; 2 a module failed, the other groups still printed
-EOF
-}
-
-search_refuse() {
-  printf 'ctx search: %s\n' "$1" >&2
-  exit 1
-}
-
-# search_timeout: the bound in seconds from the search.timeout line of the workspace
-# configuration read through the configuration owner; 10 when absent or empty
-search_timeout() {
-  if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
-    printf 'ctx search: missing internal config library\n' >&2
-    return 2
-  fi
-  st_v=$("$engine" config get search.timeout "$dir")
-  st_rc=$?
-  if [ "$st_rc" -eq 2 ]; then
-    exit 2
-  elif [ "$st_rc" -ne 0 ] || [ -z "$st_v" ]; then
-    st_v=10
-  fi
-  case "$st_v" in
-    *[!0-9]*|0*) search_refuse "search.timeout takes a positive whole number of seconds: '$st_v'" ;;
-  esac
-  printf '%s\n' "$st_v"
-}
-
-# search_modes_list: the mode registry, one name TAB description line per mode, through the
-# storage core's resolver; rc 2 with its one line when it cannot answer
-search_modes_list() {
-  sm_r="$dir/storage/scripts/driver-resolver"
-  if [ ! -x "$sm_r" ]; then
-    printf 'ctx search: the storage core resolver is missing, so the mode registry cannot answer\n' >&2
-    return 2
-  fi
-  ( cd "$root" && CTX_ROOT=$root && export CTX_ROOT && exec "$sm_r" modes < /dev/null )
-}
-
-# search_abort <rc>: a hangup, interrupt, or termination of the run stops the running child
-# with every descendant (a background child ignores an interrupt) and removes the run's
-# scratch before the engine exits
-search_abort() {
-  trap - HUP INT TERM
-  [ -z "$sc_pid" ] || { child_stop "$sc_pid"; } 2>/dev/null
-  rm -rf "$root/.contexture/tmp/verb.$$.search-"* "$CTX_SCRATCH_ROOT" 2>/dev/null
-  exit "$1"
-}
-
-# search_child <module> <module dir> <args>...: one module's search run as a child with
-# the dispatch exports, its own scratch root, no stdin, and the fan-out marker; its stdout
-# and stderr land in files, never a pipe a survivor could hold; past the
-# bound the child and every descendant are stopped (TERM, then KILL); SC_ROOT, SC_RC (empty
-# when it was stopped)
-search_child() {
-  sc_m=$1; sc_md=$2
-  shift 2
-  search_n=$((search_n + 1))
-  # the child owns its scratch root (a verb may remove it on return), so its streams and
-  # its exit code land in a sibling folder; both names carry this engine's pid, so the
-  # dead pid sweep removes what a SIGKILL leaves
-  SC_ROOT="$root/.contexture/tmp/verb.$$.search-$search_n.io"
-  sc_scratch="$root/.contexture/tmp/verb.$$.search-$search_n"
-  rm -rf "$SC_ROOT" "$sc_scratch" 2>/dev/null
-  mkdir -p "$SC_ROOT" "$sc_scratch" || { SC_RC=""; return 1; }
-  (
-    cd "$root" || exit 2
-    CTX_ROOT=$root CTX_MODULE_DIR=$sc_md CTX_BIN=$ctx_bin CTX_SCRATCH_ROOT=$sc_scratch CTX_SEARCH_FANOUT=1 LC_ALL=C
-    export CTX_ROOT CTX_MODULE_DIR CTX_BIN CTX_SCRATCH_ROOT CTX_SEARCH_FANOUT LC_ALL
-    if [ -x "$sc_md/scripts/search" ]; then "$sc_md/scripts/search" "$@"; else sh "$sc_md/scripts/search" "$@"; fi
-    printf '%s\n' "$?" > "$SC_ROOT/rc"
-  ) < /dev/null > "$SC_ROOT/out" 2> "$SC_ROOT/err" &
-  sc_pid=$!
-  sc_t=0
-  while [ ! -f "$SC_ROOT/rc" ] && kill -0 "$sc_pid" 2>/dev/null && [ "$sc_t" -lt "$search_ticks" ]; do
-    sleep "$search_tick" 2>/dev/null || sleep 1
-    sc_t=$((sc_t + 1))
-  done
-  if [ ! -f "$SC_ROOT/rc" ] && kill -0 "$sc_pid" 2>/dev/null; then
-    { child_stop "$sc_pid"; } 2>/dev/null
-  else
-    wait "$sc_pid" 2>/dev/null
-  fi
-  sc_pid=""
-  SC_RC=""
-  [ -f "$SC_ROOT/rc" ] && SC_RC=$(cat "$SC_ROOT/rc")
-  return 0
-}
-
-# the group program: the flat lines (json.awk) of one module's answer on stdin; with
-# SG_CHECK it prints the first defect of the answer (a missing total or rows, a row missing a
-# shared field, a row of another module) or nothing; else it prints the group, as JSON
-# (SG_JSON=1) or as text. A string value is re-encoded from the flattener's payload escape.
-search_group_awk='
-function jq(s,   n, p, o, i, c, r) {
-  n = split(s, p, /"/); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o "\\" "\"" p[i]
-  if (o ~ /[[:cntrl:]]/) {
-    r = ""
-    for (i = 1; i <= length(o); i++) { c = substr(o, i, 1); if (c ~ /[[:cntrl:]]/ && (c in ORD)) r = r sprintf("\\u%04x", ORD[c]); else r = r c }
-    o = r
-  }
-  return "\"" o "\""
-}
-function txt(s,   n, p, i, o) { n = split(s, p, /\\\\/); o = ""; for (i = 1; i <= n; i++) { gsub(/\\[ntr]/, " ", p[i]); o = o (i > 1 ? "\\" : "") p[i] }; return o }
-BEGIN { for (i = 1; i < 32; i++) ORD[sprintf("%c", i)] = i; ORD[sprintf("%c", 127)] = 127; split("module container type id address snippet read label", K, " "); NK = 8 }
-{
-  if ($0 ~ /^rows#[0-9]+$/) { NR_ = substr($0, 6) + 0; HAS_ROWS = 1; next }
-  if ($0 ~ /^total:[0-9]+$/) { TOTAL = substr($0, 7) + 0; HAS_TOTAL = 1; next }
-  if (index($0, "mode=") == 1) { MODE = substr($0, 6); next }
-  eq = index($0, "=")
-  if (eq == 0) next
-  path = substr($0, 1, eq - 1)
-  if (path !~ /^rows\.[0-9]+\.[a-z_]+$/) next
-  split(path, P, /\./)
-  V[P[2] + 0, P[3]] = substr($0, eq + 1)
-  HAS[P[2] + 0, P[3]] = 1
-}
-END {
-  m = ENVIRON["SG_MODULE"]
-  if (ENVIRON["SG_CHECK"] == "1") {
-    if (!HAS_TOTAL) { print "the answer carries no total"; exit }
-    if (!HAS_ROWS) { print "the answer carries no rows"; exit }
-    for (i = 1; i <= NR_; i++) {
-      for (k = 1; k <= 7; k++) if (!HAS[i, K[k]]) { print "row " i " carries no " K[k]; exit }
-      if (V[i, "module"] != m) { print "row " i " names module " V[i, "module"]; exit }
-    }
-    exit
-  }
-  if (MODE == "") MODE = ENVIRON["SG_ASKED"]
-  if (ENVIRON["SG_JSON"] == "1") {
-    printf "{\"module\":%s,%s\"status\":\"ok\",\"mode\":%s,\"total\":%d,\"rows\":[", jq(m), (ENVIRON["SG_ALIAS"] != "" ? "\"alias\":" jq(ENVIRON["SG_ALIAS"]) "," : ""), jq(MODE), TOTAL
-    for (i = 1; i <= NR_; i++) {
-      printf "%s{", (i > 1 ? "," : "")
-      f = 0
-      for (k = 1; k <= NK; k++) if (HAS[i, K[k]]) { printf "%s\"%s\":%s", (f ? "," : ""), K[k], jq(V[i, K[k]]); f = 1 }
-      printf "}"
-    }
-    printf "]}"
-    exit
-  }
-  printf "%s%s: %d of %d", m, (ENVIRON["SG_ALIAS"] != "" ? " (alias of " ENVIRON["SG_ALIAS"] ")" : ""), NR_, TOTAL
-  printf "\n"
-  for (i = 1; i <= NR_; i++) {
-    printf "  %s %s%s: %s\n", txt(V[i, "type"]), txt(V[i, "address"]), (HAS[i, "label"] ? " [" txt(V[i, "label"]) "]" : ""), txt(V[i, "snippet"])
-    printf "    read: %s\n", txt(V[i, "read"])
-  }
-}'
-
-search_builtin() {
-  if [ $# -eq 1 ]; then
-    case "$1" in --help|-h) search_help; exit 0 ;; esac
-  fi
-  if [ "${1:-}" = "config" ]; then
-    shift
-    if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
-      ctx_err "search config: missing internal config library"
-      exit 2
-    fi
-    CTX_DIR=$dir
-    CTX_ROOT=$root
-    export CTX_DIR CTX_ROOT
-    exec "$engine" config owner search "ctx search config" "" "$@"
-  fi
-  sb_q=""; sb_qset=0; sb_type=""; sb_mode=exact; sb_limit=20; sb_json=0; sb_module=""; sb_modset=0; sb_modes=0; sb_flags=0
-  for sb_a in "$@"; do
-    case "$sb_a" in
-      --type=*) sb_type=${sb_a#--type=}; sb_flags=1 ;;
-      --mode=*) sb_mode=${sb_a#--mode=}; sb_flags=1 ;;
-      --limit=*) sb_limit=${sb_a#--limit=}; sb_flags=1 ;;
-      --module=*) sb_module=${sb_a#--module=}; sb_modset=1; sb_flags=1 ;;
-      --json) sb_json=1 ;;
-      --modes) sb_modes=1 ;;
-      -*) search_refuse "unknown option '$sb_a' (the --flag=value forms: --type=, --mode=, --limit=, --module=, and --json; or --modes)" ;;
-      *)
-        [ "$sb_qset" -eq 0 ] || search_refuse "unexpected argument '$sb_a' (one query)"
-        sb_q=$sb_a; sb_qset=1
-        ;;
-    esac
-  done
-  if [ "$sb_modes" -eq 1 ]; then
-    [ "$sb_qset" -eq 0 ] && [ "$sb_flags" -eq 0 ] || search_refuse "--modes takes no query and no flag but --json"
-    sb_reg=$(search_modes_list) || exit 2
-    if [ "$sb_json" -eq 1 ]; then
-      printf '%s\n' "$sb_reg" | awk -F '\t' '
-        function jq(s, n, p, o, i) { n = split(s, p, /\\/); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o "\\" "\\" p[i]; n = split(o, p, /"/); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o "\\" "\"" p[i]; return "\"" o "\"" }
-        $1 != "" { o = o (o == "" ? "" : ",") "{\"name\":" jq($1) ",\"description\":" jq($2) "}" }
-        END { print "[" o "]" }'
-    else
-      printf '%s\n' "$sb_reg" | awk -F '\t' '$1 != "" { printf "%-10s %s\n", $1, $2 }'
-    fi
-    exit 0
-  fi
-  [ "$sb_qset" -eq 1 ] || search_refuse "a query is required: ctx search \"<query>\" (or ctx search --modes)"
-  sb_cr=$(printf '\r')
-  case "$sb_q" in *"$sb_cr"*) search_refuse "a carriage return in the query" ;; esac
-  case "$sb_q" in *"
-"*) search_refuse "a newline in the query (one line)" ;; esac
-  case "$sb_q" in *[![:space:]]*) ;; *) search_refuse "empty query" ;; esac
-  case "$sb_limit" in ""|*[!0-9]*|0*) search_refuse "--limit takes a positive whole number: '$sb_limit'" ;; esac
-  case "$sb_mode" in ""|[!a-z]*|*[!a-z0-9_-]*) search_refuse "malformed mode '$sb_mode'" ;; esac
-  case "$sb_type" in *[!A-Za-z0-9_.-]*) search_refuse "malformed type '$sb_type'" ;; esac
-  if [ "$sb_mode" != exact ]; then
-    sb_reg=$(search_modes_list) || exit 2
-    printf '%s\n' "$sb_reg" | awk -F '\t' -v m="$sb_mode" '$1 == m { f = 1 } END { exit !f }' ||
-      search_refuse "mode '$sb_mode' is not registered; registered modes: $(printf '%s\n' "$sb_reg" | awk -F '\t' '$1 != "" { o = o (o == "" ? "" : ", ") $1 } END { print o }')"
-  fi
-  sb_timeout=$(search_timeout) || exit $?
-  if sleep 0.1 2>/dev/null; then search_tick=0.1; search_ticks=$((sb_timeout * 10)); else search_tick=1; search_ticks=$sb_timeout; fi
-  sb_json_awk="$dir/storage/scripts/json.awk"
-  [ -f "$sb_json_awk" ] || { printf 'ctx search: the storage core flattener is missing\n' >&2; exit 2; }
-
-  # discovery, quiet: every listed module in discovery order, then whether it carries search
-  sb_mods=$(module_names 2>/dev/null)
-  if [ "$sb_modset" -eq 1 ]; then
-    [ -n "$sb_module" ] || search_refuse "--module= names no module"
-    if ! printf '%s\n' "$sb_mods" | grep -qxF -- "$sb_module"; then
-      # an origin name: the one module installed under an alias of it answers for it
-      sb_by=""
-      for sb_c in $sb_mods; do
-        sb_o=$(module_alias_of "$sb_c")
-        [ "${sb_o%% *}" = "$sb_module" ] && sb_by="$sb_by${sb_by:+ }$sb_c"
-      done
-      case "$sb_by" in
-        "") search_refuse "unknown module $sb_module" ;;
-        *" "*) search_refuse "module $sb_module is installed under several aliases ($sb_by); name one" ;;
-      esac
-      sb_module=$sb_by
-    fi
-    verb_exists "$(module_dir "$sb_module")" search 2>/dev/null || search_refuse "module $sb_module carries no search verb"
-    sb_mods=$sb_module
-  fi
-  if ! cd "$root"; then
-    printf 'ctx search: cannot enter workspace root: %s\n' "$root" >&2
-    exit 2
-  fi
-  verb_scratch
-  search_n=0
-  sc_pid=""
-  trap 'search_abort 129' HUP
-  trap 'search_abort 130' INT
-  trap 'search_abort 143' TERM
-  set -- "$sb_q"
-  [ -z "$sb_type" ] || set -- "$@" "--type=$sb_type"
-  set -- "$@" "--mode=$sb_mode" "--limit=$sb_limit" --json
-  sb_groups=""; sb_text=""; sb_searched=0; sb_failed=0; sb_fnames=""; sb_none=0; sb_nnames=""; sb_errs=""
-  sb_nl='
-'
-  for sb_m in $sb_mods; do
-    sb_md=$(module_dir "$sb_m") || continue
-    sb_alias=$(module_alias_of "$sb_m")
-    sb_alias=${sb_alias%% *}
-    sb_akey=""
-    [ -z "$sb_alias" ] || sb_akey="\"alias\":\"$sb_alias\","
-    if ! verb_exists "$sb_md" search 2>/dev/null; then
-      sb_none=$((sb_none + 1)); sb_nnames="$sb_nnames${sb_nnames:+, }$sb_m"
-      sb_groups="$sb_groups${sb_groups:+,}{\"module\":\"$sb_m\",$sb_akey\"status\":\"not searched\"}"
-      continue
-    fi
-    sb_searched=$((sb_searched + 1))
-    search_child "$sb_m" "$sb_md" "$@"
-    sb_reason=""
-    if [ -z "$SC_RC" ]; then
-      sb_reason="no answer within the bound of $sb_timeout s (search.timeout)"
-    elif [ "$SC_RC" != 0 ]; then
-      sb_reason=$(head -n 1 "$SC_ROOT/err" 2>/dev/null)
-      [ -n "$sb_reason" ] || sb_reason="the search exited $SC_RC"
-    elif ! awk -f "$sb_json_awk" < "$SC_ROOT/out" > "$SC_ROOT/flat" 2> "$SC_ROOT/flat.err"; then
-      sb_reason="malformed answer: $(head -n 1 "$SC_ROOT/flat.err" 2>/dev/null)"
-    else
-      sb_reason=$(SG_CHECK=1 SG_MODULE=$sb_m awk "$search_group_awk" < "$SC_ROOT/flat")
-    fi
-    if [ -n "$sb_reason" ]; then
-      sb_failed=$((sb_failed + 1)); sb_fnames="$sb_fnames${sb_fnames:+, }$sb_m"
-      sb_g=$(printf '%s' "$sb_reason" | SG_MODULE=$sb_m SG_AKEY=$sb_akey awk '{ r = r $0 } END { n = split(r, p, /\\/); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o "\\" "\\" p[i]; n = split(o, p, /"/); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o "\\" "\"" p[i]; gsub(/[[:cntrl:]]/, " ", o); printf "{\"module\":\"%s\",%s\"status\":\"failed\",\"error\":\"%s\"}", ENVIRON["SG_MODULE"], ENVIRON["SG_AKEY"], o }')
-      sb_groups="$sb_groups${sb_groups:+,}$sb_g"
-      sb_text="$sb_text$sb_m${sb_alias:+ (alias of $sb_alias)}: failed: $sb_reason$sb_nl"
-    else
-      sb_groups="$sb_groups${sb_groups:+,}$(SG_JSON=1 SG_MODULE=$sb_m SG_ALIAS=$sb_alias SG_ASKED=$sb_mode awk "$search_group_awk" < "$SC_ROOT/flat")"
-      sb_text="$sb_text$(SG_MODULE=$sb_m SG_ALIAS=$sb_alias SG_ASKED=$sb_mode awk "$search_group_awk" < "$SC_ROOT/flat")$sb_nl"
-      [ -s "$SC_ROOT/err" ] && sb_errs="$sb_errs$(awk -v m="$sb_m" '{ print m ": " $0 }' "$SC_ROOT/err")$sb_nl"
-    fi
-    rm -rf "$SC_ROOT" "$root/.contexture/tmp/verb.$$.search-$search_n" 2>/dev/null
-  done
-  rm -rf "$CTX_SCRATCH_ROOT" 2>/dev/null
-  if [ "$sb_json" -eq 1 ]; then
-    printf '{"query":%s,"groups":[%s]}\n' "$(printf '%s' "$sb_q" | awk 'BEGIN { for (i = 1; i < 32; i++) ORD[sprintf("%c", i)] = i; ORD[sprintf("%c", 127)] = 127 } { r = r $0 } END { n = split(r, p, /\\/); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o "\\" "\\" p[i]; n = split(o, p, /"/); o = (n ? p[1] : ""); for (i = 2; i <= n; i++) o = o "\\" "\"" p[i]; r = ""; for (i = 1; i <= length(o); i++) { c = substr(o, i, 1); r = r ((c in ORD) ? sprintf("\\u%04x", ORD[c]) : c) }; printf "\"%s\"", r }')" "$sb_groups"
-  else
-    printf '%s' "$sb_text"
-    printf 'searched %s, failed %s%s, not searched %s%s' "$sb_searched" "$sb_failed" "${sb_fnames:+ ($sb_fnames)}" "$sb_none" "${sb_nnames:+ ($sb_nnames)}"
-    [ "$sb_searched" -gt 0 ] || printf ': no module carries a search verb'
-    printf '\n'
-  fi
-  [ -z "$sb_errs" ] || printf '%s' "$sb_errs" >&2
-  [ "$sb_failed" -eq 0 ] || exit 2
-  exit 0
-}
-
 # ---------------------------------------------------------------------------
 # config: read-only workspace configuration assembly, answered before discovery
 # so a broken module never blocks inspecting configuration, by the native
@@ -3523,7 +2379,11 @@ case "$1" in
     ;;
   run)
     shift
-    run_body "$@"
+    if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
+      printf 'ctx run: missing the native engine\n' >&2
+      exit 2
+    fi
+    exec "$engine" run "$@"
     ;;
   compose)
     shift
@@ -3535,20 +2395,28 @@ case "$1" in
     ;;
   search)
     shift
-    search_builtin "$@"
+    if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
+      if [ "${1:-}" = config ]; then
+        ctx_err "search config: missing internal config library"
+      else
+        printf 'ctx search: missing internal config library\n' >&2
+      fi
+      exit 2
+    fi
+    exec "$engine" search "$@"
     ;;
   config)
     shift
     config_builtin "$@"
     ;;
-  _hooks)
+  _hooks|_module|_reserved|_builtin)
+    if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
+      ctx_err "$1: missing the native engine"
+      exit 2
+    fi
+    pv=${1#_}
     shift
-    run_hooks "$@"
-    exit 0
-    ;;
-  _module)
-    shift
-    module_reader "$@"
+    exec "$engine" "$pv" "$@"
     ;;
   _package)
     shift
@@ -3557,29 +2425,6 @@ case "$1" in
       exit 2
     fi
     exec "$engine" package manifest "$@"
-    ;;
-  _reserved)
-    shift
-    if [ $# -ne 1 ]; then
-      ctx_err "_reserved: usage: ctx _reserved <name>"
-      exit 1
-    fi
-    load_unit_verbs
-    if is_reserved "$1"; then
-      exit 0
-    fi
-    exit 1
-    ;;
-  _builtin)
-    shift
-    if [ $# -ne 1 ]; then
-      ctx_err "_builtin: usage: ctx _builtin <name>"
-      exit 1
-    fi
-    if is_builtin "$1"; then
-      exit 0
-    fi
-    exit 1
     ;;
 esac
 

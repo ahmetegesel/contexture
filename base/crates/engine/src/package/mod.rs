@@ -293,7 +293,7 @@ pub(crate) fn held(forms: (Command, Command), out: Out, note: &[u8]) -> S<i32> {
     let pid = child.id() as i32;
     let noted = q(&[note, b"/held"]);
     GROUP.store(pid, SeqCst);
-    let _ = std::fs::write(path_of(&noted), q(&[pid.to_string().as_bytes(), b"\n"]));
+    crate::children::note(note, pid);
     let rc = child.wait().map(status_rc).unwrap_or(2);
     GROUP.store(0, SeqCst);
     let _ = std::fs::remove_file(path_of(&noted));
@@ -305,14 +305,28 @@ pub(crate) fn held(forms: (Command, Command), out: Out, note: &[u8]) -> S<i32> {
     Ok(rc)
 }
 
-/// A dead run's held group, noted in its folder, stopped before the folder goes.
+/// A dead run's held group, noted in its folder, stopped before the folder goes, under the
+/// bounded children's guard against a reused id.
 pub(crate) fn stop_noted(folder: &[u8]) {
-    let Ok(b) = std::fs::read(path_of(&q(&[folder, b"/held"]))) else { return };
-    let digits = crate::discovery::trim(&b);
-    if let Some(g) = std::str::from_utf8(digits).ok().and_then(|s| s.parse::<i32>().ok()).filter(|&g| g > 1) {
-        ctx_storage::sys::kill_group(g, KILL);
-    }
+    crate::children::stop_noted(folder);
 }
+
+/// The variables of the engine's own runs and of the other hook kinds that no package hook,
+/// module part hook, or readiness probe holds: the drawer a caller named, a point hook's point
+/// and scratch, a driver hook's own, and the private answers of ctx package.
+pub(crate) const NOT_A_PACKAGE_HOOKS: &[&str] = &[
+    "CTX_DIR",
+    "CTX_HOOK_POINT",
+    "CTX_SCRATCH_ROOT",
+    "CTX_DRIVER",
+    "CTX_DRIVER_DIRECTION",
+    "CTX_DRIVER_OLD_COPY",
+    "CTX_DRIVER_BACKUP",
+    "CTX_PACKAGE_AS",
+    "CTX_PACKAGE_DATA",
+    "CTX_PACKAGE_OLD",
+    "CTX_PACKAGE_DRIVER_CONFIG",
+];
 
 /// The environment names a pattern `CTX_STORAGE_[A-Za-z0-9_]*` matches, sorted.
 pub(crate) fn storage_vars() -> Vec<Vec<u8>> {

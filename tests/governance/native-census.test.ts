@@ -3,23 +3,27 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { type Census, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-lines';
+import { type Census, childReach, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-lines';
 
 // The native censuses, the Rust counterparts of the shell censuses that read the storage core's
 // retired sh files: every write primitive of the native code stands on the table under its
 // class (the durable write census's counterpart), every literal naming the record roots or the
 // lock layout stands on an owner row (the drawer literal census's), and every process launch is
 // named with its reason, no launch starting sh, bash, or awk but the driver script fallback and
-// an extension's own part in today's launch forms (a module part hook by sh, a package hook by
-// sh when it is not executable).
+// an extension's own part in today's launch forms (a module part hook by sh, a package hook, a
+// point hook, or a search verb by sh when it is not executable, a filter by awk -f), and every
+// launch reaches the start's child state (entry::child), directly or through the function that
+// starts it.
 const rows = readTable(join(ROOT, TABLE));
 const WRITE_CLASSES = ['backups', 'cache', 'config', 'helper', 'laws', 'lock', 'overlay', 'scratch', 'stdio', 'store', 'tmp-fallback'];
-const LAUNCH_CLASSES = ['driver', 'extension', 'resolver', 'shell', 'tool'];
+const LAUNCH_CLASSES = ['command', 'driver', 'extension', 'resolver', 'shell', 'tool'];
 
 const WRITES = 'base/crates/storage/src/posix/write.rs';
 const MOVER = 'base/crates/storage/src/mover.rs';
 const RESOLVER = 'base/crates/storage/src/resolver/mod.rs';
 const PACKAGE = 'base/crates/engine/src/package/mod.rs';
+const RUN = 'base/crates/engine/src/run.rs';
+const SEARCH = 'base/crates/engine/src/search.rs';
 
 // one source copied into a sandbox tree at its own path, the planted lines put first, ahead of
 // the source's unit test module
@@ -152,7 +156,7 @@ describe.concurrent('the native process launch census: every program the native 
     expect(r.dead.join('\n')).toBe('');
     expect(r.flagged.length).toBe(rows.filter((x) => x.census === 'launch').length);
     expect([...new Set(r.flagged.map((l) => l.cls))].sort()).toEqual(LAUNCH_CLASSES);
-    expect(r.flagged.filter((l) => /\b(?:sh|bash|awk)\b/.test(l.text)).map((l) => [l.file, l.cls])).toEqual([[PACKAGE, 'extension'], [RESOLVER, 'shell']]);
+    expect(r.flagged.filter((l) => /\b(?:sh|bash|awk)\b/.test(l.text)).map((l) => `${l.file} ${l.cls}`).sort()).toEqual([`${PACKAGE} extension`, `${RUN} extension`, `${SEARCH} extension`, `${RESOLVER} shell`].sort());
     expect(r.flagged.filter((l) => l.cls === 'shell').map((l) => l.fn)).toEqual(['command', 'exec']);
   });
 
@@ -167,6 +171,30 @@ describe.concurrent('the native process launch census: every program the native 
     const rest = plantedRemainder('launch', RESOLVER, [line]);
     expect(rest).toHaveLength(1);
     expect(rest[0]).toContain(line);
+  });
+
+  it('[the-engine-r6] every launch reaches entry::child: its function applies the start\'s child state or calls one that does, or every caller of the command it builds does', () => {
+    const r = scan(ROOT, 'launch', rows);
+    expect(r.flagged.length).toBeGreaterThan(20);
+    expect(childReach(ROOT, r.flagged)).toEqual([]);
+  });
+
+  it.each([
+    ['a launch in a function that applies no child state', ['fn plant_bare() { let _ = Command::new("x").status(); }']],
+    ['a builder whose caller starts it without the child state', ['fn plant_make() -> Command { Command::new("x") }', 'fn plant_use() { let _ = plant_make().status(); }']],
+    ['a command\'s own spawn in a function that applies no child state', ['fn plant_spawn() { let _ = Command::new("x").spawn(); }']],
+    ['a launch beside a thread of std, whose spawn is no start of ours', ['fn plant_thread() { std::thread::spawn(|| ()); let _ = Command::new("x").output(); }']],
+  ])('[the-engine-r6] %s reads red', (_name, lines) => {
+    const p = planted(RESOLVER, lines);
+    const flagged = scan(p.root, 'launch', rows, [p.file]).flagged;
+    const missed = childReach(p.root, flagged, [p.file]);
+    expect(missed.length).toBeGreaterThanOrEqual(1);
+    expect(missed.every((m) => m.includes('plant_'))).toBe(true);
+  });
+
+  it('[the-engine-r6] null check: a planted launch in a function that applies the child state reaches it', () => {
+    const p = planted(RESOLVER, ['fn plant_ok() { let mut c = Command::new("x"); crate::entry::child(&mut c); let _ = c.status(); }']);
+    expect(childReach(p.root, scan(p.root, 'launch', rows, [p.file]).flagged, [p.file])).toEqual([]);
   });
 
   it('a line copied from a listed launch reads one remainder, since a row allows one line', () => {

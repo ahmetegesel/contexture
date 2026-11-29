@@ -114,3 +114,79 @@ export function scan(root: string, census: Census, rows: readonly Row[], files: 
   const dead = [...free.values()].flat().filter((r) => scanned.has(r.file)).map((r) => `DEAD ${r.census} ${r.file}: ${r.text}`);
   return { files: files.length, flagged, remainder, dead };
 }
+
+// The launch census rule: a flagged launch line reaches entry::child when its function applies
+// the start's child state (an entry::child call) or calls a function that reaches it; a builder
+// (a function returning the command it makes) reaches it when it has callers and every one of
+// them does. A call resolves as rustc resolves the name: a bare name to its own file's function
+// or to the item a use line imports, a path through crate, super, self, a crate's name, or an
+// imported module to that module's file; a method of another value (a command's own spawn) and a
+// function of std are no call of ours. The result is each launch line that reaches no child
+// state.
+const CRATES: Record<string, string> = { ctx: 'ctx', engine: 'ctx_engine', storage: 'ctx_storage' };
+
+// the module path of a source: its crate's name, then its folders and its file's stem (lib.rs,
+// main.rs, and mod.rs naming their folder)
+function modPath(root: string, file: string): string[] {
+  const [crate, , ...rest] = relative(join(root, 'base/crates'), file).split('/');
+  const segs = rest.map((s) => s.replace(/\.rs$/, ''));
+  if (['lib', 'main', 'mod'].includes(segs[segs.length - 1] ?? '')) segs.pop();
+  return [CRATES[crate ?? ''] ?? crate ?? '', ...segs];
+}
+
+// the names a source's use lines bring in scope, each with the absolute path it names
+function imports(lines: readonly string[], self: string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const abs = (p: string[]): string[] => (p[0] === 'crate' ? [self[0]!, ...p.slice(1)] : p[0] === 'super' ? [...self.slice(0, -1), ...p.slice(1)] : p[0] === 'self' ? [...self, ...p.slice(1)] : p);
+  for (const t of lines) {
+    const m = /^(?:pub(?:\([^)]*\))?\s+)?use\s+([\w:]+?)(?:::\{([^}]*)\})?\s*;/.exec(t);
+    if (!m) continue;
+    const base = abs(m[1]!.split('::'));
+    if (m[2] === undefined) out.set(base[base.length - 1]!, base);
+    else for (const n of m[2].split(',').map((x) => x.trim()).filter(Boolean)) out.set(n.split(/\s+as\s+/).pop()!, [...base, n.split(/\s+as\s+/)[0]!]);
+  }
+  return out;
+}
+
+export function childReach(root: string, launches: readonly RustLine[], files: readonly string[] = rustFiles(root)): string[] {
+  const key = (path: string[], name: string): string => `${path.join('::')}::${name}`;
+  const body = new Map<string, string[]>();
+  const fileKey = new Map<string, string[]>();
+  const uses = new Map<string, Map<string, string[]>>();
+  for (const f of files) {
+    const path = modPath(root, f);
+    const lines = codeLines(root, f);
+    fileKey.set(relative(root, f), path);
+    uses.set(path.join('::'), imports(readFileSync(f, 'utf8').split('\n').map((l) => l.trim()), path));
+    for (const l of lines) if (l.fn) body.set(key(path, l.fn), [...(body.get(key(path, l.fn)) ?? []), l.text]);
+  }
+  const resolve = (at: string[], segs: string[], g: string): string => {
+    const used = uses.get(at.join('::')) ?? new Map<string, string[]>();
+    if (segs.length === 0) return used.has(g) ? key(used.get(g)!.slice(0, -1), g) : key(at, g);
+    const [head, ...rest] = segs;
+    const base = head === 'crate' ? [at[0]!] : head === 'super' ? at.slice(0, -1) : head === 'self' ? at : Object.values(CRATES).includes(head!) ? [head!] : used.get(head!) ?? [...at, head!];
+    return key([...base, ...rest], g);
+  };
+  const calls = (k: string): string[] => {
+    const at = k.split('::').slice(0, -1);
+    const found = new Set<string>();
+    for (const t of body.get(k) ?? []) {
+      for (const m of t.replace(/\bfn\s+\w+/, 'fn').matchAll(/(?:(?<![\w.:])|(?<=\bself\.))((?:[a-z_]+::)*)([a-z_]\w*)\s*\(/g)) {
+        const segs = (m[1] ?? '').split('::').filter(Boolean);
+        if (['std', 'core', 'alloc'].includes(segs[0] ?? '')) continue;
+        const target = resolve(at, segs, m[2]!);
+        if (target !== k && body.has(target)) found.add(target);
+      }
+    }
+    return [...found];
+  };
+  const graph = new Map([...body.keys()].map((k) => [k, calls(k)]));
+  const reach = new Set([...body.keys()].filter((k) => (body.get(k) ?? []).some((t) => /\bentry::child\s*\(/.test(t))));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [k, out] of graph) if (!reach.has(k) && out.some((g) => reach.has(g))) grew = reach.add(k).size > 0;
+  }
+  const callers = (k: string): string[] => [...graph].filter(([, out]) => out.includes(k)).map(([h]) => h);
+  const ok = (k: string): boolean => reach.has(k) || (callers(k).length > 0 && callers(k).every((h) => reach.has(h)));
+  return launches.filter((l) => !ok(key(fileKey.get(l.file) ?? [], l.fn))).map((l) => `${l.file}:${l.at}: ${l.fn}: ${l.text}`);
+}

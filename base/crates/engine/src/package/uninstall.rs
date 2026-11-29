@@ -507,8 +507,12 @@ impl Un {
     }
 
     /// A hook's environment: the roots, the engine, the package, the C locale; a module part
-    /// hook its own module's tag and folder, the package hook neither.
+    /// hook its own module's tag and folder, the package hook neither; no variable of another
+    /// hook kind or of ctx package's private answers.
     fn hook_env(&self, c: &mut Command, module: Option<&[u8]>) {
+        for v in super::NOT_A_PACKAGE_HOOKS {
+            c.env_remove(v);
+        }
         c.current_dir(path_of(&self.ws))
             .env("CTX_ROOT", path_of(&self.ws))
             .env("CTX_PACKAGE_ROOT", path_of(&self.pkg_root))

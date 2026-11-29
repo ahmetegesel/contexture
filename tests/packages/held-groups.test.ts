@@ -46,7 +46,9 @@ describe.concurrent('held children in a process group of their own', () => {
     const held = await waitFor(join(sb, '.contexture/tmp/twin-batch.pid'));
     const folder = readdirSync(join(sb, '.contexture/tmp')).find((n) => n.startsWith('driver-run.'));
     expect(folder).toBeDefined();
-    expect(Number(readFileSync(join(sb, '.contexture/tmp', folder!, 'held'), 'utf8').trim())).toBeGreaterThan(1);
+    const [group, start] = readFileSync(join(sb, '.contexture/tmp', folder!, 'held'), 'utf8').trim().split(' ');
+    expect(Number(group)).toBeGreaterThan(1);
+    expect(start).toMatch(/^\d+(\.\d{6})?$/);
     run.signal('SIGKILL');
     await run.result;
     expect(alive(held)).toBe(true);

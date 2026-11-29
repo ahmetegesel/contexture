@@ -168,12 +168,17 @@ impl Reserved {
         ];
         STATIC.contains(&name) || self.unit_verbs.iter().any(|v| v == name)
     }
+
+    /// One of the unit module's verbs.
+    pub fn has_unit_verb(&self, name: &[u8]) -> bool {
+        self.unit_verbs.iter().any(|v| v == name)
+    }
 }
 
 /// summary_files' test of one script: its leading header block (the lines before the first
 /// one that is neither a comment nor blank) opens a '# summary: ' line whose value is not
 /// blank; only the first such line counts.
-fn summary_verb(bytes: &[u8]) -> bool {
+pub(crate) fn summary_verb(bytes: &[u8]) -> bool {
     let mut lines: Vec<&[u8]> = bytes.split(|&c| c == b'\n').collect();
     if lines.last().is_some_and(|l| l.is_empty()) {
         lines.pop();

@@ -306,7 +306,10 @@ impl Dl {
             for v in storage_vars() {
                 c.env_remove(path_of(&v));
             }
-            c.env_remove("CTX_DIR").env_remove("CTX_SCRATCH_ROOT").env_remove("CTX_MODULE").env_remove("CTX_MODULE_DIR");
+            for v in super::NOT_A_PACKAGE_HOOKS {
+                c.env_remove(v);
+            }
+            c.env_remove("CTX_MODULE").env_remove("CTX_MODULE_DIR");
             c.env("CTX_ROOT", path_of(&self.ws))
                 .env("CTX_BIN", path_of(&self.bin))
                 .env("CTX_PACKAGE_NAME", path_of(&self.pkg))

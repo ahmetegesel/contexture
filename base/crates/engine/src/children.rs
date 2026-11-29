@@ -1,0 +1,239 @@
+//! Bounded children: a child the engine starts in a process group of its own, its group noted
+//! in a scratch folder of the run while it runs (the group id and its leader's start time), and
+//! stopped TERM then KILL 0.2 s later past its bound or on a signal to the engine; the per verb
+//! scratch root and the dead root sweep, which stops a dead run's noted group before its folder
+//! goes, only while the group's leader is still the noted process, so a reused id is never
+//! killed.
+
+use std::process::{Child, Command, ExitStatus};
+use std::sync::{Mutex, MutexGuard, Once};
+use std::time::{Duration, Instant};
+
+use ctx_storage::sys::{alive, is_dir, kill_group, mkdir_p, names, path_of, q, remove_scratch, remove_tree};
+
+const TERM: i32 = 15;
+const KILL: i32 = 9;
+
+/// The shell's $? of a waited child: its exit code, or 128 plus the signal that ended it.
+pub fn status_rc(s: ExitStatus) -> i32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(sig) = s.signal() {
+            return 128 + sig;
+        }
+    }
+    s.code().unwrap_or(2)
+}
+
+/// The leader's process group and its start time, read from the system's process table.
+#[cfg(target_os = "macos")]
+fn leader(pid: i32) -> Option<(i32, Vec<u8>)> {
+    use std::os::raw::{c_int, c_void};
+    extern "C" {
+        fn proc_pidinfo(pid: c_int, flavor: c_int, arg: u64, buffer: *mut c_void, size: c_int) -> c_int;
+    }
+    const PROC_PIDTBSDINFO: c_int = 3;
+    const SIZE: usize = 136;
+    let mut b = [0u8; SIZE];
+    // SAFETY: the buffer holds the proc_bsdinfo record the flavor fills, its size given
+    let n = unsafe { proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, b.as_mut_ptr() as *mut c_void, SIZE as c_int) };
+    if n != SIZE as c_int {
+        return None;
+    }
+    let u32_at = |o: usize| u32::from_ne_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+    let u64_at = |o: usize| u64::from_ne_bytes([b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7]]);
+    if u32_at(12) as i32 != pid {
+        return None;
+    }
+    Some((u32_at(100) as i32, format!("{}.{:06}", u64_at(120), u64_at(128)).into_bytes()))
+}
+
+#[cfg(target_os = "linux")]
+fn leader(pid: i32) -> Option<(i32, Vec<u8>)> {
+    let b = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
+    let close = b.iter().rposition(|&c| c == b')')?;
+    let f: Vec<&[u8]> = b[close + 1..].split(|&c| c == b' ').filter(|w| !w.is_empty()).collect();
+    let group = std::str::from_utf8(f.get(2)?).ok()?.parse::<i32>().ok()?;
+    Some((group, f.get(19)?.to_vec()))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn leader(_pid: i32) -> Option<(i32, Vec<u8>)> {
+    None
+}
+
+/// The group's note in the folder: '<group> <leader start>', '-' when the leader's start could
+/// not be read.
+pub fn note(folder: &[u8], group: i32) {
+    let start = leader(group).filter(|(g, _)| *g == group).map(|(_, s)| s).unwrap_or_else(|| b"-".to_vec());
+    let _ = std::fs::write(path_of(&q(&[folder, b"/held"])), q(&[group.to_string().as_bytes(), b" ", &start, b"\n"]));
+}
+
+/// A dead run's noted group stopped by KILL: when its leader is still the noted process, or
+/// when no process holds the id any more (an id is never reused while its group lives); a live
+/// leader of another start time is a reused id, left running and said.
+pub fn stop_noted(folder: &[u8]) {
+    let Ok(b) = std::fs::read(path_of(&q(&[folder, b"/held"]))) else { return };
+    let mut w = b.split(|&c| c == b' ' || c == b'\n' || c == b'\r').filter(|w| !w.is_empty());
+    let Some(group) = w.next().and_then(|g| std::str::from_utf8(g).ok()?.parse::<i32>().ok()).filter(|&g| g > 1) else { return };
+    let noted = w.next().unwrap_or(b"-");
+    match leader(group) {
+        Some((_, start)) if noted != b"-" && start == noted => kill_group(group, KILL),
+        Some(_) => {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "ctx: left process group {group} running: its leader is not the process a dead run noted (a reused id)");
+        }
+        None if !alive(group.to_string().as_bytes()) => kill_group(group, KILL),
+        None => {}
+    }
+}
+
+/// child_stop: the group sent TERM, then KILL 0.2 s later.
+pub fn stop_group(group: i32) {
+    kill_group(group, TERM);
+    std::thread::sleep(Duration::from_millis(200));
+    kill_group(group, KILL);
+}
+
+/// The scratch names a run leaves under the drawer's tmp carrying its pid: the per verb roots
+/// (verb.<pid>.*) and the package installer's and uninstaller's (pkg-install.<pid>.*,
+/// pkg-uninstall.<pid>.*); the pid of a name, when it is one.
+fn run_pid(name: &[u8]) -> Option<&[u8]> {
+    let rest = [&b"verb."[..], b"pkg-install.", b"pkg-uninstall."].iter().find_map(|p| name.strip_prefix(*p))?;
+    let pid = rest.split(|&c| c == b'.').next().unwrap_or_default();
+    (!pid.is_empty() && pid.iter().all(u8::is_ascii_digit)).then_some(pid)
+}
+
+/// The dead root sweep: every run folder whose pid is gone has its noted group stopped, then
+/// goes; a live run's folder and a name carrying no pid stay.
+pub fn sweep(tmp: &[u8]) {
+    for n in names(tmp).unwrap_or_default() {
+        let Some(pid) = run_pid(&n) else { continue };
+        let f = q(&[tmp, b"/", &n]);
+        if !is_dir(&f) || alive(pid) {
+            continue;
+        }
+        stop_noted(&f);
+        remove_tree(&f);
+    }
+}
+
+/// verb_scratch: the dead roots swept, then this run's root named verb.<pid>.<epoch> (not
+/// made); none when the drawer's tmp cannot be made.
+pub fn scratch_root(tmp: &[u8]) -> Option<Vec<u8>> {
+    if !mkdir_p(tmp) {
+        return None;
+    }
+    sweep(tmp);
+    let epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    Some(q(&[tmp, b"/verb.", std::process::id().to_string().as_bytes(), b".", epoch.to_string().as_bytes()]))
+}
+
+/// What a signal to the engine stops and removes: the running child's group and the run's
+/// scratch.
+struct Current {
+    group: i32,
+    clean: Vec<Vec<u8>>,
+}
+
+static CURRENT: Mutex<Current> = Mutex::new(Current { group: 0, clean: Vec::new() });
+static TRAPS: Once = Once::new();
+
+fn current() -> MutexGuard<'static, Current> {
+    CURRENT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn on_signal(code: i32) -> ! {
+    let c = current();
+    if c.group > 0 {
+        stop_group(c.group);
+    }
+    for p in &c.clean {
+        remove_scratch(p);
+    }
+    ctx_storage::sys::exit_now(code)
+}
+
+/// The traps set: from here a hangup, interrupt, or termination stops the running child's group,
+/// removes the scratch held, and exits 129, 130, or 143.
+pub fn arm() {
+    TRAPS.call_once(|| ctx_storage::sys::on_signals(on_signal));
+}
+
+/// A scratch folder a signal removes.
+pub fn hold(p: &[u8]) {
+    current().clean.push(p.to_vec());
+}
+
+/// A scratch folder no longer held.
+pub fn release(p: &[u8]) {
+    current().clean.retain(|x| x != p);
+}
+
+/// How a bounded child ended: its exit code, or past its bound (stopped).
+pub enum End {
+    Rc(i32),
+    Over,
+}
+
+/// A bounded child: started in a process group of its own through the start's child state, its
+/// group noted in the note folder while it runs, waited for up to the bound, and past it stopped
+/// with its group; a signal meanwhile stops it through the traps.
+pub fn bounded(c: &mut Command, note_dir: &[u8], bound: Option<Duration>) -> std::io::Result<End> {
+    let mut child = {
+        let mut cur = current();
+        let child = spawn(c)?;
+        cur.group = child.id() as i32;
+        child
+    };
+    let group = child.id() as i32;
+    note(note_dir, group);
+    let deadline = bound.and_then(|b| Instant::now().checked_add(b));
+    let end = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break End::Rc(status_rc(s)),
+            Ok(None) => {}
+            Err(_) => break End::Rc(2),
+        }
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            stop_group(group);
+            let _ = child.wait();
+            break End::Over;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let _ = std::fs::remove_file(path_of(&q(&[note_dir, b"/held"])));
+    current().group = 0;
+    Ok(end)
+}
+
+/// The one start of a bounded child: a process group of its own, the caller's entry signal
+/// state.
+fn spawn(c: &mut Command) -> std::io::Result<Child> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        c.process_group(0);
+    }
+    ctx_storage::entry::child(c);
+    c.spawn()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_pid;
+
+    #[test]
+    fn run_names_carry_their_pid() {
+        assert_eq!(run_pid(b"verb.123.1700000000"), Some(&b"123"[..]));
+        assert_eq!(run_pid(b"verb.123"), Some(&b"123"[..]));
+        assert_eq!(run_pid(b"verb.123.search-1.io"), Some(&b"123"[..]));
+        assert_eq!(run_pid(b"pkg-install.77.AbC123"), Some(&b"77"[..]));
+        assert_eq!(run_pid(b"pkg-uninstall.8.x"), Some(&b"8"[..]));
+        assert_eq!(run_pid(b"verb.abc.1"), None);
+        assert_eq!(run_pid(b"verb..1"), None);
+        assert_eq!(run_pid(b"pkg-install.AbC123"), None);
+        assert_eq!(run_pid(b"pkg-probe.1.x"), None);
+    }
+}

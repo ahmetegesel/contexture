@@ -1150,8 +1150,12 @@ impl In {
     }
 
     /// A hook's environment from the workspace root: the roots, the engine, the package, the C
-    /// locale; a module part hook its own module's tag and folder, every other hook neither.
+    /// locale; a module part hook its own module's tag and folder, every other hook neither; no
+    /// variable of another hook kind or of ctx package's private answers.
     fn hook_env(&self, c: &mut Command, module: Option<&[u8]>) {
+        for v in super::NOT_A_PACKAGE_HOOKS {
+            c.env_remove(v);
+        }
         c.current_dir(path_of(&self.ws))
             .env("CTX_ROOT", path_of(&self.ws))
             .env("CTX_PACKAGE_ROOT", path_of(&self.pkg_root))
@@ -1737,7 +1741,7 @@ pub(crate) fn scratch(ws: &[u8], prefix: &[u8]) -> Option<Vec<u8>> {
             t
         }
     };
-    ctx_storage::sys::mktemp_dir(&q(&[&base, b"/", prefix]))
+    ctx_storage::sys::mktemp_dir(&q(&[&base, b"/", prefix, std::process::id().to_string().as_bytes(), b"."]))
 }
 
 /// find . (links never followed): the paths below dir that are neither folders nor files, and
