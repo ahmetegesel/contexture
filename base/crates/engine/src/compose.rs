@@ -42,7 +42,8 @@ fn say(b: &[u8]) {
     let _ = std::io::stderr().write_all(b);
 }
 
-/// ctx compose over the drawer's laws folder: the composition, or the check under --check.
+/// ctx compose over the drawer's laws folder: the composition, or the check under --check. A
+/// laws folder it cannot enter refuses naming the core law source, the line the loader stops on.
 pub fn main(laws_dir: &[u8], args: &[OsString]) -> i32 {
     let check = match args {
         [] => false,
@@ -53,7 +54,11 @@ pub fn main(laws_dir: &[u8], args: &[OsString]) -> i32 {
             return 1;
         }
     };
-    let Some(dir) = enter(laws_dir) else { return 2 };
+    let Some(dir) = enter(laws_dir) else {
+        let why: &[u8] = if is_dir(laws_dir) { b"unreadable" } else { b"missing" };
+        say(&q(&[b"compose: error: ", why, b" core law source: .contexture/laws/core.md\n"]));
+        return 2;
+    };
     compose(&dir, check, true)
 }
 

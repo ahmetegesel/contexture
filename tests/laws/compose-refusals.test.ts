@@ -108,6 +108,30 @@ describe.concurrent('the compose refusals', () => {
     await refusal(sb, 2, 'missing core law source');
   });
 
+  // the loader stops on a nonzero compose and reports its error line, so the refusal names the
+  // payload path even when the folder holding it is gone
+  it('[modules-r19] refuses rc2 a missing laws folder naming the core law source, writing nothing', async () => {
+    const sb = fresh(composed);
+    rmSync(join(sb, '.contexture/laws'), { recursive: true });
+    const before = layerBytes(sb);
+    for (const args of [[], ['--check']]) {
+      const r = await compose(sb, ...args);
+      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([2, '', 'compose: error: missing core law source: .contexture/laws/core.md\n']);
+    }
+    expect(layerBytes(sb)).toEqual(before);
+  });
+
+  it.skipIf(ROOT_USER)('[modules-r19] refuses rc2 a laws folder it cannot enter naming the core law source, writing nothing', async ({ onTestFinished, skip }) => {
+    const sb = fresh(composed);
+    const laws = join(sb, '.contexture/laws');
+    chmodPlant(laws, 0o000, 0o755, onTestFinished);
+    if (readable(join(laws, 'core.md'))) skip('the chmod plant did not take');
+    const before = layerBytes(sb);
+    const r = await compose(sb);
+    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'compose: error: unreadable core law source: .contexture/laws/core.md\n']);
+    expect(layerBytes(sb)).toEqual(before);
+  });
+
   it("[modules-r19] ends by SIGPIPE when its stderr is a broken pipe, the layer written and its scratch already removed, as the shell composer's exit trap removed it", async () => {
     const sb = stage('posix', 'compose-broken-stderr');
     const brokenStderr = 'pipe(R, W) or die; close R; open(STDERR, ">&", \\*W) or die; close W; $SIG{PIPE} = "DEFAULT"; exec @ARGV or die';
