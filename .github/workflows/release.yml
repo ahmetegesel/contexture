@@ -1,0 +1,109 @@
+# the release: on a v* tag, the native ctx built for each shipped platform, its archive
+# assembled by bun run release:archive, then one Release on the tag, made a draft with every
+# archive and SHA256SUMS attached and published once all are there; dispatched with build_only
+# (the default), it builds the archives as run artifacts and publishes nothing
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      build_only:
+        description: Build the platform archives as run artifacts and publish no Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build ${{ matrix.triple }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - triple: aarch64-apple-darwin
+            runner: macos-latest
+          # cross built on the arm64 runner by Xcode's linker
+          - triple: x86_64-apple-darwin
+            runner: macos-latest
+          # static, linked by the rust-lld the toolchain bundles
+          - triple: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+          - triple: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v7
+      - name: the tag names the Cargo workspace version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(awk -F'"' '/^\[workspace\.package\]/ { p = 1 } p && /^version = / { print $2; exit }' base/Cargo.toml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "base/Cargo.toml says $version, the tag is $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: tests/package.json
+      - name: the Rust toolchain with the target
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install stable --profile minimal --target ${{ matrix.triple }}
+          rustup default stable
+      - name: build ctx
+        run: cargo build --release --locked --manifest-path base/Cargo.toml --target ${{ matrix.triple }}
+        env:
+          CARGO_TARGET_DIR: target
+      - name: assemble the archive
+        working-directory: tests
+        run: bun run release:archive ${{ matrix.triple }} ../target/${{ matrix.triple }}/release/ctx ../dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: contexture-${{ matrix.triple }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || !inputs.build_only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NOTES: |
+        The native ctx for each platform: run install.sh (see the README), or download the archive for your platform with SHA256SUMS, check the sum, and follow the Updating guide in docs/adoption.md. What changed is in CHANGELOG.md.
+
+        - macOS arm64 (aarch64-apple-darwin): verified, the whole suite on this platform
+        - macOS x86_64 (x86_64-apple-darwin): unverified, built but never run by a test
+        - Linux x86_64 (x86_64-unknown-linux-musl, static): unverified, built but never run by a test
+        - Linux arm64 (aarch64-unknown-linux-musl, static): unverified, built but never run by a test
+
+        No Windows asset: v0.85.0, the last shell release, runs wherever a POSIX shell does.
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: contexture-*
+          path: dist
+      - name: SHA256SUMS over every archive, each checked
+        run: |
+          for d in dist/*/; do (cd "$d" && sha256sum -c SHA256SUMS); done
+          cat dist/*/SHA256SUMS | sort -k 2 > SHA256SUMS
+          cat SHA256SUMS
+      - name: a draft Release with every archive and SHA256SUMS attached
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes "$NOTES" dist/*/contexture-*.tar.gz SHA256SUMS
+      - name: the Release published once every asset is attached
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false

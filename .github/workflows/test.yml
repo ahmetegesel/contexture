@@ -1,0 +1,48 @@
+# the hosted test legs: on macOS and Linux, ctx built and the whole suite run (cargo test, then
+# every vitest project) on each push to main or unit/portable-runtime and on each pull request;
+# they inform and never gate a release, the release gate staying bun run test:prerelease on the
+# staged payload
+name: test
+
+on:
+  push:
+    branches: [main, unit/portable-runtime]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    name: suite on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      # full history and tags: the governance checks read the releases a path first shipped in
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: tests/package.json
+      - name: the Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: cargo test
+        run: cargo test --locked --manifest-path base/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: target
+      - name: the test tooling
+        working-directory: tests
+        run: bun install --frozen-lockfile
+      - name: build ctx and place it
+        working-directory: tests
+        run: bun run build:native
+      - name: every vitest project
+        working-directory: tests
+        run: bunx vitest run

@@ -45,6 +45,8 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   // the root LF setting and the deny-by-default ignore file: the governance LF line endings cases pin the one and read the other's whitelist
   ['.gitattributes', ['governance']],
   ['.gitignore', ['governance']],
+  // the hosted workflows: the governance workflow census reads them
+  ['.github/workflows/*', ['governance']],
 ];
 
 function pattern(glob: string): RegExp {

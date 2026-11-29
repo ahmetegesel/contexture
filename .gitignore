@@ -9,6 +9,9 @@
 !CHANGELOG.md
 !LICENSE
 !install.sh
+# the hosted workflows: the release build and the test legs
+!.github/
+!.github/**
 # the detailed docs
 !docs/
 !docs/**
