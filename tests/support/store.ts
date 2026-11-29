@@ -13,8 +13,8 @@ export function batchPayload(actions: readonly Action[]): string {
   return actions.map((a) => (a.action === 'put' ? `action=put\nkey=${a.key}\nvalue_b64=${b64(a.value)}\n` : `action=delete\nkey=${a.key}\n`)).join('');
 }
 
-export function store(sb: string, driver: Driver, env: Record<string, string> = {}) {
-  const op = (name: string, args: readonly string[], input: string | Buffer = '') => driverOp(sb, driver, name, args, input, env);
+export function store(sb: string, driver: Driver, env: Record<string, string> = {}, timeout?: number) {
+  const op = (name: string, args: readonly string[], input: string | Buffer = '') => driverOp(sb, driver, name, args, input, env, timeout);
   return {
     put: (ns: string, key: string, value: Buffer | string, ...flags: string[]): Promise<Run> => op('store.put', [ns, key, ...flags], value),
     get: (ns: string, key: string): Promise<Run> => op('store.get', [ns, key]),

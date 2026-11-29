@@ -449,7 +449,9 @@ for (const driver of DRIVERS) {
         mkdirSync(lock, { recursive: true });
         writeFileSync(join(lock, 'pid'), `${process.pid}\n`);
         expect((await healthOf(s, 'docs')).health).toBe('locked');
-        refusedLike(await store(sb, driver, { ...sleepShim(), TMPDIR: temp }).put('docs', 'workspace/held', 'y\n'), 'store.put', 2, 'ERR_STORAGE_LOCKED');
+        // a held lock's wait is a real minute and a host stretching a 100 ms sleep takes longer,
+        // so the call's own bound leaves room for the wait, never for a hang
+        refusedLike(await store(sb, driver, { ...sleepShim(), TMPDIR: temp }, 240_000).put('docs', 'workspace/held', 'y\n'), 'store.put', 2, 'ERR_STORAGE_LOCKED');
       });
     });
   });

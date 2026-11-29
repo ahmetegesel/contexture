@@ -320,7 +320,8 @@ describe('the sweep on posix', { concurrent: true }, () => {
     const sb = stage('posix', 'sweep-batches');
     const s = store(sb, 'posix');
     for (const key of ['u1/state', 'u1/lanes/l1/report', 'u2/state']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
-    const heavy = ['h1', 'h2', 'h3', 'h4', 'h5'];
+    // twenty batches: one poll of twenty milliseconds never outruns them all, whatever the load
+    const heavy = Array.from({ length: 20 }, (_v, i) => `h${i + 1}`);
     for (const h of heavy) heavyFolder(sb, join(RECORD_ROOT, `u1/lanes/${h}`));
     const left = () => heavy.filter((h) => existsSync(join(sb, RECORD_ROOT, 'u1/lanes', h))).length;
     let ended = false;
@@ -332,7 +333,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
     expect(w.code, w.stderr).toBe(0);
     expect(endedBeforeWriter, 'the writer landed while the sweep still had batches to run').toBe(false);
     const done = answer(await settled, 'storage.sweep');
-    expect(done.root).toEqual({ state: 'walked', kinds: kinds({ nonkey_folders: [5, 5 * 2001] }), emptied: 0, left: 0 });
+    expect(done.root).toEqual({ state: 'walked', kinds: kinds({ nonkey_folders: [heavy.length, heavy.length * 2001] }), emptied: 0, left: 0 });
     expect(left()).toBe(0);
     expect(readFileSync(join(sb, RECORD_ROOT, 'u2/journal.md'), 'utf8')).toBe('written during the sweep\n');
   });

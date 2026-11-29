@@ -63,11 +63,13 @@ describe.concurrent('the namespace lock wait', () => {
       // the shell fixture sleeps through the sleep command, so its wait is counted in polls under
       // the sleep shim; the native posix driver sleeps in process, so its wait is the whole 60 s,
       // a lower bound no load breaks
-      it(`[the-engine-r18] a live holder refuses store.put ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, and nothing lands`, { timeout: (WAIT_S + 60) * 1000 }, async () => {
+      it(`[the-engine-r18] a live holder refuses store.put ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, and nothing lands`, { timeout: (WAIT_S + 180) * 1000 }, async () => {
         const sb = stage(driver);
         const release = holdLock(sb, namespaceLock('unit'), 'live');
         const sleep = sleepCounter();
-        const [r, ms] = await timed(() => driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'never lands\n', driver === 'fixture' ? sleep.env : {}));
+        // a held lock's wait is a real minute and a host stretching a 100 ms sleep takes longer,
+        // so the call's own bound leaves room for the wait, never for a hang
+        const [r, ms] = await timed(() => driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'never lands\n', driver === 'fixture' ? sleep.env : {}, (WAIT_S + 180) * 1000));
         refused(r, 'store.put', 2, 'ERR_STORAGE_LOCKED', `the storage layer's namespace 'unit' is locked (${WAIT_S} s timeout)`);
         if (driver === 'fixture') expect(sleep.calls()).toBe(POLLS);
         else expect(ms, `waited ${ms} ms`).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);

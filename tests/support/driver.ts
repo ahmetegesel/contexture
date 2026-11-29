@@ -15,6 +15,7 @@ export function driverOp(
   args: readonly string[] = [],
   input: string | Buffer = '',
   env: Record<string, string> = {},
+  timeout?: number,
 ): Promise<Run> {
-  return exec(driverPath(sb, driver), [op, ...args], { cwd: sb, input, env });
+  return exec(driverPath(sb, driver), [op, ...args], { cwd: sb, input, env, timeout });
 }
