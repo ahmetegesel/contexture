@@ -1,11 +1,14 @@
 import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { exec } from '../support/exec';
+import { NATIVE_BINARY, PLACED } from '../support/native';
+import { archiveName, assemble, SUMS, TRIPLES } from '../support/release';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { FIXTURE_PACKAGE } from '../support/stage';
+import { put } from '../support/tree';
 
 const INSTALL_SH = join(ROOT, 'install.sh');
 const CATALOG = ['ast-doc-graph', 'docs-discipline', 'git', 'starter-rhythms', 'toolchain-filters'];
@@ -493,5 +496,143 @@ describe.concurrent('the root installer install.sh', () => {
     expect(rDry.stdout).toContain('dry-run: fresh install plan');
     expect(rDry.stdout).not.toContain('Proceed? [Y/n]:');
     expect(existsSync(join(sbDry, '.contexture'))).toBe(false);
+  });
+});
+
+// the first tag whose GitHub Release carries the platform archives, and the last shell release
+const TAG = 'v0.86.0';
+const SHELL_TAG = 'v0.85.0';
+// this machine's release platform, the archive install.sh picks here
+const HOST = (
+  {
+    'darwin/arm64': 'aarch64-apple-darwin',
+    'darwin/x64': 'x86_64-apple-darwin',
+    'linux/x64': 'x86_64-unknown-linux-musl',
+    'linux/arm64': 'aarch64-unknown-linux-musl',
+  } as Record<string, string>
+)[`${process.platform}/${process.arch}`];
+
+const cargoVersion = (): string => readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(/^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m)?.[1] ?? '';
+
+// a folder holding a uname that answers the given system and machine, put first on PATH
+function unameShim(os: string, arch: string): Record<string, string> {
+  const bin = sandbox('uname-shim');
+  put(join(bin, 'uname'), `#!/bin/sh\ncase "$1" in -m) echo ${arch} ;; *) echo ${os} ;; esac\n`, 0o755);
+  return { PATH: `${bin}:${process.env.PATH ?? ''}` };
+}
+
+// install.sh against a repository served from a folder: its release downloads and source
+// tarballs read as file:// URLs, so the download path runs with no network
+const served = (repo: string, env: Record<string, string> = {}): Record<string, string> => ({ CTX_INSTALL_REPO_URL: `file://${repo}`, ...env });
+
+describe.concurrent.skipIf(!HOST)('the root installer install.sh: the platform archive of a release', () => {
+  let repo: string;
+  beforeAll(() => {
+    repo = sandbox('release-repo');
+    assemble(HOST!, NATIVE_BINARY, join(repo, 'releases/download', TAG));
+  });
+
+  const copyRepo = (label: string): string => {
+    const copy = sandbox(label);
+    cpSync(repo, copy, { recursive: true });
+    return copy;
+  };
+
+  async function expectBooted(sb: string): Promise<void> {
+    for (const rel of PLACED) {
+      const placed = join(sb, rel.replace(/^base\//, ''));
+      expect(executable(placed), rel).toBe(true);
+      expect(readFileSync(placed).equals(readFileSync(NATIVE_BINARY)), rel).toBe(true);
+    }
+    for (const cargo of ['Cargo.toml', 'Cargo.lock', 'crates', '.contexture/Cargo.toml', '.contexture/crates']) expect(existsSync(join(sb, cargo)), cargo).toBe(false);
+    const version = await ctx(sb, '--version');
+    expect(version.code, version.stderr).toBe(0);
+    expect(version.stdout).toBe(`ctx ${cargoVersion()}\n`);
+    expect((await ctx(sb, 'compose', '--check')).code).toBe(0);
+  }
+
+  it(`--tag ${TAG} downloads the tag's archive for this platform and SHA256SUMS from the release, checks the sum, and installs the binary at every placed path`, async () => {
+    const sb = sandbox('install-asset');
+    const caller = sandbox('install-asset-caller');
+    const r = await exec('sh', [INSTALL_SH, `--tag=${TAG}`, '--dir', sb, '--non-interactive'], { cwd: caller, env: served(repo) });
+    expect(r.code, r.stderr).toBe(0);
+    await expectBooted(sb);
+    expect(readdirSync(join(sb, '.contexture/plugins')).sort()).toEqual(CATALOG);
+    expect(readdirSync(join(sb, '.contexture/tmp')).filter((e) => e.startsWith('install.'))).toEqual([]);
+  });
+
+  it('--from a local platform archive installs the binary at every placed path, and the workspace boots', async () => {
+    const sb = sandbox('install-from-asset');
+    const caller = sandbox('install-from-asset-caller');
+    const r = await exec('sh', [INSTALL_SH, '--from', join(repo, 'releases/download', TAG, archiveName(HOST!)), '--dir', sb, '--non-interactive'], { cwd: caller });
+    expect(r.code, r.stderr).toBe(0);
+    await expectBooted(sb);
+  });
+
+  it('a sum that does not match the downloaded archive, or a SHA256SUMS naming no archive for this platform, refuses rc 2 and installs nothing', async () => {
+    const bad = copyRepo('release-bad-sum');
+    const sums = join(bad, 'releases/download', TAG, SUMS);
+    writeFileSync(sums, readFileSync(sums, 'utf8').replace(/^[0-9a-f]{64}/m, '0'.repeat(64)));
+    const missing = copyRepo('release-no-line');
+    writeFileSync(join(missing, 'releases/download', TAG, SUMS), `${'1'.repeat(64)}  contexture-other.tar.gz\n`);
+    const caller = sandbox('install-bad-sum-caller');
+    for (const [from, said] of [
+      [bad, `checksum mismatch for ${archiveName(HOST!)}`],
+      [missing, `SHA256SUMS of ${TAG} names no ${archiveName(HOST!)}`],
+    ] as const) {
+      const sb = sandbox('install-bad-sum');
+      const r = await exec('sh', [INSTALL_SH, `--tag=${TAG}`, '--dir', sb, '--non-interactive'], { cwd: caller, env: served(from) });
+      expect(r.code, r.stderr).toBe(2);
+      expect(r.stderr).toContain(said);
+      expect(existsSync(join(sb, '.contexture'))).toBe(false);
+      expect(existsSync(join(sb, 'AGENTS.md'))).toBe(false);
+    }
+  });
+
+  it(`a platform no release ships refuses rc 1 naming the shipped platforms and ${SHELL_TAG}, the last shell release, and installs nothing`, async () => {
+    const sb = sandbox('install-unshipped');
+    const caller = sandbox('install-unshipped-caller');
+    const r = await exec('sh', [INSTALL_SH, `--tag=${TAG}`, '--dir', sb, '--non-interactive'], { cwd: caller, env: served(repo, unameShim('FreeBSD', 'amd64')) });
+    expect(r.code, r.stderr).toBe(1);
+    expect(r.stderr).toContain('FreeBSD amd64');
+    for (const t of TRIPLES) expect(r.stderr).toContain(t);
+    expect(r.stderr).toContain(`--tag=${SHELL_TAG}`);
+    expect(existsSync(join(sb, '.contexture'))).toBe(false);
+  });
+
+  it.each([
+    ['Darwin', 'arm64', 'aarch64-apple-darwin'],
+    ['Darwin', 'x86_64', 'x86_64-apple-darwin'],
+    ['Linux', 'x86_64', 'x86_64-unknown-linux-musl'],
+    ['Linux', 'aarch64', 'aarch64-unknown-linux-musl'],
+    ['Linux', 'arm64', 'aarch64-unknown-linux-musl'],
+  ])('uname -s %s and uname -m %s pick the archive %s from the release of a tag from v0.86.0 on', async (os, arch, triple) => {
+    const caller = sandbox('install-pick-caller');
+    for (const tag of [TAG, 'v0.86.3', 'v1.0.0']) {
+      const sb = sandbox('install-pick');
+      const r = await exec('sh', [INSTALL_SH, `--tag=${tag}`, '--dir', sb, '--dry-run'], { cwd: caller, env: served(repo, unameShim(os, arch)) });
+      expect(r.code, r.stderr).toBe(0);
+      expect(r.stdout).toContain(`file://${repo}/releases/download/${tag}/contexture-${triple}.tar.gz`);
+    }
+  });
+
+  it(`a tag before ${TAG} keeps its source tarball on any platform, unchecked, as before`, async () => {
+    const caller = sandbox('install-shell-tag-caller');
+    for (const tag of [SHELL_TAG, 'v0.9.9', 'v0.85.12']) {
+      const sb = sandbox('install-shell-tag');
+      const r = await exec('sh', [INSTALL_SH, `--tag=${tag}`, '--dir', sb, '--dry-run'], { cwd: caller, env: served(repo, unameShim('FreeBSD', 'amd64')) });
+      expect(r.code, r.stderr).toBe(0);
+      expect(r.stdout).toContain(`file://${repo}/archive/refs/tags/${tag}.tar.gz`);
+    }
+    const old = sandbox('release-shell-repo');
+    const stage = join(old, 'stage', 'contexture-0.85.0');
+    buildCleanBaseCopy(stage);
+    mkdirSync(join(old, 'archive/refs/tags'), { recursive: true });
+    expect((await exec('tar', ['-czf', join(old, 'archive/refs/tags', `${SHELL_TAG}.tar.gz`), 'contexture-0.85.0'], { cwd: join(old, 'stage') })).code).toBe(0);
+    const sb = sandbox('install-shell-tag-real');
+    const r = await exec('sh', [INSTALL_SH, `--tag=${SHELL_TAG}`, '--dir', sb, '--non-interactive'], { cwd: caller, env: served(old) });
+    expect(r.code, r.stderr).toBe(0);
+    expect(executable(join(sb, '.contexture/ctx'))).toBe(true);
+    expect((await ctx(sb, 'compose', '--check')).code).toBe(0);
   });
 });

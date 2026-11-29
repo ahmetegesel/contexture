@@ -20,6 +20,9 @@ usage: install.sh [options]
 
 Fresh-workspace installer for contexture (git-agnostic, POSIX /bin/sh).
 Handles fresh installs only; existing workspaces see docs/adoption.md#updating.
+From v0.86.0 on it downloads the release's archive for this platform (macOS
+arm64 or x86_64, Linux x86_64 or arm64) and checks it against the release's
+SHA256SUMS; an older tag installs from its source tarball.
 
 options:
   --non-interactive       Do not open /dev/tty; install core plus --plugins only
@@ -354,8 +357,42 @@ read_version_from_file() {
   esac
 }
 
+# the platforms a release ships the native ctx for, each one archive named after its target triple
+SHIPPED_TRIPLES="aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-musl, aarch64-unknown-linux-musl"
+
+# platform_triple: this machine's target triple from uname -s and uname -m, nothing for a
+# platform no release ships
+platform_triple() {
+  case "$(uname -s 2>/dev/null)/$(uname -m 2>/dev/null)" in
+    Darwin/arm64) printf 'aarch64-apple-darwin\n' ;;
+    Darwin/x86_64) printf 'x86_64-apple-darwin\n' ;;
+    Linux/x86_64) printf 'x86_64-unknown-linux-musl\n' ;;
+    Linux/aarch64|Linux/arm64) printf 'aarch64-unknown-linux-musl\n' ;;
+  esac
+}
+
+# tag_has_assets <tag>: rc 0 for v0.86.0 and later, whose release carries the platform
+# archives; an older tag, or one not shaped vMAJOR.MINOR..., ships its source tarball alone
+tag_has_assets() {
+  printf '%s\n' "$1" | awk -F. '
+    { m = $1; sub(/^v/, "", m) }
+    m ~ /^[0-9]+$/ && $2 ~ /^[0-9]+/ && (m + 0 > 0 || $2 + 0 >= 86) { found = 1 }
+    END { exit(found ? 0 : 1) }
+  '
+}
+
+# sha256_of <file>: the file's sha256 in hex, through sha256sum or shasum -a 256
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{ print $1 }'
+  else
+    shasum -a 256 "$1" | awk '{ print $1 }'
+  fi
+}
+
 resolved_tag=""
 source_desc=""
+asset=""
 if [ -n "$from_path" ]; then
   if [ "$from_kind" = "dir" ]; then
     resolved_tag=$(read_version_from_file "$from_path/base/AGENTS.md")
@@ -364,12 +401,25 @@ if [ -n "$from_path" ]; then
     resolved_tag="archive"
     source_desc="local archive $from_path"
   fi
-elif [ -n "$tag_arg" ]; then
-  resolved_tag=$tag_arg
-  source_desc="release tag $resolved_tag ($REPO_URL/archive/refs/tags/${resolved_tag}.tar.gz)"
 else
-  resolved_tag=$(resolve_latest_tag)
-  source_desc="latest release tag $resolved_tag ($REPO_URL/archive/refs/tags/${resolved_tag}.tar.gz)"
+  if [ -n "$tag_arg" ]; then
+    resolved_tag=$tag_arg
+    source_desc="release tag $resolved_tag"
+  else
+    resolved_tag=$(resolve_latest_tag)
+    source_desc="latest release tag $resolved_tag"
+  fi
+  if tag_has_assets "$resolved_tag"; then
+    triple=$(platform_triple)
+    if [ -z "$triple" ]; then
+      die 1 "no release ships contexture for $(uname -s 2>/dev/null) $(uname -m 2>/dev/null) (from v0.86.0 on, the shipped platforms: $SHIPPED_TRIPLES); v0.85.0, the last shell release, runs on any POSIX shell: pass --tag=v0.85.0"
+    fi
+    asset="contexture-$triple.tar.gz"
+    asset_url="$REPO_URL/releases/download/$resolved_tag/$asset"
+    source_desc="$source_desc ($asset_url, checked against its SHA256SUMS)"
+  else
+    source_desc="$source_desc ($REPO_URL/archive/refs/tags/${resolved_tag}.tar.gz)"
+  fi
 fi
 
 if [ "$dry_run" -eq 1 ]; then
@@ -395,6 +445,10 @@ if [ "$dry_run" -eq 1 ]; then
     printf '  plugins: interactive prompt via ctx package catalog (or core only if non-TTY)\n'
   fi
   exit 0
+fi
+
+if [ -n "$asset" ] && ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+  die 2 "neither sha256sum nor shasum is available to check $asset; install one, or download it and its SHA256SUMS, check the sum, and pass --from <archive>"
 fi
 
 tty_open=0
@@ -499,6 +553,15 @@ else
   archive=""
   if [ "$from_kind" = "archive" ]; then
     archive=$from_path
+  elif [ -n "$asset" ]; then
+    archive="$stage_dir/$asset"
+    sums_url="$REPO_URL/releases/download/$resolved_tag/SHA256SUMS"
+    download_file "$asset_url" "$archive" || die 2 "failed to download $asset_url"
+    download_file "$sums_url" "$stage_dir/SHA256SUMS" || die 2 "failed to download $sums_url"
+    want=$(awk -v n="$asset" '$2 == n || $2 == "*" n { print $1; exit }' "$stage_dir/SHA256SUMS")
+    [ -n "$want" ] || die 2 "SHA256SUMS of $resolved_tag names no $asset ($sums_url)"
+    got=$(sha256_of "$archive") || die 2 "cannot compute the sha256 of $asset"
+    [ "$got" = "$want" ] || die 2 "checksum mismatch for $asset: SHA256SUMS of $resolved_tag says $want, the download is $got"
   else
     archive="$stage_dir/release.tar.gz"
     tarball_url="$REPO_URL/archive/refs/tags/${resolved_tag}.tar.gz"
