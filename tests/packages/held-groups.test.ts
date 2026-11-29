@@ -42,7 +42,7 @@ describe.concurrent('held children in a process group of their own', () => {
     expect((await ctx(sb, ['unit', 'bootstrap', 'demo', 'a unit to move'])).code).toBe(0);
     const p = twinPkg(sb);
     seam(sb, 'slow-batch');
-    const run = launch('.contexture/engine', ['package', 'install', p], { cwd: sb, input: null, env: { CTX_ROOT: sb, CTX_PACKAGE_OLD: 'backup' }, timeout: 600_000 });
+    const run = launch('.contexture/ctx', ['package', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
     const held = await waitFor(join(sb, '.contexture/tmp/twin-batch.pid'));
     const folder = readdirSync(join(sb, '.contexture/tmp')).find((n) => n.startsWith('driver-run.'));
     expect(folder).toBeDefined();
@@ -64,7 +64,7 @@ describe.concurrent('held children in a process group of their own', () => {
     const p = newPkg(sb, 'pkg-pipe');
     addModule(p, 'pipe');
     writeManifest(p);
-    const child = spawn(join(sb, '.contexture/engine'), ['package', 'install', p], { cwd: sb, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', CTX_ROOT: sb }, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn(join(sb, '.contexture/ctx'), ['package', 'install', p], { cwd: sb, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' }, stdio: ['ignore', 'pipe', 'ignore'] });
     child.stdout.destroy();
     const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((done) => child.on('exit', (c, s) => done([c, s])));
     expect([code, signal]).toEqual([null, 'SIGPIPE']);

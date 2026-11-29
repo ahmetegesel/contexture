@@ -23,6 +23,8 @@ pub struct Manifest {
     pub needs: Vec<u8>,
     pub tags: Vec<u8>,
     pub description: Vec<u8>,
+    /// whether the manifest carries the '# description:' marker, its block empty or not
+    pub has_description: bool,
 }
 
 fn at(n: usize, what: &[u8]) -> Vec<u8> {
@@ -100,6 +102,7 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                 }
                 seen.push(field);
                 desc = true;
+                m.has_description = true;
                 continue;
             }
             if after.starts_with(b" ") {

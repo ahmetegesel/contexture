@@ -1,0 +1,1052 @@
+//! ctx package: the builtin group answered before discovery. list, catalog, and info read the
+//! declared, installed, and catalog packages and write nothing; install and uninstall check
+//! their flags and the package, run the installer or uninstaller in process from the workspace
+//! root (its answers in the environment it reads: CTX_ROOT, CTX_PACKAGE_AS, CTX_PACKAGE_DATA,
+//! CTX_PACKAGE_OLD, CTX_PACKAGE_DRIVER_CONFIG), and after rc 0 write or remove the package's
+//! package.<name> line in the workspace configuration; the bare install installs every
+//! declared feature package the install record lacks.
+
+use std::process::Command;
+
+use ctx_storage::sys::{enter, exists, is_dir, is_file, mkdir_p, mktemp, names, path_of, q, readable, searchable, writable};
+
+use super::manifest::{parse as manifest, Manifest};
+use super::{answer_of, captured, part_command, rec_file, Rec};
+use crate::discovery::name_ok;
+use crate::help::{err, put, To};
+use crate::listing::Drawer;
+
+const NAME_RULE: &[u8] = b"a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit";
+const PKG_RULE: &[u8] = b"(letters, digits, dot, underscore, hyphen; not starting with a dot)";
+
+fn out(b: &[u8]) {
+    put(To::Out, b);
+}
+
+fn refuse(rc: i32, text: &[u8]) -> i32 {
+    err(text);
+    rc
+}
+
+/// A package name: letters, digits, dot, underscore, hyphen, not empty and not starting with a
+/// dot.
+fn pkg_name_ok(n: &[u8]) -> bool {
+    !n.is_empty() && n[0] != b'.' && n.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+}
+
+fn base(p: &[u8]) -> &[u8] {
+    p.rsplit(|&c| c == b'/').next().unwrap_or(p)
+}
+
+/// awk '$1 == "<k>" { print $2; exit }' over an install record.
+fn first_value(lines: &[Rec], k: &[u8]) -> Vec<u8> {
+    lines.iter().find(|r| r.f.first().is_some_and(|w| w == k)).and_then(|r| r.f.get(1).cloned()).unwrap_or_default()
+}
+
+const HELP: &[u8] = b"ctx package: install or remove a package through the core package installer, each only on the human's explicit go at the act, which the verb never checks, or inspect the declared, installed, and catalog packages\n\nusage:\n";
+
+const INSTALL_HELP: &[u8] = b"usage: ctx package install [<package>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...
+installs or updates the package into this workspace's extension root through the core package installer, records it, runs its lifecycle actions, and recomposes the law layer
+a driver package moves the record: installed while posix is configured, its driver passes the storage core's behavior test and every namespace is copied from posix into it under the storage moving freeze, verified, and switched to; reinstalled at the same storage format, the files update only when every namespace dumps the same before and after; at another format, the record moves out through posix with the installed version and back in with the new one; any failure through the verify unwinds the whole run, a hangup, interrupt, or termination included, and a crashed move found at the next driver package run is recovered first; one driver package is installed at a time
+--backup-old, --delete-old: the answer for the old copy the move leaves (the posix records on an install, the driver's own storage on a format change's move out): backed up into the drawer's backups, named by the run's stamp alone, or deleted; with neither, a terminal is asked once when the old copy holds a record, and a run with no terminal (an agent's, or any run under ctx run) refuses naming both flags, so the agent relays the question and never picks one; either flag changes nothing where no old copy holds a record or on a feature package
+--driver-config=<key>=<value> (repeatable): a setting the driver's config schema declares, checked against its type and written as storage.<key> before the move; a required setting with no default is asked like the old copy or refused naming this flag; a feature package, a bare install, an undeclared key, or a bad value refuses before anything is written, and so does a changed setting on a reinstall at the same format
+<package>: a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/plugins/<name> (falling back to plugins/<name>) at the workspace root; a value holding a slash is a package root path, read from the working folder; either way the package lands in the workspace this engine serves
+bare: ctx package install with no package installs every package the workspace configuration declares (one package.<name>: <source> [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags; a declared driver package is left out with one line naming it, since its install moves the record, so it installs only by name (ctx package install <name>) and ctx package list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
+an install writes its package.<name> line (the source as given, a path inside the workspace relative to its root, and every alias the record holds), and an uninstall removes it
+--as=<module>=<alias> (repeatable, one per module): installs that module of the package under the alias, its folder, laws, lifecycle scripts, namespace, and storage root taking the alias (a root its data file declares applies only under its own name), recorded so a re-install without the flag keeps it; a module name, or a storage root another installed module resolves to, that collides refuses naming --as, and the installer never picks a name itself
+an install runs only on the human's explicit go at the act; this verb checks no go: the gate binds the act, never the doorway
+exit codes: 0 installed or updated (for a driver package the move verified; an old copy step, driver finish, package install hook, or recompose that then fails only warns, naming how to finish it); 1 a refusal (a usage error, a malformed name, no such package, a collision, a missing answer); 2 an environment or I/O failure (a missing installer, a read-only extension root, a failed lifecycle action or recompose, a driver run that failed and was unwound); 129, 130, 143 a driver run stopped by a hangup, interrupt, or termination and unwound (one the engine receives is relayed to the run, whose unwind it waits for)
+";
+
+const UNINSTALL_HELP: &[u8] = b"usage: ctx package uninstall <package> [--keep-data|--delete-data] [--backup-old|--delete-old]
+removes an installed package from this workspace's extension root through the core package uninstaller, running its uninstall actions first and preserving a file changed after install, then recomposes the law layer and removes the package's package.<name> line from the workspace configuration
+a driver package that is the configured driver first moves the record back into posix under the storage moving freeze, verified, and switched to, then its driver backs up or deletes its own storage, the old copy, as the human answers with --backup-old or --delete-old (asked or refused as at an install), and its settings are unset; any failure through the verify leaves the driver installed and configured; a driver package installed and not configured moves nothing, its old storage backed up or deleted the same way when it still holds a record
+<package>: the installed package's name (its .contexture/plugins/<name> or plugins/<name> folder, when present, passes as the package root); a value holding a slash is a package root path, read from the working folder; either way the package leaves the workspace this engine serves
+the data answer: a module of the package that declares data and holds a key needs the human's answer before anything is removed: keep retains its data declaration, so its data stays reachable, moves with the record, and returns when the same package is installed again; delete removes every key it holds, which cannot be undone
+--keep-data, --delete-data: the answer given ahead; with neither, a terminal is asked once, and a run with no terminal (an agent's, or any run under ctx run) refuses naming each namespace with its key count and both flags, so the agent relays the question to the human and never picks one; either flag on a package holding no data changes nothing
+kept data whose package is not installed: --delete-data deletes it by the package's name, --keep-data leaves it; ctx package list names each kept namespace
+an uninstall runs only on the human's explicit go at the act; this verb checks no go: the gate binds the act, never the doorway
+exit codes: 0 removed; 1 a refusal (a usage error, a malformed name, a package not installed, both data flags, both old copy flags, no answer); 2 an environment or I/O failure (a missing uninstaller, a read-only root, a failed lifecycle action, delete, or recompose, a driver's move back that failed and was unwound, or a driver finish that failed after the move, the package then kept installed and not configured); 129, 130, 143 a driver run stopped by a hangup, interrupt, or termination and unwound (one the engine receives is relayed to the run, whose unwind it waits for)
+";
+
+const LIST_HELP: &[u8] = b"usage: ctx package list
+prints one line per package the workspace configuration declares or the install records hold, in name order: installed with its version and modules (an alias read as <alias> (alias of <module>)), or declared and not installed; then one closing line counting the declared, the installed, and the drift
+drift: a package declared but not installed, installed but not declared, or installed at a version other than its declared source's; a record without module lines reads as plainly installed, never an error
+kept data: one line per namespace whose data an uninstall kept, before the closing line: the package that kept it, its key count (unknown when the count fails), and the two ways forward, installing that package again or deleting the data with ctx package uninstall <package> --delete-data
+read only: it writes nothing and installs nothing, and needs no go
+exit codes: 0 the listing; 1 an argument; 2 an install record area or record that exists but cannot be read
+";
+
+const CATALOG_HELP: &[u8] = b"usage: ctx package catalog [--names] [--no-probe] [--json]
+lists available catalog packages from .contexture/plugins/ (falling back to plugins/) with metadata, install status, and host readiness, sorted by name; read only
+--names: print sorted catalog package names, one per line, without probing (cannot combine with --json)
+--no-probe: skip readiness probes and mark each package skipped
+--json: emit one compact JSON object on stdout
+read only: it writes nothing and installs nothing, and needs no go
+exit codes: 0 the catalog listing (even when empty or when probes report partial, unmet, or error); 1 a bad flag or unexpected argument; 2 an install record area or record that exists but cannot be read
+";
+
+const INFO_HELP: &[u8] = b"usage: ctx package info <package> [--no-probe] [--json]
+shows one package's manifest metadata, parts, install status, and host readiness; read only
+<package>: a catalog name (resolving .contexture/plugins/<name> then plugins/<name>) or a package root path holding a slash
+--no-probe: skip the readiness probe
+--json: emit one compact JSON object on stdout
+read only: it writes nothing and installs nothing, and needs no go
+exit codes: 0 info printed (even when probe is partial, unmet, or error); 1 a bad flag, missing package, or malformed manifest; 2 a path failure or an unreadable install record area or record
+";
+
+/// One package run's answers, as the shell exported them to the installer and uninstaller.
+struct Answers {
+    old: Vec<u8>,
+    dcfg: Vec<u8>,
+}
+
+struct P<'a> {
+    d: &'a Drawer,
+    state: Vec<u8>,
+}
+
+pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
+    let p = P { d, state: q(&[&d.dir, b"/extensions/.state"]) };
+    let verb = args.first().map(Vec::as_slice);
+    match verb {
+        None | Some(b"" | b"help" | b"--help" | b"-h") => {
+            if args.len() > 1 {
+                return refuse(1, &q(&[b"package: ", verb.unwrap_or_default(), b" takes no argument; ctx package <sub-verb> --help prints one sub-verb's detail"]));
+            }
+            let mut o = HELP.to_vec();
+            for l in [crate::help::PACKAGE_INSTALL, crate::help::PACKAGE_UNINSTALL, crate::help::PACKAGE_LIST, crate::help::PACKAGE_CATALOG, crate::help::PACKAGE_INFO] {
+                o.extend_from_slice(&q(&[l, b"\n"]));
+            }
+            o.extend_from_slice(b"  ctx package <sub-verb> --help    one sub-verb's detail\n");
+            out(&o);
+            return 0;
+        }
+        Some(b"install" | b"uninstall" | b"list" | b"catalog" | b"info") => {}
+        Some(other) => {
+            return refuse(1, &q(&[b"package: unknown sub-verb: ", other, b" (ctx package install, ctx package uninstall, ctx package list, ctx package catalog, or ctx package info)"]));
+        }
+    }
+    let verb = verb.unwrap_or_default();
+    let rest = &args[1..];
+    if rest.len() == 1 && (rest[0] == b"--help" || rest[0] == b"-h") {
+        out(match verb {
+            b"install" => INSTALL_HELP,
+            b"uninstall" => UNINSTALL_HELP,
+            b"list" => LIST_HELP,
+            b"catalog" => CATALOG_HELP,
+            _ => INFO_HELP,
+        });
+        return 0;
+    }
+    match verb {
+        b"list" if !rest.is_empty() => refuse(1, b"package list: takes no argument (ctx package list --help prints its detail)"),
+        b"list" => p.list(),
+        b"catalog" => p.catalog(rest),
+        b"info" => p.info(rest),
+        _ => p.run_verb(verb, rest),
+    }
+}
+
+/// package_as_ok: one --as=<module>=<alias> flag, both sides module names; else the refusal's
+/// text.
+fn as_ok(flag: &[u8]) -> Result<(), Vec<u8>> {
+    let pair = flag.strip_prefix(b"--as=").unwrap_or_default();
+    let shaped = pair.iter().enumerate().any(|(i, &c)| c == b'=' && i >= 1 && i + 1 < pair.len());
+    if !shaped {
+        return Err(q(&[b"malformed --as '", flag, b"' (--as=<module>=<alias>)"]));
+    }
+    let eq = pair.iter().position(|&c| c == b'=').unwrap_or(pair.len());
+    let (m, a) = (&pair[..eq], &pair[(eq + 1).min(pair.len())..]);
+    if !name_ok(m) || !name_ok(a) {
+        return Err(q(&[b"malformed --as '", flag, b"': ", NAME_RULE]));
+    }
+    Ok(())
+}
+
+/// JSON's string of a value as the shell's awk wrote it: the backslash and the quote escaped,
+/// every control byte as \n, \t, \r, or a \u escape.
+fn jq(s: &[u8]) -> Vec<u8> {
+    let mut o = vec![b'"'];
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            1..=31 | 127 => o.extend_from_slice(format!("\\u{c:04x}").as_bytes()),
+            _ => o.push(c),
+        }
+    }
+    o.push(b'"');
+    o
+}
+
+fn jopt(s: &[u8]) -> Vec<u8> {
+    if s.is_empty() {
+        b"null".to_vec()
+    } else {
+        jq(s)
+    }
+}
+
+fn jlist<'x>(items: impl Iterator<Item = &'x [u8]>) -> Vec<u8> {
+    let parts: Vec<Vec<u8>> = items.filter(|t| !t.is_empty()).map(jq).collect();
+    q(&[b"[", &parts.join(&b","[..]), b"]"])
+}
+
+fn jbool(b: bool) -> &'static [u8] {
+    if b {
+        b"true"
+    } else {
+        b"false"
+    }
+}
+
+/// A readiness probe's answer: its status word, its exit code (empty when skipped), its first
+/// non blank line, and its lines.
+struct Probe {
+    status: Vec<u8>,
+    code: Vec<u8>,
+    detail: Vec<u8>,
+    lines: Vec<u8>,
+}
+
+impl P<'_> {
+    fn catalog_dir(&self, n: &[u8]) -> Option<Vec<u8>> {
+        [q(&[&self.d.dir, b"/plugins/", n]), q(&[&self.d.root, b"/plugins/", n])].into_iter().find(|p| is_dir(p))
+    }
+
+    /// The catalog's package names over both catalogs, each a folder carrying a manifest file,
+    /// sorted and unique.
+    fn catalog_names(&self) -> Vec<Vec<u8>> {
+        let mut v: Vec<Vec<u8>> = Vec::new();
+        for b in [q(&[&self.d.dir, b"/plugins"]), q(&[&self.d.root, b"/plugins"])] {
+            if !is_dir(&b) {
+                continue;
+            }
+            for n in names(&b).unwrap_or_default() {
+                let f = q(&[&b, b"/", &n]);
+                if pkg_name_ok(&n) && is_dir(&f) && is_file(&q(&[&f, b"/manifest"])) {
+                    v.push(n);
+                }
+            }
+        }
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    /// pkg_decl_lines: every package line of the workspace configuration as its name and its
+    /// tokens, a token opening with # ending the line; an unreadable configuration is an error.
+    fn decl(&self) -> Result<Vec<Vec<Vec<u8>>>, ()> {
+        let conf = q(&[&self.d.dir, b"/config"]);
+        if !is_file(&conf) {
+            return Ok(Vec::new());
+        }
+        let b = std::fs::read(path_of(&conf)).map_err(|_| ())?;
+        let mut rows = Vec::new();
+        for raw in ctx_storage::datafile::records(&b) {
+            let l = raw.strip_suffix(b"\r").unwrap_or(raw);
+            let s = l.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(l.len());
+            let Some(after) = l[s..].strip_prefix(b"package.") else { continue };
+            let n = after.iter().position(|&c| c == b':' || c == b' ' || c == b'\t').unwrap_or(after.len());
+            let tail = &after[n..];
+            let gap = tail.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(tail.len());
+            if n == 0 || tail.get(gap) != Some(&b':') {
+                continue;
+            }
+            let c = l.iter().position(|&x| x == b':').unwrap_or(l.len());
+            let k = &l[..c];
+            let ks = k.iter().position(|&x| x != b' ' && x != b'\t').unwrap_or(k.len());
+            let ke = k.iter().rposition(|&x| x != b' ' && x != b'\t').map_or(ks, |i| i + 1);
+            let mut row = vec![k[ks..ke].get(8..).unwrap_or_default().to_vec()];
+            for t in l[c + 1..].split(|&x| x == b' ' || x == b'\t').filter(|t| !t.is_empty()) {
+                if t[0] == b'#' {
+                    break;
+                }
+                row.push(t.to_vec());
+            }
+            rows.push(row);
+        }
+        Ok(rows)
+    }
+
+    fn declared(rows: &[Vec<Vec<u8>>], n: &[u8]) -> Option<usize> {
+        rows.iter().position(|r| r.first().is_some_and(|x| x == n))
+    }
+
+    /// The install record area and its records, each readable, else the refusal rc 2.
+    fn records_readable(&self, label: &[u8], each: bool) -> Result<(), i32> {
+        let s = &self.state;
+        if exists(s) && (!is_dir(s) || !readable(s) || !searchable(s)) {
+            return Err(refuse(2, &q(&[label, b": the install record area cannot be read"])));
+        }
+        if !each {
+            return Ok(());
+        }
+        let mut recs: Vec<Vec<u8>> = names(s).unwrap_or_default().into_iter().filter(|n| n.first() != Some(&b'.') && n.ends_with(b".files")).collect();
+        recs.sort();
+        for n in recs {
+            let f = q(&[s, b"/", &n]);
+            if exists(&f) && (!is_file(&f) || !readable(&f)) {
+                return Err(refuse(2, &q(&[label, b": the install record of '", n.strip_suffix(b".files").unwrap_or(&n), b"' cannot be read"])));
+            }
+        }
+        Ok(())
+    }
+
+    fn record(&self, n: &[u8]) -> Vec<u8> {
+        q(&[&self.state, b"/", n, b".files"])
+    }
+
+    /// package_kept_lines: one line per namespace whose data an uninstall kept, read from the
+    /// storage core's data reader and counted through the configured driver.
+    fn kept(&self) -> Vec<u8> {
+        let sd = q(&[&self.d.dir, b"/storage/scripts/store-data"]);
+        let sc = q(&[&self.d.dir, b"/storage/scripts/store-clear"]);
+        if !(is_file(&sd) && searchable(&sd)) || !is_dir(&q(&[&self.state, b"/retained"])) || !is_dir(&self.d.root) || !searchable(&self.d.root) {
+            return Vec::new();
+        }
+        let mut c = Command::new(path_of(&sd));
+        c.arg("--retained").current_dir(path_of(&self.d.root)).env("PWD", path_of(&self.d.root)).env("CTX_STORE_WORKSPACE", path_of(&self.d.root));
+        let Some((_, listing)) = answer_of(&mut c) else { return Vec::new() };
+        let mut o = Vec::new();
+        for line in listing.split(|&c| c == b'\n').collect::<Vec<_>>().split_last().map(|(_, l)| l.to_vec()).unwrap_or_default() {
+            let f: Vec<&[u8]> = line.split(|&c| c == b'\t').filter(|w| !w.is_empty()).collect();
+            let Some(ns) = f.first() else { continue };
+            let pkg = f.get(1).copied().unwrap_or_default();
+            let orig = if f.len() > 2 { f[2..].join(&b'\t') } else { Vec::new() };
+            let mut cc = Command::new(path_of(&sc));
+            cc.arg("count").arg(path_of(ns)).current_dir(path_of(&self.d.root)).env("PWD", path_of(&self.d.root)).env("CTX_ROOT", path_of(&self.d.root)).stderr(std::process::Stdio::null());
+            let n = match answer_of(&mut cc) {
+                Some((0, b)) => crate::run::cmdsub(&b),
+                _ => Vec::new(),
+            };
+            let k = match n.as_slice() {
+                b"" => b"key count unknown".to_vec(),
+                b"1" => b"1 key".to_vec(),
+                _ => q(&[&n, b" keys"]),
+            };
+            let m = if orig.as_slice() == *ns { Vec::new() } else { q(&[b", module ", &orig]) };
+            o.extend_from_slice(&q(&[b"kept data ", ns, b": kept by ", pkg, &m, b" (", &k, b"); install ", pkg, b" again to use it, or delete it with ctx package uninstall ", pkg, b" --delete-data\n"]));
+        }
+        o
+    }
+
+    fn list(&self) -> i32 {
+        if let Err(rc) = self.records_readable(b"package list", true) {
+            return rc;
+        }
+        let decl = self.decl().unwrap_or_default();
+        let kept = self.kept();
+        let mut all: Vec<Vec<u8>> = decl.iter().filter_map(|r| r.first().cloned()).collect();
+        all.extend(super::state_records(&self.state).iter().map(|f| base(f).strip_suffix(b".files").unwrap_or_default().to_vec()));
+        all.sort();
+        all.dedup();
+        if all.is_empty() {
+            out(&kept);
+            out(b"package list: no package is declared or installed\n");
+            return 0;
+        }
+        let (mut nd, mut ni, mut nx) = (0, 0, 0);
+        for n in &all {
+            let src = Self::declared(&decl, n).map(|i| decl[i].get(1).cloned().unwrap_or_else(|| b"-".to_vec()));
+            let rec = self.record(n);
+            if src.is_some() {
+                nd += 1;
+            }
+            if !is_file(&rec) {
+                nx += 1;
+                out(&q(&[n, b": declared, not installed (drift)\n"]));
+                continue;
+            }
+            ni += 1;
+            let lines = rec_file(&rec);
+            let ver = first_value(&lines, b"version");
+            let mut line = q(&[n, b": installed"]);
+            if !ver.is_empty() {
+                line.extend_from_slice(&q(&[b" ", &ver]));
+            }
+            match &src {
+                None => {
+                    line.extend_from_slice(b", not declared (drift)");
+                    nx += 1;
+                }
+                Some(s) => {
+                    line.extend_from_slice(b", declared");
+                    let root = if s.first() == Some(&b'/') {
+                        Some(s.clone())
+                    } else if s.contains(&b'/') {
+                        Some(q(&[&self.d.root, b"/", s]))
+                    } else {
+                        self.catalog_dir(s)
+                    };
+                    let sv = root.map(|r| q(&[&r, b"/manifest"])).filter(|m| is_file(m)).and_then(|m| manifest(&m).ok()).map(|m| m.version).unwrap_or_default();
+                    if !sv.is_empty() && !ver.is_empty() && sv != ver {
+                        line.extend_from_slice(&q(&[b", the declared source holds ", &sv, b" (drift)"]));
+                        nx += 1;
+                    }
+                }
+            }
+            let mods = modules_of(&lines);
+            if !mods.is_empty() {
+                line.extend_from_slice(&q(&[b"; modules: ", &mods]));
+            }
+            out(&q(&[&line, b"\n"]));
+        }
+        out(&kept);
+        out(format!("package list: {nd} declared, {ni} installed, {nx} drift\n").as_bytes());
+        0
+    }
+
+    /// package_run_probe: the package's hooks/probe run from the workspace root with stdin from
+    /// the null device and both streams captured, no bound; an absent probe reads ready.
+    fn probe(&self, name: &[u8], pkg: &[u8], version: &[u8], skip: bool) -> Probe {
+        let p = |s: &[u8], c: &[u8], d: &[u8], l: &[u8]| Probe { status: s.to_vec(), code: c.to_vec(), detail: d.to_vec(), lines: l.to_vec() };
+        if skip {
+            return p(b"skipped", b"", b"", b"");
+        }
+        let hook = q(&[pkg, b"/hooks/probe"]);
+        if !is_file(&hook) {
+            return p(b"ready", b"0", b"", b"");
+        }
+        let tmp = self.d.tmp();
+        let pid = std::process::id().to_string();
+        let mut cap = None;
+        if mkdir_p(&tmp) && is_dir(&tmp) && writable(&tmp) {
+            cap = mktemp(&q(&[&tmp, b"/pkg-probe.", pid.as_bytes(), b"."]));
+        }
+        if cap.is_none() {
+            let t = ctx_storage::sys::env_bytes("TMPDIR");
+            let t = if t.is_empty() { b"/tmp".to_vec() } else { t };
+            cap = mktemp(&q(&[&t, b"/pkg-probe.", pid.as_bytes(), b"."]));
+        }
+        let Some((cp, f)) = cap else {
+            let d = b"cannot create probe capture file";
+            return p(b"error", b"2", d, d);
+        };
+        let root = &self.d.root;
+        let rc = if is_dir(root) && searchable(root) {
+            let setup = |c: &mut Command| {
+                for v in super::NOT_A_PACKAGE_HOOKS {
+                    c.env_remove(v);
+                }
+                c.env_remove("CTX_MODULE")
+                    .env_remove("CTX_MODULE_DIR")
+                    .current_dir(path_of(root))
+                    .env("PWD", path_of(root))
+                    .env("CTX_ROOT", path_of(root))
+                    .env("CTX_BIN", path_of(&self.d.ctx_bin()))
+                    .env("CTX_PACKAGE_NAME", path_of(name))
+                    .env("CTX_PACKAGE_ROOT", path_of(pkg))
+                    .env("CTX_PACKAGE_VERSION", path_of(version))
+                    .env("LC_ALL", "C");
+            };
+            captured(part_command(&hook, false, &setup), &f)
+        } else {
+            2
+        };
+        drop(f);
+        let b = std::fs::read(path_of(&cp)).unwrap_or_default();
+        let _ = std::fs::remove_file(path_of(&cp));
+        let mut recs: Vec<&[u8]> = b.split(|&c| c == b'\n').collect();
+        if recs.last().is_some_and(|l| l.is_empty()) {
+            recs.pop();
+        }
+        let strip = |r: &[u8]| r.strip_suffix(b"\r").unwrap_or(r).to_vec();
+        let lines = crate::run::cmdsub(&recs.iter().map(|r| strip(r)).collect::<Vec<_>>().join(&b'\n'));
+        let detail = recs.iter().find(|r| r.iter().any(|&c| !crate::discovery::space(c))).map(|r| crate::run::cmdsub(&strip(r))).unwrap_or_default();
+        let status: &[u8] = match rc {
+            0 => b"ready",
+            1 => b"unmet",
+            3 => b"partial",
+            _ => b"error",
+        };
+        p(status, rc.to_string().as_bytes(), &detail, &lines)
+    }
+
+    fn catalog(&self, args: &[Vec<u8>]) -> i32 {
+        const USE: &[u8] = b" (ctx package catalog [--names] [--no-probe] [--json])";
+        let (mut names_only, mut noprobe, mut json) = (false, false, false);
+        for a in args {
+            match a.as_slice() {
+                b"--names" => names_only = true,
+                b"--no-probe" => noprobe = true,
+                b"--json" => json = true,
+                x if x.first() == Some(&b'-') => return refuse(1, &q(&[b"package catalog: unknown option '", x, b"'", USE])),
+                x => return refuse(1, &q(&[b"package catalog: unexpected argument '", x, b"'", USE])),
+            }
+        }
+        if names_only && json {
+            return refuse(1, b"package catalog: --names and --json cannot be used together");
+        }
+        let mut decl = Vec::new();
+        if !names_only {
+            if let Err(rc) = self.records_readable(b"package catalog", true) {
+                return rc;
+            }
+            decl = self.decl().unwrap_or_default();
+        }
+        let cand = self.catalog_names();
+        let parsed = |n: &[u8]| -> Option<(Vec<u8>, Manifest)> {
+            let pkg = self.catalog_dir(n)?;
+            match manifest(&q(&[&pkg, b"/manifest"])) {
+                Ok(m) => Some((pkg, m)),
+                Err(e) => {
+                    err(&q(&[b"package catalog: skipping '", n, b"': ", &e]));
+                    None
+                }
+            }
+        };
+        if names_only {
+            for n in &cand {
+                if parsed(n).is_some() {
+                    out(&q(&[n, b"\n"]));
+                }
+            }
+            return 0;
+        }
+        let (mut count, mut inst_count, mut ready, mut partial, mut unmet, mut errs) = (0, 0, 0, 0, 0, 0);
+        let mut rows: Vec<Vec<u8>> = Vec::new();
+        for n in &cand {
+            let Some((pkg, m)) = parsed(n) else { continue };
+            count += 1;
+            let rec = self.record(n);
+            let (inst, iver) = if is_file(&rec) {
+                inst_count += 1;
+                (true, first_value(&rec_file(&rec), b"version"))
+            } else {
+                (false, Vec::new())
+            };
+            let is_decl = Self::declared(&decl, n).is_some();
+            let pr = self.probe(n, &pkg, &m.version, noprobe);
+            match pr.status.as_slice() {
+                b"ready" => ready += 1,
+                b"partial" => partial += 1,
+                b"unmet" => unmet += 1,
+                b"error" => errs += 1,
+                _ => {}
+            }
+            let pitch = if m.pitch.is_empty() { m.summary.clone() } else { m.pitch.clone() };
+            if json {
+                rows.push(q(&[
+                    b"{\"name\":",
+                    &jq(n),
+                    b",\"version\":",
+                    &jq(&m.version),
+                    b",\"kind\":",
+                    &jq(&m.kind),
+                    b",\"driver\":",
+                    &jopt(&m.driver),
+                    b",\"category\":",
+                    &jopt(&m.category),
+                    b",\"summary\":",
+                    &jq(&m.summary),
+                    b",\"pitch\":",
+                    &jq(&pitch),
+                    b",\"when\":",
+                    &jopt(&m.when),
+                    b",\"needs\":",
+                    &jopt(&m.needs),
+                    b",\"tags\":",
+                    &jlist(m.tags.split(|&c| c == b' ')),
+                    b",\"installed\":",
+                    jbool(inst),
+                    b",\"installed_version\":",
+                    &jopt(&iver),
+                    b",\"declared\":",
+                    jbool(is_decl),
+                    b",\"probe\":{\"status\":",
+                    &jq(&pr.status),
+                    b",\"code\":",
+                    if pr.code.is_empty() { &b"null"[..] } else { &pr.code[..] },
+                    b",\"detail\":",
+                    &jq(&pr.detail),
+                    b"}}",
+                ]));
+                continue;
+            }
+            let st = if inst {
+                if iver.is_empty() {
+                    b"installed".to_vec()
+                } else {
+                    q(&[b"installed ", &iver])
+                }
+            } else if is_decl {
+                b"declared, not installed".to_vec()
+            } else {
+                b"not installed".to_vec()
+            };
+            let cat = if m.category.is_empty() { Vec::new() } else { q(&[b", ", &m.category]) };
+            let mut o = q(&[n, b" (", &m.version, b", ", &m.kind, &cat, b") [", &st, b"] [probe: ", &pr.status, b"]\n  ", &pitch, b"\n"]);
+            if !m.needs.is_empty() {
+                o.extend_from_slice(&q(&[b"  needs: ", &m.needs, b"\n"]));
+            }
+            if pr.status == b"error" {
+                let d = if pr.detail.is_empty() { Vec::new() } else { q(&[b": ", &pr.detail]) };
+                o.extend_from_slice(&q(&[b"  probe: rc ", &pr.code, &d, b"\n"]));
+            } else if !pr.detail.is_empty() {
+                o.extend_from_slice(&q(&[b"  probe: ", &pr.detail, b"\n"]));
+            }
+            out(&o);
+        }
+        if json {
+            out(&q(&[b"{\"packages\":[", &rows.join(&b","[..]), b"]}\n"]));
+            return 0;
+        }
+        if count == 0 {
+            out(b"package catalog: no catalog packages found (.contexture/plugins/ and plugins/ hold none)\n");
+        } else if noprobe {
+            out(format!("package catalog: {count} packages ({inst_count} installed, probes skipped)\n").as_bytes());
+        } else {
+            let e = if errs == 0 { String::new() } else { format!(", {errs} error") };
+            out(format!("package catalog: {count} packages ({inst_count} installed, {ready} ready, {partial} partial, {unmet} unmet{e})\n").as_bytes());
+        }
+        0
+    }
+
+    fn info(&self, args: &[Vec<u8>]) -> i32 {
+        const USE: &[u8] = b" (ctx package info <package> [--no-probe] [--json])";
+        let (mut noprobe, mut json, mut target): (bool, bool, Option<&[u8]>) = (false, false, None);
+        for a in args {
+            match a.as_slice() {
+                b"--no-probe" => noprobe = true,
+                b"--json" => json = true,
+                x if x.first() == Some(&b'-') => return refuse(1, &q(&[b"package info: unknown option '", x, b"'", USE])),
+                x if target.is_some() => return refuse(1, &q(&[b"package info: unexpected argument '", x, b"'", USE])),
+                x => target = Some(x),
+            }
+        }
+        let Some(t) = target else { return refuse(1, b"package info: usage: ctx package info <package> [--no-probe] [--json]") };
+        if let Err(rc) = self.records_readable(b"package info", false) {
+            return rc;
+        }
+        let (name, pkg) = if t.contains(&b'/') {
+            if !is_dir(t) {
+                return refuse(1, &q(&[b"package info: no package root at ", t]));
+            }
+            let Some(pkg) = enter(t) else { return refuse(2, &q(&[b"package info: cannot resolve ", t])) };
+            let name = base(&pkg).to_vec();
+            if !pkg_name_ok(&name) {
+                return refuse(1, &q(&[b"package info: malformed package name '", &name, b"' ", PKG_RULE]));
+            }
+            (name, pkg)
+        } else if !pkg_name_ok(t) {
+            return refuse(1, &q(&[b"package info: malformed package name '", t, b"' ", PKG_RULE]));
+        } else {
+            match self.catalog_dir(t) {
+                Some(pkg) => (t.to_vec(), pkg),
+                None => {
+                    return refuse(1, &q(&[b"package info: no package at .contexture/plugins/", t, b" or plugins/", t, b" (name a package root path, a value holding a slash, instead)"]))
+                }
+            }
+        };
+        let rec = self.record(&name);
+        if exists(&rec) && (!is_file(&rec) || !readable(&rec)) {
+            return refuse(2, &q(&[b"package info: the install record of '", &name, b"' cannot be read"]));
+        }
+        let m = match manifest(&q(&[&pkg, b"/manifest"])) {
+            Ok(m) => m,
+            Err(e) => return refuse(1, &q(&[b"package info: malformed package manifest: ", &e])),
+        };
+        let (inst, iver) = if is_file(&rec) { (true, first_value(&rec_file(&rec), b"version")) } else { (false, Vec::new()) };
+        let is_decl = Self::declared(&self.decl().unwrap_or_default(), &name).is_some();
+        let hooks: Vec<&[u8]> = [&b"probe"[..], b"install", b"uninstall"].into_iter().filter(|h| is_file(&q(&[&pkg, b"/hooks/", h]))).collect();
+        let pr = self.probe(&name, &pkg, &m.version, noprobe);
+        if json {
+            let parts: Vec<Vec<u8>> = m.parts.iter().map(|(t, p)| q(&[b"{\"type\":", &jq(t), b",\"path\":", &jq(p), b"}"])).collect();
+            let desc = if m.has_description { jq(m.description.strip_suffix(b"\n").unwrap_or(&m.description)) } else { b"null".to_vec() };
+            let lines = if pr.lines.is_empty() { b"[]".to_vec() } else { q(&[b"[", &pr.lines.split(|&c| c == b'\n').map(jq).collect::<Vec<_>>().join(&b","[..]), b"]"]) };
+            out(&q(&[
+                b"{\"name\":",
+                &jq(&name),
+                b",\"version\":",
+                &jq(&m.version),
+                b",\"kind\":",
+                &jq(&m.kind),
+                b",\"driver\":",
+                &jopt(&m.driver),
+                b",\"format\":",
+                if m.format.is_empty() { &b"null"[..] } else { &m.format[..] },
+                b",\"category\":",
+                &jopt(&m.category),
+                b",\"summary\":",
+                &jq(&m.summary),
+                b",\"pitch\":",
+                &jopt(&m.pitch),
+                b",\"when\":",
+                &jopt(&m.when),
+                b",\"needs\":",
+                &jopt(&m.needs),
+                b",\"tags\":",
+                &jlist(m.tags.split(|&c| c == b' ')),
+                b",\"parts\":[",
+                &parts.join(&b","[..]),
+                b"],\"description\":",
+                &desc,
+                b",\"installed\":",
+                jbool(inst),
+                b",\"installed_version\":",
+                &jopt(&iver),
+                b",\"declared\":",
+                jbool(is_decl),
+                b",\"lifecycle\":",
+                &jlist(hooks.into_iter()),
+                b",\"probe\":{\"status\":",
+                &jq(&pr.status),
+                b",\"code\":",
+                if pr.code.is_empty() { &b"null"[..] } else { &pr.code[..] },
+                b",\"lines\":",
+                &lines,
+                b"}}\n",
+            ]));
+            return 0;
+        }
+        let root_disp = self.shown(&pkg);
+        let mut o = q(&[b"package: ", &name, b"\nroot: ", &root_disp, b"\nversion: ", &m.version, b"\nkind: ", &m.kind, b"\n"]);
+        let opt = |o: &mut Vec<u8>, k: &[u8], v: &[u8]| {
+            if !v.is_empty() {
+                o.extend_from_slice(&q(&[k, b": ", v, b"\n"]));
+            }
+        };
+        opt(&mut o, b"driver", &m.driver);
+        opt(&mut o, b"format", &m.format);
+        opt(&mut o, b"category", &m.category);
+        o.extend_from_slice(&q(&[b"summary: ", &m.summary, b"\n"]));
+        opt(&mut o, b"pitch", &m.pitch);
+        opt(&mut o, b"when", &m.when);
+        opt(&mut o, b"needs", &m.needs);
+        if !m.tags.is_empty() {
+            let tags: Vec<&[u8]> = m.tags.split(|&c| crate::discovery::space(c)).filter(|t| !t.is_empty()).collect();
+            o.extend_from_slice(&q(&[b"tags: ", &tags.join(&b", "[..]), b"\n"]));
+        }
+        let parts: Vec<Vec<u8>> = m.parts.iter().map(|(t, p)| q(&[t, b": ", p])).collect();
+        o.extend_from_slice(&q(&[b"parts (under .contexture/extensions/): ", &parts.join(&b", "[..]), b"\n"]));
+        let st = if inst {
+            let mut s = if iver.is_empty() { b"installed".to_vec() } else { q(&[b"installed ", &iver]) };
+            if is_decl {
+                s.extend_from_slice(b", declared");
+            }
+            if !iver.is_empty() && iver != m.version {
+                s.extend_from_slice(&q(&[b", catalog holds ", &m.version]));
+            }
+            s
+        } else if is_decl {
+            b"declared, not installed".to_vec()
+        } else {
+            b"not installed".to_vec()
+        };
+        o.extend_from_slice(&q(&[b"status: ", &st, b"\n"]));
+        if pr.status == b"error" {
+            o.extend_from_slice(&q(&[b"probe: error (rc ", &pr.code, b")\n"]));
+        } else {
+            o.extend_from_slice(&q(&[b"probe: ", &pr.status, b"\n"]));
+        }
+        if !pr.lines.is_empty() {
+            for l in pr.lines.split(|&c| c == b'\n') {
+                o.extend_from_slice(&q(&[b"  ", l, b"\n"]));
+            }
+        }
+        if m.has_description {
+            o.extend_from_slice(b"description:\n");
+            for l in m.description.split(|&c| c == b'\n').collect::<Vec<_>>().split_last().map(|(_, l)| l.to_vec()).unwrap_or_default() {
+                o.extend_from_slice(&q(&[b"  ", l, b"\n"]));
+            }
+        }
+        out(&o);
+        0
+    }
+
+    /// A package root as info shows it: '.' for the workspace root, a drawer path as
+    /// .contexture/<rest>, a workspace path relative to the root, any other path whole.
+    fn shown(&self, pkg: &[u8]) -> Vec<u8> {
+        let rp = self.d.root.strip_suffix(b"/").unwrap_or(&self.d.root);
+        let dp = self.d.dir.strip_suffix(b"/").unwrap_or(&self.d.dir);
+        if pkg == self.d.root.as_slice() {
+            return b".".to_vec();
+        }
+        if let Some(r) = pkg.strip_prefix(dp).and_then(|r| r.strip_prefix(b"/")) {
+            return if dp.is_empty() { pkg.strip_prefix(b"/").unwrap_or(pkg).to_vec() } else { q(&[b".contexture/", r]) };
+        }
+        if let Some(r) = pkg.strip_prefix(rp).and_then(|r| r.strip_prefix(b"/")) {
+            return r.to_vec();
+        }
+        pkg.to_vec()
+    }
+
+    /// ctx package install|uninstall with their flags: the package resolved and refused before
+    /// the run, the run, then the package line written or removed.
+    fn run_verb(&self, verb: &[u8], args: &[Vec<u8>]) -> i32 {
+        let label = q(&[b"package ", verb]);
+        let say = |rc: i32, t: &[u8]| refuse(rc, &q(&[&label, b": ", t]));
+        let (mut old, mut data, mut dcfg, mut aliases, mut pos): (Vec<u8>, Vec<u8>, Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>, Vec<&[u8]>) = Default::default();
+        for a in args {
+            match a.as_slice() {
+                b"--backup-old" | b"--delete-old" => {
+                    if old == *a {
+                        return say(1, &q(&[a, b" is given twice"]));
+                    }
+                    if !old.is_empty() {
+                        return say(1, b"--backup-old and --delete-old together; give the one answer the human chose");
+                    }
+                    old = a.clone();
+                }
+                x if x.starts_with(b"--driver-config=") => {
+                    if verb != b"install" {
+                        return say(1, b"--driver-config sets a driver package's setting at its install; an uninstall takes none");
+                    }
+                    let pair = &x[16..];
+                    let shaped = pair.first().is_some_and(u8::is_ascii_alphabetic) && pair.iter().enumerate().any(|(i, &c)| c == b'=' && i >= 1 && i + 1 < pair.len());
+                    let key = &pair[..pair.iter().position(|&c| c == b'=').unwrap_or(pair.len())];
+                    if !shaped || !key.iter().all(|&c| c.is_ascii_alphanumeric() || b"_.-".contains(&c)) {
+                        return refuse(1, &q(&[b"package install: malformed ", x, b" (--driver-config=<key>=<value>)"]));
+                    }
+                    if pair.contains(&b'\n') {
+                        return refuse(1, &q(&[b"package install: malformed ", x, b" (a value holds no line break)"]));
+                    }
+                    dcfg.extend_from_slice(&q(&[pair, b"\n"]));
+                }
+                b"--keep-data" | b"--delete-data" => {
+                    if verb != b"uninstall" {
+                        return say(1, &q(&[a, b" answers an uninstall's data question; an install takes no data answer"]));
+                    }
+                    if data == *a {
+                        return refuse(1, &q(&[b"package uninstall: ", a, b" is given twice"]));
+                    }
+                    if !data.is_empty() {
+                        return refuse(1, b"package uninstall: --keep-data and --delete-data together; give the one answer the human chose");
+                    }
+                    data = a.clone();
+                }
+                x if x.starts_with(b"--as=") => {
+                    if verb != b"install" {
+                        return say(1, b"--as names an install alias; an uninstall takes the installed package alone");
+                    }
+                    if let Err(e) = as_ok(x) {
+                        return refuse(1, &q(&[b"package install: ", &e]));
+                    }
+                    let pair = &x[5..];
+                    let eq = pair.iter().position(|&c| c == b'=').unwrap_or(pair.len());
+                    let (m, al) = (pair[..eq].to_vec(), pair[eq + 1..].to_vec());
+                    if aliases.iter().any(|(x, _)| *x == m) {
+                        return refuse(1, &q(&[b"package install: --as names the module '", &m, b"' twice"]));
+                    }
+                    if aliases.iter().any(|(_, y)| *y == al) {
+                        return refuse(1, &q(&[b"package install: --as names the alias '", &al, b"' twice"]));
+                    }
+                    aliases.push((m, al));
+                }
+                x => pos.push(x),
+            }
+        }
+        let ans = Answers { old: old.strip_prefix(b"--").and_then(|o| o.strip_suffix(b"-old")).unwrap_or_default().to_vec(), dcfg };
+        if verb == b"install" && pos.is_empty() && aliases.is_empty() {
+            if !ans.dcfg.is_empty() {
+                return refuse(1, b"package install: --driver-config sets one driver package's setting; name that package");
+            }
+            return self.bare(&ans);
+        }
+        let [arg] = pos.as_slice() else { return say(1, &q(&[b"usage: ctx package ", verb, b" <package>"])) };
+        let target = if arg.contains(&b'/') {
+            if !is_dir(arg) {
+                return say(1, &q(&[b"no package root at ", arg]));
+            }
+            match enter(arg) {
+                Some(t) => t,
+                None => return say(2, &q(&[b"cannot resolve ", arg])),
+            }
+        } else if !pkg_name_ok(arg) {
+            return say(1, &q(&[b"malformed package name '", arg, b"' ", PKG_RULE]));
+        } else {
+            match self.catalog_dir(arg) {
+                Some(t) => t,
+                None if verb == b"install" => {
+                    return refuse(1, &q(&[b"package install: no package at .contexture/plugins/", arg, b" or plugins/", arg, b" (name a package root path, a value holding a slash, instead)"]))
+                }
+                None => arg.to_vec(),
+            }
+        };
+        for (m, _) in &aliases {
+            if !is_dir(&q(&[&target, b"/.contexture/extensions/modules/", m])) {
+                return refuse(1, &q(&[b"package install: --as names no module of the package: '", m, b"'"]));
+            }
+        }
+        if !is_dir(&self.d.root) {
+            return say(2, &q(&[b"cannot enter workspace root: ", &self.d.root]));
+        }
+        let name = base(&target).to_vec();
+        let was = is_file(&self.record(&name));
+        let pairs: Vec<Vec<u8>> = aliases.iter().map(|(m, a)| q(&[m, b"=", a])).collect();
+        let answer = data.strip_prefix(b"--").and_then(|d| d.strip_suffix(b"-data")).unwrap_or_default();
+        let rc = self.exec(verb, &target, &pairs.join(&b' '), answer, &ans);
+        if rc != 0 {
+            return rc;
+        }
+        let key = q(&[b"package.", &name]);
+        if verb == b"uninstall" {
+            if !was {
+                return 0;
+            }
+            if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Unset) != 0 {
+                return refuse(2, &q(&[b"package uninstall: removed, but the workspace configuration's package.", &name, b" line could not be removed"]));
+            }
+            return 0;
+        }
+        let mut src = if arg.contains(&b'/') {
+            match target.strip_prefix(self.d.root.as_slice()).and_then(|r| r.strip_prefix(b"/")) {
+                Some(r) => q(&[b"./", r]),
+                None => target.clone(),
+            }
+        } else {
+            arg.to_vec()
+        };
+        for r in rec_file(&self.record(&name)) {
+            if r.f.len() == 3 && r.f[0] == b"module" && r.f[1] != r.f[2] {
+                src.extend_from_slice(&q(&[b" --as=", &r.f[2], b"=", &r.f[1]]));
+            }
+        }
+        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Raw(&src)) != 0 {
+            return refuse(2, &q(&[b"package install: installed, but the workspace configuration's package.", &name, b" line could not be written"]));
+        }
+        0
+    }
+
+    /// package_exec: the installer or uninstaller run in process from the workspace root with
+    /// its answers in the environment it reads; a signal the engine receives is the run's.
+    fn exec(&self, verb: &[u8], target: &[u8], aliases: &[u8], data: &[u8], ans: &Answers) -> i32 {
+        if !crate::ctx::enter_root(&self.d.root) {
+            err(&q(&[b"cannot enter workspace root: ", &self.d.root]));
+            return 2;
+        }
+        std::env::set_var("CTX_ROOT", path_of(&self.d.root));
+        std::env::set_var("CTX_PACKAGE_AS", path_of(aliases));
+        std::env::set_var("CTX_PACKAGE_DATA", path_of(data));
+        std::env::set_var("CTX_PACKAGE_OLD", path_of(&ans.old));
+        std::env::set_var("CTX_PACKAGE_DRIVER_CONFIG", path_of(&ans.dcfg));
+        let arg = [path_of(target).into_os_string()];
+        if verb == b"install" {
+            super::install::main(&arg)
+        } else {
+            super::uninstall::main(&arg)
+        }
+    }
+
+    /// package_declared_install: every declared package the install record lacks, each with its
+    /// declared flags, after every pending line passed its checks; a driver package left out
+    /// with one line each.
+    fn bare(&self, ans: &Answers) -> i32 {
+        let Ok(rows) = self.decl() else { return refuse(2, b"package install: cannot read the workspace configuration") };
+        if rows.is_empty() {
+            out(b"package install: no package is declared (the workspace configuration holds no package.<name> line)\n");
+            return 0;
+        }
+        let mut plan: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut seen: Vec<Vec<u8>> = Vec::new();
+        let mut skipped = false;
+        for row in &rows {
+            let name = row.first().cloned().unwrap_or_default();
+            let lead = q(&[b"package install: package.", &name]);
+            if !pkg_name_ok(&name) {
+                return refuse(1, &q(&[b"package install: malformed declared package name 'package.", &name, b"' ", PKG_RULE]));
+            }
+            if seen.contains(&name) {
+                return refuse(1, &q(&[b"package install: package '", &name, b"' is declared twice in the workspace configuration"]));
+            }
+            seen.push(name.clone());
+            if is_file(&self.record(&name)) {
+                continue;
+            }
+            let src = row.get(1).cloned().unwrap_or_default();
+            let root = if src.is_empty() {
+                return refuse(1, &q(&[&lead, b" declares no source"]));
+            } else if src[0] == b'/' {
+                src.clone()
+            } else if src.contains(&b'/') {
+                q(&[&self.d.root, b"/", &src])
+            } else if !pkg_name_ok(&src) {
+                return refuse(1, &q(&[&lead, b": malformed source '", &src, b"'"]));
+            } else {
+                match self.catalog_dir(&src) {
+                    Some(r) => r,
+                    None => return refuse(1, &q(&[&lead, b": no package at ", &src])),
+                }
+            };
+            if !is_dir(&root) {
+                return refuse(1, &q(&[&lead, b": no package at ", &src]));
+            }
+            let Some(root) = enter(&root) else { return refuse(2, &q(&[&lead, b": cannot resolve ", &src])) };
+            if base(&root) != name.as_slice() {
+                return refuse(1, &q(&[&lead, b" names the package '", base(&root), b"' at ", &src]));
+            }
+            let mut pairs: Vec<Vec<u8>> = Vec::new();
+            for f in &row[2.min(row.len())..] {
+                if let Err(e) = as_ok(f) {
+                    return refuse(1, &q(&[&lead, b": ", &e]));
+                }
+                pairs.push(f[5..].to_vec());
+            }
+            let m = match manifest(&q(&[&root, b"/manifest"])) {
+                Ok(m) => m,
+                Err(e) => return refuse(1, &q(&[&lead, b": malformed package manifest: ", &e])),
+            };
+            if m.kind == b"driver" {
+                out(&q(&[b"package install: skipped the driver package '", &name, b"': a driver package installs only by name (ctx package install ", &name, b"), since its install moves the record\n"]));
+                skipped = true;
+                continue;
+            }
+            plan.push((name, root, pairs.join(&b' ')));
+        }
+        if plan.is_empty() {
+            out(if skipped {
+                b"package install: nothing to install: every other declared package is installed\n"
+            } else {
+                b"package install: nothing to install: every declared package is installed\n"
+            });
+            return 0;
+        }
+        for (name, root, pairs) in plan {
+            let rc = self.exec(b"install", &root, &pairs, b"", ans);
+            if rc != 0 {
+                return refuse(rc, &q(&[b"package install: the declared package '", &name, b"' did not install (rc ", rc.to_string().as_bytes(), b"); the packages before it stay installed"]));
+            }
+        }
+        0
+    }
+}
+
+/// An install record's modules as list shows them: each module line's installed name (an
+/// alias read as '<alias> (alias of <module>)'), else the module folders its file lines hold.
+fn modules_of(lines: &[Rec]) -> Vec<u8> {
+    let mods: Vec<Vec<u8>> = lines
+        .iter()
+        .filter(|r| r.f.len() == 3 && r.f[0] == b"module")
+        .map(|r| if r.f[1] == r.f[2] { r.f[1].clone() } else { q(&[&r.f[1], b" (alias of ", &r.f[2], b")"]) })
+        .collect();
+    if !mods.is_empty() {
+        return mods.join(&b", "[..]);
+    }
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    for r in lines.iter().filter(|r| r.f.first().is_some_and(|w| w == b"file")) {
+        let a: Vec<&[u8]> = r.f.get(3).map(|p| p.split(|&c| c == b'/').collect()).unwrap_or_default();
+        if a.len() >= 5 && a[0] == b".contexture" && a[1] == b"extensions" && a[2] == b"modules" && !seen.iter().any(|s| s == a[3]) {
+            seen.push(a[3].to_vec());
+        }
+    }
+    seen.join(&b", "[..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{as_ok, jq};
+
+    #[test]
+    fn as_flags_and_json_strings_read_as_the_shell_did() {
+        assert!(as_ok(b"--as=memos=journal").is_ok());
+        assert_eq!(as_ok(b"--as=memos").err().unwrap_or_default(), b"malformed --as '--as=memos' (--as=<module>=<alias>)");
+        assert_eq!(as_ok(b"--as==x").err().unwrap_or_default(), b"malformed --as '--as==x' (--as=<module>=<alias>)");
+        assert!(as_ok(b"--as=a==b").err().unwrap_or_default().starts_with(b"malformed --as '--as=a==b': a module name"));
+        assert_eq!(jq(b"a\"b\\c\nd\te\x01\x7f\xc3\xa9"), b"\"a\\\"b\\\\c\\nd\\te\\u0001\\u007f\xc3\xa9\"");
+    }
+}

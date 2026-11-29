@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isCargoFile, PLACED } from '../support/native';
+import { isCargoFile, isPlaced, PLACED } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, kids, text } from './walk';
@@ -407,7 +407,9 @@ describe('the payload path tables', () => {
       for (const p of sources) expect(ignoredByRules(p), p).toBe(1);
     });
 
-    it.each(declared)('the payload root %s carries tracked files', (root) => {
+    // a root the build places (the engine .contexture/ctx, the native binary) carries no tracked
+    // file: the placed binary check above holds it
+    it.each(declared.filter((r) => !isPlaced(r)))('the payload root %s carries tracked files', (root) => {
       expect(tracked.some((p) => p.startsWith(root))).toBe(true);
     });
 

@@ -1,0 +1,384 @@
+//! Help as the shell engine assembled it: the top table, a module's verb table, a verb's table
+//! read from its script's leading header block (its usage and help lines, its subcommand
+//! sections and their table), one section's table, and the computed help a verb declaring
+//! '# help-from: code' appends, run in process as a bounded child. A verb's section warnings
+//! print once per run, as the shell's vh_said kept them.
+
+use std::io::Write;
+
+use ctx_storage::sys::q;
+
+use crate::discovery::{space, trim, Reserved};
+use crate::listing::{alias_of, header_field, module_dir, modules, verb_names, Drawer};
+
+/// The stream a help table goes to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum To {
+    Out,
+    Err,
+}
+
+/// Bytes on the stream; a refused write is passed over, as the shell's printf was.
+pub fn put(to: To, b: &[u8]) {
+    match to {
+        To::Out => {
+            if let Ok(mut o) = ctx_storage::sys::stdout_writer() {
+                let _ = o.write_all(b);
+            }
+        }
+        To::Err => {
+            let _ = std::io::stderr().write_all(b);
+        }
+    }
+}
+
+/// One 'ctx: <text>' line on stderr.
+pub fn err(text: &[u8]) {
+    put(To::Err, &q(&[b"ctx: ", text, b"\n"]));
+}
+
+/// printf '%-10s': the value padded with blanks to ten bytes.
+pub fn pad10(v: &[u8]) -> Vec<u8> {
+    let mut o = v.to_vec();
+    while o.len() < 10 {
+        o.push(b' ');
+    }
+    o
+}
+
+pub const CONFIG_LOAD: &[u8] = b"  ctx config load [--module=<ns>] [--json]  assemble effective workspace configuration; read only";
+pub const CONFIG_GET: &[u8] = b"  ctx config get <ns>.<key>        read one effective configuration value; read only";
+pub const CONFIG_SCHEMA: &[u8] = b"  ctx config schema [<ns>] [--json]  show declared configuration schemas; read only";
+pub const PACKAGE_INSTALL: &[u8] = b"  ctx package install [<package>]  install or update a package (a catalog name or a package root path; --as=<module>=<alias> renames a module; a driver package moves the record into its driver, --backup-old|--delete-old answering for the old copy and --driver-config=<key>=<value> setting the driver), or bare every declared one but the driver packages, on the human's explicit go at the act";
+pub const PACKAGE_UNINSTALL: &[u8] = b"  ctx package uninstall <package> [--keep-data|--delete-data] [--backup-old|--delete-old]  remove an installed package (its name or its package root path), its modules' data kept or deleted and a driver's old copy backed up or deleted as the human answers, the configured driver's record moved back into posix, on the human's explicit go at the act";
+pub const PACKAGE_LIST: &[u8] = b"  ctx package list                 the declared packages against the installed ones: versions, modules, aliases, drift, and kept data; read only";
+pub const PACKAGE_CATALOG: &[u8] = b"  ctx package catalog [--names] [--no-probe] [--json]  list available catalog packages with value, install status, and host readiness; read only";
+pub const PACKAGE_INFO: &[u8] = b"  ctx package info <package> [--no-probe] [--json]     show one package's metadata, parts, install status, and host readiness; read only";
+const SEARCH: &[u8] = b"  ctx search \"<query>\" [flags]     search every module that carries a search verb, one group per module; ctx search --modes lists modes; ctx search config manages search settings";
+
+const TOP_HEAD: &[u8] = b"ctx: the workspace command binder
+
+usage:
+  ctx                              this summary
+  ctx help [--all]                 this summary; --all also prints every module's help block
+  ctx run <cmd> [args...]          run a command through stream compaction; the command's exit code is preserved
+  cmd | ctx run                    pipe form: compact a stream
+  ctx compose [--check]            compose the generated law layer, or verify it current; --check writes nothing
+";
+
+const TOP_TAIL: &[u8] = b"  ctx <module> [args...]           dispatch to a module: arguments, streams, and exit code pass through
+  ctx <module> help [<verb> [<sub>]]  the module's verb table; one verb's detail with <verb>, one subcommand's with <sub>
+";
+
+/// A verb script's leading header block read once: its lines before the first subcommand
+/// section the verb's, the usage and help lines after one that section's until the next.
+struct Head {
+    /// the declared sections in order, each with its text
+    subs: Vec<(Vec<u8>, Vec<u8>)>,
+    /// (section, 'u' or 'h') with its kept lines, the verb's under the empty section
+    lines: Vec<((Vec<u8>, u8), Vec<Vec<u8>>)>,
+    /// the verb's help-from value
+    from: Option<Vec<u8>>,
+    /// the section defects, each one warning
+    warns: Vec<Vec<u8>>,
+}
+
+fn slug(n: &[u8]) -> bool {
+    n.first().is_some_and(u8::is_ascii_alphanumeric) && n.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
+impl Head {
+    fn read(file: &[u8]) -> Head {
+        Head::parse(&std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default())
+    }
+
+    fn parse(bytes: &[u8]) -> Head {
+        let mut h = Head { subs: Vec::new(), lines: Vec::new(), from: None, warns: Vec::new() };
+        let (mut sec, mut skip): (Vec<u8>, bool) = (Vec::new(), false);
+        let mut recs: Vec<&[u8]> = bytes.split(|&c| c == b'\n').collect();
+        if recs.last().is_some_and(|l| l.is_empty()) {
+            recs.pop();
+        }
+        for r in recs {
+            if r.first() != Some(&b'#') && r.iter().any(|&c| !space(c)) {
+                break;
+            }
+            if let Some(rest) = r.strip_prefix(b"# subcommand: ") {
+                let x = trim(rest);
+                let name = &x[..x.iter().position(|&c| space(c)).unwrap_or(x.len())];
+                let text = trim(&x[name.len()..]);
+                skip = true;
+                if !slug(name) {
+                    h.warns.push(q(&[b"subcommand '", name, b"' breaks the slug rule (letters, digits, underscore, and dash, starting with a letter or digit); its section is ignored"]));
+                } else if name == b"help" {
+                    h.warns.push(b"help is never a subcommand; its section is ignored".to_vec());
+                } else if h.subs.iter().any(|(n, _)| n == name) {
+                    h.warns.push(q(&[b"duplicate subcommand shadowed: ", name, b" (the first section wins)"]));
+                } else {
+                    skip = false;
+                    sec = name.to_vec();
+                    h.subs.push((name.to_vec(), text.to_vec()));
+                }
+                continue;
+            }
+            if skip {
+                continue;
+            }
+            if let Some(v) = r.strip_prefix(b"# usage: ") {
+                h.keep(&sec, b'u', trim(v));
+            } else if let Some(v) = r.strip_prefix(b"# help: ") {
+                h.keep(&sec, b'h', trim(v));
+            } else if let Some(v) = r.strip_prefix(b"# help-from: ") {
+                if !sec.is_empty() {
+                    h.warns.push(q(&[b"help-from in subcommand '", &sec, b"' is ignored; the verb's declaration serves every section"]));
+                } else if h.from.is_none() {
+                    h.from = Some(trim(v).to_vec());
+                }
+            }
+        }
+        h
+    }
+
+    fn keep(&mut self, sec: &[u8], k: u8, v: &[u8]) {
+        if v.is_empty() {
+            return;
+        }
+        match self.lines.iter_mut().find(|((s, kk), _)| s == sec && *kk == k) {
+            Some((_, l)) => l.push(v.to_vec()),
+            None => self.lines.push(((sec.to_vec(), k), vec![v.to_vec()])),
+        }
+    }
+
+    fn kept(&self, sec: &[u8], k: u8) -> &[Vec<u8>] {
+        self.lines.iter().find(|((s, kk), _)| s == sec && *kk == k).map(|(_, l)| l.as_slice()).unwrap_or_default()
+    }
+
+    fn block(&self, sec: &[u8], k: u8, head: &[u8]) -> Vec<u8> {
+        let l = self.kept(sec, k);
+        if l.is_empty() {
+            return Vec::new();
+        }
+        let mut o = q(&[b"\n", head, b":\n"]);
+        for x in l {
+            o.extend_from_slice(&q(&[b"  ", x, b"\n"]));
+        }
+        o
+    }
+
+    /// The verb's usage and help and its subcommands table.
+    fn table(&self, m: &[u8], v: &[u8]) -> Vec<u8> {
+        let mut o = self.block(b"", b'u', b"usage");
+        o.extend(self.block(b"", b'h', b"help"));
+        if self.subs.is_empty() {
+            return o;
+        }
+        o.extend_from_slice(b"\nsubcommands:\n");
+        for (n, t) in &self.subs {
+            let d = if t.is_empty() { self.kept(n, b'u').first().cloned().unwrap_or_default() } else { t.clone() };
+            if d.is_empty() {
+                o.extend_from_slice(&q(&[b"  ", n, b"\n"]));
+            } else {
+                o.extend_from_slice(&q(&[b"  ", &pad10(n), b" ", &d, b"\n"]));
+            }
+        }
+        o.extend_from_slice(&q(&[b"\ndetail: ctx ", m, b" help ", v, b" <subcommand>\n"]));
+        o
+    }
+
+    /// One declared section's table; none for a name no section declares.
+    fn section(&self, m: &[u8], v: &[u8], s: &[u8]) -> Option<Vec<u8>> {
+        let (_, t) = self.subs.iter().find(|(n, _)| !s.is_empty() && n == s)?;
+        let mut o = if t.is_empty() { q(&[b"ctx ", m, b" ", v, b" ", s, b"\n"]) } else { q(&[b"ctx ", m, b" ", v, b" ", s, b": ", t, b"\n"]) };
+        o.extend(self.block(s, b'u', b"usage"));
+        o.extend(self.block(s, b'h', b"help"));
+        Some(o)
+    }
+}
+
+/// The help of one engine run: its drawer, the reserved set, and the verb whose section
+/// warnings already printed.
+pub struct Help<'a> {
+    pub d: &'a Drawer,
+    pub r: &'a Reserved,
+    said: Vec<u8>,
+}
+
+impl<'a> Help<'a> {
+    pub fn new(d: &'a Drawer, r: &'a Reserved) -> Help<'a> {
+        Help { d, r, said: Vec::new() }
+    }
+
+    /// module_names: the listed modules, discovery's warnings printed.
+    pub fn listed(&self) -> Vec<Vec<u8>> {
+        let (mods, warns) = modules(self.d, self.r);
+        for w in warns {
+            err(&w);
+        }
+        mods
+    }
+
+    /// A listed module's folder, else its workspace folder as the shell named it.
+    pub fn dir_of(&self, m: &[u8]) -> Vec<u8> {
+        module_dir(self.d, m).unwrap_or_else(|| q(&[&self.d.modules_root(), b"/", m]))
+    }
+
+    /// verb_names: a module's verbs, the scripts/help warning printed.
+    pub fn verbs(&self, md: &[u8]) -> Vec<Vec<u8>> {
+        let (v, warns) = verb_names(md);
+        for w in warns {
+            err(&w);
+        }
+        v
+    }
+
+    /// verb_exists: the unit module's verbs the reserved set's, any other module's its own (its
+    /// warning printed).
+    pub fn verb_exists(&self, md: &[u8], verb: &[u8]) -> bool {
+        if md.rsplit(|&c| c == b'/').next() == Some(b"unit") {
+            return verb != b"help" && self.r.has_unit_verb(verb);
+        }
+        self.verbs(md).iter().any(|v| v == verb)
+    }
+
+    /// The note an aliased module carries: ' (alias of <original> from package <package>)'.
+    fn alias_note(&self, m: &[u8]) -> Vec<u8> {
+        match alias_of(self.d, m) {
+            Some((o, p)) if !o.iter().chain(&p).any(|&c| matches!(c, b' ' | b'\t' | b'\n')) => q(&[b" (alias of ", &o, b" from package ", &p, b")"]),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn top(&self, to: To) {
+        let mut o = TOP_HEAD.to_vec();
+        for l in [CONFIG_LOAD, CONFIG_GET, CONFIG_SCHEMA, PACKAGE_INSTALL, PACKAGE_UNINSTALL, PACKAGE_LIST, PACKAGE_CATALOG, PACKAGE_INFO, SEARCH] {
+            o.extend_from_slice(&q(&[l, b"\n"]));
+        }
+        o.extend_from_slice(TOP_TAIL);
+        o.extend_from_slice(b"\nmodules:\n");
+        put(to, &o);
+        let mods = self.listed();
+        if mods.is_empty() {
+            put(to, b"  (none discovered)\n");
+            return;
+        }
+        let mut o = Vec::new();
+        for n in mods {
+            let s = header_field(&q(&[&self.dir_of(&n), b"/module"]), b"summary");
+            o.extend_from_slice(&q(&[b"  ", &pad10(&n), b" ", &s, &self.alias_note(&n), b"\n"]));
+        }
+        put(to, &o);
+    }
+
+    pub fn module(&self, m: &[u8], to: To) {
+        let md = self.dir_of(m);
+        let s = header_field(&q(&[&md, b"/module"]), b"summary");
+        put(to, &q(&[b"ctx ", m, b": ", &s, &self.alias_note(m), b"\n\nusage:\n  ctx ", m, b" <verb> [args...]\n  ctx ", m, b" help [<verb> [<sub>]]\n"]));
+        let verbs = self.verbs(&md);
+        let mut o = b"\nverbs:\n".to_vec();
+        if verbs.is_empty() {
+            o.extend_from_slice(b"  (none)\n");
+            put(to, &o);
+            return;
+        }
+        for v in &verbs {
+            o.extend_from_slice(&q(&[b"  ", &pad10(v), b" ", &header_field(&q(&[&md, b"/scripts/", v]), b"summary"), b"\n"]));
+        }
+        o.extend_from_slice(&q(&[b"\ndetail: ctx ", m, b" help <verb>\n"]));
+        put(to, &o);
+    }
+
+    /// A verb's header block read, its section warnings printed unless they already printed in
+    /// this run or the read is quiet.
+    fn head(&self, m: &[u8], md: &[u8], v: &[u8], quiet: bool) -> Head {
+        let h = Head::read(&q(&[md, b"/scripts/", v]));
+        if !quiet {
+            for w in &h.warns {
+                put(To::Err, &q(&[b"ctx: ", m, b" ", v, b": ", w, b"\n"]));
+            }
+        }
+        h
+    }
+
+    fn quiet(&self, md: &[u8], v: &[u8]) -> bool {
+        self.said == q(&[md, b"/", v])
+    }
+
+    fn mark(&mut self, md: &[u8], v: &[u8]) {
+        self.said = q(&[md, b"/", v]);
+    }
+
+    pub fn verb(&mut self, m: &[u8], v: &[u8], to: To) {
+        let md = self.dir_of(m);
+        put(to, &q(&[b"ctx ", m, b" ", v, b": ", &header_field(&q(&[&md, b"/scripts/", v]), b"summary"), b"\n"]));
+        let h = self.head(m, &md, v, self.quiet(&md, v));
+        put(to, &h.table(m, v));
+        self.mark(&md, v);
+        self.hook(m, &md, v, b"", to);
+    }
+
+    /// show_sub_help: a declared section's table, then the verb's computed help for it.
+    pub fn sub(&mut self, m: &[u8], v: &[u8], s: &[u8], to: To) {
+        let md = self.dir_of(m);
+        let h = self.head(m, &md, v, self.quiet(&md, v));
+        if let Some(t) = h.section(m, v, s) {
+            put(to, &t);
+        }
+        self.mark(&md, v);
+        self.hook(m, &md, v, s, to);
+    }
+
+    /// verb_subs: the declared section names, their warnings printed once in this run.
+    pub fn subs(&mut self, m: &[u8], md: &[u8], v: &[u8]) -> Vec<Vec<u8>> {
+        let h = self.head(m, md, v, self.quiet(md, v));
+        self.mark(md, v);
+        h.subs.into_iter().map(|(n, _)| n).collect()
+    }
+
+    /// verb_help_hook: a verb declaring '# help-from: code' run once in help mode, in process;
+    /// any other value warns and the table stands.
+    fn hook(&self, m: &[u8], md: &[u8], v: &[u8], s: &[u8], to: To) {
+        let Some(from) = Head::read(&q(&[md, b"/scripts/", v])).from.filter(|f| !f.is_empty()) else { return };
+        if from != b"code" {
+            err(&q(&[m, b" ", v, b": help-from '", &from, b"' is not code; the header table stands"]));
+            return;
+        }
+        crate::helphook::run(self.d, m, md, v, s, to == To::Err);
+    }
+
+    /// show_module_help_blocks: every listed module's table under its 'module <name>:' line,
+    /// from the workspace root; false when the root cannot be entered.
+    pub fn blocks(&self) -> bool {
+        let mods = self.listed();
+        if mods.is_empty() {
+            return true;
+        }
+        if !crate::ctx::enter_root(&self.d.root) {
+            err(&q(&[b"cannot enter workspace root: ", &self.d.root]));
+            return false;
+        }
+        for n in mods {
+            put(To::Out, &q(&[b"\nmodule ", &n, b":\n"]));
+            self.module(&n, To::Out);
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Head;
+
+    fn head(text: &str) -> Head {
+        Head::parse(text.as_bytes())
+    }
+
+    #[test]
+    fn reads_the_leading_block_and_its_sections() {
+        let h = head("#!/bin/sh\n# summary: s\n# usage: ctx m v a\n# help: h1\n# help-from: code\n# subcommand: one first\n# usage: ctx m v one\n# subcommand: help\n# usage: dropped\n# subcommand: one again\n# subcommand: two\n# help-from: x\nbody\n# usage: late\n");
+        assert_eq!(String::from_utf8_lossy(&h.table(b"m", b"v")), "\nusage:\n  ctx m v a\n\nhelp:\n  h1\n\nsubcommands:\n  one        first\n  two\n\ndetail: ctx m help v <subcommand>\n");
+        assert_eq!(h.from.as_deref(), Some(&b"code"[..]));
+        assert_eq!(h.warns.len(), 3);
+        assert_eq!(String::from_utf8_lossy(&h.section(b"m", b"v", b"one").unwrap_or_default()), "ctx m v one: first\n\nusage:\n  ctx m v one\n");
+        assert!(h.section(b"m", b"v", b"").is_none() && h.section(b"m", b"v", b"three").is_none());
+    }
+}

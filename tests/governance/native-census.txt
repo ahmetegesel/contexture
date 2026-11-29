@@ -327,3 +327,13 @@ launch	tool	base/crates/engine/src/search.rs	the storage core's resolver answeri
 launch	tool	base/crates/engine/src/search.rs	the mode registry's answer read through entry::child	match c.output() {
 launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child	Command::new(path_of(&file))
 launch	extension	base/crates/engine/src/search.rs	a module's search verb that is not executable, run by sh as the shell ran it, as a bounded child	let mut c = Command::new("sh");
+write	scratch	base/crates/engine/src/package/verbs.rs	the drawer's scratch folder, made when absent, for the readiness probe's capture	if mkdir_p(&tmp) && is_dir(&tmp) && writable(&tmp) {
+write	scratch	base/crates/engine/src/package/verbs.rs	the readiness probe's capture file pkg-probe.<pid>.XXXXXX in the drawer's scratch folder	cap = mktemp(&q(&[&tmp, b"/pkg-probe.", pid.as_bytes(), b"."]));
+write	tmp-fallback	base/crates/engine/src/package/verbs.rs	the readiness probe's capture file in the caller's TMPDIR (else /tmp) when the drawer cannot hold it, as the shell engine fell back	cap = mktemp(&q(&[&t, b"/pkg-probe.", pid.as_bytes(), b"."]));
+write	scratch	base/crates/engine/src/package/verbs.rs	the readiness probe's capture file, removed once read	let _ = std::fs::remove_file(path_of(&cp));
+launch	tool	base/crates/engine/src/ctx.rs	the core's composer behind ctx compose, exec'd with its arguments, streams, and exit code (the placed laws/compose)	let mut cmd = Command::new(path_of(&c));
+launch	extension	base/crates/engine/src/ctx.rs	the dispatch: a module verb's script (or the composer) takes the process over in the caller's entry signal state, a script of no executable format read by the system shell through the C library's execvp, as the shell's exec read it	let e = c.exec();
+launch	extension	base/crates/engine/src/ctx.rs	the dispatch's status form off unix, the verb run to its exit	match c.status() {
+launch	extension	base/crates/engine/src/ctx.rs	a module verb's script, scripts/<verb> of the module's folder, run from the workspace root with the dispatch exports	let mut c = Command::new(path_of(&file));
+launch	tool	base/crates/engine/src/package/verbs.rs	the placed store-data --retained listing the kept data for ctx package list, from the workspace root	let mut c = Command::new(path_of(&sd));
+launch	tool	base/crates/engine/src/package/verbs.rs	the placed store-clear count of one kept namespace for ctx package list, from the workspace root	let mut cc = Command::new(path_of(&sc));

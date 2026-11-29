@@ -125,7 +125,7 @@ describe.concurrent('the compose refusals', () => {
   it("[modules-r19] ends by SIGPIPE when its stderr is a broken pipe, the layer written and its scratch already removed, as the shell composer's exit trap removed it", async () => {
     const sb = stage('posix', 'compose-broken-stderr');
     const brokenStderr = 'pipe(R, W) or die; close R; open(STDERR, ">&", \\*W) or die; close W; $SIG{PIPE} = "DEFAULT"; exec @ARGV or die';
-    const r = await exec('perl', ['-e', brokenStderr, 'sh', '.contexture/ctx', 'compose'], { cwd: sb });
+    const r = await exec('perl', ['-e', brokenStderr, './.contexture/ctx', 'compose'], { cwd: sb });
     expect(r.code).toBe(141);
     expect(layerBytes(sb)?.equals(readFileSync(GOLDEN))).toBe(true);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('law-compose.'))).toEqual([]);

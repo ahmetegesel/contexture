@@ -19,6 +19,12 @@ describe.concurrent('dispatch', () => {
       manifest: '# summary: the stream and exit code fixture\n',
       files: { 'scripts/pipe': shVerb('echo stdin, write stderr, exit with the first argument', 'cat\necho "to stderr" >&2\nexit "$1"') },
     });
+    const tag = 'printf "%s|%s|%s\\n" "${CTX_MODULE-unset}" "${CTX_SCRATCH_ROOT-unset}" "$*"';
+    writeModule(sb, 'modules', 'tagged', {
+      manifest: '# summary: the module tag fixture\n',
+      files: { 'scripts/tag': shVerb('print the tag', tag), 'scripts/diagnose': shVerb('diagnose the tag', tag), 'scripts/plain': '# summary: a verb with no shebang line\necho "plain $*"\n' },
+    });
+    writeModule(sb, 'extensions', 'tagext', { manifest: '# summary: an extension tag fixture\n', files: { 'scripts/tag': shVerb('print the tag', tag) } });
   });
 
   it('CT-D3 [the-engine-r5]: an unknown top name refuses rc 1 naming the command, with no help', async () => {
@@ -85,6 +91,19 @@ describe.concurrent('dispatch', () => {
     expect(r.stdout).toBe(`ext hi\nmodule-dir=${real}/.contexture/extensions/modules/aaaext\n`);
     expect((await run(sb, ['aaaext', 'help'])).stdout).toContain('say hi from the extension root');
     expect((await run(sb, ['help', '--all'])).stdout).toContain('module aaaext:');
+  });
+
+  it('[the-engine-r6]: the verb gets its module\'s installed name as CTX_MODULE, overwriting a caller\'s tag, in both roots and under --diagnose, which names no scratch root', async () => {
+    const caller = { CTX_MODULE: 'liar', CTX_SCRATCH_ROOT: '/inherited' };
+    expect((await run(sb, ['tagged', 'tag', 'a b'], { env: caller })).stdout).toMatch(new RegExp(`^tagged\\|${real}/\\.contexture/tmp/verb\\.[0-9]+\\.[0-9]+\\|a b\n$`));
+    expect((await run(sb, ['tagext', 'tag'], { env: caller })).stdout).toMatch(/^tagext\|.*\/verb\.[0-9]+\.[0-9]+\|\n$/);
+    expect((await run(sb, ['tagged', '--diagnose', 'x'], { env: caller })).stdout).toBe('tagged|/inherited|x\n');
+  });
+
+  // a parity guard: the C library's execvp reads such a script by the system shell, as the shell engine's exec did
+  it('[the-engine-r6]: a verb script of no executable format runs by sh, as a shell\'s exec ran it', async () => {
+    const r = await run(sb, ['tagged', 'plain', 'x', 'y']);
+    expect([r.code, r.stdout]).toEqual([0, 'plain x y\n']);
   });
 
   it('CT-XR2 [the-engine-r1]: the workspace module wins a name the extension root also holds', async () => {

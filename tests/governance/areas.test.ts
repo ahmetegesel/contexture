@@ -37,8 +37,8 @@ describe.concurrent('the changed-files map selects a project for every tracked p
     for (const path of [`${fixture}/driver`, `${fixture}/scripts/library`]) expect(projectsOf(path), path).toEqual(expect.arrayContaining(['drivers', 'governance']));
   });
 
-  it('an engine change selects the laws and packages projects, which reach the composer and the installers through it', () => {
-    expect(projectsOf('base/.contexture/ctx')).toEqual(expect.arrayContaining(['engine', 'laws', 'packages']));
+  it('an engine change, the native ctx\'s sources, selects the engine, hooks, filters, laws, and packages projects, which reach the dispatch, the hook runner, the run engine, the composer, and the installers through it', () => {
+    expect(projectsOf('base/crates/engine/src/ctx.rs')).toEqual(expect.arrayContaining(['engine', 'hooks', 'filters', 'toolchain-filters', 'laws', 'packages']));
   });
 
   it('a change to the workspace\'s own ideas module, tracked in the live drawer, selects the engine project, which holds its suite, and governance, whose split census reads it', () => {

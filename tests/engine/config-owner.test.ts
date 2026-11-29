@@ -805,29 +805,27 @@ describe.concurrent('the configuration owner: the human\'s answer', () => {
 });
 
 describe.concurrent('the configuration owner: the private engine entry and the reserved names', () => {
-  it('an entry that is not executable refuses each caller as a missing one does, naming no private path and never reading a default', async () => {
+  it('an entry that is not executable refuses its one remaining shell caller as a missing one does, while ctx itself answers the configuration in process', async () => {
     const sb = stage('posix', 'cfg-entry-noexec');
     writeFileSync(join(sb, '.contexture/config'), 'search.timeout: 3\n');
     chmodSync(entry(sb), 0o644);
-    for (const [args, line] of [
-      [['config', 'load'], 'ctx: config: missing internal config library\n'],
-      [['search', 'config', 'get', 'timeout'], 'ctx: search config: missing internal config library\n'],
-      [['search', 'needle'], 'ctx search: missing internal config library\n'],
-      [['store', 'config', 'get', 'driver'], 'store config: error: the internal config library is not installed (ERR_DRIVER_NOT_FOUND)\n'],
-    ] as const) {
-      const r = await run(sb, [...args]);
-      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([2, '', line]);
-    }
+    const store = await run(sb, ['store', 'config', 'get', 'driver']);
+    expect([store.code, store.stdout, store.stderr]).toEqual([2, '', 'store config: error: the internal config library is not installed (ERR_DRIVER_NOT_FOUND)\n']);
+    const own = await run(sb, ['search', 'config', 'get', 'timeout']);
+    expect([own.code, own.stdout, own.stderr]).toEqual([0, '3\n', '']);
+    const load = await run(sb, ['config', 'get', 'search.timeout']);
+    expect([load.code, load.stdout, load.stderr]).toEqual([0, '3\n', '']);
   });
 
-  it('the entry answers its pieces and forms alone, refusing any other rc 1, and stays out of help', async () => {
+  it('the entry answers its config piece and forms alone, refusing any other rc 1, and stays out of help', async () => {
     const sb = stage('posix', 'cfg-entry');
+    const usage = 'engine: usage: engine <piece> [<argument>...] (the pieces: config)\n';
     const bare = await exec(entry(sb), [], { cwd: sb });
-    expect([bare.code, bare.stderr]).toEqual([1, 'engine: usage: engine <piece> [<argument>...] (the pieces: config, package, run, hooks, search, module, reserved, builtin, help-hook, held)\n']);
-    const piece = await exec(entry(sb), ['nope'], { cwd: sb });
-    expect(piece.code).toBe(1);
-    const pkg = await exec(entry(sb), ['package', 'nope'], { cwd: sb });
-    expect([pkg.code, pkg.stderr]).toEqual([1, 'engine: package: usage: engine package install <package-root> | uninstall <package-root|package-name> | manifest <file> <field>\n']);
+    expect([bare.code, bare.stderr]).toEqual([1, usage]);
+    for (const piece of ['nope', 'package', 'run', 'hooks', 'search', 'module', 'reserved', 'builtin', 'help-hook', 'held']) {
+      const r = await exec(entry(sb), [piece, 'x'], { cwd: sb });
+      expect([r.code, r.stdout, r.stderr], piece).toEqual([1, '', usage]);
+    }
     const form = await cfg(sb, 'nope');
     expect([form.code, form.stderr]).toEqual([1, 'engine: config: usage: engine config nope ...\n']);
     const arity = await cfg(sb, 'get-file', ['only-one']);

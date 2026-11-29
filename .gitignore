@@ -40,10 +40,12 @@ base/.contexture/tmp/
 # the composed law layer is built at install and boot, never tracked
 base/AGENTS.generated.md
 # the native ctx: cargo's build output (CARGO_TARGET_DIR=target at the root, or base/target/
-# when cargo runs inside base/ without it) and the binary the build places at each shell file
-# it replaces and at its private engine entry, built from base/Cargo.toml and base/crates
+# when cargo runs inside base/ without it) and the binary the build places as the engine
+# .contexture/ctx, at each shell file it replaces, and at its private engine entry, built from
+# base/Cargo.toml and base/crates
 /target/
 /base/target/
+base/.contexture/ctx
 base/.contexture/storage/scripts/store-data
 base/.contexture/storage/drivers/posix/driver
 base/.contexture/storage/scripts/driver-resolver

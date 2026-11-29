@@ -1,13 +1,13 @@
-//! The package piece of the private engine entry (engine package <form>): the package overlay
-//! installer and uninstaller ctx package install and uninstall run, the driver package run they
-//! share, and the package manifest reader ctx _package answers through. Each answers the shell
-//! file it replaced (package-install, package-uninstall, config-lib's driver run,
-//! package_file_parse) byte for byte: its arguments, environment, lines, and exit codes.
+//! The package pieces of ctx: the verbs of ctx package (list, catalog, info, and the install
+//! and uninstall handoff), the package overlay installer and uninstaller they run in process,
+//! the driver package run those share, and the package manifest reader ctx _package answers
+//! through. Each answers the shell file it replaced (the engine's package verbs,
+//! package-install, package-uninstall, config-lib's driver run, package_file_parse) byte for
+//! byte: its arguments, environment, lines, and exit codes.
 //!
 //!   install <package-root>                     the installer (CTX_ROOT, CTX_PACKAGE_AS, CTX_PACKAGE_OLD,
 //!                                              CTX_PACKAGE_DRIVER_CONFIG, CTX_PACKAGE_TTY)
 //!   uninstall <package-root|package-name>      the uninstaller (CTX_ROOT, CTX_PACKAGE_DATA, CTX_PACKAGE_OLD)
-//!   manifest <file> <field>                    the manifest reader
 //!
 //! A hangup, interrupt, or termination is taken by one signal thread: it notes the first and
 //! stops the held child's process group (TERM, then KILL after 10 s), and the run acts on it
@@ -17,8 +17,8 @@ mod driver;
 mod install;
 pub mod manifest;
 mod uninstall;
+pub(crate) mod verbs;
 
-use std::ffi::OsString;
 use std::io::Write;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::SeqCst};
@@ -33,19 +33,6 @@ pub(crate) enum Stop {
 }
 
 pub(crate) type S<T> = Result<T, Stop>;
-
-pub fn main(_argv0: &OsString, args: &[OsString]) -> i32 {
-    match args.split_first() {
-        Some((v, rest)) if v == "install" => install::main(rest),
-        Some((v, rest)) if v == "uninstall" => uninstall::main(rest),
-        Some((v, rest)) if v == "manifest" => manifest::reader(rest),
-        _ => {
-            let _ = std::io::stderr()
-                .write_all(b"engine: package: usage: engine package install <package-root> | uninstall <package-root|package-name> | manifest <file> <field>\n");
-            1
-        }
-    }
-}
 
 /// One stderr line under the label.
 pub(crate) fn say(label: &[u8], msg: &[u8]) {
@@ -240,6 +227,39 @@ pub(crate) fn foreground(forms: (Command, Command), stdin_null: bool) -> i32 {
         Ok(mut ch) => ch.wait().map(status_rc).unwrap_or(2),
         Err(e) => exec_rc(&e),
     }
+}
+
+/// A foreground child with stdin the null device and both streams into one file (the readiness
+/// probe's capture), its exit code: the first form, the second when the first has no
+/// executable format.
+pub(crate) fn captured(forms: (Command, Command), file: &std::fs::File) -> i32 {
+    let (mut a, mut b) = forms;
+    let streams = |c: &mut Command| -> Option<()> {
+        let (o, e) = (file.try_clone().ok()?, file.try_clone().ok()?);
+        c.stdin(Stdio::null()).stdout(o).stderr(e);
+        Some(())
+    };
+    if streams(&mut a).is_none() {
+        return 2;
+    }
+    let child = match spawn(&mut a) {
+        Err(e) if e.raw_os_error() == Some(ENOEXEC) => match streams(&mut b) {
+            Some(()) => spawn(&mut b),
+            None => return 2,
+        },
+        r => r,
+    };
+    match child {
+        Ok(mut ch) => ch.wait().map(status_rc).unwrap_or(2),
+        Err(e) => exec_rc(&e),
+    }
+}
+
+/// A storage core tool's answer: its exit code and its stdout; none when it cannot start.
+pub(crate) fn answer_of(c: &mut Command) -> Option<(i32, Vec<u8>)> {
+    c.stdout(Stdio::piped());
+    let o = spawn(c).ok()?.wait_with_output().ok()?;
+    Some((status_rc(o.status), o.stdout))
 }
 
 /// Where a held child's output goes: two files, or one file taking both streams.

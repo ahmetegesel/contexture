@@ -4,9 +4,11 @@ import { basename, dirname, join } from 'node:path';
 import { ROOT } from './root';
 
 // the native ctx: one multi call binary built from base/Cargo.toml into target/ at the
-// repository root, then placed at each shell file it replaces (gitignored there)
+// repository root, then placed as the engine .contexture/ctx and at each shell file it replaces
+// (gitignored there)
 export const NATIVE_BINARY = join(ROOT, 'target', 'release', 'ctx');
 export const PLACED: readonly string[] = [
+  'base/.contexture/ctx',
   'base/.contexture/storage/scripts/store-data',
   'base/.contexture/storage/drivers/posix/driver',
   'base/.contexture/storage/scripts/driver-resolver',

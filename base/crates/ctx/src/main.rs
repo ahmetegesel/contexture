@@ -1,10 +1,10 @@
-//! The native ctx: one binary placed at each replaced file's path, answering that file's
-//! calling convention by the base name it is invoked under.
+//! The native ctx: one binary placed at .contexture/ctx and at each replaced file's path,
+//! answering that file's calling convention by the base name it is invoked under.
 
 use std::ffi::OsString;
 use std::io::Write;
 
-const ENTRIES: &[&str] = &["store-data", "driver", "driver-resolver", "store-clear", "store-move", "driver-behavior", "compose", "engine"];
+const ENTRIES: &[&str] = &["ctx", "store-data", "driver", "driver-resolver", "store-clear", "store-move", "driver-behavior", "compose", "engine"];
 
 /// The caller's entry state recorded before the runtime's start, for every entry: a
 /// constructor runs before main and before the runtime touches a descriptor or a signal.
@@ -21,6 +21,7 @@ fn main() {
     let rest: Vec<OsString> = args.collect();
     let name = ctx_storage::sys::base_name(&argv0);
     let code = match name.as_slice() {
+        b"ctx" => ctx_engine::ctx::main(&argv0, &rest),
         b"store-data" => ctx_storage::store_data::main(&rest),
         b"driver" => ctx_storage::posix::main(&rest),
         b"driver-resolver" => ctx_storage::resolver::main(&argv0, &rest),

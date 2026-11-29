@@ -9,9 +9,6 @@ import { put, treeState } from '../support/tree';
 const sandbox = (label: string) => stage('posix', `pkg-verb-${label}`);
 const verb = (sb: string, args: string[], opts: { cwd?: string; env?: Record<string, string> } = {}): Promise<Run> =>
   exec(join(sb, '.contexture/ctx'), ['package', ...args], { cwd: opts.cwd ?? sb, env: opts.env });
-// direct: the installer or uninstaller through the private engine entry, as ctx package runs it
-const direct = (sb: string, script: 'install' | 'uninstall', arg: string, env: Record<string, string> = { CTX_ROOT: sb }): Promise<Run> =>
-  exec(join(sb, '.contexture/engine'), ['package', script, arg], { cwd: sb, env });
 const fixture = (sb: string, name: string, root = join(sb, 'catalog')): string => {
   const p = join(root, name);
   mkdirSync(join(p, '.contexture/extensions'), { recursive: true });
@@ -129,38 +126,19 @@ describe.concurrent('ctx package: the refusals before the exec', () => {
     expect(top.code).toBe(0);
     expect(top.stderr).toContain('skipping module orphan: scripts/ without a module file');
   });
-
-  it.each([
-    ['install', 'missing package installer'],
-    ['uninstall', 'missing package uninstaller'],
-  ] as const)('[the-engine-r22] ctx package %s refuses rc 2 naming its missing package installer alone, never its private path, writing nothing', async (sub, missing) => {
-    const sb = sandbox('noscript');
-    const p = fixture(sb, 'pkgnoscript');
-    rmSync(join(sb, '.contexture/engine'));
-    const before = treeState(sb);
-    const r = await verb(sb, [sub, p]);
-    expect(r.code).toBe(2);
-    expect(r.stdout).toBe('');
-    expect(r.stderr).toBe(`ctx: package ${sub}: ${missing}\n`);
-    expect(treeState(sb)).toBe(before);
-  });
 });
 
-describe.concurrent('ctx package: the exec into the private installers', () => {
-  it('[the-engine-r22] install by path and uninstall by name pass through byte for byte: stdout, stderr, rc, and record equal a direct private call', async () => {
+describe.concurrent('ctx package: the installer and uninstaller runs', () => {
+  it('[the-engine-r22] install by path and uninstall by name answer the run\'s own lines and exit code, the record landed and then removed', async () => {
     const a = sandbox('twin-verb');
-    const b = sandbox('twin-direct');
     const viaVerb = await verb(a, ['install', fixture(a, 'pkgtwin')]);
-    const viaDirect = await direct(b, 'install', fixture(b, 'pkgtwin'));
-    expect(viaVerb.code).toBe(0);
-    expect(lines(viaVerb)).toEqual(lines(viaDirect));
-    expect(recordText(a, 'pkgtwin')).toBe(recordText(b, 'pkgtwin'));
-    expect(treeState(extPath(a))).toBe(treeState(extPath(b)));
+    expect(lines(viaVerb)).toEqual({ code: 0, stdout: expect.stringMatching(/^package-install: installed pkgtwin /m), stderr: 'compose: composed AGENTS.generated.md\n' });
+    expect(recordText(a, 'pkgtwin')).toMatch(/^version 1\.0\.0$/m);
+    expect(existsSync(extPath(a, 'modules/mtwin/module'))).toBe(true);
     const outVerb = await verb(a, ['uninstall', 'pkgtwin']);
-    const outDirect = await direct(b, 'uninstall', 'pkgtwin');
-    expect(outVerb.code).toBe(0);
-    expect(lines(outVerb)).toEqual(lines(outDirect));
+    expect(lines(outVerb)).toEqual({ code: 0, stdout: expect.stringMatching(/^package-uninstall: removed pkgtwin/m), stderr: 'compose: composed AGENTS.generated.md\n' });
     expect(existsSync(recordPath(a, 'pkgtwin'))).toBe(false);
+    expect(existsSync(extPath(a, 'modules/mtwin'))).toBe(false);
   });
 
   it('[the-engine-r22] a catalog name installs plugins/<name> at the workspace root, and uninstalls by that name', async () => {
@@ -196,7 +174,7 @@ describe.concurrent('ctx package: the exec into the private installers', () => {
     expect(treeState(other)).toBe(before);
   });
 
-  it("[the-engine-r22] a package root outside the workspace installs into the engine's workspace, while a direct call without CTX_ROOT lands in the root's ../..", async () => {
+  it("[the-engine-r22] a package root outside the workspace installs into the engine's workspace", async () => {
     const sb = sandbox('outside');
     const other = sandbox('outside-other');
     const p = fixture(other, 'pkgout');
@@ -204,13 +182,9 @@ describe.concurrent('ctx package: the exec into the private installers', () => {
     expect(r.code).toBe(0);
     expect(existsSync(recordPath(sb, 'pkgout'))).toBe(true);
     expect(existsSync(recordPath(other, 'pkgout'))).toBe(false);
-    const nullCheck = await direct(sb, 'install', fixture(other, 'pkgout2'), {});
-    expect(nullCheck.code).toBe(0);
-    expect(existsSync(recordPath(other, 'pkgout2'))).toBe(true);
-    expect(existsSync(recordPath(sb, 'pkgout2'))).toBe(false);
   });
 
-  it('[the-engine-r22] .contexture/plugins/<name> resolves ahead of ./plugins/<name> on install and uninstall, and direct script fallback handles .contexture/plugins/<name> without CTX_ROOT', async () => {
+  it('[the-engine-r22] .contexture/plugins/<name> resolves ahead of ./plugins/<name> on install and uninstall', async () => {
     const sb = sandbox('ctxplugins-precedence');
     fixture(sb, 'pkgprec', join(sb, 'plugins'));
     const shadow = join(sb, '.contexture/plugins/pkgprec');
@@ -223,13 +197,6 @@ describe.concurrent('ctx package: the exec into the private installers', () => {
     expect(existsSync(extPath(sb, 'modules/mprec-shadow/module'))).toBe(true);
     expect(existsSync(extPath(sb, 'modules/mprec/module'))).toBe(false);
     expect((await verb(sb, ['uninstall', 'pkgprec'])).code).toBe(0);
-    expect(existsSync(recordPath(sb, 'pkgprec'))).toBe(false);
-
-    const directInst = await direct(sb, 'install', shadow, {});
-    expect(directInst.code).toBe(0);
-    expect(existsSync(recordPath(sb, 'pkgprec'))).toBe(true);
-    const directUninst = await direct(sb, 'uninstall', shadow, {});
-    expect(directUninst.code).toBe(0);
     expect(existsSync(recordPath(sb, 'pkgprec'))).toBe(false);
   });
 });

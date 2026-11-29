@@ -207,12 +207,12 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
     for (const a of ALLOW) expect(flagged.some((h) => same(a, h))).toBe(true);
   });
 
-  it('a builtin renamed away from the dispatch while its usage line stays reads in the error list', async () => {
+  it('a builtin the dispatch no longer answers while its usage line stays reads in the error list', async () => {
     const sb = staged('surface-leaks-builtin');
     const engine = join(sb, '.contexture/ctx');
-    const body = readFileSync(engine, 'utf8');
-    expect(body.split('\n').filter((l) => l === '  compose)')).toHaveLength(1);
-    writeFileSync(engine, body.replace(/^ {2}compose\)$/m, '  composed)'));
+    renameSync(engine, `${engine}.real`);
+    // the binary answers by the name it is invoked under, so the wrapper keeps argument zero
+    writeFileSync(engine, '#!/bin/sh\nif [ "$1" = compose ]; then echo "ctx: unknown command: compose" >&2; exit 1; fi\nexec perl -e \'exec { shift } @ARGV\' "$0.real" "$0" "$@"\n', { mode: 0o755 });
     expect((await scanHelp(sb)).errors).toEqual(['ctx compose --help: rc 1: ctx: unknown command: compose']);
   });
 

@@ -107,7 +107,7 @@ describe.concurrent('the discovery filters and the docs composition', () => {
     expect(r.code).toBe(0);
     expect(r.stderr).toBe('');
     expect(layerBytes(sb)).toEqual(before);
-    const help = await exec('sh', ['.contexture/ctx', 'help'], { cwd: sb });
+    const help = await exec('./.contexture/ctx', ['help'], { cwd: sb });
     expect(help.stderr).toContain('skipping module wsorphan: scripts/ without a module file');
     expect(help.stderr).toContain('skipping module extorphan: scripts/ without a module file');
     expect(help.stderr).toContain('reserved name refused (shadow): refresh');

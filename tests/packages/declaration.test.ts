@@ -166,17 +166,6 @@ describe.concurrent('the package declaration in the workspace configuration', ()
     expect(existsSync(recordPath(sb, 'pkg-clash'))).toBe(false);
   });
 
-  it('[the-engine-r22] a bare install with a pending declaration and no package installer refuses rc 2 with one line naming the package installer alone, writing nothing', async () => {
-    const sb = sandbox();
-    pkg(sb, 'pkg-x');
-    writeFileSync(conf(sb), 'package.pkg-x: ./catalog/pkg-x\n');
-    rmSync(join(sb, '.contexture/engine'));
-    const before = treeState(sb);
-    const r = await ctx(sb, ['package', 'install']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'ctx: package install: missing package installer\n']);
-    expect(treeState(sb)).toBe(before);
-  });
-
   it('[the-engine-r25] the configuration\'s value readers stay undisturbed by package lines: the resolver still takes the storage driver line', async () => {
     const sb = sandbox();
     writeFileSync(conf(sb), 'package.pkg-z: ./catalog/pkg-z --as=z=y\nstorage.driver: nosuchdriver\n');

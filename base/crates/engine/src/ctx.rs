@@ -1,0 +1,301 @@
+//! The native ctx, the binary placed at .contexture/ctx: the top level case in the shell
+//! engine's order (no argument or a sole --help or -h, help [--all], the builtins run, compose,
+//! package, search, and config, the private commands, every other first word a module target),
+//! then a module target's dispatch: discovery with its warnings on every attempt, the retired
+//! session target, the workspace root entered, the module's help forms, --diagnose, the retired
+//! unit verbs, the verb checked engine side with its sole help flags and its declared
+//! subcommand slot, and the verb's script exec'd from the workspace root with the dispatch
+//! exports (CTX_ROOT, CTX_MODULE_DIR, CTX_MODULE the installed name, CTX_BIN, LC_ALL=C) and its
+//! own scratch root, a dead run's root swept first. The workspace root is the parent of the
+//! folder holding ctx.
+
+use std::ffi::OsString;
+use std::process::Command;
+
+use ctx_storage::sys::{is_file, os_bytes, path_of, q};
+
+use crate::help::{err, put, Help, To};
+use crate::listing::{module_dir, Drawer};
+
+/// cd to the workspace root, PWD following it as the shell's cd set it.
+pub fn enter_root(root: &[u8]) -> bool {
+    if std::env::set_current_dir(path_of(root)).is_err() {
+        return false;
+    }
+    std::env::set_var("PWD", path_of(root));
+    true
+}
+
+/// retired_replacement: a retired record verb's replacement.
+fn retired(v: &[u8]) -> Option<&'static [u8]> {
+    let r: &'static [u8] = match v {
+        b"append" => b"use record, task add, finding add",
+        b"amend" => b"use task update",
+        b"query" => b"use entry show, entry list, entry closure, finding show, get, search, list, refs-to, lane show",
+        b"flip" => b"use task start, complete, reopen",
+        b"drop" => b"use task drop",
+        b"next" => b"use list (the next task is derived from the backlog)",
+        b"resolve" => b"use get <unit>/<kind>/<id>, the path everything after unit# in an address",
+        _ => return None,
+    };
+    Some(r)
+}
+
+const COMPOSE_HELP: &[u8] = b"usage: ctx compose [--check]
+composes the generated law layer from the core law source and the laws of the effective modules, or verifies it current; --check writes nothing and reads a stale layer as rc 1
+exit codes: 0 current or composed; 1 stale under --check, or a content refusal; 2 an I/O refusal or a missing composer
+";
+
+pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    let Some(d) = Drawer::of_entry(argv0) else {
+        err(b"cannot enter the drawer");
+        return 2;
+    };
+    let r = std::cell::OnceCell::new();
+    let help = || Help::new(&d, r.get_or_init(|| d.reserved()));
+    let rest = args.get(1..).unwrap_or_default();
+    let words = a.get(1..).unwrap_or_default();
+    match a.first().map(Vec::as_slice) {
+        None => {
+            help().top(To::Out);
+            0
+        }
+        Some(f @ (b"--help" | b"-h")) => {
+            if a.len() != 1 {
+                err(&q(&[b"unknown command: ", f]));
+                return 1;
+            }
+            help().top(To::Out);
+            0
+        }
+        Some(b"help") => match words {
+            [] => {
+                help().top(To::Out);
+                0
+            }
+            [all] if all == b"--all" => {
+                let h = help();
+                h.top(To::Out);
+                i32::from(!h.blocks())
+            }
+            _ => {
+                err(b"help accepts only --all as an extra argument");
+                1
+            }
+        },
+        Some(b"run") => crate::run::main(argv0, rest),
+        Some(b"compose") => compose(&d, rest),
+        Some(b"package") => crate::package::verbs::main(&d, words),
+        Some(b"search") => crate::search::main(argv0, rest),
+        Some(b"config") => crate::config::assembly::verb(&d.dir, words),
+        Some(b"_hooks") => crate::hooks::main(argv0, rest),
+        Some(b"_module") => crate::private::module(rest),
+        Some(b"_reserved") => crate::private::reserved(argv0, rest),
+        Some(b"_builtin") => crate::private::builtin(rest),
+        Some(b"_package") => crate::package::manifest::reader(rest),
+        Some(target) => dispatch(help(), target, words),
+    }
+}
+
+/// compose_builtin: a sole --help or -h answered here, else the core's composer exec'd with the
+/// arguments, streams, and exit code unchanged.
+fn compose(d: &Drawer, args: &[OsString]) -> i32 {
+    if let [one] = args {
+        if one == "--help" || one == "-h" {
+            put(To::Out, COMPOSE_HELP);
+            return 0;
+        }
+    }
+    let c = q(&[&d.dir, b"/laws/compose"]);
+    if !is_file(&c) {
+        err(b"compose: missing composer: .contexture/laws/compose");
+        return 2;
+    }
+    let mut cmd = Command::new(path_of(&c));
+    cmd.args(args);
+    exec(cmd, &c)
+}
+
+/// The program takes the process over in the caller's entry signal state; a file of no
+/// executable format runs by the system shell, as the shell's exec ran it (the C library's
+/// execvp reads it as a script). Returns only when it cannot start, with the shell's status:
+/// 127 not found, else 126.
+fn exec(mut c: Command, file: &[u8]) -> i32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        ctx_storage::entry::child(&mut c);
+        let e = c.exec();
+        let why = if e.kind() == std::io::ErrorKind::NotFound { "not found" } else { "Permission denied" };
+        err(&q(&[file, b": ", why.as_bytes()]));
+        if e.kind() == std::io::ErrorKind::NotFound {
+            127
+        } else {
+            126
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        ctx_storage::entry::child(&mut c);
+        match c.status() {
+            Ok(s) => crate::children::status_rc(s),
+            Err(e) => {
+                err(&q(&[file, b": ", e.to_string().as_bytes()]));
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    127
+                } else {
+                    126
+                }
+            }
+        }
+    }
+}
+
+/// A module target: discovery's warnings on every attempt, then its help forms, --diagnose, or
+/// a verb.
+fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
+    let mods = h.listed();
+    if target == b"session" {
+        put(To::Err, b"ctx session retired: use ctx unit\n");
+        return 1;
+    }
+    let d = h.d;
+    if !enter_root(&d.root) {
+        err(&q(&[b"cannot enter workspace root: ", &d.root]));
+        return 1;
+    }
+    let Some(md) = mods.iter().any(|m| m == target).then(|| module_dir(d, target)).flatten() else {
+        err(&q(&[b"unknown command: ", target]));
+        return 1;
+    };
+    let Some((first, rest)) = args.split_first() else {
+        h.module(target, To::Out);
+        return 0;
+    };
+    match first.as_slice() {
+        b"help" | b"--help" | b"-h" => {
+            let Some((v, more)) = rest.split_first() else {
+                h.module(target, To::Out);
+                return 0;
+            };
+            if h.verb_exists(&md, v) {
+                if more.is_empty() {
+                    h.verb(target, v, To::Out);
+                    return 0;
+                }
+                return help_sub(&mut h, target, &md, v, more);
+            }
+            if more.is_empty() && target == b"unit" {
+                if let Some(repl) = retired(v) {
+                    put(To::Err, &q(&[b"ctx unit ", v, b" retired: ", repl, b"\n"]));
+                    return 1;
+                }
+            }
+            err(&q(&[b"unknown verb: ", v]));
+            h.module(target, To::Err);
+            1
+        }
+        b"--diagnose" => {
+            if !h.verb_exists(&md, b"diagnose") {
+                err(&q(&[target, b" does not support --diagnose"]));
+                return 1;
+            }
+            if let Some(rc) = help_first(&mut h, target, b"diagnose", rest).or_else(|| sub_first(&mut h, target, &md, b"diagnose", rest)) {
+                return rc;
+            }
+            run(d, target, &md, b"diagnose", rest, None)
+        }
+        verb => {
+            if target == b"unit" {
+                if let Some(repl) = retired(verb) {
+                    put(To::Err, &q(&[b"ctx unit ", verb, b" retired: ", repl, b"\n"]));
+                    return 1;
+                }
+            }
+            if !h.verb_exists(&md, verb) {
+                err(&q(&[b"unknown verb: ", verb]));
+                h.module(target, To::Err);
+                return 1;
+            }
+            if let Some(rc) = help_first(&mut h, target, verb, rest).or_else(|| sub_first(&mut h, target, &md, verb, rest)) {
+                return rc;
+            }
+            let scratch = crate::children::scratch_root(&d.tmp());
+            run(d, target, &md, verb, rest, scratch)
+        }
+    }
+}
+
+/// The verb's script exec'd from the workspace root with the dispatch exports; a scratch root
+/// exported when the dispatch named one (--diagnose names none, an inherited one passing).
+fn run(d: &Drawer, m: &[u8], md: &[u8], verb: &[u8], args: &[Vec<u8>], scratch: Option<Vec<u8>>) -> i32 {
+    let file = q(&[md, b"/scripts/", verb]);
+    let mut c = Command::new(path_of(&file));
+    c.args(args.iter().map(|x| path_of(x)))
+        .current_dir(path_of(&d.root))
+        .env("PWD", path_of(&d.root))
+        .env("CTX_ROOT", path_of(&d.root))
+        .env("CTX_MODULE_DIR", path_of(md))
+        .env("CTX_MODULE", path_of(m))
+        .env("CTX_BIN", path_of(&d.ctx_bin()))
+        .env("LC_ALL", "C");
+    if let Some(s) = scratch {
+        c.env("CTX_SCRATCH_ROOT", path_of(&s));
+    }
+    exec(c, &file)
+}
+
+/// verb_help_first: a sole -h or --help after the verb prints its table rc 0; followed by
+/// anything it refuses rc 1.
+fn help_first(h: &mut Help, m: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32> {
+    let f = args.first().filter(|f| *f == b"--help" || *f == b"-h")?;
+    if args.len() == 1 {
+        h.verb(m, v, To::Out);
+        return Some(0);
+    }
+    err(&q(&[m, b" ", v, b": ", f, b" takes no further argument; help is ctx ", m, b" ", v, b" ", f, b" alone"]));
+    Some(1)
+}
+
+/// verb_sub_first: for a verb declaring subcommands, a first argument not starting with a dash
+/// is its subcommand slot: an unknown word refuses rc 1 with the verb's table on stderr; after
+/// a declared one a sole -h or --help prints the section's table rc 0, followed by anything it
+/// refuses rc 1.
+fn sub_first(h: &mut Help, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32> {
+    let s = args.first().filter(|s| s.first() != Some(&b'-'))?;
+    let names = h.subs(m, md, v);
+    if names.is_empty() {
+        return None;
+    }
+    if !names.contains(s) {
+        err(&q(&[m, b" ", v, b": unknown subcommand: ", s]));
+        h.verb(m, v, To::Err);
+        return Some(1);
+    }
+    let f = args.get(1).filter(|f| *f == b"--help" || *f == b"-h")?;
+    if args.len() == 2 {
+        h.sub(m, v, s, To::Out);
+        return Some(0);
+    }
+    err(&q(&[m, b" ", v, b" ", s, b": ", f, b" takes no further argument; help is ctx ", m, b" ", v, b" ", s, b" ", f, b" alone"]));
+    Some(1)
+}
+
+/// verb_help_sub: ctx <module> help <verb> <sub> prints the section's table rc 0; a name no
+/// section declares refuses rc 1 with the verb's table on stderr; a further argument refuses.
+fn help_sub(h: &mut Help, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> i32 {
+    let names = h.subs(m, md, v);
+    let Some(s) = args.first() else { return 1 };
+    if !names.contains(s) {
+        err(&q(&[m, b" ", v, b": unknown subcommand: ", s]));
+        h.verb(m, v, To::Err);
+        return 1;
+    }
+    if args.len() > 1 {
+        err(&q(&[m, b" ", v, b" ", s, b": help takes no further argument; help is ctx ", m, b" help ", v, b" ", s]));
+        return 1;
+    }
+    h.sub(m, v, s, To::Out);
+    0
+}

@@ -339,28 +339,6 @@ describe.concurrent('ctx package uninstall: the data answer', () => {
     expect(tree(sb)).toBe(before);
   });
 
-  it('[the-engine-r22, modules-r13, modules-r15] a direct call of the uninstaller or the installer without CTX_ROOT counts and deletes in the workspace its package path names, never in the workspace it runs from', async () => {
-    const sb = sandbox();
-    await memos(sb);
-    const other = sandbox();
-    await memos(other, '', ['a/b', 'c/d', 'e/f']);
-    const direct = (verb: string, env: Record<string, string>): Promise<Run> =>
-      exec(join(sb, '.contexture/engine'), ['package', verb, join(sb, 'catalog/pkg-memos')], { cwd: other, env });
-    const asked = await direct('uninstall', {});
-    expect([asked.code, asked.stderr]).toEqual([1, `package-uninstall: uninstalling 'pkg-memos' leaves its data: memos (2 keys); ${ASK}\n`]);
-    const del = await direct('uninstall', { CTX_PACKAGE_DATA: 'delete' });
-    expect(del.code).toBe(0);
-    expect(del.stdout.endsWith('package-uninstall: deleted 2 keys of memos\n')).toBe(true);
-    expect(existsSync(join(sb, 'memos/a/b'))).toBe(false);
-    expect(await listed(other, 'memos')).toEqual(['a/b', 'c/d', 'e/f']);
-    const held = sandbox();
-    const p = await memos(held, 'notebook', ['a/b']);
-    const empty = sandbox();
-    await memos(empty, 'notebook', []);
-    const moved = await exec(join(held, '.contexture/engine'), ['package', 'install', p], { cwd: empty, env: { CTX_PACKAGE_AS: 'memos=journal' } });
-    expect([moved.code, moved.stderr]).toEqual([1, "package-install: the re-install would leave the data of module 'memos' (namespace 'notebook', 1 key) undeclared; uninstall the package with --keep-data or --delete-data as the human answers, then install it\n"]);
-  });
-
   it('[modules-r15] the same package returns over its kept data only while the returning module declares it under the kept roots: a version without its data file, or storing it under another root, refuses rc 1 before any write and the kept data stays', async () => {
     const sb = sandbox();
     const p = memosPkg(sb, 'pkg-memos', 'memos', 'root: memos-v1\nkey: <a>/<b>\n');

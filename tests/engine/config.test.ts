@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { leaks } from '../support/drawer';
@@ -220,7 +220,7 @@ describe.concurrent('the ctx config builtin', () => {
     expect(treeState(sb)).toBe(before);
   });
 
-  it('[the-engine-r-08d1g] supports load/get on --as aliases, --module=storage legacy warnings, --module without config, malformed schemas rc 1, malformed keys, and a missing configuration entry rc 2', async () => {
+  it('[the-engine-r-08d1g] supports load/get on --as aliases, --module=storage legacy warnings, --module without config, malformed schemas rc 1, and malformed keys', async () => {
     const sb = stage('posix', 'config-edges');
     const pkg = plantPkg(sb, 'pkg-memo', 'memo');
     put(join(pkg, '.contexture/extensions/modules/memo/config'), 'limit: optional integer min 1 default 20\n  Max memos.\n');
@@ -264,12 +264,6 @@ describe.concurrent('the ctx config builtin', () => {
     });
     expect((await run(sb, ['config', 'load'])).code).toBe(1);
     expect((await run(sb, ['config', 'schema'])).code).toBe(1);
-
-    // A missing configuration entry refuses cleanly rc 2
-    rmSync(join(sb, '.contexture/engine'));
-    const noLib = await run(sb, ['config', 'load']);
-    expect([noLib.code, noLib.stdout]).toEqual([2, '']);
-    expect(noLib.stderr).toContain('missing internal config library');
   });
 });
 

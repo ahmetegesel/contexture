@@ -34,10 +34,6 @@
 # listed line or a removed writer updates this table in the same change.
 
 # names
-scratch	base/.contexture/ctx	pr_out	assigned $(mktemp $pr_tmp_dir/pkg-probe.$$.XXXXXX 2>/dev/null)
-scratch	base/.contexture/ctx	pr_tmp_dir	assigned $root/.contexture/tmp
-scratch	base/.contexture/ctx	vs_base	assigned $root/.contexture/tmp
-scratch	base/.contexture/ctx	vs_d	assigned $vs_base/verb.*, $vs_base/pkg-install.*, $vs_base/pkg-uninstall.*
 scratch	base/.contexture/modules/store/scripts/store	SCR	assigned $(mktemp -d $scratch/store.XXXXXX 2>/dev/null)
 scratch	base/.contexture/modules/store/scripts/store	scratch	assigned ${CTX_SCRATCH_ROOT:-$CTX_ROOT/.contexture/tmp}
 scratch	base/.contexture/modules/store/scripts/store	sn_f	assigned $@
@@ -234,5 +230,4 @@ payload	install.sh	the installer places the drawer code, the catalog, and the lo
 # store
 
 # tmp-fallback
-tmp-fallback	base/.contexture/ctx	the package probe's output falls back to the system temp when the drawer cannot hold it	    pr_out=$(mktemp "${TMPDIR:-/tmp}/pkg-probe.$$.XXXXXX" 2>/dev/null) || pr_out=""
 tmp-fallback	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	the docs module's scratch falls back to the system temp when the drawer cannot hold it	  ds_base="${TMPDIR:-/tmp}"
