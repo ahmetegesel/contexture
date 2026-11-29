@@ -529,18 +529,19 @@ stderr goes to `/dev/null`, never with a special builtin such as `:`: a special 
 own redirect cannot open its file ends a dash shell then and there, so the `||` after it never
 prints its refusal line (bash goes on), and a shell reports a failing redirect before a
 trailing `2>/dev/null` applies, so the group carries the silence. The drivers' `scratch_new`,
-the unit data script's `u_new`, the store module's `scr_new`, the configuration writer, the
-driver run's configuration save, the move engine, the codec, the field validator, and the
-behavior test's fixtures all take that form. The governance special builtin guard census
+the unit data script's `u_new`, the store module's `scr_new`, the driver run's configuration
+save, the move engine, the codec, the field validator, and the behavior test's fixtures all
+take that form (the configuration writer and the human's answer are the native configuration
+owner's, outside the shell). The governance special builtin guard census
 (`tests/governance/builtin-guards.test.ts`) holds the shipped shell to it: a special builtin's
 own file redirect (a device or a descriptor dup left out) read by a `||` or `&&` with nothing
 between but redirections, a group's close, and further `&&` members, or as the condition of
 an `if`, `elif`, or loop before its `then` or `do`, reads red, a case arm's command after its
 pattern, a redirect with no blank after the builtin, a clobber, and a file redirect after a
 descriptor dup included, a subshell's or a substitution's close between them standing (dash
-ends only the subshell, and the parent reads it); the configuration library's two
-`exec < "$CTX_PACKAGE_TTY" || exit 2` lines inside the asking subshells stand on an exact
-allow list, since dash's own exit there gives the answer their silent guard gives. It reads
+ends only the subshell, and the parent reads it); a guard whose answer dash's own exit gives
+alike would stand on an exact allow list, empty since the asking subshells' answer seam turned
+native. It reads
 logical lines, so its static limit is a reader on a later line than the builtin: a multi line
 group whose close and `||` sit below it reads green, and such a guard keeps to the one line
 form.
@@ -970,12 +971,12 @@ move described above). The setting is the installer's: `ctx store config set dri
 `unset driver` refuse naming `ctx package install` and `ctx package uninstall` (an unset
 lands only while the configured driver resolves nothing, so nothing is reachable through it),
 and an installed driver package's own settings refuse a change while its driver holds data.
-The baseline is `posix`. `driver-resolver` reads the configuration in the shared config
-library's file grammar (`cfg_get_file` in `base/.contexture/config-lib`: unified `:` / `=`
+The baseline is `posix`. `driver-resolver` reads the configuration through the native
+configuration reader it shares with the engine's configuration owner (unified `:` / `=`
 grammar, exact key matching, quote unwrapping, inline `#` comment stripping, first non-empty
-value wins), natively and without sourcing the library, so a drawer without it reads the
-same; a file holding a NUL byte or invalid UTF-8 reads as holding no value, and a malformed
-quoted value skips its key for the next one. The legacy `.contexture/storage.conf` and the `session.storage.driver` key stay readable as
+value wins), so a drawer without `config-lib` reads the same; a file holding a NUL byte or
+invalid UTF-8 reads as holding no value, and a malformed quoted value skips its key for the
+next one, where the configuration owner refuses each with its own line. The legacy `.contexture/storage.conf` and the `session.storage.driver` key stay readable as
 transitional compatibility.
 
 The one off overrides, `--driver=<name>` or `-d <name>` on the resolver and
