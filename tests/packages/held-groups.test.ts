@@ -1,16 +1,18 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
-import { addModule, newPkg, recordPath, writeManifest } from '../support/packages';
+import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { alive } from '../support/procs';
 import { stage } from '../support/stage';
+import { put } from '../support/tree';
 import { seam, twinPkg } from '../support/twin';
 
 // The held children of a driver package run start in a process group of their own, noted in
 // the run folder, so the next run stops a stopped run's orphans before it recovers its move;
-// and an answer written into a broken pipe ends the run by SIGPIPE once its scratch is gone.
+// an answer written into a broken pipe ends the run by SIGPIPE once its scratch is gone; and a
+// signal to ctx is the in process run's own, so a feature install leaves nothing running.
 
 const SLOW = { timeout: 1_200_000 };
 const ctx = (sb: string, args: readonly string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, timeout: 600_000 });
@@ -70,5 +72,31 @@ describe.concurrent('held children in a process group of their own', () => {
     expect([code, signal]).toEqual([null, 'SIGPIPE']);
     expect(existsSync(recordPath(sb, 'pkg-pipe'))).toBe(true);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.'))).toEqual([]);
+  });
+
+  it('[the-engine-r22] a termination sent to ctx alone during a feature install stops the run at its next step: its foreground hook ends first, the overlay and its record stand together, the package line stays unwritten, and a rerun finishes it', async () => {
+    const sb = stage('posix', 'held-feature-term');
+    const p = newPkg(sb, 'pkg-term');
+    addModule(p, 'term');
+    put(join(p, '.contexture/extensions/modules/term/install'), '#!/bin/sh\necho $$ > "$CTX_ROOT/term.pid"\nsleep 2\n');
+    writeManifest(p);
+    const run = launch('.contexture/ctx', ['package', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
+    let hook = 0;
+    const hookAtExit = new Promise<boolean>((done) => run.child.on('exit', () => done(hook > 0 && alive(hook))));
+    hook = await waitFor(join(sb, 'term.pid'));
+    run.signal('SIGTERM');
+    expect(await hookAtExit).toBe(false);
+    const r = await run.result;
+    expect([r.code, r.stdout]).toEqual([143, '']);
+    const recorded = recordText(sb, 'pkg-term').split('\n').filter((l) => l.startsWith('file ')).map((l) => l.split(/\s+/)[3]).sort();
+    const tree = extPath(sb, 'modules/term');
+    const onDisk = (readdirSync(tree, { recursive: true }) as string[]).filter((f) => statSync(join(tree, f)).isFile()).map((f) => `.contexture/extensions/modules/term/${f}`).sort();
+    expect(recorded).toEqual(onDisk);
+    const config = (): string => (existsSync(join(sb, '.contexture/config')) ? readFileSync(join(sb, '.contexture/config'), 'utf8') : '');
+    expect(config()).not.toContain('package.pkg-term');
+    expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.'))).toEqual([]);
+    const again = await ctx(sb, ['package', 'install', p]);
+    expect(again.code, again.stderr).toBe(0);
+    expect(config()).toMatch(/^package\.pkg-term: /m);
   });
 });
