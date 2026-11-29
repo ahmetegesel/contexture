@@ -16,6 +16,7 @@ export const PLACED: readonly string[] = [
   'base/.contexture/storage/scripts/store-move',
   'base/.contexture/storage/scripts/driver-behavior',
   'base/.contexture/engine',
+  'base/.contexture/modules/unit/scripts/data',
 ];
 // the Rust sources under base/, and cargo's output when it runs inside base/ without
 // CARGO_TARGET_DIR, never shipped: the stage, the payload censuses, and install.sh's payload

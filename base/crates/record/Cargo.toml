@@ -1,0 +1,15 @@
+[package]
+name = "ctx-record"
+description = "The record engine of the native ctx: the unit module's artifacts, their model, and their operations"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ctx_record"
+path = "src/lib.rs"
+
+[dependencies]
+ctx-storage = { path = "../storage" }

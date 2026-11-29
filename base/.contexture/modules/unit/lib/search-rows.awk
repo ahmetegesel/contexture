@@ -16,11 +16,75 @@
 # The environment: SR_QUERY, SR_MODE, SR_LIMIT, SR_TYPE, SR_FANOUT.
 
 BEGIN {
+  CTRL = ""
+  for (c_i = 1; c_i < 32; c_i++) CTRL = CTRL sprintf("%c", c_i)
   SRTYPE = ENVIRON["SR_TYPE"]
   if (SRTYPE == "all") SRTYPE = ""
   SRFAN = (ENVIRON["SR_FANOUT"] == "1")
   SRLIMIT = ENVIRON["SR_LIMIT"] + 0
   SRROWS = 0
+}
+
+# The JSON string body and the payload decode, the two functions the merge read from the
+# record engine before it moved into the binary.
+function jesc(s,   n, P, i, o, c, p) {
+  if (index(s, "\\") > 0) {
+    n = split(s, P, /\\/)
+    o = P[1]
+    for (i = 2; i <= n; i++) o = o "\\" "\\" P[i]
+  } else o = s
+  if (index(o, "\"") > 0) {
+    n = split(o, P, /"/)
+    o = P[1]
+    for (i = 2; i <= n; i++) o = o "\\" "\"" P[i]
+  }
+  if (o ~ /[\001-\037]/) {
+    n = split(o, P, "\n")
+    o = P[1]
+    for (i = 2; i <= n; i++) o = o "\\" "n" P[i]
+    n = split(o, P, /\t/)
+    o = P[1]
+    for (i = 2; i <= n; i++) o = o "\\" "t" P[i]
+    n = split(o, P, /\r/)
+    o = P[1]
+    for (i = 2; i <= n; i++) o = o "\\" "r" P[i]
+    if (o ~ /[\001-\037]/) {
+      p = ""
+      n = length(o)
+      for (i = 1; i <= n; i++) {
+        c = substr(o, i, 1)
+        if (index(CTRL, c)) p = p sprintf("\\u%04x", index(CTRL, c))
+        else p = p c
+      }
+      o = p
+    }
+  }
+  return o
+}
+
+function jstr(s) { return "\"" jesc(s) "\"" }
+
+function pdec(v,   n, A, i, o, p, e) {
+  if (index(v, "\\") == 0) return v
+  n = split(v, A, /\\/)
+  o = A[1]
+  i = 2
+  while (i <= n) {
+    p = A[i]
+    if (p == "") {
+      o = o "\\"
+      if (i + 1 <= n) o = o A[i + 1]
+      i += 2
+      continue
+    }
+    e = substr(p, 1, 1)
+    if (e == "n") o = o "\n" substr(p, 2)
+    else if (e == "t") o = o "\t" substr(p, 2)
+    else if (e == "r") o = o "\r" substr(p, 2)
+    else o = o "\\" p
+    i++
+  }
+  return o
 }
 
 /^@unit\t/ {

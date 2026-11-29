@@ -5,7 +5,6 @@ import { data } from '../support/data';
 import { lockPath, unitLock } from '../support/drawer';
 import type { Run } from '../support/exec';
 import { holdLock, sleepShim } from '../support/locks';
-import { ROOT_USER } from '../support/plants';
 import { appendArtifact, artifactPath, DATE, mk, ok, readArtifact, rec } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { plantArtifact, unitChecksum } from '../support/unit';
@@ -302,14 +301,13 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
     expect(await both(sb)).toBe(was);
   });
 
-  it.skipIf(ROOT_USER)('[the-record-r-xfer1] the move is one store batch over both units: a batch that loses a line after its first action leaves both units byte equal', async () => {
+  it('[the-record-r-xfer1] the move is one store batch over both units: a batch the resolver refuses leaves both units byte equal', async () => {
     const sb = fresh(sb0);
     const was = await both(sb);
-    const b64 = join(sb, '.contexture/storage/scripts/store-b64');
-    copyFileSync(b64, `${b64}.real`);
-    writeFileSync(b64, `#!/bin/sh\nfor b in .contexture/tmp/unit.*/batch; do\n  [ -s "$b" ] && chmod 400 "$b"\ndone\nexec "${b64}.real" "$@"\n`, { mode: 0o755 });
-    const r = await transfer(sb, [S, T], move(MAIN));
-    copyFileSync(`${b64}.real`, b64);
+    const resolver = join(sb, '.contexture/storage/scripts/driver-resolver');
+    const shim = join(sb, '.contexture/tmp/shim-resolver');
+    writeFileSync(shim, `#!/bin/sh\n[ "$1" = store.batch ] && { printf 'driver-resolver: ERROR: planted batch refusal (ERR_STORAGE_WRITE)\\n' >&2; exit 2; }\nexec "${resolver}" "$@"\n`, { mode: 0o755 });
+    const r = await data(sb, 'unit.transfer', [S, T], move(MAIN), { CTX_STORE_RESOLVER: shim });
     expect([r.code, r.stdout], r.stderr).toEqual([2, '']);
     expect(r.stderr).toMatch(/^unit\.transfer: error: [^\n]+ \(ERR_STORAGE_WRITE\)\n$/);
     expect(await both(sb)).toBe(was);

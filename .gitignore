@@ -56,5 +56,6 @@ base/.contexture/storage/scripts/store-clear
 base/.contexture/storage/scripts/store-move
 base/.contexture/storage/scripts/driver-behavior
 base/.contexture/engine
+base/.contexture/modules/unit/scripts/data
 # local tooling stays untracked
 /tools/

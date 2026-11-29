@@ -7,11 +7,19 @@ name = "ctx"
 version = "0.86.0"
 dependencies = [
  "ctx-engine",
+ "ctx-record",
  "ctx-storage",
 ]
 
 [[package]]
 name = "ctx-engine"
+version = "0.86.0"
+dependencies = [
+ "ctx-storage",
+]
+
+[[package]]
+name = "ctx-record"
 version = "0.86.0"
 dependencies = [
  "ctx-storage",

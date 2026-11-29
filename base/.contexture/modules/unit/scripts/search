@@ -131,7 +131,7 @@ while IFS="$tab" read -r su ss; do
 done < "$VB_DIR/scope"
 
 SR_QUERY=$query SR_MODE=$mode SR_LIMIT=$limit SR_TYPE=$type SR_FANOUT=${CTX_SEARCH_FANOUT:-} \
-  awk -f "$VB_LIB/canon.awk" -f "$VB_LIB/model.awk" -f "$VB_LIB/search-rows.awk" < "$VB_DIR/merged" > "$VB_DIR/ans" || exit 2
+  awk -f "$VB_LIB/search-rows.awk" < "$VB_DIR/merged" > "$VB_DIR/ans" || exit 2
 if [ "$json_out" -eq 1 ]; then
   vb_json
 else

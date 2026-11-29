@@ -13,4 +13,5 @@ path = "src/main.rs"
 
 [dependencies]
 ctx-engine = { path = "../engine" }
+ctx-record = { path = "../record" }
 ctx-storage = { path = "../storage" }

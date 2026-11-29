@@ -1,0 +1,164 @@
+//! The record engine of the native ctx: the unit module's data script, answering the record's
+//! operations over the storage layer, one store value per artifact.
+
+pub mod model;
+mod migrate;
+pub mod ops;
+mod ops2;
+mod ops3;
+mod ops4;
+pub mod search;
+pub mod store;
+pub mod text;
+
+use std::ffi::OsString;
+use std::io::{Read, Write};
+
+use ctx_storage::sys::{env_bytes, os_bytes};
+
+use crate::ops::Engine;
+use crate::store::{Store, Work};
+
+/// The data script's entry: one function and its bounded arguments, a payload on stdin, and the
+/// answer on stdout.
+pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    let cmd = a.first().cloned().unwrap_or_default();
+    if cmd == b"capability" || cmd == b"storage.health" {
+        eprintln!("{}: error: unknown function '{}' (ERR_CAPABILITY_UNSUPPORTED)", lossy(&cmd), lossy(&cmd));
+        return 2;
+    }
+    if !known(&cmd) {
+        eprintln!("{}: error: unknown function '{}' (ERR_CAPABILITY_UNSUPPORTED)", lossy(&cmd), lossy(&cmd));
+        return 2;
+    }
+    let store = match Store::new(argv0) {
+        Ok(s) => s,
+        Err(f) => {
+            let _ = std::io::stderr().write_all(&f.stderr);
+            return f.rc;
+        }
+    };
+    let root = store.root.clone();
+    let work = Work::new(&root);
+    let unit = a.get(1).cloned().unwrap_or_default();
+    let cargs = a.get(2..).unwrap_or_default().to_vec();
+    let doc = cmd == b"lane.create" || cmd == b"lane.write_report";
+    let mut payload = std::collections::HashMap::new();
+    let mut docbytes = Vec::new();
+    let mut raw = Vec::new();
+    let _ = std::io::stdin().read_to_end(&mut raw);
+    if doc {
+        docbytes = raw;
+    } else if !raw.is_empty() {
+        let text = String::from_utf8_lossy(&raw);
+        for line in text.split('\n') {
+            if line.is_empty() {
+                continue;
+            }
+            let Some(eq) = line.find('=') else {
+                eprintln!("{}: error: malformed payload line (want key=value) (ERR_INVALID_ARGUMENT)", lossy(&cmd));
+                return 1;
+            };
+            if eq < 1 {
+                eprintln!("{}: error: malformed payload line (want key=value) (ERR_INVALID_ARGUMENT)", lossy(&cmd));
+                return 1;
+            }
+            payload.insert(line.as_bytes()[..eq].to_vec(), crate::text::unescape(&line.as_bytes()[eq + 1..]));
+        }
+    }
+    let doc_size = docbytes.len();
+    let mut e = Engine {
+        fn_name: cmd.clone(),
+        unit,
+        args: cargs,
+        payload,
+        store,
+        work,
+        arts: std::collections::HashMap::new(),
+        units: Vec::new(),
+        lanes: Vec::new(),
+        stage: None,
+        staged: Vec::new(),
+        notice: Vec::new(),
+        doc_size,
+        capture: false,
+        captured: Vec::new(),
+        doc: docbytes,
+    };
+    let ans = match e.dispatch() {
+        Ok(v) => v,
+        Err(f) => {
+            let _ = std::io::stderr().write_all(&f.stderr);
+            return f.rc;
+        }
+    };
+    e.notice = e.store.notice.borrow().clone();
+    let notice = e.notice.clone();
+    let mut ans = ans;
+    if !ans.ends_with(b"\n") {
+        ans.push(b'\n');
+    }
+    let mut out = std::io::stdout();
+    let _ = out.write_all(&ans);
+    let _ = out.flush();
+    if cmd != b"unit.migrate" && cmd != b"unit.sweep" && notice.windows(b"was read from its deprecated fallback root".len()).any(|w| w == b"was read from its deprecated fallback root") {
+        let _ = std::io::stderr().write_all(
+            b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n",
+        );
+    }
+    let _ = env_bytes("CTX_SCRATCH_ROOT");
+    0
+}
+
+fn lossy(b: &[u8]) -> String {
+    String::from_utf8_lossy(b).to_string()
+}
+
+/// The functions the record engine answers; any other name refuses before a payload is read.
+fn known(c: &[u8]) -> bool {
+    matches!(
+        c,
+        b"session.create"
+            | b"session.list"
+            | b"session.active"
+            | b"state.refs"
+            | b"session.load"
+            | b"session.refload"
+            | b"session.board"
+            | b"session.audit"
+            | b"session.stamp"
+            | b"session.objective"
+            | b"session.refs"
+            | b"session.close"
+            | b"session.reopen"
+            | b"session.units"
+            | b"session.refs_to"
+            | b"task.add"
+            | b"task.update"
+            | b"task.start"
+            | b"task.complete"
+            | b"task.reopen"
+            | b"task.drop"
+            | b"task.list"
+            | b"task.get"
+            | b"entry.record"
+            | b"entry.get"
+            | b"entry.list"
+            | b"entry.closure"
+            | b"finding.add"
+            | b"finding.update"
+            | b"finding.supersede"
+            | b"finding.drop"
+            | b"finding.get"
+            | b"finding.list"
+            | b"lane.create"
+            | b"lane.record"
+            | b"lane.write_report"
+            | b"lane.get"
+            | b"search.query"
+            | b"unit.migrate"
+            | b"unit.sweep"
+            | b"unit.transfer"
+    )
+}
