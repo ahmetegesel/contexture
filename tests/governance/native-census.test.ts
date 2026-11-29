@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { type Census, childReach, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-lines';
+import { type Census, childReach, codeLines, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-lines';
 
 // The native censuses, the Rust counterparts of the shell censuses that read the storage core's
 // retired sh files: every write primitive of the native code stands on the table under its
@@ -196,6 +196,35 @@ describe.concurrent('the native process launch census: every program the native 
   it('[the-engine-r6] null check: a planted launch in a function that applies the child state reaches it', () => {
     const p = planted(RESOLVER, ['fn plant_ok() { let mut c = Command::new("x"); crate::entry::child(&mut c); let _ = c.status(); }']);
     expect(childReach(p.root, scan(p.root, 'launch', rows, [p.file]).flagged, [p.file])).toEqual([]);
+  });
+
+  // a literal naming a shell or awk, by its name or by a path ending in it: what a launch could
+  // start by a path the PATH never resolves, which the failing shell shims cannot see
+  const SHELLISH = /^(?:\S*\/)?(?:sh|bash|dash|zsh|ksh|awk|gawk|mawk|nawk)$/;
+  const shellLines = (root: string, files: readonly string[] = rustFiles(root)) =>
+    files.flatMap((f) => codeLines(root, f)).filter((l) => [...l.text.matchAll(/b?"((?:[^"\\]|\\.)*)"/g)].some((m) => SHELLISH.test(m[1]!)));
+  const shellLiterals = (root: string, files?: readonly string[]): string[] =>
+    shellLines(root, files)
+      .filter((l) => !rows.some((r) => r.census === 'launch' && (r.cls === 'extension' || r.cls === 'shell') && r.file === l.file && r.text === l.text))
+      .map((l) => `${l.file}:${l.at}: ${l.text}`);
+
+  it('[the-engine-r6] every literal naming a shell or awk, by name or by path, stands on a listed launch of an extension part or the driver script fallback, so no other line can start one by a computed path', () => {
+    expect(shellLines(ROOT).map((l) => l.file).sort()).toEqual([PACKAGE, RESOLVER, RUN, SEARCH].sort());
+    expect(shellLiterals(ROOT)).toEqual([]);
+  });
+
+  it.each([
+    ['a shell path held in a constant', 'const SHELL: &str = "/bin/sh";'],
+    ['an awk path in bytes', 'fn plant() -> &\'static [u8] { b"/usr/bin/awk" }'],
+    ['a shell by its name', 'fn plant() -> &\'static str { "bash" }'],
+  ])('[the-engine-r6] %s planted in a source reads one remainder', (_name, line) => {
+    const p = planted(RESOLVER, [line]);
+    expect(shellLiterals(p.root, [p.file])).toHaveLength(1);
+  });
+
+  it('[the-engine-r6] prose naming a shell adds no remainder', () => {
+    const p = planted(RESOLVER, ['fn plant() -> &\'static [u8] { b"run by sh as the shell ran it" }']);
+    expect(shellLiterals(p.root, [p.file])).toEqual([]);
   });
 
   it('a line copied from a listed launch reads one remainder, since a row allows one line', () => {

@@ -1,10 +1,11 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { dataFile } from '../support/data-file';
 import { lockPath, moveMarker } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
+import { failingShells } from '../support/no-shell';
 import { holdMove, moveToken } from '../support/locks';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -23,16 +24,6 @@ const CRLF = (lf: string): string => lf.replace(/\n/g, '\r\n');
 
 const tool = (sb: string, name: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}): Promise<Run> =>
   exec(join(sb, SCRIPTS, name), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env }, timeout: RUN_MS });
-
-// a PATH whose sh, bash, and awk fail, each logging its name, ahead of the real PATH
-function failingShells(): { env: Record<string, string>; ran: () => string[] } {
-  const dir = sandbox('no-shell');
-  const bin = join(dir, 'bin');
-  mkdirSync(bin);
-  const log = join(dir, 'ran');
-  for (const name of ['sh', 'bash', 'awk']) writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' '${name}' >> '${log}'\nexit 97\n`, { mode: 0o755 });
-  return { env: { PATH: `${bin}:${process.env.PATH ?? ''}` }, ran: () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []) };
-}
 
 // a second native driver: the posix binary installed as a driver package of another name (it
 // writes the same posix layout, so a move between the two holds keys on one side only)
