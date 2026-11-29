@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { versionOf } from '../support/laws';
 import { TRIPLES } from '../support/release';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -131,7 +132,57 @@ function legs(w: Workflow): string[] {
   return out;
 }
 
+// the version a tag must name, read from the index the ship breath stages: base/Cargo.toml's
+// workspace version against each workspace package base/Cargo.lock pins (the workflows build
+// --locked, so a bump the staged lock lacks fails every leg) and the loader's and the core law
+// source's headers (ctx --version and the loader name one version)
+function stagedVersionDrift(root: string): string[] {
+  const show = (rel: string): string => git(root, 'show', `:${rel}`).stdout;
+  const want = /^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m.exec(show('base/Cargo.toml'))?.[1];
+  if (!want) return ['the staged base/Cargo.toml names no workspace version'];
+  const members = show('base/Cargo.lock')
+    .split('\n[[package]]\n')
+    .slice(1)
+    .filter((b) => !/^source = /m.test(b))
+    .map((b) => [/^name = "([^"]+)"$/m.exec(b)?.[1], /^version = "([^"]+)"$/m.exec(b)?.[1]] as const);
+  const out = members.length === 0 ? ['the staged base/Cargo.lock pins no workspace package'] : [];
+  for (const [name, v] of members) if (v !== want) out.push(`the staged base/Cargo.lock pins ${name} ${v}, base/Cargo.toml says ${want}`);
+  for (const rel of ['base/AGENTS.md', 'base/.contexture/laws/core.md']) {
+    const v = versionOf(show(rel));
+    if (v !== want) out.push(`the staged ${rel} names v${v}, base/Cargo.toml says ${want}`);
+  }
+  return out;
+}
+
 describe.concurrent('the release workflow', () => {
+  it.skipIf(!atTop())('the staged base/Cargo.toml, base/Cargo.lock, loader, and core law source name one version, the one a tag must carry', () => {
+    expect(stagedVersionDrift(ROOT)).toEqual([]);
+    expect(runs(read(RELEASE).jobs?.build).some((s) => s.startsWith('cargo build --release --locked'))).toBe(true);
+  });
+
+  it('null check: a bump staged without the lock the build rewrites, or without the headers, reads red, and only the staged files count', () => {
+    const planted = sandbox('version-drift');
+    expect(git(planted, 'init', '-q').status).toBe(0);
+    const files = ['base/Cargo.toml', 'base/Cargo.lock', 'base/AGENTS.md', 'base/.contexture/laws/core.md'];
+    for (const rel of files) {
+      mkdirSync(join(planted, rel, '..'), { recursive: true });
+      writeFileSync(join(planted, rel), text(join(ROOT, rel)));
+    }
+    const bump = (rel: string, from: RegExp): void => writeFileSync(join(planted, rel), text(join(planted, rel)).replace(from, (m) => m.replace(/\d+\.\d+\.\d+/, '9.9.9')));
+    const stage = (...rels: string[]): void => expect(git(planted, 'add', ...rels).status).toBe(0);
+    stage(...files);
+    expect(stagedVersionDrift(planted)).toEqual([]);
+    bump('base/Cargo.toml', /^version = "[^"]+"$/m);
+    stage('base/Cargo.toml');
+    for (const rel of ['base/Cargo.lock', 'base/AGENTS.md']) bump(rel, rel.endsWith('.lock') ? /^version = "[^"]+"$/gm : /^# contexture v\d+\.\d+\.\d+/);
+    expect(stagedVersionDrift(planted).filter((d) => d.includes('Cargo.lock')).length).toBeGreaterThan(0);
+    stage('base/Cargo.lock', 'base/AGENTS.md');
+    expect(stagedVersionDrift(planted)).toEqual([`the staged base/.contexture/laws/core.md names v${versionOf(text(join(ROOT, 'base/.contexture/laws/core.md')))}, base/Cargo.toml says 9.9.9`]);
+    bump('base/.contexture/laws/core.md', /^# contexture v\d+\.\d+\.\d+/);
+    stage('base/.contexture/laws/core.md');
+    expect(stagedVersionDrift(planted)).toEqual([]);
+  });
+
   const w = read(RELEASE);
 
   it('builds the four shipped triples, each on its runner, and no Windows asset', () => {
