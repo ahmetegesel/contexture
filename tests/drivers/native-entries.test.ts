@@ -179,6 +179,40 @@ describe('declarations and configuration read LF and CRLF alike, and the native 
     expect(answer(await tool(sb, 'driver-resolver', ['store.list', 'notes']), 'store.list').keys).toEqual(['a/b']);
   });
 
+  it.each([
+    ['a plain install', 'notes', 'notes'],
+    ['an install under an alias', 'journal', 'notes'],
+  ])('an install record of CRLF lines reads its module line as its LF form (%s), so the declared root applies as the LF record has it', async (_name, installed, original) => {
+    const sb = stage('posix', 'crlf-record');
+    dataFile(sb, 'extensions', installed, NOTES);
+    const record = join(sb, '.contexture/extensions/.state/pkg-notes.files');
+    const lines = `package pkg-notes\nversion 1.0.0\nkind feature\nmodule ${installed} ${original}\n`;
+    mkdirSync(join(sb, '.contexture/extensions/.state'), { recursive: true });
+    writeFileSync(record, lines);
+    const lf = await tool(sb, 'store-data', [installed]);
+    ok(lf, 'store-data over an LF record');
+    writeFileSync(record, CRLF(lines));
+    expect(await tool(sb, 'store-data', [installed])).toEqual(lf);
+    expect(lf.stdout).toContain(installed === original ? '.contexture/notes' : 'journal');
+  });
+
+  it('a kept declaration whose origin holds CRLF lines lists its package and module as its LF form', async () => {
+    const sb = stage('posix', 'crlf-origin');
+    const kept = join(sb, '.contexture/extensions/.state/retained/journal');
+    mkdirSync(kept, { recursive: true });
+    writeFileSync(join(kept, 'data'), NOTES);
+    const origin = 'package pkg-notes\nversion 1.0.0\nmodule journal notes\n';
+    writeFileSync(join(kept, 'origin'), origin);
+    const lf = await tool(sb, 'store-data', ['--retained']);
+    ok(lf, 'store-data --retained over an LF origin');
+    expect(lf.stdout).toBe('journal\tpkg-notes\tnotes\n');
+    const lfOne = await tool(sb, 'store-data', ['journal']);
+    ok(lfOne, 'store-data journal over an LF origin');
+    writeFileSync(join(kept, 'origin'), CRLF(origin));
+    expect(await tool(sb, 'store-data', ['--retained'])).toEqual(lf);
+    expect(await tool(sb, 'store-data', ['journal'])).toEqual(lfOne);
+  });
+
   it('the storage configuration schema of CRLF lines answers as its LF form', async () => {
     const sb = stage('posix', 'crlf-schema');
     const schema = join(sb, '.contexture/storage/config');

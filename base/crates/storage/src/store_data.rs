@@ -149,7 +149,7 @@ impl Drawer {
                 return Err(if path.starts_with(&cat(&self.retained, b"/")) { origin_unread() } else { unknown_root() });
             };
             for line in records(&content) {
-                let f = awk_fields(line);
+                let f = awk_fields(line.strip_suffix(b"\r").unwrap_or(line));
                 if f.len() == 3 && f[0] == b"module" && f[1] == ns && f[2] != ns {
                     aliased = true;
                 }
@@ -314,7 +314,7 @@ fn retained(d: &Drawer, out: &mut Out) -> i32 {
         let origin = fs::read(path_of(&q(&[&d.retained, b"/", &ns, b"/origin"]))).ok();
         let (mut p, mut m): (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
         for line in origin.as_deref().map(records).unwrap_or_default() {
-            let f = awk_fields(line);
+            let f = awk_fields(line.strip_suffix(b"\r").unwrap_or(line));
             if f.len() == 2 && f[0] == b"package" && p.is_empty() {
                 p = f[1].to_vec();
             }
