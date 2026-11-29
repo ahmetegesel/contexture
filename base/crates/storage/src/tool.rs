@@ -76,8 +76,10 @@ fn release(h: &mut Held) {
     h.clean();
 }
 
+/// The hold stays taken through the exit, so no write into a held tree lands after the cleanup.
 fn on_signal(code: i32) -> ! {
-    release(&mut held());
+    let mut h = held();
+    release(&mut h);
     crate::sys::exit_now(code)
 }
 
