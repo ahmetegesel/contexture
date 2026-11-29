@@ -173,7 +173,7 @@ describe.concurrent('the native process launch census: every program the native 
     expect(rest[0]).toContain(line);
   });
 
-  it('[the-engine-r6] every launch reaches entry::child: its function applies the start\'s child state or calls one that does, or every caller of the command it builds does', () => {
+  it('[the-engine-r6] every launch reaches entry::child: its function applies the start\'s child state or calls one that does, or, when it only builds the command or only starts one it was handed, every caller does', () => {
     const r = scan(ROOT, 'launch', rows);
     expect(r.flagged.length).toBeGreaterThan(20);
     expect(childReach(ROOT, r.flagged)).toEqual([]);
@@ -184,6 +184,7 @@ describe.concurrent('the native process launch census: every program the native 
     ['a builder whose caller starts it without the child state', ['fn plant_make() -> Command { Command::new("x") }', 'fn plant_use() { let _ = plant_make().status(); }']],
     ['a command\'s own spawn in a function that applies no child state', ['fn plant_spawn() { let _ = Command::new("x").spawn(); }']],
     ['a launch beside a thread of std, whose spawn is no start of ours', ['fn plant_thread() { std::thread::spawn(|| ()); let _ = Command::new("x").output(); }']],
+    ['a launch that starts its own command, called by a function that reaches the child state elsewhere', ['fn plant_reached() { let mut c = Command::new("y"); crate::entry::child(&mut c); plant_starts(); }', 'fn plant_starts() { let mut c = Command::new("x"); let _ = c.output(); }']],
   ])('[the-engine-r6] %s reads red', (_name, lines) => {
     const p = planted(RESOLVER, lines);
     const flagged = scan(p.root, 'launch', rows, [p.file]).flagged;

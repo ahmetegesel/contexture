@@ -187,6 +187,10 @@ export function childReach(root: string, launches: readonly RustLine[], files: r
     for (const [k, out] of graph) if (!reach.has(k) && out.some((g) => reach.has(g))) grew = reach.add(k).size > 0;
   }
   const callers = (k: string): string[] => [...graph].filter(([, out]) => out.includes(k)).map(([h]) => h);
-  const ok = (k: string): boolean => reach.has(k) || (callers(k).length > 0 && callers(k).every((h) => reach.has(h)));
+  // a builder hands its command to a caller to start, and a starter starts one its caller built, so
+  // either leans on its callers; a function that builds and starts its own command has no caller to lean on
+  const has = (k: string, re: RegExp): boolean => (body.get(k) ?? []).some((t) => re.test(t));
+  const own = (k: string): boolean => has(k, /\bCommand::new\s*\(/) && has(k, /\.(spawn|status|output)\s*\(/);
+  const ok = (k: string): boolean => reach.has(k) || (!own(k) && callers(k).length > 0 && callers(k).every((h) => reach.has(h)));
   return launches.filter((l) => !ok(key(fileKey.get(l.file) ?? [], l.fn))).map((l) => `${l.file}:${l.at}: ${l.fn}: ${l.text}`);
 }
