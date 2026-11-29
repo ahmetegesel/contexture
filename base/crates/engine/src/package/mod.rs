@@ -308,7 +308,7 @@ pub(crate) fn held(forms: (Command, Command), out: Out, note: &[u8]) -> S<i32> {
 /// A dead run's held group, noted in its folder, stopped before the folder goes.
 pub(crate) fn stop_noted(folder: &[u8]) {
     let Ok(b) = std::fs::read(path_of(&q(&[folder, b"/held"]))) else { return };
-    let digits = ctx_storage::conf::trim(&b);
+    let digits = crate::discovery::trim(&b);
     if let Some(g) = std::str::from_utf8(digits).ok().and_then(|s| s.parse::<i32>().ok()).filter(|&g| g > 1) {
         ctx_storage::sys::kill_group(g, KILL);
     }

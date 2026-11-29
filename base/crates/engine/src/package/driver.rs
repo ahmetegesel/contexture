@@ -591,9 +591,13 @@ impl Dl {
         rc
     }
 
-    /// dl_recover: the move state read first by every driver package run: held refuses rc 2, a
-    /// stale one is recovered, then each stopped run's kept step finished; the exit code.
+    /// dl_recover: the move state read first by every driver package run, once every stopped
+    /// run's held group is stopped: held refuses rc 2, a stale one is recovered, then each stopped
+    /// run's kept step finished; the exit code.
     pub fn recover(&mut self) -> S<i32> {
+        for d in self.runs().into_iter().filter(|d| self.dead(d)) {
+            stop_noted(&d);
+        }
         let rc = self.tool(None, false, b"driver-resolver", &[b"move-state"], b"state.out", b"state.err")?;
         let line = slurp(&self.scr_file(b"state.out"));
         if rc != 0 {
@@ -730,14 +734,15 @@ impl Dl {
 
     /// dl_kept: each stopped run's folder (its pid gone, its held group stopped): an unfinished
     /// step of a move into the configured driver finished, every such folder then removed.
+    /// A stopped run's folder: its pid in its name, never this run's, gone.
+    fn dead(&self, d: &[u8]) -> bool {
+        let p = d.rsplit(|&c| c == b'.').next().unwrap_or_default();
+        is_dir(d) && !p.is_empty() && p.iter().all(u8::is_ascii_digit) && p != std::process::id().to_string().as_bytes() && !alive(p)
+    }
+
     fn kept(&mut self) -> S<i32> {
-        let me = std::process::id().to_string();
         for d in self.runs() {
-            if !is_dir(&d) {
-                continue;
-            }
-            let p = d.rsplit(|&c| c == b'.').next().unwrap_or_default().to_vec();
-            if p.is_empty() || !p.iter().all(u8::is_ascii_digit) || p == me.as_bytes() || alive(&p) {
+            if !self.dead(&d) {
                 continue;
             }
             stop_noted(&d);
