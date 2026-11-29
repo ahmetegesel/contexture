@@ -20,12 +20,17 @@ import { run } from '../support/unit';
 
 const STORAGE_CONFIG = join(ROOT, 'base/.contexture/storage/config');
 const WAIT_S = 60;
-const LOCK_TIMEOUT = { timeout: (WAIT_S + 90) * 1000 };
+// A held lock is refused after the contract's 600 polls of 0.1 s, which is 60 s of sleep but not
+// 60 s of wall clock on a host that stretches a 100 ms sleep: here 600 sleeps took 94 s, so the
+// wait spends about 97 s. These bounds leave room for that granularity, never for a hang: the
+// lower bound still proves the wait happened, and the exec bound is one test's own clock.
+const SLEEP_SLACK_S = 240;
+const LOCK_TIMEOUT = { timeout: (WAIT_S + SLEEP_SLACK_S + 60) * 1000 };
 
 const entry = (sb: string): string => join(sb, '.contexture/engine');
 
 function cfg(sb: string, form: string, args: readonly string[] = [], { env, input, cwd }: { env?: Record<string, string>; input?: string; cwd?: string } = {}): Promise<Run> {
-  return exec(entry(sb), ['config', form, ...args], { cwd: cwd ?? sb, env, input, timeout: (WAIT_S + 60) * 1000 });
+  return exec(entry(sb), ['config', form, ...args], { cwd: cwd ?? sb, env, input, timeout: (WAIT_S + SLEEP_SLACK_S) * 1000 });
 }
 
 // a form whose argument holds bytes an argv string cannot carry, built by printf in a shell

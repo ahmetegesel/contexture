@@ -15,6 +15,10 @@ const scratch = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp'
 const added = (sb: string, before: readonly string[]): string[] => scratch(sb).filter((f) => !before.includes(f));
 const RESIDUE = /^(backlog|knowledge|state|journal|payload|rec)\./;
 const CEILING_MS = 60_000;
+// A held lock is refused after the contract's 600 polls of 0.1 s: 60 s of sleep, but a host that
+// stretches a 100 ms sleep takes far longer in wall clock (600 sleeps took 94 s here, about 97 s
+// of wait), so the bound leaves room for the granularity, never for a hang.
+const LOCK_WAIT_MS = 300_000;
 
 function groupGone(pid: number): boolean {
   try {
@@ -305,7 +309,7 @@ describe.concurrent('a record function whose store call refuses: its own one lin
     expect(relay, 'the plant finds the batch re-frame').not.toBe(text);
     writeFileSync(script, relay);
     for (const s of [sb, planted]) holdLock(s, namespaceLock('unit'), 'live');
-    const [real, plant] = await Promise.all([sb, planted].map((s) => run(s, ['unit', 'record', 'r-unit', '--what=never lands'], { env: sleepShim() })));
+    const [real, plant] = await Promise.all([sb, planted].map((s) => run(s, ['unit', 'record', 'r-unit', '--what=never lands'], { env: sleepShim(), timeout: LOCK_WAIT_MS })));
     refused(real, 'entry.record', 2, 'ERR_STORAGE_LOCKED', LOCKED);
     expect(await unitChecksum(sb, 'r-unit')).toBe(untouched);
     expect([plant.code, plant.stdout, plant.stderr]).toEqual([2, '', `store.batch: error: ${LOCKED} (ERR_STORAGE_LOCKED)\nentry.record: error: ${LOCKED} (ERR_STORAGE_LOCKED)\n`]);

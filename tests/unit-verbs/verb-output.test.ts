@@ -14,6 +14,10 @@ const REPO = 'census-repo';
 const REPORT = ['@report cl', 'VERDICT: done', '', 'FINDINGS ::', '  F1 the census finding', '', 'OPEN ::', '  none', ''].join('\n');
 const MODULES = ['unit', 'lane', 'rhythm', 'store'];
 const REQUIRED_FLOOR = 43;
+// A held lock is refused after the contract's 600 polls of 0.1 s: 60 s of sleep, but a host that
+// stretches a 100 ms sleep takes far longer in wall clock (600 sleeps took 94 s here, about 97 s
+// of wait), so the bound leaves room for the granularity, never for a hang.
+const LOCK_WAIT_MS = 300_000;
 
 interface Row {
   key: string;
@@ -121,9 +125,11 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
         R('a hand unset of the driver', ['store', 'config', 'unset', 'driver']),
       ]);
       const shim = sleepShim();
+      // the lock wait is 600 polls of 0.1 s: a bounded sleep count, not bounded wall clock
+      const lockWait = { env: shim, timeout: LOCK_WAIT_MS };
       for (const [why, lock] of [['a held unit lock', unitLock('ru')], ['a held namespace lock', namespaceLock('unit')]] as const) {
         const release = holdLock(rb, lock, 'live');
-        await R(why, U('record', 'ru', '--what=the locked write'), shim);
+        keep(why, U('record', 'ru', '--what=the locked write'), await run(rb, U('record', 'ru', '--what=the locked write'), lockWait));
         release();
       }
       if (!ROOT_USER) {

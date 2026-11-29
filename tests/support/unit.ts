@@ -8,10 +8,12 @@ import { artifactPath } from './record';
 export interface CtxOptions {
   input?: string | Buffer | null;
   env?: Record<string, string>;
+  /** a bound for a case that waits out the contract's lock timeout: 600 polls of 0.1 s */
+  timeout?: number;
 }
 
-export function run(sb: string, args: readonly string[], { input = '', env }: CtxOptions = {}): Promise<Run> {
-  return exec('./.contexture/ctx', args, { cwd: sb, input, env });
+export function run(sb: string, args: readonly string[], { input = '', env, timeout }: CtxOptions = {}): Promise<Run> {
+  return exec('./.contexture/ctx', args, { cwd: sb, input, env, timeout });
 }
 
 export function printfFormat(value: string | Buffer): string {
@@ -22,8 +24,8 @@ export function printfFormat(value: string | Buffer): string {
 
 const DECODE = 'for a; do v=$(printf "x${a}y"); v=${v#x}; v=${v%y}; set -- "$@" "$v"; shift; done; exec "$@"';
 
-export function execBytes(sb: string, argv: readonly (string | Buffer)[], { input = '', env }: CtxOptions = {}): Promise<Run> {
-  return exec('sh', ['-c', DECODE, 'sh', ...argv.map(printfFormat)], { cwd: sb, input, env });
+export function execBytes(sb: string, argv: readonly (string | Buffer)[], { input = '', env, timeout }: CtxOptions = {}): Promise<Run> {
+  return exec('sh', ['-c', DECODE, 'sh', ...argv.map(printfFormat)], { cwd: sb, input, env, timeout });
 }
 
 export const unit = (sb: string, ...args: string[]): Promise<Run> => run(sb, ['unit', ...args]);
