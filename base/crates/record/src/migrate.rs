@@ -73,7 +73,7 @@ impl Engine {
             return Err(self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot write the census folder"));
         }
         let _ = std::fs::write(path_of(&q_join(&[&mg_dir, b"/units.txt"])), b"");
-        let all = rest[0] == b"--all";
+        let _ = std::fs::write(path_of(&q_join(&[&mg_dir, b"/residual.tsv"])), b"");        let all = rest[0] == b"--all";
         let mut targets: Vec<Vec<u8>> = Vec::new();
         if !all {
             for u in &rest {
@@ -345,7 +345,8 @@ impl Engine {
                 }
             }
         }
-        std::fs::write(path_of(out), &rows).map_err(|_| self.refuse(2, b"ERR_STORAGE_WRITE", b"the residual scan failed"))?;
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path_of(out)).map_err(|_| self.refuse(2, b"ERR_STORAGE_WRITE", b"the residual scan failed"))?;
+        std::io::Write::write_all(&mut f, &rows).map_err(|_| self.refuse(2, b"ERR_STORAGE_WRITE", b"the residual scan failed"))?;
         Ok(())
     }
 }
@@ -375,17 +376,14 @@ fn dangling(t: &[u8], fwd: &[u8]) -> bool {
         return true;
     }
     for o in [&b"journal"[..], b"knowledge", b"backlog", b"lane", b"task", b"finding", b"entry"] {
-        let mut pat = o.to_vec();
-        if find(t, &q_join(&[o, b".md#"])).is_some_and(|p| at_boundary(t, p, b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")) {
+        let slug = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-";
+        if find(t, &q_join(&[o, b".md#"])).is_some_and(|p| at_boundary(t, p, slug) && p + o.len() + 4 < t.len()) {
             return true;
         }
-        pat.extend_from_slice(b"#");
+        let pat = q_join(&[o, b"#"]);
         if let Some(p) = find(t, &pat) {
-            if at_boundary(t, p, b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") {
-                let after = t.get(p + pat.len()).copied();
-                if after.is_some_and(|c| !b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-".contains(&c)) {
-                    return true;
-                }
+            if at_boundary(t, p, slug) && p + pat.len() < t.len() {
+                return true;
             }
         }
     }
@@ -393,18 +391,31 @@ fn dangling(t: &[u8], fwd: &[u8]) -> bool {
         if at_boundary(t, p, b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./#-") {
             let rest = &t[p..];
             let parts: Vec<&[u8]> = rest.split(|&c| c == b'/').collect();
-            if parts.len() >= 3 && matches!(parts[2], b"recipe" | b"journal" | b"report" | b"recipe.md" | b"journal.md" | b"report.md") {
+            if parts.len() >= 3 && is_artifact(parts[2]) {
                 return true;
             }
         }
     }
-    if let Some(p) = find(t, b"/lanes/") {
-        if at_boundary(t, p + 1, b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") {
-            return true;
+    // (sessions|units)/<unit>/lanes/<lane>/(recipe|journal|report), after a character no slug holds
+    for pre in [&b"sessions/"[..], b"units/"] {
+        let mut at = 0;
+        while let Some(p) = find(&t[at..], pre).map(|x| at + x) {
+            if at_boundary(t, p, b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") {
+                if lane_artifact(&t[p + pre.len()..]) {
+                    return true;
+                }
+            }
+            at = p + 1;
         }
     }
-    if t.starts_with(b"../") && find(t, b"/lanes/").is_some() {
-        return true;
+    // ../<unit>/lanes/ at the token's start
+    if let Some(rest) = t.strip_prefix(b"../") {
+        if let Some(p) = find(rest, b"/lanes/") {
+            let unit = &rest[..p];
+            if !unit.is_empty() && unit.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
+                return true;
+            }
+        }
     }
     if !fwd.is_empty() {
         if let Some(p) = find(t, fwd) {
@@ -421,4 +432,27 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
         return None;
     }
     (0..=hay.len() - needle.len()).find(|&i| &hay[i..i + needle.len()] == needle)
+}
+
+/// `<unit>/lanes/<lane>/(recipe|journal|report)` at the start of `rest`.
+fn lane_artifact(rest: &[u8]) -> bool {
+    let mut it = rest.split(|&c| c == b'/');
+    let unit = it.next().unwrap_or(b"");
+    if unit.is_empty() || !unit.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
+        return false;
+    }
+    if it.next() != Some(&b"lanes"[..]) {
+        return false;
+    }
+    let Some(lane) = it.next() else { return false };
+    if lane.is_empty() {
+        return false;
+    }
+    matches!(it.next(), Some(a) if is_artifact(a))
+}
+
+/// The shell's `(recipe|journal|report)` reads a prefix, so `report.md` and `recipe.md#x` are
+/// artifacts too.
+fn is_artifact(a: &[u8]) -> bool {
+    a.starts_with(b"recipe") || a.starts_with(b"journal") || a.starts_with(b"report")
 }
