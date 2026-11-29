@@ -9,9 +9,9 @@
 //! point's context and CTX_HOOK_POINT, and its own identity, overwriting what the caller
 //! exported: CTX_ROOT, CTX_BIN, LC_ALL=C, CTX_MODULE (its module's installed name, the alias
 //! under --as) and CTX_MODULE_DIR (its module's folder); CTX_SCRATCH_ROOT is the firing verb's
-//! (a fired hook inherits it), and a direct run's own, removed after. No variable of another
-//! hook kind reaches it: the drawer a caller named (CTX_DIR), the package hooks' identity and
-//! ctx package's private answers, the driver hooks' own.
+//! (a fired hook inherits its verb root of this drawer), and otherwise the run's own, removed
+//! after. No variable of another hook kind reaches it: the drawer a caller named (CTX_DIR), the
+//! package hooks' identity and ctx package's private answers, the driver hooks' own.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -62,6 +62,17 @@ fn hook_files(hd: &[u8]) -> Vec<Vec<u8>> {
     v
 }
 
+/// A firing verb's scratch root: a verb.<pid> folder directly under this drawer's tmp, as the
+/// dispatch and the bounded children name theirs; any other value a caller exported names no
+/// firing verb, so the run names its own.
+fn fired_root(d: &Drawer, v: &[u8]) -> bool {
+    let tmp = q(&[&d.tmp(), b"/verb."]);
+    v.strip_prefix(tmp.as_slice()).is_some_and(|r| {
+        let pid = r.split(|&c| c == b'.').next().unwrap_or_default();
+        !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && !r.contains(&b'/')
+    })
+}
+
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let Some((point, mut rest)) = a.split_first() else {
@@ -90,7 +101,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         return 1;
     }
     let inherited = env_bytes("CTX_SCRATCH_ROOT");
-    let own = if inherited.is_empty() { crate::children::scratch_root(&d.tmp()) } else { None };
+    let own = if fired_root(&d, &inherited) { None } else { crate::children::scratch_root(&d.tmp()) };
     let scratch = own.clone().unwrap_or(inherited);
     let rc = run(&d, point, &pairs, &scratch);
     if let Some(o) = own {

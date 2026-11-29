@@ -276,7 +276,7 @@ Every hook runs with:
 
 - cwd at the workspace root, and the caller's stdin, stdout, and stderr;
 - its own identity, overwriting whatever the firing verb or the caller of `ctx _hooks` exported: `CTX_ROOT` (the workspace root), `CTX_BIN` (the engine, `.contexture/ctx`), `LC_ALL=C`, `CTX_MODULE` (its module's installed name, the alias under `--as`), and `CTX_MODULE_DIR` (its module's folder), so another module's load-end hook fired by `ctx unit load` sees its own module, never the unit module's;
-- `CTX_SCRATCH_ROOT`: the firing verb's per verb scratch root, which the verb removes as its own; a direct run of the runner names one of its own and removes it after the hooks ran;
+- `CTX_SCRATCH_ROOT`: the firing verb's per verb scratch root, which the verb removes as its own; a direct run of the runner, or a caller whose exported value names no verb root under this workspace's scratch folder, gets one of its own, removed after the hooks ran;
 - `CTX_HOOK_POINT` naming the point;
 - none of another hook kind's variables: `CTX_DIR`, the package hooks' `CTX_PACKAGE_NAME`, `CTX_PACKAGE_ROOT`, and `CTX_PACKAGE_VERSION`, `ctx package`'s private `CTX_PACKAGE_AS`, `CTX_PACKAGE_DATA`, `CTX_PACKAGE_OLD`, and `CTX_PACKAGE_DRIVER_CONFIG`, and the driver hooks' `CTX_DRIVER`, `CTX_DRIVER_DIRECTION`, `CTX_DRIVER_OLD_COPY`, and `CTX_DRIVER_BACKUP` are removed;
 - the point's context exported by the call site:

@@ -88,6 +88,20 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
     for (const k of GONE) expect(env[k], k).toBeUndefined();
   });
 
+  it('[the-engine-r12] a direct ctx _hooks run under a caller exporting a scratch root that names no verb root of this drawer gets a root of its own, removed after', async () => {
+    const sb = stage('posix', 'hook-id-lie');
+    const root = realpathSync(sb);
+    writeModule(sb, 'modules', 'lied', { files: { 'hooks/10-note.sh': noting('pt', 'lied-pt') } });
+    for (const lie of ['/nowhere/scratch', join(root, '.contexture/tmp/not-a-verb'), join(root, 'verb.1.1')]) {
+      const r = await ctx(sb, ['_hooks', 'pt'], { ...CALLER, CTX_SCRATCH_ROOT: lie });
+      expect([r.code, r.stderr]).toEqual([0, '']);
+      const own = noted(sb, 'lied-pt').CTX_SCRATCH_ROOT!;
+      expect(own, lie).toMatch(new RegExp(`^${root.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/\\.contexture/tmp/verb\\.\\d+\\.\\d+$`));
+      expect(existsSync(own)).toBe(false);
+      expect(existsSync(lie)).toBe(false);
+    }
+  });
+
   it('[the-engine-r12] a hook fired inside a verb keeps the verb\'s scratch root, the firing verb removing it as its own', async () => {
     const sb = stage('posix', 'hook-id-fired');
     writeModule(sb, 'modules', 'fired', { files: { 'hooks/10-note.sh': noting('pt', 'fired-pt') } });
