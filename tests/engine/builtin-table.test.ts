@@ -1,0 +1,47 @@
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ctx } from '../support/ctx';
+import { ROOT } from '../support/root';
+import { stage } from '../support/stage';
+
+// the help v0.86.0 printed, recorded from the engine reading the builtin script headers
+type Case = { args: string[]; rc: number; out: string; err: string };
+const CASES: Case[] = JSON.parse(readFileSync(join(ROOT, 'tests/engine/fixtures/builtin-help-v0.86.0.json'), 'utf8'));
+
+const BUILTINS = ['unit', 'lane', 'rhythm', 'store'];
+
+async function replay(sb: string): Promise<string[]> {
+  const bad: string[] = [];
+  for (const c of CASES) {
+    const r = await ctx(sb, ...c.args);
+    if (r.code !== c.rc || r.stdout !== c.out) bad.push(`${c.args.join(' ')}: rc ${r.code}, want ${c.rc}`);
+  }
+  return bad;
+}
+
+describe('the builtin table the binary carries', () => {
+  it('answers help and every module table byte equal to the v0.86.0 baseline', async () => {
+    const sb = stage('posix', 'builtin-baseline');
+    expect(await replay(sb)).toEqual([]);
+  });
+
+  it('lists and helps a builtin from the binary with no scripts, lib, or manifest in the drawer', async () => {
+    const sb = stage('posix', 'builtin-noscripts');
+    for (const m of BUILTINS) {
+      rmSync(join(sb, '.contexture/modules', m, 'scripts'), { recursive: true, force: true });
+      rmSync(join(sb, '.contexture/modules', m, 'lib'), { recursive: true, force: true });
+      rmSync(join(sb, '.contexture/modules', m, 'module'), { force: true });
+    }
+    expect(await replay(sb)).toEqual([]);
+  });
+
+  it('derives the reserved set from the table, so a planted summary script stays free', async () => {
+    const sb = stage('posix', 'builtin-reserved');
+    const planted = join(sb, '.contexture/modules/unit/scripts/planted');
+    writeFileSync(planted, '#!/bin/sh\n# summary: a planted verb\n', { mode: 0o755 });
+    expect((await ctx(sb, '_reserved', 'planted')).code).toBe(1);
+    expect((await ctx(sb, '_reserved', 'get')).code).toBe(0);
+    expect((await ctx(sb, 'unit', 'help')).stdout).not.toContain('planted');
+  });
+});

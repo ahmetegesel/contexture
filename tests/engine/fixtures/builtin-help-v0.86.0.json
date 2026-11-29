@@ -1,0 +1,657 @@
+[
+ {
+  "args": [
+   "help"
+  ],
+  "rc": 0,
+  "out": "ctx: the workspace command binder\n\nusage:\n  ctx                              this summary\n  ctx help [--all]                 this summary; --all also prints every module's help block\n  ctx run <cmd> [args...]          run a command through stream compaction; the command's exit code is preserved\n  cmd | ctx run                    pipe form: compact a stream\n  ctx compose [--check]            compose the generated law layer, or verify it current; --check writes nothing\n  ctx config load [--module=<ns>] [--json]  assemble effective workspace configuration; read only\n  ctx config get <ns>.<key>        read one effective configuration value; read only\n  ctx config schema [<ns>] [--json]  show declared configuration schemas; read only\n  ctx package install [<package>]  install or update a package (a catalog name or a package root path; --as=<module>=<alias> renames a module; a driver package moves the record into its driver, --backup-old|--delete-old answering for the old copy and --driver-config=<key>=<value> setting the driver), or bare every declared one but the driver packages, on the human's explicit go at the act\n  ctx package uninstall <package> [--keep-data|--delete-data] [--backup-old|--delete-old]  remove an installed package (its name or its package root path), its modules' data kept or deleted and a driver's old copy backed up or deleted as the human answers, the configured driver's record moved back into posix, on the human's explicit go at the act\n  ctx package list                 the declared packages against the installed ones: versions, modules, aliases, drift, and kept data; read only\n  ctx package catalog [--names] [--no-probe] [--json]  list available catalog packages with value, install status, and host readiness; read only\n  ctx package info <package> [--no-probe] [--json]     show one package's metadata, parts, install status, and host readiness; read only\n  ctx search \"<query>\" [flags]     search every module that carries a search verb, one group per module; ctx search --modes lists modes; ctx search config manages search settings\n  ctx <module> [args...]           dispatch to a module: arguments, streams, and exit code pass through\n  ctx <module> help [<verb> [<sub>]]  the module's verb table; one verb's detail with <verb>, one subcommand's with <sub>\n\nmodules:\n  lane       subagent lane management: create, record, report, show\n  rhythm     the rhythms: list them, show one, and name the rhythm in force\n  store      the store: containers declared as records, their schema-checked records, get, list, put, set, delete, check, and search\n  unit       the unit module: the record's operations over the storage layer, one value per artifact\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "help",
+   "--all"
+  ],
+  "rc": 0,
+  "out": "ctx: the workspace command binder\n\nusage:\n  ctx                              this summary\n  ctx help [--all]                 this summary; --all also prints every module's help block\n  ctx run <cmd> [args...]          run a command through stream compaction; the command's exit code is preserved\n  cmd | ctx run                    pipe form: compact a stream\n  ctx compose [--check]            compose the generated law layer, or verify it current; --check writes nothing\n  ctx config load [--module=<ns>] [--json]  assemble effective workspace configuration; read only\n  ctx config get <ns>.<key>        read one effective configuration value; read only\n  ctx config schema [<ns>] [--json]  show declared configuration schemas; read only\n  ctx package install [<package>]  install or update a package (a catalog name or a package root path; --as=<module>=<alias> renames a module; a driver package moves the record into its driver, --backup-old|--delete-old answering for the old copy and --driver-config=<key>=<value> setting the driver), or bare every declared one but the driver packages, on the human's explicit go at the act\n  ctx package uninstall <package> [--keep-data|--delete-data] [--backup-old|--delete-old]  remove an installed package (its name or its package root path), its modules' data kept or deleted and a driver's old copy backed up or deleted as the human answers, the configured driver's record moved back into posix, on the human's explicit go at the act\n  ctx package list                 the declared packages against the installed ones: versions, modules, aliases, drift, and kept data; read only\n  ctx package catalog [--names] [--no-probe] [--json]  list available catalog packages with value, install status, and host readiness; read only\n  ctx package info <package> [--no-probe] [--json]     show one package's metadata, parts, install status, and host readiness; read only\n  ctx search \"<query>\" [flags]     search every module that carries a search verb, one group per module; ctx search --modes lists modes; ctx search config manages search settings\n  ctx <module> [args...]           dispatch to a module: arguments, streams, and exit code pass through\n  ctx <module> help [<verb> [<sub>]]  the module's verb table; one verb's detail with <verb>, one subcommand's with <sub>\n\nmodules:\n  lane       subagent lane management: create, record, report, show\n  rhythm     the rhythms: list them, show one, and name the rhythm in force\n  store      the store: containers declared as records, their schema-checked records, get, list, put, set, delete, check, and search\n  unit       the unit module: the record's operations over the storage layer, one value per artifact\n\nmodule lane:\nctx lane: subagent lane management: create, record, report, show\n\nusage:\n  ctx lane <verb> [args...]\n  ctx lane help [<verb> [<sub>]]\n\nverbs:\n  create     create a subagent lane from its brief parameters\n  record     record subagent lane journal events isolated from the unit's main journal\n  report     view or update subagent lane report artifact\n  show       display subagent lane artifacts (recipe, journal, report)\n\ndetail: ctx lane help <verb>\n\nmodule rhythm:\nctx rhythm: the rhythms: list them, show one, and name the rhythm in force\n\nusage:\n  ctx rhythm <verb> [args...]\n  ctx rhythm help [<verb> [<sub>]]\n\nverbs:\n  current    name the rhythm in force in a unit and its next gate, read from the unit's last stamp\n  list       list the rhythms with their triggers and activations, then the select line that says what to do with them\n  show       print one rhythm whole, then the stamp line that advances it\n\ndetail: ctx rhythm help <verb>\n\nmodule store:\nctx store: the store: containers declared as records, their schema-checked records, get, list, put, set, delete, check, and search\n\nusage:\n  ctx store <verb> [args...]\n  ctx store help [<verb> [<sub>]]\n\nverbs:\n  check      name every record that breaks its container's current declaration, or with --leftovers what the store's storage holds beyond its keys, and with --sweep clear it\n  config     inspect and update storage configuration (load, get, set, unset, schema)\n  delete     delete one record and retire its id for good\n  get        print one record or one container declaration whole\n  list       list a container's records, filtered by exact field values, or the declared containers\n  put        declare a container, or create one record under a given or a generated id\n  search     search the records of the live containers, one row per matching record\n  set        change one record's fields; the record must exist\n\ndetail: ctx store help <verb>\n\nmodule unit:\nctx unit: the unit module: the record's operations over the storage layer, one value per artifact\n\nusage:\n  ctx unit <verb> [args...]\n  ctx unit help [<verb> [<sub>]]\n\nverbs:\n  audit      the unit audit: closures, entry grammar, the backlog cross-checks; prints the open thread tail\n  board      the live board: unclosed journal entries with complete bodies, then the open tasks and the open threads\n  bootstrap  create the unit: state at A1 with its first anchor, an empty backlog and knowledge; prints the state and \"next: declare the first task\"\n  close      mark the unit CLOSED; warns on open tasks and audit findings, never refuses for them\n  diagnose   storage diagnostics: configuration, storage driver, and storage health\n  entry      journal entry operations (show, list, closure)\n  finding    finding operations (add, show, update, supersede, drop, list)\n  get        print one record entity whole, by its path: <unit>/<kind>/<id>\n  list       the units at a glance: every ACTIVE unit with its next move, or every unit, by repo\n  load       the load map plus one page; keep calling until a page reads complete\n  migrate    the record's migrations: move units to the storage layer's current root, then rewrite every pointer into its full address; with --sweep, sweep what the record's storage holds beyond its documents\n  objective  reword an ACTIVE unit's objective; a receipt keeps the old and new wording\n  record     record an append-only journal event with auto-injected date and anchor\n  refresh    the refresh core: the live board, then the audit (its rc is the verb's rc), then the refresh hooks\n  refs       set the read-only reference units; zero units clears\n  refs-to    the referrers of a unit or a full address: the ref_sessions that name a unit and every REF and REFS value that names it\n  reopen     mark a CLOSED unit ACTIVE again; the reverse of close\n  search     search the record entities of the active units, one unit, or every unit, in the shared search syntax\n  stamp      stamp the new period: bump the unit's anchor and append its anchor line\n  task       task operations (add, update, start, complete, reopen, drop, list, show)\n  transfer   move open tasks, findings, and open journal entries from one unit to another in one write\n\ndetail: ctx unit help <verb>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help"
+  ],
+  "rc": 0,
+  "out": "ctx unit: the unit module: the record's operations over the storage layer, one value per artifact\n\nusage:\n  ctx unit <verb> [args...]\n  ctx unit help [<verb> [<sub>]]\n\nverbs:\n  audit      the unit audit: closures, entry grammar, the backlog cross-checks; prints the open thread tail\n  board      the live board: unclosed journal entries with complete bodies, then the open tasks and the open threads\n  bootstrap  create the unit: state at A1 with its first anchor, an empty backlog and knowledge; prints the state and \"next: declare the first task\"\n  close      mark the unit CLOSED; warns on open tasks and audit findings, never refuses for them\n  diagnose   storage diagnostics: configuration, storage driver, and storage health\n  entry      journal entry operations (show, list, closure)\n  finding    finding operations (add, show, update, supersede, drop, list)\n  get        print one record entity whole, by its path: <unit>/<kind>/<id>\n  list       the units at a glance: every ACTIVE unit with its next move, or every unit, by repo\n  load       the load map plus one page; keep calling until a page reads complete\n  migrate    the record's migrations: move units to the storage layer's current root, then rewrite every pointer into its full address; with --sweep, sweep what the record's storage holds beyond its documents\n  objective  reword an ACTIVE unit's objective; a receipt keeps the old and new wording\n  record     record an append-only journal event with auto-injected date and anchor\n  refresh    the refresh core: the live board, then the audit (its rc is the verb's rc), then the refresh hooks\n  refs       set the read-only reference units; zero units clears\n  refs-to    the referrers of a unit or a full address: the ref_sessions that name a unit and every REF and REFS value that names it\n  reopen     mark a CLOSED unit ACTIVE again; the reverse of close\n  search     search the record entities of the active units, one unit, or every unit, in the shared search syntax\n  stamp      stamp the new period: bump the unit's anchor and append its anchor line\n  task       task operations (add, update, start, complete, reopen, drop, list, show)\n  transfer   move open tasks, findings, and open journal entries from one unit to another in one write\n\ndetail: ctx unit help <verb>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "audit"
+  ],
+  "rc": 0,
+  "out": "ctx unit audit: the unit audit: closures, entry grammar, the backlog cross-checks; prints the open thread tail\n\nusage:\n  ctx unit audit <slug>\n\nhelp:\n  the repair instrument: fix through the verbs what it flags, fill what is missing; rc=1 on dangling or slugless closers, dateless entry slugs, inline markers on @entry lines, bracketed field lines, unharvested KNOWLEDGE flags, DONE tasks without their backlog/<slug>: DONE event, and entries dated at or after 2026-09-18 missing THREAD; each finding is flagged by slug (some also by line); a legacy duplicate entry slug prints as a LEGACY DUPLICATE SLUG warning and leaves rc unchanged; when the run is clean, also prints the open thread tail with its targets; the tail is a display, never an enforcement: a thread paused stays open; the old IN_PROGRESS-absent-from-state check retired with the stored pointer: the move is now derived from the backlog at presentation, so an IN_PROGRESS task is always on the board, and a task with a legacy or unknown status is open by the board's rule (every status but DONE) with the derivation reading it, so the audit neither flags nor normalizes that status\n  the unit module checks the record (session.audit) and base prints its findings in a fixed order; a finding no verb can repair (a bracketed field line, an inline marker, a dateless slug, a missing THREAD, a slugless or dangling closer) goes to the human, never to a hand edit of the record or to an entry minted only to quiet it\n  exit codes: 0 audit clean (open thread tail printed if any); 1 grammar, closure, or consistency findings detected\n  example: ctx unit audit my-unit\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "board"
+  ],
+  "rc": 0,
+  "out": "ctx unit board: the live board: unclosed journal entries with complete bodies, then the open tasks and the open threads\n\nusage:\n  ctx unit board <slug>\n\nhelp:\n  one form: the slug names the unit whose board the unit module returns (session.board); each tail is silent when empty; missing journal is fatal rc=1 with zero stdout; missing backlog warns on stderr and prints no tail\n  the board ends with the rhythm in force line, as ctx rhythm current prints it: the unit's last stamp, open or closed, which the same call answers, its gate resolved through the rhythm module; no line when the rhythm module is absent\n  the view compresses: every unit#<unit>/ of the unit prints as ~/, named by the legend line one line after the head, legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address); the item reads (task show, entry show, finding show, get, lane show) and stored data stay full, and a ~/ token copied into a write refuses naming its full address; a literal ~/ in stored prose (a home path) prints the same, never escaped\n  exit codes: 0 live board printed; 1 missing journal or invalid unit slug\n  example: ctx unit board my-unit\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "bootstrap"
+  ],
+  "rc": 0,
+  "out": "ctx unit bootstrap: create the unit: state at A1 with its first anchor, an empty backlog and knowledge; prints the state and \"next: declare the first task\"\n\nusage:\n  ctx unit bootstrap <slug> \"<objective>\" [<repos>]\n\nhelp:\n  validates every argument before any write; refusals rc=1 with zero partial writes (existing slug, malformed slug, empty objective, embedded newline or carriage return, extra arguments)\n  the objective is one line (an embedded double or single quote is text); optional repos is a comma-separated list of repository names\n  the unit module creates the unit whole (session.create) with the A1 attention base composes (fresh unit; objective: <objective>; git: <the branch line of git status>)\n  exit codes: 0 unit created at A1; 1 unit exists, missing arguments, or malformed input\n  example: ctx unit bootstrap my-feature \"Implement feature X\"\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "close"
+  ],
+  "rc": 0,
+  "out": "ctx unit close: mark the unit CLOSED; warns on open tasks and audit findings, never refuses for them\n\nusage:\n  ctx unit close <slug>\n\nhelp:\n  the unit module closes the unit and answers its audit and open tasks (session.close); base prints their warnings on stderr, then the close hooks fire; the unit lifecycle ends; closure and supersession by reference only\n  exit codes: 0 unit marked CLOSED; 1 unit not found, already CLOSED, or bad slug\n  example: ctx unit close my-unit\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "diagnose"
+  ],
+  "rc": 0,
+  "out": "ctx unit diagnose: storage diagnostics: configuration, storage driver, and storage health\n\nusage:\n  ctx unit diagnose [--leftovers] [--json]\n\nhelp:\n  inspect the workspace configuration, the resolved storage driver and its\n  capability descriptor (the contract, the functions, the search modes, the\n  optional capabilities), and the storage backend health (storage.health), then the\n  ACTIVE unit count from the record's own listing; a listing that refuses prints\n  active units: unknown (<its refusal's message>), null in --json, never a count.\n  --leftovers adds what the record's storage holds beyond its documents (the keys the\n  unit verbs read: each unit's state, backlog, knowledge, journal, and its lanes'\n  recipes, journals, and reports), through the storage layer's read only probe over the\n  unit namespace, a whole walk of its root and its deprecated root: one line per root,\n  its documents and entries and each kind found with its count and bytes (stray files,\n  folders outside the key shape, empty folders, symbolic links, special files,\n  unreadable folders, lock or write remnants, keys the root shadows, keys outside the\n  document rules such as old lane scratch, keys the key rule refuses), never a path; --json adds\n  storage.leftovers, the probe's answer, null when it refused; a probe that refuses\n  prints leftovers: unknown (<its message>); ctx unit migrate --sweep clears what it names.\n  exit codes: 0 the diagnosis printed, a part it could not read named in its own line\n  (a driver error, a health error, an unknown count); 1 an unrecognized option; 2 the\n  storage resolver missing or no scratch folder.\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "entry"
+  ],
+  "rc": 0,
+  "out": "ctx unit entry: journal entry operations (show, list, closure)\n\nusage:\n  ctx unit entry <subcommand> <unit> [args...]\n\nsubcommands:\n  show       print one entry's canonical block\n  list       list the journal's entries\n  closure    tell whether an entry is closed\n\ndetail: ctx unit help entry <subcommand>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "entry",
+   "show"
+  ],
+  "rc": 0,
+  "out": "ctx unit entry show: print one entry's canonical block\n\nusage:\n  ctx unit entry show <unit> <slug> [--json]\n\nhelp:\n  prints the entry's canonical block, the last occurrence of a repeated legacy slug\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "entry",
+   "list"
+  ],
+  "rc": 0,
+  "out": "ctx unit entry list: list the journal's entries\n\nusage:\n  ctx unit entry list <unit> [--anchor=A<N>] [--group=...] [--json]\n\nhelp:\n  prints one line per entry occurrence, filtered by anchor or group\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "entry",
+   "closure"
+  ],
+  "rc": 0,
+  "out": "ctx unit entry closure: tell whether an entry is closed\n\nusage:\n  ctx unit entry closure <unit> <slug> [--json]\n\nhelp:\n  prints whether the entry is closed and every later closer naming it (positional: a closer closes the occurrences before it)\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "finding"
+  ],
+  "rc": 0,
+  "out": "ctx unit finding: finding operations (add, show, update, supersede, drop, list)\n\nusage:\n  ctx unit finding <subcommand> <unit> [args...]\n\nhelp:\n  --ref repeats (one REF line each), each a full address <owner>#<path> (unit#<unit>/entry/<slug>, unit#<unit>/task/<slug>, unit#<unit>/finding/<NAME>, unit#<unit>/lane/<lane>/<artifact>[/<SECTION or slug>], file#<path>[#<symbol>], store#<container>/<id>, docs#<repo>/<slug>/<id>), one token without blanks, control characters, or double quotes, its target checked through its owner's get before any write (a short or legacy form refuses naming its full address); an update with --ref replaces the list\n  the unit module holds the record rules: a CLOSED unit refuses every write; a NAME the knowledge already carries is refused (rc 1, ERR_ENTITY_EXISTS), a missing predecessor too (ERR_ENTITY_NOT_FOUND); a new NAME is upper case letters, digits, and underscores\n\nsubcommands:\n  add        add a finding to the knowledge\n  show       print one finding\n  update     rewrite a finding's summary or refs\n  supersede  replace a finding with its successor\n  drop       remove a finding\n  list       list the knowledge's findings\n\ndetail: ctx unit help finding <subcommand>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "finding",
+   "add"
+  ],
+  "rc": 0,
+  "out": "ctx unit finding add: add a finding to the knowledge\n\nusage:\n  ctx unit finding add <unit> <NAME> --summary=\"...\" [--ref=...]... [--supersedes=...]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "finding",
+   "show"
+  ],
+  "rc": 0,
+  "out": "ctx unit finding show: print one finding\n\nusage:\n  ctx unit finding show <unit> <NAME> [--json]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "finding",
+   "update"
+  ],
+  "rc": 0,
+  "out": "ctx unit finding update: rewrite a finding's summary or refs\n\nusage:\n  ctx unit finding update <unit> <NAME> [--summary=\"...\"] [--ref=...]...\n\nhelp:\n  update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --summary carrying no field\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "finding",
+   "supersede"
+  ],
+  "rc": 0,
+  "out": "ctx unit finding supersede: replace a finding with its successor\n\nusage:\n  ctx unit finding supersede <unit> <old-name> <new-name> --summary=\"...\" [--ref=...]...\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "finding",
+   "drop"
+  ],
+  "rc": 0,
+  "out": "ctx unit finding drop: remove a finding\n\nusage:\n  ctx unit finding drop <unit> <NAME>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "finding",
+   "list"
+  ],
+  "rc": 0,
+  "out": "ctx unit finding list: list the knowledge's findings\n\nusage:\n  ctx unit finding list <unit> [--active-only] [--json]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "get"
+  ],
+  "rc": 0,
+  "out": "ctx unit get: print one record entity whole, by its path: <unit>/<kind>/<id>\n\nusage:\n  ctx unit get <unit>/<kind>/<id> [--json]\n\nhelp:\n  the path is everything after unit# in an entity's address (a search row's read names it): <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/recipe and <unit>/lane/<lane>/report (whole, or one section with /<SECTION>), <unit>/lane/<lane>/journal (the whole lane journal), and <unit>/lane/<lane>/journal/<slug> (one lane journal entry)\n  prints exactly one entity in its canonical layout, its REFS included; never a container listing and never the unit state; read only, it takes no lock; a section is the span of its last head (from an @<SECTION> or @claim <SECTION> head to the next column-0 @ line, or from a column-0 <SECTION> :: head to the next non-blank column-0 line)\n  a missing entity refuses rc 1 with get: error: '<path>' not found (ERR_ENTITY_NOT_FOUND), so a dangling reference reads gone\n  --json      the one entity as JSON: the storage function's answer for a task, an entry, a finding, or a whole recipe, report, or lane journal (task.get, entry.get, finding.get, lane.get); a section answers {unit, lane, artifact, section, content}, its content the lines the text form prints, and a lane journal entry {unit, lane, artifact, entry}, that entry's object alone\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "list"
+  ],
+  "rc": 0,
+  "out": "ctx unit list: the units at a glance: every ACTIVE unit with its next move, or every unit, by repo\n\nusage:\n  ctx unit list [--active|--all] [--repo=<repo>]\n\nhelp:\n  no flag or --active: every ACTIVE unit bytewise by name, its slug, then the current_anchor, the derived next line, and the objective lines of its canonical state, a blank line between units, then the closed count (closed: <n>)\n  --all: one line per unit, ACTIVE and CLOSED, bytewise by name, <slug> [<STATUS>] <current_anchor>, the status as stored; no closed count\n  --repo=<repo>: only the units whose repos name the repo, in the form the set flag picks; with --active the closed count counts the CLOSED units touching it; no unit, ACTIVE or CLOSED, touching the repo refuses rc 1 naming the repos the units know\n  the next line is derived at presentation from the backlog, never stored: the first IN_PROGRESS task, else the first open task (the board's rule, every status but DONE), as \"next: <slug> (<status>)\"; the no-work forms are \"next: none (no backlog)\", \"next: none (empty backlog)\", and \"next: none (no open task)\"\n  the view reads no journal: it carries no thread count and no last_event date line\n  the unit module answers every form in one call (session.active, bytewise by name): every state, then each ACTIVE unit's backlog; an ACTIVE unit without a backlog warns on stderr and reads none; a state whose status is neither exact ACTIVE nor CLOSED warns in the --active form and counts as closed\n  when the storage layer is not made yet the listing prints \"no units yet\" rc 0 whatever the flags; --active with --all, a flag given twice, an empty --repo, any other flag, or an argument refuses rc 1 with the usage, and a malformed repo refuses rc 1 naming it\n  a refusing run prints its refusal line alone; a run that read a unit from the record's deprecated root and answers rc 0 prints its one warning after the answer\n  the leftovers nudge: the first listing of the day (the local date) measures what the record's storage holds beyond its documents through the storage layer's read only probe (the count ctx unit diagnose --leftovers prints), and when it finds any, a rc 0 run prints after its answer one line, NUDGE: the record's storage holds <n> items (<bytes> bytes) beyond its documents, naming the dry run ctx unit migrate --sweep --dry-run --all as the next step and the human's word before any sweep; every other listing that day probes nothing and prints no nudge, a sweep run (ctx unit migrate --sweep) making the next listing measure again; a probe that refuses, or a drawer that cannot keep the day's mark, prints nothing\n  exit codes: 0 the units printed (or \"no units yet\"); 1 a bad argument, or no unit touches the repo\n  example: ctx unit list --all --repo=my-repo\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "load"
+  ],
+  "rc": 0,
+  "out": "ctx unit load: the load map plus one page; keep calling until a page reads complete\n\nusage:\n  ctx unit load <slug> [<page>]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n\nhelp:\n  sections in BIOS order: state, backlog, knowledge, the live journal (the board view), declared ref_sessions read-only, then the write-scope trailer; a page ends before the block that would pass the line target (about 500) or the byte budget (about 40KB), never mid-body; a single over-budget block renders whole on its own page; the state page carries no stored next action: the move is the backlog page's first IN_PROGRESS task, else its first open task (the board's rule, every status but DONE; the same derivation as ctx unit list), so a TODO before an IN_PROGRESS is not the move and a unit with no open task has none; the backlog section renders DONE task blocks compactly (the @task line, STATUS, OBJECTIVE, DESCRIPTION; REFS, ACCEPTANCE CRITERIA, and IMPLEMENTATION DETAILS drop; the record is never edited); a unit the storage layer lacks is fatal rc=1 with zero stdout; missing backlog, knowledge, or journal warns on stderr (the artifact and its unit named, never a storage location) and prints a placeholder; the refs form streams the named units alone, read-only, and fires no load hooks\n  the unit module answers the unit whole (session.load, or session.refload for the refs form) and base renders and pages it\n  the view compresses: every unit#<unit>/ of the loaded unit prints as ~/, named once per page by the legend line that ends the map block, legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address); the ref units keep their addresses full; the item reads (task show, entry show, finding show, get, lane show) and stored data stay full, and a ~/ token copied into a write refuses naming its full address; a literal ~/ in stored prose (a home path) prints the same, never escaped\n  exit codes: 0 page loaded; 1 missing unit or invalid argument\n  example: ctx unit load my-unit\n  example: ctx unit load my-unit 2\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "migrate"
+  ],
+  "rc": 0,
+  "out": "ctx unit migrate: the record's migrations: move units to the storage layer's current root, then rewrite every pointer into its full address; with --sweep, sweep what the record's storage holds beyond its documents\n\nusage:\n  ctx unit migrate [--dry-run] [--forward=<old prefix>=<new prefix>] <unit> [<unit>...]\n  ctx unit migrate [--dry-run] [--forward=<old prefix>=<new prefix>] --all\n  ctx unit migrate --sweep [--dry-run] [--delete] <unit> [<unit>...]\n  ctx unit migrate --sweep [--dry-run] [--delete] --all\n\nhelp:\n  applies every pending migration to each named unit, or with --all to every unit the storage layer holds, closed units included, each under its unit lock: first the root move (a unit still in the storage layer's deprecated root moves whole to its current root), then the pointer rewrite (every pointer in every field becomes its full address, unit#, store#, docs#, or file#)\n  the rewrite changes how a pointer is written, never what it points to: short unit refs (journal#, knowledge#, backlog#, lane#) and their legacy spellings become unit# addresses, a dangling one too, the legacy file spelling of a journal entry, task, or finding even when written under file# or after a leading dot slash; a pointer into the record's former storage paths, to an artifact or lane artifact of a unit the storage layer holds (in either root, active or closed), becomes that unit# address in a REF value and in free text alike, while one naming a unit the storage layer does not hold (counted as such) and a path into a backup, another repository, or an absolute path keep their bytes, under file# in a REF value; an idea slug pointer becomes its address in the store's ideas container and a bare IDEAS.md mention the address of that container's declaration record; corpus doc paths of a repo the docs module lists become docs# addresses; a file path in a REF or REFS value takes the file# owner (a path:line spelling the path alone, the token in NOTE; a path followed by a colon the path alone, the whole value in NOTE), while a file path in free text stays prose; a token gluing pointers together is split at a comma, a semicolon, or punctuation before the next pointer, and one that still yields no clean address is kept and counted as a pointer glued to text\n  a REF or REFS value keeps only a full address: the text beside its pointer, and a whole value no rule rewrites (prose, a placeholder, a law pointer, a URL, a completion receipt), moves word for word to a NOTE line on the same item; a lane recipe's REFS block line is a comma separated list, split outside double quotes and parentheses, each item's first token rewritten as a ref and the rest of the item free text, every separator and annotation kept in place; a lane section anchor followed by more words leaves the artifact's address and the whole value in NOTE; CLOSES and SUPERSEDES lines, NOTE lines, markdown headings, column 0 @ head lines, and the reference units stay as written, their pointer shaped tokens counted\n  prints the census before (every pointer shaped token of every field, and every REF and REFS value, counted by class as rewritten, kept with its reason, or moved to NOTE, the three summing to the total), the census after (what is left to rewrite, any REF value that is no full address included, 0 after a run), the residual scan (a check apart from the rewrite's tokenizer: every token still holding an old form outside NOTE and CLOSES, tallied by the class the census after gives it, or not in the census), one line per unit, where the full token lists lie in the workspace scratch, then migrated: <n>, the units either migration changed; a second run changes nothing and prints migrated: 0\n  --dry-run computes the same rewrite and prints the same census, takes no lock, and writes nothing: the proof before a run\n  --forward=<old prefix>=<new prefix>, once per run, forwards the addresses of entities that moved to a new owner: each prefix is a full address prefix, an owner, a hash, and an optional path prefix, ending in a slash or a hash, the value split at its first equals sign; every pointer token starting with the old prefix and holding more after it, in a REF or REFS value and in free text alike, becomes the new prefix plus the same rest, ahead of the rule that keeps a full address as written, and so does a pointer an earlier rule rewrites into such an address (a path followed by a colon keeping its NOTE word for word); a REF value whose first token ends in a colon is forwarded without its colon, the colon going to NOTE as for a path followed by a colon; placeholders stay as written; before any rewrite and before any lock, the verb lists the forwarded addresses of the units it runs on and checks each distinct one once through its new owner's get, each owner probed once, as a write checks its refs; a token whose forwarded address does not answer keeps its bytes, counted under a class naming why: target not found, owner not installed, owner has no get verb, or target not checked (a token written after the check, which the next run checks); the residual scan lists every token still holding the old prefix; a forward whose prefix is no full address prefix or a retired short form, holds a placeholder character (an angle bracket, a star, or three dots, which the rewrite never forwards), or ends in neither a slash nor a hash (it would cut inside a name), one whose file# new prefix names a path outside the workspace (where no forwarded target is checked), one whose prefixes are equal or one starts with the other (a second run would forward again), and a second --forward refuse rc 1 before anything is read or written, each naming its reason\n  every landing write already moves the unit it writes, so the root move is for the units nobody writes; while any unit stays behind every read of it warns naming this verb; the deprecated root is removed once it is empty, while a root still holding anything stays, and the storage layer keeps its empty root when it holds no unit; when the storage layer keeps no deprecated root, nothing moves\n  the first refusal stops the run, its one line naming the unit; the units migrated before it stay migrated\n  --sweep runs the sweep alone, no other migration and no ref rewritten: what the record's storage holds beyond its documents (the keys the unit verbs read: each unit's state, backlog, knowledge, journal, and its lanes' recipes, journals, and reports) is moved into a backup stamped for the run, or with --delete removed outright with no backup kept; it takes every kind the storage diagnostic names (ctx unit diagnose --leftovers): stray files, folders outside the key shape, empty folders, symbolic links (moved as links, never followed), special files, lock or write remnants, keys the root shadows, keys outside the document rules, such as old lane scratch under a unit, and keys the key rule refuses, a key folder holding no document below it moved or removed whole as one item and counted as emptied; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it: the sweep leaves it untouched and names it, its lines ending leaving <n> unreadable folders untouched (their rights need fixing); a name holding a newline, which the diagnostic counts, refuses the run rc 2, the dry run too, since the sweep never parses such a name\n  --sweep sweeps each named unit (one the storage layer holds), or with --all every first key segment of the storage layer's root and deprecated root, each under its unit lock, CLOSED units included, then with --all what lies at the top of the roots outside every unit folder; it prints one line per unit, unit <unit>: ..., a first key segment holding no unit state labelled outside the units, key segment <segment>: ..., and one line for the top of the roots, outside the units: ..., each with every kind swept, its count and bytes, and the folders emptied, then one closing line: the items and bytes moved and the backup's stamp, or deleted with no backup kept; a second run moves nothing\n  --sweep --dry-run computes the same sweep, takes no lock, writes nothing, and prints the same lines, its closing line saying what the run would do; the human's word comes before a sweep, the dry run first\n  the sweep refuses rc 1 before any walk when the installed unit declaration does not declare the state unsearched (every unit's state would read as a key outside the document rules), and rc 1 before anything of it is swept, the dry run alike, a unit or key prefix whose keys the storage layer holds in both roots (a key of the deprecated root that the root holds too), as the migration refuses such a unit; a refusal midway first prints the line of every unit swept before it and one line with the run total swept before the stop and the backup's stamp when one was made (stopped: swept <n> items before the stop, moved into the backup stamped <stamp>, stopped: swept <n> items before the stop, deleted with no backup kept, stopped: nothing swept before the stop, or dry run: would stop after sweeping <n> items; nothing written), then the refusal, the units swept before it staying swept; a hangup, an interrupt, or a termination stops the sweep: the verb sends its children a termination, waits for them, names the stop on one line, and exits 129, 130, or 143\n  a sweep run (never a dry run) holds back the leftovers nudge of ctx unit list while it sweeps, so no listing measures during the sweep, its mark carrying the verb's pid so a mark whose verb is gone holds nothing back, and lets the next listing measure again once it ends or is stopped by a signal\n  exit codes: 0 migrated, swept, or nothing to do; 1 a bare call, a bad argument (a malformed forward, --delete without --sweep, or --sweep beside --forward among them), an unknown unit, for the migration a unit the storage layer holds in both roots, and for the sweep a unit or key prefix whose keys the storage layer holds in both roots or a unit declaration that does not declare the state unsearched; 2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove, which stops it, its line naming the kind and the items swept before it, which stay swept; a storage layer without the sweep refuses); 129, 130, or 143 a sweep stopped by a signal\n  example: ctx unit migrate --dry-run --all\n  example: ctx unit migrate --sweep --dry-run --all\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "objective"
+  ],
+  "rc": 0,
+  "out": "ctx unit objective: reword an ACTIVE unit's objective; a receipt keeps the old and new wording\n\nusage:\n  ctx unit objective <slug> \"<objective>\"\n\nhelp:\n  the unit module rewrites the objective and appends its receipt, objective reworded from \"<old>\" to \"<new>\", in one atomic write (session.objective); prints objective: \"<new>\"\n  the objective is one line (an embedded double or single quote is text), checked as bootstrap checks it; an objective equal to the stored one refuses\n  exit codes: 0 objective reworded and printed; 1 a missing or CLOSED unit, an unchanged objective, missing arguments, or malformed input; 2 a malformed stored anchor\n  example: ctx unit objective my-unit \"Ship feature X behind a flag\"\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "record"
+  ],
+  "rc": 0,
+  "out": "ctx unit record: record an append-only journal event with auto-injected date and anchor\n\nusage:\n  ctx unit record <unit> --what=\"...\" [--group=...] [--thread=...] [--rhythm=\"<name> <N> <GATE>\"] [--ref=...]... [--closes=...]... [--supersedes=...]... [--knowledge] [--slug=...]\n\nhelp:\n  records an append-only journal event; the unit module takes the active anchor from the state and composes the slug from the local date and time the verb sends (entry.record)\n  options:\n  --what=\"...\"         event description (required)\n  --group=...          topic group token\n  --thread=...         what the unit awaits (default: none)\n  --rhythm=\"...\"       the process in force: <name> <N> <GATE>, a step and gate of the named rhythm (ctx rhythm list names them, ctx rhythm show <name> prints one); a stamped write prints the next gate\n  --ref=\"...\"          grounding reference: a full address <owner>#<path> (unit#<unit>/entry/<slug>, unit#<unit>/task/<slug>, unit#<unit>/finding/<NAME>, unit#<unit>/lane/<lane>/<artifact>[/<SECTION or slug>], file#<path>[#<symbol>], store#<container>/<id>, docs#<repo>/<slug>/<id>), one token without blanks, control characters, or double quotes, its target checked through its owner's get before any write (a short or legacy form refuses naming its full address); repeatable, one REF line each\n  --closes=\"<slug> (<verdict>: <reason>)\"   closes journal entry targets (one or more slugs before the parenthesis); the verdict done, superseded, dropped, folded, harvested, or discarded; repeatable, one CLOSES line each\n  --supersedes=\"<slug> (<verdict>: <reason>)\"   supersedes journal entry targets, the same form; repeatable, one SUPERSEDES line each\n  --knowledge          flag for harvest\n  --slug=...           override entry slug (today's date prefixed when it carries none)\n  a closer takes only the explicit form: a bare target list, a missing or unknown verdict, an empty reason, or a reason holding a parenthesis refuses rc 1 (ERR_INVALID_ARGUMENT) naming the form; every closer target must name an entry the journal holds; a CLOSED unit and a slug the journal holds refuse rc 1\n  a closer naming a target whose live (unclosed) occurrence carries KNOWLEDGE: true takes only the verdict harvested or discarded: any other verdict refuses rc 1 (ERR_INVALID_ARGUMENT) naming the target, nothing written; an occurrence already closed takes any verdict\n  a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME> (any unit): without one it refuses rc 1 (ERR_INVALID_ARGUMENT), nothing written\n  every flag value is one line: an embedded newline or carriage return refuses before any write\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "refresh"
+  ],
+  "rc": 0,
+  "out": "ctx unit refresh: the refresh core: the live board, then the audit (its rc is the verb's rc), then the refresh hooks\n\nusage:\n  ctx unit refresh <slug>\n\nhelp:\n  runs the live board, then the audit (its rc is the verb's rc), then the refresh hooks; a failing block hook fails the verb when the audit was clean\n  exit codes: 0 board and audit clean; 1 audit failure or failing block hook\n  example: ctx unit refresh my-unit\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "refs"
+  ],
+  "rc": 0,
+  "out": "ctx unit refs: set the read-only reference units; zero units clears\n\nusage:\n  ctx unit refs <slug> [<unit> ...]\n\nhelp:\n  the unit module sets ref_sessions (session.refs); every named unit must exist and differ from the unit, no name twice; zero units clears to an empty list\n  exit codes: 0 reference units updated; 1 target unit does not exist or matches the unit, or a CLOSED unit\n  example: ctx unit refs my-unit ref-unit-1 ref-unit-2\n  example: ctx unit refs my-unit\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "refs-to"
+  ],
+  "rc": 0,
+  "out": "ctx unit refs-to: the referrers of a unit or a full address: the ref_sessions that name a unit and every REF and REFS value that names it\n\nusage:\n  ctx unit refs-to <unit>|<full address> [--all] [--json]\n\nhelp:\n  lists one row per referrer item, unit, kind, id, and the ref value: a REF or REFS value naming the target (an entry REF, a task REFS, a finding REF, a lane journal REF as kind lane_entry with id <lane>/<slug>, a lane recipe REFS, TASKS, or DECISIONS value as kind lane_recipe with id <lane>), and for a unit target every unit whose ref_sessions name it (kind session)\n  a unit name matches every ref into that unit (unit#<unit>/...); a full address matches the ref itself and every address below it (unit#<unit>/lane/<lane>/report matches its sections, file#<path> its symbols file#<path>#<symbol>)\n  reads the active units by default; --all widens to every unit, closed ones included; the read is every artifact of every unit it covers, about 0.2 s per unit, so the active units cost seconds and --all a read of the whole record (minutes for a large record)\n  a target no unit references refuses rc 1 with ERROR: no unit references <target>, never an empty success; a retired short or legacy form (journal#, knowledge#, backlog#, lane#, task#, finding#, entry#) or a compressed view form (~/) refuses rc 1 naming its full address, as every write does\n  exit codes: 0 referrers listed; 1 no referrer, or a bad argument; 2 a storage failure\n  example: ctx unit refs-to my-unit --all\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "reopen"
+  ],
+  "rc": 0,
+  "out": "ctx unit reopen: mark a CLOSED unit ACTIVE again; the reverse of close\n\nusage:\n  ctx unit reopen <slug>\n\nhelp:\n  the unit module reopens the unit (session.reopen); the unit lifecycle resumes; use when closed work needs another pass (a fix to verify, a finding to test)\n  exit codes: 0 unit marked ACTIVE; 1 unit not found, not CLOSED, or bad slug\n  example: ctx unit reopen my-unit\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "search"
+  ],
+  "rc": 0,
+  "out": "ctx unit search: search the record entities of the active units, one unit, or every unit, in the shared search syntax\n\nusage:\n  ctx unit search \"<query>\" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]\n\nhelp:\n  the query comes first; the active units by default, --all every unit, --unit=<unit> any one unit, closed ones included; the rows of a CLOSED unit carry the label closed\n  the word help is a query like any other; a query cannot begin with a dash, which reads as a flag and refuses (no end of options marker, a stated limit)\n  --type= keeps one entity type (task, entry, finding, lane, lane_entry, session, all); --mode= takes exact, the one mode and the default (a case-insensitive ASCII substring of one line, a column-0 comment never matching, one row per matching entity and section, the first matching line as the snippet); --limit= is a positive whole number, default 20, applied once to the rows merged in the board's unit order; only the --flag=value form is taken\n  each row carries module, container, type, id, address (unit#<unit>/<kind>/<id>), snippet, read (ctx unit get <path>), and label when the unit is closed; an artifact preamble or an anchor line carries no address, its read the unit's load; --json answers {query, mode, total, rows}, total counting every merged row before the limit; zero hits is rc 0\n  the unit state is never searched; an empty query, an unknown flag, a bare value form, --all beside --unit, the retired positional unit, --entity, and -l refuse rc 1 (ERR_INVALID_ARGUMENT), any other mode rc 1 naming the answerable mode, a --unit no store holds rc 1 (ERR_ENTITY_NOT_FOUND)\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "stamp"
+  ],
+  "rc": 0,
+  "out": "ctx unit stamp: stamp the new period: bump the unit's anchor and append its anchor line\n\nusage:\n  ctx unit stamp <slug>\n\nhelp:\n  the unit module moves current_anchor from A<N> to A<N+1> and appends the anchor line with its number and today's date, @anchor A<N+1> <date>, in one atomic write (session.stamp); prints the transition; the anchor carries no receipt text: a text argument refuses rc=1 (ERR_INVALID_ARGUMENT) naming the form ctx unit stamp <unit>\n  exit codes: 0 anchor bumped and transition printed; 1 a text argument, a missing or CLOSED unit; 2 a malformed stored anchor\n  example: ctx unit stamp my-unit\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "task"
+  ],
+  "rc": 0,
+  "out": "ctx unit task: task operations (add, update, start, complete, reopen, drop, list, show)\n\nusage:\n  ctx unit task <subcommand> <unit> [args...]\n\nhelp:\n  --refs takes the references blank or comma separated (brackets optional), each a full address <owner>#<path> (unit#<unit>/task/<slug> and the other record addresses, file#<path>[#<symbol>], store#<container>/<id>, docs#<repo>/<slug>/<id>), without control characters or double quotes, its target checked through its owner's get before any write (a short or legacy form refuses naming its full address); an update with --refs replaces the list, --refs=\"\" clears it\n  the unit module holds the record rules: a CLOSED unit refuses every write; start moves only a TODO task, complete a TODO or IN_PROGRESS task, reopen an IN_PROGRESS or DONE task; drop refuses an IN_PROGRESS task (reopen it first); complete and drop write their receipt entry (backlog/<slug>: DONE (<evidence>), DROPPED (<reason>)) in the same write\n  add, start, complete, reopen, and drop fire the task-landing hooks (CTX_ACT add, start, complete, reopen, or drop; CTX_SLUGS the task)\n  a malformed slug (letters, digits, underscore, dash; starts alphanumeric) refuses rc 1 before any driver call\n\nsubcommands:\n  add        declare a task in the backlog\n  update     rewrite a task's fields\n  start      move a TODO task to IN_PROGRESS\n  complete   move a task to DONE with its receipt entry\n  reopen     move an IN_PROGRESS or DONE task back to TODO\n  drop       remove a task with its receipt entry\n  list       list the backlog's tasks\n  show       print one task\n\ndetail: ctx unit help task <subcommand>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "task",
+   "add"
+  ],
+  "rc": 0,
+  "out": "ctx unit task add: declare a task in the backlog\n\nusage:\n  ctx unit task add <unit> <slug> --objective=\"...\" [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"...\"]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "task",
+   "update"
+  ],
+  "rc": 0,
+  "out": "ctx unit task update: rewrite a task's fields\n\nusage:\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"...\"]\n\nhelp:\n  update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --objective, --desc, --criteria, or --details carrying no field\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "task",
+   "start"
+  ],
+  "rc": 0,
+  "out": "ctx unit task start: move a TODO task to IN_PROGRESS\n\nusage:\n  ctx unit task start <unit> <slug>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "task",
+   "complete"
+  ],
+  "rc": 0,
+  "out": "ctx unit task complete: move a task to DONE with its receipt entry\n\nusage:\n  ctx unit task complete <unit> <slug> --evidence=\"...\"\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "task",
+   "reopen"
+  ],
+  "rc": 0,
+  "out": "ctx unit task reopen: move an IN_PROGRESS or DONE task back to TODO\n\nusage:\n  ctx unit task reopen <unit> <slug>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "task",
+   "drop"
+  ],
+  "rc": 0,
+  "out": "ctx unit task drop: remove a task with its receipt entry\n\nusage:\n  ctx unit task drop <unit> <slug> [--reason=\"...\"]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "task",
+   "list"
+  ],
+  "rc": 0,
+  "out": "ctx unit task list: list the backlog's tasks\n\nusage:\n  ctx unit task list <unit> [--status=todo|progress|done|all] [--json]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "task",
+   "show"
+  ],
+  "rc": 0,
+  "out": "ctx unit task show: print one task\n\nusage:\n  ctx unit task show <unit> <slug> [--json]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "transfer"
+  ],
+  "rc": 0,
+  "out": "ctx unit transfer: move open tasks, findings, and open journal entries from one unit to another in one write\n\nusage:\n  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]\n\nhelp:\n  moves the selection from the source unit to the target unit, both ACTIVE, in one write under both unit locks: --task names an open task (any status but DONE), --finding a finding outside every supersession chain, --entry an open journal entry, --group every open entry of that GROUP; a value given twice, or an entry named by --entry and by a --group, is selected once; at least one selector is required and every --group must select an open entry\n  each selected entry is copied to the end of the target journal in source order, its slug and fields kept, ANCHOR set to the target's current anchor, one REF to its original added after its own, its CLOSES and SUPERSEDES lines left off; the original stays in the source journal, where one pointer entry appended last names what moved, REFs every copy and every moved task and finding at its new address, and closes each moved original (superseded: moved to unit <target>), so an open THREAD stays open only on the copy\n  each selected task, its status kept, and each selected finding moves whole: it lands in the target and leaves the source, the pointer its one receipt\n  every pointer naming a moved task or finding exactly, in the source and the target alike (REF and REFS values, lane recipe items, and free text), is rewritten in place to its new address, every other byte kept; CLOSES, SUPERSEDES, and NOTE lines, column 0 head and heading lines, and the state's ref_sessions, repos, status, and current_anchor lines are never rewritten; a ref to a moved entry keeps the source address, which still resolves; referrers in other active units (REF and REFS values, lane recipe REFS, TASKS, and DECISIONS) are listed, never rewritten\n  prints the plan (each task, finding, and entry with its new address, the pointer, the refs forwarded), then transferred: <t> tasks, <f> findings, <e> entries from <source> to <target>, then the outside referrers one row each (<unit> <kind> <id> <ref>), or that there are none\n  --dry-run takes no lock, writes nothing, and prints the same plan and outside rows, closing with dry run: would transfer <t> tasks, <f> findings, <e> entries from <source> to <target>; nothing written\n  a split is ctx unit bootstrap <new unit> \"<objective>\" then ctx unit transfer <unit> <new unit> with the selection\n  refusals, nothing written: no selector, the same unit twice, a malformed unit, slug, group, or NAME, or an unknown flag (before any read); a missing or CLOSED unit; a selected task, finding, or entry the source does not hold, or a group selecting no open entry; a closed entry, an entry whose slug the source journal holds more than once (a legacy duplicate, by --entry or --group), a DONE task, or a finding in a supersession chain; a slug or NAME the target already holds\n  exit codes: 0 transferred, or the dry run printed; 1 a refusal; 2 a storage failure, a target anchor that is not A<N>, or a unit lock held past its 60 s wait\n  example: ctx unit transfer my-unit my-split --group=topic --task=topic-task --dry-run\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "lane",
+   "help"
+  ],
+  "rc": 0,
+  "out": "ctx lane: subagent lane management: create, record, report, show\n\nusage:\n  ctx lane <verb> [args...]\n  ctx lane help [<verb> [<sub>]]\n\nverbs:\n  create     create a subagent lane from its brief parameters\n  record     record subagent lane journal events isolated from the unit's main journal\n  report     view or update subagent lane report artifact\n  show       display subagent lane artifacts (recipe, journal, report)\n\ndetail: ctx lane help <verb>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "lane",
+   "help",
+   "create"
+  ],
+  "rc": 0,
+  "out": "ctx lane create: create a subagent lane from its brief parameters\n\nusage:\n  ctx lane create <unit> <lane-slug> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--ref=...]... [--task=unit#<unit>/task/<slug>]... [--decision=unit#<unit>/entry/<slug>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n\nhelp:\n  the dispatcher's act: the verb composes the lane's recipe from the brief parameters, stores it with an empty lane journal (lane.create), and prints the dispatch prompt; each flag takes --name=value or --name value\n  options:\n  --goal=\"...\"         required: the deliverable or decision the lane feeds, and where it stops; the one aim every step serves\n  --branch=\"...\"       required: the checkout or worktree and its branch, at a commit; where the subagent reads, edits, and commits\n  --writes=\"...\"       required: read only, or the roots it edits and how it commits; the write scope, so an edit outside it is drift\n  --scope=\"...\"        required, repeatable: a step or question with its exit condition, in order; the verb numbers the steps, so a value carries no number\n  --report=\"...\"       required, repeatable: a section the report owes, its name and what it carries; the dispatcher reads only the report\n  --ref=...            repeatable: a pointer the subagent reads at boot, a full address <owner>#<path> its owner's get answers (a short or legacy form refuses naming its full address); the brief slices context, never dumps it\n  --task=unit#<unit>/task/<slug>   repeatable: a backlog task the lane works, checked to exist; its specification stands in the task\n  --decision=unit#<unit>/entry/<slug>   repeatable: a journal entry holding a decision the lane honors, checked to exist\n  --rhythm=\"<name> <N> <GATE>\"   the process in force, checked by the rule ctx unit record checks a rhythm by\n  --fact=\"...\"         repeatable: one isolated constraint from the dispatcher's context, kept one per line\n  --substrate=\"...\"    where code, tests, and commits land, and what stays untouched (a worktree lane)\n  --replace            rewrite an unstarted lane's recipe whole from the flags, every check rerun, its journal and report kept; it takes no value; a started lane (its journal holding an item or a non empty preamble) refuses rc 1 (ERR_INVALID_TRANSITION), a started lane taking a new lane; a lane that does not exist refuses rc 1 (ERR_ENTITY_NOT_FOUND); given twice refuses\n  stdin is never read: the brief comes only as flags, and the verb writes the fixed blocks itself (the boundary, the boot, the journal, and the report), so no dispatcher forgets them\n  every value is one line of valid UTF-8 (a newline, a carriage return, or another byte refuses naming the flag); an empty value counts as missing, while an empty --ref, --task, or --decision refuses as malformed, as every REF write does; a flag that is not repeatable given twice refuses; a missing required flag refuses naming each with its purpose; a refusal writes nothing\n  an existing lane refuses rc 1 (ERR_ENTITY_EXISTS) with its recipe unchanged unless --replace is given for an unstarted lane; a CLOSED unit refuses rc 1; every ref, task, and decision is looked up through its owner's get before the write, a missing one refusing rc 1 (ERR_ENTITY_NOT_FOUND)\n  example: ctx lane create my-unit gather-cache --goal=\"map the cache callers for the cache task; stop at the report\" --branch=\"the workspace checkout on main at abc1234\" --writes=\"read only\" --scope=\"list every caller of the cache; done when each names its file and symbol\" --report=\"CALLERS :: each caller with its file and symbol\"\n  the dispatch prompt it prints, its three lines quoted (a re-dispatch fills <unit> and <lane>): \"You are a dispatched subagent working lane <lane> of unit <unit>. Your full brief is the lane recipe: read it first and follow it exactly: .contexture/ctx lane show <unit> <lane> recipe\" \"Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/<lane>/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through .contexture/ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\" \"Return a short summary only; the report carries the substance.\"\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "lane",
+   "help",
+   "record"
+  ],
+  "rc": 0,
+  "out": "ctx lane record: record subagent lane journal events isolated from the unit's main journal\n\nusage:\n  ctx lane record <unit> <lane-slug> --what=\"...\" [--slug=...] [--thread=...] [--ref=...]...\n\nhelp:\n  appends an append-only event to the subagent lane journal (lane.record); the unit module composes the slug from the local date and time the verb sends, a second event in the same second taking a suffix\n  options:\n  --what=\"...\"         event description (required)\n  --slug=...           override entry slug (default auto-generated with date)\n  --thread=...         what the lane awaits (default: none); empty, true, or false refuses rc 1\n  --ref=\"...\"          grounding reference: a full address <owner>#<path> (unit#<unit>/entry/<slug>, unit#<unit>/task/<slug>, unit#<unit>/finding/<NAME>, unit#<unit>/lane/<lane>/<artifact>[/<SECTION or slug>], file#<path>[#<symbol>], store#<container>/<id>, docs#<repo>/<slug>/<id>), one token without blanks, control characters, or double quotes, its target checked through its owner's get before any write (a short or legacy form refuses naming its full address); repeatable, one REF line each\n  a CLOSED unit refuses rc 1; a slug the lane journal already carries refuses rc 1 (ERR_ENTITY_EXISTS); an absent lane refuses rc 1 (create it with ctx lane create)\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "lane",
+   "help",
+   "report"
+  ],
+  "rc": 0,
+  "out": "ctx lane report: view or update subagent lane report artifact\n\nusage:\n  ctx lane report <unit> <lane-slug> [--body=\"...\" | stdin] [--json]\n\nhelp:\n  reads or writes the subagent lane report (lane.get report, lane.write_report)\n  options:\n  --body=\"...\"         report content to write\n  --json               output JSON format\n  stdin fallback: pipe report markdown on stdin to write (any size; the body reaches the driver on stdin, normalized to end with one newline)\n  a write prints one line with the stored size; a write into a CLOSED unit refuses rc 1; a body holding a NUL byte or bytes that are not valid UTF-8 refuses rc 1 (ERR_INVALID_ARGUMENT) before any write\n  scripted reads: ctx lane show <unit> <lane-slug> report never reads stdin; with no --body, report reads stdin whenever stdin is not a terminal, so under an open pipe it waits for the writer to close\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "lane",
+   "help",
+   "show"
+  ],
+  "rc": 0,
+  "out": "ctx lane show: display subagent lane artifacts (recipe, journal, report)\n\nusage:\n  ctx lane show <unit> <lane-slug> [recipe|journal|report] [--json]\n\nhelp:\n  displays specified artifact from subagent lane container (defaults to report); the unit module answers the document or the journal (lane.get) and the text view prints it as stored, its trailing newlines collapsed to one\n  arguments:\n  <unit>        unit slug\n  <lane-slug>   subagent lane slug\n  [artifact]    artifact name: report (default), recipe, or journal\n  --json        output JSON format\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "rhythm",
+   "help"
+  ],
+  "rc": 0,
+  "out": "ctx rhythm: the rhythms: list them, show one, and name the rhythm in force\n\nusage:\n  ctx rhythm <verb> [args...]\n  ctx rhythm help [<verb> [<sub>]]\n\nverbs:\n  current    name the rhythm in force in a unit and its next gate, read from the unit's last stamp\n  list       list the rhythms with their triggers and activations, then the select line that says what to do with them\n  show       print one rhythm whole, then the stamp line that advances it\n\ndetail: ctx rhythm help <verb>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "rhythm",
+   "help",
+   "current"
+  ],
+  "rc": 0,
+  "out": "ctx rhythm current: name the rhythm in force in a unit and its next gate, read from the unit's last stamp\n\nusage:\n  ctx rhythm current <unit>\n\nhelp:\n  prints one line, read from the unit's last stamped entry in record order, open or closed: rhythm in force: <name> at <N> <GATE> (entry <slug>); next gate: <N+1> <GATE>: <outcome>\n  the other lines: rhythm completed: <name> at its last gate <N> <GATE> (entry <slug>); rhythm stale: <stamp> (entry <slug>) matches no step of the effective rhythm; read it: ctx rhythm show <name>; rhythm none in force in <unit>: the design loop runs until the human confirms a rhythm (ctx rhythm list)\n  the board ends with the same line; a stamped ctx unit record prints the next gate when it writes\n  a malformed unit refuses rc 1 before any read; a unit the storage layer does not hold refuses rc 1 with the entry listing's own line; a unit served from the deprecated root prints its line, then the listing's one warning after it\n  exit codes: 0 the line printed; 1 a malformed or missing unit\n  example: ctx rhythm current my-unit\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "rhythm",
+   "help",
+   "list"
+  ],
+  "rc": 0,
+  "out": "ctx rhythm list: list the rhythms with their triggers and activations, then the select line that says what to do with them\n\nusage:\n  ctx rhythm list\n\nhelp:\n  one line per effective rhythm, <name> | <origin> | use when: <trigger> | activation: <propose|auto>: the workspace's own rhythms first, then the installed ones, each in name order; a name in both lists once, as the workspace copy, its origin reading workspace, shadows the extension copy\n  the last line is the select line: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop; read a rhythm with ctx rhythm show <name>\n  a grammar defect of a listed rhythm warns on stderr (rhythm list: warning: <name> (<origin>): <defect>) and the rhythm still lists, named by its file name, a missing use when reading (missing) and an activation other than propose or auto read as propose; a file holding no @rhythm line is no rhythm and warns that it holds none; a file whose name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash) never lists, and warns so when it holds an @rhythm line\n  with no rhythm at all it prints the select line alone, rc 0\n  exit codes: 0 the list printed; 1 an argument given\n  example: ctx rhythm list\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "rhythm",
+   "help",
+   "show"
+  ],
+  "rc": 0,
+  "out": "ctx rhythm show: print one rhythm whole, then the stamp line that advances it\n\nusage:\n  ctx rhythm show <name>\n\nhelp:\n  prints the effective copy of the named rhythm byte for byte (the workspace copy when it shadows an installed one), then the stamp line: stamp: ctx unit record <unit> --rhythm=\"<name> <N> <GATE>\" on each entry that advances this rhythm\n  a name no rhythm carries refuses rc 1 (ERR_ENTITY_NOT_FOUND, ctx rhythm list names them); a malformed name (a slash, a leading dot) refuses rc 1 before any read (ERR_INVALID_ARGUMENT)\n  exit codes: 0 the rhythm printed; 1 a missing or malformed name, or not exactly one argument\n  example: ctx rhythm show work\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help"
+  ],
+  "rc": 0,
+  "out": "ctx store: the store: containers declared as records, their schema-checked records, get, list, put, set, delete, check, and search\n\nusage:\n  ctx store <verb> [args...]\n  ctx store help [<verb> [<sub>]]\n\nverbs:\n  check      name every record that breaks its container's current declaration, or with --leftovers what the store's storage holds beyond its keys, and with --sweep clear it\n  config     inspect and update storage configuration (load, get, set, unset, schema)\n  delete     delete one record and retire its id for good\n  get        print one record or one container declaration whole\n  list       list a container's records, filtered by exact field values, or the declared containers\n  put        declare a container, or create one record under a given or a generated id\n  search     search the records of the live containers, one row per matching record\n  set        change one record's fields; the record must exist\n\ndetail: ctx store help <verb>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "check"
+  ],
+  "rc": 0,
+  "out": "ctx store check: name every record that breaks its container's current declaration, or with --leftovers what the store's storage holds beyond its keys, and with --sweep clear it\n\nusage:\n  ctx store check <container> | --leftovers [--sweep [--dry-run] [--delete]]\n\nhelp:\n  prints one line per record and field, <container>/<id>: <field>: <reason>, for a required field absent, a value outside its one-of set, a shape other than the declared one, or a leftover field the declaration no longer names; declarations change forward only, so a record breaking a later declaration is fixed by its next write (set, or --unset=<field> for a leftover)\n  --leftovers reads the store's own storage instead, a whole read only walk through the storage layer's probe: one line per kind found beyond the records' keys, root: <kind>: <count> (<bytes> bytes), the kinds stray files, folders outside the key shape, empty folders (one an older release left after a container drop; a drop now removes its folder with its last record), symbolic links, special files, unreadable folders, lock or write remnants, keys the key rule refuses (a file named as a record whose name the key rule refuses), and names holding a newline (counted with their bytes, never parsed); it names no path and removes nothing; a driver that keeps no file tree refuses rc 2 (ERR_CAPABILITY_UNSUPPORTED)\n  --leftovers --sweep clears it through the storage layer's sweep: every kind beyond the records' keys moved into a backup stamped for the run, or with --delete removed outright with no backup kept, a folder holding no record below it moved or removed whole as one item and counted as emptied, a record or declaration never touched; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it, but left untouched and named; a name holding a newline in its reach refuses the sweep rc 2, the dry run too, since the sweep never parses such a name; it prints one line per kind swept, root: <kind>: <count> (<bytes> bytes), root: folders emptied: <n> and root: unreadable folders left: <n> when any, then one closing line: swept: moved <n> items (<bytes> bytes) into the backup stamped <stamp> and emptied <e> folders, swept: deleted ... with no backup kept, or swept: nothing beyond the documents; nothing moved, a line ending , leaving <n> unreadable folders untouched (their rights need fixing) when the sweep left any (swept: nothing moved, leaving ... when only those remain); a second run moves nothing\n  --sweep --dry-run takes no lock, writes nothing, and prints the same lines, its closing line saying what the run would do (dry run: would move ...); the human's word comes before a sweep, the dry run first\n  exit codes: 0 every record conforms, nothing lies beyond the keys (nothing printed), or the sweep or its dry run completed; 1 a record does not, something lies beyond the keys, or a usage error (--dry-run or --delete without --sweep among them); an undeclared or dropped container rc 1 (ERR_ENTITY_NOT_FOUND); 2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove, which stops it, its line naming the kind and the items swept before it, which stay swept)\n  example: ctx store check notes\n  example: ctx store check --leftovers --sweep --dry-run\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "config"
+  ],
+  "rc": 0,
+  "out": "ctx store config: inspect and update storage configuration (load, get, set, unset, schema)\n\nusage:\n  ctx store config <subcommand> [args...]\n\nhelp:\n  example: ctx store config get driver\n\nsubcommands:\n  load       show effective storage configuration\n  get        read one storage setting by local key name\n  set        validate and write one storage setting to the workspace configuration\n  unset      remove one storage setting from the workspace configuration\n  schema     show declared storage schema keys, types, defaults, and descriptions\n\ndetail: ctx store help config <subcommand>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "config",
+   "load"
+  ],
+  "rc": 0,
+  "out": "ctx store config load: show effective storage configuration\n\nusage:\n  ctx store config load [--json]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "config",
+   "get"
+  ],
+  "rc": 0,
+  "out": "ctx store config get: read one storage setting by local key name\n\nusage:\n  ctx store config get <key>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "config",
+   "set"
+  ],
+  "rc": 0,
+  "out": "ctx store config set: validate and write one storage setting to the workspace configuration\n\nusage:\n  ctx store config set <key> <value>\n\nhelp:\n  the driver belongs to the driver package lifecycle: set and unset of driver refuse, naming ctx package install and ctx package uninstall (an unset lands only while the configured driver resolves nothing); an installed driver package's setting refuses a change while its driver holds data or while the storage is being moved\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "config",
+   "unset"
+  ],
+  "rc": 0,
+  "out": "ctx store config unset: remove one storage setting from the workspace configuration\n\nusage:\n  ctx store config unset <key>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "config",
+   "schema"
+  ],
+  "rc": 0,
+  "out": "ctx store config schema: show declared storage schema keys, types, defaults, and descriptions\n\nusage:\n  ctx store config schema [--json]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "delete"
+  ],
+  "rc": 0,
+  "out": "ctx store delete: delete one record and retire its id for good\n\nusage:\n  ctx store delete <container>/<id>\n\nhelp:\n  removes the record and adds its id to the declaration's retired list in one write, so the id is never handed out again; a missing record rc 1 (ERR_ENTITY_NOT_FOUND), an undeclared or dropped container rc 1 (ERR_SCHEMA_VIOLATION)\n  delete containers/<name> drops a container, holding records or not: every record removed and the declaration kept marked dropped with every id it used retired, in one write; list containers --dropped lists it, get containers/<name> reads it, and put containers/<name> declares the name again fresh, inheriting the retired ids\n  example: ctx store delete notes/first-run\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "get"
+  ],
+  "rc": 0,
+  "out": "ctx store get: print one record or one container declaration whole\n\nusage:\n  ctx store get <container>/<id> [--json]\n\nhelp:\n  prints the record in its canonical layout, an absent field that has a static default read as that default; get containers/<name> prints a declaration whole (description, minting, fields, the retired ids, and dropped when dropped); --json answers {container, id, address, record}\n  read only and lock free; a missing record, a retired id, or an undeclared or dropped container refuses rc 1 (ERR_ENTITY_NOT_FOUND) naming it; a malformed path rc 1 (ERR_INVALID_ARGUMENT)\n  example: ctx store get containers/notes\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "list"
+  ],
+  "rc": 0,
+  "out": "ctx store list: list a container's records, filtered by exact field values, or the declared containers\n\nusage:\n  ctx store list <container> [--<field>=<value>]... [--json] | ctx store list containers [--dropped] [--json]\n\nhelp:\n  list containers prints one line per declared container (its name, description, and minting); --dropped lists the dropped ones only\n  --json answers {container, records, total}, every record whole\n  example: ctx store list containers\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "put"
+  ],
+  "rc": 0,
+  "out": "ctx store put: declare a container, or create one record under a given or a generated id\n\nusage:\n  ctx store put <container>/<id> | <container> [--<field>=<value>]... [--add-<field>=<item>]... [--unset=<field>]... [--stdin=<field>]\n\nhelp:\n  put containers/<name> declares a container: --description=<one line> and --minting=given|generated are required, each --add-fields=<field line> adds one field line, <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]\n  put <container>/<id> creates a record under a given id (letters, digits, underscore, and dash, starting with a letter or digit, unique whatever its case); put <container> mints one under generated minting, the date and five random characters\n  values take the write forms (--<field>=<one line>, --add-<field>=<item>, --stdin=<field> for one block); an absent optional field with a default is filled; ref is every container's list of full addresses <owner>#<path> (--add-ref=)\n  prints the id it wrote; a refusal writes nothing: malformed input, a bad id, or a ref outside the full address shape rc 1 (ERR_INVALID_ARGUMENT); a field the declaration lacks, a value outside its one-of set, a missing required field, or an undeclared or dropped container rc 1 (ERR_SCHEMA_VIOLATION); a used or retired id rc 1 (ERR_ENTITY_EXISTS)\n  example: ctx store put notes/first-run --stdin=body < note.txt\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "search"
+  ],
+  "rc": 0,
+  "out": "ctx store search: search the records of the live containers, one row per matching record\n\nusage:\n  ctx store search \"<query>\" [--container=<c>] [--type=<t>] [--mode=<m>] [--limit=<n>] [--json]\n\nhelp:\n  the shared search syntax: a case-insensitive substring of one line of a record, every live container searched whether or not it declares a search schema, declarations never; a row's type is its container's name, so --type=<container> narrows ctx search to one container, and --container=<c> is the store's own scope flag\n  --limit is a positive whole number, default 20, and the total counts every match before it; --mode defaults to exact, the one mode the store answers; --json answers {query, mode, total, rows}, each row {module, container, type, id, address, snippet, read}, read being ctx store get <container>/<id>\n  zero hits is an answer, rc 0 total 0; a container or type naming no live container, an unknown flag, or a mode the store cannot answer refuses rc 1 (ERR_INVALID_ARGUMENT)\n  example: ctx store search \"posix\" --container=notes\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "store",
+   "help",
+   "set"
+  ],
+  "rc": 0,
+  "out": "ctx store set: change one record's fields; the record must exist\n\nusage:\n  ctx store set <container>/<id> [--<field>=<value>]... [--add-<field>=<item>]... [--remove-<field>=<item>]... [--unset=<field>]... [--stdin=<field>]\n\nhelp:\n  --<field>=<one line> sets a single field, --add-<field>= and --remove-<field>= change a list item by item, --unset=<field> clears a field (a leftover the declaration no longer names included), and --stdin=<field> reads one block from stdin; ref is every container's list of full addresses <owner>#<path>\n  prints the id; a refusal writes nothing: a missing or retired record rc 1 (ERR_ENTITY_NOT_FOUND); a field the declaration lacks, a value outside its one-of set, a required field left absent, or an undeclared or dropped container rc 1 (ERR_SCHEMA_VIOLATION); malformed input rc 1 (ERR_INVALID_ARGUMENT)\n  set containers/<name> changes a declaration forward only: --description=, --minting= (either way; ids already used stay valid, retired ids stay refused), --add-fields=<field line> and --remove-fields=<field line>; a new field binds new writes and a record when next written, and ctx store check <container> names the records it leaves behind\n  example: ctx store set notes/first-run --add-ref=unit#demo/task/setup\n",
+  "err": ""
+ }
+]
