@@ -1415,7 +1415,20 @@ impl In {
             b"in" => {
                 self.phase = b"unwinding";
                 self.in_unwind();
-                let msg = q(&[b"stopped by a signal during ", &self.step, &self.unwound_tail(), b"; the install is undone"]);
+                let msg = if self.mode == b"upgrade" {
+                    q(&[
+                        b"stopped by a signal during the update's move in, at ",
+                        &self.step,
+                        &self.unwound_tail(),
+                        b"; the record reads from posix, verified, and ",
+                        &self.pkg,
+                        b" stays installed at ",
+                        &self.old_version,
+                        b", not configured",
+                    ])
+                } else {
+                    q(&[b"stopped by a signal during ", &self.step, &self.unwound_tail(), b"; the install is undone"])
+                };
                 code(self.rollback(&msg, sig))
             }
             b"past" => {
@@ -1520,6 +1533,7 @@ impl In {
                     ));
                 }
                 self.phase = b"out-past";
+                self.dl().conf_settle();
                 let lines = self.dl().out_lines.clone();
                 super::answer(&q(&[&lines, b"\n"]));
                 if self.dl().release()? != 0 {

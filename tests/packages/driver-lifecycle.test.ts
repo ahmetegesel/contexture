@@ -61,6 +61,21 @@ async function waitFor(path: string, ms = 240_000): Promise<number> {
   throw new Error(`waitFor: ${path} never appeared`);
 }
 
+// behaviorSeams: the twin's driver read from the copy the behavior test makes under the
+// sandbox's scratch, where the fail-behavior seam refuses every call and slow-behavior holds one
+function behaviorSeams(p: string): string {
+  const drv = join(p, '.contexture/extensions/storage/drivers/twin/driver');
+  const seams = [
+    'case "$0" in */.contexture/tmp/*)',
+    '  w=${0%/.contexture/tmp/*}/.contexture',
+    '  [ ! -f "$w/twin-seams/fail-behavior" ] || exit 2',
+    '  if [ -f "$w/twin-seams/slow-behavior" ]; then echo $$ > "$w/tmp/twin-behavior.pid"; exec sleep 60; fi ;;',
+    'esac',
+  ].join('\n');
+  writeFileSync(drv, readFileSync(drv, 'utf8').replace('#!/bin/sh\n', () => `#!/bin/sh\n${seams}\n`));
+  return p;
+}
+
 // unchanged: the run that failed left the workspace as it found it: the fingerprint, no
 // freeze, no run folder
 async function unchanged(sb: string, before: string): Promise<void> {
@@ -363,6 +378,44 @@ describe.concurrent('a driver package reinstall', () => {
     expect(existsSync(join(sb, `.contexture/backups/move-${stamp}/@twin/store`))).toBe(true);
     expect(existsSync(join(sb, `.contexture/backups/move-${stamp}/unit/scan`))).toBe(true);
     expect(await scan(sb, 'twin', 'unit')).toBe(twinScan);
+  });
+
+  it('[the-engine-r17, the-engine-r22] at another format a move in failing at its behavior test, after the move out passed, keeps posix configured: the record reads from posix with the old version installed, and the next install moves it in', SLOW, async () => {
+    const sb = sandbox();
+    await seed(sb);
+    expect((await install(sb, twinPkg(sb), '--delete-old')).code).toBe(0);
+    const twinScan = await scan(sb, 'twin', 'unit');
+    seam(sb, 'fail-behavior');
+    const failed = await install(sb, behaviorSeams(twinPkg(sb, { version: '2.0.0', format: 2 })), '--delete-old');
+    expect(failed.code).toBe(2);
+    expect(failed.stderr).toMatch(/^package-install: the update's move in failed at the behavior test \(.*\); the record reads from posix, verified, and twin-pkg stays installed at 1\.0\.0, not configured\n$/m);
+    expect(conf(sb)).not.toMatch(/storage\.driver/);
+    expect(await scan(sb, 'posix', 'unit')).toBe(twinScan);
+    expect((await ctx(sb, ['unit', 'load', 'demo'])).code).toBe(0);
+    rmSync(join(sb, '.contexture/twin-seams'), { recursive: true });
+    const again = await install(sb, twinPkg(sb, { version: '2.0.0', format: 2 }), '--delete-old');
+    expect(again.code, again.stderr).toBe(0);
+    expect(await scan(sb, 'twin', 'unit')).toBe(twinScan);
+  });
+
+  it('[the-engine-r17, the-engine-r22] at another format a termination during the move in\'s behavior test, after the move out passed, keeps posix configured and says so', SLOW, async () => {
+    const sb = sandbox();
+    await seed(sb);
+    expect((await install(sb, twinPkg(sb), '--backup-old')).code).toBe(0);
+    const twinScan = await scan(sb, 'twin', 'unit');
+    seam(sb, 'slow-behavior');
+    const p = behaviorSeams(twinPkg(sb, { version: '2.0.0', format: 2 }));
+    const run = launch('.contexture/engine', ['package', 'install', p], { cwd: sb, input: null, env: { CTX_ROOT: sb, CTX_PACKAGE_OLD: 'backup' }, timeout: 600_000 });
+    const held = await waitFor(join(sb, '.contexture/tmp/twin-behavior.pid'));
+    run.signal('SIGTERM');
+    const r = await run.result;
+    expect(r.code, r.stderr).toBe(143);
+    expect(r.stderr).toMatch(/^package-install: stopped by a signal during the update's move in, at the behavior test; the record reads from posix, verified, and twin-pkg stays installed at 1\.0\.0, not configured\n$/m);
+    expect(alive(held)).toBe(false);
+    expect(conf(sb)).not.toMatch(/storage\.driver/);
+    expect(await scan(sb, 'posix', 'unit')).toBe(twinScan);
+    expect(recordText(sb, 'twin-pkg')).toMatch(/version 1\.0\.0\n[^]*format 1\n/);
+    expect(await moveState(sb)).toBe('free');
   });
 });
 

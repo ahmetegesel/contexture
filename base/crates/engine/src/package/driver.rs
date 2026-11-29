@@ -425,6 +425,12 @@ impl Dl {
         };
     }
 
+    /// The run's writes so far stand: a later put back restores none of them (a format change
+    /// whose move out passed keeps posix configured whatever its move in does).
+    pub fn conf_settle(&mut self) {
+        self.conf_saved = false;
+    }
+
     /// dl_conf_back: the saved bytes put back under the lock while the file holds what the
     /// run's writes left, else each noted key alone, said so.
     pub fn conf_back(&mut self) -> i32 {
