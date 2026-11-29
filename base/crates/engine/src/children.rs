@@ -3,7 +3,7 @@
 //! stopped TERM then KILL 0.2 s later past its bound or on a signal to the engine; the per verb
 //! scratch root and the dead root sweep, which stops a dead run's noted group before its folder
 //! goes, only while the group's leader is still the noted process, so a reused id is never
-//! killed.
+//! killed: a group whose leader is gone is left and said.
 
 use std::process::{Child, Command, ExitStatus};
 use std::sync::{Mutex, MutexGuard, Once};
@@ -70,23 +70,42 @@ pub fn note(folder: &[u8], group: i32) {
     let _ = std::fs::write(path_of(&q(&[folder, b"/held"])), q(&[group.to_string().as_bytes(), b" ", &start, b"\n"]));
 }
 
-/// A dead run's noted group stopped by KILL: when its leader is still the noted process, or
-/// when no process holds the id any more (an id is never reused while its group lives); a live
-/// leader of another start time is a reused id, left running and said.
+/// A dead run's noted group stopped by KILL only while its leader is still the noted process: a
+/// live leader of another start time is a reused id, and a group whose leader is gone cannot be
+/// told from one (its id may name a later group whose own leader exited), so either is left
+/// running and said; a group no process holds any more needs nothing.
 pub fn stop_noted(folder: &[u8]) {
     let Ok(b) = std::fs::read(path_of(&q(&[folder, b"/held"]))) else { return };
     let mut w = b.split(|&c| c == b' ' || c == b'\n' || c == b'\r').filter(|w| !w.is_empty());
     let Some(group) = w.next().and_then(|g| std::str::from_utf8(g).ok()?.parse::<i32>().ok()).filter(|&g| g > 1) else { return };
     let noted = w.next().unwrap_or(b"-");
+    let left = |why: &str| {
+        use std::io::Write;
+        let _ = writeln!(std::io::stderr(), "ctx: left process group {group} running: {why}");
+    };
     match leader(group) {
         Some((_, start)) if noted != b"-" && start == noted => kill_group(group, KILL),
-        Some(_) => {
-            use std::io::Write;
-            let _ = writeln!(std::io::stderr(), "ctx: left process group {group} running: its leader is not the process a dead run noted (a reused id)");
-        }
-        None if !alive(group.to_string().as_bytes()) => kill_group(group, KILL),
+        Some(_) => left("its leader is not the process a dead run noted (a reused id)"),
+        None if group_lives(group) => left("its leader is gone, so it cannot be told from a reused id"),
         None => {}
     }
+}
+
+/// Whether any process still holds the group id (kill -0 -<group>, a group of another user
+/// included).
+#[cfg(unix)]
+fn group_lives(group: i32) -> bool {
+    extern "C" {
+        fn kill(pid: i32, sig: std::os::raw::c_int) -> std::os::raw::c_int;
+    }
+    const EPERM: i32 = 1;
+    // SAFETY: signal 0 only probes the group, it delivers nothing
+    unsafe { kill(-group, 0) == 0 || std::io::Error::last_os_error().raw_os_error() == Some(EPERM) }
+}
+
+#[cfg(not(unix))]
+fn group_lives(_group: i32) -> bool {
+    false
 }
 
 /// child_stop: the group sent TERM, then KILL 0.2 s later.

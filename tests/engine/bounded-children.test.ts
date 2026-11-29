@@ -87,6 +87,27 @@ describe.concurrent('bounded children: process groups, notes, and the guarded sw
     }
   });
 
+  it('[the-engine-r20] a noted group whose leader is gone while members live cannot be told from a reused id: the sweep leaves the members running, says so, and removes the folder', async () => {
+    const sb = stage('posix', 'bounded-leaderless');
+    const lead = spawnSync('sh', ['-c', 'sh -c \'exec sleep 60\' </dev/null >/dev/null 2>&1 & a=$!; sh -c \'exec sleep 60\' </dev/null >/dev/null 2>&1 & echo "$$ $a $!"'], { encoding: 'utf8', detached: true });
+    const [leader, ...members] = lead.stdout.trim().split(' ').map(Number);
+    try {
+      expect(members.map(alive)).toEqual([true, true]);
+      expect(alive(leader!)).toBe(false);
+      const dead = spawnSync('true').pid!;
+      const folder = join(tmp(sb), `verb.${dead}.search-1.io`);
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, 'held'), `${leader} 1.000001\n`);
+      const r = await run(sb, ['unit', 'list']);
+      expect(r.code).toBe(0);
+      expect(r.stderr).toBe(`ctx: left process group ${leader} running: its leader is gone, so it cannot be told from a reused id\n`);
+      expect(members.map(alive)).toEqual([true, true]);
+      expect(existsSync(folder)).toBe(false);
+    } finally {
+      for (const m of members) if (alive(m)) process.kill(m, 'SIGKILL');
+    }
+  });
+
   it('[the-engine-r20] the next dispatch sweeps the scratch a killed package install or uninstall leaves, by the pid in its name, and keeps a live run\'s and a name without a pid', async () => {
     const sb = stage('posix', 'bounded-pkg');
     const dead = spawnSync('true').pid!;
