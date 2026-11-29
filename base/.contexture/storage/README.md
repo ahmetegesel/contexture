@@ -79,12 +79,12 @@ drawer) finds no engine; build first.
 
 Measured on one host (Apple M4 Max, macOS, arm64) by `bun run bench:storage` from `tests/`
 (`tests/support/bench-storage.ts`), the median of seven runs in a workspace installed from
-v0.85.0, whose storage core is shell, against one installed from this build: a 1000 put
-`store.batch` through the resolver takes about 17.5 s against 0.13 s, `ctx store search` over a
-container of 500 records about 29 s against 0.29 s, a unit load 0.31 s against 0.19 s, a
-journal write 0.32 s against 0.16 s, and `ctx unit search` 0.39 s against 0.18 s; what a record
-verb still costs is the shell engine above the storage core. The script runs under bun on any
-host, given the installed workspaces to time.
+v0.85.0, whose engine and storage core are shell, against one installed from this build: a
+1000 put `store.batch` through the resolver takes about 18.1 s against 0.14 s, `ctx store
+search` over a container of 500 records about 30.6 s against 0.26 s, a unit load 0.31 s
+against 0.11 s, a journal write 0.33 s against 0.12 s, and `ctx unit search` 0.39 s against
+0.14 s; what a record verb still costs is the unit module's shell verb above the native engine.
+The script runs under bun on any host, given the installed workspaces to time.
 
 ## The store contract
 
