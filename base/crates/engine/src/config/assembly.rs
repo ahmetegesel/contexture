@@ -660,18 +660,23 @@ fn schema_args(lbl: &[u8], ctx: &[u8], args: &[Vec<u8>]) -> i32 {
 /// The value of a key read for the driver settings a package installs: cfg_validate_str under
 /// its label, then the key's declared type and bounds in the schema file.
 pub fn setting_check(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> i32 {
+    match setting_problem(file, key, val, lbl) {
+        Some((rc, l)) => say(rc, &l),
+        None => 0,
+    }
+}
+
+/// The setting check's refusal, its exit code and line unprinted; none when the value passes.
+pub fn setting_problem(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> Option<(i32, Vec<u8>)> {
     if let Err(l) = writer::plain(lbl, &q(&[b"the value of '", key, b"'"]), val) {
-        return say(1, &l);
+        return Some((1, l));
     }
     let keys = match schema::parse_file(file, lbl) {
         Ok(k) => k,
-        Err((rc, l)) => return say(rc, &l),
+        Err(e) => return Some(e),
     };
     let Some(k) = keys.iter().find(|k| k.key == key) else {
-        return say(1, &q(&[lbl, b": error: unknown configuration key '", key, b"' (ERR_SCHEMA_VIOLATION)"]));
+        return Some((1, q(&[lbl, b": error: unknown configuration key '", key, b"' (ERR_SCHEMA_VIOLATION)"])));
     };
-    match schema::check(k, val) {
-        Some((why, code)) => say(1, &q(&[lbl, b": error: key '", key, b"': ", &why, b" (", code.as_bytes(), b")"])),
-        None => 0,
-    }
+    schema::check(k, val).map(|(why, code)| (1, q(&[lbl, b": error: key '", key, b"': ", &why, b" (", code.as_bytes(), b")"])))
 }

@@ -119,6 +119,17 @@ pub fn sigpipe() {
 #[cfg(not(unix))]
 pub fn sigpipe() {}
 
+/// Whether the caller started this process with SIGPIPE ignored.
+#[cfg(unix)]
+pub fn pipe_ignored() -> bool {
+    PIPE_IGNORED.load(Relaxed)
+}
+
+#[cfg(not(unix))]
+pub fn pipe_ignored() -> bool {
+    false
+}
+
 /// A child starts in the signal state the caller left this process in, as a shell's child
 /// did: the entry mask (replacing the mask on_signals adds, which std's Command passes on),
 /// and SIGPIPE ignored when the caller ignored it (std's Command resets it). The

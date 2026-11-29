@@ -19,11 +19,11 @@
 //! A drawer argument left out is the one the environment names: CTX_DIR, else CTX_ROOT's, else
 //! the nearest above the working folder.
 
-mod answer;
-mod assembly;
-mod schema;
+pub(crate) mod answer;
+pub(crate) mod assembly;
+pub(crate) mod schema;
 mod storage;
-mod writer;
+pub(crate) mod writer;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -92,8 +92,13 @@ fn root_dir(ctx: &[u8]) -> Vec<u8> {
     })
 }
 
+/// The configuration owner embedded in a run that takes the signals itself.
+pub(crate) fn embed() {
+    writer::embed();
+}
+
 /// cfg_effective_driver: the configured storage driver, else posix.
-fn effective_driver(ctx: &[u8]) -> Vec<u8> {
+pub(crate) fn effective_driver(ctx: &[u8]) -> Vec<u8> {
     ctx_storage::conf::driver(ctx).unwrap_or_else(|| b"posix".to_vec())
 }
 

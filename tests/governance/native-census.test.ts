@@ -9,14 +9,17 @@ import { type Census, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-
 // retired sh files: every write primitive of the native code stands on the table under its
 // class (the durable write census's counterpart), every literal naming the record roots or the
 // lock layout stands on an owner row (the drawer literal census's), and every process launch is
-// named with its reason, no launch starting sh, bash, or awk but the driver script fallback.
+// named with its reason, no launch starting sh, bash, or awk but the driver script fallback and
+// an extension's own part in today's launch forms (a module part hook by sh, a package hook by
+// sh when it is not executable).
 const rows = readTable(join(ROOT, TABLE));
-const WRITE_CLASSES = ['backups', 'cache', 'config', 'helper', 'laws', 'lock', 'scratch', 'stdio', 'store', 'tmp-fallback'];
-const LAUNCH_CLASSES = ['driver', 'resolver', 'shell', 'tool'];
+const WRITE_CLASSES = ['backups', 'cache', 'config', 'helper', 'laws', 'lock', 'overlay', 'scratch', 'stdio', 'store', 'tmp-fallback'];
+const LAUNCH_CLASSES = ['driver', 'extension', 'resolver', 'shell', 'tool'];
 
 const WRITES = 'base/crates/storage/src/posix/write.rs';
 const MOVER = 'base/crates/storage/src/mover.rs';
 const RESOLVER = 'base/crates/storage/src/resolver/mod.rs';
+const PACKAGE = 'base/crates/engine/src/package/mod.rs';
 
 // one source copied into a sandbox tree at its own path, the planted lines put first, ahead of
 // the source's unit test module
@@ -143,13 +146,13 @@ describe.concurrent('the native drawer literal census: the lock layout and the r
 });
 
 describe.concurrent('the native process launch census: every program the native code starts is named', () => {
-  it('every launch stands on a row naming what it starts, and only the driver script fallback starts a shell', () => {
+  it('every launch stands on a row naming what it starts, and only the driver script fallback and an extension part start a shell', () => {
     const r = scan(ROOT, 'launch', rows);
     expect(r.remainder.join('\n')).toBe('');
     expect(r.dead.join('\n')).toBe('');
     expect(r.flagged.length).toBe(rows.filter((x) => x.census === 'launch').length);
     expect([...new Set(r.flagged.map((l) => l.cls))].sort()).toEqual(LAUNCH_CLASSES);
-    expect(r.flagged.filter((l) => /\b(?:sh|bash|awk)\b/.test(l.text)).map((l) => [l.file, l.cls])).toEqual([[RESOLVER, 'shell']]);
+    expect(r.flagged.filter((l) => /\b(?:sh|bash|awk)\b/.test(l.text)).map((l) => [l.file, l.cls])).toEqual([[PACKAGE, 'extension'], [RESOLVER, 'shell']]);
     expect(r.flagged.filter((l) => l.cls === 'shell').map((l) => l.fn)).toEqual(['command', 'exec']);
   });
 

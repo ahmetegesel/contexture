@@ -52,8 +52,20 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             return 1;
         }
     };
+    let Some(dir) = enter(&dirname(&self_path(argv0))) else { return 2 };
+    compose(&dir, check, true)
+}
+
+/// The composition the package installer runs in process after it changes the installed set,
+/// over the drawer's laws folder: the stderr notes and refusals as the composer prints them, the
+/// run's own signal thread taking the place of the composer's.
+pub fn embedded(laws_dir: &[u8]) -> i32 {
+    compose(laws_dir, false, false)
+}
+
+fn compose(dir: &[u8], check: bool, traps: bool) -> i32 {
     let mut notes: Vec<&[u8]> = Vec::new();
-    let r = run(argv0, check, &mut notes);
+    let r = run(dir, check, traps, &mut notes);
     if let Some(w) = WORK.lock().ok().and_then(|mut w| w.take()) {
         remove_tree(&w);
     }
@@ -114,12 +126,11 @@ fn listed(dir: &[u8]) -> Vec<Vec<u8>> {
 
 /// The composition; its stderr notes are printed by the caller once the scratch is gone, so a
 /// broken pipe that ends the run on a note leaves no scratch behind.
-fn run(argv0: &OsString, check: bool, notes: &mut Vec<&[u8]>) -> Run<()> {
-    let Some(dir) = enter(&dirname(&self_path(argv0))) else { return refuse(2, b"") };
-    let Some(root) = enter(&q(&[&dir, b"/../.."])) else { return refuse(2, b"") };
-    let core = q(&[&dir, b"/core.md"]);
+fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> {
+    let Some(root) = enter(&q(&[dir, b"/../.."])) else { return refuse(2, b"") };
+    let core = q(&[dir, b"/core.md"]);
     let out = q(&[&root, b"/", LAYER]);
-    let legacy = q(&[&dir, b"/", LAYER]);
+    let legacy = q(&[dir, b"/", LAYER]);
     if !is_file(&core) {
         return refuse(2, b"missing core law source: .contexture/laws/core.md");
     }
@@ -128,7 +139,7 @@ fn run(argv0: &OsString, check: bool, notes: &mut Vec<&[u8]>) -> Run<()> {
     };
     let Some(version) = core_version(&core_text) else { return refuse(1, &q(&[CORE, b" carries no version"])) };
     if !check {
-        scratch(&root)?;
+        scratch(&root, traps)?;
     }
 
     let mut blocks: Vec<Vec<u8>> = Vec::new();
@@ -302,7 +313,7 @@ fn records_of(b: &[u8]) -> Vec<&[u8]> {
 
 /// The scratch drawer made, the scratch folders of dead composing runs swept, and this run's
 /// folder held; from here a hangup, interrupt, or termination removes it first.
-fn scratch(root: &[u8]) -> Run<()> {
+fn scratch(root: &[u8], traps: bool) -> Run<()> {
     let tmp = q(&[root, b"/.contexture/tmp"]);
     if !mkdir_p(&tmp) {
         return refuse(2, b"cannot create the workspace scratch drawer");
@@ -321,7 +332,9 @@ fn scratch(root: &[u8]) -> Run<()> {
     if let Ok(mut held) = WORK.lock() {
         *held = Some(w);
     }
-    ctx_storage::sys::on_signals(on_signal);
+    if traps {
+        ctx_storage::sys::on_signals(on_signal);
+    }
     Ok(())
 }
 
@@ -613,8 +626,8 @@ const fn crc_table() -> [u32; 256] {
 
 const CRC: [u32; 256] = crc_table();
 
-/// POSIX cksum's checksum and size, as '<crc>-<size>'.
-fn cksum(b: &[u8]) -> Vec<u8> {
+/// POSIX cksum's checksum and size.
+pub(crate) fn posix_cksum(b: &[u8]) -> (u32, usize) {
     let step = |c: u32, byte: u8| (c << 8) ^ CRC[(((c >> 24) as u8) ^ byte) as usize];
     let mut c = b.iter().fold(0u32, |c, &x| step(c, x));
     let mut n = b.len() as u64;
@@ -622,7 +635,13 @@ fn cksum(b: &[u8]) -> Vec<u8> {
         c = step(c, n as u8);
         n >>= 8;
     }
-    format!("{}-{}", !c, b.len()).into_bytes()
+    (!c, b.len())
+}
+
+/// POSIX cksum's checksum and size, as '<crc>-<size>'.
+fn cksum(b: &[u8]) -> Vec<u8> {
+    let (c, n) = posix_cksum(b);
+    format!("{c}-{n}").into_bytes()
 }
 
 #[cfg(test)]

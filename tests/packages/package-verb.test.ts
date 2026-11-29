@@ -9,8 +9,9 @@ import { put, treeState } from '../support/tree';
 const sandbox = (label: string) => stage('posix', `pkg-verb-${label}`);
 const verb = (sb: string, args: string[], opts: { cwd?: string; env?: Record<string, string> } = {}): Promise<Run> =>
   exec(join(sb, '.contexture/ctx'), ['package', ...args], { cwd: opts.cwd ?? sb, env: opts.env });
+// direct: the installer or uninstaller through the private engine entry, as ctx package runs it
 const direct = (sb: string, script: 'install' | 'uninstall', arg: string, env: Record<string, string> = { CTX_ROOT: sb }): Promise<Run> =>
-  exec('sh', [join(sb, `.contexture/package-${script}`), arg], { cwd: sb, env });
+  exec(join(sb, '.contexture/engine'), ['package', script, arg], { cwd: sb, env });
 const fixture = (sb: string, name: string, root = join(sb, 'catalog')): string => {
   const p = join(root, name);
   mkdirSync(join(p, '.contexture/extensions'), { recursive: true });
@@ -66,7 +67,7 @@ describe.concurrent('ctx package: the group and its help', () => {
     ['uninstall', '-h'],
   ])('[the-engine-r22] ctx package %s %s prints the usage, the naming forms, the go line, and the exit codes rc 0', async (sub, flag) => {
     const sb = sandbox('subhelp');
-    rmSync(join(sb, `.contexture/package-${sub}`));
+    rmSync(join(sb, '.contexture/engine'));
     const r = await verb(sb, [sub, flag]);
     expect(r.code).toBe(0);
     expect(r.stderr).toBe('');
@@ -135,7 +136,7 @@ describe.concurrent('ctx package: the refusals before the exec', () => {
   ] as const)('[the-engine-r22] ctx package %s refuses rc 2 naming its missing package installer alone, never its private path, writing nothing', async (sub, missing) => {
     const sb = sandbox('noscript');
     const p = fixture(sb, 'pkgnoscript');
-    rmSync(join(sb, `.contexture/package-${sub}`));
+    rmSync(join(sb, '.contexture/engine'));
     const before = treeState(sb);
     const r = await verb(sb, [sub, p]);
     expect(r.code).toBe(2);

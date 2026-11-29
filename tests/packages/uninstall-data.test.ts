@@ -344,11 +344,11 @@ describe.concurrent('ctx package uninstall: the data answer', () => {
     await memos(sb);
     const other = sandbox();
     await memos(other, '', ['a/b', 'c/d', 'e/f']);
-    const direct = (script: string, env: Record<string, string>): Promise<Run> =>
-      exec('sh', [join(sb, '.contexture', script), join(sb, 'catalog/pkg-memos')], { cwd: other, env });
-    const asked = await direct('package-uninstall', {});
+    const direct = (verb: string, env: Record<string, string>): Promise<Run> =>
+      exec(join(sb, '.contexture/engine'), ['package', verb, join(sb, 'catalog/pkg-memos')], { cwd: other, env });
+    const asked = await direct('uninstall', {});
     expect([asked.code, asked.stderr]).toEqual([1, `package-uninstall: uninstalling 'pkg-memos' leaves its data: memos (2 keys); ${ASK}\n`]);
-    const del = await direct('package-uninstall', { CTX_PACKAGE_DATA: 'delete' });
+    const del = await direct('uninstall', { CTX_PACKAGE_DATA: 'delete' });
     expect(del.code).toBe(0);
     expect(del.stdout.endsWith('package-uninstall: deleted 2 keys of memos\n')).toBe(true);
     expect(existsSync(join(sb, 'memos/a/b'))).toBe(false);
@@ -357,7 +357,7 @@ describe.concurrent('ctx package uninstall: the data answer', () => {
     const p = await memos(held, 'notebook', ['a/b']);
     const empty = sandbox();
     await memos(empty, 'notebook', []);
-    const moved = await exec('sh', [join(held, '.contexture/package-install'), p], { cwd: empty, env: { CTX_PACKAGE_AS: 'memos=journal' } });
+    const moved = await exec(join(held, '.contexture/engine'), ['package', 'install', p], { cwd: empty, env: { CTX_PACKAGE_AS: 'memos=journal' } });
     expect([moved.code, moved.stderr]).toEqual([1, "package-install: the re-install would leave the data of module 'memos' (namespace 'notebook', 1 key) undeclared; uninstall the package with --keep-data or --delete-data as the human answers, then install it\n"]);
   });
 

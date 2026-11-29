@@ -1,0 +1,367 @@
+//! The package manifest reader (package_file_parse, the private ctx _package): the package
+//! root's manifest of '# <field>: <value>' lines, its refusal texts and their order as the shell
+//! reader gave them. A line's carriage return before its newline reads as its LF twin.
+
+use std::io::Write;
+
+use ctx_storage::sys::{is_file, os_bytes, path_of, q};
+
+use crate::discovery::{sh_lines, space, trim};
+
+#[derive(Default)]
+pub struct Manifest {
+    pub summary: Vec<u8>,
+    pub version: Vec<u8>,
+    pub kind: Vec<u8>,
+    pub driver: Vec<u8>,
+    pub format: Vec<u8>,
+    /// the part lines, each '<type> <path>'
+    pub parts: Vec<(Vec<u8>, Vec<u8>)>,
+    pub category: Vec<u8>,
+    pub pitch: Vec<u8>,
+    pub when: Vec<u8>,
+    pub needs: Vec<u8>,
+    pub tags: Vec<u8>,
+    pub description: Vec<u8>,
+}
+
+fn at(n: usize, what: &[u8]) -> Vec<u8> {
+    q(&[b"line ", n.to_string().as_bytes(), b": ", what])
+}
+
+fn only(s: &[u8], ok: impl Fn(u8) -> bool) -> bool {
+    s.iter().all(|&c| ok(c))
+}
+
+fn token(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || b"._-".contains(&c)
+}
+
+const FIELDS: &[&[u8]] = &[
+    b"summary", b"version", b"kind", b"part", b"driver", b"format", b"category", b"pitch", b"when", b"needs", b"tags", b"description",
+];
+
+/// package_file_parse: the manifest's fields, or the refusal (the text after
+/// 'package-file: error: ').
+pub fn parse(file: &[u8]) -> Result<Manifest, Vec<u8>> {
+    if !is_file(file) {
+        return Err(q(&[b"no package manifest at ", file]));
+    }
+    let bytes = std::fs::read(path_of(file)).unwrap_or_default();
+    parse_bytes(&bytes)
+}
+
+pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
+    let mut m = Manifest::default();
+    let mut seen: Vec<&[u8]> = Vec::new();
+    let mut format_line = 0usize;
+    let mut desc = false;
+    for (i, raw) in sh_lines(bytes).iter().enumerate() {
+        let n = i + 1;
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if desc {
+            if line == b"#" {
+                m.description.push(b'\n');
+            } else if let Some(r) = line.strip_prefix(b"# ") {
+                m.description.extend_from_slice(r);
+                m.description.push(b'\n');
+            } else {
+                return Err(at(n, b"the description block takes only # lines to the end of the file"));
+            }
+            continue;
+        }
+        if line.is_empty() || space(line[0]) {
+            continue;
+        }
+        if line == b"#" {
+            continue;
+        }
+        let Some(rest) = line.strip_prefix(b"# ") else { return Err(at(n, b"not a # header line")) };
+        let field = FIELDS.iter().find(|f| rest.starts_with(f) && rest.get(f.len()) == Some(&b':'));
+        let Some(&field) = field else {
+            if rest.starts_with(b"requires:") {
+                return Err(at(n, b"requires is reserved and refused"));
+            }
+            if rest.first().is_some_and(u8::is_ascii_alphabetic) {
+                if let Some(c) = rest.iter().position(|&b| b == b':') {
+                    let key = &rest[..c];
+                    if only(key, |b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+                        return Err(at(n, &q(&[b"unknown field '", key, b"'"])));
+                    }
+                }
+            }
+            continue;
+        };
+        let after = &rest[field.len() + 1..];
+        if field == b"description" {
+            if after.is_empty() {
+                if desc || seen.contains(&field) {
+                    return Err(at(n, b"duplicate # description:"));
+                }
+                seen.push(field);
+                desc = true;
+                continue;
+            }
+            if after.starts_with(b" ") {
+                return Err(at(n, b"the description marker carries no value"));
+            }
+            return Err(at(n, b"malformed field line (expected '# <field>: <value>')"));
+        }
+        let Some(value) = after.strip_prefix(b" ") else {
+            return Err(at(
+                n,
+                match (after.is_empty(), field) {
+                    (true, b"summary") => b"the summary is empty",
+                    (true, b"version") => b"the version is empty",
+                    (true, b"kind") => b"the kind is empty",
+                    (true, b"part") => b"a part line takes <type> <path>",
+                    (true, b"driver") => b"the driver name is empty",
+                    (true, b"format") => b"the format is empty",
+                    (true, b"category") => b"the category is empty",
+                    (true, b"pitch") => b"the pitch is empty",
+                    (true, b"when") => b"the when field is empty",
+                    (true, b"needs") => b"the needs field is empty",
+                    (true, _) => b"the tags field is empty",
+                    (false, _) => b"malformed field line (expected '# <field>: <value>')",
+                },
+            ));
+        };
+        if field == b"part" {
+            part(&mut m, value, n)?;
+            continue;
+        }
+        let dup = if field == b"format" { format_line > 0 } else { seen.contains(&field) };
+        if dup {
+            return Err(at(n, &q(&[b"duplicate # ", field, b":"])));
+        }
+        let v = trim(value).to_vec();
+        match field {
+            b"summary" | b"pitch" | b"when" | b"needs" if v.is_empty() => {
+                return Err(at(
+                    n,
+                    match field {
+                        b"summary" => b"the summary is empty",
+                        b"pitch" => b"the pitch is empty",
+                        b"when" => b"the when field is empty",
+                        _ => b"the needs field is empty",
+                    },
+                ))
+            }
+            b"version" if v.is_empty() || !only(&v, |c| token(c) || c == b'+') => {
+                return Err(at(n, &q(&[b"malformed version '", &v, b"' (one token of letters, digits, dot, underscore, plus, or hyphen)"])))
+            }
+            b"kind" if v != b"feature" && v != b"driver" => return Err(at(n, &q(&[b"kind '", &v, b"' is not feature or driver"]))),
+            b"driver" if v.is_empty() || v[0] == b'.' || !only(&v, token) => {
+                return Err(at(n, &q(&[b"malformed driver name '", &v, b"' (letters, digits, dot, underscore, hyphen; not starting with a dot)"])))
+            }
+            b"format" => {
+                if v.is_empty() {
+                    return Err(at(n, b"the format is empty"));
+                }
+                let lead_zero = v[0] == b'0' && v.iter().any(|&c| (b'1'..=b'9').contains(&c));
+                if !only(&v, |c| c.is_ascii_digit()) || lead_zero {
+                    return Err(at(n, &q(&[b"malformed format '", &v, b"' (a positive whole number)"])));
+                }
+                if v[0] == b'0' {
+                    return Err(at(n, b"the format is zero (a positive whole number)"));
+                }
+                format_line = n;
+            }
+            b"category" if v.is_empty() || !v[0].is_ascii_lowercase() || !only(&v, |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') => {
+                return Err(at(n, &q(&[b"malformed category '", &v, b"' (lowercase letters, digits, and hyphens, starting with a letter)"])))
+            }
+            b"tags" => {
+                m.tags = tags(&v, n)?;
+            }
+            _ => {}
+        }
+        match field {
+            b"summary" => m.summary = v,
+            b"version" => m.version = v,
+            b"kind" => m.kind = v,
+            b"driver" => m.driver = v,
+            b"format" => m.format = v,
+            b"category" => m.category = v,
+            b"pitch" => m.pitch = v,
+            b"when" => m.when = v,
+            b"needs" => m.needs = v,
+            _ => {}
+        }
+        if field != b"format" {
+            seen.push(field);
+        }
+    }
+    let has = |f: &[u8]| seen.contains(&f);
+    if !has(b"summary") {
+        return Err(b"the package manifest carries no # summary: line".to_vec());
+    }
+    if !has(b"version") {
+        return Err(b"the package manifest carries no # version: line".to_vec());
+    }
+    if !has(b"kind") {
+        return Err(b"the package manifest carries no # kind: line".to_vec());
+    }
+    if m.parts.is_empty() {
+        return Err(b"the package manifest declares no # part: line".to_vec());
+    }
+    let count = |t: &[u8]| m.parts.iter().filter(|(pt, _)| pt == t).count();
+    if m.kind == b"driver" {
+        if !has(b"driver") {
+            return Err(b"a driver package carries no # driver: line".to_vec());
+        }
+        if format_line == 0 {
+            return Err(b"a driver package carries no # format: line".to_vec());
+        }
+        if count(b"driver") != 1 {
+            return Err(b"a driver package declares exactly one driver part".to_vec());
+        }
+        let dpath = m.parts.iter().find(|(t, _)| t == b"driver").map(|(_, p)| p.clone()).unwrap_or_default();
+        if dpath != q(&[b"storage/drivers/", &m.driver]) {
+            return Err(q(&[b"the driver part is storage/drivers/", &m.driver]));
+        }
+        if count(b"module") != 0 {
+            return Err(b"a driver package carries no module part (its install and uninstall move the record)".to_vec());
+        }
+    } else {
+        if has(b"driver") {
+            return Err(b"a feature package carries no # driver: line".to_vec());
+        }
+        if format_line != 0 {
+            return Err(at(format_line, b"a feature package carries no # format: line"));
+        }
+        if count(b"driver") != 0 {
+            return Err(b"a feature package carries no driver part".to_vec());
+        }
+    }
+    Ok(m)
+}
+
+fn part(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
+    let Some(sp) = rest.iter().position(|&c| c == b' ') else { return Err(at(n, b"a part line takes <type> <path>")) };
+    let (ptype, ppath) = (&rest[..sp], &rest[sp + 1..]);
+    if ppath.contains(&b' ') {
+        return Err(at(n, b"a part path is one token"));
+    }
+    if !matches!(ptype, b"module" | b"driver" | b"laws" | b"rhythms" | b"hooks" | b"filters") {
+        return Err(at(n, &q(&[b"unknown part type '", ptype, b"'"])));
+    }
+    if ppath.is_empty() || ppath[0] == b'/' {
+        return Err(at(n, b"a part path is relative to .contexture/extensions"));
+    }
+    if !only(ppath, |c| token(c) || c == b'/') {
+        return Err(at(n, &q(&[b"malformed part path '", ppath, b"'"])));
+    }
+    if ppath.split(|&c| c == b'/').any(|s| s == b"." || s == b"..") {
+        return Err(at(n, b"a part path holds no . or .. segment"));
+    }
+    if ppath.ends_with(b"/") || ctx_storage::sys::find(ppath, b"//").is_some() {
+        return Err(at(n, b"a part path holds no empty segment"));
+    }
+    let segs: Vec<&[u8]> = ppath.split(|&c| c == b'/').collect();
+    match ptype {
+        b"module" if segs[0] == b"modules" && segs.len() > 2 => return Err(at(n, b"a module part is one folder under modules/")),
+        b"module" if segs[0] != b"modules" || segs.len() < 2 => return Err(at(n, b"a module part is modules/<name>")),
+        b"driver" if ppath.starts_with(b"storage/drivers/") && segs.len() > 3 => return Err(at(n, b"a driver part is one folder under storage/drivers/")),
+        b"driver" if !ppath.starts_with(b"storage/drivers/") => return Err(at(n, b"a driver part is storage/drivers/<name>")),
+        b"rhythms" if segs[0] != b"rhythms" => return Err(at(n, b"a rhythms part is under rhythms/")),
+        _ => {}
+    }
+    if m.parts.iter().any(|(_, p)| p == ppath) {
+        return Err(at(n, &q(&[b"duplicate part path '", ppath, b"'"])));
+    }
+    m.parts.push((ptype.to_vec(), ppath.to_vec()));
+    Ok(())
+}
+
+fn tags(v: &[u8], n: usize) -> Result<Vec<u8>, Vec<u8>> {
+    if v.is_empty() {
+        return Err(at(n, b"the tags field is empty"));
+    }
+    if !only(v, |c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"\t -".contains(&c)) {
+        return Err(at(n, b"malformed tags (lowercase letters, digits, and hyphens, space-separated)"));
+    }
+    let mut out: Vec<&[u8]> = Vec::new();
+    for t in v.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()) {
+        if !(t[0].is_ascii_lowercase() || t[0].is_ascii_digit()) {
+            return Err(at(n, &q(&[b"malformed tag '", t, b"' (lowercase letters, digits, and hyphens, starting with a letter or digit)"])));
+        }
+        if out.contains(&t) {
+            return Err(at(n, &q(&[b"duplicate tag '", t, b"'"])));
+        }
+        out.push(t);
+    }
+    if out.is_empty() {
+        return Err(at(n, b"the tags field is empty"));
+    }
+    Ok(out.join(&b' '))
+}
+
+const USAGE: &[u8] = b"ctx: _package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|needs|tags|description\n";
+
+/// ctx _package <file> <field>: the field's value on stdout, the refusals on stderr rc 1.
+pub fn reader(args: &[std::ffi::OsString]) -> i32 {
+    let mut err = std::io::stderr();
+    let [file, field] = args else {
+        let _ = err.write_all(USAGE);
+        return 1;
+    };
+    let m = match parse(&os_bytes(file)) {
+        Ok(m) => m,
+        Err(e) => {
+            let _ = err.write_all(&q(&[b"package-file: error: ", &e, b"\n"]));
+            return 1;
+        }
+    };
+    let line = |v: &[u8]| q(&[v, b"\n"]);
+    let out = match os_bytes(field).as_slice() {
+        b"validate" => return 0,
+        b"summary" => line(&m.summary),
+        b"version" => line(&m.version),
+        b"kind" => line(&m.kind),
+        b"driver" => line(&m.driver),
+        b"format" => line(&m.format),
+        b"parts" => m.parts.iter().flat_map(|(t, p)| q(&[t, b" ", p, b"\n"])).collect(),
+        b"category" => line(&m.category),
+        b"pitch" => line(&m.pitch),
+        b"when" => line(&m.when),
+        b"needs" => line(&m.needs),
+        b"tags" => line(&m.tags),
+        b"description" => m.description.clone(),
+        other => {
+            let _ = err.write_all(&q(&[b"ctx: _package: unknown field: ", other, b"\n"]));
+            return 1;
+        }
+    };
+    super::answer(&out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_bytes;
+
+    fn refusal(text: &str) -> String {
+        match parse_bytes(text.as_bytes()) {
+            Ok(_) => String::new(),
+            Err(e) => String::from_utf8_lossy(&e).into_owned(),
+        }
+    }
+
+    const HEAD: &str = "# summary: x\n# version: 1.0.0\n";
+
+    #[test]
+    fn reads_the_fields_and_refuses_as_the_shell_reader() {
+        let ok = parse_bytes(format!("{HEAD}# kind: feature\n# part: module modules/x\n# tags: a  b-c\n# description:\n# one\n#\n# two\n").as_bytes()).ok().unwrap_or_default();
+        assert_eq!(ok.tags, b"a b-c");
+        assert_eq!(ok.description, b"one\n\ntwo\n");
+        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# format: 01\n")), "line 5: malformed format '01' (a positive whole number)");
+        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# format: 00\n")), "line 5: the format is zero (a positive whole number)");
+        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# format: 1\n")), "line 5: a feature package carries no # format: line");
+        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x/y\n")), "line 4: a module part is one folder under modules/");
+        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module other/x\n")), "line 4: a module part is modules/<name>");
+        assert_eq!(refusal(&format!("{HEAD}# summary:x\n")), "line 3: malformed field line (expected '# <field>: <value>')");
+        assert_eq!(refusal(&format!("{HEAD}# Some Note: free text\n# kind: feature\n# part: rhythms rhythms\n")), "");
+        assert_eq!(refusal(&format!("{HEAD}# other: y\n")), "line 3: unknown field 'other'");
+        assert_eq!(refusal(&format!("{HEAD}#x\n")), "line 3: not a # header line");
+        assert_eq!(refusal("# summary: x\r\n# version: 1\r\n# kind: feature\r\n# part: hooks modules/m/hooks\r\n"), "");
+    }
+}

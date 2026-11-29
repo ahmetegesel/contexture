@@ -823,9 +823,11 @@ describe.concurrent('the configuration owner: the private engine entry and the r
   it('the entry answers its pieces and forms alone, refusing any other rc 1, and stays out of help', async () => {
     const sb = stage('posix', 'cfg-entry');
     const bare = await exec(entry(sb), [], { cwd: sb });
-    expect([bare.code, bare.stderr]).toEqual([1, 'engine: usage: engine <piece> [<argument>...] (the pieces: config)\n']);
+    expect([bare.code, bare.stderr]).toEqual([1, 'engine: usage: engine <piece> [<argument>...] (the pieces: config, package)\n']);
     const piece = await exec(entry(sb), ['nope'], { cwd: sb });
     expect(piece.code).toBe(1);
+    const pkg = await exec(entry(sb), ['package', 'nope'], { cwd: sb });
+    expect([pkg.code, pkg.stderr]).toEqual([1, 'engine: package: usage: engine package install <package-root> | uninstall <package-root|package-name> | manifest <file> <field>\n']);
     const form = await cfg(sb, 'nope');
     expect([form.code, form.stderr]).toEqual([1, 'engine: config: usage: engine config nope ...\n']);
     const arity = await cfg(sb, 'get-file', ['only-one']);

@@ -17,7 +17,7 @@ export const TABLE = 'tests/governance/native-census.txt';
 // the private tools' call from files (its stdout and stderr files)
 export const HELPERS = [
   'mkdir_p', 'create_new', 'mkdir_private', 'move_entry', 'copy_tree', 'copy_file', 'remove_tree', 'remove_scratch', 'open_up', 'mktemp', 'mktemp_dir',
-  'write_file', 'cp', 'remove_glob', 'cp_r', 'run_files',
+  'write_file', 'cp', 'remove_glob', 'cp_r', 'run_files', 'cp_p',
 ];
 
 // the std::fs writers, called through fs:: or bare after a use import (never another path's

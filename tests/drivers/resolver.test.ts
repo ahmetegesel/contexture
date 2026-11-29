@@ -392,7 +392,7 @@ describe('the resolver', { concurrent: true }, () => {
       expect(await resolved(sb, [])).toBe(at('six'));
     });
 
-    it('[the-engine-r25] resolves configured driver from a nested subdirectory, and reads the configuration in config-lib\'s grammar whether or not config-lib sits in the drawer', async () => {
+    it('[the-engine-r25] resolves configured driver from a nested subdirectory, and reads the configuration\'s grammar itself, quoted and commented values included', async () => {
       const sb = fresh(posix);
       const target = driverPath(sb, 'posix');
       plant(sb, 'nested', target);
@@ -405,8 +405,7 @@ describe('the resolver', { concurrent: true }, () => {
       expect([subRes.code, subRes.stderr]).toEqual([0, '']);
       expect(subRes.stdout.trim()).toBe(extPath(sb, 'nested'));
 
-      // the native resolver reads config-lib's grammar itself: a drawer without config-lib reads alike
-      rmSync(join(sb, '.contexture/config-lib'));
+      // the native resolver reads the configuration's grammar itself, the drawer holding no shell library
       writeFileSync(join(sb, '.contexture/config'), "storage.driver = 'fallback' # quoted, commented\n");
       const fbRes = await rsv(sb, ['resolve']);
       expect([fbRes.code, fbRes.stderr]).toEqual([0, '']);

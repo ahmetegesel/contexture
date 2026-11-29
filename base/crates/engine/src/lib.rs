@@ -4,6 +4,7 @@
 pub mod compose;
 pub mod config;
 pub mod discovery;
+pub mod package;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -14,8 +15,9 @@ use std::io::Write;
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     match args.split_first() {
         Some((piece, rest)) if piece == "config" => config::main(argv0, rest),
+        Some((piece, rest)) if piece == "package" => package::main(argv0, rest),
         _ => {
-            let _ = std::io::stderr().write_all(b"engine: usage: engine <piece> [<argument>...] (the pieces: config)\n");
+            let _ = std::io::stderr().write_all(b"engine: usage: engine <piece> [<argument>...] (the pieces: config, package)\n");
             1
         }
     }

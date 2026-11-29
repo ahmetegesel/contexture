@@ -16,11 +16,12 @@
 # The allow list (every other write outside the store, by its exact line text):
 #   <class>  <file> <reason> <the line as written>
 #   store         each driver's own storage, written by the driver code and its package hooks
-#   config        the workspace configuration, through the configuration library's locked writer
+#   config        the workspace configuration, through the native configuration owner's locked writer
 #   laws          the generated law layer, through the composer (native since the composer is the
 #                 placed binary: its writes stand in native-census.txt, so it lists no line here)
 #   overlay       the package overlay: the extension tree, the install records, the stashed
-#                 uninstall hooks, the kept declarations, and the install stage
+#                 uninstall hooks, the kept declarations, and the install stage (native since the
+#                 installer and uninstaller are the engine entry: native-census.txt holds them)
 #   backups       the sweep and move backups: the posix sweep, the move engine, and a driver
 #                 hook's backup of its own storage
 #   graph         the ast-doc-graph graph database and its caller owned cache folder
@@ -33,12 +34,6 @@
 # listed line or a removed writer updates this table in the same change.
 
 # names
-scratch	base/.contexture/config-lib	DL_FLAG	assigned $DL_SCR/stopped
-scratch	base/.contexture/config-lib	DL_RUN	assigned $dlr_t/driver-run.$$
-scratch	base/.contexture/config-lib	dlh_e	assigned $2
-scratch	base/.contexture/config-lib	dlh_o	assigned $1
-scratch	base/.contexture/config-lib	dlk_d	assigned $DL_WS/.contexture/tmp/driver-run.*
-scratch	base/.contexture/config-lib	dlr_t	assigned $DL_WS/.contexture/tmp
 scratch	base/.contexture/ctx	SC_ROOT	assigned $root/.contexture/tmp/verb.$$.search-$search_n.io
 scratch	base/.contexture/ctx	compact_tmpdir	assigned ${TMPDIR:-/tmp}
 scratch	base/.contexture/ctx	ctx_root_tmp	assigned $root/.contexture/tmp
@@ -86,11 +81,6 @@ scratch	base/.contexture/modules/unit/scripts/data	us_tmp	assigned $CTX_SCRATCH_
 scratch	base/.contexture/modules/unit/scripts/data	ust_f	assigned $1
 scratch	base/.contexture/modules/unit/scripts/migrate	SW_DIR	assigned $VB_DIR/sweep
 scratch	base/.contexture/modules/unit/scripts/migrate	mg_dir	assigned $mg_root/.contexture/tmp/migrate/$(date +%Y%m%d-%H%M%S)-$$
-scratch	base/.contexture/package-install	scratch	assigned $(mktemp -d $tmp_base/pkg-install.XXXXXX)
-scratch	base/.contexture/package-install	sd_ws	assigned $scratch/roots
-scratch	base/.contexture/package-install	tmp_base	assigned ${TMPDIR:-/tmp}
-scratch	base/.contexture/package-uninstall	scratch	assigned $(mktemp -d $tmp_base/pkg-uninstall.XXXXXX)
-scratch	base/.contexture/package-uninstall	tmp_base	assigned ${TMPDIR:-/tmp}
 scratch	base/.contexture/storage/scripts/library	LIB_LOCK	assigned $ll_lock
 scratch	base/.contexture/storage/scripts/library	fa_tmp	assigned $4.fields.$$
 scratch	base/.contexture/storage/scripts/library	fg_r	assigned $2
@@ -131,13 +121,7 @@ from	base/.contexture/modules/unit/scripts/get	VB_DIR	base/.contexture/modules/u
 from	base/.contexture/modules/unit/scripts/load	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/unit/scripts/migrate	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/unit/scripts/search	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
-from	base/.contexture/package-install	DL_RUN	base/.contexture/config-lib
 from	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	DOCS_SCRATCH	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh
-operand	base/.contexture/config-lib	dl_count:2	dl_count writes the namespace count list its caller names in the driver run scratch
-operand	base/.contexture/config-lib	dl_held:1	dl_held writes the held run's answer into the file its caller names in the driver run scratch
-operand	base/.contexture/config-lib	dl_held:2	dl_held writes the held run's errors into the file its caller names in the driver run scratch
-operand	base/.contexture/config-lib	dl_kept_finish:1	dl_kept_finish rewrites the pending file of the kept driver run folder its caller names
-operand	base/.contexture/config-lib	dl_namespaces:1	dl_namespaces writes the namespace list its caller names in the driver run scratch
 operand	base/.contexture/modules/store/scripts/store	apply_refs:2	apply_refs writes the applied references into the verb scratch file its caller names
 operand	base/.contexture/modules/store/scripts/store	compose:3	compose writes the composed record into the verb scratch file its caller names
 operand	base/.contexture/modules/store/scripts/store	effective:2	effective hands the verb scratch file its caller names on to compose
@@ -175,7 +159,6 @@ operand	install.sh	download_file:2	download_file writes the download into the fi
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_delta_decode:2	docs_delta_decode writes the left-out spellings into the docs scratch list its caller names, the docs scratch unread list by default
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_engine:5	docs_engine writes the edit engine's answer into the docs scratch file its caller names
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_read_doc:3	docs_read_doc writes the document into the docs scratch file its caller names
-bound	base/.contexture/config-lib	DL_SCR	package-install and package-uninstall set it to their own scratch folder before the driver run steps
 bound	base/.contexture/modules/unit/lib/migrate.awk	MG_CENSUS	ctx unit migrate exports its census list in its scratch folder
 bound	base/.contexture/modules/unit/lib/migrate.awk	MG_CHANGED	ctx unit migrate exports its changed list in its scratch folder
 bound	base/.contexture/modules/unit/lib/migrate.awk	MG_FWD_OUT	ctx unit migrate exports its forward list in its scratch folder
@@ -194,9 +177,6 @@ bound	base/.contexture/storage/scripts/store-pack	sp_unpack:up_p	sp_unpack write
 bound	install.sh	archive	the release archive: the download into the install stage, or the --from archive the installer only reads
 
 # backups
-backups	base/.contexture/config-lib	a driver finish hook's backup folder (@driver) under the move backup, made for it and removed when left empty	      rmdir "${dlo_b%/*}" 2>/dev/null
-backups	base/.contexture/config-lib	a driver finish hook's backup folder (@driver) under the move backup, made for it and removed when left empty	    if rmdir "$dlo_b" 2>/dev/null; then
-backups	base/.contexture/config-lib	a driver finish hook's backup folder (@driver) under the move backup, made for it and removed when left empty	    mkdir -p "$dlo_b" 2>/dev/null || { DL_LINE="the backup folder cannot be made in the drawer"; return 2; }
 
 # config
 
@@ -252,60 +232,6 @@ graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/
 # laws
 
 # overlay
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	        mv -f "$stage/.backup/$_p" "$_t" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	        rm -f "$_t" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	      [ -f "$stage/.backup/$_p" ] && mv -f "$stage/.backup/$_p" "$_t" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	      mv "$stage/.backup/.kept/$_k" "$kept_root/$_k" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	      mv -f "$stage/.backup/.record" "$state_file" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	      mv -f "$stage/.backup/.uninstall" "$stash_uninstall" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	      rm -f "$stash_uninstall" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	      rm -f "$state_file" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	      rmdir "$_dd" 2>/dev/null || break
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	    cp -p "$t" "$stage/.backup/.contexture/extensions/$rel" || rollback "cannot back up $rel"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	    mkdir -p "$kept_root" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	    mkdir -p "$stage/.backup/.contexture/extensions/$(dirname "$rel")" || rollback "cannot back up $rel"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	    mv "$kept_root/$_kn" "$stage/.backup/.kept/$_kn" || rollback "cannot take back the kept data of '$_kn'"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	    rmdir "$_d" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  cp -p "$_t" "$stage/.backup/$_p" || rollback "cannot back up $_p"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  cp -p "$payload_root/$src" "$stage/$rel" || rollback "cannot stage $rel"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  cp -p "$pkg_root/hooks/uninstall" "$stage/.uninstall" || rollback "cannot stage hooks/uninstall"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  cp -p "$stash_uninstall" "$stage/.backup/.uninstall" || rollback "cannot back up the uninstall hook"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  cp -p "$state_file" "$stage/.backup/.record" || rollback "cannot back up the install record"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  mkdir -p "$1"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  mkdir -p "$stage/$(dirname "$rel")" || rollback "cannot stage $rel"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  mkdir -p "$stage/.backup/$(dirname "$_p")" || rollback "cannot back up $_p"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  mkdir -p "$stage/.backup/.kept" || rollback "cannot take back the kept data"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  mv -f "$stage/$rel" "$t" || rollback "cannot install $rel"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  mv -f "$stage/.uninstall" "$stash_uninstall" || rollback "cannot stash the uninstall hook"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  rm -f "$_t" || rollback "cannot remove the stale file $_p"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  rm -f "$stash_uninstall" || rollback "cannot remove the dropped uninstall hook"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  rm -rf "$stage" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	  rmdir "$kept_root" 2>/dev/null
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	mkdir -p "$stage" || rollback "cannot create the install staging folder"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	mkdir -p "$stage/.backup"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	mv -f "$stage/.record" "$state_file" || rollback "cannot write the install record"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	rm -rf "$stage"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	rm -rf "$stage"
-overlay	base/.contexture/package-install	the package installer's overlay: the extension tree, the install record, the stashed uninstall hook, the kept declarations, and the install stage with its backups	} > "$stage/.record" || rollback "cannot write the install record"
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	      [ -d "$kept_stage/$_k.old" ] && mv "$kept_stage/$_k.old" "$kept_root/$_k" 2>/dev/null
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	      mv "$kept_root/$_ns" "$kept_stage/$_ns.old" 2>/dev/null || keep_undo "cannot replace the stale kept data declaration of '$_ns'"
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	      rm -rf "$kept_root/$_k" 2>/dev/null
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	      rmdir "$dd" 2>/dev/null || break
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	    cp -p "$ext_root/modules/$_ns/data" "$kept_stage/$_ns/data" 2>/dev/null || keep_undo "cannot copy the data declaration of '$_ns'"
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	    mkdir -p "$kept_stage/$_ns" 2>/dev/null || keep_undo "cannot stage the kept data declaration of '$_ns'"
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	    mv "$kept_stage/$_ns" "$kept_root/$_ns" 2>/dev/null || keep_undo "cannot keep the data declaration of '$_ns'"
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	    printf 'package %s\nversion %s\nmodule %s %s\n' "$pkg_name" "${pkg_version:-}" "$_ns" "$_orig" > "$kept_stage/$_ns/origin" 2>/dev/null \
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	    rm -rf "$kept_root/$1" 2>/dev/null
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	    rm -rf "$kept_stage" 2>/dev/null
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	    rmdir "$kept_root" 2>/dev/null
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	    rmdir "$kept_root" 2>/dev/null || true
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	    rmdir "$state_root" 2>/dev/null || true
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	  rm -f "$target" || die 2 "cannot remove $rm_path"
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	  rm -rf "$kept_stage" 2>/dev/null
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	  rmdir "$kept_root" 2>/dev/null || true
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	rm -f "$stash_uninstall" 2>/dev/null || true
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	rm -f "$state_file" || die 2 "cannot remove the install record"
-overlay	base/.contexture/package-uninstall	the package uninstaller's overlay: the recorded files, the install record, the stashed uninstall hook, and the kept declarations	rmdir "$state_root" 2>/dev/null || true
 
 # payload
 payload	install.sh	the installer places the drawer code, the catalog, and the loader	      rmdir "$target_dir/.contexture" 2>/dev/null || :
@@ -318,6 +244,4 @@ payload	install.sh	the installer places the drawer code, the catalog, and the lo
 # tmp-fallback
 tmp-fallback	base/.contexture/ctx	the engine's run capture falls back to the system temp when the drawer cannot hold it	  compact_tmpdir="${TMPDIR:-/tmp}"
 tmp-fallback	base/.contexture/ctx	the package probe's output falls back to the system temp when the drawer cannot hold it	    pr_out=$(mktemp "${TMPDIR:-/tmp}/pkg-probe.$$.XXXXXX" 2>/dev/null) || pr_out=""
-tmp-fallback	base/.contexture/package-install	the installer's scratch falls back to the system temp when the drawer cannot hold it	tmp_base=${TMPDIR:-/tmp}
-tmp-fallback	base/.contexture/package-uninstall	the uninstaller's scratch falls back to the system temp when the drawer cannot hold it	tmp_base=${TMPDIR:-/tmp}
 tmp-fallback	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	the docs module's scratch falls back to the system temp when the drawer cannot hold it	  ds_base="${TMPDIR:-/tmp}"

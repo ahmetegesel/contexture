@@ -18,7 +18,7 @@ const one = (path: string): string[] => (existsSync(path) && statSync(path).isFi
 const shipped = (path: string): boolean => !path.endsWith('.md') && !(DECLARATION.test(path) && !readFileSync(path, 'utf8').startsWith('#!'));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
-  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 64],
+  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 61],
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 4],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
@@ -95,13 +95,15 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(files).toBe(s.files.length);
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
-    expect(scratch).toBeGreaterThan(740);
+    expect(scratch).toBeGreaterThan(590);
     // the store class (a driver's own writes into its namespace roots), the config class (the
-    // configuration's locked writer), and the laws class (the generated law layer) list no shipped
-    // line: the posix driver, the configuration owner, and the composer are the native binary,
-    // outside this shell census (native-census.txt holds their writes), and the classes stay for
-    // a shell writer that ships again and for the table's vocabulary
-    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => c !== 'store' && c !== 'config' && c !== 'laws').sort());
+    // configuration's locked writer), the laws class (the generated law layer), the overlay class
+    // (the package overlay), and the backups class (the sweep, the move, and a driver hook's
+    // backup folder) list no shipped line: the posix driver, the configuration owner, the
+    // composer, the move engine, and the package installer and uninstaller are the native
+    // binary, outside this shell census (native-census.txt holds their writes), and the classes
+    // stay for a shell writer that ships again and for the table's vocabulary
+    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => !['store', 'config', 'laws', 'overlay', 'backups'].includes(c)).sort());
     expect(Object.values(r.classes).reduce((a, b) => a + b, 0)).toBe(listed);
     expect(r.code).toBe(0);
   });

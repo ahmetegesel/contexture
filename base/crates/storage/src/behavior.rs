@@ -254,7 +254,6 @@ struct Bh {
     form: Vec<u8>,
     cand: Vec<u8>,
     storage: Vec<u8>,
-    drawer: Vec<u8>,
     work: Vec<u8>,
     long: Long,
 }
@@ -309,9 +308,9 @@ impl Bh {
         files.into_iter().all(|(n, b)| std::fs::write(path_of(&self.fx(n)), b).is_ok())
     }
 
-    /// bh_stage: a scratch workspace holding a copy of the storage core and the configuration
-    /// library and the two synthetic namespaces; a candidate is copied to the extension tier
-    /// and named as the workspace's configured driver.
+    /// bh_stage: a scratch workspace holding a copy of the storage core and the two synthetic
+    /// namespaces; a candidate is copied to the extension tier and named as the workspace's
+    /// configured driver.
     fn bh_stage(&self, root: &[u8], candidate: bool) -> bool {
         let d = |p: &[u8]| q(&[root, p]);
         for p in [&b""[..], b"/.contexture", b"/.contexture/tmp", b"/.contexture/modules", b"/.contexture/modules/flat", b"/.contexture/modules/deep"] {
@@ -319,7 +318,7 @@ impl Bh {
                 return false;
             }
         }
-        if !cp_r(&self.storage, &d(b"/.contexture/storage")) || !cp_r(&q(&[&self.drawer, b"/config-lib"]), &d(b"/.contexture/config-lib")) {
+        if !cp_r(&self.storage, &d(b"/.contexture/storage")) {
             return false;
         }
         if std::fs::write(path_of(&d(b"/.contexture/modules/flat/data")), b"key: <a>/<b>\n").is_err()
@@ -510,8 +509,8 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     };
     let storage = up(&home);
     let drawer = up(&storage);
-    if !(searchable(&q(&[&home, b"/driver-resolver"])) && is_file(&q(&[&drawer, b"/config-lib"]))) {
-        tool::say(b"driver behavior: cannot run: the storage core or the configuration library is not installed");
+    if !searchable(&q(&[&home, b"/driver-resolver"])) {
+        tool::say(b"driver behavior: cannot run: the storage core is not installed");
         std::process::exit(2)
     }
     tool::arm();
@@ -529,7 +528,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         w
     };
     let Some(work) = work.filter(|w| is_dir(w)) else { bh_cannot(b"the drawer's scratch folder cannot hold the work root") };
-    let bh = Bh { name, form, cand, storage, drawer, work, long: Long::new() };
+    let bh = Bh { name, form, cand, storage, work, long: Long::new() };
 
     if !{
         let _h = tool::held();

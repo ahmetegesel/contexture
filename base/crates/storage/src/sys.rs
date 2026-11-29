@@ -448,6 +448,84 @@ pub const THREAD_STACK: usize = 2 << 20;
 #[cfg(not(unix))]
 pub fn on_signals(_handler: fn(i32) -> !) {}
 
+/// HUP, INT, and TERM handed to a handler that returns, on a thread of their own that waits for
+/// the next one after it: the calling thread blocks them first, as on_signals does, so the
+/// process decides when it acts on one. A signal ignored or blocked on entry stays so.
+#[cfg(unix)]
+pub fn signal_loop(handler: fn(i32)) {
+    use std::os::raw::c_int;
+    extern "C" {
+        fn signal(signum: c_int, handler: usize) -> usize;
+    }
+    let ignored = |sig: c_int| {
+        // SAFETY: the action is read by setting it to ignore and restoring the one returned
+        unsafe {
+            let prev = signal(sig, 1);
+            signal(sig, prev);
+            prev == 1
+        }
+    };
+    let sigs: Vec<c_int> = [1, 2, 15].into_iter().filter(|&s| !ignored(s) && !crate::entry::blocked(s)).collect();
+    if sigs.is_empty() {
+        return;
+    }
+    let s = sig_set(&sigs);
+    // SAFETY: the mask applies to the calling thread; the old mask is not wanted
+    unsafe {
+        pthread_sigmask(SIG_BLOCK, &s, std::ptr::null_mut());
+    }
+    let started = std::thread::Builder::new().stack_size(THREAD_STACK).spawn(move || loop {
+        let s = sig_set(&sigs);
+        let mut sig: c_int = 0;
+        // SAFETY: sigwait fills sig with one of the blocked signals of the set
+        if unsafe { sigwait(&s, &mut sig) } == 0 {
+            handler(128 + sig);
+        }
+    });
+    if started.is_err() {
+        // SAFETY: the mask applies to the calling thread alone
+        unsafe {
+            pthread_sigmask(SIG_UNBLOCK, &s, std::ptr::null_mut());
+        }
+    }
+}
+
+#[cfg(not(unix))]
+pub fn signal_loop(_handler: fn(i32)) {}
+
+/// SIGPIPE ignored in this process, so a write into a broken pipe fails with EPIPE and the
+/// writer cleans up before it dies; a child still starts in the caller's entry state.
+#[cfg(unix)]
+pub fn ignore_sigpipe() {
+    extern "C" {
+        fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
+    }
+    // SAFETY: sets one signal's action to ignore
+    unsafe {
+        signal(13, 1);
+    }
+}
+
+#[cfg(not(unix))]
+pub fn ignore_sigpipe() {}
+
+/// kill -<sig> -<group>: every process of the group sent the signal.
+#[cfg(unix)]
+pub fn kill_group(group: i32, sig: i32) {
+    extern "C" {
+        fn kill(pid: i32, sig: std::os::raw::c_int) -> std::os::raw::c_int;
+    }
+    if group > 1 {
+        // SAFETY: a negative pid names the process group; nothing else is touched
+        unsafe {
+            kill(-group, sig);
+        }
+    }
+}
+
+#[cfg(not(unix))]
+pub fn kill_group(_group: i32, _sig: i32) {}
+
 /// _exit: the process ends at once, no handler or buffer of this process run.
 pub fn exit_now(code: i32) -> ! {
     extern "C" {

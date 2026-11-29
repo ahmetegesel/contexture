@@ -152,26 +152,43 @@ fn copy_into(saved: &[u8], f: &mut std::fs::File) -> bool {
     true
 }
 
+/// The writer embedded in a run that takes the signals itself: it starts no signal thread of its
+/// own, the run acting on a signal once the write returns.
+pub fn embed() {
+    TRAPS.call_once(|| {});
+}
+
 /// One write of the drawer's configuration under its lock; its exit code, each refusal's line
 /// printed. A restore answers 3 and writes nothing when the configuration's bytes differ from
 /// the expected file's (another writer changed it).
 pub fn write(ctx: &[u8], key: &[u8], mode: Mode) -> i32 {
+    match apply(ctx, key, mode) {
+        Ok(()) => 0,
+        Err((rc, l)) if l.is_empty() => rc,
+        Err((rc, l)) => say(rc, &l),
+    }
+}
+
+type Done = Result<(), (i32, Vec<u8>)>;
+
+fn fail(rc: i32, l: &[u8]) -> Done {
+    Err((rc, l.to_vec()))
+}
+
+/// The write, its refusal's exit code and line returned unprinted (a restore's 3 with none).
+pub fn apply(ctx: &[u8], key: &[u8], mode: Mode) -> Done {
     if !matches!(mode, Mode::Restore(_)) {
-        if let Err(e) = key_ok(key) {
-            return say(1, &e);
-        }
+        key_ok(key).map_err(|e| (1, e))?;
     }
     if let Mode::Set(v) | Mode::Raw(v) = mode {
         if v.is_empty() {
-            return say(1, &q(&[b"config: error: empty value for key '", key, b"' (use unset to remove a key) (ERR_INVALID_ARGUMENT)"]));
+            return fail(1, &q(&[b"config: error: empty value for key '", key, b"' (use unset to remove a key) (ERR_INVALID_ARGUMENT)"]));
         }
-        if let Err(e) = plain(b"config", &q(&[b"value for '", key, b"'"]), v) {
-            return say(1, &e);
-        }
+        plain(b"config", &q(&[b"value for '", key, b"'"]), v).map_err(|e| (1, e))?;
     }
     let conf = q(&[ctx, b"/config"]);
     if matches!(mode, Mode::Unset) && !is_file(&conf) {
-        return 0;
+        return Ok(());
     }
     TRAPS.call_once(|| ctx_storage::sys::on_signals(on_signal));
     hold().active = true;
@@ -182,10 +199,11 @@ pub fn write(ctx: &[u8], key: &[u8], mode: Mode) -> i32 {
     rc
 }
 
-fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
+fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
+
     let dir = q(&[ctx, b"/tmp/locks"]);
     if !mkdir_p(&dir) {
-        return say(2, b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)");
+        return fail(2, b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)");
     }
     let lock = q(&[&dir, b"/config.lock"]);
     let pid = std::process::id().to_string();
@@ -197,7 +215,7 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
                 h.lock = Some(lock.clone());
                 if std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[pid.as_bytes(), b"\n"])).is_err() {
                     drop(h);
-                    return say(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
+                    return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
                 }
                 held = true;
             }
@@ -226,7 +244,7 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     if !held {
-        return say(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
+        return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
     }
     let tmp = q(&[ctx, b"/config.tmp.", pid.as_bytes()]);
     // a stage that did not land stays marked, so the cleanup removes it
@@ -240,26 +258,26 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
     if let Mode::Restore(expected) = mode {
         let same = is_file(conf) && matches!((std::fs::read(path_of(conf)), std::fs::read(path_of(expected))), (Ok(a), Ok(b)) if a == b);
         if !same {
-            return 3;
+            return fail(3, b"");
         }
         if key == b"-" {
-            return if std::fs::remove_file(path_of(conf)).is_ok() { 0 } else { say(2, WRITE_FAIL) };
+            return if std::fs::remove_file(path_of(conf)).is_ok() { Ok(()) } else { fail(2, WRITE_FAIL) };
         }
-        let Some(mut f) = open_stage(&tmp) else { return say(2, WRITE_FAIL) };
+        let Some(mut f) = open_stage(&tmp) else { return fail(2, WRITE_FAIL) };
         if !copy_into(key, &mut f) || !land(&mut hold()) {
-            return say(2, WRITE_FAIL);
+            return fail(2, WRITE_FAIL);
         }
-        return 0;
+        return Ok(());
     }
     if matches!(mode, Mode::Unset) && !is_file(conf) {
-        return 0;
+        return Ok(());
     }
     let existing = match text(conf) {
         None => None,
         Some(Ok(c)) => Some(c),
-        Some(Err(e)) => return say(2, e),
+        Some(Err(e)) => return fail(2, e),
     };
-    let Some(mut f) = open_stage(&tmp) else { return say(2, STAGE_FAIL) };
+    let Some(mut f) = open_stage(&tmp) else { return fail(2, STAGE_FAIL) };
     let new_line = match mode {
         Mode::Set(v) => Some(q(&[key, b": ", &line_value(v)])),
         Mode::Raw(v) => Some(q(&[key, b": ", v])),
@@ -268,18 +286,18 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
     let body = match &existing {
         Some(c) => match rewrite(c, key, new_line.as_deref()) {
             Some(b) => b,
-            None => return 0,
+            None => return Ok(()),
         },
         None => q(&[new_line.as_deref().unwrap_or_default(), b"\n"]),
     };
     if f.write_all(&body).is_err() {
-        return say(2, if existing.is_some() { STAGE_FAIL } else { WRITE_FAIL });
+        return fail(2, if existing.is_some() { STAGE_FAIL } else { WRITE_FAIL });
     }
     drop(f);
     if !land(&mut hold()) {
-        return say(2, WRITE_FAIL);
+        return fail(2, WRITE_FAIL);
     }
-    0
+    Ok(())
 }
 
 #[cfg(test)]

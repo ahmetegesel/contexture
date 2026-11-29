@@ -211,7 +211,7 @@ describe.concurrent('a driver package install: a hangup or termination during a 
     const p = twinPkg(sb);
     seam(sb, slow);
     const before = tree(sb);
-    const run = launch('sh', ['.contexture/package-install', p], { cwd: sb, input: null, env: { CTX_ROOT: sb, CTX_PACKAGE_OLD: 'backup' }, timeout: 600_000 });
+    const run = launch('.contexture/engine', ['package', 'install', p], { cwd: sb, input: null, env: { CTX_ROOT: sb, CTX_PACKAGE_OLD: 'backup' }, timeout: 600_000 });
     const held = await waitFor(join(sb, '.contexture/tmp', pidFile));
     run.signal(sig);
     const r = await run.result;
@@ -435,7 +435,7 @@ describe.concurrent('crash recovery from the move state', () => {
     await seed(sb);
     const p = twinPkg(sb);
     seam(sb, 'slow-check');
-    const run = launch('sh', ['.contexture/package-install', p], { cwd: sb, input: null, group: true, env: { CTX_ROOT: sb, CTX_PACKAGE_OLD: 'backup' }, timeout: 600_000 });
+    const run = launch('.contexture/engine', ['package', 'install', p], { cwd: sb, input: null, group: true, env: { CTX_ROOT: sb, CTX_PACKAGE_OLD: 'backup' }, timeout: 600_000 });
     await waitFor(join(sb, '.contexture/tmp/twin-scan.pid'));
     run.signal('SIGKILL');
     await run.result;
@@ -455,7 +455,7 @@ describe.concurrent('crash recovery from the move state', () => {
     await seed(sb);
     const p = twinPkg(sb);
     seam(sb, 'slow-check');
-    const run = launch('sh', ['.contexture/package-install', p], { cwd: sb, input: null, group: true, env: { CTX_ROOT: sb, CTX_PACKAGE_OLD: 'delete' }, timeout: 600_000 });
+    const run = launch('.contexture/engine', ['package', 'install', p], { cwd: sb, input: null, group: true, env: { CTX_ROOT: sb, CTX_PACKAGE_OLD: 'delete' }, timeout: 600_000 });
     await waitFor(join(sb, '.contexture/tmp/twin-scan.pid'));
     run.signal('SIGKILL');
     await run.result;
@@ -487,8 +487,8 @@ describe.concurrent('crash recovery from the move state', () => {
     unconfigure(sb);
     holdMove(sb, 'twin', 'dead');
     seam(sb, 'slow-cleanup');
-    const script = verb === 'install' ? ['.contexture/package-install', p] : ['.contexture/package-uninstall', 'twin-pkg'];
-    const run = launch('sh', script, { cwd: sb, input: null, env: { CTX_ROOT: sb }, timeout: 600_000 });
+    const script = verb === 'install' ? ['package', 'install', p] : ['package', 'uninstall', 'twin-pkg'];
+    const run = launch('.contexture/engine', script, { cwd: sb, input: null, env: { CTX_ROOT: sb }, timeout: 600_000 });
     const held = await waitFor(join(sb, '.contexture/tmp/twin-cleanup.pid'));
     run.signal(sig);
     const r = await run.result;

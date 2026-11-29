@@ -58,12 +58,12 @@
 # built-in run owns the compaction selection body; runner notices read
 # [ctx: ...]. The built-in compose execs the core's private composer
 # (.contexture/laws/compose) before discovery, the built-in package group
-# execs the private .contexture/package-install or package-uninstall, and the built-in
-# search runs every module's search verb as a bounded child and groups the answers.
+# execs the private engine entry's package piece (engine package install|uninstall), and the
+# built-in search runs every module's search verb as a bounded child and groups the answers.
 # Configuration is the native configuration owner's, reached through the private engine
 # entry .contexture/engine (engine config <form> ...): the built-in config execs its verb
 # form, search config its owner form, and the search bound and the package lines read and
-# write through it.
+# write through it; ctx _package execs its manifest reader (engine package manifest).
 
 dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$dir/.." && pwd)
@@ -305,9 +305,10 @@ module_reader() {
 # is relative to the package's .contexture/extensions tree (the install path). A
 # module part is one folder under modules/, a driver part is storage/drivers/<name>,
 # and a rhythms part is under rhythms/. A bare # line is a comment; any other
-# "# <key>:" line is an unknown field and refuses. ctx _package answers validate,
-# summary, version, kind, parts, driver, format, category, pitch, when, needs, tags,
-# and description.
+# "# <key>:" line is an unknown field and refuses. The engine entry's manifest reader
+# answers ctx _package (validate, summary, version, kind, parts, driver, format,
+# category, pitch, when, needs, tags, description) and the installer; this copy serves the
+# engine's own package list, catalog, info, and bare install until they are native.
 
 package_file_parse() {
   pf_file=$1
@@ -633,33 +634,6 @@ package_file_parse() {
   return 0
 }
 
-package_reader() {
-  if [ $# -ne 2 ]; then
-    ctx_err "_package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|needs|tags|description"
-    exit 1
-  fi
-  if ! package_file_parse "$1"; then
-    printf 'package-file: error: %s\n' "$PF_ERROR" >&2
-    exit 1
-  fi
-  case "$2" in
-    validate) exit 0 ;;
-    summary) printf '%s\n' "$pf_summary" ;;
-    version) printf '%s\n' "$pf_version" ;;
-    kind) printf '%s\n' "$pf_kind" ;;
-    driver) printf '%s\n' "$pf_driver" ;;
-    format) printf '%s\n' "$pf_format" ;;
-    parts) printf '%s' "$pf_parts" ;;
-    category) printf '%s\n' "$pf_category" ;;
-    pitch) printf '%s\n' "$pf_pitch" ;;
-    when) printf '%s\n' "$pf_when" ;;
-    needs) printf '%s\n' "$pf_needs" ;;
-    tags) printf '%s\n' "$pf_tags" ;;
-    description) printf '%s' "$pf_desc" ;;
-    *) ctx_err "_package: unknown field: $2"; exit 1 ;;
-  esac
-  exit 0
-}
 
 # ---------------------------------------------------------------------------
 # reserved names: the unit verb set (its scripts own the list) plus
@@ -2341,8 +2315,8 @@ package_run_probe() {
   return 0
 }
 
-# package_run <install|uninstall> <package root or name> <as pairs> [<data answer>]: one
-# private script run as a child from the workspace root, its streams and exit code passed
+# package_run <install|uninstall> <package root or name> <as pairs> [<data answer>]: the
+# engine entry's installer or uninstaller run as a child from the workspace root, its streams and exit code passed
 # through; an uninstall carries the data answer (keep or delete) as CTX_PACKAGE_DATA, and
 # either verb the old copy answer (backup or delete, from --backup-old or --delete-old) as
 # CTX_PACKAGE_OLD and an install the driver settings (one <key>=<value> line per
@@ -2351,7 +2325,7 @@ package_run() {
   ( package_run_exec "$@" )
 }
 
-# package_run_exec: package_run's body, which replaces the process it runs in by the script
+# package_run_exec: package_run's body, which replaces the process it runs in by the entry
 package_run_exec() {
   pr_old=${pk_old:-}
   pr_old=${pr_old#--}
@@ -2362,7 +2336,7 @@ package_run_exec() {
   CTX_PACKAGE_OLD=${pr_old%-old}
   CTX_PACKAGE_DRIVER_CONFIG=${pk_dcfg:-}
   export CTX_ROOT CTX_PACKAGE_AS CTX_PACKAGE_DATA CTX_PACKAGE_OLD CTX_PACKAGE_DRIVER_CONFIG
-  exec sh "$dir/package-$1" "$2"
+  exec "$engine" package "$1" "$2"
 }
 
 # package_is_driver <install|uninstall> <package root or name>: rc 0 when the run moves a
@@ -2473,7 +2447,7 @@ EOF
     fi
     exit 0
   fi
-  [ -f "$dir/package-install" ] || { ctx_err "package install: missing package installer"; exit 2; }
+  { [ -f "$engine" ] && [ -x "$engine" ]; } || { ctx_err "package install: missing package installer"; exit 2; }
   pdi_tab=$(printf '\t')
   while IFS="$pdi_tab" read -r pdi_name pdi_root pdi_as; do
     [ -n "$pdi_name" ] || continue
@@ -3134,8 +3108,7 @@ package_builtin() {
       fi
       ;;
   esac
-  pk_script=$dir/package-$pk_verb
-  if [ ! -f "$pk_script" ]; then
+  if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
     ctx_err "package $pk_verb: missing package ${pk_verb}er"
     exit 2
   fi
@@ -3578,7 +3551,11 @@ case "$1" in
     ;;
   _package)
     shift
-    package_reader "$@"
+    if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
+      ctx_err "_package: missing package manifest reader"
+      exit 2
+    fi
+    exec "$engine" package manifest "$@"
     ;;
   _reserved)
     shift

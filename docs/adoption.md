@@ -196,7 +196,7 @@ Not everything in the drawer syncs from upstream. Three classes, and placement f
 
 | class | paths | fate |
 |---|---|---|
-| update payload | `base/`: the mirrored core (`base/AGENTS.md`, `base/.contexture/{ctx,config-lib,package-install,package-uninstall,storage,laws,modules/lane,modules/rhythm,modules/run,modules/store,modules/unit,ONBOARDING.md}`) | applied onto the live root from tags, byte for byte |
+| update payload | `base/`: the mirrored core (`base/AGENTS.md`, `base/.contexture/{ctx,storage,laws,modules/lane,modules/rhythm,modules/run,modules/store,modules/unit,ONBOARDING.md}`) | applied onto the live root from tags, byte for byte |
 | catalog | `.contexture/plugins/` (and `plugins/` fallback) | installed into the extension root when wanted; shipped with every tag, never deleted at adoption close |
 | workspace-owned | `.contexture/units/` (and the deprecated `.contexture/sessions/` while units remain in it), `.contexture/store/`, `.contexture/docs/` (the docs module's corpus under posix), the records of a workspace-added module at its declared data root, `.contexture/backups/`, `.contexture/rhythms/`, `.contexture/tmp/`, workspace-added modules under `.contexture/modules/`, and the drawer's top files: the configuration `.contexture/config` (and the legacy `.contexture/storage.conf`), a store driver package's own storage where its package README names it, and a macOS Finder `.DS_Store` | never touched |
 

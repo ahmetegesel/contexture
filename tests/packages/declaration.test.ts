@@ -170,7 +170,7 @@ describe.concurrent('the package declaration in the workspace configuration', ()
     const sb = sandbox();
     pkg(sb, 'pkg-x');
     writeFileSync(conf(sb), 'package.pkg-x: ./catalog/pkg-x\n');
-    rmSync(join(sb, '.contexture/package-install'));
+    rmSync(join(sb, '.contexture/engine'));
     const before = treeState(sb);
     const r = await ctx(sb, ['package', 'install']);
     expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'ctx: package install: missing package installer\n']);
