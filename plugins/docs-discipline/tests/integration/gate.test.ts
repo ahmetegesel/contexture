@@ -316,7 +316,7 @@ describe('the gate when .contexture/ is tracked (adopting repository layout)', {
     mkdirSync(join(sb, '.contexture/plugins/demo'), { recursive: true });
     writeFileSync(join(sb, '.contexture/plugins/demo/hook.sh'), 'echo hook\n');
     writeFileSync(join(sb, '.contexture/modules/unit/scripts/helper'), '#!/bin/sh\necho helper\n');
-    writeFileSync(join(sb, '.contexture/ctx'), `${readFileSync(join(sb, '.contexture/ctx'), 'utf8')}\n# note\n`);
+    writeFileSync(join(sb, '.contexture/laws/core.md'), `${readFileSync(join(sb, '.contexture/laws/core.md'), 'utf8')}\n# note\n`);
     const r = await docs(sb, ['gate']);
     expect(r.code, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).not.toContain('UNCOVERED:');
