@@ -278,7 +278,29 @@ impl Engine {
             let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
             let vals = match self.store.get_many(&refs) {
                 Ok(v) => v,
-                Err(f) => return Err(self.store_fail(f, b"store.get", b"the storage layer read failed (ERR_STORAGE_READ)")),
+                Err(_) => {
+                    let state = self.get_value(&keys[0])?;
+                    if state.is_none() && required != 0 {
+                        return Err(self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"unit '", u, b"' not found"])));
+                    }
+                    if let Some(v) = &state {
+                        self.arts.insert(key(u, b"state"), Art::value(true, v, None));
+                    }
+                    for part in parts {
+                        let Some(v) = self.get_value(&q_join(&[u, b"/", part]))? else { continue };
+                        let block = match part.as_slice() {
+                            b"backlog" => Some(BlockKind::Backlog),
+                            b"knowledge" => Some(BlockKind::Knowledge),
+                            b"journal" => Some(BlockKind::Journal),
+                            _ => None,
+                        };
+                        self.arts.insert(key(u, part), Art::value(true, &v, block));
+                    }
+                    if state.is_some() {
+                        self.units.push(u.to_vec());
+                    }
+                    return Ok(());
+                }
             };
             have = vals.first().is_some_and(|v| v.is_some());
             for (i, v) in vals.into_iter().enumerate() {
