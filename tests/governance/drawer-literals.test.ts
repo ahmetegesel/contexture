@@ -17,8 +17,6 @@ const ENCODER = 'base/.contexture/storage/scripts/store-b64';
 const OWNERS: readonly [file: string, line: string, why: string][] = [
   [`${UNIT}/data`, 'root: .contexture/units', 'the record root, declared once by the unit module'],
   [`${UNIT}/data`, 'fallback_root: .contexture/sessions', 'the record\'s deprecated root, declared once by the unit module'],
-  [`${UNIT}/scripts/data`, '  mkdir -p "$u_tmp/locks/unit" 2>/dev/null || u_refuse 2 ERR_STORAGE_WRITE "cannot create the lock folder"', 'the unit lock folder (u_lock)'],
-  [`${UNIT}/scripts/data`, '  U_LT="$u_tmp/locks/unit/$1.lock"', 'the unit lock (u_lock)'],
   [FIXTURE, '  sl_lock="$(get_lock_dir)/store-$1.lock"', 'the fixture driver\'s namespace lock (store_lock), the folder the native posix driver takes'],
   [FIXTURE, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the fixture driver\'s namespace lock probe (store_lock_held), the folder the native posix driver reads'],
   [`${FIXTURE_PART}/scripts/library`, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder in the fixture driver\'s own copy of the library'],

@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import config from '../vitest.config.mjs';
@@ -11,11 +11,16 @@ const UNIT = join(ROOT, 'base/.contexture/modules/unit');
 const UNIT_VERBS = join(ROOT, 'tests/unit-verbs');
 const HOOKS = join(ROOT, 'tests/hooks');
 
+// a builtin's private program is placed as the ctx binary itself once the module is native, so a
+// script is a text file: a file holding a NUL byte in its head is the binary, not a verb
+const isText = (f: string): boolean => !readFileSync(f).subarray(0, 4096).includes(0);
+
 const scripts = (): string[] =>
   readdirSync(join(UNIT, 'scripts'))
     .filter((n) => !n.startsWith('.'))
     .sort()
-    .map((n) => join(UNIT, 'scripts', n));
+    .map((n) => join(UNIT, 'scripts', n))
+    .filter(isText);
 
 function shippedVerbs(): string[] {
   return scripts()

@@ -106,15 +106,16 @@ describe.concurrent('the encoder census: every value encoder call in the shipped
     const read = r.calls.filter((c) => c.verdict === 'read');
     const listed = r.calls.filter((c) => c.verdict === 'listed');
     expect(remainder(r.calls).join('\n')).toBe('');
-    expect(read.length).toBeGreaterThan(5);
+    // the floor follows the record's seven shell files deleted with the native record layer alone
+    expect(read.length).toBeGreaterThan(3);
     expect(read.length + listed.length).toBe(r.calls.length);
     expect(listed.map((c) => `${c.file}\n${c.line}`).sort()).toEqual([...allowed].sort());
   });
 
-  it('[the-record-r10] the census names the calls through a variable assigned from the encoder', () => {
-    const r = census(ROOT);
-    expect(r.calls.filter((c) => c.file === `${UNIT}/scripts/data` && c.line.includes('"$U_B64"')).map((c) => c.verdict)).toEqual(['read', 'read']);
-  });
+  // The record's shell files were the last shipped caller that encoded through a variable assigned
+  // from store-b64 (the unit data script's U_B64, read in two places). The native record layer
+  // encodes in process, so that shipped example retired with it; the variable form is still
+  // judged, by the plant below.
 
   it.each([
     ['an encoding embedded in a printf argument', ['printf \'value_b64=%s\\n\' "$("$CORE/store-b64" "$SCR/d.new")"'], 'embedded'],

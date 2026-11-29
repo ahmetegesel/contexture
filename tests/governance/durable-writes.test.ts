@@ -18,7 +18,9 @@ const one = (path: string): string[] => (existsSync(path) && statSync(path).isFi
 const shipped = (path: string): boolean => !path.endsWith('.md') && !(DECLARATION.test(path) && !readFileSync(path, 'utf8').startsWith('#!'));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
-  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 60],
+  // the floor follows the seven record files deleted with the native record layer (data, canon,
+  // model, ops, payfield, refs, search) alone: 60 fewer seven
+  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 53],
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 4],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
@@ -98,7 +100,8 @@ describe.concurrent('the durable write census: every write outside the store lan
     // the floor drops by the scratch writes the shell engine held, its run engine, search fan out,
     // and computed help's run in the native entry first (35 lines) and its last 10 (the per verb
     // scratch, the probe's capture) once the binary became ctx itself, alone
-    expect(scratch).toBeGreaterThan(548);
+    // the floor follows the seven deleted record files alone: their scratch writes left with them
+    expect(scratch).toBeGreaterThan(380);
     // the store class (a driver's own writes into its namespace roots), the config class (the
     // configuration's locked writer), the laws class (the generated law layer), the overlay class
     // (the package overlay), and the backups class (the sweep, the move, and a driver hook's

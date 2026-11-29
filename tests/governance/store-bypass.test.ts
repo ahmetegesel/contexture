@@ -1,4 +1,4 @@
-import { appendFileSync, cpSync } from 'node:fs';
+import { appendFileSync, cpSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
@@ -14,8 +14,6 @@ const GRAPH = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-grap
 const ALLOW: readonly [file: string, line: string, why: string][] = [
   [`${UNIT}/data`, 'root: .contexture/units', 'the unit namespace declaration the storage core reads'],
   [`${UNIT}/data`, 'fallback_root: .contexture/sessions', 'the unit namespace declaration the storage core reads'],
-  [`${UNIT}/scripts/data`, '  mkdir -p "$u_tmp/locks/unit" 2>/dev/null || u_refuse 2 ERR_STORAGE_WRITE "cannot create the lock folder"', 'the unit lock folder, not a store file'],
-  [`${UNIT}/scripts/data`, '  U_LT="$u_tmp/locks/unit/$1.lock"', 'the unit lock folder, not a store file'],
   [`${GRAPH}/bin/graph-query`, 'SQLITE_BIN="/usr/bin/sqlite3"', 'the graph module queries its own graph database'],
   [`${GRAPH}/bin/graph-query`, '  SQLITE_BIN="$(command -v sqlite3 || true)"', 'the graph module queries its own graph database'],
   [`${GRAPH}/bin/graph-query`, '  echo "Error: sqlite3 binary not found." >&2', 'the graph module queries its own graph database'],
@@ -25,7 +23,10 @@ const ALLOW: readonly [file: string, line: string, why: string][] = [
 const allowed = new Set(ALLOW.map(([file, line]) => `${file}\n${line}`));
 
 function scan(root: string) {
-  const files = moduleDirs(root).flatMap((d) => walk(d)).filter((f) => !f.endsWith('.md'));
+  const files = moduleDirs(root)
+    .flatMap((d) => walk(d))
+    .filter((f) => !f.endsWith('.md'))
+    .filter((f) => !readFileSync(f).subarray(0, 4096).includes(0));
   let flagged = 0;
   const remainder: string[] = [];
   for (const file of files) {

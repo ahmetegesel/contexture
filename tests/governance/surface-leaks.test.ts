@@ -30,7 +30,10 @@ function surfaceFiles(root: string): string[] {
   const rhythmRoots = [join(root, 'base/.contexture/extensions/rhythms'), ...kids(join(root, 'plugins')).map((p) => join(p, '.contexture/extensions/rhythms'))];
   const rhythms = rhythmRoots.flatMap((dir) => walk(dir)).filter((f) => f.endsWith('.md'));
   const work = existsSync(join(root, DOCS_WORK)) ? [join(root, DOCS_WORK)] : [];
-  return [...new Set([...fixed, ...named, ...rhythms, ...work])].sort();
+  // the builtin verbs' help bytes ship inside the binary, so a leak in them is a shipped surface too
+  const table = join(root, 'base/crates/engine/src/builtin_data');
+  const builtin = existsSync(table) ? walk(table).filter((f) => !f.endsWith('.md')) : [];
+  return [...new Set([...fixed, ...named, ...rhythms, ...work, ...builtin])].sort();
 }
 
 const scanText = (key: string, body: string): Hit[] => body.split('\n').filter(leaks).map((line) => ({ key, line }));
@@ -187,8 +190,12 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
   it('a copy with the plugins root renamed away falls under the file floor', () => {
     const copy = copyFiles('surface-leaks-floor');
     expect(surfaceFiles(copy).length).toBe(files.files.length);
+    // the builtin table's bytes ship with the binary, so the plugins' share is what the floor
+    // proves the scan reads: the count drops by exactly the files under plugins/
+    const plugins = files.files.filter((f) => relative(ROOT, f).startsWith('plugins/')).length;
+    expect(plugins).toBeGreaterThan(0);
     renameSync(join(copy, 'plugins'), join(copy, 'plugins.away'));
-    expect(surfaceFiles(copy).length).toBeLessThan(FILE_FLOOR);
+    expect(surfaceFiles(copy).length).toBe(files.files.length - plugins);
   });
 
   it('the help scan reads ctx help --all, every module table, every verb each table lists, each verb\'s own --help, each declared subcommand\'s --help and ctx <module> help <verb> <sub>, the engine builtins its usage block lists, and the --diagnose of a module listing diagnose and of a builtin whose usage names it, each printing, above its floor', () => {
@@ -229,16 +236,12 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
     expect(remainder(scanFiles(copy).hits)).toEqual([{ key: rhythm, line: `  9. PLANT: open ${FALLBACK_ROOT} and read the units` }]);
   });
 
-  it('a planted verb help header leaves exactly one remainder in each form printing it, the module detail and the verb\'s own --help', async () => {
-    const sb = staged('surface-leaks-help');
-    const script = join(sb, '.contexture/modules/rhythm/scripts/list');
-    const body = readFileSync(script, 'utf8').split('\n');
-    body.splice(2, 0, `# help: the planted line names ${FALLBACK_ROOT}/<unit>`);
-    writeFileSync(script, body.join('\n'));
-    const line = `  the planted line names ${FALLBACK_ROOT}/<unit>`;
-    expect(remainder((await scanHelp(sb)).hits)).toEqual([
-      { key: 'ctx rhythm help list', line },
-      { key: 'ctx rhythm list --help', line },
-    ]);
+  it('a planted line in the builtin table reads exactly one remainder, since the binary carries the help a verb prints', () => {
+    const copy = copyFiles('surface-leaks-table');
+    const rel = 'base/crates/engine/src/builtin_data/rhythm/list';
+    const file = join(copy, rel);
+    appendFileSync(file, `# help: the planted line names ${FALLBACK_ROOT}/<unit>\n`);
+    const line = `# help: the planted line names ${FALLBACK_ROOT}/<unit>`;
+    expect(remainder(scanFiles(copy).hits)).toEqual([{ key: rel, line }]);
   });
 });

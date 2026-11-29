@@ -27,12 +27,16 @@ const STD_WRITE = String.raw`\b(?:File::create(?:_new)?|OpenOptions::new|File::o
 export const WRITE = new RegExp(String.raw`(?:${FS_WRITE}|${STD_WRITE}|(?<![\w.])(?:\w+::)*(?:${HELPERS.join('|')}))\s*\(`);
 // a declared C entry that writes a path or a descriptor's file
 export const CWRITE = /\bfn\s+(?:unlink\w*|rename\w*|mkdir\w*|rmdir|open\w*|creat|chmod|fchmod\w*|lchmod|chown|fchown\w*|lchown|link\w*|symlink\w*|truncate|ftruncate|mkdtemp|mkstemp\w*|mkfifo\w*|mknod\w*|utimes|futimes|lutimes|utimensat|futimens|remove)\s*\([^)]*\)[^{]*;/;
-export const LAUNCH = /\bCommand::new\s*\(|\.(?:spawn|exec|status|output)\s*\(\s*\)|\bCommand(?:Ext)?::(?:spawn|output|status|exec)\s*\(/;
+// a process start: a command built, or a start on a command or child, never a domain method
+// that shares a name (a record item's status()); the receivers of a bare status() are the names
+// a command or child takes here (c, cmd, command, child)
+export const LAUNCH = /\bCommand::new\s*\(|\.(?:spawn|exec|output)\s*\(\s*\)|\)\.status\s*\(\s*\)|\b(?:c|cmd|command|child)\.status\s*\(\s*\)|\bCommand(?:Ext)?::(?:spawn|output|status|exec)\s*\(/;
 // a declared C entry that starts a program: a signature closed by a semicolon, never a body
 export const EXTERN = /\bfn\s+(?:exec\w*|fork|vfork|posix_spawn\w*|system|popen)\s*\([^)]*\)[^{]*;/;
 // a literal naming the record roots or the lock layout: a locks folder segment, a .lock name,
-// the storage moving marker, a sessions or units root
-export const LITERAL = /(?:^|\/)locks(?:\/|$| )|\.lock\b|storage-moving|(?:^|\/)(?:sessions|units)(?:\/|$| )/;
+// the storage moving marker, a sessions or units root; a root name counts only inside a path, so
+// a token pattern such as "sessions/" in the migration's scan is no drawer literal
+export const LITERAL = /(?:^|\/)locks(?:\/|$| )|\.lock\b|storage-moving|\/(?:sessions|units)(?:\/|$| )/;
 
 export function rustFiles(root: string): string[] {
   return kids(join(root, 'base/crates'))

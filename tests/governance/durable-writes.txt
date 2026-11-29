@@ -41,32 +41,12 @@ scratch	base/.contexture/modules/store/scripts/store	su_f	assigned $1
 scratch	base/.contexture/modules/unit/lib/migrate.awk	CENSUS	assigned ${MG_CENSUS}
 scratch	base/.contexture/modules/unit/lib/migrate.awk	CHANGEDF	assigned ${MG_CHANGED}
 scratch	base/.contexture/modules/unit/lib/migrate.awk	FWDOUT	assigned ${MG_FWD_OUT}
-scratch	base/.contexture/modules/unit/lib/ops.awk	STAGE	assigned ${PX_STAGE}
-scratch	base/.contexture/modules/unit/lib/ops.awk	f	assigned $STAGE/$NSTAGED
 scratch	base/.contexture/modules/unit/lib/verb.sh	VB_DIR	assigned $CTX_SCRATCH_ROOT
 scratch	base/.contexture/modules/unit/lib/verb.sh	VB_PAY	assigned $VB_DIR/pay
 scratch	base/.contexture/modules/unit/lib/verb.sh	vb_leftovers_stamp	assigned $(vb_leftovers_stamp)
 scratch	base/.contexture/modules/unit/lib/verb.sh	vln_s	assigned $(vb_leftovers_stamp)
 scratch	base/.contexture/modules/unit/lib/verb.sh	vsp_d	assigned ${1%/*}
 scratch	base/.contexture/modules/unit/lib/verb.sh	vsp_t	assigned $1.$$
-scratch	base/.contexture/modules/unit/scripts/data	RS_OUT	assigned $2
-scratch	base/.contexture/modules/unit/scripts/data	UQ_DIR	assigned $U_SCR
-scratch	base/.contexture/modules/unit/scripts/data	U_ART	assigned $U_SCR/art.$U_NART
-scratch	base/.contexture/modules/unit/scripts/data	U_LOCK	assigned $U_LT
-scratch	base/.contexture/modules/unit/scripts/data	U_LOCK2	assigned $U_LOCK
-scratch	base/.contexture/modules/unit/scripts/data	U_LT	assigned $u_tmp/locks/unit/$1.lock
-scratch	base/.contexture/modules/unit/scripts/data	U_SCR	assigned $(mktemp -d $us_tmp/unit.XXXXXX 2>/dev/null)
-scratch	base/.contexture/modules/unit/scripts/data	U_STAGE	assigned $U_SCR/stage
-scratch	base/.contexture/modules/unit/scripts/data	files	assigned ${UQ_DIR}/files
-scratch	base/.contexture/modules/unit/scripts/data	man	assigned ${UQ_DIR}/man
-scratch	base/.contexture/modules/unit/scripts/data	out	assigned ${RS_OUT}
-scratch	base/.contexture/modules/unit/scripts/data	u_tmp	assigned $(store_lib_root)/.contexture/tmp
-scratch	base/.contexture/modules/unit/scripts/data	um_dir	assigned ${MG_DIR:-$U_SCR}
-scratch	base/.contexture/modules/unit/scripts/data	un_f	assigned $@
-scratch	base/.contexture/modules/unit/scripts/data	up_f	assigned $1
-scratch	base/.contexture/modules/unit/scripts/data	us_dir	assigned ${SW_DIR:-$U_SCR}
-scratch	base/.contexture/modules/unit/scripts/data	us_tmp	assigned $CTX_SCRATCH_ROOT
-scratch	base/.contexture/modules/unit/scripts/data	ust_f	assigned $1
 scratch	base/.contexture/modules/unit/scripts/migrate	SW_DIR	assigned $VB_DIR/sweep
 scratch	base/.contexture/modules/unit/scripts/migrate	mg_dir	assigned $mg_root/.contexture/tmp/migrate/$(date +%Y%m%d-%H%M%S)-$$
 scratch	base/.contexture/storage/scripts/library	LIB_LOCK	assigned $ll_lock
@@ -121,13 +101,6 @@ operand	base/.contexture/modules/store/scripts/store	retire_into:2	retire_into w
 operand	base/.contexture/modules/store/scripts/store	scr_new:@	scr_new empties the verb scratch files its caller names
 operand	base/.contexture/modules/store/scripts/store	scr_put:1	scr_put writes the verb scratch file its caller names
 operand	base/.contexture/modules/unit/lib/verb.sh	vb_stamp_put:1	vb_stamp_put writes the stamp file its caller names, the leftovers day mark in the drawer scratch
-operand	base/.contexture/modules/unit/scripts/data	u_mig_residual:2	u_mig_residual writes the residual list into the data script scratch file its caller names
-operand	base/.contexture/modules/unit/scripts/data	u_mig_rewrite:2	u_mig_rewrite writes its residual list into the data script scratch folder its caller names
-operand	base/.contexture/modules/unit/scripts/data	u_new:@	u_new empties the data script scratch files its caller names
-operand	base/.contexture/modules/unit/scripts/data	u_put:1	u_put writes the data script scratch file its caller names
-operand	base/.contexture/modules/unit/scripts/data	u_rt_rows:3	u_rt_rows appends the referrer rows into the data script scratch file its caller names
-operand	base/.contexture/modules/unit/scripts/data	u_sweep_call:1	u_sweep_call writes the sweep answer into the data script scratch file its caller names
-operand	base/.contexture/modules/unit/scripts/data	u_sweep_twice:1	u_sweep_twice writes the sweep answer into the data script scratch file its caller names
 operand	base/.contexture/modules/unit/scripts/migrate	mg_sweep_items:1	mg_sweep_items writes the sweep items into the migrate scratch file its caller names
 operand	base/.contexture/storage/scripts/library	fields_apply:4	fields_apply writes the new record into the file its caller names (a library writer call, judged at each call)
 operand	base/.contexture/storage/scripts/library	fields_clean:1	fields_clean removes the checked record entry's scratch beside the record file its caller names
@@ -151,12 +124,7 @@ bound	base/.contexture/modules/unit/lib/migrate.awk	MG_CENSUS	ctx unit migrate e
 bound	base/.contexture/modules/unit/lib/migrate.awk	MG_CHANGED	ctx unit migrate exports its changed list in its scratch folder
 bound	base/.contexture/modules/unit/lib/migrate.awk	MG_FWD_OUT	ctx unit migrate exports its forward list in its scratch folder
 bound	base/.contexture/modules/unit/lib/migrate.awk	OUT	each artifact's output path, read from the map ctx unit migrate wrote into its scratch folder
-bound	base/.contexture/modules/unit/lib/model.awk	ERRF	the unit data script and the verbs pass a file of their scratch folder
-bound	base/.contexture/modules/unit/lib/model.awk	OUTF	the unit data script and the verbs pass a file of their scratch folder, or none for stdout
-bound	base/.contexture/modules/unit/lib/ops.awk	PX_STAGE	the unit data script exports its stage folder in its scratch
 bound	base/.contexture/modules/unit/lib/verb.sh	VB_RELAY_HOLD	ctx unit refresh sets it to a file in its own verb scratch folder
-bound	base/.contexture/modules/unit/scripts/data	MG_DIR	ctx unit migrate exports its own scratch folder for the data script's migrate lists
-bound	base/.contexture/modules/unit/scripts/data	SW_DIR	ctx unit migrate exports its own sweep scratch folder for the data script's sweep answers
 bound	base/.contexture/modules/unit/scripts/migrate	sw_first	after its set -- of the sweep answer files in its scratch folder, the first of them
 bound	base/.contexture/storage/scripts/library	store_get_into:sgi_p	store_get_into writes each key's value into the path its caller listed beside the key in the targets file, judged at the call through the targets file alone
 bound	base/.contexture/storage/scripts/library	store_sweep_text:@	after its set -- the operands are the sweep answer files its caller names (ctx unit migrate's verb scratch), the line reader cannot follow the set
