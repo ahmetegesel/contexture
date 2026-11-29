@@ -785,6 +785,9 @@ describe.concurrent('the configuration owner: the private engine entry and the r
     expect(schema.stdout).toBe('storage:\n  driver: optional string default posix\n    Active storage backend driver name.\n');
     const mine = await run(sb, ['config', 'get', 'storage.mine']);
     expect([mine.code, mine.stderr]).toEqual([1, "ctx config: error: unknown configuration key 'storage.mine' (ERR_SCHEMA_VIOLATION)\n"]);
+    const all = await run(sb, ['config', 'schema', '--json']);
+    expect(JSON.parse(all.stdout).schemas.map((s: { namespace: string; keys: { key: string }[] }) => `${s.namespace}:${s.keys.map((k) => k.key).join(',')}`)).toEqual(['search:timeout', 'storage:driver']);
+    expect((await run(sb, ['config', 'load'])).stdout).toBe('search.timeout: 10 (default)\nstorage.driver: posix (default)\n');
   });
 
   it('a unit verb is reserved by its leading header block\'s summary alone, as the engine reads it: a late or blank summary reserves nothing, a dotted verb name does', async () => {
