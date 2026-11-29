@@ -50,12 +50,12 @@ describe.concurrent('the installer recompose', () => {
     expect(firstByteDifference(layerBytes(sb)!, before)).toBe(-1);
   });
 
-  it('[modules-r19] fails the install rc2 in a payload without the composer, naming the missing composer, the overlay and its record in place and no layer', async () => {
-    const sb = stage('posix', 'laws-install-nocompose');
-    rmSync(join(sb, '.contexture/laws/compose'));
+  it('[modules-r19] fails the install rc2 in a payload without the core law source, naming it, the overlay and its record in place and no layer', async () => {
+    const sb = stage('posix', 'laws-install-nocore');
+    rmSync(join(sb, '.contexture/laws/core.md'));
     const r = await install(sb, lawPackage());
     expect(r.code).toBe(2);
-    expect(r.stderr).toContain('ctx: compose: missing composer: .contexture/laws/compose');
+    expect(r.stderr).toContain('compose: error: missing core law source: .contexture/laws/core.md');
     expect(r.stderr).toContain('the law layer did not recompose');
     expect(existsSync(join(sb, '.contexture/extensions/modules/pkgfix/module'))).toBe(true);
     expect(existsSync(join(sb, '.contexture/extensions/.state/lawfix.files'))).toBe(true);
