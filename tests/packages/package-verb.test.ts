@@ -73,6 +73,13 @@ describe.concurrent('ctx package: the group and its help', () => {
     expect(r.stdout).toMatch(sub === 'install' ? /a catalog name .*\.contexture\/plugins\/<name>.*plugins\/<name>/ : /the installed package's name/);
     expect(r.stdout).toMatch(/^an (un)?install runs only on the human's explicit go at the act; this verb checks no go/m);
     expect(r.stdout).toMatch(/^exit codes: 0 /m);
+    // a hook or a recompose under way when the signal comes runs to its end; the uninstaller's
+    // recompose follows its removal with no stop between them
+    expect(r.stdout).toMatch(
+      sub === 'install'
+        ? /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver run unwound; a feature run stopped at its next step, nothing changed before its overlay, and once its record lands the package installed but its package line unwritten, its hooks and recompose not yet started left unrun, which running the install again finishes$/m
+        : /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver's move back unwound; a feature run stopped at its next step, and once its files are removed the recompose still runs and its package line is kept, which ctx package list names as drift$/m,
+    );
   });
 });
 
