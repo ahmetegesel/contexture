@@ -84,6 +84,7 @@
   - command streams: subagents execute all commands through .contexture/ctx run <cmd> (runner mode prefix) or pipe through it to preserve context window capacity; raw execution is forbidden
   - lane operations execute through top-level ctx lane: the dispatcher creates the lane from its brief parameters (ctx lane create composes the recipe, writes its fixed blocks, and prints the dispatch prompt); the subagent works it (ctx lane show, record, report); the recipe names the unit and lane for the subagent
   - journal every dispatch: the subagent's lane slug
+  - journal-value: a lane journal lands the moments a fresh reader cannot resume without: the load receipt; a read or discovery that changes the plan; a decision with the alternative refused and why; a drift, a wall, or a deviation; a commit as the resumption anchor, with the state of the tree; a claim the report will rest on, at the moment it forms; and anything tried and abandoned that a continuation might repeat; then whatever else the writer judges that a reader needs, since these name the highest value and never a ceiling; gate: the load receipt lands before the first commit, and at the close the dispatcher reads its time against the first commit's and the entries against those moments, records the numbers, and fixes a journal that cannot answer what was tried and abandoned in the same breath, as it does a long one carrying nothing
 
 @refresh
 

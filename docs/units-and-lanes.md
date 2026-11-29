@@ -130,6 +130,8 @@ Before any work, the subagent boots read-only: the overlays, the unit's state, b
 
 The subagent journals at action granularity as things happen (`ctx lane record`), never batched to the end: every state-changing action (a file written, a command with a non-obvious result), every claim formed, every decision point taken, every drift notice. Each entry carries the action, its result, and why the next step follows. Only task receipts batch, at task completion.
 
+Granularity is judged by what a fresh reader needs, never by a count. The moments that carry the most: the load receipt; a read or discovery that changes the plan; a decision with the alternative refused and why; a drift, a wall, or a deviation; a commit, the anchor a continuation resumes from, with the state of the tree; a claim the report will rest on, written when it forms; and anything tried and abandoned that a continuation might repeat. Those name the highest value and never a ceiling: a writer adds any other moment a reader would need, because a closed list teaches a lane to write those and stop looking. The dispatcher measures rather than defines: the entry count, the commits, the distinct decisions, drifts and abandoned attempts the report names, and whether the receipt precedes the first commit, recorded when the phase closes; a journal that cannot answer what was tried and abandoned reads thin and is fixed in the same breath, and a long journal carrying nothing reads the same way. The instrument flags; it never proves the journal good.
+
 The journal is the audit trail and the resumption surface. It says where the work stopped and why the next step followed, which is exactly what a fresh instance needs to continue.
 
 ### Drift and steering
