@@ -252,6 +252,17 @@ describe.concurrent('the configuration owner: the locked writer and preservation
     expect(existsSync(lockPath(sb, configLock()))).toBe(false);
   });
 
+  it('refuses a write over a configuration that is a folder rc 2, the folder untouched and no stage or lock left', async () => {
+    const sb = stage('posix', 'cfg-write-folder');
+    const ctxDir = join(sb, '.contexture');
+    mkdirSync(join(ctxDir, 'config'));
+    const writes = [cfg(sb, 'set', ['search.timeout', '15', ctxDir]), cfg(sb, 'set-raw', ['package.x', './x', ctxDir]), run(sb, ['search', 'config', 'set', 'timeout', '15'])];
+    for (const r of await Promise.all(writes)) expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'config: error: cannot write the workspace configuration (ERR_STORAGE_WRITE)\n']);
+    expect(readdirSync(join(ctxDir, 'config'))).toEqual([]);
+    expect(readdirSync(ctxDir).filter((n) => n.startsWith('config.tmp.'))).toEqual([]);
+    expect(existsSync(lockPath(sb, configLock()))).toBe(false);
+  });
+
   it('puts the saved bytes and mode back only while the configuration holds the expected bytes, rc 3 writing nothing when another writer changed it', async () => {
     const sb = stage('posix', 'cfg-restore');
     const ctxDir = join(sb, '.contexture');

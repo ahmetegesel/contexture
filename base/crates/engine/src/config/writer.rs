@@ -229,9 +229,12 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
         return say(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
     }
     let tmp = q(&[ctx, b"/config.tmp.", pid.as_bytes()]);
+    // a stage that did not land stays marked, so the cleanup removes it
     let land = |h: &mut Hold| {
         let ok = std::fs::rename(path_of(&tmp), path_of(conf)).is_ok();
-        h.tmp = None;
+        if ok {
+            h.tmp = None;
+        }
         ok
     };
     if let Mode::Restore(expected) = mode {
