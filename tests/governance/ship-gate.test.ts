@@ -36,6 +36,24 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(ws).toContain('install.sh');
   });
 
+  it('the ship breath builds ctx from the staged tree before the release gate, and its tag starts the release workflow, which publishes the Release once every asset is attached', () => {
+    const breath = read('AGENTS.workspace.md').split('\n').find((l) => l.startsWith('  ship breath: ')) ?? '';
+    const build = breath.indexOf('build ctx from the staged tree (bun run build:native from tests/');
+    expect(build).toBeGreaterThan(breath.indexOf('stage the payload'));
+    expect(breath.indexOf('stage the payload')).toBeGreaterThan(-1);
+    expect(build).toBeLessThan(breath.indexOf(`the run green (${RELEASE} from tests/)`));
+    expect(breath).toContain('the tag starts the release workflow (.github/workflows/release.yml)');
+    expect(breath).toContain('once every archive and SHA256SUMS are attached to its draft');
+    expect(existsSync(join(ROOT, '.github/workflows/release.yml'))).toBe(true);
+  });
+
+  it('the test-scope law names the hosted test legs as its one exception, informing and never a gate', () => {
+    const scope = read('AGENTS.workspace.md').split('\n').find((l) => l.startsWith('  test-scope: ')) ?? '';
+    expect(scope).toContain('the one exception is the hosted test workflow (.github/workflows/test.yml)');
+    expect(scope).toContain('informing and never a gate');
+    expect(existsSync(join(ROOT, '.github/workflows/test.yml'))).toBe(true);
+  });
+
   it('no guide names a retired shell runner, and the runners are gone', () => {
     expect(guides().length).toBeGreaterThan(10);
     expect(naming(guides(), read)).toEqual([]);
