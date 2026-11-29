@@ -95,7 +95,7 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(files).toBe(s.files.length);
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
-    expect(scratch).toBeGreaterThan(590);
+    expect(scratch).toBeGreaterThan(593);
     // the store class (a driver's own writes into its namespace roots), the config class (the
     // configuration's locked writer), the laws class (the generated law layer), the overlay class
     // (the package overlay), and the backups class (the sweep, the move, and a driver hook's
