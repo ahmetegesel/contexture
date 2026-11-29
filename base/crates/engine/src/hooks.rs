@@ -108,7 +108,8 @@ fn run(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) -> i3
             continue;
         }
         for h in hook_files(&hd) {
-            if header_field(&h, b"ctx-hook") != point {
+            let hp = header_field(&h, b"ctx-hook");
+            if hp.is_empty() || hp != point {
                 continue;
             }
             let block = header_field(&h, b"ctx-hook-mode") == b"block";

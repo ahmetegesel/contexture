@@ -54,6 +54,20 @@ describe.concurrent('the hook runner, called directly through ctx _hooks', () =>
     expect(marker(sb)).toEqual([]);
   });
 
+  it('[the-engine-r12]: an empty point runs nothing, neither a file of a hooks folder with no ctx-hook line nor one whose line names no point, silent rc 0', async () => {
+    const sb = stage('posix', 'hooks-empty-point');
+    writeModule(sb, 'modules', 'ma', {
+      files: {
+        'hooks/10-helper.sh': `#!/bin/sh\n${record('ma-helper')}\n`,
+        'hooks/20-blank.sh': ['#!/bin/sh', '# ctx-hook:  ', record('ma-blank'), ''].join('\n'),
+        'hooks/30-pt.sh': hook('pt', record('ma-pt')),
+      },
+    });
+    const r = await run(sb, ['_hooks', '']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, '', '']);
+    expect(marker(sb)).toEqual([]);
+  });
+
   it('HK-S2 [the-engine-r13]: a failing default-mode hook warns and the remaining hooks still run, the point rc 0', async () => {
     const sb = hookSandbox('hooks-warn');
     const r = await run(sb, ['_hooks', 'stamp', 'CTX_UNIT', 'zz-unit', 'CTX_ANCHOR', 'A9'], { env: { FORCE_FAIL: '1' } });
