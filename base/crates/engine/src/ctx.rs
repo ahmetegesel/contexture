@@ -1,4 +1,5 @@
-//! The native ctx, the binary placed at .contexture/ctx: the top level case in the shell
+//! The native ctx, the binary placed at .contexture/ctx: a sole --version answered first, before
+//! any drawer read, with the Cargo workspace version; then the top level case in the shell
 //! engine's order (no argument or a sole --help or -h, help [--all], the builtins run, compose,
 //! package, search, and config, the private commands, every other first word a module target),
 //! then a module target's dispatch: discovery with its warnings on every attempt, the retired
@@ -47,6 +48,12 @@ exit codes: 0 current or composed; 1 stale under --check, or a content refusal; 
 ";
 
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+    if let [one] = args {
+        if one == "--version" {
+            put(To::Out, concat!("ctx ", env!("CARGO_PKG_VERSION"), "\n").as_bytes());
+            return 0;
+        }
+    }
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let Some(d) = Drawer::of_entry(argv0) else {
         err(b"cannot enter the drawer");
