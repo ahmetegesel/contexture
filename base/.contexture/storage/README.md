@@ -893,7 +893,7 @@ rc 1 with one line, `driver-behavior: error: <message> (ERR_INVALID_ARGUMENT)`.
 
 What it stages: one private work root (`bt.` and a random tail) in the drawer's scratch folder (a drawer that
 cannot hold it answers cannot run, never the system temp) holding two scratch workspaces,
-each a copy of this storage folder, the configuration library, and two synthetic namespaces
+each a copy of this storage folder and two synthetic namespaces
 declared by data files alone: `flat` (`key: <a>/<b>`, no suffix) and `deep` (`key: <p...>`
 with a 48 byte suffix, so a 200 byte final segment meets posix's 255 byte name limit
 exactly, the suffix and the 7 byte temp tail added). The reference keeps the core posix
@@ -974,7 +974,7 @@ and an installed driver package's own settings refuse a change while its driver 
 The baseline is `posix`. `driver-resolver` reads the configuration through the native
 configuration reader it shares with the engine's configuration owner (unified `:` / `=`
 grammar, exact key matching, quote unwrapping, inline `#` comment stripping, first non-empty
-value wins), so a drawer without `config-lib` reads the same; a file holding a NUL byte or
+value wins), with no shell library in the drawer; a file holding a NUL byte or
 invalid UTF-8 reads as holding no value, and a malformed quoted value skips its key for the
 next one, where the configuration owner refuses each with its own line. The legacy `.contexture/storage.conf` and the `session.storage.driver` key stay readable as
 transitional compatibility.
