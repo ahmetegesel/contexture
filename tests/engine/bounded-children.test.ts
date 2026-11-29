@@ -89,8 +89,12 @@ describe.concurrent('bounded children: process groups, notes, and the guarded sw
 
   it('[the-engine-r20] a noted group whose leader is gone while members live cannot be told from a reused id: the sweep leaves the members running, says so, and removes the folder', async () => {
     const sb = stage('posix', 'bounded-leaderless');
-    const lead = spawnSync('sh', ['-c', 'sh -c \'exec sleep 60\' </dev/null >/dev/null 2>&1 & a=$!; sh -c \'exec sleep 60\' </dev/null >/dev/null 2>&1 & echo "$$ $a $!"'], { encoding: 'utf8', detached: true });
-    const [leader, ...members] = lead.stdout.trim().split(' ').map(Number);
+    // a session leader that exits at once, leaving two members in its group
+    const lead = spawn('sh', ['-c', 'sh -c \'exec sleep 60\' </dev/null >/dev/null 2>&1 & a=$!; sh -c \'exec sleep 60\' </dev/null >/dev/null 2>&1 & echo "$$ $a $!"'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    let said = '';
+    lead.stdout!.on('data', (d: Buffer) => (said += d.toString()));
+    await new Promise((r) => lead.on('close', r));
+    const [leader, ...members] = said.trim().split(' ').map(Number);
     try {
       expect(members.map(alive)).toEqual([true, true]);
       expect(alive(leader!)).toBe(false);
