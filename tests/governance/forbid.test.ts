@@ -1,9 +1,9 @@
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
-import { text } from './walk';
+import { kids, text, walk } from './walk';
 
 const FORBID = /session\.sh|compact\.sh|session-[a-z]+\.awk|\.contexture\/scripts\/|laws\/compose(?![\w.-])|\.contexture\/engine(?![\w.-])|\.contexture\/package-(un)?install\b|plugins\/[^\s\/`'"]+\/(un)?install(?![\w.-])/;
 
@@ -31,6 +31,15 @@ const SURFACES = [
 ];
 
 const hits = (body: string): string[] => body.split('\n').filter((l) => FORBID.test(l));
+
+// the law sources, every module manifest and laws file, and every shipped rhythm: the text the
+// composed layer, the listing, and ctx rhythm show the agent
+function lawFiles(root: string): string[] {
+  const drawers = [join(root, 'base/.contexture'), ...kids(join(root, 'plugins')).map((p) => join(p, '.contexture'))];
+  const named = drawers.flatMap((dir) => walk(dir)).filter((f) => /\/(laws|module)$/.test(f) || /\/rhythms\/[^/]+\.md$/.test(f));
+  return [join(root, 'base/.contexture/laws/core.md'), ...named];
+}
+const LAWS = lawFiles(ROOT).map((f) => relative(ROOT, f));
 
 describe.concurrent('the main-surface forbid grep: no invocable raw tool path', () => {
   it('the instrument reads a planted raw tool path and passes the ctx form', () => {
@@ -69,6 +78,22 @@ describe.concurrent('the main-surface forbid grep: no invocable raw tool path', 
   });
 
   it.each(SURFACES)('%s carries no raw tool path', (rel) => {
+    expect(hits(text(join(ROOT, rel)))).toEqual([]);
+  });
+
+  it('the law walk reads the core law source, the builtin and plugin laws and manifests, and the shipped rhythms, above its floor', () => {
+    for (const must of ['base/.contexture/laws/core.md', 'base/.contexture/modules/store/laws', 'base/.contexture/modules/unit/module', 'plugins/docs-discipline/.contexture/extensions/modules/docs/laws', 'plugins/docs-discipline/.contexture/extensions/rhythms/docs-drift.md']) {
+      expect(LAWS).toContain(must);
+    }
+    expect(LAWS.length).toBeGreaterThanOrEqual(16);
+  });
+
+  it('a law line naming the private engine entry reads one hit', () => {
+    const law = '@append @laws\n  store-data: a law\n  planted: read a setting with .contexture/engine config get search.timeout\n';
+    expect(hits(law)).toEqual(['  planted: read a setting with .contexture/engine config get search.timeout']);
+  });
+
+  it.each(LAWS)('%s carries no raw tool path', (rel) => {
     expect(hits(text(join(ROOT, rel)))).toEqual([]);
   });
 
