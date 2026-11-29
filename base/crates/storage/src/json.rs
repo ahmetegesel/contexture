@@ -5,6 +5,8 @@
 //! json.awk's (no comma or colon placement check), so the move engine and the key counter
 //! accept and refuse the answers the shell engine did.
 
+use crate::sys::q;
+
 struct Level {
     object: bool,
     path: Vec<u8>,
@@ -19,7 +21,8 @@ struct Walk {
     lit: Vec<u8>,
 }
 
-type Bad = &'static str;
+/// Why an answer is malformed, as json.awk's jfail names it.
+type Bad = Vec<u8>;
 
 fn digits(s: &[u8]) -> usize {
     s.iter().take_while(|c| c.is_ascii_digit()).count()
@@ -85,7 +88,7 @@ impl Walk {
             return Ok(());
         }
         if !token_ok(&self.lit) {
-            return Err("a bad token");
+            return Err(q(&[b"a bad token '", &self.lit, b"'"]));
         }
         let vp = self.path_of_value();
         self.out.extend_from_slice(&vp);
@@ -101,7 +104,7 @@ impl Walk {
             match c {
                 b'{' | b'[' => {
                     if !self.lit.is_empty() {
-                        return Err("a token before a container");
+                        return Err("a token before a container".into());
                     }
                     let path = self.path_of_value();
                     let object = c == b'{';
@@ -109,7 +112,7 @@ impl Walk {
                 }
                 b'}' | b']' => {
                     self.flush_lit()?;
-                    let Some(l) = self.stack.pop() else { return Err("an unbalanced close") };
+                    let Some(l) = self.stack.pop() else { return Err("an unbalanced close".into()) };
                     if !l.object {
                         self.out.extend_from_slice(&l.path);
                         self.out.push(b'#');
@@ -119,7 +122,7 @@ impl Walk {
                 }
                 b':' => match self.stack.last_mut() {
                     Some(l) if l.object => l.expect_key = false,
-                    _ => return Err("a colon outside an object"),
+                    _ => return Err("a colon outside an object".into()),
                 },
                 b',' => {
                     self.flush_lit()?;
@@ -149,7 +152,7 @@ impl Walk {
             let p = a[k];
             let Some((&e, rest)) = p.split_first() else {
                 if k + 1 == m {
-                    return Err("a dangling backslash");
+                    return Err("a dangling backslash".into());
                 }
                 self.out.extend_from_slice(b"\\\\");
                 self.out.extend_from_slice(a[k + 1]);
@@ -171,7 +174,7 @@ impl Walk {
                     self.out.extend_from_slice(rest);
                 }
                 b'u' => {
-                    let v = hexval(&rest[..rest.len().min(4)]).filter(|v| (1..128).contains(v)).ok_or("a \\u escape outside 0x01 to 0x7f")?;
+                    let v = hexval(&rest[..rest.len().min(4)]).filter(|v| (1..128).contains(v)).ok_or_else(|| b"a \\u escape outside 0x01 to 0x7f".to_vec())?;
                     let tail = &rest[4..];
                     match v {
                         10 => self.out.extend_from_slice(b"\\n"),
@@ -182,7 +185,7 @@ impl Walk {
                     }
                     self.out.extend_from_slice(tail);
                 }
-                _ => return Err("an unknown escape"),
+                _ => return Err(q(&[b"an unknown escape \\", &[e]])),
             }
             k += 1;
         }
@@ -197,7 +200,7 @@ fn odd_tail(s: &[u8]) -> bool {
 /// The answer flattened into path lines, or the reason it is malformed.
 pub fn flatten(input: &[u8]) -> Result<Vec<u8>, Bad> {
     if input.is_empty() {
-        return Err("an empty answer");
+        return Err("an empty answer".into());
     }
     let s = input.strip_suffix(b"\n").unwrap_or(input);
     let p: Vec<&[u8]> = if s.is_empty() { Vec::new() } else { s.split(|&c| c == b'"').collect() };
@@ -211,7 +214,7 @@ pub fn flatten(input: &[u8]) -> Result<Vec<u8>, Bad> {
             j += 1;
         }
         if j + 1 == n {
-            return Err("an unterminated string");
+            return Err("an unterminated string".into());
         }
         let piece = |q: usize| if q < j { &p[q][..p[q].len() - 1] } else { p[q] };
         if w.stack.last().is_some_and(|l| l.object && l.expect_key) {
@@ -227,7 +230,7 @@ pub fn flatten(input: &[u8]) -> Result<Vec<u8>, Bad> {
             }
         } else {
             if !w.lit.is_empty() {
-                return Err("a token before a string");
+                return Err("a token before a string".into());
             }
             let vp = w.path_of_value();
             w.out.extend_from_slice(&vp);
@@ -245,7 +248,7 @@ pub fn flatten(input: &[u8]) -> Result<Vec<u8>, Bad> {
     }
     w.flush_lit()?;
     if !w.stack.is_empty() {
-        return Err("an unclosed container");
+        return Err("an unclosed container".into());
     }
     Ok(w.out)
 }
@@ -291,8 +294,8 @@ pub fn listed_keys(flat: &[u8]) -> Vec<&[u8]> {
 mod tests {
     use super::flatten;
 
-    fn f(s: &str) -> Result<String, &'static str> {
-        flatten(s.as_bytes()).map(|v| String::from_utf8(v).unwrap())
+    fn f(s: &str) -> Result<String, String> {
+        flatten(s.as_bytes()).map(|v| String::from_utf8(v).unwrap()).map_err(|e| String::from_utf8(e).unwrap())
     }
 
     #[test]
@@ -308,12 +311,12 @@ mod tests {
     #[test]
     fn refuses_what_json_awk_refuses() {
         assert!(f("").is_err());
-        assert!(f("{\"a\":tru}").is_err());
+        assert_eq!(f("{\"a\":tru}"), Err("a bad token 'tru'".to_string()));
         assert!(f("{\"a\":\"b}").is_err());
         assert!(f("{\"a\":1").is_err());
         assert!(f("}").is_err());
         assert!(f("{\"a\":\"\\u0000\"}").is_err());
-        assert!(f("{\"a\":\"\\q\"}").is_err());
+        assert_eq!(f("{\"a\":\"\\q\"}"), Err("an unknown escape \\q".to_string()));
         assert!(f("[1]:").is_err());
         // json.awk's leniency kept: a token before a key joins the value after its colon
         assert_eq!(f("{1\"a\":2}").unwrap(), "a:12\n");

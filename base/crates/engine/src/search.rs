@@ -445,7 +445,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         let reason = match rc {
             None => q(&[b"no answer within the bound of ", bound.as_secs().to_string().as_bytes(), b" s (search.timeout)"]),
             Some(0) => match ctx_storage::json::flatten(&outb) {
-                Err(what) => q(&[b"malformed answer: json.awk: error: malformed storage answer: ", what.as_bytes()]),
+                Err(what) => q(&[b"malformed answer: json.awk: error: malformed storage answer: ", &what]),
                 Ok(flat) => {
                     let ans = Answer::read(&flat);
                     match ans.check(m) {

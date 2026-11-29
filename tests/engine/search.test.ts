@@ -92,6 +92,17 @@ describe.concurrent('the ctx search builtin', () => {
     expect(text.stdout).toMatch(/^searched 7, failed 3 \(fmod, mmod, rmod\), not searched 2 \(lane, rhythm\)$/m);
   });
 
+  it('[the-engine-r-ha7uc] a malformed answer\'s reason names the bad token and the unknown escape, as the storage core\'s json.awk named them', async () => {
+    const sb = fresh(base);
+    plant(sb, 'tmod', `printf '{not json\\n'`);
+    plant(sb, 'qmod', `printf '%s\\n' '{"total":0,"rows":[],"x":"a\\qb"}'`);
+    const r = await run(sb, ['search', 'needle', '--json']);
+    expect(r.code).toBe(2);
+    const g = Object.fromEntries(JSON.parse(r.stdout).groups.map((x: { module: string }) => [x.module, x]));
+    expect(g.tmod.error).toBe("malformed answer: json.awk: error: malformed storage answer: a bad token 'not'");
+    expect(g.qmod.error).toBe('malformed answer: json.awk: error: malformed storage answer: an unknown escape \\q');
+  });
+
   it('[the-engine-r-ha7uc] a child\'s stderr on success prints after the results, prefixed with its module name', async () => {
     const sb = fresh(base);
     plant(sb, 'emod', `printf 'a warning\\n' >&2; printf '%s\\n' '${answer('emod', 0, [])}'`);
