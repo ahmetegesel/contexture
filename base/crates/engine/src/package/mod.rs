@@ -88,12 +88,12 @@ pub(crate) fn cleanup() {
 }
 
 /// An answer on stdout. A broken pipe ends the run by SIGPIPE once its scratch is removed, as
-/// the shell's write ended it, unless the caller ignored the signal; any other refused write
-/// is passed over, as the shell's printf was.
+/// the shell's write ended it, unless the caller ignored or blocked the signal; any other
+/// refused write is passed over, as the shell's printf was.
 pub(crate) fn answer(b: &[u8]) -> i32 {
     let r = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b));
     if let Err(e) = r {
-        if e.kind() == std::io::ErrorKind::BrokenPipe && !ctx_storage::entry::pipe_ignored() {
+        if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
             cleanup();
             ctx_storage::sys::die_by(13);
         }

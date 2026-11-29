@@ -21,13 +21,13 @@ use crate::listing::{filter_modules, module_dir, Drawer};
 const USAGE: &[u8] = b"usage: ctx run [--filter=NAME] [--stats] [--diagnose] [cmd [args...]]\nenv: COMPACT_DISABLE=1 bypasses compaction; COMPACT_DEBUG=1 reports the selection\n";
 
 /// Bytes on stdout as the shell's printf wrote a filtered output: a broken pipe ends the run by
-/// SIGPIPE unless the caller ignored it; any other refused write is passed over.
+/// SIGPIPE unless the caller ignored or blocked it; any other refused write is passed over.
 fn out(b: &[u8]) {
     if b.is_empty() {
         return;
     }
     if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
-        if e.kind() == std::io::ErrorKind::BrokenPipe && !ctx_storage::entry::pipe_ignored() {
+        if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
             ctx_storage::sys::die_by(13);
         }
     }

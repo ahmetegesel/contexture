@@ -36,10 +36,11 @@ fn refuse(m: &[u8]) -> i32 {
     1
 }
 
-/// Bytes on stdout: a broken pipe ends the run by SIGPIPE unless the caller ignored it.
+/// Bytes on stdout: a broken pipe ends the run by SIGPIPE unless the caller ignored or blocked
+/// it.
 fn out(b: &[u8]) {
     if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
-        if e.kind() == std::io::ErrorKind::BrokenPipe && !ctx_storage::entry::pipe_ignored() {
+        if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
             ctx_storage::sys::die_by(13);
         }
     }

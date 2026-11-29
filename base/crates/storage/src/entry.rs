@@ -130,6 +130,18 @@ pub fn pipe_ignored() -> bool {
     false
 }
 
+/// Whether a broken pipe ends the process by SIGPIPE, as it ended the shell: the caller left
+/// the signal neither ignored nor blocked, else the write fails as the shell's write failed.
+#[cfg(unix)]
+pub fn pipe_kills() -> bool {
+    !pipe_ignored() && !blocked(SIGPIPE)
+}
+
+#[cfg(not(unix))]
+pub fn pipe_kills() -> bool {
+    true
+}
+
 /// A child starts in the signal state the caller left this process in, as a shell's child
 /// did: the entry mask (replacing the mask on_signals adds, which std's Command passes on),
 /// and SIGPIPE ignored when the caller ignored it (std's Command resets it). The

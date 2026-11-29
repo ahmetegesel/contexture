@@ -94,10 +94,11 @@ pub(crate) fn arm() {
 }
 
 /// A write refused by a broken pipe ends the run by SIGPIPE once its calls and scratch are
-/// released, as the shell tool's exit trap ran before its death, unless the caller ignored
-/// the signal, when the write fails as the shell's printf failed; any other refusal passes.
+/// released, as the shell tool's exit trap ran before its death, unless the caller ignored or
+/// blocked the signal, when the write fails as the shell's printf failed; any other refusal
+/// passes.
 fn written(h: &mut Held, r: std::io::Result<()>) {
-    if r.is_err_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe) && !crate::entry::pipe_ignored() {
+    if r.is_err_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe) && crate::entry::pipe_kills() {
         release(h);
         crate::sys::die_by(13);
     }

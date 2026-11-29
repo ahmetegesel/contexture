@@ -15,9 +15,12 @@ const SCRIPTS = '.contexture/storage/scripts';
 const POSIX_PART = join(ROOT, 'base/.contexture/storage/drivers/posix');
 const RUN_MS = 180_000;
 const BROKEN_STDOUT = 'pipe(R, W) or die; close R; open(STDOUT, ">&", \\*W) or die; close W; $SIG{PIPE} = "DEFAULT"; exec @ARGV or die';
+// the same broken stdout under a caller that blocks SIGPIPE, which a shell's write then meets
+// as a write error
+const BLOCKED_BROKEN_STDOUT = `use POSIX qw(:signal_h); sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGPIPE)) or die; ${BROKEN_STDOUT.replace('$SIG{PIPE} = "DEFAULT"; ', '')}`;
 
-const intoBrokenStdout = (sb: string, tool: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
-  exec('perl', ['-e', BROKEN_STDOUT, join(sb, SCRIPTS, tool), ...args], { cwd: sb, env: { CTX_ROOT: sb, ...env }, timeout: RUN_MS });
+const intoBrokenStdout = (sb: string, tool: string, args: readonly string[], env: Record<string, string> = {}, wrap = BROKEN_STDOUT): Promise<Run> =>
+  exec('perl', ['-e', wrap, join(sb, SCRIPTS, tool), ...args], { cwd: sb, env: { CTX_ROOT: sb, ...env }, timeout: RUN_MS });
 
 const left = (dir: string, lead: string): string[] => (existsSync(dir) ? readdirSync(dir).filter((n) => n.startsWith(lead)) : []);
 
@@ -45,5 +48,12 @@ describe('a storage tool whose stdout reader is gone ends by SIGPIPE, its scratc
     const r = await intoBrokenStdout(sb, 'driver-behavior', [candidate]);
     expect([r.code, r.stderr]).toEqual([141, '']);
     expect(left(join(sb, '.contexture/tmp'), 'bt.')).toEqual([]);
+  });
+
+  it('store-clear count under a caller that blocks SIGPIPE: the signal stays blocked, the answer fails as a write, rc 0, its scratch removed', async () => {
+    const sb = stage('posix', 'pipe-clear-blocked');
+    const r = await intoBrokenStdout(sb, 'store-clear', ['count', 'store'], {}, BLOCKED_BROKEN_STDOUT);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(left(join(sb, '.contexture/tmp'), 'store-clear.')).toEqual([]);
   });
 });

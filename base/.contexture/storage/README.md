@@ -66,7 +66,7 @@ SIGPIPE the caller ignored, the blocked signals), so a closed stdout refuses the
 a closed stdin refuses a put or a batch rc 2 (`cannot stage the payload`), and the program
 a tool starts sees that descriptor closed again; an ignored SIGPIPE stays ignored, a write
 into a broken pipe then refusing rc 2 as the shell's did; a signal blocked on entry is never
-trapped; and a child it starts gets the caller's signal mask and SIGPIPE action, whatever
+trapped, nor unblocked to end a tool on a broken pipe, whose write then fails as the shell's did; and a child it starts gets the caller's signal mask and SIGPIPE action, whatever
 the resolver blocks for its own cleanup. The binary's own threads
 (the signal waiter of each tool, the behavior test's two sides) name their stack size, so
 `RUST_MIN_STACK` in the environment never stops a call. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
