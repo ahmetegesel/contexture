@@ -525,7 +525,7 @@ function unameShim(os: string, arch: string): Record<string, string> {
 // tarballs read as file:// URLs, so the download path runs with no network
 const served = (repo: string, env: Record<string, string> = {}): Record<string, string> => ({ CTX_INSTALL_REPO_URL: `file://${repo}`, ...env });
 
-describe.concurrent.skipIf(!HOST)('the root installer install.sh: the platform archive of a release', () => {
+(HOST ? describe.concurrent : describe.skip)('the root installer install.sh: the platform archive of a release', () => {
   let repo: string;
   beforeAll(() => {
     repo = sandbox('release-repo');
