@@ -9,7 +9,7 @@
 use std::ffi::OsString;
 use std::process::Command;
 
-use ctx_storage::sys::{dirname, enter, env_bytes, exists, find, is_dir, is_file, mkdir_p, os_bytes, path_of, q, rfind, searchable, writable};
+use ctx_storage::sys::{dirname, enter, env_bytes, exists, find, is_dir, is_file, mkdir_p, os_bytes, path_of, q, searchable, writable};
 
 use super::driver::{carried, cp_p, first, first_of, last_line, slurp, Dl};
 use super::manifest::{parse, Manifest};
@@ -81,10 +81,10 @@ struct In {
     dump_ns: Vec<Vec<u8>>,
 }
 
-pub fn main(args: &[OsString]) -> i32 {
+pub fn main(root: &[u8], args: &[OsString]) -> i32 {
     super::traps();
     let mut i = In::default();
-    let rc = match i.run(args) {
+    let rc = match i.run(root, args) {
         Ok(()) => 0,
         Err(Stop::Exit(rc)) => rc,
         Err(Stop::Sig(c)) => i.on_sig(c),
@@ -170,7 +170,7 @@ impl In {
         Ok(if rc == 0 && !n.is_empty() { n } else { b"unknown".to_vec() })
     }
 
-    fn run(&mut self, args: &[OsString]) -> S<()> {
+    fn run(&mut self, root: &[u8], args: &[OsString]) -> S<()> {
         let [arg] = args else {
             say(L, b"usage: package-install <package-root>");
             return Err(Stop::Exit(1));
@@ -184,18 +184,7 @@ impl In {
         if !pkg_name_ok(&self.pkg) {
             return Err(refuse(1, &q(&[b"malformed package name '", &self.pkg, b"' (letters, digits, dot, underscore, hyphen; not starting with a dot)"])));
         }
-        let given = env_bytes("CTX_ROOT");
-        let locate = b"cannot locate the workspace root (run .contexture/ctx package install <package> or set CTX_ROOT)";
-        self.ws = if !given.is_empty() {
-            if !is_dir(&given) {
-                return Err(refuse(2, &q(&[b"CTX_ROOT names no directory: ", &given])));
-            }
-            enter(&given).ok_or_else(|| refuse(2, b"cannot resolve CTX_ROOT"))?
-        } else if let Some(i) = rfind(&self.pkg_root, b"/.contexture/plugins/") {
-            enter(&self.pkg_root[..i]).ok_or_else(|| refuse(2, locate))?
-        } else {
-            enter(&q(&[&self.pkg_root, b"/../.."])).ok_or_else(|| refuse(2, locate))?
-        };
+        self.ws = enter(root).ok_or_else(|| refuse(2, &q(&[b"cannot enter workspace root: ", root])))?;
         self.ctx_bin = q(&[&self.ws, b"/.contexture/ctx"]);
         if !searchable(&self.ctx_bin) {
             return Err(refuse(2, &q(&[b"no engine at ", &self.ctx_bin, b" (adopt the base first)"])));

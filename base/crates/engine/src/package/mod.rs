@@ -5,9 +5,13 @@
 //! package-install, package-uninstall, config-lib's driver run, package_file_parse) byte for
 //! byte: its arguments, environment, lines, and exit codes.
 //!
-//!   install <package-root>                     the installer (CTX_ROOT, CTX_PACKAGE_AS, CTX_PACKAGE_OLD,
+//!   install <package-root>                     the installer (CTX_PACKAGE_AS, CTX_PACKAGE_OLD,
 //!                                              CTX_PACKAGE_DRIVER_CONFIG, CTX_PACKAGE_TTY)
-//!   uninstall <package-root|package-name>      the uninstaller (CTX_ROOT, CTX_PACKAGE_DATA, CTX_PACKAGE_OLD)
+//!   uninstall <package-root|package-name>      the uninstaller (CTX_PACKAGE_DATA, CTX_PACKAGE_OLD)
+//!
+//! Each is handed the workspace root ctx serves, so neither looks for one (the shell files'
+//! fallback from a package path or the working folder, for a caller without CTX_ROOT, is gone
+//! with them).
 //!
 //! A hangup, interrupt, or termination is taken by one signal thread: it notes the first and
 //! stops the held child's process group (TERM, then KILL after 10 s), and the run acts on it

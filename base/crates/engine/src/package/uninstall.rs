@@ -9,7 +9,7 @@
 use std::ffi::OsString;
 use std::process::Command;
 
-use ctx_storage::sys::{dirname, enter, env_bytes, exists, is_dir, is_file, mkdir_p, os_bytes, path_of, q, remove_tree, rfind, searchable, shell_pwd, writable};
+use ctx_storage::sys::{dirname, enter, env_bytes, exists, is_dir, is_file, mkdir_p, os_bytes, path_of, q, remove_tree, searchable, writable};
 
 use super::driver::{carried, cp_p, first, holding, slurp, Counts, Dl};
 use super::{check, cksum_of, die, foreground, held, ignore_signals, keys_text, mode_of, part_command, rec_file, say, Out, Rec, Stop, S};
@@ -54,10 +54,10 @@ struct Un {
     outcome: Vec<u8>,
 }
 
-pub fn main(args: &[OsString]) -> i32 {
+pub fn main(root: &[u8], args: &[OsString]) -> i32 {
     super::traps();
     let mut u = Un::default();
-    let rc = match u.run(args) {
+    let rc = match u.run(root, args) {
         Ok(()) => 0,
         Err(Stop::Exit(rc)) => rc,
         Err(Stop::Sig(c)) => u.on_sig(c),
@@ -105,7 +105,7 @@ impl Un {
         q(&[&self.scratch, b"/", name])
     }
 
-    fn run(&mut self, args: &[OsString]) -> S<()> {
+    fn run(&mut self, root: &[u8], args: &[OsString]) -> S<()> {
         let [arg] = args else {
             say(L, b"usage: package-uninstall <package-root|package-name>");
             return Err(Stop::Exit(1));
@@ -125,26 +125,7 @@ impl Un {
         if !matches!(answer0.as_slice(), b"" | b"keep" | b"delete") {
             return Err(refuse(1, &q(&[b"malformed data answer '", &answer0, b"' (keep or delete)"])));
         }
-        let given = env_bytes("CTX_ROOT");
-        let locate = b"cannot locate the workspace root (run .contexture/ctx package uninstall <package> or set CTX_ROOT)";
-        self.ws = if !given.is_empty() {
-            if !is_dir(&given) {
-                return Err(refuse(2, &q(&[b"CTX_ROOT names no directory: ", &given])));
-            }
-            enter(&given).ok_or_else(|| refuse(2, b"cannot resolve CTX_ROOT"))?
-        } else if !self.pkg_root.is_empty() {
-            match rfind(&self.pkg_root, b"/.contexture/plugins/") {
-                Some(i) => enter(&self.pkg_root[..i]),
-                None => enter(&q(&[&self.pkg_root, b"/../.."])),
-            }
-            .ok_or_else(|| refuse(2, locate))?
-        } else {
-            let w = shell_pwd();
-            if w.is_empty() {
-                return Err(refuse(2, b"cannot resolve the workspace root"));
-            }
-            w
-        };
+        self.ws = enter(root).ok_or_else(|| refuse(2, &q(&[b"cannot enter workspace root: ", root])))?;
         self.ctx_bin = q(&[&self.ws, b"/.contexture/ctx"]);
         if !searchable(&self.ctx_bin) {
             return Err(refuse(2, &q(&[b"no engine at ", &self.ctx_bin, b" (adopt the base first)"])));

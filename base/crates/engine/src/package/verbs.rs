@@ -1,8 +1,9 @@
 //! ctx package: the builtin group answered before discovery. list, catalog, and info read the
 //! declared, installed, and catalog packages and write nothing; install and uninstall check
 //! their flags and the package, run the installer or uninstaller in process from the workspace
-//! root (its answers in the environment it reads: CTX_ROOT, CTX_PACKAGE_AS, CTX_PACKAGE_DATA,
-//! CTX_PACKAGE_OLD, CTX_PACKAGE_DRIVER_CONFIG), and after rc 0 write or remove the package's
+//! root, handed that root (its answers in the environment it reads: CTX_PACKAGE_AS,
+//! CTX_PACKAGE_DATA, CTX_PACKAGE_OLD, CTX_PACKAGE_DRIVER_CONFIG; CTX_ROOT exported for the
+//! children it starts), and after rc 0 write or remove the package's
 //! package.<name> line in the workspace configuration; the bare install installs every
 //! declared feature package the install record lacks.
 
@@ -913,8 +914,9 @@ impl P<'_> {
         0
     }
 
-    /// package_exec: the installer or uninstaller run in process from the workspace root with
-    /// its answers in the environment it reads; a signal the engine receives is the run's.
+    /// package_exec: the installer or uninstaller run in process from the workspace root, handed
+    /// that root, with its answers in the environment it reads; a signal the engine receives is
+    /// the run's.
     fn exec(&self, verb: &[u8], target: &[u8], aliases: &[u8], data: &[u8], ans: &Answers) -> i32 {
         if !crate::ctx::enter_root(&self.d.root) {
             err(&q(&[b"cannot enter workspace root: ", &self.d.root]));
@@ -927,9 +929,9 @@ impl P<'_> {
         std::env::set_var("CTX_PACKAGE_DRIVER_CONFIG", path_of(&ans.dcfg));
         let arg = [path_of(target).into_os_string()];
         if verb == b"install" {
-            super::install::main(&arg)
+            super::install::main(&self.d.root, &arg)
         } else {
-            super::uninstall::main(&arg)
+            super::uninstall::main(&self.d.root, &arg)
         }
     }
 
