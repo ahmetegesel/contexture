@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -296,6 +296,34 @@ describe.concurrent('the configuration owner: the lock, its waits, and its signa
     expect([r.code, r.stdout, r.stderr]).toEqual([code, '', '']);
     expect(existsSync(lockPath(sb, configLock()))).toBe(false);
     expect(readdirSync(ctxDir).filter((n) => n.startsWith('config.tmp.'))).toEqual([]);
+    expect(readFileSync(join(ctxDir, 'config'), 'utf8')).toBe('storage.driver: posix\n');
+  });
+
+  it('a signal whose cleanup removed the stage before the writer opened it leaves no stage, the writer never making it again', async () => {
+    const sb = stage('posix', 'cfg-sig-stage-race');
+    const ctxDir = join(sb, '.contexture');
+    writeFileSync(join(ctxDir, 'config'), 'storage.driver: posix\n');
+    const release = holdLock(sb, configLock(), 'live');
+    const w = launch(entry(sb), ['config', 'set', 'search.timeout', '25', ctxDir], { cwd: sb });
+    // a FIFO at the stage blocks the writer's open while it holds the lock; a hard link to it
+    // outside the drawer opens its read end once the cleanup has removed the stage's name
+    const stageFile = join(ctxDir, `config.tmp.${w.child.pid}`);
+    const link = join(sb, 'stage-fifo');
+    expect(spawnSync('mkfifo', [stageFile]).status).toBe(0);
+    linkSync(stageFile, link);
+    release();
+    const lock = lockPath(sb, configLock());
+    await until(() => existsSync(join(lock, 'pid')) && readFileSync(join(lock, 'pid'), 'utf8') === `${w.child.pid}\n`);
+    // a lock folder of many files keeps the cleanup removing it long after the stage
+    for (let i = 0; i < 30000; i++) writeFileSync(join(lock, `f${i}`), '');
+    w.signal('SIGTERM');
+    await until(() => !existsSync(stageFile));
+    const fd = openSync(link, constants.O_RDONLY | constants.O_NONBLOCK);
+    const r = await w.result;
+    closeSync(fd);
+    expect([r.code, r.stdout, r.stderr]).toEqual([143, '', '']);
+    expect(readdirSync(ctxDir).filter((n) => n.startsWith('config.tmp.'))).toEqual([]);
+    expect(existsSync(lock)).toBe(false);
     expect(readFileSync(join(ctxDir, 'config'), 'utf8')).toBe('storage.driver: posix\n');
   });
 

@@ -5,10 +5,11 @@
 //! other line kept byte for byte, CRLF included. A hangup, interrupt, or termination while it
 //! writes removes the stage and the lock and exits 129, 130, or 143.
 
+use std::io::Write;
 use std::sync::{Mutex, Once};
 
 use ctx_storage::conf::{line, records, text, Line};
-use ctx_storage::sys::{alive, copy_file, is_file, mkdir_p, path_of, q, remove_tree};
+use ctx_storage::sys::{alive, is_file, mkdir_p, path_of, q, remove_tree};
 
 use super::schema::line_value;
 use super::say;
@@ -118,6 +119,39 @@ fn rewrite(content: &[u8], key: &[u8], new: Option<&[u8]>) -> Option<Vec<u8>> {
 const WRITE_FAIL: &[u8] = b"config: error: cannot write the workspace configuration (ERR_STORAGE_WRITE)";
 const STAGE_FAIL: &[u8] = b"config: error: cannot stage the workspace configuration (ERR_STORAGE_WRITE)";
 
+/// The stage opened once, its text written through this one descriptor: made under the cleanup
+/// mutex, so a signal's cleanup finds it or comes first and ends the process; a name already
+/// there (a stale stage, a FIFO) is opened outside the mutex without being made, so an open the
+/// cleanup outran makes nothing. None when it cannot be opened, the name then not the writer's.
+fn open_stage(tmp: &[u8]) -> Option<std::fs::File> {
+    let made = {
+        let mut h = hold();
+        h.tmp = Some(tmp.to_vec());
+        ctx_storage::sys::create_new(tmp)
+    };
+    let f = match made {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new().write(true).truncate(true).open(path_of(tmp)),
+        r => r,
+    };
+    if f.is_err() {
+        hold().tmp = None;
+    }
+    f.ok()
+}
+
+/// cp -p into the open stage: the saved file's bytes, then its mode and times.
+fn copy_into(saved: &[u8], f: &mut std::fs::File) -> bool {
+    let Ok(mut src) = std::fs::File::open(path_of(saved)) else { return false };
+    let Ok(m) = src.metadata() else { return false };
+    if std::io::copy(&mut src, f).is_err() || f.set_permissions(m.permissions()).is_err() {
+        return false;
+    }
+    if let (Ok(a), Ok(md)) = (m.accessed(), m.modified()) {
+        let _ = f.set_times(std::fs::FileTimes::new().set_accessed(a).set_modified(md));
+    }
+    true
+}
+
 /// One write of the drawer's configuration under its lock; its exit code, each refusal's line
 /// printed. A restore answers 3 and writes nothing when the configuration's bytes differ from
 /// the expected file's (another writer changed it).
@@ -208,8 +242,8 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
         if key == b"-" {
             return if std::fs::remove_file(path_of(conf)).is_ok() { 0 } else { say(2, WRITE_FAIL) };
         }
-        hold().tmp = Some(tmp.clone());
-        if !copy_file(key, &tmp) || !land(&mut hold()) {
+        let Some(mut f) = open_stage(&tmp) else { return say(2, WRITE_FAIL) };
+        if !copy_into(key, &mut f) || !land(&mut hold()) {
             return say(2, WRITE_FAIL);
         }
         return 0;
@@ -222,11 +256,7 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
         Some(Ok(c)) => Some(c),
         Some(Err(e)) => return say(2, e),
     };
-    hold().tmp = Some(tmp.clone());
-    if std::fs::File::create(path_of(&tmp)).is_err() {
-        hold().tmp = None;
-        return say(2, STAGE_FAIL);
-    }
+    let Some(mut f) = open_stage(&tmp) else { return say(2, STAGE_FAIL) };
     let new_line = match mode {
         Mode::Set(v) => Some(q(&[key, b": ", &line_value(v)])),
         Mode::Raw(v) => Some(q(&[key, b": ", v])),
@@ -239,9 +269,10 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> i32 {
         },
         None => q(&[new_line.as_deref().unwrap_or_default(), b"\n"]),
     };
-    if std::fs::write(path_of(&tmp), body).is_err() {
+    if f.write_all(&body).is_err() {
         return say(2, if existing.is_some() { STAGE_FAIL } else { WRITE_FAIL });
     }
+    drop(f);
     if !land(&mut hold()) {
         return say(2, WRITE_FAIL);
     }
