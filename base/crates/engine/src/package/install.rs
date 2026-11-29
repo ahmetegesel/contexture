@@ -1150,7 +1150,7 @@ impl In {
     }
 
     /// A hook's environment from the workspace root: the roots, the engine, the package, the C
-    /// locale; a module part hook its own module's tag and folder, every other hook no tag.
+    /// locale; a module part hook its own module's tag and folder, every other hook neither.
     fn hook_env(&self, c: &mut Command, module: Option<&[u8]>) {
         c.current_dir(path_of(&self.ws))
             .env("CTX_ROOT", path_of(&self.ws))
@@ -1164,7 +1164,7 @@ impl In {
                 c.env("CTX_MODULE", path_of(m)).env("CTX_MODULE_DIR", path_of(&q(&[&self.ext, b"/modules/", m])));
             }
             None => {
-                c.env_remove("CTX_MODULE");
+                c.env_remove("CTX_MODULE").env_remove("CTX_MODULE_DIR");
             }
         }
     }

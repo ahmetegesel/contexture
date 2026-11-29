@@ -78,35 +78,41 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     expect(noted(sb, 'part-uninstall-alpha')).toMatchObject({ CTX_MODULE: 'renamed', CTX_MODULE_DIR: join(root, '.contexture/extensions/modules/renamed') });
   });
 
-  it('[the-engine-r12, modules-r13] the package install hook and the stashed package uninstall hook carry no tag, whatever the caller exported', async () => {
+  it('[the-engine-r12, modules-r13] the package install hook and the stashed package uninstall hook carry no tag and no module folder, whatever the caller exported', async () => {
     const sb = sandbox();
     const root = realpathSync(sb);
     const p = hooked(sb, 'pkg-plain', ['alpha']);
     expect((await pkg(sb, ['install', p])).code).toBe(0);
     const inst = noted(sb, 'pkg-install');
     expect(inst.CTX_MODULE).toBeUndefined();
+    expect(inst.CTX_MODULE_DIR).toBeUndefined();
     expect(inst).toMatchObject({ CTX_ROOT: root, CTX_PACKAGE_NAME: 'pkg-plain', LC_ALL: 'C' });
     expect((await pkg(sb, ['uninstall', 'pkg-plain'])).code).toBe(0);
     const uninst = noted(sb, 'pkg-uninstall');
     expect(uninst.CTX_MODULE).toBeUndefined();
+    expect(uninst.CTX_MODULE_DIR).toBeUndefined();
     expect(uninst).toMatchObject({ CTX_ROOT: root, CTX_PACKAGE_NAME: 'pkg-plain' });
   });
 
-  it('[the-engine-r12, the-engine-r22] a driver package\'s readiness probe and its driver hooks carry no tag, whatever the caller exported', async () => {
+  it('[the-engine-r12, the-engine-r22] a driver package\'s readiness probe and its driver hooks carry no tag and no module folder, whatever the caller exported', async () => {
     const sb = sandbox();
     const p = twinPkg(sb, { probe: `env | grep -E '^CTX_' | LC_ALL=C sort > "$(pwd)/.contexture/tmp/probe.env"; exit 0` });
     const r = await pkg(sb, ['install', p, '--delete-old']);
     expect(r.code, r.stderr).toBe(0);
     expect(noted(sb, 'probe').CTX_MODULE).toBeUndefined();
+    expect(noted(sb, 'probe').CTX_MODULE_DIR).toBeUndefined();
     expect(noted(sb, 'probe').CTX_PACKAGE_NAME).toBe('twin-pkg');
     const prepare = hookEnv(sb, 'twin-prepare.env');
     expect(prepare.CTX_DRIVER).toBe('twin');
     expect(prepare.CTX_MODULE).toBeUndefined();
+    expect(prepare.CTX_MODULE_DIR).toBeUndefined();
     expect(hookEnv(sb, 'twin-finish.env.in').CTX_MODULE).toBeUndefined();
+    expect(hookEnv(sb, 'twin-finish.env.in').CTX_MODULE_DIR).toBeUndefined();
     const u = await pkg(sb, ['uninstall', 'twin-pkg', '--delete-old']);
     expect(u.code, u.stderr).toBe(0);
     const out = hookEnv(sb, 'twin-finish.env.out');
     expect(out.CTX_DRIVER_DIRECTION).toBe('out');
     expect(out.CTX_MODULE).toBeUndefined();
+    expect(out.CTX_MODULE_DIR).toBeUndefined();
   });
 });

@@ -292,7 +292,7 @@ impl Dl {
     }
 
     /// dl_hook <part> <hook> <version> <direction> [<old copy> [<backup folder>]]: a driver
-    /// hook as a held child, never with the freeze token, a storage variable, or a module tag;
+    /// hook as a held child, never with the freeze token, a storage variable, or a module tag or folder;
     /// a missing hook answers 0; line holds its first stderr line.
     pub fn hook(&mut self, part: &[u8], hook: &[u8], version: &[u8], direction: &[u8], old: &[u8], backup: &[u8]) -> S<i32> {
         self.line.clear();
@@ -306,7 +306,7 @@ impl Dl {
             for v in storage_vars() {
                 c.env_remove(path_of(&v));
             }
-            c.env_remove("CTX_DIR").env_remove("CTX_SCRATCH_ROOT").env_remove("CTX_MODULE");
+            c.env_remove("CTX_DIR").env_remove("CTX_SCRATCH_ROOT").env_remove("CTX_MODULE").env_remove("CTX_MODULE_DIR");
             c.env("CTX_ROOT", path_of(&self.ws))
                 .env("CTX_BIN", path_of(&self.bin))
                 .env("CTX_PACKAGE_NAME", path_of(&self.pkg))
