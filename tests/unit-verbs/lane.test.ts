@@ -214,6 +214,23 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect(recipe).toContain(`report/<NAME>)\n  SECTION :: ${odd}\n`);
   });
 
+  it('[the-record-r15] every short and long lane form a user can type answers: record -w -s -t -r, report -b, show --json and each artifact prefix', async () => {
+    const sb = fresh(sb0);
+    const rec = await run(sb, ['lane', 'record', 'sem-unit', 'sub-lane', '-w', 'a short flag entry', '-s', `${D}-short-1`, '-t', 'the report', '-r', 'file#.contexture/ctx', '--json']);
+    expect([rec.code, rec.stderr]).toEqual([0, '']);
+    expect(JSON.parse(rec.stdout).entry.slug).toBe(`${D}-short-1`);
+    const rep = await run(sb, ['lane', 'report', 'sem-unit', 'sub-lane', '-b', 'VERDICT :: done by -b']);
+    expect([rep.code, rep.stderr]).toEqual([0, '']);
+    expect(rep.stdout).toBe(`lane report written: sub-lane in sem-unit (${Buffer.byteLength('VERDICT :: done by -b\n')} bytes)\n`);
+    for (const artifact of ['report', 'recipe', 'journal']) {
+      const one = await run(sb, ['lane', 'show', 'sem-unit', 'sub-lane', artifact, '--json']);
+      expect([one.code, one.stderr], artifact).toEqual([0, '']);
+      JSON.parse(one.stdout);
+    }
+    expect((await run(sb, ['lane', 'show', 'sem-unit', 'sub-lane', '--json'])).code).toBe(0);
+    expect((await run(sb, ['lane', 'show', 'sem-unit', 'sub-lane', 'bogus'])).code).toBe(1);
+  });
+
   it('[native-builtins criterion 3] a --report section name its address could not carry refuses rc 1 naming the fix, nothing written; the same value under an addressable name passes', async () => {
     const sb = fresh(sb0);
     for (const name of ['CALLERS AND MORE', '-LEADING', 'DOTTED.NAME', '']) {
