@@ -355,6 +355,9 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
                 }
             }
             Action::Block(_, v) => {
+                if v.contains(&0) {
+                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"the block body holds a NUL byte"]));
+                }
                 if !records::utf8_ok(v) {
                     return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"the value is not valid UTF-8"]));
                 }
@@ -684,6 +687,15 @@ mod tests {
         assert_eq!(
             err(apply(&d, old, &[Action::Unset(b"what".to_vec())], b"")),
             "ERR_SCHEMA_VIOLATION: field 'what' is required: unset would leave it absent"
+        );
+    }
+
+    #[test]
+    fn a_block_body_holding_a_nul_refuses() {
+        let d = decl();
+        assert_eq!(
+            err(apply(&d, b"", &[Action::Block(b"what".to_vec(), b"a\0b".to_vec())], b"")),
+            "ERR_INVALID_ARGUMENT: field 'what': the block body holds a NUL byte"
         );
     }
 

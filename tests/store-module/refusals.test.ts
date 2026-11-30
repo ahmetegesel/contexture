@@ -42,6 +42,8 @@ const CASES: Case[] = [
   ['a set on a missing record', ['set', 'items/none', '--what=w'], '', MISSING, "record 'items/none' not found"],
   ['a set on a retired record', ['set', 'items/gone', '--what=w'], '', MISSING, "record 'items/gone' is retired (a deleted id is never handed out again)"],
   ['a delete of a missing record', ['delete', 'items/none'], '', MISSING, "record 'items/none' not found"],
+  ['a block body holding a NUL', ['put', 'items/nulbyte', '--what=w', '--stdin=note'], 'a\0b', INV, "field 'note': the block body holds a NUL byte"],
+  ['a set block body holding a NUL', ['set', 'items/held', '--stdin=note'], 'a\0b', INV, "field 'note': the block body holds a NUL byte"],
   ['a set leaving a required field absent', ['set', 'items/held', '--unset=what'], '', SV, "field 'what' is required: unset would leave it absent"],
   ['a set into an undeclared container', ['set', 'nope/x', '--what=w'], '', SV, "container 'nope' is not declared (put containers/nope declares it)"],
 ];
