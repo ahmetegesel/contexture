@@ -637,7 +637,7 @@ fn remove_stage(stage: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{head, liveness, note_bytes, read_note, Act, Head, Live};
+    use super::{head, liveness, note_bytes, path_ok, ns_ok, read_note, Act, Head, Live};
 
     #[test]
     fn a_note_reads_back_as_written() {
@@ -664,6 +664,39 @@ mod tests {
         let r = read_note(torn).expect("a complete header");
         assert!(r.note.is_some_and(|n| n.acts.is_empty()), "the torn line is no record");
         assert!(read_note(b"package-stage 1 install").is_none(), "a torn header is no native note");
+    }
+
+    #[test]
+    fn a_path_outside_the_extension_root_or_a_dot_segment_stops_the_acts() {
+        assert!(!path_ok(b".contexture/extensions/../../etc/passwd"));
+        assert!(!path_ok(b"/etc/passwd"));
+        assert!(!path_ok(b".contexture/extensions/.state/x"));
+        assert!(path_ok(b".contexture/extensions/modules/m/m2"));
+        assert!(path_ok(".contexture/extensions/modules/m/módulo".as_bytes()));
+        assert!(!ns_ok(b"../m"));
+        assert!(!ns_ok(b".m"));
+        assert!(ns_ok(b"m-1_2.3"));
+    }
+
+    #[test]
+    fn a_note_with_a_bad_act_keeps_the_acts_before_it() {
+        let h = head(b"install", b"pkg", b"/w");
+        let mut b = note_bytes(&h, b"-", b"4:5", &[Act::Dir { path: b".contexture/extensions/modules/m".to_vec() }]);
+        b.extend_from_slice(b"file del rw-r--r-- 1:1 - .contexture/extensions/../../etc/passwd\n");
+        let r = read_note(&b).expect("a header");
+        let n = r.note.expect("a note");
+        assert_eq!(n.acts.len(), 1);
+    }
+
+    #[test]
+    fn a_huge_note_reads_without_a_panic() {
+        let h = head(b"install", b"pkg", b"/w");
+        let mut b = note_bytes(&h, b"-", b"4:5", &[]);
+        for _ in 0..20000 {
+            b.extend_from_slice(b"garbage that is no record\n");
+        }
+        let r = read_note(&b).expect("a header");
+        assert!(r.note.is_some(), "the record decision stands before the junk");
     }
 
     #[test]

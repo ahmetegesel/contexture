@@ -179,6 +179,27 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     recordConsistent(sb);
   });
 
+  it('[the-engine-r-pk1cr] a changed recorded file is preserved across an uninstall and its settle', { timeout: 300_000 }, async () => {
+    const sb = stage('posix', 'settle-changed-file');
+    build(sb);
+    await installed(sb);
+    const script = join(ext(sb), `modules/${NS}/scripts/put`);
+    put(script, `${readFileSync(script, 'utf8')}# edited after install\n`, 0o755);
+    const launched = launch('./.contexture/ctx', ['package', 'uninstall', PKG, '--delete-data'], { cwd: sb });
+    const pid = launched.child.pid ?? 0;
+    const gone = spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', join(ext(sb), `modules/${NS}/module`), String(pid)], { stdio: 'ignore' });
+    const r = await launched.result;
+    gone.kill('SIGKILL');
+    expect([0, 137]).toContain(r.code);
+    const next = await ctx(sb, ['package', 'uninstall', PKG, '--delete-data']);
+    expect([0, 1], next.stderr).toContain(next.code);
+    expect(stages(sb), 'the settle left a stage').toEqual([]);
+    expect(existsSync(recordPath(sb, PKG)), 'the record is gone').toBe(false);
+    expect(existsSync(script), 'the changed file is preserved').toBe(true);
+    expect(readFileSync(script, 'utf8'), 'the changed bytes stand').toContain('# edited after install');
+    expect(existsSync(join(ext(sb), `modules/${NS}/module`)), 'the unchanged file is gone').toBe(false);
+  });
+
   it('[the-engine-r-pk1cr] a wide upgrade with unicode, a mode, a stale file, and a dropped hook lands the whole run at its instants', { timeout: 600_000 }, async () => {
     const id = 'settle-wide';
     const FILES = Array.from({ length: 12 }, (_, i) => `rhythms/r${String(i).padStart(2, '0')}.md`);
