@@ -21,10 +21,11 @@ fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {
     v
 }
 
-/// Every shipped filter: the run module's and each plugin module's.
+/// Every shipped filter file: each plugin module's. The run module's three are the binary's
+/// table, their patterns read from `run_filters::streams` beside these.
 fn shipped_filters() -> Vec<PathBuf> {
     let r = repo();
-    let mut v = files(&r.join("base/.contexture/modules/run/filters"), "awk");
+    let mut v = Vec::new();
     let plugins = r.join("plugins");
     let mut ps: Vec<PathBuf> = std::fs::read_dir(&plugins).map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).collect()).unwrap_or_default();
     ps.sort();
@@ -37,6 +38,16 @@ fn shipped_filters() -> Vec<PathBuf> {
         }
     }
     v
+}
+
+/// The run module's builtin patterns, the command and signature bytes its table carries.
+fn builtin_patterns() -> Vec<Vec<u8>> {
+    ctx_engine::run_filters::streams()
+        .iter()
+        .flat_map(|s| [s.command, s.signature])
+        .filter(|p| !p.is_empty())
+        .map(<[u8]>::to_vec)
+        .collect()
 }
 
 fn patterns(filter: &Path) -> Vec<Vec<u8>> {
@@ -113,8 +124,8 @@ fn shipped_corpus() -> Vec<Vec<u8>> {
 #[test]
 fn every_shipped_pattern_matches_as_the_system_awk() {
     let filters = shipped_filters();
-    assert!(filters.len() >= 8, "the shipped filters: {}", filters.len());
-    let pats: Vec<Vec<u8>> = filters.iter().flat_map(|f| patterns(f)).collect();
+    assert!(filters.len() >= 5, "the shipped plugin filters: {}", filters.len());
+    let pats: Vec<Vec<u8>> = filters.iter().flat_map(|f| patterns(f)).chain(builtin_patterns()).collect();
     assert!(pats.len() >= 12, "the shipped patterns: {}", pats.len());
     let lines = shipped_corpus();
     let corpus = corpus_file("shipped", &lines);
