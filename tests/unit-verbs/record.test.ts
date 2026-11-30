@@ -57,6 +57,17 @@ describe.concurrent('ctx unit record and the entry reads', () => {
     expect(missing.stderr).toContain('ERROR: no such rhythm: nosuch (ctx rhythm list names them)');
   });
 
+  it('S1-f [the-record-r2]: record takes its short flags -w, -g, -t, -r, and -k as the long ones', async () => {
+    const sb = fresh(sb0);
+    const slug = `${D}-sf`;
+    const r = await unit(sb, 'record', 'x-unit', '-w', 'the entry the short flags write', '-g', 'grp', '-t', 'none', '-r', 'file#.contexture/ctx', '-k', `--slug=${slug}`);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    const shown = (await unit(sb, 'entry', 'show', 'x-unit', slug)).stdout;
+    expect(shown).toContain('GROUP: grp');
+    expect(shown).toContain('KNOWLEDGE: true');
+    expect(shown).toContain('REF: "file#.contexture/ctx"');
+  });
+
   it('S1-d [the-record-r6, the-record-r11]: a repeated record slug is refused', async () => {
     const sb = fresh(sb0);
     expect((await unit(sb, 'record', 'cl-unit', '--what=first', `--slug=${D}-twice`)).code).toBe(0);

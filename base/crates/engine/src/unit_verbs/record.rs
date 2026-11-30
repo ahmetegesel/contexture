@@ -44,8 +44,8 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         let named = a.split(|&c| c == b'=').next().unwrap_or_default();
         let inline = |lead: &[u8]| a.strip_prefix(lead).map(|v| v.to_vec());
         let mut kept: Option<Vec<u8>> = None;
-        match named {
-            b"--what" if a == b"--what" || a == b"-w" => {
+        match a {
+            b"--what" | b"-w" => {
                 what = match next_value(rest, &mut i) {
                     Some(v) => v,
                     None => return need(a),
@@ -53,45 +53,28 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
                 has_what = true;
                 kept = Some(what.clone());
             }
-            b"--what" => {
-                what = inline(b"--what=").unwrap_or_default();
-                has_what = true;
-                kept = Some(what.clone());
-            }
-            b"--group" if a == b"--group" || a == b"-g" => {
+            b"--group" | b"-g" => {
                 group = match next_value(rest, &mut i) {
                     Some(v) => v,
                     None => return need(a),
                 };
                 kept = Some(group.clone());
             }
-            b"--group" => {
-                group = inline(b"--group=").unwrap_or_default();
-                kept = Some(group.clone());
-            }
-            b"--thread" if a == b"--thread" || a == b"-t" => {
+            b"--thread" | b"-t" => {
                 thread = match next_value(rest, &mut i) {
                     Some(v) => v,
                     None => return need(a),
                 };
                 kept = Some(thread.clone());
             }
-            b"--thread" => {
-                thread = inline(b"--thread=").unwrap_or_default();
-                kept = Some(thread.clone());
-            }
-            b"--rhythm" if a == b"--rhythm" => {
+            b"--rhythm" => {
                 rhythm = match next_value(rest, &mut i) {
                     Some(v) => v,
                     None => return need(a),
                 };
                 kept = Some(rhythm.clone());
             }
-            b"--rhythm" => {
-                rhythm = inline(b"--rhythm=").unwrap_or_default();
-                kept = Some(rhythm.clone());
-            }
-            b"--ref" if a == b"--ref" || a == b"-r" => {
+            b"--ref" | b"-r" => {
                 let v = match next_value(rest, &mut i) {
                     Some(v) => v,
                     None => return need(a),
@@ -99,48 +82,69 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
                 refs.push(v.clone());
                 kept = Some(v);
             }
-            b"--ref" => {
-                let v = inline(b"--ref=").unwrap_or_default();
-                refs.push(v.clone());
-                kept = Some(v);
-            }
             b"--closes" => {
-                let v = if a == b"--closes" {
-                    match next_value(rest, &mut i) {
-                        Some(v) => v,
-                        None => return need(a),
-                    }
-                } else {
-                    inline(b"--closes=").unwrap_or_default()
+                let v = match next_value(rest, &mut i) {
+                    Some(v) => v,
+                    None => return need(a),
                 };
                 closers.push((b"CLOSES".to_vec(), v.clone()));
                 kept = Some(v);
             }
             b"--supersedes" => {
-                let v = if a == b"--supersedes" {
-                    match next_value(rest, &mut i) {
-                        Some(v) => v,
-                        None => return need(a),
-                    }
-                } else {
-                    inline(b"--supersedes=").unwrap_or_default()
+                let v = match next_value(rest, &mut i) {
+                    Some(v) => v,
+                    None => return need(a),
                 };
                 closers.push((b"SUPERSEDES".to_vec(), v.clone()));
                 kept = Some(v);
             }
-            b"--knowledge" if a == b"--knowledge" || a == b"-k" => knowledge = true,
-            b"--slug" if a == b"--slug" => {
+            b"--knowledge" | b"-k" => knowledge = true,
+            b"--slug" => {
                 slug = match next_value(rest, &mut i) {
                     Some(v) => v,
                     None => return need(a),
                 };
                 kept = Some(slug.clone());
             }
-            b"--slug" => {
-                slug = inline(b"--slug=").unwrap_or_default();
-                kept = Some(slug.clone());
-            }
-            _ => return unknown(b"record", a),
+            _ => match named {
+                b"--what" => {
+                    what = inline(b"--what=").unwrap_or_default();
+                    has_what = true;
+                    kept = Some(what.clone());
+                }
+                b"--group" => {
+                    group = inline(b"--group=").unwrap_or_default();
+                    kept = Some(group.clone());
+                }
+                b"--thread" => {
+                    thread = inline(b"--thread=").unwrap_or_default();
+                    kept = Some(thread.clone());
+                }
+                b"--rhythm" => {
+                    rhythm = inline(b"--rhythm=").unwrap_or_default();
+                    kept = Some(rhythm.clone());
+                }
+                b"--ref" => {
+                    let v = inline(b"--ref=").unwrap_or_default();
+                    refs.push(v.clone());
+                    kept = Some(v);
+                }
+                b"--closes" => {
+                    let v = inline(b"--closes=").unwrap_or_default();
+                    closers.push((b"CLOSES".to_vec(), v.clone()));
+                    kept = Some(v);
+                }
+                b"--supersedes" => {
+                    let v = inline(b"--supersedes=").unwrap_or_default();
+                    closers.push((b"SUPERSEDES".to_vec(), v.clone()));
+                    kept = Some(v);
+                }
+                b"--slug" => {
+                    slug = inline(b"--slug=").unwrap_or_default();
+                    kept = Some(slug.clone());
+                }
+                _ => return unknown(b"record", a),
+            },
         }
         if let Some(v) = kept {
             vals.push(v);
