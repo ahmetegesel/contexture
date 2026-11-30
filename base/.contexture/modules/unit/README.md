@@ -17,10 +17,9 @@ takes the verb table from the binary, which carries every verb's help block and 
 21 verbs in process. No verb file is left in `scripts/*`: `scripts/data` carries no summary
 and is private, the native data program the build places there, never a verb. The 21 verbs
 are the record's public surface, and `ctx session` is retired (a line naming `ctx unit`).
-The unit module's `lib/` keeps three files whose callers are the lane module's scripts and
-rhythm's `current` until phase D ports them: `verb.sh` (the shared verb shell),
-`render.awk` (the renderer those scripts use), and `migrate.awk`, whose suggest mode still
-computes a retired ref's full address in their write refusals.
+The unit module keeps no shell library: the store, lane, and rhythm verbs answer in process
+too, and their ref checks, views, and payload wire are the engine crate's `refs_wire`,
+`wire`, `write_wire`, and the record crate's `views`.
 
 The record operations live in the binary's record crate, split by the verb family they
 serve: `engine` (the fetch, the stage, the commit, and each function's required
@@ -45,11 +44,6 @@ data              the storage declaration (the namespace is the folder name, uni
 scripts/data      the record operations over the storage layer, and unit.sweep and
                   unit.transfer: the native data program the build places here
                   (private), its code in the binary's record crate
-lib/migrate.awk   the suggest classes alone, the full address a retired ref is written
-                  as; the lane scripts' write refusals still read them through verb.sh
-lib/verb.sh       the shared verb shell the lane module's four scripts and rhythm's
-                  current source: the payload wire, the call, the rendering
-lib/render.awk    the renderer those scripts use for their views
 ```
 
 ## The sections below
@@ -204,7 +198,7 @@ without `--sweep`, `--sweep` beside `--forward`, a malformed forward (its shape,
 short form, a placeholder character, neither a slash nor a hash at its end, a `file#` new
 prefix outside the workspace, and two prefixes where one starts with the other), a bare
 call's usage, and a malformed unit or extra argument. The ref check's suggest classes are
-shared with `refs_wire`; `lib/migrate.awk` still serves the lane scripts' refusals.
+shared with `refs_wire`, which the lane verbs call in process for their own write refusals.
 
 `unit.sweep [--dry-run] [--delete] <unit>...|--all` is the sweep behind `ctx unit migrate
 --sweep`, answered in process by the record crate's `sweep.rs`; the verb front is
@@ -291,7 +285,7 @@ A write's refs are full addresses, `<owner>#<path>` (`unit#<unit>/entry/<slug>`,
 `store#<container>/<id>`, `docs#<repo>/<slug>/<id>`, `file#<path>[#<symbol>]`). The binary's
 `refs_wire` checks each in two steps before the storage call: `ok` refuses a compressed view
 form, a retired short or legacy form naming its full address (the migration's suggest
-classes, the same table `lib/migrate.awk` computes it from), and a value off the full
+classes, the table `refs_wire` computes it from), and a value off the full
 address shape (`ctx_record::engine::ref_shape_ok`, the storage library's `lib_ref_ok` rule);
 then `exist` checks each target, a `file#` path by the core (inside the workspace it must
 exist, outside it the shape alone counts, the symbol never; `inside` places the path, an
@@ -311,8 +305,9 @@ re-checks the shape of a payload's refs before that lock as a backstop for a dir
 and `lane.create` reads the recipe before the lock and puts its REFS block items through
 the same check. A value
 already stored reads as it stands until `ctx unit migrate` rewrites it; `ctx unit load`
-counts the unit's REF and REFS values a migration would still rewrite (`lib/migrate.awk`
-in its check mode) and warns once after its answer while any remain.
+counts the unit's REF and REFS values a migration would still rewrite (the verb's own
+`old_ref_count` over the record's kept classes) and warns once after its answer while any
+remain.
 
 ## The search
 
@@ -343,9 +338,8 @@ read), the audit classes, the render views (`render-views`), and the exact searc
 `unit-verbs` (`tests/unit-verbs`, `bun run test:unit-verbs`; `bun run test:unit` runs both
 unit projects) proves the `ctx unit` and `ctx lane` verbs once, on posix: one file per verb
 family, each over its own seeded snapshot built through the verbs, the REF, UTF-8, NUL,
-newline, and carriage return matrices over every write path (now the binary's verbs, each
-answer byte compared), the same matrices over the input matrix of `lib/verb.sh`, the shell
-the lane module's scripts source, `reads-native` and `writes-native` running every verb of the module in
+newline, and carriage return matrices over every write path (the binary's verbs, each
+answer byte compared), `reads-native` and `writes-native` running every verb of the module in
 a drawer holding no script under failing sh and awk shims with an empty log, the record an
 old consolidation fold left read from planted static bytes, and the fault cases (a
 read-only store, an interrupted waiter, a killed writer, a held lock, concurrent writers,
