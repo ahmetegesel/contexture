@@ -322,7 +322,68 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
         if (scenario.keys.length === 0) expect(keys, `the module data at ${l.at}`).toBe('');
         else expect(keys, `the module data at ${l.at}`).not.toBe('');
       }
-      expect(settled, `kills that left a note to settle: ${JSON.stringify(landings)}`).toBeGreaterThanOrEqual(5);
+          expect(settled, `kills that left a note to settle: ${JSON.stringify(landings)}`).toBeGreaterThanOrEqual(5);
     });
   }
+
+  it('[the-engine-r-pk1cr] a live run\'s note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the package, then completes', { timeout: 300_000 }, async () => {
+    const sb = await steps('before-first');
+    const first = launch('./.contexture/ctx', ['package', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true });
+    const dir = join(state(sb), `.stage.${first.child.pid}`);
+    const plan = join(dir, 'plan');
+    const until = async (): Promise<void> => {
+      const end = Date.now() + 60_000;
+      while (Date.now() < end && !existsSync(plan)) await new Promise((r) => setTimeout(r, 1));
+      expect(existsSync(plan), 'the install never wrote its plan').toBe(true);
+    };
+    await until();
+    first.signal('SIGSTOP');
+    const note = readFileSync(plan);
+    try {
+      const again = await install(sb);
+      expect([0, 1], again.stderr).toContain(again.code);
+      const out = await uninstallPkg(sb, '--keep-data');
+      expect([0, 1], out.stderr).toContain(out.code);
+      const bare = await ctx(sb, ['package', 'install']);
+      expect([0, 1], bare.stderr).toContain(bare.code);
+      expect(readFileSync(plan), 'the live run\'s note changed').toEqual(note);
+      expect(stages(sb), 'the live stage was removed').toContain(`.stage.${first.child.pid}`);
+    } finally {
+      first.signal('SIGCONT');
+    }
+    const r = await first.result;
+    expect(r.code, r.stderr).toBe(0);
+    expect(stages(sb)).toEqual([]);
+    expect(existsSync(recordPath(sb, PKG)), 'the resumed install landed its record').toBe(true);
+    recordConsistent(sb);
+  });
+
+  it('[the-engine-r-pk1cr] a dead note whose pid a live process took reads dead by its start time and is settled without touching that process; a note naming neither record state refuses rc 2 and keeps its stage', { timeout: 300_000 }, async () => {
+    const sb = await steps('before-first');
+    expect((await install(sb)).code).toBe(0);
+    const stray = '.contexture/extensions/modules/stray/new';
+    put(join(sb, stray), 'x\n');
+    const rec = readFileSync(recordPath(sb, PKG));
+    const fake = (prior: string, next: string, acts: string[]): string =>
+      [`package-stage 1 install ${process.pid} 0.000000 ${PKG} ${sb}`, `rec prior ${prior}`, `rec new ${next}`, 'stash drop no', ...acts].join('\n') + '\n';
+    const dir = join(state(sb), `.stage.${process.pid}`);
+    put(join(dir, 'plan'), fake(cksum(rec), '1:1', [
+      `file put rw-r--r-- ${cksum(Buffer.from('x\n'))} - ${stray}`,
+      'd .contexture/extensions/modules/stray',
+    ]));
+    const again = await install(sb);
+    expect(again.code, again.stderr).toBe(0);
+    expect(again.stderr).toContain(`settled the dead run of '${PKG}' (pid ${process.pid}): the record had not landed, so the overlay was rolled back`);
+    expect(existsSync(join(sb, stray)), 'the stray stands').toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/modules/stray')), 'the folder the run made stands').toBe(false);
+    expect(stages(sb)).toEqual([]);
+    expect(existsSync(recordPath(sb, PKG))).toBe(true);
+    recordConsistent(sb);
+    put(join(dir, 'plan'), fake('2:2', '3:3', []));
+    const refused = await install(sb);
+    expect(refused.code, refused.stderr).toBe(2);
+    expect(refused.stderr).toContain("cannot be settled: its record reads neither the state before the run nor the state it would have landed");
+    expect(stages(sb), 'the unsettleable stage is kept').toEqual([`.stage.${process.pid}`]);
+    rmSync(dir, { recursive: true, force: true });
+  });
 });

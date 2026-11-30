@@ -14,7 +14,7 @@
 //! note means no act was taken, since the note and every backup are synced before the first.
 
 use std::fs;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use ctx_storage::sys::{alive, dirname, exists, is_dir, is_file, is_link, mkdir_p, move_entry, names, path_of, q, remove_tree, same_dir, sync_dir};
 
@@ -538,40 +538,54 @@ fn forward_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], head: &Head, 
     Ok(())
 }
 
-fn delete_ns(ws: &[u8], kept_root: &[u8], ns: &[u8], kept: bool) -> Result<(), Vec<u8>> {
+fn store_clear(ws: &[u8], args: &[&[u8]]) -> Option<std::process::Output> {
     let bin = q(&[ws, b"/.contexture/storage/scripts/store-clear"]);
-    let count = Command::new(path_of(&bin))
-        .arg("count")
-        .arg(path_of(ns))
-        .env("CTX_ROOT", path_of(ws))
-        .stderr(Stdio::null())
-        .output()
-        .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "0")
-        .unwrap_or(false);
+    let mut c = Command::new(path_of(&bin));
+    for a in args {
+        c.arg(path_of(a));
+    }
+    c.env("CTX_ROOT", path_of(ws));
+    ctx_storage::entry::child(&mut c);
+    c.output().ok()
+}
+
+/// The namespace emptied, the kept declaration removed: a key an orphaned clear already took
+/// refuses the batch, so the count is read again and the delete retried while it stands.
+fn delete_ns(ws: &[u8], kept_root: &[u8], ns: &[u8], kept: bool) -> Result<(), Vec<u8>> {
+    let mut last = Vec::new();
+    for _ in 0..3 {
+        let count = store_clear(ws, &[b"count", ns]).filter(|o| o.status.success()).is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "0");
+        if count {
+            let k = q(&[kept_root, b"/", ns]);
+            remove_tree(&k);
+            return Ok(());
+        }
+        let Some(out) = store_clear(ws, &[b"namespace", ns]) else {
+            return Err(b"store-clear cannot start".to_vec());
+        };
+        if out.status.success() {
+            if kept {
+                let k = q(&[kept_root, b"/", ns]);
+                remove_tree(&k);
+                if exists(&k) {
+                    return Err(b"its kept declaration cannot be removed".to_vec());
+                }
+            }
+            return Ok(());
+        }
+        last = ctx_storage::datafile::records(&out.stderr).into_iter().next().unwrap_or_default().to_vec();
+        if !last.windows(20).any(|w| w == b"ERR_ENTITY_NOT_FOUND") {
+            return Err(last);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let count = store_clear(ws, &[b"count", ns]).filter(|o| o.status.success()).is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "0");
     if count {
         let k = q(&[kept_root, b"/", ns]);
         remove_tree(&k);
         return Ok(());
     }
-    let out = Command::new(path_of(&bin))
-        .arg("namespace")
-        .arg(path_of(ns))
-        .env("CTX_ROOT", path_of(ws))
-        .stdout(Stdio::null())
-        .output()
-        .map_err(|e| e.to_string().into_bytes())?;
-    if !out.status.success() {
-        let line = ctx_storage::datafile::records(&out.stderr).into_iter().next().unwrap_or_default();
-        return Err(line.to_vec());
-    }
-    if kept {
-        let k = q(&[kept_root, b"/", ns]);
-        remove_tree(&k);
-        if exists(&k) {
-            return Err(b"its kept declaration cannot be removed".to_vec());
-        }
-    }
-    Ok(())
+    Err(last)
 }
 
 fn prune(ws: &[u8], note: &Note) {
@@ -607,7 +621,7 @@ fn remove_stage(stage: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{head, note_bytes, read_note, Act};
+    use super::{head, liveness, note_bytes, read_note, Act, Head, Live};
 
     #[test]
     fn a_note_reads_back_as_written() {
@@ -624,5 +638,19 @@ mod tests {
         assert_eq!((n.rec_prior.as_slice(), n.rec_new.as_slice()), (&b"-"[..], &b"45:6"[..]));
         assert_eq!(n.acts.len(), 4);
         assert!(matches!(&n.acts[2], Act::Dir { path } if path == b".contexture/extensions/modules"));
+    }
+
+    #[test]
+    fn a_live_pid_reads_live_only_with_its_recorded_start() {
+        let mut child = std::process::Command::new("sleep").arg("30").spawn().expect("a live child");
+        let pid = child.id() as i32;
+        let start = crate::children::start_of(pid).expect("the child's start time");
+        let at = |pid: i32, start: Vec<u8>| Head { kind: b"install".to_vec(), pid: pid.to_string().into_bytes(), start, pkg: b"p".to_vec(), ws: b"/w".to_vec() };
+        assert!(matches!(liveness(&at(pid, start)), Live::Live), "the same start is the live run");
+        assert!(matches!(liveness(&at(pid, b"0.000000".to_vec())), Live::Dead), "a reused pid reads dead");
+        let dead = Head { kind: b"install".to_vec(), pid: b"99999999".to_vec(), start: b"-".to_vec(), pkg: b"p".to_vec(), ws: b"/w".to_vec() };
+        assert!(matches!(liveness(&dead), Live::Dead), "a dead pid reads dead");
+        let _ = child.kill();
+        let _ = child.wait();
     }
 }
