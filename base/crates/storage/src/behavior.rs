@@ -15,6 +15,7 @@
 //! both sides and each call in flight, removes the work root, and exits 129, 130, or 143.
 
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::fs::File;
 use std::process::Command;
 

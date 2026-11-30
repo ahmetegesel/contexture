@@ -156,8 +156,8 @@ pub fn alive(pid: &[u8]) -> bool {
 
 #[cfg(windows)]
 pub fn alive(pid: &[u8]) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
-    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZE};
+    use windows_sys::Win32::Foundation::{CloseHandle, SYNCHRONIZE, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION};
     let Some(n) = std::str::from_utf8(pid).ok().and_then(|s| s.parse::<u32>().ok()) else { return false };
     // SAFETY: OpenProcess reads the process table; a null handle is checked before use and a
     // live handle is closed before the answer
@@ -182,8 +182,8 @@ pub fn alive_since(pid: &[u8], _file: &[u8]) -> bool {
 
 #[cfg(windows)]
 pub fn alive_since(pid: &[u8], file: &[u8]) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, WAIT_TIMEOUT};
-    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZE};
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, SYNCHRONIZE, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION};
     let Some(n) = std::str::from_utf8(pid).ok().and_then(|s| s.parse::<u32>().ok()) else { return false };
     // SAFETY: the handle is checked, four FILETIME records receive times, then the handle closes
     unsafe {
@@ -520,7 +520,8 @@ pub fn local_time(format: &str) -> Vec<u8> {
 
 #[cfg(windows)]
 pub fn local_time(format: &str) -> Vec<u8> {
-    use windows_sys::Win32::System::SystemInformation::{GetLocalTime, SYSTEMTIME};
+    use windows_sys::Win32::Foundation::SYSTEMTIME;
+    use windows_sys::Win32::System::SystemInformation::GetLocalTime;
     let mut t = SYSTEMTIME { wYear: 0, wMonth: 0, wDayOfWeek: 0, wDay: 0, wHour: 0, wMinute: 0, wSecond: 0, wMilliseconds: 0 };
     // SAFETY: GetLocalTime fills the one SYSTEMTIME record it is given
     unsafe { GetLocalTime(&mut t) };
