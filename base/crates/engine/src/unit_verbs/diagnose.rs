@@ -125,7 +125,8 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     // 3. The descriptor: the resolver's capability handshake
     let (drc, desc_out, desc_err) = call(&root, &rsv, &[b"capability"]);
     let driver_ok = drc == 0;
-    let driver_err = if driver_ok { Vec::new() } else { cat(&[&desc_err, &desc_out]) };
+    // the shell read the handshake through $(cat), which strips the trailing newlines
+    let driver_err = if driver_ok { Vec::new() } else { strip_nl(cat(&[&desc_err, &desc_out])) };
 
     // 4. Storage health and the ACTIVE count
     let (hrc, hout, herr) = call(&root, &rsv, &[b"storage.health", b"unit"]);

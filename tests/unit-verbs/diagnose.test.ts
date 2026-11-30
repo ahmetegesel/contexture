@@ -162,6 +162,17 @@ describe.concurrent('ctx unit diagnose', () => {
     });
   });
 
+  it('[the-engine-r24] a driver the resolver refuses prints its error on one line: the shell, reading the handshake through a command substitution, had no stray newline inside the parenthesis', async () => {
+    const sb = fresh(sb0);
+    writeFileSync(join(sb, '.contexture/config'), 'storage.driver: nosuch\n');
+    const r = await unit(sb, 'diagnose');
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    const lines = r.stdout.split('\n');
+    const at = lines.findIndex((l) => l.startsWith('  driver status:'));
+    expect(lines[at]).toBe("  driver status:   error (driver-resolver: ERROR: storage driver 'nosuch' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND))");
+    expect(lines.slice(at + 1, at + 2)).toEqual(['  storage health:  error (the storage driver did not report its health)']);
+  });
+
   it('[the-engine-r24] handles malformed quoted storage.driver gracefully and resolves workspace configuration from a nested subdirectory', async () => {
     const sb = fresh(sb0);
     writeFileSync(join(sb, '.contexture/config'), 'storage.driver: "unclosed\n');
