@@ -238,8 +238,9 @@ items; nothing written`; a refusal before the sweep starts prints its line alone
 in a process group of its own, so a hangup, an interrupt, or a termination reaches it and
 its resolver at once: the handler sends the group a termination, waits up to 10 s for the
 child to end with its locks released, kills the group, prints `migrate: stopped by a
-signal; ...` naming the run's stamp in the move form, and exits 129, 130, or 143. Like the
-migrations, it prints no deprecated root warning.
+signal; ...` naming the run's stamp in the move form, and exits 129, 130, or 143. It removes
+a scratch folder the verb made itself, as the shell's exit trap did, so a stopped run leaves
+no work folder. Like the migrations, it prints no deprecated root warning.
 
 `unit.transfer <source> <target> [--dry-run]` is answered in process: the verb front is
 `engine/src/unit_verbs/transfer.rs` and the move is the record crate's `transfer.rs` (the

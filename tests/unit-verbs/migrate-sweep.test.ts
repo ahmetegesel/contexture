@@ -390,6 +390,8 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
       const total = 4500;
       for (let i = 0; i < total; i++) writeFileSync(join(sb, RECORD_ROOT, 'g-a', `k${i}.md`), '');
       const left = () => readdirSync(join(sb, RECORD_ROOT, 'g-a')).filter((n) => /^k[0-9]+\.md$/.test(n)).length;
+      const workFolders = () => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('rec.')).sort();
+      const workBefore = workFolders();
       // the test takes the namespace lock once the first batch moved, so the sweep waits for it
       // before its next batch and the signal finds it running with work left however long the
       // test takes to send it
@@ -406,6 +408,7 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
       expect(remaining, `${sig}: the sweep stopped before its end`).toBeGreaterThan(0);
       expect(survivors(sb), `${sig}: no child of the sweep survives`).toEqual([]);
       expect(readdirSync(join(sb, BACKUPS, `sweep-${stamp}`, 'unit/root/g-a')).length, `${sig}: the stamp names what was moved`).toBe(total - remaining);
+      expect(workFolders(), `${sig}: no work folder left`).toEqual(workBefore);
       const w = await unit(sb, 'record', 'g-a', '--what=after the stop');
       expect(w.code, `${sig}: the unit and namespace locks are free: ${w.stderr}`).toBe(0);
       const again = await exec('./.contexture/ctx', ['unit', 'migrate', '--sweep', 'g-a'], { cwd: sb, timeout: 180_000 });

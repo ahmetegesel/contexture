@@ -17,6 +17,8 @@ const USAGE: &[u8] = b"Usage: ctx unit migrate [--dry-run] [--forward=<old prefi
 /// root, and the phase (the stop line before the call ended, a silent exit after).
 struct State {
     root: Vec<u8>,
+    base: Vec<u8>,
+    owned: bool,
     dir: Vec<u8>,
     child: i32,
     dry: bool,
@@ -24,7 +26,7 @@ struct State {
     after: bool,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { root: Vec::new(), dir: Vec::new(), child: 0, dry: false, del: false, after: false });
+static STATE: Mutex<State> = Mutex::new(State { root: Vec::new(), base: Vec::new(), owned: false, dir: Vec::new(), child: 0, dry: false, del: false, after: false });
 static TRAPS: Once = Once::new();
 /// A handler has taken the run over: the main thread prints nothing more and waits for its exit.
 static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -69,9 +71,9 @@ fn mark_clear(root: &[u8]) {
 /// did.
 fn on_signal(code: i32) -> ! {
     STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
-    let (root, dir, child, dry, del, after) = {
+    let (root, base, owned, dir, child, dry, del, after) = {
         let s = state();
-        (s.root.clone(), s.dir.clone(), s.child, s.dry, s.del, s.after)
+        (s.root.clone(), s.base.clone(), s.owned, s.dir.clone(), s.child, s.dry, s.del, s.after)
     };
     if child > 0 {
         stop_tree(child);
@@ -79,8 +81,16 @@ fn on_signal(code: i32) -> ! {
     if !dry {
         mark_clear(&root);
     }
+    let stamp = if after {
+        Vec::new()
+    } else {
+        std::fs::read(path_of(&cat(&[&dir, b"/run"]))).ok().and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec())).unwrap_or_default()
+    };
+    if owned {
+        // the shell's exit trap removed its own scratch, a stop included
+        ctx_storage::sys::remove_scratch(&base);
+    }
     if !after {
-        let stamp = std::fs::read(path_of(&cat(&[&dir, b"/run"]))).ok().and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec())).unwrap_or_default();
         let out = if dry {
             b"migrate: stopped by a signal; nothing written\n".to_vec()
         } else if del {
@@ -368,6 +378,8 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     {
         let mut s = state();
         s.root = root.to_vec();
+        s.base = base.clone();
+        s.owned = owned;
         s.dir = dir.clone();
         s.dry = dry;
         s.del = del;
