@@ -21,7 +21,8 @@ describe('the unit and lane verb scripts, read statically', () => {
 
   it('[modules-r3] every unit and lane verb script left in the drawer sources the shared verb library', () => {
     const verbs = verbScripts();
-    expect(verbs).toHaveLength(7);
+    // the lane module's four scripts alone: the unit module keeps no verb script
+    expect(verbs).toHaveLength(4);
     const sources = (text: string): boolean => /^\. "\$\(CDPATH= cd -- "\$\(dirname -- "\$0"\)\/\.\.\/lib" && pwd\)\/verb\.sh"$/m.test(text) || (/^unit_lib=.*\/lib\/verb\.sh"$/m.test(text) && /^\. "\$unit_lib"$/m.test(text));
     expect(verbs.filter(([, text]) => !sources(text)).map(([path]) => path.split('/').pop())).toEqual([]);
   });

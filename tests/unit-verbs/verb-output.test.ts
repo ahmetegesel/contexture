@@ -229,7 +229,6 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
       await u('diagnose');
       await u('diagnose', '--leftovers');
       await u('diagnose', '--leftovers', '--json');
-      await u('migrate', '--all');
       await u('migrate', '--sweep', '--dry-run', '--all');
       await u('migrate', '--sweep', '--all');
       await take(['store', 'check', '--leftovers', '--sweep', '--dry-run']);
@@ -258,7 +257,10 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
   it('[the-record-r14, the-record-r-4gj4k] every row answers rc 0, the legacy unit read before its first landing write, the store swept after', () => {
     expect(rows.filter((r) => r.code !== 0).map((r) => `${r.key}: rc ${r.code}: ${r.out.split('\n')[0]}`)).toEqual([]);
     expect(rows.filter((r) => r.out.includes('WARNING: the record was read from its deprecated root')).length).toBeGreaterThanOrEqual(5);
-    expect(rows.find((r) => r.key === 'unit migrate')?.out.split('\n').slice(-3)).toEqual([expect.stringMatching(/^token list: /), 'migrated: 1', '']);
+    // the native verb serves the sweep alone, so its row is the dry run's plan and closing line
+    const migrateRow = rows.find((r) => r.key === 'unit migrate')?.out ?? '';
+    expect(migrateRow).toMatch(/^dry run: /m);
+    expect(migrateRow).not.toMatch(/^migrated: /m);
     expect(rows.length).toBeGreaterThan(90);
   });
 

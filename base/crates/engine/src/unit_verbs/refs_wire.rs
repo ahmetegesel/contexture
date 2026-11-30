@@ -55,7 +55,7 @@ pub fn ok(root: &[u8], label: &[u8], value: &[u8], unit: &[u8]) -> Option<i32> {
 /// The full address a retired form is written as, migrate.awk's suggest classes: the migration's
 /// own table, so a write's suggestion and a migration's rewrite name the same address. Nothing
 /// for a value no class rewrites.
-fn suggest(root: &[u8], t: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn suggest(root: &[u8], t: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
     // a caller with no unit (refs-to) rewrites under a stand in no unit slug can be, then names
     // <unit> in the answer
     let stand = unit == b"<unit>";
@@ -553,7 +553,7 @@ fn owner_get(root: &[u8], owner: &[u8], path: &[u8]) -> bool {
 }
 
 /// vb_path_inside: whether a file path lies inside the workspace, in or out.
-fn inside(root: &[u8], p: &[u8]) -> bool {
+pub(crate) fn inside(root: &[u8], p: &[u8]) -> bool {
     let rel: &[u8] = if p.first() == Some(&b'/') {
         let pl = cat(&[p, b"/"]);
         let rl = cat(&[root, b"/"]);
