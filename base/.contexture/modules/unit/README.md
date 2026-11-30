@@ -337,16 +337,14 @@ The vitest project `unit-record` (`tests/unit-record`, `bun run test:unit-record
 `tests/`) proves the record logic once, on posix: the record compliance cases through this
 data script over a staged store, the module's own cases (the canonical refs and the write
 refusal, the file-pointer exemption, the legacy ref, the active listing, the per-unit
-read), the audit classes, and
-the record engine alone (`lib/canon.awk`, `lib/model.awk`, `lib/ops.awk`), held equal to
-this data script for every dispatched function by a differential test, with the search,
-render, and payload programs each tested alone. The vitest project
+read), the audit classes, the render views (`render-views`), and the exact search's rule
+(`search`). The vitest project
 `unit-verbs` (`tests/unit-verbs`, `bun run test:unit-verbs`; `bun run test:unit` runs both
 unit projects) proves the `ctx unit` and `ctx lane` verbs once, on posix: one file per verb
 family, each over its own seeded snapshot built through the verbs, the REF, UTF-8, NUL,
 newline, and carriage return matrices over every write path (now the binary's verbs, each
-answer byte compared), the same matrices over the input matrix of `lib/verb.sh` for the
-three scripts left, `reads-native` and `writes-native` running every verb of the module in
+answer byte compared), the same matrices over the input matrix of `lib/verb.sh`, the shell
+the lane module's scripts source, `reads-native` and `writes-native` running every verb of the module in
 a drawer holding no script under failing sh and awk shims with an empty log, the record an
 old consolidation fold left read from planted static bytes, and the fault cases (a
 read-only store, an interrupted waiter, a killed writer, a held lock, concurrent writers,
