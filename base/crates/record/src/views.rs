@@ -162,6 +162,8 @@ pub struct Inputs {
     pub path: Vec<u8>,
     pub repo: Vec<u8>,
     pub has_repo: bool,
+    /// The storage descriptor's search mode names, comma joined, for the diagnose view.
+    pub modes: Vec<u8>,
 }
 
 impl Default for Inputs {
@@ -177,6 +179,7 @@ impl Default for Inputs {
             path: Vec::new(),
             repo: Vec::new(),
             has_repo: false,
+            modes: Vec::new(),
         }
     }
 }
@@ -231,6 +234,9 @@ impl Renderer<'_> {
             b"active" => self.v_active(),
             b"list_all" => self.v_list_all(),
             b"refs_to" => self.v_refs_to(),
+            b"transfer" => self.v_transfer(),
+            b"diagnose" => self.v_diagnose(),
+            b"health" => self.v_health(),
             b"closure" => self.v_closure(),
             b"task_list" => self.v_task_list(),
             b"task_show" => {
@@ -1044,6 +1050,90 @@ impl Renderer<'_> {
         }
     }
 
+    /// The transfer's plan, its census, its outside rows, and a dry run's closing line.
+    fn v_transfer(&mut self) {
+        let s = self.f.sv(b"source");
+        let t = self.f.sv(b"target");
+        let ntk = self.f.nn(b"tasks");
+        let nfd = self.f.nn(b"findings");
+        let nen = self.f.nn(b"entries");
+        let m = self.f.nn(b"outside");
+        self.line(&cat!(b"transfer plan: from ", &s, b" to ", &t));
+        for i in 1..=ntk {
+            let w = self.f.sv(&idx(b"tasks", i));
+            self.line(&cat!(b"  task ", &w, b" to unit#", &t, b"/task/", &w));
+        }
+        for i in 1..=nfd {
+            let w = self.f.sv(&idx(b"findings", i));
+            self.line(&cat!(b"  finding ", &w, b" to unit#", &t, b"/finding/", &w));
+        }
+        for i in 1..=nen {
+            let w = self.f.sv(&idx(b"entries", i));
+            self.line(&cat!(b"  entry ", &w, b" copied to unit#", &t, b"/entry/", &w));
+        }
+        self.line(&cat!(b"  pointer unit#", &s, b"/entry/", &self.f.sv(b"pointer")));
+        let fwd: i64 = String::from_utf8_lossy(&self.f.num(b"forwarded")).parse().unwrap_or(0);
+        self.line(&cat!(b"  refs forwarded in place: ", fwd.to_string().as_bytes()));
+        let c = cat!(ntk.to_string().as_bytes(), b" tasks, ", nfd.to_string().as_bytes(), b" findings, ", nen.to_string().as_bytes(), b" entries from ", &s, b" to ", &t);
+        if !self.f.bv(b"dry_run") {
+            self.line(&cat!(b"transferred: ", &c));
+        }
+        if m == 0 {
+            self.line(b"outside referrers: none");
+        } else {
+            self.line(&cat!(b"outside referrers, listed and never rewritten: ", m.to_string().as_bytes()));
+            for i in 1..=m {
+                let p = idx(b"outside", i);
+                self.line(&cat!(b"  ", &self.f.sv(&kid(&p, b"unit")), b" ", &self.f.sv(&kid(&p, b"kind")), b" ", &self.f.sv(&kid(&p, b"id")), b" ", &self.f.sv(&kid(&p, b"ref"))));
+            }
+        }
+        if self.f.bv(b"dry_run") {
+            self.line(&cat!(b"dry run: would transfer ", &c, b"; nothing written"));
+        }
+    }
+
+    /// The capability descriptor as the diagnose text prints it; the mode names arrive from the
+    /// resolver's registry.
+    fn v_diagnose(&mut self) {
+        let m = self.inp.modes.clone();
+        let s = {
+            let n = self.f.nn(b"store");
+            let mut o = Vec::new();
+            for i in 1..=n {
+                let v = self.f.sv(&idx(b"store", i));
+                if i > 1 {
+                    o.extend_from_slice(b", ");
+                }
+                o.extend_from_slice(&v);
+            }
+            o
+        };
+        self.out.extend_from_slice(&cat!(b"  contract:        ", &self.f.sv(b"contract"), b" (", &self.f.sv(b"driver"), b" ", &self.f.sv(b"version"), b")\n"));
+        let n = self.f.nn(b"functions");
+        self.out.extend_from_slice(&cat!(b"  functions:       ", n.to_string().as_bytes(), b" declared\n"));
+        let ns = self.f.nn(b"store");
+        self.out.extend_from_slice(&cat!(b"  store:           ", ns.to_string().as_bytes(), b" declared (", if s.is_empty() { b"none" as &[u8] } else { &s }, b")\n"));
+        self.out.extend_from_slice(&cat!(b"  search modes:    ", if m.is_empty() { b"none" as &[u8] } else { &m }, b"\n"));
+        let opt = {
+            let n = self.f.nn(b"optional");
+            let mut o = Vec::new();
+            for i in 1..=n {
+                let v = self.f.sv(&idx(b"optional", i));
+                if i > 1 {
+                    o.extend_from_slice(b", ");
+                }
+                o.extend_from_slice(&v);
+            }
+            o
+        };
+        self.out.extend_from_slice(&cat!(b"  optional:        ", if opt.is_empty() { b"none" as &[u8] } else { &opt }, b"\n"));
+    }
+
+    /// storage.health's answer as one tab separated line.
+    fn v_health(&mut self) {
+        self.out.extend_from_slice(&cat!(&self.f.sv(b"health"), b"\t", &self.f.sv(b"detail"), b"\t", &self.f.sv(b"store"), b"\n"));
+    }
+
     fn v_closure(&mut self) {
         let n = self.f.nn(b"closers");
         let slug = self.f.sv(b"slug");
@@ -1295,4 +1385,220 @@ fn odd_bs_before(v: &[u8], pos: usize) -> bool {
         n += 1;
     }
     n % 2 == 1
+}
+
+// ---- the storage probe and sweep text forms (the storage library's one text reader) ----
+
+/// The leftover kinds and their text names, in the answers' fixed order.
+const KINDS: &[(&[u8], &[u8])] = &[
+    (b"stray_files", b"stray files"),
+    (b"nonkey_folders", b"folders outside the key shape"),
+    (b"empty_folders", b"empty folders"),
+    (b"links", b"symbolic links"),
+    (b"special_files", b"special files"),
+    (b"unreadable_folders", b"unreadable folders"),
+    (b"remnants", b"lock or write remnants"),
+    (b"shadowed_keys", b"keys the root shadows"),
+    (b"outside_keys", b"keys outside the document rules"),
+    (b"refused_keys", b"keys the key rule refuses"),
+    (b"newline_names", b"names holding a newline"),
+];
+
+fn count(v: &[u8]) -> i64 {
+    String::from_utf8_lossy(v).trim().parse::<f64>().map(|n| n.round() as i64).unwrap_or(0)
+}
+
+fn plural(n: i64, one: &str, many: &str) -> String {
+    format!("{} {}", n, if n == 1 { one } else { many })
+}
+
+fn leaving(n: i64) -> String {
+    format!("leaving {} untouched ({} rights need fixing)", plural(n, "unreadable folder", "unreadable folders"), if n == 1 { "its" } else { "their" })
+}
+
+fn root_state(f: &Flat, r: &[u8]) -> Vec<u8> {
+    f.sv(&kid(r, b"state"))
+}
+
+/// store_leftovers_text summary: one line per root with its documents, entries, and every kind
+/// found beyond the documents.
+pub fn leftovers_summary(flat: &[u8]) -> Vec<u8> {
+    let f = Flat::new(flat);
+    let mut out = Vec::new();
+    for (r, label) in [(&b"root"[..], &b"root"[..]), (&b"fallback"[..], &b"fallback root"[..])] {
+        let st = root_state(&f, r);
+        if st == b"walked" {
+            let mut o = Vec::new();
+            let mut n = 0;
+            for (k, name) in KINDS {
+                let (k, name) = (*k, *name);
+                let c = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".count")));
+                if c == 0 {
+                    continue;
+                }
+                n += 1;
+                if !o.is_empty() {
+                    o.extend_from_slice(b", ");
+                }
+                let bytes = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".bytes")));
+                o.extend_from_slice(&cat!(name, b" ", c.to_string().as_bytes(), b" (", bytes.to_string().as_bytes(), b" bytes)"));
+            }
+            out.extend_from_slice(&cat!(label, b": ", count(&f.num(&kid(r, b"documents"))).to_string().as_bytes(), b" documents in ", count(&f.num(&kid(r, b"entries"))).to_string().as_bytes(), b" entries"));
+            if n == 0 {
+                out.extend_from_slice(b", nothing beyond them\n");
+            } else {
+                out.extend_from_slice(&cat!(b"; beyond them: ", &o, b"\n"));
+            }
+        } else if st == b"unreadable" {
+            out.extend_from_slice(&cat!(label, b": unreadable, so its content cannot be walked\n"));
+        } else if st == b"link" {
+            out.extend_from_slice(&cat!(label, b": a symbolic link, which the storage layer does not walk\n"));
+        } else if st == b"absent" {
+            out.extend_from_slice(&cat!(label, b": absent (not made yet)\n"));
+        } else if st == b"none" {
+            out.extend_from_slice(&cat!(label, b": none declared\n"));
+        }
+    }
+    out
+}
+
+/// One sweep answer's totals: the kinds summed, the folders emptied and left, and the guard and
+/// link notes.
+struct SweepTotals {
+    kinds: Vec<(usize, i64, i64)>,
+    emptied: i64,
+    left: i64,
+    skip: Vec<u8>,
+}
+
+fn sweep_totals(flat: &[u8], totals: &mut (i64, i64, i64, i64), mode0: &mut Vec<u8>, dry: &mut bool, stamp: &mut Vec<u8>) -> SweepTotals {
+    let f = Flat::new(flat);
+    if f.nul(b"mode") {
+        return SweepTotals { kinds: Vec::new(), emptied: 0, left: 0, skip: Vec::new() };
+    }
+    if mode0.is_empty() {
+        *mode0 = f.sv(b"mode");
+    }
+    if f.bv(b"dry_run") {
+        *dry = true;
+    }
+    if stamp.is_empty() && !f.nul(b"stamp") {
+        *stamp = f.sv(b"stamp");
+    }
+    let mut kinds: Vec<(usize, i64, i64)> = (0..KINDS.len()).map(|i| (i, 0, 0)).collect();
+    let mut emptied = 0;
+    let mut left = 0;
+    let mut skip = Vec::new();
+    for (r, label) in [(&b"root"[..], &b"root"[..]), (&b"fallback"[..], &b"fallback root"[..])] {
+        let st = root_state(&f, r);
+        if st == b"unreadable" {
+            skip.extend_from_slice(&cat!(b"; ", label, b": unreadable, so its content cannot be swept"));
+            continue;
+        }
+        if st == b"link" {
+            skip.extend_from_slice(&cat!(b"; ", label, b": a symbolic link, which the storage layer does not walk"));
+            continue;
+        }
+        if st != b"walked" {
+            continue;
+        }
+        for (i, (k, _)) in KINDS.iter().enumerate() {
+            let k = *k;
+            let c = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".count")));
+            if c == 0 {
+                continue;
+            }
+            let b = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".bytes")));
+            kinds[i].1 += c;
+            kinds[i].2 += b;
+            totals.0 += c;
+            totals.1 += b;
+        }
+        emptied += count(&f.num(&kid(r, b"emptied")));
+        left += count(&f.num(&kid(r, b"left")));
+    }
+    totals.2 += emptied;
+    totals.3 += left;
+    SweepTotals { kinds, emptied, left, skip }
+}
+
+/// store_sweep_text summary: one sweep answer's kinds, its emptied folders, the unreadable ones
+/// it left, and a root it could not walk.
+pub fn sweep_summary(flat: &[u8]) -> Vec<u8> {
+    let mut totals = (0, 0, 0, 0);
+    let (mut mode0, mut dry, mut stamp) = (Vec::new(), false, Vec::new());
+    let t = sweep_totals(flat, &mut totals, &mut mode0, &mut dry, &mut stamp);
+    let mut o = Vec::new();
+    let mut n = 0;
+    for (i, c, b) in &t.kinds {
+        if *c == 0 {
+            continue;
+        }
+        n += 1;
+        if !o.is_empty() {
+            o.extend_from_slice(b", ");
+        }
+        o.extend_from_slice(&cat!(KINDS[*i].1, b" ", c.to_string().as_bytes(), b" (", b.to_string().as_bytes(), b" bytes)"));
+    }
+    let mut out = Vec::new();
+    if n == 0 && t.left == 0 {
+        out.extend_from_slice(&cat!(b"nothing beyond the documents", &t.skip, b"\n"));
+    } else if n == 0 {
+        out.extend_from_slice(&cat!(b"nothing swept, ", leaving(t.left).as_bytes(), &t.skip, b"\n"));
+    } else {
+        out.extend_from_slice(&cat!(&o, b"; ", plural(t.emptied, "folder", "folders").as_bytes(), b" emptied"));
+        if t.left > 0 {
+            out.extend_from_slice(&cat!(b", ", leaving(t.left).as_bytes()));
+        }
+        out.extend_from_slice(&cat!(&t.skip, b"\n"));
+    }
+    out
+}
+
+/// store_sweep_text items: the items one sweep answer swept over its walked roots.
+pub fn sweep_items(flat: &[u8]) -> i64 {
+    let f = Flat::new(flat);
+    let mut n = 0;
+    for r in [&b"root"[..], &b"fallback"[..]] {
+        if root_state(&f, r) != b"walked" {
+            continue;
+        }
+        for (k, _) in KINDS {
+            n += count(&f.num(&cat!(&kid(&kid(r, b"kinds"), *k), b".count")));
+        }
+    }
+    n
+}
+
+/// store_sweep_text close: the one closing line over every sweep answer given.
+pub fn sweep_close(flats: &[&[u8]]) -> Vec<u8> {
+    let mut totals = (0, 0, 0, 0);
+    let (mut mode0, mut dry, mut stamp) = (Vec::new(), false, Vec::new());
+    for flat in flats {
+        sweep_totals(flat, &mut totals, &mut mode0, &mut dry, &mut stamp);
+    }
+    let (ti, tb, te, tl) = totals;
+    let verb = if mode0 == b"delete" { "delete" } else { "move" };
+    let lt = if tl > 0 { format!(", {}", leaving(tl)) } else { String::new() };
+    let mut out = Vec::new();
+    if ti == 0 && tl == 0 {
+        if dry {
+            out.extend_from_slice(b"dry run: nothing beyond the documents; nothing to sweep\n");
+        } else {
+            out.extend_from_slice(b"swept: nothing beyond the documents; nothing moved\n");
+        }
+    } else if ti == 0 {
+        if dry {
+            out.extend_from_slice(format!("dry run: nothing to sweep, {}; nothing written\n", leaving(tl)).as_bytes());
+        } else {
+            out.extend_from_slice(format!("swept: nothing moved, {}\n", leaving(tl)).as_bytes());
+        }
+    } else if dry {
+        out.extend_from_slice(format!("dry run: would {} {} ({} bytes) and empty {}{}; nothing written\n", verb, plural(ti, "item", "items"), tb, plural(te, "folder", "folders"), lt).as_bytes());
+    } else if verb == "delete" {
+        out.extend_from_slice(format!("swept: deleted {} ({} bytes) with no backup kept and emptied {}{}\n", plural(ti, "item", "items"), tb, plural(te, "folder", "folders"), lt).as_bytes());
+    } else {
+        out.extend_from_slice(format!("swept: moved {} ({} bytes) into the backup stamped {} and emptied {}{}\n", plural(ti, "item", "items"), tb, String::from_utf8_lossy(&stamp), plural(te, "folder", "folders"), lt).as_bytes());
+    }
+    out
 }
