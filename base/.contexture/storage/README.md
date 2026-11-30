@@ -53,8 +53,7 @@ and the build step places a
 copy of the binary at each replaced path, where git ignores it. Today those paths are
 `scripts/store-data`, `scripts/driver-resolver`, `scripts/store-clear`, `scripts/store-move`,
 `scripts/driver-behavior`, and `drivers/posix/driver`, and outside the storage core the engine
-itself at `.contexture/ctx` (the composer and the package installer run inside it) and once
-more as the engine's private entry for the builtin modules' shell scripts; the binary
+itself at `.contexture/ctx` (the composer and the package installer run inside it); the binary
 answers the posix driver's functions by the name `driver`, so a copy of it at another driver
 part's path (a test's renamed copy) answers alike, and the resolver's commands by the name
 `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
@@ -90,7 +89,7 @@ The script runs under bun on any host, given the installed workspaces to time.
 
 The store-only driver card is contract 4, which describes posix exactly: the driver
 answers `capability` and `storage.health <namespace>` as its own methods and the six data
-functions plus the search entry, and the record's operations live in the unit module's data script over
+functions plus the search entry, and the record's operations live in the unit module's data program over
 the store. The health probes the named namespace's store, validated through `store-data`
 like any store function (a missing, extra, or malformed argument refuses rc 1
 `ERR_INVALID_ARGUMENT`, an undeclared namespace rc 1 `ERR_ENTITY_NOT_FOUND`, a
@@ -532,11 +531,9 @@ A guarded scratch write empties its file with `true` (or `printf ''`) in a group
 stderr goes to `/dev/null`, never with a special builtin such as `:`: a special builtin whose
 own redirect cannot open its file ends a dash shell then and there, so the `||` after it never
 prints its refusal line (bash goes on), and a shell reports a failing redirect before a
-trailing `2>/dev/null` applies, so the group carries the silence. The drivers' `scratch_new`,
-the unit data script's `u_new`, the store module's `scr_new`, the driver run's configuration
-save, the move engine, the codec, the field validator, and the behavior test's fixtures all
-take that form (the configuration writer and the human's answer are the native configuration
-owner's, outside the shell). The governance special builtin guard census
+trailing `2>/dev/null` applies, so the group carries the silence. The storage library's scratch
+writes and the codec's (`store-pack`) take that form; the configuration writer and the human's
+answer are the native configuration owner's, outside the shell. The governance special builtin guard census
 (`tests/governance/builtin-guards.test.ts`) holds the shipped shell to it: a special builtin's
 own file redirect (a device or a descriptor dup left out) read by a `||` or `&&` with nothing
 between but redirections, a group's close, and further `&&` members, or as the condition of
