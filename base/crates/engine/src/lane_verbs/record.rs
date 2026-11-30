@@ -29,25 +29,25 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     while i < args.len() {
         let a = args[i].as_slice();
         match a {
-            b"--what" | b"-w" => {
+            b"-w" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
                     what = v.clone();
                 }
             }
-            b"--slug" | b"-s" => {
+            b"-s" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
                     slug = v.clone();
                 }
             }
-            b"--thread" | b"-t" => {
+            b"-t" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
                     thread = v.clone();
                 }
             }
-            b"--ref" | b"-r" => {
+            b"-r" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
                     refs.push(v.clone());

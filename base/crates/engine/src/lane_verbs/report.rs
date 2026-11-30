@@ -32,7 +32,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         let a = args[i].as_slice();
         match a {
             b"--json" => json = true,
-            b"--body" | b"-b" => {
+            b"-b" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
                     body = v.clone();

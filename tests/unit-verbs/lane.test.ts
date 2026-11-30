@@ -231,6 +231,15 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect((await run(sb, ['lane', 'show', 'sem-unit', 'sub-lane', 'bogus'])).code).toBe(1);
   });
 
+  it('[the-record-r15] the long lane forms take = only, as the shell took them: a spaced --what or --body refuses as an unknown option, nothing written', async () => {
+    const sb = fresh(sb0);
+    const rec = await run(sb, ['lane', 'record', 'sem-unit', 'sub-lane', '--what', 'a spaced what']);
+    expect([rec.code, rec.stdout, rec.stderr]).toEqual([1, '', "lane record: error: unknown option '--what' (ERR_INVALID_ARGUMENT)\n"]);
+    const rep = await run(sb, ['lane', 'report', 'sem-unit', 'sub-lane', '--body', 'VERDICT :: x']);
+    expect([rep.code, rep.stdout, rep.stderr]).toEqual([1, '', "lane report: error: unknown option '--body' (ERR_INVALID_ARGUMENT)\n"]);
+    expect((await lane(sb, 'show', 'sem-unit', 'sub-lane', 'journal')).stdout).toBe('\n');
+  });
+
   it('[native-builtins criterion 3] a --report section name its address could not carry refuses rc 1 naming the fix, nothing written; the same value under an addressable name passes', async () => {
     const sb = fresh(sb0);
     for (const name of ['CALLERS AND MORE', '-LEADING', 'DOTTED.NAME', '']) {
