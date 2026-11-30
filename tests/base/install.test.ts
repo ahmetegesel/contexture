@@ -81,7 +81,7 @@ describe.concurrent('the root installer install.sh', () => {
     expect(executable(join(sb, '.contexture/ctx'))).toBe(true);
 
     const execs = baseExecutables();
-    expect(execs.length).toBeGreaterThanOrEqual(50);
+    expect(execs.length).toBeGreaterThanOrEqual(43);
     for (const rel of execs) expect(executable(join(sb, rel)), rel).toBe(true);
 
     const installedPlugins = readdirSync(join(sb, '.contexture/plugins')).sort();

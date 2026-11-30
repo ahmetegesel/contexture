@@ -97,7 +97,7 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if args.len() > 2 {
         return usage();
     }
-    let slug = args[0].clone();
+    let Some(slug) = args.first().cloned() else { return usage() };
     if !wire::slug_ok(&slug) {
         return usage();
     }
