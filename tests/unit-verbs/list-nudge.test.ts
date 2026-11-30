@@ -8,7 +8,7 @@ import { takeLock } from '../support/locks';
 import { fresh, seed } from '../support/snapshot';
 import { must, run, seedUnit, unit, waitFor } from '../support/unit';
 
-// the leftovers nudge of ctx unit list (lib/verb.sh): the storage layer's read only probe at
+// the leftovers nudge of ctx unit list: the storage layer's read only probe at
 // most once a day through the day's mark in the drawer's scratch, its one line after the
 // answer, and the sweep run holding it back, over a sandbox record with and without leftovers
 

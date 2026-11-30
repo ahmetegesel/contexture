@@ -52,7 +52,7 @@ pub fn ok(root: &[u8], label: &[u8], value: &[u8], unit: &[u8]) -> Option<i32> {
     None
 }
 
-/// The full address a retired form is written as, migrate.awk's suggest classes: the migration's
+/// The full address a retired form is written as, the retired migration's suggest classes: the migration's
 /// own table, so a write's suggestion and a migration's rewrite name the same address. Nothing
 /// for a value no class rewrites.
 pub(crate) fn suggest(root: &[u8], t: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
@@ -118,7 +118,7 @@ fn repos(root: &[u8]) -> Vec<Vec<u8>> {
     seen
 }
 
-/// The exclusions and placeholders the table pins, then the classes in migrate.awk's order; the
+/// The exclusions and placeholders the table pins, then the classes in the migration's order; the
 /// suggest mode reads every token as a REF value's first token (inref 1), in no lane, every unit
 /// held, and no address forward.
 fn classify(t: &[u8], unit: &[u8], repos: &[Vec<u8>]) -> Option<Vec<u8>> {

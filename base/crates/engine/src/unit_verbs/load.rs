@@ -139,7 +139,7 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     rc
 }
 
-/// The REF and REFS values a migration would still rewrite, counted as migrate.awk's check mode
+/// The REF and REFS values a migration would still rewrite, counted as the retired migration's check mode
 /// counts them: a value stays only when it is one address of a known owner or of another one,
 /// never an old form, a placeholder, a note, or prose.
 fn old_ref_count(flat: &[u8]) -> usize {

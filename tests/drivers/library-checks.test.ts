@@ -92,7 +92,7 @@ const GOOD_ADDRESSES: readonly string[] = [
   'file#README.md',
   'file#./README.md',
   'file#/abs/path',
-  'file#base/.contexture/modules/unit/lib/render.awk#v_active',
+  'file#README.md#v_active',
   'journal#slug',
   'a#b',
   '0x#y',

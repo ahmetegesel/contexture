@@ -1,4 +1,4 @@
-//! The record's text views, render.awk in process: a storage answer flattened to path lines and
+//! The record's text views in process: a storage answer flattened to path lines and
 //! printed as one of the module's text forms (the load, the board, the audit, the lists, the
 //! shows, the search, a resolve, the lane documents). The views read the same flattened answer
 //! the shell renderer read, so a record prints the same bytes on every backend.
@@ -264,7 +264,7 @@ impl Renderer<'_> {
                 let v = self.f.sv(&p);
                 self.out.extend_from_slice(&v);
             }
-            other => return Err(Refusal { err: cat!(b"render.awk: error: unknown view '", other, b"'\n"), rc: 1 }),
+            other => return Err(Refusal { err: cat!(b"views: error: unknown view '", other, b"'\n"), rc: 1 }),
         }
         Ok(Rendered { out: std::mem::take(&mut self.out), err: std::mem::take(&mut self.err), rc: self.rc, repos: std::mem::take(&mut self.repos) })
     }

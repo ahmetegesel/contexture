@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { data } from '../support/data';
-import { engineCall, renderView } from '../support/engine';
+import { engineCall } from '../support/engine';
 import { appendArtifact, artifactPath, DATE, ok, plantUnit, rec } from '../support/record';
 import { fresh, seedSteps } from '../support/snapshot';
 import { answer, answerLine, payload } from '../support/wire';
@@ -29,7 +29,6 @@ interface Plant {
   slug: string;
   line: string;
   detail: string;
-  view: string;
 }
 
 const PLANTS: Plant[] = [
@@ -41,7 +40,6 @@ const PLANTS: Plant[] = [
     slug: '2026-09-19-plant-dangling',
     line: '7',
     detail: '"2026-01-01-nonexistent"',
-    view: 'DANGLING CLOSER at line 7: 2026-01-01-nonexistent',
   },
   {
     id: 'RA-2 a slugless closer',
@@ -51,7 +49,6 @@ const PLANTS: Plant[] = [
     slug: '2026-09-19-plant-slugless',
     line: '7',
     detail: 'null',
-    view: 'SLUGLESS CLOSER at line 7: no valid date-slug target',
   },
   {
     id: 'RA-3 a dateless entry slug',
@@ -61,7 +58,6 @@ const PLANTS: Plant[] = [
     slug: 'plant-dateless',
     line: '3',
     detail: 'null',
-    view: 'DATELESS SLUG at line 3: plant-dateless',
   },
   {
     id: 'RA-4 an inline marker on the @entry line',
@@ -71,7 +67,6 @@ const PLANTS: Plant[] = [
     slug: '2026-09-19-plant-inline',
     line: '3',
     detail: 'null',
-    view: 'INLINE MARKER at line 3: 2026-09-19-plant-inline',
   },
   {
     id: 'RA-5 a bracketed field line',
@@ -81,7 +76,6 @@ const PLANTS: Plant[] = [
     slug: '2026-09-19-plant-bracket',
     line: '6',
     detail: '"[THREAD: x]"',
-    view: 'BRACKETED FIELD at line 6: [THREAD: x]',
   },
   {
     id: 'RA-6 an unharvested KNOWLEDGE flag',
@@ -91,7 +85,6 @@ const PLANTS: Plant[] = [
     slug: '2026-09-19-plant-knowledge',
     line: '3',
     detail: 'null',
-    view: 'UNHARVESTED KNOWLEDGE at line 3: 2026-09-19-plant-knowledge',
   },
   {
     id: 'RA-7 [the-record-r8] a DONE task without its event',
@@ -101,7 +94,6 @@ const PLANTS: Plant[] = [
     slug: 'zz-plant-done',
     line: 'null',
     detail: 'null',
-    view: 'DONE WITHOUT EVENT (backlog/zz-plant-done: DONE): zz-plant-done',
   },
   {
     id: 'RA-9 [the-record-r7, the-record-p4] a dated entry missing THREAD',
@@ -111,7 +103,6 @@ const PLANTS: Plant[] = [
     slug: '2026-09-19-plant-nothread',
     line: '3',
     detail: 'null',
-    view: 'MISSING THREAD at line 3: 2026-09-19-plant-nothread (declare THREAD: <what it awaits> | none)',
   },
   {
     id: 'RA-10 [the-record-r-ftait, the-record-p1] a closer whose target only an entry after it carries (an entry minted to quiet the audit)',
@@ -121,7 +112,6 @@ const PLANTS: Plant[] = [
     slug: '2026-09-19-plant-early-closer',
     line: '7',
     detail: '"2026-09-19-plant-minted"',
-    view: 'DANGLING CLOSER at line 7: 2026-09-19-plant-minted',
   },
   {
     id: 'RA-11 [the-record-r-ftait, the-record-p1] a closer naming its own entry',
@@ -131,7 +121,6 @@ const PLANTS: Plant[] = [
     slug: '2026-09-19-plant-self',
     line: '7',
     detail: '"2026-09-19-plant-self"',
-    view: 'DANGLING CLOSER at line 7: 2026-09-19-plant-self',
   },
 ];
 
@@ -171,12 +160,10 @@ describe.concurrent('the record audit', () => {
     );
   });
 
-  it('RA-0: the engine audits the clean unit clean and the audit view prints its thread tail, rc 0', async () => {
+  it('RA-0: the engine audits the clean unit clean, rc 0', async () => {
     const sb = fresh(await audited('unit'));
     const clean = answerLine(await engineCall(sb, 'session.audit', [AUD]), 'session.audit');
     expect(clean).toBe(`{"unit":"${AUD}","clean":true,"findings":[],"open_threads":[]}`);
-    const view = await renderView(sb, 'audit', `${clean}\n`);
-    expect([view.code, view.stdout, view.stderr]).toEqual([0, 'open threads: none\n', '']);
   });
 
   for (const plant of PLANTS) {
@@ -185,8 +172,6 @@ describe.concurrent('the record audit', () => {
       appendArtifact(sb, AUD, plant.artifact, plant.text);
       const found = answerLine(await engineCall(sb, 'session.audit', [AUD]), 'session.audit');
       expect(found).toBe(dirty(AUD, plant.code, plant.slug, plant.line, plant.detail));
-      const view = await renderView(sb, 'audit', `${found}\n`);
-      expect([view.code, view.stdout, view.stderr]).toEqual([1, `${plant.view}\n`, '']);
     });
   }
 
@@ -203,9 +188,6 @@ describe.concurrent('the record audit', () => {
     appendArtifact(sb, AUD, 'backlog', '\n@task zz-plant-inp\n  STATUS: IN_PROGRESS\n  OBJECTIVE: "planted in progress, no state pointer"\n');
     const clean = answerLine(await engineCall(sb, 'session.audit', [AUD]), 'session.audit');
     expect(clean).toBe(`{"unit":"${AUD}","clean":true,"findings":[],"open_threads":[]}`);
-    const view = await renderView(sb, 'audit', `${clean}\n`);
-    expect(view.code).toBe(0);
-    expect(view.stdout).not.toContain('IN_PROGRESS ABSENT FROM STATE');
   });
 
   it('RA-0 [the-record-p1] through ctx: the audit verb exits 0 with the thread tail, 1 with the named line on a planted defect, 0 again after the repair', async () => {

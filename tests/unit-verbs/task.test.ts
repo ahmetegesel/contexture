@@ -117,7 +117,7 @@ describe.concurrent('ctx unit task', () => {
     expect((await unit(sb, 'task', 'show', 'x-unit', 'x-refs', '--json')).stdout).toContain('"refs":["file#.contexture/ctx","file#.contexture/modules"]');
   });
 
-  it('X-b2 [the-record-r14]: a REFS list splits with blanks round its brackets, as lib/verb.sh did', async () => {
+  it('X-b2 [the-record-r14]: a REFS list splits with blanks round its brackets, as the record did', async () => {
     const sb = fresh(x);
     const added = await unit(sb, 'task', 'add', 'x-unit', 'x-refs-space', '--objective=Refs with blanks', '--refs= [file#.contexture/ctx] ');
     expect([added.code, added.stderr]).toEqual([0, '']);
