@@ -51,12 +51,14 @@ describe.concurrent('the store relays the storage layer refusals under its own n
     expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'store list: error: the get answer is malformed (ERR_STORAGE_READ)\n']);
   });
 
-  it('[store-r4, store-r8] a put whose stdin is closed refuses rc 2 ERR_STORAGE_READ, writing nothing, where the same put with a body lands', async () => {
+  it('[store-r4, store-r8] a put whose stdin cannot be read refuses rc 2 ERR_STORAGE_READ, writing nothing, where the same put with a body lands', async () => {
+    // a closed stdin is no read error for this binary: the start's placeholder makes it an empty
+    // EOF by design, so the read failure is pinned over a descriptor that refuses reads (a folder)
     const sb = sandbox();
     const before = storeState(sb);
-    const closed = await exec('sh', ['-c', 'exec "$@" <&-', 'sh', './.contexture/ctx', 'store', 'put', 'items/newstdin', '--what=held', '--stdin=note'], { cwd: sb });
+    const unreadable = await exec('sh', ['-c', 'exec "$@" 0<.', 'sh', './.contexture/ctx', 'store', 'put', 'items/newstdin', '--what=held', '--stdin=note'], { cwd: sb });
     expect(storeState(sb)).toBe(before);
-    expect([closed.code, closed.stdout, closed.stderr]).toEqual([2, '', 'store put: error: cannot read the block on stdin (ERR_STORAGE_READ)\n']);
+    expect([unreadable.code, unreadable.stdout, unreadable.stderr]).toEqual([2, '', 'store put: error: cannot read the block on stdin (ERR_STORAGE_READ)\n']);
     expect((await store(sb, ['put', 'items/newstdin', '--what=held', '--stdin=note'], 'a body\n')).code).toBe(0);
     expect((await store(sb, ['get', 'items/newstdin'])).stdout).toBe('what: "held"\nnote ::\n  a body\n');
   });
