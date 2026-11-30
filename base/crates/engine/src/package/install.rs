@@ -1581,9 +1581,9 @@ impl In {
             b"overlay" => code(refuse(
                 sig,
                 &q(&[
-                    b"stopped by a signal after the record landed: ",
+                    b"stopped by a signal after the record landed: '",
                     &self.pkg,
-                    b" is installed and its package line is not written, and its install hooks and the law layer's recompose may be unfinished; run ctx package install ",
+                    b"' is installed and its package line is not written, and its install hooks and the law layer's recompose may be unfinished; run ctx package install ",
                     &self.pkg,
                     b" again to finish",
                 ]),
