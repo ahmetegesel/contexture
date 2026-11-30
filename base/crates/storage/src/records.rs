@@ -145,6 +145,7 @@ fn block_header(line: &[u8]) -> Option<&[u8]> {
 pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
     let mut rec = Record::default();
     let mut cur: Option<usize> = None;
+    let mut body_lines: Vec<usize> = Vec::new();
     let mut lines = text.split(|&c| c == b'\n').peekable();
     if text.is_empty() {
         return Ok(rec);
@@ -157,10 +158,11 @@ pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
         if let Some(k) = cur {
             if line.starts_with(b"  ") {
                 let f = &mut rec.fields[k];
-                if !f.body.is_empty() {
+                if body_lines[k] > 0 {
                     f.body.push(b'\n');
                 }
                 f.body.extend_from_slice(&line[2..]);
+                body_lines[k] += 1;
                 continue;
             }
         }
@@ -170,6 +172,7 @@ pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
                 return Err(Malformed { line: n, message: twice(name) });
             }
             rec.fields.push(Field::block(name, Vec::new()));
+            body_lines.push(0);
             cur = Some(rec.fields.len() - 1);
             continue;
         }
@@ -189,7 +192,10 @@ pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
                 }
                 rec.fields[k].values.push(value);
             }
-            None => rec.fields.push(Field::line(name, vec![value])),
+            None => {
+                rec.fields.push(Field::line(name, vec![value]));
+                body_lines.push(0);
+            }
         }
     }
     Ok(rec)
@@ -326,6 +332,9 @@ fn put_field(out: &mut Vec<u8>, f: &Field) {
     if f.shape == Shape::Block {
         out.extend_from_slice(&f.name);
         out.extend_from_slice(b" ::\n");
+        if f.body.is_empty() {
+            return;
+        }
         for line in f.body.split(|&c| c == b'\n') {
             out.extend_from_slice(b"  ");
             out.extend_from_slice(line);
@@ -396,6 +405,16 @@ mod tests {
         }
         assert_eq!(parse(b"a ::\n  x\na ::\n  y\n").unwrap_err().message, b"field 'a' appears twice".to_vec());
         assert_eq!(malformed_message(&plain(2)), b"the record is malformed at line 2".to_vec());
+    }
+
+    #[test]
+    fn a_block_body_keeps_a_leading_blank_line_and_an_empty_one_writes_none() {
+        let rec = parse(b"a ::\n  \n  x\n").unwrap();
+        assert_eq!(rec.value(b"a"), b"\nx".to_vec());
+        assert_eq!(rec.emit(&[]), b"a ::\n  \n  x\n");
+        let empty = parse(b"a ::\n").unwrap();
+        assert_eq!(empty.value(b"a"), Vec::new());
+        assert_eq!(empty.emit(&[]), b"a ::\n");
     }
 
     #[test]

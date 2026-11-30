@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { holdMove } from '../support/locks';
 import { declare, EXISTS, INV, MISSING, refused, snapshot, store, storeState, SV } from './support';
@@ -111,5 +113,34 @@ describe.concurrent('the store records: put, set, delete, get', () => {
       expect([r.code, r.stdout, r.stderr], verb).toEqual([2, '', `store ${verb}: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n`]);
     }
     expect([storeState(sb), (await store(sb, ['get', 'ideas/one'])).stdout, (await store(sb, ['list', 'ideas'])).stdout]).toEqual(before);
+  });
+});
+
+const legacy = (sb: string, id: string, text: string): void => {
+  mkdirSync(join(sb, '.contexture/store/ideas'), { recursive: true });
+  writeFileSync(join(sb, `.contexture/store/ideas/${id}`), text);
+};
+
+describe.concurrent('the store keeps a block body whole, its leading blank lines and an empty one', () => {
+  it('[store-r2] a block body whose first line is blank keeps it through put, get, set, list, and --json', async () => {
+    const sb = sandbox();
+    await store(sb, ['put', 'ideas/lead', '--stdin=what'], '\nlead\n');
+    const get = await store(sb, ['get', 'ideas/lead']);
+    expect([get.code, get.stderr]).toEqual([0, '']);
+    expect(get.stdout).toBe(['what ::', '  ', '  lead', 'status: "OPEN"', `dumped: "${today()}"`, ''].join('\n'));
+    const json = JSON.parse((await store(sb, ['get', 'ideas/lead', '--json'])).stdout);
+    expect(json.record.what).toBe('\nlead');
+    expect((await store(sb, ['set', 'ideas/lead', '--owner=me'])).code).toBe(0);
+    expect((await store(sb, ['get', 'ideas/lead'])).stdout).toBe(['what ::', '  ', '  lead', 'status: "OPEN"', `dumped: "${today()}"`, 'owner: "me"', ''].join('\n'));
+    expect((await store(sb, ['list', 'ideas'])).stdout).toBe(`lead | status: OPEN | dumped: ${today()} | owner: me\n`);
+  });
+
+  it('[store-r2] an empty block body and a leading blank line read as stored', async () => {
+    const sb = sandbox();
+    legacy(sb, 'empty', 'what ::\nstatus: "OPEN"\n');
+    legacy(sb, 'leading', 'what ::\n  \n  lead\nstatus: "OPEN"\n');
+    expect((await store(sb, ['get', 'ideas/empty'])).stdout).toBe('what ::\nstatus: "OPEN"\n');
+    expect((await store(sb, ['get', 'ideas/leading'])).stdout).toBe('what ::\n  \n  lead\nstatus: "OPEN"\n');
+    expect(JSON.parse((await store(sb, ['get', 'ideas/empty', '--json'])).stdout).record.what).toBe('');
   });
 });
