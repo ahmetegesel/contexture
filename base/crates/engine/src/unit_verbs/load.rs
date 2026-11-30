@@ -186,7 +186,19 @@ fn kept_ref(v: &[u8]) -> bool {
             return false;
         }
     }
-    if v.starts_with(b"journal.md#") || v.starts_with(b"knowledge.md#") || v.starts_with(b"backlog.md#") || v.starts_with(b"./journal.md#") || v.starts_with(b"./knowledge.md#") || v.starts_with(b"./backlog.md#") {
+    if v.starts_with(b"journal.md#")
+        || v.starts_with(b"knowledge.md#")
+        || v.starts_with(b"backlog.md#")
+        || v.starts_with(b"./journal.md#")
+        || v.starts_with(b"./knowledge.md#")
+        || v.starts_with(b"./backlog.md#")
+        || v.starts_with(b"file#journal.md#")
+        || v.starts_with(b"file#knowledge.md#")
+        || v.starts_with(b"file#backlog.md#")
+        || v.starts_with(b"file#./journal.md#")
+        || v.starts_with(b"file#./knowledge.md#")
+        || v.starts_with(b"file#./backlog.md#")
+    {
         return false;
     }
     if v.starts_with(b"IDEAS.md") || v.ends_with(b"/IDEAS.md") {
@@ -392,4 +404,18 @@ fn hook(root: &[u8], slug: &[u8], point: &[u8], page: usize) -> bool {
 
 fn text(b: &[u8]) -> &str {
     std::str::from_utf8(b).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kept_ref;
+
+    #[test]
+    fn the_md_short_forms_with_a_file_owner_are_old_forms() {
+        for v in [b"file#journal.md#x".as_slice(), b"file#knowledge.md#X", b"file#backlog.md#t", b"file#./journal.md#x"] {
+            assert!(!kept_ref(v), "{}", String::from_utf8_lossy(v));
+        }
+        assert!(kept_ref(b"unit#u/task/t"));
+        assert!(kept_ref(b"a#b"));
+    }
 }
