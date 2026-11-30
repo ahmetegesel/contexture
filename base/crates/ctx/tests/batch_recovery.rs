@@ -2,12 +2,35 @@
 //! namespace rolls the stage back from its undo log under the namespace lock, then goes on;
 //! a live writer's stage holding its header alone, another namespace's, and a stage holding no
 //! native log stay; a stage holding records under a live pid refuses the write and stays.
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use std::fs;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+
+/// The entry named as the shell names it: a copy of this binary under that name on Windows,
+/// where arg0 cannot name an entry.
+#[cfg(unix)]
+fn entry(name: &str) -> Command {
+    use std::os::unix::process::CommandExt;
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
+    c.arg0(name);
+    c
+}
+
+#[cfg(windows)]
+fn entry(name: &str) -> Command {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("batch-recovery-bin");
+    fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join(format!("{name}.exe"));
+    if !exe.exists() {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let tmp = dir.join(format!("{name}.{nanos}.tmp"));
+        fs::copy(env!("CARGO_BIN_EXE_ctx"), &tmp).unwrap();
+        let _ = fs::rename(&tmp, &exe);
+    }
+    Command::new(exe)
+}
 
 fn workspace(name: &str) -> PathBuf {
     let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("batch-recovery").join(name);
@@ -26,8 +49,8 @@ fn driver(w: &Path, args: &[&str], input: &str) -> Output {
 }
 
 fn driver_with(w: &Path, args: &[&str], input: &str, env: &[(&str, &str)]) -> Output {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
-    c.arg0("driver").args(args).current_dir(w).env_clear().env("PWD", w).env("TMPDIR", w.join(".contexture/tmp"));
+    let mut c = entry("driver");
+    c.args(args).current_dir(w).env_clear().env("PWD", w).env("TMPDIR", w.join(".contexture/tmp"));
     c.envs(env.iter().copied());
     c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = c.spawn().unwrap();
@@ -37,7 +60,7 @@ fn driver_with(w: &Path, args: &[&str], input: &str, env: &[(&str, &str)]) -> Ou
 
 /// A pid no process holds: a child that already ended and was reaped.
 fn dead_pid() -> u32 {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_ctx")).arg0("none").stderr(Stdio::null()).spawn().unwrap();
+    let mut c = entry("none").stderr(Stdio::null()).spawn().unwrap();
     let pid = c.id();
     c.wait().unwrap();
     pid
@@ -47,8 +70,8 @@ fn dead_pid() -> u32 {
 /// payload; its end refuses the empty payload and leaves nothing behind.
 fn held(name: &str) -> Child {
     let w = workspace(name);
-    let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
-    c.arg0("driver").args(["store.batch", "m"]).current_dir(&w).env_clear().env("PWD", &w).env("TMPDIR", w.join(".contexture/tmp"));
+    let mut c = entry("driver");
+    c.args(["store.batch", "m"]).current_dir(&w).env_clear().env("PWD", &w).env("TMPDIR", w.join(".contexture/tmp"));
     c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
     c.spawn().unwrap()
 }
@@ -266,6 +289,7 @@ fn a_done_or_gone_stage_under_a_live_pid_refuses_too_and_a_refused_batch_leaves_
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_stage_that_cannot_be_rolled_back_stays_and_refuses_the_write() {
     use std::os::unix::fs::PermissionsExt;
@@ -331,6 +355,7 @@ fn a_data_read_in_help_mode_settles_nothing() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_stage_written_under_another_spelling_of_the_workspace_is_this_workspaces() {
     let (w, before, s) = crashed("spelled", dead_pid(), LOG);

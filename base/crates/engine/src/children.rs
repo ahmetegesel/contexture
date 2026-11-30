@@ -355,6 +355,25 @@ fn close_job(_job: usize) {}
 mod tests {
     use super::run_pid;
 
+    #[cfg(windows)]
+    #[test]
+    fn a_bounded_child_and_its_grandchild_stop_at_the_bound() {
+        use std::time::{Duration, Instant};
+
+        let dir = std::env::temp_dir().join("ctx-windows-jobs");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let helper = dir.join("helper.cmd");
+        std::fs::write(&helper, "@echo off\r\nstart /b ping -n 20 127.0.0.1 >nul\r\nping -n 20 127.0.0.1 >nul\r\n").unwrap();
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", helper.to_str().unwrap()]);
+        let note = ctx_storage::sys::os_bytes(dir.as_os_str());
+        let t = Instant::now();
+        let end = crate::children::bounded(&mut c, &note, Some(Duration::from_millis(300))).unwrap();
+        assert!(matches!(end, crate::children::End::Over));
+        assert!(t.elapsed() < Duration::from_secs(5), "the child and its grandchild stopped in {:?}", t.elapsed());
+    }
+
     #[test]
     fn run_names_carry_their_pid() {
         assert_eq!(run_pid(b"verb.123.1700000000"), Some(&b"123"[..]));
