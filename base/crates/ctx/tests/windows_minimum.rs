@@ -178,7 +178,7 @@ fn a_live_configuration_lock_is_waited_on_and_taken_over_at_its_holders_end() {
     lock(&w, "config.lock", live.id());
     let mut cmd = ctx(&w);
     cmd.args(["search", "config", "set", "timeout", "11"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut c = cmd.spawn().unwrap();
+    let c = cmd.spawn().unwrap();
     std::thread::sleep(Duration::from_millis(300));
     let t = Instant::now();
     end(live);

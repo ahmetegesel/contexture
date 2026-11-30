@@ -105,7 +105,7 @@ fn tree(w: &Path, rel: &str) -> Vec<(String, Option<String>)> {
         for e in rd {
             let e = e.unwrap();
             let q = e.path();
-            let r = q.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+            let r = q.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
             if q.is_dir() {
                 out.push((r, None));
                 walk(base, &q, out);
@@ -132,7 +132,7 @@ fn stage(w: &Path, tail: &str, marker: &str, log: &str, files: &[(&str, &str)]) 
 }
 
 fn head(pid: u32, ns: &str, w: &Path) -> String {
-    format!("posix-batch 1 {pid} {ns} {}\n", w.display())
+    format!("posix-batch 1 {pid} {ns} {}\n", String::from_utf8_lossy(&ctx_storage::sys::os_bytes(w.as_os_str())))
 }
 
 const LOG: &str = "d - data/y\np bak.1 data/x/old.md\np - data/y/new.md\nx bak.2 data/x/gone.md\np - data/x/old.md\n";
