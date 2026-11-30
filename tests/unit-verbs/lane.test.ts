@@ -270,6 +270,21 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect(await recipeOf(sb, 'section-lane')).toContain('  CALLERS_2 :: what it carries\n');
   });
 
+  it('[native-builtins criterion 3] a --report separator not followed by a space or the end refuses as unaddressable, where the section line could not resolve', async () => {
+    const sb = fresh(sb0);
+    for (const line of ['A ::B', 'A :::', 'A ::B ::C']) {
+      const r = await createLane(sb, 'sem-unit', 'glued-lane', [`--report=${line}`]);
+      expect(r.code, line).toBe(1);
+      expect(r.stdout).toBe('');
+      expect(r.stderr).toContain('is not an addressable name');
+      expect((await lane(sb, 'show', 'sem-unit', 'glued-lane', 'recipe')).stderr).toContain('ERR_ENTITY_NOT_FOUND');
+    }
+    const ok = await createLane(sb, 'sem-unit', 'glued-ok', ['--report=A :: B']);
+    expect(ok.code).toBe(0);
+    await run(sb, ['lane', 'report', 'sem-unit', 'glued-ok'], { input: 'A :: B\n' });
+    expect((await unit(sb, 'get', 'sem-unit/lane/glued-ok/report/A')).stdout).toBe('A :: B\n');
+  });
+
   it('[the-record-r15]: a create prints the lane line and the dispatch prompt alone, rc 0 with an empty stderr, the prompt carrying the background process rule; the stored recipe holds no prompt line', async () => {
     const sb = fresh(sb0);
     const r = await createLane(sb, 'sem-unit', 'p-lane');

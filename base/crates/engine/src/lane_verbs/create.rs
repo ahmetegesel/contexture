@@ -303,10 +303,14 @@ fn eq_flag(a: &[u8]) -> Option<(&[u8], Vec<u8>)> {
 /// The name before the first ` ::` a report section line carries, or the value whole when it
 /// carries none.
 fn section_name(v: &[u8]) -> Vec<u8> {
-    match v.windows(3).position(|w| w == b" ::") {
-        Some(p) => v[..p].to_vec(),
-        None => v.to_vec(),
+    let mut i = 0;
+    while i + 3 <= v.len() {
+        if &v[i..i + 3] == b" ::" && (i + 3 == v.len() || v[i + 3] == b' ') {
+            return v[..i].to_vec();
+        }
+        i += 1;
     }
+    v.to_vec()
 }
 
 /// The address the refusal names as the fix: the same name with every byte the address rule
