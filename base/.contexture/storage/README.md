@@ -53,7 +53,11 @@ and the build step places a
 copy of the binary at each replaced path, where git ignores it. Today those paths are
 `scripts/store-data`, `scripts/driver-resolver`, `scripts/store-clear`, `scripts/store-move`,
 `scripts/driver-behavior`, and `drivers/posix/driver`, and outside the storage core the engine
-itself at `.contexture/ctx` (the composer and the package installer run inside it); the binary
+itself at `.contexture/ctx` (the composer and the package installer run inside it); on Windows
+every one of those paths carries `.exe` (`.contexture/ctx.exe`, `scripts/driver-resolver.exe`,
+`drivers/posix/driver.exe`, and the rest), every lookup builds the name with the suffix, and an
+invoked name is matched past it, so `ctx.exe` answers `ctx` and `driver-resolver.exe` answers
+`driver-resolver`. The binary
 answers the posix driver's functions by the name `driver`, so a copy of it at another driver
 part's path (a test's renamed copy) answers alike, and the resolver's commands by the name
 `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
@@ -68,7 +72,11 @@ into a broken pipe then refusing rc 2 as the shell's did; a signal blocked on en
 trapped, nor unblocked to end a tool on a broken pipe, whose write then fails as the shell's did; and a child it starts gets the caller's signal mask and SIGPIPE action, whatever
 the resolver blocks for its own cleanup. The binary's own threads
 (the signal waiter of each tool, the behavior test's two sides) name their stack size, so
-`RUST_MIN_STACK` in the environment never stops a call. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
+`RUST_MIN_STACK` in the environment never stops a call. On Windows a rename onto a file a
+sharing process holds is retried on errors 5, 32, and 33 with a doubling wait from 1 ms within
+2 s, every data path removal retries alike, a cross volume rename answers error 17 rather than
+unix's 18, and the staged payload becomes the process's standard input handle (`SetStdHandle`),
+the file removed after the child ends. From `tests/`, `bun run build:native` builds (`CARGO_TARGET_DIR=target
 cargo build --release --manifest-path base/Cargo.toml` from the repository root) and
 places the binary, and the suite's global setup does the same before any test, refusing
 with that command when cargo is missing or the build fails. It needs Rust stable and no
@@ -385,7 +393,11 @@ so the live holder keeps its lock and no third writer enters beside it. While a 
 holds the named namespace's lock (`store-<namespace>.lock`), `storage.health <namespace>`
 reports `locked` in place of `ok` on either driver, and another namespace's lock leaves it
 unlocked; a pid-less lock counts as held, a lock whose holder pid
-is gone does not, since the next writer removes it.
+is gone does not, since the next writer removes it. On Windows the pid probe is
+`OpenProcess` with `PROCESS_QUERY_LIMITED_INFORMATION` and `SYNCHRONIZE`: a zero wait answers
+live, access denied answers live (another user's or an elevated process, the safe side), and a
+process created more than five seconds after the file that names it reads dead, so a reused
+pid never holds a lock; unix keeps `kill(pid, 0)`.
 
 A posix batch stays all or none when its writer dies mid commit (a SIGKILL, a crash, a power
 loss): the next call of its namespace that writes, or reads its data, rolls the dead writer's
@@ -419,7 +431,8 @@ without its newline is torn and names nothing, and since every record precedes t
 torn log means no act was taken. The same rollback serves a batch's own refusal or
 interruption; when a step of it fails, the stage keeps its `log` for the next call instead of
 being removed. A stage is a dead writer's when its header names this namespace and this
-workspace and a pid no signal reaches (`kill -0`), the namespace lock's own rule; the
+workspace and a pid no signal reaches (`kill -0`; on Windows the probe above, the pid file's
+time against the process's creation time), the namespace lock's own rule; the
 workspace is the folder its root names, whatever the spelling (a link, or another case on a
 case insensitive volume, reaches the same namespace lock, so a call under any spelling settles
 the stage before it writes); a live
@@ -490,7 +503,8 @@ token the holder exports into the move's own runs alone) with the resolved drive
 target, or with the resolved driver its source for a `store.batch` whose staged actions
 are deletes alone. A marker whose holder pid is gone freezes nothing (a writer passes it
 and leaves it for the next take, which could otherwise remove a new move's marker); a
-pid-less one counts as held. With no marker a put and a batch pay two `[ -d ]` tests
+pid-less one counts as held. The probe is the lock's own (`kill -0`, or the Windows rule
+above). With no marker a put and a batch pay two `[ -d ]` tests
 (before the key gate and after its staging), every other write one, and a read nothing; a
 marker is read with the `read` and `kill` builtins alone. A HUP, INT, or TERM
 to a draining take stops its probe, removes its marker, and exits 129, 130, or 143. A
