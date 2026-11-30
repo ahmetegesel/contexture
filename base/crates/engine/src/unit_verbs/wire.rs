@@ -215,7 +215,7 @@ pub fn jesc(v: &[u8]) -> Vec<u8> {
             b'"' => o.extend_from_slice(b"\\\""),
             b'\n' => o.extend_from_slice(b"\\n"),
             b'\t' => o.extend_from_slice(b"\\t"),
-            c if (1..32).contains(&c) || c == 127 => o.extend_from_slice(format!("\\u{:04x}", c).as_bytes()),
+            c if (1..32).contains(&c) => o.extend_from_slice(format!("\\u{:04x}", c).as_bytes()),
             c => o.push(c),
         }
     }
@@ -240,5 +240,6 @@ mod tests {
     fn the_shared_rules_read_the_shells() {
         assert!(slug_ok(b"a-b_c9") && !slug_ok(b"-a") && !slug_ok(b"a b") && !slug_ok(b""));
         assert_eq!(jesc(b"a\"b\\c\n"), b"a\\\"b\\\\c\\n".to_vec());
+        assert_eq!(jesc(b"a\x7fb"), b"a\x7fb".to_vec());
     }
 }
