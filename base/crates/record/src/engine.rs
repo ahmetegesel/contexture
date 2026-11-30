@@ -689,7 +689,6 @@ impl Engine {
             b"search.query" => crate::search::run(self),
             b"session.refs_to" => self.f_refs_to(),
             b"unit.transfer" => self.f_transfer(),
-            b"unit.migrate" => self.f_migrate(),
             b"unit.sweep" => self.f_sweep(),
             _ => Err(self.refuse(2, b"ERR_CAPABILITY_UNSUPPORTED", &q_join(&[b"unknown function '", &f, b"'"]))),
         }

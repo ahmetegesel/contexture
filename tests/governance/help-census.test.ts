@@ -13,8 +13,8 @@ import { kids } from './walk';
 const AWKHELP = join(ROOT, 'tests/governance/awkhelp.awk');
 const IDEAS = join(ROOT, '.contexture/modules/ideas');
 // the floor follows the nine write verb scripts deleted with the native write verbs alone: 58 fewer nine
-const FILE_FLOOR = 49;
-const VERB_FLOOR = 44;
+const FILE_FLOOR = 46;
+const VERB_FLOOR = 42;
 const SUB_COUNT = 29;
 
 const isFile = (f: string): boolean => statSync(f).isFile();

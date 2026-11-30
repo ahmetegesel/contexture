@@ -75,8 +75,8 @@ describe.concurrent('the awk split census: no split separator is a one character
     const files = censusFiles();
     const withSplit = files.filter((f) => text(f).includes('split('));
     expect(files.length).toBeGreaterThan(100);
-    // the floor follows the seven record awk files deleted with the native record layer alone
-    expect(withSplit.length).toBeGreaterThan(23);
+    // the floor follows the seven record awk files and the three verb scripts the native layer deleted
+    expect(withSplit.length).toBeGreaterThan(21);
     const r = await splitCensus(withSplit);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');

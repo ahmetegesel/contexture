@@ -47,7 +47,7 @@ pub fn call(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], payload: Ha
         out.push(b'\n');
     }
     let mut err = Vec::new();
-    if func != b"unit.migrate" && func != b"unit.sweep" && e.store.notice.borrow().windows(DEPRECATED.len()).any(|w| w == DEPRECATED) {
+    if func != b"unit.sweep" && e.store.notice.borrow().windows(DEPRECATED.len()).any(|w| w == DEPRECATED) {
         err.extend_from_slice(DEPRECATED_WARNING);
     }
     Answer { rc: 0, out, err }

@@ -47,8 +47,6 @@ scratch	base/.contexture/modules/unit/lib/verb.sh	vb_leftovers_stamp	assigned $(
 scratch	base/.contexture/modules/unit/lib/verb.sh	vln_s	assigned $(vb_leftovers_stamp)
 scratch	base/.contexture/modules/unit/lib/verb.sh	vsp_d	assigned ${1%/*}
 scratch	base/.contexture/modules/unit/lib/verb.sh	vsp_t	assigned $1.$$
-scratch	base/.contexture/modules/unit/scripts/migrate	SW_DIR	assigned $VB_DIR/sweep
-scratch	base/.contexture/modules/unit/scripts/migrate	mg_dir	assigned $mg_root/.contexture/tmp/migrate/$(date +%Y%m%d-%H%M%S)-$$
 scratch	base/.contexture/storage/scripts/library	LIB_LOCK	assigned $ll_lock
 scratch	base/.contexture/storage/scripts/library	fa_tmp	assigned $4.fields.$$
 scratch	base/.contexture/storage/scripts/library	fg_r	assigned $2
@@ -84,8 +82,6 @@ scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/gate
 from	base/.contexture/modules/lane/scripts/create	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/lane/scripts/report	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/rhythm/scripts/current	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
-from	base/.contexture/modules/unit/scripts/diagnose	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
-from	base/.contexture/modules/unit/scripts/migrate	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	DOCS_SCRATCH	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh
 operand	base/.contexture/modules/store/scripts/store	apply_refs:2	apply_refs writes the applied references into the verb scratch file its caller names
 operand	base/.contexture/modules/store/scripts/store	compose:3	compose writes the composed record into the verb scratch file its caller names
@@ -98,7 +94,6 @@ operand	base/.contexture/modules/store/scripts/store	retire_into:2	retire_into w
 operand	base/.contexture/modules/store/scripts/store	scr_new:@	scr_new empties the verb scratch files its caller names
 operand	base/.contexture/modules/store/scripts/store	scr_put:1	scr_put writes the verb scratch file its caller names
 operand	base/.contexture/modules/unit/lib/verb.sh	vb_stamp_put:1	vb_stamp_put writes the stamp file its caller names, the leftovers day mark in the drawer scratch
-operand	base/.contexture/modules/unit/scripts/migrate	mg_sweep_items:1	mg_sweep_items writes the sweep items into the migrate scratch file its caller names
 operand	base/.contexture/storage/scripts/library	fields_apply:4	fields_apply writes the new record into the file its caller names (a library writer call, judged at each call)
 operand	base/.contexture/storage/scripts/library	fields_clean:1	fields_clean removes the checked record entry's scratch beside the record file its caller names
 operand	base/.contexture/storage/scripts/library	fields_get:2	fields_get writes the record into the file its caller names (a library writer call)
@@ -122,7 +117,6 @@ bound	base/.contexture/modules/unit/lib/migrate.awk	MG_CHANGED	ctx unit migrate 
 bound	base/.contexture/modules/unit/lib/migrate.awk	MG_FWD_OUT	ctx unit migrate exports its forward list in its scratch folder
 bound	base/.contexture/modules/unit/lib/migrate.awk	OUT	each artifact's output path, read from the map ctx unit migrate wrote into its scratch folder
 bound	base/.contexture/modules/unit/lib/verb.sh	VB_RELAY_HOLD	ctx unit refresh sets it to a file in its own verb scratch folder
-bound	base/.contexture/modules/unit/scripts/migrate	sw_first	after its set -- of the sweep answer files in its scratch folder, the first of them
 bound	base/.contexture/storage/scripts/library	store_get_into:sgi_p	store_get_into writes each key's value into the path its caller listed beside the key in the targets file, judged at the call through the targets file alone
 bound	base/.contexture/storage/scripts/library	store_sweep_text:@	after its set -- the operands are the sweep answer files its caller names (ctx unit migrate's verb scratch), the line reader cannot follow the set
 bound	base/.contexture/storage/scripts/store-pack	sp_unpack:TP	the awk unpack writes each value into the path the targets file lists, the paths store_get_into's caller named

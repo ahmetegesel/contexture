@@ -10,7 +10,6 @@ pub mod engine;
 pub mod entries;
 pub mod findings;
 pub mod lanes;
-mod migrate;
 pub mod model;
 pub mod refs;
 pub mod search;
@@ -113,7 +112,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let mut out = std::io::stdout();
     let _ = out.write_all(&ans);
     let _ = out.flush();
-    if cmd != b"unit.migrate" && cmd != b"unit.sweep" && notice.windows(b"was read from its deprecated fallback root".len()).any(|w| w == b"was read from its deprecated fallback root") {
+    if cmd != b"unit.sweep" && notice.windows(b"was read from its deprecated fallback root".len()).any(|w| w == b"was read from its deprecated fallback root") {
         let _ = std::io::stderr().write_all(
             b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n",
         );
@@ -167,7 +166,6 @@ fn known(c: &[u8]) -> bool {
             | b"lane.write_report"
             | b"lane.get"
             | b"search.query"
-            | b"unit.migrate"
             | b"unit.sweep"
             | b"unit.transfer"
     )

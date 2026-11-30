@@ -19,8 +19,9 @@ const shipped = (path: string): boolean => !path.endsWith('.md') && !(DECLARATIO
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   // the floor follows the files deleted with the native layers alone: the seven record files
-  // (data, canon, model, ops, payfield, refs, search) and then the nine write verb scripts
-  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 32],
+  // (data, canon, model, ops, payfield, refs, search), the nine write verb scripts, and the
+  // three the native verbs replaced (transfer, diagnose, migrate)
+  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 29],
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 4],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
@@ -76,7 +77,7 @@ const RENDER = 'base/.contexture/modules/unit/lib/render.awk';
 const GRAPH_TS = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts';
 const GRAPH_INDEX = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
 const INSTALL = 'install.sh';
-const LOAD = 'base/.contexture/modules/unit/scripts/diagnose';
+const LOAD = 'base/.contexture/modules/lane/scripts/create';
 const VERB = 'base/.contexture/modules/unit/lib/verb.sh';
 
 async function plantedRemainder(rel: string, lines: readonly string[]): Promise<string[]> {
@@ -100,8 +101,9 @@ describe.concurrent('the durable write census: every write outside the store lan
     // the floor drops by the scratch writes the shell engine held, its run engine, search fan out,
     // and computed help's run in the native entry first (35 lines) and its last 10 (the per verb
     // scratch, the probe's capture) once the binary became ctx itself, alone
-    // the floor follows the seven deleted record files alone: their scratch writes left with them
-    expect(scratch).toBeGreaterThan(376);
+    // the floor follows the deleted files alone: the seven record files' scratch writes, then
+    // the three verb scripts the native layer replaced
+    expect(scratch).toBeGreaterThan(360);
     // the store class (a driver's own writes into its namespace roots), the config class (the
     // configuration's locked writer), the laws class (the generated law layer), the overlay class
     // (the package overlay), and the backups class (the sweep, the move, and a driver hook's
@@ -166,11 +168,11 @@ describe.concurrent('the durable write census: every write outside the store lan
     const s = scope(ROOT);
     const table = join(sandbox('durable-from'), 'table.txt');
     cpSync(TABLE, table);
-    const body = readFileSync(table, 'utf8').replace('from\tbase/.contexture/modules/unit/scripts/diagnose\tVB_DIR\tbase/.contexture/modules/unit/lib/verb.sh', 'from\tbase/.contexture/modules/unit/scripts/diagnose\tVB_DIR\tbase/.contexture/modules/unit/scripts/objective');
+    const body = readFileSync(table, 'utf8').replace('from\tbase/.contexture/modules/lane/scripts/create\tVB_DIR\tbase/.contexture/modules/unit/lib/verb.sh', 'from\tbase/.contexture/modules/lane/scripts/create\tVB_DIR\tbase/.contexture/modules/lane/scripts/show');
     writeFileSync(table, body);
     const r = await census(ROOT, s.files, table);
     expect(r.code).toBe(1);
-    expect(r.unproven).toEqual(['UNPROVEN from base/.contexture/modules/unit/scripts/diagnose: VB_DIR is no scratch variable base/.contexture/modules/unit/scripts/objective proves by assignment']);
+    expect(r.unproven).toEqual(['UNPROVEN from base/.contexture/modules/lane/scripts/create: VB_DIR is no scratch variable base/.contexture/modules/lane/scripts/show proves by assignment']);
   });
 
   it.each([
