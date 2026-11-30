@@ -1008,7 +1008,7 @@ impl In {
         for d in prune.iter().rev() {
             let mut dd = d.clone();
             while !dd.is_empty() && dd != b"/" && dd != self.ext && dd != self.state_root {
-                if std::fs::remove_dir(path_of(&dd)).is_err() {
+                if is_dir(&dd) && std::fs::remove_dir(path_of(&dd)).is_err() {
                     break;
                 }
                 dd = dirname(&dd);

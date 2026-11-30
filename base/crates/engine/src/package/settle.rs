@@ -596,7 +596,7 @@ fn prune(ws: &[u8], note: &Note) {
     for d in dirs.iter().rev() {
         let mut dd = d.clone();
         while !dd.is_empty() && dd != b"/" && dd.starts_with(ext.as_slice()) && dd != ext {
-            if fs::remove_dir(path_of(&dd)).is_err() {
+            if is_dir(&dd) && fs::remove_dir(path_of(&dd)).is_err() {
                 break;
             }
             dd = dirname(&dd);
