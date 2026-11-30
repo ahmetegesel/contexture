@@ -60,10 +60,10 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return r.rc;
     }
     out(&r.out);
+    let _ = std::io::stderr().write_all(&r.err);
     let mut relay = a.err.clone();
     relay.extend_from_slice(&nudge(root));
     let _ = std::io::stderr().write_all(&relay);
-    let _ = std::io::stderr().write_all(&r.err);
     0
 }
 

@@ -263,4 +263,13 @@ describe.concurrent('ctx unit list: the leftovers nudge', () => {
     expect([b.code, b.stdout, b.stderr]).toEqual([0, clean, '']);
     expect(probes(counter.calls()), 'no mark kept, so no probe').toBe(0);
   });
+
+  it('[the-record-r-nudge] a render warning and the nudge keep the shell order: the view warning first, then the nudge', async () => {
+    const sb = fresh(snap);
+    plantLeftovers(sb);
+    rmSync(join(sb, RECORD_ROOT, 'ln-b/backlog.md'), { force: true });
+    const r = await unit(sb, 'list');
+    expect(r.code).toBe(0);
+    expect(r.stderr).toBe(`WARNING: missing backlog: unit ln-b\n${nudge('3 items', 9)}`);
+  });
 });
