@@ -232,6 +232,15 @@ describe.concurrent('ctx unit record and the entry reads', () => {
     expect(anchored).not.toContain(`${D}-x-g1`);
   });
 
+  it('X-n [the-record-r11]: entry list --anchor= and --group= with an empty value read as no filter, as the shell dropped them', async () => {
+    const sb = fresh(sb0);
+    const all = (await must(unit(sb, 'entry', 'list', 'x-unit'))).stdout;
+    const anchor = await unit(sb, 'entry', 'list', 'x-unit', '--anchor=');
+    expect([anchor.code, anchor.stdout, anchor.stderr]).toEqual([0, all, '']);
+    const group = await unit(sb, 'entry', 'list', 'x-unit', '--group=');
+    expect([group.code, group.stdout, group.stderr]).toEqual([0, all, '']);
+  });
+
   it('RF2 [the-record-r14]: entry show --json carries the refs list after thread (empty when none); the text view prints the REF line', async () => {
     const sb = fresh(sb0);
     await must(unit(sb, 'record', 'x-unit', '--what=entry with a ref', `--slug=${D}-f-e1`, '--ref=file#.contexture/ctx'));

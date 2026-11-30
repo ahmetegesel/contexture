@@ -78,8 +78,14 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     for a in &rest[1..] {
         if a == b"--json" {
             json = true;
-        } else if a.starts_with(b"--anchor=") || a.starts_with(b"--group=") {
-            cargs.push(a.clone());
+        } else if let Some(v) = a.strip_prefix(b"--anchor=") {
+            if !v.is_empty() {
+                cargs.push(a.clone());
+            }
+        } else if let Some(v) = a.strip_prefix(b"--group=") {
+            if !v.is_empty() {
+                cargs.push(a.clone());
+            }
         } else {
             return unknown(b"entry list", a);
         }
