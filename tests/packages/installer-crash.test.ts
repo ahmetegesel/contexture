@@ -159,13 +159,15 @@ const points = (kind: 'install' | 'upgrade' | 'uninstall'): Point[] => [
 // own test so the kill never waits on the test's event loop; spawned before the test awaits
 const watcher = (script: string, args: string[]): ChildProcess => spawn('/bin/sh', ['-c', script, 'sh', ...args], { stdio: 'ignore' });
 const KILL = 'kill -s KILL -- "-$2"';
+// the point's delay, in hundredths of a second (the matrix names milliseconds 0, 2, 6, and 8)
+const pause = (delay: number | undefined): string => (delay === undefined || delay === 0 ? '' : `sleep "0.0${String(delay).padStart(2, '0')}"; `);
 const whenPlan = (stageDir: string, delay: number, pgid: number): ChildProcess =>
-  watcher(`until [ -e "$1/plan" ]; do :; done; sleep "$3"; ${KILL}`, [stageDir, String(pgid), String(delay)]);
+  watcher(`until [ -e "$1/plan" ]; do :; done; ${pause(delay)}${KILL}`, [stageDir, String(pgid)]);
 const whenPlanAt = (stageDir: string, delay: number, pgid: number): ChildProcess =>
-  watcher(`until [ -e "$1" ]; do :; done; sleep "$3"; ${KILL}`, [stageDir, String(pgid), String(delay)]);
-const whenExists = (p: string, pgid: number): ChildProcess => watcher(`until [ -e "$1" ]; do :; done; ${KILL}`, [p, String(pgid)]);
-const whenHolds = (p: string, marker: string, pgid: number): ChildProcess => watcher(`until grep -q "$3" "$1" 2>/dev/null; do :; done; ${KILL}`, [p, String(pgid), marker]);
-const whenGone = (p: string, pgid: number): ChildProcess => watcher(`while [ -e "$1" ]; do :; done; ${KILL}`, [p, String(pgid)]);
+  watcher(`until [ -e "$1" ]; do :; done; ${pause(delay)}${KILL}`, [stageDir, String(pgid)]);
+const whenExists = (p: string, pgid: number, delay?: number): ChildProcess => watcher(`until [ -e "$1" ]; do :; done; ${pause(delay)}${KILL}`, [p, String(pgid)]);
+const whenHolds = (p: string, marker: string, pgid: number, delay?: number): ChildProcess => watcher(`until grep -q "$3" "$1" 2>/dev/null; do :; done; ${pause(delay)}${KILL}`, [p, String(pgid), marker]);
+const whenGone = (p: string, pgid: number, delay?: number): ChildProcess => watcher(`while [ -e "$1" ]; do :; done; ${pause(delay)}${KILL}`, [p, String(pgid)]);
 
 interface Landing {
   at: string;
@@ -191,13 +193,13 @@ async function killAt(sb: string, launched: Launched, at: Point): Promise<Landin
     w = at.gone ? whenGone(p, pid) : at.marker === undefined ? whenExists(p, pid) : whenHolds(p, at.marker, pid);
     atLabel = `${at.gone ? 'after' : 'after'} ${at.file}${at.marker ? ' reads v2' : at.gone ? ' went' : ' appeared'}`;
   } else if ('record' in at) {
-    w = at.gone ? whenGone(rec, pid) : at.marker === undefined ? whenExists(rec, pid) : whenHolds(rec, at.marker, pid);
+    w = at.gone ? whenGone(rec, pid, at.record) : at.marker === undefined ? whenExists(rec, pid, at.record) : whenHolds(rec, at.marker, pid, at.record);
     atLabel = `${at.gone ? 'after the record went' : `record${at.marker ? ' reads v2' : ''}`} +${at.record} ms`;
   } else if ('done' in at) {
-    w = whenExists(join(dir, 'done'), pid);
+    w = whenExists(join(dir, 'done'), pid, at.done);
     atLabel = `done +${at.done} ms`;
   } else {
-    w = whenGone(dir, pid);
+    w = whenGone(dir, pid, at.stageGone);
     atLabel = `stage gone +${at.stageGone} ms`;
   }
   const r = await launched.result;
