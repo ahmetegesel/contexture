@@ -55,7 +55,7 @@ fn ctx(ws: &Path) -> Command {
 
 fn resolver(ws: &Path, args: &[&str], input: &str) -> Output {
     let mut c = Command::new(ws.join(".contexture/storage/scripts/driver-resolver.exe"));
-    c.args(args).current_dir(ws).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(args).current_dir(ws).env("CTX_ROOT", ws).env_remove("CTX_DIR").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = c.spawn().unwrap();
     child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
     child.wait_with_output().unwrap()
@@ -142,7 +142,7 @@ fn a_live_namespace_lock_is_waited_on_and_taken_over_at_its_holders_end() {
     let live = holder();
     lock(&w, "store-m.lock", live.id());
     let mut c = Command::new(w.join(".contexture/storage/scripts/driver-resolver.exe"));
-    c.args(["store.put", "m", "z/q"]).current_dir(&w).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(["store.put", "m", "z/q"]).current_dir(&w).env("CTX_ROOT", &w).env_remove("CTX_DIR").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut put = c.spawn().unwrap();
     put.stdin.take().unwrap().write_all(b"q\n").unwrap();
     std::thread::sleep(Duration::from_millis(300));
@@ -213,7 +213,7 @@ fn a_rename_onto_a_held_file_lands_after_the_hold_ends() {
     assert_eq!(resolver(&w, &["store.put", "m", "x/q"], "old\n").status.code(), Some(0));
     let held = fs::OpenOptions::new().read(true).share_mode(0).open(w.join("data/x/q.md")).unwrap();
     let mut c = Command::new(w.join(".contexture/storage/scripts/driver-resolver.exe"));
-    c.args(["store.put", "m", "x/q"]).current_dir(&w).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(["store.put", "m", "x/q"]).current_dir(&w).env("CTX_ROOT", &w).env_remove("CTX_DIR").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut put = c.spawn().unwrap();
     put.stdin.take().unwrap().write_all(b"new\n").unwrap();
     std::thread::sleep(Duration::from_millis(300));
@@ -230,7 +230,7 @@ fn a_rename_onto_a_file_held_past_the_budget_refuses_with_the_old_value() {
     assert_eq!(resolver(&w, &["store.put", "m", "x/q"], "old\n").status.code(), Some(0));
     let held = fs::OpenOptions::new().read(true).share_mode(0).open(w.join("data/x/q.md")).unwrap();
     let mut c = Command::new(w.join(".contexture/storage/scripts/driver-resolver.exe"));
-    c.args(["store.put", "m", "x/q"]).current_dir(&w).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(["store.put", "m", "x/q"]).current_dir(&w).env("CTX_ROOT", &w).env_remove("CTX_DIR").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut put = c.spawn().unwrap();
     put.stdin.take().unwrap().write_all(b"new\n").unwrap();
     std::thread::sleep(Duration::from_millis(2600));

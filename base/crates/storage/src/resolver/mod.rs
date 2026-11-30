@@ -282,7 +282,10 @@ impl Res {
         let args: Vec<&[u8]> = std::iter::once(self.method.as_slice()).chain(a.iter().map(|x| x.as_slice())).collect();
         match self.command(path, &args, false).status() {
             Ok(s) => std::process::exit(status_rc(s)),
-            Err(e) => std::process::exit(spawn_rc(&e)),
+            Err(e) => {
+                err_line(&spawn_line(&self.me, path, &e));
+                std::process::exit(spawn_rc(&e))
+            }
         }
     }
 
