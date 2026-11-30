@@ -70,6 +70,18 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return usage(&lbl);
     }
     let pc = first.clone();
+    if !wire::word_ok(&pc) {
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            &wire::cat(&[
+                b"malformed container name '",
+                &wire::escape(&pc),
+                b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
+            ]),
+        );
+    }
     if pc == wire::CONTAINERS {
         return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"check reads a declared container; the containers container has its fixed schema");
     }
@@ -91,7 +103,10 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         Err(rc) => return rc,
     };
     let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
-    let values = store.get_many(&refs).unwrap_or_else(|_| vec![None; keys.len()]);
+    let values = match store.get_many(&refs) {
+        Ok(v) => v,
+        Err(f) => return wire::frame(&lbl, &f),
+    };
     let mut out = Vec::new();
     let mut bad = false;
     for (i, k) in keys.iter().enumerate() {

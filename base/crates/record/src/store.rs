@@ -113,6 +113,10 @@ impl Store {
             return Ok(vec![self.get(keys[0])?]);
         }
         let ans = self.call(b"store.get", keys, b"")?;
+        let malformed = || Fail { rc: 2, stderr: b"store.get: error: the get answer is malformed (ERR_STORAGE_READ)\n".to_vec() };
+        if ctx_storage::json::flatten(&ans).is_err() {
+            return Err(malformed());
+        }
         let mut out: Vec<Option<Vec<u8>>> = Vec::new();
         let mut pos = 0;
         while let Some(p) = find_bytes(&ans[pos..], b"\"key\":\"") {
@@ -160,6 +164,9 @@ impl Store {
             });
             out.push(value);
             pos = next_key;
+        }
+        if out.len() != keys.len() {
+            return Err(malformed());
         }
         Ok(out)
     }

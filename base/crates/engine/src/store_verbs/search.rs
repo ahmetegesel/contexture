@@ -67,7 +67,10 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         Err(rc) => return rc,
     };
     let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
-    let values = store.get_many(&refs).unwrap_or_else(|_| vec![None; keys.len()]);
+    let values = match store.get_many(&refs) {
+        Ok(v) => v,
+        Err(f) => return wire::frame(&lbl, &f),
+    };
     let mut live: Vec<Vec<u8>> = Vec::new();
     for (i, k) in keys.iter().enumerate() {
         let raw = values.get(i).cloned().flatten().unwrap_or_default();

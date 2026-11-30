@@ -262,7 +262,10 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
             Err(rc) => return rc,
         };
         let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
-        let values = store.get_many(&refs).unwrap_or_else(|_| vec![None; keys.len()]);
+        let values = match store.get_many(&refs) {
+            Ok(v) => v,
+            Err(f) => return wire::frame(&lbl, &f),
+        };
         let mut shown = 0usize;
         let mut body = Vec::new();
         if json {
@@ -305,7 +308,10 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
         Err(rc) => return rc,
     };
     let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
-    let values = store.get_many(&refs).unwrap_or_else(|_| vec![None; keys.len()]);
+    let values = match store.get_many(&refs) {
+        Ok(v) => v,
+        Err(f) => return wire::frame(&lbl, &f),
+    };
     let mut shown = 0usize;
     let mut body = Vec::new();
     if json {
