@@ -180,9 +180,7 @@ fn rows(flat: &[u8], query: &[u8], allow: &[Vec<u8>], limit: &[u8], json: bool) 
         return 0;
     }
     out.extend_from_slice(&wire::cat(&[b"search \"", query, b"\": ", total.to_string().as_bytes(), if total == 1 { b" match" } else { b" matches" }]));
-    if total > 0 {
-        out.extend_from_slice(&wire::cat(&[b", ", shown.to_string().as_bytes(), b" shown"]));
-    }
+    out.extend_from_slice(&wire::cat(&[b", ", shown.to_string().as_bytes(), b" shown"]));
     out.push(b'\n');
     for (key, snip) in found.iter().take(shown) {
         let (container, id) = split_key(key);

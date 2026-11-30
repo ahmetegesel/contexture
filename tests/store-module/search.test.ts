@@ -48,6 +48,12 @@ describe.concurrent('the store search: the shared search shape', () => {
     expect(t.rows.map((x: { id: string }) => x.id)).toEqual(['a-needle', 'b-plain']);
   });
 
+  it('[store-r9] the text form of zero hits keeps the ", 0 shown" count', async () => {
+    const r = await store(sandbox(), ['search', 'nothing-matches-this']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toBe('search "nothing-matches-this": 0 matches, 0 shown\nread one: ctx store get <container>/<id> (the address after store#)\n');
+  });
+
   it('[store-r9] zero hits is an answer: rc 0, total 0', async () => {
     const r = await store(sandbox(), ['search', 'nothing-matches-this', '--json']);
     expect([r.code, r.stdout, r.stderr]).toEqual([0, '{"query":"nothing-matches-this","mode":"exact","total":0,"rows":[]}\n', '']);
