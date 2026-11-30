@@ -153,7 +153,8 @@ pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
     if text.ends_with(b"\n") {
         lines.next_back();
     }
-    for (i0, line) in lines.enumerate() {
+    for (i0, raw) in lines.enumerate() {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
         let n = i0 + 1;
         if let Some(k) = cur {
             if line.starts_with(b"  ") {
@@ -405,6 +406,18 @@ mod tests {
         }
         assert_eq!(parse(b"a ::\n  x\na ::\n  y\n").unwrap_err().message, b"field 'a' appears twice".to_vec());
         assert_eq!(malformed_message(&plain(2)), b"the record is malformed at line 2".to_vec());
+    }
+
+    #[test]
+    fn a_record_of_crlf_lines_reads_as_its_lf_twin_and_writes_lf() {
+        let lf = b"what ::\n  a\n  b\nstatus: \"OPEN\"\nf: \"x\"\n";
+        let crlf = b"what ::\r\n  a\r\n  b\r\nstatus: \"OPEN\"\r\nf: \"x\"\r\n";
+        let a = parse(lf).unwrap();
+        let b = parse(crlf).unwrap();
+        assert_eq!(a.emit(&[b"what".to_vec(), b"status".to_vec()]), lf.to_vec());
+        assert_eq!(b.emit(&[b"what".to_vec(), b"status".to_vec()]), lf.to_vec());
+        assert_eq!(b.value(b"what"), b"a\nb".to_vec());
+        assert_eq!(b.value(b"f"), b"x".to_vec());
     }
 
     #[test]

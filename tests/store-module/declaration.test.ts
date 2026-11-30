@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { declare, declareFlags, EXISTS, IDEAS, INV, MISSING, refused, snapshot, store, stored, SV } from './support';
 
@@ -13,6 +15,17 @@ const IDEAS_RECORD = [
 ].join('\n');
 
 describe.concurrent('the store declarations: the containers container', () => {
+  it('[native-builtins criterion 4] a stored declaration of CRLF lines reads as its LF twin, and a write lands LF', async () => {
+    const sb = sandbox();
+    await declare(sb, 'crlf', 'given', ['what: required line']);
+    const file = join(sb, '.contexture/store/containers/crlf');
+    const before = await store(sb, ['get', 'containers/crlf']);
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/\n/g, '\r\n'));
+    expect(await store(sb, ['get', 'containers/crlf'])).toEqual(before);
+    expect((await store(sb, ['set', 'containers/crlf', '--description=the changed crlf container'])).code).toBe(0);
+    expect(readFileSync(file, 'utf8')).not.toContain('\r');
+  });
+
   it('[store-r1] put containers/<name> declares a container in one record, prints its name, and get reads it whole', async () => {
     const sb = sandbox();
     const put = await store(sb, ['put', 'containers/ideas', ...declareFlags('the ideas container', 'given', IDEAS)]);
