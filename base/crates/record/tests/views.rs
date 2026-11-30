@@ -76,7 +76,8 @@ fn the_active_listings_print_the_four_surviving_views() {
 }
 
 #[test]
-fn the_views_read_their_inline_answers() {    let refs = br#"{"unit":"tc67-c","referrers":["tc67-a","tc67-b"],"rows":[{"unit":"tc67-d","kind":"entry","id":"2026-11-14-d1","ref":"unit#tc67-c/task/t1"}]}"#;
+fn the_views_read_their_inline_answers() {
+    let refs = br#"{"unit":"tc67-c","referrers":["tc67-a","tc67-b"],"rows":[{"unit":"tc67-d","kind":"entry","id":"2026-11-14-d1","ref":"unit#tc67-c/task/t1"}]}"#;
     let (out, err, rc) = view("refs_to", Inputs::default(), refs).unwrap();
     assert_eq!((err, rc), (Vec::new(), 0));
     assert_eq!(String::from_utf8_lossy(&out), String::from_utf8_lossy(&expected("refs_to.txt")));
