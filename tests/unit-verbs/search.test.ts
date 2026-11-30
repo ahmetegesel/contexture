@@ -86,6 +86,15 @@ describe.concurrent('ctx unit search on posix', () => {
     }
   });
 
+  it('X-m [the-record-r13]: a snippet holding an embedded carriage return prints it as \\r, the row encoder the shell used', async () => {
+    const sb = fresh(sb0);
+    await must(run(sb, ['lane', 'report', 'x-unit', 'x-lane'], { input: '@report x-lane\nVERDICT :: alpha\rbeta zzcr needle\n' }));
+    const r = await search(sb, 'zzcr', '--unit=x-unit', '--json');
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain('alpha\\rbeta zzcr needle');
+    expect(r.stdout).not.toContain('\\u000d');
+  });
+
   it('X-m [the-record-r13]: under the fan-out marker the unit answers entities only, a type it does not hold zero hits, and an unregistered mode falls back to exact', async () => {
     const sb = fresh(sb0);
     const env = { CTX_SEARCH_FANOUT: '1' };

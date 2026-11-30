@@ -381,7 +381,7 @@ fn row(cont: &[u8], ty: &[u8], id: &[u8], addr: &[u8], snip: &[u8], read: &[u8],
 }
 
 fn jstr(v: &[u8]) -> Vec<u8> {
-    wire::cat(&[b"\"", &wire::jesc(v), b"\""])
+    wire::cat(&[b"\"", &wire::jesc_rows(v), b"\""])
 }
 
 /// The payload escape decoded.

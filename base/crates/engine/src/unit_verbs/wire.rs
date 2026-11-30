@@ -222,10 +222,27 @@ pub fn jesc(v: &[u8]) -> Vec<u8> {
     o
 }
 
+/// The search row encoder: the shell's search-rows.awk jesc, which escapes a carriage return as
+/// \r and leaves a DEL byte raw, beside the get JSON's one jesc.
+pub fn jesc_rows(v: &[u8]) -> Vec<u8> {
+    let mut o = Vec::with_capacity(v.len() + 2);
+    for &c in v {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            c if (1..32).contains(&c) => o.extend_from_slice(format!("\\u{:04x}", c).as_bytes()),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
 /// The first stderr line's message, the "<function>: error: " prefix stripped, for a verb's
 /// own refusal over the record's.
-pub fn message(f: &Fail) -> Vec<u8> {
-    let first = f.stderr.split(|&c| c == b'\n').next().unwrap_or_default();
+pub fn message(f: &Fail) -> Vec<u8> {    let first = f.stderr.split(|&c| c == b'\n').next().unwrap_or_default();
     match first.windows(9).position(|w| w == b": error: ") {
         Some(p) => first[p + 9..].to_vec(),
         None => first.to_vec(),
@@ -234,12 +251,13 @@ pub fn message(f: &Fail) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{jesc, slug_ok};
+    use super::{jesc, jesc_rows, slug_ok};
 
     #[test]
     fn the_shared_rules_read_the_shells() {
         assert!(slug_ok(b"a-b_c9") && !slug_ok(b"-a") && !slug_ok(b"a b") && !slug_ok(b""));
         assert_eq!(jesc(b"a\"b\\c\n"), b"a\\\"b\\\\c\\n".to_vec());
         assert_eq!(jesc(b"a\x7fb"), b"a\x7fb".to_vec());
+        assert_eq!(jesc_rows(b"a\rb\x7fc"), b"a\\rb\x7fc".to_vec());
     }
 }
