@@ -51,8 +51,32 @@ fn the_record_views_print_the_shell_renderer_bytes() {
 }
 
 #[test]
-fn the_views_read_their_inline_answers() {
-    let refs = br#"{"unit":"tc67-c","referrers":["tc67-a","tc67-b"],"rows":[{"unit":"tc67-d","kind":"entry","id":"2026-11-14-d1","ref":"unit#tc67-c/task/t1"}]}"#;
+fn the_active_listings_print_the_four_surviving_views() {
+    // the compliance fixture's session.active answer, the retired renderer matrix's input for
+    // these four views, kept as the canonical answer the views render over
+    let answer = br#"{"store":"present","units":[{"unit":"verb-ref","status":"ACTIVE","current_anchor":"A1","objective":"compliance unit verb-ref","repos":[],"ref_sessions":null,"extra_fields":[],"extra_lines":[],"next_task":null,"task_count":0,"backlog_present":true},{"unit":"verb-u","status":"ACTIVE","current_anchor":"A2","objective":"The verb fixture unit","repos":["alpha","beta"],"ref_sessions":["verb-ref"],"extra_fields":[],"extra_lines":[],"next_task":{"slug":"active-task","status":"IN_PROGRESS"},"task_count":4,"backlog_present":true}]}"#;
+    let (out, err, rc) = view("active", Inputs::default(), answer).unwrap();
+    assert_eq!((err, rc), (Vec::new(), 0));
+    assert_eq!(String::from_utf8_lossy(&out), String::from_utf8_lossy(&expected("active.txt")));
+    let (out, err, rc) = view("list_all", Inputs::default(), answer).unwrap();
+    assert_eq!((err, rc), (Vec::new(), 0));
+    assert_eq!(String::from_utf8_lossy(&out), String::from_utf8_lossy(&expected("list_all.txt")));
+    let (out, err, rc) = view("active", Inputs { has_repo: true, repo: b"alpha".to_vec(), ..Inputs::default() }, answer).unwrap();
+    assert_eq!((err, rc), (Vec::new(), 0));
+    assert_eq!(String::from_utf8_lossy(&out), String::from_utf8_lossy(&expected("active-repo.txt")));
+    let (out, err, rc) = view("list_all", Inputs { has_repo: true, repo: b"alpha".to_vec(), ..Inputs::default() }, answer).unwrap();
+    assert_eq!((err, rc), (Vec::new(), 0));
+    assert_eq!(String::from_utf8_lossy(&out), String::from_utf8_lossy(&expected("list_all-repo.txt")));
+
+    let mut planted = answer.to_vec();
+    let at = planted.windows(4).position(|w| w == b"\"A1\"").unwrap();
+    planted[at + 2] = b'9';
+    let (out, _, _) = view("active", Inputs::default(), &planted).unwrap();
+    assert_ne!(String::from_utf8_lossy(&out), String::from_utf8_lossy(&expected("active.txt")));
+}
+
+#[test]
+fn the_views_read_their_inline_answers() {    let refs = br#"{"unit":"tc67-c","referrers":["tc67-a","tc67-b"],"rows":[{"unit":"tc67-d","kind":"entry","id":"2026-11-14-d1","ref":"unit#tc67-c/task/t1"}]}"#;
     let (out, err, rc) = view("refs_to", Inputs::default(), refs).unwrap();
     assert_eq!((err, rc), (Vec::new(), 0));
     assert_eq!(String::from_utf8_lossy(&out), String::from_utf8_lossy(&expected("refs_to.txt")));

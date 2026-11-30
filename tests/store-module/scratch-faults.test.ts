@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { exec } from '../support/exec';
 import { sandbox as tmp } from '../support/sandbox';
 import { run } from '../support/unit';
 import { declare, snapshot, store, storeState } from './support';
@@ -48,6 +49,16 @@ describe.concurrent('the store relays the storage layer refusals under its own n
     const r = await run(sb, ['store', 'list', 'items'], { env: { CTX_STORE_RESOLVER: wrapper } });
     expect(storeState(sb)).toBe(before);
     expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'store list: error: the get answer is malformed (ERR_STORAGE_READ)\n']);
+  });
+
+  it('[store-r4, store-r8] a put whose stdin is closed refuses rc 2 ERR_STORAGE_READ, writing nothing, where the same put with a body lands', async () => {
+    const sb = sandbox();
+    const before = storeState(sb);
+    const closed = await exec('sh', ['-c', 'exec "$@" <&-', 'sh', './.contexture/ctx', 'store', 'put', 'items/newstdin', '--what=held', '--stdin=note'], { cwd: sb });
+    expect(storeState(sb)).toBe(before);
+    expect([closed.code, closed.stdout, closed.stderr]).toEqual([2, '', 'store put: error: cannot read the block on stdin (ERR_STORAGE_READ)\n']);
+    expect((await store(sb, ['put', 'items/newstdin', '--what=held', '--stdin=note'], 'a body\n')).code).toBe(0);
+    expect((await store(sb, ['get', 'items/newstdin'])).stdout).toBe('what: "held"\nnote ::\n  a body\n');
   });
 
   it('[store-r3, store-r8] the same writes land with nothing planted', async () => {
