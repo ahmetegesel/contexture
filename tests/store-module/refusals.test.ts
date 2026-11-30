@@ -24,6 +24,8 @@ const CASES: Case[] = [
   ['a bad id', ['put', 'items/-bad', '--what=w'], '', INV, "malformed id '-bad' (letters, digits, underscore, and dash, starting with a letter or digit)"],
   ['a ref outside the full address grammar', put('--add-ref=journal slug'), '', INV, "malformed ref 'journal slug': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes"],
   ['a ref with no owner', put('--add-ref=#x'), '', INV, "malformed ref '#x': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes"],
+  ['a list item added twice', ['put', 'items/new', '--what=w', '--add-tags=a', '--add-tags=a'], '', INV, "field 'tags' already holds 'a'"],
+  ['an absent list item removed', ['set', 'items/held', '--remove-tags=z'], '', INV, "field 'tags' holds no item 'z'"],
   ['a set form on the ref list', put('--ref=unit#u/t'), '', INV, "field 'ref' is a list: add or remove its items"],
   ['an empty value', put('--status='), '', INV, "field 'status': an empty value (unset removes a field)"],
   ['a set on a list field', put('--tags=a'), '', INV, "field 'tags' is a list: add or remove its items"],

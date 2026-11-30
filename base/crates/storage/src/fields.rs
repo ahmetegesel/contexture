@@ -431,7 +431,7 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
                 match work.field_mut(&f) {
                     Some(fd) if fd.shape == Shape::Line => {
                         if fd.values.iter().any(|x| x == v) {
-                            return Err(field_fail("ERR_INVALID_ARGUMENT", &f, &[b"already holds '", v, b"'"]));
+                            return Err(bare_fail("ERR_INVALID_ARGUMENT", &f, &[b"already holds '", v, b"'"]));
                         }
                         fd.values.push(v.clone());
                     }
@@ -440,10 +440,10 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
             }
             Action::Remove(_, v) => {
                 let Some(fd) = work.field_mut(&f).filter(|fd| fd.shape == Shape::Line) else {
-                    return Err(field_fail("ERR_INVALID_ARGUMENT", &f, &[b"holds no item '", v, b"'"]));
+                    return Err(bare_fail("ERR_INVALID_ARGUMENT", &f, &[b"holds no item '", v, b"'"]));
                 };
                 let Some(j) = fd.values.iter().position(|x| x == v) else {
-                    return Err(field_fail("ERR_INVALID_ARGUMENT", &f, &[b"holds no item '", v, b"'"]));
+                    return Err(bare_fail("ERR_INVALID_ARGUMENT", &f, &[b"holds no item '", v, b"'"]));
                 };
                 fd.values.remove(j);
                 if fd.values.is_empty() {
@@ -670,6 +670,14 @@ mod tests {
         assert_eq!(
             err(apply(&d, b"", &[Action::Set(b"tags".to_vec(), b"a".to_vec())], b"")),
             "ERR_INVALID_ARGUMENT: field 'tags' is a list: add or remove its items"
+        );
+        assert_eq!(
+            err(apply(&d, b"", &[Action::Add(b"tags".to_vec(), b"a".to_vec()), Action::Add(b"tags".to_vec(), b"a".to_vec())], b"")),
+            "ERR_INVALID_ARGUMENT: field 'tags' already holds 'a'"
+        );
+        assert_eq!(
+            err(apply(&d, b"", &[Action::Remove(b"tags".to_vec(), b"z".to_vec())], b"")),
+            "ERR_INVALID_ARGUMENT: field 'tags' holds no item 'z'"
         );
         assert_eq!(
             err(apply(&d, b"", &[Action::Set(b"colour".to_vec(), b"red".to_vec())], b"")),
