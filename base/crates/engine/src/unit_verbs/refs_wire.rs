@@ -60,7 +60,9 @@ fn suggest(root: &[u8], t: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
     // <unit> in the answer
     let stand = unit == b"<unit>";
     let u: &[u8] = if stand { b".unit." } else { unit };
-    let out = classify(t, u, &repos(root))?;
+    // MG_REPOS is read for a corpus doc path alone, as vb_ref_full read it
+    let repos = if t.strip_prefix(b"./").unwrap_or(t).starts_with(b"docs/") { repos(root) } else { Vec::new() };
+    let out = classify(t, u, &repos)?;
     // a rewrite whose address is not an address (a pointer glued to text) stays as it stands
     if (out.starts_with(b"unit#") || out.starts_with(b"store#") || out.starts_with(b"docs#")) && !addr_ok(&out) {
         return None;
