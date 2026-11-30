@@ -31,6 +31,8 @@ The unit is also the memory boundary. A returning session loads that one unit, n
 
 `journal.md` is the memory: the running record of what happened. Entries land as things happen, never batched at the end, and they are never edited afterward; a revision supersedes its predecessor by reference. Each entry carries what happened, the result, and why the next step follows. The journal exists to rebuild the working context from scratch: a fresh boot loads the live entries and nothing else, and holds the position without the conversation.
 
+Because the load is the live entries, a closer is a compressed replacement for what it closes, not a pointer: it carries what a reader with the live load needs for the next decision, may lean on a live artifact (the receipt, the finding, the task, the state), and must carry the material from a closed entry, a lane report, or another unit, since the fetch is not guaranteed. A task's completion folds its execution events into its receipt, one done closer per topic with the receipt and the lane reports as refs; a new boot supersedes the handoff it resumed from. Subtract lines, never the load-bearing fact.
+
 `knowledge.md` holds what was settled, written at decision and discovery moments. Each finding points at the full version in the record, or carries the whole story itself when no stable version exists. Knowledge is where answers accumulate; the journal is where they were found.
 
 `lanes/` holds delegated work, one folder per dispatch; its own section follows.
