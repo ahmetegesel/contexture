@@ -117,6 +117,16 @@ describe.concurrent('ctx unit task', () => {
     expect((await unit(sb, 'task', 'show', 'x-unit', 'x-refs', '--json')).stdout).toContain('"refs":["file#.contexture/ctx","file#.contexture/modules"]');
   });
 
+  it('X-b2 [the-record-r14]: a REFS list splits with blanks round its brackets, as lib/verb.sh did', async () => {
+    const sb = fresh(x);
+    const added = await unit(sb, 'task', 'add', 'x-unit', 'x-refs-space', '--objective=Refs with blanks', '--refs= [file#.contexture/ctx] ');
+    expect([added.code, added.stderr]).toEqual([0, '']);
+    expect((await unit(sb, 'task', 'show', 'x-unit', 'x-refs-space', '--json')).stdout).toContain('"refs":["file#.contexture/ctx"]');
+    const updated = await unit(sb, 'task', 'update', 'x-unit', 'x-refs-space', '--refs= [file#.contexture/ctx, file#.contexture/modules]');
+    expect([updated.code, updated.stderr]).toEqual([0, '']);
+    expect((await unit(sb, 'task', 'show', 'x-unit', 'x-refs-space', '--json')).stdout).toContain('"refs":["file#.contexture/ctx","file#.contexture/modules"]');
+  });
+
   it('X-g: task update adds the description, criteria, and details the block lacked', async () => {
     const sb = fresh(x);
     await must(unit(sb, 'task', 'add', 'x-unit', 'x-upd', '--objective=Update target'));

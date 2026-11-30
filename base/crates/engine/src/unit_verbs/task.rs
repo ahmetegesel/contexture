@@ -414,14 +414,17 @@ fn refs_payload(root: &[u8], label: &[u8], unit: &[u8], value: &[u8], p: &mut Pa
     p.list(root, b"refs", &listed).err()
 }
 
-/// vb_refs_split: the elements of a REFS value, brackets dropped, commas and blanks separating.
+/// vb_refs_split: the elements of a REFS value, one bracket dropped at either end after the blanks
+/// round it, commas and blanks separating.
 fn refs_split(value: &[u8]) -> Vec<Vec<u8>> {
     let mut s = value;
-    if s.first() == Some(&b'[') {
-        s = &s[1..];
+    let lead = s.iter().take_while(|&&c| c == b' ' || c == b'\t').count();
+    if s.get(lead) == Some(&b'[') {
+        s = &s[lead + 1..];
     }
-    if s.last() == Some(&b']') {
-        s = &s[..s.len() - 1];
+    let tail = s.iter().rev().take_while(|&&c| c == b' ' || c == b'\t').count();
+    if tail < s.len() && s[s.len() - tail - 1] == b']' {
+        s = &s[..s.len() - tail - 1];
     }
     s.split(|&c| c == b',' || c == b' ' || c == b'\t').filter(|e| !e.is_empty()).map(|e| e.to_vec()).collect()
 }
