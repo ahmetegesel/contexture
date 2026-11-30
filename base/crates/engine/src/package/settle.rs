@@ -274,6 +274,12 @@ fn record(state: &[u8], pkg: &[u8]) -> Vec<u8> {
     q(&[state, b"/", pkg, b".files"])
 }
 
+/// A stage named with this run's pid cannot be a live run of the package: a settle runs before
+/// its caller makes its own stage.
+fn mine(pid: &[u8]) -> bool {
+    pid == std::process::id().to_string().as_bytes()
+}
+
 fn swept_before_note(stage: &[u8], pid: &[u8], label: &[u8]) {
     remove_stage(stage);
     say(label, &q(&[b"swept the stage a dead run left (pid ", pid, b") before its note"]));
@@ -296,7 +302,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
         let mark = [DONE, PLAN].into_iter().find(|m| is_file(&q(&[&stage, b"/", m])));
         let Some(mark) = mark else {
             let Some(pid) = stage_pid(&n) else { continue };
-            if alive(&pid) {
+            if alive(&pid) && !mine(&pid) {
                 continue;
             }
             swept_before_note(&stage, &pid, label);
@@ -304,7 +310,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
         };
         let Some(read) = read_note(&fs::read(path_of(&q(&[&stage, b"/", mark]))).unwrap_or_default()) else {
             let Some(pid) = stage_pid(&n) else { continue };
-            if alive(&pid) {
+            if alive(&pid) && !mine(&pid) {
                 continue;
             }
             swept_before_note(&stage, &pid, label);

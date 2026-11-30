@@ -168,6 +168,17 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     expect(treeState(join(sb, NS)), 'the keys are left').toBe('');
   });
 
+  it('[the-engine-r-pk1cr] a stage named with the run own pid is swept, not refused as its own', async () => {
+    const sb = stage('posix', 'settle-self-stage');
+    build(sb);
+    const root = join(sb, 'catalog', PKG);
+    const script = `mkdir -p .contexture/extensions/.state/.stage.$$/files && exec ./.contexture/ctx package install '${root}'`;
+    const r = await exec('/bin/sh', ['-c', script], { cwd: sb, timeout: 600_000 });
+    expect(r.code, r.stderr).toBe(0);
+    expect(stages(sb), 'the stage named with the run own pid still stands').toEqual([]);
+    recordConsistent(sb);
+  });
+
   it('[the-engine-r-pk1cr] a wide upgrade with unicode, a mode, a stale file, and a dropped hook lands the whole run at its instants', { timeout: 600_000 }, async () => {
     const id = 'settle-wide';
     const FILES = Array.from({ length: 12 }, (_, i) => `rhythms/r${String(i).padStart(2, '0')}.md`);
