@@ -1,0 +1,1277 @@
+//! The record's text views, render.awk in process: a storage answer flattened to path lines and
+//! printed as one of the module's text forms (the load, the board, the audit, the lists, the
+//! shows, the search, a resolve, the lane documents). The views read the same flattened answer
+//! the shell renderer read, so a record prints the same bytes on every backend.
+
+use std::collections::{BTreeSet, HashMap};
+
+/// Byte strings joined without a separator.
+macro_rules! cat {
+    ($($x:expr),* $(,)?) => {{
+        let mut v: Vec<u8> = Vec::new();
+        $( v.extend_from_slice($x); )*
+        v
+    }};
+}
+
+/// One flattened path: the flavour its separator marks and the text after it.
+#[derive(Clone, Copy, PartialEq)]
+enum Val {
+    Str,
+    Arr,
+    Null,
+    Bool,
+    Num,
+}
+
+/// The flattened answer, keyed by path, with the value text as the flattener wrote it.
+pub struct Flat {
+    v: HashMap<Vec<u8>, (Val, Vec<u8>)>,
+}
+
+impl Flat {
+    /// The path lines the storage flattener prints, read as json.awk's reader read them.
+    pub fn new(flat: &[u8]) -> Flat {
+        let mut v = HashMap::new();
+        for line in ctx_storage::json::lines(flat) {
+            let Some(pos) = line.iter().position(|&c| matches!(c, b'=' | b':' | b'#')) else { continue };
+            let tail = &line[pos + 1..];
+            let val = match (line[pos], tail) {
+                (b'=', _) => Val::Str,
+                (b'#', _) => Val::Arr,
+                (_, b"null") => Val::Null,
+                (_, b"true" | b"false") => Val::Bool,
+                _ => Val::Num,
+            };
+            v.insert(line[..pos].to_vec(), (val, tail.to_vec()));
+        }
+        Flat { v }
+    }
+
+    /// A path's text, the same read the views make.
+    pub fn field(&self, p: &[u8]) -> Vec<u8> {
+        self.sv(p)
+    }
+
+    /// Every path under a prefix with its value text, for a caller that sums an answer.
+    pub fn entries(&self, prefix: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let mut v: Vec<(Vec<u8>, Vec<u8>)> = self.v.iter().filter(|(k, _)| k.starts_with(prefix)).map(|(k, e)| (k.clone(), e.1.clone())).collect();
+        v.sort();
+        v
+    }
+
+    fn ex(&self, p: &[u8]) -> bool {
+        self.v.contains_key(p)
+    }
+
+    fn raw(&self, p: &[u8]) -> Option<&(Val, Vec<u8>)> {
+        self.v.get(p)
+    }
+
+    fn num(&self, p: &[u8]) -> Vec<u8> {
+        self.raw(p).map(|v| v.1.clone()).unwrap_or_default()
+    }
+
+    /// znull: the path answered null as an object of its own (an object prints no line).
+    fn znull(&self, p: &[u8]) -> bool {
+        matches!(self.raw(p), Some((Val::Null, _)))
+    }
+
+    fn nul(&self, p: &[u8]) -> bool {
+        matches!(self.raw(p), None | Some((Val::Null, _)))
+    }
+
+    /// nn: an array's count, 0 for every other path.
+    fn nn(&self, p: &[u8]) -> usize {
+        match self.raw(p) {
+            Some((Val::Arr, t)) => String::from_utf8_lossy(t).parse().unwrap_or(0),
+            _ => 0,
+        }
+    }
+
+    fn bv(&self, p: &[u8]) -> bool {
+        matches!(self.raw(p), Some((_, t)) if t == b"true")
+    }
+
+    /// sv: a string path's text, empty when absent or null.
+    fn sv(&self, p: &[u8]) -> Vec<u8> {
+        if self.nul(p) {
+            return Vec::new();
+        }
+        unesc(&self.raw(p).unwrap().1)
+    }
+}
+
+/// The member prefix of a path: "" at the root, "<path>." below it.
+fn d(p: &[u8]) -> Vec<u8> {
+    if p.is_empty() {
+        Vec::new()
+    } else {
+        cat!(p, b".")
+    }
+}
+
+fn kid(p: &[u8], k: &[u8]) -> Vec<u8> {
+    cat!(&d(p), k)
+}
+
+fn idx(p: &[u8], i: usize) -> Vec<u8> {
+    cat!(&d(p), i.to_string().as_bytes())
+}
+
+/// The text of a payload-escaped value: a backslash pair as one backslash, then \n, \t, \r.
+fn unesc(v: &[u8]) -> Vec<u8> {
+    if !v.contains(&b'\\') {
+        return v.to_vec();
+    }
+    let mut s = replace(v, b"\\\\", b"\x1c");
+    s = replace(&s, b"\\n", b"\n");
+    s = replace(&s, b"\\t", b"\t");
+    s = replace(&s, b"\\r", b"\r");
+    replace(&s, b"\x1c", b"\\")
+}
+
+/// Every non-overlapping occurrence of needle replaced; an empty needle changes nothing.
+fn replace(hay: &[u8], needle: &[u8], with: &[u8]) -> Vec<u8> {
+    if needle.is_empty() {
+        return hay.to_vec();
+    }
+    let mut o = Vec::with_capacity(hay.len());
+    let mut i = 0;
+    while i < hay.len() {
+        if hay[i..].starts_with(needle) {
+            o.extend_from_slice(with);
+            i += needle.len();
+        } else {
+            o.push(hay[i]);
+            i += 1;
+        }
+    }
+    o
+}
+
+/// The caller's inputs beyond the answer, as the shell views read the environment.
+pub struct Inputs {
+    pub view: Vec<u8>,
+    pub compress: bool,
+    pub unit: Vec<u8>,
+    pub query: Vec<u8>,
+    pub kind: Vec<u8>,
+    pub claim: Vec<u8>,
+    pub miss: Vec<u8>,
+    pub path: Vec<u8>,
+    pub repo: Vec<u8>,
+    pub has_repo: bool,
+}
+
+impl Default for Inputs {
+    fn default() -> Inputs {
+        Inputs {
+            view: Vec::new(),
+            compress: false,
+            unit: Vec::new(),
+            query: Vec::new(),
+            kind: Vec::new(),
+            claim: Vec::new(),
+            miss: Vec::new(),
+            path: Vec::new(),
+            repo: Vec::new(),
+            has_repo: false,
+        }
+    }
+}
+
+/// The rendered run: its stdout, the warnings it printed, and its exit code.
+pub struct Rendered {
+    pub out: Vec<u8>,
+    pub err: Vec<u8>,
+    pub rc: i32,
+    /// The write scope line's repos of a load, read from the state before the sections print.
+    pub repos: Vec<u8>,
+}
+
+/// A run's refusal: the one stderr line and its code.
+pub struct Refusal {
+    pub err: Vec<u8>,
+    pub rc: i32,
+}
+
+/// The view named by the inputs, rendered over the flattened answer.
+pub fn render(flat: &[u8], inp: &Inputs) -> Result<Rendered, Refusal> {
+    let mut r = Renderer { f: Flat::new(flat), out: Vec::new(), err: Vec::new(), rc: 0, tagged: false, sec: Vec::new(), zp: Vec::new(), view: inp.view.clone(), repos: Vec::new(), inp };
+    r.run()
+}
+
+struct Renderer<'a> {
+    f: Flat,
+    out: Vec<u8>,
+    err: Vec<u8>,
+    rc: i32,
+    tagged: bool,
+    sec: Vec<u8>,
+    zp: Vec<u8>,
+    view: Vec<u8>,
+    repos: Vec<u8>,
+    inp: &'a Inputs,
+}
+
+impl Renderer<'_> {
+    fn run(&mut self) -> Result<Rendered, Refusal> {
+        let zi = self.f.sv(b"unit");
+        if self.inp.compress && (self.view == b"board" || self.view == b"load") && !zi.is_empty() {
+            self.zp = cat!(b"unit#", &zi, b"/");
+        }
+        let view = self.view.clone();
+        match view.as_slice() {
+            b"board" => self.v_board(b""),
+            b"load" => self.v_load(),
+            b"refload" => self.v_refload(),
+            b"audit" => self.v_audit(),
+            b"active" => self.v_active(),
+            b"list_all" => self.v_list_all(),
+            b"refs_to" => self.v_refs_to(),
+            b"closure" => self.v_closure(),
+            b"task_list" => self.v_task_list(),
+            b"task_show" => {
+                let t = self.block(b"task", b"task");
+                self.put(&t);
+            }
+            b"entry_show" => {
+                let t = self.block(b"entry", b"entry");
+                self.put(&t);
+            }
+            b"entry_list" => self.v_entry_list(),
+            b"finding_show" => self.v_finding_show(),
+            b"finding_list" => self.v_finding_list(),
+            b"search" => self.v_search(),
+            b"resolve" => self.v_resolve()?,
+            b"lane_doc" => self.v_lane_doc(),
+            b"lane_journal" => self.v_lane_journal(),
+            b"state" => {
+                let p = self.inp.path.clone();
+                let t = self.c_state(&p);
+                self.put(&t);
+            }
+            b"field" => {
+                let p = self.inp.path.clone();
+                let v = self.f.sv(&p);
+                self.out.extend_from_slice(&v);
+            }
+            other => return Err(Refusal { err: cat!(b"render.awk: error: unknown view '", other, b"'\n"), rc: 1 }),
+        }
+        Ok(Rendered { out: std::mem::take(&mut self.out), err: std::mem::take(&mut self.err), rc: self.rc, repos: std::mem::take(&mut self.repos) })
+    }
+
+    // ---- the flat output ----
+
+    fn put(&mut self, text: &[u8]) {
+        let text = if self.zp.is_empty() { text.to_vec() } else { replace(text, &self.zp, b"~/") };
+        if !self.tagged {
+            self.out.extend_from_slice(&text);
+            return;
+        }
+        if text.is_empty() {
+            return;
+        }
+        let mut lines: Vec<&[u8]> = text.split(|&c| c == b'\n').collect();
+        if lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        for l in lines {
+            self.out.extend_from_slice(&cat!(&self.sec, b"\t", l, b"\n"));
+        }
+    }
+
+    fn putl(&mut self, text: &[u8]) {
+        if text.is_empty() {
+            return;
+        }
+        let mut t = text.to_vec();
+        if t.last() != Some(&b'\n') {
+            t.push(b'\n');
+        }
+        self.put(&t);
+    }
+
+    fn line(&mut self, s: &[u8]) {
+        let t = cat!(s, b"\n");
+        self.put(&t);
+    }
+
+    fn warn(&mut self, s: &[u8]) {
+        self.err.extend_from_slice(&cat!(s, b"\n"));
+    }
+
+    fn fail(&mut self, s: &[u8]) -> Refusal {
+        Refusal { err: cat!(s, b"\n"), rc: 1 }
+    }
+
+    // ---- the canonical lines ----
+
+    fn list_join(&self, p: &[u8], sep: &[u8]) -> Vec<u8> {
+        let mut o = Vec::new();
+        for i in 1..=self.f.nn(p) {
+            if i > 1 {
+                o.extend_from_slice(sep);
+            }
+            o.extend_from_slice(&self.f.sv(&idx(p, i)));
+        }
+        o
+    }
+
+    fn c_block(&self, label: &[u8], v: &[u8]) -> Vec<u8> {
+        let mut o = cat!(b"  ", label, b" ::\n");
+        if v.is_empty() {
+            return o;
+        }
+        for part in v.split(|&c| c == b'\n') {
+            if !part.is_empty() {
+                o.extend_from_slice(b"    ");
+                o.extend_from_slice(part);
+            }
+            o.push(b'\n');
+        }
+        o
+    }
+
+    fn opens(v: &[u8]) -> bool {
+        v.first() == Some(&b'"') && (v.len() == 1 || v.last() != Some(&b'"'))
+    }
+
+    fn c_quoted(&self, label: &[u8], v: &[u8]) -> Vec<u8> {
+        if v.contains(&b'\n') {
+            return self.c_block(label, v);
+        }
+        cat!(b"  ", label, b": \"", v, b"\"\n")
+    }
+
+    fn c_xfield(&self, k: &[u8], v: &[u8]) -> Vec<u8> {
+        if v.contains(&b'\n') || ((k == b"WHAT" || k == b"OBJECTIVE") && Self::opens(v)) {
+            return self.c_block(k, v);
+        }
+        cat!(b"  ", k, b": ", v, b"\n")
+    }
+
+    fn c_xl(&self, p: &[u8]) -> Vec<u8> {
+        let mut o = Vec::new();
+        let lines = kid(p, b"extra_lines");
+        for i in 1..=self.f.nn(&lines) {
+            o.extend_from_slice(&self.f.sv(&idx(&lines, i)));
+            o.push(b'\n');
+        }
+        o
+    }
+
+    fn c_xf(&self, p: &[u8]) -> Vec<u8> {
+        let mut o = Vec::new();
+        let fields = kid(p, b"extra_fields");
+        for i in 1..=self.f.nn(&fields) {
+            let e = idx(&fields, i);
+            o.extend_from_slice(&self.c_xfield(&self.f.sv(&kid(&e, b"key")), &self.f.sv(&kid(&e, b"value"))));
+        }
+        o
+    }
+
+    fn c_head(&self, w: &[u8], id: &[u8], p: &[u8]) -> Vec<u8> {
+        let mut o = cat!(b"@", w, b" ", id);
+        if !self.f.nul(&kid(p, b"head_text")) {
+            o.push(b' ');
+            o.extend_from_slice(&self.f.sv(&kid(p, b"head_text")));
+        }
+        o.push(b'\n');
+        o
+    }
+
+    fn c_state(&self, p: &[u8]) -> Vec<u8> {
+        let mut o = self.c_xl(p);
+        o.extend_from_slice(&cat!(b"status: ", &self.f.sv(&kid(p, b"status")), b"\ncurrent_anchor: ", &self.f.sv(&kid(p, b"current_anchor"))));
+        o.extend_from_slice(&cat!(b"\nobjective: \"", &self.f.sv(&kid(p, b"objective")), b"\"\nrepos: ["));
+        o.extend_from_slice(&self.list_join(&kid(p, b"repos"), b", "));
+        o.extend_from_slice(b"]\n");
+        if !self.f.nul(&kid(p, b"ref_sessions")) {
+            o.extend_from_slice(b"ref_sessions: [");
+            o.extend_from_slice(&self.list_join(&kid(p, b"ref_sessions"), b", "));
+            o.extend_from_slice(b"]\n");
+        }
+        for i in 1..=self.f.nn(&kid(p, b"extra_fields")) {
+            let e = idx(&kid(p, b"extra_fields"), i);
+            o.extend_from_slice(&self.f.sv(&kid(&e, b"key")));
+            o.extend_from_slice(b": ");
+            o.extend_from_slice(&self.f.sv(&kid(&e, b"value")));
+            o.push(b'\n');
+        }
+        o
+    }
+
+    fn c_task(&self, p: &[u8]) -> Vec<u8> {
+        let mut o = self.c_head(b"task", &self.f.sv(&kid(p, b"slug")), p);
+        o.extend_from_slice(&self.c_xl(p));
+        o.extend_from_slice(&cat!(b"  STATUS: ", &self.f.sv(&kid(p, b"status")), b"\n"));
+        o.extend_from_slice(&self.c_quoted(b"OBJECTIVE", &self.f.sv(&kid(p, b"objective"))));
+        if self.f.nn(&kid(p, b"refs")) > 0 {
+            o.extend_from_slice(b"  REFS: [");
+            o.extend_from_slice(&self.list_join(&kid(p, b"refs"), b", "));
+            o.extend_from_slice(b"]\n");
+        }
+        if !self.f.nul(&kid(p, b"description")) {
+            o.extend_from_slice(&self.c_block(b"DESCRIPTION", &self.f.sv(&kid(p, b"description"))));
+        }
+        if !self.f.nul(&kid(p, b"criteria")) {
+            o.extend_from_slice(&self.c_block(b"ACCEPTANCE CRITERIA", &self.f.sv(&kid(p, b"criteria"))));
+        }
+        if !self.f.nul(&kid(p, b"details")) {
+            o.extend_from_slice(&self.c_block(b"IMPLEMENTATION DETAILS", &self.f.sv(&kid(p, b"details"))));
+        }
+        o.extend_from_slice(&self.c_xf(p));
+        o
+    }
+
+    fn c_closer(&self, p: &[u8]) -> Vec<u8> {
+        let mut o = cat!(b"  ", &self.f.sv(&kid(p, b"kind")), b": ");
+        o.extend_from_slice(&self.list_join(&kid(p, b"targets"), b" "));
+        if !self.f.nul(&kid(p, b"extra_text")) {
+            if self.f.nn(&kid(p, b"targets")) > 0 {
+                o.push(b' ');
+            }
+            o.extend_from_slice(&self.f.sv(&kid(p, b"extra_text")));
+        }
+        if !self.f.nul(&kid(p, b"verdict")) {
+            o.extend_from_slice(&cat!(b" (", &self.f.sv(&kid(p, b"verdict")), b": ", &self.f.sv(&kid(p, b"reason")), b")"));
+        } else if !self.f.nul(&kid(p, b"reason")) {
+            o.extend_from_slice(&cat!(b" (", &self.f.sv(&kid(p, b"reason")), b")"));
+        }
+        o
+    }
+
+    fn c_entry(&self, p: &[u8]) -> Vec<u8> {
+        let mut o = self.c_head(b"entry", &self.f.sv(&kid(p, b"slug")), p);
+        o.extend_from_slice(&self.c_xl(p));
+        o.extend_from_slice(&self.c_xf(p));
+        if !self.f.nul(&kid(p, b"anchor")) {
+            o.extend_from_slice(&cat!(b"  ANCHOR: ", &self.f.sv(&kid(p, b"anchor")), b"\n"));
+        }
+        if !self.f.nul(&kid(p, b"legacy_status")) {
+            o.extend_from_slice(&cat!(b"  STATUS: ", &self.f.sv(&kid(p, b"legacy_status")), b"\n"));
+        }
+        if !self.f.nul(&kid(p, b"what")) {
+            o.extend_from_slice(&self.c_quoted(b"WHAT", &self.f.sv(&kid(p, b"what"))));
+        }
+        if !self.f.nul(&kid(p, b"group")) {
+            o.extend_from_slice(&cat!(b"  GROUP: ", &self.f.sv(&kid(p, b"group")), b"\n"));
+        }
+        if !self.f.nul(&kid(p, b"rhythm")) {
+            o.extend_from_slice(&cat!(b"  RHYTHM: ", &self.f.sv(&kid(p, b"rhythm")), b"\n"));
+        }
+        if !self.f.nul(&kid(p, b"thread")) {
+            o.extend_from_slice(&cat!(b"  THREAD: ", &self.f.sv(&kid(p, b"thread")), b"\n"));
+        }
+        for i in 1..=self.f.nn(&kid(p, b"refs")) {
+            o.extend_from_slice(&cat!(b"  REF: \"", &self.f.sv(&idx(&kid(p, b"refs"), i)), b"\"\n"));
+        }
+        for i in 1..=self.f.nn(&kid(p, b"closers")) {
+            o.extend_from_slice(&self.c_closer(&idx(&kid(p, b"closers"), i)));
+            o.push(b'\n');
+        }
+        if self.f.bv(&kid(p, b"knowledge")) {
+            o.extend_from_slice(b"  KNOWLEDGE: true\n");
+        }
+        o
+    }
+
+    fn c_anchor(&self, p: &[u8]) -> Vec<u8> {
+        if !self.f.nul(&kid(p, b"date")) {
+            let mut o = cat!(b"@anchor ", &self.f.sv(&kid(p, b"anchor")), b" ", &self.f.sv(&kid(p, b"date")), b"\n");
+            o.extend_from_slice(&self.c_xl(p));
+            return o;
+        }
+        if !self.f.nul(&kid(p, b"continues")) && !self.f.nul(&kid(p, b"attention")) {
+            let mut o = cat!(b"@anchor ", &self.f.sv(&kid(p, b"anchor")), b" (\"continues ", &self.f.sv(&kid(p, b"continues")), b"\", attention: ");
+            o.extend_from_slice(&self.f.sv(&kid(p, b"attention")));
+            o.extend_from_slice(b")\n");
+            o.extend_from_slice(&self.c_xl(p));
+            return o;
+        }
+        self.c_head(b"anchor", &self.f.sv(&kid(p, b"anchor")), p)
+    }
+
+    fn c_finding(&self, p: &[u8]) -> Vec<u8> {
+        let mut o = self.c_head(b"finding", &self.f.sv(&kid(p, b"name")), p);
+        o.extend_from_slice(&self.c_xl(p));
+        let sup = kid(p, b"supersedes");
+        if !self.f.znull(&sup) && self.f.ex(&kid(&sup, b"name")) {
+            o.extend_from_slice(&cat!(b"  SUPERSEDES: ", &self.f.sv(&kid(&sup, b"name")), b" (", &self.f.sv(&kid(&sup, b"reason")), b")\n"));
+        }
+        for i in 1..=self.f.nn(&kid(p, b"refs")) {
+            o.extend_from_slice(&cat!(b"  REF: \"", &self.f.sv(&idx(&kid(p, b"refs"), i)), b"\"\n"));
+        }
+        o.extend_from_slice(&self.c_block(b"SUMMARY", &self.f.sv(&kid(p, b"summary"))));
+        o.extend_from_slice(&self.c_xf(p));
+        o
+    }
+
+    fn c_opaque(&self, p: &[u8]) -> Vec<u8> {
+        let mut o = self.f.sv(&kid(p, b"head"));
+        o.push(b'\n');
+        for i in 1..=self.f.nn(&kid(p, b"lines")) {
+            o.extend_from_slice(&self.f.sv(&idx(&kid(p, b"lines"), i)));
+            o.push(b'\n');
+        }
+        o
+    }
+
+    fn kind(&self, p: &[u8], dflt: &[u8]) -> Vec<u8> {
+        if self.f.ex(&kid(p, b"kind")) {
+            self.f.sv(&kid(p, b"kind"))
+        } else {
+            dflt.to_vec()
+        }
+    }
+
+    fn canon(&self, p: &[u8], k: &[u8]) -> Vec<u8> {
+        match k {
+            b"task" => self.c_task(p),
+            b"finding" => self.c_finding(p),
+            b"anchor" => self.c_anchor(p),
+            b"entry" => self.c_entry(p),
+            b"opaque" => self.c_opaque(p),
+            _ => Vec::new(),
+        }
+    }
+
+    fn span(&self, p: &[u8], k: &[u8]) -> Vec<u8> {
+        let mut t = self.canon(p, k);
+        if !self.f.nul(&kid(p, b"next")) && self.f.sv(&kid(p, b"next")) != b"anchor" {
+            t.push(b'\n');
+        }
+        t
+    }
+
+    fn block(&self, p: &[u8], k: &[u8]) -> Vec<u8> {
+        let mut t = self.span(p, k);
+        while t.len() >= 2 && &t[t.len() - 2..] == b"\n\n" {
+            t.pop();
+        }
+        t
+    }
+
+    // ---- the board ----
+
+    fn v_board(&mut self, p: &[u8]) {
+        let u = self.f.sv(&kid(p, b"unit"));
+        let live = self.f.nn(&kid(p, b"live"));
+        let tasks = self.f.nn(&kid(p, b"open_tasks"));
+        let threads = self.f.nn(&kid(p, b"open_threads"));
+        let bp = self.f.bv(&kid(p, b"backlog_present"));
+        if !bp {
+            self.warn(&cat!(b"WARNING: missing backlog: unit ", &u));
+        }
+        let usize_units = |n: usize, one: &str, many: &str| if n == 1 { one.to_string() } else { many.to_string() };
+        let head = if bp {
+            format!("board {}: {} live {}, {} open {}", text(&u), live, usize_units(live, "entry", "entries"), tasks, usize_units(tasks, "task", "tasks"))
+        } else {
+            format!("board {}: {} live {}, no backlog", text(&u), live, usize_units(live, "entry", "entries"))
+        };
+        self.line(head.as_bytes());
+        if !self.zp.is_empty() && self.view == b"board" {
+            let saved = std::mem::take(&mut self.zp);
+            self.line(&cat!(b"legend: ~/ stands for ", &saved, b" (ctx unit get prints the full address)"));
+            self.zp = saved;
+        }
+        if live > 0 {
+            self.line(b"");
+            for i in 1..=live {
+                let t = self.span(&idx(&kid(p, b"live"), i), b"entry");
+                self.putl(&t);
+            }
+        }
+        if tasks > 0 {
+            self.line(b"");
+            self.line(b"OPEN TASKS");
+            for i in 1..=tasks {
+                self.line(&cat!(b"  ", &self.f.sv(&idx(&kid(p, b"open_tasks"), i))));
+            }
+            self.line(b"the entries say what happened; these say what remains");
+        }
+        if threads > 0 {
+            self.line(b"");
+            self.line(b"OPEN THREADS (awaiting outside the unit)");
+            for i in 1..=threads {
+                let e = idx(&kid(p, b"open_threads"), i);
+                let l = cat!(b"  ", &self.f.sv(&kid(&e, b"slug")), b" (", &self.f.sv(&kid(&e, b"anchor")), b"): ", &self.f.sv(&kid(&e, b"thread")));
+                self.line(&l);
+            }
+            self.line(b"these await someone outside: resolve or re-ask");
+        }
+    }
+
+    // ---- the load ----
+
+    fn done_compact(&self, text: &[u8]) -> Vec<u8> {
+        let mut b: Vec<&[u8]> = text.split(|&c| c == b'\n').collect();
+        if b.last().is_some_and(|l| l.is_empty()) {
+            b.pop();
+        }
+        let n = b.len();
+        let mut endc = n;
+        while endc >= 1 && b[endc - 1].is_empty() {
+            endc -= 1;
+        }
+        let mut st = Vec::new();
+        for l in b.iter().take(endc).skip(1) {
+            if l.starts_with(b"  STATUS:") && l.get(9).is_some_and(|&c| c == b' ' || c == b'\t') {
+                st = l[9..].iter().copied().skip_while(|&c| c == b' ' || c == b'\t').collect();
+                if let Some(p) = st.iter().position(|&c| c == b' ' || c == b'\t') {
+                    st.truncate(p);
+                }
+                break;
+            }
+        }
+        if st != b"DONE" {
+            return text.to_vec();
+        }
+        let mut o = Vec::new();
+        let mut firststat = false;
+        let mut mode = "";
+        for (i, ln) in b.iter().take(endc).enumerate() {
+            if i == 0 {
+                o.extend_from_slice(&cat!(ln, b"\n"));
+                continue;
+            }
+            if ln.starts_with(b"  STATUS:") && ln.get(9).is_some_and(|&c| c == b' ' || c == b'\t') {
+                if !firststat {
+                    firststat = true;
+                    o.extend_from_slice(&cat!(ln, b"\n"));
+                }
+                mode = "";
+                continue;
+            }
+            if ln.starts_with(b"  OBJECTIVE:") {
+                o.extend_from_slice(&cat!(ln, b"\n"));
+                mode = "obj";
+                continue;
+            }
+            if ln.starts_with(b"  DESCRIPTION") {
+                let rest = &ln[13..];
+                let t = rest.iter().take_while(|&&c| c == b' ' || c == b'\t').count();
+                if rest[t..].starts_with(b"::") {
+                    o.extend_from_slice(&cat!(ln, b"\n"));
+                    mode = "desc";
+                    continue;
+                }
+            }
+            if ln.starts_with(b"  ") && ln.get(2).is_some_and(u8::is_ascii_uppercase) {
+                mode = "";
+                continue;
+            }
+            if mode == "obj" || mode == "desc" {
+                o.extend_from_slice(&cat!(ln, b"\n"));
+            }
+        }
+        for l in b.iter().skip(endc) {
+            o.extend_from_slice(&cat!(l, b"\n"));
+        }
+        o
+    }
+
+    fn load_backlog(&mut self, p: &[u8], u: &[u8]) {
+        if self.f.nul(&kid(p, b"preamble")) {
+            self.warn(&cat!(b"WARNING: missing backlog: unit ", u));
+            self.line(b"(no backlog yet)");
+            return;
+        }
+        let mut any = false;
+        let t = self.f.sv(&kid(p, b"preamble"));
+        if !t.is_empty() {
+            self.putl(&t);
+            any = true;
+        }
+        for i in 1..=self.f.nn(&kid(p, b"tasks")) {
+            let ip = idx(&kid(p, b"tasks"), i);
+            let k = self.kind(&ip, b"task");
+            let mut t = self.span(&ip, &k);
+            if k == b"task" {
+                t = self.done_compact(&t);
+            }
+            if !t.is_empty() {
+                self.putl(&t);
+                any = true;
+            }
+        }
+        if !any {
+            self.line(b"(empty backlog)");
+        }
+    }
+
+    fn load_knowledge(&mut self, p: &[u8], u: &[u8]) {
+        if self.f.znull(p) || self.f.nul(&kid(p, b"preamble")) {
+            self.warn(&cat!(b"WARNING: missing knowledge: unit ", u));
+            self.line(b"(no knowledge yet)");
+            return;
+        }
+        let mut any = false;
+        let t = self.f.sv(&kid(p, b"preamble"));
+        if !t.is_empty() {
+            self.putl(&t);
+            any = true;
+        }
+        for i in 1..=self.f.nn(&kid(p, b"findings")) {
+            let ip = idx(&kid(p, b"findings"), i);
+            let t = self.span(&ip, &self.kind(&ip, b"finding"));
+            if !t.is_empty() {
+                self.putl(&t);
+                any = true;
+            }
+        }
+        if !any {
+            self.line(b"(empty knowledge)");
+        }
+    }
+
+    fn load_ref(&mut self, p: &[u8]) {
+        let u = self.f.sv(&kid(p, b"unit"));
+        self.sec = cat!(b"ref ", &u);
+        self.line(&cat!(b"# === REF UNIT: ", &u, b" (READ-ONLY) ==="));
+        self.line(b"# NOTICE: Read-only reference context. Do not edit, resolve, or append entries here.");
+        self.line(b"# All new tasks, active events, and state changes belong exclusively to the active unit.");
+        self.line(b"# --- ref knowledge ---");
+        let k = kid(p, b"knowledge");
+        self.load_knowledge(&k, &u);
+        self.line(b"# --- ref live journal ---");
+        let b = kid(p, b"board");
+        if self.f.znull(&b) || !self.f.ex(&kid(&b, b"unit")) {
+            self.warn(&cat!(b"WARNING: missing journal: unit ", &u));
+            self.line(b"(no journal yet)");
+        } else {
+            self.v_board(&b);
+        }
+    }
+
+    fn v_load(&mut self) {
+        self.tagged = true;
+        let u = self.f.sv(b"unit");
+        self.sec = b"state".to_vec();
+        let st = self.c_state(b"state");
+        self.putl(&st);
+        self.repos = state_repos(&st);
+        self.sec = b"backlog".to_vec();
+        self.load_backlog(b"backlog", &u);
+        self.sec = b"knowledge".to_vec();
+        self.load_knowledge(b"knowledge", &u);
+        self.sec = b"journal".to_vec();
+        if self.f.znull(b"board") || !self.f.ex(b"board.unit") {
+            self.warn(&cat!(b"WARNING: missing journal: unit ", &u));
+            self.line(b"(no journal yet)");
+        } else {
+            self.v_board(b"board");
+        }
+        for i in 1..=self.f.nn(b"refs") {
+            self.load_ref(&idx(b"refs", i));
+        }
+        self.out.extend_from_slice(&cat!(b"\x01repos\t", &self.repos, b"\n"));
+    }
+
+    fn v_refload(&mut self) {
+        self.tagged = true;
+        for i in 1..=self.f.nn(b"refs") {
+            self.load_ref(&idx(b"refs", i));
+        }
+    }
+
+    // ---- the audit ----
+
+    fn audit_line(&self, p: &[u8]) -> Vec<u8> {
+        let code = self.f.sv(&kid(p, b"code"));
+        let slug = self.f.sv(&kid(p, b"slug"));
+        let detail = self.f.sv(&kid(p, b"detail"));
+        let ln = if self.f.nul(&kid(p, b"line")) { Vec::new() } else { cat!(b" at line ", &self.f.num(&kid(p, b"line"))) };
+        match code.as_slice() {
+            b"LEGACY_DUPLICATE_SLUG" => {
+                if self.f.nul(&kid(p, b"line")) {
+                    return cat!(b"LEGACY DUPLICATE SLUG: ", &slug, b" (occurrence ", &self.f.num(&kid(p, b"occurrence")), b"; warning: a closer closes the occurrences before it)");
+                }
+                cat!(b"LEGACY DUPLICATE SLUG", &ln, b": ", &slug, b" (first at line ", &self.f.num(&kid(p, b"first_line")), b"; warning: a closer closes the occurrences before it)")
+            }
+            b"DATELESS_SLUG" => cat!(b"DATELESS SLUG", &ln, b": ", &slug),
+            b"INLINE_MARKER" => cat!(b"INLINE MARKER", &ln, b": ", &slug),
+            b"BRACKETED_FIELD" => cat!(b"BRACKETED FIELD", &ln, b": ", &detail),
+            b"SLUGLESS_CLOSER" => cat!(b"SLUGLESS CLOSER", &ln, b": no valid date-slug target"),
+            b"DANGLING_CLOSER" => {
+                if self.f.nul(&kid(p, b"line")) {
+                    cat!(b"DANGLING CLOSER: ", &detail, b" (in ", &slug, b")")
+                } else {
+                    cat!(b"DANGLING CLOSER", &ln, b": ", &detail)
+                }
+            }
+            b"UNHARVESTED_KNOWLEDGE" => cat!(b"UNHARVESTED KNOWLEDGE", &ln, b": ", &slug),
+            b"DONE_WITHOUT_EVENT" => cat!(b"DONE WITHOUT EVENT (backlog/", &slug, b": DONE): ", &slug),
+            b"MISSING_THREAD" => cat!(b"MISSING THREAD", &ln, b": ", &slug, b" (declare THREAD: <what it awaits> | none)"),
+            _ => cat!(&code, &ln, b": ", &slug),
+        }
+    }
+
+    fn v_audit(&mut self) {
+        for i in 1..=self.f.nn(b"findings") {
+            let l = self.audit_line(&idx(b"findings", i));
+            self.line(&l);
+        }
+        if !self.f.bv(b"clean") {
+            self.rc = 1;
+            return;
+        }
+        let n = self.f.nn(b"open_threads");
+        if n == 0 {
+            self.line(b"open threads: none");
+            return;
+        }
+        self.line(b"OPEN THREADS (awaiting resolution):");
+        for i in 1..=n {
+            let e = idx(b"open_threads", i);
+            let mut l: Vec<u8> = if self.f.nul(&kid(&e, b"line")) { b"  ".to_vec() } else { cat!(b"  line ", &self.f.num(&kid(&e, b"line")), b": ") };
+            l.extend_from_slice(&cat!(&self.f.sv(&kid(&e, b"slug")), b" (", &self.f.sv(&kid(&e, b"thread")), b")"));
+            self.line(&l);
+        }
+    }
+
+    // ---- the listings ----
+
+    fn list_keeps(&self, p: &[u8]) -> bool {
+        if !self.inp.has_repo {
+            return true;
+        }
+        for i in 1..=self.f.nn(&kid(p, b"repos")) {
+            if self.f.sv(&idx(&kid(p, b"repos"), i)) == self.inp.repo {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn list_miss(&mut self) -> Result<(), Refusal> {
+        if !self.inp.has_repo {
+            return Ok(());
+        }
+        let n = self.f.nn(b"units");
+        for i in 1..=n {
+            if self.list_keeps(&idx(b"units", i)) {
+                return Ok(());
+            }
+        }
+        let mut known = BTreeSet::new();
+        for i in 1..=n {
+            let repos = kid(&idx(b"units", i), b"repos");
+            for j in 1..=self.f.nn(&repos) {
+                known.insert(self.f.sv(&idx(&repos, j)));
+            }
+        }
+        let mut list = Vec::new();
+        for (i, k) in known.iter().enumerate() {
+            if i > 0 {
+                list.extend_from_slice(b", ");
+            }
+            list.extend_from_slice(k);
+        }
+        Err(self.fail(&cat!(b"ERROR: no unit touches repo: ", &self.inp.repo, b" (known: ", &list, b")")))
+    }
+
+    /// The state group rule over a rendered state: the status word, the current_anchor line,
+    /// and every objective line in order.
+    fn state_of(&self, p: &[u8]) -> (Vec<u8>, Vec<u8>, Vec<Vec<u8>>) {
+        let st = self.c_state(p);
+        let mut status = Vec::new();
+        let mut anchor = Vec::new();
+        let mut obj: Vec<Vec<u8>> = Vec::new();
+        let mut cur = "";
+        for ln in split_text(&st) {
+            if trimmed(&ln).is_empty() {
+                cur = "";
+                continue;
+            }
+            if ln.first().is_some_and(|&c| c == b' ' || c == b'\t') {
+                if cur == "objective" {
+                    obj.push(ln);
+                }
+                continue;
+            }
+            if ln.starts_with(b"status:") {
+                status = trimmed(&ln[7..]).to_vec();
+                cur = "status";
+            } else if ln.starts_with(b"current_anchor:") {
+                anchor = ln;
+                cur = "current_anchor";
+            } else if ln.starts_with(b"objective:") {
+                obj = vec![ln];
+                cur = "objective";
+            } else if ln.starts_with(b"repos:") {
+                cur = "repos";
+            } else {
+                cur = "";
+            }
+        }
+        (status, anchor, obj)
+    }
+
+    fn active_next(&self, p: &[u8]) -> Vec<u8> {
+        let nt = !self.f.nul(&kid(p, b"next_task.slug"));
+        let bp = self.f.bv(&kid(p, b"backlog_present"));
+        let tc: usize = String::from_utf8_lossy(&self.f.num(&kid(p, b"task_count"))).parse().unwrap_or(0);
+        let s: Vec<u8> = if !bp {
+            b"none (no backlog)".to_vec()
+        } else if tc == 0 {
+            b"none (empty backlog)".to_vec()
+        } else if !nt {
+            b"none (no open task)".to_vec()
+        } else {
+            cat!(&self.f.sv(&kid(p, b"next_task.slug")), b" (", &self.f.sv(&kid(p, b"next_task.status")), b")")
+        };
+        cat!(b"next: ", &s)
+    }
+
+    fn v_active(&mut self) {
+        let n = self.f.nn(b"units");
+        if n == 0 && self.f.sv(b"store") == b"absent" {
+            self.line(b"no units yet");
+            return;
+        }
+        if let Err(f) = self.list_miss() {
+            self.err = f.err;
+            self.rc = f.rc;
+            return;
+        }
+        let mut nact = 0;
+        let mut ntot = 0;
+        for k in 1..=n {
+            let p = idx(b"units", k);
+            if !self.list_keeps(&p) {
+                continue;
+            }
+            ntot += 1;
+            let (status, anchor, objective) = self.state_of(&p);
+            if status == b"ACTIVE" {
+                if nact > 0 {
+                    self.line(b"");
+                }
+                nact += 1;
+                let slug = self.f.sv(&kid(&p, b"unit"));
+                self.line(&slug);
+                if !anchor.is_empty() {
+                    self.line(&cat!(b"  ", &anchor));
+                }
+                if !self.f.bv(&kid(&p, b"backlog_present")) {
+                    self.warn(&cat!(b"WARNING: missing backlog: unit ", &slug));
+                }
+                let next = self.active_next(&p);
+                self.line(&cat!(b"  ", &next));
+                for l in objective {
+                    self.line(&cat!(b"  ", &l));
+                }
+            } else if status != b"CLOSED" {
+                self.warn(&cat!(b"WARNING: unrecognized status [", &status, b"] in state: unit ", &self.f.sv(&kid(&p, b"unit"))));
+            }
+        }
+        if nact == 0 {
+            self.line(b"no active units");
+        }
+        let count = format!("closed: {}", ntot - nact);
+        self.line(count.as_bytes());
+    }
+
+    fn v_list_all(&mut self) {
+        let n = self.f.nn(b"units");
+        if n == 0 && self.f.sv(b"store") == b"absent" {
+            self.line(b"no units yet");
+            return;
+        }
+        if let Err(f) = self.list_miss() {
+            self.err = f.err;
+            self.rc = f.rc;
+            return;
+        }
+        for i in 1..=n {
+            let p = idx(b"units", i);
+            if !self.list_keeps(&p) {
+                continue;
+            }
+            let (status, anchor, _) = self.state_of(&p);
+            let mut l = cat!(&self.f.sv(&kid(&p, b"unit")), b" [", &status, b"]");
+            if !anchor.is_empty() {
+                l.push(b' ');
+                l.extend_from_slice(trimmed(&anchor[anchor.iter().position(|&c| c == b':').map(|c| c + 1).unwrap_or(0)..]));
+            }
+            self.line(&l);
+        }
+    }
+
+    fn v_refs_to(&mut self) {
+        let n = self.f.nn(b"referrers");
+        let m = self.f.nn(b"rows");
+        if n + m == 0 {
+            let f = self.fail(&cat!(b"ERROR: no unit references ", &self.f.sv(b"unit")));
+            self.err = f.err;
+            self.rc = f.rc;
+            return;
+        }
+        let head = format!("refs-to {}: {} {}", text(&self.f.sv(b"unit")), n + m, if n + m == 1 { "referrer" } else { "referrers" });
+        self.line(head.as_bytes());
+        self.line(b"");
+        for i in 1..=n {
+            let u = self.f.sv(&idx(b"referrers", i));
+            self.line(&cat!(b"  ", &u, b" session ", &u, b" ref_sessions"));
+        }
+        for i in 1..=m {
+            let p = idx(b"rows", i);
+            self.line(&cat!(b"  ", &self.f.sv(&kid(&p, b"unit")), b" ", &self.f.sv(&kid(&p, b"kind")), b" ", &self.f.sv(&kid(&p, b"id")), b" ", &self.f.sv(&kid(&p, b"ref"))));
+        }
+    }
+
+    fn v_closure(&mut self) {
+        let n = self.f.nn(b"closers");
+        let slug = self.f.sv(b"slug");
+        let u = self.f.sv(b"unit");
+        if !self.f.bv(b"closed") {
+            self.line(&cat!(b"closure ", &u, b" ", &slug, b": open"));
+        } else {
+            let v = if self.f.nul(b"closers.1.closer.verdict") { Vec::new() } else { self.f.sv(b"closers.1.closer.verdict") };
+            if !v.is_empty() {
+                self.line(&cat!(b"closure ", &u, b" ", &slug, b": closed (", &v, b")"));
+            } else {
+                self.line(&cat!(b"closure ", &u, b" ", &slug, b": closed"));
+            }
+        }
+        for i in 1..=n {
+            let p = idx(b"closers", i);
+            self.line(b"");
+            self.line(&cat!(b"closer ", &self.f.sv(&kid(&p, b"by")), b" (", &self.f.sv(&kid(&p, b"by_anchor")), b")"));
+            let c = self.c_closer(&kid(&p, b"closer"));
+            self.line(&c);
+        }
+    }
+
+    fn v_task_list(&mut self) {
+        for i in 1..=self.f.nn(b"tasks") {
+            let p = idx(b"tasks", i);
+            self.out.extend_from_slice(&cat!(b"  [", &self.f.sv(&kid(&p, b"status")), b"] ", &self.f.sv(&kid(&p, b"slug")), b": ", &self.f.sv(&kid(&p, b"objective")), b"\n"));
+        }
+    }
+
+    fn v_entry_list(&mut self) {
+        for i in 1..=self.f.nn(b"entries") {
+            let p = idx(b"entries", i);
+            self.out.extend_from_slice(&cat!(b"  [", &self.f.sv(&kid(&p, b"anchor")), b"] ", &self.f.sv(&kid(&p, b"slug")), b": ", &self.f.sv(&kid(&p, b"what")), b"\n"));
+        }
+    }
+
+    fn v_finding_list(&mut self) {
+        for i in 1..=self.f.nn(b"findings") {
+            let p = idx(b"findings", i);
+            self.out.extend_from_slice(&cat!(b"  ", &self.f.sv(&kid(&p, b"name")), b": ", &oneline(&self.f.sv(&kid(&p, b"summary"))), b"\n"));
+        }
+    }
+
+    fn v_finding_show(&mut self) {
+        let mut t = self.block(b"finding", b"finding");
+        if !self.f.nul(b"finding.superseded_by") {
+            let line = cat!(b"  SUPERSEDED_BY: ", &self.f.sv(b"finding.superseded_by"), b"\n");
+            match t.iter().position(|&c| c == b'\n') {
+                Some(nl) => {
+                    let mut o = t[..=nl].to_vec();
+                    o.extend_from_slice(&line);
+                    o.extend_from_slice(&t[nl + 1..]);
+                    t = o;
+                }
+                None => {
+                    t.push(b'\n');
+                    t.extend_from_slice(&line);
+                }
+            }
+        }
+        self.put(&t);
+    }
+
+    fn v_search(&mut self) {
+        let n = self.f.nn(b"rows");
+        let total_n: i64 = String::from_utf8_lossy(&self.f.num(b"total")).parse().unwrap_or(0);
+        let mut l = cat!(b"search \"", &self.inp.query, b"\": ", total_n.to_string().as_bytes(), b" match", if total_n == 1 { b"" } else { b"es" });
+        if total_n > 0 {
+            l.extend_from_slice(format!(", {} shown", n).as_bytes());
+        }
+        if self.f.sv(b"mode") != b"exact" {
+            l.extend_from_slice(&cat!(b" (mode ", &self.f.sv(b"mode"), b")"));
+        }
+        l.push(b'\n');
+        self.out.extend_from_slice(&l);
+        for i in 1..=n {
+            let p = idx(b"rows", i);
+            let w = if self.f.nul(&kid(&p, b"address")) { self.f.sv(&kid(&p, b"container")) } else { self.f.sv(&kid(&p, b"address")) };
+            let mut l = cat!(b"  ", &self.f.sv(&kid(&p, b"type")), b" ", &w);
+            if !self.f.nul(&kid(&p, b"label")) {
+                l.extend_from_slice(&cat!(b" [", &self.f.sv(&kid(&p, b"label")), b"]"));
+            }
+            l.extend_from_slice(&cat!(b": ", &oneline_nl(&self.f.sv(&kid(&p, b"snippet"))), b"\n"));
+            self.out.extend_from_slice(&l);
+        }
+        if n > 0 {
+            self.out.extend_from_slice(b"read one: ctx unit get <path> (the address after unit#)\n");
+        }
+    }
+
+    fn v_resolve(&mut self) -> Result<(), Refusal> {
+        let k = self.inp.kind.clone();
+        let miss = if self.inp.miss.is_empty() {
+            cat!(b"resolve: error: reference '", &self.inp.claim, b"' not found in unit '", &self.inp.unit, b"' (ERR_ENTITY_NOT_FOUND)")
+        } else {
+            self.inp.miss.clone()
+        };
+        for kind in [b"task".as_slice(), b"finding", b"entry"] {
+            if k == kind {
+                let t = self.span(kind, kind);
+                self.put(&t);
+                return Ok(());
+            }
+        }
+        let claim = self.inp.claim.clone();
+        if k == b"lentry" {
+            let mut found = 0;
+            for i in 1..=self.f.nn(b"items") {
+                let p = idx(b"items", i);
+                if self.kind(&p, b"entry") == b"entry" && self.f.sv(&kid(&p, b"slug")) == claim {
+                    found = i;
+                }
+            }
+            if found == 0 {
+                return Err(self.fail(&miss));
+            }
+            let t = self.span(&idx(b"items", found), b"entry");
+            self.put(&t);
+            return Ok(());
+        }
+        let content = self.f.sv(b"content");
+        let mut lines: Vec<&[u8]> = if content.is_empty() { Vec::new() } else { content.split(|&c| c == b'\n').collect() };
+        if lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        let n = lines.len();
+        let mut found = 0;
+        let mut keyed = false;
+        let at = cat!(b"@", &claim);
+        let keyed_exact = cat!(&claim, b" ::");
+        let keyed_head = cat!(&claim, b" :: ");
+        for (i, raw) in lines.iter().enumerate() {
+            let mut t = *raw;
+            while t.last().is_some_and(|&c| c == b' ' || c == b'\t' || c == b'\r') {
+                t = &t[..t.len() - 1];
+            }
+            if t == at.as_slice() {
+                found = i + 1;
+                keyed = false;
+            } else if t == keyed_exact.as_slice() || t.starts_with(&keyed_head) {
+                found = i + 1;
+                keyed = true;
+            } else if raw.starts_with(b"@claim") && raw.get(6).is_some_and(|&c| c == b' ' || c == b'\t') {
+                let words: Vec<&[u8]> = raw.split(|&c| c == b' ' || c == b'\t').filter(|w| !w.is_empty()).collect();
+                if words.get(1).is_some_and(|w| *w == claim.as_slice()) {
+                    found = i + 1;
+                    keyed = false;
+                }
+            }
+        }
+        if found == 0 {
+            return Err(self.fail(&miss));
+        }
+        let mut e = found + 1;
+        if keyed {
+            while e <= n && !lines[e - 1].first().is_some_and(|&c| c != b' ' && c != b'\t' && c != b'\r') {
+                e += 1;
+            }
+        } else {
+            while e <= n && !(lines[e - 1].first() == Some(&b'@') && lines[e - 1].get(1).is_some_and(u8::is_ascii_alphabetic)) {
+                e += 1;
+            }
+        }
+        e -= 1;
+        let mut o = Vec::new();
+        for l in lines.iter().take(e).skip(found - 1) {
+            o.extend_from_slice(&cat!(l, b"\n"));
+        }
+        self.put(&o);
+        Ok(())
+    }
+
+    fn v_lane_doc(&mut self) {
+        if self.f.nul(b"content") {
+            self.out.push(b'\n');
+            return;
+        }
+        let mut v = self.f.num(b"content");
+        while v.len() >= 2 && &v[v.len() - 2..] == b"\\n" && !odd_bs_before(&v, v.len() - 2) {
+            v.truncate(v.len() - 2);
+        }
+        let text = unesc(&v);
+        self.out.extend_from_slice(&text);
+        self.out.push(b'\n');
+    }
+
+    fn v_lane_journal(&mut self) {
+        let mut o = self.f.sv(b"preamble");
+        for i in 1..=self.f.nn(b"items") {
+            let p = idx(b"items", i);
+            o.extend_from_slice(&self.span(&p, &self.kind(&p, b"entry")));
+        }
+        while o.last() == Some(&b'\n') {
+            o.pop();
+        }
+        o.push(b'\n');
+        self.put(&o);
+    }
+}
+
+fn state_repos(st: &[u8]) -> Vec<u8> {
+    for ln in split_text(st) {
+        if ln.starts_with(b"repos:") {
+            let mut r = ln[6..].to_vec();
+            while r.first().is_some_and(|&c| c == b' ' || c == b'\t') {
+                r.remove(0);
+            }
+            if r.first() == Some(&b'[') {
+                r.remove(0);
+            }
+            if let Some(p) = r.iter().position(|&c| c == b']') {
+                r.truncate(p);
+            }
+            return r;
+        }
+    }
+    Vec::new()
+}
+
+fn text(b: &[u8]) -> &str {
+    std::str::from_utf8(b).unwrap_or_default()
+}
+
+fn split_text(t: &[u8]) -> Vec<Vec<u8>> {
+    if t.is_empty() {
+        return Vec::new();
+    }
+    t.split(|&c| c == b'\n').map(|l| l.to_vec()).collect()
+}
+
+fn trimmed(l: &[u8]) -> &[u8] {
+    let start = l.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(l.len());
+    let end = l.iter().rposition(|&c| c != b' ' && c != b'\t').map(|i| i + 1).unwrap_or(start);
+    &l[start..end.max(start)]
+}
+
+fn oneline(v: &[u8]) -> Vec<u8> {
+    v.iter().map(|&c| if c == b'\n' || c == b'\t' { b' ' } else { c }).collect()
+}
+
+fn oneline_nl(v: &[u8]) -> Vec<u8> {
+    v.iter().map(|&c| if c == b'\n' { b' ' } else { c }).collect()
+}
+
+fn odd_bs_before(v: &[u8], pos: usize) -> bool {
+    let mut n = 0;
+    while pos >= 1 + n && v[pos - 1 - n] == b'\\' {
+        n += 1;
+    }
+    n % 2 == 1
+}

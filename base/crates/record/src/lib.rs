@@ -20,6 +20,7 @@ pub mod sweep;
 pub mod tasks;
 pub mod text;
 pub mod transfer;
+pub mod views;
 
 use std::ffi::OsString;
 use std::io::{Read, Write};

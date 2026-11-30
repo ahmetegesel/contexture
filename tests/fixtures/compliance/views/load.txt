@@ -1,0 +1,84 @@
+state	status: ACTIVE
+state	current_anchor: A2
+state	objective: "The verb fixture unit"
+state	repos: [alpha, beta]
+state	ref_sessions: [verb-ref]
+backlog	@task canon-task
+backlog	  STATUS: TODO
+backlog	  OBJECTIVE: "Every section filled"
+backlog	  REFS: [~/entry/2026-09-27-verb-one, ~/finding/VERB_CANON]
+backlog	  DESCRIPTION ::
+backlog	    first description line
+backlog	
+backlog	    third line after an empty one
+backlog	  ACCEPTANCE CRITERIA ::
+backlog	    one criterion
+backlog	  IMPLEMENTATION DETAILS ::
+backlog	    detail one
+backlog	    detail two
+backlog	
+backlog	@task plain-task
+backlog	  STATUS: TODO
+backlog	  OBJECTIVE: "Only an objective"
+backlog	
+backlog	@task done-task
+backlog	  STATUS: DONE
+backlog	  OBJECTIVE: "Completed in the walk"
+backlog	
+backlog	@task active-task
+backlog	  STATUS: IN_PROGRESS
+backlog	  OBJECTIVE: "Started in the walk"
+knowledge	@finding VERB_CANON
+knowledge	  REF: "~/entry/2026-09-27-verb-one"
+knowledge	  SUMMARY ::
+knowledge	    a canonical finding
+knowledge	    over two lines
+knowledge	
+knowledge	@finding VERB_OLD
+knowledge	  SUMMARY ::
+knowledge	    the older reading
+knowledge	
+knowledge	@finding VERB_NEW
+knowledge	  SUPERSEDES: VERB_OLD (replaced by the walk)
+knowledge	  SUMMARY ::
+knowledge	    the newer reading
+journal	board verb-u: 3 live entries, 3 open tasks
+journal	
+journal	@entry 2026-09-27-done-task-completed
+journal	  ANCHOR: A1
+journal	  WHAT: "backlog/done-task: DONE (the walk verified it)"
+journal	  THREAD: none
+journal	
+journal	@entry 2026-09-27-verb-one
+journal	  ANCHOR: A1
+journal	  WHAT: "the first verb entry"
+journal	  GROUP: verb-group
+journal	  RHYTHM: probe
+journal	  THREAD: the human
+journal	  REF: "~/task/canon-task"
+journal	  REF: "~/lane/verb-lane/report"
+journal	  KNOWLEDGE: true
+journal	
+journal	@entry 2026-09-27-verb-four
+journal	  ANCHOR: A2
+journal	  WHAT: "folds the second and the third"
+journal	  THREAD: none
+journal	  CLOSES: 2026-09-27-verb-two 2026-09-27-verb-three (folded: read together)
+journal	
+journal	OPEN TASKS
+journal	  canon-task
+journal	  plain-task
+journal	  active-task
+journal	the entries say what happened; these say what remains
+journal	
+journal	OPEN THREADS (awaiting outside the unit)
+journal	  2026-09-27-verb-one (A1): the human
+journal	these await someone outside: resolve or re-ask
+ref verb-ref	# === REF UNIT: verb-ref (READ-ONLY) ===
+ref verb-ref	# NOTICE: Read-only reference context. Do not edit, resolve, or append entries here.
+ref verb-ref	# All new tasks, active events, and state changes belong exclusively to the active unit.
+ref verb-ref	# --- ref knowledge ---
+ref verb-ref	(empty knowledge)
+ref verb-ref	# --- ref live journal ---
+ref verb-ref	board verb-ref: 0 live entries, 0 open tasks
+repos	alpha, beta
