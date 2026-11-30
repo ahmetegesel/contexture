@@ -657,15 +657,6 @@ fn schema_args(lbl: &[u8], ctx: &[u8], args: &[Vec<u8>]) -> i32 {
     schema(lbl, ctx, ns, json)
 }
 
-/// The value of a key read for the driver settings a package installs: cfg_validate_str under
-/// its label, then the key's declared type and bounds in the schema file.
-pub fn setting_check(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> i32 {
-    match setting_problem(file, key, val, lbl) {
-        Some((rc, l)) => say(rc, &l),
-        None => 0,
-    }
-}
-
 /// The setting check's refusal, its exit code and line unprinted; none when the value passes.
 pub fn setting_problem(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> Option<(i32, Vec<u8>)> {
     if let Err(l) = writer::plain(lbl, &q(&[b"the value of '", key, b"'"]), val) {

@@ -313,28 +313,6 @@ pub fn parse_text(b: &[u8], label: &[u8]) -> Result<Vec<Key>, (i32, Vec<u8>)> {
     parse(b).map_err(|m| (1, q(&[label, b": error: ", &m, b" (ERR_INVALID_ARGUMENT)"])))
 }
 
-/// cfg_esc: the tab separated transport's escapes.
-pub fn esc(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    for &c in s {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            b'\r' => o.extend_from_slice(b"\\r"),
-            _ => o.push(c),
-        }
-    }
-    o
-}
-
-/// The nine column row cfg_schema_parse prints.
-pub fn row(k: &Key) -> Vec<u8> {
-    let def = k.default.as_deref().unwrap_or_default();
-    let has = if k.default.is_some() { b"1" } else { b"0" };
-    q(&[&k.key, b"\t", &k.presence, b"\t", &k.typ, b"\t", &esc(&k.one_of), b"\t", &k.min, b"\t", &k.max, b"\t", has, b"\t", &esc(def), b"\t", &esc(&k.desc), b"\n"])
-}
-
 /// cfg_jq: a JSON string, control characters escaped, other bytes as they are.
 pub fn jq(s: &[u8]) -> Vec<u8> {
     let mut o = Vec::with_capacity(s.len() + 2);
@@ -393,7 +371,7 @@ pub fn schema_value(v: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{default_clause, line_value, parse, schema_value, split_blanks, word};
+    use super::{check, default_clause, line_value, parse, schema_value, split_blanks, word};
 
     fn err(s: &str) -> String {
         String::from_utf8(parse(s.as_bytes()).err().unwrap()).unwrap()
@@ -426,5 +404,86 @@ mod tests {
         assert_eq!(line_value(b"a b"), b"a b");
         assert_eq!(schema_value(b"a b"), b"\"a b\"");
         assert_eq!(schema_value(br#"a"\"#), br#""a\"\\""#);
+    }
+
+    #[test]
+    fn parses_the_shipped_grammar_fields_as_the_shell_did() {
+        let k = parse(
+            b"# module config\nmode: optional string one-of fast|balanced|thorough default balanced # comment\n  Selects execution mode.\ntab_mode: optional string one-of a|b\tdefault a\n  Tab before default.\nretries: optional integer min -1 max 10 default 3 # retry count\n  Retry budget.\nenabled: required boolean\n  Whether module is active.\ndb_path: optional path default .data/local.db\n  Storage file location.\nnote: optional string default \"hello # world\" # quoted default\n  Quoted default with hash.\n",
+        )
+        .unwrap();
+        assert_eq!(k.len(), 6);
+        assert_eq!((k[0].key.as_slice(), k[0].presence.as_slice(), k[0].typ.as_slice()), (&b"mode"[..], &b"optional"[..], &b"string"[..]));
+        assert_eq!((k[0].one_of.as_slice(), k[0].default.as_deref(), k[0].desc.as_slice()), (&b"fast|balanced|thorough"[..], Some(&b"balanced"[..]), &b"Selects execution mode."[..]));
+        assert_eq!((k[1].one_of.as_slice(), k[1].default.as_deref(), k[1].desc.as_slice()), (&b"a|b"[..], Some(&b"a"[..]), &b"Tab before default."[..]));
+        assert_eq!((k[2].min.as_slice(), k[2].max.as_slice(), k[2].default.as_deref()), (&b"-1"[..], &b"10"[..], Some(&b"3"[..])));
+        assert_eq!((k[3].presence.as_slice(), k[3].typ.as_slice(), k[3].default.as_deref()), (&b"required"[..], &b"boolean"[..], None));
+        assert_eq!(k[4].default.as_deref(), Some(&b".data/local.db"[..]));
+        assert_eq!(k[5].default.as_deref(), Some(&b"hello # world"[..]));
+    }
+
+    #[test]
+    fn refuses_schema_bodies_as_the_shell_grammar_did() {
+        for (body, expected) in [
+            ("namespace: mymod\n", "namespace"),
+            ("UpperKey: optional string\n", "invalid key"),
+            ("1digit: optional string\n", "invalid key"),
+            ("a.b: optional string\n", "invalid key"),
+            ("dup: optional string\ndup: optional integer\n", "declared twice"),
+            ("k: required string default abc\n", "required key cannot declare a default"),
+            ("k: optional string one-of a|b default c\n", "invalid default"),
+            ("k: optional string one-of a||b\n", "empty value"),
+            ("k: optional string one-of a\tb|c\n", "control character"),
+            ("k: optional string one-of a|b bogus\n", "unexpected clause"),
+            ("k: optional string default foo one-of bar|baz\n", "final clause"),
+            ("k: optional string default \"foo\" one-of bar|baz\n", "malformed quoted default"),
+            ("k: optional integer default 10 min 1\n", "final clause"),
+            ("k: optional string default # only comment\n", "requires a value"),
+            ("k: optional integer min 10 max 5\n", "exceeds max"),
+            ("k: optional integer min abc\n", "integer"),
+            ("k: optional integer min 007\n", "integer"),
+            ("k: optional integer max 05\n", "integer"),
+            ("k: optional integer default 05\n", "invalid default"),
+            ("k: optional integer min 5 default 2\n", "invalid default"),
+            ("k: optional integer max 5 default 9\n", "invalid default"),
+            ("k: optional boolean default yes\n", "invalid default"),
+            ("k: optional string min 1\n", "unsupported clause"),
+            ("k: optional integer one-of 1|2\n", "unsupported clause"),
+            ("  orphaned description\nk: optional string\n", "orphaned description"),
+            ("k: optional string\n\n  orphaned after blank\n", "orphaned description"),
+            (" badindent: optional string\n", "unexpected indentation"),
+            ("k: optional string\r\r\n", "holds a carriage return"),
+        ] {
+            let err = String::from_utf8(parse(body.as_bytes()).err().unwrap()).unwrap();
+            assert!(err.contains(expected), "body {body:?} read {err:?}, not {expected:?}");
+        }
+    }
+
+    #[test]
+    fn checks_values_against_type_and_constraints_as_the_shell_did() {
+        let k = parse(b"ab: optional string one-of a|b\nr1: optional integer min 1 max 10\nr0: optional integer min 0 max 10\nrn: optional integer min -5 max 10\nrm: optional integer min -10 max 10\nbo: optional boolean\npa: optional path\n").unwrap();
+        let key = |name: &str| k.iter().find(|key| key.key == name.as_bytes()).unwrap();
+        let ok = |name: &str, v: &str| assert_eq!(check(key(name), v.as_bytes()), None, "{name}={v}");
+        let bad = |name: &str, v: &str, why: &str| {
+            let (got, code) = check(key(name), v.as_bytes()).unwrap_or_else(|| panic!("{name}={v} passed"));
+            assert!(String::from_utf8_lossy(&got).contains(why), "{name}={v} read {got:?}");
+            assert!(code == "ERR_SCHEMA_VIOLATION" || code == "ERR_INVALID_ARGUMENT");
+        };
+        ok("ab", "a");
+        bad("ab", "c", "not one of");
+        ok("r1", "1");
+        ok("r0", "0");
+        ok("rn", "-1");
+        bad("r1", "05", "takes an integer");
+        bad("rm", "-05", "takes an integer");
+        bad("r1", "0", "less than minimum");
+        bad("r1", "11", "exceeds maximum");
+        bad("r1", "ten", "takes an integer");
+        ok("bo", "true");
+        ok("bo", "false");
+        bad("bo", "1", "takes true or false");
+        ok("pa", "data/file.db");
+        bad("pa", "", "path cannot be empty");
+        bad("pa", "a\rb", "holds a newline or carriage return");
     }
 }

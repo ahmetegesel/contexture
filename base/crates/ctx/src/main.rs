@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::io::Write;
 
-const ENTRIES: &[&str] = &["ctx", "store-data", "driver", "driver-resolver", "store-clear", "store-move", "driver-behavior", "engine", "data"];
+const ENTRIES: &[&str] = &["ctx", "store-data", "driver", "driver-resolver", "store-clear", "store-move", "driver-behavior", "data"];
 
 /// The caller's entry state recorded before the runtime's start, for every entry: a
 /// constructor runs before main and before the runtime touches a descriptor or a signal.
@@ -28,7 +28,6 @@ fn main() {
         b"store-clear" => ctx_storage::clear::main(&argv0, &rest),
         b"store-move" => ctx_storage::mover::main(&argv0, &rest),
         b"driver-behavior" => ctx_storage::behavior::main(&argv0, &rest),
-        b"engine" => ctx_engine::main(&argv0, &rest),
         b"data" => match ctx_engine::builtin::program(b"data").and_then(|p| p.native) {
             Some(f) => f(&argv0, &rest),
             None => 2,

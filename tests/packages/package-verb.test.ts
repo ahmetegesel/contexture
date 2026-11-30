@@ -64,7 +64,6 @@ describe.concurrent('ctx package: the group and its help', () => {
     ['uninstall', '-h'],
   ])('[the-engine-r22] ctx package %s %s prints the usage, the naming forms, the go line, and the exit codes rc 0', async (sub, flag) => {
     const sb = sandbox('subhelp');
-    rmSync(join(sb, '.contexture/engine'));
     const r = await verb(sb, [sub, flag]);
     expect(r.code).toBe(0);
     expect(r.stderr).toBe('');

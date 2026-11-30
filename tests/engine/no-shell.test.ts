@@ -112,12 +112,10 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     ok(await c(['search', 'config', 'unset', 'timeout']), 'search config unset');
     await has(['search', 'config', 'schema'], 'timeout');
 
-    // the private readers and the private engine entry's configuration form
+    // the private readers
     await has(['_module', '.contexture/modules/probe/module', 'summary'], 'the no shell probe\n');
     ok(await c(['_reserved', 'record']), '_reserved');
     ok(await c(['_builtin', 'unit']), '_builtin');
-    const engine = await exec('./.contexture/engine', ['config', 'driver'], { cwd: sb, env, timeout: RUN_MS });
-    expect([engine.code, engine.stdout, engine.stderr]).toEqual([0, 'posix\n', '']);
 
     // the search checks: the mode registry, a refused flag, and the fan out to the probe
     await has(['search', '--modes'], 'exact');

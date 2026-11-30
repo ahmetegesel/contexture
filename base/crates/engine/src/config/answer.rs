@@ -46,21 +46,6 @@ fn line(r: &mut dyn Read) -> Option<Vec<u8>> {
     }
 }
 
-fn answer(word: &[u8]) -> i32 {
-    match ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(&q(&[word, b"\n"]))) {
-        Ok(()) => 0,
-        Err(_) => 2,
-    }
-}
-
-/// cfg_answer <label> <subject> <word1> <flag1> <word2> <flag2>: the chosen word on stdout.
-pub fn choice(label: &[u8], subject: &[u8], w1: &[u8], f1: &[u8], w2: &[u8], f2: &[u8]) -> i32 {
-    match choose(label, subject, w1, f1, w2, f2) {
-        Ok(w) => answer(&w),
-        Err(rc) => rc,
-    }
-}
-
 /// The chosen word, or the exit code of a question no one answered (its line printed).
 pub fn choose(label: &[u8], subject: &[u8], w1: &[u8], f1: &[u8], w2: &[u8], f2: &[u8]) -> Result<Vec<u8>, i32> {
     let relay = q(&[subject, b"; this needs the human's answer, ", w1, b" (", f1, b") or ", w2, b" (", f2, b"): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)"]);
@@ -77,15 +62,6 @@ pub fn choose(label: &[u8], subject: &[u8], w1: &[u8], f1: &[u8], w2: &[u8], f2:
             return Ok(l);
         }
         prompt = q(&[label, b": '", &l, b"' is no answer; answer ", w1, b" or ", w2, b": "]);
-    }
-}
-
-/// cfg_answer_value <label> <subject> <flag>: one value, its carriage returns removed and its
-/// edges' blanks trimmed, on stdout.
-pub fn value(label: &[u8], subject: &[u8], flag: &[u8]) -> i32 {
-    match value_of(label, subject, flag) {
-        Ok(v) => answer(&v),
-        Err(rc) => rc,
     }
 }
 
