@@ -310,20 +310,18 @@ impl Engine {
     /// character no slug holds.
     fn residual(&mut self, u: &[u8], map_file: &[u8], out: &[u8]) -> Result<(), Fail> {
         let map = std::fs::read(path_of(map_file)).unwrap_or_default();
-        let mut kinds = std::collections::HashMap::new();
-        let mut labels = std::collections::HashMap::new();
+        // the census files in the map's own order, the order the shell's tokenizer read them
+        let mut parts: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> = Vec::new();
         for line in map.split(|&c| c == b'\n') {
             let f: Vec<&[u8]> = line.split(|&c| c == b'\t').collect();
-            if f.len() < 5 {
+            if f.len() < 5 || parts.iter().any(|(file, _, _)| file == f[0]) {
                 continue;
             }
-            kinds.insert(f[0].to_vec(), f[1].to_vec());
-            labels.insert(f[0].to_vec(), f[4].to_vec());
+            parts.push((f[0].to_vec(), f[1].to_vec(), f[4].to_vec()));
         }
         let mut rows = Vec::new();
         let fwd = env_bytes("MG_FWD_OLD");
-        for (file, kind) in &kinds {
-            let label = labels.get(file).cloned().unwrap_or_default();
+        for (file, kind, label) in &parts {
             let bytes = std::fs::read(path_of(file)).unwrap_or_default();
             let block = matches!(kind.as_slice(), b"backlog" | b"journal" | b"knowledge" | b"ljournal");
             for (i, line) in bytes.split(|&c| c == b'\n').enumerate() {
@@ -340,7 +338,7 @@ impl Engine {
                     }
                     let core = cut_token(tok);
                     if dangling(core, &fwd) {
-                        rows.extend_from_slice(&q_join(&[u, b"\t", &label, b"\t", (i + 1).to_string().as_bytes(), b"\t", core, b"\n"]));
+                        rows.extend_from_slice(&q_join(&[u, b"\t", label, b"\t", (i + 1).to_string().as_bytes(), b"\t", core, b"\n"]));
                     }
                 }
             }
@@ -368,6 +366,19 @@ fn at_boundary(t: &[u8], p: usize, bad: &[u8]) -> bool {
     p == 0 || !bad.contains(&t[p - 1])
 }
 
+/// `pat` at the start of `t` or after a character no slug holds, at any occurrence, more text
+/// following it: the frozen scan's hit loop, which read every occurrence of a pattern in a token.
+fn found(t: &[u8], pat: &[u8], slug: &[u8], more: bool) -> bool {
+    let mut at = 0;
+    while let Some(p) = find(&t[at..], pat).map(|x| at + x) {
+        if at_boundary(t, p, slug) && (!more || p + pat.len() < t.len()) {
+            return true;
+        }
+        at = p + 1;
+    }
+    false
+}
+
 fn dangling(t: &[u8], fwd: &[u8]) -> bool {
     if t.is_empty() {
         return false;
@@ -375,19 +386,17 @@ fn dangling(t: &[u8], fwd: &[u8]) -> bool {
     if find(t, b"IDEAS.md").is_some() {
         return true;
     }
+    let slug = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-";
     for o in [&b"journal"[..], b"knowledge", b"backlog", b"lane", b"task", b"finding", b"entry"] {
-        let slug = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-";
-        if find(t, &q_join(&[o, b".md#"])).is_some_and(|p| at_boundary(t, p, slug) && p + o.len() + 4 < t.len()) {
+        if found(t, &q_join(&[o, b".md#"]), slug, true) {
             return true;
         }
-        let pat = q_join(&[o, b"#"]);
-        if let Some(p) = find(t, &pat) {
-            if at_boundary(t, p, slug) && p + pat.len() < t.len() {
-                return true;
-            }
+        if found(t, &q_join(&[o, b"#"]), slug, true) {
+            return true;
         }
     }
-    if let Some(p) = find(t, b"lanes/") {
+    let mut at = 0;
+    while let Some(p) = find(&t[at..], b"lanes/").map(|x| at + x) {
         if at_boundary(t, p, b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./#-") {
             let rest = &t[p..];
             let parts: Vec<&[u8]> = rest.split(|&c| c == b'/').collect();
@@ -395,6 +404,7 @@ fn dangling(t: &[u8], fwd: &[u8]) -> bool {
                 return true;
             }
         }
+        at = p + 1;
     }
     // (sessions|units)/<unit>/lanes/<lane>/(recipe|journal|report), after a character no slug holds
     for pre in [&b"sessions/"[..], b"units/"] {
