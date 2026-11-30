@@ -409,7 +409,7 @@ fn find_bytes(hay: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 fn namespace_of(me: &[u8]) -> Result<Vec<u8>, Fail> {
-    if me.first() != Some(&b'/') {
+    if ctx_storage::sys::root_len(me) == 0 {
         return Err(Fail {
             rc: 1,
             stderr: b"unit: error: the calling script runs by a relative path, so its module cannot be found (run it by its absolute path, as ctx dispatch does) (ERR_INVALID_ARGUMENT)\n".to_vec(),
@@ -422,7 +422,7 @@ fn namespace_of(me: &[u8]) -> Result<Vec<u8>, Fail> {
             let name = d.rsplit(|&c| c == b'/').next().unwrap_or(&d).to_vec();
             return Ok(name);
         }
-        if d.is_empty() || d == b"/" {
+        if d.is_empty() || ctx_storage::sys::is_root(&d) {
             break;
         }
         d = dirname(&d);

@@ -380,7 +380,7 @@ impl P<'_> {
                 }
                 Some(s) => {
                     line.extend_from_slice(b", declared");
-                    let root = if s.first() == Some(&b'/') {
+                    let root = if ctx_storage::sys::root_len(s) > 0 {
                         Some(s.clone())
                     } else if s.contains(&b'/') {
                         Some(q(&[&self.d.root, b"/", s]))

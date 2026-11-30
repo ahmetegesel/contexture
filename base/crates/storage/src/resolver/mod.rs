@@ -263,7 +263,7 @@ impl Res {
     fn exec(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
         use std::os::unix::process::CommandExt;
         let args: Vec<&[u8]> = std::iter::once(self.method.as_slice()).chain(a.iter().map(|x| x.as_slice())).collect();
-        let full = if path.first() == Some(&b'/') {
+        let full = if crate::sys::root_len(path) > 0 {
             path.to_vec()
         } else {
             let rel = path.strip_prefix(b"./").unwrap_or(path);
@@ -363,7 +363,7 @@ impl Res {
 /// The script's folder as `cd "$(dirname "$0")" && pwd` answers it: logical, else physical.
 fn script_dir(me: &[u8], pwd: &[u8]) -> Option<Vec<u8>> {
     let d = dirname(me);
-    let base = if d.first() == Some(&b'/') { d.clone() } else { q(&[pwd, b"/", &d]) };
+    let base = if crate::sys::root_len(&d) > 0 { d.clone() } else { q(&[pwd, b"/", &d]) };
     let l = logical(&base);
     if is_dir(&l) {
         return Some(l);

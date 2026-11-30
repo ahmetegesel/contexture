@@ -796,14 +796,28 @@ pub fn stdin_from(f: &fs::File) -> bool {
     unsafe { dup2(f.as_raw_fd(), 0) == 0 }
 }
 
-/// exec < <file>: the open file becomes the process's standard input handle; the child the
-/// resolver starts inherits it.
+/// exec < <file>: the open file becomes the process's standard input handle; the handle is a
+/// duplicate left open for the child the resolver starts, the file itself closable after.
 #[cfg(windows)]
 pub fn stdin_from(f: &fs::File) -> bool {
     use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{CloseHandle, DuplicateHandle, DUPLICATE_SAME_ACCESS};
     use windows_sys::Win32::System::Console::{SetStdHandle, STD_INPUT_HANDLE};
-    // SAFETY: the file's handle stays open while f lives; SetStdHandle records it for children
-    unsafe { SetStdHandle(STD_INPUT_HANDLE, f.as_raw_handle() as _) != 0 }
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    // SAFETY: the file's handle is open; the duplicate is made inheritable into this process,
+    // recorded as the standard input, and left open for the child to inherit
+    unsafe {
+        let p = GetCurrentProcess();
+        let mut dup = std::ptr::null_mut();
+        if DuplicateHandle(p, f.as_raw_handle() as _, p, &mut dup, 0, 1, DUPLICATE_SAME_ACCESS) == 0 {
+            return false;
+        }
+        if SetStdHandle(STD_INPUT_HANDLE, dup) == 0 {
+            CloseHandle(dup);
+            return false;
+        }
+        true
+    }
 }
 
 #[cfg(not(any(unix, windows)))]

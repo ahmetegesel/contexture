@@ -504,7 +504,7 @@ fn state(root: &[u8], d: &Drawer, r: &crate::discovery::Reserved, listed: &[Vec<
         if !inside(root, f) {
             return State::Ok;
         }
-        let t = if f.first() == Some(&b'/') { f.to_vec() } else { cat(&[root, b"/", f]) };
+        let t = if ctx_storage::sys::root_len(f) > 0 { f.to_vec() } else { cat(&[root, b"/", f]) };
         return if path_of(&t).exists() { State::Ok } else { State::Missing };
     }
     if !have.iter().any(|o| o == owner) && !noget.iter().any(|o| o == owner) && !none.iter().any(|o| o == owner) {
@@ -554,7 +554,7 @@ fn owner_get(root: &[u8], owner: &[u8], path: &[u8]) -> bool {
 
 /// vb_path_inside: whether a file path lies inside the workspace, in or out.
 pub(crate) fn inside(root: &[u8], p: &[u8]) -> bool {
-    let rel: &[u8] = if p.first() == Some(&b'/') {
+    let rel: &[u8] = if ctx_storage::sys::root_len(p) > 0 {
         let pl = cat(&[p, b"/"]);
         let rl = cat(&[root, b"/"]);
         if !pl.starts_with(&rl) {

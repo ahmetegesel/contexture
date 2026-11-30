@@ -145,7 +145,7 @@ impl Res {
 
     /// The take's absolute form of a path, as given beside the working folder.
     fn abs(&self, p: &[u8]) -> Vec<u8> {
-        if p.first() == Some(&b'/') {
+        if crate::sys::root_len(p) > 0 {
             p.to_vec()
         } else {
             q(&[&self.pwd, b"/", p])
