@@ -695,7 +695,11 @@ listed, and movable while no module serves it; the reader hands the origin to it
 rule, so an aliased kept namespace keeps its namespace as its root and no fallback root,
 and an origin it cannot read refuses rc 2 naming no path. No file named `module` ever sits
 there, so the library's caller lookup never answers a kept namespace; the same package's
-install takes the declaration back. `store-data <namespace>` answers one namespace on ten fixed lines, then the document
+install takes the declaration back. The install stage beside the kept declarations,
+`.contexture/extensions/.state/.stage.<pid>/`, carries a feature run's note, its backups,
+and its new record; a run killed mid overlay is settled by the next package run of that
+package before its preflight (the engine guide's package overlay section states the
+guarantee). `store-data <namespace>` answers one namespace on ten fixed lines, then the document
 rules, and never the fallback root, so a parser reading by position ignores the field;
 `store-data <namespace> --with-fallback` answers the fallback root as line 11 (an empty
 line when none applies) and the rules from line 12, the form the posix driver reads;
