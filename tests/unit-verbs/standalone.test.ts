@@ -15,12 +15,6 @@ describe.concurrent('the unit verbs run standalone, without CTX_MODULE_DIR or CT
     }, 'posix', 'standalone');
   });
 
-  it('S2: load prints a page with a silent stderr', async () => {
-    const r = await script(fresh(sb0), 'load', 'ref-unit', '1');
-    expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toContain('LOAD');
-  });
-
   it('S2 [the-record-r21]: close runs the audit through the backend and prints CLOSED', async () => {
     const r = await script(fresh(sb0), 'close', 'u2');
     expect(r.code).toBe(0);
@@ -33,8 +27,4 @@ describe.concurrent('the unit verbs run standalone, without CTX_MODULE_DIR or CT
     expect(r.stdout).toContain('transition: A1 -> A2');
   });
 
-  it('S2: board answers with a silent stderr', async () => {
-    const r = await script(fresh(sb0), 'board', 'ref-unit');
-    expect([r.code, r.stderr]).toEqual([0, '']);
-  });
 });

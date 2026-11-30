@@ -12,8 +12,8 @@ import { kids } from './walk';
 
 const AWKHELP = join(ROOT, 'tests/governance/awkhelp.awk');
 const IDEAS = join(ROOT, '.contexture/modules/ideas');
-const FILE_FLOOR = 67;
-const VERB_FLOOR = 62;
+const FILE_FLOOR = 58;
+const VERB_FLOOR = 53;
 const SUB_COUNT = 29;
 
 const isFile = (f: string): boolean => statSync(f).isFile();

@@ -20,7 +20,7 @@ const shipped = (path: string): boolean => !path.endsWith('.md') && !(DECLARATIO
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   // the floor follows the seven record files deleted with the native record layer (data, canon,
   // model, ops, payfield, refs, search) alone: 60 fewer seven
-  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 53],
+  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 41],
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 4],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
@@ -76,7 +76,7 @@ const RENDER = 'base/.contexture/modules/unit/lib/render.awk';
 const GRAPH_TS = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts';
 const GRAPH_INDEX = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
 const INSTALL = 'install.sh';
-const LOAD = 'base/.contexture/modules/unit/scripts/load';
+const LOAD = 'base/.contexture/modules/unit/scripts/diagnose';
 const VERB = 'base/.contexture/modules/unit/lib/verb.sh';
 
 async function plantedRemainder(rel: string, lines: readonly string[]): Promise<string[]> {
@@ -101,7 +101,7 @@ describe.concurrent('the durable write census: every write outside the store lan
     // and computed help's run in the native entry first (35 lines) and its last 10 (the per verb
     // scratch, the probe's capture) once the binary became ctx itself, alone
     // the floor follows the seven deleted record files alone: their scratch writes left with them
-    expect(scratch).toBeGreaterThan(380);
+    expect(scratch).toBeGreaterThan(376);
     // the store class (a driver's own writes into its namespace roots), the config class (the
     // configuration's locked writer), the laws class (the generated law layer), the overlay class
     // (the package overlay), and the backups class (the sweep, the move, and a driver hook's
@@ -166,11 +166,11 @@ describe.concurrent('the durable write census: every write outside the store lan
     const s = scope(ROOT);
     const table = join(sandbox('durable-from'), 'table.txt');
     cpSync(TABLE, table);
-    const body = readFileSync(table, 'utf8').replace('from\tbase/.contexture/modules/unit/scripts/load\tVB_DIR\tbase/.contexture/modules/unit/lib/verb.sh', 'from\tbase/.contexture/modules/unit/scripts/load\tVB_DIR\tbase/.contexture/modules/unit/scripts/board');
+    const body = readFileSync(table, 'utf8').replace('from\tbase/.contexture/modules/unit/scripts/diagnose\tVB_DIR\tbase/.contexture/modules/unit/lib/verb.sh', 'from\tbase/.contexture/modules/unit/scripts/diagnose\tVB_DIR\tbase/.contexture/modules/unit/scripts/objective');
     writeFileSync(table, body);
     const r = await census(ROOT, s.files, table);
     expect(r.code).toBe(1);
-    expect(r.unproven).toEqual(['UNPROVEN from base/.contexture/modules/unit/scripts/load: VB_DIR is no scratch variable base/.contexture/modules/unit/scripts/board proves by assignment']);
+    expect(r.unproven).toEqual(['UNPROVEN from base/.contexture/modules/unit/scripts/diagnose: VB_DIR is no scratch variable base/.contexture/modules/unit/scripts/objective proves by assignment']);
   });
 
   it.each([

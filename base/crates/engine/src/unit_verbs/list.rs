@@ -1,0 +1,165 @@
+//! ctx unit list: every ACTIVE unit with its derived next move, or every unit, by repo, and the
+//! leftovers nudge the day's first listing measures.
+
+use std::collections::HashMap;
+
+use ctx_record::store::Store;
+use ctx_record::views::{Flat, Inputs};
+
+use std::io::Write;
+
+use super::wire::{self, line, out};
+
+pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+    let mut form: Option<Vec<u8>> = None;
+    let mut repo: Vec<u8> = Vec::new();
+    let mut has_repo = false;
+    for a in args {
+        match a.as_slice() {
+            b"--active" | b"--all" => {
+                if form.is_some() {
+                    return usage();
+                }
+                form = Some(a[2..].to_vec());
+            }
+            other if other.starts_with(b"--repo=") => {
+                if has_repo {
+                    return usage();
+                }
+                has_repo = true;
+                repo = other[7..].to_vec();
+                if repo.is_empty() {
+                    return usage();
+                }
+            }
+            _ => return usage(),
+        }
+    }
+    let form = form.unwrap_or_else(|| b"active".to_vec());
+    if has_repo {
+        let ok = !repo.is_empty()
+            && (repo[0].is_ascii_alphanumeric() || matches!(repo[0], b'.' | b'_' | b'-'))
+            && repo.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'/' | b'-'));
+        if !ok {
+            line(&wire::cat(&[b"list: error: malformed repo '", &repo, b"' (ERR_INVALID_ARGUMENT)"]));
+            return 1;
+        }
+    }
+    let view: &[u8] = if form == b"all" { b"list_all" } else { b"active" };
+    let a = wire::call(root, b"session.active", b"", &[], HashMap::new());
+    if a.rc != 0 {
+        return wire::through(&a);
+    }
+    let inp = Inputs { view: view.to_vec(), repo: repo.clone(), has_repo, ..Inputs::default() };
+    let r = match wire::view(&a.out, &inp) {
+        Ok(r) => r,
+        Err(rc) => return rc,
+    };
+    if r.rc != 0 {
+        let _ = std::io::stderr().write_all(&r.err);
+        return r.rc;
+    }
+    out(&r.out);
+    let mut relay = a.err.clone();
+    relay.extend_from_slice(&nudge(root));
+    let _ = std::io::stderr().write_all(&relay);
+    let _ = std::io::stderr().write_all(&r.err);
+    0
+}
+
+fn usage() -> i32 {
+    wire::usage(&[b"Usage: ctx unit list [--active|--all] [--repo=<repo>]", b"help: ctx unit help"])
+}
+
+/// The leftovers nudge: at most one probe a day, its line after the answer. A sweep's mark holds
+/// the probe back while its verb lives; a dead or missing pid is no mark and a probe reads again.
+fn nudge(root: &[u8]) -> Vec<u8> {
+    let stamp = wire::cat(&[root, b"/.contexture/tmp/unit-leftovers.stamp"]);
+    let today = ctx_storage::sys::local_time("%Y-%m-%d");
+    let mut last: Vec<u8> = Vec::new();
+    let mut rest: Vec<u8> = Vec::new();
+    if let Ok(t) = std::fs::read(ctx_storage::sys::path_of(&stamp)) {
+        let first = t.split(|&c| c == b'\n').next().unwrap_or_default();
+        let mut it = first.splitn(2, |&c| c == b' ');
+        last = it.next().unwrap_or_default().to_vec();
+        rest = it.next().unwrap_or_default().to_vec();
+    }
+    if let Some(pid) = rest.strip_prefix(b"sweeping") {
+        let pid = pid.strip_prefix(b" ").unwrap_or(pid);
+        if !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && ctx_storage::sys::alive(pid) {
+            return Vec::new();
+        }
+    } else if last == today {
+        return Vec::new();
+    }
+    let claim = wire::cat(&[&today[..], b" probing ", std::process::id().to_string().as_bytes()]);
+    if !stamp_put(&stamp, &claim) {
+        return Vec::new();
+    }
+    let mut count: Vec<u8> = Vec::new();
+    if let Ok(ans) = Store::open(root, b"unit").leftovers() {
+        if let Ok(flat) = ctx_storage::json::flatten(&ans) {
+            let f = Flat::new(&flat);
+            let mut walked = 0u64;
+            let mut items = 0u64;
+            let mut bytes = 0u64;
+            for r in [b"root".as_slice(), b"fallback"] {
+                if f.field(&wire::cat(&[r, b".state"])) != b"walked" {
+                    continue;
+                }
+                walked += 1;
+                let prefix = wire::cat(&[r, b".kinds."]);
+                for (k, v) in f.entries(&prefix) {
+                    let n: u64 = String::from_utf8_lossy(&v).parse().unwrap_or(0);
+                    if k.ends_with(b".count") {
+                        items += n;
+                    } else if k.ends_with(b".bytes") {
+                        bytes += n;
+                    }
+                }
+            }
+            if walked > 0 {
+                count = format!("{} {}", items, bytes).into_bytes();
+            }
+        }
+    }
+    if std::fs::read(ctx_storage::sys::path_of(&stamp)).ok().and_then(|t| t.split(|&c| c == b'\n').next().map(|l| l.to_vec())) != Some(claim) {
+        return Vec::new();
+    }
+    let counts = count.len() >= 3 && count.iter().all(|&c| c.is_ascii_digit() || c == b' ');
+    if !counts {
+        let _ = stamp_put(&stamp, &wire::cat(&[&today[..], b" unknown"]));
+        return Vec::new();
+    }
+    let _ = stamp_put(&stamp, &wire::cat(&[&today[..], b" ", &count]));
+    let mut w = count.split(|&c| c == b' ');
+    let items: i64 = String::from_utf8_lossy(w.next().unwrap_or_default()).parse().unwrap_or(0);
+    let bytes = String::from_utf8_lossy(w.next().unwrap_or_default()).to_string();
+    if items <= 0 {
+        return Vec::new();
+    }
+    let word = if items == 1 { "item" } else { "items" };
+    format!(
+        "NUDGE: the record's storage holds {} {} ({} bytes) beyond its documents; the human's word comes first: tell them, show them the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers into a backup or deleting them (--delete)\n",
+        items, word, bytes
+    )
+    .into_bytes()
+}
+
+/// The stamp written whole through a temp file beside it; false when the drawer cannot hold it.
+fn stamp_put(stamp: &[u8], line: &[u8]) -> bool {
+    let p = ctx_storage::sys::path_of(stamp);
+    if p.exists() && (!p.is_file() || p.is_symlink()) {
+        return false;
+    }
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = ctx_storage::sys::path_of(&wire::cat(&[stamp, b".", std::process::id().to_string().as_bytes()]));
+    let wrote = std::fs::write(&tmp, wire::cat(&[line, b"\n"])).is_ok();
+    if wrote && std::fs::rename(&tmp, &p).is_ok() {
+        return true;
+    }
+    let _ = std::fs::remove_file(&tmp);
+    false
+}

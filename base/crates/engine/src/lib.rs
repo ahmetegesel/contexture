@@ -15,6 +15,7 @@ pub mod listing;
 pub mod package;
 pub mod private;
 pub mod run;
+pub mod unit_verbs;
 pub mod search;
 
 use std::ffi::OsString;

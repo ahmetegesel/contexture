@@ -13,9 +13,13 @@ top README.
 ```
 
 The engine discovers `.contexture/modules/unit/`, reads the summary for `ctx help`, and
-builds the verb table from `scripts/*`: an extension-less file with a `# summary:` header
-is a verb. `scripts/data` carries no summary and is private: it is the native data program
-the build places there, never a verb; the 21 verbs are the record's public surface, and `ctx session` is retired (a line naming `ctx unit`).
+takes the verb table from the binary, which carries every verb's help block and the native
+read verbs: `load`, `board`, `audit`, `entry`, `get`, `list`, `refs-to`, `search`, and
+`refresh` answer in process. A verb file left in `scripts/*` (an extension-less file with a
+`# summary:` header) is the implementation the binary has not replaced yet. `scripts/data`
+carries no summary and is private: it is the native data program the build places there,
+never a verb; the 21 verbs are the record's public surface, and `ctx session` is retired (a
+line naming `ctx unit`).
 
 ## Layout
 
@@ -28,7 +32,9 @@ laws              the sweep-consent law under @laws (no sweep that writes withou
 data              the storage declaration (the namespace is the folder name, unit):
                   root .contexture/units, fallback_root .contexture/sessions, suffix .md,
                   key <unit>/<path...>, the document set as seven unsearched lines
-scripts/<verb>    the 21 record verbs (sh), each sourcing lib/verb.sh
+scripts/<verb>    the 12 record verbs the binary has not replaced (sh), each sourcing
+                  lib/verb.sh: bootstrap, close, diagnose, finding, migrate, objective,
+                  record, refs, reopen, stamp, task, transfer
 scripts/data      the record operations over the storage layer, and outside them
                   unit.migrate (the migrations behind migrate), unit.sweep (the
                   sweep behind migrate --sweep), and unit.transfer (the move
@@ -36,7 +42,8 @@ scripts/data      the record operations over the storage layer, and outside them
                   here (private), its code in the binary's record crate
 lib/migrate.awk   the pointer rewrite: the tokenizer, the class table, the census, NOTE
 lib/verb.sh       the shared verb shell: the payload wire, the call, the rendering
-lib/render.awk    the one renderer of every text view
+lib/render.awk    the one renderer of every text view, serving the remaining verb scripts
+                  until their phase; the binary renders the read verbs' views itself
 ```
 
 ## The artifact model
@@ -71,9 +78,9 @@ the unit's absence is the same `ERR_ENTITY_NOT_FOUND` line the held probe answer
 the lane reads and `search.query` take `store.list <namespace> "<unit>/"` to discover the
 lane artifacts, and the all-unit reads (`session.list`, `session.active`, `session.units`)
 read every unit's state (the listing also its journal, resolved in one pass), while
-`session.refs_to`, answered by the data script beside the engine, reads every state, then
-every artifact of each unit in its scope (the active units, or every unit under `all`) for
-`lib/refs-to.awk` to list the REF and REFS values naming its target; the cross-unit reads (`session.load`, `session.refload`) read the named units'
+`session.refs_to`, answered by the record crate's refs module, reads every state, then
+every artifact of each unit in its scope (the active units, or every unit under `all`) and
+lists the REF and REFS values naming its target; the cross-unit reads (`session.load`, `session.refload`) read the named units'
 state, backlog, knowledge, and journal. `session.load` reads the state once, captures its
 ref_sessions, then adds the parts without a second state read. `session.active` reads
 every state, then each ACTIVE unit's backlog only, never a journal, so the derived move
@@ -250,8 +257,8 @@ its next step with its locks released, and kill any still running after 10 s, th
 behind `ctx unit transfer`: the payload carries the selector lists `tasks`, `findings`,
 `entries`, and `groups` and the pointer's `date` and `epoch`. It checks both units are held,
 then reads every other ACTIVE unit lock free through `u_rt_rows` (the per unit body of
-`session.refs_to`, `lib/refs-to.awk` with the source as its target) into the rows the
-engine keeps for the moved addresses, so the dry run lists the same outside referrers. A run
+`session.refs_to`, the record crate's refs module with the source as its target) into the
+rows the engine keeps for the moved addresses, so the dry run lists the same outside referrers. A run
 then takes both unit locks in bytewise name order (`LC_ALL=C sort`): `u_lock` keeps its one
 slot and body, the first lock's path moves to `U_LOCK2`, and `u_cleanup` frees both on every
 exit, the timeout of the second while the first is held included. One manifest holds both
@@ -343,13 +350,14 @@ before any store call, rc 1 `ERR_CAPABILITY_UNSUPPORTED` naming `exact` as the a
 mode. The exact read asks no held probe: the unit's listed artifacts prove it held, a unit
 without its state refusing with the held probe's own line before any artifact is read.
 
-The search verb (`scripts/search`) lists the units through `session.active` (the default
+The search verb, answered in process, lists the units through `session.active` (the default
 scope its ACTIVE units, `--all` every unit, `--unit` one, the listing narrowed to that one
-unit by `session.active <unit>`, so a one unit search reads no other unit's state), calls `search.query` once per
-unit uncapped, and maps the merged rows onto the shared row shape with `lib/search-rows.awk`
-(the container derived in the module: `<unit>/backlog`, `<unit>/knowledge`, or
-`<unit>/journal`, a lane row's the address form `<unit>/lane/<lane>/<recipe|journal|report>`;
-the address, the read, and the closed label), applying the limit once.
+unit by `session.active <unit>`, so a one unit search reads no other unit's state), asks
+`search.query` once per unit uncapped as a child of the binary at the data program's placed
+path, and maps the merged rows onto the shared row shape in the binary (the container
+derived in the module: `<unit>/backlog`, `<unit>/knowledge`, or `<unit>/journal`, a lane
+row's the address form `<unit>/lane/<lane>/<recipe|journal|report>`; the address, the read,
+and the closed label), applying the limit once.
 
 ## The tests
 

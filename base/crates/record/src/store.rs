@@ -43,6 +43,18 @@ impl Store {
         Ok(Store { ns, root, resolver: r, notice: std::cell::RefCell::new(Vec::new()) })
     }
 
+    /// The store of a namespace the caller names: a builtin verb answering for its own module
+    /// in process, the data program's argv0 path never needed.
+    pub fn open(root: &[u8], ns: &[u8]) -> Store {
+        Store { ns: ns.to_vec(), root: root.to_vec(), resolver: resolver(root), notice: std::cell::RefCell::new(Vec::new()) }
+    }
+
+    /// The configured driver's read only probe of what the namespace's storage holds beyond
+    /// its documents.
+    pub fn leftovers(&self) -> Result<Vec<u8>, Fail> {
+        self.call(b"storage.leftovers", &[], b"")
+    }
+
     fn call(&self, method: &[u8], args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, Fail> {
         let Some(r) = &self.resolver else {
             return Err(Fail {

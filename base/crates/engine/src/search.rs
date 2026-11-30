@@ -15,7 +15,7 @@ use ctx_storage::sys::{enter, is_dir, mkdir_p, os_bytes, path_of, q, remove_scra
 
 use crate::children::{bounded, End};
 use crate::discovery::space;
-use crate::listing::{alias_of, module_dir, modules, verb_exists, Drawer};
+use crate::listing::{alias_of, builtin_at, module_dir, modules, verb_exists, Drawer};
 
 const HELP: &[u8] = b"usage: ctx search \"<query>\" [--type=<type>] [--mode=<mode>] [--limit=N] [--json] [--module=<name>]
        ctx search --modes [--json]
@@ -524,7 +524,12 @@ fn child(d: &Drawer, m: &[u8], md: &[u8], args: &[Vec<u8>], io: &[u8], scratch: 
     let file = q(&[md, b"/scripts/search"]);
     let (o, e) = (q(&[io, b"/out"]), q(&[io, b"/err"]));
     let (Ok(of), Ok(ef)) = (std::fs::File::create(path_of(&o)), std::fs::File::create(path_of(&e))) else { return fail };
-    let mut c = if searchable(&file) {
+    let native_verb = builtin_at(d, md).and_then(|b| b.verb(b"search")).and_then(|v| v.native).is_some();
+    let mut c = if native_verb {
+        let mut c = Command::new(path_of(&d.ctx_bin()));
+        c.arg(path_of(m)).arg("search");
+        c
+    } else if searchable(&file) {
         Command::new(path_of(&file))
     } else {
         let mut c = Command::new("sh");

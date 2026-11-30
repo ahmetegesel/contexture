@@ -382,3 +382,16 @@ write	scratch	base/crates/record/src/store.rs	the record layer's store run scrat
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
 launch	resolver	base/crates/record/src/store.rs	the storage core resolver, the record's one store doorway	let mut c = Command::new(path_of(r));
+write	scratch	base/crates/engine/src/unit_verbs/list.rs	the leftovers nudge's day stamp folder under the drawer's scratch, made before its temp file	let _ = std::fs::create_dir_all(dir);
+write	scratch	base/crates/engine/src/unit_verbs/list.rs	the leftovers nudge's day stamp written through a temp file beside it, claimed before the probe	let wrote = std::fs::write(&tmp, wire::cat(&[line, b"\n"])).is_ok();
+write	scratch	base/crates/engine/src/unit_verbs/list.rs	the leftovers nudge's day stamp renamed onto its place, the claim landing whole	if wrote && std::fs::rename(&tmp, &p).is_ok() {
+write	scratch	base/crates/engine/src/unit_verbs/list.rs	the leftovers nudge's temp file removed when the claim could not land	let _ = std::fs::remove_file(&tmp);
+launch	command	base/crates/engine/src/unit_verbs/load.rs	the drawer's own ctx, the load point hooks load-pre, load-post, and load-end	let mut c = Command::new(path_of(&bin));
+launch	command	base/crates/engine/src/unit_verbs/refresh.rs	the drawer's own ctx, the refresh point hook	let mut c = Command::new(path_of(&bin));
+launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	let mut c = Command::new(path_of(&r));
+launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	let out = c.arg("modes").current_dir(path_of(root)).stdin(Stdio::null()).output();
+launch	command	base/crates/engine/src/unit_verbs/search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut c = Command::new(path_of(&data));
+launch	command	base/crates/engine/src/unit_verbs/search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut child = match c.spawn() {
+launch	extension	base/crates/engine/src/unit_verbs/wire.rs	the rhythm module's private resolve, its rhythm in force line, run by sh by path as the board ran it	let mut c = Command::new("sh");
+launch	extension	base/crates/engine/src/unit_verbs/wire.rs	the rhythm module's private resolve, its rhythm in force line, run by sh by path as the board ran it	match c.output() {
+launch	command	base/crates/engine/src/search.rs	a builtin module's search verb the binary carries, run in a bounded child of the binary itself	let mut c = Command::new(path_of(&d.ctx_bin()));

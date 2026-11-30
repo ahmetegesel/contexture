@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ROOT } from '../support/root';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { stage } from '../support/stage';
 import { lane, run, unit } from '../support/unit';
@@ -14,11 +15,13 @@ describe.concurrent('the unit and lane verb surface', () => {
     sb = stage('posix', 'verb-surface');
   });
 
-  it('V-b [modules-r2]: the verb scripts on disk are the declared 21', () => {
-    const dir = join(sb, '.contexture/modules/unit/scripts');
-    const verbs = readdirSync(dir).filter((f) => f !== 'data' && !f.startsWith('.') && /^# summary: /m.test(readFileSync(join(dir, f), 'utf8'))).sort();
-    expect(verbs).toEqual(DECLARED);
+  it('V-b [modules-r2]: the binary\'s verb table carries the declared 21, and the drawer keeps a script only where the table has none', () => {
+    const heads = join(ROOT, 'base/crates/engine/src/builtin_data/unit');
+    expect(readdirSync(heads).filter((f) => f !== 'module').sort()).toEqual(DECLARED);
     expect(DECLARED).toHaveLength(21);
+    const dir = join(sb, '.contexture/modules/unit/scripts');
+    const scripts = readdirSync(dir).filter((f) => f !== 'data' && !f.startsWith('.') && /^# summary: /m.test(readFileSync(join(dir, f), 'utf8'))).sort();
+    expect(scripts).toEqual(['bootstrap', 'close', 'diagnose', 'finding', 'migrate', 'objective', 'record', 'refs', 'reopen', 'stamp', 'task', 'transfer']);
   });
 
   it('V-b [the-engine-r5]: the retired index verb of the unit module refuses rc 1 as an unknown verb, the module help on stderr', async () => {

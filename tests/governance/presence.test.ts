@@ -8,6 +8,8 @@ import { put } from '../support/tree';
 import { text, walk } from './walk';
 
 const UNIT = join(ROOT, 'base/.contexture/modules/unit');
+const UNIT_HEAD = join(ROOT, 'base/crates/engine/src/builtin_data/unit');
+const UNIT_VERBS_SRC = join(ROOT, 'base/crates/engine/src/unit_verbs');
 const UNIT_VERBS = join(ROOT, 'tests/unit-verbs');
 const HOOKS = join(ROOT, 'tests/hooks');
 
@@ -22,11 +24,17 @@ const scripts = (): string[] =>
     .map((n) => join(UNIT, 'scripts', n))
     .filter(isText);
 
+// the builtin table's head files are a builtin's verb list once its verbs run in process: the
+// binary carries each verb's help, so a script is only a verb the table has not replaced
 function shippedVerbs(): string[] {
-  return scripts()
+  const native = readdirSync(UNIT_HEAD)
+    .filter((n) => n !== 'module')
+    .sort();
+  const left = scripts()
     .filter((f) => /^# summary: /m.test(text(f)))
     .map((f) => f.slice(f.lastIndexOf('/') + 1))
-    .sort();
+    .filter((v) => !native.includes(v));
+  return [...new Set([...native, ...left])].sort();
 }
 
 function declaredVerbs(): string[] {
@@ -40,7 +48,9 @@ function derivedPoints(): string[] {
     for (const m of text(f).matchAll(/fire_hooks\("([a-z-]*)"/g)) points.add(m[1]);
     for (const m of text(f).matchAll(/vb_hook ([a-z-]*)/g)) points.add(m[1]);
   }
-  for (const m of text(join(UNIT, 'scripts/refresh')).matchAll(/_hooks ([a-z-]*)/g)) points.add(m[1]);
+  for (const f of walk(UNIT_VERBS_SRC)) {
+    for (const m of text(f).matchAll(/"((?:load-pre|load-post|load-end|refresh))(?:[^"]*)"/g)) points.add(m[1]!);
+  }
   return [...points].sort();
 }
 

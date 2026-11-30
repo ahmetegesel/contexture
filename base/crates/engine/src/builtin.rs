@@ -60,28 +60,34 @@ macro_rules! verb {
     };
 }
 
+macro_rules! vnat {
+    ($m:literal, $n:literal, $f:path) => {
+        Verb { name: $n.as_bytes(), head: include_bytes!(concat!("builtin_data/", $m, "/", $n)), native: Some($f) }
+    };
+}
+
 const UNIT: Module = Module {
     name: b"unit",
     manifest: include_bytes!("builtin_data/unit/module"),
     verbs: &[
-        verb!("unit", "audit"),
-        verb!("unit", "board"),
+        vnat!("unit", "audit", crate::unit_verbs::audit::run),
+        vnat!("unit", "board", crate::unit_verbs::board::run),
         verb!("unit", "bootstrap"),
         verb!("unit", "close"),
         verb!("unit", "diagnose"),
-        verb!("unit", "entry"),
+        vnat!("unit", "entry", crate::unit_verbs::entry::run),
         verb!("unit", "finding"),
-        verb!("unit", "get"),
-        verb!("unit", "list"),
-        verb!("unit", "load"),
+        vnat!("unit", "get", crate::unit_verbs::get::run),
+        vnat!("unit", "list", crate::unit_verbs::list::run),
+        vnat!("unit", "load", crate::unit_verbs::load::run),
         verb!("unit", "migrate"),
         verb!("unit", "objective"),
         verb!("unit", "record"),
-        verb!("unit", "refresh"),
+        vnat!("unit", "refresh", crate::unit_verbs::refresh::run),
         verb!("unit", "refs"),
-        verb!("unit", "refs-to"),
+        vnat!("unit", "refs-to", crate::unit_verbs::refs_to::run),
         verb!("unit", "reopen"),
-        verb!("unit", "search"),
+        vnat!("unit", "search", crate::unit_verbs::search::run),
         verb!("unit", "stamp"),
         verb!("unit", "task"),
         verb!("unit", "transfer"),

@@ -85,10 +85,7 @@ from	base/.contexture/modules/lane/scripts/create	VB_DIR	base/.contexture/module
 from	base/.contexture/modules/lane/scripts/report	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/rhythm/scripts/current	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/unit/scripts/diagnose	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
-from	base/.contexture/modules/unit/scripts/get	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
-from	base/.contexture/modules/unit/scripts/load	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	base/.contexture/modules/unit/scripts/migrate	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
-from	base/.contexture/modules/unit/scripts/search	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	DOCS_SCRATCH	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh
 operand	base/.contexture/modules/store/scripts/store	apply_refs:2	apply_refs writes the applied references into the verb scratch file its caller names
 operand	base/.contexture/modules/store/scripts/store	compose:3	compose writes the composed record into the verb scratch file its caller names

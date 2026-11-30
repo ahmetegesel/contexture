@@ -1,0 +1,253 @@
+//! ctx unit get: one record entity whole by its path, or one section of a lane document, its
+//! REFS included, and --json for the storage function's own answer.
+
+use std::collections::HashMap;
+
+use ctx_record::views::Inputs;
+
+use super::wire::{self, line, unknown};
+
+pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+    let mut json = false;
+    let Some(path) = args.first() else {
+        return wire::usage(&[
+            b"usage: ctx unit get <unit>/<kind>/<id> [--json]",
+            b"prints one record entity whole: <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/<recipe|report>[/<SECTION>], <unit>/lane/<lane>/journal[/<slug>]",
+            b"options:",
+            b"  --json      output JSON format",
+        ]);
+    };
+    for a in &args[1..] {
+        if a == b"--json" {
+            json = true;
+        } else {
+            return unknown(b"get", a);
+        }
+    }
+    if path.first() == Some(&b'-') {
+        return unknown(b"get", path);
+    }
+    let path = path.clone();
+    let Some(sl) = path.iter().position(|&c| c == b'/') else { return malformed(&path) };
+    let unit = path[..sl].to_vec();
+    if !wire::slug_ok(&unit) {
+        return malformed(&path);
+    }
+    let rest = path[sl + 1..].to_vec();
+    let kind: &[u8];
+    let mut lane = Vec::new();
+    let mut art = Vec::new();
+    let id;
+    match rest.split(|&c| c == b'/').next().unwrap_or_default() {
+        k @ (b"task" | b"entry" | b"finding") => {
+            let Some(p) = rest.iter().position(|&c| c == b'/') else { return malformed(&path) };
+            kind = k;
+            id = rest[p + 1..].to_vec();
+            if !wire::slug_ok(&id) {
+                return malformed(&path);
+            }
+        }
+        b"lane" => {
+            let Some(r) = rest.strip_prefix(b"lane/") else { return malformed(&path) };
+            let Some(p) = r.iter().position(|&c| c == b'/') else { return malformed(&path) };
+            lane = r[..p].to_vec();
+            if !wire::slug_ok(&lane) || lane.is_empty() {
+                return malformed(&path);
+            }
+            let r = &r[p + 1..];
+            let (a, tail) = match r.iter().position(|&c| c == b'/') {
+                Some(p) => (r[..p].to_vec(), Some(r[p + 1..].to_vec())),
+                None => (r.to_vec(), None),
+            };
+            art = a;
+            match tail {
+                None => match art.as_slice() {
+                    b"recipe" | b"report" | b"journal" => {
+                        kind = b"lane";
+                        id = Vec::new();
+                    }
+                    _ => return malformed(&path),
+                },
+                Some(t) => {
+                    if !wire::slug_ok(&t) || t.is_empty() {
+                        return malformed(&path);
+                    }
+                    id = t;
+                    match art.as_slice() {
+                        b"recipe" | b"report" => kind = b"claim",
+                        b"journal" => kind = b"lentry",
+                        _ => return malformed(&path),
+                    }
+                }
+            }
+        }
+        _ => return malformed(&path),
+    }
+    let (func, cargs): (&[u8], Vec<Vec<u8>>) = match kind {
+        b"task" => (b"task.get", vec![id.clone()]),
+        b"entry" => (b"entry.get", vec![id.clone()]),
+        b"finding" => (b"finding.get", vec![id.clone()]),
+        b"lane" => (b"lane.get", vec![lane.clone(), art.clone()]),
+        b"claim" => (b"lane.get", vec![lane.clone(), art.clone()]),
+        _ => (b"lane.get", vec![lane.clone(), b"journal".to_vec()]),
+    };
+    let a = wire::call(root, func, &unit, &cargs, HashMap::new());
+    if a.rc == 1 && wire::err_has(&a, b"ERR_ENTITY_NOT_FOUND") {
+        return absent(&path);
+    }
+    if a.rc == 0 && art != b"journal" && (kind == b"lane" || kind == b"claim") {
+        let flat = ctx_storage::json::flatten(&a.out).unwrap_or_default();
+        if ctx_storage::json::lines(&flat).any(|l| l == b"content:null") {
+            return absent(&path);
+        }
+    }
+    if a.rc != 0 {
+        return wire::through(&a);
+    }
+    let miss = wire::cat(&[b"get: error: '", &path[..], b"' not found (ERR_ENTITY_NOT_FOUND)"]);
+    let body = if json {
+        match kind {
+            b"claim" => {
+                let inp = Inputs { view: b"resolve".to_vec(), kind: b"claim".to_vec(), claim: id.clone(), miss: miss.clone(), unit: unit.clone(), ..Inputs::default() };
+                let one = match wire::view(&a.out, &inp) {
+                    Ok(r) => r,
+                    Err(rc) => return rc,
+                };
+                let mut o = wire::cat(&[b"{\"unit\":\"", &unit[..], b"\",\"lane\":\"", &lane, b"\",\"artifact\":\"", &art, b"\",\"section\":\"", &id, b"\",\"content\":\""]);
+                o.extend_from_slice(&wire::jesc(&one.out));
+                o.extend_from_slice(b"\"}\n");
+                o
+            }
+            b"lentry" => {
+                let Some(obj) = item_object(&a.out, &id) else {
+                    line(&miss);
+                    return 1;
+                };
+                wire::cat(&[b"{\"unit\":\"", &unit[..], b"\",\"lane\":\"", &lane, b"\",\"artifact\":\"journal\",\"entry\":", &obj, b"}\n"])
+            }
+            _ => a.out.clone(),
+        }
+    } else {
+        match kind {
+            b"lane" => {
+                let inp = Inputs { view: if art == b"journal" { b"lane_journal".to_vec() } else { b"lane_doc".to_vec() }, ..Inputs::default() };
+                match wire::view(&a.out, &inp) {
+                    Ok(r) => r.out,
+                    Err(rc) => return rc,
+                }
+            }
+            _ => {
+                let inp = Inputs { view: b"resolve".to_vec(), kind: kind.to_vec(), claim: id.clone(), miss: miss.clone(), unit: unit.clone(), ..Inputs::default() };
+                match wire::view(&a.out, &inp) {
+                    Ok(r) => r.out,
+                    Err(rc) => return rc,
+                }
+            }
+        }
+    };
+    wire::ok(&a, &body)
+}
+
+fn malformed(path: &[u8]) -> i32 {
+    line(&wire::cat(&[
+        b"get: error: malformed path '",
+        path,
+        b"': <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/<recipe|report>[/<SECTION>], or <unit>/lane/<lane>/journal[/<slug>] (ERR_INVALID_ARGUMENT)",
+    ]));
+    1
+}
+
+fn absent(path: &[u8]) -> i32 {
+    line(&wire::cat(&[b"get: error: '", path, b"' not found (ERR_ENTITY_NOT_FOUND)"]));
+    1
+}
+
+/// The last lane journal entry object carrying the slug, as the JSON object the answer holds.
+fn item_object(answer: &[u8], slug: &[u8]) -> Option<Vec<u8>> {
+    let mut kind: HashMap<usize, Vec<u8>> = HashMap::new();
+    let mut slugs: HashMap<usize, Vec<u8>> = HashMap::new();
+    let flat = ctx_storage::json::flatten(answer).ok()?;
+    for line in flat.split(|&c| c == b'\n') {
+        let Some(eq) = line.iter().position(|&c| c == b'=') else { continue };
+        let Some(rest) = line[..eq].strip_prefix(b"items.") else { continue };
+        let Some(dot) = rest.iter().position(|&c| c == b'.') else { continue };
+        let Ok(i) = String::from_utf8_lossy(&rest[..dot]).parse::<usize>() else { continue };
+        match &rest[dot + 1..] {
+            b"kind" => {
+                kind.insert(i, line[eq + 1..].to_vec());
+            }
+            b"slug" => {
+                slugs.insert(i, line[eq + 1..].to_vec());
+            }
+            _ => {}
+        }
+    }
+    let mut want = 0;
+    for (i, s) in &slugs {
+        if s == slug && kind.get(i).is_none_or(|k| k.is_empty() || k == b"entry") {
+            want = want.max(*i);
+        }
+    }
+    if want == 0 {
+        return None;
+    }
+    cut_object(answer, want)
+}
+
+/// The want-th top level object of the answer's items array, its brackets included.
+fn cut_object(answer: &[u8], want: usize) -> Option<Vec<u8>> {
+    let k = answer.windows(9).position(|w| w == b"\"items\":[")?;
+    let mut i = k + 9;
+    let mut inside = false;
+    let mut esc = false;
+    let mut depth = 0usize;
+    let mut cnt = 0usize;
+    let mut start = 0usize;
+    while i < answer.len() {
+        let c = answer[i];
+        if inside {
+            if esc {
+                esc = false;
+            } else if c == b'\\' {
+                esc = true;
+            } else if c == b'"' {
+                inside = false;
+            }
+        } else {
+            match c {
+                b'"' => inside = true,
+                b'{' | b'[' => {
+                    if depth == 0 {
+                        cnt += 1;
+                        start = i;
+                    }
+                    depth += 1;
+                }
+                b'}' | b']' => {
+                    if depth == 0 {
+                        return None;
+                    }
+                    depth -= 1;
+                    if depth == 0 && cnt == want {
+                        return Some(answer[start..=i].to_vec());
+                    }
+                }
+                _ => {}
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cut_object;
+
+    #[test]
+    fn an_items_object_is_cut_whole() {
+        let a = br#"{"items":[{"slug":"a","what":"x"},{"slug":"b","refs":[1,2]}],"next":1}"#;
+        assert_eq!(cut_object(a, 2).unwrap(), br#"{"slug":"b","refs":[1,2]}"#.to_vec());
+        assert_eq!(cut_object(a, 3), None);
+    }
+}
