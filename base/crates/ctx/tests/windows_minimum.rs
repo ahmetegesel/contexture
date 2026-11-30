@@ -236,8 +236,8 @@ fn a_rename_onto_a_file_held_past_the_budget_refuses_with_the_old_value() {
     std::thread::sleep(Duration::from_millis(2600));
     let o = put.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(fs::read(w.join("data/x/q.md")).unwrap(), b"old\n".to_vec(), "the old value stays whole");
     drop(held);
+    assert_eq!(fs::read(w.join("data/x/q.md")).unwrap(), b"old\n".to_vec(), "the old value stays whole");
 }
 
 #[test]

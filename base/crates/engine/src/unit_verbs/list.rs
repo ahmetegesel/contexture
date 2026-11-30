@@ -157,7 +157,7 @@ fn stamp_put(stamp: &[u8], line: &[u8]) -> bool {
     }
     let tmp = ctx_storage::sys::path_of(&wire::cat(&[stamp, b".", std::process::id().to_string().as_bytes()]));
     let wrote = std::fs::write(&tmp, wire::cat(&[line, b"\n"])).is_ok();
-    if wrote && std::fs::rename(&tmp, &p).is_ok() {
+    if wrote && ctx_storage::sys::replace(&ctx_storage::sys::os_bytes(tmp.as_os_str()), &ctx_storage::sys::os_bytes(p.as_os_str())).is_ok() {
         return true;
     }
     let _ = std::fs::remove_file(&tmp);

@@ -230,7 +230,7 @@ pub(crate) fn sync(stage: &[u8], files: &[Vec<u8>]) -> bool {
 }
 
 pub(crate) fn commit(stage: &[u8]) {
-    let _ = fs::rename(path_of(&q(&[stage, b"/", PLAN])), path_of(&q(&[stage, b"/", DONE])));
+    let _ = ctx_storage::sys::replace(&q(&[stage, b"/", PLAN]), &q(&[stage, b"/", DONE]));
 }
 
 /// A backup of the file or folder at `from` at `to`: a hard link where the filesystem allows

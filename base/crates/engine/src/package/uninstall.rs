@@ -493,11 +493,11 @@ impl Un {
                 }
                 if exists(&live) {
                     let old = q(&[&self.stage, b"/backup/.kept.old"]);
-                    if !mkdir_p(&old) || std::fs::rename(path_of(&live), path_of(&q(&[&old, b"/", ns]))).is_err() {
+                    if !mkdir_p(&old) || ctx_storage::sys::replace(&live, &q(&[&old, b"/", ns])).is_err() {
                         return Err(self.fail_note(&q(&[b"cannot replace the stale kept data declaration of '", ns, b"'"]), 2));
                     }
                 }
-                if std::fs::rename(path_of(&q(&[&self.stage, b"/kept/", ns])), path_of(&live)).is_err() {
+                if ctx_storage::sys::replace(&q(&[&self.stage, b"/kept/", ns]), &live).is_err() {
                     return Err(self.fail_note(&q(&[b"cannot keep the data declaration of '", ns, b"'"]), 2));
                 }
                 kept_data.push(q(&[b".contexture/extensions/modules/", ns, b"/data"]));

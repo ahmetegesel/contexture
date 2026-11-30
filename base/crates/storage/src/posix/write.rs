@@ -313,7 +313,7 @@ pub(crate) fn put(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     drop(f);
     let landed = copied && {
         let mut st = state();
-        let ok = fs::rename(path_of(&tmp), path_of(&path)).is_ok();
+        let ok = crate::sys::replace(&tmp, &path).is_ok();
         if ok {
             st.temps.retain(|t| *t != tmp);
         }
@@ -321,14 +321,14 @@ pub(crate) fn put(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     };
     if !landed {
         let mut st = state();
-        let _ = fs::remove_file(path_of(&tmp));
+        let _ = crate::sys::remove_file(&tmp);
         st.temps.retain(|t| *t != tmp);
         super::unlock(&mut st);
         drop(st);
         d.refuse(2, WRITE, &failed);
     }
     if let Some(f) = d.fold_twin(key, &path) {
-        let _ = fs::remove_file(path_of(&path));
+        let _ = crate::sys::remove_file(&path);
         d.unlock();
         d.fold_refusal(ns, key, &f);
     }
@@ -362,7 +362,7 @@ pub(crate) fn delete(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         let removed = match crate::sys::lstat(p) {
             None => true,
             Some(m) if m.file_type().is_dir() => false,
-            Some(_) => fs::remove_file(path_of(p)).is_ok(),
+            Some(_) => crate::sys::remove_file(p),
         };
         if !removed || exists(p) {
             d.unlock();

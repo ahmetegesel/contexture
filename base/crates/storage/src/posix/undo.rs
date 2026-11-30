@@ -140,7 +140,7 @@ impl Log {
                     }
                 }
                 None if r.kind == b'p' && file(&p) => {
-                    let _ = fs::remove_file(path_of(&p));
+                    let _ = crate::sys::remove_file(&p);
                     ok &= !file(&p);
                 }
                 None => {}
@@ -175,7 +175,7 @@ impl Log {
         if self.mark == DONE {
             self.prune();
         }
-        self.mark == GONE || fs::rename(path_of(&q(&[&self.stage, b"/", self.mark])), path_of(&q(&[&self.stage, b"/", GONE]))).is_ok()
+        self.mark == GONE || crate::sys::replace(&q(&[&self.stage, b"/", self.mark]), &q(&[&self.stage, b"/", GONE])).is_ok()
     }
 }
 
@@ -295,7 +295,7 @@ pub(crate) fn remove_stage(stage: &[u8]) {
         }
     }
     for m in marks {
-        let _ = fs::remove_file(path_of(&q(&[stage, b"/", m])));
+        let _ = crate::sys::remove_file(&q(&[stage, b"/", m]));
     }
     if is_dir(stage) {
         let _ = fs::remove_dir(path_of(stage));

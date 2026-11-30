@@ -236,7 +236,7 @@ impl Res {
             self.kv_fail(2, WRITE, b"cannot stage the payload");
         }
         drop(f);
-        let _ = std::fs::remove_file(path_of(&file));
+        let _ = crate::sys::remove_file(&file);
         let mut h = held();
         h.stage = None;
         h.armed = false;

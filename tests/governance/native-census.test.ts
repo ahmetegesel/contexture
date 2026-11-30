@@ -61,11 +61,11 @@ describe.concurrent('the native write census: every write of the native code is 
   it('[the-record-r10] a row no line holds reads dead, and a second row for a line held once reads dead', () => {
     const extra = [
       { census: 'write' as const, cls: 'store', file: WRITES, why: 'a line no file holds', text: 'fs::remove_dir_all(path_of(&gone)).ok();' },
-      rows.find((x) => x.census === 'write' && x.file === WRITES && x.text.startsWith('let ok = fs::rename('))!,
+      rows.find((x) => x.census === 'write' && x.file === WRITES && x.text.startsWith('let ok = crate::sys::replace('))!,
     ];
     const r = scan(ROOT, 'write', [...rows, ...extra]);
     expect(r.remainder).toEqual([]);
-    expect(r.dead.sort()).toEqual([`DEAD write ${WRITES}: fs::remove_dir_all(path_of(&gone)).ok();`, `DEAD write ${WRITES}: let ok = fs::rename(path_of(&tmp), path_of(&path)).is_ok();`]);
+    expect(r.dead.sort()).toEqual([`DEAD write ${WRITES}: fs::remove_dir_all(path_of(&gone)).ok();`, `DEAD write ${WRITES}: let ok = crate::sys::replace(&tmp, &path).is_ok();`]);
   });
 
   it('[the-record-r10] an empty census flags nothing, so the floors of the census case read red', () => {

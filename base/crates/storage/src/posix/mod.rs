@@ -114,7 +114,7 @@ fn unlock(st: &mut State) {
 fn cleanup(st: &mut State) {
     let settled = st.undo.take().is_none_or(|log| log.settle() || log.mark != undo::LOG);
     for t in std::mem::take(&mut st.temps) {
-        let _ = std::fs::remove_file(path_of(&t));
+        let _ = crate::sys::remove_file(&t);
     }
     if let Some(s) = st.stage.take() {
         if settled {

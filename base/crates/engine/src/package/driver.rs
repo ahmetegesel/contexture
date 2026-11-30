@@ -78,7 +78,7 @@ fn drop_pending(file: &[u8], words: &[&[u8]]) {
     let kept: Vec<u8> = lines(file).into_iter().filter(|l| !words.contains(&l.as_slice())).flat_map(|l| q(&[&l, b"\n"])).collect();
     let new = q(&[file, b".new"]);
     if std::fs::write(path_of(&new), kept).is_ok() {
-        let _ = std::fs::rename(path_of(&new), path_of(file));
+        let _ = ctx_storage::sys::replace(&new, file);
     }
 }
 

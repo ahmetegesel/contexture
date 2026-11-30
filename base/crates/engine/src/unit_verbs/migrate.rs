@@ -56,7 +56,7 @@ fn mark_put(root: &[u8], text: &[u8]) {
         let _ = std::fs::create_dir_all(&d);
     }
     let t = cat(&[&p, b".", std::process::id().to_string().as_bytes()]);
-    if std::fs::write(path_of(&t), cat(&[text, b"\n"])).is_ok() && std::fs::rename(path_of(&t), path_of(&p)).is_ok() {
+    if std::fs::write(path_of(&t), cat(&[text, b"\n"])).is_ok() && ctx_storage::sys::replace(&t, &p).is_ok() {
         return;
     }
     let _ = std::fs::remove_file(path_of(&t));

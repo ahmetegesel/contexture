@@ -320,7 +320,7 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
                 fs::write(path_of(&path), &v).is_ok()
             };
             if !staged {
-                let _ = fs::remove_file(path_of(&path));
+                let _ = crate::sys::remove_file(&path);
                 d.batch_refuse(2, n, b"put", key, WRITE, b"cannot stage the value");
             }
             acts.push(Action { n, put: true, key: key.to_vec(), val: path });
@@ -503,7 +503,7 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
             match s.rec.kind {
                 b'd' => fs::create_dir(path_of(&s.abs)).is_ok() || is_dir(&s.abs),
                 b'p' => crate::sys::move_entry(&s.src, &s.abs),
-                _ => fs::remove_file(path_of(&s.abs)).is_ok() && !is_file(&s.abs),
+                _ => crate::sys::remove_file(&s.abs) && !is_file(&s.abs),
             }
         };
         if !ok {
@@ -536,7 +536,7 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
     d.drop_listings();
     let committed = {
         let mut st = state();
-        let ok = fs::rename(path_of(&log), path_of(&q(&[stage, b"/", undo::DONE]))).is_ok();
+        let ok = crate::sys::replace(&log, &q(&[stage, b"/", undo::DONE])).is_ok();
         if let Some(l) = st.undo.as_mut().filter(|_| ok) {
             l.mark = undo::DONE;
         }

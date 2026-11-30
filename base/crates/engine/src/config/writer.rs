@@ -249,7 +249,7 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
     let tmp = q(&[ctx, b"/config.tmp.", pid.as_bytes()]);
     // a stage that did not land stays marked, so the cleanup removes it
     let land = |h: &mut Hold| {
-        let ok = std::fs::rename(path_of(&tmp), path_of(conf)).is_ok();
+        let ok = ctx_storage::sys::replace(&tmp, conf).is_ok();
         if ok {
             h.tmp = None;
         }

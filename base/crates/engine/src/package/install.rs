@@ -827,7 +827,7 @@ impl In {
         let mut ok = true;
         let restore = |t: &[u8], b: &[u8]| -> bool {
             if is_file(b) {
-                std::fs::rename(path_of(b), path_of(t)).is_ok()
+                ctx_storage::sys::replace(b, t).is_ok()
             } else {
                 true
             }
@@ -852,7 +852,7 @@ impl In {
             for t in self.moved.clone() {
                 let b = backup(self, &t);
                 if is_file(&b) {
-                    ok &= std::fs::rename(path_of(&b), path_of(&t)).is_ok();
+                    ok &= ctx_storage::sys::replace(&b, &t).is_ok();
                 } else {
                     let _ = std::fs::remove_file(path_of(&t));
                 }
@@ -860,7 +860,7 @@ impl In {
             for t in self.removed.clone() {
                 let b = backup(self, &t);
                 if is_file(&b) {
-                    ok &= std::fs::rename(path_of(&b), path_of(&t)).is_ok();
+                    ok &= ctx_storage::sys::replace(&b, &t).is_ok();
                 }
             }
         }
@@ -868,7 +868,7 @@ impl In {
         if self.record_phase {
             let b = q(&[&self.stage, b"/", dir, b"/.record"]);
             if is_file(&b) {
-                ok &= std::fs::rename(path_of(&b), path_of(&self.state_file)).is_ok();
+                ok &= ctx_storage::sys::replace(&b, &self.state_file).is_ok();
             } else {
                 let _ = std::fs::remove_file(path_of(&self.state_file));
             }
@@ -876,7 +876,7 @@ impl In {
         if self.uninstall_phase {
             let b = q(&[&self.stage, b"/", dir, b"/.uninstall"]);
             if is_file(&b) {
-                ok &= std::fs::rename(path_of(&b), path_of(&self.stash)).is_ok();
+                ok &= ctx_storage::sys::replace(&b, &self.stash).is_ok();
             } else {
                 let _ = std::fs::remove_file(path_of(&self.stash));
             }
@@ -884,7 +884,7 @@ impl In {
         if !self.kept_back.is_empty() {
             mkdir_p(&self.kept_root);
             for k in &self.kept_back {
-                ok &= mkdir_p(&self.kept_root) && std::fs::rename(path_of(&q(&[&self.stage, b"/", dir, b"/.kept/", k])), path_of(&q(&[&self.kept_root, b"/", k]))).is_ok();
+                ok &= mkdir_p(&self.kept_root) && ctx_storage::sys::replace(&q(&[&self.stage, b"/", dir, b"/.kept/", k]), &q(&[&self.kept_root, b"/", k])).is_ok();
             }
         }
         if !self.stage.is_empty() {
@@ -1114,7 +1114,7 @@ impl In {
             if !self.make_dir(&dirname(&t)) {
                 return Err(self.rollback(&q(&[b"cannot create the directory for ", &rel]), 2));
             }
-            if std::fs::rename(path_of(&q(&[&self.stage, b"/files/", &rel])), path_of(&t)).is_err() {
+            if ctx_storage::sys::replace(&q(&[&self.stage, b"/files/", &rel]), &t).is_err() {
                 return Err(self.rollback(&q(&[b"cannot install ", &rel]), 2));
             }
             self.moved.push(t);
@@ -1127,7 +1127,7 @@ impl In {
             self.removed.push(t);
         }
         self.record_phase = true;
-        if std::fs::rename(path_of(&q(&[&self.stage, b"/record"])), path_of(&self.state_file)).is_err() {
+        if ctx_storage::sys::replace(&q(&[&self.stage, b"/record"]), &self.state_file).is_err() {
             return Err(self.rollback(b"cannot write the install record", 2));
         }
         settle::commit(&self.stage);
@@ -1135,7 +1135,7 @@ impl In {
         self.uninstall_phase = true;
         let su = q(&[&self.stage, b"/uninstall"]);
         if is_file(&su) {
-            if std::fs::rename(path_of(&su), path_of(&self.stash)).is_err() {
+            if ctx_storage::sys::replace(&su, &self.stash).is_err() {
                 return Err(self.rollback(b"cannot stash the uninstall hook", 2));
             }
         } else if exists(&self.stash) && std::fs::remove_file(path_of(&self.stash)).is_err() {
@@ -1146,7 +1146,7 @@ impl In {
                 return Err(self.rollback(b"cannot take back the kept data", 2));
             }
             for (_, kn) in self.kept_return.clone() {
-                if std::fs::rename(path_of(&q(&[&self.kept_root, b"/", &kn])), path_of(&q(&[&self.stage, b"/backup/.kept/", &kn]))).is_err() {
+                if ctx_storage::sys::replace(&q(&[&self.kept_root, b"/", &kn]), &q(&[&self.stage, b"/backup/.kept/", &kn])).is_err() {
                     return Err(self.rollback(&q(&[b"cannot take back the kept data of '", &kn, b"'"]), 2));
                 }
                 self.kept_back.push(kn);
@@ -1254,7 +1254,7 @@ impl In {
                     return Err(self.rollback(&q(&[b"cannot back up ", &rel]), 2));
                 }
             }
-            if std::fs::rename(path_of(&q(&[&self.stage, b"/", &rel])), path_of(&t)).is_err() {
+            if ctx_storage::sys::replace(&q(&[&self.stage, b"/", &rel]), &t).is_err() {
                 return Err(self.rollback(&q(&[b"cannot install ", &rel]), 2));
             }
             self.moved.push(t);
@@ -1276,7 +1276,7 @@ impl In {
         self.record_phase = true;
         let body = self.record_text(laws);
         let staged = q(&[&self.stage, b"/.record"]);
-        if std::fs::write(path_of(&staged), body).is_err() || std::fs::rename(path_of(&staged), path_of(&self.state_file)).is_err() {
+        if std::fs::write(path_of(&staged), body).is_err() || ctx_storage::sys::replace(&staged, &self.state_file).is_err() {
             return Err(self.rollback(b"cannot write the install record", 2));
         }
         if is_file(&self.stash) && !cp_p(&self.stash, &q(&[&self.stage, b"/.backup/.uninstall"])) {
@@ -1285,7 +1285,7 @@ impl In {
         self.uninstall_phase = true;
         let su = q(&[&self.stage, b"/.uninstall"]);
         if is_file(&su) {
-            if std::fs::rename(path_of(&su), path_of(&self.stash)).is_err() {
+            if ctx_storage::sys::replace(&su, &self.stash).is_err() {
                 return Err(self.rollback(b"cannot stash the uninstall hook", 2));
             }
         } else if exists(&self.stash) && std::fs::remove_file(path_of(&self.stash)).is_err() {
@@ -1296,7 +1296,7 @@ impl In {
                 return Err(self.rollback(b"cannot take back the kept data", 2));
             }
             for (_, kn) in self.kept_return.clone() {
-                if std::fs::rename(path_of(&q(&[&self.kept_root, b"/", &kn])), path_of(&q(&[&self.stage, b"/.backup/.kept/", &kn]))).is_err() {
+                if ctx_storage::sys::replace(&q(&[&self.kept_root, b"/", &kn]), &q(&[&self.stage, b"/.backup/.kept/", &kn])).is_err() {
                     return Err(self.rollback(&q(&[b"cannot take back the kept data of '", &kn, b"'"]), 2));
                 }
                 self.kept_back.push(kn);
@@ -1921,7 +1921,7 @@ fn drop_line(file: &[u8], word: &[u8]) {
     let kept: Vec<u8> = crate::discovery::sh_lines(&std::fs::read(path_of(file)).unwrap_or_default()).into_iter().filter(|l| l != word).flat_map(|l| q(&[&l, b"\n"])).collect();
     let new = q(&[file, b".new"]);
     if std::fs::write(path_of(&new), kept).is_ok() {
-        let _ = std::fs::rename(path_of(&new), path_of(file));
+        let _ = ctx_storage::sys::replace(&new, file);
     }
 }
 

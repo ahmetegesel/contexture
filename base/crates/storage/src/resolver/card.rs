@@ -254,7 +254,7 @@ impl Res {
             return;
         }
         let tmp = q(&[file, b".", std::process::id().to_string().as_bytes()]);
-        if std::fs::write(path_of(&tmp), line).is_ok() && std::fs::rename(path_of(&tmp), path_of(file)).is_err() {
+        if std::fs::write(path_of(&tmp), line).is_ok() && crate::sys::replace(&tmp, file).is_err() {
             let _ = std::fs::remove_file(path_of(&tmp));
         }
     }
