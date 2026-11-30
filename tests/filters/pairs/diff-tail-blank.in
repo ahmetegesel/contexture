@@ -1,0 +1,10 @@
+diff --git a/x.txt b/x.txt
+--- a/x.txt
++++ b/x.txt
+@@ -1 +1 @@
+-a
++b
+
+index 1111111..2222222 100644
+similarity index 50%
++++ b/x.txt

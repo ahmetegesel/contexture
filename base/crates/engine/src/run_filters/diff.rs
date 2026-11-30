@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn a_stream_with_no_hunk_passes_verbatim() {
-        let stream = b"not a diff\n\x1b[1mstill not\n";
+        let stream = b"not a diff\n\x1b[1mstill not";
         assert_eq!(reduce(stream), stream);
     }
 
@@ -237,6 +237,12 @@ mod tests {
         let out = text(&reduce(stream.as_bytes()));
         assert!(out.contains(" a\n\n \n b\n-old\n+new\n"));
         assert!(out.ends_with(&format!("+{long}")));
+    }
+
+    #[test]
+    fn a_blank_line_before_dropped_metadata_is_a_trailing_newline_the_shell_strips() {
+        let stream = b"diff --git a/x.txt b/x.txt\n--- a/x.txt\n+++ b/x.txt\n@@ -1 +1 @@\n-a\n+b\n\nindex 1111111..2222222 100644\nsimilarity index 50%\n+++ b/x.txt";
+        assert_eq!(reduce(stream), b"diff: x.txt\n@@ -1 +1 @@\n-a\n+b");
     }
 
     #[test]

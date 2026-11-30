@@ -69,7 +69,7 @@ pub(super) fn lines(value: &[u8]) -> Vec<&[u8]> {
 }
 
 /// The lines as the filter's stdout read through a command substitution: joined by newlines,
-/// no trailing newline.
+/// no trailing newline (an empty last line is one the command substitution would strip).
 pub(super) fn join<T: AsRef<[u8]>>(lines: &[T]) -> Vec<u8> {
     let mut o = Vec::new();
     for (i, line) in lines.iter().enumerate() {
@@ -77,6 +77,9 @@ pub(super) fn join<T: AsRef<[u8]>>(lines: &[T]) -> Vec<u8> {
             o.push(b'\n');
         }
         o.extend_from_slice(line.as_ref());
+    }
+    while o.last() == Some(&b'\n') {
+        o.pop();
     }
     o
 }
