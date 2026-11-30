@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use super::{arm, bail, err_line, held, out, Res, INVALID, LOCKED, READ, WRITE};
 use crate::store_data;
-use crate::sys::{alive, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree, writable};
+use crate::sys::{alive, alive_since, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree, writable};
 
 const LOCKED_HEALTH: &[u8] = b"\"health\":\"locked\"";
 
@@ -64,7 +64,7 @@ impl Res {
 
     /// move_live: the marker read counts as held: no numeric holder pid, or a live one.
     fn move_live(&self) -> bool {
-        !digits(&self.mv.pid) || alive(&self.mv.pid)
+        !digits(&self.mv.pid) || alive_since(&self.mv.pid, &q(&[&self.mark, b"/pid"]))
     }
 
     /// move_holder: the call carries the token of the marker read.
@@ -203,7 +203,7 @@ impl Res {
                     continue;
                 }
                 miss = 0;
-            } else if alive(&self.mv.pid) {
+            } else if alive_since(&self.mv.pid, &q(&[&self.mark, b"/pid"])) {
                 self.move_fail(2, LOCKED, &q(&[b"storage is already being moved to driver '", &self.mv.target, b"'; one move at a time"]));
             }
             if self.mv.target.is_empty() {

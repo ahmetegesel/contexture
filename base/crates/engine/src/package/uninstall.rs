@@ -9,7 +9,7 @@
 use std::ffi::OsString;
 use std::process::Command;
 
-use ctx_storage::sys::{dirname, enter, env_bytes, exists, is_dir, is_file, mkdir_p, os_bytes, path_of, q, remove_tree, searchable, writable};
+use ctx_storage::sys::{dirname, enter, env_bytes, exists, is_dir, is_file, is_root, mkdir_p, os_bytes, path_of, placed, q, remove_tree, searchable, writable};
 
 use super::driver::{carried, cp_p, first, holding, slurp, Counts, Dl};
 use super::settle::{self, Act};
@@ -95,7 +95,7 @@ impl Un {
     }
 
     fn clear_cmd(&self, verb: &[u8], ns: &[u8]) -> (Command, Command) {
-        let bin = q(&[&self.ws, b"/.contexture/storage/scripts/store-clear"]);
+        let bin = placed(&q(&[&self.ws, b"/.contexture/storage/scripts/store-clear"]));
         let make = || {
             let mut c = Command::new(path_of(&bin));
             c.arg(path_of(verb)).arg(path_of(ns)).env("CTX_ROOT", path_of(&self.ws));
@@ -129,7 +129,7 @@ impl Un {
             return Err(refuse(1, &q(&[b"malformed data answer '", &answer0, b"' (keep or delete)"])));
         }
         self.ws = enter(root).ok_or_else(|| refuse(2, &q(&[b"cannot enter workspace root: ", root])))?;
-        self.ctx_bin = q(&[&self.ws, b"/.contexture/ctx"]);
+        self.ctx_bin = placed(&q(&[&self.ws, b"/.contexture/ctx"]));
         if !searchable(&self.ctx_bin) {
             return Err(refuse(2, &q(&[b"no engine at ", &self.ctx_bin, b" (adopt the base first)"])));
         }
@@ -613,7 +613,7 @@ impl Un {
         dirs.dedup();
         for d in dirs.iter().rev() {
             let mut dd = d.clone();
-            while !dd.is_empty() && dd != b"/" && dd != self.ext {
+            while !dd.is_empty() && !is_root(&dd) && dd != self.ext {
                 if is_dir(&dd) && std::fs::remove_dir(path_of(&dd)).is_err() {
                     break;
                 }

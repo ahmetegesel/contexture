@@ -6,7 +6,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, Once};
 
-use ctx_storage::sys::{alive, dirname, env_bytes, is_dir, is_file, logical, mkdir_p, path_of, q, self_path, shell_pwd, searchable};
+use ctx_storage::sys::{alive_since, dirname, env_bytes, is_dir, is_file, logical, mkdir_p, path_of, placed, q, self_path, shell_pwd, searchable};
 
 /// A refused call: the exit code and the one stderr line the caller's refusal carries.
 #[derive(Clone, Debug)]
@@ -27,7 +27,7 @@ fn resolver(root: &[u8]) -> Option<Vec<u8>> {
     if !env.is_empty() {
         return Some(env);
     }
-    [q(&[root, b"/.contexture/storage/scripts/driver-resolver"]), q(&[root, b"/base/.contexture/storage/scripts/driver-resolver"])]
+    [placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])), placed(&q(&[root, b"/base/.contexture/storage/scripts/driver-resolver"]))]
         .into_iter()
         .find(|p| searchable(p))
 }
@@ -246,7 +246,7 @@ impl Store {
                     missing = 0;
                     continue;
                 }
-            } else if alive(pid) {
+            } else if alive_since(pid, &q(&[&lock, b"/pid"])) {
                 missing = 0;
             } else {
                 ctx_storage::sys::remove_tree(&lock);
@@ -293,10 +293,10 @@ impl Store {
     pub fn data_reader(&self, ns: &[u8], flag: &[u8]) -> Result<Vec<u8>, Fail> {
         let mut paths: Vec<Vec<u8>> = Vec::new();
         if let Some(r) = &self.resolver {
-            paths.push(q(&[&dirname(r.as_slice()), b"/store-data"]));
+            paths.push(placed(&q(&[&dirname(r.as_slice()), b"/store-data"])));
         }
-        paths.push(q(&[&self.root, b"/.contexture/storage/scripts/store-data"]));
-        paths.push(q(&[&self.root, b"/base/.contexture/storage/scripts/store-data"]));
+        paths.push(placed(&q(&[&self.root, b"/.contexture/storage/scripts/store-data"])));
+        paths.push(placed(&q(&[&self.root, b"/base/.contexture/storage/scripts/store-data"])));
         let Some(p) = paths.into_iter().find(|p| searchable(p)) else {
             return Err(Fail { rc: 2, stderr: b"store-data: error: the storage core data reader is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
         };
@@ -530,7 +530,7 @@ impl Work {
                     missing = 0;
                     continue;
                 }
-            } else if alive(pid) {
+            } else if alive_since(pid, &q(&[&lock, b"/pid"])) {
                 missing = 0;
             } else {
                 ctx_storage::sys::remove_tree(&lock);

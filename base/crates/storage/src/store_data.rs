@@ -12,7 +12,7 @@ use std::io::{self, Write};
 use crate::datafile::{self, awk_fields, records, Want};
 use crate::keyrule::namespace_ok;
 use crate::sys::{
-    cat, q, dirname, env_bytes, exists, glob_names, is_dir, is_file, os_bytes, path_of, readable, searchable, shell_pwd,
+    cat, q, dirname, env_bytes, exists, glob_names, is_dir, is_file, is_root, os_bytes, path_of, readable, searchable, shell_pwd,
     stdout_writer,
 };
 
@@ -174,7 +174,7 @@ fn workspace(given: Vec<u8>) -> Vec<u8> {
     }
     let pwd = shell_pwd();
     let mut cur = pwd.clone();
-    while !cur.is_empty() && cur != b"/" {
+    while !cur.is_empty() && !is_root(&cur) {
         if is_dir(&cat(&cur, b"/.contexture")) {
             return cur;
         }

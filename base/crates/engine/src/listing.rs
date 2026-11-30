@@ -5,7 +5,7 @@
 
 use std::ffi::OsString;
 
-use ctx_storage::sys::{dirname, enter, is_dir, is_file, names, path_of, q, readable, self_path};
+use ctx_storage::sys::{dirname, enter, is_dir, is_file, names, path_of, placed, q, readable, self_path};
 
 use crate::builtin;
 use crate::discovery::{is_builtin, manifest, name_ok, space, Reserved};
@@ -34,7 +34,7 @@ impl Drawer {
 
     /// The engine's own path as the dispatch exports it, CTX_BIN.
     pub fn ctx_bin(&self) -> Vec<u8> {
-        q(&[&self.dir, b"/ctx"])
+        placed(&q(&[&self.dir, b"/ctx"]))
     }
 
     pub fn tmp(&self) -> Vec<u8> {

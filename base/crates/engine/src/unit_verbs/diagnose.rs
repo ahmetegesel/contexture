@@ -7,13 +7,13 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 use ctx_record::views::{self, Inputs};
-use ctx_storage::sys::{env_bytes, is_file, path_of, searchable};
+use ctx_storage::sys::{env_bytes, is_file, path_of, placed, searchable};
 
 use super::wire::{self, cat, line};
 
 /// The resolver's path under the drawer, or in the base mirror.
 fn resolver(root: &[u8]) -> Option<Vec<u8>> {
-    [cat(&[root, b"/.contexture/storage/scripts/driver-resolver"]), cat(&[root, b"/base/.contexture/storage/scripts/driver-resolver"])].into_iter().find(|p| searchable(p))
+    [placed(&cat(&[root, b"/.contexture/storage/scripts/driver-resolver"])), placed(&cat(&[root, b"/base/.contexture/storage/scripts/driver-resolver"]))].into_iter().find(|p| searchable(p))
 }
 
 /// One resolver command from the workspace root: its rc, stdout, and stderr.

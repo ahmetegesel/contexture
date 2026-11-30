@@ -14,3 +14,10 @@ path = "src/lib.rs"
 [dependencies]
 ctx-storage = { path = "../storage" }
 ctx-record = { path = "../record" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.59.0", features = [
+  "Win32_Foundation",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }

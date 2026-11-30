@@ -6,7 +6,7 @@
 
 use std::process::Command;
 
-use ctx_storage::sys::{alive, is_dir, is_file, mkdir_p, path_of, q, remove_tree, writable};
+use ctx_storage::sys::{alive_since, is_dir, is_file, mkdir_p, path_of, placed, q, remove_tree, writable};
 
 use super::{held, part_command, rec_file, say, stop_noted, storage_vars, Out, Stop, S};
 use crate::config::writer::{apply, Mode};
@@ -197,7 +197,7 @@ impl Dl {
     /// freeze token exported into it when given.
     pub(crate) fn core_cmd(&self, scratch: Option<&[u8]>, token: bool, tool: &[u8], args: &[&[u8]]) -> (Command, Command) {
         let make = || {
-            let mut c = Command::new(path_of(&q(&[&self.core, b"/", tool])));
+            let mut c = Command::new(path_of(&placed(&q(&[&self.core, b"/", tool]))));
             for a in args {
                 c.arg(path_of(a));
             }
@@ -746,7 +746,7 @@ impl Dl {
     /// A stopped run's folder: its pid in its name, never this run's, gone.
     fn dead(&self, d: &[u8]) -> bool {
         let p = d.rsplit(|&c| c == b'.').next().unwrap_or_default();
-        is_dir(d) && !p.is_empty() && p.iter().all(u8::is_ascii_digit) && p != std::process::id().to_string().as_bytes() && !alive(p)
+        is_dir(d) && !p.is_empty() && p.iter().all(u8::is_ascii_digit) && p != std::process::id().to_string().as_bytes() && !alive_since(p, d)
     }
 
     fn kept(&mut self) -> S<i32> {

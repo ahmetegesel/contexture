@@ -9,7 +9,7 @@ use std::process::{Child, Command, ExitStatus};
 use std::sync::{Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
 
-use ctx_storage::sys::{alive, is_dir, kill_group, mkdir_p, names, path_of, q, remove_scratch, remove_tree};
+use ctx_storage::sys::{alive_since, is_dir, kill_group, mkdir_p, names, path_of, q, remove_scratch, remove_tree};
 
 const TERM: i32 = 15;
 const KILL: i32 = 9;
@@ -138,7 +138,7 @@ pub fn sweep(tmp: &[u8]) {
     for n in names(tmp).unwrap_or_default() {
         let Some(pid) = run_pid(&n) else { continue };
         let f = q(&[tmp, b"/", &n]);
-        if !is_dir(&f) || alive(pid) {
+        if !is_dir(&f) || alive_since(pid, &f) {
             continue;
         }
         stop_noted(&f);
@@ -157,24 +157,46 @@ pub fn scratch_root(tmp: &[u8]) -> Option<Vec<u8>> {
     Some(q(&[tmp, b"/verb.", std::process::id().to_string().as_bytes(), b".", epoch.to_string().as_bytes()]))
 }
 
-/// What a signal to the engine stops and removes: the running child's group and the run's
-/// scratch.
+/// What a signal to the engine stops and removes: the running child's group (or job) and the
+/// run's scratch.
 struct Current {
     group: i32,
+    job: usize,
     clean: Vec<Vec<u8>>,
 }
 
-static CURRENT: Mutex<Current> = Mutex::new(Current { group: 0, clean: Vec::new() });
+static CURRENT: Mutex<Current> = Mutex::new(Current { group: 0, job: 0, clean: Vec::new() });
 static TRAPS: Once = Once::new();
 
 fn current() -> MutexGuard<'static, Current> {
     CURRENT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The running child ended: its job handle (Windows) closed, the group cleared.
+fn stopped() {
+    let mut c = current();
+    close_job(c.job);
+    c.group = 0;
+    c.job = 0;
+}
+
+/// The running child stopped now: its group TERMed and KILLed on unix, its job terminated on
+/// Windows.
+fn stop_current(c: &Current) {
+    #[cfg(unix)]
+    {
+        stop_group(c.group);
+    }
+    #[cfg(windows)]
+    {
+        terminate_job(c.job);
+    }
+}
+
 fn on_signal(code: i32) -> ! {
     let c = current();
     if c.group > 0 {
-        stop_group(c.group);
+        stop_current(&c);
     }
     for p in &c.clean {
         remove_scratch(p);
@@ -204,17 +226,21 @@ pub enum End {
     Over,
 }
 
-/// A bounded child: started in a process group of its own through the start's child state, its
-/// group noted in the note folder while it runs, waited for up to the bound, and past it stopped
-/// with its group; a signal meanwhile stops it through the traps.
+/// A bounded child: started in a process group of its own through the start's child state (a
+/// job of its own on Windows), its group noted in the note folder while it runs, waited for up
+/// to the bound, and past it stopped with its group (its job); a signal meanwhile stops it
+/// through the traps.
 pub fn bounded(c: &mut Command, note_dir: &[u8], bound: Option<Duration>) -> std::io::Result<End> {
     let mut child = {
         let mut cur = current();
-        let child = spawn(c)?;
+        let (child, job) = spawn(c)?;
         cur.group = child.id() as i32;
+        cur.job = job;
         child
     };
     let group = child.id() as i32;
+    #[cfg(windows)]
+    let job = current().job;
     note(note_dir, group);
     let deadline = bound.and_then(|b| Instant::now().checked_add(b));
     let end = loop {
@@ -224,28 +250,106 @@ pub fn bounded(c: &mut Command, note_dir: &[u8], bound: Option<Duration>) -> std
             Err(_) => break End::Rc(2),
         }
         if deadline.is_some_and(|d| Instant::now() >= d) {
+            #[cfg(unix)]
             stop_group(group);
+            #[cfg(windows)]
+            terminate_job(job);
             let _ = child.wait();
             break End::Over;
         }
         std::thread::sleep(Duration::from_millis(10));
     };
     let _ = std::fs::remove_file(path_of(&q(&[note_dir, b"/held"])));
-    current().group = 0;
+    stopped();
     Ok(end)
 }
 
-/// The one start of a bounded child: a process group of its own, the caller's entry signal
-/// state.
-fn spawn(c: &mut Command) -> std::io::Result<Child> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        c.process_group(0);
-    }
+/// The one start of a bounded child: a process group of its own (a job of its own on Windows),
+/// the caller's entry signal state. The job handle is returned so the wait can end the job.
+#[cfg(unix)]
+fn spawn(c: &mut Command) -> std::io::Result<(Child, usize)> {
+    use std::os::unix::process::CommandExt;
+    c.process_group(0);
     ctx_storage::entry::child(c);
-    c.spawn()
+    c.spawn().map(|child| (child, 0))
 }
+
+#[cfg(windows)]
+fn spawn(c: &mut Command) -> std::io::Result<(Child, usize)> {
+    let job = new_job()?;
+    ctx_storage::entry::child(c);
+    let child = match c.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            close_job(job);
+            return Err(e);
+        }
+    };
+    if !assign_job(job, &child) {
+        let e = std::io::Error::last_os_error();
+        close_job(job);
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(e);
+    }
+    Ok((child, job))
+}
+
+#[cfg(windows)]
+fn new_job() -> std::io::Result<usize> {
+    use windows_sys::Win32::System::JobObjects::{
+        CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    // SAFETY: the job handle is null-checked; the one information record is sized as its type
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let ok = SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const _, std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32);
+        if ok == 0 {
+            let e = std::io::Error::last_os_error();
+            windows_sys::Win32::Foundation::CloseHandle(job);
+            return Err(e);
+        }
+        Ok(job as usize)
+    }
+}
+
+#[cfg(windows)]
+fn assign_job(job: usize, child: &Child) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::JobObjects::AssignProcessToJobObject;
+    // SAFETY: both handles are live: the job held by Current, the child just spawned
+    unsafe { AssignProcessToJobObject(job as _, child.as_raw_handle() as _) != 0 }
+}
+
+/// The job's every process ended; a handle closed with KILL_ON_JOB_CLOSE would end them anyway.
+#[cfg(windows)]
+fn terminate_job(job: usize) {
+    use windows_sys::Win32::System::JobObjects::TerminateJobObject;
+    if job != 0 {
+        // SAFETY: the job handle is the one this run made and has not closed
+        unsafe {
+            TerminateJobObject(job as _, 1);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn close_job(job: usize) {
+    if job != 0 {
+        // SAFETY: the job handle is the one this run made and is closing once
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(job as _);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn close_job(_job: usize) {}
 
 #[cfg(test)]
 mod tests {

@@ -19,7 +19,7 @@ use std::fs::File;
 use std::process::Command;
 
 use crate::posix::b64;
-use crate::sys::{is_dir, is_file, os_bytes, path_of, q, searchable};
+use crate::sys::{is_dir, is_file, os_bytes, path_of, placed, q, searchable};
 use crate::tool;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -337,7 +337,7 @@ impl Bh {
     /// bh_call: the root's own resolver from the root, with only PATH, HOME, USER, TZ, the C
     /// locale, and a TMPDIR, a CTX_ROOT, and a CTX_SCRATCH_ROOT inside the root.
     fn bh_call(&self, root: &[u8], words: &[Vec<u8>], input: &[u8], out: &[u8], err: &[u8]) -> i32 {
-        let mut c = Command::new(path_of(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])));
+        let mut c = Command::new(path_of(&placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"]))));
         c.args(words.iter().map(|w| path_of(w).into_os_string()));
         c.env_clear();
         let path = std::env::var_os("PATH").filter(|p| !p.is_empty()).unwrap_or_else(|| "/usr/bin:/bin".into());
@@ -492,11 +492,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let Some(pd) = tool::enter(&pd) else { bh_bad(PART_NEED) };
     let cand = if pd.ends_with(b"/") { q(&[&pd, &name]) } else { q(&[&pd, b"/", &name]) };
     let form = if is_dir(&cand) {
-        let d = q(&[&cand, b"/driver"]);
+        let d = placed(&q(&[&cand, b"/driver"]));
         if !(is_file(&d) && searchable(&d)) {
             bh_bad(PART_NEED);
         }
-        q(&[&name, b"/driver"])
+        placed(&q(&[&name, b"/driver"]))
     } else if is_file(&cand) && searchable(&cand) {
         name.clone()
     } else {
@@ -509,7 +509,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     };
     let storage = up(&home);
     let drawer = up(&storage);
-    if !searchable(&q(&[&home, b"/driver-resolver"])) {
+    if !searchable(&placed(&q(&[&home, b"/driver-resolver"]))) {
         tool::say(b"driver behavior: cannot run: the storage core is not installed");
         std::process::exit(2)
     }

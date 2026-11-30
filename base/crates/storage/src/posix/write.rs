@@ -6,7 +6,7 @@ use std::io::Write;
 use super::read::pid_of;
 use super::{done, esc, lock_dir, q, state, Drv, EXISTS, INVALID, NOT_FOUND, WRITE};
 use crate::keyrule::{whole_prefix_ok, FoldSet, PutRefusal};
-use crate::sys::{alive, dirname, exists, is_dir, mkdir_p, path_of, remove_tree};
+use crate::sys::{alive_since, dirname, exists, is_dir, mkdir_p, path_of, remove_tree};
 
 impl Drv {
     /// The namespace lock's folder under the drawer's lock folder.
@@ -60,7 +60,7 @@ impl Drv {
                     miss = 0;
                     continue;
                 }
-            } else if alive(&pid) {
+            } else if alive_since(&pid, &q(&[&lock, b"/pid"])) {
                 miss = 0;
             } else {
                 remove_tree(&lock);
@@ -85,7 +85,7 @@ impl Drv {
                 return taken;
             }
             let pid = pid_of(&lock);
-            if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) || alive(&pid) {
+            if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) || alive_since(&pid, &q(&[&lock, b"/pid"])) {
                 return false;
             }
             remove_tree(&lock);

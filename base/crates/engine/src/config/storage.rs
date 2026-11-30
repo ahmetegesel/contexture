@@ -7,7 +7,7 @@
 use std::process::{Command, Stdio};
 
 use ctx_storage::datafile::awk_fields;
-use ctx_storage::sys::{dirname, env_bytes, glob_names, is_file, os_bytes, path_of, q, searchable};
+use ctx_storage::sys::{dirname, env_bytes, glob_names, is_file, os_bytes, path_of, placed, q, searchable};
 
 use super::{root_dir, schema};
 
@@ -21,7 +21,7 @@ fn resolver(ctx: &[u8]) -> Option<Vec<u8>> {
         return Some(given);
     }
     let root = root_dir(ctx);
-    [q(&[ctx, b"/storage/scripts/driver-resolver"]), q(&[&root, b"/base/.contexture/storage/scripts/driver-resolver"])]
+    [placed(&q(&[ctx, b"/storage/scripts/driver-resolver"])), placed(&q(&[&root, b"/base/.contexture/storage/scripts/driver-resolver"]))]
         .into_iter()
         .find(|c| is_file(c) && searchable(c))
 }
@@ -32,7 +32,7 @@ fn resolver(ctx: &[u8]) -> Option<Vec<u8>> {
 fn core(ctx: &[u8], tool: &[u8], args: &[&[u8]], null_stdin: bool) -> Option<Vec<u8>> {
     let rsv = resolver(ctx)?;
     let root = root_dir(ctx);
-    let mut c = Command::new(path_of(&q(&[&dirname(&rsv), b"/", tool])));
+    let mut c = Command::new(path_of(&placed(&q(&[&dirname(&rsv), b"/", tool]))));
     for a in args {
         c.arg(path_of(a));
     }

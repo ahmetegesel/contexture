@@ -9,7 +9,7 @@ use super::{arm, err_line, held, Res, INVALID, WRITE};
 use crate::keyrule;
 use crate::posix::unescape;
 use crate::store_data;
-use crate::sys::{env_bytes, is_dir, mkdir_p, mktemp, path_of, q, readable, writable};
+use crate::sys::{dirname, env_bytes, is_dir, is_root, mkdir_p, mktemp, path_of, q, readable, writable};
 
 pub const CAP: u64 = 16_777_216;
 
@@ -76,13 +76,14 @@ impl Res {
         self.decl.read = true;
         let pwd = self.pwd.clone();
         let mut ws = pwd.clone();
-        while !ws.is_empty() && ws != b"/" && !is_dir(&q(&[&ws, b"/.contexture"])) {
-            match ws.iter().rposition(|&c| c == b'/') {
-                Some(i) => ws.truncate(i),
-                None => break,
+        while !ws.is_empty() && !is_root(&ws) && !is_dir(&q(&[&ws, b"/.contexture"])) {
+            let up = dirname(&ws);
+            if up == ws {
+                break;
             }
+            ws = up;
         }
-        if ws.is_empty() || ws == b"/" {
+        if ws.is_empty() || is_root(&ws) {
             ws = pwd;
         }
         let (rc, out, _) = store_data::call(&ws, &[ns]);

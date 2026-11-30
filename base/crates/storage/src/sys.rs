@@ -11,9 +11,21 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
     s.as_bytes().to_vec()
 }
 
-#[cfg(not(unix))]
+/// The host's path bytes as the runtime's one spelling: a verbatim prefix stripped, every
+/// backslash a slash, a drive letter uppercased. The bytes are lossless.
+#[cfg(windows)]
 pub fn os_bytes(s: &OsStr) -> Vec<u8> {
-    s.to_string_lossy().into_owned().into_bytes()
+    let b = s.as_encoded_bytes();
+    let b = if let Some(rest) = b.strip_prefix(b"\\\\?\\UNC\\") {
+        [&b"//"[..], rest].concat()
+    } else {
+        b.strip_prefix(b"\\\\?\\").unwrap_or(b).to_vec()
+    };
+    let mut v: Vec<u8> = b.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect();
+    if v.len() > 1 && v[1] == b':' && v[0].is_ascii_lowercase() {
+        v[0] = v[0].to_ascii_uppercase();
+    }
+    v
 }
 
 #[cfg(unix)]
@@ -22,10 +34,24 @@ pub fn path_of(b: &[u8]) -> PathBuf {
     PathBuf::from(OsStr::from_bytes(b))
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 pub fn path_of(b: &[u8]) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(b).into_owned())
+    // SAFETY: the bytes are os_bytes output or ASCII, the documented sound input of
+    // from_encoded_bytes_unchecked; std accepts the slashes and adds the long path prefix itself
+    PathBuf::from(unsafe { OsStr::from_encoded_bytes_unchecked(b) })
 }
+
+/// The suffix a placed native entry carries on this host.
+pub const EXE_SUFFIX: &str = if cfg!(windows) { ".exe" } else { "" };
+
+/// The path a placed native entry is stored at: its bare name plus the host's suffix.
+pub fn placed(p: &[u8]) -> Vec<u8> {
+    cat(p, EXE_SUFFIX.as_bytes())
+}
+
+/// The raw error a rename across file systems answers: EXDEV on unix, ERROR_NOT_SAME_DEVICE on
+/// Windows.
+pub const CROSS_VOLUME: i32 = if cfg!(windows) { 17 } else { 18 };
 
 /// The environment variable's value, empty when unset.
 pub fn env_bytes(name: &str) -> Vec<u8> {
@@ -128,7 +154,79 @@ pub fn alive(pid: &[u8]) -> bool {
     unsafe { kill(n as i32, 0) == 0 }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub fn alive(pid: &[u8]) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZE};
+    let Some(n) = std::str::from_utf8(pid).ok().and_then(|s| s.parse::<u32>().ok()) else { return false };
+    // SAFETY: OpenProcess reads the process table; a null handle is checked before use and a
+    // live handle is closed before the answer
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, n);
+        if h.is_null() {
+            return false;
+        }
+        let live = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+        CloseHandle(h);
+        live
+    }
+}
+
+/// Whether the pid names a live process that could be the writer whose file this is: the plain
+/// liveness above, and off unix the process's creation time against the file's modified time,
+/// so a pid another process took more than five seconds after the file was written reads dead.
+#[cfg(unix)]
+pub fn alive_since(pid: &[u8], _file: &[u8]) -> bool {
+    alive(pid)
+}
+
+#[cfg(windows)]
+pub fn alive_since(pid: &[u8], file: &[u8]) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZE};
+    let Some(n) = std::str::from_utf8(pid).ok().and_then(|s| s.parse::<u32>().ok()) else { return false };
+    // SAFETY: the handle is checked, four FILETIME records receive times, then the handle closes
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, n);
+        if h.is_null() {
+            let err = windows_sys::Win32::Foundation::GetLastError();
+            return err == windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
+        }
+        let mut created = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let mut exited = created;
+        let mut kernel = created;
+        let mut user = created;
+        let read = GetProcessTimes(h, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+        let live = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+        CloseHandle(h);
+        if !live {
+            return false;
+        }
+        if !read {
+            return true;
+        }
+        let Some(f) = file_time(file) else { return true };
+        let Some(p) = filetime_us(created) else { return true };
+        p <= f + 5_000_000
+    }
+}
+
+/// A file's modified time in FILETIME units (100 ns since 1601), none when it cannot be read.
+#[cfg(windows)]
+fn file_time(file: &[u8]) -> Option<u64> {
+    let m = fs::metadata(path_of(file)).ok()?;
+    let t = m.modified().ok()?;
+    let d = t.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some((d.as_secs() + 11_644_473_600) * 10_000_000 + d.subsec_nanos() as u64 / 100)
+}
+
+/// One FILETIME as the 100 ns count since 1601.
+#[cfg(windows)]
+fn filetime_us(t: windows_sys::Win32::Foundation::FILETIME) -> Option<u64> {
+    Some(((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64)
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn alive(_pid: &[u8]) -> bool {
     false
 }
@@ -214,13 +312,65 @@ pub fn temp_tail() -> Vec<u8> {
     out
 }
 
+/// A rename, or off unix a rename whose destination a sharing process holds retried with a
+/// doubling wait from 1 ms within 2 s (errors 5, 32, and 33); the error answers as it stands
+/// once the budget is spent, so a refusal never leaves a torn file.
+pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        fs::rename(path_of(from), path_of(to))
+    }
+    #[cfg(windows)]
+    {
+        let start = std::time::Instant::now();
+        let mut wait = std::time::Duration::from_millis(1);
+        loop {
+            match fs::rename(path_of(from), path_of(to)) {
+                Ok(()) => return Ok(()),
+                Err(e) if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33)) && start.elapsed() < std::time::Duration::from_secs(2) => {
+                    std::thread::sleep(wait);
+                    wait = (wait * 2).min(std::time::Duration::from_millis(250));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
 /// mv: a rename, or across file systems a copy of the entry (its mode and times kept) and the
 /// removal of the source.
 pub fn move_entry(from: &[u8], to: &[u8]) -> bool {
-    match fs::rename(path_of(from), path_of(to)) {
+    match crate::sys::replace(from, to) {
         Ok(()) => true,
-        Err(e) if e.raw_os_error() == Some(18) => copy_tree(from, to) && remove_tree(from),
+        Err(e) if e.raw_os_error() == Some(CROSS_VOLUME) => copy_tree(from, to) && remove_tree(from),
         Err(_) => false,
+    }
+}
+
+/// rm -f of one file, off unix under the same retry as a replace.
+pub fn remove_file(p: &[u8]) -> bool {
+    #[cfg(unix)]
+    {
+        match fs::remove_file(path_of(p)) {
+            Ok(()) => true,
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+    #[cfg(windows)]
+    {
+        let start = std::time::Instant::now();
+        let mut wait = std::time::Duration::from_millis(1);
+        loop {
+            match fs::remove_file(path_of(p)) {
+                Ok(()) => return true,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
+                Err(e) if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33)) && start.elapsed() < std::time::Duration::from_secs(2) => {
+                    std::thread::sleep(wait);
+                    wait = (wait * 2).min(std::time::Duration::from_millis(250));
+                }
+                Err(_) => return false,
+            }
+        }
     }
 }
 
@@ -291,9 +441,31 @@ pub fn rfind(hay: &[u8], needle: &[u8]) -> Option<usize> {
 pub fn remove_tree(p: &[u8]) -> bool {
     match lstat(p) {
         None => true,
-        Some(m) if m.file_type().is_dir() => fs::remove_dir_all(path_of(p)).is_ok(),
-        Some(_) => fs::remove_file(path_of(p)).is_ok(),
+        Some(m) if m.file_type().is_dir() => crate::sys::remove_dir_all_retry(p),
+        Some(_) => crate::sys::remove_file(p),
     }
+}
+
+#[cfg(windows)]
+fn remove_dir_all_retry(p: &[u8]) -> bool {
+    let start = std::time::Instant::now();
+    let mut wait = std::time::Duration::from_millis(1);
+    loop {
+        match fs::remove_dir_all(path_of(p)) {
+            Ok(()) => return true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
+            Err(e) if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33)) && start.elapsed() < std::time::Duration::from_secs(2) => {
+                std::thread::sleep(wait);
+                wait = (wait * 2).min(std::time::Duration::from_millis(250));
+            }
+            Err(_) => return false,
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn remove_dir_all_retry(p: &[u8]) -> bool {
+    fs::remove_dir_all(path_of(p)).is_ok()
 }
 
 /// rm -rf of a scratch tree the run made, its folders made owner listable and writable when the
@@ -346,7 +518,38 @@ pub fn local_time(format: &str) -> Vec<u8> {
     buf[..n].to_vec()
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub fn local_time(format: &str) -> Vec<u8> {
+    use windows_sys::Win32::System::SystemInformation::{GetLocalTime, SYSTEMTIME};
+    let mut t = SYSTEMTIME { wYear: 0, wMonth: 0, wDayOfWeek: 0, wDay: 0, wHour: 0, wMinute: 0, wSecond: 0, wMilliseconds: 0 };
+    // SAFETY: GetLocalTime fills the one SYSTEMTIME record it is given
+    unsafe { GetLocalTime(&mut t) };
+    let pad = |n: u16| format!("{n:02}").into_bytes();
+    match format {
+        "%Y%m%d-%H%M%S" => q(&[&t.wYear.to_string().into_bytes(), &pad(t.wMonth), &pad(t.wDay), b"-", &pad(t.wHour), &pad(t.wMinute), &pad(t.wSecond)]),
+        "%Y-%m-%d" => q(&[&t.wYear.to_string().into_bytes(), b"-", &pad(t.wMonth), b"-", &pad(t.wDay)]),
+        "%s" => {
+            let days = days_from_civil(t.wYear as i64, t.wMonth as i64, t.wDay as i64);
+            let secs = days * 86_400 + (t.wHour as i64) * 3_600 + (t.wMinute as i64) * 60 + t.wSecond as i64;
+            secs.to_string().into_bytes()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The days from 1970-01-01 to the given civil date, the usual proleptic Gregorian count.
+#[cfg(windows)]
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn local_time(_format: &str) -> Vec<u8> {
     Vec::new()
 }
@@ -589,7 +792,17 @@ pub fn stdin_from(f: &fs::File) -> bool {
     unsafe { dup2(f.as_raw_fd(), 0) == 0 }
 }
 
-#[cfg(not(unix))]
+/// exec < <file>: the open file becomes the process's standard input handle; the child the
+/// resolver starts inherits it.
+#[cfg(windows)]
+pub fn stdin_from(f: &fs::File) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Console::{SetStdHandle, STD_INPUT_HANDLE};
+    // SAFETY: the file's handle stays open while f lives; SetStdHandle records it for children
+    unsafe { SetStdHandle(STD_INPUT_HANDLE, f.as_raw_handle() as _) != 0 }
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn stdin_from(_f: &fs::File) -> bool {
     false
 }
@@ -628,15 +841,21 @@ pub fn mktemp_dir(prefix: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The shell's working folder: PWD when it is absolute and names the working folder, else
-/// the physical one, as sh sets $PWD at its start.
+/// the physical one, as sh sets $PWD at its start; Windows always takes the physical folder.
+#[cfg(unix)]
 pub fn shell_pwd() -> Vec<u8> {
     let physical = || std::env::current_dir().map(|p| os_bytes(p.as_os_str())).unwrap_or_default();
     let Some(pwd) = std::env::var_os("PWD") else { return physical() };
     let b = os_bytes(&pwd);
-    if b.first() != Some(&b'/') || !same_file(&b, b".") {
+    if root_len(&b) == 0 || !same_file(&b, b".") {
         return physical();
     }
     b
+}
+
+#[cfg(windows)]
+pub fn shell_pwd() -> Vec<u8> {
+    std::env::current_dir().map(|p| os_bytes(p.as_os_str())).unwrap_or_default()
 }
 
 #[cfg(unix)]
@@ -653,25 +872,32 @@ fn same_file(_a: &[u8], _b: &[u8]) -> bool {
     false
 }
 
-/// POSIX dirname over bytes.
+/// POSIX dirname over bytes, root aware: the parent of `X:/a` is `X:/`, a root answers itself.
 pub fn dirname(p: &[u8]) -> Vec<u8> {
     if p.is_empty() {
         return b".".to_vec();
     }
+    let rl = root_len(p);
+    if rl > 0 && p.len() <= rl {
+        return p.to_vec();
+    }
     let mut end = p.len();
-    while end > 1 && p[end - 1] == b'/' {
+    while end > rl && p[end - 1] == b'/' {
         end -= 1;
     }
     let s = &p[..end];
-    if s == b"/" {
-        return b"/".to_vec();
+    if rl > 0 && s.len() <= rl {
+        return s.to_vec();
     }
     match s.iter().rposition(|&c| c == b'/') {
         None => b".".to_vec(),
         Some(i) => {
             let mut e = i;
-            while e > 0 && s[e - 1] == b'/' {
+            while e > rl && s[e - 1] == b'/' {
                 e -= 1;
+            }
+            if e < rl {
+                e = rl;
             }
             if e == 0 {
                 b"/".to_vec()
@@ -722,11 +948,53 @@ pub fn stdin_reader() -> std::io::Result<Box<dyn std::io::Read>> {
     Ok(Box::new(std::io::stdin()))
 }
 
+/// The length of the path's root: 0 for a relative path; 1 for a leading slash. Windows adds
+/// `X:/` and `//server/share/`.
+#[cfg(unix)]
+pub fn root_len(p: &[u8]) -> usize {
+    if p.first() == Some(&b'/') {
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(windows)]
+pub fn root_len(p: &[u8]) -> usize {
+    if p.first() != Some(&b'/') {
+        if p.len() >= 3 && p[1] == b':' && p[2] == b'/' && p[0].is_ascii_alphabetic() {
+            return 3;
+        }
+        return 0;
+    }
+    if p.starts_with(b"//") {
+        let rest = &p[2..];
+        let mut it = rest.split(|&c| c == b'/');
+        let server = it.next().unwrap_or_default();
+        let share = it.next().unwrap_or_default();
+        if !server.is_empty() && !share.is_empty() {
+            return (2 + server.len() + 1 + share.len() + 1).min(p.len());
+        }
+        return 1;
+    }
+    if p.len() >= 3 && p[1] == b':' && p[2] == b'/' && p[0].is_ascii_alphabetic() {
+        return 3;
+    }
+    1
+}
+
+/// Whether the path is its own root: `/`, `X:/`, or `//server/share/`.
+pub fn is_root(p: &[u8]) -> bool {
+    !p.is_empty() && root_len(p) == p.len()
+}
+
 /// A path canonicalized as the shell's logical cd reads it: . and empty segments dropped, ..
-/// taking the segment before it.
+/// taking the segment before it, the root kept.
 pub fn logical(p: &[u8]) -> Vec<u8> {
+    let rl = root_len(p);
+    let (root, rest) = p.split_at(rl);
     let mut segs: Vec<&[u8]> = Vec::new();
-    for s in p.split(|&c| c == b'/') {
+    for s in rest.split(|&c| c == b'/') {
         match s {
             b"" | b"." => {}
             b".." => {
@@ -735,13 +1003,15 @@ pub fn logical(p: &[u8]) -> Vec<u8> {
             _ => segs.push(s),
         }
     }
-    let mut o = Vec::new();
-    for s in segs {
-        o.push(b'/');
-        o.extend_from_slice(s);
-    }
+    let mut o = root.to_vec();
     if o.is_empty() {
         o.push(b'/');
+    }
+    for s in segs {
+        if o.last() != Some(&b'/') {
+            o.push(b'/');
+        }
+        o.extend_from_slice(s);
     }
     o
 }
@@ -751,13 +1021,14 @@ pub fn enter(p: &[u8]) -> Option<Vec<u8>> {
     if p.is_empty() {
         return None;
     }
-    let base = if p[0] == b'/' { p.to_vec() } else { q(&[&shell_pwd(), b"/", p]) };
+    let base = if root_len(p) > 0 { p.to_vec() } else { q(&[&shell_pwd(), b"/", p]) };
     let l = logical(&base);
     (is_dir(&l) && searchable(&l)).then_some(l)
 }
 
 /// The program's own file as the shell names it in $0 (the running binary's when it was found
-/// by PATH).
+/// by PATH; Windows always takes the running binary's).
+#[cfg(unix)]
 pub fn self_path(argv0: &OsString) -> Vec<u8> {
     let b = os_bytes(argv0);
     if b.contains(&b'/') {
@@ -766,12 +1037,30 @@ pub fn self_path(argv0: &OsString) -> Vec<u8> {
     std::env::current_exe().map(|p| os_bytes(p.as_os_str())).unwrap_or(b)
 }
 
-/// The base name of an invoked program, as the shell's ${0##*/}.
+#[cfg(windows)]
+pub fn self_path(_argv0: &OsString) -> Vec<u8> {
+    std::env::current_exe().map(|p| os_bytes(p.as_os_str())).unwrap_or_default()
+}
+
+/// The base name of an invoked program, as the shell's ${0##*/}; Windows strips either
+/// separator and a trailing .exe in any case.
 pub fn base_name(argv0: &OsString) -> Vec<u8> {
     let b = os_bytes(argv0);
-    match b.iter().rposition(|&c| c == b'/') {
-        Some(i) => b[i + 1..].to_vec(),
-        None => b,
+    #[cfg(windows)]
+    {
+        let at = b.iter().rposition(|&c| c == b'/' || c == b'\\');
+        let mut n = at.map(|i| b[i + 1..].to_vec()).unwrap_or(b);
+        if n.len() > 4 && n[n.len() - 4..].eq_ignore_ascii_case(b".exe") {
+            n.truncate(n.len() - 4);
+        }
+        return n;
+    }
+    #[cfg(not(windows))]
+    {
+        match b.iter().rposition(|&c| c == b'/') {
+            Some(i) => b[i + 1..].to_vec(),
+            None => b,
+        }
     }
 }
 

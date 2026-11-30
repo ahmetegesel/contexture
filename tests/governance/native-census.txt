@@ -144,8 +144,8 @@ write	helper	base/crates/storage/src/sys.rs	the body of create_new, a helper who
 write	helper	base/crates/storage/src/sys.rs	the body of create_new, a helper whose every call is listed as its caller's write	fs::OpenOptions::new().write(true).create_new(true).open(path_of(p))
 write	helper	base/crates/storage/src/sys.rs	the body of mkdir_private, a helper whose every call is listed as its caller's write	fs::DirBuilder::new().mode(0o700).create(path_of(p))
 write	helper	base/crates/storage/src/sys.rs	the body of mkdir_private, a helper whose every call is listed as its caller's write	fs::create_dir(path_of(p))
-write	helper	base/crates/storage/src/sys.rs	the body of move_entry, a helper whose every call is listed as its caller's write	match fs::rename(path_of(from), path_of(to)) {
-write	helper	base/crates/storage/src/sys.rs	the body of move_entry, a helper whose every call is listed as its caller's write	Err(e) if e.raw_os_error() == Some(18) => copy_tree(from, to) && remove_tree(from),
+write	helper	base/crates/storage/src/sys.rs	the body of move_entry, a helper whose every call is listed as its caller's write	match crate::sys::replace(from, to) {
+write	helper	base/crates/storage/src/sys.rs	the body of move_entry, a helper whose every call is listed as its caller's write	Err(e) if e.raw_os_error() == Some(CROSS_VOLUME) => copy_tree(from, to) && remove_tree(from),
 write	helper	base/crates/storage/src/sys.rs	the body of copy_tree, a helper whose every call is listed as its caller's write	return std::os::unix::fs::symlink(t, path_of(to)).is_ok();
 write	helper	base/crates/storage/src/sys.rs	the body of copy_tree, a helper whose every call is listed as its caller's write	if fs::create_dir(path_of(to)).is_err() {
 write	helper	base/crates/storage/src/sys.rs	the body of copy_tree, a helper whose every call is listed as its caller's write	if !copy_tree(&[from, b"/", &n].concat(), &[to, b"/", &n].concat()) {
@@ -154,8 +154,14 @@ write	helper	base/crates/storage/src/sys.rs	the body of copy_tree, a helper whos
 write	helper	base/crates/storage/src/sys.rs	the body of copy_file, a helper whose every call is listed as its caller's write	if fs::copy(path_of(from), path_of(to)).is_err() {
 write	helper	base/crates/storage/src/sys.rs	the body of copy_file, a helper whose every call is listed as its caller's write	if let Ok(f) = fs::File::options().write(true).open(path_of(to)) {
 write	helper	base/crates/storage/src/sys.rs	the body of copy_file, a helper whose every call is listed as its caller's write	let _ = f.set_times(fs::FileTimes::new().set_accessed(a).set_modified(md));
-write	helper	base/crates/storage/src/sys.rs	the body of remove_tree, a helper whose every call is listed as its caller's write	Some(m) if m.file_type().is_dir() => fs::remove_dir_all(path_of(p)).is_ok(),
-write	helper	base/crates/storage/src/sys.rs	the body of remove_tree, a helper whose every call is listed as its caller's write	Some(_) => fs::remove_file(path_of(p)).is_ok(),
+write	helper	base/crates/storage/src/sys.rs	the body of remove_tree, a helper whose every call is listed as its caller's write	Some(m) if m.file_type().is_dir() => crate::sys::remove_dir_all_retry(p),
+write	helper	base/crates/storage/src/sys.rs	the body of remove_tree, a helper whose every call is listed as its caller's write	Some(_) => crate::sys::remove_file(p),
+write	store	base/crates/storage/src/sys.rs	the body of replace, a helper whose every call is listed as its caller's write	fs::rename(path_of(from), path_of(to))
+write	store	base/crates/storage/src/sys.rs	the body of replace, a helper whose every call is listed as its caller's write	match fs::rename(path_of(from), path_of(to)) {
+write	scratch	base/crates/storage/src/sys.rs	the body of remove_file, a helper whose every call is listed as its caller's write	match fs::remove_file(path_of(p)) {
+write	scratch	base/crates/storage/src/sys.rs	the body of remove_file, a helper whose every call is listed as its caller's write	match fs::remove_file(path_of(p)) {
+write	scratch	base/crates/storage/src/sys.rs	the body of remove_dir_all_retry, a helper whose every call is listed as its caller's write	match fs::remove_dir_all(path_of(p)) {
+write	scratch	base/crates/storage/src/sys.rs	the body of remove_dir_all_retry, a helper whose every call is listed as its caller's write	fs::remove_dir_all(path_of(p)).is_ok()
 write	helper	base/crates/storage/src/sys.rs	the body of remove_scratch, a helper whose every call is listed as its caller's write	remove_tree(p) || {
 write	helper	base/crates/storage/src/sys.rs	the body of remove_scratch, a helper whose every call is listed as its caller's write	open_up(p);
 write	helper	base/crates/storage/src/sys.rs	the body of remove_scratch, a helper whose every call is listed as its caller's write	remove_tree(p)
@@ -173,7 +179,7 @@ literal	owner	base/crates/storage/src/posix/read.rs	the namespace lock probe of 
 literal	owner	base/crates/storage/src/posix/sweep.rs	a namespace lock's name, which the leftovers walk never counts (lockname)	nm.ends_with(b".lock")
 literal	owner	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock (Drv::lock_path)	q(&[&lock_dir(&self.ws), b"/store-", &self.sd.ns, b".lock"])
 literal	owner	base/crates/storage/src/resolver/mod.rs	the storage moving marker, the freeze the resolver takes, checks, and releases (Res.mark)	mark: q(&[&ctx, b"/tmp/locks/storage-moving"]),
-launch	resolver	base/crates/storage/src/behavior.rs	the scratch workspace's placed driver-resolver, one call per step on each side	let mut c = Command::new(path_of(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])));
+launch	resolver	base/crates/storage/src/behavior.rs	the scratch workspace's placed driver-resolver, one call per step on each side	let mut c = Command::new(path_of(&placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"]))));
 launch	resolver	base/crates/storage/src/clear.rs	the placed driver-resolver: the namespace's count, its listing, each delete batch	let mut c = Command::new(path_of(&self.resolver));
 launch	tool	base/crates/storage/src/mover.rs	the placed driver-resolver, store-data, and store-clear, each call of the move	let mut c = Command::new(path_of(prog));
 launch	driver	base/crates/storage/src/resolver/mod.rs	a child started under the held signal state: the handshake's capability call or a drain probe	let child = c.spawn()?;
@@ -201,7 +207,7 @@ literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's o
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock config.lock, its one name (writer::locked)	let lock = q(&[&dir, b"/config.lock"]);
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
-launch	tool	base/crates/engine/src/config/storage.rs	the store config hook's storage core tools beside the resolver (driver-resolver resolve, move-state, store.list through a driver; store-data --list), started in the caller's entry signal state	let mut c = Command::new(path_of(&q(&[&dirname(&rsv), b"/", tool])));
+launch	tool	base/crates/engine/src/config/storage.rs	the store config hook's storage core tools beside the resolver (driver-resolver resolve, move-state, store.list through a driver; store-data --list), started in the caller's entry signal state	let mut c = Command::new(path_of(&placed(&q(&[&dirname(&rsv), b"/", tool]))));
 launch	tool	base/crates/engine/src/config/storage.rs	the store config hook's storage core tool run to its answer	let out = c.output().ok()?;
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	if std::fs::copy(path_of(from), path_of(to)).is_err() {
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	if let (Ok(a), Ok(md), Ok(f)) = (m.accessed(), m.modified(), std::fs::File::options().write(true).open(path_of(to))) {
@@ -266,7 +272,7 @@ write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: t
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree's files, the install record, the stashed uninstall hook, the kept data declarations, and the install stage with its backups, each undone by the rollback	if exists(&self.state_file) && std::fs::remove_file(path_of(&self.state_file)).is_err() {
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree's files, the install record, the stashed uninstall hook, the kept data declarations, and the install stage with its backups, each undone by the rollback	let _ = std::fs::remove_file(path_of(&self.stash));
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree's files, the install record, the stashed uninstall hook, the kept data declarations, and the install stage with its backups, each undone by the rollback	let _ = std::fs::remove_dir(path_of(&self.state_root));
-launch	tool	base/crates/engine/src/package/driver.rs	a storage core tool of the driver run (driver-resolver, store-move, store-clear), a held child from the workspace root	let mut c = Command::new(path_of(&q(&[&self.core, b"/", tool])));
+launch	tool	base/crates/engine/src/package/driver.rs	a storage core tool of the driver run (driver-resolver, store-move, store-clear), a held child from the workspace root	let mut c = Command::new(path_of(&placed(&q(&[&self.core, b"/", tool]))));
 launch	tool	base/crates/engine/src/package/install.rs	the placed store-clear's key count, or the behavior test driver-behavior on the installed driver part, a held child	let mut c = Command::new(path_of(&bin));
 launch	tool	base/crates/engine/src/package/install.rs	the placed store-clear's key count, or the behavior test driver-behavior on the installed driver part, a held child	let mut c = Command::new(path_of(&tool));
 launch	tool	base/crates/engine/src/package/mod.rs	the package piece's one start of a child: an extension part, a storage core tool, or the behavior test, through entry::child	c.spawn()
@@ -296,7 +302,8 @@ write	scratch	base/crates/engine/src/search.rs	a search child's io folder and it
 write	scratch	base/crates/engine/src/search.rs	a search child's io folder and its own scratch root, made in the drawer's tmp	if !mkdir_p(io) || !mkdir_p(scratch) || !is_dir(io) {
 write	scratch	base/crates/engine/src/search.rs	a search child's stdout and stderr files in its io folder	let (Ok(of), Ok(ef)) = (std::fs::File::create(path_of(&o)), std::fs::File::create(path_of(&e))) else { return fail };
 write	scratch	base/crates/engine/src/search.rs	a search child that cannot start: the reason written into its stderr file in its io folder	let _ = std::fs::write(path_of(&e), q(&[&file, b": ", x.to_string().split(" (os error").next().unwrap_or_default().as_bytes(), b"\n"]));
-launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a process group of its own: a module's search verb, or a verb's computed help	c.spawn()
+launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a process group of its own: a module's search verb, or a verb's computed help	c.spawn().map(|child| (child, 0))
+launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a job of its own on Windows: a module's search verb, or a verb's computed help	let child = match c.spawn() {
 launch	extension	base/crates/engine/src/helphook.rs	a verb file run once in help mode as a bounded child (the computed help)	let mut c = Command::new(path_of(&q(&[md, b"/scripts/", v])));
 launch	command	base/crates/engine/src/run.rs	the caller's own command ctx run wraps, run in the caller's working folder and environment	let mut c = Command::new(&cmd[0]);
 launch	command	base/crates/engine/src/run.rs	the wrapped command's start through entry::child	match c.spawn() {

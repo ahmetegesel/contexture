@@ -15,7 +15,7 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::sync::Mutex;
 
-use ctx_storage::sys::{alive, enter, exists, is_dir, is_file, is_link, mkdir_p, mktemp_dir, move_entry, names, os_bytes, path_of, q, readable, remove_tree};
+use ctx_storage::sys::{alive_since, enter, exists, is_dir, is_file, is_link, mkdir_p, mktemp_dir, move_entry, names, os_bytes, path_of, q, readable, remove_tree};
 
 use crate::discovery::{is_builtin, manifest, name_ok, space, Manifest, Reserved};
 
@@ -328,7 +328,7 @@ fn scratch(root: &[u8], traps: bool) -> Run<()> {
         let Some(rest) = n.strip_prefix(b"law-compose.") else { continue };
         let pid = rest.split(|&c| c == b'.').next().unwrap_or_default();
         let d = q(&[&tmp, b"/", &n]);
-        if is_dir(&d) && !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && !alive(pid) {
+        if is_dir(&d) && !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && !alive_since(pid, &d) {
             remove_tree(&d);
         }
     }

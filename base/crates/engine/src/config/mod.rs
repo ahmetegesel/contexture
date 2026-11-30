@@ -11,7 +11,7 @@ pub(crate) mod writer;
 
 use std::io::Write;
 
-use ctx_storage::sys::{dirname, enter, env_bytes, is_dir, names, q, shell_pwd};
+use ctx_storage::sys::{dirname, enter, env_bytes, is_dir, is_root, names, q, shell_pwd};
 
 /// The line on stderr, then the exit code.
 pub(crate) fn say(rc: i32, line: &[u8]) -> i32 {
@@ -47,7 +47,7 @@ fn ctx_dir(given: &[u8]) -> Vec<u8> {
     }
     let pwd = shell_pwd();
     let mut cur = pwd.clone();
-    while !cur.is_empty() && cur != b"/" {
+    while !cur.is_empty() && !is_root(&cur) {
         let c = q(&[&cur, b"/.contexture"]);
         if is_dir(&c) {
             return c;
@@ -59,10 +59,16 @@ fn ctx_dir(given: &[u8]) -> Vec<u8> {
 
 /// cfg_root_dir: the workspace root of a drawer.
 fn root_dir(ctx: &[u8]) -> Vec<u8> {
-    if ctx == b"/.contexture" {
-        return b"/".to_vec();
-    }
     if let Some(r) = ctx.strip_suffix(b"/.contexture") {
+        if r.is_empty() {
+            return b"/".to_vec();
+        }
+        if r.len() == 2 && r[1] == b':' {
+            return q(&[r, b"/"]);
+        }
+        if is_root(r) && r.last() != Some(&b'/') {
+            return q(&[r, b"/"]);
+        }
         return r.to_vec();
     }
     enter(&q(&[ctx, b"/.."])).unwrap_or_else(|| {

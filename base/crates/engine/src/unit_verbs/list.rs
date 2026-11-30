@@ -86,7 +86,7 @@ fn nudge(root: &[u8]) -> Vec<u8> {
     }
     if let Some(pid) = rest.strip_prefix(b"sweeping") {
         let pid = pid.strip_prefix(b" ").unwrap_or(pid);
-        if !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && ctx_storage::sys::alive(pid) {
+        if !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && ctx_storage::sys::alive_since(pid, &stamp) {
             return Vec::new();
         }
     } else if last == today {

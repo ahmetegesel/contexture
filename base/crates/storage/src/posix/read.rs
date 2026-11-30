@@ -236,7 +236,7 @@ fn lock_held(d: &Drv) -> bool {
     if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) {
         return true;
     }
-    crate::sys::alive(&pid)
+    crate::sys::alive_since(&pid, &q(&[&lock, b"/pid"]))
 }
 
 /// The lock's holder pid as cat reads it, its trailing newlines dropped.

@@ -11,7 +11,7 @@ use std::fs;
 
 use super::write::prune;
 use super::{q, state, tmp_found, Drv, WRITE};
-use crate::sys::{alive, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree, same_dir};
+use crate::sys::{alive_since, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree, same_dir};
 
 pub(crate) const LOG: &[u8] = b"log";
 pub(crate) const DONE: &[u8] = b"done";
@@ -213,7 +213,7 @@ impl Drv {
     /// header pid no signal reaches, or the call's own pid, which another stage can carry only
     /// as a dead writer's pid reused by this call.
     fn dead_stages(&self) -> Vec<Log> {
-        self.stages().into_iter().filter(|(pid, _)| dead(pid)).map(|(_, log)| log).collect()
+        self.stages().into_iter().filter(|(pid, log)| dead(pid, &log.stage)).map(|(_, log)| log).collect()
     }
 
     /// Each dead writer's stage settled and removed under the namespace lock the call holds;
@@ -231,7 +231,7 @@ impl Drv {
     /// staging or waiting for the lock, and stays. A stage that cannot be settled refuses the
     /// call, so no write lands over a half rolled back batch. The tail closes the refusal.
     pub(crate) fn recover(&self, tail: &[u8]) {
-        let (settle, live): (Vec<_>, Vec<_>) = self.stages().into_iter().partition(|(pid, _)| dead(pid));
+        let (settle, live): (Vec<_>, Vec<_>) = self.stages().into_iter().partition(|(pid, log)| dead(pid, &log.stage));
         if let Some((pid, _)) = live.iter().find(|(_, log)| !log.recs.is_empty() || log.mark != LOG) {
             self.refuse(
                 2,
@@ -266,10 +266,10 @@ impl Drv {
     }
 }
 
-/// A stage header's writer counts as dead: no signal reaches its pid, or the pid is the call's
-/// own.
-fn dead(pid: &[u8]) -> bool {
-    pid == std::process::id().to_string().as_bytes() || !alive(pid)
+/// A stage header's writer counts as dead: the pid is the call's own, or the pid no longer names
+/// the process that wrote the stage (its file's time tells a reused pid off unix).
+fn dead(pid: &[u8], stage: &[u8]) -> bool {
+    pid == std::process::id().to_string().as_bytes() || !alive_since(pid, stage)
 }
 
 /// Each log settled and its stage removed; false when one could not be settled, which stays.

@@ -209,7 +209,7 @@ fn driver_caps(card: &[u8]) -> Vec<Vec<u8>> {
 
 /// A path as one verdict file name: every slash an underscore.
 fn verdict_key(path: &[u8]) -> Vec<u8> {
-    path.iter().map(|&c| if c == b'/' { b'_' } else { c }).collect()
+    path.iter().map(|&c| if c == b'/' || c == b':' || c == b'\\' { b'_' } else { c }).collect()
 }
 
 #[cfg(unix)]

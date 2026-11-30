@@ -18,7 +18,7 @@ use std::process::Command;
 
 use crate::json::{flatten, lines, listed_keys};
 use crate::keyrule::namespace_ok;
-use crate::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, readable, searchable, writable};
+use crate::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, placed, q, readable, searchable, writable};
 use crate::tool::{self, first_line, locked, relay_parse, run_files, say, slurp};
 
 const BATCH: usize = 200;
@@ -121,7 +121,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     }
 
     let Some(home) = tool::home(argv0) else { sc.refuse(2, b"ERR_DRIVER_NOT_FOUND", b"the storage core cannot be located") };
-    sc.resolver = q(&[&home, b"/driver-resolver"]);
+    sc.resolver = placed(&q(&[&home, b"/driver-resolver"]));
     if !searchable(&sc.resolver) {
         sc.refuse(2, b"ERR_DRIVER_NOT_FOUND", b"the storage core resolver is not installed");
     }

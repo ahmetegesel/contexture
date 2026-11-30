@@ -9,7 +9,7 @@
 
 use std::process::Command;
 
-use ctx_storage::sys::{enter, exists, is_dir, is_file, mkdir_p, mktemp, names, path_of, q, readable, searchable, writable};
+use ctx_storage::sys::{enter, exists, is_dir, is_file, mkdir_p, mktemp, names, path_of, placed, q, readable, searchable, writable};
 
 use super::manifest::{parse as manifest, Manifest};
 use super::{answer_of, captured, part_command, rec_file, Rec, Stop};
@@ -308,8 +308,8 @@ impl P<'_> {
     /// package_kept_lines: one line per namespace whose data an uninstall kept, read from the
     /// storage core's data reader and counted through the configured driver.
     fn kept(&self) -> Vec<u8> {
-        let sd = q(&[&self.d.dir, b"/storage/scripts/store-data"]);
-        let sc = q(&[&self.d.dir, b"/storage/scripts/store-clear"]);
+        let sd = placed(&q(&[&self.d.dir, b"/storage/scripts/store-data"]));
+        let sc = placed(&q(&[&self.d.dir, b"/storage/scripts/store-clear"]));
         if !(is_file(&sd) && searchable(&sd)) || !is_dir(&q(&[&self.state, b"/retained"])) || !is_dir(&self.d.root) || !searchable(&self.d.root) {
             return Vec::new();
         }

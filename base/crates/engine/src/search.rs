@@ -11,7 +11,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use ctx_storage::sys::{enter, is_dir, mkdir_p, os_bytes, path_of, q, remove_scratch, searchable};
+use ctx_storage::sys::{enter, is_dir, mkdir_p, os_bytes, path_of, placed, q, remove_scratch, searchable};
 
 use crate::children::{bounded, End};
 use crate::discovery::space;
@@ -242,7 +242,7 @@ impl Answer {
 /// The mode registry through the storage core's resolver, one name TAB description line per
 /// mode; rc 2 when it cannot answer, its line on stderr.
 fn modes_list(d: &Drawer) -> Result<Vec<u8>, i32> {
-    let r = q(&[&d.dir, b"/storage/scripts/driver-resolver"]);
+    let r = placed(&q(&[&d.dir, b"/storage/scripts/driver-resolver"]));
     if !searchable(&r) {
         line(b"ctx search: the storage core resolver is missing, so the mode registry cannot answer");
         return Err(2);

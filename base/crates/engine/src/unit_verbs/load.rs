@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::process::{Command, Stdio};
 
 use ctx_record::views::{Flat, Inputs};
-use ctx_storage::sys::path_of;
+use ctx_storage::sys::{path_of, placed};
 
 use std::io::Write;
 
@@ -381,7 +381,7 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
 /// The point's hooks through the drawer's own ctx, when it is at hand; false on a failing block
 /// hook.
 fn hook(root: &[u8], slug: &[u8], point: &[u8], page: usize) -> bool {
-    let bin = wire::cat(&[root, b"/.contexture/ctx"]);
+    let bin = placed(&wire::cat(&[root, b"/.contexture/ctx"]));
     if !ctx_storage::sys::is_file(&bin) {
         return true;
     }

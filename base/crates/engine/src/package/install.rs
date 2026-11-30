@@ -9,7 +9,7 @@
 use std::ffi::OsString;
 use std::process::Command;
 
-use ctx_storage::sys::{dirname, enter, env_bytes, exists, find, is_dir, is_file, mkdir_p, os_bytes, path_of, q, searchable, writable};
+use ctx_storage::sys::{dirname, enter, env_bytes, exists, find, is_dir, is_file, is_root, mkdir_p, os_bytes, path_of, placed, q, searchable, writable};
 
 use super::driver::{carried, cp_p, first, first_of, last_line, slurp, Dl};
 use super::manifest::{parse, Manifest};
@@ -160,7 +160,7 @@ impl In {
 
     /// The configured driver's key count of a namespace, unknown when the count fails.
     fn clear_count(&self, ns: &[u8]) -> S<Vec<u8>> {
-        let bin = q(&[&self.ws, b"/.contexture/storage/scripts/store-clear"]);
+        let bin = placed(&q(&[&self.ws, b"/.contexture/storage/scripts/store-clear"]));
         let make = || {
             let mut c = Command::new(path_of(&bin));
             c.arg("count").arg(path_of(ns)).env("CTX_ROOT", path_of(&self.ws));
@@ -187,7 +187,7 @@ impl In {
             return Err(refuse(1, &q(&[b"malformed package name '", &self.pkg, b"' (letters, digits, dot, underscore, hyphen; not starting with a dot)"])));
         }
         self.ws = enter(root).ok_or_else(|| refuse(2, &q(&[b"cannot enter workspace root: ", root])))?;
-        self.ctx_bin = q(&[&self.ws, b"/.contexture/ctx"]);
+        self.ctx_bin = placed(&q(&[&self.ws, b"/.contexture/ctx"]));
         if !searchable(&self.ctx_bin) {
             return Err(refuse(2, &q(&[b"no engine at ", &self.ctx_bin, b" (adopt the base first)"])));
         }
@@ -575,7 +575,7 @@ impl In {
     /// The storage roots: a root another installed module resolves to, kept data holds, or two
     /// modules of the package share refuses naming --as; an unread root cannot be checked.
     fn roots(&mut self) -> S<()> {
-        let sd = q(&[&self.ws, b"/.contexture/storage/scripts/store-data"]);
+        let sd = placed(&q(&[&self.ws, b"/.contexture/storage/scripts/store-data"]));
         let has_data = self.files.iter().any(|p| {
             let s = segs(p);
             s.len() == 3 && s[0] == b"modules" && s[2] == b"data"
@@ -752,7 +752,7 @@ impl In {
                 if !searchable(&single) {
                     return Err(refuse(1, &q(&[b"driver '", d, b"' has no executable at storage/drivers/", d])));
                 }
-            } else if !searchable(&q(&[&single, b"/driver"])) {
+            } else if !searchable(&placed(&q(&[&single, b"/driver"]))) {
                 return Err(refuse(1, &q(&[b"driver '", d, b"' has no executable at storage/drivers/", d, b"/driver"])));
             }
         }
@@ -781,7 +781,7 @@ impl In {
             let mut p = target.clone();
             loop {
                 p = dirname(&p);
-                if p == self.ext || p == self.ws || p == b"/" || p == b"." {
+                if p == self.ext || p == self.ws || is_root(&p) || p == b"." {
                     break;
                 }
                 if exists(&p) && !is_dir(&p) {
@@ -1007,7 +1007,7 @@ impl In {
         prune.dedup();
         for d in prune.iter().rev() {
             let mut dd = d.clone();
-            while !dd.is_empty() && dd != b"/" && dd != self.ext && dd != self.state_root {
+            while !dd.is_empty() && !is_root(&dd) && dd != self.ext && dd != self.state_root {
                 if is_dir(&dd) && std::fs::remove_dir(path_of(&dd)).is_err() {
                     break;
                 }
@@ -1231,7 +1231,7 @@ impl In {
         let mut v: Vec<Vec<u8>> = Vec::new();
         for (rel, _, _) in &self.plan {
             let mut p = dirname(&q(&[&self.ext, b"/", rel]));
-            while p != self.ext && p != self.ws && !exists(&p) && !v.contains(&p) {
+            while p != self.ext && p != self.ws && !is_root(&p) && !exists(&p) && !v.contains(&p) {
                 v.push(p.clone());
                 p = dirname(&p);
             }
@@ -1442,7 +1442,7 @@ impl In {
 
     /// The storage core's behavior test on the installed part; its verdict line in why.
     fn driver_behavior(&mut self) -> S<bool> {
-        let tool = q(&[&self.dl().core, b"/driver-behavior"]);
+        let tool = placed(&q(&[&self.dl().core, b"/driver-behavior"]));
         let note = self.dl().note_dir().to_vec();
         let make = || {
             let mut c = Command::new(path_of(&tool));

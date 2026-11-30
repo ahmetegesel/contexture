@@ -6,7 +6,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 use ctx_record::views::Inputs;
-use ctx_storage::sys::path_of;
+use ctx_storage::sys::{path_of, placed};
 
 use super::wire::{self, line};
 
@@ -183,7 +183,7 @@ fn context_ok(a: &wire::Answer) -> Result<(), i32> {
 
 /// The mode names the storage resolver's registry answers, one per line.
 fn modes(root: &[u8]) -> Vec<Vec<u8>> {
-    let r = [root, b"/.contexture/storage/scripts/driver-resolver"].concat();
+    let r = placed(&[root, b"/.contexture/storage/scripts/driver-resolver"].concat());
     if !ctx_storage::sys::is_file(&r) {
         return Vec::new();
     }

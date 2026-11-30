@@ -9,7 +9,7 @@ use std::io::Write;
 use std::sync::{Mutex, Once};
 
 use ctx_storage::conf::{line, records, text, Line};
-use ctx_storage::sys::{alive, is_file, mkdir_p, path_of, q, remove_tree};
+use ctx_storage::sys::{alive_since, is_file, mkdir_p, path_of, q, remove_tree};
 
 use super::schema::line_value;
 use super::say;
@@ -235,7 +235,7 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
                     continue;
                 }
             }
-        } else if alive(&p) {
+        } else if alive_since(&p, &q(&[&lock, b"/pid"])) {
             miss = 0;
         } else if remove_tree(&lock) {
             continue;

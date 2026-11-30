@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use ctx_storage::sys::path_of;
+use ctx_storage::sys::{path_of, placed};
 
 use super::audit;
 use super::board;
@@ -38,7 +38,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
         Err(rc) => rrc = rc,
     }
-    let bin = [root, b"/.contexture/ctx"].concat();
+    let bin = placed(&[root, b"/.contexture/ctx"].concat());
     if ctx_storage::sys::is_file(&bin) {
         let mut c = Command::new(path_of(&bin));
         ctx_storage::entry::child(&mut c);

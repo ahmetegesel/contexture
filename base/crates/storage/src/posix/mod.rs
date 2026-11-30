@@ -29,7 +29,7 @@ use std::sync::{Mutex, MutexGuard, Once};
 
 use crate::keyrule;
 use crate::store_data;
-use crate::sys::{dirname, env_bytes, is_dir, mkdir_p, os_bytes, path_of, remove_tree, shell_pwd, stdout_writer, writable};
+use crate::sys::{dirname, env_bytes, is_dir, is_root, mkdir_p, os_bytes, path_of, remove_tree, shell_pwd, stdout_writer, writable};
 
 pub(crate) const READ: &str = "ERR_STORAGE_READ";
 pub(crate) const WRITE: &str = "ERR_STORAGE_WRITE";
@@ -100,7 +100,7 @@ fn unlock(st: &mut State) {
     remove_tree(&lock);
     let base = lock_dir(&st.ws);
     let mut p = dirname(&lock);
-    while p != base && p != b"/" {
+    while p != base && !is_root(&p) {
         if std::fs::remove_dir(path_of(&p)).is_err() {
             break;
         }
@@ -143,14 +143,15 @@ pub(crate) fn finish(code: i32) -> ! {
 fn find_workspace_root() -> Vec<u8> {
     let pwd = shell_pwd();
     let mut curr = pwd.clone();
-    while !curr.is_empty() && curr != b"/" {
+    while !curr.is_empty() && !is_root(&curr) {
         if is_dir(&q(&[&curr, b"/.contexture"])) {
             return curr;
         }
-        match curr.iter().rposition(|&c| c == b'/') {
-            Some(i) => curr.truncate(i),
-            None => break,
+        let up = dirname(&curr);
+        if up == curr {
+            break;
         }
+        curr = up;
     }
     pwd
 }
@@ -331,7 +332,7 @@ impl Drv {
             b.split(|&c| c == b'\n').next().unwrap_or_default().to_vec()
         };
         let pid = first(b"pid");
-        pid == token && first(b"target") == b"posix" && crate::sys::alive(&pid)
+        pid == token && first(b"target") == b"posix" && crate::sys::alive_since(&pid, &q(&[&mark, b"/pid"]))
     }
 }
 

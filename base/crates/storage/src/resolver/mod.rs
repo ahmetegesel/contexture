@@ -20,7 +20,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 
 pub(crate) use crate::sys::{logical, self_path};
-use crate::sys::{cat, dirname, env_bytes, is_dir, is_file, os_bytes, path_of, q, searchable, shell_pwd, stdout_writer};
+use crate::sys::{cat, dirname, env_bytes, is_dir, is_file, is_root, os_bytes, path_of, placed, q, searchable, shell_pwd, stdout_writer};
 
 pub(crate) const INVALID: &str = "ERR_INVALID_ARGUMENT";
 pub(crate) const READ: &str = "ERR_STORAGE_READ";
@@ -304,12 +304,12 @@ impl Res {
     /// name at the extension root, a folder's driver or a single file.
     fn find_driver_executable(&self, name: &[u8]) -> Option<Vec<u8>> {
         if name == b"posix" {
-            return [q(&[&self.ctx, b"/storage/drivers/posix/driver"]), q(&[&self.ctx, b"/../base/.contexture/storage/drivers/posix/driver"])]
+            return [placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])), placed(&q(&[&self.ctx, b"/../base/.contexture/storage/drivers/posix/driver"]))]
                 .into_iter()
                 .find(|p| is_file(p) && searchable(p));
         }
         let dir = q(&[&self.ctx, b"/extensions/storage/drivers/", name]);
-        let inner = q(&[&dir, b"/driver"]);
+        let inner = placed(&q(&[&dir, b"/driver"]));
         if searchable(&inner) {
             return Some(inner);
         }
@@ -328,7 +328,7 @@ impl Res {
             return Ok(p);
         }
         if name == b"posix" {
-            return Ok(q(&[&self.ctx, b"/storage/drivers/posix/driver"]));
+            return Ok(placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])));
         }
         err_line(&q(&[b"driver-resolver: ERROR: storage driver '", name, b"' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)"]));
         Err(2)
@@ -380,14 +380,14 @@ fn find_ctx_dir(me: &[u8], pwd: &[u8]) -> Option<Vec<u8>> {
         return Some(q(&[&root, b"/.contexture"]));
     }
     let mut curr = pwd.to_vec();
-    while !curr.is_empty() && curr != b"/" {
+    while !curr.is_empty() && !is_root(&curr) {
         if is_dir(&q(&[&curr, b"/.contexture"])) {
             return Some(q(&[&curr, b"/.contexture"]));
         }
         curr = dirname(&curr);
     }
     let mut curr = script_dir(me, pwd).unwrap_or_default();
-    while !curr.is_empty() && curr != b"/" {
+    while !curr.is_empty() && !is_root(&curr) {
         if is_dir(&q(&[&curr, b"/.contexture"])) {
             return Some(q(&[&curr, b"/.contexture"]));
         }

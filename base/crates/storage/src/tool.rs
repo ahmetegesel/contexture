@@ -9,7 +9,7 @@ use std::io::Write;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 
-use crate::sys::{env_bytes, find, find_from, is_dir, path_of, q, rfind, self_path, shell_pwd};
+use crate::sys::{dirname, env_bytes, find, find_from, is_dir, is_root, path_of, q, rfind, self_path, shell_pwd};
 
 /// What a hangup, interrupt, or termination stops and removes: the calls in flight, the
 /// scratch trees, and a folder the run made to hold them.
@@ -222,11 +222,15 @@ pub(crate) fn workspace() -> Option<Vec<u8>> {
         return Some(root);
     }
     let mut d = shell_pwd();
-    while !d.is_empty() && d != b"/" {
+    while !d.is_empty() && !is_root(&d) {
         if is_dir(&q(&[&d, b"/.contexture"])) {
             return Some(d);
         }
-        d.truncate(d.iter().rposition(|&c| c == b'/').unwrap_or(0));
+        let up = dirname(&d);
+        if up == d {
+            break;
+        }
+        d = up;
     }
     None
 }

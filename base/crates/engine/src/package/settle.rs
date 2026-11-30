@@ -16,7 +16,7 @@
 use std::fs;
 use std::process::Command;
 
-use ctx_storage::sys::{alive, dirname, exists, is_dir, is_file, is_link, mkdir_p, move_entry, names, path_of, q, remove_tree, same_dir, sync_dir};
+use ctx_storage::sys::{alive_since, dirname, exists, is_dir, is_file, is_link, mkdir_p, move_entry, names, path_of, placed, q, remove_tree, same_dir, sync_dir};
 
 use super::driver::cp_p;
 use super::{cksum_of, die, mode_of, say, S};
@@ -246,13 +246,16 @@ enum Live {
     Unknown,
 }
 
-fn liveness(h: &Head) -> Live {
+fn liveness(h: &Head, file: &[u8]) -> Live {
     let Ok(pid) = std::str::from_utf8(&h.pid).ok().and_then(|s| s.parse::<i32>().ok()).ok_or(()) else { return Live::Dead };
     if pid <= 0 || pid == std::process::id() as i32 {
         return Live::Dead;
     }
-    if !alive(&h.pid) {
+    if !alive_since(&h.pid, file) {
         return Live::Dead;
+    }
+    if cfg!(windows) {
+        return Live::Live;
     }
     let (Some(now), true) = (crate::children::start_of(pid), h.start != b"-") else { return Live::Unknown };
     if now == h.start {
@@ -302,7 +305,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
         let mark = [DONE, PLAN].into_iter().find(|m| is_file(&q(&[&stage, b"/", m])));
         let Some(mark) = mark else {
             let Some(pid) = stage_pid(&n) else { continue };
-            if alive(&pid) && !mine(&pid) {
+            if alive_since(&pid, &stage) && !mine(&pid) {
                 continue;
             }
             swept_before_note(&stage, &pid, label);
@@ -310,7 +313,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
         };
         let Some(read) = read_note(&fs::read(path_of(&q(&[&stage, b"/", mark]))).unwrap_or_default()) else {
             let Some(pid) = stage_pid(&n) else { continue };
-            if alive(&pid) && !mine(&pid) {
+            if alive_since(&pid, &stage) && !mine(&pid) {
                 continue;
             }
             swept_before_note(&stage, &pid, label);
@@ -319,7 +322,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
         if read.head.pkg != pkg || !same_dir(&read.head.ws, ws) {
             continue;
         }
-        match liveness(&read.head) {
+        match liveness(&read.head, &stage) {
             Live::Live => continue,
             Live::Unknown => {
                 return Err(die(
@@ -555,7 +558,7 @@ fn forward_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], head: &Head, 
 }
 
 fn store_clear(ws: &[u8], args: &[&[u8]]) -> Option<std::process::Output> {
-    let bin = q(&[ws, b"/.contexture/storage/scripts/store-clear"]);
+    let bin = placed(&q(&[ws, b"/.contexture/storage/scripts/store-clear"]));
     let mut c = Command::new(path_of(&bin));
     for a in args {
         c.arg(path_of(a));
@@ -699,16 +702,17 @@ mod tests {
         assert!(r.note.is_some(), "the record decision stands before the junk");
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_live_pid_reads_live_only_with_its_recorded_start() {
         let mut child = std::process::Command::new("sleep").arg("30").spawn().expect("a live child");
         let pid = child.id() as i32;
         let start = crate::children::start_of(pid).expect("the child's start time");
         let at = |pid: i32, start: Vec<u8>| Head { kind: b"install".to_vec(), pid: pid.to_string().into_bytes(), start, pkg: b"p".to_vec(), ws: b"/w".to_vec() };
-        assert!(matches!(liveness(&at(pid, start)), Live::Live), "the same start is the live run");
-        assert!(matches!(liveness(&at(pid, b"0.000000".to_vec())), Live::Dead), "a reused pid reads dead");
+        assert!(matches!(liveness(&at(pid, start), b"."), Live::Live), "the same start is the live run");
+        assert!(matches!(liveness(&at(pid, b"0.000000".to_vec()), b"."), Live::Dead), "a reused pid reads dead");
         let dead = Head { kind: b"install".to_vec(), pid: b"99999999".to_vec(), start: b"-".to_vec(), pkg: b"p".to_vec(), ws: b"/w".to_vec() };
-        assert!(matches!(liveness(&dead), Live::Dead), "a dead pid reads dead");
+        assert!(matches!(liveness(&dead, b"."), Live::Dead), "a dead pid reads dead");
         let _ = child.kill();
         let _ = child.wait();
     }

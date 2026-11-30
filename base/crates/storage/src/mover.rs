@@ -23,7 +23,7 @@ use std::process::Command;
 
 use crate::json::{after, flatten, joined, lines, listed_keys};
 use crate::keyrule::{admits, key_ok, multi, segments};
-use crate::sys::{env_bytes, find, is_dir, is_file, mkdir_p, os_bytes, path_of, q, searchable, writable};
+use crate::sys::{env_bytes, find, is_dir, is_file, mkdir_p, os_bytes, path_of, placed, q, searchable, writable};
 use crate::tool::{self, first_line, locked, relay_parse, run_files, say, slurp};
 
 const BATCH: u64 = 200;
@@ -1056,9 +1056,9 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     }
 
     let Some(home) = tool::home(argv0) else { sm.refuse(2, NOT_FOUND, b"the storage core cannot be located") };
-    sm.resolver = q(&[&home, b"/driver-resolver"]);
-    sm.data = q(&[&home, b"/store-data"]);
-    sm.clear = q(&[&home, b"/store-clear"]);
+    sm.resolver = placed(&q(&[&home, b"/driver-resolver"]));
+    sm.data = placed(&q(&[&home, b"/store-data"]));
+    sm.clear = placed(&q(&[&home, b"/store-clear"]));
     if ![&sm.resolver, &sm.data, &sm.clear].iter().all(|p| searchable(p)) {
         sm.refuse(2, NOT_FOUND, b"the storage core resolver is not installed");
     }
