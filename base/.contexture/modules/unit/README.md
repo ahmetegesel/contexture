@@ -107,12 +107,10 @@ key absent from the batch reads absent exactly as its one key read did.
 
 A write fetches under the unit lock (`.contexture/tmp/locks/unit/<unit>.lock`), stages the
 changed artifacts with the record engine, and lands them through one `store.batch`, all or
-none. Each staged value enters the batch through the storage core's encoder, `store-b64`,
-found beside the library the data script loaded, its exit code read: it answers a value only
-when it read the staged file whole, so a failed or short read refuses the write rc 2
-`ERR_STORAGE_WRITE` naming the key (`cannot encode the staged value of '<key>': its encoder
-did not read it whole`) before the batch, nothing written; the module keeps no encoder of
-its own. The multi-key writes are the batch's: `session.create`
+none. The staged values are read back whole by the record engine's own encoder before the
+batch is built; a staged write it cannot read refuses rc 2 `ERR_STORAGE_WRITE` naming the
+artifact (`the staged write of <artifact> is missing`) before the batch, nothing written; the
+module keeps no encoder of its own. The multi-key writes are the batch's: `session.create`
 the four fresh artifacts, `task.start` the backlog alone (the state no longer holds a
 next action), `task.complete` and
 `task.drop` the backlog and the journal, `session.stamp` and `session.objective` the state
@@ -331,7 +329,7 @@ and the closed label), applying the limit once.
 
 The vitest project `unit-record` (`tests/unit-record`, `bun run test:unit-record` from
 `tests/`) proves the record logic once, on posix: the record compliance cases through this
-data script over a staged store, the module's own cases (the canonical refs and the write
+data program over a staged store, the module's own cases (the canonical refs and the write
 refusal, the file-pointer exemption, the legacy ref, the active listing, the per-unit
 read), the audit classes, the render views (`render-views`), and the exact search's rule
 (`search`). The vitest project
