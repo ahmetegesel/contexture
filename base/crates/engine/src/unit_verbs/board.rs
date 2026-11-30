@@ -57,11 +57,12 @@ pub fn body(root: &[u8], unit: &[u8]) -> Result<Board, i32> {
         let flat = ctx_storage::json::flatten(&a.out).unwrap_or_default();
         let f = Flat::new(&flat);
         let slug = f.field(b"rhythm.slug");
-        if slug.is_empty() {
-            out.extend_from_slice(&wire::rhythm_state(root, &[unit.to_vec()]));
+        let line = if slug.is_empty() {
+            crate::rhythm::state(root, unit, None)
         } else {
-            out.extend_from_slice(&wire::rhythm_state(root, &[unit.to_vec(), slug, f.field(b"rhythm.stamp")]));
-        }
+            crate::rhythm::state(root, unit, Some((&slug, &f.field(b"rhythm.stamp"))))
+        };
+        out.extend_from_slice(&line);
     }
     Ok(Board { out, err: r.err, relay: a.err, rc: r.rc })
 }

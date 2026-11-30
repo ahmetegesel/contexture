@@ -100,11 +100,12 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     }
   });
 
-  it('lane show with the unit module data script absent refuses rc 2 under its own label', async () => {
+  it('lane show answers in process with no data script in the drawer', async () => {
     const sb = fresh(sb0);
     rmSync(join(sb, '.contexture/modules/unit/scripts/data'));
     const r = await lane(sb, 'show', 'in-unit', 'in-lane', 'recipe');
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'lane show: error: the unit module data script is not installed (ERR_DRIVER_NOT_FOUND)\n']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain('@recipe in-lane\n');
   });
 
   it('E3-d [the-record-r12]: valid UTF-8 of every length lands in a WHAT and a lane create --goal and reads back byte for byte', async () => {

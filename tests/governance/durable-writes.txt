@@ -32,21 +32,7 @@
 # Each allow list line allows one line of its text, so two lines of one text in a file take two
 # entries. A dead entry (a name or a line the census never meets) reads red, so an edit to a
 # listed line or a removed writer updates this table in the same change.
-
 # names
-scratch	base/.contexture/modules/store/scripts/store	SCR	assigned $(mktemp -d $scratch/store.XXXXXX 2>/dev/null)
-scratch	base/.contexture/modules/store/scripts/store	scratch	assigned ${CTX_SCRATCH_ROOT:-$CTX_ROOT/.contexture/tmp}
-scratch	base/.contexture/modules/store/scripts/store	sn_f	assigned $@
-scratch	base/.contexture/modules/store/scripts/store	su_f	assigned $1
-scratch	base/.contexture/modules/unit/lib/migrate.awk	CENSUS	assigned ${MG_CENSUS}
-scratch	base/.contexture/modules/unit/lib/migrate.awk	CHANGEDF	assigned ${MG_CHANGED}
-scratch	base/.contexture/modules/unit/lib/migrate.awk	FWDOUT	assigned ${MG_FWD_OUT}
-scratch	base/.contexture/modules/unit/lib/verb.sh	VB_DIR	assigned $CTX_SCRATCH_ROOT
-scratch	base/.contexture/modules/unit/lib/verb.sh	VB_PAY	assigned $VB_DIR/pay
-scratch	base/.contexture/modules/unit/lib/verb.sh	vb_leftovers_stamp	assigned $(vb_leftovers_stamp)
-scratch	base/.contexture/modules/unit/lib/verb.sh	vln_s	assigned $(vb_leftovers_stamp)
-scratch	base/.contexture/modules/unit/lib/verb.sh	vsp_d	assigned ${1%/*}
-scratch	base/.contexture/modules/unit/lib/verb.sh	vsp_t	assigned $1.$$
 scratch	base/.contexture/storage/scripts/library	LIB_LOCK	assigned $ll_lock
 scratch	base/.contexture/storage/scripts/library	fa_tmp	assigned $4.fields.$$
 scratch	base/.contexture/storage/scripts/library	fg_r	assigned $2
@@ -79,21 +65,7 @@ scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	dd_old	assigned $DOCS_SCRATCH/old
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	ds_base	assigned ${TMPDIR:-/tmp}
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	FIXTURE_DIR	assigned $DOCS_SCRATCH/matrix
-from	base/.contexture/modules/lane/scripts/create	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
-from	base/.contexture/modules/lane/scripts/report	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
-from	base/.contexture/modules/rhythm/scripts/current	VB_DIR	base/.contexture/modules/unit/lib/verb.sh
 from	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	DOCS_SCRATCH	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh
-operand	base/.contexture/modules/store/scripts/store	apply_refs:2	apply_refs writes the applied references into the verb scratch file its caller names
-operand	base/.contexture/modules/store/scripts/store	compose:3	compose writes the composed record into the verb scratch file its caller names
-operand	base/.contexture/modules/store/scripts/store	effective:2	effective hands the verb scratch file its caller names on to compose
-operand	base/.contexture/modules/store/scripts/store	fetch:2	fetch writes the fetched record into the verb scratch file its caller names
-operand	base/.contexture/modules/store/scripts/store	flat:2	flat writes the flattened answer into the verb scratch file its caller names
-operand	base/.contexture/modules/store/scripts/store	keys:2	keys writes the key list into the verb scratch file its caller names
-operand	base/.contexture/modules/store/scripts/store	read_all:2	read_all hands the verb scratch file its caller names on to keys
-operand	base/.contexture/modules/store/scripts/store	retire_into:2	retire_into writes the retiring declaration into the verb scratch file its caller names
-operand	base/.contexture/modules/store/scripts/store	scr_new:@	scr_new empties the verb scratch files its caller names
-operand	base/.contexture/modules/store/scripts/store	scr_put:1	scr_put writes the verb scratch file its caller names
-operand	base/.contexture/modules/unit/lib/verb.sh	vb_stamp_put:1	vb_stamp_put writes the stamp file its caller names, the leftovers day mark in the drawer scratch
 operand	base/.contexture/storage/scripts/library	fields_apply:4	fields_apply writes the new record into the file its caller names (a library writer call, judged at each call)
 operand	base/.contexture/storage/scripts/library	fields_clean:1	fields_clean removes the checked record entry's scratch beside the record file its caller names
 operand	base/.contexture/storage/scripts/library	fields_get:2	fields_get writes the record into the file its caller names (a library writer call)
@@ -112,21 +84,13 @@ operand	install.sh	download_file:2	download_file writes the download into the fi
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_delta_decode:2	docs_delta_decode writes the left-out spellings into the docs scratch list its caller names, the docs scratch unread list by default
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_engine:5	docs_engine writes the edit engine's answer into the docs scratch file its caller names
 operand	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_read_doc:3	docs_read_doc writes the document into the docs scratch file its caller names
-bound	base/.contexture/modules/unit/lib/migrate.awk	MG_CENSUS	ctx unit migrate exports its census list in its scratch folder
-bound	base/.contexture/modules/unit/lib/migrate.awk	MG_CHANGED	ctx unit migrate exports its changed list in its scratch folder
-bound	base/.contexture/modules/unit/lib/migrate.awk	MG_FWD_OUT	ctx unit migrate exports its forward list in its scratch folder
-bound	base/.contexture/modules/unit/lib/migrate.awk	OUT	each artifact's output path, read from the map ctx unit migrate wrote into its scratch folder
-bound	base/.contexture/modules/unit/lib/verb.sh	VB_RELAY_HOLD	ctx unit refresh sets it to a file in its own verb scratch folder
 bound	base/.contexture/storage/scripts/library	store_get_into:sgi_p	store_get_into writes each key's value into the path its caller listed beside the key in the targets file, judged at the call through the targets file alone
 bound	base/.contexture/storage/scripts/library	store_sweep_text:@	after its set -- the operands are the sweep answer files its caller names (ctx unit migrate's verb scratch), the line reader cannot follow the set
 bound	base/.contexture/storage/scripts/store-pack	sp_unpack:TP	the awk unpack writes each value into the path the targets file lists, the paths store_get_into's caller named
 bound	base/.contexture/storage/scripts/store-pack	sp_unpack:up_p	sp_unpack writes each value into the path the library's store_get_into caller listed in its targets file, judged at the call through the targets file alone
 bound	install.sh	archive	the release archive: the download into the install stage, or the --from archive the installer only reads
-
 # backups
-
 # config
-
 # graph
 graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	the graph database and its caller owned cache folder, derived and rebuilt from code and the corpus	        printf '%s\n' "$raw_f" >> "$DIRTY_LIST"
 graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	the graph database and its caller owned cache folder, derived and rebuilt from code and the corpus	        printf '%s\n' "${target_abs#"$REPO_ROOT"/}" >> "$DIRTY_LIST"
@@ -175,18 +139,13 @@ graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/
 graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts	the graph database and its caller owned cache folder, derived and rebuilt from code and the corpus	    if (fs.existsSync(dbPath + '-wal')) fs.unlinkSync(dbPath + '-wal');
 graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts	the graph database and its caller owned cache folder, derived and rebuilt from code and the corpus	    if (lacksDocsRoot(queryJson(META_COLUMNS))) execFileSync(sqliteBin, ['-bail', dbPath, ADD_DOCS_ROOT], { stdio: ['ignore', 'ignore', 'inherit'] });
 graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts	the graph database and its caller owned cache folder, derived and rebuilt from code and the corpus	  fs.mkdirSync(dbDir, { recursive: true });
-
 # laws
-
 # overlay
-
 # payload
 payload	install.sh	the installer places the drawer code, the catalog, and the loader	      rmdir "$target_dir/.contexture" 2>/dev/null || :
 payload	install.sh	the installer places the drawer code, the catalog, and the loader	    (umask 022 && cp -Rp "$entry/." "$target_dir/.contexture/$ename/") || die 2 "cannot place .contexture/$ename"
 payload	install.sh	the installer places the drawer code, the catalog, and the loader	    cp -p "$src_root/base/AGENTS.md" "$target_dir/AGENTS.md" || die 2 "cannot write $target_dir/AGENTS.md"
 payload	install.sh	the installer places the drawer code, the catalog, and the loader	    mv "$entry" "$target_dir/.contexture/$ename" || die 2 "cannot place .contexture/$ename"
-
 # store
-
 # tmp-fallback
 tmp-fallback	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	the docs module's scratch falls back to the system temp when the drawer cannot hold it	  ds_base="${TMPDIR:-/tmp}"

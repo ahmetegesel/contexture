@@ -1,4 +1,4 @@
-import { appendFileSync, cpSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
@@ -15,11 +15,10 @@ const POSITION = String.raw`(?:^|;|&&|\|\||\||\$\(|${TICK}|(?<!\$)\((?!\()|(?<!\
 const ASSIGNED = /(?:^|;|&&|\|\||(?<!\$)\(|(?<!\$)\{\s|!\s|\b(?:then|do|else|if|while|until)\s)\s*[A-Za-z_][A-Za-z0-9_]*=$/;
 
 const UNIT = 'base/.contexture/modules/unit';
-const STORE = 'base/.contexture/modules/store/scripts/store';
+const LIB = 'base/.contexture/storage/scripts/library';
 const DOCS_IO = 'plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh';
 
 const ALLOW: readonly [file: string, line: string, why: string][] = [
-  [STORE, "    mi_r=$(od -An -N5 -tu1 /dev/urandom 2>/dev/null | awk -v s=\"$$$mi_n\" 'BEGIN { c = \"abcdefghijklmnopqrstuvwxyz0123456789\" }", 'random bytes for a generated id, never a stored value: the id is checked free before it is written'],
   [DOCS_IO, "  di_seed=$(od -An -N4 -tu4 /dev/urandom 2> /dev/null | tr -dc '0-9')", 'random bytes for a seed, never a stored value'],
 ];
 
@@ -94,8 +93,9 @@ const remainder = (calls: readonly Call[]) => calls.filter((c) => c.verdict === 
 
 function plantedTree(lines: readonly string[]): string {
   const tree = sandbox('encoder-plant');
-  cpSync(join(ROOT, 'base/.contexture/modules/store'), join(tree, 'base/.contexture/modules/store'), { recursive: true });
-  appendFileSync(join(tree, STORE), `${lines.join('\n')}\n`);
+  mkdirSync(join(tree, 'base/.contexture/storage/scripts'), { recursive: true });
+  copyFileSync(join(ROOT, LIB), join(tree, LIB));
+  appendFileSync(join(tree, LIB), `${lines.join('\n')}\n`);
   return tree;
 }
 
@@ -103,12 +103,12 @@ describe.concurrent('the encoder census: every value encoder call in the shipped
   it('[the-record-r10, store-r4] every call reads its status or stands on the allow list, the flagged count equal to read plus listed, no listed entry dead', () => {
     const r = census(ROOT);
     // the floor follows the nine write verb scripts deleted with the native write verbs alone
-    expect(r.files).toBeGreaterThan(90);
+    expect(r.files).toBeGreaterThan(74);
     const read = r.calls.filter((c) => c.verdict === 'read');
     const listed = r.calls.filter((c) => c.verdict === 'listed');
     expect(remainder(r.calls).join('\n')).toBe('');
     // the floor follows the record's seven shell files deleted with the native record layer alone
-    expect(read.length).toBeGreaterThan(3);
+    expect(read.length).toBeGreaterThan(1);
     expect(read.length + listed.length).toBe(r.calls.length);
     expect(listed.map((c) => `${c.file}\n${c.line}`).sort()).toEqual([...allowed].sort());
   });

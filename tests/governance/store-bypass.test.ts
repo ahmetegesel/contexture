@@ -52,7 +52,7 @@ function plantedTree(line: string): string {
 describe.concurrent('the static store-bypass check: module code reaches the store only through the storage core', () => {
   it('[the-record-r10] every module line naming the store, a driver, the resolver answer, sqlite3, or the lock area is allow-listed by its exact text', () => {
     const r = scan(ROOT);
-    expect(r.files).toBeGreaterThan(80);
+    expect(r.files).toBeGreaterThan(71);
     expect(r.flagged).toBeGreaterThan(0);
     expect(r.remainder.join('\n')).toBe('');
     expect(r.flagged).toBe(ALLOW.length);

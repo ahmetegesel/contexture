@@ -54,12 +54,6 @@ impl Module {
     }
 }
 
-macro_rules! verb {
-    ($m:literal, $n:literal) => {
-        Verb { name: $n.as_bytes(), head: include_bytes!(concat!("builtin_data/", $m, "/", $n)), native: None }
-    };
-}
-
 macro_rules! vnat {
     ($m:literal, $n:literal, $f:path) => {
         Verb { name: $n.as_bytes(), head: include_bytes!(concat!("builtin_data/", $m, "/", $n)), native: Some($f) }
@@ -100,31 +94,40 @@ const UNIT: Module = Module {
 const LANE: Module = Module {
     name: b"lane",
     manifest: include_bytes!("builtin_data/lane/module"),
-    verbs: &[verb!("lane", "create"), verb!("lane", "record"), verb!("lane", "report"), verb!("lane", "show")],
+    verbs: &[
+        vnat!("lane", "create", crate::lane_verbs::create::run),
+        vnat!("lane", "record", crate::lane_verbs::record::run),
+        vnat!("lane", "report", crate::lane_verbs::report::run),
+        vnat!("lane", "show", crate::lane_verbs::show::run),
+    ],
     programs: &[],
 };
 
 const RHYTHM: Module = Module {
     name: b"rhythm",
     manifest: include_bytes!("builtin_data/rhythm/module"),
-    verbs: &[verb!("rhythm", "current"), verb!("rhythm", "list"), verb!("rhythm", "show")],
-    programs: &[Program { name: b"resolve", native: None }],
+    verbs: &[
+        vnat!("rhythm", "current", crate::rhythm_verbs::current::run),
+        vnat!("rhythm", "list", crate::rhythm_verbs::list::run),
+        vnat!("rhythm", "show", crate::rhythm_verbs::show::run),
+    ],
+    programs: &[],
 };
 
 const STORE: Module = Module {
     name: b"store",
     manifest: include_bytes!("builtin_data/store/module"),
     verbs: &[
-        verb!("store", "check"),
-        verb!("store", "config"),
-        verb!("store", "delete"),
-        verb!("store", "get"),
-        verb!("store", "list"),
-        verb!("store", "put"),
-        verb!("store", "search"),
-        verb!("store", "set"),
+        vnat!("store", "check", crate::store_verbs::check::run),
+        vnat!("store", "config", crate::store_verbs::config::run),
+        vnat!("store", "delete", crate::store_verbs::records::delete),
+        vnat!("store", "get", crate::store_verbs::records::get),
+        vnat!("store", "list", crate::store_verbs::records::list),
+        vnat!("store", "put", crate::store_verbs::records::put),
+        vnat!("store", "search", crate::store_verbs::search::run),
+        vnat!("store", "set", crate::store_verbs::records::set),
     ],
-    programs: &[Program { name: b"store", native: None }],
+    programs: &[],
 };
 
 /// The builtin module tables the binary carries; the run module has filters, never verbs.

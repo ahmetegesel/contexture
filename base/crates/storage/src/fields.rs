@@ -1,6 +1,7 @@
 //! The field declaration check: every line of a container's field declaration, as the
 //! module library's fields_decl_check answers it.
 
+use crate::records::{self, Field, Record, Shape};
 use crate::sys::q;
 
 pub const RESERVED: [&str; 9] = ["json", "limit", "type", "mode", "container", "id", "ref", "unset", "stdin"];
@@ -209,6 +210,333 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// One declared field, its clauses read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldDecl {
+    pub name: Vec<u8>,
+    pub required: bool,
+    pub block: bool,
+    pub list: bool,
+    /// The one-of values and the set as written (`OPEN|DONE`), when the clause is given.
+    pub oneof: Option<(Vec<Vec<u8>>, Vec<u8>)>,
+    pub default: Option<Vec<u8>>,
+}
+
+/// A container's field declaration in declaration order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Decl {
+    pub fields: Vec<FieldDecl>,
+}
+
+impl Decl {
+    /// The declaration read after its every line is checked; the checks and their messages are
+    /// `decl_check`'s, so a malformed line refuses before the clauses are read.
+    pub fn parse<S: AsRef<[u8]>>(lines: &[S]) -> Result<Decl, Refusal> {
+        let refs: Vec<&[u8]> = lines.iter().map(|l| l.as_ref()).collect();
+        decl_check(&refs)?;
+        let fields = refs.iter().map(|l| read_line(l)).collect();
+        Ok(Decl { fields })
+    }
+
+    pub fn field(&self, name: &[u8]) -> Option<&FieldDecl> {
+        self.fields.iter().find(|f| f.name == name)
+    }
+
+    /// The declared names in declaration order, owned for the emitter.
+    pub fn names(&self) -> Vec<Vec<u8>> {
+        self.fields.iter().map(|f| f.name.clone()).collect()
+    }
+}
+
+/// The clauses of one line, read without a refusal; a caller checks the lines first.
+fn read_line(l: &[u8]) -> FieldDecl {
+    let c = index(l, b":");
+    let name = if c >= 2 { l[..c - 1].to_vec() } else { Vec::new() };
+    let mut rest: Vec<u8> = if c >= 1 { ltrim(&l[c..]).to_vec() } else { Vec::new() };
+    let w = word(&rest).to_vec();
+    rest = ltrim(&rest[w.len()..]).to_vec();
+    let required = w == b"required";
+    let w = word(&rest).to_vec();
+    rest = ltrim(&rest[w.len()..]).to_vec();
+    let block = w == b"block";
+    let mut list = false;
+    if word(&rest) == b"list" {
+        list = true;
+        rest = ltrim(rest.get(4..).unwrap_or_default()).to_vec();
+    }
+    let mut oneof = None;
+    let mut def = None;
+    if word(&rest) == b"one-of" {
+        let mut s = rest.get(6..).unwrap_or_default().to_vec();
+        s.push(b' ');
+        let p = index(&s, b" default ") as i64;
+        let (set, after): (Vec<u8>, Vec<u8>);
+        if p > 0 {
+            set = substr(&s, 2, Some(p - 2)).to_vec();
+            let r = substr(&s, p + 1, None);
+            after = substr(r, 1, Some(r.len() as i64 - 1)).to_vec();
+        } else {
+            set = substr(&s, 2, Some(s.len() as i64 - 2)).to_vec();
+            after = Vec::new();
+        }
+        oneof = Some((set.split(|&c| c == b'|').map(|v| v.to_vec()).collect(), set));
+        rest = after;
+    }
+    if word(&rest) == b"default" {
+        def = Some(rest.get(8..).unwrap_or_default().to_vec());
+    }
+    FieldDecl { name, required, block, list, oneof, default: def }
+}
+
+/// A refused field operation: the code and the message the caller's label frames.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldFail {
+    pub code: &'static str,
+    pub message: Vec<u8>,
+}
+
+/// One write form, its value decoded (a block's body with one trailing newline removed).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    Set(Vec<u8>, Vec<u8>),
+    Add(Vec<u8>, Vec<u8>),
+    Remove(Vec<u8>, Vec<u8>),
+    Unset(Vec<u8>),
+    Block(Vec<u8>, Vec<u8>),
+}
+
+impl Action {
+    pub fn field(&self) -> &[u8] {
+        match self {
+            Action::Set(f, _) | Action::Add(f, _) | Action::Remove(f, _) | Action::Unset(f) | Action::Block(f, _) => f,
+        }
+    }
+}
+
+fn fail(code: &'static str, m: &[&[u8]]) -> FieldFail {
+    FieldFail { code, message: m.concat() }
+}
+
+fn field_fail(code: &'static str, f: &[u8], m: &[&[u8]]) -> FieldFail {
+    let mut msg = q(&[b"field '", f, b"': "]);
+    msg.extend_from_slice(&m.concat());
+    FieldFail { code, message: msg }
+}
+
+/// A field refusal whose message continues the field name without a colon, as the shape and
+/// list checks read.
+fn bare_fail(code: &'static str, f: &[u8], m: &[&[u8]]) -> FieldFail {
+    let mut msg = q(&[b"field '", f, b"' "]);
+    msg.extend_from_slice(&m.concat());
+    FieldFail { code, message: msg }
+}
+
+/// Apply a write's actions to the old record (empty means create), returning the canonical
+/// record: store-fields.awk's apply, its checks in the same order.
+pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Result<Vec<u8>, FieldFail> {
+    let create = old.is_empty();
+    let mut work = records::parse(old).map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
+
+    for (i, a) in actions.iter().enumerate() {
+        let f = a.field();
+        if f.is_empty() {
+            return Err(fail("ERR_INVALID_ARGUMENT", &[b"action line ", (i + 1).to_string().as_bytes(), b" is malformed"]));
+        }
+    }
+    for a in actions {
+        match a {
+            Action::Unset(_) => {}
+            Action::Set(_, v) | Action::Add(_, v) | Action::Remove(_, v) => {
+                if !records::utf8_ok(v) {
+                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"the value is not valid UTF-8"]));
+                }
+                if v.contains(&b'\n') || v.contains(&b'\r') {
+                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"a line value holds a newline or a carriage return"]));
+                }
+            }
+            Action::Block(_, v) => {
+                if !records::utf8_ok(v) {
+                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"the value is not valid UTF-8"]));
+                }
+                if v.contains(&b'\r') {
+                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"the block body holds a carriage return"]));
+                }
+            }
+        }
+    }
+    for a in actions {
+        let v = match a {
+            Action::Set(_, v) | Action::Add(_, v) | Action::Remove(_, v) | Action::Block(_, v) => v,
+            Action::Unset(_) => continue,
+        };
+        if v.is_empty() {
+            return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"an empty value (unset removes a field)"]));
+        }
+    }
+    for a in actions {
+        let f = a.field();
+        if decl.field(f).is_some() {
+            continue;
+        }
+        if matches!(a, Action::Unset(_)) && work.field(f).is_some() {
+            continue;
+        }
+        return Err(bare_fail("ERR_SCHEMA_VIOLATION", f, &[b"is not declared"]));
+    }
+    for a in actions {
+        if let (Some(fd), Action::Set(_, v) | Action::Add(_, v)) = (decl.field(a.field()), a) {
+            if let Some((set, text)) = &fd.oneof {
+                if !set.iter().any(|x| x == v) {
+                    return Err(field_fail("ERR_SCHEMA_VIOLATION", a.field(), &[b"'", v, b"' is not one of ", text]));
+                }
+            }
+        }
+    }
+    for a in actions {
+        let f = a.field();
+        let Some(fd) = decl.field(f) else { continue };
+        if matches!(a, Action::Unset(_)) {
+            continue;
+        }
+        if matches!(a, Action::Block(_, _)) && !fd.block {
+            return Err(bare_fail("ERR_INVALID_ARGUMENT", f, &[b"is a line field, not a block"]));
+        }
+        if !matches!(a, Action::Block(_, _)) && fd.block {
+            return Err(bare_fail("ERR_INVALID_ARGUMENT", f, &[b"is a block field: its value comes as a block"]));
+        }
+        if matches!(a, Action::Set(_, _)) && fd.list {
+            return Err(bare_fail("ERR_INVALID_ARGUMENT", f, &[b"is a list: add or remove its items"]));
+        }
+        if matches!(a, Action::Add(_, _) | Action::Remove(_, _)) && !fd.list {
+            return Err(bare_fail("ERR_INVALID_ARGUMENT", f, &[b"is single: set its value"]));
+        }
+    }
+
+    let mut emptied: Vec<Vec<u8>> = Vec::new();
+    for a in actions {
+        let f = a.field().to_vec();
+        match a {
+            Action::Set(_, v) => {
+                work.remove(&f);
+                work.fields.push(Field::line(&f, vec![v.clone()]));
+            }
+            Action::Block(_, v) => {
+                work.remove(&f);
+                work.fields.push(Field::block(&f, v.clone()));
+            }
+            Action::Add(_, v) => {
+                match work.field_mut(&f) {
+                    Some(fd) if fd.shape == Shape::Line => {
+                        if fd.values.iter().any(|x| x == v) {
+                            return Err(field_fail("ERR_INVALID_ARGUMENT", &f, &[b"already holds '", v, b"'"]));
+                        }
+                        fd.values.push(v.clone());
+                    }
+                    _ => work.fields.push(Field::line(&f, vec![v.clone()])),
+                }
+            }
+            Action::Remove(_, v) => {
+                let Some(fd) = work.field_mut(&f).filter(|fd| fd.shape == Shape::Line) else {
+                    return Err(field_fail("ERR_INVALID_ARGUMENT", &f, &[b"holds no item '", v, b"'"]));
+                };
+                let Some(j) = fd.values.iter().position(|x| x == v) else {
+                    return Err(field_fail("ERR_INVALID_ARGUMENT", &f, &[b"holds no item '", v, b"'"]));
+                };
+                fd.values.remove(j);
+                if fd.values.is_empty() {
+                    work.remove(&f);
+                    emptied.push(f);
+                }
+            }
+            Action::Unset(_) => {
+                if work.field(&f).is_some() {
+                    emptied.push(f.clone());
+                }
+                work.remove(&f);
+            }
+        }
+    }
+    for fd in &decl.fields {
+        if fd.required && emptied.contains(&fd.name) && work.field(&fd.name).is_none() {
+            let how = if actions.iter().any(|a| matches!(a, Action::Unset(f) if f == &fd.name)) { "unset" } else { "remove" };
+            return Err(bare_fail("ERR_SCHEMA_VIOLATION", &fd.name, &[b"is required: ", how.as_bytes(), b" would leave it absent"]));
+        }
+    }
+    if create {
+        fill_defaults(decl, &mut work, today, true);
+    }
+    for fd in &decl.fields {
+        if fd.required && work.field(&fd.name).is_none() {
+            return Err(bare_fail("ERR_SCHEMA_VIOLATION", &fd.name, &[b"is required and absent"]));
+        }
+    }
+    Ok(work.emit(&decl.names()))
+}
+
+fn fill_defaults(decl: &Decl, work: &mut Record, today: &[u8], dynamic: bool) {
+    for fd in &decl.fields {
+        let Some(def) = &fd.default else { continue };
+        if work.field(&fd.name).is_some() {
+            continue;
+        }
+        if def == b"today" {
+            if !dynamic {
+                continue;
+            }
+            work.fields.push(Field::line(&fd.name, vec![today.to_vec()]));
+        } else {
+            work.fields.push(Field::line(&fd.name, vec![def.clone()]));
+        }
+    }
+}
+
+/// The record with each absent field's static default filled for a read: never stored.
+pub fn effective(decl: &Decl, rec: &[u8]) -> Result<Vec<u8>, FieldFail> {
+    let mut work = records::parse(rec).map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
+    fill_defaults(decl, &mut work, b"", false);
+    Ok(work.emit(&decl.names()))
+}
+
+/// One line per field breaking the declaration, rc 1 when any: store-fields.awk's conforms.
+pub fn conforms(decl: &Decl, rec: &[u8]) -> Result<Vec<u8>, FieldFail> {
+    let work = records::parse(rec).map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
+    let mut out = Vec::new();
+    for fd in &decl.fields {
+        let Some(f) = work.field(&fd.name) else {
+            if fd.required {
+                out.extend_from_slice(&q(&[&fd.name, b": required and absent\n"]));
+            }
+            continue;
+        };
+        if fd.block && f.shape != Shape::Block {
+            out.extend_from_slice(&q(&[&fd.name, b": stored as a line where a block is declared\n"]));
+            continue;
+        }
+        if !fd.block && f.shape == Shape::Block {
+            out.extend_from_slice(&q(&[&fd.name, b": stored as a block where a line is declared\n"]));
+            continue;
+        }
+        if fd.block {
+            continue;
+        }
+        if !fd.list && f.values.len() > 1 {
+            out.extend_from_slice(&q(&[&fd.name, b": holds ", f.values.len().to_string().as_bytes(), b" values where one is declared\n"]));
+            continue;
+        }
+        if let Some((set, text)) = &fd.oneof {
+            if let Some(v) = f.values.iter().find(|v| !set.iter().any(|x| x == *v)) {
+                out.extend_from_slice(&q(&[&fd.name, b": '", v, b"' is not one of ", text, b"\n"]));
+            }
+        }
+    }
+    for f in &work.fields {
+        if decl.field(&f.name).is_none() {
+            out.extend_from_slice(&q(&[&f.name, b": not declared (a leftover field)\n"]));
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,5 +623,77 @@ mod tests {
         assert_eq!(substr(b"abc", 2, Some(-1)), b"");
         assert_eq!(substr(b"abc", 0, Some(2)), b"a");
         assert_eq!(substr(b"abc", 5, None), b"");
+    }
+
+    fn decl() -> Decl {
+        Decl::parse(&[
+            "what: required block",
+            "status: optional line one-of OPEN|PICKED|DROPPED default OPEN",
+            "dumped: optional line default today",
+            "tags: optional line list",
+            "owner: optional line",
+        ])
+        .unwrap()
+    }
+
+    fn err(r: Result<Vec<u8>, FieldFail>) -> String {
+        let f = r.unwrap_err();
+        format!("{}: {}", f.code, String::from_utf8_lossy(&f.message))
+    }
+
+    #[test]
+    fn a_create_fills_defaults_and_keeps_the_declaration_order() {
+        let out = apply(
+            &decl(),
+            b"",
+            &[
+                Action::Block(b"what".to_vec(), b"an idea\n\nwith a blank line".to_vec()),
+                Action::Add(b"tags".to_vec(), b"a".to_vec()),
+                Action::Add(b"tags".to_vec(), b"b".to_vec()),
+            ],
+            b"2026-09-17",
+        )
+        .unwrap();
+        assert_eq!(out, b"what ::\n  an idea\n  \n  with a blank line\nstatus: \"OPEN\"\ndumped: \"2026-09-17\"\ntags: \"a\"\ntags: \"b\"\n");
+    }
+
+    #[test]
+    fn a_write_refuses_in_the_script_order() {
+        let d = decl();
+        assert_eq!(
+            err(apply(&d, b"", &[Action::Set(b"status".to_vec(), b"OPEN\nX".to_vec())], b"")),
+            "ERR_INVALID_ARGUMENT: field 'status': a line value holds a newline or a carriage return"
+        );
+        assert_eq!(
+            err(apply(&d, b"", &[Action::Set(b"tags".to_vec(), b"a".to_vec())], b"")),
+            "ERR_INVALID_ARGUMENT: field 'tags' is a list: add or remove its items"
+        );
+        assert_eq!(
+            err(apply(&d, b"", &[Action::Set(b"colour".to_vec(), b"red".to_vec())], b"")),
+            "ERR_SCHEMA_VIOLATION: field 'colour' is not declared"
+        );
+        assert_eq!(
+            err(apply(&d, b"", &[Action::Set(b"status".to_vec(), b"MAYBE".to_vec())], b"")),
+            "ERR_SCHEMA_VIOLATION: field 'status': 'MAYBE' is not one of OPEN|PICKED|DROPPED"
+        );
+        assert_eq!(
+            err(apply(&d, b"", &[Action::Set(b"status".to_vec(), b"OPEN".to_vec())], b"")),
+            "ERR_SCHEMA_VIOLATION: field 'what' is required and absent"
+        );
+        let old = b"what ::\n  x\nstatus: \"OPEN\"\n";
+        assert_eq!(
+            err(apply(&d, old, &[Action::Unset(b"what".to_vec())], b"")),
+            "ERR_SCHEMA_VIOLATION: field 'what' is required: unset would leave it absent"
+        );
+    }
+
+    #[test]
+    fn effective_fills_static_defaults_only_and_conforms_names_the_breaks() {
+        let d = decl();
+        let old = b"what ::\n  x\ntags: \"a\"\ntags: \"b\"\nowner: \"me\"\n";
+        assert_eq!(effective(&d, old).unwrap(), b"what ::\n  x\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\"\nowner: \"me\"\n");
+        assert_eq!(conforms(&d, b"what ::\n  x\ncolour: \"red\"\n").unwrap(), b"colour: not declared (a leftover field)\n".to_vec());
+        let req = Decl::parse(&["what: required line", "owner: required line"]).unwrap();
+        assert_eq!(conforms(&req, b"what: \"x\"\n").unwrap(), b"owner: required and absent\n".to_vec());
     }
 }

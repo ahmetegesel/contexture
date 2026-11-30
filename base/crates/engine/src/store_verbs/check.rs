@@ -1,0 +1,124 @@
+//! ctx store check: every record named against its container's current declaration, or what
+//! the store's storage holds beyond its keys, swept on the human's word.
+
+use ctx_record::store::Store;
+use ctx_record::views;
+use ctx_storage::fields;
+use ctx_storage::records;
+
+use super::wire::{self, State};
+
+const USAGE: &[u8] = b"usage: ctx store check <container> | --leftovers [--sweep [--dry-run] [--delete]]";
+
+fn usage(lbl: &[u8]) -> i32 {
+    wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", USAGE)
+}
+
+pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+    let lbl = b"store check".to_vec();
+    let Some(first) = args.first() else { return usage(&lbl) };
+    let store = Store::open(root, wire::NS);
+    if first == b"--leftovers" {
+        let mut sweep = false;
+        let mut dry = false;
+        let mut del = false;
+        for a in &args[1..] {
+            match a.as_slice() {
+                b"--sweep" if !sweep => sweep = true,
+                b"--dry-run" if !dry => dry = true,
+                b"--delete" if !del => del = true,
+                _ => return usage(&lbl),
+            }
+        }
+        if !sweep {
+            if dry || del {
+                return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"--dry-run and --delete belong to --sweep, so they take it");
+            }
+            let ans = match store.leftovers() {
+                Ok(v) => v,
+                Err(f) => return wire::frame(&lbl, &f),
+            };
+            let flat = match ctx_storage::json::flatten(&ans) {
+                Ok(v) => v,
+                Err(_) => return wire::fail(&lbl, 2, b"ERR_STORAGE_READ", b"the leftovers answer is malformed"),
+            };
+            let text = views::leftovers_kinds(&flat);
+            wire::out(&text);
+            return i32::from(!text.is_empty());
+        }
+        let mut sargs: Vec<Vec<u8>> = Vec::new();
+        if dry {
+            sargs.push(b"--dry-run".to_vec());
+        }
+        if del {
+            sargs.push(b"--delete".to_vec());
+        }
+        let refs: Vec<&[u8]> = sargs.iter().map(|a| a.as_slice()).collect();
+        let ans = match store.sweep(&refs) {
+            Ok(v) => v,
+            Err(f) => return wire::frame(&lbl, &f),
+        };
+        let flat = match ctx_storage::json::flatten(&ans) {
+            Ok(v) => v,
+            Err(_) => return wire::fail(&lbl, 2, b"ERR_STORAGE_READ", b"the sweep answer is malformed"),
+        };
+        wire::out(&views::sweep_kinds(&flat));
+        wire::out(&views::sweep_close(&[&flat]));
+        return 0;
+    }
+    if args.len() != 1 || first.first() == Some(&b'-') || first.contains(&b'/') {
+        return usage(&lbl);
+    }
+    let pc = first.clone();
+    if pc == wire::CONTAINERS {
+        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"check reads a declared container; the containers container has its fixed schema");
+    }
+    let l = match wire::decl_load(&store, &pc, &lbl) {
+        Ok(v) => v,
+        Err(rc) => return rc,
+    };
+    match l.state {
+        State::Absent => return wire::fail(&lbl, 1, b"ERR_ENTITY_NOT_FOUND", &wire::cat(&[b"container '", &pc, b"' is not declared"])),
+        State::Dropped => return wire::fail(&lbl, 1, b"ERR_ENTITY_NOT_FOUND", &wire::cat(&[b"container '", &pc, b"' is dropped"])),
+        State::Live => {}
+    }
+    let decl = match wire::decl_of(&l, &lbl) {
+        Ok(d) => d,
+        Err(rc) => return rc,
+    };
+    let keys = match wire::keys(&store, &wire::cat(&[&pc, b"/"]), &lbl) {
+        Ok(v) => v,
+        Err(rc) => return rc,
+    };
+    let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
+    let values = store.get_many(&refs).unwrap_or_else(|_| vec![None; keys.len()]);
+    let mut out = Vec::new();
+    let mut bad = false;
+    for (i, k) in keys.iter().enumerate() {
+        let raw = values.get(i).cloned().flatten().unwrap_or_default();
+        let core = records::parse(&raw).map(|mut r| {
+            r.remove(b"ref");
+            r
+        });
+        let core = match core {
+            Ok(r) => r.emit(&[]),
+            Err(e) => return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &records::malformed_message(&e)),
+        };
+        let lines = match fields::conforms(&decl, &core) {
+            Ok(v) => v,
+            Err(f) => return wire::fail(&lbl, 1, f.code.as_bytes(), &f.message),
+        };
+        if lines.is_empty() {
+            continue;
+        }
+        bad = true;
+        for line in lines.split(|&c| c == b'\n') {
+            if line.is_empty() {
+                continue;
+            }
+            out.extend_from_slice(&wire::cat(&[k, b": ", line, b"\n"]));
+        }
+    }
+    wire::out(&out);
+    i32::from(bad)
+}

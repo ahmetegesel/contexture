@@ -169,8 +169,86 @@ impl Store {
         Ok(parse_keys(&ans))
     }
 
+    /// The listing read whole: an answer the flattener refuses is malformed, never a short
+    /// list.
+    pub fn list_checked(&self, prefix: &[u8]) -> Result<Vec<Vec<u8>>, Fail> {
+        let ans = self.call(b"store.list", &[prefix], b"")?;
+        if ctx_storage::json::flatten(&ans).is_err() {
+            return Err(Fail { rc: 2, stderr: b"store.list: error: cannot read the key listing whole (ERR_STORAGE_READ)\n".to_vec() });
+        }
+        Ok(parse_keys(&ans))
+    }
+
     pub fn batch(&self, input: &[u8]) -> Result<(), Fail> {
         self.call(b"store.batch", &[], input).map(|_| ())
+    }
+
+    /// One value written raw under its key.
+    pub fn put(&self, key: &[u8], value: &[u8]) -> Result<(), Fail> {
+        self.call(b"store.put", &[key], value).map(|_| ())
+    }
+
+    /// The exact search over the namespace, every matching row: the mode and limit in argv,
+    /// the query on stdin in the payload escape.
+    pub fn search(&self, query: &[u8]) -> Result<Vec<u8>, Fail> {
+        let input = q(&[b"query=", &ctx_storage::records::esc(query), b"\n"]);
+        self.call(b"store.search", &[b"exact", b"0"], &input)
+    }
+
+    /// The driver's search mode registry, one name TAB description line per mode; the
+    /// resolver's `modes` takes no namespace.
+    pub fn modes(&self) -> Result<Vec<u8>, Fail> {
+        let Some(r) = &self.resolver else {
+            return Err(Fail { rc: 2, stderr: b"store.modes: error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
+        };
+        let mut c = Command::new(path_of(r));
+        c.arg("modes").current_dir(path_of(&self.root)).env("CTX_ROOT", path_of(&self.root)).env_remove("CTX_DIR");
+        c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        ctx_storage::entry::child(&mut c);
+        match c.output() {
+            Ok(o) if o.status.success() => Ok(o.stdout),
+            Ok(o) => Err(Fail { rc: o.status.code().unwrap_or(2), stderr: o.stderr }),
+            Err(e) => Err(Fail { rc: spawn_rc(&e), stderr: q(&[b"store.modes: error: ", e.to_string().as_bytes(), b"\n"]) }),
+        }
+    }
+
+    /// The library lock of the namespace: the folder its holder's pid names while a read and
+    /// its write belong together, in its own family, released on drop.
+    pub fn lock(&self) -> Result<LibLock, Fail> {
+        let dir = q(&[&self.root, b"/.contexture/tmp/locks/lib"]);
+        if !mkdir_p(&dir) {
+            return Err(Fail { rc: 2, stderr: q(&[b"lib.lock: error: cannot create the library lock folder of '", &self.ns, b"' (ERR_STORAGE_WRITE)\n"]) });
+        }
+        let lock = q(&[&dir, b"/", &self.ns, b".lock"]);
+        let mut polls = 0;
+        let mut missing = 0;
+        while polls < 600 {
+            if std::fs::create_dir(path_of(&lock)).is_ok() {
+                if std::fs::write(path_of(&q(&[&lock, b"/pid"])), format!("{}\n", std::process::id()).as_bytes()).is_err() {
+                    ctx_storage::sys::remove_tree(&lock);
+                    return Err(Fail { rc: 2, stderr: q(&[b"lib.lock: error: cannot write the library lock holder pid of '", &self.ns, b"' (ERR_STORAGE_WRITE)\n"]) });
+                }
+                return Ok(LibLock { dir: lock });
+            }
+            let pid = std::fs::read(path_of(&q(&[&lock, b"/pid"]))).unwrap_or_default();
+            let pid = pid.split(|&c| c == b'\n').next().unwrap_or_default();
+            if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) {
+                missing += 1;
+                if missing >= 10 {
+                    ctx_storage::sys::remove_tree(&lock);
+                    missing = 0;
+                    continue;
+                }
+            } else if alive(pid) {
+                missing = 0;
+            } else {
+                ctx_storage::sys::remove_tree(&lock);
+                continue;
+            }
+            polls += 1;
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        Err(Fail { rc: 2, stderr: q(&[b"lib.lock: error: the library lock of '", &self.ns, b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n"]) })
     }
 
     pub fn has(&self, cap: &[u8]) -> Result<bool, Fail> {
@@ -225,6 +303,18 @@ impl Store {
             return Err(Fail { rc: out.status.code().unwrap_or(2), stderr: out.stderr });
         }
         Ok(out.stdout)
+    }
+}
+
+/// The library lock a write holds from its read to its commit; removed on drop, a signal
+/// included by the run's cleanup list.
+pub struct LibLock {
+    dir: Vec<u8>,
+}
+
+impl Drop for LibLock {
+    fn drop(&mut self) {
+        ctx_storage::sys::remove_tree(&self.dir);
     }
 }
 

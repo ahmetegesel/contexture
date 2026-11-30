@@ -2,9 +2,6 @@
 //! closers, and a stamped write's next gate line.
 
 use std::io::Write;
-use std::process::{Command, Stdio};
-
-use ctx_storage::sys::path_of;
 
 use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
@@ -178,7 +175,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     let mut gate_line: Vec<u8> = Vec::new();
     if !rhythm.is_empty() {
-        match rhythm_ok(root, &rhythm) {
+        match crate::rhythm::stamp_check(root, &rhythm) {
             Ok(l) => gate_line = l,
             Err(rc) => return rc,
         }
@@ -382,68 +379,4 @@ fn trim(v: &[u8]) -> &[u8] {
     &v[a..b]
 }
 
-/// vb_rhythm_ok: a RHYTHM value is <name> <N> <GATE>, a step and its gate of the named rhythm as
-/// the rhythm module's resolve answers it; the next gate line a stamped write prints.
-fn rhythm_ok(root: &[u8], value: &[u8]) -> Result<Vec<u8>, i32> {
-    let words: Vec<&[u8]> = value.split(|&c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).collect();
-    let fail = |text: Vec<u8>| -> i32 {
-        line(&text);
-        1
-    };
-    if words.len() != 3 {
-        return Err(fail(cat(&[b"ERROR: RHYTHM malformed: ", value, b" (the shape: <name> <N> <GATE>)"])));
-    }
-    let (name, step, gate) = (words[0], words[1], words[2]);
-    if !wire::slug_ok(name) {
-        return Err(fail(cat(&[b"ERROR: RHYTHM name malformed: ", name])));
-    }
-    if step.is_empty() || !step.iter().all(u8::is_ascii_digit) || step.iter().all(|&c| c == b'0') {
-        return Err(fail(cat(&[b"ERROR: RHYTHM step malformed: ", step])));
-    }
-    if !gate.first().is_some_and(u8::is_ascii_uppercase) || !gate.iter().all(|&c| c.is_ascii_uppercase() || matches!(c, b'_' | b'+')) {
-        return Err(fail(cat(&[b"ERROR: RHYTHM gate malformed: ", gate])));
-    }
-    let missing = cat(&[b"ERROR: no such rhythm: ", name, b" (ctx rhythm list names them)"]);
-    let file = [b"/.contexture/modules/rhythm/scripts/resolve".as_slice(), b"/base/.contexture/modules/rhythm/scripts/resolve"]
-        .into_iter()
-        .map(|p| cat(&[root, p]))
-        .find(|p| ctx_storage::sys::is_file(p));
-    let Some(file) = file else { return Err(fail(missing)) };
-    let mut c = Command::new("sh");
-    c.arg(path_of(&file)).arg(String::from_utf8_lossy(name).as_ref());
-    c.current_dir(path_of(root)).env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    ctx_storage::entry::child(&mut c);
-    let Ok(o) = c.output() else { return Err(fail(missing)) };
-    if !o.status.success() {
-        return Err(fail(missing));
-    }
-    let answered = String::from_utf8_lossy(&o.stdout).into_owned();
-    let mut declared: Vec<u8> = Vec::new();
-    let mut steps: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> = Vec::new();
-    for l in answered.split('\n') {
-        let f: Vec<&str> = l.split('\t').collect();
-        match f.first().copied() {
-            Some("declared") => declared = f.get(1).unwrap_or(&"").as_bytes().to_vec(),
-            Some("step") => steps.push((f.get(1).unwrap_or(&"").as_bytes().to_vec(), f.get(2).unwrap_or(&"").as_bytes().to_vec(), f.get(3..).unwrap_or(&[]).join("\t").into_bytes())),
-            _ => {}
-        }
-    }
-    if declared != name {
-        return Err(fail(cat(&[b"ERROR: RHYTHM ", name, b" declares @rhythm ", &declared, b"; a rhythm's file name and its @rhythm line must agree"])));
-    }
-    let want: u64 = String::from_utf8_lossy(step).parse().unwrap_or(0);
-    let Some(i) = steps.iter().position(|(k, _, _)| String::from_utf8_lossy(k).parse::<u64>().unwrap_or(0) == want) else {
-        return Err(fail(cat(&[b"ERROR: RHYTHM step ", step, b" not in ", name])));
-    };
-    if steps[i].1 != gate {
-        return Err(fail(cat(&[b"ERROR: RHYTHM step ", step, b" of ", name, b" reads ", &steps[i].1, b", not ", gate])));
-    }
-    if i + 1 == steps.len() {
-        return Ok(cat(&[b"rhythm: ", name, b" at ", step, b" ", gate, b", its last gate"]));
-    }
-    let mut l = cat(&[b"rhythm: ", name, b" at ", step, b" ", gate, b"; next gate: ", &steps[i + 1].0, b" ", &steps[i + 1].1]);
-    if !steps[i + 1].2.is_empty() {
-        l.extend_from_slice(&cat(&[b": ", &steps[i + 1].2]));
-    }
-    Ok(l)
-}
+

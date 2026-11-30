@@ -1,4 +1,4 @@
-import { appendFileSync, cpSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
@@ -110,12 +110,13 @@ function census(root: string) {
 
 const remainder = (redirects: readonly Redirect[]) => redirects.filter((r) => r.verdict === 'guarded').map((r) => `${r.file}:${r.at}: ${r.builtin}: ${r.line.trim()}`);
 
-const STORE = 'base/.contexture/modules/store/scripts/store';
+const LIB = 'base/.contexture/storage/scripts/library';
 
 function plantedTree(lines: readonly string[]): string {
   const tree = sandbox('builtin-guard-plant');
-  cpSync(join(ROOT, 'base/.contexture/modules/store'), join(tree, 'base/.contexture/modules/store'), { recursive: true });
-  appendFileSync(join(tree, STORE), `${lines.join('\n')}\n`);
+  mkdirSync(join(tree, 'base/.contexture/storage/scripts'), { recursive: true });
+  copyFileSync(join(ROOT, LIB), join(tree, LIB));
+  appendFileSync(join(tree, LIB), `${lines.join('\n')}\n`);
   return tree;
 }
 
@@ -123,7 +124,7 @@ describe.concurrent('the special builtin guard census: no guard reads the redire
   it('[the-record-r10, store-r4] every guarded scratch truncation and redirect in the shipped shell runs on a non special builtin, the flagged count equal to unguarded plus listed, no listed entry dead', () => {
     const r = census(ROOT);
     // the floor follows the nine write verb scripts deleted with the native write verbs alone
-    expect(r.files).toBeGreaterThan(90);
+    expect(r.files).toBeGreaterThan(74);
     expect(remainder(r.redirects).join('\n')).toBe('');
     const unguarded = r.redirects.filter((x) => x.verdict === 'unguarded');
     const listed = r.redirects.filter((x) => x.verdict === 'listed');

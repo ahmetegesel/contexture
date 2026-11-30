@@ -11,6 +11,7 @@ pub mod json;
 pub mod keyrule;
 pub mod mover;
 pub mod posix;
+pub mod records;
 pub mod resolver;
 pub mod store_data;
 pub mod sys;

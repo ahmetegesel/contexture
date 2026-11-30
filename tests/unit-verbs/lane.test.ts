@@ -207,11 +207,29 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
   it('[the-record-r15]: a value holding %s, a backslash, and a double quote reads back verbatim', async () => {
     const sb = fresh(sb0);
     const odd = 'a %s format, a \\ backslash, a "double quote", and a \\n kept literal';
-    await must(createLane(sb, 'sem-unit', 'odd-lane', [`--goal=${odd}`, `--fact=${odd}`, `--report=${odd}`]));
+    await must(createLane(sb, 'sem-unit', 'odd-lane', [`--goal=${odd}`, `--fact=${odd}`, `--report=SECTION :: ${odd}`]));
     const recipe = await recipeOf(sb, 'odd-lane');
     expect(recipe).toContain(`\nGOAL ::\n  ${odd}\n`);
     expect(recipe).toContain(`\nFACTS ::\n  ${odd}\n`);
-    expect(recipe).toContain(`report/<NAME>)\n  ${odd}\n`);
+    expect(recipe).toContain(`report/<NAME>)\n  SECTION :: ${odd}\n`);
+  });
+
+  it('[native-builtins criterion 3] a --report section name its address could not carry refuses rc 1 naming the fix, nothing written; the same value under an addressable name passes', async () => {
+    const sb = fresh(sb0);
+    for (const name of ['CALLERS AND MORE', '-LEADING', 'DOTTED.NAME', '']) {
+      const r = await createLane(sb, 'sem-unit', 'section-lane', [`--report=${name} :: what it carries`]);
+      expect(r.code).toBe(1);
+      expect(r.stdout).toBe('');
+      expect(r.stderr).toContain(`report section '${name}' is not an addressable name`);
+      expect(r.stderr).toContain('a letter or digit, then letters, digits, underscore, dash');
+      expect(r.stderr).toContain(':: <what it carries>');
+      expect(r.stderr).toMatch(/\(ERR_INVALID_ARGUMENT\)\n$/);
+      const shown = await lane(sb, 'show', 'sem-unit', 'section-lane', 'recipe');
+      expect(shown.stderr).toContain('ERR_ENTITY_NOT_FOUND');
+    }
+    const ok = await createLane(sb, 'sem-unit', 'section-lane', ['--report=CALLERS_2 :: what it carries']);
+    expect(ok.code).toBe(0);
+    expect(await recipeOf(sb, 'section-lane')).toContain('  CALLERS_2 :: what it carries\n');
   });
 
   it('[the-record-r15]: a create prints the lane line and the dispatch prompt alone, rc 0 with an empty stderr, the prompt carrying the background process rule; the stored recipe holds no prompt line', async () => {

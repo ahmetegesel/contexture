@@ -4,11 +4,9 @@
 
 use std::collections::HashMap;
 use std::io::Write;
-use std::process::{Command, Stdio};
 
 use ctx_record::store::{Fail, Store, Work};
 use ctx_record::views::{self, Inputs};
-use ctx_storage::sys::path_of;
 
 /// One answered record function: its stderr is the warning the verb relays after its answer.
 pub struct Answer {
@@ -19,8 +17,18 @@ pub struct Answer {
 
 /// The record engine's one function answered in process.
 pub fn call(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], payload: HashMap<Vec<u8>, Vec<u8>>) -> Answer {
+    answer(root, func, unit, args, payload, Vec::new())
+}
+
+/// The record engine's one function taking a raw document on stdin.
+pub fn call_doc(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], doc: Vec<u8>) -> Answer {
+    answer(root, func, unit, args, HashMap::new(), doc)
+}
+
+fn answer(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], payload: HashMap<Vec<u8>, Vec<u8>>, doc: Vec<u8>) -> Answer {
     let store = Store::open(root, b"unit");
     let work = Work::new(root);
+    let doc_size = doc.len();
     let mut e = ctx_record::engine::Engine {
         fn_name: func.to_vec(),
         unit: unit.to_vec(),
@@ -34,10 +42,10 @@ pub fn call(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], payload: Ha
         stage: None,
         staged: Vec::new(),
         notice: Vec::new(),
-        doc_size: 0,
+        doc_size,
         capture: false,
         captured: Vec::new(),
-        doc: Vec::new(),
+        doc,
     };
     let mut out = match e.dispatch() {
         Ok(v) => v,
@@ -182,27 +190,6 @@ pub fn view(answer: &[u8], inp: &Inputs) -> Result<views::Rendered, i32> {
             let _ = std::io::stderr().write_all(&f.err);
             Err(f.rc)
         }
-    }
-}
-
-/// The rhythm module's private resolve, run by path as the shell's board ran it; nothing when
-/// the module is absent.
-pub fn rhythm_state(root: &[u8], args: &[Vec<u8>]) -> Vec<u8> {
-    let file = [b"/.contexture/modules/rhythm/scripts/resolve".as_slice(), b"/base/.contexture/modules/rhythm/scripts/resolve"]
-        .into_iter()
-        .map(|p| cat(&[root, p]))
-        .find(|p| ctx_storage::sys::is_file(p));
-    let Some(f) = file else { return Vec::new() };
-    let mut c = Command::new("sh");
-    c.arg(path_of(&f)).arg("--state");
-    for a in args {
-        c.arg(path_of(a));
-    }
-    c.current_dir(path_of(root)).stdin(Stdio::null()).stdout(Stdio::piped());
-    ctx_storage::entry::child(&mut c);
-    match c.output() {
-        Ok(o) => o.stdout,
-        Err(_) => Vec::new(),
     }
 }
 

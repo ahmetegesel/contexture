@@ -158,7 +158,7 @@ describe.concurrent('the native process launch census: every program the native 
     expect(r.dead.join('\n')).toBe('');
     expect(r.flagged.length).toBe(rows.filter((x) => x.census === 'launch').length);
     expect([...new Set(r.flagged.map((l) => l.cls))].sort()).toEqual(LAUNCH_CLASSES);
-    expect([...new Set(r.flagged.filter((l) => /\b(?:sh|bash|awk)\b/.test(l.text)).map((l) => `${l.file} ${l.cls}`))].sort()).toEqual([`${PACKAGE} extension`, `${RUN} extension`, `${SEARCH} extension`, `${RESOLVER} shell`, `${UNIT_VERBS} extension`, `${UNIT_RECORD} extension`].sort());
+    expect([...new Set(r.flagged.filter((l) => /\b(?:sh|bash|awk)\b/.test(l.text)).map((l) => `${l.file} ${l.cls}`))].sort()).toEqual([`${PACKAGE} extension`, `${RUN} extension`, `${SEARCH} extension`, `${RESOLVER} shell`].sort());
     expect([...new Set(r.flagged.filter((l) => l.cls === 'shell').map((l) => l.fn))].sort()).toEqual(['command', 'exec']);
   });
 
@@ -211,7 +211,7 @@ describe.concurrent('the native process launch census: every program the native 
       .map((l) => `${l.file}:${l.at}: ${l.text}`);
 
   it('[the-engine-r6] every literal naming a shell or awk, by name or by path, stands on a listed launch of an extension part or the driver script fallback, so no other line can start one by a computed path', () => {
-    expect(shellLines(ROOT).map((l) => l.file).sort()).toEqual([PACKAGE, RESOLVER, RUN, SEARCH, UNIT_RECORD, UNIT_VERBS].sort());
+    expect(shellLines(ROOT).map((l) => l.file).sort()).toEqual([PACKAGE, RESOLVER, RUN, SEARCH].sort());
     expect(shellLiterals(ROOT)).toEqual([]);
   });
 

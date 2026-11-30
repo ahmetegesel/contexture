@@ -36,7 +36,7 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
     const files = censusFiles();
     const withSub = files.filter((f) => text(f).includes('sub('));
     expect(files.length).toBeGreaterThan(100);
-    expect(withSub.length).toBeGreaterThan(20);
+    expect(withSub.length).toBeGreaterThan(16);
     const r = await census(withSub);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');
@@ -76,7 +76,7 @@ describe.concurrent('the awk split census: no split separator is a one character
     const withSplit = files.filter((f) => text(f).includes('split('));
     expect(files.length).toBeGreaterThan(100);
     // the floor follows the seven record awk files and the three verb scripts the native layer deleted
-    expect(withSplit.length).toBeGreaterThan(21);
+    expect(withSplit.length).toBeGreaterThan(16);
     const r = await splitCensus(withSplit);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');

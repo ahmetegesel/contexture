@@ -279,14 +279,6 @@ describe.concurrent('ctx store config', () => {
     const sb = stage('posix', 'store-config-edges');
     writeFakeDriver(sb, 'alt', true);
 
-    const emptyRoot = await exec(join(sb, '.contexture/modules/store/scripts/config'), ['load'], { cwd: sb, env: { CTX_ROOT: '' } });
-    expect(emptyRoot.code).toBe(2);
-    expect(emptyRoot.stderr).toContain('ERR_INVALID_ARGUMENT');
-
-    const noRoot = await exec(join(sb, '.contexture/modules/store/scripts/config'), ['load'], { cwd: sb, env: { CTX_ROOT: join(sb, 'missing-root') } });
-    expect(noRoot.code).toBe(2);
-    expect(noRoot.stderr).toContain('ERR_DRIVER_NOT_FOUND');
-
     for (const args of [
       ['store', 'config', 'load', '--bad'],
       ['store', 'config', 'schema', '--bad'],

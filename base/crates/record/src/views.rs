@@ -1462,6 +1462,64 @@ pub fn leftovers_summary(flat: &[u8]) -> Vec<u8> {
     out
 }
 
+/// store_leftovers_text kinds: one line per root and kind found beyond the documents, and one
+/// line for a root it cannot walk; nothing when nothing lies beyond them.
+pub fn leftovers_kinds(flat: &[u8]) -> Vec<u8> {
+    let f = Flat::new(flat);
+    let mut out = Vec::new();
+    for (r, label) in [(&b"root"[..], &b"root"[..]), (&b"fallback"[..], &b"fallback root"[..])] {
+        match root_state(&f, r).as_slice() {
+            b"walked" => {
+                for (k, name) in KINDS {
+                    let c = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".count")));
+                    if c == 0 {
+                        continue;
+                    }
+                    let b = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".bytes")));
+                    out.extend_from_slice(&cat!(label, b": ", name, b": ", c.to_string().as_bytes(), b" (", b.to_string().as_bytes(), b" bytes)\n"));
+                }
+            }
+            b"unreadable" => out.extend_from_slice(&cat!(label, b": unreadable, so its content cannot be walked\n")),
+            b"link" => out.extend_from_slice(&cat!(label, b": a symbolic link, which the storage layer does not walk\n")),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// store_sweep_text kinds: one line per root and kind swept, the folders emptied, the
+/// unreadable folders left, and a root it cannot walk.
+pub fn sweep_kinds(flat: &[u8]) -> Vec<u8> {
+    let f = Flat::new(flat);
+    let mut out = Vec::new();
+    for (r, label) in [(&b"root"[..], &b"root"[..]), (&b"fallback"[..], &b"fallback root"[..])] {
+        match root_state(&f, r).as_slice() {
+            b"walked" => {
+                for (k, name) in KINDS {
+                    let c = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".count")));
+                    if c == 0 {
+                        continue;
+                    }
+                    let b = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".bytes")));
+                    out.extend_from_slice(&cat!(label, b": ", name, b": ", c.to_string().as_bytes(), b" (", b.to_string().as_bytes(), b" bytes)\n"));
+                }
+                let e = count(&f.num(&kid(r, b"emptied")));
+                if e > 0 {
+                    out.extend_from_slice(&cat!(label, b": folders emptied: ", e.to_string().as_bytes(), b"\n"));
+                }
+                let l = count(&f.num(&kid(r, b"left")));
+                if l > 0 {
+                    out.extend_from_slice(&cat!(label, b": unreadable folders left: ", l.to_string().as_bytes(), b"\n"));
+                }
+            }
+            b"unreadable" => out.extend_from_slice(&cat!(label, b": unreadable, so its content cannot be swept\n")),
+            b"link" => out.extend_from_slice(&cat!(label, b": a symbolic link, which the storage layer does not walk\n")),
+            _ => {}
+        }
+    }
+    out
+}
+
 /// One sweep answer's totals: the kinds summed, the folders emptied and left, and the guard and
 /// link notes.
 struct SweepTotals {

@@ -810,12 +810,12 @@ describe.concurrent('the configuration owner: the human\'s answer', () => {
 });
 
 describe.concurrent('the configuration owner: the private engine entry and the reserved names', () => {
-  it('an entry that is not executable refuses its one remaining shell caller as a missing one does, while ctx itself answers the configuration in process', async () => {
+  it('an entry that is not executable answers nothing, while ctx itself answers the store, search, and workspace configuration in process', async () => {
     const sb = stage('posix', 'cfg-entry-noexec');
     writeFileSync(join(sb, '.contexture/config'), 'search.timeout: 3\n');
     chmodSync(entry(sb), 0o644);
     const store = await run(sb, ['store', 'config', 'get', 'driver']);
-    expect([store.code, store.stdout, store.stderr]).toEqual([2, '', 'store config: error: the internal config library is not installed (ERR_DRIVER_NOT_FOUND)\n']);
+    expect([store.code, store.stdout, store.stderr]).toEqual([0, 'posix\n', '']);
     const own = await run(sb, ['search', 'config', 'get', 'timeout']);
     expect([own.code, own.stdout, own.stderr]).toEqual([0, '3\n', '']);
     const load = await run(sb, ['config', 'get', 'search.timeout']);

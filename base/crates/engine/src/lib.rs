@@ -11,10 +11,14 @@ pub mod ere;
 pub mod help;
 pub mod helphook;
 pub mod hooks;
+pub mod lane_verbs;
 pub mod listing;
 pub mod package;
 pub mod private;
+pub mod rhythm;
+pub mod rhythm_verbs;
 pub mod run;
+pub mod store_verbs;
 pub mod unit_verbs;
 pub mod search;
 

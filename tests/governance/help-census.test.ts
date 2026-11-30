@@ -13,8 +13,8 @@ import { kids } from './walk';
 const AWKHELP = join(ROOT, 'tests/governance/awkhelp.awk');
 const IDEAS = join(ROOT, '.contexture/modules/ideas');
 // the floor follows the nine write verb scripts deleted with the native write verbs alone: 58 fewer nine
-const FILE_FLOOR = 46;
-const VERB_FLOOR = 42;
+const FILE_FLOOR = 29;
+const VERB_FLOOR = 23;
 const SUB_COUNT = 29;
 
 const isFile = (f: string): boolean => statSync(f).isFile();
@@ -118,7 +118,6 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
     expect(files.length).toBeGreaterThanOrEqual(FILE_FLOOR);
     expect(files.filter((f) => /^# summary: /m.test(readFileSync(f, 'utf8'))).length).toBeGreaterThanOrEqual(VERB_FLOOR);
     if (existsSync(IDEAS)) expect(files).toContain(join(IDEAS, 'scripts/ideas'));
-    expect(files).toContain(join(ROOT, 'base/.contexture/modules/store/scripts/store'));
     const r = await census(files);
     expect(r.code).toBe(0);
     expect(arms(r.stdout)).toEqual([]);
