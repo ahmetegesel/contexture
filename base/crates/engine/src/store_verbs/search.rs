@@ -42,6 +42,9 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
     }
     let Some(query) = query else { return says(&lbl, usage()) };
+    if query.is_empty() {
+        return says(&lbl, usage());
+    }
     if query.contains(&b'\n') || query.contains(&b'\r') {
         return says(&lbl, b"a query holds no newline or carriage return");
     }

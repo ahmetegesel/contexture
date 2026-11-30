@@ -54,6 +54,7 @@ describe.concurrent('the store search: the shared search shape', () => {
   });
 
   it.each([
+    ['an empty query', [''], 'usage: ctx store search "<query>" [--container=<c>] [--type=<t>] [--mode=<m>] [--limit=<n>] [--json]'],
     ['a type naming no live container', ['needle', '--type=gone'], "type 'gone' names no live container (the store's types are its containers: ideas, memos)"],
     ['a container naming no live container', ['needle', '--container=nope'], "container 'nope' is not a live container (live: ideas, memos)"],
     ['a mode the store cannot answer', ['needle', '--mode=hybrid'], "mode 'hybrid' cannot answer the store (it answers: exact)"],
