@@ -158,20 +158,20 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     put(join(sb, '.contexture/modules/plain/hooks/on-point'), hook('pt', 'printf x'), 0o644);
     const c = (args: readonly string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env, timeout: RUN_MS });
 
-    // a filter selected by its command runs as awk -f; its failure passes the stream whole
+    // a filter selected by its command answers in process, so the failing awk never starts
     const listing = await c(['run', 'ls', join(ROOT, 'base')]);
     expect([listing.code, listing.stdout]).toEqual([0, expect.stringContaining('crates')]);
-    expect(ran()).toEqual(['awk']);
+    expect(ran()).toEqual([]);
 
     // a point hook that is not executable runs by sh; its failure warns and the point goes on
     const hooked = await c(['_hooks', 'pt']);
     expect([hooked.code, hooked.stderr]).toEqual([0, 'ctx: hook failed at pt: plain: on-point (rc=97); continuing\n']);
-    expect(ran()).toEqual(['awk', 'sh']);
+    expect(ran()).toEqual(['sh']);
 
     // a search verb that is not executable runs by sh
     const searched = await c(['search', 'needle', '--module=plain', '--json']);
     expect(searched.stdout).toContain('"status":"failed"');
-    expect(ran()).toEqual(['awk', 'sh', 'sh']);
+    expect(ran()).toEqual(['sh', 'sh']);
 
     // a module part hook always runs by sh
     const p = newPkg(sb, 'pkg-part');
@@ -180,7 +180,7 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     writeManifest(p);
     const r = await c(['package', 'install', p]);
     expect([r.code, r.stderr]).toEqual([2, expect.stringContaining("the 'parted' module's install hook failed (rc 97)")]);
-    expect(ran()).toEqual(['awk', 'sh', 'sh', 'sh']);
+    expect(ran()).toEqual(['sh', 'sh', 'sh']);
   });
 
   it('out of the shims\' sight: a verb of no executable format runs by /bin/sh, which the C library\'s execvp starts by its path, so the launch census holds that start', async () => {

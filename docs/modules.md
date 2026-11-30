@@ -332,22 +332,21 @@ One home for the logic and its validation; a clean verb table. The store module 
 
 ## Filters
 
-Filters live under `.contexture/modules/<name>/filters/` or `.contexture/extensions/modules/<name>/filters/`. The run module's filters scan first, then every other module, the workspace modules before the extension modules (name order in each root), so a workspace or package module can add an ecosystem filter without editing the base.
+Filters live under `.contexture/modules/<name>/filters/` or `.contexture/extensions/modules/<name>/filters/`. The run module's three filters are carried in the binary and answer first, in process; then every other module scans, the workspace modules before the extension modules (name order in each root), so a workspace or package module can add an ecosystem filter without editing the base.
 
-A filter declares itself in its header:
+A module filter declares itself in its header:
 
 | header | meaning |
 |---|---|
 | `# command: <regex>` | claims a wrapped command line (`ctx run <cmd>`) |
 | `# match: <regex>` | claims a stream by signature (pipe form), from the stream head |
-| `# default` | the bare fallback marker; fills an empty selection, never shadows a match |
 | `# stream: merged` | the command's stderr joins the filtered stream |
 | `# format-only: <reason>` | marker-less reductions are layout, not lost content |
 | `# ctx-filter-priority: over` | a later match replaces an earlier one instead of warning |
 
-A match on an already-claimed command line or signature warns as a shadow; the first match wins. The directive is the POSIX extended regular expression the system awk reads from a string, over bytes (docs/the-engine.md names the subset). The selected filter runs as `awk -v COMPACT_EXIT=<status> -f <filter>` with no module tag or folder in its environment. `ctx run --filter=<name>` resolves the run module first, then the other modules in name order. A binary stream (a NUL byte in its first 8000 bytes) bypasses every filter, `--filter` included, so a filter never receives one.
+A match on an already-claimed command line or signature warns as a shadow; the first match wins, and the builtin log filter is the fallback. The directive is the POSIX extended regular expression the system awk reads from a string, over bytes (docs/the-engine.md names the subset). A module's selected filter runs as `awk -v COMPACT_EXIT=<status> -f <filter>` with no module tag or folder in its environment; the builtin three start no process. `ctx run --filter=<name>` resolves the builtin filters first, then the other modules in name order. A binary stream (a NUL byte in its first 8000 bytes) bypasses every filter, `--filter` included, so a filter never receives one.
 
-A filter-only module (no module file, no `scripts/`) is legal and unlisted; the run module is exactly that shape.
+A filter-only module folder (no module file, no `scripts/`) is legal and unlisted; the builtin run module is that shape without a folder, its filters carried in the binary.
 
 To test a filter without touching the live drawer, stage a sandbox workspace whose `.contexture/ctx` and `.contexture/modules/<name>/filters/` mirror the real layout: the engine resolves its root from its own path, so the sandbox is self-contained. The upstream precedent is the vitest `filters` project (`tests/filters/`) and the plugin's `toolchain-filters` project, which stage `base/` as shipped into a sandbox and pipe each pair through its `ctx run --filter`.
 
@@ -471,15 +470,17 @@ The storage core at `.contexture/storage/` is not a module: `ctx help` does not 
 
 ### unit: the record engine
 
-The builtin record engine, `.contexture/modules/unit/`. Its `data` file declares the record as one store value per artifact (the namespace is the folder name, `unit`): root `.contexture/units`, the deprecated fallback root `.contexture/sessions` (read after the root while units remain in it, and removed once the move or the sweep empties it), suffix `.md`, the variable-depth key `<unit>/<path...>`, and its document set as seven `unsearched` lines with no search schema (the state, the backlog, the knowledge, the journal, and each lane's recipe, journal, and report), so the storage layer's leftovers probe and sweep count exactly the keys the verbs read as documents. Its `module` carries one summary line; its twenty-one verbs are the binary's table, which carries each verb's help and answers every verb in process: the record's operations run in the native data program the build places at `.contexture/modules/unit/scripts/data` (private, no summary), reached in process for a builtin verb and as the child a search fans out to and the sweep holds. Every answer renders in the binary; the module ships no verb script. Its `lib/` keeps the verb shell, the renderer, and the migration's suggest table for the lane and rhythm scripts until those are native. No verb is an awk script, and the rhythms are the rhythm module's (`ctx rhythm list`, `show`, `current`). `refresh` is the one composite verb: it runs the board and the audit and then fires the refresh point. The posix driver in the storage core (`base/.contexture/storage/drivers/posix/`) is the only code that touches the record's files. Off-path detail (the verb to function map, the helpers, the hook call sites) is in `.contexture/modules/unit/README.md`.
+The builtin record engine, `.contexture/modules/unit/`. Its `data` file declares the record as one store value per artifact (the namespace is the folder name, `unit`): root `.contexture/units`, the deprecated fallback root `.contexture/sessions` (read after the root while units remain in it, and removed once the move or the sweep empties it), suffix `.md`, the variable-depth key `<unit>/<path...>`, and its document set as seven `unsearched` lines with no search schema (the state, the backlog, the knowledge, the journal, and each lane's recipe, journal, and report), so the storage layer's leftovers probe and sweep count exactly the keys the verbs read as documents. Its `module` carries one summary line; its twenty-one verbs are the binary's table, which carries each verb's help and answers every verb in process: the record's operations run in the native data program the build places at `.contexture/modules/unit/scripts/data` (private, no summary), reached in process for a builtin verb and as the child a search fans out to and the sweep holds. Every answer renders in the binary; the module ships no verb script. Its folder keeps `module`, `laws`, `data`, and `README.md`; the lane and rhythm scripts that once reached the verb shell, the renderer, and the migration's suggest table answer in the binary now.
 
-### run: a filter-only module
+ No verb is an awk script, and the rhythms are the rhythm module's (`ctx rhythm list`, `show`, `current`). `refresh` is the one composite verb: it runs the board and the audit and then fires the refresh point. The posix driver in the storage core (`base/.contexture/storage/drivers/posix/`) is the only code that touches the record's files. Off-path detail (the verb to function map, the helpers, the hook call sites) is in `.contexture/modules/unit/README.md`.
 
-The builtin run module, `.contexture/modules/run/`. It has no module file and no `scripts/` (`filters/` only: `diff.awk`, `list.awk`, `log.awk`), so it is silent and unlisted in `ctx help`, yet its filters scan first. This is the shape to copy for an ecosystem filter pack.
+### run: the builtin filters
+
+The builtin run module. It ships no folder and no module file: its three filters (`diff`, `list`, `log`) are carried in the binary and answer in process, with the command and signature patterns their files declared, so it is silent and unlisted in `ctx help`, yet its filters answer first. An ecosystem filter pack copies the filter-only shape with a folder: `filters/` and no module file.
 
 ## Payload
 
-A module you add is workspace-owned: updates never touch it. The builtin `unit`, `lane`, `rhythm`, and `store` modules, the `run` builtin's filter pack, the storage core (with its `storage/config` schema), and the law sources ride the update payload under `.contexture/modules/`, `.contexture/storage/`, and `.contexture/laws/`; a package's installed files live under the extension root and no update touches them. The source repository tracks the payload mirrored under `base/`, and an update applies it onto the live drawer byte for byte. Either way, keep `scripts/` and `hooks/` files executable. The classes and the sync mechanics live in `docs/the-engine.md` (The drawer layout) and `docs/adoption.md` (Payload classes and syncing).
+A module you add is workspace-owned: updates never touch it. The builtin `unit`, `lane`, `rhythm`, and `store` modules, the `run` builtin's three filters (carried in the binary), the storage core (with its `storage/config` schema), and the law sources ride the update payload under `.contexture/modules/`, `.contexture/storage/`, and `.contexture/laws/`; a package's installed files live under the extension root and no update touches them. The source repository tracks the payload mirrored under `base/`, and an update applies it onto the live drawer byte for byte. Either way, keep `scripts/` and `hooks/` files executable. The classes and the sync mechanics live in `docs/the-engine.md` (The drawer layout) and `docs/adoption.md` (Payload classes and syncing).
 
 ## Where the rest lives
 

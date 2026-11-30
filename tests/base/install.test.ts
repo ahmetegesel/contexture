@@ -83,8 +83,9 @@ describe.concurrent('the root installer install.sh', () => {
     const execs = baseExecutables();
     // the floor follows the deleted verb scripts alone: the nine write verbs and then transfer,
     // diagnose, and migrate
-    // the floor follows the store, lane, and rhythm scripts deleted with their native verbs alone
-    expect(execs.length).toBeGreaterThanOrEqual(14);
+    // the floor follows the store, lane, and rhythm scripts deleted with their native verbs, then
+    // the three run filters deleted with their native stream functions
+    expect(execs.length).toBeGreaterThanOrEqual(11);
     for (const rel of execs) expect(executable(join(sb, rel)), rel).toBe(true);
 
     const installedPlugins = readdirSync(join(sb, '.contexture/plugins')).sort();

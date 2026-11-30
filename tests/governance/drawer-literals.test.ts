@@ -28,7 +28,7 @@ const owned = new Set(OWNERS.map(([file, line]) => `${file}\n${line}`));
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   ['the storage core', (root) => walk(join(root, 'base/.contexture/storage')), 6],
   ['the driver packages', (root) => [...kids(join(root, 'plugins')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
-  ['the module roots', (root) => moduleDirs(root).flatMap((d) => walk(d)), 71],
+  ['the module roots', (root) => moduleDirs(root).flatMap((d) => walk(d)), 68],
 ];
 
 function scan(root: string) {

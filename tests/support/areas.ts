@@ -16,7 +16,6 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['base/AGENTS.md', ['laws', 'governance']],
   ['base/.contexture/ONBOARDING.md', ['governance']],
   ['base/.contexture/laws/**', ['laws', 'governance']],
-  ['base/.contexture/modules/run/**', ['filters', 'engine', 'toolchain-filters', 'governance']],
   ['base/.contexture/modules/unit/**', ['unit-record', 'unit-verbs', 'hooks', 'base', 'integration', 'driver-smoke', 'governance']],
   ['base/.contexture/modules/lane/**', ['unit-verbs', 'base', 'integration', 'governance']],
   ['base/.contexture/modules/store/**', ['store-module', 'base', 'engine', 'laws', 'governance']],

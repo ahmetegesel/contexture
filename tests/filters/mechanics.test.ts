@@ -1,7 +1,8 @@
-import { copyFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
+import { writeModule } from '../support/modules';
 import { viaFilter } from '../support/pairs';
 import { pathPlant } from '../support/plants';
 import { ROOT } from '../support/root';
@@ -23,7 +24,7 @@ describe.concurrent('the run mechanics through the staged ctx run', () => {
 
   it('[the-engine-r11] a filter shrinking the stream without a notice falls back to raw', async () => {
     const sb = stage('posix', 'recovery');
-    copyFileSync(join(MECHANICS, 'compact-recovery.awk'), join(sb, '.contexture/modules/run/filters/compact-recovery.awk'));
+    writeModule(sb, 'modules', 'recovery', { files: { 'filters/compact-recovery.awk': readFileSync(join(MECHANICS, 'compact-recovery.awk'), 'utf8') } });
     const r = await exec('./.contexture/ctx', ['run', '--stats', '--filter=compact-recovery'], { cwd: sb, input: readFileSync(join(MECHANICS, 'compact-recovery.in')) });
     expect(r.code).toBe(0);
     expect(r.stderr).toContain('recovery fallback');
@@ -32,9 +33,12 @@ describe.concurrent('the run mechanics through the staged ctx run', () => {
 
   it('[the-engine-r11] the probe filter alone does shrink the stream, so the fallback is what restores it', async () => {
     const sb = stage('posix', 'recovery-probe');
-    const probe = await exec('awk', ['-f', join(MECHANICS, 'compact-recovery.awk')], { cwd: sb, input: readFileSync(join(MECHANICS, 'compact-recovery.in')) });
-    expect(probe.bytes.length).toBeLessThan(readFileSync(join(MECHANICS, 'compact-recovery.in')).length);
-    const pair = await viaFilter(sb, 'log', join(MECHANICS, 'compact-recovery.in'));
-    expect(pair.code).toBe(0);
+    writeModule(sb, 'modules', 'recovery', { files: { 'filters/compact-recovery.awk': readFileSync(join(MECHANICS, 'compact-recovery.awk'), 'utf8') } });
+    const input = readFileSync(join(MECHANICS, 'compact-recovery.in'));
+    const probe = await exec('awk', ['-f', join(MECHANICS, 'compact-recovery.awk')], { cwd: sb, input });
+    expect(probe.bytes.length).toBeLessThan(input.length);
+    const through = await viaFilter(sb, 'compact-recovery', join(MECHANICS, 'compact-recovery.in'));
+    expect(through.code).toBe(0);
+    expect(firstByteDifference(through.bytes, probe.bytes)).not.toBe(-1);
   });
 });

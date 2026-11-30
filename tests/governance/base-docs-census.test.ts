@@ -13,7 +13,7 @@ const census = (dir: string): string[] => walk(dir).filter((f) => DOCS_REF.test(
 describe.concurrent('the no-base-to-docs census', () => {
   it('[the-engine-r19] the shipped base carries no docs module or docs parser reference', () => {
     const drawer = join(stage('posix', 'census'), '.contexture');
-    expect(walk(drawer).length).toBeGreaterThan(30);
+    expect(walk(drawer).length).toBeGreaterThan(27);
     expect(census(drawer)).toEqual([]);
   });
 

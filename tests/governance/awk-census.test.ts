@@ -35,8 +35,8 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
   it('[modules-r8] the shipped awk and sh files, the plugin module copies, and the suites read clean', async () => {
     const files = censusFiles();
     const withSub = files.filter((f) => text(f).includes('sub('));
-    expect(files.length).toBeGreaterThan(100);
-    expect(withSub.length).toBeGreaterThan(16);
+    expect(files.length).toBeGreaterThan(97);
+    expect(withSub.length).toBeGreaterThan(14);
     const r = await census(withSub);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');
@@ -74,9 +74,10 @@ describe.concurrent('the awk split census: no split separator is a one character
   it('[modules-r8] the shipped awk and sh files, the plugin module copies, the ideas module, and the suites read clean', async () => {
     const files = censusFiles();
     const withSplit = files.filter((f) => text(f).includes('split('));
-    expect(files.length).toBeGreaterThan(100);
-    // the floor follows the seven record awk files and the three verb scripts the native layer deleted
-    expect(withSplit.length).toBeGreaterThan(16);
+    expect(files.length).toBeGreaterThan(97);
+    // the floor follows the seven record awk files, the three verb scripts, and the three run
+    // filters the native layer deleted
+    expect(withSplit.length).toBeGreaterThan(15);
     const r = await splitCensus(withSplit);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');

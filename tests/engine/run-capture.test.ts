@@ -16,12 +16,7 @@ describe.concurrent('ctx run capture', () => {
     expect(r.stdout).toContain('runner compaction diagnostics');
     expect(r.stdout).toContain(`temp directory:  ${join(sb, '.contexture/tmp')} (writable)`);
     expect(r.stdout).toContain('capture mode:    anonymous');
-    const names = readdirSync(join(sb, '.contexture/modules/run/filters'), { withFileTypes: true })
-      .filter((d) => d.isFile())
-      .map((d) => d.name.replace(/\.awk$/, ''))
-      .sort();
-    expect(names.length).toBeGreaterThan(0);
-    expect(r.stdout.split('\n')).toContain(`  builtin filters: ${names.join(' ')}`);
+    expect(r.stdout).toContain('  builtin filters: diff list log');
     expect(r.stdout).not.toContain(join('modules', 'run', 'filters'));
   });
 

@@ -1,5 +1,3 @@
-import { renameSync } from 'node:fs';
-import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { filter, writeModule } from '../support/modules';
 import { run } from '../support/unit';
@@ -64,14 +62,12 @@ describe.concurrent('ctx run filter merge', () => {
     expect(r.stderr).toContain('selected famtow/b.awk (command match: famcmd, priority over)');
   });
 
-  it('CT-R2 [the-engine-r10]: a module default fills an empty selection, reported in debug', async () => {
+  it('CT-R2 [the-engine-r10]: the builtin default answers over a module default, reported in debug', async () => {
     const sb = engineSandbox('run-default');
     writeModule(sb, 'modules', 'famdef', { manifest: '# summary: fixture module default\n', files: { 'filters/d.awk': filter({ filter: 'famdef', default: 'famdef', 'format-only': 'famdef' }, '{ print "DEF" }') } });
-    const log = join(sb, '.contexture/modules/run/filters/log.awk');
-    renameSync(log, `${log}.off`);
     const r = await run(sb, ['run'], { input: 'hello world\n', env: DEBUG });
-    expect(r.stdout).toBe('DEF\n');
-    expect(r.stderr).toContain('selected famdef/d.awk (module default)');
+    expect(r.stdout).toBe('hello world\n');
+    expect(r.stderr).toContain('selected log.awk (default)');
   });
 });
 

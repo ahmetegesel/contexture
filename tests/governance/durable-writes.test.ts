@@ -19,9 +19,9 @@ const shipped = (path: string): boolean => !path.endsWith('.md') && !(DECLARATIO
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   // the floor follows the files deleted with the native layers alone: the seven record files
-  // (data, canon, model, ops, payfield, refs, search), the nine write verb scripts, and the
-  // three the native verbs replaced (transfer, diagnose, migrate)
-  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 8],
+  // (data, canon, model, ops, payfield, refs, search), the nine write verb scripts, the three the
+  // native verbs replaced (transfer, diagnose, migrate), and the three run filters
+  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 5],
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 4],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],

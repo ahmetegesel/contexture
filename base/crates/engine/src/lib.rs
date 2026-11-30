@@ -18,6 +18,7 @@ pub mod private;
 pub mod rhythm;
 pub mod rhythm_verbs;
 pub mod run;
+pub mod run_filters;
 pub mod store_verbs;
 pub mod unit_verbs;
 pub mod search;

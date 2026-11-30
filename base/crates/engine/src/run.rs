@@ -3,10 +3,11 @@
 //! piped stream captured the same way; a stream holding a NUL in its first 8000 bytes passed
 //! through; ANSI escapes stripped before the selection; a filter selected (an explicit one, the
 //! '# command:' directives over the command line, the '# match:' signatures over the first 40
-//! lines, the defaults; the run module's filters first, then the other modules by name) and run
-//! as awk -f with COMPACT_EXIT; the fail safe, notice only, and recovery guards; --stats; the
-//! stderr cap; the command's exit status. Every value the shell held in a command substitution
-//! reads as one: its NUL bytes dropped and its trailing newlines removed.
+//! lines, the default; the run module's builtin filters first, then the other modules by name)
+//! and answered in process when the binary carries it, else run as awk -f with COMPACT_EXIT; the
+//! fail safe, notice only, and recovery guards; --stats; the stderr cap; the command's exit
+//! status. Every value the shell held in a command substitution reads as one: its NUL bytes
+//! dropped and its trailing newlines removed.
 
 use std::ffi::OsString;
 use std::fs::File;
@@ -17,6 +18,7 @@ use ctx_storage::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q
 
 use crate::ere::Ere;
 use crate::listing::{filter_modules, module_dir, Drawer};
+use crate::run_filters;
 
 const USAGE: &[u8] = b"usage: ctx run [--filter=NAME] [--stats] [--diagnose] [cmd [args...]]\nenv: COMPACT_DISABLE=1 bypasses compaction; COMPACT_DEBUG=1 reports the selection\n";
 
@@ -115,11 +117,6 @@ fn directive(file: &[u8], name: &[u8]) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-/// grep -q '^# default': a line opening with '# default'.
-fn is_default(file: &[u8]) -> bool {
-    std::fs::read(path_of(file)).is_ok_and(|b| b.split(|&c| c == b'\n').any(|l| l.starts_with(b"# default")))
-}
-
 /// The filters a glob `<dir>/*.awk` lists, in byte order, each a file.
 fn awk_files(dir: &[u8]) -> Vec<Vec<u8>> {
     let mut v: Vec<Vec<u8>> = ctx_storage::sys::names(dir)
@@ -151,6 +148,42 @@ fn every_file(dir: &[u8]) -> Vec<Vec<u8>> {
 fn first_match<'a>(pat: &[u8], v: &'a [u8]) -> Option<&'a [u8]> {
     let e = Ere::new(pat)?;
     records(v).find(|l| e.is_match(l))
+}
+
+/// The selected filter: one the binary carries, or a module's file run as awk -f.
+enum Pick {
+    Stream(&'static run_filters::Stream),
+    File(Vec<u8>),
+}
+
+impl Pick {
+    fn name(&self) -> &[u8] {
+        match self {
+            Pick::Stream(s) => s.name,
+            Pick::File(f) => base_of(f),
+        }
+    }
+
+    fn format_only(&self) -> bool {
+        match self {
+            Pick::Stream(s) => s.format_only,
+            Pick::File(f) => !directive(f, b"format-only").is_empty(),
+        }
+    }
+
+    fn merged(&self) -> bool {
+        match self {
+            Pick::Stream(_) => false,
+            Pick::File(f) => directive(f, b"stream") == b"merged",
+        }
+    }
+
+    fn run(&self, clean: &[u8], status: i32) -> Vec<u8> {
+        match self {
+            Pick::Stream(s) => (s.reduce)(clean),
+            Pick::File(f) => run_filter(f, clean, status),
+        }
+    }
 }
 
 struct Run {
@@ -206,7 +239,10 @@ impl Run {
                 q(&[b" ", b.strip_suffix(b".awk").unwrap_or(b)])
             }).collect()
         };
-        let bf = if is_dir(&self.filters) { names(&self.filters) } else { Vec::new() };
+        let bf: Vec<u8> = run_filters::streams()
+            .iter()
+            .flat_map(|s| q(&[b" ", s.name.strip_suffix(b".awk").unwrap_or(s.name)]))
+            .collect();
         o.extend_from_slice(&q(&[b"  builtin filters:", if bf.is_empty() { b" (none)" } else { &bf }, b"\n"]));
         let mut count = 0;
         for (bn, fd) in self.filter_modules() {
@@ -228,33 +264,28 @@ impl Run {
         }
     }
 
-    /// locate_filter: an explicit name over the run module first, then the modules by name.
-    fn locate(&self, name: &[u8]) -> Option<Vec<u8>> {
-        let look = |dir: &[u8]| [q(&[dir, b"/", name, b".awk"]), q(&[dir, b"/", name])].into_iter().find(|f| is_file(f));
-        if is_dir(&self.filters) {
-            if let Some(f) = look(&self.filters) {
-                return Some(f);
-            }
+    /// locate_filter: an explicit name over the binary's builtin filters first, then the modules.
+    fn locate(&self, name: &[u8]) -> Option<Pick> {
+        if let Some(s) = run_filters::find(name) {
+            return Some(Pick::Stream(s));
         }
-        self.filter_modules().into_iter().find_map(|(_, fd)| look(&q(&[&fd, b"/filters"])))
+        let look = |dir: &[u8]| [q(&[dir, b"/", name, b".awk"]), q(&[dir, b"/", name])].into_iter().find(|f| is_file(f));
+        self.filter_modules().into_iter().find_map(|(_, fd)| look(&q(&[&fd, b"/filters"])).map(Pick::File))
     }
 
-    /// The selection by the command line's identity, run module first, then the modules.
-    fn by_command(&self, line: &[u8]) -> Option<Vec<u8>> {
-        let mut sel: Option<Vec<u8>> = None;
-        if is_dir(&self.filters) {
-            for f in awk_files(&self.filters) {
-                let pat = directive(&f, b"command");
-                if pat.is_empty() || first_match(&pat, line).is_none() {
-                    continue;
+    /// The selection by the command line's identity, the builtin filters first, then the modules.
+    fn by_command(&self, line: &[u8]) -> Option<Pick> {
+        let mut sel: Option<Pick> = None;
+        for s in run_filters::streams() {
+            if s.command.is_empty() || first_match(s.command, line).is_none() {
+                continue;
+            }
+            match &sel {
+                None => {
+                    self.debug(&q(&[b"selected ", s.name, b" (command match: ", line, b")"]));
+                    sel = Some(Pick::Stream(s));
                 }
-                match &sel {
-                    None => {
-                        self.debug(&q(&[b"selected ", base_of(&f), b" (command match: ", line, b")"]));
-                        sel = Some(f);
-                    }
-                    Some(s) => err(&q(&[b"[ctx: shadow warning: ", base_of(s), b" and ", base_of(&f), b" both claim: ", line, b"]\n"])),
-                }
+                Some(prev) => err(&q(&[b"[ctx: shadow warning: ", prev.name(), b" and ", s.name, b" both claim: ", line, b"]\n"])),
             }
         }
         if self.modules_present() {
@@ -265,7 +296,7 @@ impl Run {
 
     /// The module filters' claims of one kind, the first match winning, a later one warning as a
     /// shadow unless it declares the priority over.
-    fn module_claims(&self, sel: &mut Option<Vec<u8>>, directive_name: &[u8], hit: impl Fn(&[u8]) -> bool, how: &[u8], said: &[u8]) {
+    fn module_claims(&self, sel: &mut Option<Pick>, directive_name: &[u8], hit: impl Fn(&[u8]) -> bool, how: &[u8], said: &[u8]) {
         for (bn, fd) in self.filter_modules() {
             for f in awk_files(&q(&[&fd, b"/filters"])) {
                 let pat = directive(&f, directive_name);
@@ -276,58 +307,42 @@ impl Run {
                 let shown: &[u8] = if said.is_empty() { &pat } else { said };
                 if directive(&f, b"ctx-filter-priority") == b"over" {
                     self.debug(&q(&[b"selected ", &rel, b" (", how, shown, b", priority over)"]));
-                    *sel = Some(f);
+                    *sel = Some(Pick::File(f));
                 } else if let Some(s) = sel {
-                    err(&q(&[b"[ctx: shadow warning: ", base_of(s), b" and ", &rel, b" both claim: ", shown, b"]\n"]));
+                    err(&q(&[b"[ctx: shadow warning: ", s.name(), b" and ", &rel, b" both claim: ", shown, b"]\n"]));
                 } else {
                     self.debug(&q(&[b"selected ", &rel, b" (", how, shown, b")"]));
-                    *sel = Some(f);
+                    *sel = Some(Pick::File(f));
                 }
             }
         }
     }
 
-    /// The selection by the stream's signature over its first 40 lines, then the defaults.
-    fn by_signature(&self, clean: &[u8]) -> Option<Vec<u8>> {
+    /// The selection by the stream's signature over its first 40 lines, then the default.
+    fn by_signature(&self, clean: &[u8]) -> Option<Pick> {
         let lines: Vec<&[u8]> = clean.split(|&c| c == b'\n').take(40).collect();
         let sample = cmdsub(&lines.join(&b'\n'));
-        let mut sel: Option<Vec<u8>> = None;
-        let mut default: Option<Vec<u8>> = None;
-        if is_dir(&self.filters) {
-            for f in awk_files(&self.filters) {
-                let pat = directive(&f, b"match");
-                if !pat.is_empty() {
-                    if let Some(l) = first_match(&pat, &sample) {
-                        self.debug(&q(&[b"selected ", base_of(&f), b" (signature match: ", &pat, b")"]));
-                        if !l.is_empty() {
-                            self.debug(&q(&[b"matched line: ", l]));
-                        }
-                        sel = Some(f);
-                        break;
-                    }
-                } else if is_default(&f) {
-                    default = Some(f);
+        let mut sel: Option<Pick> = None;
+        for s in run_filters::streams() {
+            if s.signature.is_empty() {
+                continue;
+            }
+            if let Some(l) = first_match(s.signature, &sample) {
+                self.debug(&q(&[b"selected ", s.name, b" (signature match: ", s.signature, b")"]));
+                if !l.is_empty() {
+                    self.debug(&q(&[b"matched line: ", l]));
                 }
+                sel = Some(Pick::Stream(s));
+                break;
             }
         }
         if self.modules_present() {
             self.module_claims(&mut sel, b"match", |pat| first_match(pat, &sample).is_some(), b"signature match: ", b"");
         }
         if sel.is_none() {
-            if let Some(f) = default {
-                self.debug(&q(&[b"selected ", base_of(&f), b" (default)"]));
-                sel = Some(f);
-            }
-        }
-        if sel.is_none() && self.modules_present() {
-            'm: for (bn, fd) in self.filter_modules() {
-                for f in awk_files(&q(&[&fd, b"/filters"])) {
-                    if is_default(&f) {
-                        self.debug(&q(&[b"selected ", &bn, b"/", base_of(&f), b" (module default)"]));
-                        sel = Some(f);
-                        break 'm;
-                    }
-                }
+            if let Some(s) = run_filters::fallback() {
+                self.debug(&q(&[b"selected ", s.name, b" (default)"]));
+                sel = Some(Pick::Stream(s));
             }
         }
         sel
@@ -597,7 +612,7 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
     let selected = if !explicit.is_empty() {
         match run.locate(explicit) {
             Some(f) => {
-                run.debug(&q(&[b"selected ", base_of(&f), b" (explicit)"]));
+                run.debug(&q(&[b"selected ", f.name(), b" (explicit)"]));
                 Some(f)
             }
             None => {
@@ -622,15 +637,15 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
         };
         by_cmd.or_else(|| run.by_signature(&clean))
     };
-    if let Some(f) = selected.as_ref().filter(|f| is_file(f)) {
-        if directive(f, b"stream") == b"merged" && !cap.stderr.is_empty() {
+    if selected.as_ref().is_some_and(|f| f.merged()) {
+        if !cap.stderr.is_empty() {
             cap.merged = true;
             cap.raw = if cap.raw.is_empty() { cap.stderr.clone() } else { cmdsub(&q(&[&cap.raw, b"\n", &cap.stderr])) };
             cap.stderr.clear();
             clean = if cap.raw.contains(&0x1b) { cmdsub(&strip_ansi(&cap.raw)) } else { cap.raw.clone() };
         }
     }
-    let Some(filter) = selected.filter(|f| is_file(f)) else {
+    let Some(filter) = selected else {
         if !head_empty {
             emit_raw(&mut cap);
         }
@@ -641,13 +656,13 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
         emit_stderr(&cap, head_empty);
         return status;
     }
-    let filtered = run_filter(&filter, &clean, status);
+    let filtered = filter.run(&clean, status);
     let raw_bytes = cap.raw.len() + 1;
     let clean_bytes = clean.len() + 1;
     let out_bytes = filtered.len() + 1;
-    let name = base_of(&filter).to_vec();
+    let name = filter.name().to_vec();
     let (has_notice, notice_only) = notice_state(&filtered);
-    let format_only = directive(&filter, b"format-only");
+    let format_only = filter.format_only();
     let stat = |line: String| {
         if run.stats {
             err(&q(&[b"[ctx: ", &name, line.as_bytes(), b"]\n"]));
@@ -669,7 +684,7 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
     } else if out_bytes > raw_bytes {
         emit_raw(&mut cap);
         stat(format!(" (fail-safe passthrough: {raw_bytes} bytes)"));
-    } else if out_bytes < clean_bytes && !has_notice && format_only.is_empty() {
+    } else if out_bytes < clean_bytes && !has_notice && !format_only {
         emit_raw(&mut cap);
         stat(format!(" (recovery fallback: {clean_bytes} -> {out_bytes} bytes, no notice)"));
     } else {

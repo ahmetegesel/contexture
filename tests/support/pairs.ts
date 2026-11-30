@@ -22,7 +22,10 @@ export function owner(caseName: string, filters: readonly string[]): string {
 }
 
 export function pairs(filtersDir: string, fixturesDir: string): Pair[] {
-  const filters = filterNames(filtersDir);
+  return pairsOf(filterNames(filtersDir), fixturesDir);
+}
+
+export function pairsOf(filters: readonly string[], fixturesDir: string): Pair[] {
   return names(fixturesDir, '.in')
     .filter((c) => owner(c, filters) !== '')
     .map((c) => ({ name: c, filter: owner(c, filters), input: join(fixturesDir, `${c}.in`), expected: join(fixturesDir, `${c}.expected`) }));
