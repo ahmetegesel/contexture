@@ -278,7 +278,7 @@ fn spawn(c: &mut Command) -> std::io::Result<(Child, usize)> {
 fn spawn(c: &mut Command) -> std::io::Result<(Child, usize)> {
     let job = new_job()?;
     ctx_storage::entry::child(c);
-    let child = match c.spawn() {
+    let mut child = match c.spawn() {
         Ok(child) => child,
         Err(e) => {
             close_job(job);

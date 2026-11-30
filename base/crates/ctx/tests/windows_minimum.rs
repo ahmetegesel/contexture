@@ -87,15 +87,15 @@ fn root_grammar_over_drive_and_unc_roots() {
     assert_eq!(sys::root_len(b"C:/a"), 3);
     assert_eq!(sys::root_len(b"a/b"), 0);
     assert!(sys::is_root(b"C:/"));
-    assert_eq!(sys::dirname(b"C:/"), b"C:/");
-    assert_eq!(sys::dirname(b"C:/a"), b"C:/");
-    assert_eq!(sys::dirname(b"C:/a/b"), b"C:/a");
-    assert_eq!(sys::logical(b"C:/a/../b"), b"C:/b");
-    assert_eq!(sys::logical(b"C:/.."), b"C:/");
+    assert_eq!(sys::dirname(b"C:/"), b"C:/".as_slice());
+    assert_eq!(sys::dirname(b"C:/a"), b"C:/".as_slice());
+    assert_eq!(sys::dirname(b"C:/a/b"), b"C:/a".as_slice());
+    assert_eq!(sys::logical(b"C:/a/../b"), b"C:/b".as_slice());
+    assert_eq!(sys::logical(b"C:/.."), b"C:/".as_slice());
     assert_eq!(sys::root_len(b"//server/share/"), 15);
     assert!(sys::is_root(b"//server/share/"));
-    assert_eq!(sys::dirname(b"//server/share/x"), b"//server/share/");
-    assert_eq!(sys::logical(b"//server/share/a/../b"), b"//server/share/b");
+    assert_eq!(sys::dirname(b"//server/share/x"), b"//server/share/".as_slice());
+    assert_eq!(sys::logical(b"//server/share/a/../b"), b"//server/share/b".as_slice());
     assert_eq!(sys::base_name(&OsString::from("C:\\ws\\.contexture\\ctx.exe")), b"ctx".as_slice());
     assert_eq!(sys::base_name(&OsString::from("C:\\ws\\CTX.EXE")), b"CTX".as_slice());
     assert_eq!(sys::placed(b"C:/ws/.contexture/ctx"), b"C:/ws/.contexture/ctx.exe".as_slice());
@@ -129,10 +129,10 @@ fn a_placed_put_and_get_answer() {
     place(&w);
     let o = resolver(&w, &["store.put", "m", "x/q"], "q\n");
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(fs::read(w.join("data/x/q.md")).unwrap(), b"q\n");
+    assert_eq!(fs::read(w.join("data/x/q.md")).unwrap(), b"q\n".to_vec());
     let o = resolver(&w, &["store.get", "m", "x/q"], "");
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(o.stdout, b"q\n");
+    assert_eq!(o.stdout, b"q\n".to_vec());
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn a_live_namespace_lock_is_waited_on_and_taken_over_at_its_holders_end() {
     let o = put.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(t.elapsed() < Duration::from_millis(2500), "the put took {:?} past the holder's end", t.elapsed());
-    assert_eq!(fs::read(w.join("data/z/q.md")).unwrap(), b"q\n");
+    assert_eq!(fs::read(w.join("data/z/q.md")).unwrap(), b"q\n".to_vec());
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn a_lock_naming_a_process_created_after_its_file_is_taken_at_once() {
     let o = resolver(&w, &["store.put", "m", "z/q"], "q\n");
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(t.elapsed() < Duration::from_millis(2500), "a reused pid was waited on {:?}", t.elapsed());
-    assert_eq!(fs::read(w.join("data/z/q.md")).unwrap(), b"q\n");
+    assert_eq!(fs::read(w.join("data/z/q.md")).unwrap(), b"q\n".to_vec());
     end(live);
 }
 
@@ -220,7 +220,7 @@ fn a_rename_onto_a_held_file_lands_after_the_hold_ends() {
     drop(held);
     let o = put.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(fs::read(w.join("data/x/q.md")).unwrap(), b"new\n");
+    assert_eq!(fs::read(w.join("data/x/q.md")).unwrap(), b"new\n".to_vec());
 }
 
 #[test]
@@ -236,7 +236,7 @@ fn a_rename_onto_a_file_held_past_the_budget_refuses_with_the_old_value() {
     std::thread::sleep(Duration::from_millis(2600));
     let o = put.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(fs::read(w.join("data/x/q.md")).unwrap(), b"old\n", "the old value stays whole");
+    assert_eq!(fs::read(w.join("data/x/q.md")).unwrap(), b"old\n".to_vec(), "the old value stays whole");
     drop(held);
 }
 

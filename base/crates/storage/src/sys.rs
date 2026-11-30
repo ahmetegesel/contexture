@@ -871,11 +871,6 @@ fn same_file(a: &[u8], b: &[u8]) -> bool {
     }
 }
 
-#[cfg(not(unix))]
-fn same_file(_a: &[u8], _b: &[u8]) -> bool {
-    false
-}
-
 /// POSIX dirname over bytes, root aware: the parent of `X:/a` is `X:/`, a root answers itself.
 pub fn dirname(p: &[u8]) -> Vec<u8> {
     if p.is_empty() {

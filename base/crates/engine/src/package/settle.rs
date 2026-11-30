@@ -640,7 +640,9 @@ fn remove_stage(stage: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{head, liveness, note_bytes, path_ok, ns_ok, read_note, Act, Head, Live};
+    use super::{head, note_bytes, path_ok, ns_ok, read_note, Act};
+    #[cfg(unix)]
+    use super::{liveness, Head, Live};
 
     #[test]
     fn a_note_reads_back_as_written() {
