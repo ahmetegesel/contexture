@@ -132,4 +132,18 @@ describe.concurrent('ctx unit refs-to over REF values', () => {
     expect((await unit(sb, 'refs-to', 'a b#c')).code).toBe(1);
     expect((await unit(sb, 'refs-to', 'rt-a', '--bogus')).code).toBe(1);
   });
+
+  it('[the-record-r14] an owner whose shape breaks after a lowercase first letter refuses as malformed, never as no referrer', async () => {
+    for (const target of ['fooBAR#x', 'aB#x', 'a@b#x', 'a:b#x']) {
+      const r = await unit(fresh(sb0), 'refs-to', target);
+      expect([target, r.code, r.stdout, r.stderr]).toEqual([
+        target,
+        1,
+        '',
+        `refs-to: error: malformed ref '${target}': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n`,
+      ]);
+      const json = await unit(fresh(sb0), 'refs-to', target, '--json');
+      expect([target, json.code], target).toEqual([target, 1]);
+    }
+  });
 });

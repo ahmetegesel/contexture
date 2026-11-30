@@ -170,7 +170,7 @@ fn ref_shape_ok(r: &[u8]) -> bool {
         return false;
     }
     let owner = &r[..h];
-    owner[0].is_ascii_lowercase() || owner[0].is_ascii_digit()
+    (owner[0].is_ascii_lowercase() || owner[0].is_ascii_digit())
         && owner.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-'))
 }
 
@@ -187,4 +187,23 @@ fn escape(v: &[u8]) -> Vec<u8> {
         }
     }
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ref_shape_ok;
+
+    #[test]
+    fn an_owner_shape_is_read_whole() {
+        assert!(ref_shape_ok(b"a#b"));
+        assert!(ref_shape_ok(b"9x#y"));
+        assert!(ref_shape_ok(b"a.b#y"));
+        assert!(ref_shape_ok(b"a_b-c#z"));
+        assert!(!ref_shape_ok(b"fooBAR#x"));
+        assert!(!ref_shape_ok(b"aB#x"));
+        assert!(!ref_shape_ok(b"a@b#x"));
+        assert!(!ref_shape_ok(b"a:b#x"));
+        assert!(!ref_shape_ok(b"#x"));
+        assert!(!ref_shape_ok(b"a#"));
+    }
 }
