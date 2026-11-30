@@ -146,9 +146,8 @@ pub(crate) fn note_bytes(h: &Head, prior: &[u8], new: &[u8], acts: &[Act]) -> Ve
 /// means no act was taken), none when the first line is no complete header.
 pub(crate) fn read_note(text: &[u8]) -> Option<Read> {
     let mut lines: Vec<&[u8]> = text.split(|&c| c == b'\n').collect();
-    let last = lines.pop()?;
-    if !last.is_empty() {
-        return None;
+    if lines.last().is_some_and(|l| !l.is_empty()) {
+        lines.pop();
     }
     let (first, rest) = lines.split_first()?;
     let mut f = first.strip_prefix(MARK)?.splitn(5, |&c| c == b' ');
@@ -275,6 +274,11 @@ fn record(state: &[u8], pkg: &[u8]) -> Vec<u8> {
     q(&[state, b"/", pkg, b".files"])
 }
 
+fn swept_before_note(stage: &[u8], pid: &[u8], label: &[u8]) {
+    remove_stage(stage);
+    say(label, &q(&[b"swept the stage a dead run left (pid ", pid, b") before its note"]));
+}
+
 /// Settle every dead stage of the package before the caller's preflight; a live stage is left,
 /// and a stage that cannot be settled refuses rc 2 naming the state and the rerun.
 pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[u8]) -> S<()> {
@@ -295,11 +299,17 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
             if alive(&pid) {
                 continue;
             }
-            remove_stage(&stage);
-            say(label, &q(&[b"swept the stage a dead run left (pid ", &pid, b") before its note"]));
+            swept_before_note(&stage, &pid, label);
             continue;
         };
-        let Some(read) = read_note(&fs::read(path_of(&q(&[&stage, b"/", mark]))).unwrap_or_default()) else { continue };
+        let Some(read) = read_note(&fs::read(path_of(&q(&[&stage, b"/", mark]))).unwrap_or_default()) else {
+            let Some(pid) = stage_pid(&n) else { continue };
+            if alive(&pid) {
+                continue;
+            }
+            swept_before_note(&stage, &pid, label);
+            continue;
+        };
         if read.head.pkg != pkg || !same_dir(&read.head.ws, ws) {
             continue;
         }
@@ -638,6 +648,16 @@ mod tests {
         assert_eq!((n.rec_prior.as_slice(), n.rec_new.as_slice()), (&b"-"[..], &b"45:6"[..]));
         assert_eq!(n.acts.len(), 4);
         assert!(matches!(&n.acts[2], Act::Dir { path } if path == b".contexture/extensions/modules"));
+    }
+
+    #[test]
+    fn a_torn_tail_is_not_a_record() {
+        let h = head(b"install", b"pkg", b"/w");
+        let full = note_bytes(&h, b"-", b"45:6", &[Act::Dir { path: b".contexture/extensions/modules/m".to_vec() }]);
+        let torn = &full[..full.len() - 2];
+        let r = read_note(torn).expect("a complete header");
+        assert!(r.note.is_some_and(|n| n.acts.is_empty()), "the torn line is no record");
+        assert!(read_note(b"package-stage 1 install").is_none(), "a torn header is no native note");
     }
 
     #[test]
