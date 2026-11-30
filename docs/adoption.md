@@ -63,6 +63,8 @@ rm -rf .adopt-contexture
 
 The compose builds `AGENTS.generated.md` at the root, a sibling to `AGENTS.md`, `AGENTS.workspace.md`, and `AGENTS.local.md`, from the core law source, `.contexture/laws/core.md`, and the installed modules' laws. It is gitignored and never edited; the loader composes or verifies it at every boot through `.contexture/ctx compose`, so a stale or absent layer cannot boot: an absent engine or a refused compose is a broken payload the agent stops on, reporting the compose's error line, which names the missing or refused path.
 
+The loader also makes the boot unconditional: a fresh context's first message, a compaction summary or a continue included, starts the boot, and compose alone is not a boot; the unit the message names or implies is loaded until complete, and an unclear unit is asked about before any work.
+
 Then configure the choices the agent would have proposed: the gitignore posture for your topology, the git package choice (no default; the docs-discipline module's change-aware checks need git), your overlays, and the harness symlinks. Inspect available plugins and host readiness any time with `.contexture/ctx package catalog` and `.contexture/ctx package info <name>`. If no team rhythm emerged from your instruction stack, the starter-rhythms plugin is the starting set: install it on the human's go and edit the installed copies freely. A driver package (a third party one: the catalog ships none) installs by name on the human's go too, and its install moves the record from posix into its driver, with no activation step after it; install it before any package that seeds data (`docs-discipline` seeds its conventions doc), so its move finds posix empty and needs no answer for the old copy.
 
 ```

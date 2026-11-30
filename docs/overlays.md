@@ -56,6 +56,8 @@ The order is simple: the loader, then the generated law layer, then the workspac
 
 The loader composes or verifies `AGENTS.generated.md` at the workspace root and reads it whole; the generated layer carries the core laws plus the installed modules' laws and preambles. The workspace overlay then extends that layer, and the local file extends the workspace. Where the two overlays conflict, the workspace's version wins and the local one is ignored, which is why the local file is described as yielding. Both sit below the laws: an overlay amends, it never overrides a guarantee the core carries. The boot order itself is open to amendment by an overlay, so the overlays are read at the very start of boot.
 
+The loader also makes the boot itself unconditional: a fresh context's first message, whatever it says, a compaction summary or a continue included, starts the boot; compose alone is not a boot; the unit the message names or implies is loaded until complete, and an unclear unit is asked about before any work.
+
 The generated layer is gitignored and never edited. It sits at the root beside the loader and the overlays: a standalone repository ignores it with the root-anchored line `/AGENTS.generated.md` whatever its record and rhythms choice, and a deny-by-default workspace keeps it ignored by its `*` line, whitelisting the AGENTS files by name, never with an `AGENTS*.md` glob. The adoption page shows the line.
 
 ## Amend, never contradict
