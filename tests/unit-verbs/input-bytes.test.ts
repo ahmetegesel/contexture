@@ -62,6 +62,15 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     if (argv[1] === 'bootstrap') expect((await unit(sb, 'load', 'in-u8-unit')).code).toBe(1);
   });
 
+  it('E3-d [the-record-r12]: an invalid UTF-8 query with another bad argument refuses the other argument first, the shell\'s check order', async () => {
+    const sb = fresh(sb0);
+    const r = await execBytes(sb, ctxArgs('unit', 'search', BAD, '--type=bogus'));
+    expect([r.code, r.stderr]).toEqual([
+      1,
+      "search: error: unknown type 'bogus' (task, entry, finding, lane, lane_entry, session, all) (ERR_INVALID_ARGUMENT)\n",
+    ]);
+  });
+
   it.for([
     ['a report holding a NUL', Buffer.from('a report\0with a NUL\n'), 'the report holds a NUL byte'],
     ['a report not UTF-8', latin1('a report \xc0\x80\n'), 'the report is not valid UTF-8'],

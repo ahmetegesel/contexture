@@ -67,10 +67,6 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let Some(query) = query else {
         return refuse(b"a query is required: ctx unit search \"<query>\"");
     };
-    if !wire::utf8_ok(&query) {
-        line(b"search: error: query is not valid UTF-8 (ERR_INVALID_ARGUMENT)");
-        return 1;
-    }
     if query.contains(&b'\r') {
         line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
         return 1;
@@ -106,6 +102,10 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     if mode.is_empty() || !mode[0].is_ascii_lowercase() || !mode.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-') {
         return refuse(&wire::cat(&[b"malformed mode '", &mode, b"'"]));
+    }
+    if !wire::utf8_ok(&query) {
+        line(b"search: error: query is not valid UTF-8 (ERR_INVALID_ARGUMENT)");
+        return 1;
     }
     if mode != b"exact" {
         if fanout {
