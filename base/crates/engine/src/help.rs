@@ -232,7 +232,7 @@ impl<'a> Help<'a> {
     }
 
     /// A module's summary: the binary's manifest for a builtin, the module file otherwise.
-    fn module_summary(&self, m: &[u8], md: &[u8]) -> Vec<u8> {
+    fn module_summary(&self, md: &[u8]) -> Vec<u8> {
         match builtin_at(self.d, md) {
             Some(b) => b.summary(),
             None => header_field(&q(&[md, b"/module"]), b"summary"),
@@ -279,7 +279,7 @@ impl<'a> Help<'a> {
         }
         let mut o = Vec::new();
         for n in mods {
-            let s = self.module_summary(&n, &self.dir_of(&n));
+            let s = self.module_summary(&self.dir_of(&n));
             o.extend_from_slice(&q(&[b"  ", &pad10(&n), b" ", &s, &self.alias_note(&n), b"\n"]));
         }
         put(to, &o);
@@ -287,7 +287,7 @@ impl<'a> Help<'a> {
 
     pub fn module(&self, m: &[u8], to: To) {
         let md = self.dir_of(m);
-        let s = self.module_summary(m, &md);
+        let s = self.module_summary(&md);
         put(to, &q(&[b"ctx ", m, b": ", &s, &self.alias_note(m), b"\n\nusage:\n  ctx ", m, b" <verb> [args...]\n  ctx ", m, b" help [<verb> [<sub>]]\n"]));
         let verbs = self.verbs(&md);
         let mut o = b"\nverbs:\n".to_vec();

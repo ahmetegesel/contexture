@@ -6,8 +6,7 @@ use std::process::{Command, Stdio};
 
 use ctx_storage::sys::{env_bytes, is_dir, path_of, q};
 
-use crate::model::BlockKind;
-use crate::ops::{ident_valid, Engine};
+use crate::engine::{ident_valid, Engine};
 use crate::store::Fail;
 use crate::text::{b64, escape, q_join};
 
@@ -155,7 +154,7 @@ impl Engine {
                         }
                     }
                     Err(f) => {
-                        let msg = crate::ops4::first_line_msg(&f.stderr);
+                        let msg = crate::engine::first_line_msg(&f.stderr);
                         return Err(Fail { rc: f.rc, stderr: q_join(&[self.label(), b": error: unit '", u, b"': ", &msg, b"\n"]) });
                     }
                 }
@@ -244,7 +243,7 @@ impl Engine {
         let order: Vec<Vec<u8>> = vec![b"state".to_vec(), b"backlog".to_vec(), b"knowledge".to_vec(), b"journal".to_vec()];
         let mut parts: Vec<Vec<u8>> = Vec::new();
         for p in &order {
-            if self.arts.contains_key(&crate::ops::key(u, p)) {
+            if self.arts.contains_key(&crate::engine::key(u, p)) {
                 parts.push(p.clone());
             }
         }

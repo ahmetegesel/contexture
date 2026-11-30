@@ -2,10 +2,10 @@
 //! text, a column-0 comment never matching; one result per matching entity and section, in
 //! record order, its snippet the first matching line, every exact result scoring 0.
 
-use crate::model::{next_kind, BlockKind, Kind};
-use crate::ops::Engine;
+use crate::model::next_kind;
+use crate::engine::Engine;
 use crate::store::Fail;
-use crate::text::{is_blank, q_join};
+use crate::text::q_join;
 
 struct S<'a> {
     e: &'a Engine,
@@ -131,11 +131,22 @@ pub fn run(e: &mut Engine) -> Result<Vec<u8>, Fail> {
     let mut mode = b"exact".to_vec();
     for a in &e.args {
         if let Some(v) = a.strip_prefix(b"--limit=") {
+            if v.is_empty() || !v.iter().all(u8::is_ascii_digit) {
+                return Err(e.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"--limit takes a number, 0 for every result: '", v, b"'"])));
+            }
             limit = String::from_utf8_lossy(v).parse().unwrap_or(0);
         } else if let Some(v) = a.strip_prefix(b"--entity=") {
+            if !matches!(v, b"all" | b"session" | b"task" | b"entry" | b"finding" | b"lane" | b"lane_entry") {
+                return Err(e.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"unknown entity type '", v, b"' (session, task, entry, finding, lane, lane_entry, all)"])));
+            }
             entity = v.to_vec();
         } else if let Some(v) = a.strip_prefix(b"--mode=") {
+            if !v.is_empty() && (!v[0].is_ascii_lowercase() || !v.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))) {
+                return Err(e.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed mode '", v, b"'"])));
+            }
             mode = v.to_vec();
+        } else {
+            return Err(e.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"unknown option '", a, b"'"])));
         }
     }
     if mode != b"exact" {
@@ -199,10 +210,4 @@ pub fn run(e: &mut Engine) -> Result<Vec<u8>, Fail> {
     }
     o.extend_from_slice(b"]}");
     Ok(o)
-}
-
-pub(crate) fn _unused(_: BlockKind, _: Kind, _: &[u8]) {}
-
-pub(crate) fn _b(_: &[u8]) -> bool {
-    is_blank(b"")
 }

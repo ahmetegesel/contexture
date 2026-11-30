@@ -1,22 +1,32 @@
 //! The record engine of the native ctx: the unit module's data script, answering the record's
-//! operations over the storage layer, one store value per artifact.
+//! operations over the storage layer, one store value per artifact. The crate splits by
+//! responsibility: the engine and its fetch, stage, and commit; the model and the canon render;
+//! the store and its unit lock; the search; the migration; and the operations by the verb family
+//! they serve (sessions, tasks, entries, findings, lanes, refs, transfer, sweep, audit).
+#![deny(unused_imports, dead_code)]
 
-pub mod model;
+pub mod audit;
+pub mod engine;
+pub mod entries;
+pub mod findings;
+pub mod lanes;
 mod migrate;
-pub mod ops;
-mod ops2;
-mod ops3;
-mod ops4;
+pub mod model;
+pub mod refs;
 pub mod search;
+pub mod sessions;
 pub mod store;
+pub mod sweep;
+pub mod tasks;
 pub mod text;
+pub mod transfer;
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
 
 use ctx_storage::sys::{env_bytes, os_bytes};
 
-use crate::ops::Engine;
+use crate::engine::Engine;
 use crate::store::{Store, Work};
 
 /// The data script's entry: one function and its bounded arguments, a payload on stdin, and the
@@ -122,7 +132,6 @@ fn known(c: &[u8]) -> bool {
         b"session.create"
             | b"session.list"
             | b"session.active"
-            | b"state.refs"
             | b"session.load"
             | b"session.refload"
             | b"session.board"

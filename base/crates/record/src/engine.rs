@@ -4,30 +4,25 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::model::{
-    anchor_json, backlog_json, board_json, doc_json, entry_json, entryitem_json, finding_json, findingitem_json, item_lines, item_text, knowledge_json, last_event, laneentry_json,
-    next_kind, opaque_json, state_json, task_json, taskitem_json, Art, BlockKind, Item, Kind, State,
-};
+use crate::model::{item_text, next_kind, Art, BlockKind, Item, Kind, State};
 use crate::store::{Fail, Store, Work};
 use crate::text::{b64, escape, q_join};
+
+/// The functions that take a unit, u_want_unit's set.
+const NEEDS_UNIT: &[&[u8]] = &[
+    b"session.create", b"session.load", b"session.board", b"session.audit", b"session.stamp", b"session.objective", b"session.close", b"session.reopen",
+    b"task.add", b"task.update", b"task.start", b"task.complete", b"task.reopen", b"task.drop", b"task.get", b"task.list", b"entry.record", b"entry.get", b"entry.closure",
+    b"finding.add", b"finding.update", b"finding.supersede", b"finding.drop", b"finding.get", b"finding.list", b"lane.create", b"lane.record", b"lane.write_report", b"lane.get",
+    b"search.query",
+];
+
 
 pub(crate) fn key(unit: &[u8], part: &[u8]) -> Vec<u8> {
     q_join(&[unit, b"|", part])
 }
 
-fn part_of(k: &[u8]) -> Vec<u8> {
-    match k.iter().position(|&c| c == b'|') {
-        Some(i) => k[i + 1..].to_vec(),
-        None => Vec::new(),
-    }
-}
-
 pub fn ident_valid(s: &[u8]) -> bool {
     !s.is_empty() && s[0].is_ascii_alphanumeric() && s.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-}
-
-pub(crate) fn name_valid(s: &[u8]) -> bool {
-    !s.is_empty() && s[0].is_ascii_alphanumeric() && s.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'-'))
 }
 
 fn empty() -> &'static Art {
@@ -91,6 +86,24 @@ impl Engine {
 
     pub fn arg(&self, i: usize) -> &[u8] {
         self.args.get(i).map(|a| a.as_slice()).unwrap_or_default()
+    }
+
+    /// u_extra <total>: the function takes at most the unit and `total` - 1 arguments; one more
+    /// refuses naming it, as the shell's dispatch did before any read. `total` 0 is the function
+    /// that takes nothing at all, its unit slot empty.
+    pub fn args_at_most(&self, total: usize) -> Result<(), Fail> {
+        if total == 0 {
+            if self.unit.is_empty() {
+                return Ok(());
+            }
+            let off = self.unit.clone();
+            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"unexpected argument '", &off, b"'"])));
+        }
+        if 1 + self.args.len() <= total {
+            return Ok(());
+        }
+        let off = self.args[total - 1].clone();
+        Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"unexpected argument '", &off, b"'"])))
     }
 
     pub fn pv(&self, k: &[u8]) -> Option<Vec<u8>> {
@@ -216,7 +229,7 @@ impl Engine {
         if !ident_valid(u) {
             return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed unit '", u, b"'"])));
         }
-        let mut have = false;
+        let have;
         if all || lanes || lane.is_some() {
             let keys = match self.store.list(&q_join(&[u, b"/"])) {
                 Ok(k) => k,
@@ -345,7 +358,7 @@ impl Engine {
         }
         for u in &units {
             if let Some(v) = self.get_value(&q_join(&[u, b"/state"]))? {
-                self.arts.insert(crate::ops::key(u, b"state"), Art::value(true, &v, None));
+                self.arts.insert(key(u, b"state"), Art::value(true, &v, None));
                 self.units.push(u.clone());
             }
         }
@@ -365,16 +378,6 @@ impl Engine {
 
     pub(crate) fn held(&mut self, u: &[u8]) -> Result<bool, Fail> {
         Ok(self.get_value(&q_join(&[u, b"/state"]))?.is_some())
-    }
-
-    pub(crate) fn require_held(&mut self, u: &[u8]) -> Result<(), Fail> {
-        if !ident_valid(u) {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed unit '", u, b"'"])));
-        }
-        if !self.held(u)? {
-            return Err(self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"unit '", u, b"' not found"])));
-        }
-        Ok(())
     }
 
     // ---- stage and commit ----
@@ -612,6 +615,86 @@ impl Engine {
         }
         self.refs_check(&refs)
     }
+    pub fn dispatch(&mut self) -> Result<Vec<u8>, Fail> {
+        let f = self.fn_name.clone();
+        let at_most = match f.as_slice() {
+            b"session.list" => Some(0),
+            b"session.create" | b"session.active" | b"session.load" | b"session.board" | b"session.audit" | b"session.stamp" | b"session.objective" | b"session.close"
+            | b"session.reopen" | b"session.units" | b"entry.record" => Some(1),
+            b"task.add" | b"task.update" | b"task.start" | b"task.complete" | b"task.reopen" | b"task.drop" | b"task.get" | b"task.list" | b"entry.get"
+            | b"entry.closure" | b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get" | b"finding.list" | b"lane.record" | b"lane.write_report" => Some(2),
+            b"finding.supersede" | b"lane.create" | b"lane.get" => Some(3),
+            b"session.refs" => Some(99),
+            _ => None,
+        };
+        if let Some(n) = at_most {
+            self.args_at_most(n)?;
+        }
+        // u_want_unit, then the function's own required argument, as the shell's dispatch read
+        // them before any storage call
+        if NEEDS_UNIT.contains(&f.as_slice()) && self.unit.is_empty() {
+            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"missing the unit"));
+        }
+        let required: Option<&'static [u8]> = match f.as_slice() {
+            b"task.add" | b"task.update" | b"task.start" | b"task.complete" | b"task.reopen" | b"task.drop" | b"task.get" | b"task.list" => Some(b"missing the task slug"),
+            b"entry.get" | b"entry.closure" => Some(b"missing the entry slug"),
+            b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get" | b"finding.list" => Some(b"missing the finding NAME"),
+            b"lane.create" | b"lane.record" | b"lane.write_report" | b"lane.get" => Some(b"missing the lane"),
+            _ => None,
+        };
+        if let Some(msg) = required {
+            if self.args.first().is_none_or(|a| a.is_empty()) {
+                return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", msg));
+            }
+        }
+        if f.as_slice() == b"finding.supersede" && (self.args.len() < 2 || self.args.iter().any(|a| a.is_empty())) {
+            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"finding.supersede takes the unit, OLD, and NEW"));
+        }
+        match f.as_slice() {
+            b"session.create" => self.f_session_create(),
+            b"session.list" => self.f_session_list(),
+            b"session.active" => self.f_session_active(),
+            b"session.load" => self.f_session_load(),
+            b"session.refload" => self.f_session_refload(),
+            b"session.board" => self.f_session_board(),
+            b"session.audit" => self.f_session_audit(),
+            b"session.stamp" => self.f_session_stamp(),
+            b"session.objective" => self.f_session_objective(),
+            b"session.refs" => self.f_session_refs(),
+            b"session.close" => self.f_session_close(),
+            b"session.reopen" => self.f_session_reopen(),
+            b"session.units" => self.f_session_units(),
+            b"task.add" => self.f_task_add(),
+            b"task.update" => self.f_task_update(),
+            b"task.start" => self.f_task_start(),
+            b"task.complete" => self.f_task_complete(),
+            b"task.reopen" => self.f_task_reopen(),
+            b"task.drop" => self.f_task_drop(),
+            b"task.list" => self.f_task_list(),
+            b"task.get" => self.f_task_get(),
+            b"entry.record" => self.f_entry_record(),
+            b"entry.get" => self.f_entry_get(),
+            b"entry.list" => self.f_entry_list(),
+            b"entry.closure" => self.f_entry_closure(),
+            b"finding.add" => self.f_finding_add(),
+            b"finding.update" => self.f_finding_update(),
+            b"finding.supersede" => self.f_finding_supersede(),
+            b"finding.drop" => self.f_finding_drop(),
+            b"finding.get" => self.f_finding_get(),
+            b"finding.list" => self.f_finding_list(),
+            b"lane.create" => self.f_lane_create(),
+            b"lane.record" => self.f_lane_record(),
+            b"lane.write_report" => self.f_lane_write_report(),
+            b"lane.get" => self.f_lane_get(),
+            b"search.query" => crate::search::run(self),
+            b"session.refs_to" => self.f_refs_to(),
+            b"unit.transfer" => self.f_transfer(),
+            b"unit.migrate" => self.f_migrate(),
+            b"unit.sweep" => self.f_sweep(),
+            _ => Err(self.refuse(2, b"ERR_CAPABILITY_UNSUPPORTED", &q_join(&[b"unknown function '", &f, b"'"]))),
+        }
+    }
+
 }
 
 fn trimb_start(s: &[u8]) -> &[u8] {
@@ -650,4 +733,21 @@ impl Engine {
     pub fn fetch_unit_public(&mut self, u: &[u8], all: bool) -> Result<(), crate::store::Fail> {
         self.fetch_unit(u, &[], all, false, None, 2)
     }
+}
+
+
+pub(crate) fn find_bytes(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || hay.len() < needle.len() {
+        return None;
+    }
+    (0..=hay.len() - needle.len()).find(|&i| &hay[i..i + needle.len()] == needle)
+}
+
+/// The first stderr line, its "<function>: error: " prefix stripped when it carries one.
+pub(crate) fn first_line_msg(stderr: &[u8]) -> Vec<u8> {
+    let first = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
+    if let Some(p) = find_bytes(first, b": error: ") {
+        return first[p + 9..].to_vec();
+    }
+    first.to_vec()
 }
