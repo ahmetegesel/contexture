@@ -63,14 +63,6 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(lines[4]).toBe(ctxLine('zz-stamp', 'stamp', { anchor: 'A2' }));
   });
 
-  it('HK-S2b [the-engine-p3]: a verb script run standalone, CTX_BIN unset or not executable, fires no hook and answers rc 0', async () => {
-    const sb = copy();
-    const script = '.contexture/modules/unit/scripts/stamp';
-    expect((await exec('sh', [script, 'zz-unit'], { cwd: sb })).code).toBe(0);
-    expect((await exec('sh', [script, 'zz-unit'], { cwd: sb, env: { CTX_BIN: '/nonexistent-ctx' } })).code).toBe(0);
-    expect(marker(sb)).toEqual([]);
-  });
-
   it('HK-S3 [modules-r5]: load fires load-pre before the LOAD banner and load-post after it, with the main form and page 1', async () => {
     const sb = copy();
     const r = await unit(sb, 'load', 'zz-unit');

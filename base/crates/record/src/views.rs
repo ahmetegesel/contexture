@@ -227,6 +227,7 @@ impl Renderer<'_> {
             b"load" => self.v_load(),
             b"refload" => self.v_refload(),
             b"audit" => self.v_audit(),
+            b"close" => self.v_close(),
             b"active" => self.v_active(),
             b"list_all" => self.v_list_all(),
             b"refs_to" => self.v_refs_to(),
@@ -832,8 +833,28 @@ impl Renderer<'_> {
         }
     }
 
-    // ---- the listings ----
+    // ---- the close ----
 
+    fn v_close(&mut self) {
+        let u = self.f.sv(b"unit");
+        if !self.f.bv(b"audit.clean") {
+            let n = self.f.nn(&kid(b"audit", b"findings"));
+            if n == 0 {
+                self.warn(&cat!(b"WARNING: audit failed rc=1 (run: ctx unit audit ", &u, b")"));
+            }
+            for i in 1..=n {
+                let l = self.audit_line(&idx(&kid(b"audit", b"findings"), i));
+                self.warn(&cat!(b"WARNING: ", &l));
+            }
+        }
+        if self.f.nn(b"open_tasks") > 0 {
+            let l = self.list_join(b"open_tasks", b", ");
+            self.warn(&cat!(b"WARNING: open tasks: ", &l));
+        }
+        self.line(&cat!(b"CLOSED: ", &u));
+    }
+
+    // ---- the listings ----
     fn list_keeps(&self, p: &[u8]) -> bool {
         if !self.inp.has_repo {
             return true;

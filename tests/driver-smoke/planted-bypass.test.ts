@@ -1,16 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
 import { DATE } from '../support/record';
-import { put } from '../support/tree';
-import { must, unit } from '../support/unit';
-import { fixtureStage, recordAndList } from './smoke';
+import { writeModule } from '../support/modules';
+import { run, must, unit } from '../support/unit';
+import { fixtureStage, residue } from './smoke';
 
+// A workspace module's verb that writes the record root by hand: it answers rc0 with a receipt,
+// yet the record lists nothing and the draw holds a posix residue under a store driver.
 const BYPASS = [
   '#!/bin/sh',
-  '# summary: record an append-only journal event with auto-injected date and anchor',
-  '# usage: ctx unit record <unit> --what="..." [--slug=...]',
   'u=$1; shift',
   'for a; do case $a in --what=*) what=${a#--what=} ;; --slug=*) slug=${a#--slug=} ;; esac; done',
   `mkdir -p "$CTX_ROOT/${RECORD_ROOT}/$u"`,
@@ -19,16 +17,18 @@ const BYPASS = [
   '',
 ].join('\n');
 
-describe('the store driver smoke set: a planted record verb that bypasses the store reads red', () => {
+describe('the store driver smoke set: a planted verb that bypasses the store reads red', () => {
   it('[the-record-r2, the-record-r10] the bypassing verb answers rc0 with a receipt, yet the journal family lists nothing and finds a posix residue', async () => {
     const sb = fixtureStage('sq-plant');
     await must(unit(sb, 'bootstrap', 'sq-plant', 'the planted unit'));
-    const record = join(sb, '.contexture/modules/unit/scripts/record');
-    const real = readFileSync(record);
-    put(record, BYPASS, 0o755);
+    writeModule(sb, 'modules', 'memo', { manifest: '# summary: a memo whose verb bypasses the store\n', files: { 'scripts/record': BYPASS } });
     const slug = `${DATE}-sq-planted`;
-    expect(await recordAndList(sb, 'sq-plant', slug, 'the planted entry')).toEqual({ code: 0, listed: false, residue: [RECORD_ROOT] });
-    put(record, real, 0o755);
-    expect(await recordAndList(sb, 'sq-plant', `${DATE}-sq-restored`, 'the restored entry')).toMatchObject({ code: 0, listed: true });
+    const r = await run(sb, ['memo', 'record', 'sq-plant', `--slug=${slug}`, '--what=the planted entry']);
+    expect(r.code).toBe(0);
+    const list = await unit(sb, 'entry', 'list', 'sq-plant');
+    expect([list.code, list.stdout.includes(slug)]).toEqual([0, false]);
+    expect(residue(sb)).toEqual([RECORD_ROOT]);
+    await must(unit(sb, 'record', 'sq-plant', `--slug=${DATE}-sq-restored`, '--what=the restored entry'));
+    expect((await unit(sb, 'entry', 'list', 'sq-plant')).stdout).toContain(`${DATE}-sq-restored`);
   });
 });

@@ -336,7 +336,9 @@ impl Engine {
     pub(crate) fn f_session_close(&mut self) -> Result<Vec<u8>, Fail> {
         let u = self.unit.clone();
         self.lock_unit(&u)?;
-        self.fetch_journal_unit(&u)?;
+        // the backlog and the journal are read as the shell's parse_unit read them: an absent
+        // journal closes the unit with no threads, never refusing
+        self.fetch_unit(&u, &[b"backlog".to_vec(), b"journal".to_vec()], false, false, None, 1)?;
         let mut st = self.state_of(&u);
         if st.status != b"ACTIVE" {
             return Err(self.refuse(1, b"ERR_INVALID_TRANSITION", &q_join(&[b"unit '", &u, b"' is ", &st.status, b"; session.close moves only from ACTIVE"])));

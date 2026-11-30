@@ -67,6 +67,17 @@ fn the_views_read_their_inline_answers() {
     assert_eq!((err, rc), (Vec::new(), 1));
     assert_eq!(String::from_utf8_lossy(&out), String::from_utf8_lossy(&expected("audit-dirty.txt")));
 
+    let closed = br#"{"unit":"tc65-c","status":"CLOSED","open_tasks":[],"audit":{"unit":"tc65-c","clean":true,"findings":[],"open_threads":[]}}"#;
+    let (out, err, rc) = view("close", Inputs::default(), closed).unwrap();
+    assert_eq!((err, rc), (b"".to_vec(), 0));
+    assert_eq!(out, b"CLOSED: tc65-c\n".to_vec());
+
+    let warned = br#"{"unit":"tc65-w","status":"CLOSED","open_tasks":["t1","t2"],"audit":{"unit":"tc65-w","clean":false,"findings":[],"open_threads":[]}}"#;
+    let (out, err, rc) = view("close", Inputs::default(), warned).unwrap();
+    assert_eq!(rc, 0);
+    assert_eq!(String::from_utf8_lossy(&err), "WARNING: audit failed rc=1 (run: ctx unit audit tc65-w)\nWARNING: open tasks: t1, t2\n");
+    assert_eq!(out, b"CLOSED: tc65-w\n".to_vec());
+
     let search = br#"{"query":"architectural","mode":"exact","total":3,"rows":[{"module":"unit","container":"compliance-tasks/knowledge","type":"finding","id":"FINDING_ALPHA","address":"unit#compliance-tasks/finding/FINDING_ALPHA","snippet":"Alpha architectural decision summary","read":"ctx unit get compliance-tasks/finding/FINDING_ALPHA"},{"module":"unit","container":"compliance-old/journal","type":"session","id":"compliance-old","snippet":"@anchor A1 (architectural)","read":"ctx unit load compliance-old","label":"closed"}]}"#;
     let (out, err, rc) = view("search", Inputs { query: b"architectural".to_vec(), ..Inputs::default() }, search).unwrap();
     assert_eq!((err, rc), (Vec::new(), 0));

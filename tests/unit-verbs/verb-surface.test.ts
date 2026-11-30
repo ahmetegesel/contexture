@@ -21,7 +21,7 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect(DECLARED).toHaveLength(21);
     const dir = join(sb, '.contexture/modules/unit/scripts');
     const scripts = readdirSync(dir).filter((f) => f !== 'data' && !f.startsWith('.') && /^# summary: /m.test(readFileSync(join(dir, f), 'utf8'))).sort();
-    expect(scripts).toEqual(['bootstrap', 'close', 'diagnose', 'finding', 'migrate', 'objective', 'record', 'refs', 'reopen', 'stamp', 'task', 'transfer']);
+    expect(scripts).toEqual(['diagnose', 'migrate', 'transfer']);
   });
 
   it('V-b [the-engine-r5]: the retired index verb of the unit module refuses rc 1 as an unknown verb, the module help on stderr', async () => {

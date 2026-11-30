@@ -1,15 +1,26 @@
 //! The unit module's verbs answered in process: the record's text views over the answers of the
 //! record engine, with each verb's arguments, refusals, and exit codes as its script had them.
 //! The engine's builtin table runs these when the binary carries them, so a drawer with no
-//! scripts answers every read verb.
+//! scripts answers every verb.
 
 pub mod audit;
 pub mod board;
+pub mod bootstrap;
+pub mod close;
 pub mod entry;
+pub mod finding;
 pub mod get;
 pub mod list;
 pub mod load;
+pub mod objective;
+pub mod record;
+pub mod refs;
 pub mod refs_to;
+pub mod refs_wire;
 pub mod refresh;
+pub mod reopen;
 pub mod search;
+pub mod stamp;
+pub mod task;
 pub mod wire;
+pub mod write_wire;

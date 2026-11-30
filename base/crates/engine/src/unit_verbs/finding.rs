@@ -1,0 +1,379 @@
+//! ctx unit finding: the knowledge's six verbs, each with its argument wire, its NAME rules, its
+//! refs, and its refusals.
+
+use std::collections::HashMap;
+use std::io::Write;
+
+use ctx_record::views::Inputs;
+
+use super::refs_wire;
+use super::wire::{self, cat, line, out, unknown};
+use super::write_wire::{self, Payload};
+
+pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+    let Some(sub) = args.first() else {
+        return wire::usage(&[b"usage: ctx unit finding <subcommand> <unit> [args...]", b"subcommands: add, show, update, supersede, drop, list"]);
+    };
+    let rest = &args[1..];
+    match sub.as_slice() {
+        b"add" => add(root, rest),
+        b"show" => show(root, rest),
+        b"update" => update(root, rest),
+        b"supersede" => supersede(root, rest),
+        b"drop" => drop(root, rest),
+        b"list" => list(root, rest),
+        other => {
+            line(&cat(&[b"finding: error: unknown subcommand '", other, b"' (add, show, update, supersede, drop, list) (ERR_INVALID_ARGUMENT)"]));
+            1
+        }
+    }
+}
+
+/// The next argument as a flag's value.
+fn next_value(rest: &[Vec<u8>], i: &mut usize) -> Option<Vec<u8>> {
+    *i += 1;
+    rest.get(*i).cloned()
+}
+
+/// The uppercase NAME a new finding takes.
+fn valid_name(name: &[u8]) -> Option<i32> {
+    if name.is_empty() || !name.iter().all(|&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_') {
+        line(&cat(&[b"finding: error: finding name '", name, b"' must be uppercase alphanumeric and underscores only"]));
+        return Some(1);
+    }
+    None
+}
+
+/// The NAME a read or an update addresses: the legacy lowercase names stay addressable.
+fn read_name(name: &[u8]) -> Option<i32> {
+    if name.is_empty() || !name[0].is_ascii_alphanumeric() || !name.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')) {
+        line(&cat(&[b"finding: error: malformed finding NAME '", name, b"' (ERR_INVALID_ARGUMENT)"]));
+        return Some(1);
+    }
+    None
+}
+
+/// The flags add, update, and supersede take, in their order.
+struct Flags {
+    summary: Vec<u8>,
+    supersedes: Vec<u8>,
+    refs: Vec<Vec<u8>>,
+    json: bool,
+}
+
+fn parse_flags(label: &[u8], rest: &[Vec<u8>], from: usize, supersedes_ok: bool) -> Result<Flags, i32> {
+    let mut f = Flags { summary: Vec::new(), supersedes: Vec::new(), refs: Vec::new(), json: false };
+    let mut i = from;
+    while i < rest.len() {
+        let a = rest[i].as_slice();
+        if let Some(v) = a.strip_prefix(b"--summary=") {
+            f.summary = v.to_vec();
+        } else if a == b"-s" {
+            if let Some(v) = next_value(rest, &mut i) {
+                f.summary = v;
+            }
+        } else if let Some(v) = a.strip_prefix(b"--ref=") {
+            f.refs.push(v.to_vec());
+        } else if a == b"-r" {
+            if let Some(v) = next_value(rest, &mut i) {
+                f.refs.push(v);
+            }
+        } else if a.starts_with(b"--supersedes=") {
+            if !supersedes_ok {
+                return Err(unknown(label, a));
+            }
+            f.supersedes = a[13..].to_vec();
+        } else if a == b"--json" {
+            f.json = true;
+        } else {
+            return Err(unknown(label, a));
+        }
+        i += 1;
+    }
+    Ok(f)
+}
+
+/// check_refs: each ref one line, a full address, its target existing.
+fn check_refs(root: &[u8], refs: &[Vec<u8>], unit: &[u8]) -> Option<i32> {
+    for r in refs {
+        if r.contains(&b'\r') {
+            line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+            return Some(1);
+        }
+        if let Some(rc) = write_wire::no_nl(b"--ref", r) {
+            return Some(rc);
+        }
+        if let Some(rc) = refs_wire::ok(root, b"finding", r, unit) {
+            return Some(rc);
+        }
+    }
+    refs_wire::exist(root, b"finding", refs)
+}
+
+fn stage_refs(root: &[u8], p: &mut Payload, refs: &[Vec<u8>]) -> Result<(), i32> {
+    let listed: Vec<&[u8]> = refs.iter().map(|r| r.as_slice()).collect();
+    p.list(root, b"refs", &listed)
+}
+
+fn add(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+    let Some(unit) = rest.first() else {
+        line(b"finding add: error: missing unit argument");
+        return 1;
+    };
+    if wire::unit_ok(b"finding add", unit) != 0 {
+        return 1;
+    }
+    let mut i = 1;
+    let mut name: Vec<u8> = Vec::new();
+    if let Some(n) = rest.get(i).filter(|n| n.first() != Some(&b'-')) {
+        name = n.clone();
+        i += 1;
+    }
+    let f = match parse_flags(b"finding add", rest, i, true) {
+        Ok(f) => f,
+        Err(rc) => return rc,
+    };
+    if name.is_empty() {
+        line(b"finding add: error: missing finding name");
+        return 1;
+    }
+    if let Some(rc) = valid_name(&name) {
+        return rc;
+    }
+    if f.summary.is_empty() {
+        line(b"finding add: error: missing required --summary parameter");
+        return 1;
+    }
+    if f.summary.contains(&b'\r') || f.supersedes.contains(&b'\r') {
+        line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+        return 1;
+    }
+    if let Some(rc) = check_refs(root, &f.refs, unit) {
+        return rc;
+    }
+    if let Some(rc) = write_wire::no_nl(b"--supersedes", &f.supersedes) {
+        return rc;
+    }
+    let mut p = Payload::new(b"finding");
+    let mut staged = p.kv(root, b"summary", &f.summary).and_then(|_| stage_refs(root, &mut p, &f.refs));
+    if !f.supersedes.is_empty() && staged.is_ok() {
+        staged = p.kv(root, b"supersedes", &f.supersedes);
+    }
+    if let Err(rc) = staged {
+        return rc;
+    }
+    let a = wire::call(root, b"finding.add", unit, &[name.clone()], p.into_map());
+    if a.rc != 0 {
+        return wire::through(&a);
+    }
+    if f.json {
+        return wire::ok(&a, &a.out);
+    }
+    out(&cat(&[b"finding added: ", &name, b"\n"]));
+    let _ = std::io::stderr().write_all(&a.err);
+    0
+}
+
+fn show(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+    let Some(unit) = rest.first() else {
+        line(b"finding show: error: missing unit argument");
+        return 1;
+    };
+    if wire::unit_ok(b"finding show", unit) != 0 {
+        return 1;
+    }
+    let Some(name) = rest.get(1) else {
+        line(b"finding show: error: missing finding name");
+        return 1;
+    };
+    if let Some(rc) = read_name(name) {
+        return rc;
+    }
+    let mut json = false;
+    for a in &rest[2..] {
+        if a == b"--json" {
+            json = true;
+        } else {
+            return unknown(b"finding show", a);
+        }
+    }
+    let a = wire::call(root, b"finding.get", unit, &[name.clone()], HashMap::new());
+    if a.rc != 0 {
+        return wire::through(&a);
+    }
+    if json {
+        return wire::ok(&a, &a.out);
+    }
+    match wire::view(&a.out, &Inputs { view: b"finding_show".to_vec(), ..Inputs::default() }) {
+        Ok(r) => wire::ok(&a, &r.out),
+        Err(rc) => rc,
+    }
+}
+
+fn update(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+    let Some(unit) = rest.first() else {
+        line(b"finding update: error: missing unit argument");
+        return 1;
+    };
+    if wire::unit_ok(b"finding update", unit) != 0 {
+        return 1;
+    }
+    let Some(name) = rest.get(1) else {
+        line(b"finding update: error: missing finding name");
+        return 1;
+    };
+    if let Some(rc) = read_name(name) {
+        return rc;
+    }
+    let f = match parse_flags(b"finding update", rest, 2, false) {
+        Ok(f) => f,
+        Err(rc) => return rc,
+    };
+    if f.summary.contains(&b'\r') {
+        line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+        return 1;
+    }
+    if let Some(rc) = check_refs(root, &f.refs, unit) {
+        return rc;
+    }
+    if f.summary.is_empty() && f.refs.is_empty() {
+        line(b"finding update: error: no field to update (give --summary or --ref) (ERR_INVALID_ARGUMENT)");
+        return 1;
+    }
+    let mut p = Payload::new(b"finding");
+    let mut staged = if f.summary.is_empty() { Ok(()) } else { p.kv(root, b"summary", &f.summary) };
+    if !f.refs.is_empty() && staged.is_ok() {
+        staged = stage_refs(root, &mut p, &f.refs);
+    }
+    if let Err(rc) = staged {
+        return rc;
+    }
+    let a = wire::call(root, b"finding.update", unit, &[name.clone()], p.into_map());
+    if a.rc != 0 {
+        return wire::through(&a);
+    }
+    if f.json {
+        return wire::ok(&a, &a.out);
+    }
+    out(&cat(&[b"finding updated: ", name, b"\n"]));
+    let _ = std::io::stderr().write_all(&a.err);
+    0
+}
+
+fn supersede(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+    let Some(unit) = rest.first() else {
+        line(b"finding supersede: error: missing unit argument");
+        return 1;
+    };
+    if wire::unit_ok(b"finding supersede", unit) != 0 {
+        return 1;
+    }
+    let Some(old_name) = rest.get(1) else {
+        line(b"finding supersede: error: missing old finding name");
+        return 1;
+    };
+    let Some(new_name) = rest.get(2) else {
+        line(b"finding supersede: error: missing new finding name");
+        return 1;
+    };
+    let f = match parse_flags(b"finding supersede", rest, 3, false) {
+        Ok(f) => f,
+        Err(rc) => return rc,
+    };
+    if let Some(rc) = read_name(old_name) {
+        return rc;
+    }
+    if let Some(rc) = valid_name(new_name) {
+        return rc;
+    }
+    if f.summary.is_empty() {
+        line(b"finding supersede: error: missing required --summary parameter");
+        return 1;
+    }
+    if f.summary.contains(&b'\r') {
+        line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+        return 1;
+    }
+    if let Some(rc) = check_refs(root, &f.refs, unit) {
+        return rc;
+    }
+    let mut p = Payload::new(b"finding");
+    if let Err(rc) = p.kv(root, b"summary", &f.summary).and_then(|_| stage_refs(root, &mut p, &f.refs)) {
+        return rc;
+    }
+    let a = wire::call(root, b"finding.supersede", unit, &[old_name.clone(), new_name.clone()], p.into_map());
+    if a.rc != 0 {
+        return wire::through(&a);
+    }
+    if f.json {
+        return wire::ok(&a, &a.out);
+    }
+    out(&cat(&[b"finding superseded: ", old_name, b" by ", new_name, b"\n"]));
+    let _ = std::io::stderr().write_all(&a.err);
+    0
+}
+
+fn drop(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+    let Some(unit) = rest.first() else {
+        line(b"finding drop: error: missing unit argument");
+        return 1;
+    };
+    if wire::unit_ok(b"finding drop", unit) != 0 {
+        return 1;
+    }
+    let Some(name) = rest.get(1) else {
+        line(b"finding drop: error: missing finding name");
+        return 1;
+    };
+    if let Some(rc) = read_name(name) {
+        return rc;
+    }
+    let mut json = false;
+    for a in &rest[2..] {
+        if a == b"--json" {
+            json = true;
+        } else {
+            return unknown(b"finding drop", a);
+        }
+    }
+    let a = wire::call(root, b"finding.drop", unit, &[name.clone()], HashMap::new());
+    if a.rc != 0 {
+        return wire::through(&a);
+    }
+    if json {
+        return wire::ok(&a, &a.out);
+    }
+    out(&cat(&[b"finding dropped: ", name, b"\n"]));
+    let _ = std::io::stderr().write_all(&a.err);
+    0
+}
+
+fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+    let Some(unit) = rest.first() else {
+        line(b"finding list: error: missing unit argument");
+        return 1;
+    };
+    if wire::unit_ok(b"finding list", unit) != 0 {
+        return 1;
+    }
+    let mut which: &[u8] = b"all";
+    let mut json = false;
+    for a in &rest[1..] {
+        match a.as_slice() {
+            b"--active-only" => which = b"active",
+            b"--json" => json = true,
+            _ => return unknown(b"finding list", a),
+        }
+    }
+    let a = wire::call(root, b"finding.list", unit, &[which.to_vec()], HashMap::new());
+    if a.rc != 0 {
+        return wire::through(&a);
+    }
+    if json {
+        return wire::ok(&a, &a.out);
+    }
+    match wire::view(&a.out, &Inputs { view: b"finding_list".to_vec(), ..Inputs::default() }) {
+        Ok(r) => wire::ok(&a, &r.out),
+        Err(rc) => rc,
+    }
+}

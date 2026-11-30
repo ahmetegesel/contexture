@@ -708,7 +708,7 @@ fn trimb_start(s: &[u8]) -> &[u8] {
 /// The full address shape: an owner of lowercase letters, digits, dot, underscore, and dash
 /// starting with a letter or digit, a non-empty path, and one token without blanks, control
 /// characters, double quotes, or the Unicode blanks the library lists.
-pub(crate) fn ref_shape_ok(r: &[u8]) -> bool {
+pub fn ref_shape_ok(r: &[u8]) -> bool {
     if r.iter().any(|&c| c <= 0x20 || c == 0x7f || c == b'"') {
         return false;
     }

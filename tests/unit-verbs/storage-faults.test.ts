@@ -74,12 +74,12 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     expect((await unit(sb, 'task', 'start', 'w-unit', 'w-a')).code).toBe(0);
   });
 
-  it('K [the-engine-r18]: a TERM on a verb waiting on a held unit lock leaves no scratch once the drawer settles', async () => {
+  it('K [the-engine-r18]: a TERM on a natively answered verb waiting on a held unit lock exits 143 and leaves no scratch once the drawer settles', async () => {
     const sb = fresh(sb0);
     const release = holdLock(sb, unitLock('w-unit'), 'live');
     const before = scratch(sb);
     const method = launch('./.contexture/ctx', ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true });
-    expect(await waitFor(() => added(sb, before).some((f) => f.startsWith('verb.')), CEILING_MS)).toBe(true);
+    await new Promise((done) => setTimeout(done, 1500));
     method.signal('SIGTERM');
     const r = await method.result;
     release();
@@ -121,18 +121,18 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
   });
 
-  it('KR-c [the-engine-r6, the-engine-r20]: a writer killed while waiting leaves one per-verb scratch root, which the next dispatch sweeps', async () => {
+  it('KR-c [the-engine-r6, the-engine-r20]: a natively answered writer killed while waiting leaves no scratch root, and the next dispatch lands', async () => {
     const sb = fresh(sb0);
     const release = holdLock(sb, unitLock('w-unit'), 'live');
     const before = scratch(sb);
     const writer = launch('./.contexture/ctx', ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true });
-    expect(await waitFor(() => added(sb, before).some((f) => f.startsWith('verb.')), CEILING_MS, 50)).toBe(true);
+    await new Promise((done) => setTimeout(done, 1500));
     writer.signal('SIGKILL');
     await writer.result;
     expect(await waitFor(() => groupGone(writer.child.pid!), CEILING_MS)).toBe(true);
     release();
-    expect(added(sb, before).filter((f) => f.startsWith('verb.'))).toHaveLength(1);
-    await unit(sb, 'task', 'show', 'w-unit', 'w-a');
+    expect(added(sb, before).filter((f) => f.startsWith('verb.'))).toEqual([]);
+    expect((await unit(sb, 'task', 'start', 'w-unit', 'w-a')).code).toBe(0);
     expect(added(sb, before)).toEqual([]);
   });
 
