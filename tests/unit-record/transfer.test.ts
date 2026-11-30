@@ -319,7 +319,10 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
     const started = Date.now();
     const [ab, ba] = await Promise.all([transfer(sb, [S, T], move(payload().kl('tasks', 't10'))), transfer(sb, [T, S], move(payload().kl('tasks', 'tb'), '1790000201'))]);
     expect([ab.code, ab.stderr, ba.code, ba.stderr]).toEqual([0, '', 0, '']);
-    expect(Date.now() - started).toBeLessThan(30_000);
+    // the two calls cannot deadlock: both take the unit locks in bytewise order, and a wrong
+    // order would refuse ERR_STORAGE_LOCKED after the product's own 60 s wait, so the rc 0s are
+    // the proof and this ceiling only catches a hang, above the product's wait under host load
+    expect(Date.now() - started).toBeLessThan(120_000);
     expect((await ok(sb, 'task.get', [T, 't10'])).task.status).toBe('TODO');
     expect((await ok(sb, 'task.get', [S, 'tb'])).task.status).toBe('TODO');
   });

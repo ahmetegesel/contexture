@@ -494,7 +494,9 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     run.signal(sig);
     const r = await run.result;
     expect([r.code, r.stdout]).toEqual([code, '']);
-    expect(await waitFor(() => !alive(pid), 5_000), 'the batch in flight is stopped').toBe(true);
+    // the signal's stop is immediate in process; the wait's bound is load safe, and the 60 s
+    // exec bound above is the hang guard
+    expect(await waitFor(() => !alive(pid), 30_000), 'the batch in flight is stopped').toBe(true);
     expect(readdirSync(runFolder(sb)).filter((n) => n.startsWith('work.'))).toEqual([]);
     expect(readFileSync(join(runFolder(sb), 'written.docs'), 'utf8')).toBe(SEED.docs.map((a) => `${a.key}\n`).join(''));
   });

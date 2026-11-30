@@ -19,10 +19,13 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         b"add" | b"update" => field(root, sub, rest),
         b"start" | b"complete" | b"reopen" | b"drop" | b"show" => status(root, sub, rest),
         b"list" => list(root, rest),
-        other => {
+        // dispatch refuses an unknown word first, so only a dash first argument reaches this
+        // arm: it is no subcommand slot, and the shell answered it with this line
+        other if other.first() == Some(&b'-') => {
             line(&cat(&[b"task: error: unknown subcommand '", other, b"' (add, update, start, complete, reopen, drop, list, show) (ERR_INVALID_ARGUMENT)"]));
             1
         }
+        _ => 1,
     }
 }
 

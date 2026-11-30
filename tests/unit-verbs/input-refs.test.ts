@@ -178,7 +178,10 @@ describe.concurrent('the full address refs on every write path through the verbs
       const t0 = Date.now();
       const r = await unit(sb, 'record', U, '--what=held', ...refs(...eight.slice(0, 7), `unit#${U}/entry/${D}-nope`));
       expect([r.code, r.stderr]).toEqual([1, `record: error: ref 'unit#${U}/entry/${D}-nope': target not found (ERR_ENTITY_NOT_FOUND)\n`]);
-      expect(Date.now() - t0).toBeLessThan(30000);
+      // below the product's 60 s unit lock wait and far above an immediate refusal: a check that
+      // ran after the lock would wait out the held lock and read red here, and host load cannot
+      // stretch an immediate refusal that far
+      expect(Date.now() - t0).toBeLessThan(50_000);
       const pending = unit(sb, 'record', U, '--what=eight refs', `--slug=${D}-e8`, ...refs(...eight));
       await new Promise((res) => setTimeout(res, 300));
       release();

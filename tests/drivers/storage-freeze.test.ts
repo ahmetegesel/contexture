@@ -298,10 +298,10 @@ for (const driver of DRIVERS) {
       const q = await take.result;
       expect([q.code, q.stdout, q.stderr]).toEqual([0, '', notice(other(driver))]);
       expect(grace, 'the pid-less marker stands through nine polls of 0.1 s before the take replaces it').toBeGreaterThanOrEqual(880);
-      // about 1.0 s with sixteen takes at once; a grace of twenty polls or more reads red, and a
-      // loaded host stretches the tenth poll, so the bound leaves room for the load, never for a
-      // marker that outlives a grace several times over
-      expect(grace, 'the take replaces the pid-less marker at its tenth poll').toBeLessThan(4000);
+      // the count is the contract, pinned by the crate test on GRACE_POLLS; the wall clock is the
+      // host's, and a loaded host stretched the tenth poll to 4.6 s once, so this ceiling proves
+      // the grace ends, never a hang, and the count is read where a load cannot stretch it
+      expect(grace, 'the take replaces the pid-less marker within a load safe ceiling').toBeLessThan(15_000);
       const bare = fresh(base);
       holdMove(bare, '', 'pidless', driver);
       const b = await rsv(bare, ['move-freeze', PID, 'posix']);

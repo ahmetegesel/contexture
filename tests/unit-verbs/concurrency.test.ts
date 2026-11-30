@@ -80,7 +80,10 @@ describe.concurrent('concurrent writers of one unit serialize: no refusal, no re
     const started = Date.now();
     const [ab, ba] = await Promise.all([unit(sb, 'transfer', 'xa', 'xb', '--task=ta'), unit(sb, 'transfer', 'xb', 'xa', '--task=tb')]);
     expect([ab.code, ab.stderr, ba.code, ba.stderr]).toEqual([0, '', 0, '']);
-    expect(Date.now() - started).toBeLessThan(30_000);
+    // both calls take the unit locks in bytewise order, so a wrong order refuses
+    // ERR_STORAGE_LOCKED after the product's 60 s wait; the rc 0s prove no deadlock and this
+    // ceiling only catches a hang above that wait under host load
+    expect(Date.now() - started).toBeLessThan(120_000);
     expect((await unit(sb, 'task', 'show', 'xb', 'ta')).code).toBe(0);
     expect((await unit(sb, 'task', 'show', 'xa', 'tb')).code).toBe(0);
     expect(residueHits(sb)).toBe(0);

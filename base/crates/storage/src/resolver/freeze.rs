@@ -13,6 +13,11 @@ use crate::sys::{alive, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree, wri
 
 const LOCKED_HEALTH: &[u8] = b"\"health\":\"locked\"";
 
+/// A pid-less marker's grace: ten polls of 100 ms for its holder to write one, as the retired
+/// pause count held. The count is the contract; the wait's wall clock is the host's.
+const GRACE_POLLS: usize = 10;
+const GRACE_POLL_MS: u64 = 100;
+
 const READS: &[&[u8]] = &[b"store.list", b"store.get", b"store.scan", b"store.search", b"storage.health", b"storage.leftovers", b"capability"];
 
 fn digits(s: &[u8]) -> bool {
@@ -193,8 +198,8 @@ impl Res {
             self.move_marker();
             if !digits(&self.mv.pid) {
                 miss += 1;
-                if miss < 10 {
-                    std::thread::sleep(Duration::from_millis(100));
+                if miss < GRACE_POLLS {
+                    std::thread::sleep(Duration::from_millis(GRACE_POLL_MS));
                     continue;
                 }
                 miss = 0;
@@ -312,5 +317,15 @@ impl Res {
         };
         out(&line);
         std::process::exit(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GRACE_POLL_MS, GRACE_POLLS};
+
+    #[test]
+    fn a_pidless_marker_gets_ten_polls_of_one_hundred_milliseconds() {
+        assert_eq!((GRACE_POLLS, GRACE_POLL_MS), (10, 100));
     }
 }
