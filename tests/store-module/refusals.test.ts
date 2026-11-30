@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { execBytes } from '../support/unit';
-import { latin1 } from '../unit-verbs/inputs';
+import { BAD_REFS, GOOD_REFS, latin1 } from '../unit-verbs/inputs';
 import { declare, EXISTS, INV, MISSING, refused, snapshot, store, storeState, SV } from './support';
 
 const FIELDS = ['what: required line', 'status: optional line one-of OPEN|DONE default OPEN', 'note: optional block', 'tags: optional line list'];
@@ -44,11 +44,24 @@ const CASES: Case[] = [
   ['a set on a missing record', ['set', 'items/none', '--what=w'], '', MISSING, "record 'items/none' not found"],
   ['a set on a retired record', ['set', 'items/gone', '--what=w'], '', MISSING, "record 'items/gone' is retired (a deleted id is never handed out again)"],
   ['a delete of a missing record', ['delete', 'items/none'], '', MISSING, "record 'items/none' not found"],
+  ['a check naming a malformed container', ['check', 'a.b'], '', INV, "malformed container name 'a.b' (letters, digits, underscore, and dash, starting with a letter or digit)"],
+  ['a check naming an empty container', ['check', ''], '', INV, "malformed container name '' (letters, digits, underscore, and dash, starting with a letter or digit)"],
   ['a block body holding a NUL', ['put', 'items/nulbyte', '--what=w', '--stdin=note'], 'a\0b', INV, "field 'note': the block body holds a NUL byte"],
   ['a set block body holding a NUL', ['set', 'items/held', '--stdin=note'], 'a\0b', INV, "field 'note': the block body holds a NUL byte"],
   ['a set leaving a required field absent', ['set', 'items/held', '--unset=what'], '', SV, "field 'what' is required: unset would leave it absent"],
   ['a set into an undeclared container', ['set', 'nope/x', '--what=w'], '', SV, "container 'nope' is not declared (put containers/nope declares it)"],
 ];
+
+describe.concurrent('the store ref shape, the retired library matrix carried forward', () => {
+  it.for(BAD_REFS.filter((r) => r !== ''))('[the-record-r18] refuses %j by the full address shape', async (ref) => {
+    refused(await store(sandbox(), ['set', 'items/held', `--add-ref=${ref}`]), 'set', INV, `malformed ref '${ref}': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes`);
+  });
+
+  it.for(GOOD_REFS)('[the-record-r18] takes the full address %j', async (ref) => {
+    const r = await store(sandbox(), ['set', 'items/held', `--add-ref=${ref}`]);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+  });
+});
 
 describe.concurrent('the store write refusals: rc 1, one line, nothing written', () => {
   it.each(CASES)('[store-r4] refuses %s', async (_name, argv, input, code, message) => {
