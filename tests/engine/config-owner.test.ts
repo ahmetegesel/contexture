@@ -132,6 +132,22 @@ describe.concurrent('the configuration owner: the reader grammar', () => {
       ].join('\n'),
     );
   });
+
+  it('refuses a schema file it cannot read rc 2 and one holding a NUL byte rc 1 through ctx config', async ({ onTestFinished }) => {
+    const sb = stage('posix', 'cfg-schema-file');
+    const dir = join(sb, '.contexture/modules/badschema');
+    put(join(dir, 'module'), '# summary: a schema file probe\n');
+    put(join(dir, 'config'), 'count: optional integer default 2\n');
+    if (!ROOT_USER) {
+      chmodPlant(join(dir, 'config'), 0o200, 0o644, onTestFinished);
+      const unreadable = await run(sb, ['config', 'schema', 'badschema']);
+      expect([unreadable.code, unreadable.stderr]).toEqual([2, 'ctx config (badschema): error: cannot read schema file (ERR_STORAGE_READ)\n']);
+      chmodSync(join(dir, 'config'), 0o644);
+    }
+    writeFileSync(join(dir, 'config'), Buffer.from('count: optional integer\0default 2\n'));
+    const nul = await run(sb, ['config', 'schema', 'badschema']);
+    expect([nul.code, nul.stderr]).toEqual([1, 'ctx config (badschema): error: schema file contains a NUL byte (ERR_INVALID_ARGUMENT)\n']);
+  });
 });
 
 describe.concurrent('the configuration owner: the locked writer and preservation', () => {
