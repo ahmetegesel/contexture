@@ -13,14 +13,14 @@ top README.
 ```
 
 The engine discovers `.contexture/modules/unit/`, reads the summary for `ctx help`, and
-takes the verb table from the binary, which carries every verb's help block and the verbs
-that answer in process: `load`, `board`, `audit`, `entry`, `get`, `list`, `refs-to`,
-`search`, `refresh`, `bootstrap`, `close`, `finding`, `objective`, `record`, `refs`,
-`reopen`, `stamp`, and `task`. A verb file left in `scripts/*` (an extension-less file
-with a `# summary:` header) is the implementation the binary has not replaced yet:
-`diagnose`, `migrate`, and `transfer`. `scripts/data` carries no summary and is private: it
-is the native data program the build places there, never a verb; the 21 verbs are the
-record's public surface, and `ctx session` is retired (a line naming `ctx unit`).
+takes the verb table from the binary, which carries every verb's help block and answers all
+21 verbs in process. No verb file is left in `scripts/*`: `scripts/data` carries no summary
+and is private, the native data program the build places there, never a verb. The 21 verbs
+are the record's public surface, and `ctx session` is retired (a line naming `ctx unit`).
+The unit module's `lib/` keeps three files whose callers are the lane module's scripts and
+rhythm's `current` until phase D ports them: `verb.sh` (the shared verb shell),
+`render.awk` (the renderer those scripts use), and `migrate.awk`, whose suggest mode still
+computes a retired ref's full address in their write refusals.
 
 The record operations live in the binary's record crate, split by the verb family they
 serve: `engine` (the fetch, the stage, the commit, and each function's required
@@ -42,30 +42,25 @@ laws              the sweep-consent law under @laws (no sweep that writes withou
 data              the storage declaration (the namespace is the folder name, unit):
                   root .contexture/units, fallback_root .contexture/sessions, suffix .md,
                   key <unit>/<path...>, the document set as seven unsearched lines
-scripts/<verb>    the 3 record verbs the binary has not replaced (sh), each sourcing
-                  lib/verb.sh: diagnose, migrate, transfer
-scripts/data      the record operations over the storage layer, and outside them
-                  unit.migrate (the migrations behind migrate), unit.sweep (the
-                  sweep behind migrate --sweep), and unit.transfer (the move
-                  behind transfer): the native data program the build places
-                  here (private), its code in the binary's record crate
-lib/migrate.awk   the pointer rewrite: the tokenizer, the class table, the census, NOTE,
-                  run by unit.migrate for ctx unit migrate; its suggest classes are also
-                  the write refusals' full addresses, which the binary ports in refs_wire
-lib/verb.sh       the shared verb shell of the three remaining scripts: the payload wire,
-                  the call, the rendering
-lib/render.awk    the renderer the three remaining scripts use (the transfer and migrate
-                  views); the binary renders every other view itself
+scripts/data      the record operations over the storage layer, and unit.sweep and
+                  unit.transfer: the native data program the build places here
+                  (private), its code in the binary's record crate
+lib/migrate.awk   the suggest classes alone, the full address a retired ref is written
+                  as; the lane scripts' write refusals still read them through verb.sh
+lib/verb.sh       the shared verb shell the lane module's four scripts and rhythm's
+                  current source: the payload wire, the call, the rendering
+lib/render.awk    the renderer those scripts use for their views
 ```
 
 ## The sections below
 
 The behavior sections below were written over the shell implementations, and they name its
-functions. The rule each states is the record crate's for the verbs that answer in process:
-the engine's fetch, stage, commit, and lock; the record root move the storage layer's batch
-does; the deprecated root notice `wire::call` reports; the leftovers nudge `list` runs; the
-ref check `refs_wire`; and the exact search `search`. They are the shell's, unchanged, for
-the three verb scripts left.
+functions. The rule each states is the record crate's and the engine's for the verbs that
+answer in process: the engine's fetch, stage, commit, and lock; the deprecated root notice
+`wire::call` reports; the leftovers nudge `list` runs; the ref check `refs_wire`; and the
+exact search `search`. The three shell-era migrations (the root move, the pointer rewrite,
+and the residual scan) are not ported: `ctx unit migrate` serves `--sweep` alone and
+refuses every other form naming v0.85.0.
 
 ## The artifact model
 
@@ -197,140 +192,95 @@ relay, so a child ending rc 0 hands its held warning to that hold instead of pri
 and refresh's exit prints the merged relay once, deduplicated, after its answer, only when
 refresh ends rc 0.
 
-`unit.migrate [--dry-run|--collect] <unit>...|--all` stands outside the record's operations: it
-checks every named unit is held (or lists every unit by its state key under `--all`),
-then per unit under its unit lock promotes it through `store.promote unit <unit>/` (asking
-`store_has store.promote` once first; never under `--dry-run`) and rewrites its pointers
-(`lib/migrate.awk` over every artifact value as stored, the census rows into the verb's
-census folder, the changed values through one `store.batch`, no record operation, so a
-CLOSED unit is reached), runs the residual scan `u_mig_residual` over what each unit is left
-holding (its own awk, apart from the tokenizer: every token still holding an old pointer
-form outside NOTE, CLOSES, and SUPERSEDES lines and `ref_sessions`, one row each into
-`residual.tsv`, which the verb tallies by the census after's class for the same token on the
-same line, trailing colons stripped on both sides, since the scan cuts a colon a census row
-keeps), stops at the first refusal, re-framed as
-`unit.migrate: error: unit '<unit>': <message>`, and answers
-`{"promote":<bool>,"moved":N,"rewritten":N,"migrated":N}`, migrated counting the units
-either migration changed; the sweep prints no warning. Under an address forward (the verb's
-`--forward=<old prefix>=<new prefix>`, exported as `MG_FWD_OLD` and `MG_FWD_NEW`; the verb
-refuses a malformed one before any read: `mg_prefix_ok` checks each side's full address
-shape, a retired short form, a placeholder character (`<`, `>`, `*`, or `...`), and the
-slash or hash it must end in, `mg_new_inside` a `file#` new prefix outside the workspace by
-the write check's own rule, the verb library's `vb_path_inside`, then the overlap of the two prefixes), the verb first calls `unit.migrate --collect <unit>...|--all`, which reads the same units with no lock
-and no write and appends each candidate token's forwarded address to `forward.cand` in the
-census folder (`lib/migrate.awk` in its collect mode), answering `{"collected":N}`; the verb
-checks each distinct address once through `vb_ref_state` and writes the answers to
-`forward.tsv`, which the run's two engine passes read through `MG_FWD_CHECK`, and the
-residual scan also lists a token still holding the old prefix. The engine tests a REF
-value's first token ending in a colon for the forward without its colon, the colon going to
-NOTE as the path rule sends it, and the path rule keeps its NOTE word for word when its
-address is forwarded. The posix promotion removes the fallback
-root its move empties, and an empty fallback root when it answers `none`, so `--all` over
-a fully moved store prints `migrated: 0` and leaves no empty deprecated root (a store
-listing no unit reaches no promotion, and its fallback root stays). `ctx unit migrate` is
-its verb.
+`unit.migrate` is not native, and neither is its pointer rewrite: the root move, the
+rewrite, the census, the residual scan, and the `--forward` pass stay on v0.85.0 (AMEND
+decision 1; `record/src/migrate.rs` left git with them). `ctx unit migrate`, the verb in
+`engine/src/unit_verbs/migrate.rs`, refuses every form but `--sweep` rc 1:
+`migrate: error: the root move and the pointer rewrite stay on v0.85.0; the native ctx
+serves ctx unit migrate --sweep alone (ERR_INVALID_ARGUMENT)`. It parses the script's flags
+in its order first and refuses exactly as the script did: a repeated `--dry-run`, `--sweep`,
+or `--delete` as an unknown option, a second `--forward` naming its one use, `--delete`
+without `--sweep`, `--sweep` beside `--forward`, a malformed forward (its shape, a retired
+short form, a placeholder character, neither a slash nor a hash at its end, a `file#` new
+prefix outside the workspace, and two prefixes where one starts with the other), a bare
+call's usage, and a malformed unit or extra argument. The ref check's suggest classes are
+shared with `refs_wire`; `lib/migrate.awk` still serves the lane scripts' refusals.
 
-`unit.sweep [--dry-run] [--delete] <unit>...|--all`, outside the record's operations too, is the
-sweep behind `ctx unit migrate --sweep`. Before any walk or write it reads the installed
-unit declaration through the storage core's data reader (`store-data unit
---with-unsearched`, the reader the driver takes the document rules from) and refuses rc 1
-`ERR_INVALID_ARGUMENT` unless it declares the state unsearched (`unsearched:
-<unit>/state`), since without that line every unit's state is a key outside the document
-rules, which the sweep would take (a partial payload sync, say); a declaration the reader
-cannot answer refuses rc 2. Each named unit (one the storage layer holds), or with `--all` every
-first key segment `store.list` answers in either root (a unit when it holds a
-`<segment>/state` key, else a key segment outside the units), is swept under its unit lock
-through `store_sweep --prefix=<unit>/` (that folder of both roots), then with `--all` the
-top of each root through `store_sweep --loose`, so the two cover both roots whole; one
-stamp (`--stamp=<YYYYMMDD-HHMMSS>-<pid>`, none for a dry run or a delete) names the run's
-backup for every call. A segment whose keys the storage layer holds in both roots (a key of the
-deprecated root that the root holds too, the answer's `shadowed_keys` of the fallback root)
-refuses rc 1 `ERR_ENTITY_EXISTS` before anything of it is swept, the dry run alike, as the
-migration's root move refuses such a unit (`u_sweep_twice`): a dry run reads the count from
-its own answer, and a run asks a dry run of the segment first while the deprecated root is
-walked (one answer showing it absent, undeclared, or not walked ends the asking). It
-rewrites no ref and runs no other migration, so a CLOSED unit is reached. Each storage
-layer answer lands in the folder the verb names (`SW_DIR`, the verb's scratch) as
-`<n>.json`, one `sweep.tsv` line naming the segment's kind (`unit`, `prefix`, or `top` for
-the top of the roots), its name, and the file; `SW_DIR/run` holds the run's stamp once the
-sweep starts, a refused storage layer call writes `SW_DIR/stop` (the items it swept before
-it), and the answer is `{"mode":"move|delete","dry_run":<bool>,"calls":N}`. The verb
-renders each answer through the library's `store_sweep_text` (`summary` per line, labelled
-`unit <unit>:`, `outside the units, key segment <segment>:`, or `outside the units:`, and
-`close` once over them all). The first refusal stops the run naming the unit
-(`unit.sweep: error: unit '<unit>': <the storage layer's message>`), the units swept before
-it staying swept; the verb first prints, through `mg_sweep_partial`, the line of every
-segment swept before it and one line with the run total swept before the stop (those
-answers' items plus the refused call's own count) and the stamp: `stopped: swept <n> items
+`unit.sweep [--dry-run] [--delete] <unit>...|--all` is the sweep behind `ctx unit migrate
+--sweep`, answered in process by the record crate's `sweep.rs`; the verb front is
+`engine/src/unit_verbs/migrate.rs`. Before any walk or write it reads the installed unit
+declaration through the storage core's data reader (`store-data unit --with-unsearched`)
+and refuses rc 1 `ERR_INVALID_ARGUMENT` unless it declares the state unsearched
+(`unsearched: <unit>/state`), since without that line every unit's state is a key outside
+the document rules, which the sweep would take; a declaration the reader cannot answer
+refuses rc 2. Each named unit (one the storage layer holds), or with `--all` every first
+key segment `store.list` answers in either root (a unit when it holds a `<segment>/state`
+key, else a key segment outside the units), is swept under its unit lock through
+`storage.sweep --prefix=<unit>/` (that folder of both roots), then with `--all` the top of
+each root through `--loose`; one stamp (`--stamp=<YYYYMMDD-HHMMSS>-<pid>`, none for a dry
+run or a delete) names the run's backup for every call. A segment whose keys the storage
+layer holds in both roots refuses rc 1 `ERR_ENTITY_EXISTS` before anything of it is swept,
+the dry run alike; a run asks a dry run of the segment first while the deprecated root is
+walked. It rewrites no ref and runs no other migration, so a CLOSED unit is reached. Each
+answer lands in `SW_DIR`, the sweep folder of the verb's scratch, as `<n>.json`, one
+`sweep.tsv` line naming the segment's kind (`unit`, `prefix`, or `top`), its name, and the
+file; `SW_DIR/run` holds the run's stamp once the sweep starts, a refused storage layer call
+writes `SW_DIR/stop` (the items it swept before it). The verb renders each answer through
+`views::sweep_summary` (labelled `unit <unit>:`, `outside the units, key segment
+<segment>:`, or `outside the units:`) and `views::sweep_close` once over them all. The first
+refusal stops the run naming the unit, the units swept before it staying swept; the verb
+first prints, through its own partial reader, the line of every segment swept before it and
+one line with the run total swept before the stop and the stamp: `stopped: swept <n> items
 before the stop, moved into the backup stamped <stamp>`, `..., deleted with no backup
 kept`, `stopped: nothing swept before the stop`, or `dry run: would stop after sweeping <n>
-items; nothing written`; a refusal before the sweep starts (a bad argument, an unknown
-unit, the state guard) prints its line alone. `--dry-run` takes no lock and writes
-nothing. The verb runs the data script as a held child (`vb_call_held`: in the background
-and waited for, so its trap runs at once): on a hangup, an interrupt, or a termination
-`mg_sweep_stop` has `vb_stop_child` send the child and every descendant from one `ps`
-snapshot a termination (a background child ignores an interrupt), wait for each to end at
-its next step with its locks released, and kill any still running after 10 s, then prints
-`migrate: stopped by a signal; ...` naming the run's stamp in the move form and exits 129,
-130, or 143. Like the migrations, it prints no deprecated root warning.
+items; nothing written`; a refusal before the sweep starts prints its line alone.
+`--dry-run` takes no lock and writes nothing. The verb runs the data program as a held child
+in a process group of its own, so a hangup, an interrupt, or a termination reaches it and
+its resolver at once: the handler sends the group a termination, waits up to 10 s for the
+child to end with its locks released, kills the group, prints `migrate: stopped by a
+signal; ...` naming the run's stamp in the move form, and exits 129, 130, or 143. Like the
+migrations, it prints no deprecated root warning.
 
-`unit.transfer [--dry-run] <source> <target>`, outside the record's operations too, is the move
-behind `ctx unit transfer`: the payload carries the selector lists `tasks`, `findings`,
-`entries`, and `groups` and the pointer's `date` and `epoch`. It checks both units are held,
-then reads every other ACTIVE unit lock free through `u_rt_rows` (the per unit body of
-`session.refs_to`, the record crate's refs module with the source as its target) into the
-rows the engine keeps for the moved addresses, so the dry run lists the same outside referrers. A run
-then takes both unit locks in bytewise name order (`LC_ALL=C sort`): `u_lock` keeps its one
-slot and body, the first lock's path moves to `U_LOCK2`, and `u_cleanup` frees both on every
-exit, the timeout of the second while the first is held included. One manifest holds both
-units whole (lanes too, since the forward reaches them), and `lib/ops.awk`
-`f_unit_transfer` refuses (a CLOSED unit, an anchor that is not `A<N>`, a selection the source
-does not hold or whose state forbids the move, a slug or NAME the target holds) or copies
-each open entry to the target journal from its typed fields, moves each task and finding
-(`item_lines` appended, `item_drop` from the source), forwards the exact moved addresses in
-place over every artifact of both units (`fwd_art`, `fwd_line`: the exclusions of the
-migration, an address character before or a slug character after never matching), and
-appends the pointer entry to the source. `stage()` writes each artifact's unit as a third
-stage manifest column and `u_commit` keys each put by it (a document line, which carries
-none, keys by `U_UNIT`), so both units land in one `store.batch`, all or none. The answer is
-`{"source","target","dry_run","tasks","findings","entries","pointer","forwarded","outside"}`;
+`unit.transfer <source> <target> [--dry-run]` is answered in process: the verb front is
+`engine/src/unit_verbs/transfer.rs` and the move is the record crate's `transfer.rs` (the
+`f_unit_transfer` function). The verb checks each selector's shape and the two unit slugs,
+refuses the same unit twice and an empty selection, then sends the selector lists `tasks`,
+`findings`, `entries`, and `groups` with the pointer's `date` and `epoch` as the payload.
+The move checks both units are held and open, reads every other ACTIVE unit lock free
+through the record's refs rows to list the outside referrers, then takes both unit locks in
+bytewise name order; one manifest holds both units whole (lanes too, since the forward
+reaches them). It refuses (a CLOSED unit, an anchor that is not `A<N>`, a selection the
+source does not hold or whose state forbids the move, a slug or NAME the target holds) or
+copies each open entry to the target journal from its typed fields, moves each task and
+finding (its lines appended, the item dropped from the source), forwards the exact moved
+addresses in place over every artifact of both units (an address character before or a slug
+character after never matching), and appends the pointer entry to the source, both units in
+one `store.batch`, all or none. The answer is `{"source","target","dry_run","tasks",
+"findings","entries","pointer","forwarded","outside"}`, rendered by `views::v_transfer`;
 `--dry-run` takes no lock and writes nothing.
 
-The leftovers nudge tells the agent the sweep is due, at the boot read where it speaks to
-the human: `ctx unit list` (every form, after a rendered answer; a refusing render exits
-first) calls the verb library's `vb_leftovers_nudge`, which measures what the record's
-storage holds beyond its documents at most once per period, the local calendar day. The
-day's mark is one stamp in the drawer's scratch, `.contexture/tmp/unit-leftovers.stamp`
-(the engine sweeps only its `verb.*` roots there), holding one line: `<YYYY-MM-DD> <items>
-<bytes>` after a probe, `<YYYY-MM-DD> unknown` when the probe refused or walked no root,
+The leftovers nudge tells the agent the sweep is due: `ctx unit list` (every form, after a
+rendered answer; a refusing render exits first) calls the native list verb's nudge, which
+measures what the record's storage holds beyond its documents at most once per period, the
+local calendar day. The day's mark is one stamp in the drawer's scratch,
+`.contexture/tmp/unit-leftovers.stamp`, holding one line: `<YYYY-MM-DD> <items> <bytes>`
+after a probe, `<YYYY-MM-DD> unknown` when the probe refused or walked no root,
 `<YYYY-MM-DD> probing <pid>` while a listing probes, or `<YYYY-MM-DD> sweeping <pid>` while
-a sweep runs. A sweeping mark holds the probe back only while its pid lives, whatever its
-date (a sweep across midnight still holds it), so a mark whose verb is gone, or that names
-no pid, reads as no mark; any other mark naming today holds it back, so a day costs one
-probe whatever the listings. Otherwise the listing claims the day first (`<date> probing
-<its pid>`, through `vb_stamp_put`: a temp file beside the stamp and one `mv`, refusing an
-entry at the stamp's place that is no regular file), and a drawer that cannot keep the mark
-probes nothing at all, so the throttle always holds; a claim a killed listing left still
-holds the day. The probe is the library's `store_leftovers` over the unit namespace (the
-caller lookup names it), flattened by the storage core's `json.awk` and summed through the
-library's kinds table (`STORE_KINDS_AWK`): every kind of both walked roots, the keys
-outside the document rules among them, with their bytes, so the counts are the sweep dry
-run's closing counts. The count, or `unknown`, is written only while the stamp still reads
-the listing's own claim, so a sweep's mark or clear, or another listing's claim, made while
-it probed stands, and that listing prints nothing (the probe takes no lock, so a sweep may
-run beside it). When the items are more than zero, one line joins the relay, so it prints
-once after the answer and only on rc 0: `NUDGE: the record's storage holds <n> items
-(<bytes> bytes) beyond its documents; the human's word comes first: tell them, show them
-the dry run ctx unit migrate --sweep --dry-run --all, and sweep only on their word, moving
-the leftovers into a backup or deleting them (--delete)` (`1 item` in the singular). It
-names no path and writes nothing to the record. `ctx unit migrate --sweep`, a run and never
-a dry run, writes `<date> sweeping <its pid>` through `vb_leftovers_mark` before its
-`unit.sweep` call and removes the stamp through `vb_leftovers_clear` after it, and in its
-stop trap when a hangup, an interrupt, or a termination stops it, so no listing probes
-while the sweep runs and the next listing measures again, nudging a remainder or nothing; a
-sweep killed outright leaves its mark, which reads as no mark once its pid is gone. The
-load and every other verb carry no nudge: lanes boot by loading their unit, so a load
-nudge would often be spent on a subagent.
+a sweep runs. A sweeping mark holds the probe back only while its pid lives; any other mark
+naming today holds it back, so a day costs one probe whatever the listings, and a drawer
+that cannot keep the mark probes nothing at all. The probe is the storage layer's
+`storage.leftovers` over the unit namespace, summed through `views`' kinds table, so the
+counts are the sweep dry run's closing counts. The count, or `unknown`, is written only
+while the stamp still reads the listing's own claim, and when the items are more than zero
+one line joins the relay: `NUDGE: the record's storage holds <n> items (<bytes> bytes)
+beyond its documents; the human's word comes first: tell them, show them the dry run ctx
+unit migrate --sweep --dry-run --all, and sweep only on their word, moving the leftovers
+into a backup or deleting them (--delete)` (`1 item` in the singular). It names no path.
+`ctx unit migrate --sweep`, a run and never a dry run, writes `<date> sweeping <its pid>`
+before its sweep and removes the stamp after it, and in its stop handler, so no listing
+probes while the sweep runs and the next listing measures again; a sweep killed outright
+leaves its mark, which reads as no mark once its pid is gone. The load and every other verb
+carry no nudge.
 
 ## The ref check
 
