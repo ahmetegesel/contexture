@@ -72,7 +72,8 @@ impl Engine {
             return Err(self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot write the census folder"));
         }
         let _ = std::fs::write(path_of(&q_join(&[&mg_dir, b"/units.txt"])), b"");
-        let _ = std::fs::write(path_of(&q_join(&[&mg_dir, b"/residual.tsv"])), b"");        let all = rest[0] == b"--all";
+        let _ = std::fs::write(path_of(&q_join(&[&mg_dir, b"/residual.tsv"])), b"");
+        let all = rest[0] == b"--all";
         let mut targets: Vec<Vec<u8>> = Vec::new();
         if !all {
             for u in &rest {

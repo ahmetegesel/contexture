@@ -14,8 +14,8 @@ top README.
 
 The engine discovers `.contexture/modules/unit/`, reads the summary for `ctx help`, and
 builds the verb table from `scripts/*`: an extension-less file with a `# summary:` header
-is a verb. `scripts/data` carries no summary and is private; the 21 verbs are the record's
-public surface, and `ctx session` is retired (a line naming `ctx unit`).
+is a verb. `scripts/data` carries no summary and is private: it is the native data program
+the build places there, never a verb; the 21 verbs are the record's public surface, and `ctx session` is retired (a line naming `ctx unit`).
 
 ## Layout
 
@@ -29,19 +29,14 @@ data              the storage declaration (the namespace is the folder name, uni
                   root .contexture/units, fallback_root .contexture/sessions, suffix .md,
                   key <unit>/<path...>, the document set as seven unsearched lines
 scripts/<verb>    the 21 record verbs (sh), each sourcing lib/verb.sh
-scripts/data      the record operations over the storage layer (sh, private), and
-                  outside them unit.migrate (the migrations behind migrate),
-                  unit.sweep (the sweep behind migrate --sweep), and unit.transfer
-                  (the move behind transfer)
+scripts/data      the record operations over the storage layer, and outside them
+                  unit.migrate (the migrations behind migrate), unit.sweep (the
+                  sweep behind migrate --sweep), and unit.transfer (the move
+                  behind transfer): the native data program the build places
+                  here (private), its code in the binary's record crate
 lib/migrate.awk   the pointer rewrite: the tokenizer, the class table, the census, NOTE
 lib/verb.sh       the shared verb shell: the payload wire, the call, the rendering
 lib/render.awk    the one renderer of every text view
-lib/canon.awk     the canonical renderer and the JSON string form
-lib/model.awk     the legacy parse, the typed items, the derived fields, the schema JSON
-lib/ops.awk       the record rules: the writes, the reads, the audit, the liveness
-lib/search.awk    the exact search over the canonical render
-lib/refs.awk      the refs of a write payload
-lib/payfield.awk  one decoded payload value
 ```
 
 ## The artifact model
@@ -54,7 +49,7 @@ current file shapes, so the record order, the preambles, the anchors, the opaque
 the legacy shapes, and the positional liveness survive unchanged. The storage layer is the
 configured driver; the module never names it.
 
-The data script answers the record operations: session (`create`, `list`, `active`, `load`,
+The data program answers the record operations: session (`create`, `list`, `active`, `load`,
 `refload`, `board`, `audit`, `stamp`, `objective`, `refs`, `close`, `reopen`, `units`,
 `refs_to`), task (`add`, `update`, `start`, `complete`, `reopen`, `drop`, `list`,
 `get`), entry (`record`, `get`, `list`, `closure`), finding (`add`, `update`,
