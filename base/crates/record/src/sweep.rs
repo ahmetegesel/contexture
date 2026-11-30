@@ -32,10 +32,13 @@ impl Engine {
             return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"unit.sweep takes the units or --all"));
         }
         // the declaration guard: the installed unit data declares the state unsearched
-        let decl = self.store.data_reader(&self.store.ns.clone(), b"--with-unsearched").map_err(|f| {
-            let msg = first_line_msg(&f.stderr);
-            Fail { rc: 2, stderr: q_join(&[self.label(), b": error: ", &msg, b"\n"]) }
-        })?;
+        let decl = self.store.data_reader(&self.store.ns.clone(), b"--with-unsearched").map_err(|_| Fail {
+        rc: 2,
+        stderr: q_join(&[
+            self.label(),
+            b": error: the installed unit declaration cannot be read, so the sweep cannot rule out taking the states; it swept nothing (ERR_STORAGE_READ)\n",
+        ]),
+    })?;
         if !decl.split(|&c| c == b'\n').any(|l| {
             l.starts_with(b"@unsearched\t") && {
                 let u = &l[12..];

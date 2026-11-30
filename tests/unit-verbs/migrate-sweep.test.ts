@@ -285,6 +285,18 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
     expect(log.calls(), 'the instrument sees the walk once the line is declared').toContain('storage.sweep');
   });
 
+  it('[the-record-r-swp02] a declaration the reader cannot read refuses rc 2 with the sweep line', async () => {
+    const sb = fresh(snap);
+    const data = join(sb, '.contexture/modules/unit/data');
+    writeFileSync(data, 'not a declaration\n');
+    const bad = await unit(sb, 'migrate', '--sweep', '--all');
+    expect([bad.code, bad.stdout, bad.stderr]).toEqual([
+      2,
+      '',
+      'unit.sweep: error: the installed unit declaration cannot be read, so the sweep cannot rule out taking the states; it swept nothing (ERR_STORAGE_READ)\n',
+    ]);
+  });
+
   it('[the-record-r-swp02] --all labels a first key segment holding no unit state apart from the units, the dry run and the run alike', async () => {
     const sb = fresh(snap);
     plant(sb, join(RECORD_ROOT, 'g-a/notes.txt'), '12345');
