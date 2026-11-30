@@ -197,6 +197,9 @@ fn show(root: &[u8], rest: &[Vec<u8>]) -> i32 {
             return unknown(b"finding show", a);
         }
     }
+    if let Some(rc) = write_wire::scratch(root) {
+        return rc;
+    }
     let a = wire::call(root, b"finding.get", unit, &[name.clone()], HashMap::new());
     if a.rc != 0 {
         return wire::through(&a);
@@ -336,6 +339,9 @@ fn drop(root: &[u8], rest: &[Vec<u8>]) -> i32 {
             return unknown(b"finding drop", a);
         }
     }
+    if let Some(rc) = write_wire::scratch(root) {
+        return rc;
+    }
     let a = wire::call(root, b"finding.drop", unit, &[name.clone()], HashMap::new());
     if a.rc != 0 {
         return wire::through(&a);
@@ -364,6 +370,9 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
             b"--json" => json = true,
             _ => return unknown(b"finding list", a),
         }
+    }
+    if let Some(rc) = write_wire::scratch(root) {
+        return rc;
     }
     let a = wire::call(root, b"finding.list", unit, &[which.to_vec()], HashMap::new());
     if a.rc != 0 {

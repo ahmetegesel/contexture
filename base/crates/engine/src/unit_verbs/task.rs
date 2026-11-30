@@ -244,6 +244,9 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
     }
     match sub {
         b"start" | b"reopen" => {
+            if let Some(rc) = write_wire::scratch(root) {
+                return rc;
+            }
             let func: &[u8] = if sub == b"start" { b"task.start" } else { b"task.reopen" };
             let a = wire::call(root, func, unit, &[slug.clone()], HashMap::new());
             if a.rc != 0 {
@@ -264,6 +267,9 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             0
         }
         b"show" => {
+            if let Some(rc) = write_wire::scratch(root) {
+                return rc;
+            }
             let a = wire::call(root, b"task.get", unit, &[slug.clone()], HashMap::new());
             if a.rc != 0 {
                 return wire::through(&a);
@@ -376,6 +382,9 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
             return 1;
         }
     };
+    if let Some(rc) = write_wire::scratch(root) {
+        return rc;
+    }
     let a = wire::call(root, b"task.list", unit, &[canon.to_vec()], HashMap::new());
     if a.rc != 0 {
         return wire::through(&a);

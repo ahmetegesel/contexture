@@ -81,7 +81,8 @@ describe.concurrent('the root installer install.sh', () => {
     expect(executable(join(sb, '.contexture/ctx'))).toBe(true);
 
     const execs = baseExecutables();
-    expect(execs.length).toBeGreaterThanOrEqual(43);
+    // the floor follows the nine write verb scripts deleted with the native write verbs alone
+    expect(execs.length).toBeGreaterThanOrEqual(34);
     for (const rel of execs) expect(executable(join(sb, rel)), rel).toBe(true);
 
     const installedPlugins = readdirSync(join(sb, '.contexture/plugins')).sort();

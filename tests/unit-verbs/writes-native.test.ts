@@ -37,7 +37,7 @@ describe('the unit module writes answer in process with no script in the drawer'
     const writes: readonly (readonly string[])[] = [
       ['bootstrap', 'wn-b', 'the second unit'],
       ['record', 'wn-u', '--what=an event answered in process', `--slug=${D}-wn-e2`, '--thread=none', '--group=wn'],
-      ['record', 'wn-u', '--what=closes it', `--slug=${D}-wn-e3`, '--thread=none', `--closes=${D}-wn-e2 (done: the closer)'`],
+      ['record', 'wn-u', '--what=closes it', `--slug=${D}-wn-e3`, '--thread=none', `--closes=${D}-wn-e2 (done: the closer)`],
       ['task', 'add', 'wn-u', 'wn-t2', '--objective=the second task'],
       ['task', 'update', 'wn-u', 'wn-t2', '--desc=the updated description'],
       ['task', 'start', 'wn-u', 'wn-t2'],
