@@ -48,6 +48,13 @@ describe.concurrent('the store search: the shared search shape', () => {
     expect(t.rows.map((x: { id: string }) => x.id)).toEqual(['a-needle', 'b-plain']);
   });
 
+  it('[store-r9] a limit larger than the platform integer shows every row, never the default 20', async () => {
+    const sb = sandbox();
+    for (let i = 0; i < 25; i++) await store(sb, ['put', `ideas/overflow-${i}`, '--stdin=what'], 'overflow\n');
+    const r = JSON.parse((await store(sb, ['search', 'overflow', '--limit=999999999999999999999999', '--json'])).stdout);
+    expect([r.total, r.rows.length]).toEqual([25, 25]);
+  });
+
   it('[store-r9] the text form of zero hits keeps the ", 0 shown" count', async () => {
     const r = await store(sandbox(), ['search', 'nothing-matches-this']);
     expect([r.code, r.stderr]).toEqual([0, '']);

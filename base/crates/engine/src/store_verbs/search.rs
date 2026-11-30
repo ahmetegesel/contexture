@@ -114,7 +114,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
 }
 
 fn rows(flat: &[u8], query: &[u8], allow: &[Vec<u8>], limit: &[u8], json: bool) -> i32 {
-    let lim: usize = String::from_utf8_lossy(limit).parse().unwrap_or(20);
+    let lim: usize = String::from_utf8_lossy(limit).parse().unwrap_or(usize::MAX);
     let mut found: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     let mut key: Vec<u8> = Vec::new();
     let mut snip: Vec<u8> = Vec::new();
