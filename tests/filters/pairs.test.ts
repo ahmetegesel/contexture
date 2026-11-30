@@ -14,7 +14,7 @@ const PAIRS = join(ROOT, 'tests/filters/pairs');
 describe.concurrent('the builtin run filters byte for byte through the staged ctx run --filter', () => {
   it('[modules-r7] the fixed list is the three native filters, each owning a pair', () => {
     expect([...FILTERS]).toEqual(['diff', 'list', 'log']);
-    expect(pairsOf(FILTERS, PAIRS).length).toBe(3);
+    expect(new Set(pairsOf(FILTERS, PAIRS).map((p) => p.filter))).toEqual(new Set(FILTERS));
   });
 
   it.each(pairsOf(FILTERS, PAIRS).map((p) => [p.name, p] as const))('[modules-r7] %s', async (_name, pair) => {

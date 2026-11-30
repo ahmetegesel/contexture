@@ -1,0 +1,61 @@
+total 42
+.:
+drwxr-xr-x 2 u g 96 Jan 1 00:00 .
+drwxr-xr-x 8 u g 320 Jan 1 00:00 ..
+-rw-r--r-- 1 u g 0 Jan 1 00:00 zero
+-rw-r--r-- 1 u g 1023 Jan 1 00:00 k1023
+-rw-r--r-- 1 u g 1024 Jan 1 00:00 k1024
+-rw-r--r-- 1 u g 1048576 Jan 1 00:00 m1
+lrwxr-xr-x 1 u g 12 Jan 1 00:00 link -> zero
+crw-rw-rw- 1 root wheel 0, 0 Jan 1 00:00 null
+srwxr-xr-x 1 u g 0 Jan 1 00:00 sock
+sub:
+drwxr-xr-x 2 u g 96 Jan 1 00:00 sub
+-rw-r--r-- 1 u g 1610612736 Jan 1 00:00 big
+ls: missing: No such file or directory
+big:
+-rw-r--r-- 1 u g 100 Jan 1 00:00 big-01
+-rw-r--r-- 1 u g 200 Jan 1 00:00 big-02
+-rw-r--r-- 1 u g 300 Jan 1 00:00 big-03
+-rw-r--r-- 1 u g 400 Jan 1 00:00 big-04
+-rw-r--r-- 1 u g 500 Jan 1 00:00 big-05
+-rw-r--r-- 1 u g 600 Jan 1 00:00 big-06
+-rw-r--r-- 1 u g 700 Jan 1 00:00 big-07
+-rw-r--r-- 1 u g 800 Jan 1 00:00 big-08
+-rw-r--r-- 1 u g 900 Jan 1 00:00 big-09
+-rw-r--r-- 1 u g 1000 Jan 1 00:00 big-10
+-rw-r--r-- 1 u g 1100 Jan 1 00:00 big-11
+-rw-r--r-- 1 u g 1200 Jan 1 00:00 big-12
+-rw-r--r-- 1 u g 1300 Jan 1 00:00 big-13
+-rw-r--r-- 1 u g 1400 Jan 1 00:00 big-14
+-rw-r--r-- 1 u g 1500 Jan 1 00:00 big-15
+-rw-r--r-- 1 u g 1600 Jan 1 00:00 big-16
+-rw-r--r-- 1 u g 1700 Jan 1 00:00 big-17
+-rw-r--r-- 1 u g 1800 Jan 1 00:00 big-18
+-rw-r--r-- 1 u g 1900 Jan 1 00:00 big-19
+-rw-r--r-- 1 u g 2000 Jan 1 00:00 big-20
+-rw-r--r-- 1 u g 2100 Jan 1 00:00 big-21
+-rw-r--r-- 1 u g 2200 Jan 1 00:00 big-22
+-rw-r--r-- 1 u g 2300 Jan 1 00:00 big-23
+-rw-r--r-- 1 u g 2400 Jan 1 00:00 big-24
+-rw-r--r-- 1 u g 2500 Jan 1 00:00 big-25
+-rw-r--r-- 1 u g 2600 Jan 1 00:00 big-26
+-rw-r--r-- 1 u g 2700 Jan 1 00:00 big-27
+-rw-r--r-- 1 u g 2800 Jan 1 00:00 big-28
+-rw-r--r-- 1 u g 2900 Jan 1 00:00 big-29
+-rw-r--r-- 1 u g 3000 Jan 1 00:00 big-30
+-rw-r--r-- 1 u g 3100 Jan 1 00:00 big-31
+-rw-r--r-- 1 u g 3200 Jan 1 00:00 big-32
+-rw-r--r-- 1 u g 3300 Jan 1 00:00 big-33
+-rw-r--r-- 1 u g 3400 Jan 1 00:00 big-34
+-rw-r--r-- 1 u g 3500 Jan 1 00:00 big-35
+-rw-r--r-- 1 u g 3600 Jan 1 00:00 big-36
+-rw-r--r-- 1 u g 3700 Jan 1 00:00 big-37
+-rw-r--r-- 1 u g 3800 Jan 1 00:00 big-38
+-rw-r--r-- 1 u g 3900 Jan 1 00:00 big-39
+-rw-r--r-- 1 u g 4000 Jan 1 00:00 big-40
+-rw-r--r-- 1 u g 4100 Jan 1 00:00 big-41
+-rw-r--r-- 1 u g 4200 Jan 1 00:00 big-42
+drwxr-xr-x 2 u g 96 Jan 1 00:00 dir-01
+drwxr-xr-x 2 u g 96 Jan 1 00:00 dir-02
+drwxr-xr-x 2 u g 96 Jan 1 00:00 dir-03

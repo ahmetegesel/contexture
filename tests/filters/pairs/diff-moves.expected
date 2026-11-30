@@ -1,0 +1,24 @@
+commit feedface
+diff (rename): old.txt -> new.txt
+@@ -1,6 +1,6 @@
+ one
+  ... (3 context lines collapsed; COMPACT_DISABLE=1 for the raw stream)
+ five
+-six
++six!
+diff (new): n.txt
+@@ -0,0 +1,2 @@
++alpha
++beta
+diff (deleted): d.txt
+@@ -1,2 +0,0 @@
+-alpha
+-beta
+diff: m.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
+ gamma
+ delta
++beta
+\ No newline at end of file

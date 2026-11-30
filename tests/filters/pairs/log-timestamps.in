@@ -1,0 +1,20 @@
+2026-09-21T10:00:00Z connection reset, retrying
+2026-09-21T10:00:01Z connection reset, retrying
+2026-09-21 10:00:02.5+03:00 connection reset, retrying
+[2026-09-21T10:00:03Z] connection reset, retrying
+[10:00:04] connection reset, retrying
+10:00:05 connection reset, retrying
+2026-09-21T10:00:06+1 malformed zone
+2026-09-21T10:00:07+1 malformed zone
+10:00:08
+10:00:09
+request completed in 42ms
+request completed in 42ms
+request completed in 42ms
+request completed in 42ms
+request completed in 42ms
+request completed in 42ms
+
+same line twice
+same line twice
+tail line with no final newline

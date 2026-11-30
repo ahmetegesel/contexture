@@ -1,0 +1,41 @@
+commit feedface
+diff --git a/old.txt b/new.txt
+similarity index 50%
+rename from old.txt
+rename to new.txt
+--- a/old.txt
++++ b/new.txt
+@@ -1,6 +1,6 @@
+ one
+ two
+ three
+ four
+ five
+-six
++six!
+diff --git a/n.txt b/n.txt
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/n.txt
+@@ -0,0 +1,2 @@
++alpha
++beta
+diff --git a/d.txt b/d.txt
+deleted file mode 100644
+index 1111111..0000000
+--- a/d.txt
++++ /dev/null
+@@ -1,2 +0,0 @@
+-alpha
+-beta
+diff --git a/m.txt b/m.txt
+--- a/m.txt
++++ b/m.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
+ gamma
+ delta
++beta
+\ No newline at end of file

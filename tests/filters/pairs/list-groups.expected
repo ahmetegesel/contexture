@@ -1,0 +1,49 @@
+.:
+[file] 0B      zero
+[file] 1023B   k1023
+[file] 1.0K    k1024
+[file] 1.0M    m1
+[link] 12B     link -> zero
+[dev]  0,      00:00 null
+[dev]  0B      sock
+sub:
+[dir]  96B     sub/
+[file] 1.5G    big
+ls: missing: No such file or directory
+big:
+[file] 100B    big-01
+[file] 200B    big-02
+[file] 300B    big-03
+[file] 400B    big-04
+[file] 500B    big-05
+[file] 600B    big-06
+[file] 700B    big-07
+[file] 800B    big-08
+[file] 900B    big-09
+[file] 1000B   big-10
+[file] 1.1K    big-11
+[file] 1.2K    big-12
+[file] 1.3K    big-13
+[file] 1.4K    big-14
+[file] 1.5K    big-15
+[file] 1.6K    big-16
+[file] 1.7K    big-17
+[file] 1.8K    big-18
+[file] 1.9K    big-19
+[file] 2.0K    big-20
+[file] 2.1K    big-21
+[file] 2.1K    big-22
+[file] 2.2K    big-23
+[file] 2.3K    big-24
+[file] 2.4K    big-25
+[file] 2.5K    big-26
+[file] 2.6K    big-27
+[file] 2.7K    big-28
+[file] 2.8K    big-29
+[file] 2.9K    big-30
+[file] 3.0K    big-31
+[file] 3.1K    big-32
+[file] 3.2K    big-33
+[file] 3.3K    big-34
+[file] 3.4K    big-35
+  ... (10 additional entries collapsed: 7 files, 3 dirs)

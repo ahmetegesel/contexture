@@ -1,0 +1,8 @@
+[repeated 6 times] 2026-09-21T10:00:00Z connection reset, retrying
+[repeated 2 times] 2026-09-21T10:00:06+1 malformed zone
+10:00:08
+10:00:09
+[repeated 6 times] request completed in 42ms
+
+[repeated 2 times] same line twice
+tail line with no final newline
