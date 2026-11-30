@@ -1,0 +1,328 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { exec, launch, type Launched, type Run } from '../support/exec';
+import { addFile, extPath, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
+import { ROOT_USER } from '../support/plants';
+import { fresh, seedSteps } from '../support/snapshot';
+import { stage } from '../support/stage';
+import { put, treeState } from '../support/tree';
+
+// a feature package's install, upgrade, kept data take back, and uninstall SIGKILLed through
+// their overlay: the dead run's note in its stage is settled by the next run of the package
+// before its preflight, back to the recorded state when the record did not land, forward when
+// it did, so the tree and the record end consistent with the module data intact and no stage
+// or scratch left
+
+const PKG = 'pkg-crash';
+const NS = 'memos';
+const FILES = 24;
+const RHYTHMS = Array.from({ length: FILES }, (_, i) => `rhythms/r${String(i).padStart(2, '0')}.md`);
+const MODULE = ['modules/memos/module', 'modules/memos/data', 'modules/memos/scripts/put'];
+const TARGETS = [...MODULE, ...RHYTHMS].sort();
+// the upgrade's own changed files: the module file and every rhythm, the dropped one aside,
+// plus the added one
+const UPGRADE_FILES = ['modules/memos/module', ...RHYTHMS.filter((p) => !p.endsWith('r05.md')), 'rhythms/r99.md'].sort();
+
+const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input, timeout: 600_000 });
+const install = (sb: string): Promise<Run> => ctx(sb, ['package', 'install', join(sb, 'catalog', PKG)]);
+const uninstallPkg = (sb: string, answer: '--keep-data' | '--delete-data'): Promise<Run> => uninstall(sb, PKG, answer);
+
+function writePackage(sb: string, version: string): string {
+  const p = newPkg(sb, PKG);
+  const dir = join(p, '.contexture/extensions/modules', NS);
+  put(join(dir, 'module'), `# summary: the ${NS} module of ${PKG}\n# version: ${version}\n# description:\n# A memo fixture module.\n`);
+  put(join(dir, 'data'), 'key: <a>/<b>\n');
+  put(join(dir, 'scripts/put'), '#!/bin/sh\n# summary: save a memo\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null\n', 0o755);
+  for (let i = 0; i < FILES; i++) addFile(p, `rhythms/r${String(i).padStart(2, '0')}.md`, `# r${i}\nuse when: never\nactivation: propose\n1. STEP: step ${version}`);
+  writeManifest(p, version);
+  return p;
+}
+
+// the package's rhythms change at v2, one is dropped from the payload and one is added, so an
+// upgrade both replaces and removes recorded files
+function upgradePackage(sb: string): string {
+  const p = writePackage(sb, '2.0.0');
+  rmSync(join(p, '.contexture/extensions/rhythms/r05.md'));
+  addFile(p, 'rhythms/r99.md', '# r99\nuse when: never\nactivation: propose\n1. STEP: step 2.0.0');
+  writeManifest(p, '2.0.0');
+  return p;
+}
+
+const ext = (sb: string): string => extPath(sb);
+const state = (sb: string): string => extPath(sb, '.state');
+const kept = (sb: string, ns = NS): string => extPath(sb, `.state/retained/${ns}`);
+const keyTree = (sb: string): string => treeState(join(sb, NS));
+
+// the world the matrix compares: the package's extension tree (the record area aside), its
+// install record, and the kept data declarations
+function world(sb: string): string {
+  const tree = treeState(ext(sb))
+    .split('\n')
+    .filter((l) => l !== '.state/' && l !== '.state' && !l.startsWith('.state/'))
+    .join('\n');
+  const rec = existsSync(recordPath(sb, PKG)) ? recordText(sb, PKG) : '';
+  return `tree:\n${tree}\nrecord:\n${rec}\nretained:\n${treeState(join(state(sb), 'retained'))}`;
+}
+
+// posix cksum's '<crc>:<size>', the record's own column; the null check below pins it
+const CRC = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i << 24;
+  for (let k = 0; k < 8; k++) c = c & 0x80000000 ? (c << 1) ^ 0x04c11db7 : c << 1;
+  CRC[i] = c >>> 0;
+}
+function cksum(buf: Buffer): string {
+  let c = 0;
+  for (const b of buf) c = ((c << 8) ^ CRC[((c >>> 24) ^ b) & 0xff]) >>> 0;
+  let n = buf.length;
+  while (n !== 0) {
+    c = ((c << 8) ^ CRC[((c >>> 24) ^ (n & 0xff)) & 0xff]) >>> 0;
+    n = Math.floor(n / 256);
+  }
+  return `${(~c) >>> 0}:${buf.length}`;
+}
+const perm = (mode: number): string => {
+  const bit = (m: number, c: string): string => (mode & m ? c : '-');
+  return `${bit(0o400, 'r')}${bit(0o200, 'w')}${bit(0o100, 'x')}${bit(0o040, 'r')}${bit(0o020, 'w')}${bit(0o010, 'x')}${bit(0o004, 'r')}${bit(0o002, 'w')}${bit(0o001, 'x')}`;
+};
+const fileState = (p: string): string => `${perm(statSync(p).mode & 0o777)} ${cksum(readFileSync(p))}`;
+const recordFiles = (sb: string): { mode: string; crc: string; path: string }[] =>
+  (existsSync(recordPath(sb, PKG)) ? recordText(sb, PKG) : '')
+    .split('\n')
+    .filter((l) => l.startsWith('file '))
+    .map((l) => {
+      const [kind, mode, crc, path] = l.split(' ');
+      expect(kind).toBe('file');
+      return { mode, crc, path };
+    });
+
+// every recorded file stands with its mode and cksum; every file under the extension root is
+// recorded; no line names a file that is absent
+function recordConsistent(sb: string): void {
+  const files = recordFiles(sb);
+  for (const f of files) {
+    const p = join(sb, f.path);
+    expect(existsSync(p), `recorded ${f.path} is absent`).toBe(true);
+    expect(fileState(p), `recorded ${f.path} changed`).toBe(`${f.mode} ${f.crc}`);
+  }
+  const recorded = new Set(files.map((f) => f.path));
+  const walk = (d: string): void => {
+    for (const n of readdirSync(d)) {
+      const p = join(d, n);
+      const rel = p.slice(sb.length + 1);
+      if (rel.startsWith('.contexture/extensions/.state')) continue;
+      if (statSync(p).isDirectory()) {
+        walk(p);
+        continue;
+      }
+      expect(recorded.has(rel), `${rel} is not recorded`).toBe(true);
+    }
+  };
+  if (existsSync(ext(sb))) walk(ext(sb));
+}
+
+const scratch = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.') || n.startsWith('pkg-uninstall.'));
+const stages = (sb: string): string[] => (existsSync(state(sb)) ? readdirSync(state(sb)).filter((n) => n.startsWith('.stage.')) : []);
+const notes = (sb: string): string[] => stages(sb).flatMap((s) => ['plan', 'done'].filter((m) => existsSync(join(state(sb), s, m))).map((m) => `${s}/${m}`));
+
+type Point = { plan: number } | { stage: number } | { file: string; marker?: string; gone?: boolean } | { record: number; marker?: string; gone?: boolean } | { done: number } | { stageGone: number };
+
+// at least twenty instants over each run: the note's arrival, the middle and end of the overlay
+// moves, the record's rename, the note's commit marker, and the stage's removal
+const spread = (files: readonly string[], marker?: string, gone?: boolean): Point[] => {
+  const n = files.length;
+  const at = [...new Set([0, 1, 2, 4, 7, 11, 15, Math.floor(n * 0.8), n - 1])].filter((i) => i >= 0 && i < n);
+  return at.map((i) => ({ file: files[i], ...(marker === undefined ? {} : { marker }), ...(gone ? { gone } : {}) }) as Point);
+};
+const points = (kind: 'install' | 'upgrade' | 'uninstall'): Point[] => [
+  { stage: 0 },
+  { stage: 3 },
+  { plan: 0 },
+  { plan: 3 },
+  { plan: 8 },
+  ...spread(kind === 'upgrade' ? UPGRADE_FILES : TARGETS, kind === 'upgrade' ? '2.0.0' : undefined, kind === 'uninstall'),
+  ...(kind === 'uninstall' ? [{ record: 0, gone: true }, { record: 2, gone: true }, { record: 6, gone: true }] : [
+    { record: 0, ...(kind === 'upgrade' ? { marker: 'version 2.0.0' } : {}) },
+    { record: 2, ...(kind === 'upgrade' ? { marker: 'version 2.0.0' } : {}) },
+    { record: 6, ...(kind === 'upgrade' ? { marker: 'version 2.0.0' } : {}) },
+  ]),
+  { done: 0 },
+  { done: 2 },
+  { done: 6 },
+  { stageGone: 0 },
+  { stageGone: 2 },
+];
+
+// a watcher process that kills the run's process group at its point, polling with the shell's
+// own test so the kill never waits on the test's event loop; spawned before the test awaits
+const watcher = (script: string, args: string[]): ChildProcess => spawn('/bin/sh', ['-c', script, 'sh', ...args], { stdio: 'ignore' });
+const KILL = 'kill -s KILL -- "-$2"';
+const whenPlan = (stageDir: string, delay: number, pgid: number): ChildProcess =>
+  watcher(`until [ -e "$1/plan" ]; do :; done; sleep "$3"; ${KILL}`, [stageDir, String(pgid), String(delay)]);
+const whenPlanAt = (stageDir: string, delay: number, pgid: number): ChildProcess =>
+  watcher(`until [ -e "$1" ]; do :; done; sleep "$3"; ${KILL}`, [stageDir, String(pgid), String(delay)]);
+const whenExists = (p: string, pgid: number): ChildProcess => watcher(`until [ -e "$1" ]; do :; done; ${KILL}`, [p, String(pgid)]);
+const whenHolds = (p: string, marker: string, pgid: number): ChildProcess => watcher(`until grep -q "$3" "$1" 2>/dev/null; do :; done; ${KILL}`, [p, String(pgid), marker]);
+const whenGone = (p: string, pgid: number): ChildProcess => watcher(`while [ -e "$1" ]; do :; done; ${KILL}`, [p, String(pgid)]);
+
+interface Landing {
+  at: string;
+  code: number;
+  note: string | undefined;
+  stage: string | undefined;
+}
+
+async function killAt(sb: string, launched: Launched, at: Point): Promise<Landing> {
+  const pid = launched.child.pid ?? 0;
+  const dir = join(state(sb), `.stage.${pid}`);
+  const rec = recordPath(sb, PKG);
+  let w: ChildProcess | undefined;
+  let atLabel: string;
+  if ('plan' in at) {
+    w = whenPlan(dir, at.plan, pid);
+    atLabel = `plan +${at.plan} ms`;
+  } else if ('stage' in at) {
+    w = whenPlanAt(dir, at.stage, pid);
+    atLabel = `stage +${at.stage} ms`;
+  } else if ('file' in at) {
+    const p = join(ext(sb), at.file);
+    w = at.gone ? whenGone(p, pid) : at.marker === undefined ? whenExists(p, pid) : whenHolds(p, at.marker, pid);
+    atLabel = `${at.gone ? 'after' : 'after'} ${at.file}${at.marker ? ' reads v2' : at.gone ? ' went' : ' appeared'}`;
+  } else if ('record' in at) {
+    w = at.gone ? whenGone(rec, pid) : at.marker === undefined ? whenExists(rec, pid) : whenHolds(rec, at.marker, pid);
+    atLabel = `${at.gone ? 'after the record went' : `record${at.marker ? ' reads v2' : ''}`} +${at.record} ms`;
+  } else if ('done' in at) {
+    w = whenExists(join(dir, 'done'), pid);
+    atLabel = `done +${at.done} ms`;
+  } else {
+    w = whenGone(dir, pid);
+    atLabel = `stage gone +${at.stageGone} ms`;
+  }
+  const r = await launched.result;
+  w?.kill('SIGKILL');
+  return { at: atLabel, code: r.code, note: notes(sb)[0], stage: stages(sb)[0] };
+}
+
+// module data intact right after the kill: a delete only after the record went, a kept
+// declaration made before it goes, a take back only after the record landed
+function rightAfterKill(sb: string, scenario: string): void {
+  const hasRecord = existsSync(recordPath(sb, PKG));
+  if (scenario === 'takeback' && !hasRecord) {
+    expect(existsSync(join(kept(sb), 'data')), 'the take back removed the kept declaration before the record landed').toBe(true);
+  }
+  if (scenario === 'uninstall-delete' && hasRecord) {
+    expect(keyTree(sb), 'a delete removed keys before the record went').not.toBe('');
+  }
+  if (scenario === 'uninstall-keep' && !hasRecord) {
+    expect(existsSync(join(kept(sb), 'data')), 'the keep declaration is absent after the record went').toBe(true);
+  }
+}
+
+interface Scenario {
+  name: string;
+  kind: 'install' | 'upgrade' | 'uninstall';
+  seed: string;
+  kill: (sb: string) => Launched;
+  next: (sb: string) => Promise<Run>;
+  keys: string[];
+}
+
+const scenarios: Scenario[] = [
+  { name: 'first', kind: 'install', seed: 'before-first', kill: (sb) => launch('./.contexture/ctx', ['package', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
+  { name: 'upgrade', kind: 'upgrade', seed: 'before-upgrade', kill: (sb) => launch('./.contexture/ctx', ['package', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
+  { name: 'takeback', kind: 'install', seed: 'before-takeback', kill: (sb) => launch('./.contexture/ctx', ['package', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: ['a/one'] },
+  {
+    name: 'uninstall-delete',
+    kind: 'uninstall',
+    seed: 'before-uninstall-delete',
+    kill: (sb) => launch('./.contexture/ctx', ['package', 'uninstall', PKG, '--delete-data'], { cwd: sb, group: true }),
+    next: (sb) => uninstallPkg(sb, '--delete-data'),
+    keys: [],
+  },
+  {
+    name: 'uninstall-keep',
+    kind: 'uninstall',
+    seed: 'before-uninstall-keep',
+    kill: (sb) => launch('./.contexture/ctx', ['package', 'uninstall', PKG, '--keep-data'], { cwd: sb, group: true }),
+    next: (sb) => uninstallPkg(sb, '--keep-data'),
+    keys: ['a/one'],
+  },
+];
+
+describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay settles a dead run before its preflight', { concurrent: false }, () => {
+  const steps = seedSteps('installer-crash', [
+    { name: 'before-first', build: async (sb) => void writePackage(sb, '1.0.0') },
+    {
+      name: 'before-upgrade',
+      from: 'before-first',
+      build: async (sb) => {
+        expect((await install(sb)).code).toBe(0);
+        upgradePackage(sb);
+      },
+    },
+    {
+      name: 'before-takeback',
+      from: 'before-upgrade',
+      build: async (sb) => {
+        expect((await ctx(sb, [NS, 'put', 'a/one'], 'one\n')).code).toBe(0);
+        expect((await uninstallPkg(sb, '--keep-data')).code).toBe(0);
+      },
+    },
+    {
+      name: 'before-uninstall-delete',
+      from: 'before-upgrade',
+      build: async (sb) => {
+        expect((await ctx(sb, [NS, 'put', 'a/one'], 'one\n')).code).toBe(0);
+        expect((await ctx(sb, [NS, 'put', 'c/two'], 'two\n')).code).toBe(0);
+      },
+    },
+    {
+      name: 'before-uninstall-keep',
+      from: 'before-upgrade',
+      build: async (sb) => {
+        expect((await ctx(sb, [NS, 'put', 'a/one'], 'one\n')).code).toBe(0);
+      },
+    },
+  ]);
+
+  beforeAll(() => {
+    expect(cksum(Buffer.from('hello\n'))).toBe('3015617425:6');
+    expect(cksum(Buffer.from(''))).toBe('4294967295:0');
+  });
+
+  for (const scenario of scenarios) {
+    it(`[the-engine-r-pk1cr] ${scenario.name}: each kill point leaves the note settled, the tree and record consistent, the module data intact, and no stage or scratch`, { timeout: 600_000 }, async () => {
+      const before = await steps(scenario.seed);
+      const afterSb = fresh(before);
+      const afterRun = await scenario.next(afterSb);
+      expect(afterRun.code, `the completed run: ${afterRun.stderr}`).toBe(0);
+      const after = world(afterSb);
+      expect(after, 'the completed run moved nothing').not.toBe(world(before));
+      const landings: Landing[] = [];
+      let settled = 0;
+      for (const at of points(scenario.kind)) {
+        const sb = fresh(before);
+        const l = await killAt(sb, scenario.kill(sb), at);
+        landings.push(l);
+        expect([0, 137], `rc ${l.code} killed ${l.at}`).toContain(l.code);
+        rightAfterKill(sb, scenario.name);
+        const next = await scenario.next(sb);
+        expect([0, 1], `the next run's rc at ${l.at}: ${next.stderr}`).toContain(next.code);
+        if (l.stage !== undefined) {
+          expect(`${next.stdout}${next.stderr}`, `the settle named nothing after a kill at ${l.at}`).toMatch(/settled the dead run|swept the stage a dead run/);
+          settled += 1;
+        }
+        expect(stages(sb), `a stage is left after ${l.at}`).toEqual([]);
+        expect(scratch(sb), `a scratch is left after ${l.at}`).toEqual([]);
+        expect(world(sb), `the world after the next run at ${l.at} (rc ${next.code}): ${next.stderr}`).toBe(after);
+        recordConsistent(sb);
+        const keys = keyTree(sb);
+        if (scenario.keys.length === 0) expect(keys, `the module data at ${l.at}`).toBe('');
+        else expect(keys, `the module data at ${l.at}`).not.toBe('');
+      }
+      expect(settled, `kills that left a note to settle: ${JSON.stringify(landings)}`).toBeGreaterThanOrEqual(8);
+    });
+  }
+});

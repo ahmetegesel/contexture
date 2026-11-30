@@ -12,6 +12,7 @@ use std::process::Command;
 use ctx_storage::sys::{dirname, enter, env_bytes, exists, is_dir, is_file, mkdir_p, os_bytes, path_of, q, remove_tree, searchable, writable};
 
 use super::driver::{carried, cp_p, first, holding, slurp, Counts, Dl};
+use super::settle::{self, Act};
 use super::{check, cksum_of, die, foreground, held, ignore_signals, keys_text, mode_of, part_command, rec_file, say, Out, Rec, Stop, S};
 use crate::config::writer::{apply, Mode};
 
@@ -52,6 +53,8 @@ struct Un {
     part: Vec<u8>,
     old_counts: Counts,
     outcome: Vec<u8>,
+    stage: Vec<u8>,
+    note: Option<settle::Note>,
 }
 
 pub fn main(root: &[u8], args: &[OsString]) -> i32 {
@@ -135,6 +138,7 @@ impl Un {
         self.state_file = q(&[&self.state_root, b"/", &self.pkg, b".files"]);
         self.stash = q(&[&self.state_root, b"/", &self.pkg, b".uninstall"]);
         self.kept_root = q(&[&self.state_root, b"/retained"]);
+        settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"uninstall")?;
         self.installed = is_file(&self.state_file);
         if !self.installed {
             if self.own_kept().is_empty() {
@@ -150,6 +154,7 @@ impl Un {
         }
         self.scratch = super::install::scratch(&self.ws, b"pkg-uninstall.").ok_or_else(|| refuse(2, b"cannot create a scratch folder"))?;
         super::hold_scratch(&self.scratch);
+        self.phase = b"pre";
         if self.installed {
             self.record = rec_file(&self.state_file);
             self.version = self.record.iter().find(|r| r.f.first().is_some_and(|f| f == b"version")).and_then(|r| r.f.get(1).cloned()).unwrap_or_default();
@@ -219,6 +224,7 @@ impl Un {
             _ => {}
         }
         check()?;
+        self.make_note(&answer, &counts)?;
         let kept_data = self.act(&answer, &counts)?;
         self.remove(&kept_data)?;
         Ok(())
@@ -270,7 +276,7 @@ impl Un {
                 return Err(refuse(2, b"the kept data declarations are not writable (nothing deleted)"));
             }
             for c in counts {
-                self.delete_ns(&c.ns, true)?;
+                self.delete_ns(&c.ns, true, false)?;
             }
             let _ = std::fs::remove_dir(path_of(&self.kept_root));
             let _ = std::fs::remove_dir(path_of(&self.state_root));
@@ -288,7 +294,7 @@ impl Un {
     /// Every key of a namespace deleted through the configured driver of this workspace, then a
     /// kept declaration's folder; the outcome line staged, a failure stopping rc 2 after the
     /// lines of the namespaces it already emptied.
-    fn delete_ns(&mut self, ns: &[u8], kept: bool) -> S<()> {
+    fn delete_ns(&mut self, ns: &[u8], kept: bool, post: bool) -> S<()> {
         let rc = held(self.clear_cmd(b"namespace", ns), Out::Files(&self.scr(b"clear.out"), &self.scr(b"clear.err")), &self.scratch)?;
         let dn = slurp(&self.scr(b"clear.out"));
         if rc != 0 {
@@ -314,6 +320,12 @@ impl Un {
             }
             let line = crate::discovery::sh_lines(&std::fs::read(path_of(&self.scr(b"clear.err"))).unwrap_or_default()).into_iter().next().unwrap_or_default();
             let why = line.strip_prefix(&b"store-clear namespace: error: "[..]).map(<[u8]>::to_vec).unwrap_or(line);
+            if post {
+                return Err(refuse(
+                    2,
+                    &q(&[b"the package is removed and its record is gone, but deleting the data of '", ns, b"' stopped (", &why, b"); run the uninstall again to finish"]),
+                ));
+            }
             if self.installed {
                 return Err(refuse(2, &q(&[b"deleting the data of '", ns, b"' stopped (", &why, b"); no file and no record removed, so the package stays installed: run the uninstall again to finish"])));
             }
@@ -330,70 +342,182 @@ impl Un {
         Ok(())
     }
 
-    /// The answer acts while each module's data file still declares its namespace: keep stages
-    /// each kept declaration and moves it into place, every one written undone when another
-    /// fails; delete empties each namespace. The kept data files' paths.
-    fn act(&mut self, answer: &[u8], counts: &[Ns]) -> S<Vec<Vec<u8>>> {
-        let mut kept_data = Vec::new();
-        if answer == b"keep" {
-            let stage = q(&[&self.kept_root, b"/.stage.", std::process::id().to_string().as_bytes()]);
-            let mut now: Vec<Vec<u8>> = Vec::new();
-            let undo = |s: &Self, now: &[Vec<u8>], msg: Vec<u8>| -> Stop {
-                for k in now {
-                    remove_tree(&q(&[&s.kept_root, b"/", k]));
-                    let old = q(&[&stage, b"/", k, b".old"]);
-                    if is_dir(&old) {
-                        let _ = std::fs::rename(path_of(&old), path_of(&q(&[&s.kept_root, b"/", k])));
-                    }
-                }
-                remove_tree(&stage);
-                let _ = std::fs::remove_dir(path_of(&s.kept_root));
-                refuse(2, &q(&[&msg, b"; nothing removed"]))
-            };
-            for c in counts.iter().filter(|c| !c.kept && c.n != b"0") {
-                let ns = &c.ns;
-                let st = q(&[&stage, b"/", ns]);
-                if !mkdir_p(&st) {
-                    return Err(undo(self, &now, q(&[b"cannot stage the kept data declaration of '", ns, b"'"])));
-                }
-                if !cp_p(&q(&[&self.ext, b"/modules/", ns, b"/data"]), &q(&[&st, b"/data"])) {
-                    return Err(undo(self, &now, q(&[b"cannot copy the data declaration of '", ns, b"'"])));
-                }
-                let origin = q(&[b"package ", &self.pkg, b"\nversion ", &self.version, b"\nmodule ", ns, b" ", &c.orig, b"\n"]);
-                if std::fs::write(path_of(&q(&[&st, b"/origin"])), origin).is_err() {
-                    return Err(undo(self, &now, q(&[b"cannot write the origin of the kept data of '", ns, b"'"])));
-                }
-                let live = q(&[&self.kept_root, b"/", ns]);
-                if exists(&live) && std::fs::rename(path_of(&live), path_of(&q(&[&stage, b"/", ns, b".old"]))).is_err() {
-                    return Err(undo(self, &now, q(&[b"cannot replace the stale kept data declaration of '", ns, b"'"])));
-                }
-                now.push(ns.clone());
-                if std::fs::rename(path_of(&st), path_of(&live)).is_err() {
-                    return Err(undo(self, &now, q(&[b"cannot keep the data declaration of '", ns, b"'"])));
-                }
-                kept_data.push(q(&[b".contexture/extensions/modules/", ns, b"/data"]));
+    /// The uninstall note: every recorded file it will remove backed up, the kept declarations
+    /// staged, the plan and its backups on stable storage, all before the first removal.
+    fn make_note(&mut self, answer: &[u8], counts: &[Ns]) -> S<()> {
+        let stage = q(&[&self.state_root, b"/.stage.", std::process::id().to_string().as_bytes()]);
+        if exists(&stage) {
+            return Err(refuse(
+                2,
+                &q(&[
+                    b"the uninstall stage of an earlier run still stands at .contexture/extensions/.state/.stage.",
+                    std::process::id().to_string().as_bytes(),
+                    b"; no run of this package settled it, so this one removes nothing over it",
+                ]),
+            ));
+        }
+        if ctx_storage::sys::mkdir_private(&stage).is_err() || !mkdir_p(&q(&[&stage, b"/backup"])) {
+            return Err(refuse(2, b"cannot create the uninstall staging folder"));
+        }
+        let fail = |msg: &[u8]| -> Stop {
+            ctx_storage::sys::remove_tree(&stage);
+            refuse(2, msg)
+        };
+        let kept_data: Vec<Vec<u8>> = if answer == b"keep" {
+            counts.iter().filter(|c| !c.kept && c.n != b"0").map(|c| q(&[b".contexture/extensions/modules/", &c.ns, b"/data"])).collect()
+        } else {
+            Vec::new()
+        };
+        let mut dels: Vec<Act> = Vec::new();
+        let mut delns: Vec<Act> = Vec::new();
+        let mut keeps: Vec<Act> = Vec::new();
+        let mut backups: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut n = 0usize;
+        let bytes = std::fs::read(path_of(&self.state_file)).unwrap_or_default();
+        let mut lines = ctx_storage::datafile::records(&bytes);
+        if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+            lines.pop();
+        }
+        for raw in lines {
+            let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+            let f = read_split(raw, 4);
+            if f[0] != b"file" {
+                continue;
             }
-            remove_tree(&stage);
-            for c in counts.iter().filter(|c| c.n != b"0") {
-                self.outcome.extend_from_slice(&q(&[b"package-uninstall: kept the data of ", &c.ns, b" (", &keys_text(&c.n), b"); install ", &self.pkg, b" again to use it\n"]));
+            let (mode, crc, p) = (&f[1], &f[2], &f[3]);
+            if !p.starts_with(b".contexture/extensions/") || p.starts_with(b".contexture/extensions/.state/") {
+                continue;
+            }
+            let framed = q(&[b"/", p, b"/"]);
+            if [&b"/../"[..], b"/./", b"//"].iter().any(|x| ctx_storage::sys::find(&framed, x).is_some()) {
+                continue;
+            }
+            let t = q(&[&self.ws, b"/", p]);
+            if !exists(&t) || is_dir(&t) || !is_file(&t) {
+                continue;
+            }
+            let changed = mode_of(&t).as_deref() != Some(mode.as_slice()) || cksum_of(&t).as_deref() != Some(crc.as_slice());
+            if changed && !kept_data.contains(p) {
+                continue;
+            }
+            let (Some(m), Some(c)) = (mode_of(&t), cksum_of(&t)) else { return Err(fail(&q(&[b"cannot read ", p]))) };
+            n += 1;
+            let name = q(&[b"bak.", n.to_string().as_bytes()]);
+            backups.push((t.clone(), q(&[&stage, b"/backup/", &name])));
+            dels.push(Act::Del { mode: m, crc: c, bak: Some(name), path: p.clone() });
+        }
+        if answer == b"keep" {
+            for c in counts.iter().filter(|c| !c.kept && c.n != b"0") {
+                let st = q(&[&stage, b"/kept/", &c.ns]);
+                if !mkdir_p(&st) || !cp_p(&q(&[&self.ext, b"/modules/", &c.ns, b"/data"]), &q(&[&st, b"/data"])) {
+                    return Err(fail(&q(&[b"cannot stage the kept data declaration of '", &c.ns, b"'"])));
+                }
+                let origin = q(&[b"package ", &self.pkg, b"\nversion ", &self.version, b"\nmodule ", &c.ns, b" ", &c.orig, b"\n"]);
+                if std::fs::write(path_of(&q(&[&st, b"/origin"])), origin).is_err() {
+                    return Err(fail(&q(&[b"cannot write the origin of the kept data of '", &c.ns, b"'"])));
+                }
+                keeps.push(Act::Keep { ns: c.ns.clone(), prior: exists(&q(&[&self.kept_root, b"/", &c.ns])) });
             }
         } else if answer == b"delete" {
             for c in counts {
                 if !c.kept && c.n == b"0" {
                     continue;
                 }
-                self.delete_ns(&c.ns, c.kept)?;
+                delns.push(Act::DelNs { ns: c.ns.clone(), kept: c.kept });
             }
-            let _ = std::fs::remove_dir(path_of(&self.kept_root));
+        }
+        let Some(prior) = cksum_of(&self.state_file) else { return Err(fail(b"cannot read the install record's checksum")) };
+        let mut acts = vec![Act::Stash { put: false, prior: is_file(&self.stash) }];
+        acts.extend(delns);
+        acts.extend(dels);
+        acts.extend(keeps);
+        let h = settle::head(b"uninstall", &self.pkg, &self.ws);
+        let bytes = settle::note_bytes(&h, &prior, b"-", &acts);
+        if !settle::write(&stage, &bytes) {
+            return Err(fail(b"cannot write the uninstall note"));
+        }
+        for (target, b) in &backups {
+            if !settle::backup(target, b) {
+                return Err(fail(&q(&[b"cannot back up ", target])));
+            }
+        }
+        let mut files = vec![settle::PLAN.to_vec()];
+        if answer == b"keep" {
+            for c in counts.iter().filter(|c| !c.kept && c.n != b"0") {
+                files.push(q(&[b"kept/", &c.ns, b"/data"]));
+                files.push(q(&[b"kept/", &c.ns, b"/origin"]));
+            }
+        }
+        if !settle::sync(&stage, &files) {
+            return Err(fail(b"cannot write the uninstall note and its backups on stable storage"));
+        }
+        self.stage = stage;
+        self.note = Some(settle::Note { rec_prior: prior, rec_new: b"-".to_vec(), acts });
+        Ok(())
+    }
+
+    /// A failure after the note landed: its own plan rolled back, its stage removed when every
+    /// step stood, then the refusal the run would have printed.
+    fn fail_note(&mut self, msg: &[u8], rc: i32) -> Stop {
+        ignore_signals();
+        let ok = match &self.note {
+            Some(n) => settle::undo(&self.ws, &self.state_root, &self.pkg, &self.stage, n),
+            None => true,
+        };
+        if ok {
+            settle::discard(&self.stage);
+        } else {
+            say(L, b"warning: the uninstall's rollback stopped; its stage is kept, and the next run of this package settles it");
+        }
+        refuse(rc, msg)
+    }
+
+    /// The keep answer acts while each module's data file still declares its namespace: each
+    /// staged declaration replaces the live one before the record goes; delete waits for the
+    /// record's removal.
+    fn act(&mut self, answer: &[u8], counts: &[Ns]) -> S<Vec<Vec<u8>>> {
+        let mut kept_data = Vec::new();
+        if answer == b"keep" {
+            for c in counts.iter().filter(|c| !c.kept && c.n != b"0") {
+                let ns = &c.ns;
+                let live = q(&[&self.kept_root, b"/", ns]);
+                if !mkdir_p(&self.kept_root) {
+                    return Err(self.fail_note(&q(&[b"cannot keep the data declaration of '", ns, b"'"]), 2));
+                }
+                if exists(&live) {
+                    let old = q(&[&self.stage, b"/backup/.kept.old"]);
+                    if !mkdir_p(&old) || std::fs::rename(path_of(&live), path_of(&q(&[&old, b"/", ns]))).is_err() {
+                        return Err(self.fail_note(&q(&[b"cannot replace the stale kept data declaration of '", ns, b"'"]), 2));
+                    }
+                }
+                if std::fs::rename(path_of(&q(&[&self.stage, b"/kept/", ns])), path_of(&live)).is_err() {
+                    return Err(self.fail_note(&q(&[b"cannot keep the data declaration of '", ns, b"'"]), 2));
+                }
+                kept_data.push(q(&[b".contexture/extensions/modules/", ns, b"/data"]));
+            }
+            for c in counts.iter().filter(|c| c.n != b"0") {
+                self.outcome.extend_from_slice(&q(&[b"package-uninstall: kept the data of ", &c.ns, b" (", &keys_text(&c.n), b"); install ", &self.pkg, b" again to use it\n"]));
+            }
         }
         Ok(kept_data)
     }
 
     /// The recorded files removed (a changed one preserved and reported, save a kept module's
-    /// data file), the empty folders they leave, the record, the stash, and the compose.
+    /// data file), then the record (the commit point), the deletes after it, the empty folders,
+    /// the stash, and the compose.
     fn remove(&mut self, kept_data: &[Vec<u8>]) -> S<()> {
         let (mut removed, mut preserved, mut absent) = (0, 0, 0);
         let mut dirs: Vec<Vec<u8>> = Vec::new();
+        let hold: Vec<Vec<u8>> = self
+            .note
+            .as_ref()
+            .map(|n| {
+                n.acts
+                    .iter()
+                    .filter_map(|a| if let Act::DelNs { ns, kept: false } = a { Some(q(&[b".contexture/extensions/modules/", ns, b"/data"])) } else { None })
+                    .collect()
+            })
+            .unwrap_or_default();
         let bytes = std::fs::read(path_of(&self.state_file)).unwrap_or_default();
         let mut lines = ctx_storage::datafile::records(&bytes);
         if !bytes.is_empty() && !bytes.ends_with(b"\n") {
@@ -423,6 +547,9 @@ impl Un {
                 preserved += 1;
                 continue;
             }
+            if hold.contains(p) {
+                continue;
+            }
             let t = q(&[&self.ws, b"/", p]);
             if !exists(&t) {
                 absent += 1;
@@ -443,10 +570,37 @@ impl Un {
                 }
             }
             if std::fs::remove_file(path_of(&t)).is_err() {
-                return Err(refuse(2, &q(&[b"cannot remove ", p])));
+                return Err(self.fail_note(&q(&[b"cannot remove ", p]), 2));
             }
             dirs.push(dirname(&t));
             removed += 1;
+        }
+        if exists(&self.state_file) && std::fs::remove_file(path_of(&self.state_file)).is_err() {
+            return Err(self.fail_note(b"cannot remove the install record", 2));
+        }
+        settle::commit(&self.stage);
+        self.phase = b"removed";
+        let _ = std::fs::remove_file(path_of(&self.stash));
+        let delns: Vec<(Vec<u8>, bool)> = self
+            .note
+            .as_ref()
+            .map(|n| n.acts.iter().filter_map(|a| if let Act::DelNs { ns, kept } = a { Some((ns.clone(), *kept)) } else { None }).collect())
+            .unwrap_or_default();
+        for (ns, kept) in delns {
+            self.delete_ns(&ns, kept, true)?;
+        }
+        for p in &hold {
+            let t = q(&[&self.ws, b"/", p]);
+            if is_file(&t) {
+                if std::fs::remove_file(path_of(&t)).is_err() {
+                    return Err(refuse(
+                        2,
+                        &q(&[b"the package is removed and its record is gone, but ", p, b" cannot be removed; run the uninstall again to finish"]),
+                    ));
+                }
+                dirs.push(dirname(&t));
+                removed += 1;
+            }
         }
         dirs.sort();
         dirs.dedup();
@@ -459,14 +613,11 @@ impl Un {
                 dd = dirname(&dd);
             }
         }
-        if exists(&self.state_file) && std::fs::remove_file(path_of(&self.state_file)).is_err() {
-            return Err(refuse(2, b"cannot remove the install record"));
-        }
-        let _ = std::fs::remove_file(path_of(&self.stash));
-        let _ = std::fs::remove_dir(path_of(&self.state_root));
         if crate::compose::embedded(&q(&[&self.ws, b"/.contexture/laws"])) != 0 {
             return Err(refuse(2, b"the law layer did not recompose after the removal; run .contexture/ctx compose and fix what it names (the package is removed)"));
         }
+        settle::discard(&self.stage);
+        let _ = std::fs::remove_dir(path_of(&self.state_root));
         check()?;
         let said: &[u8] = if self.mode == b"out" { b"; the record reads from posix" } else { b"" };
         let n = |x: usize| x.to_string().into_bytes();
@@ -620,6 +771,21 @@ impl Un {
     fn on_sig(&mut self, sig: i32) -> i32 {
         ignore_signals();
         match self.phase {
+            b"pre" => {
+                say(L, b"stopped by a signal before anything was removed; nothing changed");
+                sig
+            }
+            b"removed" => {
+                say(
+                    L,
+                    &q(&[
+                        b"stopped by a signal after the package was removed: its files and record are gone, and its package line stays in the workspace configuration, so ctx package list names it as drift; run ctx package install ",
+                        &self.pkg,
+                        b" again to make the declaration true, or remove that line to finish the uninstall",
+                    ]),
+                );
+                sig
+            }
             b"out" => {
                 self.phase = b"unwinding";
                 self.dl().out_unwind();

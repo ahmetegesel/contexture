@@ -12,7 +12,7 @@ use std::process::Command;
 use ctx_storage::sys::{enter, exists, is_dir, is_file, mkdir_p, mktemp, names, path_of, q, readable, searchable, writable};
 
 use super::manifest::{parse as manifest, Manifest};
-use super::{answer_of, captured, part_command, rec_file, Rec};
+use super::{answer_of, captured, part_command, rec_file, Rec, Stop};
 use crate::discovery::name_ok;
 use crate::help::{err, put, To};
 use crate::listing::Drawer;
@@ -108,6 +108,7 @@ struct P<'a> {
 }
 
 pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
+    crate::children::sweep(&d.tmp());
     let p = P { d, state: q(&[&d.dir, b"/extensions/.state"]) };
     let verb = args.first().map(Vec::as_slice);
     match verb {
@@ -957,6 +958,9 @@ impl P<'_> {
                 return refuse(1, &q(&[b"package install: package '", &name, b"' is declared twice in the workspace configuration"]));
             }
             seen.push(name.clone());
+            if let Err(Stop::Exit(rc)) = super::settle::settle(&self.d.root, &self.state, &name, b"package install", b"install") {
+                return rc;
+            }
             if is_file(&self.record(&name)) {
                 continue;
             }

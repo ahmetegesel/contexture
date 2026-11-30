@@ -63,6 +63,12 @@ fn leader(_pid: i32) -> Option<(i32, Vec<u8>)> {
     None
 }
 
+/// The start time of a process, as the held group note writes it; none when the system cannot
+/// read it.
+pub fn start_of(pid: i32) -> Option<Vec<u8>> {
+    leader(pid).map(|(_, s)| s)
+}
+
 /// The group's note in the folder: '<group> <leader start>', '-' when the leader's start could
 /// not be read.
 pub fn note(folder: &[u8], group: i32) {

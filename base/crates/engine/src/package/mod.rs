@@ -20,6 +20,7 @@
 mod driver;
 mod install;
 pub mod manifest;
+mod settle;
 mod uninstall;
 pub(crate) mod verbs;
 

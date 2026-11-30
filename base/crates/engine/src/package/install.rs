@@ -13,7 +13,8 @@ use ctx_storage::sys::{dirname, enter, env_bytes, exists, find, is_dir, is_file,
 
 use super::driver::{carried, cp_p, first, first_of, last_line, slurp, Dl};
 use super::manifest::{parse, Manifest};
-use super::{check, die, foreground, held, ignore_signals, mode_of, cksum_of, part_command, rec_file, say, Out, Rec, Stop, S};
+use super::settle::{self, Act};
+use super::{check, cksum_of, die, foreground, held, ignore_signals, mode_of, part_command, rec_file, say, Out, Rec, Stop, S};
 use crate::config::schema::Key;
 use crate::discovery::{is_builtin, name_ok, Reserved};
 
@@ -62,6 +63,7 @@ struct In {
     removed: Vec<Vec<u8>>,
     kept_back: Vec<Vec<u8>>,
     plan: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>,
+    baks: Vec<(Vec<u8>, Vec<u8>)>,
     stale_remove: Vec<Vec<u8>>,
     stale_keep: Vec<Vec<u8>>,
     dl: Option<Dl>,
@@ -245,6 +247,7 @@ impl In {
                 return Err(refuse(2, b"the install record area is not writable: .contexture/extensions/.state (nothing written)"));
             }
         }
+        settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"install")?;
         if exists(&self.state_file) {
             if !is_file(&self.state_file) {
                 return Err(refuse(1, &q(&[b"the install record is not a regular file: .contexture/extensions/.state/", &self.pkg, b".files"])));
@@ -256,6 +259,9 @@ impl In {
         super::hold_scratch(&self.scratch);
         check()?;
         self.read_manifest()?;
+        if self.m.kind != b"driver" {
+            self.phase = b"pre";
+        }
         self.preflight()?;
         check()?;
         if self.m.kind == b"driver" {
@@ -817,33 +823,60 @@ impl In {
         if self.dl.as_ref().is_some_and(|d| d.token) {
             self.dl().release_now();
         }
-        let backup = |s: &Self, t: &[u8]| q(&[&s.stage, b"/.backup/", t.strip_prefix(s.ws.as_slice()).and_then(|r| r.strip_prefix(b"/")).unwrap_or(t)]);
-        for t in self.moved.clone() {
-            let b = backup(self, &t);
-            if is_file(&b) {
-                let _ = std::fs::rename(path_of(&b), path_of(&t));
+        let feature = self.m.kind != b"driver";
+        let mut ok = true;
+        let restore = |t: &[u8], b: &[u8]| -> bool {
+            if is_file(b) {
+                std::fs::rename(path_of(b), path_of(t)).is_ok()
             } else {
-                let _ = std::fs::remove_file(path_of(&t));
+                true
+            }
+        };
+        if feature {
+            for t in self.moved.clone() {
+                match self.baks.iter().find(|(target, _)| *target == t) {
+                    Some((_, b)) => ok &= restore(&t, b),
+                    None => {
+                        let _ = std::fs::remove_file(path_of(&t));
+                        ok &= !is_file(&t);
+                    }
+                }
+            }
+            for t in self.removed.clone() {
+                if let Some((_, b)) = self.baks.iter().find(|(target, _)| *target == t) {
+                    ok &= restore(&t, b);
+                }
+            }
+        } else {
+            let backup = |s: &Self, t: &[u8]| q(&[&s.stage, b"/.backup/", t.strip_prefix(s.ws.as_slice()).and_then(|r| r.strip_prefix(b"/")).unwrap_or(t)]);
+            for t in self.moved.clone() {
+                let b = backup(self, &t);
+                if is_file(&b) {
+                    ok &= std::fs::rename(path_of(&b), path_of(&t)).is_ok();
+                } else {
+                    let _ = std::fs::remove_file(path_of(&t));
+                }
+            }
+            for t in self.removed.clone() {
+                let b = backup(self, &t);
+                if is_file(&b) {
+                    ok &= std::fs::rename(path_of(&b), path_of(&t)).is_ok();
+                }
             }
         }
-        for t in self.removed.clone() {
-            let b = backup(self, &t);
-            if is_file(&b) {
-                let _ = std::fs::rename(path_of(&b), path_of(&t));
-            }
-        }
+        let dir = if feature { &b"backup"[..] } else { &b".backup"[..] };
         if self.record_phase {
-            let b = q(&[&self.stage, b"/.backup/.record"]);
+            let b = q(&[&self.stage, b"/", dir, b"/.record"]);
             if is_file(&b) {
-                let _ = std::fs::rename(path_of(&b), path_of(&self.state_file));
+                ok &= std::fs::rename(path_of(&b), path_of(&self.state_file)).is_ok();
             } else {
                 let _ = std::fs::remove_file(path_of(&self.state_file));
             }
         }
         if self.uninstall_phase {
-            let b = q(&[&self.stage, b"/.backup/.uninstall"]);
+            let b = q(&[&self.stage, b"/", dir, b"/.uninstall"]);
             if is_file(&b) {
-                let _ = std::fs::rename(path_of(&b), path_of(&self.stash));
+                ok &= std::fs::rename(path_of(&b), path_of(&self.stash)).is_ok();
             } else {
                 let _ = std::fs::remove_file(path_of(&self.stash));
             }
@@ -851,11 +884,15 @@ impl In {
         if !self.kept_back.is_empty() {
             mkdir_p(&self.kept_root);
             for k in &self.kept_back {
-                let _ = std::fs::rename(path_of(&q(&[&self.stage, b"/.backup/.kept/", k])), path_of(&q(&[&self.kept_root, b"/", k])));
+                ok &= mkdir_p(&self.kept_root) && std::fs::rename(path_of(&q(&[&self.stage, b"/", dir, b"/.kept/", k])), path_of(&q(&[&self.kept_root, b"/", k]))).is_ok();
             }
         }
         if !self.stage.is_empty() {
-            ctx_storage::sys::remove_tree(&self.stage);
+            if feature && !ok {
+                say(L, b"warning: the install's rollback stopped; its stage is kept, and the next run of this package settles it");
+            } else {
+                ctx_storage::sys::remove_tree(&self.stage);
+            }
         }
         let mut made = self.made.clone();
         made.sort();
@@ -874,12 +911,28 @@ impl In {
             return Err(self.rollback(b"cannot create .contexture/extensions/.state", 2));
         }
         self.stage = q(&[&self.state_root, b"/.stage.", std::process::id().to_string().as_bytes()]);
-        ctx_storage::sys::remove_tree(&self.stage);
-        if !mkdir_p(&self.stage) {
+        if exists(&self.stage) {
+            return Err(refuse(
+                2,
+                &q(&[
+                    b"the install stage of an earlier run still stands at .contexture/extensions/.state/.stage.",
+                    std::process::id().to_string().as_bytes(),
+                    b"; no run of this package settled it, so this one lands nothing over it",
+                ]),
+            ));
+        }
+        let feature = self.m.kind != b"driver";
+        if ctx_storage::sys::mkdir_private(&self.stage).is_err() {
             return Err(self.rollback(b"cannot create the install staging folder", 2));
         }
+        let stage_dirs: &[&[u8]] = if feature { &[b"files", b"backup"] } else { &[b".backup"] };
+        for d in stage_dirs {
+            if !mkdir_p(&q(&[&self.stage, b"/", d])) {
+                return Err(self.rollback(b"cannot create the install staging folder", 2));
+            }
+        }
         for (src, rel) in self.map.clone() {
-            let st = q(&[&self.stage, b"/", &rel]);
+            let st = if feature { q(&[&self.stage, b"/files/", &rel]) } else { q(&[&self.stage, b"/", &rel]) };
             if !mkdir_p(&dirname(&st)) || !cp_p(&q(&[&self.payload, b"/", &src]), &st) {
                 return Err(self.rollback(&q(&[b"cannot stage ", &rel]), 2));
             }
@@ -889,7 +942,8 @@ impl In {
             self.plan.push((rel, m, c));
         }
         let hu = q(&[&self.pkg_root, b"/hooks/uninstall"]);
-        if is_file(&hu) && !cp_p(&hu, &q(&[&self.stage, b"/.uninstall"])) {
+        let hook_at = if feature { q(&[&self.stage, b"/uninstall"]) } else { q(&[&self.stage, b"/.uninstall"]) };
+        if is_file(&hu) && !cp_p(&hu, &hook_at) {
             return Err(self.rollback(b"cannot stage hooks/uninstall", 2));
         }
         let mut stale = Vec::new();
@@ -941,68 +995,10 @@ impl In {
                 added += 1;
             }
         }
-        mkdir_p(&q(&[&self.stage, b"/.backup"]));
-        for (rel, _, _) in self.plan.clone() {
-            let t = q(&[&self.ext, b"/", &rel]);
-            if !self.make_dir(&dirname(&t)) {
-                return Err(self.rollback(&q(&[b"cannot create the directory for ", &rel]), 2));
-            }
-            if exists(&t) {
-                let b = q(&[&self.stage, b"/.backup/.contexture/extensions/", &rel]);
-                if !mkdir_p(&dirname(&b)) || !cp_p(&t, &b) {
-                    return Err(self.rollback(&q(&[b"cannot back up ", &rel]), 2));
-                }
-            }
-            if std::fs::rename(path_of(&q(&[&self.stage, b"/", &rel])), path_of(&t)).is_err() {
-                return Err(self.rollback(&q(&[b"cannot install ", &rel]), 2));
-            }
-            self.moved.push(t);
-        }
-        for p in self.stale_remove.clone() {
-            let t = q(&[&self.ws, b"/", &p]);
-            let b = q(&[&self.stage, b"/.backup/", &p]);
-            if !mkdir_p(&dirname(&b)) || !cp_p(&t, &b) {
-                return Err(self.rollback(&q(&[b"cannot back up ", &p]), 2));
-            }
-            if std::fs::remove_file(path_of(&t)).is_err() {
-                return Err(self.rollback(&q(&[b"cannot remove the stale file ", &p]), 2));
-            }
-            self.removed.push(t);
-        }
-        if self.have_record && !cp_p(&self.state_file, &q(&[&self.stage, b"/.backup/.record"])) {
-            return Err(self.rollback(b"cannot back up the install record", 2));
-        }
-        self.record_phase = true;
-        let body = self.record_text(&laws);
-        let staged = q(&[&self.stage, b"/.record"]);
-        if std::fs::write(path_of(&staged), body).is_err() || std::fs::rename(path_of(&staged), path_of(&self.state_file)).is_err() {
-            return Err(self.rollback(b"cannot write the install record", 2));
-        }
-        if is_file(&self.stash) && !cp_p(&self.stash, &q(&[&self.stage, b"/.backup/.uninstall"])) {
-            return Err(self.rollback(b"cannot back up the uninstall hook", 2));
-        }
-        self.uninstall_phase = true;
-        let su = q(&[&self.stage, b"/.uninstall"]);
-        if is_file(&su) {
-            if std::fs::rename(path_of(&su), path_of(&self.stash)).is_err() {
-                return Err(self.rollback(b"cannot stash the uninstall hook", 2));
-            }
-        } else if exists(&self.stash) && std::fs::remove_file(path_of(&self.stash)).is_err() {
-            return Err(self.rollback(b"cannot remove the dropped uninstall hook", 2));
-        }
-        if !self.kept_return.is_empty() {
-            if !mkdir_p(&q(&[&self.stage, b"/.backup/.kept"])) {
-                return Err(self.rollback(b"cannot take back the kept data", 2));
-            }
-            for (_, kn) in self.kept_return.clone() {
-                if std::fs::rename(path_of(&q(&[&self.kept_root, b"/", &kn])), path_of(&q(&[&self.stage, b"/.backup/.kept/", &kn]))).is_err() {
-                    return Err(self.rollback(&q(&[b"cannot take back the kept data of '", &kn, b"'"]), 2));
-                }
-                self.kept_back.push(kn);
-            }
-            let _ = std::fs::remove_dir(path_of(&self.kept_root));
-        }
-        if self.m.kind == b"driver" {
+        if feature {
+            self.feature_overlay(&laws)?;
+        } else {
+            self.driver_overlay(&laws)?;
             self.driver_post()?;
         }
         ctx_storage::sys::remove_tree(&self.stage);
@@ -1105,6 +1101,208 @@ impl In {
             &said,
             b"\n",
         ]));
+        Ok(())
+    }
+
+    /// The feature run's overlay: its note and backups on stable storage first, then the moves,
+    /// the record's rename (the commit point), the note's own commit marker, the uninstall hook
+    /// stash, and the kept data take back.
+    fn feature_overlay(&mut self, laws: &[Vec<u8>]) -> S<()> {
+        self.make_note(laws)?;
+        for (rel, _, _) in self.plan.clone() {
+            let t = q(&[&self.ext, b"/", &rel]);
+            if !self.make_dir(&dirname(&t)) {
+                return Err(self.rollback(&q(&[b"cannot create the directory for ", &rel]), 2));
+            }
+            if std::fs::rename(path_of(&q(&[&self.stage, b"/files/", &rel])), path_of(&t)).is_err() {
+                return Err(self.rollback(&q(&[b"cannot install ", &rel]), 2));
+            }
+            self.moved.push(t);
+        }
+        for p in self.stale_remove.clone() {
+            let t = q(&[&self.ws, b"/", &p]);
+            if std::fs::remove_file(path_of(&t)).is_err() {
+                return Err(self.rollback(&q(&[b"cannot remove the stale file ", &p]), 2));
+            }
+            self.removed.push(t);
+        }
+        self.record_phase = true;
+        if std::fs::rename(path_of(&q(&[&self.stage, b"/record"])), path_of(&self.state_file)).is_err() {
+            return Err(self.rollback(b"cannot write the install record", 2));
+        }
+        settle::commit(&self.stage);
+        self.phase = b"overlay";
+        self.uninstall_phase = true;
+        let su = q(&[&self.stage, b"/uninstall"]);
+        if is_file(&su) {
+            if std::fs::rename(path_of(&su), path_of(&self.stash)).is_err() {
+                return Err(self.rollback(b"cannot stash the uninstall hook", 2));
+            }
+        } else if exists(&self.stash) && std::fs::remove_file(path_of(&self.stash)).is_err() {
+            return Err(self.rollback(b"cannot remove the dropped uninstall hook", 2));
+        }
+        if !self.kept_return.is_empty() {
+            if !mkdir_p(&q(&[&self.stage, b"/backup/.kept"])) {
+                return Err(self.rollback(b"cannot take back the kept data", 2));
+            }
+            for (_, kn) in self.kept_return.clone() {
+                if std::fs::rename(path_of(&q(&[&self.kept_root, b"/", &kn])), path_of(&q(&[&self.stage, b"/backup/.kept/", &kn]))).is_err() {
+                    return Err(self.rollback(&q(&[b"cannot take back the kept data of '", &kn, b"'"]), 2));
+                }
+                self.kept_back.push(kn);
+            }
+            let _ = std::fs::remove_dir(path_of(&self.kept_root));
+        }
+        Ok(())
+    }
+
+    /// The plan, the new record, every backup, and one sync point, all before the first move.
+    fn make_note(&mut self, laws: &[Vec<u8>]) -> S<()> {
+        let body = self.record_text(laws);
+        let record = q(&[&self.stage, b"/record"]);
+        if std::fs::write(path_of(&record), &body).is_err() {
+            return Err(self.rollback(b"cannot write the install record", 2));
+        }
+        let Some(new) = cksum_of(&record) else {
+            return Err(self.rollback(b"cannot read the install record's checksum", 2));
+        };
+        let prior = if self.have_record {
+            match cksum_of(&self.state_file) {
+                Some(c) => c,
+                None => return Err(self.rollback(b"cannot read the install record's checksum", 2)),
+            }
+        } else {
+            b"-".to_vec()
+        };
+        let mut acts = Vec::new();
+        acts.push(Act::Stash { put: is_file(&q(&[&self.pkg_root, b"/hooks/uninstall"])), prior: is_file(&self.stash) });
+        let mut backups: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut n = 0usize;
+        for (rel, m, c) in &self.plan {
+            let t = q(&[&self.ext, b"/", rel]);
+            let bak = if exists(&t) {
+                n += 1;
+                let name = q(&[b"bak.", n.to_string().as_bytes()]);
+                backups.push((t.clone(), q(&[&self.stage, b"/backup/", &name])));
+                Some(name)
+            } else {
+                None
+            };
+            acts.push(Act::Put { mode: m.clone(), crc: c.clone(), bak, path: q(&[b".contexture/extensions/", rel]) });
+        }
+        for p in &self.stale_remove {
+            let t = q(&[&self.ws, b"/", p]);
+            n += 1;
+            let name = q(&[b"bak.", n.to_string().as_bytes()]);
+            backups.push((t.clone(), q(&[&self.stage, b"/backup/", &name])));
+            acts.push(Act::Del { mode: self.record_field(p, 2), crc: self.record_field(p, 3), bak: Some(name), path: p.clone() });
+        }
+        for d in self.planned_dirs() {
+            acts.push(Act::Dir { path: d });
+        }
+        for (_, kn) in &self.kept_return {
+            acts.push(Act::Take { ns: kn.clone(), prior: exists(&q(&[&self.kept_root, b"/", kn])) });
+        }
+        let h = settle::head(b"install", &self.pkg, &self.ws);
+        let bytes = settle::note_bytes(&h, &prior, &new, &acts);
+        if !settle::write(&self.stage, &bytes) {
+            return Err(self.rollback(b"cannot write the install note", 2));
+        }
+        for (target, b) in &backups {
+            if !settle::backup(target, b) {
+                return Err(self.rollback(&q(&[b"cannot back up ", target]), 2));
+            }
+        }
+        if self.have_record && !settle::backup(&self.state_file, &q(&[&self.stage, b"/backup/.record"])) {
+            return Err(self.rollback(b"cannot back up the install record", 2));
+        }
+        if is_file(&self.stash) && !settle::backup(&self.stash, &q(&[&self.stage, b"/backup/.uninstall"])) {
+            return Err(self.rollback(b"cannot back up the uninstall hook", 2));
+        }
+        self.baks = backups;
+        if !settle::sync(&self.stage, &[settle::PLAN.to_vec(), b"record".to_vec()]) {
+            return Err(self.rollback(b"cannot write the install note and its backups on stable storage", 2));
+        }
+        Ok(())
+    }
+
+    /// The directories the moves make, parents first, from the live tree.
+    fn planned_dirs(&self) -> Vec<Vec<u8>> {
+        let mut v: Vec<Vec<u8>> = Vec::new();
+        for (rel, _, _) in &self.plan {
+            let mut p = dirname(&q(&[&self.ext, b"/", rel]));
+            while p != self.ext && p != self.ws && !exists(&p) && !v.contains(&p) {
+                v.push(p.clone());
+                p = dirname(&p);
+            }
+        }
+        v.sort();
+        v.into_iter().map(|p| p.strip_prefix(self.ws.as_slice()).and_then(|r| r.strip_prefix(b"/")).unwrap_or(&p).to_vec()).collect()
+    }
+
+    /// The driver package's overlay as it was: no note, its stage and backups kept until its
+    /// own move recovery reads them.
+    fn driver_overlay(&mut self, laws: &[Vec<u8>]) -> S<()> {
+        for (rel, _, _) in self.plan.clone() {
+            let t = q(&[&self.ext, b"/", &rel]);
+            if !self.make_dir(&dirname(&t)) {
+                return Err(self.rollback(&q(&[b"cannot create the directory for ", &rel]), 2));
+            }
+            if exists(&t) {
+                let b = q(&[&self.stage, b"/.backup/.contexture/extensions/", &rel]);
+                if !mkdir_p(&dirname(&b)) || !cp_p(&t, &b) {
+                    return Err(self.rollback(&q(&[b"cannot back up ", &rel]), 2));
+                }
+            }
+            if std::fs::rename(path_of(&q(&[&self.stage, b"/", &rel])), path_of(&t)).is_err() {
+                return Err(self.rollback(&q(&[b"cannot install ", &rel]), 2));
+            }
+            self.moved.push(t);
+        }
+        for p in self.stale_remove.clone() {
+            let t = q(&[&self.ws, b"/", &p]);
+            let b = q(&[&self.stage, b"/.backup/", &p]);
+            if !mkdir_p(&dirname(&b)) || !cp_p(&t, &b) {
+                return Err(self.rollback(&q(&[b"cannot back up ", &p]), 2));
+            }
+            if std::fs::remove_file(path_of(&t)).is_err() {
+                return Err(self.rollback(&q(&[b"cannot remove the stale file ", &p]), 2));
+            }
+            self.removed.push(t);
+        }
+        if self.have_record && !cp_p(&self.state_file, &q(&[&self.stage, b"/.backup/.record"])) {
+            return Err(self.rollback(b"cannot back up the install record", 2));
+        }
+        self.record_phase = true;
+        let body = self.record_text(laws);
+        let staged = q(&[&self.stage, b"/.record"]);
+        if std::fs::write(path_of(&staged), body).is_err() || std::fs::rename(path_of(&staged), path_of(&self.state_file)).is_err() {
+            return Err(self.rollback(b"cannot write the install record", 2));
+        }
+        if is_file(&self.stash) && !cp_p(&self.stash, &q(&[&self.stage, b"/.backup/.uninstall"])) {
+            return Err(self.rollback(b"cannot back up the uninstall hook", 2));
+        }
+        self.uninstall_phase = true;
+        let su = q(&[&self.stage, b"/.uninstall"]);
+        if is_file(&su) {
+            if std::fs::rename(path_of(&su), path_of(&self.stash)).is_err() {
+                return Err(self.rollback(b"cannot stash the uninstall hook", 2));
+            }
+        } else if exists(&self.stash) && std::fs::remove_file(path_of(&self.stash)).is_err() {
+            return Err(self.rollback(b"cannot remove the dropped uninstall hook", 2));
+        }
+        if !self.kept_return.is_empty() {
+            if !mkdir_p(&q(&[&self.stage, b"/.backup/.kept"])) {
+                return Err(self.rollback(b"cannot take back the kept data", 2));
+            }
+            for (_, kn) in self.kept_return.clone() {
+                if std::fs::rename(path_of(&q(&[&self.kept_root, b"/", &kn])), path_of(&q(&[&self.stage, b"/.backup/.kept/", &kn]))).is_err() {
+                    return Err(self.rollback(&q(&[b"cannot take back the kept data of '", &kn, b"'"]), 2));
+                }
+                self.kept_back.push(kn);
+            }
+            let _ = std::fs::remove_dir(path_of(&self.kept_root));
+        }
         Ok(())
     }
 
@@ -1379,6 +1577,17 @@ impl In {
         };
         let tail = |u: &[u8]| if u.is_empty() { Vec::new() } else { q(&[b"; unwound: ", u]) };
         match self.phase {
+            b"pre" => code(refuse(sig, b"stopped by a signal before its overlay landed; nothing changed")),
+            b"overlay" => code(refuse(
+                sig,
+                &q(&[
+                    b"stopped by a signal after the record landed: ",
+                    &self.pkg,
+                    b" is installed and its package line is not written, and its install hooks and the law layer's recompose may be unfinished; run ctx package install ",
+                    &self.pkg,
+                    b" again to finish",
+                ]),
+            )),
             b"plain-pre" => {
                 self.dl().release_now();
                 code(refuse(sig, b"stopped by a signal before the update's files landed; nothing changed"))
