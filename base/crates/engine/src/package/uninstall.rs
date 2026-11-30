@@ -368,6 +368,13 @@ impl Un {
         } else {
             Vec::new()
         };
+        // a held data file is removed after its namespace's delete whatever its bytes, so the
+        // note records it even when it changed
+        let held: Vec<Vec<u8>> = if answer == b"delete" {
+            counts.iter().filter(|c| !c.kept && c.n != b"0").map(|c| q(&[b".contexture/extensions/modules/", &c.ns, b"/data"])).collect()
+        } else {
+            Vec::new()
+        };
         let mut dels: Vec<Act> = Vec::new();
         let mut delns: Vec<Act> = Vec::new();
         let mut keeps: Vec<Act> = Vec::new();
@@ -397,7 +404,7 @@ impl Un {
                 continue;
             }
             let changed = mode_of(&t).as_deref() != Some(mode.as_slice()) || cksum_of(&t).as_deref() != Some(crc.as_slice());
-            if changed && !kept_data.contains(p) {
+            if changed && !kept_data.contains(p) && !held.contains(p) {
                 continue;
             }
             let (Some(m), Some(c)) = (mode_of(&t), cksum_of(&t)) else { return Err(fail(&q(&[b"cannot read ", p]))) };

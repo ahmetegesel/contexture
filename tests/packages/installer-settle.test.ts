@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
@@ -144,6 +144,28 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     expect(existsSync(recordPath(sb, 'pkg-b'))).toBe(true);
     expect(stages(sb)).toEqual([]);
     expect(scratch(sb)).toEqual([]);
+  });
+
+  it('[the-engine-r-pk1cr] an uninstall killed after its record with the data file changed is finished by the settle', { timeout: 300_000 }, async () => {
+    const sb = stage('posix', 'settle-changed-data');
+    build(sb);
+    await installed(sb);
+    const data = extPath(sb, `modules/${NS}/data`);
+    chmodSync(data, 0o600);
+    for (let i = 0; i < 300; i++) put(join(sb, NS, 'a', `k${i}`), 'x\n');
+    const launched = launch('./.contexture/ctx', ['package', 'uninstall', PKG, '--delete-data'], { cwd: sb });
+    const pid = launched.child.pid ?? 0;
+    const rec = recordPath(sb, PKG);
+    const w: ChildProcess = spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', rec, String(pid)], { stdio: 'ignore' });
+    const r = await launched.result;
+    w.kill('SIGKILL');
+    expect([0, 137]).toContain(r.code);
+    expect(existsSync(rec), 'the record went before the kill').toBe(false);
+    const next = await ctx(sb, ['package', 'uninstall', PKG, '--delete-data']);
+    expect([0, 1], next.stderr).toContain(next.code);
+    expect(stages(sb), 'the settle left the stage').toEqual([]);
+    expect(existsSync(data), 'the changed data file is left unrecorded').toBe(false);
+    expect(treeState(join(sb, NS)), 'the keys are left').toBe('');
   });
 
   it('[the-engine-r-pk1cr] a wide upgrade with unicode, a mode, a stale file, and a dropped hook lands the whole run at its instants', { timeout: 600_000 }, async () => {
