@@ -240,6 +240,18 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect((await lane(sb, 'show', 'sem-unit', 'sub-lane', 'journal')).stdout).toBe('\n');
   });
 
+  it('[the-record-r12] lane record names the flag in its newline refusal as the shell did, --what, --thread, and --slug', async () => {
+    const sb = fresh(sb0);
+    for (const [flags, line] of [
+      [['--what=one\ntwo'], 'ERROR: embedded newline in --what (one line)\n'],
+      [['--what=ok', '--thread=a\nb'], 'ERROR: embedded newline in --thread (one line)\n'],
+      [['--what=ok', '--slug=a\nb'], 'ERROR: embedded newline in --slug (one line)\n'],
+    ] as const) {
+      const r = await run(sb, ['lane', 'record', 'sem-unit', 'sub-lane', ...flags]);
+      expect([r.code, r.stdout, r.stderr], flags[0]).toEqual([1, '', line]);
+    }
+  });
+
   it('[native-builtins criterion 3] a --report section name its address could not carry refuses rc 1 naming the fix, nothing written; the same value under an addressable name passes', async () => {
     const sb = fresh(sb0);
     for (const name of ['CALLERS AND MORE', '-LEADING', 'DOTTED.NAME', '']) {

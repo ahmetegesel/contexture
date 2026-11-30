@@ -88,7 +88,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             return 1;
         }
     }
-    for (f, v) in [(b"what".as_slice(), &what), (b"thread", &thread), (b"slug", &slug)] {
+    for (f, v) in [(b"--what".as_slice(), &what), (b"--thread", &thread), (b"--slug", &slug)] {
         if v.contains(&b'\n') {
             line(&cat(&[b"ERROR: embedded newline in ", f, b" (one line)"]));
             return 1;
