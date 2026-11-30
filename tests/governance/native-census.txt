@@ -395,3 +395,12 @@ launch	command	base/crates/engine/src/unit_verbs/search.rs	the unit module's own
 launch	extension	base/crates/engine/src/unit_verbs/wire.rs	the rhythm module's private resolve, its rhythm in force line, run by sh by path as the board ran it	let mut c = Command::new("sh");
 launch	extension	base/crates/engine/src/unit_verbs/wire.rs	the rhythm module's private resolve, its rhythm in force line, run by sh by path as the board ran it	match c.output() {
 launch	command	base/crates/engine/src/search.rs	a builtin module's search verb the binary carries, run in a bounded child of the binary itself	let mut c = Command::new(path_of(&d.ctx_bin()));
+write	scratch	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's tmp, the verb's scratch made before its payload, as the shell's vb_tmp made it	if ctx_storage::sys::mkdir_p(&dir) && ctx_storage::sys::writable(&dir) {
+launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's own ctx, a write verb's point hooks, close, stamp, or task-landing	let mut c = Command::new(path_of(&bin));
+launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the point hooks run to their exit, the caller's streams inherited	let status = c.current_dir(path_of(root)).stdin(Stdio::null()).status();
+launch	command	base/crates/engine/src/unit_verbs/refs_wire.rs	the drawer's own ctx: a ref owner's get, and the docs module's index read for a retired docs path's suggestion, the two starts the shell made	let mut c = Command::new(path_of(&bin));
+launch	command	base/crates/engine/src/unit_verbs/refs_wire.rs	the ctx's answer read: a ref target that exists, or the corpus repos the index lists	c.output().ok()
+launch	tool	base/crates/engine/src/unit_verbs/bootstrap.rs	the machine's git, the branch line the bootstrap attention carries, as the script ran it	let mut c = Command::new("git");
+launch	tool	base/crates/engine/src/unit_verbs/bootstrap.rs	the git branch line read, none outside a repository	let Ok(o) = c.output() else { return b"none".to_vec() };
+launch	extension	base/crates/engine/src/unit_verbs/record.rs	the rhythm module's private resolve, a stamped write's next gate line, as ctx rhythm current prints it	let mut c = Command::new("sh");
+launch	extension	base/crates/engine/src/unit_verbs/record.rs	the rhythm module's resolve answer read, a missing rhythm refused	let Ok(o) = c.output() else { return Err(fail(missing)) };

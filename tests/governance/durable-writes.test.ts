@@ -18,9 +18,9 @@ const one = (path: string): string[] => (existsSync(path) && statSync(path).isFi
 const shipped = (path: string): boolean => !path.endsWith('.md') && !(DECLARATION.test(path) && !readFileSync(path, 'utf8').startsWith('#!'));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
-  // the floor follows the seven record files deleted with the native record layer (data, canon,
-  // model, ops, payfield, refs, search) alone: 60 fewer seven
-  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 41],
+  // the floor follows the files deleted with the native layers alone: the seven record files
+  // (data, canon, model, ops, payfield, refs, search) and then the nine write verb scripts
+  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 32],
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 4],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],

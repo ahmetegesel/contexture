@@ -102,7 +102,8 @@ function plantedTree(lines: readonly string[]): string {
 describe.concurrent('the encoder census: every value encoder call in the shipped code reads its status', () => {
   it('[the-record-r10, store-r4] every call reads its status or stands on the allow list, the flagged count equal to read plus listed, no listed entry dead', () => {
     const r = census(ROOT);
-    expect(r.files).toBeGreaterThan(100);
+    // the floor follows the nine write verb scripts deleted with the native write verbs alone
+    expect(r.files).toBeGreaterThan(90);
     const read = r.calls.filter((c) => c.verdict === 'read');
     const listed = r.calls.filter((c) => c.verdict === 'listed');
     expect(remainder(r.calls).join('\n')).toBe('');

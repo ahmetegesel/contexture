@@ -49,6 +49,7 @@ function derivedPoints(): string[] {
     for (const m of text(f).matchAll(/vb_hook ([a-z-]*)/g)) points.add(m[1]);
   }
   for (const f of walk(UNIT_VERBS_SRC)) {
+    for (const m of text(f).matchAll(/point\(root, b"([a-z-]+)"/g)) points.add(m[1]!);
     for (const m of text(f).matchAll(/"((?:load-pre|load-post|load-end|refresh))(?:[^"]*)"/g)) points.add(m[1]!);
   }
   return [...points].sort();

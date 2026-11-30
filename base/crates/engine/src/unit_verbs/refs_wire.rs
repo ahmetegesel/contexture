@@ -83,22 +83,25 @@ fn general(t: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
     Some(cat(&[b"unit#", unit, b"/<entry|task|finding|lane>/<id>"]))
 }
 
-/// MG_REPOS: the corpus repositories the docs module lists, the one read vb_ref_full makes.
-fn repos(root: &[u8]) -> Vec<Vec<u8>> {
+/// The drawer's own ctx answering a program this wire names: a ref owner's get, and the docs
+/// module's index read for a retired docs path's suggestion, the two starts the shell made.
+fn ctx_run(root: &[u8], args: &[&[u8]]) -> Option<std::process::Output> {
     let bin = cat(&[root, b"/.contexture/ctx"]);
     if !ctx_storage::sys::is_file(&bin) {
-        return Vec::new();
+        return None;
     }
     let mut c = Command::new(path_of(&bin));
-    c.args(["docs", "query", "--index"])
-        .current_dir(path_of(root))
-        .env("CTX_ROOT", path_of(root))
-        .env("LC_ALL", "C")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    for a in args {
+        c.arg(path_of(a));
+    }
+    c.current_dir(path_of(root)).env("CTX_ROOT", path_of(root)).env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     ctx_storage::entry::child(&mut c);
-    let Ok(o) = c.output() else { return Vec::new() };
+    c.output().ok()
+}
+
+/// MG_REPOS: the corpus repositories the docs module lists, the one read vb_ref_full makes.
+fn repos(root: &[u8]) -> Vec<Vec<u8>> {
+    let Some(o) = ctx_run(root, &[b"docs", b"query", b"--index"]) else { return Vec::new() };
     let mut seen: Vec<Vec<u8>> = Vec::new();
     for l in o.stdout.split(|&c| c == b'\n') {
         let mut w = l.split(|&c| c == b' ' || c == b'\t').filter(|x| !x.is_empty());
@@ -542,24 +545,9 @@ fn classify_owner(d: &Drawer, r: &crate::discovery::Reserved, listed: &[Vec<u8>]
     }
 }
 
-/// The owner's own get, its one program start: the drawer's ctx at the workspace root.
+/// The owner's own get through the drawer's ctx.
 fn owner_get(root: &[u8], owner: &[u8], path: &[u8]) -> bool {
-    let bin = cat(&[root, b"/.contexture/ctx"]);
-    if !ctx_storage::sys::is_file(&bin) {
-        return false;
-    }
-    let mut c = Command::new(path_of(&bin));
-    c.arg(path_of(owner))
-        .arg("get")
-        .arg(path_of(path))
-        .current_dir(path_of(root))
-        .env("CTX_ROOT", path_of(root))
-        .env("LC_ALL", "C")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    ctx_storage::entry::child(&mut c);
-    matches!(c.status(), Ok(s) if s.success())
+    ctx_run(root, &[owner, b"get", path]).is_some_and(|o| o.status.success())
 }
 
 /// vb_path_inside: whether a file path lies inside the workspace, in or out.

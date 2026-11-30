@@ -13,13 +13,23 @@ top README.
 ```
 
 The engine discovers `.contexture/modules/unit/`, reads the summary for `ctx help`, and
-takes the verb table from the binary, which carries every verb's help block and the native
-read verbs: `load`, `board`, `audit`, `entry`, `get`, `list`, `refs-to`, `search`, and
-`refresh` answer in process. A verb file left in `scripts/*` (an extension-less file with a
-`# summary:` header) is the implementation the binary has not replaced yet. `scripts/data`
-carries no summary and is private: it is the native data program the build places there,
-never a verb; the 21 verbs are the record's public surface, and `ctx session` is retired (a
-line naming `ctx unit`).
+takes the verb table from the binary, which carries every verb's help block and the verbs
+that answer in process: `load`, `board`, `audit`, `entry`, `get`, `list`, `refs-to`,
+`search`, `refresh`, `bootstrap`, `close`, `finding`, `objective`, `record`, `refs`,
+`reopen`, `stamp`, and `task`. A verb file left in `scripts/*` (an extension-less file
+with a `# summary:` header) is the implementation the binary has not replaced yet:
+`diagnose`, `migrate`, and `transfer`. `scripts/data` carries no summary and is private: it
+is the native data program the build places there, never a verb; the 21 verbs are the
+record's public surface, and `ctx session` is retired (a line naming `ctx unit`).
+
+The record operations live in the binary's record crate, split by the verb family they
+serve: `engine` (the fetch, the stage, the commit, and each function's required
+arguments), `model` and `text` (the item shapes, the canonical render, the payload
+escape), `store` (the store doorway and the unit lock), the operations in `sessions`,
+`entries`, `tasks`, `findings`, `lanes`, `refs`, `transfer`, `sweep`, `audit`, and
+`migrate`, the text views in `views`, and the exact search in `search`. The verbs' argument
+wire, their refusals, and their answer lines are the engine crate's `unit_verbs`, one
+module per verb, with `wire`, `write_wire`, and `refs_wire` for what they share.
 
 ## Layout
 
@@ -32,19 +42,30 @@ laws              the sweep-consent law under @laws (no sweep that writes withou
 data              the storage declaration (the namespace is the folder name, unit):
                   root .contexture/units, fallback_root .contexture/sessions, suffix .md,
                   key <unit>/<path...>, the document set as seven unsearched lines
-scripts/<verb>    the 12 record verbs the binary has not replaced (sh), each sourcing
-                  lib/verb.sh: bootstrap, close, diagnose, finding, migrate, objective,
-                  record, refs, reopen, stamp, task, transfer
+scripts/<verb>    the 3 record verbs the binary has not replaced (sh), each sourcing
+                  lib/verb.sh: diagnose, migrate, transfer
 scripts/data      the record operations over the storage layer, and outside them
                   unit.migrate (the migrations behind migrate), unit.sweep (the
                   sweep behind migrate --sweep), and unit.transfer (the move
                   behind transfer): the native data program the build places
                   here (private), its code in the binary's record crate
-lib/migrate.awk   the pointer rewrite: the tokenizer, the class table, the census, NOTE
-lib/verb.sh       the shared verb shell: the payload wire, the call, the rendering
-lib/render.awk    the one renderer of every text view, serving the remaining verb scripts
-                  until their phase; the binary renders the read verbs' views itself
+lib/migrate.awk   the pointer rewrite: the tokenizer, the class table, the census, NOTE,
+                  run by unit.migrate for ctx unit migrate; its suggest classes are also
+                  the write refusals' full addresses, which the binary ports in refs_wire
+lib/verb.sh       the shared verb shell of the three remaining scripts: the payload wire,
+                  the call, the rendering
+lib/render.awk    the renderer the three remaining scripts use (the transfer and migrate
+                  views); the binary renders every other view itself
 ```
+
+## The sections below
+
+The behavior sections below were written over the shell implementations, and they name its
+functions. The rule each states is the record crate's for the verbs that answer in process:
+the engine's fetch, stage, commit, and lock; the record root move the storage layer's batch
+does; the deprecated root notice `wire::call` reports; the leftovers nudge `list` runs; the
+ref check `refs_wire`; and the exact search `search`. They are the shell's, unchanged, for
+the three verb scripts left.
 
 ## The artifact model
 
@@ -316,27 +337,28 @@ nudge would often be spent on a subagent.
 A write's refs are full addresses, `<owner>#<path>` (`unit#<unit>/entry/<slug>`,
 `unit#<unit>/task/<slug>`, `unit#<unit>/finding/<NAME>`,
 `unit#<unit>/lane/<lane>/<recipe|journal|report>[/<SECTION or slug>]`,
-`store#<container>/<id>`, `docs#<repo>/<slug>/<id>`, `file#<path>[#<symbol>]`). The verbs
-check each in two steps before their storage call: `vb_ref_ok` refuses a retired short or
-legacy form naming its full address (`lib/migrate.awk` in its suggest mode computes it for
-the writing unit) and passes everything else through the storage library's `lib_ref_ok`;
-then `vb_refs_exist` checks each target through `vb_ref_state` (which answers ok, missing,
-none, or noget, and which `ctx unit migrate --forward` asks too), a `file#` path by the core
-(inside the workspace it must exist, outside it the shape alone counts, the symbol never;
-`vb_path_inside` places the path, an absolute one under the workspace root or a relative one
-never climbing above it, the one rule the forward's `mg_new_inside` asks too)
-and every other owner through `ctx <owner> get <path>`, refusing
+`store#<container>/<id>`, `docs#<repo>/<slug>/<id>`, `file#<path>[#<symbol>]`). The binary's
+`refs_wire` checks each in two steps before the storage call: `ok` refuses a compressed view
+form, a retired short or legacy form naming its full address (the migration's suggest
+classes, the same table `lib/migrate.awk` computes it from), and a value off the full
+address shape (`ctx_record::engine::ref_shape_ok`, the storage library's `lib_ref_ok` rule);
+then `exist` checks each target, a `file#` path by the core (inside the workspace it must
+exist, outside it the shape alone counts, the symbol never; `inside` places the path, an
+absolute one under the workspace root or a relative one never climbing above it, the one
+rule the forward's `mg_new_inside` asks too) and every other owner through
+`ctx <owner> get <path>`, refusing
 `<verb>: error: ref '<ref>': target not found (ERR_ENTITY_NOT_FOUND)`,
 `... owner '<owner>' is not installed (ERR_ENTITY_NOT_FOUND)`, or
-`... owner '<owner>' has no get verb (ERR_ENTITY_NOT_FOUND)`. `vb_owner` probes each owner
-once per verb run: a name the engine reserves is classed through `ctx _reserved` and `ctx _builtin` and
-never dispatched (`ctx run help get` would run a command), any other through
-`ctx <owner> help get`, then `ctx <owner> help`; a path starting with a dash reads target not
-found before any get, since get would take it for an option; a ref given twice in one write
-is checked once. No lock is held during the checks: the unit lock is taken only inside the
-data script, whose `u_refs_shape` re-checks the shape of a payload's refs before that lock as
-a backstop for a direct call, and whose `lane.create` reads the recipe before the lock and
-puts its REFS block items through the same check (`u_refs_check`). A value
+`... owner '<owner>' has no get verb (ERR_ENTITY_NOT_FOUND)`. The owner is classed once per
+verb run from the engine's own readers: a name the engine reserves is a builtin with no get
+verb or no module at all and is never dispatched (`ctx run help get` would run a command),
+any other from the drawer's listed modules and their verb tables, so only a ref target's
+own `get` is started. A path starting with a dash reads target not found before any get,
+since get would take it for an option; a ref given twice in one write is checked once. No
+lock is held during the checks: the unit lock is taken inside the record engine, which
+re-checks the shape of a payload's refs before that lock as a backstop for a direct call,
+and `lane.create` reads the recipe before the lock and puts its REFS block items through
+the same check. A value
 already stored reads as it stands until `ctx unit migrate` rewrites it; `ctx unit load`
 counts the unit's REF and REFS values a migration would still rewrite (`lib/migrate.awk`
 in its check mode) and warns once after its answer while any remain.
@@ -371,11 +393,16 @@ this data script for every dispatched function by a differential test, with the 
 render, and payload programs each tested alone. The vitest project
 `unit-verbs` (`tests/unit-verbs`, `bun run test:unit-verbs`; `bun run test:unit` runs both
 unit projects) proves the `ctx unit` and `ctx lane` verbs once, on posix: one file per verb
-family, each over its own seeded snapshot built through the verbs, the input matrices of
-`lib/verb.sh` (the REF shapes, the UTF-8 and NUL checks, the newline and carriage return
-refusals) one function at a time with one wiring test per write path, the record an
+family, each over its own seeded snapshot built through the verbs, the REF, UTF-8, NUL,
+newline, and carriage return matrices over every write path (now the binary's verbs, each
+answer byte compared), the same matrices over the input matrix of `lib/verb.sh` for the
+three scripts left, `reads-native` and `writes-native` running every verb of the module in
+a drawer holding no script under failing sh and awk shims with an empty log, the record an
 old consolidation fold left read from planted static bytes, and the fault cases (a
 read-only store, an interrupted waiter, a killed writer, a held lock, concurrent writers,
-and an encoder whose `od` fails or reads short under a write and under the pointer rewrite). The store fuzzer's
+and an encoder whose `od` fails or reads short under a write and under the pointer rewrite).
+The record crate's own tests (`cargo test` from `base/`) hold the parity of its functions
+and its views; the frozen v0.86.0 scripts were the differential's other side in the lanes'
+scratch, and a write verb's answer is now pinned by both. The store fuzzer's
 unit-shaped profile (`tests/drivers/store-fuzz.test.ts`) is the seeded differential proof of the
 store calls the module makes across posix and the test suite's fixture driver.
