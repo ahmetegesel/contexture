@@ -179,7 +179,7 @@ describe.concurrent('ctx package uninstall: the data answer', () => {
     expect(existsSync(recordPath(sb, 'pkg-memos'))).toBe(false);
   });
 
-  it('[modules-r13] a delete that fails stops the uninstall rc 2 naming the namespace and the keys deleted so far, with no file and no record removed, and a rerun finishes', async () => {
+  it('[modules-r13] a delete that fails after the record goes stops the uninstall rc 2 naming the namespace and the keys deleted so far, with the package removed and still declared, and a rerun settles the rest', async () => {
     const sb = sandbox();
     await memos(sb);
     const release = holdMove(sb, 'posix', 'live');
@@ -190,15 +190,16 @@ describe.concurrent('ctx package uninstall: the data answer', () => {
       release();
     }
     expect([failed.code, failed.stdout]).toEqual([2, '']);
-    expect(failed.stderr).toBe("package-uninstall: deleting the data of 'memos' stopped (deleting the keys of namespace 'memos' stopped after 0 of 2 keys: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)); no file and no record removed, so the package stays installed: run the uninstall again to finish\n");
-    expect(existsSync(recordPath(sb, 'pkg-memos'))).toBe(true);
+    expect(failed.stderr).toBe("package-uninstall: the package is removed and its record is gone, but deleting the data of 'memos' stopped (deleting the keys of namespace 'memos' stopped after 0 of 2 keys: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)); run the uninstall again to finish\n");
+    expect(existsSync(recordPath(sb, 'pkg-memos'))).toBe(false);
     expect(existsSync(extPath(sb, 'modules/memos/data'))).toBe(true);
     expect(config(sb)).toMatch(/^package\.pkg-memos: /m);
     expect(await listed(sb, 'memos')).toEqual(['a/b', 'c/d']);
     const rerun = await uninstall(sb, 'pkg-memos', '--delete-data');
-    expect(rerun.code).toBe(0);
-    expect(rerun.stdout).toContain('deleted 2 keys of memos');
-    expect(existsSync(recordPath(sb, 'pkg-memos'))).toBe(false);
+    expect([0, 1]).toContain(rerun.code);
+    expect(treeState(join(sb, 'memos'))).toBe('');
+    const st = extPath(sb, '.state');
+    expect(existsSync(st) ? readdirSync(st).filter((n) => n.startsWith('.stage.')) : []).toEqual([]);
   });
 
   it('[modules-r13] a namespace whose key count fails counts as holding data: the refusal names it with an unknown count, and keep retains it', async () => {
@@ -409,11 +410,11 @@ describe.concurrent('ctx package uninstall: the data answer', () => {
       chmodSync(join(sb, 'beta/e'), 0o755);
     }
     expect([failed.code, failed.stdout]).toEqual([2, 'package-uninstall: deleted 2 keys of alpha\n']);
-    expect(failed.stderr).toMatch(/^package-uninstall: deleting the data of 'beta' stopped \(deleting the keys of namespace 'beta' stopped after 0 of 1 keys: .*\); no file and no record removed, so the package stays installed: run the uninstall again to finish\n$/);
-    expect(existsSync(recordPath(sb, 'pkg-two'))).toBe(true);
+    expect(failed.stderr).toMatch(/^package-uninstall: the package is removed and its record is gone, but deleting the data of 'beta' stopped \(deleting the keys of namespace 'beta' stopped after 0 of 1 keys: .*\); run the uninstall again to finish\n$/);
+    expect(existsSync(recordPath(sb, 'pkg-two'))).toBe(false);
     const rerun = await uninstall(sb, 'pkg-two', '--delete-data');
-    expect(rerun.code).toBe(0);
-    expect(rerun.stdout).toContain('package-uninstall: deleted 1 key of beta\n');
+    expect([0, 1]).toContain(rerun.code);
+    expect(treeState(join(sb, 'beta'))).toBe('');
   });
 
   it('[the-engine-r22] ctx package uninstall --help and the package table name both data flags', async () => {

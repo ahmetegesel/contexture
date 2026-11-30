@@ -338,8 +338,8 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
                 ]),
             ));
         }
-        let ok = if forward { forward_note(ws, state, pkg, &stage, &read.head, &note, label) } else { rollback_note(ws, state, pkg, &stage, &note) };
-        if !ok {
+        let done = if forward { forward_note(ws, state, pkg, &stage, &read.head, &note, label).map_err(|why| (true, why)) } else { rollback_note(ws, state, pkg, &stage, &note).then_some(()).ok_or((false, b"a rollback step".to_vec())) };
+        if let Err((fwd, why)) = done {
             return Err(die(
                 label,
                 2,
@@ -348,9 +348,11 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
                     pkg,
                     b"' (pid ",
                     &read.head.pid,
-                    b") cannot be settled: a step of its ",
-                    if forward { &b"finish"[..] } else { &b"rollback"[..] },
-                    b" failed; its stage is kept, so nothing lands over it; fix what it names and run ",
+                    b") cannot be settled: ",
+                    &why,
+                    b" failed in its ",
+                    if fwd { &b"finish"[..] } else { &b"rollback"[..] },
+                    b"; its stage is kept, so nothing lands over it; fix what it names and run ",
                     &rerun,
                     b" again",
                 ]),
@@ -454,7 +456,7 @@ pub(crate) fn discard(stage: &[u8]) {
     remove_stage(stage);
 }
 
-fn forward_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], head: &Head, note: &Note, label: &[u8]) -> bool {
+fn forward_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], head: &Head, note: &Note, label: &[u8]) -> Result<(), Vec<u8>> {
     let kept_root = q(&[state, b"/retained"]);
     let stash = q(&[state, b"/", pkg, b".uninstall"]);
     let mut ok = true;
@@ -464,8 +466,8 @@ fn forward_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], head: &Head, 
                 Act::Stash { put, .. } => {
                     let su = q(&[stage, b"/uninstall"]);
                     if *put {
-                        if is_file(&su) {
-                            ok &= mkdir_p(&dirname(&stash)) && move_entry(&su, &stash);
+                        if is_file(&su) && (!mkdir_p(&dirname(&stash)) || !move_entry(&su, &stash)) {
+                            return Err(b"the uninstall hook stash".to_vec());
                         }
                     } else if exists(&stash) {
                         let _ = fs::remove_file(path_of(&stash));
@@ -476,7 +478,9 @@ fn forward_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], head: &Head, 
                     let live = q(&[&kept_root, b"/", ns]);
                     if *prior && is_dir(&live) {
                         let b = q(&[stage, b"/backup/.kept"]);
-                        ok &= mkdir_p(&b) && move_entry(&live, &q(&[&b, b"/", ns]));
+                        if !mkdir_p(&b) || !move_entry(&live, &q(&[&b, b"/", ns])) {
+                            return Err(b"the kept data take back".to_vec());
+                        }
                     }
                 }
                 _ => {}
@@ -491,10 +495,8 @@ fn forward_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], head: &Head, 
             match a {
                 Act::Del { mode, crc, path, .. } => {
                     let t = q(&[ws, b"/", path]);
-                    if is_file(&t) && mode_of(&t).as_deref() == Some(mode.as_slice()) && cksum_of(&t).as_deref() == Some(crc.as_slice()) {
-                        if fs::remove_file(path_of(&t)).is_err() {
-                            ok = false;
-                        }
+                    if is_file(&t) && mode_of(&t).as_deref() == Some(mode.as_slice()) && cksum_of(&t).as_deref() == Some(crc.as_slice()) && fs::remove_file(path_of(&t)).is_err() {
+                        return Err(b"a recorded file's removal".to_vec());
                     }
                 }
                 Act::Keep { ns, .. } => {
@@ -502,15 +504,21 @@ fn forward_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], head: &Head, 
                     if is_dir(&staged) {
                         if is_dir(&live) {
                             let old = q(&[stage, b"/backup/.kept.old"]);
-                            ok &= mkdir_p(&old) && move_entry(&live, &q(&[&old, b"/", ns]));
+                            if !mkdir_p(&old) || !move_entry(&live, &q(&[&old, b"/", ns])) {
+                                return Err(b"a kept declaration's replacement".to_vec());
+                            }
                         }
-                        ok &= mkdir_p(&kept_root) && move_entry(&staged, &live);
+                        if !mkdir_p(&kept_root) || !move_entry(&staged, &live) {
+                            return Err(b"a kept declaration".to_vec());
+                        }
                     }
                 }
                 Act::DelNs { ns, kept } => {
                     let decl = if *kept { q(&[&kept_root, b"/", ns]) } else { q(&[ws, b"/.contexture/extensions/modules/", ns, b"/data"]) };
                     if exists(&decl) {
-                        ok &= delete_ns(ws, &kept_root, ns, *kept);
+                        if let Err(why) = delete_ns(ws, &kept_root, ns, *kept) {
+                            return Err(q(&[b"a data delete of '", ns, b"': ", &why]));
+                        }
                     }
                 }
                 _ => {}
@@ -526,29 +534,44 @@ fn forward_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], head: &Head, 
             say(label, b"warning: the dead run's law layer did not recompose; run ctx compose and fix what it names");
         }
     }
-    ok
+    let _ = ok;
+    Ok(())
 }
 
-fn delete_ns(ws: &[u8], kept_root: &[u8], ns: &[u8], kept: bool) -> bool {
+fn delete_ns(ws: &[u8], kept_root: &[u8], ns: &[u8], kept: bool) -> Result<(), Vec<u8>> {
     let bin = q(&[ws, b"/.contexture/storage/scripts/store-clear"]);
-    let ok = Command::new(path_of(&bin))
+    let count = Command::new(path_of(&bin))
+        .arg("count")
+        .arg(path_of(ns))
+        .env("CTX_ROOT", path_of(ws))
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "0")
+        .unwrap_or(false);
+    if count {
+        let k = q(&[kept_root, b"/", ns]);
+        remove_tree(&k);
+        return Ok(());
+    }
+    let out = Command::new(path_of(&bin))
         .arg("namespace")
         .arg(path_of(ns))
         .env("CTX_ROOT", path_of(ws))
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if !ok {
-        return false;
+        .output()
+        .map_err(|e| e.to_string().into_bytes())?;
+    if !out.status.success() {
+        let line = ctx_storage::datafile::records(&out.stderr).into_iter().next().unwrap_or_default();
+        return Err(line.to_vec());
     }
     if kept {
         let k = q(&[kept_root, b"/", ns]);
         remove_tree(&k);
-        return !exists(&k);
+        if exists(&k) {
+            return Err(b"its kept declaration cannot be removed".to_vec());
+        }
     }
-    true
+    Ok(())
 }
 
 fn prune(ws: &[u8], note: &Note) {

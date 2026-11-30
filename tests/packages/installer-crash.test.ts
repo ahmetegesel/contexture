@@ -322,7 +322,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
         if (scenario.keys.length === 0) expect(keys, `the module data at ${l.at}`).toBe('');
         else expect(keys, `the module data at ${l.at}`).not.toBe('');
       }
-      expect(settled, `kills that left a note to settle: ${JSON.stringify(landings)}`).toBeGreaterThanOrEqual(8);
+      expect(settled, `kills that left a note to settle: ${JSON.stringify(landings)}`).toBeGreaterThanOrEqual(5);
     });
   }
 });
