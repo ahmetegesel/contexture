@@ -196,6 +196,22 @@ describe.concurrent('ctx _data: the conditions', () => {
       expect((await data(sb, ['get', 'k'])).code).toBe(1);
     }
   });
+
+  it('checks and writes a condition under one lock: of two writers reading one fingerprint, exactly one lands', async () => {
+    const sb = stage('posix', 'data-cond-race');
+    notes(sb);
+    for (let i = 0; i < 10; i++) {
+      const key = `r${i}`;
+      expect((await data(sb, ['put', key], { input: 'old\n' })).code).toBe(0);
+      const fp = sha('old\n');
+      const [a, b] = await Promise.all([
+        data(sb, ['put', key, `--if-match=${fp}`], { input: 'a\n' }),
+        data(sb, ['put', key, `--if-match=${fp}`], { input: 'b\n' }),
+      ]);
+      expect([a.code, b.code].sort()).toEqual([0, 1]);
+      expect((a.code === 1 ? a : b).stderr).toContain('(ERR_CONFLICT)');
+    }
+  });
 });
 
 describe.concurrent('ctx _data: the typed records', () => {
