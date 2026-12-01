@@ -77,7 +77,10 @@ export function writeModule(sb: string, root: Root, name: string, { manifest, fi
   const declares = [...verbs.map((v) => v.command), ...hooks.map((h) => h.line), ...filters.map((f) => f.line)];
   if (manifest !== undefined || declares.length > 0) {
     const head = manifest === undefined ? '' : manifest.replace(/\n+$/, '') + '\n';
-    put(join(dir, 'module'), `${head}${declares.length > 0 ? `${declares.join('\n')}\n` : ''}`);
+    const lines = declares.length > 0 ? `${declares.join('\n')}\n` : '';
+    const at = /^# description:/m.exec(head)?.index ?? -1;
+    const body = at < 0 ? `${head}${lines}` : `${head.slice(0, at)}${lines}${head.slice(at)}`;
+    put(join(dir, 'module'), body);
   }
   for (const [rel, text] of Object.entries(files)) put(join(dir, rel), text, 0o755);
   for (const part of [...verbs, ...hooks, ...filters]) for (const [rel, text] of Object.entries(part.files)) put(join(dir, rel), text, mode(rel));

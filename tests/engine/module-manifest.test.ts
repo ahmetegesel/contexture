@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { writeModule } from '../support/modules';
+import { verb, writeModule } from '../support/modules';
 import { run } from '../support/unit';
 import { engineSandbox, writeManifests } from './fixture';
 
@@ -29,6 +31,17 @@ describe.concurrent('the ctx _module reader', () => {
   it('CT-MF1 [modules-r11, the-engine-r3]: a line of blanks alone or an empty line validates wherever it stands, the null check of the blank led text refusal', async () => {
     expect((await read('blankokmod', 'validate')).code).toBe(0);
     expect((await read('blankokmod', 'summary')).stdout).toBe('blank lines around\n');
+  });
+
+  it('CT-MF1: the fixture helper writes its declarations before the description block', async () => {
+    const dir = writeModule(sb, 'modules', 'descmod', {
+      manifest: '# summary: a described fixture\n# description:\n# the fixture description\n',
+      verbs: [verb('hi', 'say hi', 'echo hi')],
+    });
+    const text = readFileSync(join(dir, 'module'), 'utf8');
+    expect(text.indexOf('# command: hi scripts/hi')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('# command: hi scripts/hi')).toBeLessThan(text.indexOf('# description:'));
+    expect((await run(sb, ['descmod', 'hi'])).stdout).toBe('hi\n');
   });
 
   it('CT-MF1 [modules-r11, the-engine-p5]: a requires line refuses validate and every field read rc 1', async () => {
