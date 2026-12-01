@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
-import { put } from '../support/tree';
+import { put, treeState } from '../support/tree';
 import { run } from '../support/unit';
 
 const ctxDir = (sb: string): string => join(sb, '.contexture');
@@ -117,6 +117,7 @@ describe.concurrent('the module config verb', () => {
     put(join(ctxDir(sb), 'modules/noschema/module'), '# summary: no schema\n# command: hi bin/hi\n# config: owner\n');
     put(join(ctxDir(sb), 'modules/noschema/help/hi'), 'summary: hi\n');
     put(join(ctxDir(sb), 'modules/noschema/bin/hi'), '#!/bin/sh\necho hi\n', 0o755);
+    const before = treeState(ctxDir(sb));
     const top = await run(sb, ['help']);
     expect(top.code).toBe(0);
     expect(top.stderr).toContain('skipping module noschema: line 3: the config line needs a config schema file beside the manifest');
@@ -124,6 +125,7 @@ describe.concurrent('the module config verb', () => {
     expect(attempt.code).toBe(1);
     expect(attempt.stderr).toContain('unknown command: noschema');
     expect(existsSync(conf(sb))).toBe(false);
+    expect(treeState(ctxDir(sb))).toBe(before);
   });
 
   it('refuses the config line beside a declared config command, line numbered, writing nothing', async () => {
@@ -132,6 +134,7 @@ describe.concurrent('the module config verb', () => {
     put(join(ctxDir(sb), 'modules/cfgcmd/help/config'), 'summary: own config\n');
     put(join(ctxDir(sb), 'modules/cfgcmd/bin/config'), '#!/bin/sh\necho own\n', 0o755);
     put(join(ctxDir(sb), 'modules/cfgcmd/config'), 'mode: optional string\n');
+    const before = treeState(ctxDir(sb));
     const top = await run(sb, ['help']);
     expect(top.code).toBe(0);
     expect(top.stderr).toContain('skipping module cfgcmd: line 3: a module declaring # config: owner cannot declare a config command');
@@ -139,6 +142,7 @@ describe.concurrent('the module config verb', () => {
     expect(attempt.code).toBe(1);
     expect(attempt.stderr).toContain('unknown command: cfgcmd');
     expect(existsSync(conf(sb))).toBe(false);
+    expect(treeState(ctxDir(sb))).toBe(before);
   });
 
   it('answers no config verb for a module without the line and runs a declared config command', async () => {
