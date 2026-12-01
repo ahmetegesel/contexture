@@ -669,6 +669,36 @@ const served = (repo: string, env: Record<string, string> = {}): Record<string, 
     }
   });
 
+  it.each([
+    ['MINGW64_NT-10.0-19045', 'x86_64', 'x86_64-pc-windows-msvc'],
+    ['MSYS_NT-10.0-19045', 'x86_64', 'x86_64-pc-windows-msvc'],
+    ['CYGWIN_NT-10.0-19045', 'x86_64', 'x86_64-pc-windows-msvc'],
+    ['MINGW64_NT-10.0-26100', 'aarch64', 'aarch64-pc-windows-msvc'],
+    ['MSYS_NT-10.0-26100', 'arm64', 'aarch64-pc-windows-msvc'],
+    ['CYGWIN_NT-10.0-26100', 'aarch64', 'aarch64-pc-windows-msvc'],
+  ])('uname -s %s and uname -m %s pick the Windows archive %s, with ctx.exe as the entry', async (os, arch, triple) => {
+    const caller = sandbox('install-windows-pick-caller');
+    for (const tag of [TAG, 'v0.86.3', 'v1.0.0']) {
+      const sb = sandbox('install-windows-pick');
+      const r = await exec('sh', [INSTALL_SH, `--tag=${tag}`, '--dir', sb, '--dry-run'], { cwd: caller, env: served(repo, unameShim(os, arch)) });
+      expect(r.code, r.stderr).toBe(0);
+      expect(r.stdout).toContain(`file://${repo}/releases/download/${tag}/contexture-${triple}.tar.gz`);
+      expect(r.stdout).toContain('run .contexture/ctx.exe compose');
+    }
+  });
+
+  it('the Windows archive places ctx.exe at every placed path and no bare placed name', async () => {
+    const repoWin = sandbox('windows-archive');
+    const out = sandbox('windows-archive-out');
+    assemble('x86_64-pc-windows-msvc', NATIVE_BINARY, repoWin);
+    const r = await exec('tar', ['-xzf', join(repoWin, archiveName('x86_64-pc-windows-msvc')), '-C', out], { cwd: out });
+    expect(r.code, r.stderr).toBe(0);
+    for (const rel of PLACED) {
+      expect(existsSync(join(out, `${rel}.exe`)), rel).toBe(true);
+      expect(existsSync(join(out, rel)), rel).toBe(false);
+    }
+  });
+
   it(`a tag before ${TAG} keeps its source tarball on any platform, unchecked, as before`, async () => {
     const caller = sandbox('install-shell-tag-caller');
     for (const tag of [SHELL_TAG, 'v0.9.9', 'v0.85.12']) {
