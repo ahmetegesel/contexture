@@ -180,7 +180,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect(recipe).toContain(`  VERDICT :: done, partial, or drifted, with one line why\n  each section opens at column 0 as <NAME> ::, its text on that line or its body indented two spaces below, so unit#sem-unit/lane/min-lane/report/<NAME> resolves it (ctx unit get sem-unit/lane/min-lane/report/<NAME>)\n  ${LANE_BRIEF.report}\n  The report and the journal land`);
   });
 
-  it('[the-record-r15, the-record-r-7jaw4]: a report written to the REPORT block, its VERDICT :: head and the --report sections dedented to column 0 with their text inline or indented below, resolves every section by its name', async () => {
+  it('[the-record-r15, the-record-r-lane1]: a report written to the REPORT block, its VERDICT :: head and the --report sections dedented to column 0 with their text inline or indented below, resolves every section by its name', async () => {
     const sb = fresh(sb0);
     await must(createLane(sb, 'sem-unit', 'tpl-lane', ['--report=CALLERS :: each caller with its file and symbol']));
     const recipe = await recipeOf(sb, 'tpl-lane');
