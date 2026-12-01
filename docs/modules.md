@@ -64,6 +64,7 @@ The module file is the standard folder's manifest. Its fields and their readers:
 | `# hook:` | `<point> [block] <program> [<arg>...]`; repeatable, in file order | the engine's hook runner, and the installer for `install`, `uninstall`, and `upgrade` |
 | `# filter:` | `<name> <program> [<arg>...]`; repeatable, in file order | the run engine, with the filter's rules file |
 | `# data-format:` | a positive whole number without a leading zero | workspace-migrate's upgrade step |
+| `# config:` | the word `owner`; the module ships a `config` schema file beside its manifest | the engine: it answers `ctx <module> config` and lists the verb in the module's help |
 | `# description:` | a hash block: the `# description:` line and every `# <text>` line after it, to the end of the file; a bare `#` is a blank line | the compose: the module preamble in the generated law layer |
 | `# requires:` | reserved and refused | the reader refuses it; a silently ignored requires is a defect |
 
@@ -138,7 +139,7 @@ The blanks after `field:` are the file's separator, while the declaration keeps 
 
 ### The config file
 
-A module that exposes workspace settings declares an optional `config` schema file beside its `module` file (and a storage driver package may declare `storage/drivers/<name>/config`, whose keys merge into the `storage` schema namespace beside `base/.contexture/storage/config`):
+A module that exposes workspace settings ships a `config` schema file beside its `module` file and declares `# config: owner` in the manifest, which is what makes the engine answer `ctx <module> config`; a storage driver package may also declare `storage/drivers/<name>/config`, whose keys merge into the `storage` schema namespace beside `base/.contexture/storage/config`:
 
 ```text
 # optional comment
@@ -153,7 +154,10 @@ database: optional path
 - **Namespace derivation**: a `config` file never declares `namespace:` (an explicit `namespace:` line refuses rc 1 as a malformed schema; an unreadable schema file refuses rc 2). A module's namespace is its installed directory name, so installing a module under `--as=<module>=<alias>` automatically scopes both its schema and its effective keys to `<alias>.*` without colliding with another install of the same module. Core builtins (`storage` and `search`) reserve their namespaces (`storage` schema merges `base/.contexture/storage/config` with installed driver `config` files).
 - **Schema grammar**: each key header stands at column 0 as `<local_key>: <required|optional> <type> [constraints] [default <value>]`, followed by one or more 2-space indented description lines (an optional leading `description: ` prefix is stripped). Local keys match `^[a-z][a-z0-9_-]*$` (never `package.*` or dotted keys), and duplicate keys refuse rc 1 (an unreadable schema file refuses rc 2).
 - **Types and constraints**: `string` (optional `one-of a|b|...`), `integer` (optional `min <N>` and/or `max <N>`), `boolean` (`true` or `false`), and `path` (non-empty path string). A `required` key cannot carry `default`; a `default` value must satisfy its type, bounds, and `one-of` set.
-- **Read-only inspection and owner mutation**: `ctx config` (`load`, `get`, `schema`) is read-only and assembles effective values across core and discovered modules (`load` omits unset keys without defaults and excludes `package.*`). Modules expose mutations through an owner verb (`ctx <module> config`, e.g., `ctx store config` and `ctx search config`) backed by the native configuration owner's owner verb (part of the engine, the binary the build places at `.contexture/ctx`), which validates against the effective schema and writes `.contexture/config` atomically under `.contexture/tmp/locks/config.lock`.
+- **The declared owner verb**: the engine answers `ctx <module> config` over the schema: `load`, `get <key>`, `set <key> <value>`, `unset <key>`, `schema`, and the help forms (`ctx <module> help config [<subcommand>]` and a sole `--help` or `-h`). The verb is the native configuration owner's (part of the engine, the binary the build places at `.contexture/ctx`), answered before any module program runs, so a module with no code serves it; the module's help lists the config verb. Keys take their local names without a namespace prefix, the namespace is the installed name (an alias included), and every write is validated against the effective schema and lands in `.contexture/config` atomically under `.contexture/tmp/locks/config.lock`.
+- **Refusals**: a `# config: owner` line without its `config` file refuses at the line (`the config line needs a config schema file beside the manifest`), and the line beside a declared `# command: config` refuses at the line (`a module declaring # config: owner cannot declare a config command`). The engine owns the config verb, so a module that wants its own config command declares the command and no config line; a module without the line answers no config verb.
+- **Read-only inspection**: `ctx config` (`load`, `get`, `schema`) is read-only and assembles effective values across core and discovered modules (`load` omits unset keys without defaults and excludes `package.*`); `ctx store config` and `ctx search config` are the same owner verb over the `storage` and `search` namespaces.
+- **Port from v0.85.0**: v0.85.0's module config verb was a script sourcing `config_owner_verb` from `config-lib`, which the native engine retired; that verb now dies `config_owner_verb: not found`. The port is the manifest line: keep the `config` schema file, add `# config: owner`, and delete the script verb.
 
 ### The package manifest
 
