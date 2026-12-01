@@ -254,7 +254,7 @@ ctx <module> <verb> [args...]
 | `CTX_SCRATCH_ROOT` | the verb's own scratch root under the drawer's scratch folder (not made; `--diagnose` names none) |
 
 - Arguments, stdin/stdout/stderr, and the exit code pass through unchanged.
-- Modules carry no dispatch code. `scripts/<verb>` is a plain executable; running it directly behaves the same, except that hooks fire only through the engine. On Windows the engine runs it by its first line: a `#!` line through its interpreter (`/usr/bin/env prog` takes prog, one trailing CR stripped so a CRLF checkout resolves), a file with no `#!` through sh, and an MZ file and a `.exe`, `.com`, `.cmd`, or `.bat` directly; the interpreter and sh come from the Git for Windows root first, then PATH with PATHEXT, and an interpreter found nowhere answers rc 127 with `ctx: <script>: interpreter <name> not found (Git for Windows provides sh, bash, and awk)`. A hook, a module part hook, and a filter's program run by the same rules.
+- Modules carry no dispatch code. `scripts/<verb>` is a plain executable; running it directly behaves the same, except that hooks fire only through the engine. On Windows the engine runs it by its first line: a `#!` line through its interpreter (`/usr/bin/env prog` takes prog, one trailing CR stripped so a CRLF checkout resolves), a file with no `#!` through sh, and an MZ file and a `.exe`, `.com`, `.cmd`, or `.bat` directly; the POSIX tools (sh, bash, awk, gawk, sed, and env) come from the Git for Windows root first, then PATH with PATHEXT, and an interpreter found nowhere answers rc 127 with `ctx: <script>: interpreter <name> not found (Git for Windows provides sh, bash, and awk)`. A hook, a module part hook, and a filter's program run by the same rules.
 
 ## Hooks
 
