@@ -407,11 +407,14 @@ tag_has_assets() {
 }
 
 # sha256_of <file>: the file's sha256 in hex, through sha256sum or shasum -a 256
+# the archive goes in on stdin, so the tool prints the hash and a dash, never the file's
+# path: a path holding a backslash makes the tool escape its whole output line, and the
+# leading escape would join the hash and fail a matching download
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{ print $1 }'
+    sha256sum < "$1" | awk '{ print $1 }'
   else
-    shasum -a 256 "$1" | awk '{ print $1 }'
+    shasum -a 256 < "$1" | awk '{ print $1 }'
   fi
 }
 
