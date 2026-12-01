@@ -42,6 +42,27 @@ describe.concurrent('the declared program check at install', () => {
     expect(existsSync(extPath(sb, 'modules/shaped/module'))).toBe(false);
   });
 
+  it('[modules-r16] a bare word a declared need backs still refuses when the PATH lacks it, naming the PATH', async () => {
+    const sb = sandbox('declared-missing');
+    const p = pkgWith(sb, 'ctxneed', ['# command: run ctx'], {}, ['ctx']);
+    const empty = join(sb, 'emptybin');
+    mkdirSync(empty, { recursive: true });
+    const r = await install(sb, p, empty);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the command 'run' runs 'ctx', which is not on the PATH");
+    expect(r.stderr).not.toContain('needs do not declare');
+    expect(existsSync(extPath(sb, 'modules/ctxneed/module'))).toBe(false);
+
+    // the green twin: a ctx program on the PATH satisfies the word, the ctx need staying met by
+    // the running binary
+    const bin = join(sb, 'bin');
+    mkdirSync(bin, { recursive: true });
+    put(join(bin, 'ctx'), '#!/bin/sh\nexit 0\n', 0o755);
+    const ok = await install(sb, p, `${bin}:${process.env.PATH ?? ''}`);
+    expect(ok.code, ok.stderr).toBe(0);
+    expect(existsSync(extPath(sb, 'modules/ctxneed/module'))).toBe(true);
+  });
+
   it('[modules-r16] a hook line whose declared need the machine lacks refuses through the host needs check', async () => {
     const sb = sandbox('need');
     const p = pkgWith(sb, 'needy', ['# hook: install sh {module}/install'], { install: '#!/bin/sh\nexit 0\n' }, ['sh']);

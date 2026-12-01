@@ -351,13 +351,20 @@ impl In {
                 lines.push((b"filter", f.name, f.program));
             }
             for (kind, label, program) in lines {
-                if program.contains(&b'/') || self.m.needs.iter().any(|n| n.program == program) {
+                if program.contains(&b'/') {
                     continue;
                 }
-                let line = if needs::resolve_program(&program).is_some() {
+                let declared = self.m.needs.iter().any(|n| n.program == program);
+                let line = if needs::resolve_program(&program).is_none() {
+                    if declared {
+                        q(&[b"the ", kind, b" '", &label, b"' runs '", &program, b"', which is not on the PATH"])
+                    } else {
+                        q(&[b"the ", kind, b" '", &label, b"' runs '", &program, b"', which is not on the PATH and the package's needs do not declare: add '# needs: ", &program, b"'"])
+                    }
+                } else if !declared {
                     q(&[b"the ", kind, b" '", &label, b"' runs '", &program, b"', which the package's needs do not declare: add '# needs: ", &program, b"'"])
                 } else {
-                    q(&[b"the ", kind, b" '", &label, b"' runs '", &program, b"', which is not on the PATH and the package's needs do not declare: add '# needs: ", &program, b"'"])
+                    continue;
                 };
                 return Err(refuse(1, &line));
             }
