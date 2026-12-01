@@ -40,6 +40,15 @@ describe.concurrent('the declared program check at install', () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("the filter 'shaped' runs 'awk', which the package's needs do not declare: add '# needs: awk'");
     expect(existsSync(extPath(sb, 'modules/shaped/module'))).toBe(false);
+
+    // the green twin: the same line with the need declared installs
+    const q = pkgWith(sb, 'shapedneed', ['# filter: shaped awk -f {module}/filters/shaped.awk'], {
+      'filters/shaped.awk': '#!/usr/bin/awk -f\n{ print }\n',
+      'filter-rules/shaped': 'command: ^shaped$\n',
+    }, ['awk']);
+    const ok = await install(sb, q);
+    expect(ok.code, ok.stderr).toBe(0);
+    expect(existsSync(extPath(sb, 'modules/shapedneed/module'))).toBe(true);
   });
 
   it('[modules-r16] a bare word a declared need backs still refuses when the PATH lacks it, naming the PATH', async () => {
