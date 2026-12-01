@@ -178,7 +178,7 @@ pub fn alive(pid: &[u8]) -> bool {
 /// The slack the Windows reuse rule gives a process that started after the file that names it,
 /// in FILETIME units.
 #[cfg(any(windows, test))]
-const REUSE_SLACK_100NS: u64 = 5_000_000;
+const REUSE_SLACK_100NS: u64 = 50_000_000;
 
 /// Whether the pid names a live process that could be the writer whose file this is: the plain
 /// liveness above, and off unix the process's creation time against the file's modified time,
