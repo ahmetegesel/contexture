@@ -1,8 +1,8 @@
-//! Help as the shell engine assembled it: the top table, a module's verb table, a verb's table
-//! read from its script's leading header block (its usage and help lines, its subcommand
-//! sections and their table), one section's table, and the computed help a verb declaring
-//! '# help-from: code' appends, run in process as a bounded child. A verb's section warnings
-//! print once per run, as the shell's vh_said kept them.
+//! Help as the engine assembles it: the top table, a module's verb table, a verb's table read
+//! from its help file (its usage and help lines, its subcommand sections and their table) or a
+//! builtin's from the binary's embedded header block, one section's table, and the computed help
+//! a help file declaring 'help-from: code' appends, run in process as a bounded child. A verb's
+//! section warnings print once per run, as the shell's vh_said kept them.
 
 use std::io::Write;
 
