@@ -20,13 +20,6 @@ fn warn(m: &[u8], v: &[u8], what: &[u8]) {
     let _ = std::io::stderr().write_all(&q(&[b"ctx: ", m, b" ", v, b": ", what, b"; the header table stands\n"]));
 }
 
-/// A verb script's help mode: the script file run as the host runs it.
-pub fn run(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool) {
-    let file = q(&[md, b"/scripts/", v]);
-    let built = ctx_storage::sys::program(&file).map_err(|name| ctx_storage::sys::missing_interpreter(&file, &name));
-    launch(d, m, md, v, sub, to_err, built);
-}
-
 /// A declared command's help mode: its program with its fixed arguments, expanded.
 pub fn run_decl(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool, decl: &crate::discovery::Command) {
     let built = crate::program::command(md, &decl.program, &decl.args);

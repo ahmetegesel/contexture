@@ -5,7 +5,7 @@
 
 use std::ffi::OsString;
 
-use ctx_storage::sys::{dirname, enter, is_dir, is_file, names, path_of, placed, q, readable, self_path};
+use ctx_storage::sys::{dirname, enter, is_dir, is_file, names, placed, q, readable, self_path};
 
 use crate::builtin;
 use crate::discovery::{is_builtin, manifest, name_ok, space, Reserved};
@@ -77,13 +77,6 @@ pub fn scan(d: &Drawer, r: &Reserved) -> Vec<Vec<u8>> {
 
 const NAME_RULE: &[u8] = b"a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit";
 
-/// header_field <file> <key>: the first '# <key>: ' line's value in the leading header block,
-/// trimmed of its blanks; empty when none.
-pub fn header_field(file: &[u8], key: &[u8]) -> Vec<u8> {
-    let Ok(b) = std::fs::read(path_of(file)) else { return Vec::new() };
-    crate::discovery::field(&b, key)
-}
-
 /// The builtin module whose table answers for a module folder, when that folder is the
 /// workspace's builtin folder (never an extension's folder of the same name).
 pub fn builtin_at(d: &Drawer, md: &[u8]) -> Option<&'static builtin::Module> {
@@ -93,24 +86,19 @@ pub fn builtin_at(d: &Drawer, md: &[u8]) -> Option<&'static builtin::Module> {
 }
 
 /// One listed module's shape, or the warning that skips it; none for a folder with neither a
-/// manifest nor scripts (a filter only or hook only folder, silent and unlisted). A manifest
-/// that declares lines beyond the old fields lists only when it declares a command; one that
-/// declares none keeps the old summary rule, and the script header path still answers it.
+/// manifest nor scripts (a filter only or hook only folder, silent and unlisted). A module
+/// lists only when its manifest declares a command; a manifest declaring none is silent and
+/// unlisted, and a script's header declares nothing.
 fn shape(folder: &[u8], n: &[u8]) -> Option<Result<(), Vec<u8>>> {
     let m = q(&[folder, b"/module"]);
     if is_file(&m) {
         return Some(match manifest(&m) {
             Err(e) => Err(q(&[b"skipping module ", n, b": ", &e])),
             Ok(man) => {
-                if !man.commands.is_empty() {
-                    Ok(())
-                } else if man.declares() {
+                if man.commands.is_empty() {
                     return None;
-                } else if man.summary.is_empty() {
-                    Err(q(&[b"skipping module ", n, b": module file has no summary"]))
-                } else {
-                    Ok(())
                 }
+                Ok(())
             }
         });
     }
@@ -180,50 +168,16 @@ pub fn module_dir(d: &Drawer, n: &[u8]) -> Option<Vec<u8>> {
     [d.modules_root(), d.extension_root()].into_iter().map(|r| q(&[&r, b"/", n])).find(|p| is_dir(p))
 }
 
-/// summary_files: the script names of a folder carrying a summary line in their leading header
-/// block, in byte order; hidden and blank holding names never form.
-pub fn summary_files(dir: &[u8]) -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = names(dir)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|n| !n.is_empty() && n[0] != b'.' && !n.iter().any(|&c| space(c)))
-        .filter(|n| {
-            let f = q(&[dir, b"/", n]);
-            is_file(&f) && std::fs::read(path_of(&f)).is_ok_and(|b| crate::discovery::summary_verb(&b))
-        })
-        .collect();
-    v.sort();
-    v
-}
-
-/// verb_names: a module's verbs, help left out (with its warning). A builtin module answers from
-/// the binary's table; a manifest declaring commands answers them in line order; any other
-/// module answers by the old script header path.
-pub fn verb_names(d: &Drawer, md: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+/// verb_names: a module's verbs. A builtin module answers from the binary's table; any other
+/// module answers its manifest's command lines in file order.
+pub fn verb_names(d: &Drawer, md: &[u8]) -> Vec<Vec<u8>> {
     if let Some(m) = builtin_at(d, md) {
-        return (m.verbs.iter().map(|v| v.name.to_vec()).collect(), Vec::new());
+        return m.verbs.iter().map(|v| v.name.to_vec()).collect();
     }
-    if let Ok(m) = manifest(&q(&[md, b"/module"])) {
-        if !m.commands.is_empty() {
-            return (m.commands.iter().map(|c| c.name.clone()).collect(), Vec::new());
-        }
-    }
-    let base = md.rsplit(|&c| c == b'/').next().unwrap_or(md);
-    let mut warn = Vec::new();
-    let verbs = summary_files(&q(&[md, b"/scripts"]))
-        .into_iter()
-        .filter(|v| {
-            if v == b"help" {
-                warn.push(q(&[b"help is engine-owned; ignoring scripts/help in ", base]));
-                return false;
-            }
-            true
-        })
-        .collect();
-    (verbs, warn)
+    manifest(&q(&[md, b"/module"])).map(|m| m.commands.into_iter().map(|c| c.name).collect()).unwrap_or_default()
 }
 
-/// verb_exists: a builtin's table, else a module's declared commands, else its own scripts.
+/// verb_exists: a builtin's table, else a module's declared commands.
 pub fn verb_exists(d: &Drawer, r: &Reserved, md: &[u8], verb: &[u8]) -> bool {
     if let Some(b) = builtin_at(d, md) {
         return verb != b"help" && b.verb(verb).is_some();
@@ -231,12 +185,7 @@ pub fn verb_exists(d: &Drawer, r: &Reserved, md: &[u8], verb: &[u8]) -> bool {
     if md.rsplit(|&c| c == b'/').next() == Some(b"unit") {
         return verb != b"help" && r.has_unit_verb(verb);
     }
-    if let Ok(m) = manifest(&q(&[md, b"/module"])) {
-        if !m.commands.is_empty() {
-            return m.commands.iter().any(|c| c.name == verb);
-        }
-    }
-    verb_names(d, md).0.iter().any(|v| v == verb)
+    manifest(&q(&[md, b"/module"])).is_ok_and(|m| m.commands.iter().any(|c| c.name == verb))
 }
 
 /// filter_module_names: the modules whose filters merge after the run module's own, the

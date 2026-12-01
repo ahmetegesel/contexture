@@ -23,7 +23,6 @@ const MOVER = 'base/crates/storage/src/mover.rs';
 const RESOLVER = 'base/crates/storage/src/resolver/mod.rs';
 const SYS = 'base/crates/storage/src/sys.rs';
 const PACKAGE = 'base/crates/engine/src/package/mod.rs';
-const RUN = 'base/crates/engine/src/run.rs';
 const SEARCH = 'base/crates/engine/src/search.rs';
 const UNIT_VERBS = 'base/crates/engine/src/unit_verbs/wire.rs';
 const UNIT_RECORD = 'base/crates/engine/src/unit_verbs/record.rs';
@@ -159,7 +158,7 @@ describe.concurrent('the native process launch census: every program the native 
     expect(r.dead.join('\n')).toBe('');
     expect(r.flagged.length).toBe(rows.filter((x) => x.census === 'launch').length);
     expect([...new Set(r.flagged.map((l) => l.cls))].sort()).toEqual(LAUNCH_CLASSES);
-    expect([...new Set(r.flagged.filter((l) => /\b(?:sh|bash|awk)\b/.test(l.text)).map((l) => `${l.file} ${l.cls}`))].sort()).toEqual([`${PACKAGE} extension`, `${RUN} extension`, `${SEARCH} extension`, `${RESOLVER} shell`].sort());
+    expect([...new Set(r.flagged.filter((l) => /\b(?:sh|bash|awk)\b/.test(l.text)).map((l) => `${l.file} ${l.cls}`))].sort()).toEqual([`${PACKAGE} extension`, `${SEARCH} extension`, `${RESOLVER} shell`].sort());
     expect([...new Set(r.flagged.filter((l) => l.cls === 'shell').map((l) => l.fn))].sort()).toEqual(['command', 'exec']);
   });
 
@@ -214,8 +213,7 @@ describe.concurrent('the native process launch census: every program the native 
     [SYS, 'Err(b"sh".to_vec())', 'the name a script with no #! line answers when the host lacks sh'],
     [SYS, 'let Some(f) = which(b"sh") else { return Err(b"sh".to_vec()) };', 'the sh fallback a script with no #! line is read by'],
     [RESOLVER, 'let Some(sh) = crate::sys::which(b"sh") else { return Err(b"sh".to_vec()) };', 'the driver script fallback, sh found through the host'],
-    [RUN, 'let Some(awk) = ctx_storage::sys::which(b"awk") else { return Vec::new() };', 'the awk a selected filter runs as, found through the host'],
-    [PACKAGE, 'let f = ctx_storage::sys::which(b"sh")?;', 'the sh a module part hook always runs by, found through the host'],
+    [PACKAGE, 'let f = ctx_storage::sys::which(b"sh")?;', 'the sh a package part run by a shell script names, found through the host'],
     [PACKAGE, '_ => Err(b"sh".to_vec()),', 'the name a part answers when the host lacks sh'],
   ];
   const INTERPRETER = new Set(INTERPRETERS.map(([file, text]) => `${file}\n${text}`));
@@ -226,7 +224,7 @@ describe.concurrent('the native process launch census: every program the native 
       .map((l) => `${l.file}:${l.at}: ${l.text}`);
 
   it('[the-engine-r6] every literal naming a shell or awk, by name or by path, stands on a listed launch of an extension part or the driver script fallback, so no other line can start one by a computed path', () => {
-    expect([...new Set(shellLines(ROOT).map((l) => l.file))].sort()).toEqual([PACKAGE, RESOLVER, RUN, SEARCH, SYS].sort());
+    expect([...new Set(shellLines(ROOT).map((l) => l.file))].sort()).toEqual([PACKAGE, RESOLVER, SEARCH, SYS].sort());
     expect(shellLiterals(ROOT)).toEqual([]);
   });
 

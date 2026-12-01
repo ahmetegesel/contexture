@@ -136,6 +136,7 @@ describe.concurrent('hook identity: the other hook kinds hold no point hook vari
     addModule(p, 'kinds');
     const note = (name: string): string => `#!/bin/sh\nenv | grep -E '^(CTX_|LC_ALL=)' | LC_ALL=C sort > "$(pwd)/${name}.env"\n`;
     addFile(p, 'modules/kinds/install', note('part'), 0o755);
+    declareHook(p, 'kinds', 'install', 'sh {module}/install');
     put(join(p, 'hooks/install'), note('pkg'), 0o755);
     writeManifest(p);
     const r = await ctx(sb, ['package', 'install', p], { ...CALLER, CTX_HOOK_POINT: 'load-end', CTX_SCRATCH_ROOT: '/nowhere/scratch' });

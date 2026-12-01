@@ -2,7 +2,7 @@ import { cpSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { addModule, extPath, newPkg, writeManifest } from '../support/packages';
+import { addModule, declareHook, extPath, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { hookEnv, twinPkg } from '../support/twin';
@@ -32,6 +32,8 @@ function hooked(sb: string, name: string, modules: readonly string[]): string {
     addModule(p, m);
     put(join(p, '.contexture/extensions/modules', m, 'install'), noting(`part-install-${m}`), 0o755);
     put(join(p, '.contexture/extensions/modules', m, 'uninstall'), noting(`part-uninstall-${m}`), 0o755);
+    declareHook(p, m, 'install', 'sh {module}/install');
+    declareHook(p, m, 'uninstall', 'sh {module}/uninstall');
   }
   put(join(p, 'hooks/install'), noting('pkg-install'), 0o755);
   put(join(p, 'hooks/uninstall'), noting('pkg-uninstall'), 0o755);

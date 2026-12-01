@@ -14,7 +14,7 @@ function writeModule(sb: string, name: string, manifest: string, files: Record<s
 }
 
 describe('the manifest declaration lines outside the binary', () => {
-  it('a migrated module answers its command, help, hook and filter beside an unmigrated header module', async () => {
+  it('a migrated module answers its command, help, hook and filter; a header script beside it declares nothing', async () => {
     const sb = stage('posix', 'manifest-declarations');
     const dir = writeModule(
       sb,
@@ -45,7 +45,7 @@ describe('the manifest declaration lines outside the binary', () => {
     const help = await run(sb, ['help']);
     expect(help.code).toBe(0);
     expect(help.stdout).toContain('the declared fixture');
-    expect(help.stdout).toContain('the old fixture');
+    expect(help.stdout).not.toContain('the old fixture');
     expect(help.stdout).toContain('declared');
 
     const say = await run(sb, ['declared', 'say', 'hello']);
@@ -72,8 +72,9 @@ describe('the manifest declaration lines outside the binary', () => {
     expect(readFileSync(join(sb, 'marker'), 'utf8')).toBe('ZA');
 
     const old = await run(sb, ['old', 'hi']);
-    expect(old.code).toBe(0);
-    expect(old.stdout).toBe('old\n');
+    expect(old.code).toBe(1);
+    expect(old.stderr).toContain('unknown command: old');
+    expect(old.stdout).toBe('');
 
     const filtered = await run(sb, ['run'], { input: 'zzz aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n' });
     expect(filtered.code).toBe(0);

@@ -1,9 +1,7 @@
-//! The hook runner (ctx _hooks <point> [<NAME> <value>]...): every module's hooks for the point,
-//! the workspace modules then the extension modules (each in byte order, no manifest needed),
-//! each module's hook files in byte order, a file running when its leading header block's
-//! '# ctx-hook:' line names the point; executable directly, else by sh; a failing hook warns
-//! and the point continues, unless its '# ctx-hook-mode: block' line makes it stop the point
-//! rc 1.
+//! The hook runner (ctx _hooks <point> [<NAME> <value>]...): every module's hook lines for the
+//! point, the workspace modules then the extension modules (each in byte order), a module's lines
+//! in manifest line order, the declared program run directly; a failing hook warns and the point
+//! continues, unless the line's block word makes it stop the point rc 1.
 //!
 //! Each hook runs from the workspace root with stdin, stdout, and stderr the caller's, the
 //! point's context and CTX_HOOK_POINT, and its own identity, overwriting what the caller
@@ -17,10 +15,9 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::process::Command;
 
-use ctx_storage::sys::{env_bytes, is_dir, is_file, names, os_bytes, path_of, q, remove_scratch};
+use ctx_storage::sys::{env_bytes, is_file, os_bytes, path_of, q, remove_scratch};
 
-use crate::discovery::space;
-use crate::listing::{header_field, module_dir, scan, Drawer};
+use crate::listing::{module_dir, scan, Drawer};
 
 /// The variables no point hook holds: the drawer a caller named, the package hooks' identity
 /// and ctx package's private answers, the driver hooks' own.
@@ -46,20 +43,6 @@ fn say(line: &[u8]) {
 /// A context name: a letter or underscore, then letters, digits, and underscores.
 fn name_ok(n: &[u8]) -> bool {
     n.first().is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') && n.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
-}
-
-/// A module's hook files: every file of its hooks folder, no hidden or blank holding name, in
-/// byte order.
-fn hook_files(hd: &[u8]) -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = names(hd)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|n| !n.is_empty() && n[0] != b'.' && !n.iter().any(|&c| space(c)))
-        .map(|n| q(&[hd, b"/", &n]))
-        .filter(|f| is_file(f))
-        .collect();
-    v.sort();
-    v
 }
 
 /// A firing verb's scratch root: a verb.<pid> folder directly under this drawer's tmp, as the
@@ -151,39 +134,14 @@ fn run(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) -> i3
     for n in scan(d, &r) {
         let Some(nd) = module_dir(d, &n) else { continue };
         let mf = q(&[&nd, b"/module"]);
-        let declared = if is_file(&mf) {
-            match crate::discovery::manifest(&mf) {
-                Ok(m) if !m.hooks.is_empty() => m.hooks,
-                Ok(_) => Vec::new(),
-                Err(_) => continue,
-            }
-        } else {
-            Vec::new()
-        };
-        if !declared.is_empty() {
-            for h in declared.into_iter().filter(|h| h.point == point) {
-                let setup = |c: &mut Command| hook_env(c, d, &n, &nd, point, pairs, scratch);
-                let rc = crate::program::run(&nd, &h.program, &h.args, false, &setup);
-                if let Some(rc) = failed(point, &n, &h.program, rc, h.block) {
-                    return rc;
-                }
-            }
+        if !is_file(&mf) {
             continue;
         }
-        let hd = q(&[&nd, b"/hooks"]);
-        if !is_dir(&hd) {
-            continue;
-        }
-        for h in hook_files(&hd) {
-            let hp = header_field(&h, b"ctx-hook");
-            if hp.is_empty() || hp != point {
-                continue;
-            }
-            let block = header_field(&h, b"ctx-hook-mode") == b"block";
+        let Ok(m) = crate::discovery::manifest(&mf) else { continue };
+        for h in m.hooks.into_iter().filter(|h| h.point == point) {
             let setup = |c: &mut Command| hook_env(c, d, &n, &nd, point, pairs, scratch);
-            let rc = crate::package::foreground(crate::package::part_command(&h, false, &setup), false);
-            let file = h.rsplit(|&c| c == b'/').next().unwrap_or(&h);
-            if let Some(rc) = failed(point, &n, file, rc, block) {
+            let rc = crate::program::run(&nd, &h.program, &h.args, false, &setup);
+            if let Some(rc) = failed(point, &n, &h.program, rc, h.block) {
                 return rc;
             }
         }

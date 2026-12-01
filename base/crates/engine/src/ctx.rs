@@ -238,36 +238,24 @@ fn dispatch_env(c: &mut std::process::Command, d: &Drawer, m: &[u8], md: &[u8]) 
         .env("LC_ALL", "C");
 }
 
-/// The verb's script exec'd from the workspace root with the dispatch exports; a scratch root
-/// exported when the dispatch named one (--diagnose names none, an inherited one passing). A
-/// manifest command runs its declared program the same way, its fixed arguments first.
+/// The verb's declared program exec'd from the workspace root with the dispatch exports; a
+/// scratch root exported when the dispatch named one (--diagnose names none, an inherited one
+/// passing). A manifest command runs its declared program with its fixed arguments first.
 fn run(d: &Drawer, m: &[u8], md: &[u8], verb: &[u8], args: &[Vec<u8>], scratch: Option<Vec<u8>>) -> i32 {
     if let Some(v) = builtin_at(d, md).and_then(|b| b.verb(verb)) {
         if let Some(f) = v.native {
             return f(&d.root, args);
         }
     }
-    let declared = crate::discovery::manifest(&q(&[md, b"/module"])).ok().and_then(|man| man.commands.into_iter().find(|c| c.name == verb));
-    let (mut c, label) = match declared {
-        Some(cmd) => match crate::program::command(md, &cmd.program, &cmd.args) {
-            Ok(c) => {
-                let label = cmd.program.clone();
-                (c, label)
-            }
-            Err(line) => {
-                err(&line);
-                return 127;
-            }
-        },
-        None => {
-            let file = q(&[md, b"/scripts/", verb]);
-            match ctx_storage::sys::program(&file) {
-                Ok(c) => (c, file),
-                Err(name) => {
-                    err(&ctx_storage::sys::missing_interpreter(&file, &name));
-                    return 127;
-                }
-            }
+    let Some(cmd) = crate::discovery::manifest(&q(&[md, b"/module"])).ok().and_then(|man| man.commands.into_iter().find(|c| c.name == verb)) else {
+        err(&q(&[b"unknown verb: ", verb]));
+        return 1;
+    };
+    let (mut c, label) = match crate::program::command(md, &cmd.program, &cmd.args) {
+        Ok(c) => (c, cmd.program),
+        Err(line) => {
+            err(&line);
+            return 127;
         }
     };
     c.args(args.iter().map(|x| path_of(x)));

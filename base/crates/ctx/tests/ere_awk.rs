@@ -1,8 +1,8 @@
 //! The run engine's pattern matcher against the system awk it replaces: every shipped filter's
-//! `command:` and `match:` pattern from its `filter-rules/<name>` file (or the old header's
-//! '# command:' and '# match:' lines for an unmigrated filter) over a corpus of command lines and
-//! the filter pairs' stream lines, then a seeded set of generated patterns over generated lines,
-//! each line's verdict read from `$0 ~ ENVIRON["P"]` as the shell engine's selection read it.
+//! `command:` and `match:` pattern from its `filter-rules/<name>` file over a corpus of command
+//! lines and the filter pairs' stream lines, then a seeded set of generated patterns over
+//! generated lines, each line's verdict read from `$0 ~ ENVIRON["P"]` as the shell engine's
+//! selection read it.
 
 #![cfg(unix)]
 
@@ -56,20 +56,13 @@ fn patterns(filter: &Path) -> Vec<Vec<u8>> {
     let rules = filter
         .parent()
         .and_then(Path::parent)
-        .map(|module| module.join("filter-rules").join(name));
-    let (bytes, hashed) = match rules.filter(|p| p.is_file()) {
-        Some(path) => (std::fs::read(path).unwrap_or_default(), false),
-        None => (std::fs::read(filter).unwrap_or_default(), true),
-    };
-    bytes
+        .map(|module| module.join("filter-rules").join(name))
+        .filter(|p| p.is_file());
+    let Some(path) = rules else { return Vec::new() };
+    std::fs::read(path)
+        .unwrap_or_default()
         .split(|&c| c == b'\n')
-        .filter_map(|l| {
-            if hashed {
-                l.strip_prefix(b"# command: ").or_else(|| l.strip_prefix(b"# match: "))
-            } else {
-                l.strip_prefix(b"command: ").or_else(|| l.strip_prefix(b"match: "))
-            }
-        })
+        .filter_map(|l| l.strip_prefix(b"command: ").or_else(|| l.strip_prefix(b"match: ")))
         .map(|v| v.iter().copied().skip_while(|c| c.is_ascii_whitespace()).collect::<Vec<u8>>())
         .map(|mut v| {
             while v.last().is_some_and(|c| c.is_ascii_whitespace()) {

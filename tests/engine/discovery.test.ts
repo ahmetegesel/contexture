@@ -22,8 +22,8 @@ describe.concurrent('discovery over both module roots', () => {
     expect(help.stdout).not.toContain('should never list');
   });
 
-  it('CT-D1 [the-engine-r1, the-engine-r2, modules-r1, modules-r6]: the broken shapes and the reserved name warn on stderr; the legal shapes stay silent', () => {
-    expect(help.stderr).toContain('skipping module nosummary: module file has no summary');
+  it('CT-D1 [the-engine-r1, the-engine-r2, modules-r1, modules-r6]: the broken shapes and the reserved name warn on stderr; a commandless manifest and the legal shapes stay silent', () => {
+    expect(help.stderr).not.toContain('nosummary');
     expect(help.stderr).toContain('skipping module scriptsonly: scripts/ without a module file');
     expect(help.stderr).toContain('reserved name refused (shadow): load');
     expect(help.stderr).not.toContain('filteronly');
@@ -105,9 +105,9 @@ describe.concurrent('discovery validates every manifest', () => {
     help = await run(sb, ['help']);
   });
 
-  it('CT-MF2 [modules-r11, the-engine-r1]: a valid and a summary-only manifest list; every refused manifest stays unlisted', () => {
-    expect(help.stdout).toContain('a full manifest');
-    expect(help.stdout).toContain('a summary-only manifest');
+  it('CT-MF2 [modules-r11, the-engine-r1]: a manifest declaring a command lists; a commandless manifest stays unlisted; every refused manifest stays unlisted', () => {
+    expect(help.stdout).toContain('a command manifest');
+    for (const name of ['a full manifest', 'a summary-only manifest']) expect(help.stdout).not.toContain(name);
     for (const name of ['reqmod', 'dupmod', 'unkmod', 'badvermod', 'baddescmod']) expect(listed(help.stdout)).not.toContain(name);
     expect(help.stdout).not.toContain('unknown command: summary');
   });

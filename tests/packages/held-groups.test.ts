@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
-import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
+import { addModule, declareHook, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { alive } from '../support/procs';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
@@ -78,7 +78,8 @@ describe.concurrent('held children in a process group of their own', () => {
     const sb = stage('posix', 'held-feature-term');
     const p = newPkg(sb, 'pkg-term');
     addModule(p, 'term');
-    put(join(p, '.contexture/extensions/modules/term/install'), '#!/bin/sh\necho $$ > "$CTX_ROOT/term.pid"\nsleep 2\n');
+    put(join(p, '.contexture/extensions/modules/term/install'), '#!/bin/sh\necho $$ > "$CTX_ROOT/term.pid"\nsleep 2\n', 0o755);
+    declareHook(p, 'term', 'install', 'sh {module}/install');
     writeManifest(p);
     const run = launch('.contexture/ctx', ['package', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
     let hook = 0;

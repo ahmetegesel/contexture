@@ -1024,25 +1024,12 @@ impl In {
         check()?;
         for (_, mname) in self.inames.clone() {
             let md = q(&[&self.ext, b"/modules/", &mname]);
-            let declared = crate::program::lifecycle(&md, b"install");
-            if !declared.is_empty() {
-                for h in declared {
-                    let rc = crate::program::run(&md, &h.program, &h.args, true, &|c: &mut Command| self.hook_env(c, Some(&mname)));
-                    check()?;
-                    if rc != 0 {
-                        return Err(refuse(2, &q(&[b"the '", &mname, b"' module's install hook failed (rc ", rc.to_string().as_bytes(), b"); the overlay and its record are in place"])));
-                    }
+            for h in crate::program::lifecycle(&md, b"install") {
+                let rc = crate::program::run(&md, &h.program, &h.args, true, &|c: &mut Command| self.hook_env(c, Some(&mname)));
+                check()?;
+                if rc != 0 {
+                    return Err(refuse(2, &q(&[b"the '", &mname, b"' module's install hook failed (rc ", rc.to_string().as_bytes(), b"); the overlay and its record are in place"])));
                 }
-                continue;
-            }
-            let hook = q(&[&md, b"/install"]);
-            if !is_file(&hook) {
-                continue;
-            }
-            let rc = foreground(part_command(&hook, true, &|c: &mut Command| self.hook_env(c, Some(&mname))), true);
-            check()?;
-            if rc != 0 {
-                return Err(refuse(2, &q(&[b"the '", &mname, b"' module's install hook failed (rc ", rc.to_string().as_bytes(), b"); the overlay and its record are in place"])));
             }
         }
         let ph = q(&[&self.pkg_root, b"/hooks/install"]);

@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { addFile, addModule, extPath, install, installPkg, newPkg, recordPath, uninstall, writeManifest } from '../support/packages';
+import { addFile, addModule, declareHook, extPath, install, installPkg, newPkg, recordPath, uninstall, writeManifest } from '../support/packages';
 import { twinPkg } from '../support/twin';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
@@ -28,6 +28,8 @@ describe.concurrent('package-install: the module part hooks', () => {
       0o755,
     );
     put(join(h, 'uninstall'), '#!/bin/sh\n[ -f "$CTX_ROOT/.contexture/extensions/modules/h/module" ] || exit 1\nprintf "uninstall\\n" >> "$CTX_ROOT/hook.log"\n', 0o755);
+    declareHook(ph, 'h', 'install', 'sh {module}/install');
+    declareHook(ph, 'h', 'uninstall', 'sh {module}/uninstall');
     expect((await installPkg(sb, ph)).code).toBe(0);
     const log = join(sb, 'hook.log');
     expect(existsSync(log)).toBe(true);
@@ -42,6 +44,7 @@ describe.concurrent('package-install: the module part hooks', () => {
     const pf = newPkg(sb, 'pkgfail');
     addModule(pf, 'f');
     put(join(pf, '.contexture/extensions/modules/f/install'), '#!/bin/sh\nexit 3\n', 0o755);
+    declareHook(pf, 'f', 'install', 'sh {module}/install');
     const r = await installPkg(sb, pf);
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('install hook failed');
@@ -59,6 +62,8 @@ describe.concurrent('package-install and package-uninstall: package-level lifecy
     const modDir = join(p, '.contexture/extensions/modules/lm');
     put(join(modDir, 'install'), '#!/bin/sh\nprintf "mod-install\\n" >> "$CTX_ROOT/order.log"\n', 0o755);
     put(join(modDir, 'uninstall'), '#!/bin/sh\nprintf "mod-uninstall\\n" >> "$CTX_ROOT/order.log"\n', 0o755);
+    declareHook(p, 'lm', 'install', 'sh {module}/install');
+    declareHook(p, 'lm', 'uninstall', 'sh {module}/uninstall');
     put(
       join(p, 'hooks/install'),
       [

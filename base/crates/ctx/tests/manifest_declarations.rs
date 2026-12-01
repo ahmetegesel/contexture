@@ -1,8 +1,8 @@
 //! The manifest declaration lines and the engine paths that answer from them: the private
 //! reader's fields and file checks, discovery and listing, help files and computed help,
 //! dispatch of a declared program with its fixed arguments and {module}, point hooks in
-//! manifest line order with block mode, and filters selected through their rules file. An
-//! unmigrated module's script header path still answers.
+//! manifest line order with block mode, and filters selected through their rules file. A
+//! script's header declares nothing.
 #![cfg(unix)]
 
 use std::fs;
@@ -98,8 +98,7 @@ fn the_reader_answers_each_field_and_each_file_refusal() {
         &[("config", "mode: optional string\n", 0o644), ("scripts/config", "#!/bin/sh\n# summary: own config\n", 0o755)],
     );
     let o = run(&ws, &["_module", script.join("module").to_str().unwrap(), "validate"], None, "");
-    assert_eq!(o.status.code(), Some(1));
-    assert_eq!(err(&o), "module-file: error: line 2: a module declaring # config: owner cannot carry a config script\n");
+    assert_eq!(o.status.code(), Some(0), "a script header declares nothing: {}", err(&o));
 
     let crlf = module(&ws, "modules", "crlf", "# summary: crlf\r\n# command: hi ./bin/hi\r\n", &[]);
     let o = run(&ws, &["_module", crlf.join("module").to_str().unwrap(), "commands"], None, "");
@@ -108,7 +107,7 @@ fn the_reader_answers_each_field_and_each_file_refusal() {
 }
 
 #[test]
-fn discovery_lists_a_command_manifest_and_keeps_the_old_path() {
+fn discovery_lists_a_command_manifest_and_ignores_a_script_header() {
     let ws = workspace("discovery");
     module(&ws, "modules", "migrated", "# summary: the migrated module\n# command: hi ./bin/hi\n", &[("bin/hi", "#!/bin/sh\necho migrated\n", 0o755)]);
     module(&ws, "modules", "helponly", "# hook: load-pre ./bin/noop\n", &[]);
@@ -124,11 +123,13 @@ fn discovery_lists_a_command_manifest_and_keeps_the_old_path() {
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     let out = text(&o);
     assert!(out.contains("the migrated module"));
-    assert!(out.contains("the old module"));
+    assert!(!out.contains("the old module"));
     assert!(!out.contains("helponly") && !err(&o).contains("helponly"));
     assert!(!out.contains("filteronly") && !err(&o).contains("filteronly"));
     assert_eq!(text(&run(&ws, &["migrated", "hi"], None, "")), "migrated\n");
-    assert_eq!(text(&run(&ws, &["old", "hi"], None, "")), "old\n");
+    let old = run(&ws, &["old", "hi"], None, "");
+    assert_eq!(old.status.code(), Some(1), "{}", err(&old));
+    assert!(err(&old).contains("unknown command: old"), "{}", err(&old));
 }
 
 #[test]

@@ -296,8 +296,6 @@ launch	extension	base/crates/engine/src/children.rs	a bounded child's one start 
 launch	command	base/crates/engine/src/run.rs	the caller's own command ctx run wraps, run in the caller's working folder and environment	let mut c = Command::new(&cmd[0]);
 launch	command	base/crates/engine/src/run.rs	the wrapped command's start through entry::child	match c.spawn() {
 launch	command	base/crates/engine/src/run.rs	the caller's own command ctx run wraps, a bare name found through PATH and PATHEXT before the spawn	let mut c = Command::new(path_of(&f.path));
-launch	extension	base/crates/engine/src/run.rs	the selected filter, an extension's own part, run as the host's awk -f with COMPACT_EXIT as the shell ran it, its stderr discarded	let mut c = Command::new(path_of(&awk.path));
-launch	extension	base/crates/engine/src/run.rs	the selected filter's start through entry::child	let Ok(ch) = c.spawn() else { return Vec::new() };
 launch	extension	base/crates/engine/src/run.rs	a declared filter's program start through entry::child	let Ok(ch) = c.spawn() else { return Vec::new() };
 launch	extension	base/crates/engine/src/program.rs	a declared program's bare word found through sys::which, the Git for Windows root first on Windows	let mut c = Command::new(path_of(&f.path));
 launch	extension	base/crates/engine/src/program.rs	a declared command, hook, filter, or help program's start through entry::child	match c.spawn() {

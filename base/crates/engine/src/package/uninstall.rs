@@ -187,33 +187,16 @@ impl Un {
             }
         }
         let mut hooks: Vec<Vec<u8>> = self.record.iter().filter(|r| r.f.first().is_some_and(|w| w == b"module")).filter_map(|r| r.f.get(1).cloned()).collect();
-        hooks.extend(self.record.iter().filter(|r| r.f.len() >= 4 && r.f[0] == b"file").filter_map(|r| {
-            let a: Vec<&[u8]> = r.f[3].split(|&c| c == b'/').collect();
-            (a.len() == 5 && a[0] == b".contexture" && a[1] == b"extensions" && a[2] == b"modules" && a[4] == b"uninstall").then(|| a[3].to_vec())
-        }));
         hooks.sort();
         hooks.dedup();
         for m in hooks.into_iter().filter(|m| !m.is_empty()) {
             let md = q(&[&self.ext, b"/modules/", &m]);
-            let declared = crate::program::lifecycle(&md, b"uninstall");
-            if !declared.is_empty() {
-                for h in declared {
-                    let rc = crate::program::run(&md, &h.program, &h.args, true, &|c: &mut Command| self.hook_env(c, Some(&m)));
-                    check()?;
-                    if rc != 0 {
-                        return Err(refuse(2, &q(&[b"the '", &m, b"' module's uninstall hook failed (rc ", rc.to_string().as_bytes(), b"); nothing removed"])));
-                    }
+            for h in crate::program::lifecycle(&md, b"uninstall") {
+                let rc = crate::program::run(&md, &h.program, &h.args, true, &|c: &mut Command| self.hook_env(c, Some(&m)));
+                check()?;
+                if rc != 0 {
+                    return Err(refuse(2, &q(&[b"the '", &m, b"' module's uninstall hook failed (rc ", rc.to_string().as_bytes(), b"); nothing removed"])));
                 }
-                continue;
-            }
-            let hook = q(&[&md, b"/uninstall"]);
-            if !is_file(&hook) {
-                continue;
-            }
-            let rc = foreground(part_command(&hook, true, &|c: &mut Command| self.hook_env(c, Some(&m))), true);
-            check()?;
-            if rc != 0 {
-                return Err(refuse(2, &q(&[b"the '", &m, b"' module's uninstall hook failed (rc ", rc.to_string().as_bytes(), b"); nothing removed"])));
             }
         }
         match self.mode {

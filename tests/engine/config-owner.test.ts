@@ -491,7 +491,7 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     expect((await run(sb, ['config', 'load'])).stdout).toBe('search.timeout: 10 (default)\nstorage.driver: posix (default)\n');
   });
 
-  it("derives the reserved set from the binary table, not a planted unit script: a late or blank summary reserves nothing, the table's own verb does", async () => {
+  it("derives the reserved set from the binary table, not a planted unit script: a script header reserves nothing, the table's own verb does", async () => {
     const sb = stage('posix', 'cfg-reserved-verbs');
     const scripts = join(sb, '.contexture/modules/unit/scripts');
     put(join(scripts, 'helper'), '#!/bin/sh\necho x\n# summary: late summary\n');
@@ -504,9 +504,9 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     put(join(sb, '.contexture/modules/get/config'), 'opt: optional string default get\n');
     const reserved = await run(sb, ['config', 'get', 'get.opt']);
     expect([reserved.code, reserved.stderr]).toEqual([1, "ctx config: error: unknown configuration namespace 'get' (ERR_ENTITY_NOT_FOUND)\n"]);
-    for (const m of ['helper', 'blankie']) put(join(sb, '.contexture/modules', m, 'module'), `# summary: the ${m} module\n`);
-    put(join(sb, '.contexture/modules/dot.ted/module'), '# summary: the dotted module\n');
-    put(join(sb, '.contexture/modules/get/module'), '# summary: the reserved module\n');
+    for (const m of ['helper', 'blankie']) put(join(sb, '.contexture/modules', m, 'module'), `# summary: the ${m} module\n# command: hi echo\n`);
+    put(join(sb, '.contexture/modules/dot.ted/module'), '# summary: the dotted module\n# command: hi echo\n');
+    put(join(sb, '.contexture/modules/get/module'), '# summary: the reserved module\n# command: hi echo\n');
     const help = await run(sb, ['help']);
     expect(help.stdout).toMatch(/^ {2}helper +the helper module$/m);
     expect(help.stdout).toMatch(/^ {2}blankie +the blankie module$/m);

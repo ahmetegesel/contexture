@@ -102,17 +102,12 @@ function hooked(sb: string): [string, string, string][] {
   return roots.flatMap((r) =>
     kids(r).flatMap((md) => {
       const name = md.split('/').pop()!;
-      const fromScripts = scripts(md)
-        .filter((f) => /^# help-from: code$/m.test(readFileSync(f, 'utf8')))
-        .map((f): [string, string, string] => [name, md, f.split('/').pop()!]);
       const help = join(md, 'help');
-      const fromHelp = existsSync(help)
-        ? kids(help)
-            .filter(isFile)
-            .filter((f) => /^help-from: code$/m.test(readFileSync(f, 'utf8')))
-            .map((f): [string, string, string] => [name, md, f.split('/').pop()!])
-        : [];
-      return [...fromScripts, ...fromHelp];
+      if (!existsSync(help)) return [];
+      return kids(help)
+        .filter(isFile)
+        .filter((f) => /^help-from: code$/m.test(readFileSync(f, 'utf8')))
+        .map((f): [string, string, string] => [name, md, f.split('/').pop()!]);
     }),
   );
 }

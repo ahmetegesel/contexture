@@ -12,6 +12,21 @@ import { firstByteDifference } from '../support/tree';
 const PAIRS = join(ROOT, 'tests/filters/pairs');
 const MECHANICS = join(ROOT, 'tests/filters/mechanics');
 
+// the recovery probe's module: one filter line and its rules, so the selection is declared
+function recovery(sb: string): void {
+  writeModule(sb, 'modules', 'recovery', {
+    filters: [
+      {
+        line: '# filter: compact-recovery awk -f {module}/filters/compact-recovery.awk',
+        files: {
+          'filters/compact-recovery.awk': readFileSync(join(MECHANICS, 'compact-recovery.awk'), 'utf8'),
+          'filter-rules/compact-recovery': '',
+        },
+      },
+    ],
+  });
+}
+
 describe.concurrent('the run mechanics through the staged ctx run', () => {
   it('[the-engine-r10] a git shim selects diff.awk by command identity', async () => {
     const input = join(PAIRS, 'diff-show-trimmed.in');
@@ -24,7 +39,7 @@ describe.concurrent('the run mechanics through the staged ctx run', () => {
 
   it('[the-engine-r11] a filter shrinking the stream without a notice falls back to raw', async () => {
     const sb = stage('posix', 'recovery');
-    writeModule(sb, 'modules', 'recovery', { files: { 'filters/compact-recovery.awk': readFileSync(join(MECHANICS, 'compact-recovery.awk'), 'utf8') } });
+    recovery(sb);
     const r = await exec('./.contexture/ctx', ['run', '--stats', '--filter=compact-recovery'], { cwd: sb, input: readFileSync(join(MECHANICS, 'compact-recovery.in')) });
     expect(r.code).toBe(0);
     expect(r.stderr).toContain('recovery fallback');
@@ -33,7 +48,7 @@ describe.concurrent('the run mechanics through the staged ctx run', () => {
 
   it('[the-engine-r11] the probe filter alone does shrink the stream, so the fallback is what restores it', async () => {
     const sb = stage('posix', 'recovery-probe');
-    writeModule(sb, 'modules', 'recovery', { files: { 'filters/compact-recovery.awk': readFileSync(join(MECHANICS, 'compact-recovery.awk'), 'utf8') } });
+    recovery(sb);
     const input = readFileSync(join(MECHANICS, 'compact-recovery.in'));
     const probe = await exec('awk', ['-f', join(MECHANICS, 'compact-recovery.awk')], { cwd: sb, input });
     expect(probe.bytes.length).toBeLessThan(input.length);

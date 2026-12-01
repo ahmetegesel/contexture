@@ -60,6 +60,7 @@ export function engineSandbox(label: string): string {
 }
 
 export const MANIFESTS: Record<string, string> = {
+  cmdmod: '# summary: a command manifest\n# command: hi echo\n',
   fullmod: '# summary: a full manifest\n# version: 1.2.3\n# description:\n# The corpus preamble.\n#\n# A second paragraph.\n',
   sumonly: '# summary: a summary-only manifest\n',
   reqmod: '# summary: a requires manifest\n# requires: base>=1.0.0\n',

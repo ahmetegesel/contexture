@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { hookFile, scriptText, verb, writeModule } from '../support/modules';
 import { failingShells } from '../support/no-shell';
-import { addFile, addModule, newPkg, writeManifest } from '../support/packages';
+import { addFile, addModule, declareHook, newPkg, writeManifest } from '../support/packages';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
@@ -173,11 +173,12 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     expect(searched.stdout).toContain('"status":"failed"');
     expect(ran()).toEqual([]);
 
-    // a module part hook runs by sh today, so the instrument sees that one start; the failing
-    // shim answers 97 and the install stops naming it
+    // a module part hook runs its declared program directly; the failing shim answers 97 and
+    // the install stops naming it
     const p = newPkg(sb, 'pkg-part');
     addModule(p, 'parted');
-    addFile(p, 'modules/parted/install', '#!/bin/sh\nexit 97', 0o755);
+    addFile(p, 'modules/parted/install', 'exit 97', 0o755);
+    declareHook(p, 'parted', 'install', 'sh {module}/install');
     writeManifest(p);
     const r = await c(['package', 'install', p]);
     expect([r.code, r.stderr]).toEqual([2, expect.stringContaining("the 'parted' module's install hook failed (rc 97)")]);

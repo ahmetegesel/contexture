@@ -45,12 +45,6 @@ pub struct Manifest {
     pub config: Option<usize>,
 }
 
-impl Manifest {
-    /// Whether the manifest declares any line beyond the old fields.
-    pub fn declares(&self) -> bool {
-        !self.commands.is_empty() || !self.hooks.is_empty() || !self.filters.is_empty() || !self.data_format.is_empty() || self.config.is_some()
-    }
-}
 
 /// A byte of the C locale's [[:space:]] class.
 pub fn space(c: u8) -> bool {
@@ -231,10 +225,6 @@ pub fn manifest(file: &[u8]) -> Result<Manifest, Vec<u8>> {
         if !is_file(&q(&[&md, b"/config"])) {
             return Err(at(b"the config line needs a config schema file beside the manifest"));
         }
-        let script = q(&[&md, b"/scripts/config"]);
-        if is_file(&script) && std::fs::read(path_of(&script)).is_ok_and(|b| summary_verb(&b)) {
-            return Err(at(b"a module declaring # config: owner cannot carry a config script"));
-        }
     }
     Ok(m)
 }
@@ -346,7 +336,8 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
 }
 
 /// header_field's rule over bytes already read: the first '# <key>: ' line's value in the
-/// leading header block, trimmed of its blanks; empty when none.
+/// leading header block, trimmed of its blanks; empty when none. The builtin table's embedded
+/// help keeps this private grammar; a module's script headers declare nothing.
 pub fn field(bytes: &[u8], key: &[u8]) -> Vec<u8> {
     let prefix = q(&[b"# ", key, b": "]);
     for line in sh_lines(bytes) {
@@ -399,28 +390,9 @@ impl Reserved {
     }
 }
 
-/// summary_files' test of one script: its leading header block (the lines before the first
-/// one that is neither a comment nor blank) opens a '# summary: ' line whose value is not
-/// blank; only the first such line counts.
-pub(crate) fn summary_verb(bytes: &[u8]) -> bool {
-    let mut lines: Vec<&[u8]> = bytes.split(|&c| c == b'\n').collect();
-    if lines.last().is_some_and(|l| l.is_empty()) {
-        lines.pop();
-    }
-    for l in lines {
-        if !l.starts_with(b"#") && l.iter().any(|&c| !space(c)) {
-            return false;
-        }
-        if let Some(v) = l.strip_prefix(b"# summary: ") {
-            return !trim(v).is_empty();
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{name_ok, parse_manifest, summary_verb};
+    use super::{name_ok, parse_manifest};
 
     fn refusal(b: &[u8]) -> String {
         String::from_utf8(parse_manifest(b).err().unwrap()).unwrap()
@@ -469,7 +441,6 @@ mod tests {
         assert_eq!(m.data_format, b"2");
         assert_eq!(m.config, Some(8));
         assert_eq!(m.description, b"The preamble.\n");
-        assert!(m.declares());
     }
 
     #[test]
@@ -519,12 +490,8 @@ mod tests {
     }
 
     #[test]
-    fn names_and_summary_lines() {
+    fn names_and_manifest_lines() {
         assert!(name_ok(b"a.b_c-1"));
         assert!(!name_ok(b"_hooks") && !name_ok(b"A") && !name_ok(b"") && !name_ok(b"a b"));
-        assert!(summary_verb(b"#!/bin/sh\n# summary: list units\r\nbody\n"));
-        assert!(!summary_verb(b"#!/bin/sh\nbody\n# summary: late\n"));
-        assert!(!summary_verb(b"# summary: \n# summary: second\n"));
-        assert!(summary_verb(b"\n   \n# summary: x"));
     }
 }

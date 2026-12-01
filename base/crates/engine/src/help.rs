@@ -9,7 +9,7 @@ use std::io::Write;
 use ctx_storage::sys::q;
 
 use crate::discovery::{space, trim, Reserved};
-use crate::listing::{alias_of, builtin_at, header_field, module_dir, modules, verb_names, Drawer};
+use crate::listing::{alias_of, builtin_at, module_dir, modules, verb_names, Drawer};
 
 /// The stream a help table goes to.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -90,16 +90,12 @@ fn slug(n: &[u8]) -> bool {
 }
 
 impl Head {
-    fn read_script(file: &[u8]) -> Head {
-        Head::parse(&std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default(), true)
-    }
-
     fn read_help(file: &[u8]) -> Head {
         Head::parse(&std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default(), false)
     }
 
-    /// The one grammar: a script's leading block with a '#' before each key, or a help file's
-    /// lines with the key at column 0.
+    /// The one grammar: the builtin table's embedded header with a '#' before each key, or a
+    /// help file's lines with the key at column 0.
     fn parse(bytes: &[u8], hash: bool) -> Head {
         let mut h = Head { summary: Vec::new(), subs: Vec::new(), lines: Vec::new(), from: None, warns: Vec::new() };
         let (mut sec, mut skip): (Vec<u8>, bool) = (Vec::new(), false);
@@ -243,25 +239,20 @@ impl<'a> Help<'a> {
         module_dir(self.d, m).unwrap_or_else(|| q(&[&self.d.modules_root(), b"/", m]))
     }
 
-    /// verb_names: a module's verbs, the scripts/help warning printed.
+    /// verb_names: a module's verbs.
     pub fn verbs(&self, md: &[u8]) -> Vec<Vec<u8>> {
-        let (v, warns) = verb_names(self.d, md);
-        for w in warns {
-            err(&w);
-        }
-        v
+        verb_names(self.d, md)
     }
 
     /// A module's summary: the binary's manifest for a builtin, the module file otherwise.
     fn module_summary(&self, md: &[u8]) -> Vec<u8> {
         match builtin_at(self.d, md) {
             Some(b) => b.summary(),
-            None => crate::discovery::manifest(&q(&[md, b"/module"])).map(|m| m.summary).unwrap_or_else(|_| header_field(&q(&[md, b"/module"]), b"summary")),
+            None => crate::discovery::manifest(&q(&[md, b"/module"])).map(|m| m.summary).unwrap_or_default(),
         }
     }
 
-    /// A verb's summary: the binary's header block for a builtin, the help file or the script
-    /// otherwise.
+    /// A verb's summary: the binary's header block for a builtin, the help file otherwise.
     fn verb_summary(&self, md: &[u8], v: &[u8]) -> Vec<u8> {
         match builtin_at(self.d, md) {
             Some(b) => b.verb(v).map(|x| crate::discovery::field(x.head, b"summary")).unwrap_or_default(),
@@ -326,15 +317,12 @@ impl<'a> Help<'a> {
     }
 
     /// A verb's header block: the binary's table for a builtin, the help file for a declared
-    /// command, the script otherwise; its section warnings printed unless they already printed
-    /// in this run or the read is quiet.
+    /// command; its section warnings printed unless they already printed in this run or the read
+    /// is quiet.
     fn read_head(&self, md: &[u8], v: &[u8]) -> Head {
         match builtin_at(self.d, md).and_then(|b| b.verb(v)) {
             Some(x) => Head::parse(x.head, true),
-            None => match crate::discovery::manifest(&q(&[md, b"/module"])) {
-                Ok(m) if !m.commands.is_empty() => Head::read_help(&q(&[md, b"/help/", v])),
-                _ => Head::read_script(&q(&[md, b"/scripts/", v])),
-            },
+            None => Head::read_help(&q(&[md, b"/help/", v])),
         }
     }
 
@@ -391,12 +379,8 @@ impl<'a> Help<'a> {
             err(&q(&[m, b" ", v, b": help-from '", &from, b"' is not code; the header table stands"]));
             return;
         }
-        match crate::discovery::manifest(&q(&[md, b"/module"])) {
-            Ok(man) if !man.commands.is_empty() => match man.commands.into_iter().find(|c| c.name == v) {
-                Some(c) => crate::helphook::run_decl(self.d, m, md, v, s, to == To::Err, &c),
-                None => crate::helphook::run(self.d, m, md, v, s, to == To::Err),
-            },
-            _ => crate::helphook::run(self.d, m, md, v, s, to == To::Err),
+        if let Some(c) = crate::discovery::manifest(&q(&[md, b"/module"])).ok().and_then(|man| man.commands.into_iter().find(|c| c.name == v)) {
+            crate::helphook::run_decl(self.d, m, md, v, s, to == To::Err, &c);
         }
     }
 
