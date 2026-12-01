@@ -1,4 +1,4 @@
-import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -9,7 +9,7 @@ import { archiveName, assemble, SUMS, TRIPLES } from '../support/release';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { FIXTURE_PACKAGE } from '../support/stage';
-import { put } from '../support/tree';
+import { put, treeState } from '../support/tree';
 
 const INSTALL_SH = join(ROOT, 'install.sh');
 const CATALOG = ['ast-doc-graph', 'docs-discipline', 'git', 'starter-rhythms', 'toolchain-filters'];
@@ -209,6 +209,63 @@ describe.concurrent('the root installer install.sh', () => {
     const again = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sb, '--non-interactive'], { cwd: caller });
     expect(again.code).toBe(1);
     expect(again.stderr).toContain('docs/adoption.md#updating');
+  });
+
+  it('a --from source missing the posix storage leaves no half-installed drawer, keeps a pre-existing .contexture, and a rerun with a good source installs', async () => {
+    const src = sandbox('install-partial-src');
+    buildCleanBaseCopy(src);
+    rmSync(join(src, 'base/.contexture/storage'), { recursive: true, force: true });
+
+    const sb = sandbox('install-partial');
+    const caller = sandbox('install-partial-caller');
+    put(join(sb, '.contexture/config'), 'record.format: 1\n');
+    put(join(sb, '.contexture/keep/note'), 'the workspace keeps this\n');
+    put(join(sb, '.contexture/modules/workspace-note/module'), '# summary: the workspace note module\n');
+    const before = treeState(sb);
+
+    const failed = await exec('sh', [INSTALL_SH, '--from', src, '--dir', sb, '--non-interactive'], { cwd: caller });
+    expect(failed.code, failed.stderr).toBe(2);
+    expect(failed.stderr).toContain('executable bit missing on posix storage driver after install');
+    // the failed run put back every byte the target held and left nothing of its own
+    expect(treeState(sb)).toBe(before);
+
+    const again = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sb, '--non-interactive'], { cwd: caller });
+    expect(again.code, again.stderr).toBe(0);
+    expect(executable(join(sb, '.contexture/ctx'))).toBe(true);
+    // a successful install merges the payload into the pre-existing drawer, keeping the module
+    expect(readFileSync(join(sb, '.contexture/modules/workspace-note/module'), 'utf8')).toContain('workspace note module');
+    expect(existsSync(join(sb, '.contexture/modules/unit/module'))).toBe(true);
+    expect((await ctx(sb, 'compose', '--check')).code).toBe(0);
+  });
+
+  it('a compose failure or a selected plugin failure after placement leaves no half-installed drawer, and a rerun with a good source installs', async () => {
+    const caller = sandbox('install-after-caller');
+
+    const composeSrc = sandbox('install-compose-src');
+    buildCleanBaseCopy(composeSrc);
+    rmSync(join(composeSrc, 'base/.contexture/laws/core.md'), { force: true });
+
+    const pluginSrc = sandbox('install-plugin-src');
+    buildCleanBaseCopy(pluginSrc);
+    const manifest = join(pluginSrc, 'plugins/git/manifest');
+    writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(/^# needs: git$/m, '# needs: git\n# needs: ctx-no-such-program-installer-recovery'));
+
+    for (const [label, from, args, rc, said] of [
+      ['compose', composeSrc, [], 2, 'missing core law source'],
+      ['plugin', pluginSrc, ['--plugins=git'], 1, "unmet need 'ctx-no-such-program-installer-recovery'"],
+    ] as const) {
+      const sb = sandbox(`install-after-${label}`);
+      const before = treeState(sb);
+      const failed = await exec('sh', [INSTALL_SH, '--from', from, '--dir', sb, '--non-interactive', ...args], { cwd: caller });
+      expect(failed.code, `${label}: ${failed.stderr}`).toBe(rc);
+      expect(failed.stderr, label).toContain(said);
+      expect(treeState(sb), label).toBe(before);
+
+      const again = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sb, '--non-interactive'], { cwd: caller });
+      expect(again.code, `${label}: ${again.stderr}`).toBe(0);
+      expect(executable(join(sb, '.contexture/ctx')), label).toBe(true);
+      expect((await ctx(sb, 'compose', '--check')).code, label).toBe(0);
+    }
   });
 
   it('--dry-run prints the resolved plan and exits 0 without creating .contexture/ or writing any file', async () => {

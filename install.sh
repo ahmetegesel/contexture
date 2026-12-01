@@ -525,25 +525,107 @@ if [ "$non_interactive" -eq 0 ] && [ "$plugins_given" -eq 0 ]; then
   fi
 fi
 
-# Track pre-existing directories so failure cleanup only removes what we created
+# Track what this run creates so a failed install leaves the target installable: placed entries
+# and root files go back out through the stage, and a pre-existing .contexture entry is copied to
+# the stage before a merge or a replacement, then put back on failure. Every move out lands in
+# the stage, so the drawer keeps exactly the entries it had and the next run starts clean.
 had_dot_ctx=0
-[ -d "$target_dir/.contexture" ] && had_dot_ctx=1
+if [ -e "$target_dir/.contexture" ] || [ -L "$target_dir/.contexture" ]; then
+  had_dot_ctx=1
+fi
 had_tmp=0
-[ -d "$target_dir/.contexture/tmp" ] && had_tmp=1
+if [ -e "$target_dir/.contexture/tmp" ] || [ -L "$target_dir/.contexture/tmp" ]; then
+  had_tmp=1
+fi
+pre_dotctx_names=""
+if [ -d "$target_dir/.contexture" ]; then
+  for pn in "$target_dir/.contexture"/*; do
+    [ -e "$pn" ] || [ -L "$pn" ] || continue
+    pre_dotctx_names="${pre_dotctx_names}${pn##*/}
+"
+  done
+fi
 stage_dir=""
 installed_committed=0
+cleanup_ran=0
+saved_names=""
+created_root_names=""
+
+entry_preexisted() {
+  case "
+$pre_dotctx_names" in
+    *"
+$1
+"*) return 0 ;;
+  esac
+  return 1
+}
+
+# The two placement lines the durable write census lists for the installer: a new entry moves in,
+# and a saved one is merged over in place. Both are reused by the rollback, so the census reads
+# the same two lines it already allows.
+place_entry() {
+    mv "$entry" "$target_dir/.contexture/$ename" || die 2 "cannot place .contexture/$ename"
+}
+
+merge_tree() {
+    (umask 022 && cp -Rp "$entry/." "$target_dir/.contexture/$ename/") || die 2 "cannot place .contexture/$ename"
+}
 
 cleanup() {
+  if [ "$cleanup_ran" -eq 1 ]; then
+    return 0
+  fi
+  cleanup_ran=1
   if [ "${tty_open:-0}" -eq 1 ]; then
     exec 3<&- 2>/dev/null || :
     tty_open=0
+  fi
+  if [ "$installed_committed" -eq 0 ] && [ -n "$stage_dir" ] && [ -d "$stage_dir" ]; then
+    # Every top-level entry this run created leaves the drawer for the stage; tmp stays until the
+    # stage is gone, since the stage lives inside it.
+    mkdir -p "$stage_dir/failed" 2>/dev/null || :
+    if [ -d "$target_dir/.contexture" ]; then
+      for cx in "$target_dir/.contexture"/*; do
+        [ -e "$cx" ] || [ -L "$cx" ] || continue
+        cxn=${cx##*/}
+        [ "$cxn" = "tmp" ] && continue
+        if [ "$had_dot_ctx" -eq 1 ] && entry_preexisted "$cxn"; then
+          continue
+        fi
+        mv "$cx" "$stage_dir/failed/$cxn" 2>/dev/null || :
+      done
+    fi
+    if [ -n "$saved_names" ]; then
+      while IFS= read -r sn; do
+        [ -n "$sn" ] || continue
+        if [ -e "$target_dir/.contexture/$sn" ] || [ -L "$target_dir/.contexture/$sn" ]; then
+          mv "$target_dir/.contexture/$sn" "$stage_dir/failed/$sn" 2>/dev/null || :
+        fi
+        entry="$stage_dir/keep/$sn"
+        ename=$sn
+        place_entry
+      done <<EOF
+$saved_names
+EOF
+    fi
+    if [ -n "$created_root_names" ]; then
+      while IFS= read -r cr; do
+        [ -n "$cr" ] || continue
+        [ -e "$target_dir/$cr" ] || [ -L "$target_dir/$cr" ] || continue
+        mkdir -p "$stage_dir/failed/$(dirname -- "$cr")" 2>/dev/null || :
+        mv "$target_dir/$cr" "$stage_dir/failed/$cr" 2>/dev/null || :
+      done <<EOF
+$created_root_names
+EOF
+    fi
   fi
   if [ -n "$stage_dir" ] && [ -d "$stage_dir" ]; then
     rm -rf "$stage_dir" 2>/dev/null || :
   fi
   if [ "$installed_committed" -eq 0 ]; then
     if [ "$had_tmp" -eq 0 ] && [ -d "$target_dir/.contexture/tmp" ]; then
-      rmdir "$target_dir/.contexture/tmp" 2>/dev/null || :
+      rm -rf "$target_dir/.contexture/tmp" 2>/dev/null || :
     fi
     if [ "$had_dot_ctx" -eq 0 ] && [ -d "$target_dir/.contexture" ]; then
       rmdir "$target_dir/.contexture" 2>/dev/null || :
@@ -630,15 +712,28 @@ for pdir in "$stage_dir/payload/.contexture/plugins"/*; do
   [ -d "$pdir/tests" ] && rm -rf "$pdir/tests"
 done
 
-# Move staged entries atomically into target .contexture/
+# Move staged entries atomically into target .contexture/. A name the target already holds keeps
+# its content: a dir is copied to the stage and the payload merged over it, a file is moved to the
+# stage, so a failure puts the pre-existing entry back.
+mkdir -p "$stage_dir/keep" "$stage_dir/failed" || die 2 "cannot create the install stage"
 for entry in "$stage_dir/payload/.contexture"/*; do
   [ -e "$entry" ] || continue
   ename=${entry##*/}
-  if [ -d "$target_dir/.contexture/$ename" ] && [ -d "$entry" ]; then
-    (umask 022 && cp -Rp "$entry/." "$target_dir/.contexture/$ename/") || die 2 "cannot place .contexture/$ename"
-    rm -rf "$entry"
+  if [ -e "$target_dir/.contexture/$ename" ] || [ -L "$target_dir/.contexture/$ename" ]; then
+    if [ -d "$target_dir/.contexture/$ename" ] && [ ! -L "$target_dir/.contexture/$ename" ] && [ -d "$entry" ]; then
+      cp -Rp "$target_dir/.contexture/$ename" "$stage_dir/keep/$ename" || die 2 "cannot back up .contexture/$ename"
+      saved_names="${saved_names}$ename
+"
+      merge_tree
+      rm -rf "$entry"
+    else
+      mv "$target_dir/.contexture/$ename" "$stage_dir/keep/$ename" || die 2 "cannot back up .contexture/$ename"
+      saved_names="${saved_names}$ename
+"
+      place_entry
+    fi
   else
-    mv "$entry" "$target_dir/.contexture/$ename" || die 2 "cannot place .contexture/$ename"
+    place_entry
   fi
 done
 
@@ -647,22 +742,34 @@ done
 [ -x "$target_dir/.contexture/storage/drivers/posix/driver$placed_exe" ] || die 2 "executable bit missing on posix storage driver after install"
 [ -x "$target_dir/.contexture/storage/scripts/driver-resolver$placed_exe" ] || die 2 "executable bit missing on driver-resolver after install"
 
-# Place AGENTS.md or stage loader when a non-contexture AGENTS.md already exists
+# Place AGENTS.md or stage loader when a non-contexture AGENTS.md already exists. A file this run
+# creates is removed on failure; a contexture loader it replaces is derived and stays current.
 [ -f "$src_root/base/AGENTS.md" ] || die 2 "source lacks base/AGENTS.md"
 case "$agents_disp" in
   install|replace)
+    if [ "$agents_disp" = "install" ]; then
+      created_root_names="${created_root_names}AGENTS.md
+"
+    fi
     cp -p "$src_root/base/AGENTS.md" "$target_dir/AGENTS.md" || die 2 "cannot write $target_dir/AGENTS.md"
     ;;
   preserve)
+    created_root_names="${created_root_names}.contexture/tmp/AGENTS.loader.md
+"
     cp -p "$src_root/base/AGENTS.md" "$target_dir/.contexture/tmp/AGENTS.loader.md" || die 2 "cannot stage .contexture/tmp/AGENTS.loader.md"
     ;;
 esac
 
-installed_committed=1
-
 run_ctx() {
   (cd "$target_dir" && ./$ctx_rel "$@" 3<&-)
 }
+
+# The composed law layer is written by compose and by every plugin install: record it as created
+# when the target had none, so a failure takes it back out.
+if [ ! -e "$target_dir/AGENTS.generated.md" ] && [ ! -L "$target_dir/AGENTS.generated.md" ]; then
+  created_root_names="${created_root_names}AGENTS.generated.md
+"
+fi
 
 # Compose generated law layer
 run_ctx compose || exit $?
@@ -857,6 +964,9 @@ for p in $driver_plugins $other_plugins; do
     exit "$inst_rc"
   fi
 done
+
+# Compose and every selected plugin finished: the install stands, so cleanup keeps it.
+installed_committed=1
 
 printf '\nContexture %s installed in %s\n' "$installed_version" "$target_dir"
 printf '  catalog: .contexture/plugins/\n'
