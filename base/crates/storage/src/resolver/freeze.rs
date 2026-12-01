@@ -182,7 +182,7 @@ impl Res {
         self.mark = self.abs(&self.mark.clone());
         let locks = self.mark[..self.mark.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec();
         if !((is_dir(&locks) || mkdir_p(&locks)) && writable(&locks)) {
-            self.move_fail(2, WRITE, &q(&[b"the drawer's lock folder cannot hold the storage moving marker: ", &locks]));
+            self.move_fail(2, WRITE, b"the drawer's lock folder cannot hold the storage moving marker");
         }
         if std::env::set_current_dir(path_of(&ws)).is_err() {
             self.move_fail(2, READ, b"the workspace root cannot be entered");
@@ -193,7 +193,7 @@ impl Res {
         let mut miss = 0;
         while std::fs::create_dir(path_of(&self.mark)).is_err() {
             if !is_dir(&self.mark) {
-                self.move_fail(2, WRITE, &q(&[b"the drawer's lock folder cannot hold the storage moving marker: ", &self.mark]));
+                self.move_fail(2, WRITE, b"the drawer's lock folder cannot hold the storage moving marker");
             }
             self.move_marker();
             if !digits(&self.mv.pid) {
