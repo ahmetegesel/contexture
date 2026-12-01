@@ -239,7 +239,7 @@ fn run(d: &Drawer, m: &[u8], md: &[u8], verb: &[u8], args: &[Vec<u8>], scratch: 
     let mut c = match ctx_storage::sys::program(&file) {
         Ok(c) => c,
         Err(name) => {
-            err(&ctx_storage::sys::missing_interpreter(&file, &name));
+            err(&q(&[b"ctx: ", &ctx_storage::sys::missing_interpreter(&file, &name)]));
             return 127;
         }
     };
