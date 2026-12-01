@@ -1,12 +1,33 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { exec, type Run } from '../support/exec';
+import { exec, launch, type Run } from '../support/exec';
 import { filterFile, writeModule } from '../support/modules';
 import { chmodPlant, ROOT_USER } from '../support/plants';
+import { alive } from '../support/procs';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
+
+const until = async (test: () => boolean, ms = 30_000): Promise<void> => {
+  const end = Date.now() + ms;
+  while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+  expect(test()).toBe(true);
+};
+
+// a process this case started that the fixed runner should have stopped: its group id when it
+// leads one, else its own pid (the old runner left it in the caller's group)
+function stopOne(pid: number): void {
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // already gone
+    }
+  }
+}
 
 describe.concurrent('ctx run capture', () => {
   it('CT-RD [the-engine-r14]: run --diagnose reports the temp directory, the anonymous capture, and the builtin filters by name, never their folder, rc 0', async () => {
@@ -74,5 +95,65 @@ describe('the capture scratch fallback', () => {
     const r = await run(sb, ['run', 'sh', '-c', 'echo captured; exit 4'], { env: { TMPDIR: alt } });
     expect(r.code).toBe(4);
     expect(r.stdout).toBe('captured\n');
+  });
+});
+
+describe.concurrent('the runner signalled alone', () => {
+  it('CT-RS [the-engine-r14]: SIGTERM to the ctx run pid alone exits 143 and leaves no wrapped child', async () => {
+    const sb = stage('posix', 'run-signal');
+    const pidFile = join(sb, 'wrapped.pid');
+    const launched = launch('./.contexture/ctx', ['run', 'sh', '-c', 'printf "%s\\n" "$$" > wrapped.pid; exec sleep 60'], { cwd: sb });
+    try {
+      await until(() => existsSync(pidFile));
+      const pid = Number(readFileSync(pidFile, 'utf8'));
+      expect(alive(pid)).toBe(true);
+      launched.signal('SIGTERM');
+      launched.signal('SIGTERM');
+      const r = await launched.result;
+      expect(r.code).toBe(143);
+      await until(() => !alive(pid), 5_000);
+      expect(existsSync(join(sb, '.contexture/tmp', `verb.${launched.child.pid}.run`))).toBe(false);
+    } finally {
+      if (existsSync(pidFile)) stopOne(Number(readFileSync(pidFile, 'utf8')));
+    }
+  });
+
+  it('CT-RS [the-engine-r14]: SIGTERM to the ctx run pid alone stops a hanging filter child too', async () => {
+    const sb = stage('posix', 'run-signal-filter');
+    writeModule(sb, 'modules', 'holder', {
+      filters: [
+        {
+          line: '# filter: holder sh {module}/filters/holder.sh',
+          files: { 'filters/holder.sh': '#!/bin/sh\nprintf "%s\\n" "$$" > holder.pid\nsleep 60\n' },
+        },
+      ],
+    });
+    const pidFile = join(sb, 'holder.pid');
+    const launched = launch('./.contexture/ctx', ['run', '--filter=holder', 'sh', '-c', 'printf "hello\\n"'], { cwd: sb });
+    try {
+      await until(() => existsSync(pidFile));
+      const pid = Number(readFileSync(pidFile, 'utf8'));
+      expect(alive(pid)).toBe(true);
+      launched.signal('SIGTERM');
+      const r = await launched.result;
+      expect(r.code).toBe(143);
+      await until(() => !alive(pid), 5_000);
+    } finally {
+      if (existsSync(pidFile)) stopOne(Number(readFileSync(pidFile, 'utf8')));
+    }
+  });
+
+  it('CT-RS [the-engine-r14]: a normal run keeps its output, its filter capture and its exit status', async () => {
+    const sb = stage('posix', 'run-signal-normal');
+    writeModule(sb, 'modules', 'fixed', {
+      filters: [
+        {
+          line: '# filter: fixed sh {module}/filters/fixed.sh',
+          files: { 'filters/fixed.sh': '#!/bin/sh\ncat >/dev/null\nprintf "%s\\n" "FIXED"\n', 'filter-rules/fixed': 'format-only: true\n' },
+        },
+      ],
+    });
+    const r = await run(sb, ['run', '--filter=fixed', 'sh', '-c', 'printf "one\\ntwo\\n"; exit 3']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([3, 'FIXED\n', '']);
   });
 });

@@ -6,15 +6,18 @@
 //! lines, the default; the run module's builtin filters first, then the other modules by name)
 //! and answered in process when the binary carries it, else run as its declared program with
 //! COMPACT_EXIT; the fail safe, notice only, and recovery guards; --stats; the stderr cap; the
-//! command's exit status. Every value the shell held in a command substitution reads as one: its
-//! NUL bytes dropped and its trailing newlines removed.
+//! command's exit status. The wrapped command and a declared filter child each start in a
+//! process group of their own, noted in the run's scratch folder while they run; a hangup,
+//! interrupt, or termination of the runner stops the group and removes the scratch before the
+//! run exits 129, 130, or 143. Every value the shell held in a command substitution reads as
+//! one: its NUL bytes dropped and its trailing newlines removed.
 
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::process::{Command, Stdio};
 
-use ctx_storage::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, writable};
+use ctx_storage::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, remove_scratch, writable};
 
 use crate::discovery;
 use crate::ere::Ere;
@@ -149,10 +152,10 @@ impl Pick {
         }
     }
 
-    fn run(&self, clean: &[u8], status: i32) -> Vec<u8> {
+    fn run(&self, clean: &[u8], status: i32, note: &[u8]) -> Vec<u8> {
         match self {
             Pick::Stream(s) => (s.reduce)(clean),
-            Pick::Decl { md, program, args, .. } => run_decl(md, program, args, clean, status),
+            Pick::Decl { md, program, args, .. } => run_decl(md, program, args, clean, status, note),
         }
     }
 }
@@ -164,6 +167,9 @@ struct Run {
     debug: bool,
     /// run.filter-prefer, each a <module>/<filter> identity in the order the user ranked them
     prefer: Vec<Vec<u8>>,
+    /// the run's note folder: the wrapped child's or filter child's group noted there while it
+    /// runs, so the traps stop it and a killed run leaves the group for the dead root sweep
+    note: Vec<u8>,
     modules: std::cell::OnceCell<Vec<(Vec<u8>, Vec<u8>)>>,
 }
 
@@ -397,8 +403,9 @@ fn cannot_run(prog: &OsString, e: &std::io::Error) -> (i32, Vec<u8>) {
 }
 
 /// The wrapped command run to its end in the caller's working folder and environment, the given
-/// streams its stdout and stderr; its exit code.
-fn run_command(cmd: &[OsString], stdout: Stdio, stderr: Stdio, on_fail: &mut dyn FnMut(&[u8])) -> i32 {
+/// streams its stdout and stderr; its exit code. It starts in a process group (a job on Windows)
+/// of its own, noted under the run's scratch, so a signal to the runner stops it with the run.
+fn run_command(cmd: &[OsString], stdout: Stdio, stderr: Stdio, note: &[u8], on_fail: &mut dyn FnMut(&[u8])) -> i32 {
     #[cfg(windows)]
     let mut c = match windows_command(cmd, on_fail) {
         Ok(c) => c,
@@ -407,9 +414,10 @@ fn run_command(cmd: &[OsString], stdout: Stdio, stderr: Stdio, on_fail: &mut dyn
     #[cfg(not(windows))]
     let mut c = Command::new(&cmd[0]);
     c.args(&cmd[1..]).stdout(stdout).stderr(stderr);
-    ctx_storage::entry::child(&mut c);
-    match c.spawn() {
-        Ok(mut ch) => ch.wait().map(crate::children::status_rc).unwrap_or(2),
+    match crate::children::bounded(&mut c, note, None) {
+        Ok(crate::children::End::Rc(rc)) => rc,
+        // no bound means the wait is never cut short; 2 stands if that ever changes
+        Ok(crate::children::End::Over) => 2,
         Err(e) => {
             let (rc, line) = cannot_run(&cmd[0], &e);
             on_fail(&line);
@@ -448,8 +456,10 @@ fn windows_command(cmd: &[OsString], on_fail: &mut dyn FnMut(&[u8])) -> Result<C
 }
 
 /// A manifest filter's declared program over the clean text: COMPACT_EXIT in the environment,
-/// no module tag or folder, its stderr discarded; its stdout's command substitution value.
-fn run_decl(md: &[u8], program: &[u8], args: &[Vec<u8>], clean: &[u8], status: i32) -> Vec<u8> {
+/// no module tag or folder, its stderr discarded; its stdout's command substitution value. It
+/// starts in a process group (a job on Windows) of its own, noted under the run's scratch, so a
+/// signal to the runner stops it with the run.
+fn run_decl(md: &[u8], program: &[u8], args: &[Vec<u8>], clean: &[u8], status: i32, note: &[u8]) -> Vec<u8> {
     let Ok(mut c) = crate::program::command(md, program, args) else { return Vec::new() };
     c.env("COMPACT_EXIT", status.to_string())
         .env_remove("CTX_MODULE")
@@ -457,9 +467,10 @@ fn run_decl(md: &[u8], program: &[u8], args: &[Vec<u8>], clean: &[u8], status: i
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    ctx_storage::entry::child(&mut c);
-    let Ok(ch) = c.spawn() else { return Vec::new() };
-    pipe(ch, &q(&[clean, b"\n"]))
+    let Ok(ch) = crate::children::piped(&mut c, note) else { return Vec::new() };
+    let out = pipe(ch, &q(&[clean, b"\n"]));
+    crate::children::piped_end(note);
+    out
 }
 
 /// The capture of a child's stdout while its stdin takes one write: a command substitution's
@@ -549,7 +560,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             t
         }
     };
-    let mut run = Run { d, tmpdir, stats: false, debug: env_bytes("COMPACT_DEBUG") == b"1", prefer: Vec::new(), modules: std::cell::OnceCell::new() };
+    let mut run = Run { d, tmpdir, stats: false, debug: env_bytes("COMPACT_DEBUG") == b"1", prefer: Vec::new(), note: Vec::new(), modules: std::cell::OnceCell::new() };
     let mut explicit = Vec::new();
     let mut i = 0;
     while let Some(a) = args.get(i).map(|a| os_bytes(a)) {
@@ -577,12 +588,32 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         i += 1;
     }
     let cmd = &args[i..];
+    // the note folder holds the running child's group id while it runs, so a signal stops the
+    // group and a killed run leaves it for the dead root sweep; a drawer that cannot hold the
+    // note still gets the traps, only the sweep's note is lost
+    let note = q(&[&run.tmpdir, b"/verb.", std::process::id().to_string().as_bytes(), b".run"]);
+    let noted = mkdir_p(&note);
+    if noted {
+        crate::children::hold(&note);
+    }
+    run.note = note;
+    crate::children::arm();
+    let rc = execute(&mut run, cmd, &explicit);
+    if noted {
+        remove_scratch(&run.note);
+        crate::children::release(&run.note);
+    }
+    rc
+}
+
+/// The run after its arguments: the bypass, the wrapped command's capture, then its filter.
+fn execute(run: &mut Run, cmd: &[OsString], explicit: &[u8]) -> i32 {
     if env_bytes("COMPACT_DISABLE") == b"1" {
         run.debug(b"bypassed (COMPACT_DISABLE=1)");
         if cmd.is_empty() {
             return pass_stdin();
         }
-        return run_command(cmd, Stdio::inherit(), Stdio::inherit(), &mut |l| err(l));
+        return run_command(cmd, Stdio::inherit(), Stdio::inherit(), &run.note, &mut |l| err(l));
     }
     run.prefer = match preferred(&run.d) {
         Ok(p) => p,
@@ -612,14 +643,14 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 return 2;
             }
         };
-        let status = run_command(cmd, Stdio::from(ow), Stdio::from(ew), &mut |l| {
+        let status = run_command(cmd, Stdio::from(ow), Stdio::from(ew), &run.note, &mut |l| {
             let _ = ew2.write_all(l);
         });
         drop(ew2);
         let stderr = cmdsub(&read_all(&mut er));
         Capture { status, stdout: or, stderr, merged: false, raw: Vec::new() }
     };
-    compact(&run, cap, cmd, &explicit)
+    compact(run, cap, cmd, explicit)
 }
 
 /// Descriptors 3 to 8 belong to the runner: one the caller left open reaches neither the wrapped
@@ -744,7 +775,7 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
         emit_stderr(&cap, head_empty);
         return status;
     }
-    let filtered = filter.run(&clean, status);
+    let filtered = filter.run(&clean, status, &run.note);
     let raw_bytes = cap.raw.len() + 1;
     let clean_bytes = clean.len() + 1;
     let out_bytes = filtered.len() + 1;

@@ -264,6 +264,27 @@ pub fn bounded(c: &mut Command, note_dir: &[u8], bound: Option<Duration>) -> std
     Ok(end)
 }
 
+/// A child of its own group (or job) whose streams the caller drives: started through the
+/// start's child state, its group noted while it runs, and stopped from the traps like a
+/// bounded one; the caller waits it, then calls piped_end to remove the note and clear it.
+pub fn piped(c: &mut Command, note_dir: &[u8]) -> std::io::Result<Child> {
+    let child = {
+        let mut cur = current();
+        let (child, job) = spawn(c)?;
+        cur.group = child.id() as i32;
+        cur.job = job;
+        child
+    };
+    note(note_dir, child.id() as i32);
+    Ok(child)
+}
+
+/// The piped child ended: its note removed, its job handle closed, its group cleared.
+pub fn piped_end(note_dir: &[u8]) {
+    let _ = std::fs::remove_file(path_of(&q(&[note_dir, b"/held"])));
+    stopped();
+}
+
 /// The one start of a bounded child: a process group of its own (a job of its own on Windows),
 /// the caller's entry signal state. The job handle is returned so the wait can end the job.
 #[cfg(unix)]
