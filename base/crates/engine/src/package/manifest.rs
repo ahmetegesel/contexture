@@ -10,6 +10,20 @@ use crate::discovery::{sh_lines, space, trim};
 
 use super::needs::{self, Need};
 
+/// One '# binary:' line: a ready made program for one released platform, copied from the
+/// package root to the extension tree at install.
+#[derive(Clone, Debug)]
+pub struct Binary {
+    /// relative to the extension tree, inside a declared module part, in the module's own name
+    pub installed: Vec<u8>,
+    /// the release target triple the install matches against this machine
+    pub platform: Vec<u8>,
+    /// relative to the package root, outside the extension tree
+    pub file: Vec<u8>,
+    /// the manifest line, for a refusal after the parts are known
+    pub line: usize,
+}
+
 #[derive(Default)]
 pub struct Manifest {
     pub summary: Vec<u8>,
@@ -28,6 +42,8 @@ pub struct Manifest {
     pub needs: Vec<Need>,
     /// the '# probe:' program, empty when the package declares none
     pub probe: Vec<u8>,
+    /// the '# binary:' lines, one ready made program per platform
+    pub binaries: Vec<Binary>,
     pub tags: Vec<u8>,
     pub description: Vec<u8>,
     /// whether the manifest carries the '# description:' marker, its block empty or not
@@ -47,7 +63,7 @@ fn token(c: u8) -> bool {
 }
 
 const FIELDS: &[&[u8]] = &[
-    b"summary", b"version", b"kind", b"part", b"driver", b"format", b"category", b"pitch", b"when", b"os", b"needs", b"probe", b"tags", b"description",
+    b"summary", b"version", b"kind", b"part", b"driver", b"format", b"category", b"pitch", b"when", b"os", b"needs", b"probe", b"binary", b"tags", b"description",
 ];
 
 /// package_file_parse: the manifest's fields, or the refusal (the text after
@@ -133,6 +149,7 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                     (true, b"os") => b"the os field is empty",
                     (true, b"needs") => b"the needs field is empty",
                     (true, b"probe") => b"the probe field is empty",
+                    (true, b"binary") => b"the binary line takes <installed path> <platform> <file>",
                     (true, _) => b"the tags field is empty",
                     (false, _) => b"malformed field line (expected '# <field>: <value>')",
                 },
@@ -144,6 +161,10 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
         }
         if field == b"needs" {
             need(&mut m, value, n)?;
+            continue;
+        }
+        if field == b"binary" {
+            binary(&mut m, value, n)?;
             continue;
         }
         let dup = if field == b"format" { format_line > 0 } else { seen.contains(&field) };
@@ -249,6 +270,15 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
             return Err(b"a feature package carries no driver part".to_vec());
         }
     }
+    for b in &m.binaries {
+        let inside = m.parts.iter().any(|(t, p)| t == b"module" && b.installed.len() > p.len() && b.installed.starts_with(p) && b.installed[p.len()] == b'/');
+        if !inside {
+            return Err(at(
+                b.line,
+                &q(&[b"the binary installed path '", &b.installed, b"' is inside no declared module part"]),
+            ));
+        }
+    }
     Ok(m)
 }
 
@@ -321,6 +351,63 @@ fn probe(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
     Ok(())
 }
 
+/// '# binary: <installed path> <platform> <file>': a ready made program for one released
+/// platform. The installed path is relative to the extension tree and inside a declared module
+/// part (checked after the parts are known); the file is relative to the package root and
+/// outside the extension tree.
+fn binary(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
+    let toks: Vec<&[u8]> = rest.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()).collect();
+    if toks.len() != 3 {
+        return Err(at(n, b"the binary line takes <installed path> <platform> <file>"));
+    }
+    let (installed, platform, file) = (toks[0], toks[1], toks[2]);
+    if installed[0] == b'/' {
+        return Err(at(n, b"the binary installed path is relative to .contexture/extensions"));
+    }
+    if !only(installed, |c| token(c) || c == b'/') {
+        return Err(at(n, &q(&[b"malformed binary installed path '", installed, b"'"])));
+    }
+    if installed.split(|&c| c == b'/').any(|s| s == b"." || s == b"..") {
+        return Err(at(n, b"the binary installed path holds no . or .. segment"));
+    }
+    if installed.ends_with(b"/") || ctx_storage::sys::find(installed, b"//").is_some() {
+        return Err(at(n, b"the binary installed path holds no empty segment"));
+    }
+    if installed.split(|&c| c == b'/').any(|s| s == b".state") {
+        return Err(at(n, &q(&[b"the install record area is reserved: ", installed])));
+    }
+    if !needs::triple_ok(platform) {
+        return Err(at(
+            n,
+            &q(&[
+                b"unknown platform '",
+                platform,
+                b"' (aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, x86_64-pc-windows-msvc, or aarch64-pc-windows-msvc)",
+            ]),
+        ));
+    }
+    if file[0] == b'/' {
+        return Err(at(n, b"the binary file is relative to the package root"));
+    }
+    if !only(file, |c| token(c) || c == b'/') {
+        return Err(at(n, &q(&[b"malformed binary file '", file, b"'"])));
+    }
+    if file.split(|&c| c == b'/').any(|s| s == b"." || s == b"..") {
+        return Err(at(n, b"the binary file holds no . or .. segment"));
+    }
+    if file.ends_with(b"/") || ctx_storage::sys::find(file, b"//").is_some() {
+        return Err(at(n, b"the binary file holds no empty segment"));
+    }
+    if file == b".contexture/extensions" || file.starts_with(b".contexture/extensions/") {
+        return Err(at(n, b"the binary file is outside .contexture/extensions"));
+    }
+    if m.binaries.iter().any(|b| b.installed == installed && b.platform == platform) {
+        return Err(at(n, &q(&[b"duplicate binary line for '", installed, b"' on ", platform])));
+    }
+    m.binaries.push(Binary { installed: installed.to_vec(), platform: platform.to_vec(), file: file.to_vec(), line: n });
+    Ok(())
+}
+
 fn part(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
     let Some(sp) = rest.iter().position(|&c| c == b' ') else { return Err(at(n, b"a part line takes <type> <path>")) };
     let (ptype, ppath) = (&rest[..sp], &rest[sp + 1..]);
@@ -381,7 +468,7 @@ fn tags(v: &[u8], n: usize) -> Result<Vec<u8>, Vec<u8>> {
     Ok(out.join(&b' '))
 }
 
-const USAGE: &[u8] = b"ctx: _package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|os|needs|probe|tags|description\n";
+const USAGE: &[u8] = b"ctx: _package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|os|needs|probe|binaries|tags|description\n";
 
 /// ctx _package <file> <field>: the field's value on stdout, the refusals on stderr rc 1.
 pub fn reader(args: &[std::ffi::OsString]) -> i32 {
@@ -412,6 +499,7 @@ pub fn reader(args: &[std::ffi::OsString]) -> i32 {
         b"os" => line(&m.os.join(&b' ')),
         b"needs" => m.needs.iter().flat_map(|n| q(&[&n.text(), b"\n"])).collect(),
         b"probe" => line(&m.probe),
+        b"binaries" => m.binaries.iter().flat_map(|b| q(&[&b.installed, b" ", &b.platform, b" ", &b.file, b"\n"])).collect(),
         b"tags" => line(&m.tags),
         b"description" => m.description.clone(),
         other => {
@@ -476,5 +564,41 @@ mod tests {
         assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# os: macos macos\n")), "line 4: duplicate platform token 'macos'");
         assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# probe: hooks/a hooks/b\n")), "line 4: the probe line takes one program");
         assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# probe: ../probe\n")), "line 4: the probe path is relative to the package root and holds no . or .. segment");
+    }
+
+    #[test]
+    fn reads_the_binary_lines_and_refuses_their_shapes_at_the_line() {
+        let ok = parse_bytes(
+            b"# summary: x\n# version: 1\n# kind: feature\n# part: module modules/x\n# binary: modules/x/bin/tool aarch64-apple-darwin dist/tool-apple\n# binary: modules/x/bin/tool x86_64-unknown-linux-musl dist/tool-linux\n",
+        )
+        .ok()
+        .unwrap_or_default();
+        assert_eq!(ok.binaries.len(), 2);
+        assert_eq!(ok.binaries[0].installed, b"modules/x/bin/tool");
+        assert_eq!(ok.binaries[0].platform, b"aarch64-apple-darwin");
+        assert_eq!(ok.binaries[0].file, b"dist/tool-apple");
+        assert_eq!(ok.binaries[0].line, 5);
+        assert_eq!(ok.binaries[1].platform, b"x86_64-unknown-linux-musl");
+        let two = |line: &str| refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# binary: {line}\n"));
+        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin"), "line 5: the binary line takes <installed path> <platform> <file>");
+        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin dist/tool extra"), "line 5: the binary line takes <installed path> <platform> <file>");
+        assert_eq!(two("/modules/x/bin/tool aarch64-apple-darwin dist/tool"), "line 5: the binary installed path is relative to .contexture/extensions");
+        assert_eq!(two("modules/x/../bin/tool aarch64-apple-darwin dist/tool"), "line 5: the binary installed path holds no . or .. segment");
+        assert_eq!(two("modules/x//bin/tool aarch64-apple-darwin dist/tool"), "line 5: the binary installed path holds no empty segment");
+        assert_eq!(two("modules/x/.state/tool aarch64-apple-darwin dist/tool"), "line 5: the install record area is reserved: modules/x/.state/tool");
+        assert_eq!(two("modules/y/bin/tool aarch64-apple-darwin dist/tool"), "line 5: the binary installed path 'modules/y/bin/tool' is inside no declared module part");
+        assert_eq!(two("modules/x aarch64-apple-darwin dist/tool"), "line 5: the binary installed path 'modules/x' is inside no declared module part");
+        assert_eq!(two("modules/x/bin/tool plan9 dist/tool"), "line 5: unknown platform 'plan9' (aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, x86_64-pc-windows-msvc, or aarch64-pc-windows-msvc)");
+        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin /dist/tool"), "line 5: the binary file is relative to the package root");
+        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin ../dist/tool"), "line 5: the binary file holds no . or .. segment");
+        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin dist//tool"), "line 5: the binary file holds no empty segment");
+        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin .contexture/extensions/dist/tool"), "line 5: the binary file is outside .contexture/extensions");
+        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# binary:\n")), "line 5: the binary line takes <installed path> <platform> <file>");
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x\n# binary: modules/x/bin/tool aarch64-apple-darwin dist/a\n# binary: modules/x/bin/tool aarch64-apple-darwin dist/b\n"
+            )),
+            "line 6: duplicate binary line for 'modules/x/bin/tool' on aarch64-apple-darwin"
+        );
     }
 }

@@ -12,6 +12,17 @@ use crate::children::{bounded, End};
 /// The platform tokens a manifest's # os: line may name.
 pub const PLATFORMS: &[&[u8]] = &[b"macos", b"linux", b"windows"];
 
+/// The released target triples a package's # binary: lines may name, the release's platform
+/// names and the archive names.
+pub const TRIPLES: &[&[u8]] = &[
+    b"aarch64-apple-darwin",
+    b"x86_64-apple-darwin",
+    b"x86_64-unknown-linux-musl",
+    b"aarch64-unknown-linux-musl",
+    b"x86_64-pc-windows-msvc",
+    b"aarch64-pc-windows-msvc",
+];
+
 /// The running host's platform token.
 pub fn platform() -> &'static [u8] {
     if cfg!(target_os = "macos") {
@@ -25,8 +36,32 @@ pub fn platform() -> &'static [u8] {
     }
 }
 
+/// The running host's released target triple, the token a binary line matches; a Linux build is
+/// the static musl one the release ships, so a glibc host reads it too.
+pub fn triple() -> &'static [u8] {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        b"aarch64-apple-darwin"
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        b"x86_64-apple-darwin"
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        b"x86_64-unknown-linux-musl"
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        b"aarch64-unknown-linux-musl"
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        b"x86_64-pc-windows-msvc"
+    } else if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
+        b"aarch64-pc-windows-msvc"
+    } else {
+        b"other"
+    }
+}
+
 pub fn platform_ok(token: &[u8]) -> bool {
     PLATFORMS.contains(&token)
+}
+
+pub fn triple_ok(token: &[u8]) -> bool {
+    TRIPLES.contains(&token)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

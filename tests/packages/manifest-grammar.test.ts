@@ -111,6 +111,15 @@ describe.concurrent('ctx _package: the package manifest grammar', () => {
     expect(out(await pkgv(f, 'probe'))).toBe('hooks/probe');
   });
 
+  it('[the-engine-r23, modules-r16] reads repeated binary lines and refuses a bad one at its line', async () => {
+    const f = manifest('binaries', [...HEAD, 'kind: feature', 'part: module modules/x', 'binary: modules/x/bin/tool aarch64-apple-darwin dist/tool-apple', 'binary: modules/x/bin/tool x86_64-unknown-linux-musl dist/tool-linux']);
+    expect((await pkgv(f, 'validate')).code).toBe(0);
+    expect(out(await pkgv(f, 'binaries'))).toBe('modules/x/bin/tool aarch64-apple-darwin dist/tool-apple\nmodules/x/bin/tool x86_64-unknown-linux-musl dist/tool-linux');
+    const bad = manifest('binary-bad', [...HEAD, 'kind: feature', 'part: module modules/x', 'binary: /modules/x/bin/tool aarch64-apple-darwin dist/tool']);
+    const r = await pkgv(bad, 'validate');
+    expect([r.code, r.stderr]).toEqual([1, 'package-file: error: line 5: the binary installed path is relative to .contexture/extensions\n']);
+  });
+
   it('[the-engine-r23, modules-r16] a non-hash line inside the description block refuses rc1, and # key lines after description stay description text', async () => {
     const f = put(join(sb, 'pkgmf', 'bad-desc'), '# summary: s\n# version: 1.0.0\n# kind: feature\n# part: module modules/x\n# description:\n# line 1\nnot-a-comment\n');
     expect((await pkgv(f, 'validate')).code).toBe(1);
