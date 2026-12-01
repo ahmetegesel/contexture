@@ -277,7 +277,7 @@ write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders ver
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, removed before the hook runs and after it	remove_scratch(&scratch);
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, removed before the hook runs and after it	remove_scratch(&scratch);
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, made in the drawer's tmp	if !mkdir_p(&io) || !mkdir_p(&scratch) {
-write	scratch	base/crates/engine/src/helphook.rs	the computed help's stdout and stderr files in its io folder	let end = match (std::fs::File::create(path_of(&o)), std::fs::File::create(path_of(&e))) {
+write	scratch	base/crates/engine/src/helphook.rs	the computed help's stdout and stderr files in its io folder	Ok(mut c) => match (std::fs::File::create(path_of(&o)), std::fs::File::create(path_of(&e))) {
 write	scratch	base/crates/engine/src/hooks.rs	a direct hook run's own per verb scratch root, removed after its hooks ran	remove_scratch(&o);
 write	scratch	base/crates/engine/src/run.rs	the capture files compact-stdout.XXXXXX and compact-stderr.XXXXXX in the drawer's scratch folder (the caller's TMPDIR when the drawer cannot hold them)	let (path, w) = ctx_storage::sys::mktemp(&q(&[dir, b"/compact-", what, b"."]))?;
 write	scratch	base/crates/engine/src/run.rs	a capture file's name removed before the command runs or the first piped byte is written, its open handles kept	let _ = std::fs::remove_file(path_of(&path));
@@ -297,7 +297,10 @@ launch	command	base/crates/engine/src/run.rs	the caller's own command ctx run wr
 launch	command	base/crates/engine/src/run.rs	the wrapped command's start through entry::child	match c.spawn() {
 launch	command	base/crates/engine/src/run.rs	the caller's own command ctx run wraps, a bare name found through PATH and PATHEXT before the spawn	let mut c = Command::new(path_of(&f.path));
 launch	extension	base/crates/engine/src/run.rs	the selected filter, an extension's own part, run as the host's awk -f with COMPACT_EXIT as the shell ran it, its stderr discarded	let mut c = Command::new(path_of(&awk.path));
-launch	extension	base/crates/engine/src/run.rs	the selected filter's start through entry::child	let Ok(mut ch) = c.spawn() else { return Vec::new() };
+launch	extension	base/crates/engine/src/run.rs	the selected filter's start through entry::child	let Ok(ch) = c.spawn() else { return Vec::new() };
+launch	extension	base/crates/engine/src/run.rs	a declared filter's program start through entry::child	let Ok(ch) = c.spawn() else { return Vec::new() };
+launch	extension	base/crates/engine/src/program.rs	a declared program's bare word found through sys::which, the Git for Windows root first on Windows	let mut c = Command::new(path_of(&f.path));
+launch	extension	base/crates/engine/src/program.rs	a declared command, hook, filter, or help program's start through entry::child	match c.spawn() {
 launch	tool	base/crates/engine/src/search.rs	the storage core's resolver answering the mode registry (driver-resolver modes) from the workspace root	let mut c = Command::new(path_of(&r));
 launch	tool	base/crates/engine/src/search.rs	the mode registry's answer read through entry::child	match c.output() {
 launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child	Command::new(path_of(&file))
