@@ -291,10 +291,14 @@ impl In {
         if self.m.kind != b"driver" && !env_bytes("CTX_PACKAGE_DRIVER_CONFIG").is_empty() {
             return Err(refuse(1, &q(&[b"--driver-config sets a driver package's setting, and '", &self.pkg, b"' is a feature package"])));
         }
-        if !self.m.probe.is_empty() && self.m.probe.contains(&b'/') {
-            let p = q(&[&self.pkg_root, b"/", &self.m.probe]);
-            if !is_file(&p) {
-                return Err(refuse(1, &q(&[b"the declared probe is missing: ", &self.m.probe])));
+        if !self.m.probe.is_empty() {
+            if self.m.probe.contains(&b'/') {
+                let p = q(&[&self.pkg_root, b"/", &self.m.probe]);
+                if !is_file(&p) {
+                    return Err(refuse(1, &q(&[b"the declared probe is missing: ", &self.m.probe])));
+                }
+            } else if needs::resolve_program(&self.m.probe).is_none() {
+                return Err(refuse(1, &q(&[b"the declared probe is not on the PATH: ", &self.m.probe])));
             }
         }
         if self.m.kind == b"driver" {

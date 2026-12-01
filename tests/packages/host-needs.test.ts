@@ -156,6 +156,14 @@ describe.concurrent('the declared probe at install', () => {
     expect(existsSync(join(sb, 'refused-probe-ran'))).toBe(false);
   });
 
+  it('[modules-r16] a declared probe absent from the PATH refuses naming it', async () => {
+    const sb = sandbox('pathprobe');
+    const absent = packageWith(join(sb, 'plugins'), 'pathprobe', ['# probe: nowhere-probe']);
+    const a = await run(sb, ['package', 'install', absent]);
+    expect(a.code).toBe(1);
+    expect(a.stderr).toContain('the declared probe is not on the PATH: nowhere-probe');
+  });
+
   it('[modules-r16, the-engine-r22] catalog and info answer os and needs as found and met, in JSON and text', async () => {
     const sb = sandbox('answers');
     const path = tool(sb, 'tool', '#!/bin/sh\necho "tool 1.2.3"\n');

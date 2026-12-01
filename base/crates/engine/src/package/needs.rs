@@ -182,7 +182,7 @@ pub fn first_version(b: &[u8]) -> Option<Vec<Vec<u8>>> {
 /// A program's path on the host, the PATH walked on unix and the platform resolver used on
 /// Windows.
 #[cfg(unix)]
-fn resolve_program(name: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn resolve_program(name: &[u8]) -> Option<Vec<u8>> {
     let path = env_bytes("PATH");
     for dir in path.split(|&c| c == b':') {
         let dir = if dir.is_empty() { b".".to_vec() } else { dir.to_vec() };
@@ -195,12 +195,12 @@ fn resolve_program(name: &[u8]) -> Option<Vec<u8>> {
 }
 
 #[cfg(windows)]
-fn resolve_program(name: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn resolve_program(name: &[u8]) -> Option<Vec<u8>> {
     ctx_storage::sys::which(name).map(|f| f.path)
 }
 
 #[cfg(not(any(unix, windows)))]
-fn resolve_program(_name: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn resolve_program(_name: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
