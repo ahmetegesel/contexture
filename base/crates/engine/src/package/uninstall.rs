@@ -506,6 +506,7 @@ impl Un {
     fn remove(&mut self, kept_data: &[Vec<u8>]) -> S<()> {
         let (mut removed, mut preserved, mut absent) = (0, 0, 0);
         let mut dirs: Vec<Vec<u8>> = Vec::new();
+        let mut unignore: Vec<Vec<u8>> = Vec::new();
         let hold: Vec<Vec<u8>> = self
             .note
             .as_ref()
@@ -551,6 +552,7 @@ impl Un {
             let t = q(&[&self.ws, b"/", p]);
             if !exists(&t) {
                 absent += 1;
+                unignore.push(p.clone());
                 continue;
             }
             if is_dir(&t) || !is_file(&t) {
@@ -572,12 +574,14 @@ impl Un {
             }
             dirs.push(dirname(&t));
             removed += 1;
+            unignore.push(p.clone());
         }
         if exists(&self.state_file) && std::fs::remove_file(path_of(&self.state_file)).is_err() {
             return Err(self.fail_note(b"cannot remove the install record", 2));
         }
         settle::commit(&self.stage);
         self.phase = b"removed";
+        drop_ignore(&self.ext, &unignore);
         let _ = std::fs::remove_file(path_of(&self.stash));
         let delns: Vec<(Vec<u8>, bool)> = self
             .note
@@ -806,6 +810,47 @@ impl Un {
             }
             _ => sig,
         }
+    }
+}
+
+/// Drop the extension root's ignore line of every binary this uninstall removed or found
+/// absent; a changed file keeps its line, since it stays.
+fn drop_ignore(ext: &[u8], paths: &[Vec<u8>]) {
+    if paths.is_empty() {
+        return;
+    }
+    let file = q(&[ext, b"/.gitignore"]);
+    if !is_file(&file) {
+        return;
+    }
+    let prior = std::fs::read(path_of(&file)).unwrap_or_default();
+    let lines: Vec<Vec<u8>> = ctx_storage::datafile::records(&prior)
+        .into_iter()
+        .map(|l| l.strip_suffix(b"\r").unwrap_or(&l).to_vec())
+        .collect();
+    let rels: Vec<&[u8]> = paths.iter().filter_map(|p| p.strip_prefix(b".contexture/extensions/")).collect();
+    let kept: Vec<&Vec<u8>> = lines
+        .iter()
+        .filter(|l| {
+            let l = l.as_slice();
+            !rels.iter().any(|r| l == *r || (l.len() == r.len() + 1 && l[0] == b'/' && &l[1..] == *r))
+        })
+        .collect();
+    if kept.len() == lines.len() {
+        return;
+    }
+    if kept.iter().all(|l| l.is_empty()) {
+        let _ = std::fs::remove_file(path_of(&file));
+        return;
+    }
+    let mut body = Vec::new();
+    for l in kept {
+        body.extend_from_slice(l);
+        body.push(b'\n');
+    }
+    let tmp = q(&[&file, b".tmp"]);
+    if std::fs::write(path_of(&tmp), &body).is_ok() {
+        let _ = ctx_storage::sys::replace(&tmp, &file);
     }
 }
 

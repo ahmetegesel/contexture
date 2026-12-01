@@ -33,6 +33,21 @@ fn segs(p: &[u8]) -> Vec<&[u8]> {
     p.split(|&c| c == b'/').collect()
 }
 
+/// A copied binary runs on the host, whatever mode the package source lost: 0755, or nothing to
+/// do where the platform keeps no mode.
+#[cfg(unix)]
+fn executable(p: &[u8]) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(m) = std::fs::metadata(path_of(p)) {
+        let mut perm = m.permissions();
+        perm.set_mode(0o755);
+        let _ = std::fs::set_permissions(path_of(p), perm);
+    }
+}
+
+#[cfg(not(unix))]
+fn executable(_: &[u8]) {}
+
 #[derive(Default)]
 struct In {
     ws: Vec<u8>,
@@ -56,6 +71,9 @@ struct In {
     map: Vec<(Vec<u8>, Vec<u8>)>,
     kept_return: Vec<(Vec<u8>, Vec<u8>)>,
     newpaths: Vec<Vec<u8>>,
+    /// the matching '# binary:' lines: the installed path relative to the extension tree (the
+    /// module's installed name applied) and the package-root file
+    bins: Vec<(Vec<u8>, Vec<u8>)>,
     made: Vec<Vec<u8>>,
     stage: Vec<u8>,
     record_phase: bool,
@@ -480,7 +498,8 @@ impl In {
         self.module_checks()?;
         self.roots()?;
         self.driver_checks()?;
-        self.paths()
+        self.paths()?;
+        self.binaries()
     }
 
     /// The install names: the --as pairs, the record's aliases, the kept data's names.
@@ -903,6 +922,123 @@ impl In {
         Ok(())
     }
 
+    /// The '# binary:' lines this machine matches: no line the host matches refuses naming every
+    /// platform the package ships, before any write; each matching installed path is moved
+    /// through the module's installed name, checked against the payload and the tree, and held
+    /// for the overlay and the record.
+    fn binaries(&mut self) -> S<()> {
+        if self.m.binaries.is_empty() {
+            return Ok(());
+        }
+        let asked = env_bytes("CTX_PLATFORM");
+        let host = if asked.is_empty() { needs::triple().to_vec() } else { asked };
+        let picked: Vec<&super::manifest::Binary> = self.m.binaries.iter().filter(|b| b.platform == host).collect();
+        if picked.is_empty() {
+            let mut platforms: Vec<&[u8]> = Vec::new();
+            for b in &self.m.binaries {
+                if !platforms.contains(&b.platform.as_slice()) {
+                    platforms.push(&b.platform);
+                }
+            }
+            return Err(refuse(
+                1,
+                &q(&[
+                    b"the package ships no binary for ",
+                    &host,
+                    b" (its # binary: lines name ",
+                    &platforms.join(&b", "[..]),
+                    b")",
+                ]),
+            ));
+        }
+        for b in picked {
+            let s = segs(&b.installed);
+            let rel = if s.len() >= 3 && s[0] == b"modules" {
+                match self.inames.iter().rev().find(|(o, _)| o == s[1]) {
+                    Some((_, inst)) => q(&[b"modules/", inst, &b.installed[8 + s[1].len()..]]),
+                    None => b.installed.clone(),
+                }
+            } else {
+                b.installed.clone()
+            };
+            let file = q(&[&self.pkg_root, b"/", &b.file]);
+            if !is_file(&file) {
+                return Err(refuse(1, &q(&[b"the binary file '", &b.file, b"' is missing from the package root"])));
+            }
+            for (_, dest) in &self.map {
+                if dest == &rel {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            b"the installed binary '",
+                            &rel,
+                            b"' (from '",
+                            &b.file,
+                            b"') collides with the payload file '",
+                            dest,
+                            b"'",
+                        ]),
+                    ));
+                }
+                if dest.len() > rel.len() && dest.starts_with(&rel) && dest[rel.len()] == b'/' {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            b"the installed binary '",
+                            &rel,
+                            b"' (from '",
+                            &b.file,
+                            b"') collides with the payload file '",
+                            dest,
+                            b"' (the binary needs a file where the payload installs a folder)",
+                        ]),
+                    ));
+                }
+                if rel.len() > dest.len() && rel.starts_with(dest) && rel[dest.len()] == b'/' {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            b"the installed binary '",
+                            &rel,
+                            b"' (from '",
+                            &b.file,
+                            b"') collides with the payload file '",
+                            dest,
+                            b"' (the payload installs a file where the binary needs a folder)",
+                        ]),
+                    ));
+                }
+            }
+            let rel_ws = q(&[b".contexture/extensions/", &rel]);
+            let target = q(&[&self.ext, b"/", &rel]);
+            let mut p = target.clone();
+            loop {
+                p = dirname(&p);
+                if p == self.ext || p == self.ws || is_root(&p) || p == b"." {
+                    break;
+                }
+                if exists(&p) && !is_dir(&p) {
+                    let shown = p.strip_prefix(self.ws.as_slice()).and_then(|r| r.strip_prefix(b"/")).unwrap_or(&p).to_vec();
+                    return Err(refuse(1, &q(&[b"path conflict: ", &shown, b" is not a directory"])));
+                }
+            }
+            if exists(&target) {
+                if is_dir(&target) {
+                    return Err(refuse(1, &q(&[b"path conflict: ", &rel_ws, b" is a directory (the package installs a file there)"])));
+                }
+                if !self.record_has(&rel_ws) {
+                    if let Some(o) = self.other(&rel_ws, false) {
+                        return Err(refuse(1, &q(&[b"another package's file: ", &rel_ws, b" (recorded by ", &o, b")"])));
+                    }
+                    return Err(refuse(1, &q(&[b"existing non-recorded file: ", &rel_ws, b" (uninstall or remove it first)"])));
+                }
+            }
+            self.newpaths.push(rel_ws);
+            self.bins.push((rel, b.file.clone()));
+        }
+        Ok(())
+    }
+
     /// mkdir -p, noting every folder it creates so a rollback removes them again (and only them).
     fn make_dir(&mut self, d: &[u8]) -> bool {
         let mut md = d.to_vec();
@@ -1036,6 +1172,17 @@ impl In {
             }
             let (Some(m), Some(c)) = (mode_of(&st), cksum_of(&st)) else {
                 return Err(self.rollback(&q(&[b"cannot read the mode or checksum of ", &rel]), 2));
+            };
+            self.plan.push((rel, m, c));
+        }
+        for (rel, file) in self.bins.clone() {
+            let st = q(&[&self.stage, b"/files/", &rel]);
+            if !mkdir_p(&dirname(&st)) || !cp_p(&q(&[&self.pkg_root, b"/", &file]), &st) {
+                return Err(self.rollback(&q(&[b"cannot stage the binary ", &rel]), 2));
+            }
+            executable(&st);
+            let (Some(m), Some(c)) = (mode_of(&st), cksum_of(&st)) else {
+                return Err(self.rollback(&q(&[b"cannot read the mode or checksum of the binary ", &rel]), 2));
             };
             self.plan.push((rel, m, c));
         }
@@ -1223,6 +1370,9 @@ impl In {
             }
             self.removed.push(t);
         }
+        if !self.bins.is_empty() && !self.write_ignore() {
+            return Err(self.rollback(b"cannot write the extension root's ignore file", 2));
+        }
         self.record_phase = true;
         if ctx_storage::sys::replace(&q(&[&self.stage, b"/record"]), &self.state_file).is_err() {
             return Err(self.rollback(b"cannot write the install record", 2));
@@ -1251,6 +1401,38 @@ impl In {
             let _ = std::fs::remove_dir(path_of(&self.kept_root));
         }
         Ok(())
+    }
+
+    /// One git ignore line per installed binary at the extension root, root anchored, appended
+    /// once: a machine's binary never enters git, and a fresh clone's install writes its own.
+    fn write_ignore(&self) -> bool {
+        let file = q(&[&self.ext, b"/.gitignore"]);
+        let prior = if is_file(&file) { std::fs::read(path_of(&file)).unwrap_or_default() } else { Vec::new() };
+        let mut lines: Vec<Vec<u8>> = ctx_storage::datafile::records(&prior)
+            .into_iter()
+            .map(|l| l.strip_suffix(b"\r").unwrap_or(&l).to_vec())
+            .collect();
+        let mut changed = !is_file(&file);
+        for (rel, _) in &self.bins {
+            if lines.iter().any(|l| l == rel || *l == q(&[b"/", rel])) {
+                continue;
+            }
+            lines.push(q(&[b"/", rel]));
+            changed = true;
+        }
+        if !changed {
+            return true;
+        }
+        let mut body = Vec::new();
+        for l in &lines {
+            body.extend_from_slice(l);
+            body.push(b'\n');
+        }
+        let tmp = q(&[&file, b".tmp"]);
+        if std::fs::write(path_of(&tmp), &body).is_err() {
+            return false;
+        }
+        ctx_storage::sys::replace(&tmp, &file).is_ok()
     }
 
     /// The plan, the new record, every backup, and one sync point, all before the first move.
