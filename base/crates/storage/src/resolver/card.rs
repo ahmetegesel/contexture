@@ -3,7 +3,7 @@
 //! probes, and the verdicts cached in the drawer's scratch while fresh.
 
 use super::{err_line, held, Res};
-use crate::sys::{find, is_file, mkdir_p, mktemp, path_of, q, searchable};
+use crate::sys::{find, is_file, mkdir_p, mktemp, path_of, placed, q, searchable};
 
 const STORE_FUNCTIONS: &[u8] = b"list get put delete batch scan";
 
@@ -340,7 +340,7 @@ impl Res {
     /// handshake_at_dispatch: every driver but the core posix path proves its card before it
     /// serves, once per driver change: the verdict stands while fresh.
     pub fn handshake_at_dispatch(&self, path: &[u8], name: &[u8]) -> Result<(), ()> {
-        if path == q(&[&self.ctx, b"/storage/drivers/posix/driver"]) {
+        if path == placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])) {
             return Ok(());
         }
         let file = q(&[&self.verdicts(), b"/", &verdict_key(path)]);
