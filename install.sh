@@ -197,12 +197,16 @@ if [ "$windows_host" -eq 1 ]; then
   placed_exe=".exe"
 fi
 
-# Fresh-workspace guard
-if [ -e "$target_dir/$ctx_rel" ] || [ -L "$target_dir/$ctx_rel" ]; then
-  printf 'install.sh: contexture is already installed in %s (%s exists).\n' "$target_dir" "$ctx_rel" >&2
-  printf 'install.sh: this installer handles fresh installs only; to update an existing workspace, see docs/adoption.md#updating (%s/blob/main/docs/adoption.md#updating).\n' "$REPO_URL" >&2
-  exit 1
-fi
+# Fresh-workspace guard: either placed name means an installed copy on whatever host this is, so a
+# shell era .contexture/ctx is refused on a ctx.exe host and a stray .contexture/ctx.exe is refused
+# everywhere else.
+for guard_rel in .contexture/ctx .contexture/ctx.exe; do
+  if [ -e "$target_dir/$guard_rel" ] || [ -L "$target_dir/$guard_rel" ]; then
+    printf 'install.sh: contexture is already installed in %s (%s exists).\n' "$target_dir" "$guard_rel" >&2
+    printf 'install.sh: this installer handles fresh installs only; to update an existing workspace, see docs/adoption.md#updating (%s/blob/main/docs/adoption.md#updating).\n' "$REPO_URL" >&2
+    exit 1
+  fi
+done
 
 if [ -d "$target_dir/AGENTS.md" ]; then
   die 1 "AGENTS.md is a directory in $target_dir; cannot install"

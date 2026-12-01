@@ -211,6 +211,31 @@ describe.concurrent('the root installer install.sh', () => {
     expect(again.stderr).toContain('docs/adoption.md#updating');
   });
 
+  it('the fresh-workspace guard refuses either placed name on every host: a shell era .contexture/ctx on a ctx.exe host, and a .contexture/ctx.exe here', async () => {
+    const caller = sandbox('install-guard-both-caller');
+
+    const winTarget = sandbox('install-guard-bare');
+    put(join(winTarget, '.contexture/ctx'), 'shell era\n', 0o755);
+    const winBefore = treeState(winTarget);
+    const win = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', winTarget, '--non-interactive', '--dry-run'], {
+      cwd: caller,
+      env: unameShim('MINGW64_NT-10.0-19045', 'x86_64'),
+    });
+    expect(win.code, win.stderr).toBe(1);
+    expect(win.stderr).toContain('contexture is already installed');
+    expect(win.stderr).toContain('.contexture/ctx');
+    expect(treeState(winTarget)).toBe(winBefore);
+
+    const exeTarget = sandbox('install-guard-exe');
+    put(join(exeTarget, '.contexture/ctx.exe'), 'windows era\n', 0o755);
+    const exeBefore = treeState(exeTarget);
+    const exe = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', exeTarget, '--non-interactive', '--dry-run'], { cwd: caller });
+    expect(exe.code, exe.stderr).toBe(1);
+    expect(exe.stderr).toContain('contexture is already installed');
+    expect(exe.stderr).toContain('.contexture/ctx.exe');
+    expect(treeState(exeTarget)).toBe(exeBefore);
+  });
+
   it('a --from source missing the posix storage leaves no half-installed drawer, keeps a pre-existing .contexture, and a rerun with a good source installs', async () => {
     const src = sandbox('install-partial-src');
     buildCleanBaseCopy(src);
