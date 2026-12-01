@@ -189,6 +189,20 @@ describe.concurrent('package-install: the collision classes', () => {
     expect(recordText(clone, 'pkgdocs')).toMatch(/^module pkgdocs-docs docs$/m);
   });
 
+  it('[modules-r15] a bare install takes an automatic clash name onto a package line that lacked --as', async () => {
+    const sb = sandbox();
+    put(join(sb, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
+    const p = newPkg(sb, 'pkgdocs');
+    addModule(p, 'docs');
+    writeManifest(p);
+    put(join(sb, '.contexture/config'), 'package.pkgdocs: ./catalog/pkgdocs\n');
+    const r = await exec('./.contexture/ctx', ['package', 'install'], { cwd: sb });
+    expect(r.code).toBe(0);
+    expect(r.stderr).not.toMatch(/error|refus/);
+    expect(existsSync(extPath(sb, 'modules/pkgdocs-docs/module'))).toBe(true);
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('package.pkgdocs: ./catalog/pkgdocs --as=docs=pkgdocs-docs');
+  });
+
   it('[modules-r15, container-part] the automatic rename reaches module folders alone, never another part', async () => {
     const sb = sandbox();
     put(join(sb, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
