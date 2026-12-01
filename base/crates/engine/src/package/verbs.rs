@@ -84,7 +84,7 @@ exit codes: 0 the listing; 1 an argument; 2 an install record area or record tha
 const CATALOG_HELP: &[u8] = b"usage: ctx package catalog [--names] [--no-probe] [--json]
 lists available catalog packages from .contexture/plugins/ (falling back to plugins/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; read only
 --names: print sorted catalog package names, one per line, without probing (cannot combine with --json)
---no-probe: skip readiness probes and mark each package skipped
+--no-probe: skip the declared readiness probe and mark it skipped; each need is still resolved to found and met (a ranged need runs its version flag)
 --json: emit one compact JSON object on stdout
 read only: it writes nothing and installs nothing, and needs no go
 exit codes: 0 the catalog listing (even when empty or when probes report partial, unmet, or error); 1 a bad flag or unexpected argument; 2 an install record area or record that exists but cannot be read
@@ -93,7 +93,7 @@ exit codes: 0 the catalog listing (even when empty or when probes report partial
 const INFO_HELP: &[u8] = b"usage: ctx package info <package> [--no-probe] [--json]
 shows one package's manifest metadata, parts, os and needs resolved to found and met, install status, and the declared probe's readiness; read only
 <package>: a catalog name (resolving .contexture/plugins/<name> then plugins/<name>) or a package root path holding a slash
---no-probe: skip the readiness probe
+--no-probe: skip the declared readiness probe; each need is still resolved to found and met
 --json: emit one compact JSON object on stdout
 read only: it writes nothing and installs nothing, and needs no go
 exit codes: 0 info printed (even when probe is partial, unmet, or error); 1 a bad flag, missing package, or malformed manifest; 2 a path failure or an unreadable install record area or record

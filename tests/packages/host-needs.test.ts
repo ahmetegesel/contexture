@@ -164,6 +164,23 @@ describe.concurrent('the declared probe at install', () => {
     expect(a.stderr).toContain('the declared probe is not on the PATH: nowhere-probe');
   });
 
+  it('[modules-r16] catalog --no-probe skips only the declared probe, and the help says the needs are still resolved', async () => {
+    const sb = sandbox('noprobe');
+    const path = tool(sb, 'tool', '#!/bin/sh\necho "tool 1.2.3"\n');
+    const p = packageWith(join(sb, 'plugins'), 'noprobe', ['# needs: tool >=1.2 (--version)', '# probe: hooks/probe']);
+    put(join(p, 'hooks/probe'), '#!/bin/sh\ntouch noprobe-ran\nexit 0\n', 0o755);
+    const c = await run(sb, ['package', 'catalog', '--no-probe', '--json'], path);
+    expect(c.code, c.stderr).toBe(0);
+    const row = JSON.parse(c.stdout).packages.find((x: any) => x.name === 'noprobe');
+    expect(row.probe).toEqual({ status: 'skipped', code: null, detail: '' });
+    expect(row.needs).toEqual([{ program: 'tool', range: '>=1.2', found: '1.2.3', met: true }]);
+    expect(existsSync(join(sb, 'noprobe-ran'))).toBe(false);
+
+    const help = await run(sb, ['package', 'catalog', '--help']);
+    expect(help.code, help.stderr).toBe(0);
+    expect(help.stdout).toContain('each need is still resolved');
+  });
+
   it('[modules-r16, the-engine-r22] catalog and info answer os and needs as found and met, in JSON and text', async () => {
     const sb = sandbox('answers');
     const path = tool(sb, 'tool', '#!/bin/sh\necho "tool 1.2.3"\n');
