@@ -6,8 +6,11 @@ import { placeNative } from './native';
 import { ROOT } from './root';
 
 // the platforms a release ships the native ctx for, each one archive named after its target
-// triple: install.sh picks one by uname, and the release workflow builds each
-export const TRIPLES: readonly string[] = ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl', 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'];
+// triple: install.sh picks one by uname, and the release workflow builds each; the unix row is
+// the archive build job's matrix, the Windows row the windows job's, each gated on its tests
+export const UNIX_TRIPLES: readonly string[] = ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl'];
+export const WINDOWS_TRIPLES: readonly string[] = ['x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'];
+export const TRIPLES: readonly string[] = [...UNIX_TRIPLES, ...WINDOWS_TRIPLES];
 // the Windows archives place each binary at its .exe name
 export const isWindows = (triple: string): boolean => triple.includes('-pc-windows-');
 // the committed tree an archive carries beside the placed binary: the loader, the drawer, and

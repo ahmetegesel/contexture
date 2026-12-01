@@ -74,9 +74,74 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # the Windows archives, built and proven beside the unix ones: each row gates its own upload
+  # on cargo test and the archive smoke, so a failed row ships no asset and the release waits for
+  # neither; the arm row is its own, so it can drop without touching x86_64
+  windows:
+    name: windows ${{ matrix.triple }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - triple: x86_64-pc-windows-msvc
+            runner: windows-latest
+          - triple: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: the tag names the Cargo workspace version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(awk -F'"' '/^\[workspace\.package\]/ { p = 1 } p && /^version = / { print $2; exit }' base/Cargo.toml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "base/Cargo.toml says $version, the tag is $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: tests/package.json
+      - name: the Rust toolchain with the target
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            case "$(uname -m)" in
+              aarch64|arm64) arch=aarch64-pc-windows-msvc ;;
+              *) arch=x86_64-pc-windows-msvc ;;
+            esac
+            curl --proto '=https' --tlsv1.2 -sSf "https://static.rust-lang.org/rustup/dist/$arch/rustup-init.exe" -o rustup-init.exe
+            ./rustup-init.exe -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install stable --profile minimal --target ${{ matrix.triple }}
+          rustup default stable
+      - name: cargo test
+        run: cargo test --locked --manifest-path base/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: target
+      - name: build ctx
+        run: cargo build --release --locked --manifest-path base/Cargo.toml --target ${{ matrix.triple }}
+        env:
+          CARGO_TARGET_DIR: target
+      - name: assemble the archive
+        working-directory: tests
+        run: bun run release:archive ${{ matrix.triple }} ../target/${{ matrix.triple }}/release/ctx.exe ../dist
+      - name: smoke the archive
+        working-directory: tests
+        run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: contexture-${{ matrix.triple }}
+          path: dist/
+          if-no-files-found: error
+
   publish:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || !inputs.build_only)
+    needs: [build, windows]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || !inputs.build_only) && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -92,7 +157,7 @@ jobs:
         - Linux x86_64 (x86_64-unknown-linux-musl, static): unverified, built but never run by a test
         - Linux arm64 (aarch64-unknown-linux-musl, static): unverified, built but never run by a test
 
-        No Windows asset: v0.85.0, the last shell release, runs wherever a POSIX shell does.
+        On Windows, install from the per platform archive under Git Bash, with Git for Windows installed.
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -103,7 +168,20 @@ jobs:
           for d in dist/*/; do (cd "$d" && sha256sum -c SHA256SUMS); done
           cat dist/*/SHA256SUMS | sort -k 2 > SHA256SUMS
           cat SHA256SUMS
+      - name: the notes name each Windows asset present or its absence and run
+        run: |
+          {
+            printf '%s\n' "$NOTES"
+            for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+              if [ -f "dist/contexture-$t/contexture-$t.tar.gz" ]; then
+                printf -- '- Windows %s: hosted tested on its runner, unverified on a real Windows machine\n' "$t"
+              else
+                printf -- '- No Windows asset for %s: its hosted Windows run failed or was skipped (%s/actions/runs/%s)\n' "$t" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+              fi
+            done
+          } > NOTES.md
+          cat NOTES.md
       - name: a draft Release with every archive and SHA256SUMS attached
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes "$NOTES" dist/*/contexture-*.tar.gz SHA256SUMS
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file NOTES.md dist/*/contexture-*.tar.gz SHA256SUMS
       - name: the Release published once every asset is attached
         run: gh release edit "$GITHUB_REF_NAME" --draft=false

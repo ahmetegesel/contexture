@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { versionOf } from '../support/laws';
-import { TRIPLES } from '../support/release';
+import { TRIPLES, UNIX_TRIPLES, WINDOWS_TRIPLES } from '../support/release';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, text } from './walk';
@@ -15,6 +15,7 @@ type Job = {
   if?: string;
   permissions?: Record<string, string>;
   env?: Record<string, string>;
+  defaults?: { run?: { shell?: string } };
   strategy?: { matrix?: { include?: Record<string, string>[]; os?: string[] } };
   steps?: Step[];
 };
@@ -47,20 +48,62 @@ const plant = (w: Workflow, edit: (c: Workflow) => void): Workflow => {
 const ACTIONS = ['actions/checkout@v7', 'actions/upload-artifact@v7', 'actions/download-artifact@v8', 'oven-sh/setup-bun@v2'];
 
 // each shipped triple's build runner: the apple ones on a macOS arm64 runner (the x86_64 one
-// cross built there), x86_64 musl on an x86_64 Ubuntu runner, aarch64 musl on an arm64 one
+// cross built there), x86_64 musl on an x86_64 Ubuntu runner, aarch64 musl on an arm64 one, and
+// the Windows ones on their own Windows runners
 const RUNNER: Record<string, RegExp> = {
   'aarch64-apple-darwin': /^macos-(latest|1[4-9]|[2-9]\d)$/,
   'x86_64-apple-darwin': /^macos-(latest|1[4-9]|[2-9]\d)$/,
   'x86_64-unknown-linux-musl': /^ubuntu-(latest|\d+\.\d+)$/,
   'aarch64-unknown-linux-musl': /^ubuntu-\d+\.\d+-arm$/,
+  'x86_64-pc-windows-msvc': /^windows-latest$/,
+  'aarch64-pc-windows-msvc': /^windows-11-arm$/,
 };
 
 function platforms(w: Workflow): string[] {
   const legs = w.jobs?.build?.strategy?.matrix?.include ?? [];
   const named = legs.map((l) => l.triple ?? '');
-  const out = [...named].sort().join(' ') === [...TRIPLES].sort().join(' ') ? [] : [`the build legs ${named.join(' ')} are not the shipped triples`];
+  const out = [...named].sort().join(' ') === [...UNIX_TRIPLES].sort().join(' ') ? [] : [`the build legs ${named.join(' ')} are not the unix triples`];
   for (const l of legs) if (!RUNNER[l.triple ?? '']?.test(l.runner ?? '')) out.push(`${l.triple} builds on ${l.runner}`);
   if (w.jobs?.build?.['runs-on'] !== '${{ matrix.runner }}') out.push('the build job runs on another runner than its leg names');
+  return out;
+}
+
+// the Windows job: both Windows triples on their runners, cargo test and the archive smoke
+// before the upload, publish needing it beside the unix build and its success, and the notes
+// naming each Windows asset present or its absence and run
+function windowsGate(w: Workflow): string[] {
+  const out: string[] = [];
+  const job = w.jobs?.windows;
+  if (!job) return ['no windows job builds the Windows archives'];
+  if (job['runs-on'] !== '${{ matrix.runner }}') out.push('the windows job runs on another runner than its leg names');
+  if (job.defaults?.run?.shell !== 'bash') out.push('the windows job shell is not bash');
+  const rows = job.strategy?.matrix?.include ?? [];
+  const named = rows.map((l) => l.triple ?? '');
+  if ([...named].sort().join(' ') !== [...WINDOWS_TRIPLES].sort().join(' ')) out.push(`the windows legs ${named.join(' ')} are not the Windows triples`);
+  for (const l of rows) if (!RUNNER[l.triple ?? '']?.test(l.runner ?? '')) out.push(`${l.triple} builds on ${l.runner}`);
+  const r = runs(job);
+  const test = r.findIndex((s) => s.startsWith('cargo test --locked'));
+  const build = r.findIndex((s) => s.startsWith('cargo build --release --locked'));
+  const archive = r.findIndex((s) => s.includes('bun run release:archive ${{ matrix.triple }}') && s.includes('ctx.exe'));
+  const smoke = r.findIndex((s) => s.includes('bun run smoke:archive'));
+  const upload = steps(job).findIndex((s) => s.uses?.startsWith('actions/upload-artifact@'));
+  if (test < 0) out.push('the windows job runs no cargo test');
+  if (build < 0) out.push('the windows job builds no release binary');
+  if (archive < 0) out.push('the windows job assembles no ctx.exe archive');
+  if (smoke < 0) out.push('the windows job runs no archive smoke');
+  if (upload < 0) out.push('the windows job uploads no archive');
+  if (upload >= 0 && ![test, build, archive, smoke].every((i) => i >= 0 && i < upload)) out.push('the windows upload does not follow its tests and smoke');
+  const publish = w.jobs?.publish;
+  const needs = [publish?.needs ?? []].flat();
+  for (const n of ['build', 'windows']) if (!needs.includes(n)) out.push(`the publish job waits for no ${n}`);
+  const gate = publish?.if ?? '';
+  if (!gate.includes('needs.build.result == \'success\'')) out.push('the publish job ignores the unix build result');
+  if (!gate.includes("startsWith(github.ref, 'refs/tags/v')") || !gate.includes('!inputs.build_only')) out.push('the publish condition drops the tag or the build_only input');
+  const notes = runs(publish).join('\n') + '\n' + (publish?.env?.NOTES ?? '');
+  for (const t of WINDOWS_TRIPLES) if (!notes.includes(t)) out.push(`the Release notes name no ${t}`);
+  if (!notes.includes('hosted tested')) out.push('the Release notes call no Windows asset hosted tested');
+  if (!notes.includes('unverified on a real Windows machine')) out.push('the Release notes call no Windows asset unverified on a real machine');
+  if (!notes.includes('$GITHUB_RUN_ID')) out.push('the Release notes name no failed run for an absent Windows asset');
   return out;
 }
 
@@ -109,7 +152,7 @@ function actions(w: Workflow): string[] {
 
 function notes(w: Workflow): string[] {
   const body = w.jobs?.publish?.env?.NOTES ?? '';
-  return TRIPLES.flatMap((t) => {
+  return UNIX_TRIPLES.flatMap((t) => {
     const line = body.split('\n').find((l) => l.includes(`${t}`)) ?? '';
     const said = line.includes('): unverified') ? 'unverified' : line.includes('): verified') ? 'verified' : '';
     const owed = t === 'aarch64-apple-darwin' ? 'verified' : 'unverified';
@@ -124,10 +167,21 @@ function legs(w: Workflow): string[] {
   if (!w.on || !('pull_request' in w.on)) out.push('no leg runs on a pull request');
   const os = w.jobs?.suite?.strategy?.matrix?.os ?? [];
   if (!os.some((o) => o.startsWith('macos-')) || !os.some((o) => o.startsWith('ubuntu-'))) out.push('the legs are not macOS and Linux');
-  if (os.some((o) => o.includes('windows'))) out.push('a Windows leg runs before its release');
+  if (os.some((o) => o.includes('windows'))) out.push('the suite matrix runs Windows beside macOS and Linux');
   const r = runs(w.jobs?.suite);
   if (!r.some((s) => s.startsWith('cargo test'))) out.push('no leg runs cargo test');
   if (!r.some((s) => s.includes('vitest run'))) out.push('no leg runs the vitest projects');
+  const win = w.jobs?.windows;
+  if (!win) out.push('no Windows leg runs');
+  else {
+    if (win['runs-on'] !== '${{ matrix.runner }}') out.push('the Windows leg runs on another runner than its leg names');
+    const named = (win.strategy?.matrix?.include ?? []).map((l) => l.triple ?? '');
+    if ([...named].sort().join(' ') !== [...WINDOWS_TRIPLES].sort().join(' ')) out.push(`the Windows legs ${named.join(' ')} are not the Windows triples`);
+    const wr = runs(win);
+    if (!wr.some((s) => s.startsWith('cargo test --locked'))) out.push('the Windows leg runs no cargo test');
+    if (!wr.some((s) => s.includes('bun run release:archive'))) out.push('the Windows leg assembles no archive');
+    if (!wr.some((s) => s.includes('bun run smoke:archive'))) out.push('the Windows leg runs no archive smoke');
+  }
   if (JSON.stringify(w.permissions) !== JSON.stringify({ contents: 'read' })) out.push('the test token is not read only');
   return out;
 }
@@ -185,15 +239,34 @@ describe.concurrent('the release workflow', () => {
 
   const w = read(RELEASE);
 
-  it('builds the four shipped triples, each on its runner, and no Windows asset', () => {
+  it('builds the four unix triples in the archive job, each on its runner, and the two Windows triples in the windows job', () => {
     expect(platforms(w)).toEqual([]);
-    expect(JSON.stringify(w).includes('windows')).toBe(false);
+    expect(windowsGate(w)).toEqual([]);
   });
 
-  it('null check: a dropped triple, a Linux arm64 leg on an x86_64 runner, and a Windows leg read red', () => {
+  it('null check: a dropped unix triple, a Linux arm64 leg on an x86_64 runner, and a Windows triple in the archive job read red', () => {
     expect(platforms(plant(w, (c) => c.jobs!.build!.strategy!.matrix!.include!.pop()))).not.toEqual([]);
     expect(platforms(plant(w, (c) => (c.jobs!.build!.strategy!.matrix!.include!.find((l) => l.triple === 'aarch64-unknown-linux-musl')!.runner = 'ubuntu-latest')))).not.toEqual([]);
     expect(platforms(plant(w, (c) => c.jobs!.build!.strategy!.matrix!.include!.push({ triple: 'x86_64-pc-windows-msvc', runner: 'windows-latest' })))).not.toEqual([]);
+  });
+
+  it('null check: no windows job, a row on another runner, an upload before the smoke, a publish not needing it, and notes without an asset or its run read red', () => {
+    expect(windowsGate(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
+    expect(windowsGate(plant(w, (c) => (c.jobs!.windows!.strategy!.matrix!.include![0]!.runner = 'macos-latest')))).not.toEqual([]);
+    expect(
+      windowsGate(
+        plant(w, (c) => {
+          const s = c.jobs!.windows!.steps!;
+          const at = s.findIndex((x) => x.run?.includes('smoke:archive'));
+          const up = s.findIndex((x) => x.uses?.startsWith('actions/upload-artifact@'));
+          [s[at], s[up]] = [s[up]!, s[at]!];
+        }),
+      ),
+    ).not.toEqual([]);
+    expect(windowsGate(plant(w, (c) => (c.jobs!.publish!.needs = 'build')))).not.toEqual([]);
+    expect(windowsGate(plant(w, (c) => (c.jobs!.publish!.if = "startsWith(github.ref, 'refs/tags/v') && !inputs.build_only")))).not.toEqual([]);
+    expect(windowsGate(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('GITHUB_RUN_ID')))))).not.toEqual([]);
+    expect(windowsGate(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('unverified on a real Windows machine')))))).not.toEqual([]);
   });
 
   it('runs on a v* tag, and dispatched builds only by default: the archives as run artifacts, no Release', () => {
@@ -249,13 +322,15 @@ describe.concurrent('the release workflow', () => {
 describe.concurrent('the hosted test workflow', () => {
   const w = read(TEST);
 
-  it('runs cargo test and every vitest project on macOS and Linux, on pushes to main and unit/portable-runtime and on pull requests, with a read only token', () => {
+  it('runs cargo test and every vitest project on macOS and Linux, and cargo test, the archive and its smoke on Windows, on pushes to main and unit/portable-runtime and on pull requests, with a read only token', () => {
     expect(legs(w)).toEqual([]);
   });
 
-  it('null check: no pull request trigger, a Linux leg dropped, and the vitest step dropped read red', () => {
+  it('null check: no pull request trigger, a Linux leg dropped, the Windows job or its smoke dropped, and the vitest step dropped read red', () => {
     expect(legs(plant(w, (c) => delete c.on!.pull_request))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.strategy!.matrix!.os = ['macos-latest'])))).not.toEqual([]);
+    expect(legs(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
+    expect(legs(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('smoke:archive')))))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.steps = steps(c.jobs!.suite).filter((s) => !s.run?.includes('vitest')))))).not.toEqual([]);
   });
 });
