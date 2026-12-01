@@ -13,7 +13,7 @@ import { put } from '../support/tree';
 
 const INSTALL_SH = join(ROOT, 'install.sh');
 const CATALOG = ['ast-doc-graph', 'docs-discipline', 'git', 'starter-rhythms', 'toolchain-filters'];
-const SKIP_BASE = new Set(['tmp', 'AGENTS.generated.md']);
+const SKIP_BASE = new Set(['tmp', 'AGENTS.generated.md', 'target']);
 
 function baseExecutables(dir = join(ROOT, 'base'), rel = ''): string[] {
   const out: string[] = [];
