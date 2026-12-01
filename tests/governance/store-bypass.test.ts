@@ -25,7 +25,7 @@ const allowed = new Set(ALLOW.map(([file, line]) => `${file}\n${line}`));
 function scan(root: string) {
   const files = moduleDirs(root)
     .flatMap((d) => walk(d))
-    .filter((f) => !f.endsWith('.md'))
+    .filter((f) => !f.endsWith('.md') && !f.includes('/help/'))
     .filter((f) => !readFileSync(f).subarray(0, 4096).includes(0));
   let flagged = 0;
   const remainder: string[] = [];

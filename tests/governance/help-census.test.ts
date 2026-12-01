@@ -20,13 +20,24 @@ const SUB_COUNT = 29;
 const isFile = (f: string): boolean => statSync(f).isFile();
 const scripts = (module: string): string[] => kids(join(module, 'scripts')).filter(isFile);
 
-function censusFiles(root = ROOT): string[] {
-  const modules = [
+function censusModules(root = ROOT): string[] {
+  return [
     ...kids(join(root, 'base/.contexture/modules')),
     join(root, '.contexture/modules/ideas'),
     ...kids(join(root, 'plugins')).flatMap((p) => kids(join(p, '.contexture/extensions/modules'))),
   ];
-  return modules.flatMap(scripts).filter((f) => !/\.(awk|grammar)$/.test(f));
+}
+
+function censusFiles(root = ROOT): string[] {
+  return censusModules(root)
+    .flatMap(scripts)
+    .filter((f) => !/\.(awk|grammar)$/.test(f));
+}
+
+// the commands a module manifest declares, the manifest form of the header census
+function declared(module: string): number {
+  const file = join(module, 'module');
+  return existsSync(file) ? (readFileSync(file, 'utf8').match(/^# command: /gm) ?? []).length : 0;
 }
 
 const census = (files: readonly string[]) => exec('awk', ['-f', AWKHELP, ...files], { cwd: sandbox('help-census'), input: '' });
@@ -88,11 +99,20 @@ async function subcommands(sb: string, shipped: readonly [string, string][]): Pr
 function hooked(sb: string): [string, string, string][] {
   const roots = [join(sb, '.contexture/modules'), join(sb, '.contexture/extensions/modules')];
   return roots.flatMap((r) =>
-    kids(r).flatMap((md) =>
-      scripts(md)
+    kids(r).flatMap((md) => {
+      const name = md.split('/').pop()!;
+      const fromScripts = scripts(md)
         .filter((f) => /^# help-from: code$/m.test(readFileSync(f, 'utf8')))
-        .map((f): [string, string, string] => [md.split('/').pop()!, md, f.split('/').pop()!]),
-    ),
+        .map((f): [string, string, string] => [name, md, f.split('/').pop()!]);
+      const help = join(md, 'help');
+      const fromHelp = existsSync(help)
+        ? kids(help)
+            .filter(isFile)
+            .filter((f) => /^help-from: code$/m.test(readFileSync(f, 'utf8')))
+            .map((f): [string, string, string] => [name, md, f.split('/').pop()!])
+        : [];
+      return [...fromScripts, ...fromHelp];
+    }),
   );
 }
 
@@ -116,7 +136,8 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
   it('[the-engine-r7] over the census roots, private engines included, above the file and verb floors, no script carries a help arm', async () => {
     const files = censusFiles();
     expect(files.length).toBeGreaterThanOrEqual(FILE_FLOOR);
-    expect(files.filter((f) => /^# summary: /m.test(readFileSync(f, 'utf8'))).length).toBeGreaterThanOrEqual(VERB_FLOOR);
+    const verbs = files.filter((f) => /^# summary: /m.test(readFileSync(f, 'utf8'))).length + censusModules().reduce((n, m) => n + declared(m), 0);
+    expect(verbs).toBeGreaterThanOrEqual(VERB_FLOOR);
     if (existsSync(IDEAS)) expect(files).toContain(join(IDEAS, 'scripts/ideas'));
     const r = await census(files);
     expect(r.code).toBe(0);

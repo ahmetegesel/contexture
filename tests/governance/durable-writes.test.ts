@@ -15,7 +15,8 @@ const CLASSES = ['store', 'config', 'laws', 'overlay', 'backups', 'graph', 'payl
 const DECLARATION = /\/(data|laws|module|manifest|config|schema\.sql|doc\.grammar)$/;
 
 const one = (path: string): string[] => (existsSync(path) && statSync(path).isFile() ? [path] : []);
-const shipped = (path: string): boolean => !path.endsWith('.md') && !(DECLARATION.test(path) && !readFileSync(path, 'utf8').startsWith('#!'));
+const shipped = (path: string): boolean =>
+  !path.endsWith('.md') && !path.includes('/help/') && !(DECLARATION.test(path) && !readFileSync(path, 'utf8').startsWith('#!'));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   // the floor follows the files deleted with the native layers alone: the seven record files
