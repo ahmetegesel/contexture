@@ -122,7 +122,7 @@ describe.concurrent('the real package manifests', () => {
     expect(await pkgv('docs-discipline', 'kind')).toBe('feature');
     expect(await pkgv('docs-discipline', 'parts')).toBe('module modules/docs\nrhythms rhythms');
     expect(await pkgv('ast-doc-graph', 'kind')).toBe('feature');
-    expect(await pkgv('toolchain-filters', 'parts')).toBe('filters modules/toolchain-filters/filters');
+    expect(await pkgv('toolchain-filters', 'parts')).toBe('module modules/toolchain-filters');
     expect(await pkgv('starter-rhythms', 'parts')).toBe('rhythms rhythms');
     expect(await pkgv('git', 'kind')).toBe('feature');
     expect(await pkgv('git', 'parts')).toBe('module modules/git');
