@@ -69,6 +69,23 @@ function pathWithoutGit(label: string): string {
   return bin;
 }
 
+// a PATH holding every command of the POSIX folders but sha256sum, so the installer takes its
+// shasum fallback: that tool escapes a path holding a backslash in its output line as Git
+// Bash's GNU sha256sum does, while macOS's /sbin/sha256sum does not escape at all, so the
+// fallback is the branch that can read the backslash case red on this host
+function pathWithoutSha256sum(label: string): string {
+  const bin = sandbox(label);
+  for (const dir of ['/bin', '/usr/bin']) {
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir)) {
+      if (name === 'sha256sum') continue;
+      const dst = join(bin, name);
+      if (!existsSync(dst)) symlinkSync(join(dir, name), dst);
+    }
+  }
+  return bin;
+}
+
 describe.concurrent('the root installer install.sh', () => {
   it('fresh install from local checkout stages base, strips plugin tests, preserves all executables, composes laws, and cleans tmp stage', async () => {
     const sb = sandbox('install-local');
@@ -590,6 +607,19 @@ const served = (repo: string, env: Record<string, string> = {}): Record<string, 
     await expectBooted(sb);
     expect(readdirSync(join(sb, '.contexture/plugins')).sort()).toEqual(CATALOG);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((e) => e.startsWith('install.'))).toEqual([]);
+  });
+
+  it('a target folder whose name holds a backslash still checks the release sum and installs, through the shasum fallback whose tool would escape that path as an argument', async () => {
+    const sb = sandbox('install-backslash-\\-target');
+    const caller = sandbox('install-backslash-caller');
+    expect(sb).toContain('\\');
+    // the shasum route is pinned where shasum exists, since macOS's sha256sum does not escape;
+    // a host without shasum keeps its GNU sha256sum, which escapes on its own
+    const hasShasum = ['/usr/bin/shasum', '/bin/shasum'].some((p) => existsSync(p));
+    const env = served(repo, hasShasum ? { PATH: pathWithoutSha256sum('install-backslash-bin') } : {});
+    const r = await exec('sh', [INSTALL_SH, `--tag=${TAG}`, '--dir', sb, '--non-interactive'], { cwd: caller, env });
+    expect(r.code, r.stderr).toBe(0);
+    await expectBooted(sb);
   });
 
   it('the assembled archive owns every entry by uid and gid 0 with no account name, so an extraction as root never hands the drawer to the build machine account', async () => {
