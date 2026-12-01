@@ -428,6 +428,22 @@ fn a_module_search_child_runs() {
 }
 
 #[test]
+fn a_child_started_through_the_git_root_gets_its_usr_bin_first() {
+    let Some(sh) = sys::which(b"sh") else { return };
+    let Some(root) = sh.root.clone() else { return };
+    let w = workspace("which-path");
+    let script = w.join("echo-path");
+    fs::write(&script, "#!/bin/sh\nprintf '%s\\n' \"$PATH\"\n").unwrap();
+    let mut c = sys::program(&sys::os_bytes(script.as_os_str())).unwrap();
+    c.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let o = c.output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    let first = String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string();
+    let want = format!("{}/usr/bin", String::from_utf8_lossy(&root));
+    assert!(first == "/usr/bin" || first.replace('\\', "/").eq_ignore_ascii_case(&want), "the child PATH opens with {first}, wanted {want}");
+}
+
+#[test]
 fn a_crlf_shebang_verb_runs() {
     let w = workspace("shell-crlf");
     place(&w);
