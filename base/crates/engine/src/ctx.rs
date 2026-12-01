@@ -165,7 +165,22 @@ fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
         err(&q(&[b"cannot enter workspace root: ", &d.root]));
         return 1;
     }
-    let Some(md) = mods.iter().any(|m| m == target).then(|| module_dir(d, target)).flatten() else {
+    // A config verb the manifest declares answers for a module the commandless listing rule
+    // leaves unlisted, so the config verb and its help bypass the listing while every other
+    // target still needs a listed module.
+    let config_word = match args {
+        [first, ..] if first.as_slice() == b"config" => true,
+        [help, verb, ..] if (help.as_slice() == b"help" || help.as_slice() == b"--help" || help.as_slice() == b"-h") && verb.as_slice() == b"config" => true,
+        _ => false,
+    };
+    let md = if mods.iter().any(|m| m == target) {
+        module_dir(d, target)
+    } else if config_word {
+        crate::listing::config_module(d, h.r, target)
+    } else {
+        None
+    };
+    let Some(md) = md else {
         err(&q(&[b"unknown command: ", target]));
         return 1;
     };
@@ -173,6 +188,15 @@ fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
         h.module(target, To::Out);
         return 0;
     };
+    if first.as_slice() == b"config" && crate::listing::config_declared(&md) {
+        let help_flag = rest.first().is_some_and(|f| f.as_slice() == b"--help" || f.as_slice() == b"-h");
+        if !help_flag {
+            if let Some(rc) = sub_first(&mut h, target, &md, b"config", rest) {
+                return rc;
+            }
+            return crate::config::assembly::owner(target, &q(&[b"ctx ", target, b" config"]), b"", rest);
+        }
+    }
     match first.as_slice() {
         b"help" | b"--help" | b"-h" => {
             let Some((v, more)) = rest.split_first() else {

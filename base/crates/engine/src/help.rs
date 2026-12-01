@@ -9,7 +9,7 @@ use std::io::Write;
 use ctx_storage::sys::q;
 
 use crate::discovery::{space, trim, Reserved};
-use crate::listing::{alias_of, builtin_at, module_dir, modules, verb_names, Drawer};
+use crate::listing::{alias_of, builtin_at, config_declared, module_dir, modules, verb_names, Drawer};
 
 /// The stream a help table goes to.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -252,10 +252,12 @@ impl<'a> Help<'a> {
         }
     }
 
-    /// A verb's summary: the binary's header block for a builtin, the help file otherwise.
+    /// A verb's summary: the binary's header block for a builtin, the config summary for a
+    /// module's declared config verb, the help file otherwise.
     fn verb_summary(&self, md: &[u8], v: &[u8]) -> Vec<u8> {
         match builtin_at(self.d, md) {
             Some(b) => b.verb(v).map(|x| crate::discovery::field(x.head, b"summary")).unwrap_or_default(),
+            None if v == b"config" && config_declared(md) => b"module configuration (load, get, set, unset, schema)".to_vec(),
             None => self.read_head(md, v).summary,
         }
     }
@@ -346,6 +348,12 @@ impl<'a> Help<'a> {
 
     pub fn verb(&mut self, m: &[u8], v: &[u8], to: To) {
         let md = self.dir_of(m);
+        if v == b"config" && config_declared(&md) {
+            put(to, &q(&[b"ctx ", m, b" config: module configuration (load, get, set, unset, schema)\n"]));
+            put(to, &crate::config::assembly::module_table(m, &q(&[b"ctx ", m, b" config"])));
+            self.mark(&md, v);
+            return;
+        }
         put(to, &q(&[b"ctx ", m, b" ", v, b": ", &self.verb_summary(&md, v), b"\n"]));
         let h = self.head(m, &md, v, self.quiet(&md, v));
         put(to, &h.table(m, v));
@@ -356,6 +364,13 @@ impl<'a> Help<'a> {
     /// show_sub_help: a declared section's table, then the verb's computed help for it.
     pub fn sub(&mut self, m: &[u8], v: &[u8], s: &[u8], to: To) {
         let md = self.dir_of(m);
+        if v == b"config" && config_declared(&md) {
+            if let Some(t) = crate::config::assembly::module_section(m, &q(&[b"ctx ", m, b" config"]), s) {
+                put(to, &t);
+            }
+            self.mark(&md, v);
+            return;
+        }
         let h = self.head(m, &md, v, self.quiet(&md, v));
         if let Some(t) = h.section(m, v, s) {
             put(to, &t);
@@ -366,6 +381,9 @@ impl<'a> Help<'a> {
 
     /// verb_subs: the declared section names, their warnings printed once in this run.
     pub fn subs(&mut self, m: &[u8], md: &[u8], v: &[u8]) -> Vec<Vec<u8>> {
+        if v == b"config" && config_declared(md) {
+            return vec![b"load".to_vec(), b"get".to_vec(), b"set".to_vec(), b"unset".to_vec(), b"schema".to_vec()];
+        }
         let h = self.head(m, md, v, self.quiet(md, v));
         self.mark(md, v);
         h.subs.into_iter().map(|(n, _)| n).collect()

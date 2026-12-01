@@ -168,16 +168,44 @@ pub fn module_dir(d: &Drawer, n: &[u8]) -> Option<Vec<u8>> {
     [d.modules_root(), d.extension_root()].into_iter().map(|r| q(&[&r, b"/", n])).find(|p| is_dir(p))
 }
 
+/// config_declared: the module manifest carries the '# config: owner' line, so the engine
+/// answers its config verb.
+pub fn config_declared(md: &[u8]) -> bool {
+    manifest(&q(&[md, b"/module"])).is_ok_and(|m| m.config.is_some())
+}
+
+/// config_module: the folder of a module the commandless listing rule leaves unlisted but whose
+/// manifest declares the config verb, the workspace module shadowing an extension module of its
+/// name even without a config of its own.
+pub fn config_module(d: &Drawer, r: &Reserved, name: &[u8]) -> Option<Vec<u8>> {
+    if !name_ok(name) || is_builtin(name) || r.has(name) {
+        return None;
+    }
+    let ws = q(&[&d.modules_root(), b"/", name]);
+    if is_dir(&ws) {
+        return config_declared(&ws).then_some(ws);
+    }
+    let ex = q(&[&d.extension_root(), b"/", name]);
+    (is_dir(&ex) && config_declared(&ex)).then_some(ex)
+}
+
 /// verb_names: a module's verbs. A builtin module answers from the binary's table; any other
-/// module answers its manifest's command lines in file order.
+/// module answers its manifest's command lines in file order, then config when its manifest
+/// declares the config verb.
 pub fn verb_names(d: &Drawer, md: &[u8]) -> Vec<Vec<u8>> {
     if let Some(m) = builtin_at(d, md) {
         return m.verbs.iter().map(|v| v.name.to_vec()).collect();
     }
-    manifest(&q(&[md, b"/module"])).map(|m| m.commands.into_iter().map(|c| c.name).collect()).unwrap_or_default()
+    let Ok(m) = manifest(&q(&[md, b"/module"])) else { return Vec::new() };
+    let config = m.config.is_some();
+    let mut v: Vec<Vec<u8>> = m.commands.into_iter().map(|c| c.name).collect();
+    if config {
+        v.push(b"config".to_vec());
+    }
+    v
 }
 
-/// verb_exists: a builtin's table, else a module's declared commands.
+/// verb_exists: a builtin's table, else a module's declared commands and config verb.
 pub fn verb_exists(d: &Drawer, r: &Reserved, md: &[u8], verb: &[u8]) -> bool {
     if let Some(b) = builtin_at(d, md) {
         return verb != b"help" && b.verb(verb).is_some();
@@ -185,7 +213,9 @@ pub fn verb_exists(d: &Drawer, r: &Reserved, md: &[u8], verb: &[u8]) -> bool {
     if md.rsplit(|&c| c == b'/').next() == Some(b"unit") {
         return verb != b"help" && r.has_unit_verb(verb);
     }
-    manifest(&q(&[md, b"/module"])).is_ok_and(|m| m.commands.iter().any(|c| c.name == verb))
+    manifest(&q(&[md, b"/module"])).is_ok_and(|m| {
+        m.commands.iter().any(|c| c.name == verb) || (verb == b"config" && m.config.is_some())
+    })
 }
 
 /// filter_module_names: the modules whose filters merge after the run module's own, the

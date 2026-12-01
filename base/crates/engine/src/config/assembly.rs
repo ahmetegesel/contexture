@@ -407,24 +407,61 @@ pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
     emit(&out)
 }
 
-fn owner_help(ns: &[u8], lbl: &[u8], sub: &[u8]) -> i32 {
-    let t: Vec<u8> = match sub {
-        b"" => q(&[
-            b"usage: ", lbl, b" <subcommand> [args...]\nsubcommands:\n",
-            b"  load [--json]         show effective configuration for ", ns, b"\n",
-            b"  get <key>             read one configuration value for ", ns, b"\n",
-            b"  set <key> <value>     validate and write one configuration value for ", ns, b"\n",
-            b"  unset <key>           remove one configuration value for ", ns, b"\n",
-            b"  schema [--json]       show configuration schema for ", ns, b"\n",
-        ]),
+fn owner_table(ns: &[u8], lbl: &[u8]) -> Vec<u8> {
+    q(&[
+        b"usage: ", lbl, b" <subcommand> [args...]\nsubcommands:\n",
+        b"  load [--json]         show effective configuration for ", ns, b"\n",
+        b"  get <key>             read one configuration value for ", ns, b"\n",
+        b"  set <key> <value>     validate and write one configuration value for ", ns, b"\n",
+        b"  unset <key>           remove one configuration value for ", ns, b"\n",
+        b"  schema [--json]       show configuration schema for ", ns, b"\n",
+    ])
+}
+
+fn owner_section(ns: &[u8], lbl: &[u8], sub: &[u8]) -> Option<Vec<u8>> {
+    Some(match sub {
         b"load" => q(&[b"usage: ", lbl, b" load [--json]\nshow effective configuration entries for ", ns, b" (workspace configuration overrides schema defaults)\n"]),
         b"get" => q(&[b"usage: ", lbl, b" get <key>\nread one configuration value for ", ns, b" using its local key name\n"]),
         b"set" => q(&[b"usage: ", lbl, b" set <key> <value>\nvalidate and write one configuration value for ", ns, b" to the workspace configuration\n"]),
         b"unset" => q(&[b"usage: ", lbl, b" unset <key>\nremove one configuration value for ", ns, b" from the workspace configuration\n"]),
         b"schema" => q(&[b"usage: ", lbl, b" schema [--json]\nshow declared configuration schema keys, types, defaults, and descriptions for ", ns, b"\n"]),
-        _ => return say(1, &q(&[lbl, b": error: unknown subcommand '", sub, b"' (ERR_INVALID_ARGUMENT)"])),
+        _ => return None,
+    })
+}
+
+fn owner_help(ns: &[u8], lbl: &[u8], sub: &[u8]) -> i32 {
+    if sub.is_empty() {
+        return emit(&owner_table(ns, lbl));
+    }
+    match owner_section(ns, lbl, sub) {
+        Some(t) => emit(&t),
+        None => say(1, &q(&[lbl, b": error: unknown subcommand '", sub, b"' (ERR_INVALID_ARGUMENT)"])),
+    }
+}
+
+/// The module config verb's table for ctx <module> help config: the owner's subcommands and
+/// the help form that reads one section.
+pub fn module_table(ns: &[u8], lbl: &[u8]) -> Vec<u8> {
+    let mut t = b"\n".to_vec();
+    t.extend_from_slice(&owner_table(ns, lbl));
+    t.extend_from_slice(&q(&[b"\ndetail: ctx ", ns, b" help config <subcommand>\n"]));
+    t
+}
+
+/// One module config subcommand's section: its header, a blank line, and the owner's section.
+pub fn module_section(ns: &[u8], lbl: &[u8], sub: &[u8]) -> Option<Vec<u8>> {
+    let summary: &[u8] = match sub {
+        b"load" => b"show effective configuration",
+        b"get" => b"read one configuration value",
+        b"set" => b"validate and write one configuration value",
+        b"unset" => b"remove one configuration value",
+        b"schema" => b"show configuration schema",
+        _ => return None,
     };
-    emit(&t)
+    let body = owner_section(ns, lbl, sub)?;
+    let mut t = q(&[b"ctx ", ns, b" config ", sub, b": ", summary, b"\n\n"]);
+    t.extend_from_slice(&body);
+    Some(t)
 }
 
 /// The local key a get, set, or unset names: its refusal line when it is an option, names its
