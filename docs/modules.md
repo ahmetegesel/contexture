@@ -14,13 +14,13 @@ The standard module folder is a directory under `.contexture/modules/` (the work
   laws          the typed-block law fragment the compose reads           (optional)
   data          the module's store declaration (see The data file)      (optional)
   config        the module's configuration schema (see The config file)  (optional)
-  install       the install program a "# hook: install" line runs (the old path runs it when undeclared) (optional)
-  uninstall     the uninstall program a "# hook: uninstall" line runs (the old path runs it when undeclared) (optional)
+  install       the install program a "# hook: install" line runs       (optional)
+  uninstall     the uninstall program a "# hook: uninstall" line runs   (optional)
   help/         a command's help file, named by the command              (optional)
   filter-rules/ a filter's selection rules, named by the filter          (optional)
-  scripts/      the verb programs: a manifest command names one, the old path finds verbs by their header
-  hooks/        hook programs a "# hook:" line names (the old path reads a "# ctx-hook:" header) (optional)
-  filters/      filter programs a "# filter:" line names (the old path scans "*.awk") (optional)
+  scripts/      the verb programs: a manifest command names one
+  hooks/        hook programs a "# hook:" line names                     (optional)
+  filters/      filter programs a "# filter:" line names                 (optional)
   README.md     off-path maintainer notes; the engine ignores it         (optional)
 ```
 
@@ -28,15 +28,15 @@ The standard module folder is a directory under `.contexture/modules/` (the work
 - The manifest is the engine's declaration: a `# command:` line lists the module in `ctx help` and names a verb; a manifest that declares hooks, filters, a data format, or a configuration owner but no command is legal, silent, and unlisted, and may omit its summary. A malformed manifest (a command without a summary, a `# requires:` line, a duplicate field, an unknown field, or a description block that does not run to the end of the file) warns and is skipped. A `scripts/` directory without a module file warns and is skipped.
 - A directory with neither a module file nor `scripts/` (a filter-only or hook-only folder) is legal: silent and unlisted.
 - The `laws`, `data`, `config`, `install`, and `uninstall` files are read by the compose, the storage core, the configuration owner (part of the native engine, the binary the build places at `.contexture/ctx`), and the package installer, never by the engine dispatch itself; a module that uses none of them is complete with the manifest and its declarations.
-- Declarations are `# key: value` lines in the module manifest, and a command's help is a `help/<command>` file; a filter's selection rules are a `filter-rules/<name>` file. The old path, a declaration line in the leading header block of the script or hook or filter file it governs, still answers a module that declares nothing of that kind.
-- `scripts/`, `hooks/`, `install`, and `uninstall` on the old path are executable (`chmod +x`). A declared program is a path relative to the module folder or a bare word on the PATH, and it must be executable (or be the interpreter it names). The engine execs a declared program directly; a hook file without the bit still runs through `sh`, but the executable bit is the expectation.
+- Declarations are `# key: value` lines in the module manifest, and a command's help is a `help/<command>` file; a filter's selection rules are a `filter-rules/<name>` file. A script's leading comment block declares nothing: the manifest is the only declaration, and a file the manifest does not name is private.
+- A declared program is a path relative to the module folder or a bare word on the PATH, and it must be executable (or be the interpreter it names). The engine execs a declared program directly; a file without the executable bit refuses, so the bit is part of the declaration.
 - A package ships this folder as its module part; the package overlay installs it whole, and the folder is the single source for the engine, the compose, the storage, and the installer.
 
 The builtin `unit`, `lane`, `rhythm`, and `store` modules ship with the base under `.contexture/modules/`; the `run` builtin's filter pack is a filter-only directory there, silent and unlisted; the storage core at `.contexture/storage/` (including its core `config` schema) is not a module but rides the same payload (the configuration owner, the package installer and uninstaller, and the driver package run are part of the engine, the native binary the build places at `.contexture/ctx`); the law sources at `.contexture/laws/` (the core law source and the composer) ride it too; a module you add is workspace-owned. See Payload.
 
 ### The interface rule
 
-The ctx interface is the only user/agent-facing surface: a module's commands, its manifest summary, and the help it declares. Anything not served through that interface stays module-private inside the module folder, a file the manifest does not declare and, on the old path, a script without a `# summary:` line (the docs module's corpus grammar is the worked case: `scripts/doc.grammar`). Agents address the interface, never a file path. There is no standard shared folder for such assets: a module that needs one carries it in its own folder, so the extension root has no `templates/` part, no package declares one, and an internal asset is never shipped into a shared drawer location.
+The ctx interface is the only user/agent-facing surface: a module's commands, its manifest summary, and the help it declares. Anything not served through that interface stays module-private inside the module folder, a file the manifest does not declare (the docs module's corpus grammar is the worked case: `scripts/doc.grammar`). Agents address the interface, never a file path. There is no standard shared folder for such assets: a module that needs one carries it in its own folder, so the extension root has no `templates/` part, no package declares one, and an internal asset is never shipped into a shared drawer location.
 
 ## Declarations
 
@@ -72,12 +72,12 @@ The module file is the standard folder's manifest. Its fields and their readers:
 - A program holding a slash is a path relative to the module folder, with no leading slash and no empty, dot, or parent segment. A bare word is found on the PATH and must be a declared need of its package. `{module}` in an argument is the module folder's absolute path; it belongs in an argument, never in the program.
 - A hook point is one of `stamp`, `task-landing`, `close`, `load-pre`, `load-post`, `load-end`, and `refresh`; `install`, `uninstall`, and `upgrade` are lifecycle names and take no `block`. A point's hook lines run in manifest line order within the module.
 - A plain `# comment` never opens with `# <token>:`: that shape is a field, and an unknown field refuses.
-- A line is a `#` line or blank (empty, or blanks alone); any other line refuses (`not a # header line`), a text line opening with a blank included, so `ctx _module` and the engine's leading header block (Verb scripts) read the same summary.
+- A line is a `#` line or blank (empty, or blanks alone); any other line refuses (`not a # header line`), a text line opening with a blank included, so `ctx _module` and the help file grammar (Verb scripts) read the same summary.
 - The private reader `ctx _module <file> validate|summary|version|description|commands|hooks|filters|data-format|config` is the one parser. Discovery calls `validate` on every manifest and skips a malformed one with a warning; the compose calls the field reads and the package installer validates every module part, so a `# requires:` line refuses wherever the manifest is read. A summary-only manifest stays valid, and a manifest may carry a description with no version line: the ast-doc-graph module carries a summary and a description, and its package manifest carries the install version.
 
 ### The help file
 
-A command's help is `<module>/help/<command>`, written in the script header grammar without the `#` before each key:
+A command's help is `<module>/help/<command>`, written in the help grammar with the key at column 0:
 
 ```text
 summary: one line the verb table shows
@@ -89,7 +89,7 @@ usage: ctx <module> <command> <name> <args>
 help: a line about the subcommand alone
 ```
 
-The keys are the header keys of a verb script (`summary`, `usage`, `help`, `subcommand`, `help-from`) and one renderer serves both files: the engine reads `ctx <module> help <command>` and `ctx <module> <command> -h` from the help file exactly as it reads a script's leading block. A `help-from: code` runs the command's declared program once in help mode, with `CTX_HELP=1` and the `CTX_HELP_*` names, bounded at 5 s, and appends its output below the table. A command with no help file renders an empty summary and table; `ctx extension check` names it later.
+The keys are the help file's own grammar (`summary`, `usage`, `help`, `subcommand`, `help-from`); the engine reads `ctx <module> help <command>` and `ctx <module> <command> -h` from the help file. A `help-from: code` runs the command's declared program once in help mode, with `CTX_HELP=1` and the `CTX_HELP_*` names, bounded at 5 s, and appends its output below the table. A command with no help file renders an empty summary and table; `ctx extension check` names it later.
 
 ### The laws file
 
@@ -181,69 +181,62 @@ The shipped catalog's shapes: `docs-discipline` (a module with its laws and its 
 
 ### The install and uninstall lifecycle hooks
 
-A module may declare `# hook: install <program>` and `# hook: uninstall <program>` in its manifest: lifecycle hooks that own the module's work beyond the file overlay. They are declared programs, never verbs, and the engine never runs them at a point. A module on the old path ships `install` and `uninstall` executables beside its manifest instead. A hook or a verb that runs its own module's verbs reaches them by the module's folder name, the installed name (a part hook's own folder, a hook's folder's parent, or for a verb the folder dispatch exports as `CTX_MODULE_DIR`), never by a literal, so an install under an alias runs it unchanged.
+A module may declare `# hook: install <program>` and `# hook: uninstall <program>` in its manifest: lifecycle hooks that own the module's work beyond the file overlay. They are declared programs, never verbs, and the engine never runs them at a point. A hook or a verb that runs its own module's verbs reaches them by the module's folder name, the installed name (a part hook's own folder, a hook's folder's parent, or for a verb the folder dispatch exports as `CTX_MODULE_DIR`), never by a literal, so an install under an alias runs it unchanged.
 
 A package is the extension-root overlay: its source mirrors `.contexture/extensions/` (the module folders, the driver folders, the rhythms), and its root carries the `manifest`, the README, the tests, and its reference material (the root overlay fragments and reference copies are never copied, though a part hook may apply a package-root file; a module-owned asset rides inside its module folder). `ctx package install <package>` (a catalog name under `plugins/`, or a package root path) runs the core's private package installer, only on the human's explicit go at the act, which the verb never checks; the order:
 
 1. read the package `manifest` (a missing or malformed one refuses) and refuse the collision classes before writing anything: a payload path outside `.contexture/extensions/`, a core path, an existing non-recorded file, a file another package recorded, a module name against a builtin (`unit`, `run`, `lane`, `rhythm`, `store`), a workspace module, or a reserved name, a module name whose data another package kept at its uninstall (naming that package and `--as=<module>=<name>`), a storage root another installed module resolves to, kept data holds, or two modules of the package share (an alias moves a module's root to the alias, so the refusal names `--as=<module>=<name>`), a re-install that would leave an installed module's data undeclared while it holds a key (an `--as` moving it, a version dropping it or its `data` file: uninstall with an answer first; a version that moves a staying module's storage root is not refused, so a package moving its own root guards that move itself as the docs install hook does, since under posix the core moves no key between roots), a module data file the storage core cannot read, since its root cannot be checked (a data file of the package rc 1; one of the workspace rc 2, a module this package itself installed aside, so a re-install repairs its own copy; a kept declaration it cannot read rc 2 naming the package that kept it and the one repair, installing that package again), a driver name against the core `posix` driver (the one driver the resolver finds outside the extension root), a module name outside the module name rule (lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit, the namespace rule, since a module's namespace is its name), a malformed module manifest, a payload path that escapes or carries blanks, a declared part that is absent, a payload file outside the declared parts, a module folder not declared as a module part, and a feature package carrying a driver path;
 2. overlay every declared part into `.contexture/extensions/`, a module under the alias `--as=<module>=<alias>` names when given (its files land under `modules/<alias>/`, and its laws, hooks, namespace, and storage root take the alias, since a root its data file declares applies only under its own name);
 3. record every installed path with its mode and checksum under `.contexture/extensions/.state/<package>.files`, plus a `law` line per installed law fragment (the compose's input), a `module <installed name> <original name>` line per installed module, and the package, version, kind, and driver lines, with a `format <n>` line after the driver line for a driver package; the record is written LF, and a record or a kept declaration's origin of CRLF lines (as a checkout may leave one) reads as its LF form;
-4. run every installed module folder's declared `# hook: install` lines in manifest line order, or its `install` file on the old path, modules in name order, after the overlay and the record;
+4. run every installed module folder's declared `# hook: install` lines in manifest line order, modules in name order, after the overlay and the record;
 5. recompose the generated law layer: every package version and law fragment feeds its sources hash; a compose refusal surfaces loudly (the overlay and its record are in place, the law layer stale).
 
 A driver package carries no module part, so it never meets these part hooks; its install and uninstall move the record between posix and its driver instead, under the human's old copy answer and with the driver's own `prepare`, `finish`, and `cleanup` hooks inside its driver part, a failure through the move's check unwinding the whole run, files included (docs/the-engine.md, Moving a record between backends).
 
 Two packages may carry a module of one name: the second install refuses the collision naming `--as=<module>=<name>`, and `ctx package install <package> --as=<module>=<name>` installs it under that name instead (repeatable, one per module; the installer never picks a name itself). Since a module's namespace is its folder's name and its scripts name no namespace, an aliased module needs no change to its code (and its `config` schema automatically scopes to `<alias>.*`), and `ctx <alias> <verb>` runs it. Every install also writes the package's line into the workspace configuration (`.contexture/config`) through the configuration owner's locked writer (`config.lock`), `package.<name>: <source> [--as=<module>=<alias>]...`, the intent beside the install record as a manifest beside its lockfile, and the uninstall removes it; a bare `ctx package install` installs every declared package the record lacks, each with its declared flags, but the driver packages, each left out with one line naming it since its install moves the record (a driver package installs only by name, `ctx package install <name>`, and `ctx package list` keeps it declared and not installed), so a fresh clone reproduces its feature installs with one act (a configuration line is never a go: boot never installs from it, the bare install is itself the act the human approves; `ctx config load` excludes `package.*`, which `ctx package list` inspects). A re-install without `--as` keeps every alias the record's `module` lines hold; naming another alias moves the module, its old folder removed as stale. A re-install of the package's recorded files is an update: changed files update, a file the new source drops is removed when unchanged and preserved (and kept recorded) when changed, and a folder the removals empty is pruned. An install into a read-only extension root refuses rc 2 and writes nothing; a collision refuses rc 1. A write that fails mid-install (a file that cannot be staged, moved, backed up, or recorded) rolls the install back whole and exits rc 2: every moved file is restored or removed, the record is restored, and every folder the install made is removed (and only those), so a failed fresh install leaves the tree as it found it and its retry proceeds.
 
-The uninstall (`ctx package uninstall <package> [--keep-data|--delete-data]`, on the same go) first settles what happens to the package's data. Each installed module that ships a `data` file, and each namespace the package kept at an earlier uninstall, is counted through the configured driver; one that holds a key (or whose count fails) needs the human's answer before anything runs: `--keep-data` or `--delete-data` gives it ahead, a terminal (stdin and stderr both terminals) is asked once and re-asked on an unknown answer, and a run with no terminal (an agent's, or any run under `ctx run`) refuses rc 1 with one line naming the package, each namespace with its key count, and both flags, writing nothing, so the agent relays the question and never picks the answer. An empty namespace is neither asked about nor kept, and either flag on a package with no data changes nothing. Then the stashed package `uninstall` hook runs, then every installed module folder's declared `# hook: uninstall` lines in manifest line order (or its `uninstall` file on the old path) in ascending installed name order (so the order is last in, first out only between the two levels: the install runs the module hooks before the package hook). Then the answer acts while each module's own `data` file still declares its namespace: keep retains each data carrying module's declaration (a byte copy of its `data` file, a changed one included and reported, beside its origin: the package, its version, and the installed and original names) in the install record area under its installed name, so the storage core still declares, lists, and moves the namespace while no module serves it; delete removes every key of each namespace through the configured driver in bounded batches, and a delete that fails stops the uninstall rc 2 naming the namespace and the keys deleted so far (after the closing line of each namespace it already emptied), with no file and no record removed, so a rerun finishes. Then the recorded overlay files go, the record, and the law layer recomposes (a compose refusal surfaces loudly); one line per namespace closes the run, kept with its key count and the package to install again, or deleted with its key count. A file changed after install is preserved and reported, never removed, save a kept module's `data` file, whose bytes the kept declaration holds.
+The uninstall (`ctx package uninstall <package> [--keep-data|--delete-data]`, on the same go) first settles what happens to the package's data. Each installed module that ships a `data` file, and each namespace the package kept at an earlier uninstall, is counted through the configured driver; one that holds a key (or whose count fails) needs the human's answer before anything runs: `--keep-data` or `--delete-data` gives it ahead, a terminal (stdin and stderr both terminals) is asked once and re-asked on an unknown answer, and a run with no terminal (an agent's, or any run under `ctx run`) refuses rc 1 with one line naming the package, each namespace with its key count, and both flags, writing nothing, so the agent relays the question and never picks the answer. An empty namespace is neither asked about nor kept, and either flag on a package with no data changes nothing. Then the stashed package `uninstall` hook runs, then every installed module folder's declared `# hook: uninstall` lines in manifest line order in ascending installed name order (so the order is last in, first out only between the two levels: the install runs the module hooks before the package hook). Then the answer acts while each module's own `data` file still declares its namespace: keep retains each data carrying module's declaration (a byte copy of its `data` file, a changed one included and reported, beside its origin: the package, its version, and the installed and original names) in the install record area under its installed name, so the storage core still declares, lists, and moves the namespace while no module serves it; delete removes every key of each namespace through the configured driver in bounded batches, and a delete that fails stops the uninstall rc 2 naming the namespace and the keys deleted so far (after the closing line of each namespace it already emptied), with no file and no record removed, so a rerun finishes. Then the recorded overlay files go, the record, and the law layer recomposes (a compose refusal surfaces loudly); one line per namespace closes the run, kept with its key count and the package to install again, or deleted with its key count. A file changed after install is preserved and reported, never removed, save a kept module's `data` file, whose bytes the kept declaration holds.
 
 Kept data returns with its package: installing the same package again installs each kept module under the name it was kept under (its alias restored, as a re-install keeps a recorded alias), takes the kept declaration back in the same install (a failed install leaves it in place), and the module's verbs read the kept keys; an `--as` naming another name for it refuses naming the kept one, and so does a version whose returning module carries no `data` file or stores under other roots than the kept declaration's (so its verbs could never read the kept keys), naming the version that kept it and the delete by name; a kept declaration the storage core cannot read is no such case, and the return repairs it: it is the one repair, since such a declaration lists no key, so `--delete-data` by name stops rc 2 naming it, and so does another data package's install. `ctx package list` prints one line per kept namespace (the package that kept it, its key count, and the two ways forward), and `ctx package uninstall <package> --delete-data` deletes the kept data of a package that is no longer installed by its name (`--keep-data` there changes nothing). Module verbs never reach kept data: no module folder holds it, so the library's caller lookup never answers its namespace, and only the storage core and the uninstaller name it, through the resolver.
 
-A hook runs from the workspace root with stdin the null device and `CTX_ROOT`, `CTX_BIN`, `LC_ALL=C`, `CTX_PACKAGE_NAME`, `CTX_PACKAGE_ROOT` (empty when the uninstall names the package alone), and `CTX_PACKAGE_VERSION` exported, plus its own module's tag: `CTX_MODULE`, the module's installed name (the alias under `--as`), and `CTX_MODULE_DIR`, its installed folder, each overwriting what the caller of `ctx package` exported; a declared lifecycle hook runs its program directly, and an old part hook file runs through `sh` whatever its mode. The package's own hooks (`hooks/install`, the stashed `hooks/uninstall`, the readiness probe) and a driver package's driver hooks carry no tag: `CTX_MODULE` and `CTX_MODULE_DIR` are removed, never inherited, and `CTX_PACKAGE_NAME` is their identity. None of them holds another hook kind's variable or `ctx package`'s private answers: `CTX_DIR`, `CTX_HOOK_POINT`, `CTX_SCRATCH_ROOT`, `CTX_PACKAGE_AS`, `CTX_PACKAGE_DATA`, `CTX_PACKAGE_OLD`, and `CTX_PACKAGE_DRIVER_CONFIG` are removed, and so are `CTX_DRIVER`, `CTX_DRIVER_DIRECTION`, `CTX_DRIVER_OLD_COPY`, and `CTX_DRIVER_BACKUP` but on a driver hook, which sets its own (Hooks below holds every hook kind's environment). rc 0 is success, any other exit fails the install or uninstall, and a hook that cannot run (missing context, a refusal from its verbs) fails loudly rather than skipping. The module part hook is for the module's own data, never for the overlay: the worked notes package's install seeds a welcome note through its own verb; the docs module's install writes no corpus doc and is a temporary guard of the one time corpus root move, refusing rc 1 under posix while the corpus is empty and a corpus doc still sits at the old `docs/<repo>/` place, so the installer stops rc 2 with the overlay and its record in place; its uninstall hook claims nothing about the corpus, which the core keeps or deletes on the human's answer (remove a single doc with `ctx docs remove`).
+A hook runs from the workspace root with stdin the null device and `CTX_ROOT`, `CTX_BIN`, `LC_ALL=C`, `CTX_PACKAGE_NAME`, `CTX_PACKAGE_ROOT` (empty when the uninstall names the package alone), and `CTX_PACKAGE_VERSION` exported, plus its own module's tag: `CTX_MODULE`, the module's installed name (the alias under `--as`), and `CTX_MODULE_DIR`, its installed folder, each overwriting what the caller of `ctx package` exported; a declared lifecycle hook runs its program directly. The package's own hooks (`hooks/install`, the stashed `hooks/uninstall`, the readiness probe) and a driver package's driver hooks carry no tag: `CTX_MODULE` and `CTX_MODULE_DIR` are removed, never inherited, and `CTX_PACKAGE_NAME` is their identity. None of them holds another hook kind's variable or `ctx package`'s private answers: `CTX_DIR`, `CTX_HOOK_POINT`, `CTX_SCRATCH_ROOT`, `CTX_PACKAGE_AS`, `CTX_PACKAGE_DATA`, `CTX_PACKAGE_OLD`, and `CTX_PACKAGE_DRIVER_CONFIG` are removed, and so are `CTX_DRIVER`, `CTX_DRIVER_DIRECTION`, `CTX_DRIVER_OLD_COPY`, and `CTX_DRIVER_BACKUP` but on a driver hook, which sets its own (Hooks below holds every hook kind's environment). rc 0 is success, any other exit fails the install or uninstall, and a hook that cannot run (missing context, a refusal from its verbs) fails loudly rather than skipping. The module part hook is for the module's own data, never for the overlay: the worked notes package's install seeds a welcome note through its own verb; the docs module's install writes no corpus doc and is a temporary guard of the one time corpus root move, refusing rc 1 under posix while the corpus is empty and a corpus doc still sits at the old `docs/<repo>/` place, so the installer stops rc 2 with the overlay and its record in place; its uninstall hook claims nothing about the corpus, which the core keeps or deletes on the human's answer (remove a single doc with `ctx docs remove`).
 
 ### Verb scripts
 
-A verb is declared by a `# command: <name> <program> [<arg>...]` line in the module manifest, described by its `help/<name>` file (The help file), and its program runs with the fixed arguments first and the caller's after. The verb table lists the commands in manifest line order.
+A verb is declared by a `# command: <name> <program> [<arg>...]` line in the module manifest, described by its `help/<name>` file (The help file), and its program runs with the fixed arguments first and the caller's after. The verb table lists the commands in manifest line order, and a module whose manifest declares no command is never listed.
 
-A module whose manifest declares no declaration line still answers by the old path: a file in `scripts/` is a verb when its header carries a `# summary:` line, the file name is the verb name, extension-less, and the header lines below are its declaration.
+The help grammar, which the `help/<command>` file carries:
 
-The old header grammar, which a `help/<command>` file reuses without the hash:
-
-| header | meaning |
+| line | meaning |
 |---|---|
-| `# summary: <line>` | marks the file as a verb and describes it in the verb table |
-| `# usage: <line>` | one usage line in `ctx <module> help <verb>`; repeatable |
-| `# help: <line>` | one detail line in `ctx <module> help <verb>`; repeatable |
-| `# help-from: code` | optional: the verb computes more help in help mode, appended below the table |
-| `# subcommand: <name> [text]` | opens a section: the `# usage:` and `# help:` lines after it are that subcommand's, until the next section; repeatable |
-
-The engine reads these lines from the leading header block alone: the run from line 1 of comment lines (the shebang included) and blank lines, ending at the first other line, so a comment further down the script is never a header line, and a `# summary:` there makes no verb.
+| `summary: <line>` | the one line the verb table and the verb's own head show |
+| `usage: <line>` | one usage line in `ctx <module> help <verb>`; repeatable |
+| `help: <line>` | one detail line in `ctx <module> help <verb>`; repeatable |
+| `help-from: code` | optional: the verb computes more help in help mode, appended below the table |
+| `subcommand: <name> [text]` | opens a section: the `usage:` and `help:` lines after it are that subcommand's, until the next section; repeatable |
 
 A verb that takes a subcommand as its first argument declares each one as a section. The lines before the first section are the verb's; a section's name follows the slug rule (letters, digits, underscore, and dash, starting with a letter or digit), and its optional text is the one line the verb's subcommands table shows (without one, the table shows the section's first usage line). A section's usage lines spell the whole command:
 
-```sh
-#!/bin/sh
-# summary: task operations (add, list)
-# usage: ctx <name> task <subcommand> <args>
-# help: a line about every subcommand
-# subcommand: add declare a task
-# usage: ctx <name> task add <slug> --objective="..."
-# help: a line about add alone
-# subcommand: list list the tasks
-# usage: ctx <name> task list [--json]
+```text
+summary: task operations (add, list)
+usage: ctx <name> task <subcommand> <args>
+help: a line about every subcommand
+subcommand: add declare a task
+usage: ctx <name> task add <slug> --objective="..."
+help: a line about add alone
+subcommand: list list the tasks
+usage: ctx <name> task list [--json]
 ```
 
-A duplicate section (the first wins), a section named `help` (help is never a subcommand), a name breaking the slug rule, and a `# help-from:` line inside a section (the verb's declaration serves every section) are ignored with one stderr line each, printed when the help renders or the subcommand is checked, never at discovery.
+A duplicate section (the first wins), a section named `help` (help is never a subcommand), a name breaking the slug rule, and a `help-from:` line inside a section (the verb's declaration serves every section) are ignored with one stderr line each, printed when the help renders or the subcommand is checked, never at discovery.
 
-A file the manifest does not declare is private; on the old path, a script without a `# summary:` is private too. Discovery ignores it and it never appears in help. Private files are how a module hides its implementation (see Wrappers). `help` is engine-owned: a `scripts/help` file carrying a summary is ignored with a warning, and a verb carries no help handler of its own, since the engine answers a sole `--help` or `-h` after it and after each subcommand it declares.
+A file the manifest does not declare is private. Discovery ignores it and it never appears in help. Private files are how a module hides its implementation (see Wrappers). `help` is engine-owned: a command cannot be named `help`, and a verb carries no help handler of its own, since the engine answers a sole `--help` or `-h` after it and after each subcommand it declares.
 
-A verb whose help is not fixed (a manual with the caller's names, a table read from its data) declares `help-from: code` in its help file, or `# help-from: code` in its old header, and guards its help mode as its first statement after its function definitions, before any argument parsing or write. The engine runs the declared program (the verb file itself on the old path) in a process group of its own, with no argument, stdin from `/dev/null`, the workspace root as working folder, the dispatch exports and the module's installed name as `CTX_MODULE`, its own scratch root, and `CTX_HELP=1` with `CTX_HELP_MODULE`, `CTX_HELP_VERB`, and `CTX_HELP_SUB` (empty at the verb level, the subcommand's name below a section table). The contract of help mode: read no argument and no stdin, print the help on stdout only, write nothing (no record, store, corpus, or file write outside the scratch root, no hook point fired), leave no process behind, and return within 5 s, the engine's wall clock bound. The storage core refuses every mutating store method while `CTX_HELP=1`; a write that never reaches it (a direct file write, or a configuration write through a `config set` or `unset` verb) is bound by the contract alone. A shell verb guards with `if [ "${CTX_HELP:-}" = 1 ]; then <print>; exit 0; fi`; an awk verb with `BEGIN { if (ENVIRON["CTX_HELP"] == "1") { print ...; help = 1; exit 0 } }` and `END { if (help) exit 0; ... }`, since an exit in `BEGIN` still runs `END`. Keep the summary, usage, and help lines: they head the output and stand alone when the hook fails (a nonzero exit, no exit status, or the bound warns once on stderr; an exit 0 with empty stdout adds nothing). Any other `help-from` value is ignored with a warning at help time, never at discovery.
+A verb whose help is not fixed (a manual with the caller's names, a table read from its data) declares `help-from: code` in its help file and guards its help mode as its first statement after its function definitions, before any argument parsing or write. The engine runs the declared program in a process group of its own, with no argument, stdin from `/dev/null`, the workspace root as working folder, the dispatch exports and the module's installed name as `CTX_MODULE`, its own scratch root, and `CTX_HELP=1` with `CTX_HELP_MODULE`, `CTX_HELP_VERB`, and `CTX_HELP_SUB` (empty at the verb level, the subcommand's name below a section table). The contract of help mode: read no argument and no stdin, print the help on stdout only, write nothing (no record, store, corpus, or file write outside the scratch root, no hook point fired), leave no process behind, and return within 5 s, the engine's wall clock bound. The storage core refuses every mutating store method while `CTX_HELP=1`; a write that never reaches it (a direct file write, or a configuration write through a `config set` or `unset` verb) is bound by the contract alone. A shell verb guards with `if [ "${CTX_HELP:-}" = 1 ]; then <print>; exit 0; fi`; an awk verb with `BEGIN { if (ENVIRON["CTX_HELP"] == "1") { print ...; help = 1; exit 0 } }` and `END { if (help) exit 0; ... }`, since an exit in `BEGIN` still runs `END`. Keep the summary, usage, and help lines: they head the output and stand alone when the hook fails (a nonzero exit, no exit status, or the bound warns once on stderr; an exit 0 with empty stdout adds nothing). Any other `help-from` value is ignored with a warning at help time, never at discovery.
 
 ### Hook files
 
-A hook is declared by a `# hook: <point> [block] <program> [<arg>...]` line in the module manifest, repeatable and run in manifest line order within the module; `block` right after the point makes a failure stop the point, and `install`, `uninstall`, and `upgrade` are lifecycle names the installer runs (the first two today, `upgrade` later). The seven points are named under Hooks.
-
-A module that declares no hook line still answers by the old path: a file under `<module>/hooks/` declares `# ctx-hook: <point>` and optionally `# ctx-hook-mode: block`, one point per hook file, and the engine runs them in file name order within the module.
+A hook is declared by a `# hook: <point> [block] <program> [<arg>...]` line in the module manifest, repeatable and run in manifest line order within the module; `block` right after the point makes a failure stop the point, and `install`, `uninstall`, and `upgrade` are lifecycle names the installer runs (the first two today, `upgrade` later). The seven points are named under Hooks. A module that declares no hook line runs no hook at that point.
 
 ### Filters
 
@@ -256,9 +249,9 @@ A filter is declared in the module manifest and its selection rules live in `fil
 - `ctx help` lists every module that declares a command, with its summary.
 - `ctx <module>` prints the module's help at rc0. `ctx <module> help` prints the verb table; `ctx <module> help <verb>` prints that verb's summary, usage lines, and help lines, then, for a verb declaring sections, its subcommands table and the line `detail: ctx <module> help <verb> <subcommand>`, then a declared hook's help mode output after one empty line.
 - `ctx <module> help <verb> <sub>` prints the section's table: the first line `ctx <module> <verb> <sub>`, followed by `: <text>` when the section carries text, then its usage and help lines, then the hook's output run with `CTX_HELP_SUB=<sub>`; a name no section declares refuses rc 1 with the verb table on stderr.
-- After any verb, awk or shell, a sole `--help` or `-h` prints the same bytes as `ctx <module> help <verb>` on stdout rc 0, and the verb never runs in its normal mode; `--help` or `-h` followed by anything refuses rc 1 with one line naming the sole form; a help flag further along reaches the verb, and a bare `help` after a verb is its slot's value. The same holds directly after a declared subcommand: a sole `--help` or `-h` prints the bytes of `ctx <module> help <verb> <sub>`. A verb whose header, or whose help file, carries only its summary prints that line; nothing is refused or warned at discovery.
+- After any verb, awk or shell, a sole `--help` or `-h` prints the same bytes as `ctx <module> help <verb>` on stdout rc 0, and the verb never runs in its normal mode; `--help` or `-h` followed by anything refuses rc 1 with one line naming the sole form; a help flag further along reaches the verb, and a bare `help` after a verb is its slot's value. The same holds directly after a declared subcommand: a sole `--help` or `-h` prints the bytes of `ctx <module> help <verb> <sub>`. A verb whose help file carries only its summary prints that line; nothing is refused or warned at discovery.
 - `ctx help --all` prints the top summary plus every module's block.
-- A duplicate command name inside one manifest refuses at the manifest reader; on the old path a duplicate verb name shadows with a warning and the first file name in byte order wins.
+- A duplicate command name inside one manifest refuses at the manifest reader.
 - Reserved names cannot be module names: the unit verb set (its twenty-one verbs plus `help`, so twenty-two names), plus `run`, `hooks`, `compose`, `package`, `search`, and `config`, plus the retired record verbs (`append`, `amend`, `query`, `flip`, `drop`, `next`, and `resolve`), a static list in the engine so a retired name stays unclaimed and a call to it prints its replacement. A directory carrying one is refused at discovery with a warning and never listed; the builtin `unit`, `run`, `lane`, `rhythm`, and `store` directories are exempt.
 - Help is engine-owned: no module ships a help script.
 
@@ -287,7 +280,7 @@ ctx <module> <verb> [args...]
 
 ## Hooks
 
-A hook is declared by a `# hook: <point> [block] <program> [<arg>...]` line in a module manifest; on the old path it is a file under `<root>/<name>/hooks/` declaring `# ctx-hook: <point>`, where `<root>` is `.contexture/modules/` or `.contexture/extensions/modules/`. The engine runs the declared hooks implicitly when that point fires (there is no `ctx hooks` verb to call, and `hooks` is a reserved name). The workspace modules' hooks run first (name order), then the extension modules' (name order).
+A hook is declared by a `# hook: <point> [block] <program> [<arg>...]` line in a module manifest. The engine runs the declared hooks implicitly when that point fires (there is no `ctx hooks` verb to call, and `hooks` is a reserved name). The workspace modules' hooks run first (name order), then the extension modules' (name order).
 
 Seven points ship:
 
@@ -322,7 +315,7 @@ Every hook runs with:
 | `load-end` | `CTX_UNIT`, `CTX_LOAD_FORM=main`, `CTX_LOAD_PAGE` (the last page) |
 | `refresh` | `CTX_UNIT` |
 
-Order: module names in `LC_ALL=C` order first, then each module's hook lines in manifest line order (its hook files in `LC_ALL=C` file-name order on the old path).
+Order: module names in `LC_ALL=C` order first, then each module's hook lines in manifest line order.
 
 What each hook kind's environment holds, beside the inherited rest:
 
@@ -337,7 +330,7 @@ What each hook kind's environment holds, beside the inherited rest:
 Failure policy:
 
 - Default: a non-zero hook warns on stderr, the remaining hooks still run, and the point's exit code is unaffected.
-- `block` on a `# hook:` line (or `# ctx-hook-mode: block` on an old hook file): its first failure stops the point and fails it rc1.
+- `block` on a `# hook:` line: its first failure stops the point and fails it rc1.
 
 Hooks reach the engine through the dispatch environment; when `CTX_BIN` is unset or not executable (a script run standalone), call sites skip hooks silently, so workers stay usable outside `ctx`.
 
@@ -345,7 +338,7 @@ Hooks reach the engine through the dispatch environment; when `CTX_BIN` is unset
 
 The pattern for a set of similar verbs: one private implementation file, one thin wrapper per verb.
 
-- The private file carries no `# command:` line in the manifest (and, on the old path, no `# summary:` line), so discovery ignores it: it is not a verb, and it never appears in help.
+- The private file carries no `# command:` line in the manifest, so discovery ignores it: it is not a verb, and it never appears in help.
 - Every wrapper carries its own declarations and execs the private file with its act name as the first argument; argv and rc pass through.
 - The rhythm module keeps the same shape with one twist: the rhythm rule (the two roots, the grammar) lives in the engine (`base/crates/engine/src/rhythm.rs`), its three verbs read it in process, and so do `ctx unit record`, `ctx lane create`, and the board, so every caller shares the one rule and the unit module never parses a rhythm file. The module ships no script.
 
@@ -375,11 +368,11 @@ A filter is declared by a `# filter: <name> <program> [<arg>...]` line in the mo
 
 The rules file is not a program: a filter program may not be `filter-rules/<name>`. A declared filter is any program; it reads the clean stream on stdin, its exit code is `COMPACT_EXIT` in the environment, and it writes the shortened output on stdout, its stderr discarded. A filter declaring `default: true` is the fallback after every claim and before the builtin log.
 
-A module that declares no filter line still answers by the old path: a filter file under `<module>/filters/` declares the same keys in its leading header block with a `#` before each (`# command:`, `# match:`, `# stream: merged`, `# format-only:`, and the retired `# ctx-filter-priority: over`), the engine scans `*.awk` in file name order, and the selected file runs as `awk -v COMPACT_EXIT=<status> -f <filter>`.
+A module that declares no filter line offers no filter; a filter is declared by its `# filter:` line and its rules file, and nothing scans a folder.
 
-A match on an already-claimed command line or signature warns as a shadow; the first match wins, and the builtin log filter is the fallback. The directive is the POSIX extended regular expression the system awk reads from a string, over bytes (docs/the-engine.md names the subset). A declared filter runs its declared program with `COMPACT_EXIT` in the environment and no module tag or folder; the old path's selected file runs as `awk -v COMPACT_EXIT=<status> -f <filter>`. The builtin three start no process. `ctx run --filter=<name>` resolves the builtin filters first, then the other modules in name order. A binary stream (a NUL byte in its first 8000 bytes) bypasses every filter, `--filter` included, so a filter never receives one.
+A match on an already-claimed command line or signature warns as a shadow; the first match wins, and the builtin log filter is the fallback. The directive is the POSIX extended regular expression the system awk reads from a string, over bytes (docs/the-engine.md names the subset). A declared filter runs its declared program with `COMPACT_EXIT` in the environment and no module tag or folder. The builtin three start no process. `ctx run --filter=<name>` resolves the builtin filters first, then the other modules in name order. A binary stream (a NUL byte in its first 8000 bytes) bypasses every filter, `--filter` included, so a filter never receives one.
 
-A filter-only module folder (no module file, no `scripts/`) is legal and unlisted; the builtin run module is that shape without a folder, its filters carried in the binary.
+A filter-only module declares its filter lines in a manifest with no command line: silent and unlisted. The builtin run module is that shape without a folder, its filters carried in the binary.
 
 To test a filter without touching the live drawer, stage a sandbox workspace whose `.contexture/ctx` and `.contexture/modules/<name>/filters/` mirror the real layout: the engine resolves its root from its own path, so the sandbox is self-contained. The upstream precedent is the vitest `filters` project (`tests/filters/`) and the plugin's `toolchain-filters` project, which stage `base/` as shipped into a sandbox and pipe each pair through its `ctx run --filter`.
 
@@ -392,18 +385,15 @@ The steps below use the workspace modules root; a package installs its feature m
 ### Add a verb
 
 1. New module? `mkdir -p .contexture/modules/<name>` (or `.contexture/extensions/modules/<name>` for a package module) and write the manifest with its `# summary:` line and its command, hook, or filter lines (add `# version:` and a `# description:` block when the module ships as a package).
-2. Declare the verb in the manifest, `# command: <verb> <program> [<arg>...]`, and write `help/<verb>` with the help keys at column 0 (`summary:`, `usage:`, `help:`, optionally `help-from: code` and `subcommand:` sections). A program holding a slash is relative to the module folder; a bare word comes from the PATH; `{module}` in an argument is the module folder.
+2. Declare the verb in the manifest, `# command: <verb> <program> [<arg>...]`, and write `help/<verb>` with the help keys at column 0 (`summary:`, `usage:`, `help:`, optionally `help-from: code` and `subcommand:` sections). A program holding a slash is relative to the module folder; a bare word comes from the PATH; `{module}` in an argument is the module folder. A script's leading comment block declares nothing; only the manifest does.
 
-   A module that has not moved yet writes `scripts/<verb>` instead; the old path reads the leading header block:
+   The help file:
 
-   ```sh
-   #!/bin/sh
-   # summary: what the verb does
-   # usage: ctx <name> <verb> <args>
-   # help: one detail line; repeat for more
+   ```text
+   summary: what the verb does
+   usage: ctx <name> <verb> <args>
+   help: one detail line; repeat for more
    ```
-
-   That old block is also the grammar a `help/<command>` file carries without its hashes.
 
    An awk verb starts `#!/usr/bin/awk -f` instead and writes its output on stdout. Keep that absolute shebang: Linux hands `env` the words `awk -f` as one argument, so `#!/usr/bin/env awk -f` fails there, while every supported system carries `/usr/bin/awk`.
 
@@ -414,18 +404,18 @@ The steps below use the workspace modules root; a package installs its feature m
    - Write a `split` separator as a regex (`/\//`, `/\t/`, `/\./`, `/\|/`), or as a bracketed string such as `"[\t]"` or `"[" SQ "]"` when it passes through a helper, never as a one-character string: BWK awk splits a value at its newlines too under a one-character string separator, while gawk, mawk, and busybox awk split at the character alone. Two one-character strings stay: a single space, the default field splitting on every awk (runs of blanks and newlines, the ends trimmed, so it differs from `/ /`), and a newline, which splits alike everywhere. Escape a dot and a bar: `/./` matches every character and `/|/` is an empty alternative. The governance project's awk split census (`tests/governance/awksplit.awk`, run by `awk-census.test.ts` beside the replacement census over the same files, `plugins/*/tests` left out) flags a separator written as a one-character string literal other than those two; a separator held in a variable or passed through a helper is beyond what it reads.
    - Spell a tab inside a dynamic regex string as `"\t"` (the string then holds a real tab), never `"\\t"`: busybox awk reads the escaped form inside a bracket expression as a backslash and a `t`.
 
-3. `chmod +x` the declared program (or the script on the old path).
+3. `chmod +x` the declared program.
 4. Prove it: `ctx help` lists the module; `ctx <name> help <verb>` renders the help file; `ctx <name> <verb> -h` prints the same bytes rc 0 with an empty stderr (a verb declaring `help-from: code` shows its help mode output below the table); for each section, `ctx <name> <verb> <sub> -h` prints the bytes of `ctx <name> help <verb> <sub>` and an undeclared word refuses rc 1; `ctx <name> <verb> ...` runs it.
 
 ### Add a hook
 
-1. Declare it in the module manifest: `# hook: <point> [block] <program> [<arg>...]`, repeatable, in the order the point runs them. A module on the old path writes `hooks/<file>` declaring `# ctx-hook: <point>` and, when the point must stop on failure, `# ctx-hook-mode: block` instead.
-2. `chmod +x` the declared program (or the hook file).
+1. Declare it in the module manifest: `# hook: <point> [block] <program> [<arg>...]`, repeatable, in the order the point runs them.
+2. `chmod +x` the declared program.
 3. Probe at a real point: a stamp hook is the cheapest: run `ctx unit stamp <unit>` on a scratch unit and watch the side effect.
 
 ### Add a filter
 
-1. Declare it in the module manifest: `# filter: <name> <program> [<arg>...]`, and write `filter-rules/<name>` with `command:` or `match:` and, when needed, `stream: merged`, `format-only:`, and `default: true`. A module on the old path writes `filters/<name>.awk` with `# command:` or `# match:` in its header, after the shebang, instead.
+1. Declare it in the module manifest: `# filter: <name> <program> [<arg>...]`, and write `filter-rules/<name>` with `command:` or `match:` and, when needed, `stream: merged`, `format-only:`, and `default: true`.
 2. The program reads the stream on stdin and writes the reduced stream on stdout; its exit code is `COMPACT_EXIT` in the environment.
 3. Probe the selection with `ctx run --filter=<name> <cmd>`, then the automatic path (`ctx run <cmd>` for command identity; a pipe for the signature). Watch stderr: a shadow warning means another filter claims the same line.
 
@@ -433,7 +423,7 @@ The steps below use the workspace modules root; a package installs its feature m
 
 1. `mkdir -p .contexture/modules/<name>/scripts` (or `.contexture/extensions/modules/<name>/scripts` for a package module).
 2. Write `module` with the summary, the version, the command, hook, filter and data-format lines, and the description block last; add `laws` when the module contributes law clauses and `data` when it stores module data.
-3. Add a `help/<command>` file per command, a `filter-rules/<name>` file per filter, and the declared programs; declare `# hook: install` and `# hook: uninstall` when the module owns work beyond the overlay (or add the old part hook files).
+3. Add a `help/<command>` file per command, a `filter-rules/<name>` file per filter, and the declared programs; declare `# hook: install` and `# hook: uninstall` when the module owns work beyond the overlay.
 4. Packaged? Write the package root's `manifest` declaring the summary, the package version, `kind: feature` (or `kind: driver` with a `# driver:` line and a driver part at `storage/drivers/<name>`), and one `# part:` line per part.
 5. Prove it end to end: `ctx help` lists it; bare `ctx <name>` prints its help rc0; `ctx <name> help` lists the verbs; dispatch works; an unknown verb exits rc1 with the module help on stderr; `ctx _module .contexture/modules/<name>/module validate` and, when packaged, `ctx _package <package>/manifest validate` are silent rc0.
 
@@ -513,7 +503,7 @@ No verb is an awk script, and the rhythms are the rhythm module's (`ctx rhythm l
 
 ### run: the builtin filters
 
-The builtin run module. It ships no folder and no module file: its three filters (`diff`, `list`, `log`) are carried in the binary and answer in process, with the command and signature patterns their files declared, so it is silent and unlisted in `ctx help`, yet its filters answer first. An ecosystem filter pack declares its filters in a module manifest with no command line (silent and unlisted) or, on the old path, ships a filter-only folder with `filters/` and no module file.
+The builtin run module. It ships no folder and no module file: its three filters (`diff`, `list`, `log`) are carried in the binary and answer in process, with the command and signature patterns their files declared, so it is silent and unlisted in `ctx help`, yet its filters answer first. An ecosystem filter pack declares its filters in a module manifest with no command line: silent and unlisted.
 
 ## Payload
 
