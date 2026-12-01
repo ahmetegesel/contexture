@@ -388,6 +388,9 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             if !expect.is_empty() {
                 d.batch_refuse(1, acts.len() + 1, &op, &or_q(&key), INVALID, b"duplicate payload line 'if-match='");
             }
+            if f.is_empty() {
+                d.batch_refuse(1, acts.len() + 1, &op, &or_q(&key), INVALID, b"an empty if-match (name a fingerprint or absent)");
+            }
             expect = f.to_vec();
         } else if let Some(v) = l.strip_prefix(b"value_b64=") {
             if !open {

@@ -148,7 +148,8 @@ pub fn delete(c: &Call, args: &[Vec<u8>]) -> i32 {
 }
 
 /// The batch wire read whole: the actions land together, and each action's `if-match` line
-/// carries the fingerprint it was read at.
+/// carries the fingerprint it was read at. The built in layout's driver reads the conditions;
+/// an external driver is handed a wire whose one condition per action the core checked.
 pub fn batch(c: &Call, args: &[Vec<u8>]) -> i32 {
     if !args.is_empty() {
         return fail(1, b"batch takes no argument (the actions are on stdin)");
@@ -157,8 +158,14 @@ pub fn batch(c: &Call, args: &[Vec<u8>]) -> i32 {
     if std::io::stdin().read_to_end(&mut wire).is_err() {
         return fail(2, b"batch cannot read the actions on stdin");
     }
-    let conditions = cond::wire_conditions(&wire);
-    if conditions.is_empty() || c.builtin() {
+    if c.builtin() {
+        return wrote(c.must(b"store.batch", &[], &wire));
+    }
+    let conditions = match cond::wire_conditions(&wire) {
+        Ok(v) => v,
+        Err(f) => return super::printed(f),
+    };
+    if conditions.is_empty() {
         return wrote(c.must(b"store.batch", &[], &wire));
     }
     cond::batch_external(c, &wire, &conditions)

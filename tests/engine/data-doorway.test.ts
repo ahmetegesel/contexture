@@ -181,6 +181,21 @@ describe.concurrent('ctx _data: the conditions', () => {
     expect([batchStale.code, batchStale.stderr]).toEqual([1, "store.batch: error: action 1 (put 'b1'): key 'b1' changed since the read (ERR_CONFLICT)\n"]);
     expect(readdirSync(dirname(lockPath(sb, dataLock('notes')))).sort()).toEqual(['notes.lock.take']);
   });
+
+  it('refuses a batch condition line naming no fingerprint, a second one, or one outside an action, under both drivers', async () => {
+    for (const driver of ['posix', 'fixture'] as const) {
+      const sb = stage(driver, `data-wire-${driver}`);
+      notes(sb);
+      const fp = sha('a\n');
+      const empty = await data(sb, ['batch'], { input: 'action=put\nkey=k\nif-match=\nvalue_b64=YQo=\n' });
+      expect([empty.code, empty.stderr]).toEqual([1, "store.batch: error: action 1 (put 'k'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n"]);
+      const duplicate = await data(sb, ['batch'], { input: `action=put\nkey=k\nif-match=${fp}\nif-match=${fp}\nvalue_b64=YQo=\n` });
+      expect([duplicate.code, duplicate.stderr]).toEqual([1, "store.batch: error: action 1 (put 'k'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n"]);
+      const outside = await data(sb, ['batch'], { input: `if-match=${fp}\naction=put\nkey=k\nvalue_b64=YQo=\n` });
+      expect([outside.code, outside.stderr]).toEqual([1, "store.batch: error: action 1 (? '?'): a payload line outside an action (ERR_INVALID_ARGUMENT)\n"]);
+      expect((await data(sb, ['get', 'k'])).code).toBe(1);
+    }
+  });
 });
 
 describe.concurrent('ctx _data: the typed records', () => {

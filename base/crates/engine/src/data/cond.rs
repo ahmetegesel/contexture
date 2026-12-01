@@ -156,11 +156,14 @@ fn close(n: &mut usize, op: &[u8], key: &[u8], expect: &[u8], out: &mut Vec<Cond
     }
 }
 
-/// Every action of the wire that carries an `if-match` line, in action order; a malformed wire
-/// answers no condition here, so the driver names the line it refuses.
-pub fn wire_conditions(wire: &[u8]) -> Vec<Condition> {
+/// Every action of the wire that carries an `if-match` line, in action order; a condition line
+/// naming no fingerprint, a second one for the same action, or one outside an action refuses the
+/// wire as the built in driver's parser does, so an external driver that knows no condition is
+/// handed only a wire whose one condition per action the core checked and stripped.
+pub fn wire_conditions(wire: &[u8]) -> Result<Vec<Condition>, Fail> {
     let mut out = Vec::new();
     let (mut n, mut op, mut key, mut expect) = (0usize, Vec::new(), Vec::new(), Vec::new());
+    let mut open = false;
     let body = wire.strip_suffix(b"\n").unwrap_or(wire);
     for raw in body.split(|&c| c == b'\n') {
         let l = raw.strip_suffix(b"\r").unwrap_or(raw);
@@ -169,6 +172,7 @@ pub fn wire_conditions(wire: &[u8]) -> Vec<Condition> {
         }
         if let Some(o) = l.strip_prefix(b"action=") {
             close(&mut n, &op, &key, &expect, &mut out);
+            open = true;
             op = o.to_vec();
             key.clear();
             expect.clear();
@@ -178,11 +182,40 @@ pub fn wire_conditions(wire: &[u8]) -> Vec<Condition> {
                 key.pop();
             }
         } else if let Some(f) = l.strip_prefix(b"if-match=") {
+            if !open {
+                return Err(batch_fail(1, b"", b"", b"a payload line outside an action"));
+            }
+            if !expect.is_empty() {
+                return Err(batch_fail(n + 1, &op, &key, b"duplicate payload line 'if-match='"));
+            }
+            if f.is_empty() {
+                return Err(batch_fail(n + 1, &op, &key, b"an empty if-match (name a fingerprint or absent)"));
+            }
             expect = f.to_vec();
         }
     }
     close(&mut n, &op, &key, &expect, &mut out);
-    out
+    Ok(out)
+}
+
+/// The condition lines' shape refusal, worded as the built in driver's batch line.
+fn batch_fail(n: usize, op: &[u8], key: &[u8], text: &[u8]) -> Fail {
+    let op: &[u8] = if op.is_empty() { b"?" } else { op };
+    let key: &[u8] = if key.is_empty() { b"?" } else { key };
+    Fail {
+        rc: 1,
+        stderr: q(&[
+            b"store.batch: error: action ",
+            n.to_string().as_bytes(),
+            b" (",
+            op,
+            b" '",
+            key,
+            b"'): ",
+            text,
+            b" (ERR_INVALID_ARGUMENT)\n",
+        ]),
+    }
 }
 
 /// The wire with its `if-match` lines removed, so an external driver takes the same actions
