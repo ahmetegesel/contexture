@@ -7,8 +7,8 @@
 #     stays a field action and a bare control never collides);
 #   the fields: the grammar's #% header and #% field lines, plus its #% block names;
 #   each verb: its docs_parse "<controls>" <fields> call (a verb with fields 0 sets no field),
-#     and its reach: a constant EDIT_BLOCK=<block>, else its # help: blocks: line, else the
-#     header when it edits through docs_edit header or docs_edit new.
+#     and its reach: a constant EDIT_BLOCK=<block>, else its help: blocks: line (the help file
+#     or an old header), else the header when it edits through docs_edit header or docs_edit new.
 # A collision is a field in a field verb's reach whose flag (underscores read as dashes) is a
 # control that takes a value. It is settable when the verb does not take that control (the parser
 # hands the flag to the field parser), allowed when the verb takes it by design (the allow list
@@ -41,8 +41,8 @@ FNR == 1 { verb = FILENAME; sub(/^.*\//, "", verb) }
   next
 }
 /^EDIT_BLOCK=[a-z_]+[ \t]*$/ { b = $0; sub(/^EDIT_BLOCK=/, "", b); sub(/[ \t]*$/, "", b); fixed[verb] = b; next }
-/^# help: blocks: / {
-  l = $0; sub(/^# help: blocks: /, "", l); sub(/;.*$/, "", l)
+/^#? ?help: blocks: / {
+  l = $0; sub(/^#? ?help: blocks: /, "", l); sub(/;.*$/, "", l)
   helpblocks[verb] = l
   next
 }

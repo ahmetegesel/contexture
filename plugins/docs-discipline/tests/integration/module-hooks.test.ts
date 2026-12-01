@@ -132,7 +132,7 @@ describe('the docs module handler files on the unit points, in order on one work
       expect(add.code, add.stderr).toBe(0);
       const start = await unit(handlers, 'task', 'start', 'handlers-demo', 'warn-nudge');
       expect(start.code, start.stderr).toBe(0);
-      expect(start.stderr).toContain('hook failed at task-landing: docs: task-landing');
+      expect(start.stderr).toContain('hook failed at task-landing: docs: hooks/task-landing');
       expect(start.stderr).toContain('continuing');
     } finally {
       renameSync(`${nudge}.off`, nudge);

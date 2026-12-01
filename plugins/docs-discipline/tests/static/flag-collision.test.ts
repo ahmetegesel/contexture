@@ -4,9 +4,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { awk } from '@support/awk';
 import { exec, type Run } from '@support/exec';
 import { sandbox } from '@support/sandbox';
-import { SCRIPTS, TESTS } from '../support/corpus';
+import { MODULE, SCRIPTS, TESTS } from '../support/corpus';
 
 const CHECK = join(TESTS, 'flag-collision.awk');
+const HELP = join(MODULE, 'help');
 const IO = join(SCRIPTS, 'docs-io.sh');
 const VERBS = readdirSync(SCRIPTS)
   .sort()
@@ -18,11 +19,17 @@ beforeAll(() => {
 });
 
 const collide = (over: Record<string, string> = {}): Promise<Run> =>
-  awk(sb, CHECK, { args: [over['docs-io.sh'] ?? IO, over['doc.grammar'] ?? join(SCRIPTS, 'doc.grammar'), ...VERBS.map((v) => over[v] ?? join(SCRIPTS, v))] });
+  awk(sb, CHECK, {
+    args: [
+      over['docs-io.sh'] ?? IO,
+      over['doc.grammar'] ?? join(SCRIPTS, 'doc.grammar'),
+      ...VERBS.flatMap((v) => [over[v] ?? join(SCRIPTS, v), over[`help:${v}`] ?? join(HELP, v)]),
+    ],
+  });
 
 function planted(name: string, from: string, edit: (text: string) => string): string {
   const dir = sandbox('flag-collision-plant');
-  const text = readFileSync(join(SCRIPTS, from), 'utf8');
+  const text = readFileSync(from.includes('/') ? from : join(SCRIPTS, from), 'utf8');
   const changed = edit(text);
   expect(changed).not.toBe(text);
   writeFileSync(join(dir, name), changed);
@@ -94,8 +101,8 @@ describe('the flag collision check of the field verbs', { concurrent: true }, ()
   });
 
   it('[docs-module-r20] reads a planted entry without its blocks line as an empty reach', async () => {
-    const entry = planted('entry', 'entry', (t) => t.replace(/^# help: blocks: .*\n/m, ''));
-    const r = await collide({ entry });
+    const entry = planted('entry.help', join(HELP, 'entry'), (t) => t.replace(/^help: blocks: .*\n/m, ''));
+    const r = await collide({ 'help:entry': entry });
     expect(r.code).toBe(1);
     expect(r.stdout).toMatch(/^REFUSED entry: no reach/m);
   });

@@ -7,7 +7,7 @@ map: it is not linked from the workspace's boot, laws, or help.
 
 ## Layout
 
-The folder is the standard module folder (`docs/modules.md`): `module` carries the summary, the version, and the description block the compose reads; `laws` carries the docs laws, its layout clauses, its boot clause, and its close clause; `data` is the storage declaration; `install` and `uninstall` are the optional part hooks (install writes no corpus doc and, a temporary guard of the one time root move, refuses while the corpus is empty and a corpus written at the old root still sits in the repository's docs folder; uninstall claims nothing about the corpus, which the core uninstaller keeps or deletes on the human's answer); `scripts/` holds the verbs, their private engines, and the private grammar asset `doc.grammar`; `hooks/` holds the two handler files the unit module's points run: `task-landing` nudges a task that starts, `load-end` nudges the unit's in-progress tasks; both call `ctx docs nudge` and carry no block mode; this README is off-path.
+The folder is the standard module folder (`docs/modules.md`): `module` carries the summary, the version, the seventeen command lines, the two point hook lines, the install and uninstall lifecycle lines, and the description block the compose reads; `help/` carries one help file per command; `laws` carries the docs laws, its layout clauses, its boot clause, and its close clause; `data` is the storage declaration; `install` and `uninstall` are the lifecycle programs (install writes no corpus doc and, a temporary guard of the one time root move, refuses while the corpus is empty and a corpus written at the old root still sits in the repository's docs folder; uninstall claims nothing about the corpus, which the core uninstaller keeps or deletes on the human's answer); `scripts/` holds the verb programs, their private engines, and the private grammar asset `doc.grammar`; `hooks/` holds the two handler programs the unit module's points run: `task-landing` nudges a task that starts, `load-end` nudges the unit's in-progress tasks; both call `ctx docs nudge` and carry no block mode; this README is off-path.
 
 | verb | engine |
 |---|---|
@@ -22,11 +22,12 @@ The folder is the standard module folder (`docs/modules.md`): `module` carries t
 | `remove` | none: `store.delete` through `docs-io.sh` (`--dry-run` prints the stored doc whole and writes nothing) |
 | (every verb) | `scripts/docs-io.sh`, sourced: the one door to the corpus |
 
-- The `.awk` engines, `docs-io.sh`, `doc.grammar`, and `uninstall` carry no
-  `# summary:` line: discovery ignores them, they are private files,
-  and they never appear in help. `doc.grammar` is the corpus grammar asset the
-  write verbs and the audit enforce; it rides inside the module and is never a
-  shared drawer file.
+- The `.awk` engines, `docs-io.sh`, `doc.grammar`, the install and uninstall
+  programs, the hook programs, and the public verb programs carry no
+  `# summary:` line: the manifest declares the verbs, hooks, and lifecycle
+  lines, and discovery ignores every undeclared file. `doc.grammar` is the
+  corpus grammar asset the write verbs and the audit enforce; it rides inside
+  the module and is never a shared drawer file.
 - `docs-glob.awk` is the one home of the header-source glob rule the check
   and the owner query share (`split_sources`, `glob_to_regex`,
   `source_matches`, and the specificity helpers `source_literal`,
@@ -170,8 +171,8 @@ The folder is the standard module folder (`docs/modules.md`): `module` carries t
   entry lacks lands at its schema position; a text value with a newline renders as a block scalar and
   a field written as one keeps that form; every untouched line passes byte for
   byte, and a doc without a final newline keeps it so.
-- The verb scripts carry the `# summary:`/`# usage:`/`# help:` declarations;
-  `ctx docs help` and `ctx docs help <verb>` render them. Help is
+- Each verb's `help/<verb>` file carries the `summary:`, `usage:`, and `help:`
+  lines; `ctx docs help` and `ctx docs help <verb>` render them. Help is
   engine-owned: a sole `--help` or `-h` after a verb prints that table rc 0,
   and a bare `help` is the verb's slot value (`ctx docs search help` searches it).
 - A bare `check` or `nudge` refuses loudly instead of reading standard input

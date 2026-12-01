@@ -1,7 +1,4 @@
 #!/bin/sh
-# ctx-hook: load-end
-# the unit module's load-end point: nudge the unit's in-progress tasks, through the module's
-# installed name (its folder's), so an install under an alias nudges too
 [ -n "${CTX_UNIT:-}" ] || exit 0
 [ -x "${CTX_BIN:-}" ] || exit 0
 m=${0%/*}
