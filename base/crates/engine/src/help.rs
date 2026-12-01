@@ -70,9 +70,11 @@ const TOP_TAIL: &[u8] = b"  ctx <module> [args...]           dispatch to a modul
   ctx <module> help [<verb> [<sub>]]  the module's verb table; one verb's detail with <verb>, one subcommand's with <sub>
 ";
 
-/// A verb script's leading header block read once: its lines before the first subcommand
-/// section the verb's, the usage and help lines after one that section's until the next.
+/// A verb's header block or a help file read once: its summary, its lines before the first
+/// subcommand section the verb's, the usage and help lines after one that section's until the
+/// next, its computed help marker, and the section defects.
 struct Head {
+    summary: Vec<u8>,
     /// the declared sections in order, each with its text
     subs: Vec<(Vec<u8>, Vec<u8>)>,
     /// (section, 'u' or 'h') with its kept lines, the verb's under the empty section
@@ -88,22 +90,37 @@ fn slug(n: &[u8]) -> bool {
 }
 
 impl Head {
-    fn read(file: &[u8]) -> Head {
-        Head::parse(&std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default())
+    fn read_script(file: &[u8]) -> Head {
+        Head::parse(&std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default(), true)
     }
 
-    fn parse(bytes: &[u8]) -> Head {
-        let mut h = Head { subs: Vec::new(), lines: Vec::new(), from: None, warns: Vec::new() };
+    fn read_help(file: &[u8]) -> Head {
+        Head::parse(&std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default(), false)
+    }
+
+    /// The one grammar: a script's leading block with a '#' before each key, or a help file's
+    /// lines with the key at column 0.
+    fn parse(bytes: &[u8], hash: bool) -> Head {
+        let mut h = Head { summary: Vec::new(), subs: Vec::new(), lines: Vec::new(), from: None, warns: Vec::new() };
         let (mut sec, mut skip): (Vec<u8>, bool) = (Vec::new(), false);
         let mut recs: Vec<&[u8]> = bytes.split(|&c| c == b'\n').collect();
         if recs.last().is_some_and(|l| l.is_empty()) {
             recs.pop();
         }
         for r in recs {
-            if r.first() != Some(&b'#') && r.iter().any(|&c| !space(c)) {
-                break;
-            }
-            if let Some(rest) = r.strip_prefix(b"# subcommand: ") {
+            let r = r.strip_suffix(b"\r").unwrap_or(r);
+            let l = if hash {
+                if r.first() != Some(&b'#') && r.iter().any(|&c| !space(c)) {
+                    break;
+                }
+                r.strip_prefix(b"# ").unwrap_or(r)
+            } else {
+                if r.iter().all(|&c| space(c)) {
+                    continue;
+                }
+                r
+            };
+            if let Some(rest) = l.strip_prefix(b"subcommand: ") {
                 let x = trim(rest);
                 let name = &x[..x.iter().position(|&c| space(c)).unwrap_or(x.len())];
                 let text = trim(&x[name.len()..]);
@@ -124,11 +141,15 @@ impl Head {
             if skip {
                 continue;
             }
-            if let Some(v) = r.strip_prefix(b"# usage: ") {
+            if let Some(v) = l.strip_prefix(b"summary: ") {
+                if h.summary.is_empty() {
+                    h.summary = trim(v).to_vec();
+                }
+            } else if let Some(v) = l.strip_prefix(b"usage: ") {
                 h.keep(&sec, b'u', trim(v));
-            } else if let Some(v) = r.strip_prefix(b"# help: ") {
+            } else if let Some(v) = l.strip_prefix(b"help: ") {
                 h.keep(&sec, b'h', trim(v));
-            } else if let Some(v) = r.strip_prefix(b"# help-from: ") {
+            } else if let Some(v) = l.strip_prefix(b"help-from: ") {
                 if !sec.is_empty() {
                     h.warns.push(q(&[b"help-from in subcommand '", &sec, b"' is ignored; the verb's declaration serves every section"]));
                 } else if h.from.is_none() {
@@ -235,15 +256,16 @@ impl<'a> Help<'a> {
     fn module_summary(&self, md: &[u8]) -> Vec<u8> {
         match builtin_at(self.d, md) {
             Some(b) => b.summary(),
-            None => header_field(&q(&[md, b"/module"]), b"summary"),
+            None => crate::discovery::manifest(&q(&[md, b"/module"])).map(|m| m.summary).unwrap_or_else(|_| header_field(&q(&[md, b"/module"]), b"summary")),
         }
     }
 
-    /// A verb's summary: the binary's header block for a builtin, the script otherwise.
+    /// A verb's summary: the binary's header block for a builtin, the help file or the script
+    /// otherwise.
     fn verb_summary(&self, md: &[u8], v: &[u8]) -> Vec<u8> {
         match builtin_at(self.d, md) {
             Some(b) => b.verb(v).map(|x| crate::discovery::field(x.head, b"summary")).unwrap_or_default(),
-            None => header_field(&q(&[md, b"/scripts/", v]), b"summary"),
+            None => self.read_head(md, v).summary,
         }
     }
 
@@ -303,12 +325,16 @@ impl<'a> Help<'a> {
         put(to, &o);
     }
 
-    /// A verb's header block: the binary's table for a builtin, the script otherwise; its
-    /// section warnings printed unless they already printed in this run or the read is quiet.
+    /// A verb's header block: the binary's table for a builtin, the help file for a declared
+    /// command, the script otherwise; its section warnings printed unless they already printed
+    /// in this run or the read is quiet.
     fn read_head(&self, md: &[u8], v: &[u8]) -> Head {
         match builtin_at(self.d, md).and_then(|b| b.verb(v)) {
-            Some(x) => Head::parse(x.head),
-            None => Head::read(&q(&[md, b"/scripts/", v])),
+            Some(x) => Head::parse(x.head, true),
+            None => match crate::discovery::manifest(&q(&[md, b"/module"])) {
+                Ok(m) if !m.commands.is_empty() => Head::read_help(&q(&[md, b"/help/", v])),
+                _ => Head::read_script(&q(&[md, b"/scripts/", v])),
+            },
         }
     }
 
@@ -357,7 +383,7 @@ impl<'a> Help<'a> {
         h.subs.into_iter().map(|(n, _)| n).collect()
     }
 
-    /// verb_help_hook: a verb declaring '# help-from: code' run once in help mode, in process;
+    /// verb_help_hook: a verb declaring 'help-from: code' run once in help mode, in process;
     /// any other value warns and the table stands.
     fn hook(&self, m: &[u8], md: &[u8], v: &[u8], s: &[u8], to: To) {
         let Some(from) = self.read_head(md, v).from.filter(|f| !f.is_empty()) else { return };
@@ -365,7 +391,13 @@ impl<'a> Help<'a> {
             err(&q(&[m, b" ", v, b": help-from '", &from, b"' is not code; the header table stands"]));
             return;
         }
-        crate::helphook::run(self.d, m, md, v, s, to == To::Err);
+        match crate::discovery::manifest(&q(&[md, b"/module"])) {
+            Ok(man) if !man.commands.is_empty() => match man.commands.into_iter().find(|c| c.name == v) {
+                Some(c) => crate::helphook::run_decl(self.d, m, md, v, s, to == To::Err, &c),
+                None => crate::helphook::run(self.d, m, md, v, s, to == To::Err),
+            },
+            _ => crate::helphook::run(self.d, m, md, v, s, to == To::Err),
+        }
     }
 
     /// show_module_help_blocks: every listed module's table under its 'module <name>:' line,
@@ -392,16 +424,29 @@ mod tests {
     use super::Head;
 
     fn head(text: &str) -> Head {
-        Head::parse(text.as_bytes())
+        Head::parse(text.as_bytes(), true)
     }
 
     #[test]
     fn reads_the_leading_block_and_its_sections() {
         let h = head("#!/bin/sh\n# summary: s\n# usage: ctx m v a\n# help: h1\n# help-from: code\n# subcommand: one first\n# usage: ctx m v one\n# subcommand: help\n# usage: dropped\n# subcommand: one again\n# subcommand: two\n# help-from: x\nbody\n# usage: late\n");
+        assert_eq!(h.summary, b"s");
         assert_eq!(String::from_utf8_lossy(&h.table(b"m", b"v")), "\nusage:\n  ctx m v a\n\nhelp:\n  h1\n\nsubcommands:\n  one        first\n  two\n\ndetail: ctx m help v <subcommand>\n");
         assert_eq!(h.from.as_deref(), Some(&b"code"[..]));
         assert_eq!(h.warns.len(), 3);
         assert_eq!(String::from_utf8_lossy(&h.section(b"m", b"v", b"one").unwrap_or_default()), "ctx m v one: first\n\nusage:\n  ctx m v one\n");
         assert!(h.section(b"m", b"v", b"").is_none() && h.section(b"m", b"v", b"three").is_none());
+    }
+
+    #[test]
+    fn reads_a_help_file_without_the_hash() {
+        let h = Head::parse(
+            b"summary: the command\n\nusage: ctx m v <arg>\nhelp: one detail\nhelp-from: code\nsubcommand: add declare one\nusage: ctx m v add <slug>\nhelp: the add section\n",
+            false,
+        );
+        assert_eq!(h.summary, b"the command");
+        assert_eq!(String::from_utf8_lossy(&h.table(b"m", b"v")), "\nusage:\n  ctx m v <arg>\n\nhelp:\n  one detail\n\nsubcommands:\n  add        declare one\n\ndetail: ctx m help v <subcommand>\n");
+        assert_eq!(h.from.as_deref(), Some(&b"code"[..]));
+        assert_eq!(String::from_utf8_lossy(&h.section(b"m", b"v", b"add").unwrap_or_default()), "ctx m v add: declare one\n\nusage:\n  ctx m v add <slug>\n\nhelp:\n  the add section\n");
     }
 }
