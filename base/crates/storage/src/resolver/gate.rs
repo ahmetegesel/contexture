@@ -212,6 +212,12 @@ impl Res {
             }
             b"store.list" if a.len() >= 2 && !a[1].is_empty() => self.kv_check(Mode::List, &ns, b"malformed key prefix", &a[1..2]),
             b"store.promote" if a.len() >= 2 => self.kv_check(Mode::Whole, &ns, b"malformed key prefix", &a[1..2]),
+            b"store.cond" if a.len() >= 3 => {
+                self.kv_check(Mode::Key, &ns, b"malformed key", &a[2..3]);
+                if a[1] == b"put" {
+                    self.kv_value(&a[2]);
+                }
+            }
             b"storage.sweep" if !a.is_empty() => {
                 for arg in &a[1..] {
                     if let Some(p) = arg.strip_prefix(b"--prefix=") {
@@ -299,6 +305,11 @@ fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<(usize, Vec<u8>, 
         } else if let Some(k) = line.strip_prefix(b"key=") {
             match open.as_mut() {
                 Some(act) if act.key.is_none() => act.key = Some(unescape(k)),
+                _ => return None,
+            }
+        } else if line.strip_prefix(b"if-match=").is_some() {
+            match open.as_mut() {
+                Some(_) => {}
                 _ => return None,
             }
         } else if let Some(v) = line.strip_prefix(b"value_b64=") {

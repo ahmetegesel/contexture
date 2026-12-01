@@ -20,6 +20,8 @@ struct Action {
     key: Vec<u8>,
     /// the staged value of a put
     val: Vec<u8>,
+    /// the fingerprint the action was read at, or `absent` for a create only put
+    expect: Option<Vec<u8>>,
 }
 
 /// The batch wire's value: RFC 4648 base64 with padding, nothing else; none when malformed.
@@ -233,6 +235,23 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     let mut headed = false;
     let acts = parse(d, &stage, &mut headed);
     d.lock(b"");
+    // every action's condition checked under the lock, before anything lands: a changed or a
+    // present key refuses the batch whole
+    for x in &acts {
+        let Some(expect) = &x.expect else { continue };
+        let op: &[u8] = if x.put { b"put" } else { b"delete" };
+        let now = match super::write::current(d, &x.key) {
+            Some(v) => crate::sha256::hex(&v),
+            None => b"absent".to_vec(),
+        };
+        if expect == b"absent" {
+            if now != b"absent" {
+                d.batch_refuse(1, x.n, op, &x.key, EXISTS, &q(&[b"key '", &x.key, b"' already exists in namespace '", ns, b"'"]));
+            }
+        } else if &now != expect {
+            d.batch_refuse(1, x.n, op, &x.key, "ERR_CONFLICT", &q(&[b"key '", &x.key, b"' changed since the read"]));
+        }
+    }
     // the twin pass over the live keys, folded once, and the actions in order
     let keys: Vec<&[u8]> = acts.iter().map(|x| x.key.as_slice()).collect();
     let live = d.live_for(&keys);
@@ -293,10 +312,10 @@ fn head(d: &Drv, stage: &[u8]) -> bool {
 /// holding a value always names its namespace and its writer.
 fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
     let mut acts: Vec<Action> = Vec::new();
-    let (mut open, mut op, mut key, mut val) = (false, Vec::new(), Vec::new(), Vec::new());
+    let (mut open, mut op, mut key, mut val, mut expect) = (false, Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let (mut seen_key, mut seen_val) = (false, false);
     let or_q = |s: &[u8]| if s.is_empty() { b"?".to_vec() } else { s.to_vec() };
-    let close = |acts: &mut Vec<Action>, open: &mut bool, op: &[u8], key: &[u8], val: &[u8], seen_key: bool, seen_val: bool, headed: &mut bool| {
+    let close = |acts: &mut Vec<Action>, open: &mut bool, op: &[u8], key: &[u8], val: &[u8], expect: &[u8], seen_key: bool, seen_val: bool, headed: &mut bool| {
         if !*open {
             return;
         }
@@ -323,12 +342,12 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
                 let _ = crate::sys::remove_file(&path);
                 d.batch_refuse(2, n, b"put", key, WRITE, b"cannot stage the value");
             }
-            acts.push(Action { n, put: true, key: key.to_vec(), val: path });
+            acts.push(Action { n, put: true, key: key.to_vec(), val: path, expect: (!expect.is_empty()).then(|| expect.to_vec()) });
         } else {
             if seen_val {
                 d.batch_refuse(1, n, b"delete", key, INVALID, b"a delete carries no value");
             }
-            acts.push(Action { n, put: false, key: key.to_vec(), val: Vec::new() });
+            acts.push(Action { n, put: false, key: key.to_vec(), val: Vec::new(), expect: (!expect.is_empty()).then(|| expect.to_vec()) });
         }
     };
     for mut l in stdin_lines() {
@@ -339,7 +358,7 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             continue;
         }
         if let Some(o) = l.strip_prefix(b"action=") {
-            close(&mut acts, &mut open, &op, &key, &val, seen_key, seen_val, headed);
+            close(&mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val, headed);
             open = true;
             op = o.to_vec();
             if op != b"put" && op != b"delete" {
@@ -347,6 +366,7 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             }
             key.clear();
             val.clear();
+            expect.clear();
             seen_key = false;
             seen_val = false;
         } else if let Some(k) = l.strip_prefix(b"key=") {
@@ -361,6 +381,14 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             while key.last() == Some(&b'\n') {
                 key.pop();
             }
+        } else if let Some(f) = l.strip_prefix(b"if-match=") {
+            if !open {
+                d.batch_refuse(1, 1, b"?", b"?", INVALID, b"a payload line outside an action");
+            }
+            if !expect.is_empty() {
+                d.batch_refuse(1, acts.len() + 1, &op, &or_q(&key), INVALID, b"duplicate payload line 'if-match='");
+            }
+            expect = f.to_vec();
         } else if let Some(v) = l.strip_prefix(b"value_b64=") {
             if !open {
                 d.batch_refuse(1, 1, b"?", b"?", INVALID, b"a payload line outside an action");
@@ -374,7 +402,7 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             d.batch_refuse(1, acts.len() + 1, &or_q(&op), &or_q(&key), INVALID, &q(&[b"unknown payload line '", &l, b"'"]));
         }
     }
-    close(&mut acts, &mut open, &op, &key, &val, seen_key, seen_val, headed);
+    close(&mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val, headed);
     if acts.is_empty() {
         d.batch_refuse(1, 1, b"?", b"?", INVALID, b"the batch carries no actions");
     }

@@ -97,6 +97,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         Some(b"search") => crate::search::main(argv0, rest),
         Some(b"config") => crate::config::assembly::verb(&d.dir, words),
         Some(b"_hooks") => crate::hooks::main(argv0, rest),
+        Some(b"_data") => crate::data::main(&d, rest),
         Some(b"_module") => crate::private::module(rest),
         Some(b"_reserved") => crate::private::reserved(argv0, rest),
         Some(b"_builtin") => crate::private::builtin(rest),

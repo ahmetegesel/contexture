@@ -9,7 +9,7 @@ use std::io::Write;
 use std::sync::{Mutex, Once};
 
 use ctx_storage::conf::{line, records, text, Line};
-use ctx_storage::sys::{alive_since, is_file, mkdir_p, path_of, q, remove_tree};
+use ctx_storage::sys::{is_file, mkdir_p, path_of, q};
 
 use super::schema::line_value;
 use super::say;
@@ -33,7 +33,7 @@ fn clean(h: &mut Hold) {
         let _ = std::fs::remove_file(path_of(&t));
     }
     if let Some(l) = h.lock.take() {
-        remove_tree(&l);
+        ctx_storage::lockdir::release(&l, std::process::id().to_string().as_bytes());
     }
 }
 
@@ -207,45 +207,16 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
     }
     let lock = q(&[&dir, b"/config.lock"]);
     let pid = std::process::id().to_string();
-    let (mut n, mut miss, mut held) = (0, 0, false);
-    while n < 600 {
-        {
-            let mut h = hold();
-            if std::fs::create_dir(path_of(&lock)).is_ok() {
-                h.lock = Some(lock.clone());
-                if std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[pid.as_bytes(), b"\n"])).is_err() {
-                    drop(h);
-                    return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
-                }
-                held = true;
-            }
+    match ctx_storage::lockdir::take(&lock, pid.as_bytes()) {
+        Ok(()) => {}
+        Err(ctx_storage::lockdir::Fail::HolderPid) => {
+            return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)")
         }
-        if held {
-            break;
+        Err(ctx_storage::lockdir::Fail::Timeout) => {
+            return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)")
         }
-        let mut p = std::fs::read(path_of(&q(&[&lock, b"/pid"]))).unwrap_or_default();
-        while p.last() == Some(&b'\n') {
-            p.pop();
-        }
-        if p.is_empty() || !p.iter().all(u8::is_ascii_digit) {
-            miss += 1;
-            if miss >= 10 {
-                miss = 0;
-                if remove_tree(&lock) {
-                    continue;
-                }
-            }
-        } else if alive_since(&p, &q(&[&lock, b"/pid"])) {
-            miss = 0;
-        } else if remove_tree(&lock) {
-            continue;
-        }
-        n += 1;
-        std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    if !held {
-        return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
-    }
+    hold().lock = Some(lock.clone());
     let tmp = q(&[ctx, b"/config.tmp.", pid.as_bytes()]);
     // a stage that did not land stays marked, so the cleanup removes it
     let land = |h: &mut Hold| {

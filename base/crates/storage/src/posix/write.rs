@@ -1,12 +1,12 @@
-//! The single writes: store.put, store.delete, and store.promote, under the namespace lock.
+//! The single writes: store.put, store.delete, store.cond, and store.promote, under the namespace
+//! lock.
 
 use std::fs;
 use std::io::Write;
 
-use super::read::pid_of;
 use super::{done, esc, lock_dir, q, state, Drv, EXISTS, INVALID, NOT_FOUND, WRITE};
 use crate::keyrule::{whole_prefix_ok, FoldSet, PutRefusal};
-use crate::sys::{alive_since, dirname, exists, is_dir, mkdir_p, path_of, remove_tree};
+use crate::sys::{dirname, exists, is_dir, mkdir_p, path_of};
 
 impl Drv {
     /// The namespace lock's folder under the drawer's lock folder.
@@ -14,83 +14,43 @@ impl Drv {
         q(&[&lock_dir(&self.ws), b"/store-", &self.sd.ns, b".lock"])
     }
 
-    /// One try at the namespace lock: Some(true) taken with its holder pid written, Some(false)
-    /// made but its pid unwritable (nothing held), None while another holds it.
-    fn take_lock(&self, lock: &[u8]) -> Option<bool> {
-        let mut st = state();
-        if fs::create_dir(path_of(lock)).is_err() {
-            return None;
-        }
-        st.lock = Some(lock.to_vec());
-        let pid = q(&[std::process::id().to_string().as_bytes(), b"\n"]);
-        if fs::write(path_of(&q(&[lock, b"/pid"])), pid).is_ok() {
-            return Some(true);
-        }
-        super::unlock(&mut st);
-        Some(false)
-    }
-
     /// The namespace lock, a folder under the drawer's lock folder holding its holder pid,
-    /// shared by every writer of the namespace: a waiter removes a lock whose pid is gone, gives
-    /// a lock with no pid ten polls of grace for its holder to write one, and refuses a live
-    /// holder rc 2 ERR_STORAGE_LOCKED after 600 polls 0.1 s apart. The lock is the call's only
-    /// once the folder is made, so an interrupted waiter removes nothing. Once won, every batch
-    /// of the namespace a dead writer left is settled before the call goes on, and a batch
-    /// whose writer pid lives without the lock refuses the call ERR_STORAGE_LOCKED.
+    /// shared by every writer of the namespace: a waiter takes over a holder that died under the
+    /// lock guard, gives a lock with no pid ten polls of grace for its holder to write one, and
+    /// refuses a live holder rc 2 ERR_STORAGE_LOCKED after 600 polls 0.1 s apart. The lock is the
+    /// call's only once the folder is made, so an interrupted waiter removes nothing. Once won,
+    /// every batch of the namespace a dead writer left is settled before the call goes on, and a
+    /// batch whose writer pid lives without the lock refuses the call ERR_STORAGE_LOCKED.
     pub fn lock(&self, tail: &[u8]) {
         let lock = self.lock_path();
         if !mkdir_p(&dirname(&lock)) {
             self.refuse(2, WRITE, b"cannot make the storage layer's lock folder");
         }
-        let (mut n, mut miss) = (0, 0);
-        while n < 600 {
-            match self.take_lock(&lock) {
-                Some(true) => {
-                    self.recover(tail);
-                    return;
-                }
-                Some(false) => self.refuse(2, WRITE, b"cannot write the storage layer's lock holder pid"),
-                None => {}
+        let pid = std::process::id().to_string().into_bytes();
+        match crate::lockdir::take(&lock, &pid) {
+            Ok(()) => {}
+            Err(crate::lockdir::Fail::HolderPid) => {
+                self.refuse(2, WRITE, b"cannot write the storage layer's lock holder pid")
             }
-            let pid = pid_of(&lock);
-            if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) {
-                miss += 1;
-                if miss >= 10 {
-                    remove_tree(&lock);
-                    miss = 0;
-                    continue;
-                }
-            } else if alive_since(&pid, &q(&[&lock, b"/pid"])) {
-                miss = 0;
-            } else {
-                remove_tree(&lock);
-                continue;
-            }
-            n += 1;
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            Err(crate::lockdir::Fail::Timeout) => self.refuse(
+                2,
+                "ERR_STORAGE_LOCKED",
+                &q(&[b"the storage layer's namespace '", &self.sd.ns, b"' is locked (60 s timeout)", tail]),
+            ),
         }
-        self.refuse(
-            2,
-            "ERR_STORAGE_LOCKED",
-            &q(&[b"the storage layer's namespace '", &self.sd.ns, b"' is locked (60 s timeout)", tail]),
-        );
+        state().lock = Some(lock);
+        self.recover(tail);
     }
 
-    /// The namespace lock taken once, without waiting and without refusing: a lock whose pid is
-    /// gone is removed and taken; a live holder's or a pid-less one is left. False when not taken.
+    /// The namespace lock taken once, without waiting and without refusing: a lock whose holder
+    /// died is removed and taken; a live holder's or a pid-less one is left. False when not taken.
     pub fn try_lock(&self) -> bool {
-        let lock = self.lock_path();
-        for _ in 0..2 {
-            if let Some(taken) = self.take_lock(&lock) {
-                return taken;
-            }
-            let pid = pid_of(&lock);
-            if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) || alive_since(&pid, &q(&[&lock, b"/pid"])) {
-                return false;
-            }
-            remove_tree(&lock);
+        let pid = std::process::id().to_string().into_bytes();
+        if !crate::lockdir::try_take(&self.lock_path(), &pid) {
+            return false;
         }
-        false
+        state().lock = Some(self.lock_path());
+        true
     }
 
     pub fn unlock(&self) {
@@ -267,9 +227,15 @@ pub(crate) fn put(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.store_data(b"store.put", ns);
     d.key_for(key);
     d.lock(b"");
+    write_put(d, ns, key)
+}
+
+/// The put under the lock the caller holds: the twin pass, the lift, the staged value renamed
+/// onto the key, then the answer and the call's end.
+fn write_put(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
     let mut fold = FoldSet::new(d.move_own());
     let hold = !fold.moving && fold.new_reserved(key).is_some();
-    for k in d.live_for(&[key.as_slice()]) {
+    for k in d.live_for(&[key]) {
         fold.add(&k);
         if hold {
             fold.hold(&k);
@@ -353,6 +319,12 @@ pub(crate) fn delete(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         d.unlock();
         d.refuse(1, NOT_FOUND, &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]));
     }
+    write_delete(d, ns, key)
+}
+
+/// The delete under the lock the caller holds: the key's files removed, the folders it emptied
+/// pruned, then the answer and the call's end.
+fn write_delete(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
     d.lift_for(ns, key);
     let mut paths = vec![d.path(key)];
     if !d.sd.fallback.is_empty() {
@@ -377,6 +349,54 @@ pub(crate) fn delete(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.unlock();
     d.answer(&q(&[b"{\"namespace\":\"", &esc(ns), b"\",\"key\":\"", &esc(key), b"\"}\n"]));
     done()
+}
+
+/// The current value of a key the caller holds the lock for: the root's copy, else the
+/// fallback's; None when neither holds it.
+pub(crate) fn current(d: &mut Drv, key: &[u8]) -> Option<Vec<u8>> {
+    let p = d.read_path(key)?;
+    fs::read(path_of(&p)).ok()
+}
+
+/// store.cond <namespace> <put|delete> <key> <expected>: the read, the compare, and the write in
+/// one call under the namespace lock. The expected fingerprint is the lowercase SHA-256 hex of
+/// the value bytes, or the word `absent` for a create only write: a stored key then refuses
+/// ERR_ENTITY_EXISTS, and any other mismatch refuses ERR_CONFLICT before anything lands.
+pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+    d.fname = b"store.cond".to_vec();
+    if a.len() != 4 {
+        d.refuse(1, INVALID, b"store.cond takes the namespace, put or delete, the key, and the expected fingerprint");
+    }
+    let (ns, op, key, expect) = (&a[0], &a[1], &a[2], &a[3]);
+    let put = match op.as_slice() {
+        b"put" => true,
+        b"delete" => false,
+        _ => d.refuse(1, INVALID, &q(&[b"unknown condition action '", op, b"' (put or delete)"])),
+    };
+    d.store_data(b"store.cond", ns);
+    d.key_for(key);
+    d.lock(b"");
+    let now = match current(d, key) {
+        Some(v) => crate::sha256::hex(&v),
+        None => b"absent".to_vec(),
+    };
+    if expect == b"absent" {
+        if now != b"absent" {
+            d.unlock();
+            d.refuse(1, EXISTS, &q(&[b"key '", key, b"' already exists in namespace '", ns, b"'"]));
+        }
+    } else if &now != expect {
+        d.unlock();
+        d.refuse(1, "ERR_CONFLICT", &q(&[b"key '", key, b"' changed since the read"]));
+    }
+    if put {
+        write_put(d, ns, key)
+    } else if !d.key_exists(key) {
+        d.unlock();
+        d.refuse(1, NOT_FOUND, &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]));
+    } else {
+        write_delete(d, ns, key)
+    }
 }
 
 /// store.promote <namespace> <prefix>: one whole key prefix moved from the namespace's fallback

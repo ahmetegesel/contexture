@@ -46,7 +46,7 @@ impl Drawer {
     }
 }
 
-const PRIVATE: &[&[u8]] = &[b"_hooks", b"_module", b"_package", b"_reserved", b"_builtin"];
+const PRIVATE: &[&[u8]] = &[b"_hooks", b"_data", b"_module", b"_package", b"_reserved", b"_builtin"];
 
 /// The folders a glob `<root>/*/` lists, in byte order: no hidden name, no name holding a
 /// blank, none of the private command names.

@@ -29,7 +29,7 @@ use std::sync::{Mutex, MutexGuard, Once};
 
 use crate::keyrule;
 use crate::store_data;
-use crate::sys::{dirname, env_bytes, is_dir, is_root, mkdir_p, os_bytes, path_of, remove_tree, shell_pwd, stdout_writer, writable};
+use crate::sys::{dirname, env_bytes, is_dir, is_root, mkdir_p, os_bytes, path_of, shell_pwd, stdout_writer, writable};
 
 pub(crate) const READ: &str = "ERR_STORAGE_READ";
 pub(crate) const WRITE: &str = "ERR_STORAGE_WRITE";
@@ -97,7 +97,7 @@ pub(crate) fn lock_dir(ws: &[u8]) -> Vec<u8> {
 
 fn unlock(st: &mut State) {
     let Some(lock) = st.lock.take() else { return };
-    remove_tree(&lock);
+    crate::lockdir::release(&lock, std::process::id().to_string().as_bytes());
     let base = lock_dir(&st.ws);
     let mut p = dirname(&lock);
     while p != base && !is_root(&p) {
@@ -415,6 +415,7 @@ pub fn main(args: &[OsString]) -> i32 {
         b"store.get" => read::get(&mut d, &rest),
         b"store.put" => write::put(&mut d, &rest),
         b"store.delete" => write::delete(&mut d, &rest),
+        b"store.cond" => write::cond(&mut d, &rest),
         b"store.batch" => batch::batch(&mut d, &rest),
         b"store.scan" => read::scan(&mut d, &rest),
         b"store.search" => search::search(&mut d, &rest),

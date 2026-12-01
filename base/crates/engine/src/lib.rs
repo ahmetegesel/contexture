@@ -6,6 +6,7 @@ pub mod children;
 pub mod compose;
 pub mod config;
 pub mod ctx;
+pub mod data;
 pub mod discovery;
 pub mod ere;
 pub mod filter_rules;

@@ -521,7 +521,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let rest: Vec<Vec<u8>> = a[i..].to_vec();
     if env_bytes("CTX_HELP") == b"1" {
         let m: &[u8] = if command == b"exec" || command == b"dispatch" { rest.first().map_or(b"", |x| x.as_slice()) } else { &command };
-        if matches!(m, b"store.put" | b"store.delete" | b"store.batch" | b"store.promote" | b"storage.sweep") {
+        if matches!(m, b"store.put" | b"store.delete" | b"store.cond" | b"store.batch" | b"store.promote" | b"storage.sweep") {
             err_line(&q(&[b"driver-resolver: ERROR: ", m, b" refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)"]));
             return 1;
         }

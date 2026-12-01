@@ -1,0 +1,229 @@
+//! The lock folder the core writers share: `<dir>/<name>.lock`, a folder holding its holder's
+//! pid, taken by one mkdir and given back by removing it. A waiter takes over a holder that died
+//! only under a guard file the operating system locks for its taker, so no two waiters remove the
+//! same lock and a lock another writer just took is never removed, and a release removes the lock
+//! only while its pid names the releaser.
+
+use std::fs;
+
+use crate::sys::{alive_since, is_dir, path_of, q, remove_tree};
+
+/// The contract's wait: 600 polls 0.1 s apart.
+pub const POLLS: usize = 600;
+const POLL_MS: u64 = 100;
+/// A lock made without its pid yet gets this many polls for its holder to write one.
+const GRACE: usize = 10;
+/// A release waits this long for the guard before leaving the lock to a takeover.
+const RELEASE_TRIES: usize = 100;
+const RELEASE_MS: u64 = 5;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Fail {
+    /// the lock folder stood but its holder pid could not be written
+    HolderPid,
+    /// a holder kept the lock for the whole wait
+    Timeout,
+}
+
+enum Step {
+    Held,
+    Busy,
+}
+
+/// The guard's file beside the lock. It is never removed: a removal while it is open would let a
+/// second process make a new file and lock that one instead.
+fn guard_file(lock: &[u8]) -> Vec<u8> {
+    q(&[lock, b".take"])
+}
+
+/// The guard held for one step of the takeover or the release. The operating system gives it back
+/// when the holder exits, so a taker that dies leaves nothing to clear.
+struct Guard {
+    _file: fs::File,
+}
+
+fn guard(lock: &[u8]) -> Option<Guard> {
+    let f = fs::OpenOptions::new().create(true).write(true).open(path_of(&guard_file(lock))).ok()?;
+    f.try_lock().ok()?;
+    Some(Guard { _file: f })
+}
+
+/// The holder pid a lock folder names, its trailing newlines away; empty when it names none.
+pub fn holder(lock: &[u8]) -> Vec<u8> {
+    let mut b = fs::read(path_of(&q(&[lock, b"/pid"]))).unwrap_or_default();
+    while b.last() == Some(&b'\n') {
+        b.pop();
+    }
+    b
+}
+
+fn pid_ok(pid: &[u8]) -> bool {
+    !pid.is_empty() && pid.iter().all(u8::is_ascii_digit)
+}
+
+/// The lock folder made and its holder pid written, under the guard the caller holds.
+fn make(lock: &[u8], pid: &[u8]) -> Result<Step, Fail> {
+    if fs::create_dir(path_of(lock)).is_err() {
+        return Ok(Step::Busy);
+    }
+    if fs::write(path_of(&q(&[lock, b"/pid"])), q(&[pid, b"\n"])).is_err() {
+        remove_tree(lock);
+        return Err(Fail::HolderPid);
+    }
+    Ok(Step::Held)
+}
+
+/// One guarded attempt: with the guard held, a lock that stands with no live holder is removed
+/// and the lock is made; a live holder's lock, or one in its pid-less grace, is left.
+fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
+    let Some(_g) = guard(lock) else { return Ok(Step::Busy) };
+    for _ in 0..2 {
+        if !is_dir(lock) {
+            return make(lock, pid);
+        }
+        let p = holder(lock);
+        if !pid_ok(&p) {
+            *miss += 1;
+            if *miss < GRACE {
+                return Ok(Step::Busy);
+            }
+            *miss = 0;
+            remove_tree(lock);
+        } else if alive_since(&p, &q(&[lock, b"/pid"])) {
+            *miss = 0;
+            return Ok(Step::Busy);
+        } else {
+            remove_tree(lock);
+        }
+    }
+    Ok(Step::Busy)
+}
+
+/// The lock taken as its writer takes it: a wait of [`POLLS`] polls 0.1 s apart, a dead holder
+/// taken over at once, a pid-less lock given [`GRACE`] polls.
+pub fn take(lock: &[u8], pid: &[u8]) -> Result<(), Fail> {
+    let mut miss = 0;
+    for _ in 0..POLLS {
+        match attempt(lock, pid, &mut miss)? {
+            Step::Held => return Ok(()),
+            Step::Busy => {}
+        }
+        std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
+    }
+    Err(Fail::Timeout)
+}
+
+/// The lock taken once, without waiting: a lock whose holder died is removed and taken, a live
+/// holder's or a pid-less one is left. False when not taken.
+pub fn try_take(lock: &[u8], pid: &[u8]) -> bool {
+    let mut miss = 0;
+    matches!(attempt(lock, pid, &mut miss), Ok(Step::Held))
+}
+
+/// The lock given back: removed under the guard only while its pid names the releaser, so a lock
+/// another writer took over stands. A guard another process holds is waited on briefly; left
+/// standing, the lock reads dead once this process exits and the next writer takes it over.
+pub fn release(lock: &[u8], pid: &[u8]) {
+    for _ in 0..RELEASE_TRIES {
+        let Some(_g) = guard(lock) else {
+            std::thread::sleep(std::time::Duration::from_millis(RELEASE_MS));
+            continue;
+        };
+        if holder(lock) == pid {
+            remove_tree(lock);
+        }
+        return;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{holder, release, take, try_take, GRACE};
+    use crate::sys::{mkdir_p, path_of, q, remove_tree};
+
+    fn scratch(name: &str) -> Vec<u8> {
+        let base = crate::sys::env_bytes("TMPDIR");
+        let base = if base.is_empty() { b"/tmp".to_vec() } else { base };
+        let dir = q(&[&base, b"/contexture-lockdir-", &crate::sys::env_bytes("USER"), b"/", name.as_bytes(), b"/", std::process::id().to_string().as_bytes()]);
+        let _ = remove_tree(&dir);
+        assert!(mkdir_p(&dir));
+        dir
+    }
+
+    fn dead_pid() -> Vec<u8> {
+        let mut n = 900_000u32;
+        while crate::sys::alive(n.to_string().as_bytes()) {
+            n += 1;
+        }
+        n.to_string().into_bytes()
+    }
+
+    #[test]
+    fn a_dead_holders_lock_is_taken_over_and_a_live_one_is_waited_on() {
+        let dir = scratch("takeover");
+        let lock = q(&[&dir, b"/store-docs.lock"]);
+        let mine = std::process::id().to_string().into_bytes();
+        assert_eq!(take(&lock, &mine), Ok(()));
+        assert_eq!(holder(&lock), mine);
+        release(&lock, &mine);
+        assert!(!crate::sys::is_dir(&lock));
+
+        let dead = dead_pid();
+        assert!(std::fs::create_dir(path_of(&lock)).is_ok());
+        assert!(std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[&dead, b"\n"])).is_ok());
+        assert_eq!(take(&lock, &mine), Ok(()));
+        assert_eq!(holder(&lock), mine);
+        release(&lock, &mine);
+        let _ = remove_tree(&dir);
+    }
+
+    #[test]
+    fn a_release_leaves_a_lock_another_writer_took() {
+        let dir = scratch("release");
+        let lock = q(&[&dir, b"/config.lock"]);
+        let mine = std::process::id().to_string().into_bytes();
+        let other = b"999999".to_vec();
+        assert!(std::fs::create_dir(path_of(&lock)).is_ok());
+        assert!(std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[&other, b"\n"])).is_ok());
+        release(&lock, &mine);
+        assert!(crate::sys::is_dir(&lock));
+        assert_eq!(holder(&lock), other);
+        release(&lock, &other);
+        assert!(!crate::sys::is_dir(&lock));
+        let _ = remove_tree(&dir);
+    }
+
+    #[test]
+    fn a_lock_made_without_its_pid_gets_its_grace() {
+        let dir = scratch("grace");
+        let lock = q(&[&dir, b"/store-g.lock"]);
+        let mine = std::process::id().to_string().into_bytes();
+        assert!(std::fs::create_dir(path_of(&lock)).is_ok());
+        let mut miss = 0;
+        for _ in 0..GRACE - 1 {
+            assert!(matches!(super::attempt(&lock, &mine, &mut miss), Ok(super::Step::Busy)));
+        }
+        assert_eq!(miss, GRACE - 1);
+        assert!(matches!(super::attempt(&lock, &mine, &mut miss), Ok(super::Step::Held)));
+        assert_eq!(holder(&lock), mine);
+        release(&lock, &mine);
+        let _ = remove_tree(&dir);
+    }
+
+    #[test]
+    fn the_take_without_waiting_leaves_a_live_holders_lock() {
+        let dir = scratch("try");
+        let lock = q(&[&dir, b"/store-t.lock"]);
+        let mine = std::process::id().to_string().into_bytes();
+        assert!(std::fs::create_dir(path_of(&lock)).is_ok());
+        assert!(std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[&mine, b"\n"])).is_ok());
+        assert!(!try_take(&lock, b"999998"));
+        assert_eq!(holder(&lock), mine);
+        release(&lock, &mine);
+        assert!(!crate::sys::is_dir(&lock));
+        assert!(try_take(&lock, b"999998"));
+        assert_eq!(holder(&lock), b"999998");
+        release(&lock, b"999998");
+        let _ = remove_tree(&dir);
+    }
+}
