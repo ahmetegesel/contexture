@@ -1,13 +1,14 @@
 //! The Windows safety minimum on the hosted runner: the path grammar over drive and UNC roots,
 //! the placed names and the drawer entered from a drive path holding a space, a put and a get
 //! through the placed resolver, the namespace and configuration locks (a live holder waited on,
-//! a reused pid taken at once), the storage freeze, the rename retries and the refusal past the
-//! budget, liveness with a reused pid, and local time.
+//! a reused pid taken at once, and a pid created within the five second slack still live), the
+//! storage freeze, the rename retries and the refusal past the budget, liveness with a reused
+//! pid, an upward walk ending at a drive root under a timeout, and local time.
 #![cfg(windows)]
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -99,6 +100,12 @@ fn root_grammar_over_drive_and_unc_roots() {
     assert_eq!(sys::base_name(&OsString::from("C:\\ws\\.contexture\\ctx.exe")), b"ctx".as_slice());
     assert_eq!(sys::base_name(&OsString::from("C:\\ws\\CTX.EXE")), b"CTX".as_slice());
     assert_eq!(sys::placed(b"C:/ws/.contexture/ctx"), b"C:/ws/.contexture/ctx.exe".as_slice());
+    let w = workspace("enter");
+    let b = sys::os_bytes(w.as_os_str());
+    fs::create_dir_all(w.join("sub")).unwrap();
+    assert_eq!(sys::enter(&b), Some(b.clone()));
+    assert_eq!(sys::enter(&sys::q(&[&b, b"/sub/.."])), Some(b));
+    assert_eq!(sys::enter(b"C:/"), Some(b"C:/".to_vec()));
 }
 
 #[test]
@@ -133,6 +140,7 @@ fn a_placed_put_and_get_answer() {
     let o = resolver(&w, &["store.get", "m", "x/q"], "");
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(o.stdout, b"q\n".to_vec());
+    assert!(!w.join(".contexture/tmp/driver-verdicts").exists(), "the core posix driver skips the handshake");
 }
 
 #[test]
@@ -150,7 +158,29 @@ fn a_live_namespace_lock_is_waited_on_and_taken_over_at_its_holders_end() {
     end(live);
     let o = put.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert!(t.elapsed() < Duration::from_millis(2500), "the put took {:?} past the holder's end", t.elapsed());
+    assert!(t.elapsed() < Duration::from_millis(1000), "the put took {:?} past the holder's end", t.elapsed());
+    assert_eq!(fs::read(w.join("data/z/q.md")).unwrap(), b"q\n".to_vec());
+}
+
+#[test]
+fn a_lock_naming_a_process_created_within_the_slack_is_waited_on() {
+    let w = workspace("lock-slack");
+    place(&w);
+    let live = holder();
+    let pid = lock(&w, "store-m.lock", live.id());
+    let old = SystemTime::now() - Duration::from_secs(1);
+    fs::OpenOptions::new().write(true).open(&pid).unwrap().set_modified(old).unwrap();
+    let mut c = Command::new(w.join(".contexture/storage/scripts/driver-resolver.exe"));
+    c.args(["store.put", "m", "z/q"]).current_dir(&w).env("CTX_ROOT", &w).env_remove("CTX_DIR").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut put = c.spawn().unwrap();
+    put.stdin.take().unwrap().write_all(b"q\n").unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!w.join("data/z/q.md").exists(), "a live holder inside the slack is not taken over");
+    let t = Instant::now();
+    end(live);
+    let o = put.wait_with_output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(t.elapsed() < Duration::from_millis(1000), "the put took {:?} past the holder's end", t.elapsed());
     assert_eq!(fs::read(w.join("data/z/q.md")).unwrap(), b"q\n".to_vec());
 }
 
@@ -184,8 +214,45 @@ fn a_live_configuration_lock_is_waited_on_and_taken_over_at_its_holders_end() {
     end(live);
     let o = c.wait_with_output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert!(t.elapsed() < Duration::from_millis(2500), "the write took {:?} past the holder's end", t.elapsed());
+    assert!(t.elapsed() < Duration::from_millis(1000), "the write took {:?} past the holder's end", t.elapsed());
     assert_eq!(fs::read_to_string(w.join(".contexture/config")).unwrap(), "search.timeout: 11\n");
+}
+
+#[test]
+fn a_configuration_lock_naming_a_process_created_within_the_slack_is_waited_on() {
+    let w = workspace("config-slack");
+    place(&w);
+    let live = holder();
+    let pid = lock(&w, "config.lock", live.id());
+    let old = SystemTime::now() - Duration::from_secs(1);
+    fs::OpenOptions::new().write(true).open(&pid).unwrap().set_modified(old).unwrap();
+    let mut cmd = ctx(&w);
+    cmd.args(["search", "config", "set", "timeout", "11"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let c = cmd.spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!w.join(".contexture/config").exists(), "a live holder inside the slack is not taken over");
+    let t = Instant::now();
+    end(live);
+    let o = c.wait_with_output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(t.elapsed() < Duration::from_millis(1000), "the write took {:?} past the holder's end", t.elapsed());
+    assert_eq!(fs::read_to_string(w.join(".contexture/config")).unwrap(), "search.timeout: 11\n");
+}
+
+#[test]
+fn a_configuration_lock_naming_a_process_created_after_its_file_is_taken_at_once() {
+    let w = workspace("config-reused");
+    place(&w);
+    let live = holder();
+    let pid = lock(&w, "config.lock", live.id());
+    let old = SystemTime::now() - Duration::from_secs(10);
+    fs::OpenOptions::new().write(true).open(&pid).unwrap().set_modified(old).unwrap();
+    let t = Instant::now();
+    let o = ctx(&w).args(["search", "config", "set", "timeout", "11"]).stdin(Stdio::null()).output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(t.elapsed() < Duration::from_millis(2500), "a reused pid was waited on {:?}", t.elapsed());
+    assert_eq!(fs::read_to_string(w.join(".contexture/config")).unwrap(), "search.timeout: 11\n");
+    end(live);
 }
 
 #[test]
@@ -247,6 +314,8 @@ fn alive_since_tells_a_reused_pid_off_by_the_file_it_names() {
     let f = w.join("writer.pid");
     fs::write(&f, format!("{}\n", live.id())).unwrap();
     assert!(sys::alive_since(live.id().to_string().as_bytes(), &sys::os_bytes(f.as_os_str())), "a fresh file names its live writer");
+    fs::OpenOptions::new().write(true).open(&f).unwrap().set_modified(SystemTime::now() - Duration::from_secs(1)).unwrap();
+    assert!(sys::alive_since(live.id().to_string().as_bytes(), &sys::os_bytes(f.as_os_str())), "a process created within the five seconds still names its writer");
     fs::OpenOptions::new().write(true).open(&f).unwrap().set_modified(SystemTime::now() - Duration::from_secs(10)).unwrap();
     assert!(sys::alive(live.id().to_string().as_bytes()), "the process is still alive");
     assert!(!sys::alive_since(live.id().to_string().as_bytes(), &sys::os_bytes(f.as_os_str())), "a process created ten seconds after the file is a reused pid");
@@ -263,6 +332,35 @@ fn alive_since_tells_a_reused_pid_off_by_the_file_it_names() {
 }
 
 #[test]
+fn an_upward_walk_ends_at_a_drive_root() {
+    let dir = std::env::temp_dir().join(format!("ctx-no-drawer-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("driver-resolver.exe");
+    fs::copy(env!("CARGO_BIN_EXE_ctx"), &exe).unwrap();
+    let mut c = Command::new(&exe);
+    c.current_dir(&dir).env_remove("CTX_DIR").env_remove("CTX_ROOT").stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut child = c.spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            let mut err = String::new();
+            child.stderr.take().unwrap().read_to_string(&mut err).unwrap();
+            assert_eq!(status.code(), Some(2), "{err}");
+            assert!(err.contains("could not locate .contexture"), "{err}");
+            break;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("the upward walk did not end at the drive root");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_unc_drawer_enters_where_the_runner_reaches_one() {
     let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("windows-minimum").join("unc");
     let b = sys::os_bytes(base.as_os_str());
@@ -276,6 +374,7 @@ fn a_unc_drawer_enters_where_the_runner_reaches_one() {
     }
     let w = unc;
     place(&w);
+    assert!(sys::enter(&sys::os_bytes(w.as_os_str())).is_some(), "a UNC drawer enters");
     let o = ctx(&w).args(["unit", "list"]).output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(String::from_utf8_lossy(&o.stdout), "no units yet\n");

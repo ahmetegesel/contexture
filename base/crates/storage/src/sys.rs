@@ -175,6 +175,11 @@ pub fn alive(pid: &[u8]) -> bool {
     }
 }
 
+/// The slack the Windows reuse rule gives a process that started after the file that names it,
+/// in FILETIME units.
+#[cfg(any(windows, test))]
+const REUSE_SLACK_100NS: u64 = 5_000_000;
+
 /// Whether the pid names a live process that could be the writer whose file this is: the plain
 /// liveness above, and off unix the process's creation time against the file's modified time,
 /// so a pid another process took more than five seconds after the file was written reads dead.
@@ -210,7 +215,7 @@ pub fn alive_since(pid: &[u8], file: &[u8]) -> bool {
         }
         let Some(f) = file_time(file) else { return true };
         let Some(p) = filetime_us(created) else { return true };
-        p <= f + 5_000_000
+        p <= f + REUSE_SLACK_100NS
     }
 }
 
@@ -1100,5 +1105,10 @@ mod tests {
         assert_eq!(dirname(b"a"), b".");
         assert_eq!(dirname(b"a//b"), b"a");
         assert_eq!(dirname(b""), b".");
+    }
+
+    #[test]
+    fn the_windows_reuse_slack_is_five_seconds() {
+        assert_eq!(super::REUSE_SLACK_100NS, 5 * 10_000_000);
     }
 }

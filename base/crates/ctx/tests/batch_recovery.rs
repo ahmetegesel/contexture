@@ -7,6 +7,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+#[cfg(windows)]
+use std::time::Duration;
 
 /// The entry named as the shell names it: a copy of this binary under that name on Windows,
 /// where arg0 cannot name an entry.
@@ -382,4 +384,47 @@ fn a_data_read_makes_no_scratch_folder_to_look_for_a_stage() {
         assert_eq!(o.status.code(), Some(0), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
         assert!(!w.join(".contexture/tmp").exists(), "{args:?} made the drawer's scratch folder");
     }
+}
+
+/// The stage's log rewritten under a live pid that took the dead writer's number, the stage
+/// folder's own time left where it was.
+#[cfg(windows)]
+fn restage(w: &Path, stage: &Path, pid: u32) {
+    fs::write(stage.join("log"), format!("{}{}", head(pid, "m", w), LOG)).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn a_stage_naming_a_process_created_within_the_slack_is_left_live() {
+    let (w, before, s) = crashed("stage-slack", dead_pid(), LOG);
+    fs::remove_dir_all(w.join(".contexture/tmp/locks")).unwrap();
+    std::thread::sleep(Duration::from_millis(1200));
+    let live = held("stage-slack-live");
+    restage(&w, &s, live.id());
+    let partial = tree(&w, "data");
+    let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
+    assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stderr), refusal("store.put", live.id()));
+    assert_eq!(tree(&w, "data"), partial, "nothing lands and nothing rolls back");
+    assert!(s.join("log").is_file(), "the stage stays");
+    end(live);
+    let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(tree(&w, "data"), plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]), "the stage settled once the pid was dead");
+    assert!(!s.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_stage_naming_a_process_created_after_its_file_by_the_slack_is_settled() {
+    let (w, before, s) = crashed("stage-reused", dead_pid(), LOG);
+    fs::remove_dir_all(w.join(".contexture/tmp/locks")).unwrap();
+    std::thread::sleep(Duration::from_secs(6));
+    let live = held("stage-reused-live");
+    restage(&w, &s, live.id());
+    let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(tree(&w, "data"), plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]), "the reused pid's stage rolled back");
+    assert!(!s.exists());
+    end(live);
 }
