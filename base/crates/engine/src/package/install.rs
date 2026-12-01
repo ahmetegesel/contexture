@@ -261,12 +261,12 @@ impl In {
         check()?;
         self.read_manifest()?;
         self.host_ok()?;
+        self.preflight()?;
+        check()?;
         if self.m.kind != b"driver" {
             self.phase = b"pre";
             self.feature_probe()?;
         }
-        self.preflight()?;
-        check()?;
         if self.m.kind == b"driver" {
             self.driver_pre()?;
         }

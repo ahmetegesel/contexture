@@ -146,6 +146,16 @@ describe.concurrent('the declared probe at install', () => {
     expect(existsSync(join(sb, 'presence-ran'))).toBe(false);
   });
 
+  it('[modules-r16] a refused package runs no probe', async () => {
+    const sb = sandbox('refused');
+    const refused = packageWith(join(sb, 'plugins'), 'refused', ['# part: module modules/absent', '# probe: hooks/probe']);
+    put(join(refused, 'hooks/probe'), '#!/bin/sh\ntouch refused-probe-ran\nexit 3\n', 0o755);
+    const r = await run(sb, ['package', 'install', refused]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('declared part is missing: module modules/absent');
+    expect(existsSync(join(sb, 'refused-probe-ran'))).toBe(false);
+  });
+
   it('[modules-r16, the-engine-r22] catalog and info answer os and needs as found and met, in JSON and text', async () => {
     const sb = sandbox('answers');
     const path = tool(sb, 'tool', '#!/bin/sh\necho "tool 1.2.3"\n');
