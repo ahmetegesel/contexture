@@ -405,6 +405,29 @@ fn a_sh_verb_runs() {
 }
 
 #[test]
+fn a_computed_help_hook_runs() {
+    let w = workspace("shell-helpfrom");
+    place(&w);
+    module_scripts(&w, &[("computed", "# summary: a verb with computed help\n# help-from: code\n#!/bin/sh\n[ \"${CTX_HELP:-}\" = 1 ] && { echo \"computed help ran\"; exit 0; }\necho ran\n")]);
+    let o = ctx(&w).args(["m", "help", "computed"]).stdin(Stdio::null()).output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("computed help ran"), "{}", String::from_utf8_lossy(&o.stdout));
+    let o = verb(&w, "computed");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "ran\n");
+}
+
+#[test]
+fn a_module_search_child_runs() {
+    let w = workspace("shell-search");
+    place(&w);
+    module_scripts(&w, &[("search", "#!/bin/sh\n# summary: answers no rows\nprintf '{\"total\":0,\"rows\":[]}\\n'\n")]);
+    let o = ctx(&w).args(["search", "anything", "--module=m"]).stdin(Stdio::null()).output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("m:"), "{}", String::from_utf8_lossy(&o.stdout));
+}
+
+#[test]
 fn a_crlf_shebang_verb_runs() {
     let w = workspace("shell-crlf");
     place(&w);

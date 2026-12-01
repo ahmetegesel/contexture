@@ -154,6 +154,25 @@ async function main(): Promise<void> {
   ]);
 
   steps.push([
+    'package',
+    () => {
+      const info = ok(run(ctx, ['package', 'info', 'toolchain-filters'], { cwd: ws }), 'ctx package info toolchain-filters');
+      if (!info.stdout.includes('toolchain-filters')) throw new Error(`info said ${JSON.stringify(info.stdout)}`);
+      ok(run(ctx, ['package', 'install', 'toolchain-filters'], { cwd: ws }), 'ctx package install toolchain-filters');
+    },
+  ]);
+
+  steps.push([
+    'filter',
+    () => {
+      const errors = Array.from({ length: 25 }, (_, i) => `error: planted ${i + 1}`).join('\\n');
+      const r = ok(run(ctx, ['run', '--filter=compiler-errors', 'sh', '-c', `printf '${errors}\\n'`], { cwd: ws }), 'ctx run with a module filter');
+      if (!r.stdout.includes('elided 5 additional errors')) throw new Error(`the filter did not cap the cascade: ${JSON.stringify(r.stdout.slice(0, 200))}`);
+      if (r.stdout.includes('error: planted 25')) throw new Error('the raw stream passed through, so the filter did not run');
+    },
+  ]);
+
+  steps.push([
     'run',
     () => {
       const script = join(ws, 'smoke.sh');
