@@ -429,8 +429,8 @@ fn a_module_search_child_runs() {
 
 #[test]
 fn a_child_started_through_the_git_root_gets_its_usr_bin_first() {
-    let Some(sh) = sys::which(b"sh") else { return };
-    let Some(root) = sh.root.clone() else { return };
+    let sh = sys::which(b"sh").expect("the Windows runner has Git for Windows' sh");
+    let root = sh.root.clone().expect("sh resolves at the Git for Windows root");
     let w = workspace("which-path");
     let script = w.join("echo-path");
     fs::write(&script, "#!/bin/sh\nprintf '%s\\n' \"$PATH\"\n").unwrap();
@@ -481,9 +481,19 @@ fn a_verb_whose_interpreter_is_found_nowhere_answers_127_naming_it() {
     let o = verb(&w, "nope");
     assert_eq!(o.status.code(), Some(127), "{}", String::from_utf8_lossy(&o.stderr));
     let e = String::from_utf8_lossy(&o.stderr);
-    assert!(e.contains("interpreter interp not found"), "{e}");
+    assert!(e.lines().any(|l| l.starts_with("ctx: ") && l.contains("interpreter interp not found")), "{e}");
     assert!(e.contains("Git for Windows provides sh, bash, and awk"), "{e}");
     assert!(o.stdout.is_empty());
+}
+
+#[test]
+fn a_bat_verb_runs() {
+    let w = workspace("shell-bat");
+    place(&w);
+    module_scripts(&w, &[("hello.bat", "# summary: a bat verb\r\n@echo batty\r\n@exit /b 0\r\n")]);
+    let o = verb(&w, "hello.bat");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("batty"), "{}", String::from_utf8_lossy(&o.stdout));
 }
 
 #[test]

@@ -1422,6 +1422,7 @@ mod tests {
         assert_eq!(shebang(b"#! /usr/bin/env bash \r"), Some((b"/usr/bin/env".to_vec(), b"bash".to_vec())));
         assert_eq!(shebang(b"#!/usr/bin/awk -f\t\n"), Some((b"/usr/bin/awk".to_vec(), b"-f".to_vec())));
         assert_eq!(shebang(b"#!/usr/bin/env -S sh -e"), Some((b"/usr/bin/env".to_vec(), b"-S sh -e".to_vec())));
+        assert_eq!(shebang(b"#!C:/Program Files/Git/bin/sh"), Some((b"C:/Program".to_vec(), b"Files/Git/bin/sh".to_vec())));
         assert_eq!(shebang(b"#!/bin/sh\r\n"), Some((b"/bin/sh".to_vec(), Vec::new())));
         assert_eq!(shebang(b"# !/bin/sh"), None);
         assert_eq!(shebang(b"#!"), None);
@@ -1460,5 +1461,32 @@ mod tests {
     fn a_programs_unix_answer_is_the_file_itself() {
         let c = super::program(b"/bin/sh").unwrap();
         assert_eq!(c.get_program().as_encoded_bytes(), b"/bin/sh");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn system32_is_recognized_in_either_separator() {
+        let root = super::env_bytes("SystemRoot");
+        assert!(!root.is_empty(), "SystemRoot is set on Windows");
+        let b = String::from_utf8_lossy(&root).replace('/', "\\");
+        let b = b.trim_end_matches('\\');
+        assert!(super::is_system32(format!("{b}\\System32").as_bytes()));
+        assert!(super::is_system32(format!("{b}/System32/").as_bytes()));
+        assert!(super::is_system32(format!("{b}\\System32\\OpenSSH").as_bytes()));
+        assert!(!super::is_system32(format!("{b}\\System32x").as_bytes()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_child_path_opens_with_the_root_usr_bin() {
+        let mut c = std::process::Command::new("sh");
+        super::child_path(&mut c, b"C:\\review-win-b\\git");
+        let path = c
+            .get_envs()
+            .find(|(k, _)| k.to_string_lossy().as_ref() == "PATH")
+            .and_then(|(_, v)| v)
+            .map(|v| v.as_encoded_bytes().to_vec())
+            .expect("child_path sets PATH");
+        assert!(path.starts_with(b"C:\\review-win-b\\git\\usr\\bin"), "{}", String::from_utf8_lossy(&path));
     }
 }
