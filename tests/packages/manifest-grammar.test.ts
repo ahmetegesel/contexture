@@ -159,6 +159,12 @@ describe.concurrent('ctx _package: the package manifest grammar', () => {
     expect((await pkgv(f, 'validate')).code).toBe(1);
   });
 
+  it('[the-engine-r23, modules-r16] an empty needs line names its own field', async () => {
+    const f = manifest('empty-needs', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs:']);
+    const r = await pkgv(f, 'validate');
+    expect([r.code, r.stderr]).toEqual([1, 'package-file: error: line 5: the needs field is empty\n']);
+  });
+
   it('[modules-r16, plugins-r9] a templates part refuses rc1 naming the retired type', async () => {
     const f = manifest('retiredtemplate', [...HEAD, 'kind: feature', 'part: templates templates']);
     const r = await pkgv(f, 'validate');

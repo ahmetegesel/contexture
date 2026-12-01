@@ -131,6 +131,7 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                     (true, b"pitch") => b"the pitch is empty",
                     (true, b"when") => b"the when field is empty",
                     (true, b"os") => b"the os field is empty",
+                    (true, b"needs") => b"the needs field is empty",
                     (true, b"probe") => b"the probe field is empty",
                     (true, _) => b"the tags field is empty",
                     (false, _) => b"malformed field line (expected '# <field>: <value>')",
