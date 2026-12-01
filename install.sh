@@ -21,9 +21,9 @@ usage: install.sh [options]
 Fresh-workspace installer for contexture (git-agnostic, POSIX /bin/sh).
 Handles fresh installs only; existing workspaces see docs/adoption.md#updating.
 From v0.86.0 on it downloads the release's archive for this platform (macOS
-arm64 or x86_64, Linux x86_64 or arm64, Windows x86_64 or arm64 under Git
-Bash, MSYS or Cygwin) and checks it against the release's SHA256SUMS; an older
-tag installs from its source tarball.
+arm64 or x86_64, Linux x86_64 or arm64) and checks it against the release's
+SHA256SUMS; from v0.87.0 Windows x86_64 and arm64 under Git Bash, MSYS or
+Cygwin are included; an older tag installs from its source tarball.
 
 options:
   --non-interactive       Do not open /dev/tty; install core plus --plugins only
