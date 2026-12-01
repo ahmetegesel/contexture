@@ -1454,4 +1454,11 @@ mod tests {
             assert_eq!(program_name(b"C:/tools/x.com"), b"x.com");
         }
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_programs_unix_answer_is_the_file_itself() {
+        let c = super::program(b"/bin/sh").unwrap();
+        assert_eq!(c.get_program().as_encoded_bytes(), b"/bin/sh");
+    }
 }

@@ -379,3 +379,85 @@ fn a_unc_drawer_enters_where_the_runner_reaches_one() {
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(String::from_utf8_lossy(&o.stdout), "no units yet\n");
 }
+
+/// The module m with a module file and the scripts given, so ctx m <name> dispatches to each.
+fn module_scripts(ws: &Path, files: &[(&str, &str)]) {
+    let m = ws.join(".contexture/modules/m");
+    fs::create_dir_all(m.join("scripts")).unwrap();
+    fs::write(m.join("module"), "# summary: the Windows script cases\n").unwrap();
+    for (name, body) in files {
+        fs::write(m.join("scripts").join(name), body).unwrap();
+    }
+}
+
+fn verb(w: &Path, name: &str) -> Output {
+    ctx(w).args(["m", name]).stdin(Stdio::null()).output().unwrap()
+}
+
+#[test]
+fn a_sh_verb_runs() {
+    let w = workspace("shell-sh");
+    place(&w);
+    module_scripts(&w, &[("hello", "#!/bin/sh\n# summary: says hi\necho hi\n")]);
+    let o = verb(&w, "hello");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "hi\n");
+}
+
+#[test]
+fn a_crlf_shebang_verb_runs() {
+    let w = workspace("shell-crlf");
+    place(&w);
+    module_scripts(&w, &[("crlf", "#!/bin/sh\r\n# summary: a crlf checkout\r\necho crlf\r\n")]);
+    let o = verb(&w, "crlf");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("crlf"), "{}", String::from_utf8_lossy(&o.stdout));
+}
+
+#[test]
+fn a_verb_with_no_shebang_runs_through_sh() {
+    let w = workspace("shell-plain");
+    place(&w);
+    module_scripts(&w, &[("plain", "# summary: no shebang here\necho plain\n")]);
+    let o = verb(&w, "plain");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "plain\n");
+}
+
+#[test]
+fn a_cmd_verb_runs() {
+    let w = workspace("shell-cmd");
+    place(&w);
+    module_scripts(&w, &[("win.cmd", "# summary: a cmd verb\r\n@echo cmdy\r\n@exit /b 0\r\n")]);
+    let o = verb(&w, "win.cmd");
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("cmdy"), "{}", String::from_utf8_lossy(&o.stdout));
+}
+
+#[test]
+fn a_verb_whose_interpreter_is_found_nowhere_answers_127_naming_it() {
+    let w = workspace("shell-missing");
+    place(&w);
+    module_scripts(&w, &[("nope", "#!/no/such/interp\n# summary: an interpreter found nowhere\necho never\n")]);
+    let o = verb(&w, "nope");
+    assert_eq!(o.status.code(), Some(127), "{}", String::from_utf8_lossy(&o.stderr));
+    let e = String::from_utf8_lossy(&o.stderr);
+    assert!(e.contains("interpreter interp not found"), "{e}");
+    assert!(e.contains("Git for Windows provides sh, bash, and awk"), "{e}");
+    assert!(o.stdout.is_empty());
+}
+
+#[test]
+fn ctx_run_resolves_a_cmd_through_pathext() {
+    let w = workspace("shell-pathext");
+    place(&w);
+    let tools = w.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    fs::write(tools.join("say.cmd"), "@echo pathext\r\n").unwrap();
+    let mut c = ctx(&w);
+    c.args(["run", "say"]).stdin(Stdio::null()).env("PATH", format!("{};{}", tools.display(), std::env::var("PATH").unwrap_or_default()));
+    let o = c.output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("pathext"), "{}", String::from_utf8_lossy(&o.stdout));
+}
+
