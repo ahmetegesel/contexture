@@ -21,12 +21,15 @@ describe.concurrent('the composed framing of a renamed module', () => {
   it('[modules-r15, modules-r19] frames every clause of an automatically renamed module in each block and its @module header with both names', async () => {
     const sb = sandbox();
     put(join(sb, '.contexture/modules/docs/module'), '# summary: the workspace docs fixture\n');
+    put(join(sb, '.contexture/modules/docs/laws'), '@append @laws\n  workspace-docs: a workspace law\n');
     const p = newPkg(sb, 'pkgdocs');
     renamedModule(p, 'docs');
     const r = await installPkg(sb, p);
     expect(r.code).toBe(0);
     expect(r.stderr).not.toMatch(/error|refus/);
     const g = layer(sb);
+    expect(moduleBlock(g, 'docs')).not.toContain('(module docs, originally');
+    expect(count(g, /^ {2}workspace-docs: a workspace law$/)).toBe(1);
     expect(moduleBlock(g, 'pkgdocs-docs')).toMatch(/^ {2}\(module pkgdocs-docs, originally docs\)$/m);
     expect(moduleBlock(g, 'pkgdocs-docs')).toMatch(/^ {2}help: ctx pkgdocs-docs help$/m);
     expect(blockClauses(g, 'laws')).toContain('docs-law');
