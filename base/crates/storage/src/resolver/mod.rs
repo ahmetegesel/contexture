@@ -181,9 +181,11 @@ pub(crate) struct Res {
 }
 
 impl Res {
-    /// A command for a driver: the file itself, or /bin/sh reading it as a script when the file
-    /// is no binary and has no #! line (a shell runs such a file so).
-    fn command(&self, prog: &[u8], args: &[&[u8]], as_script: bool) -> Command {
+    /// A command for a driver: the file itself, or sh reading it as a script when the file is
+    /// no binary and has no #! line (a shell runs such a file so); on Windows the file's own
+    /// first line picks the program, the Git for Windows root first.
+    fn command(&self, prog: &[u8], args: &[&[u8]], as_script: bool) -> Result<Command, Vec<u8>> {
+        #[cfg(unix)]
         let mut c = if as_script {
             let mut c = Command::new("/bin/sh");
             c.arg(path_of(prog));
@@ -191,12 +193,41 @@ impl Res {
         } else {
             Command::new(path_of(prog))
         };
+        #[cfg(windows)]
+        let mut c = if as_script {
+            let Some(sh) = crate::sys::which(b"sh") else { return Err(b"sh".to_vec()) };
+            let mut c = Command::new(path_of(&sh.path));
+            if let Some(root) = &sh.root {
+                crate::sys::child_path(&mut c, root);
+            }
+            c.arg(path_of(prog));
+            c
+        } else {
+            crate::sys::program(prog)?
+        };
+        #[cfg(not(any(unix, windows)))]
+        let mut c = Command::new(path_of(prog));
         c.args(args.iter().map(|a| path_of(a).into_os_string()));
         for (k, v) in &self.env {
             c.env(path_of(k), path_of(v));
         }
         crate::entry::child(&mut c);
-        c
+        Ok(c)
+    }
+
+    /// The answer for a part whose interpreter is found nowhere: the line and 127, into the
+    /// given stderr file or this process's own.
+    fn missing(&self, path: &[u8], name: &[u8], errf: Option<&std::fs::File>) -> (i32, Vec<u8>) {
+        let line = q(&[b"ctx: ", &crate::sys::missing_interpreter(path, name), b"\n"]);
+        match errf {
+            Some(mut f) => {
+                let _ = f.write_all(&line);
+            }
+            None => {
+                let _ = std::io::stderr().write_all(&line);
+            }
+        }
+        (127, Vec::new())
     }
 
     /// `<driver> capability` from /dev/null, its stderr to the file given (else nowhere): the
@@ -204,19 +235,25 @@ impl Res {
     /// shell's exit code, its line written to the file given. The call is the child in flight,
     /// so a signal while the gate holds a stage ends it with the resolver.
     fn capture(&self, path: &[u8], errf: Option<&std::fs::File>) -> (i32, Vec<u8>) {
-        let run = |as_script: bool| {
-            let mut c = self.command(path, &[b"capability"], as_script);
+        let run = |c: &mut Command| {
             c.stdin(Stdio::null()).stdout(Stdio::piped());
             c.stderr(match errf.and_then(|f| f.try_clone().ok()) {
                 Some(f) => Stdio::from(f),
                 None => Stdio::null(),
             });
-            let out = start(&mut c)?.wait_with_output();
+            let out = start(c)?.wait_with_output();
             ended();
             out
         };
-        let r = match run(false) {
-            Err(e) if e.raw_os_error() == Some(ENOEXEC) => run(true),
+        let mut first = match self.command(path, &[b"capability"], false) {
+            Ok(c) => c,
+            Err(name) => return self.missing(path, &name, errf),
+        };
+        let r = match run(&mut first) {
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => match self.command(path, &[b"capability"], true) {
+                Ok(mut c) => run(&mut c),
+                Err(name) => return self.missing(path, &name, errf),
+            },
             r => r,
         };
         match r {
@@ -237,14 +274,26 @@ impl Res {
     /// One drain probe: `<source driver> storage.health <ns>` from /dev/null, its answer into the
     /// probe file, its stderr nowhere; the take's signal handler stops it.
     fn probe(&self, src: &[u8], ns: &[u8], answer: std::fs::File) -> i32 {
-        let spawn = |as_script: bool| {
-            let mut c = self.command(src, &[b"storage.health", ns], as_script);
+        let spawn = |mut c: Command| -> std::io::Result<std::process::Child> {
             c.stdin(Stdio::null()).stderr(Stdio::null());
             c.stdout(answer.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null()));
             start(&mut c)
         };
-        let child = match spawn(false) {
-            Err(e) if e.raw_os_error() == Some(ENOEXEC) => spawn(true),
+        let first = match self.command(src, &[b"storage.health", ns], false) {
+            Ok(c) => c,
+            Err(name) => {
+                self.missing(src, &name, None);
+                return 127;
+            }
+        };
+        let child = match spawn(first) {
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => match self.command(src, &[b"storage.health", ns], true) {
+                Ok(c) => spawn(c),
+                Err(name) => {
+                    self.missing(src, &name, None);
+                    return 127;
+                }
+            },
             r => r,
         };
         let mut child = match child {
@@ -269,9 +318,21 @@ impl Res {
             let rel = path.strip_prefix(b"./").unwrap_or(path);
             if self.pwd.ends_with(b"/") { cat(&self.pwd, rel) } else { q(&[&self.pwd, b"/", rel]) }
         };
-        let mut e = self.command(&full, &args, false).arg0(path_of(path)).exec();
+        let mut e = match self.command(&full, &args, false) {
+            Ok(mut c) => c.arg0(path_of(path)).exec(),
+            Err(name) => {
+                err_line(&q(&[b"ctx: ", &crate::sys::missing_interpreter(path, &name)]));
+                std::process::exit(127)
+            }
+        };
         if e.raw_os_error() == Some(ENOEXEC) {
-            e = self.command(&full, &args, true).exec();
+            e = match self.command(&full, &args, true) {
+                Ok(mut c) => c.arg0(path_of(path)).exec(),
+                Err(name) => {
+                    err_line(&q(&[b"ctx: ", &crate::sys::missing_interpreter(path, &name)]));
+                    std::process::exit(127)
+                }
+            };
         }
         err_line(&spawn_line(&self.me, path, &e));
         std::process::exit(spawn_rc(&e))
@@ -280,7 +341,14 @@ impl Res {
     #[cfg(not(unix))]
     fn exec(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
         let args: Vec<&[u8]> = std::iter::once(self.method.as_slice()).chain(a.iter().map(|x| x.as_slice())).collect();
-        match self.command(path, &args, false).status() {
+        let c = match self.command(path, &args, false) {
+            Ok(c) => c,
+            Err(name) => {
+                err_line(&q(&[b"ctx: ", &crate::sys::missing_interpreter(path, &name)]));
+                std::process::exit(127)
+            }
+        };
+        match c.status() {
             Ok(s) => std::process::exit(status_rc(s)),
             Err(e) => {
                 err_line(&spawn_line(&self.me, path, &e));

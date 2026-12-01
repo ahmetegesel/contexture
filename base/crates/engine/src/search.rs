@@ -529,12 +529,32 @@ fn child(d: &Drawer, m: &[u8], md: &[u8], args: &[Vec<u8>], io: &[u8], scratch: 
         let mut c = Command::new(path_of(&d.ctx_bin()));
         c.arg(path_of(m)).arg("search");
         c
-    } else if searchable(&file) {
-        Command::new(path_of(&file))
     } else {
-        let mut c = Command::new("sh");
-        c.arg(path_of(&file));
-        c
+        #[cfg(unix)]
+        {
+            if searchable(&file) {
+                Command::new(path_of(&file))
+            } else {
+                let mut c = Command::new("sh");
+                c.arg(path_of(&file));
+                c
+            }
+        }
+        #[cfg(windows)]
+        {
+            match ctx_storage::sys::program(&file) {
+                Ok(c) => c,
+                Err(name) => {
+                    let line = q(&[b"ctx: ", &ctx_storage::sys::missing_interpreter(&file, &name), b"\n"]);
+                    let _ = std::fs::write(path_of(&e), &line);
+                    return (Some(127), Vec::new(), line);
+                }
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            Command::new(path_of(&file))
+        }
     };
     c.args(args.iter().map(|a| path_of(a)))
         .current_dir(path_of(&d.root))

@@ -4,6 +4,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::PathBuf;
+use std::process::Command;
 
 #[cfg(unix)]
 pub fn os_bytes(s: &OsStr) -> Vec<u8> {
@@ -1082,9 +1083,312 @@ pub fn base_name(argv0: &OsString) -> Vec<u8> {
     }
 }
 
+/// The name a program is known by: after the last separator, and on Windows without a trailing
+/// .exe, .cmd or .bat in any case, so one filter claim matches npm and npm.cmd alike.
+pub fn program_name(b: &[u8]) -> Vec<u8> {
+    #[cfg(windows)]
+    {
+        let at = b.iter().rposition(|&c| c == b'/' || c == b'\\');
+        let n = at.map(|i| b[i + 1..].to_vec()).unwrap_or_else(|| b.to_vec());
+        for ext in [&b".exe"[..], b".cmd", b".bat"] {
+            if n.len() > ext.len() && n[n.len() - ext.len()..].eq_ignore_ascii_case(ext) {
+                return n[..n.len() - ext.len()].to_vec();
+            }
+        }
+        n
+    }
+    #[cfg(not(windows))]
+    {
+        match b.iter().rposition(|&c| c == b'/') {
+            Some(i) => b[i + 1..].to_vec(),
+            None => b.to_vec(),
+        }
+    }
+}
+
+fn trim_blanks(b: &[u8]) -> &[u8] {
+    let s = b.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(b.len());
+    let e = b.iter().rposition(|&c| c != b' ' && c != b'\t').map(|i| i + 1).unwrap_or(s);
+    &b[s..e]
+}
+
+/// The interpreter and its at most one argument a script's first line names: after '#!', one
+/// trailing CR stripped (a CRLF checkout), the path up to the first blank, the rest trimmed
+/// whole as the one argument, as the kernel splits it.
+pub fn shebang(line: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let rest = line.strip_prefix(b"#!")?;
+    let rest = rest.strip_suffix(b"\n").unwrap_or(rest);
+    let rest = rest.strip_suffix(b"\r").unwrap_or(rest);
+    let body = trim_blanks(rest);
+    let cut = body.iter().position(|&c| c == b' ' || c == b'\t').unwrap_or(body.len());
+    if cut == 0 {
+        return None;
+    }
+    Some((body[..cut].to_vec(), trim_blanks(&body[cut..]).to_vec()))
+}
+
+/// The program '/usr/bin/env <prog>' names: the first word that is not a NAME=VALUE assignment.
+pub fn env_program(arg: &[u8]) -> Option<Vec<u8>> {
+    for w in arg.split(|&c| c == b' ' || c == b'\t').filter(|w| !w.is_empty()) {
+        let assignment = w.iter().position(|&c| c == b'=').is_some_and(|eq| !w[..eq].contains(&b'/'));
+        if !assignment {
+            return Some(w.to_vec());
+        }
+    }
+    None
+}
+
+/// A program found on this host: its path, and the Git for Windows root whose usr/bin holds it
+/// when one does, so a child started there can put that usr/bin first on its PATH.
+pub struct Found {
+    pub path: Vec<u8>,
+    pub root: Option<Vec<u8>>,
+}
+
+/// The POSIX tools a script part may name: these come from Git for Windows first, never from
+/// System32, whose bash.exe is the WSL launcher.
+#[cfg(windows)]
+const POSIX_TOOLS: &[&[u8]] = &[b"sh", b"bash", b"awk", b"gawk", b"sed", b"env"];
+
+#[cfg(windows)]
+fn eq_ci(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.eq_ignore_ascii_case(y))
+}
+#[cfg(unix)]
+pub fn which(name: &[u8]) -> Option<Found> {
+    (!name.is_empty()).then(|| Found { path: name.to_vec(), root: None })
+}
+
+#[cfg(windows)]
+pub fn which(name: &[u8]) -> Option<Found> {
+    if name.is_empty() {
+        return None;
+    }
+    if POSIX_TOOLS.contains(&name) {
+        if let Some(root) = git_root() {
+            let p = q(&[&root, b"/usr/bin/", name, b".exe"]);
+            if is_file(&p) {
+                return Some(Found { path: p, root: Some(root) });
+            }
+        }
+    }
+    let exts = pathext();
+    for dir in env_bytes("PATH").split(|&c| c == b';') {
+        let dir = strip_quotes(dir);
+        if dir.is_empty() || (POSIX_TOOLS.contains(&name) && is_system32(dir)) {
+            continue;
+        }
+        if let Some(p) = find_in(dir, name, &exts) {
+            return Some(Found { path: p, root: None });
+        }
+    }
+    None
+}
+
+#[cfg(not(any(unix, windows)))]
+pub fn which(_name: &[u8]) -> Option<Found> {
+    None
+}
+
+#[cfg(windows)]
+fn strip_quotes(d: &[u8]) -> &[u8] {
+    let d = d.strip_prefix(b"\"").unwrap_or(d);
+    d.strip_suffix(b"\"").unwrap_or(d)
+}
+
+#[cfg(windows)]
+fn pathext() -> Vec<Vec<u8>> {
+    let raw = env_bytes("PATHEXT");
+    let v: Vec<Vec<u8>> = raw.split(|&c| c == b';').filter(|e| !e.is_empty()).map(|e| e.to_vec()).collect();
+    if v.is_empty() {
+        return [&b".COM"[..], b".EXE", b".BAT", b".CMD"].into_iter().map(|e| e.to_vec()).collect();
+    }
+    v
+}
+
+#[cfg(windows)]
+fn has_ext(name: &[u8], exts: &[Vec<u8>]) -> bool {
+    exts.iter().any(|e| name.len() > e.len() && name[name.len() - e.len()..].eq_ignore_ascii_case(e))
+}
+
+/// A name in a PATH folder: as given, then under each PATHEXT extension while it carries none.
+#[cfg(windows)]
+fn find_in(dir: &[u8], name: &[u8], exts: &[Vec<u8>]) -> Option<Vec<u8>> {
+    let p = q(&[dir, b"/", name]);
+    if is_file(&p) {
+        return Some(p);
+    }
+    if has_ext(name, exts) {
+        return None;
+    }
+    exts.iter().map(|e| q(&[dir, b"/", name, e])).find(|c| is_file(c))
+}
+
+/// The folder Windows keeps its own tools in, whose bash.exe is the WSL launcher.
+#[cfg(windows)]
+fn is_system32(dir: &[u8]) -> bool {
+    let root = env_bytes("SystemRoot");
+    if root.is_empty() {
+        return false;
+    }
+    let sys32 = q(&[&root, b"/system32"]);
+    eq_ci(dir, &sys32) || (dir.len() > sys32.len() && eq_ci(&dir[..sys32.len()], &sys32) && dir[sys32.len()] == b'/')
+}
+
+/// The Git for Windows root: the folder above a git.exe found on PATH in its cmd, bin or
+/// mingw64/bin, with a usr/bin beside it.
+#[cfg(windows)]
+fn git_root() -> Option<Vec<u8>> {
+    let exts = pathext();
+    let git = env_bytes("PATH")
+        .split(|&c| c == b';')
+        .map(strip_quotes)
+        .filter(|d| !d.is_empty())
+        .find_map(|d| find_in(d, b"git", &exts))?;
+    let d = dirname(&git);
+    let base = |p: &[u8]| p.rsplit(|&c| c == b'/').next().unwrap_or(p).to_vec();
+    let root = if base(&d).as_slice() == b"bin" && base(&dirname(&d)).as_slice() == b"mingw64" {
+        dirname(&dirname(&d))
+    } else if base(&d).as_slice() == b"cmd" || base(&d).as_slice() == b"bin" {
+        dirname(&d)
+    } else {
+        return None;
+    };
+    is_dir(&q(&[&root, b"/usr/bin"])).then_some(root)
+}
+
+/// The child's PATH with the Git for Windows root's usr/bin first, the caller's form kept; a
+/// PATH already opening there stays as it is.
+pub fn child_path(c: &mut Command, root: &[u8]) {
+    #[cfg(windows)]
+    {
+        let old = env_bytes("PATH");
+        let want = q(&[root, b"/usr/bin"]);
+        let first = old.split(|&b| b == b';' || b == b':').next().unwrap_or_default();
+        if eq_ci(first, &want) || first == b"/usr/bin" {
+            return;
+        }
+        let win: Vec<u8> = want.iter().map(|&b| if b == b'/' { b'\\' } else { b }).collect();
+        let sep = if old.contains(&b';') || !old.starts_with(b"/") { b';' } else { b':' };
+        let mut v = win;
+        if !old.is_empty() {
+            v.push(sep);
+            v.extend_from_slice(&old);
+        }
+        c.env("PATH", path_of(&v));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (c, root);
+    }
+}
+
+/// The first line of a file, at most 512 bytes, empty when it cannot be read.
+#[cfg(windows)]
+fn first_line(file: &[u8]) -> Vec<u8> {
+    use std::io::Read;
+    let Ok(mut f) = fs::File::open(path_of(file)) else { return Vec::new() };
+    let mut b = Vec::new();
+    let mut buf = [0u8; 512];
+    while b.len() < 512 {
+        match f.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                b.extend_from_slice(&buf[..n]);
+                if let Some(i) = b.iter().position(|&c| c == b'\n') {
+                    b.truncate(i);
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    b.truncate(512);
+    b
+}
+
+/// The command that runs a file as the host runs it: on unix the file itself (the caller's
+/// ENOEXEC sh fallback stays); on Windows by the file's own rules: an MZ file and a .exe, .com,
+/// .cmd or .bat directly, a '#!' line through its interpreter (env's program taken, one CR
+/// stripped), and no '#!' through sh. An interpreter found nowhere answers its name.
+pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
+    #[cfg(unix)]
+    {
+        Ok(Command::new(path_of(file)))
+    }
+    #[cfg(windows)]
+    {
+        let head = first_line(file);
+        let bare = file.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(file);
+        let mut direct = head.starts_with(b"MZ");
+        for ext in [&b".exe"[..], b".com", b".cmd", b".bat"] {
+            if bare.len() > ext.len() && bare[bare.len() - ext.len()..].eq_ignore_ascii_case(ext) {
+                direct = true;
+            }
+        }
+        if direct {
+            return Ok(Command::new(path_of(file)));
+        }
+        if let Some((interp, arg)) = shebang(&head) {
+            if program_name(&interp) == b"env" {
+                return match env_program(&arg) {
+                    Some(p) => run_with(&p, &[], file),
+                    None => run_through_sh(file),
+                };
+            }
+            return if arg.is_empty() { run_with(&interp, &[], file) } else { run_with(&interp, &[arg], file) };
+        }
+        run_through_sh(file)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = file;
+        Err(b"sh".to_vec())
+    }
+}
+
+/// The interpreter run with its one argument and the file, through `which`; a path of its own
+/// when the PATH lacks it and the file stands there.
+#[cfg(windows)]
+fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Vec<u8>> {
+    let name = program_name(interp);
+    let found = which(&name).or_else(|| {
+        let p = interp.to_vec();
+        is_file(&p).then(|| Found { path: p, root: None })
+    });
+    let Some(f) = found else { return Err(name) };
+    let mut c = Command::new(path_of(&f.path));
+    if let Some(root) = &f.root {
+        child_path(&mut c, root);
+    }
+    for a in extra {
+        c.arg(path_of(a));
+    }
+    c.arg(path_of(file));
+    Ok(c)
+}
+
+/// The file read by sh, from the Git for Windows root first.
+#[cfg(windows)]
+fn run_through_sh(file: &[u8]) -> Result<Command, Vec<u8>> {
+    let Some(f) = which(b"sh") else { return Err(b"sh".to_vec()) };
+    let mut c = Command::new(path_of(&f.path));
+    if let Some(root) = &f.root {
+        child_path(&mut c, root);
+    }
+    c.arg(path_of(file));
+    Ok(c)
+}
+
+/// The line a part whose interpreter is found nowhere answers, after the 'ctx: ' prefix.
+pub fn missing_interpreter(file: &[u8], name: &[u8]) -> Vec<u8> {
+    q(&[file, b": interpreter ", name, b" not found (Git for Windows provides sh, bash, and awk)"])
+}
+
+
 #[cfg(test)]
 mod tests {
-    use super::{dirname, find, find_from, rfind};
+    use super::{dirname, env_program, find, find_from, program_name, rfind, shebang};
 
     #[test]
     fn finds_a_needle_and_never_an_empty_one() {
@@ -1110,5 +1414,44 @@ mod tests {
     #[test]
     fn the_windows_reuse_slack_is_five_seconds() {
         assert_eq!(super::REUSE_SLACK_100NS, 5 * 10_000_000);
+    }
+
+    #[test]
+    fn a_shebang_splits_as_the_kernel_does() {
+        assert_eq!(shebang(b"#!/bin/sh"), Some((b"/bin/sh".to_vec(), Vec::new())));
+        assert_eq!(shebang(b"#! /usr/bin/env bash \r"), Some((b"/usr/bin/env".to_vec(), b"bash".to_vec())));
+        assert_eq!(shebang(b"#!/usr/bin/awk -f\t\n"), Some((b"/usr/bin/awk".to_vec(), b"-f".to_vec())));
+        assert_eq!(shebang(b"#!/usr/bin/env -S sh -e"), Some((b"/usr/bin/env".to_vec(), b"-S sh -e".to_vec())));
+        assert_eq!(shebang(b"#!/bin/sh\r\n"), Some((b"/bin/sh".to_vec(), Vec::new())));
+        assert_eq!(shebang(b"# !/bin/sh"), None);
+        assert_eq!(shebang(b"#!"), None);
+        assert_eq!(shebang(b"#!  "), None);
+        assert_eq!(shebang(b"MZ"), None);
+    }
+
+    #[test]
+    fn env_takes_the_first_word_that_is_not_an_assignment() {
+        assert_eq!(env_program(b"bash"), Some(b"bash".to_vec()));
+        assert_eq!(env_program(b"FOO=1 bash -e"), Some(b"bash".to_vec()));
+        assert_eq!(env_program(b"FOO=/a=b prog"), Some(b"prog".to_vec()));
+        assert_eq!(env_program(b"FOO=1"), None);
+        assert_eq!(env_program(b""), None);
+    }
+
+    #[test]
+    fn a_program_name_keeps_the_hosts_stripping() {
+        assert_eq!(program_name(b"a/b/c"), b"c");
+        #[cfg(unix)]
+        {
+            assert_eq!(program_name(b"a/b.cmd"), b"b.cmd");
+            assert_eq!(program_name(b"x"), b"x");
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(program_name(b"C:\\tools\\npm.CMD"), b"npm");
+            assert_eq!(program_name(b"C:/tools/x.bat"), b"x");
+            assert_eq!(program_name(b"C:/tools/PY.EXE"), b"PY");
+            assert_eq!(program_name(b"C:/tools/x.com"), b"x.com");
+        }
     }
 }

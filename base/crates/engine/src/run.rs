@@ -99,7 +99,7 @@ fn basename(a: &[u8]) -> Vec<u8> {
     if t.is_empty() || t == b"/" {
         return t.to_vec();
     }
-    cmdsub(t.rsplit(|&c| c == b'/').next().unwrap_or(t))
+    cmdsub(&ctx_storage::sys::program_name(t))
 }
 
 fn base_of(p: &[u8]) -> &[u8] {
@@ -379,6 +379,12 @@ fn cannot_run(prog: &OsString, e: &std::io::Error) -> (i32, Vec<u8>) {
 /// The wrapped command run to its end in the caller's working folder and environment, the given
 /// streams its stdout and stderr; its exit code.
 fn run_command(cmd: &[OsString], stdout: Stdio, stderr: Stdio, on_fail: &mut dyn FnMut(&[u8])) -> i32 {
+    #[cfg(windows)]
+    let mut c = match windows_command(cmd, on_fail) {
+        Ok(c) => c,
+        Err(rc) => return rc,
+    };
+    #[cfg(not(windows))]
     let mut c = Command::new(&cmd[0]);
     c.args(&cmd[1..]).stdout(stdout).stderr(stderr);
     ctx_storage::entry::child(&mut c);
@@ -392,10 +398,43 @@ fn run_command(cmd: &[OsString], stdout: Stdio, stderr: Stdio, on_fail: &mut dyn
     }
 }
 
+/// The wrapped command on Windows: a bare name through PATH and PATHEXT before std's search, so
+/// npm, npx and every .cmd shim run; a path by its own first line's rules.
+#[cfg(windows)]
+fn windows_command(cmd: &[OsString], on_fail: &mut dyn FnMut(&[u8])) -> Result<Command, i32> {
+    let p = os_bytes(&cmd[0]);
+    if p.iter().any(|&b| b == b'/' || b == b'\\') {
+        return match ctx_storage::sys::program(&p) {
+            Ok(c) => Ok(c),
+            Err(name) => {
+                on_fail(&q(&[b"ctx: ", &ctx_storage::sys::missing_interpreter(&p, &name), b"\n"]));
+                Err(127)
+            }
+        };
+    }
+    match ctx_storage::sys::which(&p) {
+        Some(f) => {
+            let mut c = Command::new(path_of(&f.path));
+            if let Some(root) = &f.root {
+                ctx_storage::sys::child_path(&mut c, root);
+            }
+            Ok(c)
+        }
+        None => {
+            on_fail(&q(&[&p, b": command not found\n"]));
+            Err(127)
+        }
+    }
+}
+
 /// The selected filter run as awk -f over the clean text, COMPACT_EXIT the command's status, its
 /// stderr discarded, no module tag or folder; its stdout's command substitution value.
 fn run_filter(filter: &[u8], clean: &[u8], status: i32) -> Vec<u8> {
-    let mut c = Command::new("awk");
+    let Some(awk) = ctx_storage::sys::which(b"awk") else { return Vec::new() };
+    let mut c = Command::new(path_of(&awk.path));
+    if let Some(root) = &awk.root {
+        ctx_storage::sys::child_path(&mut c, root);
+    }
     c.arg("-v")
         .arg(format!("COMPACT_EXIT={status}"))
         .arg("-f")

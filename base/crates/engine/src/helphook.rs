@@ -8,7 +8,7 @@
 //! group and removes its folders before the engine exits 129, 130, or 143.
 
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_scratch};
@@ -34,9 +34,20 @@ pub fn run(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool) 
     crate::children::hold(&scratch);
     crate::children::arm();
     let (o, e) = (q(&[&io, b"/out"]), q(&[&io, b"/err"]));
+    let file = q(&[md, b"/scripts/", v]);
+    let mut c = match ctx_storage::sys::program(&file) {
+        Ok(c) => c,
+        Err(name) => {
+            warn(m, v, &ctx_storage::sys::missing_interpreter(&file, &name));
+            remove_scratch(&io);
+            remove_scratch(&scratch);
+            crate::children::release(&io);
+            crate::children::release(&scratch);
+            return;
+        }
+    };
     let end = match (std::fs::File::create(path_of(&o)), std::fs::File::create(path_of(&e))) {
         (Ok(of), Ok(ef)) => {
-            let mut c = Command::new(path_of(&q(&[md, b"/scripts/", v])));
             c.current_dir(path_of(&d.root))
                 .env("PWD", path_of(&d.root))
                 .env("CTX_ROOT", path_of(&d.root))

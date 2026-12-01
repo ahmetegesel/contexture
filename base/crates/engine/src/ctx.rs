@@ -236,7 +236,13 @@ fn run(d: &Drawer, m: &[u8], md: &[u8], verb: &[u8], args: &[Vec<u8>], scratch: 
         }
     }
     let file = q(&[md, b"/scripts/", verb]);
-    let mut c = Command::new(path_of(&file));
+    let mut c = match ctx_storage::sys::program(&file) {
+        Ok(c) => c,
+        Err(name) => {
+            err(&ctx_storage::sys::missing_interpreter(&file, &name));
+            return 127;
+        }
+    };
     c.args(args.iter().map(|x| path_of(x)))
         .current_dir(path_of(&d.root))
         .env("PWD", path_of(&d.root))

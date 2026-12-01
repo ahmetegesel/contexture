@@ -196,29 +196,92 @@ fn exec_rc(e: &std::io::Error) -> i32 {
 
 const ENOEXEC: i32 = 8;
 
+/// A part's two command forms, or the line its interpreter is found nowhere answers.
+pub(crate) enum Part {
+    Forms(Command, Command),
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Missing(Vec<u8>),
+}
+
+impl From<(Command, Command)> for Part {
+    fn from(forms: (Command, Command)) -> Part {
+        Part::Forms(forms.0, forms.1)
+    }
+}
+
 /// The program the shell's `[ ! -x "$f" ] || exec "$f"; exec sh "$f"` runs: the file itself
 /// when executable (a file of no executable format read by sh, as the shell's exec read it),
 /// else sh with the file; sh alone for a module part hook, as the shell ran it. The setup gives
-/// both forms one environment.
-pub(crate) fn part_command(file: &[u8], sh_only: bool, setup: &dyn Fn(&mut Command)) -> (Command, Command) {
-    let sh = || {
-        let mut c = Command::new("sh");
-        c.arg(path_of(file));
-        setup(&mut c);
-        c
-    };
-    if sh_only || !ctx_storage::sys::searchable(file) {
-        return (sh(), sh());
+/// both forms one environment. On Windows the file runs by its own first line's rules.
+pub(crate) fn part_command(file: &[u8], sh_only: bool, setup: &dyn Fn(&mut Command)) -> Part {
+    #[cfg(unix)]
+    {
+        let sh = || {
+            let mut c = Command::new("sh");
+            c.arg(path_of(file));
+            setup(&mut c);
+            c
+        };
+        if sh_only || !ctx_storage::sys::searchable(file) {
+            return Part::Forms(sh(), sh());
+        }
+        let mut direct = Command::new(path_of(file));
+        setup(&mut direct);
+        Part::Forms(direct, sh())
     }
-    let mut direct = Command::new(path_of(file));
-    setup(&mut direct);
-    (direct, sh())
+    #[cfg(windows)]
+    {
+        let sh = || -> Option<Command> {
+            let f = ctx_storage::sys::which(b"sh")?;
+            let mut c = Command::new(path_of(&f.path));
+            if let Some(root) = &f.root {
+                ctx_storage::sys::child_path(&mut c, root);
+            }
+            c.arg(path_of(file));
+            Some(c)
+        };
+        let pair = if sh_only {
+            match (sh(), sh()) {
+                (Some(a), Some(b)) => Ok((a, b)),
+                _ => Err(b"sh".to_vec()),
+            }
+        } else {
+            match (ctx_storage::sys::program(file), ctx_storage::sys::program(file)) {
+                (Ok(a), Ok(b)) => Ok((a, b)),
+                (Err(name), _) | (_, Err(name)) => Err(name),
+            }
+        };
+        match pair {
+            Ok((mut a, mut b)) => {
+                setup(&mut a);
+                setup(&mut b);
+                Part::Forms(a, b)
+            }
+            Err(name) => Part::Missing(ctx_storage::sys::missing_interpreter(file, &name)),
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let sh = || {
+            let mut c = Command::new("sh");
+            c.arg(path_of(file));
+            setup(&mut c);
+            c
+        };
+        Part::Forms(sh(), sh())
+    }
 }
 
 /// A foreground child, its exit code: the first form, the second when the first has no
 /// executable format.
-pub(crate) fn foreground(forms: (Command, Command), stdin_null: bool) -> i32 {
-    let (mut a, mut b) = forms;
+pub(crate) fn foreground(part: Part, stdin_null: bool) -> i32 {
+    let (mut a, mut b) = match part {
+        Part::Missing(line) => {
+            say(b"ctx", &line);
+            return 127;
+        }
+        Part::Forms(a, b) => (a, b),
+    };
     for c in [&mut a, &mut b] {
         if stdin_null {
             c.stdin(Stdio::null());
@@ -237,8 +300,14 @@ pub(crate) fn foreground(forms: (Command, Command), stdin_null: bool) -> i32 {
 /// A foreground child with stdin the null device and both streams into one file (the readiness
 /// probe's capture), its exit code: the first form, the second when the first has no
 /// executable format.
-pub(crate) fn captured(forms: (Command, Command), file: &std::fs::File) -> i32 {
-    let (mut a, mut b) = forms;
+pub(crate) fn captured(part: Part, file: &std::fs::File) -> i32 {
+    let (mut a, mut b) = match part {
+        Part::Missing(line) => {
+            say(b"ctx", &line);
+            return 127;
+        }
+        Part::Forms(a, b) => (a, b),
+    };
     let streams = |c: &mut Command| -> Option<()> {
         let (o, e) = (file.try_clone().ok()?, file.try_clone().ok()?);
         c.stdin(Stdio::null()).stdout(o).stderr(e);
@@ -281,8 +350,14 @@ fn create(p: &[u8]) -> Option<std::fs::File> {
 /// A held step: the child started in a process group of its own with stdin the null device,
 /// its group noted in the note folder (the driver run's, else the scratch) while it runs, and
 /// waited for; a signal that arrived meanwhile stops it and is answered instead of its status.
-pub(crate) fn held(forms: (Command, Command), out: Out, note: &[u8]) -> S<i32> {
-    let (mut a, mut b) = forms;
+pub(crate) fn held(part: impl Into<Part>, out: Out, note: &[u8]) -> S<i32> {
+    let (mut a, mut b) = match part.into() {
+        Part::Missing(line) => {
+            say(b"ctx", &line);
+            return Ok(127);
+        }
+        Part::Forms(a, b) => (a, b),
+    };
     let streams = |c: &mut Command| -> Option<()> {
         let (o, e): (Stdio, Stdio) = match out {
             Out::Files(o, e) => (create(o)?.into(), create(e)?.into()),
