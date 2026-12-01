@@ -171,6 +171,15 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
     }
 
     let drawer = q(&[&root, b"/.contexture"]);
+    let (cands, records) = standalone(&root, &drawer)?;
+    let mut renamed: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
+    for (_, lines) in &records {
+        for f in lines {
+            if f.len() == 3 && f[0] == b"module" && f[1] != f[2] {
+                renamed.insert(f[1].clone(), f[2].clone());
+            }
+        }
+    }
     let modules = effective_modules(&drawer);
     let mut laws: Vec<Law> = Vec::new();
     let mut module_law_paths: Vec<Vec<u8>> = Vec::new();
@@ -186,13 +195,12 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
             if !readable(&lawfile) {
                 return refuse(2, &q(&[b"module '", &name, b"': unreadable laws fragment: ", &r]));
             }
-            laws.push(Law { label: q(&[b"module:", &name]), rel: r.clone(), abs: lawfile, text: Vec::new() });
+            laws.push(Law { name: name.clone(), renamed: renamed.get(&name).cloned(), label: q(&[b"module:", &name]), rel: r.clone(), abs: lawfile, text: Vec::new() });
             module_law_paths.push(r);
         }
         read.push((name, m));
     }
 
-    let (cands, records) = standalone(&root, &drawer)?;
     for (r, abs) in cands {
         if module_law_paths.contains(&r) || laws.iter().any(|l| l.rel == r && l.label.starts_with(b"law:")) {
             continue;
@@ -200,7 +208,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
         if !(is_file(&abs) && readable(&abs)) {
             return refuse(2, &q(&[b"missing or unreadable standalone law fragment: ", &r]));
         }
-        laws.push(Law { label: q(&[b"law:", &r]), rel: r, abs, text: Vec::new() });
+        laws.push(Law { name: Vec::new(), renamed: None, label: q(&[b"law:", &r]), rel: r, abs, text: Vec::new() });
     }
     let packages: Vec<(Vec<u8>, Vec<u8>)> = records
         .iter()
@@ -236,6 +244,12 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
             Err(Fail::Replace) => return refuse(1, &q(&[b"a law fragment may only @append; @replace refuses: ", &l.rel])),
             Err(Fail::Unexpected(x)) => return refuse(1, &q(&[b"law fragment ", &l.rel, b" is malformed: ", field(&x)])),
         };
+        let frame = |c: Vec<u8>| -> Vec<u8> {
+            match &l.renamed {
+                Some(orig) => q(&[&c, b" (module ", &l.name, b", originally ", orig, b")"]),
+                None => c,
+            }
+        };
         for it in items {
             match it {
                 Item::Append(kw) => {
@@ -243,7 +257,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                         custom.push(kw);
                     }
                 }
-                Item::Clause(kw, c) => app.entry(kw).or_default().push(c),
+                Item::Clause(kw, c) => app.entry(kw).or_default().push(frame(c)),
                 Item::Block(_) => {}
             }
         }
@@ -269,7 +283,11 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                 if m.summary.is_empty() {
                     continue;
                 }
-                g.extend_from_slice(&q(&[b"\n@module ", name, b"\n  summary: ", &m.summary, b"\n"]));
+                g.extend_from_slice(&q(&[b"\n@module ", name, b"\n"]));
+                if let Some(orig) = renamed.get(name) {
+                    g.extend_from_slice(&q(&[b"  (module ", name, b", originally ", orig, b")\n"]));
+                }
+                g.extend_from_slice(&q(&[b"  summary: ", &m.summary, b"\n"]));
                 for dl in records_of(&m.description) {
                     if dl.is_empty() {
                         g.push(b'\n');
@@ -524,6 +542,8 @@ fn collect_slugs(text: &[u8], src: &[u8], opens: impl Fn(&[u8]) -> bool, into: &
 }
 
 struct Law {
+    name: Vec<u8>,
+    renamed: Option<Vec<u8>>,
     label: Vec<u8>,
     rel: Vec<u8>,
     abs: Vec<u8>,
