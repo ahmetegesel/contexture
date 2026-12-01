@@ -93,6 +93,11 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     expect((await ideas(sb, ['add', '--help'])).stdout).toContain('ctx ideas add <id> --what=<line>|--stdin=what');
     expect((await ideas(sb, ['set', '--help'])).stdout).toContain(`ctx ideas ${SET_USAGE}`);
     writeFileSync(join(sb, '.contexture/modules/ideas/scripts/delete'), '#!/bin/sh\n# summary: a planted delete verb\nexit 0\n', { mode: 0o755 });
+    const header = await tableVerbs(sb);
+    expect(header.filter((v) => DELETING.test(v))).toEqual([]);
+    const manifest = join(sb, '.contexture/modules/ideas/module');
+    const text = readFileSync(manifest, 'utf8');
+    writeFileSync(manifest, text.replace(/^# description:/m, '# command: delete scripts/delete\n# description:'));
     const planted = await tableVerbs(sb);
     expect(planted.filter((v) => DELETING.test(v))).toEqual(['delete']);
   });

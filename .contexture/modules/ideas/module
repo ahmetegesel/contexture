@@ -1,5 +1,12 @@
 # summary: the idea dump: ideas kept until a unit picks one up or the human drops one; list, get, add, pick, drop, set, and search, never delete
-# version: 1.1.0
+# version: 1.2.0
+# command: add scripts/add
+# command: drop scripts/drop
+# command: get scripts/get
+# command: list scripts/list
+# command: pick scripts/pick
+# command: search scripts/search
+# command: set scripts/set
 # description:
 # The ideas module is the workspace's own idea module: each idea is one record of its
 # ideas container, the fields declared by its data file and every write checked by the
