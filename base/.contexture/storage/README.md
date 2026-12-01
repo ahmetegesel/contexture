@@ -62,7 +62,13 @@ answers the posix driver's functions by the name `driver`, so a copy of it at an
 part's path (a test's renamed copy) answers alike, and the resolver's commands by the name
 `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
 own). The resolver runs the driver it resolves, the core posix path included, by an exec of
-that path, so the driver keeps its own process, signals, and answers. Every entry starts in
+that path, so the driver keeps its own process, signals, and answers; on Windows a driver that
+is no MZ binary runs by its own first line: a `#!` line through its interpreter (`/usr/bin/env
+prog` takes prog, one trailing CR stripped, so a CRLF checkout resolves), a file with no `#!`
+through sh, and an interpreter found nowhere answers rc 127 with `ctx: <file>: interpreter
+<name> not found (Git for Windows provides sh, bash, and awk)`; sh, bash, awk, gawk, sed, and
+env come from the Git for Windows root first, then PATH with PATHEXT, never System32's
+`bash.exe`, and a driver started through that root gets its `usr/bin` first on PATH. Every entry starts in
 the state its caller left it, as the shell file it replaces did: the binary records it
 before the Rust runtime's start would change it (a standard descriptor the caller closed, a
 SIGPIPE the caller ignored, the blocked signals), so a closed stdout refuses the answer rc 2,
