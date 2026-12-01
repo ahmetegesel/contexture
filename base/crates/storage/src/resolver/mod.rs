@@ -341,7 +341,7 @@ impl Res {
     #[cfg(not(unix))]
     fn exec(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
         let args: Vec<&[u8]> = std::iter::once(self.method.as_slice()).chain(a.iter().map(|x| x.as_slice())).collect();
-        let c = match self.command(path, &args, false) {
+        let mut c = match self.command(path, &args, false) {
             Ok(c) => c,
             Err(name) => {
                 err_line(&q(&[b"ctx: ", &crate::sys::missing_interpreter(path, &name)]));
