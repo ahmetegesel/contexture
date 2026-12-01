@@ -69,7 +69,7 @@ The compose builds `AGENTS.generated.md` at the root, a sibling to `AGENTS.md`, 
 
 The loader also makes the boot unconditional: a fresh context's first message, a compaction summary or a continue included, starts the boot, and compose alone is not a boot; the unit the message names or implies is loaded until complete, and an unclear unit is asked about before any work.
 
-Then configure the choices the agent would have proposed: the gitignore posture for your topology, the git package choice (no default; the docs-discipline module's change-aware checks need git), your overlays, and the harness symlinks. Inspect available plugins and host readiness any time with `.contexture/ctx package catalog` and `.contexture/ctx package info <name>`. If no team rhythm emerged from your instruction stack, the starter-rhythms plugin is the starting set: install it on the human's go and edit the installed copies freely. A driver package (a third party one: the catalog ships none) installs by name on the human's go too, and its install moves the record from posix into its driver, with no activation step after it; install it before any package that seeds data (`docs-discipline` seeds its conventions doc), so its move finds posix empty and needs no answer for the old copy.
+Then configure the choices the agent would have proposed: the gitignore posture for your topology, the git package choice (no default; the docs-discipline module's change-aware checks need git), your overlays, and the harness symlinks. Inspect available plugins and host readiness any time with `.contexture/ctx package catalog` and `.contexture/ctx package info <name>`: each package lists its `os` line and each need's `found` and `met`, beside its declared probe's readiness. An install checks that declaration before any write and refuses an unmet host need naming the need and what the machine has; a feature package whose probe answers partial (3) installs with a warning naming the partial line. If no team rhythm emerged from your instruction stack, the starter-rhythms plugin is the starting set: install it on the human's go and edit the installed copies freely. A driver package (a third party one: the catalog ships none) installs by name on the human's go too, and its install moves the record from posix into its driver, with no activation step after it; install it before any package that seeds data (`docs-discipline` seeds its conventions doc), so its move finds posix empty and needs no answer for the old copy.
 
 ```
 .contexture/ctx package install starter-rhythms
@@ -97,7 +97,7 @@ Behind the prose, the plan fills fixed fields, each answered; none states none:
 
 ```
 staging     already staged by install.sh (version, catalog at .contexture/plugins/, preserved AGENTS.md status), or manual staging source
-packages    catalog plugins to install on human go, grounded in ctx package catalog probes
+packages    catalog plugins to install on human go, grounded in ctx package catalog os and needs (found and met) and its declared readiness probes
 overlay     which existing rules migrate into AGENTS.workspace.md
 local       AGENTS.local.md preferences
 rhythms     work patterns found in your stack, proposed as rhythm files
