@@ -4,8 +4,8 @@ This package is the worked example of `docs/modules.md`. It is a feature package
 with one module, the notes module, and it shows the whole authoring path end to
 end:
 
-- `manifest`: the package manifest (summary, package version, feature kind, one
-  module part);
+- `manifest`: the package manifest (summary, package version, feature kind, the
+  `sh` need of its install lifecycle program, one module part);
 - `.contexture/extensions/modules/notes/module`: the module manifest (summary,
   version, the three command lines, the install lifecycle line, and the
   description block);
