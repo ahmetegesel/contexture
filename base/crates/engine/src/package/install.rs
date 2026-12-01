@@ -1387,6 +1387,7 @@ impl In {
             );
         }
         check()?;
+        self.filter_clashes();
         for (km, kn) in &self.kept_return {
             let l = if km == kn {
                 q(&[b"package-install: took back the kept data of ", kn, b"\n"])
@@ -1688,6 +1689,41 @@ impl In {
             let _ = std::fs::remove_dir(path_of(&self.kept_root));
         }
         Ok(())
+    }
+
+    /// Identical command or signature patterns across installed filters warn at install, where
+    /// only the declared bytes are detectable; the run itself names the clash it meets.
+    fn filter_clashes(&self) {
+        let d = crate::listing::Drawer { dir: q(&[&self.ws, b"/.contexture"]), root: self.ws.clone() };
+        let mut cmd: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut sig: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        for n in crate::listing::filter_modules(&d, &d.reserved()) {
+            let Some(fd) = crate::listing::module_dir(&d, &n) else { continue };
+            let Ok(m) = crate::discovery::manifest(&q(&[&fd, b"/module"])) else { continue };
+            for f in m.filters {
+                let Ok(rules) = crate::filter_rules::read(&q(&[&fd, b"/filter-rules/", &f.name])) else { continue };
+                let label = q(&[&n, b"/", &f.name]);
+                if !rules.command.is_empty() {
+                    cmd.push((label.clone(), rules.command));
+                }
+                if !rules.signature.is_empty() {
+                    sig.push((label, rules.signature));
+                }
+            }
+        }
+        let mine = |label: &[u8]| {
+            let m = label.split(|&c| c == b'/').next().unwrap_or_default();
+            self.inames.iter().any(|(_, i)| i == m)
+        };
+        for rows in [&cmd, &sig] {
+            for (i, (a, pa)) in rows.iter().enumerate() {
+                for (b, pb) in rows.iter().skip(i + 1) {
+                    if pa == pb && (mine(a) || mine(b)) {
+                        super::say(L, &q(&[b"warning: filters '", a, b"' and '", b, b"' both claim '", pa, b"'; run.filter-prefer settles which serves"]));
+                    }
+                }
+            }
+        }
     }
 
     fn record_text(&self, laws: &[Vec<u8>]) -> Vec<u8> {

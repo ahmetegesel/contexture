@@ -222,6 +222,23 @@ describe.concurrent('package-install: the collision classes', () => {
     expect(existsSync(recordPath(sb, 'pkgtaken'))).toBe(false);
   });
 
+  it('[modules-r4] identical filter patterns across installed filters warn at install, naming both and the setting', async () => {
+    const sb = sandbox();
+    const filterPkg = (name: string, module: string): string => {
+      const p = newPkg(sb, name);
+      const dir = join(p, '.contexture/extensions/modules', module);
+      put(join(dir, 'module'), `# summary: the ${module} filter fixture\n# version: 1.0.0\n# filter: shared awk -f {module}/filters/shared.awk\n# description:\n# A filter-only fixture module.\n`);
+      put(join(dir, 'filters/shared.awk'), '#!/usr/bin/awk -f\n{ print "SHARED" }\n', 0o755);
+      put(join(dir, 'filter-rules/shared'), 'command: ^same$\n');
+      writeManifest(p);
+      return p;
+    };
+    expect((await installPkg(sb, filterPkg('pkgf1', 'f1'), '1.0.0', ['awk'])).code).toBe(0);
+    const second = await installPkg(sb, filterPkg('pkgf2', 'f2'), '1.0.0', ['awk']);
+    expect(second.code).toBe(0);
+    expect(second.stderr).toContain("warning: filters 'f1/shared' and 'f2/shared' both claim '^same$'; run.filter-prefer settles which serves");
+  });
+
   it('[modules-r15, modules-r10] the installer reads no namespace: two package modules with data files install, each module\'s namespace its own name', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkgtwodata');

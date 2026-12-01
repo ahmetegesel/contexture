@@ -153,9 +153,11 @@ fn storage_keys(ctx: &[u8], lbl: &[u8]) -> Result<Vec<Key>, Fail> {
 pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
     let none = (Vec::new(), Vec::new());
     let search = || schema::parse_text(schema::SEARCH, &q(&[lbl, b" (search)"])).map(|k| rows(b"search", k, &none));
+    let run = || schema::parse_text(schema::RUN, &q(&[lbl, b" (run)"])).map(|k| rows(b"run", k, &none));
     match ns {
         b"" => {}
         b"search" => return search(),
+        b"run" => return run(),
         b"storage" => return storage_keys(ctx, lbl).map(|k| rows(b"storage", k, &none)),
         _ => {
             let r = Reserved::load();
@@ -175,6 +177,7 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
         }
     }
     let mut all = search()?;
+    all.extend(run()?);
     all.extend(rows(b"storage", storage_keys(ctx, lbl)?, &none));
     let r = Reserved::load();
     for (m, f, ext) in module_configs(ctx, &r) {
@@ -584,7 +587,7 @@ usage:
 
 notes:
   ctx config is read only; change settings through their owning verbs:
-  ctx store config, ctx search config, ctx package, or ctx <module> config
+  ctx store config, ctx search config, ctx run config, ctx package, or ctx <module> config
 ";
 
 fn verb_help(v: &[u8]) -> Option<&'static [u8]> {

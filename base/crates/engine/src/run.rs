@@ -22,7 +22,7 @@ use crate::filter_rules;
 use crate::listing::{filter_modules, module_dir, Drawer};
 use crate::run_filters;
 
-const USAGE: &[u8] = b"usage: ctx run [--filter=NAME] [--stats] [--diagnose] [cmd [args...]]\nenv: COMPACT_DISABLE=1 bypasses compaction; COMPACT_DEBUG=1 reports the selection\n";
+const USAGE: &[u8] = b"usage: ctx run [--filter=NAME] [--stats] [--diagnose] [cmd [args...]]\n       ctx run config <load|get|set|unset|schema> [args...]\nenv: COMPACT_DISABLE=1 bypasses compaction; COMPACT_DEBUG=1 reports the selection\n";
 
 /// Bytes on stdout as the shell's printf wrote a filtered output: a broken pipe ends the run by
 /// SIGPIPE unless the caller ignored or blocked it; any other refused write is passed over.
@@ -133,6 +133,15 @@ impl Pick {
         }
     }
 
+    /// The filter's identity in run.filter-prefer: `<module>/<filter>`, the run module's own
+    /// filters under run.
+    fn identity(&self) -> Vec<u8> {
+        match self {
+            Pick::Stream(s) => q(&[b"run/", s.name.strip_suffix(b".awk").unwrap_or(s.name)]),
+            Pick::Decl { label, .. } => label.clone(),
+        }
+    }
+
     fn merged(&self) -> bool {
         match self {
             Pick::Stream(_) => false,
@@ -153,6 +162,8 @@ struct Run {
     tmpdir: Vec<u8>,
     stats: bool,
     debug: bool,
+    /// run.filter-prefer, each a <module>/<filter> identity in the order the user ranked them
+    prefer: Vec<Vec<u8>>,
     modules: std::cell::OnceCell<Vec<(Vec<u8>, Vec<u8>)>>,
 }
 
@@ -252,61 +263,76 @@ impl Run {
         None
     }
 
-    /// One claim's selection: the first match wins, a later one warns as a shadow.
-    fn claim(&self, sel: &mut Option<Pick>, pick: Pick, how: &[u8], shown: &[u8]) {
-        let label = pick.name();
-        match sel {
-            Some(prev) => {
-                let prev = prev.name();
-                err(&q(&[b"[ctx: shadow warning: ", &prev, b" and ", &label, b" both claim: ", shown, b"]\n"]));
-            }
-            None => {
-                self.debug(&q(&[b"selected ", &label, b" (", how, shown, b")"]));
-                *sel = Some(pick);
+    /// One kind's claimants in discovery order, each with the pattern it claimed by: the builtin
+    /// filters first, then the workspace modules and the extension modules by name.
+    fn candidates(&self, kind: u8, hit: impl Fn(&[u8]) -> bool) -> Vec<(Pick, Vec<u8>)> {
+        let mut out: Vec<(Pick, Vec<u8>)> = Vec::new();
+        for s in run_filters::streams() {
+            let pattern = if kind == b'c' { s.command } else { s.signature };
+            if !pattern.is_empty() && hit(pattern) {
+                out.push((Pick::Stream(s), pattern.to_vec()));
             }
         }
+        if self.modules_present() {
+            for (bn, fd) in self.filter_modules() {
+                let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) else { continue };
+                for f in m.filters {
+                    let rules = self.rules(&bn, &fd, &f.name);
+                    let pattern = if kind == b'c' { rules.command.clone() } else { rules.signature.clone() };
+                    if pattern.is_empty() || !hit(&pattern) {
+                        continue;
+                    }
+                    let label = q(&[&bn, b"/", &f.name]);
+                    out.push((Pick::Decl { label, md: fd.clone(), program: f.program, args: f.args, rules }, pattern));
+                }
+            }
+        }
+        out
     }
 
-    /// The module filters' claims of one kind, a manifest's filters in line order; the first
-    /// match wins, a later one warns as a shadow.
-    fn claims(&self, sel: &mut Option<Pick>, kind: u8, hit: impl Fn(&[u8]) -> bool, how: &[u8], said: &[u8]) {
-        for (bn, fd) in self.filter_modules() {
-            let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) else { continue };
-            for f in m.filters {
-                let rules = self.rules(&bn, &fd, &f.name);
-                let pattern = if kind == b'c' { rules.command.clone() } else { rules.signature.clone() };
-                if pattern.is_empty() || !hit(&pattern) {
+    /// The filter that serves: run.filter-prefer's first listed claimant silently, else the first
+    /// by order with one warning per other claimant naming both and the setting.
+    fn settle(&self, mut picks: Vec<(Pick, Vec<u8>)>, how: &[u8]) -> Option<Pick> {
+        if picks.is_empty() {
+            return None;
+        }
+        let chosen = self.prefer.iter().find_map(|want| picks.iter().position(|(p, _)| p.identity() == *want));
+        let idx = chosen.unwrap_or(0);
+        if chosen.is_none() {
+            let first = picks[idx].0.identity();
+            for (i, (p, shown)) in picks.iter().enumerate() {
+                if i == idx {
                     continue;
                 }
-                let shown = if said.is_empty() { pattern.as_slice() } else { said };
-                let label = q(&[&bn, b"/", &f.name]);
-                self.claim(sel, Pick::Decl { label, md: fd.clone(), program: f.program, args: f.args, rules }, how, shown);
+                err(&q(&[
+                    b"[ctx: filter clash: ",
+                    &first,
+                    b" and ",
+                    &p.identity(),
+                    b" both claim: ",
+                    shown,
+                    b"; ",
+                    &first,
+                    b" serves, and run.filter-prefer settles it]\n",
+                ]));
             }
         }
+        let (pick, shown) = picks.remove(idx);
+        if chosen.is_some() {
+            self.debug(&q(&[b"selected ", &pick.name(), b" (run.filter-prefer)"]));
+        } else {
+            self.debug(&q(&[b"selected ", &pick.name(), b" (", how, &shown, b")"]));
+        }
+        Some(pick)
     }
 
     /// The selection by the command line's identity, the builtin filters first, then the modules.
     fn by_command(&self, line: &[u8]) -> Option<Pick> {
-        let mut sel: Option<Pick> = None;
-        for s in run_filters::streams() {
-            if s.command.is_empty() || first_match(s.command, line).is_none() {
-                continue;
-            }
-            match &sel {
-                None => {
-                    self.debug(&q(&[b"selected ", s.name, b" (command match: ", line, b")"]));
-                    sel = Some(Pick::Stream(s));
-                }
-                Some(prev) => {
-                    let prev = prev.name();
-                    err(&q(&[b"[ctx: shadow warning: ", &prev, b" and ", s.name, b" both claim: ", line, b"]\n"]));
-                }
-            }
+        let mut picks = self.candidates(b'c', |pat| first_match(pat, line).is_some());
+        for (_, shown) in &mut picks {
+            *shown = line.to_vec();
         }
-        if self.modules_present() {
-            self.claims(&mut sel, b'c', |pat| first_match(pat, line).is_some(), b"command match: ", line);
-        }
-        sel
+        self.settle(picks, b"command match: ")
     }
 
     /// A manifest filter declaring default, the first in module order and line order.
@@ -329,23 +355,7 @@ impl Run {
     fn by_signature(&self, clean: &[u8]) -> Option<Pick> {
         let lines: Vec<&[u8]> = clean.split(|&c| c == b'\n').take(40).collect();
         let sample = cmdsub(&lines.join(&b'\n'));
-        let mut sel: Option<Pick> = None;
-        for s in run_filters::streams() {
-            if s.signature.is_empty() {
-                continue;
-            }
-            if let Some(l) = first_match(s.signature, &sample) {
-                self.debug(&q(&[b"selected ", s.name, b" (signature match: ", s.signature, b")"]));
-                if !l.is_empty() {
-                    self.debug(&q(&[b"matched line: ", l]));
-                }
-                sel = Some(Pick::Stream(s));
-                break;
-            }
-        }
-        if self.modules_present() {
-            self.claims(&mut sel, b'm', |pat| first_match(pat, &sample).is_some(), b"signature match: ", b"");
-        }
+        let mut sel = self.settle(self.candidates(b'm', |pat| first_match(pat, &sample).is_some()), b"signature match: ");
         if sel.is_none() {
             sel = self.declared_default();
         }
@@ -494,12 +504,40 @@ fn notice_state(v: &[u8]) -> (bool, bool) {
     (notice, !other)
 }
 
+/// run.filter-prefer through the configuration owner's reader: each entry a <module>/<filter>.
+fn preferred(d: &Drawer) -> Result<Vec<Vec<u8>>, i32> {
+    let v = match ctx_storage::conf::get_file(&q(&[&d.dir, b"/config"]), b"run.filter-prefer") {
+        Ok(Some(v)) if !v.is_empty() => v,
+        Ok(_) => return Ok(Vec::new()),
+        Err(l) => {
+            err(&l);
+            return Err(2);
+        }
+    };
+    let mut out = Vec::new();
+    for t in v.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()) {
+        let slash = t.iter().position(|&c| c == b'/');
+        if slash.is_none_or(|i| i == 0 || i + 1 == t.len()) || t.iter().filter(|&&c| c == b'/').count() != 1 || t.iter().any(|&c| c < 32 || c == 127) {
+            err(&q(&[b"ctx run: run.filter-prefer takes a space separated list of <module>/<filter>: '", t, b"' is malformed\n"]));
+            return Err(1);
+        }
+        out.push(t.to_vec());
+    }
+    Ok(out)
+}
+
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     ctx_storage::sys::ignore_sigpipe();
     let Some(d) = Drawer::of_entry(argv0) else {
         err(b"ctx run: cannot enter the drawer\n");
         return 2;
     };
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    if a.first().is_some_and(|f| f == b"config") {
+        std::env::set_var("CTX_DIR", path_of(&d.dir));
+        std::env::set_var("CTX_ROOT", path_of(&d.root));
+        return crate::config::assembly::owner(b"run", b"ctx run config", b"", &a[1..]);
+    }
     let tmp = d.tmp();
     let tmpdir = if is_dir(&q(&[&d.root, b"/.contexture"])) && mkdir_p(&tmp) && is_dir(&tmp) && writable(&tmp) {
         tmp
@@ -511,7 +549,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             t
         }
     };
-    let mut run = Run { d, tmpdir, stats: false, debug: env_bytes("COMPACT_DEBUG") == b"1", modules: std::cell::OnceCell::new() };
+    let mut run = Run { d, tmpdir, stats: false, debug: env_bytes("COMPACT_DEBUG") == b"1", prefer: Vec::new(), modules: std::cell::OnceCell::new() };
     let mut explicit = Vec::new();
     let mut i = 0;
     while let Some(a) = args.get(i).map(|a| os_bytes(a)) {
@@ -546,6 +584,10 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         }
         return run_command(cmd, Stdio::inherit(), Stdio::inherit(), &mut |l| err(l));
     }
+    run.prefer = match preferred(&run.d) {
+        Ok(p) => p,
+        Err(rc) => return rc,
+    };
     runner_descriptors();
     let cap = if cmd.is_empty() {
         let Some((mut w, r)) = capture_file(&run.tmpdir, b"stdout") else {

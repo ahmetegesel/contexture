@@ -20,6 +20,9 @@ pub struct Key {
 /// The core search schema, declared by the engine and never stored as a module.
 pub const SEARCH: &[u8] = b"timeout: optional integer min 1 default 10\n  Maximum seconds per module during fan-out search.\n";
 
+/// The core run schema: the filters to prefer when several claim one command.
+pub const RUN: &[u8] = b"filter-prefer: optional string\n  Filters to prefer when several claim one command, as a space separated list of <module>/<filter>, the first listed winning.\n";
+
 fn blank(c: u8) -> bool {
     c == b' ' || c == b'\t'
 }

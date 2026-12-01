@@ -37,6 +37,21 @@ describe.concurrent('ctx run selection over the fixture sandbox', () => {
     expect((await run(sb, ['run', '--filter=ext'], { input: 'EXTMARK x\n' })).stdout).toBe('EXTFILTER\n');
     expect((await run(sb, ['run'], { input: 'EXTMARK x\n' })).stdout).toBe('EXTFILTER\n');
   });
+
+  it('CT-XR4 [the-engine-r10]: ctx run config owns run.filter-prefer through the one configuration owner', async () => {
+    const own = engineSandbox('run-config');
+    const schema = await run(own, ['run', 'config', 'schema']);
+    expect([schema.code, schema.stderr]).toEqual([0, '']);
+    expect(schema.stdout).toContain('filter-prefer: optional string');
+    const set = await run(own, ['run', 'config', 'set', 'filter-prefer', 'run/diff fam/probe']);
+    expect([set.code, set.stderr]).toEqual([0, '']);
+    expect((await run(own, ['run', 'config', 'get', 'filter-prefer'])).stdout).toBe('run/diff fam/probe\n');
+    expect((await run(own, ['config', 'get', 'run.filter-prefer'])).stdout).toBe('run/diff fam/probe\n');
+    const all = await run(own, ['config', 'schema', 'run']);
+    expect(all.stdout).toBe('run:\n  filter-prefer: optional string\n    Filters to prefer when several claim one command, as a space separated list of <module>/<filter>, the first listed winning.\n');
+    expect((await run(own, ['run', 'config', 'unset', 'filter-prefer'])).code).toBe(0);
+    expect((await run(own, ['run', 'config', 'get', 'filter-prefer'])).code).toBe(1);
+  });
 });
 
 function familySandbox(label: string): string {
@@ -47,11 +62,57 @@ function familySandbox(label: string): string {
 }
 
 describe.concurrent('ctx run filter merge', () => {
-  it('CT-R2 [the-engine-r10, modules-r4]: the first module claiming a command wins and a later claim warns as a shadow', async () => {
+  it('CT-R2 [the-engine-r10, modules-r4]: the first module claiming a command wins and a later claim warns as a clash naming both and the setting', async () => {
     const sb = familySandbox('run-shadow');
     const r = await run(sb, ['run', 'famcmd'], { env: withBin(sb) });
     expect(r.stdout).toBe('FAM-ONE\n');
-    expect(r.stderr).toContain('shadow warning: famone/famone and famtow/famtow both claim: famcmd');
+    expect(r.stderr).toContain('filter clash: famone/famone and famtow/famtow both claim: famcmd; famone/famone serves, and run.filter-prefer settles it');
+  });
+
+  it('CT-R2 [the-engine-r10, modules-r4]: run.filter-prefer settles a command clash silently in its listed order', async () => {
+    const sb = familySandbox('run-prefer');
+    expect((await run(sb, ['run', 'config', 'set', 'filter-prefer', 'famtow/famtow famone/famone'], { env: withBin(sb) })).code).toBe(0);
+    const r = await run(sb, ['run', 'famcmd'], { env: withBin(sb) });
+    expect(r.stdout).toBe('FAM-TWO\n');
+    expect(r.stderr).not.toContain('filter clash');
+    const listed = await run(sb, ['run', 'config', 'get', 'filter-prefer']);
+    expect([listed.code, listed.stdout]).toEqual([0, 'famtow/famtow famone/famone\n']);
+  });
+
+  it('CT-R2 [the-engine-r10, modules-r4]: a malformed run.filter-prefer refuses rc 1 naming the setting', async () => {
+    const sb = familySandbox('run-prefer-bad');
+    expect((await run(sb, ['run', 'config', 'set', 'filter-prefer', 'famtow'])).code).toBe(0);
+    const r = await run(sb, ['run', 'famcmd'], { env: withBin(sb) });
+    expect([r.code, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain("run.filter-prefer takes a space separated list of <module>/<filter>: 'famtow' is malformed");
+  });
+
+  it('CT-R2 [the-engine-r10]: the run module builtin filter is named in a clash and in run.filter-prefer', async () => {
+    const sb = engineSandbox('run-builtin-clash');
+    writeModule(sb, 'modules', 'famlist', { manifest: '# summary: the list signature fixture\n', filters: [filterFile('famlist', { match: '^total [0-9]+', 'format-only': 'famlist' }, '/^total/ { print "FAMLIST" }')] });
+    const r = await run(sb, ['run'], { input: 'total 4\n-rw-r--r--  1 a  b  1 Jan 1 x\n' });
+    expect(r.stderr).toContain('filter clash: run/list and famlist/famlist both claim: ^total [0-9]+; run/list serves, and run.filter-prefer settles it');
+    expect((await run(sb, ['run', 'config', 'set', 'filter-prefer', 'famlist/famlist'])).code).toBe(0);
+    const preferred = await run(sb, ['run'], { input: 'total 4\n-rw-r--r--  1 a  b  1 Jan 1 x\n' });
+    expect(preferred.stdout).toBe('FAMLIST\n');
+    expect(preferred.stderr).not.toContain('filter clash');
+  });
+
+  it('CT-R2 [the-engine-r10, modules-r4]: the self declared priority over is retired: a rules file carrying it claims nothing', async () => {
+    const sb = engineSandbox('run-over-retired');
+    writeModule(sb, 'modules', 'famone', { manifest: '# summary: fixture module one\n', filters: [filterFile('famone', { command: '^famcmd$', 'format-only': 'famone' }, '{ print "FAM-ONE" }')] });
+    writeModule(sb, 'modules', 'famtow', {
+      manifest: '# summary: fixture module two\n',
+      filters: [
+        {
+          line: '# filter: famtow awk -f {module}/filters/famtow.awk',
+          files: { 'filters/famtow.awk': '#!/usr/bin/awk -f\n{ print "FAM-TWO" }\n', 'filter-rules/famtow': 'command: ^famcmd$\npriority: over\n' },
+        },
+      ],
+    });
+    const r = await run(sb, ['run', 'famcmd'], { env: withBin(sb) });
+    expect(r.stdout).toBe('FAM-ONE\n');
+    expect(r.stderr).toContain("filter famtow/famtow: line 2: unknown field 'priority'; the filter claims nothing");
   });
 
   it('CT-R2 [the-engine-r10]: a declared default filter answers before the builtin log, reported in debug', async () => {
@@ -91,6 +152,6 @@ describe.concurrent('ctx run signature bounds and root order', () => {
     const r = await run(sb, ['run'], { input: 'SHARED line\n', env: DEBUG });
     expect(r.stdout).toBe('WS\n');
     expect(r.stderr).toContain('selected zzclaim/w (signature match: ^SHARED)');
-    expect(r.stderr).toContain('shadow warning: zzclaim/w and aaclaim/e both claim: ^SHARED');
+    expect(r.stderr).toContain('filter clash: zzclaim/w and aaclaim/e both claim: ^SHARED; zzclaim/w serves, and run.filter-prefer settles it');
   });
 });
