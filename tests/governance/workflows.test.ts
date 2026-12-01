@@ -179,6 +179,7 @@ function legs(w: Workflow): string[] {
     if ([...named].sort().join(' ') !== [...WINDOWS_TRIPLES].sort().join(' ')) out.push(`the Windows legs ${named.join(' ')} are not the Windows triples`);
     const wr = runs(win);
     if (!wr.some((s) => s.startsWith('cargo test --locked'))) out.push('the Windows leg runs no cargo test');
+    if (!wr.some((s) => s.startsWith('cargo build --release --locked'))) out.push('the Windows leg builds no release binary');
     if (!wr.some((s) => s.includes('bun run release:archive'))) out.push('the Windows leg assembles no archive');
     if (!wr.some((s) => s.includes('bun run smoke:archive'))) out.push('the Windows leg runs no archive smoke');
   }
