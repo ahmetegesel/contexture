@@ -64,7 +64,7 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
   it('[modules-r10, modules-r15] a plain docs installed beside the alias keeps its own store: a doc written through it lands in its own store, and a removal through it never reaches the alias', async () => {
     const copy = join(ws, 'catalog/docs-copy');
     cpSync(MODULE, join(copy, '.contexture/extensions/modules/docs'), { recursive: true, filter: (src) => src !== join(MODULE, 'laws') });
-    writeFileSync(join(copy, 'manifest'), '# summary: a module only copy of the docs module\n# version: 1.0.0\n# kind: feature\n# part: module modules/docs\n');
+    writeFileSync(join(copy, 'manifest'), '# summary: a module only copy of the docs module\n# version: 1.0.0\n# kind: feature\n# needs: sh\n# part: module modules/docs\n');
     const plain = await ctx(['package', 'install', copy]);
     expect(plain.code, plain.stderr).toBe(0);
     expect((await ctx(['docs', 'query', 'workspace', 'conventions'])).code).toBe(1);
