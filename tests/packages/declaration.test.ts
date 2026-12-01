@@ -156,11 +156,11 @@ describe.concurrent('the package declaration in the workspace configuration', ()
   it('[the-engine-r22] a declared install that fails stops naming the package, the packages before it staying installed', async () => {
     const sb = sandbox();
     pkg(sb, 'pkg-first', 'first');
-    pkg(sb, 'pkg-clash', 'first');
+    pkg(sb, 'pkg-clash', 'First');
     writeFileSync(conf(sb), 'package.pkg-first: ./catalog/pkg-first\npackage.pkg-clash: ./catalog/pkg-clash\n');
     const r = await ctx(sb, ['package', 'install']);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("package-install: another package's module: .contexture/extensions/modules/first (recorded by pkg-first; install it under another name: --as=first=<name>)");
+    expect(r.stderr).toContain("package-install: malformed module name 'First': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit");
     expect(r.stderr).toMatch(/^ctx: package install: the declared package 'pkg-clash' did not install \(rc 1\); the packages before it stay installed$/m);
     expect(existsSync(recordPath(sb, 'pkg-first'))).toBe(true);
     expect(existsSync(recordPath(sb, 'pkg-clash'))).toBe(false);

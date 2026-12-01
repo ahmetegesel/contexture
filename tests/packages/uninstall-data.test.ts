@@ -294,14 +294,17 @@ describe.concurrent('ctx package uninstall: the data answer', () => {
     expect(r.stdout).not.toMatch(/\.state|retained|\.contexture/);
   });
 
-  it('[modules-r15] another package installing a module under a kept name refuses rc 1 naming the name, the package that kept it, and --as; a root over kept data refuses as kept data; an --as naming another name for a kept module refuses naming the kept one; each writes nothing', async () => {
+  it('[modules-r15] another package installing a module under a kept name takes the automatic name instead, the kept data untouched; a root over kept data refuses as kept data; an --as naming another name for a kept module refuses naming the kept one; a refused install writes nothing', async () => {
     const sb = sandbox();
     await memos(sb);
     expect((await uninstall(sb, 'pkg-memos', '--keep-data')).code).toBe(0);
     const other = memosPkg(sb, 'pkg-other');
-    const before = tree(sb);
     const r = await install(sb, other);
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', "package-install: module name 'memos' holds data that package 'pkg-memos' kept at its uninstall (install it under another name: --as=memos=<name>)\n"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("installed module 'memos' as 'pkg-other-memos'");
+    expect(existsSync(extPath(sb, 'modules/pkg-other-memos/module'))).toBe(true);
+    expect(existsSync(keptDir(sb, 'memos'))).toBe(true);
+    const before = tree(sb);
     const rooted = memosPkg(sb, 'pkg-rooted', 'jots', 'root: memos\nkey: <a>/<b>\n');
     const clash = await install(sb, rooted);
     expect([clash.code, clash.stderr]).toEqual([1, "package-install: module 'jots' would store under the root 'memos', which holds the data of namespace 'memos' that package 'pkg-memos' kept at its uninstall (install it under another name: --as=jots=<name>)\n"]);
