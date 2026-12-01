@@ -236,6 +236,21 @@ describe.concurrent('the root installer install.sh', () => {
     expect(treeState(exeTarget)).toBe(exeBefore);
   });
 
+  it('a --from source holding only the other placed name refuses before any write, naming the platform mismatch', async () => {
+    const src = sandbox('install-from-other-src');
+    buildCleanBaseCopy(src);
+    const sb = sandbox('install-from-other');
+    const caller = sandbox('install-from-other-caller');
+    const before = treeState(sb);
+    const r = await exec('sh', [INSTALL_SH, '--from', src, '--dir', sb, '--non-interactive'], {
+      cwd: caller,
+      env: unameShim('MINGW64_NT-10.0-19045', 'x86_64'),
+    });
+    expect(r.code, r.stderr).toBe(2);
+    expect(r.stderr).toContain('holds base/.contexture/ctx, not base/.contexture/ctx.exe for this host');
+    expect(treeState(sb)).toBe(before);
+  });
+
   it('a --from source missing the posix storage leaves no half-installed drawer, keeps a pre-existing .contexture, and a rerun with a good source installs', async () => {
     const src = sandbox('install-partial-src');
     buildCleanBaseCopy(src);

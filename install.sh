@@ -233,8 +233,15 @@ if [ -n "$from_arg" ]; then
   if [ -d "$from_arg" ]; then
     from_kind="dir"
     from_path=$(CDPATH= cd -- "$from_arg" 2>/dev/null && pwd) || die 2 "cannot enter --from directory: $from_arg"
-    if [ ! -f "$from_path/base/.contexture/ctx" ] && [ ! -f "$from_path/base/.contexture/ctx.exe" ]; then
-      die 2 "source directory lacks base/.contexture/ctx: $from_path"
+    if [ ! -f "$from_path/base/$ctx_rel" ]; then
+      case "$ctx_rel" in
+        *.exe) other_rel=".contexture/ctx" ;;
+        *) other_rel=".contexture/ctx.exe" ;;
+      esac
+      if [ -f "$from_path/base/$other_rel" ]; then
+        die 2 "source directory holds base/$other_rel, not base/$ctx_rel for this host: $from_path"
+      fi
+      die 2 "source directory lacks base/$ctx_rel for this host: $from_path"
     fi
     [ -d "$from_path/plugins" ] || die 2 "source directory lacks plugins/: $from_path"
   elif [ -f "$from_arg" ]; then
