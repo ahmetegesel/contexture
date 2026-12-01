@@ -1150,7 +1150,7 @@ pub struct Found {
 #[cfg(windows)]
 const POSIX_TOOLS: &[&[u8]] = &[b"sh", b"bash", b"awk", b"gawk", b"sed", b"env"];
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn eq_ci(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.eq_ignore_ascii_case(y))
 }
@@ -1226,13 +1226,21 @@ fn find_in(dir: &[u8], name: &[u8], exts: &[Vec<u8>]) -> Option<Vec<u8>> {
 
 /// A path in the one separator form comparisons read: backslashes as slashes, a trailing slash
 /// dropped, so a PATH entry and SystemRoot compare alike whichever form each arrived in.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn slashed(b: &[u8]) -> Vec<u8> {
     let mut v: Vec<u8> = b.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect();
     if v.last() == Some(&b'/') {
         v.pop();
     }
     v
+}
+
+/// One folder path or one of its children, read in the separator form PATH and SystemRoot use.
+#[cfg(any(windows, test))]
+fn same_folder_path(dir: &[u8], want: &[u8]) -> bool {
+    let dir = slashed(dir);
+    let want = slashed(want);
+    eq_ci(&dir, &want) || (dir.len() > want.len() && eq_ci(&dir[..want.len()], &want) && dir[want.len()] == b'/')
 }
 
 /// The folder Windows keeps its own tools in, whose bash.exe is the WSL launcher.
@@ -1242,9 +1250,7 @@ fn is_system32(dir: &[u8]) -> bool {
     if root.is_empty() {
         return false;
     }
-    let sys32 = slashed(&q(&[&root, b"/system32"]));
-    let dir = slashed(dir);
-    eq_ci(&dir, &sys32) || (dir.len() > sys32.len() && eq_ci(&dir[..sys32.len()], &sys32) && dir[sys32.len()] == b'/')
+    same_folder_path(dir, &q(&[&root, b"/system32"]))
 }
 
 /// The Git for Windows root: the folder whose usr/bin holds the POSIX tools, found from a
@@ -1403,7 +1409,7 @@ pub fn missing_interpreter(file: &[u8], name: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{dirname, env_program, find, find_from, program_name, rfind, shebang};
+    use super::{dirname, env_program, find, find_from, program_name, rfind, same_folder_path, shebang};
 
     #[test]
     fn finds_a_needle_and_never_an_empty_one() {
@@ -1429,6 +1435,15 @@ mod tests {
     #[test]
     fn the_windows_reuse_slack_is_five_seconds() {
         assert_eq!(super::REUSE_SLACK_100NS, 5 * 10_000_000);
+    }
+
+    #[test]
+    fn a_folder_path_reads_the_same_in_either_separator() {
+        assert!(same_folder_path(b"C:\\Windows\\System32", b"C:\\Windows/system32"));
+        assert!(same_folder_path(b"C:/Windows/System32/", b"C:\\Windows\\system32"));
+        assert!(same_folder_path(b"C:\\Windows\\System32\\OpenSSH", b"C:/Windows/System32"));
+        assert!(!same_folder_path(b"C:\\Windows\\System32x", b"C:/Windows/System32"));
+        assert!(!same_folder_path(b"C:\\Windows", b"C:/Windows/System32"));
     }
 
     #[test]
