@@ -35,20 +35,17 @@ pub fn run(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool) 
     crate::children::arm();
     let (o, e) = (q(&[&io, b"/out"]), q(&[&io, b"/err"]));
     let file = q(&[md, b"/scripts/", v]);
-    let mut c = match ctx_storage::sys::program(&file) {
-        Ok(c) => c,
+    let built = match ctx_storage::sys::program(&file) {
+        Ok(c) => Some(c),
         Err(name) => {
             warn(m, v, &ctx_storage::sys::missing_interpreter(&file, &name));
-            remove_scratch(&io);
-            remove_scratch(&scratch);
-            crate::children::release(&io);
-            crate::children::release(&scratch);
-            return;
+            None
         }
     };
     let end = match (std::fs::File::create(path_of(&o)), std::fs::File::create(path_of(&e))) {
-        (Ok(of), Ok(ef)) => {
-            c.current_dir(path_of(&d.root))
+        (Ok(of), Ok(ef)) => match built {
+            Some(mut c) => {
+                c.current_dir(path_of(&d.root))
                 .env("PWD", path_of(&d.root))
                 .env("CTX_ROOT", path_of(&d.root))
                 .env("CTX_MODULE_DIR", path_of(md))
@@ -67,7 +64,9 @@ pub fn run(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool) 
                 Ok(end) => Some(end),
                 Err(x) => Some(End::Rc(if x.kind() == std::io::ErrorKind::NotFound { 127 } else { 126 })),
             }
-        }
+            }
+            None => None,
+        },
         _ => None,
     };
     match end {
