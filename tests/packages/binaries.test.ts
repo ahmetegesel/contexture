@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -125,6 +125,41 @@ describe.concurrent('the package binary lines', () => {
     expect(ignoreText(sb)).toBe('');
     expect((await installAs(sb, 'catalog/pkg-bin', APPLE)).code).toBe(0);
     expect(readFileSync(installed(sb), 'utf8')).toContain(APPLE);
+  });
+
+  it('[the-engine-r23, modules-r16] a re-install that drops the binary line removes the file and its ignore line', async () => {
+    const sb = sandbox('pkg-bin-drop');
+    const p = toolPkg(sb, 'pkg-bin');
+    expect((await installAs(sb, 'catalog/pkg-bin', APPLE)).code).toBe(0);
+    writeManifest(p, '1.0.0', [], []);
+    const again = await installAs(sb, 'catalog/pkg-bin', APPLE);
+    expect(again.code, again.stderr).toBe(0);
+    expect(existsSync(installed(sb))).toBe(false);
+    expect(ignoreText(sb)).toBe('');
+  });
+
+  it('[the-engine-r23, modules-r16] a failed install after the overlay rolls the binary and its ignore line back', async () => {
+    const sb = sandbox('pkg-bin-rollback');
+    const p = toolPkg(sb, 'pkg-bin', 'binmod', [APPLE]);
+    put(join(p, 'hooks/uninstall'), '#!/bin/sh\nexit 0\n', 0o755);
+    mkdirSync(extPath(sb, '.state/pkg-bin.uninstall'), { recursive: true });
+    const r = await installAs(sb, 'catalog/pkg-bin', APPLE);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('cannot stash the uninstall hook');
+    expect(existsSync(installed(sb))).toBe(false);
+    expect(existsSync(recordPath(sb, 'pkg-bin'))).toBe(false);
+    expect(ignoreText(sb)).toBe('');
+  });
+
+  it('[the-engine-r23, modules-r16] an installed path that is a directory on a re-install refuses naming it', async () => {
+    const sb = sandbox('pkg-bin-directory');
+    toolPkg(sb, 'pkg-bin', 'binmod', [APPLE]);
+    expect((await installAs(sb, 'catalog/pkg-bin', APPLE)).code).toBe(0);
+    rmSync(installed(sb));
+    mkdirSync(installed(sb), { recursive: true });
+    const r = await installAs(sb, 'catalog/pkg-bin', APPLE);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('path conflict: .contexture/extensions/modules/binmod/bin/tool is a directory');
   });
 
   it('[the-engine-r23, modules-r16] an --as alias moves the installed binary with its module and the command runs it', async () => {

@@ -74,6 +74,11 @@ struct In {
     /// the matching '# binary:' lines: the installed path relative to the extension tree (the
     /// module's installed name applied) and the package-root file
     bins: Vec<(Vec<u8>, Vec<u8>)>,
+    /// the extension root's ignore file as it stood before this run wrote it, None when it was
+    /// absent; a rollback puts it back
+    ignore_prior: Option<Vec<u8>>,
+    /// whether this run began writing the ignore file, so a rollback settles it
+    ignore_written: bool,
     made: Vec<Vec<u8>>,
     stage: Vec<u8>,
     record_phase: bool,
@@ -1121,6 +1126,14 @@ impl In {
                 ok &= mkdir_p(&self.kept_root) && ctx_storage::sys::replace(&q(&[&self.stage, b"/", dir, b"/.kept/", k]), &q(&[&self.kept_root, b"/", k])).is_ok();
             }
         }
+        if self.ignore_written {
+            let file = q(&[&self.ext, b"/.gitignore"]);
+            let _ = std::fs::remove_file(path_of(&q(&[&file, b".tmp"])));
+            match &self.ignore_prior {
+                Some(b) => ok &= std::fs::write(path_of(&file), b).is_ok(),
+                None => ok &= std::fs::remove_file(path_of(&file)).is_ok() || !exists(&file),
+            }
+        }
         if !self.stage.is_empty() {
             if feature && !ok {
                 say(L, b"warning: the install's rollback stopped; its stage is kept, and the next run of this package settles it");
@@ -1370,7 +1383,7 @@ impl In {
             }
             self.removed.push(t);
         }
-        if !self.bins.is_empty() && !self.write_ignore() {
+        if (!self.bins.is_empty() || is_file(&q(&[&self.ext, b"/.gitignore"]))) && !self.write_ignore() {
             return Err(self.rollback(b"cannot write the extension root's ignore file", 2));
         }
         self.record_phase = true;
@@ -1404,17 +1417,32 @@ impl In {
     }
 
     /// One git ignore line per installed binary at the extension root, root anchored, appended
-    /// once: a machine's binary never enters git, and a fresh clone's install writes its own.
-    fn write_ignore(&self) -> bool {
+    /// once: a machine's binary never enters git, and a fresh clone's install writes its own. A
+    /// file the install no longer carries drops its old line, so a dropped or renamed binary
+    /// never leaves an ignore line behind.
+    fn write_ignore(&mut self) -> bool {
         let file = q(&[&self.ext, b"/.gitignore"]);
-        let prior = if is_file(&file) { std::fs::read(path_of(&file)).unwrap_or_default() } else { Vec::new() };
+        let existed = is_file(&file);
+        let prior = if existed { std::fs::read(path_of(&file)).unwrap_or_default() } else { Vec::new() };
         let mut lines: Vec<Vec<u8>> = ctx_storage::datafile::records(&prior)
             .into_iter()
             .map(|l| l.strip_suffix(b"\r").unwrap_or(&l).to_vec())
             .collect();
-        let mut changed = !is_file(&file);
+        let mut dropped: Vec<Vec<u8>> = Vec::new();
+        if self.have_record {
+            for r in &self.record {
+                if r.f.len() >= 4 && r.f[0] == b"file" && !self.newpaths.contains(&r.f[3]) && !self.stale_keep.contains(&r.f[3]) {
+                    if let Some(rel) = r.f[3].strip_prefix(b".contexture/extensions/") {
+                        dropped.push(rel.to_vec());
+                    }
+                }
+            }
+        }
+        let before = lines.len();
+        lines.retain(|l| !dropped.iter().any(|r| same_line(l, r)));
+        let mut changed = lines.len() != before;
         for (rel, _) in &self.bins {
-            if lines.iter().any(|l| l == rel || *l == q(&[b"/", rel])) {
+            if lines.iter().any(|l| same_line(l, rel)) {
                 continue;
             }
             lines.push(q(&[b"/", rel]));
@@ -1423,16 +1451,20 @@ impl In {
         if !changed {
             return true;
         }
+        self.ignore_prior = existed.then_some(prior);
+        self.ignore_written = true;
         let mut body = Vec::new();
         for l in &lines {
             body.extend_from_slice(l);
             body.push(b'\n');
         }
         let tmp = q(&[&file, b".tmp"]);
-        if std::fs::write(path_of(&tmp), &body).is_err() {
-            return false;
-        }
-        ctx_storage::sys::replace(&tmp, &file).is_ok()
+        let ok = if lines.is_empty() {
+            std::fs::remove_file(path_of(&file)).is_ok() || !exists(&file)
+        } else {
+            std::fs::write(path_of(&tmp), &body).is_ok() && ctx_storage::sys::replace(&tmp, &file).is_ok()
+        };
+        ok
     }
 
     /// The plan, the new record, every backup, and one sync point, all before the first move.
@@ -2192,6 +2224,11 @@ impl In {
         self.phase = b"done";
         Ok(())
     }
+}
+
+/// Whether one ignore line names the extension-root path, root anchored or bare.
+fn same_line(line: &[u8], rel: &[u8]) -> bool {
+    line == rel || (line.len() == rel.len() + 1 && line[0] == b'/' && &line[1..] == rel)
 }
 
 /// grep -vx <word> <file> > <file>.new; mv -f <file>.new <file>
