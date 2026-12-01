@@ -438,9 +438,10 @@ fn a_child_started_through_the_git_root_gets_its_usr_bin_first() {
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
     let o = c.output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    let first = String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string();
+    let line = String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string();
+    let first = line.split(':').next().unwrap_or("");
     let want = format!("{}/usr/bin", String::from_utf8_lossy(&root));
-    assert!(first == "/usr/bin" || first.replace('\\', "/").eq_ignore_ascii_case(&want), "the child PATH opens with {first}, wanted {want}");
+    assert!(first == "/usr/bin" || first.replace('\\', "/").eq_ignore_ascii_case(&want), "the child PATH opens with {first}, wanted {want} in {line}");
 }
 
 #[test]
