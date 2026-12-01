@@ -54,6 +54,9 @@ export const libraryLock = (namespace: string): string => join('lib', `${namespa
 
 export const configLock = (): string => 'config.lock';
 
+// the doorway's conditional write lock, its own family per namespace (apart from the driver's)
+export const dataLock = (namespace: string): string => join('data', `${namespace}.lock`);
+
 export const moveMarker = (): string => 'storage-moving';
 
 export function lockPath(sb: string, lock: string): string {

@@ -277,7 +277,8 @@ for (const driver of DRIVERS) {
       const r = await rsv(sb, ['move-freeze', PID, 'posix'], '', { TMPDIR: systemp });
       expect([r.code, r.stdout, r.stderr]).toEqual([2, '', own("the drawer's lock folder cannot hold the storage moving marker", 'ERR_STORAGE_WRITE')]);
       expect(readdirSync(systemp)).toEqual([]);
-      expect(readdirSync(locks)).toEqual([]);
+      // the lock guard files the guarded takeover keeps beside each lock are the only entry
+      expect(readdirSync(locks).filter((n) => !n.endsWith('.take'))).toEqual([]);
       expect((await rsv(sb, ['move-state'])).stdout).toBe('free\n');
     });
 

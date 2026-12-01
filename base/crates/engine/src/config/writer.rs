@@ -210,10 +210,10 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
     match ctx_storage::lockdir::take(&lock, pid.as_bytes()) {
         Ok(()) => {}
         Err(ctx_storage::lockdir::Fail::HolderPid) => {
-            return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)")
+            return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
         }
         Err(ctx_storage::lockdir::Fail::Timeout) => {
-            return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)")
+            return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
         }
     }
     hold().lock = Some(lock.clone());

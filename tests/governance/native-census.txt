@@ -86,7 +86,6 @@ write	store	base/crates/storage/src/posix/batch.rs	the commit's acts in record o
 write	scratch	base/crates/storage/src/posix/mod.rs	the drawer's scratch folder, made when absent	if (is_dir(&t) && writable(&t)) || (mkdir_p(&t) && writable(&t)) {
 write	tmp-fallback	base/crates/storage/src/posix/mod.rs	the system temp's contexture-<user> folder when the drawer's scratch folder cannot be made, as the shell driver fell back	mkdir_p(&d);
 write	lock	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder, made when absent	mkdir_p(&d);
-write	lock	base/crates/storage/src/posix/mod.rs	the namespace lock removed, then its emptied parent folders up to the lock folder	remove_tree(&lock);
 write	lock	base/crates/storage/src/posix/mod.rs	the namespace lock removed, then its emptied parent folders up to the lock folder	if std::fs::remove_dir(path_of(&p)).is_err() {
 write	store	base/crates/storage/src/posix/sweep.rs	a leftover the sweep deletes from a namespace root	remove_tree(&q(&[dir, b"/", &it.p]));
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup folder, and a leftover moved into it	let ok = mkdir_p(&to);
@@ -96,17 +95,12 @@ write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its u
 write	scratch	base/crates/storage/src/posix/undo.rs	a batch's stage removed: its entries, then its marker, then the folder	remove_tree(&q(&[stage, b"/", &n]));
 write	scratch	base/crates/storage/src/posix/undo.rs	a batch's stage removed: its entries, then its marker, then the folder	let _ = fs::remove_dir(path_of(stage));
 write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if !mkdir_p(&dirname(&lock)) {
-write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	remove_tree(&lock);
-write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	remove_tree(&lock);
-write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	remove_tree(&lock);
 write	store	base/crates/storage/src/posix/write.rs	the fallback lift: a key prefix moved from the fallback root into the root, its parent made	if !is_dir(&parent) && !mkdir_p(&parent) {
 write	store	base/crates/storage/src/posix/write.rs	the fallback lift: a key prefix moved from the fallback root into the root, its parent made	if !crate::sys::move_entry(&from, &to) {
 write	store	base/crates/storage/src/posix/write.rs	the emptied fallback root removed	let _ = fs::remove_dir(path_of(&self.fallback_dir()));
 write	store	base/crates/storage/src/posix/write.rs	an emptied folder pruned after a delete	if fs::remove_dir(path_of(&q(&[base, b"/", r]))).is_err() {
 write	store	base/crates/storage/src/posix/write.rs	a put: its key's folder, the temp beside the key, the rename onto the key, the temp or a half written key removed on failure	if !mkdir_p(&dir) {
 write	store	base/crates/storage/src/posix/write.rs	a put: its key's folder, the temp beside the key, the rename onto the key, the temp or a half written key removed on failure	match crate::sys::create_new(&tmp) {
-write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if fs::create_dir(path_of(lock)).is_err() {
-write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if fs::write(path_of(&q(&[lock, b"/pid"])), pid).is_ok() {
 write	cache	base/crates/storage/src/resolver/card.rs	the driver verdicts cache: its folder, a temp written and renamed onto a verdict, the temp removed on failure	if !mkdir_p(&self.verdicts()) {
 write	cache	base/crates/storage/src/resolver/card.rs	the driver verdicts cache: its folder, a temp written and renamed onto a verdict, the temp removed on failure	let _ = std::fs::remove_file(path_of(&tmp));
 write	scratch	base/crates/storage/src/resolver/card.rs	the handshake's cap-err.XXXXXX in the drawer's scratch folder, and its removal	let errf = if mkdir_p(&q(&[&self.ctx, b"/tmp"])) { mktemp(&q(&[&self.ctx, b"/tmp/cap-err."])) } else { None };
@@ -183,12 +177,7 @@ launch	extension	base/crates/storage/src/sys.rs	an MZ file or a .exe, .com, .cmd
 launch	extension	base/crates/storage/src/sys.rs	a #! line's interpreter found through sys::which (the Git for Windows root first), with its one argument and the script	let mut c = Command::new(path_of(&f.path));
 launch	extension	base/crates/storage/src/sys.rs	the sh fallback for a script with no #! line, found through sys::which at the Git for Windows root first	let mut c = Command::new(path_of(&f.path));
 write	config	base/crates/engine/src/config/writer.rs	the configuration writer's stage config.tmp.<pid> removed by its cleanup, a signal's or the run's end	let _ = std::fs::remove_file(path_of(&t));
-write	lock	base/crates/engine/src/config/writer.rs	the configuration lock config.lock released by the writer's cleanup	remove_tree(&l);
 write	lock	base/crates/engine/src/config/writer.rs	the drawer's lock folder made before the configuration lock is taken	if !mkdir_p(&dir) {
-write	lock	base/crates/engine/src/config/writer.rs	the configuration lock config.lock taken by one exclusive mkdir	if std::fs::create_dir(path_of(&lock)).is_ok() {
-write	lock	base/crates/engine/src/config/writer.rs	the configuration lock's holder pid written once it is taken	if std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[pid.as_bytes(), b"\n"])).is_err() {
-write	lock	base/crates/engine/src/config/writer.rs	a pid-less configuration lock removed after its ten polls of grace	if remove_tree(&lock) {
-write	lock	base/crates/engine/src/config/writer.rs	a dead holder's configuration lock removed at once	} else if remove_tree(&lock) {
 write	config	base/crates/engine/src/config/writer.rs	a restore of no saved configuration: the drawer's config removed under the lock while it holds the expected bytes	return if std::fs::remove_file(path_of(conf)).is_ok() { Ok(()) } else { fail(2, WRITE_FAIL) };
 write	config	base/crates/engine/src/config/writer.rs	the stage config.tmp.<pid> beside the drawer's config made exclusively under the lock and the cleanup mutex, its text written through that one descriptor	ctx_storage::sys::create_new(tmp)
 write	config	base/crates/engine/src/config/writer.rs	a stage name already there (a stale stage) opened for writing and truncated under the lock, never made	Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new().write(true).truncate(true).open(path_of(tmp)),
@@ -478,3 +467,15 @@ write	store	base/crates/storage/src/posix/write.rs	a rename or removal through t
 write	store	base/crates/storage/src/posix/write.rs	a rename or removal through the retrying host helper	Some(_) => crate::sys::remove_file(p),
 write	store	base/crates/storage/src/resolver/card.rs	a rename or removal through the retrying host helper	if std::fs::write(path_of(&tmp), line).is_ok() && crate::sys::replace(&tmp, file).is_err() {
 write	store	base/crates/storage/src/resolver/gate.rs	a rename or removal through the retrying host helper	let _ = crate::sys::remove_file(&file);
+write	lock	base/crates/storage/src/lockdir.rs	the lock guard file <lock>.take, created once beside the lock and locked by the OS, never removed	let f = fs::OpenOptions::new().create(true).write(true).open(path_of(&guard_file(lock))).ok()?;
+write	lock	base/crates/storage/src/lockdir.rs	the lock folder made under the guard, its holder pid written, and a pid that cannot be written rolled back	if fs::create_dir(path_of(lock)).is_err() {
+write	lock	base/crates/storage/src/lockdir.rs	the lock folder made under the guard, its holder pid written, and a pid that cannot be written rolled back	if fs::write(path_of(&q(&[lock, b"/pid"])), q(&[pid, b"\n"])).is_err() {
+write	lock	base/crates/storage/src/lockdir.rs	the lock folder made under the guard, its holder pid written, and a pid that cannot be written rolled back	remove_tree(lock);
+write	lock	base/crates/storage/src/lockdir.rs	a dead holder's lock removed under the guard, and one made without its pid after its grace	remove_tree(lock);
+write	lock	base/crates/storage/src/lockdir.rs	a dead holder's lock removed under the guard, and one made without its pid after its grace	remove_tree(lock);
+write	lock	base/crates/storage/src/lockdir.rs	the release removing the lock only while its pid names the releaser	remove_tree(lock);
+write	lock	base/crates/engine/src/data/cond.rs	the conditional write lock's folder under the drawer's locks (locks/data), its own family	if !ctx_storage::sys::mkdir_p(&dir) {
+literal	owner	base/crates/engine/src/data/cond.rs	the conditional write lock of one namespace, its own family: locks/data/<namespace>.lock	let dir = q(&[&c.root, b"/.contexture/tmp/locks/data"]);
+literal	owner	base/crates/engine/src/data/cond.rs	the conditional write lock of one namespace, its own family: locks/data/<namespace>.lock	let path = q(&[&dir, b"/", &c.ns, b".lock"]);
+launch	resolver	base/crates/engine/src/data.rs	the placed driver-resolver: the doorway's one call per operation with the caller's namespace	let mut c = Command::new(path_of(&some));
+launch	resolver	base/crates/engine/src/data.rs	the placed driver-resolver: the doorway's one call per operation with the caller's namespace	let mut child = c.spawn().map_err(|e| Fail { rc: spawn_rc(&e), stderr: q(&[LABEL, b": error: ", e.to_string().as_bytes(), b"\n"]) })?;

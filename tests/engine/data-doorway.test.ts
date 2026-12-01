@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { dataLock, lockPath, moveMarker } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { addModule, installPkg, newPkg, uninstall, writeManifest } from '../support/packages';
@@ -106,7 +107,7 @@ describe.concurrent('ctx _data: the private doorway', () => {
     notes(sb);
     const help = await data(sb, ['put', 'h1'], { input: 'x\n', env: { CTX_HELP: '1' } });
     expect([help.code, help.stderr]).toEqual([1, 'driver-resolver: ERROR: store.put refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)\n']);
-    const marker = join(sb, '.contexture/tmp/locks/storage-moving');
+    const marker = lockPath(sb, moveMarker());
     put(join(marker, 'pid'), `${process.pid}\n`);
     put(join(marker, 'target'), 'posix\n');
     put(join(marker, 'source'), 'fixture\n');
@@ -178,7 +179,7 @@ describe.concurrent('ctx _data: the conditions', () => {
     expect(batch.code).toBe(0);
     const batchStale = await data(sb, ['batch'], { input: `action=put\nkey=b1\nif-match=${sha('q\n')}\nvalue_b64=YQo=\n` });
     expect([batchStale.code, batchStale.stderr]).toEqual([1, "store.batch: error: action 1 (put 'b1'): key 'b1' changed since the read (ERR_CONFLICT)\n"]);
-    expect(readdirSync(join(sb, '.contexture/tmp/locks/data')).sort()).toEqual(['notes.lock.take']);
+    expect(readdirSync(dirname(lockPath(sb, dataLock('notes')))).sort()).toEqual(['notes.lock.take']);
   });
 });
 

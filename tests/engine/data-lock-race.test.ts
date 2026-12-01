@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { configLock, namespaceLock } from '../support/drawer';
 import { exec } from '../support/exec';
 import { holdLock } from '../support/locks';
 import { stage } from '../support/stage';
@@ -47,7 +48,7 @@ describe('the configuration lock: no writer loses another writer\'s update', () 
     const sb = stage('posix', 'data-config-race');
     const keys = cfg(sb);
     for (let round = 0; round < ROUNDS; round++) {
-      const stale = holdLock(sb, 'config.lock', 'dead');
+      const stale = holdLock(sb, configLock(), 'dead');
       const runs = await Promise.all(keys.map((k) => write(sb, k, `v${round}`)));
       stale();
       for (const [i, r] of runs.entries()) expect([keys[i], r.code, r.stderr], keys[i]).toEqual([keys[i], 0, '']);
@@ -65,7 +66,7 @@ describe('the storage namespace lock: no posix write loses its key', () => {
     put(join(sb, '.contexture/modules/docs/data'), 'root: .contexture/docs\nsuffix: .md\nkey: <repo>/<slug>\n');
     const ids = Array.from({ length: WORKERS }, (_, i) => `r${String(i).padStart(2, '0')}`);
     for (let round = 0; round < ROUNDS; round++) {
-      const stale = holdLock(sb, 'store-docs.lock', 'dead');
+      const stale = holdLock(sb, namespaceLock('docs'), 'dead');
       const runs = await Promise.all(ids.map((id) => exec('./.contexture/storage/scripts/driver-resolver', ['store.put', 'docs', `workspace/${id}`], { cwd: sb, input: `r${round} ${id}\n`, env: { CTX_ROOT: sb }, timeout: 300_000 })));
       stale();
       for (const [i, r] of runs.entries()) expect([ids[i], r.code, r.stderr], ids[i]).toEqual([ids[i], 0, '']);
