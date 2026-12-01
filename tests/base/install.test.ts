@@ -236,6 +236,33 @@ describe.concurrent('the root installer install.sh', () => {
     expect(treeState(exeTarget)).toBe(exeBefore);
   });
 
+  it('sha256_of refuses when its tool cannot read the archive, so the caller prints its cannot compute the sha256 text', async () => {
+    const sb = sandbox('install-sha-missing');
+    const source = readFileSync(INSTALL_SH, 'utf8');
+    const start = source.indexOf('sha256_of() {');
+    const end = source.indexOf('\n}\n', start);
+    expect(start, 'the function is in install.sh').toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    writeFileSync(join(sb, 'sha256_of.sh'), source.slice(start, end + 3));
+    writeFileSync(
+      join(sb, 'case.sh'),
+      [
+        '#!/bin/sh',
+        'set -u',
+        'die() { rc=$1; shift; printf "install.sh: %s\\n" "$*" >&2; exit "$rc"; }',
+        '. ./sha256_of.sh',
+        'asset=contexture-missing.tar.gz',
+        'got=$(sha256_of ./missing.tar.gz) || die 2 "cannot compute the sha256 of $asset"',
+        'printf "%s\\n" "$got"',
+        '',
+      ].join('\n'),
+    );
+    const r = await exec('sh', ['case.sh'], { cwd: sb });
+    expect(r.code, r.stderr).toBe(2);
+    expect(r.stderr).toContain('cannot compute the sha256 of contexture-missing.tar.gz');
+    expect(r.stdout).toBe('');
+  });
+
   it('a --from source holding only the other placed name refuses before any write, naming the platform mismatch', async () => {
     const src = sandbox('install-from-other-src');
     buildCleanBaseCopy(src);

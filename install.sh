@@ -421,12 +421,15 @@ tag_has_assets() {
 # the archive goes in on stdin, so the tool prints the hash and a dash, never the file's
 # path: a path holding a backslash makes the tool escape its whole output line, and the
 # leading escape would join the hash and fail a matching download
+# a failing tool must fail the function: a pipeline would read rc 0 with an empty hash, and the
+# caller's "cannot compute the sha256" text could never stand
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum < "$1" | awk '{ print $1 }'
+    so_out=$(sha256sum < "$1") || return 1
   else
-    shasum -a 256 < "$1" | awk '{ print $1 }'
+    so_out=$(shasum -a 256 < "$1") || return 1
   fi
+  printf '%s\n' "$so_out" | awk '{ print $1 }'
 }
 
 resolved_tag=""
