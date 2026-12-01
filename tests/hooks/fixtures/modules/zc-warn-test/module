@@ -1,1 +1,4 @@
 # summary: fixture module C: warn-continue at stamp
+# hook: stamp hooks/10-stamp-fail.sh
+# hook: stamp hooks/20-stamp-after.sh
+# hook: load-pre hooks/30-load-pre.sh

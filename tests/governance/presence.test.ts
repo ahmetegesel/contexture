@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import config from '../vitest.config.mjs';
@@ -24,17 +24,25 @@ const scripts = (): string[] =>
     .map((n) => join(UNIT, 'scripts', n))
     .filter(isText);
 
+// a module's declared commands: the manifest lines alone, never a script header
+export function declaredCommands(module: string): string[] {
+  const file = join(module, 'module');
+  return existsSync(file) ? [...readFileSync(file, 'utf8').matchAll(/^# command: (\S+)/gm)].map((m) => m[1]!) : [];
+}
+
+// a module's declared hook points: the manifest lines alone, never a script header
+export function declaredHookPoints(module: string): string[] {
+  const file = join(module, 'module');
+  return existsSync(file) ? [...readFileSync(file, 'utf8').matchAll(/^# hook: (\S+)/gm)].map((m) => m[1]!) : [];
+}
+
 // the builtin table's head files are a builtin's verb list once its verbs run in process: the
-// binary carries each verb's help, so a script is only a verb the table has not replaced
+// binary carries each verb's help, so a script never adds one
 function shippedVerbs(): string[] {
   const native = readdirSync(UNIT_HEAD)
     .filter((n) => n !== 'module')
     .sort();
-  const left = scripts()
-    .filter((f) => /^# summary: /m.test(text(f)))
-    .map((f) => f.slice(f.lastIndexOf('/') + 1))
-    .filter((v) => !native.includes(v));
-  return [...new Set([...native, ...left])].sort();
+  return [...new Set([...native, ...declaredCommands(UNIT)])].sort();
 }
 
 function declaredVerbs(): string[] {
@@ -78,11 +86,21 @@ describe.concurrent('presence: every shipped surface has its tests', () => {
     expect(derivedPoints()).toEqual(['close', 'load-end', 'load-post', 'load-pre', 'refresh', 'stamp', 'task-landing']);
   });
 
-  it('every hook point has a case in the hooks project and a fixture hook', () => {
+  it('every hook point has a case in the hooks project and a fixture manifest line', () => {
     const cases = text(join(HOOKS, 'around-verbs.test.ts'));
-    const fixtures = walk(join(HOOKS, 'fixtures')).map(text).join('\n');
+    const manifests = walk(join(HOOKS, 'fixtures')).filter((f) => f.endsWith('/module')).map(text).join('\n');
     expect(derivedPoints().filter((p) => !cases.includes(p))).toEqual([]);
-    expect(derivedPoints().filter((p) => !fixtures.includes(`# ctx-hook: ${p}`))).toEqual([]);
+    expect(derivedPoints().filter((p) => !new RegExp(`^# hook: ${p}( |$)`, 'm').test(manifests))).toEqual([]);
+  });
+
+  it('a planted header declares nothing and a planted manifest line counts', () => {
+    const dir = sandbox('presence-manifest');
+    put(join(dir, 'module'), '# summary: a census plant\n');
+    put(join(dir, 'scripts/real'), '#!/bin/sh\n# summary: a stray header verb\nprintf real\\n\n', 0o755);
+    put(join(dir, 'hooks/10-point'), '#!/bin/sh\n# ctx-hook: stamp\nprintf point\\n\n', 0o755);
+    expect([declaredCommands(dir), declaredHookPoints(dir)]).toEqual([[], []]);
+    put(join(dir, 'module'), '# summary: a census plant\n# command: real scripts/real\n# hook: stamp hooks/10-point\n');
+    expect([declaredCommands(dir), declaredHookPoints(dir)]).toEqual([['real'], ['stamp']]);
   });
 
   it('every declared vitest project holds at least one test file', () => {

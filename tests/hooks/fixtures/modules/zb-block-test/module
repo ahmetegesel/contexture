@@ -1,1 +1,3 @@
 # summary: fixture module B: block mode at load-pre
+# hook: load-pre block hooks/10-fail.sh
+# hook: load-pre hooks/20-second.sh

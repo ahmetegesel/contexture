@@ -72,8 +72,8 @@ describe.concurrent('ctx unit record and the entry reads', () => {
   it('S1-g [the-record-r2]: a plain ref starts no docs index child, a docs path starts one', async () => {
     const sb = fresh(sb0);
     writeModule(sb, 'modules', 'docs', {
-      manifest: '# summary: a probe docs module the case installs\n',
-      files: { 'scripts/query': ['#!/bin/sh', '# summary: log the query arguments', 'printf "%s\\n" "$*" >> "$CTX_ROOT/docslog"', 'printf "index complete: 0 entries\\n"', ''].join('\n') },
+      manifest: '# summary: a probe docs module the case installs\n# command: query scripts/query\n',
+      files: { 'scripts/query': ['#!/bin/sh', 'printf "%s\\n" "$*" >> "$CTX_ROOT/docslog"', 'printf "index complete: 0 entries\\n"', ''].join('\n') },
     });
     const log = (): string => (existsSync(join(sb, 'docslog')) ? readFileSync(join(sb, 'docslog'), 'utf8') : '');
     const plain = await unit(sb, 'record', 'x-unit', '--what=a plain ref', `--slug=${D}-sf2`, `--ref=unit#x-unit/entry/${D}-x-e1`);

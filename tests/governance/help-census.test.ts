@@ -5,7 +5,7 @@ import { ctx } from '../support/ctx';
 import { exec } from '../support/exec';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { writeModule } from '../support/modules';
+import { verb, writeModule } from '../support/modules';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { kids } from './walk';
@@ -55,25 +55,26 @@ function arms(stdout: string, root = ROOT): string[] {
 // no shipped verb declares the help hook, so the census plants one: a workspace module whose
 // verb computes a manual in help mode, which keeps the hook cases below from going blind
 const PLANTED_HOOK = 'hookplant manual';
-const plantedHook = [
-  '#!/bin/sh',
-  '# summary: the planted help hook verb: a manual computed in help mode',
+const plantedHook = verb(
+  'manual',
+  'the planted help hook verb: a manual computed in help mode',
+  [
+    'if [ "${CTX_HELP:-}" = 1 ]; then',
+    '  printf "The manual of ctx %s %s, computed in help mode.\\n" "$CTX_HELP_MODULE" "$CTX_HELP_VERB"',
+    '  exit 0',
+    'fi',
+    'printf "manual\\n"',
+  ].join('\n'),
   '# usage: ctx hookplant manual',
   '# help: the fixed line above the computed manual',
   '# help-from: code',
-  'if [ "${CTX_HELP:-}" = 1 ]; then',
-  '  printf "The manual of ctx %s %s, computed in help mode.\\n" "$CTX_HELP_MODULE" "$CTX_HELP_VERB"',
-  '  exit 0',
-  'fi',
-  'printf "manual\\n"',
-  '',
-].join('\n');
+);
 
 function staged(label: string): string {
   const sb = stage('posix', label);
   for (const p of kids(join(ROOT, 'plugins'))) if (existsSync(join(p, '.contexture'))) cpSync(join(p, '.contexture'), join(sb, '.contexture'), { recursive: true });
   if (existsSync(IDEAS)) cpSync(IDEAS, join(sb, '.contexture/modules/ideas'), { recursive: true });
-  writeModule(sb, 'modules', 'hookplant', { manifest: '# summary: the help census plant\n', files: { 'scripts/manual': plantedHook } });
+  writeModule(sb, 'modules', 'hookplant', { manifest: '# summary: the help census plant\n', verbs: [plantedHook] });
   return sb;
 }
 
@@ -219,8 +220,8 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
       const [full, run] = await Promise.all([ctx(sb, m, 'help', v), direct(sb, m, md, v)]);
       expect([run.code, run.stderr], `${m} ${v}`).toEqual([0, '']);
       expect(run.stdout.length, `${m} ${v}`).toBeGreaterThan(0);
-      const file = join(plain, relative(sb, md), 'scripts', v);
-      writeFileSync(file, readFileSync(file, 'utf8').replace(/^# help-from: code\n/m, ''));
+      const file = join(plain, relative(sb, md), 'help', v);
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/^help-from: code\n/m, ''));
       const bare = await ctx(plain, m, 'help', v);
       expect([bare.code, bare.stderr]).toEqual([0, '']);
       expect(full.stdout).toBe(`${bare.stdout}\n${run.stdout}`);

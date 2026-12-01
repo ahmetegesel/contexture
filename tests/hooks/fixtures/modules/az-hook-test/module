@@ -1,1 +1,8 @@
 # summary: fixture module A: default mode; stamp order, post/refresh/close/task points
+# hook: stamp hooks/10-stamp-a.sh
+# hook: stamp hooks/20-stamp-b.sh
+# hook: load-post hooks/30-load-post.sh
+# hook: refresh hooks/40-refresh.sh
+# hook: close hooks/50-close.sh
+# hook: task-landing hooks/60-task.sh
+# hook: load-end hooks/70-load-end.sh

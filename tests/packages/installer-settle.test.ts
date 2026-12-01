@@ -78,9 +78,9 @@ function recordConsistent(sb: string): void {
 function build(sb: string, version = '1.0.0'): string {
   const p = newPkg(sb, PKG);
   const dir = join(p, '.contexture/extensions/modules', NS);
-  put(join(dir, 'module'), `# summary: the ${NS} settle module\n# version: ${version}\n# description:\n# A settle fixture module.\n`);
+  put(join(dir, 'module'), `# summary: the ${NS} settle module\n# version: ${version}\n# command: put scripts/put\n# description:\n# A settle fixture module.\n`);
   put(join(dir, 'data'), 'key: <a>/<b>\n');
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n# summary: save a memo\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null\n', 0o755);
   writeManifest(p, version);
   return p;
 }

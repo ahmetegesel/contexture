@@ -422,8 +422,9 @@ describe.concurrent('the help surface hides the hook runner', () => {
     expect(surfaces.match(/(^|[^A-Za-z0-9_])boot([^A-Za-z0-9_]|$)/gm)).toBeNull();
   });
 
-  it('HK-S9: null check: the fixture hook modules are staged, so the hidden words exist on disk', async () => {
-    expect(readFileSync(join(sb, '.contexture/modules/az-hook-test/hooks/10-stamp-a.sh'), 'utf8')).toContain('# ctx-hook: stamp');
+  it('HK-S9: null check: the fixture hook modules are staged with their manifest lines, so the hidden words exist on disk', async () => {
+    expect(readFileSync(join(sb, '.contexture/modules/az-hook-test/module'), 'utf8')).toContain('# hook: stamp hooks/10-stamp-a.sh');
+    expect(readFileSync(join(sb, '.contexture/modules/az-hook-test/hooks/10-stamp-a.sh'), 'utf8')).not.toContain('# ctx-hook:');
     expect((await run(sb, ['_hooks', 'stamp', 'CTX_UNIT', 'u'])).stdout).toContain('HOOK az-stamp-a point=stamp');
   });
 });

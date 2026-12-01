@@ -19,8 +19,8 @@ describe.concurrent('package-install: the re-install is an update', () => {
   it('[the-engine-r22, modules-r15] an upgrade lands the new files, removes the stale unchanged one, and records the package version and kind', async () => {
     const { sb, pa } = await installed();
     const alpha = join(pa, '.contexture/extensions/modules/alpha');
-    put(join(alpha, 'module'), '# summary: the alpha fixture module, updated\n# version: 9.9.9\n# description:\n# The updated fixture module.\n');
-    put(join(alpha, 'scripts/bye'), '#!/bin/sh\n# summary: say bye from alpha\necho "bye from alpha"\n', 0o755);
+    put(join(alpha, 'module'), '# summary: the alpha fixture module, updated\n# version: 9.9.9\n# command: bye scripts/bye\n# description:\n# The updated fixture module.\n');
+    put(join(alpha, 'scripts/bye'), '#!/bin/sh\necho "bye from alpha"\n', 0o755);
     rmSync(join(pa, '.contexture/extensions/rhythms/alpha.md'));
     addFile(pa, 'rhythms/beta.md', 'the beta rhythm');
     expect((await installPkg(sb, pa, '1.1.0')).code).toBe(0);

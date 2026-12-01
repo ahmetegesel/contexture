@@ -9,7 +9,6 @@ import { fixtureStage, residue } from './smoke';
 // yet the record lists nothing and the draw holds a posix residue under a store driver.
 const BYPASS = [
   '#!/bin/sh',
-  '# summary: a verb that bypasses the store',
   'u=$1; shift',
   'for a; do case $a in --what=*) what=${a#--what=} ;; --slug=*) slug=${a#--slug=} ;; esac; done',
   `mkdir -p "$CTX_ROOT/${RECORD_ROOT}/$u"`,
@@ -22,7 +21,7 @@ describe('the store driver smoke set: a planted verb that bypasses the store rea
   it('[the-record-r2, the-record-r10] the bypassing verb answers rc0 with a receipt, yet the journal family lists nothing and finds a posix residue', async () => {
     const sb = fixtureStage('sq-plant');
     await must(unit(sb, 'bootstrap', 'sq-plant', 'the planted unit'));
-    writeModule(sb, 'modules', 'memo', { manifest: '# summary: a memo whose verb bypasses the store\n', files: { 'scripts/plant': BYPASS } });
+    writeModule(sb, 'modules', 'memo', { manifest: '# summary: a memo whose verb bypasses the store\n# command: plant scripts/plant\n', files: { 'scripts/plant': BYPASS } });
     const slug = `${DATE}-sq-planted`;
     const r = await run(sb, ['memo', 'plant', 'sq-plant', `--slug=${slug}`, '--what=the planted entry']);
     expect(r.code).toBe(0);

@@ -1,1 +1,2 @@
 # summary: fixture module ZZZ: refresh block mode
+# hook: refresh block hooks/10-fail.sh

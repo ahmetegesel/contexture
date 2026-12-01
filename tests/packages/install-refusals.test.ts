@@ -189,7 +189,7 @@ describe.concurrent('package-install: the collision classes', () => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkgmalformed');
     put(join(p, '.contexture/extensions/modules/bad/module'), '# summary: a malformed manifest\n# requires: base>=1.0.0\n');
-    put(join(p, '.contexture/extensions/modules/bad/scripts/x'), '#!/bin/sh\n# summary: x\necho x\n');
+    put(join(p, '.contexture/extensions/modules/bad/scripts/x'), '#!/bin/sh\necho x\n');
     const r = await installPkg(sb, p);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("malformed module 'bad'");

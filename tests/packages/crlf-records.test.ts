@@ -20,9 +20,9 @@ const ext = (sb: string): string => treeState(extPath(sb)).split('\n').filter((l
 function memosPkg(sb: string, name = 'pkg-memos'): string {
   const p = newPkg(sb, name);
   const dir = join(p, '.contexture/extensions/modules/memos');
-  put(join(dir, 'module'), `# summary: the memos module of ${name}\n# version: 1.0.0\n# description:\n# A memo fixture module.\n`);
+  put(join(dir, 'module'), `# summary: the memos module of ${name}\n# version: 1.0.0\n# command: put scripts/put\n# description:\n# A memo fixture module.\n`);
   put(join(dir, 'data'), 'key: <a>/<b>\n');
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n# summary: save a memo\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
   writeManifest(p);
   return p;
 }

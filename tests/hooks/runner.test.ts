@@ -72,7 +72,7 @@ describe.concurrent('the hook runner, called directly through ctx _hooks', () =>
     const sb = hookSandbox('hooks-warn');
     const r = await run(sb, ['_hooks', 'stamp', 'CTX_UNIT', 'zz-unit', 'CTX_ANCHOR', 'A9'], { env: { FORCE_FAIL: '1' } });
     expect(r.code).toBe(0);
-    expect(r.stderr).toContain('hook failed at stamp: zc-warn-test: 10-stamp-fail.sh (rc=3); continuing');
+    expect(r.stderr).toContain('hook failed at stamp: zc-warn-test: hooks/10-stamp-fail.sh (rc=3); continuing');
     expect(marker(sb)).toEqual([
       ctxLine('az-stamp-a', 'stamp', { anchor: 'A9' }),
       ctxLine('az-stamp-b', 'stamp', { anchor: 'A9' }),
@@ -86,7 +86,7 @@ describe.concurrent('the hook runner, called directly through ctx _hooks', () =>
     const sb = hookSandbox('hooks-block');
     const r = await run(sb, ['_hooks', 'load-pre', 'CTX_UNIT', 'zz-unit'], { env: { FORCE_FAIL: '1' } });
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('hook blocked the point at load-pre: zb-block-test: 10-fail.sh (rc=3)');
+    expect(r.stderr).toContain('hook blocked the point at load-pre: zb-block-test: hooks/10-fail.sh (rc=3)');
     expect(marker(sb)).toEqual(['FAIL zb-block-fail point=load-pre']);
   });
 

@@ -55,7 +55,7 @@ describe.concurrent('the hook points around the unit verbs', () => {
     const sb = copy();
     const r = await exec('./.contexture/ctx', ['unit', 'stamp', 'zz-unit'], { cwd: sb, ...FAIL });
     expect(r.code).toBe(0);
-    expect(r.stderr).toContain('hook failed at stamp: zc-warn-test: 10-stamp-fail.sh (rc=3); continuing');
+    expect(r.stderr).toContain('hook failed at stamp: zc-warn-test: hooks/10-stamp-fail.sh (rc=3); continuing');
     const lines = marker(sb);
     expect(lines).toHaveLength(5);
     expect(lines[2]).toBe('FAIL zc-warn-fail point=stamp');
@@ -144,7 +144,7 @@ describe.concurrent('the hook points around the unit verbs', () => {
     const sb = copy();
     const r = await exec('./.contexture/ctx', ['unit', 'refresh', 'zz-unit'], { cwd: sb, ...FAIL });
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('hook blocked the point at refresh: zzz-block-refresh: 10-fail.sh');
+    expect(r.stderr).toContain('hook blocked the point at refresh: zzz-block-refresh: hooks/10-fail.sh (rc=3)');
     const lines = marker(sb);
     expect(lines).toHaveLength(3);
     expect(lines[2]).toBe('FAIL zzz-refresh-block-fail point=refresh');
@@ -200,7 +200,7 @@ describe.concurrent('the hook points around the unit verbs', () => {
     const r = await exec('./.contexture/ctx', ['unit', 'load', 'zz-unit'], { cwd: sb, ...FAIL });
     expect(r.code).toBe(1);
     expect(r.stdout).not.toContain('LOAD COMPLETE');
-    expect(r.stderr).toContain('hook blocked the point at load-pre: zb-block-test: 10-fail.sh');
+    expect(r.stderr).toContain('hook blocked the point at load-pre: zb-block-test: hooks/10-fail.sh (rc=3)');
     expect(marker(sb)).toEqual(['FAIL zb-block-fail point=load-pre']);
   });
 });

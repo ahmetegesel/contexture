@@ -14,10 +14,10 @@ const install = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => e
 function memosPkg(sb: string, name: string): string {
   const p = newPkg(sb, name);
   const dir = join(p, '.contexture/extensions/modules/memos');
-  put(join(dir, 'module'), `# summary: the memos module of ${name}\n# version: 1.0.0\n# description:\n# A memo fixture module.\n`);
+  put(join(dir, 'module'), `# summary: the memos module of ${name}\n# version: 1.0.0\n# command: put scripts/put\n# description:\n# A memo fixture module.\n`);
   put(join(dir, 'laws'), `@append @laws\n  ${name}-law: a memo fixture law\n`);
   put(join(dir, 'data'), 'key: <a>/<b>\n');
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n# summary: save a memo\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
   writeManifest(p);
   return p;
 }
@@ -29,9 +29,9 @@ const say = (sb: string, args: string[], input = ''): Promise<Run> => exec('./.c
 function rootedPkg(sb: string, name: string, module: string): string {
   const p = newPkg(sb, name);
   const dir = join(p, '.contexture/extensions/modules', module);
-  put(join(dir, 'module'), `# summary: the ${module} module of ${name}\n# version: 1.0.0\n# description:\n# A rooted fixture module.\n`);
+  put(join(dir, 'module'), `# summary: the ${module} module of ${name}\n# version: 1.0.0\n# command: put scripts/put\n# description:\n# A rooted fixture module.\n`);
   put(join(dir, 'data'), 'root: shared\nkey: <a>/<b>\n');
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n# summary: save a value\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
   writeManifest(p);
   return p;
 }
