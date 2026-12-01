@@ -36,8 +36,9 @@ function recordSum(out: string, name: string): string {
 }
 
 // GNU tar reads a Windows path holding a drive colon as a remote host; --force-local keeps it
-// a file, and no other host's tar takes the flag
+// a file, and a drive path goes in with forward slashes so no shell conversion rewrites it
 const FORCE_LOCAL: readonly string[] = process.platform === 'win32' ? ['--force-local'] : [];
+const tarPath = (p: string): string => (process.platform === 'win32' ? p.replace(/\\/g, '/') : p);
 
 // assembles <out>/contexture-<triple>.tar.gz from the tree HEAD commits with the binary at every
 // placed path, each entry owned by uid and gid 0 with no account name (GNU tar and bsdtar take
@@ -53,9 +54,9 @@ export function assemble(triple: string, binary: string, out: string): string {
     const tree = join(stage, 'tree');
     mkdirSync(tree);
     run('git', ['-c', 'tar.umask=022', 'archive', '--format=tar', '-o', join(stage, 'tree.tar'), 'HEAD', '--', ...ARCHIVED], ROOT);
-    run('tar', [...FORCE_LOCAL, '-x', '-p', '-f', join(stage, 'tree.tar'), '-C', tree], stage);
+    run('tar', [...FORCE_LOCAL, '-x', '-p', '-f', tarPath(join(stage, 'tree.tar')), '-C', tarPath(tree)], stage);
     placeNative(tree, bin, isWindows(triple));
-    run('tar', [...FORCE_LOCAL, '--no-xattrs', '--owner=0', '--group=0', '--numeric-owner', '-c', '-z', '-f', join(dest, archiveName(triple)), '-C', tree, 'base', 'plugins'], stage);
+    run('tar', [...FORCE_LOCAL, '--no-xattrs', '--owner=0', '--group=0', '--numeric-owner', '-c', '-z', '-f', tarPath(join(dest, archiveName(triple))), '-C', tarPath(tree), 'base', 'plugins'], stage);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

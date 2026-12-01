@@ -56,7 +56,13 @@ fn driver_with(w: &Path, args: &[&str], input: &str, env: &[(&str, &str)]) -> Ou
     c.envs(env.iter().copied());
     c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = c.spawn().unwrap();
-    std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).unwrap();
+    // a refused call may end before it reads its payload, so a closed pipe here is the refusal's,
+    // never the test's
+    match std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+        Err(e) => panic!("cannot write the driver's payload: {e}"),
+    }
     child.wait_with_output().unwrap()
 }
 
