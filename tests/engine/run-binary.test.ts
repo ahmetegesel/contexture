@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { filter, writeModule } from '../support/modules';
+import { filterFile, writeModule } from '../support/modules';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
@@ -52,7 +52,7 @@ describe.concurrent('the run binary passthrough', () => {
     for (const [name, bytes] of Object.entries({ tar: TAR, tgz: TGZ, ...TEXT, 'esc-red': ESC_RED, 'esc-invalid': ESC_INVALID })) put(join(sb, 'fx', name), bytes);
     writeModule(sb, 'modules', 'merging', {
       manifest: '# summary: the merged stream fixture filter\n',
-      files: { 'filters/merge.awk': filter({ filter: 'merge', stream: 'merged' }, '{ print }') },
+      filters: [filterFile('merge', { stream: 'merged' }, '{ print }')],
     });
   });
   const both = (name: string, bytes: Buffer, flags: readonly string[] = [], env?: Record<string, string>) =>

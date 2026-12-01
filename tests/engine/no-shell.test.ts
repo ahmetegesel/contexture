@@ -2,7 +2,7 @@ import { cpSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { hook, shVerb, writeModule } from '../support/modules';
+import { hookFile, scriptText, verb, writeModule } from '../support/modules';
 import { failingShells } from '../support/no-shell';
 import { addFile, addModule, newPkg, writeManifest } from '../support/packages';
 import { ROOT } from '../support/root';
@@ -56,13 +56,13 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     const sb = stage('posix', 'engine-no-shell');
     writeModule(sb, 'modules', 'probe', {
       manifest: '# summary: the no shell probe\n# version: 1.0.0\n',
-      files: {
-        'scripts/hello': shVerb('say hello', 'printf "hello %s %s\\n" "$CTX_MODULE" "$1"', '# usage: ctx probe hello <name>'),
-        'scripts/diagnose': shVerb('diagnose the probe', 'printf "diagnose %s\\n" "$CTX_MODULE"'),
-        'scripts/search': shVerb('search the probe', `printf '%s\\n' '${ANSWER}'`),
-        'hooks/on-load': hook('load-end', 'printf "hook %s %s\\n" "$CTX_MODULE" "$UNIT"'),
-        laws: '@append @laws\n  probe-law: the probe module\'s law\n',
-      },
+      verbs: [
+        verb('hello', 'say hello', 'printf "hello %s %s\\n" "$CTX_MODULE" "$1"', '# usage: ctx probe hello <name>'),
+        verb('diagnose', 'diagnose the probe', 'printf "diagnose %s\\n" "$CTX_MODULE"'),
+        verb('search', 'search the probe', `printf '%s\\n' '${ANSWER}'`),
+      ],
+      hooks: [hookFile('load-end', 'hooks/on-load', 'printf "hook %s %s\\n" "$CTX_MODULE" "$UNIT"')],
+      files: { laws: '@append @laws\n  probe-law: the probe module\'s law\n' },
     });
     const c = (args: readonly string[], extra: Record<string, string> = {}): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env: { ...env, ...extra }, timeout: RUN_MS });
     const has = async (args: readonly string[], text: string): Promise<void> => {
@@ -148,12 +148,14 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     expect(ran()).toEqual([]);
   });
 
-  it('the instrument: the engine\'s launches of an extension part by sh or awk meet the failing ones, which log that they ran', { timeout: RUN_MS }, async () => {
+  it('the instrument: a declared part runs its program directly, so no sh or awk starts from PATH, and a package part hook still runs directly', { timeout: RUN_MS }, async () => {
     const { env, ran } = failingShells();
     const sb = stage('posix', 'engine-no-shell-instrument');
-    writeModule(sb, 'modules', 'plain', { manifest: '# summary: the plain probe\n' });
-    put(join(sb, '.contexture/modules/plain/scripts/search'), shVerb('search the plain probe', 'printf x'), 0o644);
-    put(join(sb, '.contexture/modules/plain/hooks/on-point'), hook('pt', 'printf x'), 0o644);
+    writeModule(sb, 'modules', 'plain', {
+      manifest: '# summary: the plain probe\n',
+      verbs: [verb('search', 'search the plain probe', 'printf x')],
+      hooks: [hookFile('load-pre', 'hooks/on-point', 'printf x')],
+    });
     const c = (args: readonly string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env, timeout: RUN_MS });
 
     // a filter selected by its command answers in process, so the failing awk never starts
@@ -161,34 +163,35 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     expect([listing.code, listing.stdout]).toEqual([0, expect.stringContaining('crates')]);
     expect(ran()).toEqual([]);
 
-    // a point hook that is not executable runs by sh; its failure warns and the point goes on
-    const hooked = await c(['_hooks', 'pt']);
-    expect([hooked.code, hooked.stderr]).toEqual([0, 'ctx: hook failed at pt: plain: on-point (rc=97); continuing\n']);
-    expect(ran()).toEqual(['sh']);
+    // a declared hook runs its program directly, a plain answer over an empty path set
+    const hooked = await c(['_hooks', 'load-pre']);
+    expect([hooked.code, hooked.stderr]).toEqual([0, '']);
+    expect(ran()).toEqual([]);
 
-    // a search verb that is not executable runs by sh
+    // a declared search verb runs its program directly; it prints no JSON, so its answer reads failed
     const searched = await c(['search', 'needle', '--module=plain', '--json']);
     expect(searched.stdout).toContain('"status":"failed"');
-    expect(ran()).toEqual(['sh', 'sh']);
+    expect(ran()).toEqual([]);
 
-    // a module part hook always runs by sh
+    // a module part hook runs by sh today, so the instrument sees that one start; the failing
+    // shim answers 97 and the install stops naming it
     const p = newPkg(sb, 'pkg-part');
     addModule(p, 'parted');
-    addFile(p, 'modules/parted/install', '#!/bin/sh\nprintf x', 0o755);
+    addFile(p, 'modules/parted/install', '#!/bin/sh\nexit 97', 0o755);
     writeManifest(p);
     const r = await c(['package', 'install', p]);
     expect([r.code, r.stderr]).toEqual([2, expect.stringContaining("the 'parted' module's install hook failed (rc 97)")]);
-    expect(ran()).toEqual(['sh', 'sh', 'sh']);
+    expect(ran()).toEqual(['sh']);
   });
-
   it('out of the shims\' sight: a verb of no executable format runs by /bin/sh, which the C library\'s execvp starts by its path, so the launch census holds that start', async () => {
     const { env, ran } = failingShells();
     const sb = stage('posix', 'engine-no-shell-execvp');
-    writeModule(sb, 'modules', 'bare', { manifest: '# summary: the bare probe\n', files: { 'scripts/hi': '# summary: a verb of no #! line\nprintf "hi %s\\n" "$CTX_MODULE"\n' } });
+    writeModule(sb, 'modules', 'bare', { manifest: '# summary: the bare probe\n', verbs: [verb('hi', 'a verb of no #! line', 'printf "hi %s\\n" "$CTX_MODULE"')] });
+    put(join(sb, '.contexture/modules/bare/scripts/hi'), 'printf "hi %s\\n" "$CTX_MODULE"\n');
     const r = await exec('./.contexture/ctx', ['bare', 'hi'], { cwd: sb, env });
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'hi bare\n', '']);
     expect(ran()).toEqual([]);
-    writeFileSync(join(sb, '.contexture/modules/bare/scripts/hi'), '#!/bin/sh\n# summary: a verb by its #! line\nexec sh -c true\n', { mode: 0o755 });
+    writeFileSync(join(sb, '.contexture/modules/bare/scripts/hi'), '#!/bin/sh\nexec sh -c true\n', { mode: 0o755 });
     expect((await exec('./.contexture/ctx', ['bare', 'hi'], { cwd: sb, env })).code).toBe(97);
     expect(ran()).toEqual(['sh']);
   });

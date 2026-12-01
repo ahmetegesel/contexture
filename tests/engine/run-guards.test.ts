@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { filter, writeModule } from '../support/modules';
+import { filterFile, writeModule } from '../support/modules';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
 
@@ -11,13 +11,13 @@ describe.concurrent('the run guards', () => {
     sb = stage('posix', 'run-guards');
     writeModule(sb, 'modules', 'guards', {
       manifest: '# summary: the guard fixture filters\n',
-      files: {
-        'filters/empty.awk': filter({ filter: 'empty' }, '{ }'),
-        'filters/grow.awk': filter({ filter: 'grow' }, '{ print; print; print "extra" }'),
-        'filters/notice.awk': filter({ filter: 'notice' }, 'END { print "[3 lines elided]" }'),
-        'filters/shrink.awk': filter({ filter: 'shrink' }, 'NR == 1 { print "GUARD" }'),
-        'filters/layout.awk': filter({ filter: 'layout', 'format-only': 'layout' }, 'NR == 1 { print "GUARD" }'),
-      },
+      filters: [
+        filterFile('empty', {}, '{ }'),
+        filterFile('grow', {}, '{ print; print; print "extra" }'),
+        filterFile('notice', {}, 'END { print "[3 lines elided]" }'),
+        filterFile('shrink', {}, 'NR == 1 { print "GUARD" }'),
+        filterFile('layout', { 'format-only': 'layout' }, 'NR == 1 { print "GUARD" }'),
+      ],
     });
   });
   const through = (name: string, cmd: readonly string[] = [], env: Record<string, string> = {}) =>
@@ -33,13 +33,13 @@ describe.concurrent('the run guards', () => {
   it('N4 [the-engine-r11]: an empty filter output falls back to the raw stream', async () => {
     const r = await through('empty');
     expect(r.stdout).toBe(RAW);
-    expect(r.stderr).toContain('[ctx: empty.awk (fail-safe passthrough:');
+    expect(r.stderr).toContain('[ctx: guards/empty (fail-safe passthrough:');
   });
 
   it('N5 [the-engine-r11]: a grown filter output falls back to the raw stream', async () => {
     const r = await through('grow');
     expect(r.stdout).toBe(RAW);
-    expect(r.stderr).toContain('[ctx: grow.awk (fail-safe passthrough:');
+    expect(r.stderr).toContain('[ctx: guards/grow (fail-safe passthrough:');
   });
 
   it('N6 [the-engine-r11]: a notice-only output passes through with the command rc, never reverted to raw', async () => {
@@ -52,13 +52,13 @@ describe.concurrent('the run guards', () => {
   it('N6, N7 [the-engine-r11]: null check: a shrink with no notice and no format-only declaration reverts to raw', async () => {
     const r = await through('shrink');
     expect(r.stdout).toBe(RAW);
-    expect(r.stderr).toContain('[ctx: shrink.awk (recovery fallback:');
+    expect(r.stderr).toContain('[ctx: guards/shrink (recovery fallback:');
   });
 
   it('N7 [the-engine-r11]: the same shrink kept when the filter declares format-only', async () => {
     const r = await through('layout');
     expect(r.stdout).toBe('GUARD\n');
-    expect(r.stderr).toMatch(/\[ctx: layout\.awk, \d+ -> \d+ bytes \(\d+% reduction\)\]/);
+    expect(r.stderr).toMatch(/\[ctx: guards\/layout, \d+ -> \d+ bytes \(\d+% reduction\)\]/);
   });
 
   const noisy = (lines: number, rc: number) => ['sh', '-c', `echo out; i=1; while [ $i -le ${lines} ]; do echo e$i >&2; i=$((i+1)); done; exit ${rc}`];

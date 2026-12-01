@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { filter, hook, shVerb, writeModule } from '../support/modules';
+import { filterFile, hookFile, scriptText, verb, writeModule } from '../support/modules';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 
@@ -7,9 +7,10 @@ export function engineSandbox(label: string): string {
   const sb = stage('posix', label);
   writeModule(sb, 'modules', 'good', {
     manifest: '# summary: a good fixture module\n',
-    files: {
-      'scripts/hi': shVerb('say hi', 'echo "hi ${1:-world}"', '# usage: ctx good hi [<name>]', '# help: prints hi, optionally to a name'),
-      'scripts/env': shVerb(
+    verbs: [
+      verb('hi', 'say hi', 'echo "hi ${1:-world}"', '# usage: ctx good hi [<name>]', '# help: prints hi, optionally to a name'),
+      verb(
+        'env',
         'print the dispatch environment',
         [
           'printf "pwd=%s\\n" "$PWD"',
@@ -23,23 +24,23 @@ export function engineSandbox(label: string): string {
         '# usage: ctx good env [args...]',
         '# help: prints pwd and the exported dispatch variables',
       ),
-      'scripts/help': shVerb('should never be a verb', 'echo shadow-help'),
-    },
+    ],
+    files: { 'scripts/help': scriptText('echo shadow-help') },
   });
-  writeModule(sb, 'modules', 'nosummary', { manifest: '# no summary here\n', files: { 'scripts/x': '#!/bin/sh\necho nope\n' } });
-  writeModule(sb, 'modules', 'scriptsonly', { files: { 'scripts/orphan': shVerb('orphan verb', 'echo orphan') } });
+  writeModule(sb, 'modules', 'nosummary', { manifest: '# no summary here\n', files: { 'scripts/x': scriptText('echo nope') } });
+  writeModule(sb, 'modules', 'scriptsonly', { files: { 'scripts/orphan': scriptText('echo orphan') } });
   writeModule(sb, 'modules', 'filteronly', {
-    files: { 'filters/probe.awk': filter({ filter: 'probe', match: '^ZZMARK', 'format-only': 'probe' }, '/ZZMARK/ { print "P" }') },
+    filters: [filterFile('probe', { match: '^ZZMARK', 'format-only': 'probe' }, '/ZZMARK/ { print "P" }')],
   });
-  writeModule(sb, 'modules', 'load', { manifest: '# summary: should never list\n', files: { 'scripts/y': '#!/bin/sh\necho shadow\n' } });
-  writeModule(sb, 'modules', 'hookonly', { files: { 'hooks/10-emit.sh': hook('load-pre', 'echo "HOOK hookonly" >> marker.log') } });
+  writeModule(sb, 'modules', 'load', { manifest: '# summary: should never list\n', files: { 'scripts/y': scriptText('echo shadow') } });
+  writeModule(sb, 'modules', 'hookonly', { hooks: [hookFile('load-pre', 'hooks/10-emit.sh', 'echo "HOOK hookonly" >> marker.log')] });
   writeModule(sb, 'extensions', 'aaaext', {
     manifest: '# summary: an extension fixture module\n',
-    files: { 'scripts/hi': shVerb('say hi from the extension root', 'echo "ext hi"\nprintf "module-dir=%s\\n" "$CTX_MODULE_DIR"') },
+    verbs: [verb('hi', 'say hi from the extension root', 'echo "ext hi"\nprintf "module-dir=%s\\n" "$CTX_MODULE_DIR"')],
   });
   writeModule(sb, 'extensions', 'good', {
     manifest: '# summary: the extension good that must not shadow\n',
-    files: { 'scripts/hi': shVerb('the shadowing extension verb', 'echo "ext shadow"') },
+    verbs: [verb('hi', 'the shadowing extension verb', 'echo "ext shadow"')],
   });
   writeModule(sb, 'extensions', 'load', { manifest: '# summary: a reserved extension module\n' });
   writeModule(sb, 'extensions', 'unit', { manifest: '# summary: a builtin collision\n' });
@@ -48,11 +49,11 @@ export function engineSandbox(label: string): string {
   writeModule(sb, 'extensions', 'store', { manifest: '# summary: a store collision\n' });
   writeModule(sb, 'extensions', 'hookext', {
     manifest: '# summary: the extension hook fixture\n',
-    files: { 'hooks/10-ext.sh': hook('load-pre', 'echo "HOOK ext" >> marker.log') },
+    hooks: [hookFile('load-pre', 'hooks/10-ext.sh', 'echo "HOOK ext" >> marker.log')],
   });
   writeModule(sb, 'extensions', 'filterext', {
     manifest: '# summary: the extension filter fixture\n',
-    files: { 'filters/ext.awk': filter({ filter: 'extprobe', match: '^EXTMARK', 'format-only': 'extprobe' }, '/EXTMARK/ { print "EXTFILTER" }') },
+    filters: [filterFile('ext', { match: '^EXTMARK', 'format-only': 'extprobe' }, '/EXTMARK/ { print "EXTFILTER" }')],
   });
   put(join(sb, 'bin/famcmd'), '#!/bin/sh\necho "hi there famcmd output line"\n', 0o755);
   return sb;

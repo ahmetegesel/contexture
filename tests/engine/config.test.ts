@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { leaks } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { holdLock } from '../support/locks';
-import { shVerb, writeModule } from '../support/modules';
+import { verb, writeModule } from '../support/modules';
 import { addModule, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
@@ -314,7 +314,7 @@ describe.concurrent('ctx package and the configuration owner locked writer integ
     const sb = stage('posix', 'config-shadow-check');
     writeModule(sb, 'modules', 'config', {
       manifest: '# summary: shadowing config\n',
-      files: { 'scripts/hi': shVerb('hi', 'echo hi') },
+      verbs: [verb('hi', 'hi', 'echo hi')],
     });
     const help = await run(sb, ['help']);
     expect(help.code).toBe(0);

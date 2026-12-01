@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { engineSandbox } from '../engine/fixture';
 import { exec } from '../support/exec';
-import { hook, writeModule } from '../support/modules';
+import { hookFile, scriptText, writeModule } from '../support/modules';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
@@ -19,34 +19,34 @@ describe.concurrent('the hook runner, called directly through ctx _hooks', () =>
     expect(marker(sb)).toEqual(['HOOK hookonly', 'HOOK ext']);
   });
 
-  it('[the-engine-r12, modules-r5]: hooks run in module-name then file-name order with the point and the context exported, at the workspace root', async () => {
+  it('[the-engine-r12, modules-r5]: hooks run in module-name then manifest-line order with the point and the context exported, at the workspace root', async () => {
     const sb = stage('posix', 'hooks-order');
-    writeModule(sb, 'modules', 'mb', { files: { 'hooks/10-c.sh': hook('pt', record('mb-c')) } });
-    writeModule(sb, 'modules', 'ma', { files: { 'hooks/20-b.sh': hook('pt', record('ma-b')), 'hooks/10-a.sh': hook('pt', record('ma-a')), 'hooks/30-other.sh': hook('elsewhere', record('ma-other')) } });
-    put(join(sb, '.contexture/modules/ma/hooks/40-plain.sh'), hook('pt', record('ma-plain')), 0o644);
-    put(join(sb, '.contexture/modules/ma/hooks/.hidden.sh'), hook('pt', record('ma-hidden')), 0o755);
+    writeModule(sb, 'modules', 'mb', { hooks: [hookFile('load-pre', 'hooks/10-c.sh', record('mb-c'))] });
+    writeModule(sb, 'modules', 'ma', {
+      hooks: [hookFile('load-pre', 'hooks/20-b.sh', record('ma-b')), hookFile('load-pre', 'hooks/10-a.sh', record('ma-a')), hookFile('load-post', 'hooks/30-other.sh', record('ma-other'))],
+    });
+    put(join(sb, '.contexture/modules/ma/hooks/40-plain.sh'), scriptText(record('ma-plain')), 0o644);
+    put(join(sb, '.contexture/modules/ma/hooks/.hidden.sh'), scriptText(record('ma-hidden')), 0o755);
     put(join(sb, '.contexture/modules/ma/hooks/50-undeclared.sh'), `#!/bin/sh\n${record('ma-undeclared')}\n`, 0o755);
     const nested = join(sb, 'deep/er');
     mkdirSync(nested, { recursive: true });
-    const r = await exec(join(sb, '.contexture/ctx'), ['_hooks', 'pt', 'X', 'val'], { cwd: nested });
+    const r = await exec(join(sb, '.contexture/ctx'), ['_hooks', 'load-pre', 'X', 'val'], { cwd: nested });
     expect(r.code).toBe(0);
     const root = realpathSync(sb);
-    expect(marker(sb)).toEqual(['ma-a', 'ma-b', 'ma-plain', 'mb-c'].map((l) => `${l} point=pt x=val pwd=${root}`));
+    expect(marker(sb)).toEqual(['ma-b', 'ma-a', 'mb-c'].map((l) => `${l} point=load-pre x=val pwd=${root}`));
   });
 
-  it('[the-engine-r3]: a ctx-hook line after a hook file\'s first code line is no header line, so that hook never fires; null check: the same line in the leading block, after a comment and a blank line, fires', async () => {
-    const sb = stage('posix', 'hooks-late');
+  it('[the-engine-r12, modules-r5]: a hook file with no manifest line never runs, and a manifest line runs its script whatever the file name says', async () => {
+    const sb = stage('posix', 'hooks-lines');
     writeModule(sb, 'modules', 'ma', {
-      files: {
-        'hooks/10-late.sh': ['#!/bin/sh', record('ma-late'), '# ctx-hook: pt', ''].join('\n'),
-        'hooks/20-block.sh': ['#!/bin/sh', '# a comment', '', '# ctx-hook: pt', record('ma-block'), ''].join('\n'),
-      },
+      hooks: [hookFile('load-pre', 'hooks/20-first.sh', record('ma-first')), hookFile('load-pre', 'hooks/10-second.sh', record('ma-second'))],
+      files: { 'hooks/30-undeclared.sh': scriptText(record('ma-undeclared')) },
     });
-    const r = await run(sb, ['_hooks', 'pt']);
+    const r = await run(sb, ['_hooks', 'load-pre']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(marker(sb)).toEqual([`ma-block point=pt x=none pwd=${realpathSync(sb)}`]);
+    const root = realpathSync(sb);
+    expect(marker(sb)).toEqual([`ma-first point=load-pre x=none pwd=${root}`, `ma-second point=load-pre x=none pwd=${root}`]);
   });
-
   it('[the-engine-r12]: a point no hook declares runs nothing, silent rc 0', async () => {
     const sb = hookSandbox('hooks-zero');
     const r = await run(sb, ['_hooks', 'no-such-point', 'CTX_UNIT', 'u']);
@@ -54,13 +54,13 @@ describe.concurrent('the hook runner, called directly through ctx _hooks', () =>
     expect(marker(sb)).toEqual([]);
   });
 
-  it('[the-engine-r12]: an empty point runs nothing, neither a file of a hooks folder with no ctx-hook line nor one whose line names no point, silent rc 0', async () => {
+  it('[the-engine-r12]: an empty point runs nothing, a hooks folder of undeclared files and a manifest line for another point included, silent rc 0', async () => {
     const sb = stage('posix', 'hooks-empty-point');
     writeModule(sb, 'modules', 'ma', {
+      hooks: [hookFile('load-pre', 'hooks/30-pt.sh', record('ma-pt'))],
       files: {
         'hooks/10-helper.sh': `#!/bin/sh\n${record('ma-helper')}\n`,
-        'hooks/20-blank.sh': ['#!/bin/sh', '# ctx-hook:  ', record('ma-blank'), ''].join('\n'),
-        'hooks/30-pt.sh': hook('pt', record('ma-pt')),
+        'hooks/20-blank.sh': scriptText(record('ma-blank')),
       },
     });
     const r = await run(sb, ['_hooks', '']);
@@ -98,13 +98,13 @@ describe.concurrent('the hook runner, called directly through ctx _hooks', () =>
 
   it.for([
     [[], '_hooks: missing point'],
-    [['pt', 'NAME'], '_hooks: context name without value: NAME'],
-    [['pt', '1BAD', 'v'], '_hooks: malformed context name: 1BAD'],
-    [['pt', 'BAD-NAME', 'v'], '_hooks: malformed context name: BAD-NAME'],
-    [['pt', 'GOOD', 'v', 'LAST'], '_hooks: context name without value: LAST'],
+    [['load-pre', 'NAME'], '_hooks: context name without value: NAME'],
+    [['load-pre', '1BAD', 'v'], '_hooks: malformed context name: 1BAD'],
+    [['load-pre', 'BAD-NAME', 'v'], '_hooks: malformed context name: BAD-NAME'],
+    [['load-pre', 'GOOD', 'v', 'LAST'], '_hooks: context name without value: LAST'],
   ] as const)('N13 [the-engine-r12]: ctx _hooks %j refuses rc 1 naming the defect, before any hook runs', async ([args, message]) => {
     const sb = stage('posix', 'hooks-args');
-    writeModule(sb, 'modules', 'ma', { files: { 'hooks/10-a.sh': hook('pt', record('ma-a')) } });
+    writeModule(sb, 'modules', 'ma', { hooks: [hookFile('load-pre', 'hooks/10-a.sh', record('ma-a'))] });
     const r = await run(sb, ['_hooks', ...args]);
     expect(r.code).toBe(1);
     expect(r.stderr).toBe(`ctx: ${message}\n`);
@@ -113,8 +113,8 @@ describe.concurrent('the hook runner, called directly through ctx _hooks', () =>
 
   it('N13 [the-engine-r12]: null check: well-formed context names run the hook rc 0', async () => {
     const sb = stage('posix', 'hooks-args-ok');
-    writeModule(sb, 'modules', 'ma', { files: { 'hooks/10-a.sh': hook('pt', record('ma-a')) } });
-    expect((await run(sb, ['_hooks', 'pt', '_GOOD1', 'v', 'X', 'y'])).code).toBe(0);
-    expect(marker(sb)).toEqual([`ma-a point=pt x=y pwd=${realpathSync(sb)}`]);
+    writeModule(sb, 'modules', 'ma', { hooks: [hookFile('load-pre', 'hooks/10-a.sh', record('ma-a'))] });
+    expect((await run(sb, ['_hooks', 'load-pre', '_GOOD1', 'v', 'X', 'y'])).code).toBe(0);
+    expect(marker(sb)).toEqual([`ma-a point=load-pre x=y pwd=${realpathSync(sb)}`]);
   });
 });

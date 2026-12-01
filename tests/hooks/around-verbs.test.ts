@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
-import { hook, writeModule } from '../support/modules';
+import { hookFile, writeModule } from '../support/modules';
 import { fresh } from '../support/snapshot';
 import { unit } from '../support/unit';
 import { clearMarker, ctxLine, hookSandbox, marker } from './fixture';
@@ -113,12 +113,12 @@ describe.concurrent('the hook points around the unit verbs', () => {
     const pages = Number(/^\[load zz-unit \| [^|]* \| page 1\/(\d+) \| /m.exec(first.stdout)?.[1] ?? 0);
     expect(pages).toBeGreaterThan(1);
     clearMarker(sb);
-    writeModule(sb, 'modules', 'aa-block-end', { files: { 'hooks/90-load-end-fail.sh': hook('load-end', 'echo "FAIL aa-load-end-block point=$CTX_HOOK_POINT" >> marker.log\nexit 3', true) } });
+    writeModule(sb, 'modules', 'aa-block-end', { hooks: [hookFile('load-end', 'hooks/90-load-end-fail.sh', 'echo "FAIL aa-load-end-block point=$CTX_HOOK_POINT" >> marker.log\nexit 3', true)] });
     const r = await unit(sb, 'load', 'zz-unit', String(pages));
     expect(r.code).toBe(1);
     expect(r.stdout).toContain(`load complete: pages ${pages}/${pages}`);
     expect(r.stdout).toContain('[load zz-unit | journal |');
-    expect(r.stderr).toContain('hook blocked the point at load-end: aa-block-end: 90-load-end-fail.sh (rc=3)');
+    expect(r.stderr).toContain('hook blocked the point at load-end: aa-block-end: hooks/90-load-end-fail.sh (rc=3)');
     expect(r.stderr).toContain('ERROR: load-end point failed (block hook)');
     expect(marker(sb).filter((l) => l.includes('point=load-end'))).toEqual(['FAIL aa-load-end-block point=load-end']);
   });

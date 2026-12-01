@@ -22,10 +22,21 @@ export function newPkg(sb: string, name: string): string {
 
 export function addModule(pkg: string, name: string, withData = false): void {
   const dir = join(pkg, '.contexture/extensions/modules', name);
-  put(join(dir, 'module'), `# summary: the ${name} fixture module\n# version: 1.0.0\n# description:\n# A fixture module for the package overlay suite.\n`);
-  put(join(dir, 'scripts/hello'), `#!/bin/sh\n# summary: say hello from ${name}\necho "hello from ${name}"\n`, 0o755);
+  put(join(dir, 'module'), `# summary: the ${name} fixture module\n# version: 1.0.0\n# command: hello scripts/hello\n# description:\n# A fixture module for the package overlay suite.\n`);
+  put(join(dir, 'help/hello'), `summary: say hello from ${name}\n`);
+  put(join(dir, 'scripts/hello'), `#!/bin/sh\necho "hello from ${name}"\n`, 0o755);
   put(join(dir, 'laws'), `@append @laws\n  ${name}-law: a fixture law\n`);
   if (withData) put(join(dir, 'data'), 'key: <a>/<b>\n');
+}
+
+// declareHook: append one hook line to a fixture module's manifest, before its description block
+export function declareHook(pkg: string, module: string, point: string, file: string, block = false): void {
+  const manifest = join(pkg, '.contexture/extensions/modules', module, 'module');
+  const text = readFileSync(manifest, 'utf8');
+  const at = text.indexOf('# description:');
+  const head = at < 0 ? text : text.slice(0, at);
+  const tail = at < 0 ? '' : text.slice(at);
+  writeFileSync(manifest, `${head}# hook: ${point}${block ? ' block' : ''} ${file}\n${tail}`);
 }
 
 export function addFile(pkg: string, rel: string, text: string, mode = 0o644): void {

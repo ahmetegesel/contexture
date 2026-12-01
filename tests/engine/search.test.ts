@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, launch } from '../support/exec';
-import { shVerb, writeModule } from '../support/modules';
+import { scriptText, verb, writeModule } from '../support/modules';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
@@ -11,10 +11,10 @@ const MANIFEST = (name: string) => `# summary: the ${name} search fixture\n# ver
 const row = (m: string, id: string) =>
   `{"module":"${m}","container":"${m}/c","type":"item","id":"${id}","address":"${m}#c/${id}","snippet":"a needle ${id}","read":"ctx ${m} get c/${id}"}`;
 const answer = (m: string, total: number, ids: string[]) => `{"query":"needle","mode":"exact","total":${total},"rows":[${ids.map((i) => row(m, i)).join(',')}]}`;
-const SEARCH = (body: string) => shVerb('search the fixture', body);
+const SEARCH = (body: string) => verb('search', 'search the fixture', body);
 
 function plant(sb: string, name: string, body: string): void {
-  writeModule(sb, 'modules', name, { manifest: MANIFEST(name), files: { 'scripts/search': SEARCH(body) } });
+  writeModule(sb, 'modules', name, { manifest: MANIFEST(name), verbs: [SEARCH(body)] });
 }
 
 const procAlive = (pid: string): boolean => {
@@ -199,7 +199,7 @@ describe.concurrent('the ctx search builtin', () => {
 
   it('[the-engine-r-ha7uc] the discovery stays quiet: a module whose verb table warns prints nothing on stderr', async () => {
     const sb = fresh(base);
-    writeModule(sb, 'modules', 'wmod', { manifest: MANIFEST('wmod'), files: { 'scripts/search': SEARCH(`printf '%s\\n' '${answer('wmod', 0, [])}'`), 'scripts/help': shVerb('a help script the engine ignores', 'echo help') } });
+    writeModule(sb, 'modules', 'wmod', { manifest: MANIFEST('wmod'), verbs: [SEARCH(`printf '%s\\n' '${answer('wmod', 0, [])}'`)], files: { 'scripts/help': scriptText('echo help') } });
     for (const args of [['needle'], ['needle', '--module=wmod']]) {
       const r = await run(sb, ['search', ...args]);
       expect([r.code, r.stderr]).toEqual([0, '']);
@@ -314,7 +314,7 @@ describe.concurrent('the ctx search builtin', () => {
 describe('the ctx search builtin over a store driver\'s registry', () => {
   it('[the-engine-r-ha7uc] the fixture driver\'s registry holds exact alone, so a ranked mode refuses before any module runs', async () => {
     const sb = stage('fixture', 'search-exact-alone');
-    writeModule(sb, 'modules', 'xmod', { manifest: MANIFEST('xmod'), files: { 'scripts/search': SEARCH(`printf '%s\\n' '${answer('xmod', 1, ['a'])}'`) } });
+    writeModule(sb, 'modules', 'xmod', { manifest: MANIFEST('xmod'), verbs: [SEARCH(`printf '%s\\n' '${answer('xmod', 1, ['a'])}'`)] });
     const modes = await run(sb, ['search', '--modes']);
     expect([modes.code, modes.stdout.split('\n').filter(Boolean).map((l) => l.split(/\s/)[0])]).toEqual([0, ['exact']]);
     for (const mode of ['hybrid', 'trigram']) {

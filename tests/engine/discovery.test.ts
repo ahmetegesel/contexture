@@ -1,7 +1,7 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { shVerb, writeModule } from '../support/modules';
+import { scriptText, verb, writeModule } from '../support/modules';
 import type { Run } from '../support/exec';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
@@ -33,7 +33,7 @@ describe.concurrent('discovery over both module roots', () => {
   it('CT-XR1 [the-engine-r1, modules-r14]: the workspace modules list before the extension modules, each root in byte order; collisions stay unlisted', () => {
     expect(help.stdout).toContain('an extension fixture module');
     for (const hidden of ['the extension good that must not shadow', 'a reserved extension module', 'a builtin collision', 'a lane leftover collision', 'a rhythm leftover collision', 'a store collision']) expect(help.stdout).not.toContain(hidden);
-    expect(listed(help.stdout)).toEqual(['good', 'lane', 'rhythm', 'store', 'unit', 'aaaext', 'filterext', 'hookext']);
+    expect(listed(help.stdout)).toEqual(['good', 'lane', 'rhythm', 'store', 'unit', 'aaaext']);
   });
 
   it('CT-XR1 [the-engine-r1, modules-r14, modules-r6]: the workspace name, builtin, and reserved collisions in the extension root warn', () => {
@@ -44,8 +44,8 @@ describe.concurrent('discovery over both module roots', () => {
 
   it('CT-D1 [the-engine-r1, modules-r1, modules-r19]: a module name holding an uppercase letter warns in each root with the lowercase rule and never lists, and the compose leaves its laws out', async () => {
     const sb = stage('posix', 'discovery-upper');
-    writeModule(sb, 'modules', 'Upper', { manifest: '# summary: an uppercase fixture module\n', files: { 'scripts/hi': shVerb('say hi', 'echo hi'), laws: '@append @laws\n  upper-law: an uppercase module law\n' } });
-    writeModule(sb, 'extensions', 'ExtUpper', { manifest: '# summary: an uppercase extension module\n', files: { 'scripts/hi': shVerb('say hi', 'echo hi') } });
+    writeModule(sb, 'modules', 'Upper', { manifest: '# summary: an uppercase fixture module\n', verbs: [verb('hi', 'say hi', 'echo hi')], files: { laws: '@append @laws\n  upper-law: an uppercase module law\n' } });
+    writeModule(sb, 'extensions', 'ExtUpper', { manifest: '# summary: an uppercase extension module\n', verbs: [verb('hi', 'say hi', 'echo hi')] });
     const r = await run(sb, ['help']);
     expect(r.code).toBe(0);
     expect(r.stderr).toContain('skipping module Upper: a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit\n');
@@ -60,8 +60,8 @@ describe.concurrent('discovery over both module roots', () => {
 
   it('CT-D1 [the-engine-r1, modules-r1, modules-r19]: a module name starting with an underscore or a dash warns in each root with the module name rule and never lists, and the compose leaves its laws out', async () => {
     const sb = stage('posix', 'discovery-lead');
-    writeModule(sb, 'modules', '_lead', { manifest: '# summary: a leading underscore fixture module\n', files: { 'scripts/hi': shVerb('say hi', 'echo hi'), laws: '@append @laws\n  lead-law: a leading underscore module law\n' } });
-    writeModule(sb, 'extensions', '-dash', { manifest: '# summary: a leading dash extension module\n', files: { 'scripts/hi': shVerb('say hi', 'echo hi'), laws: '@append @laws\n  dash-law: a leading dash module law\n' } });
+    writeModule(sb, 'modules', '_lead', { manifest: '# summary: a leading underscore fixture module\n', verbs: [verb('hi', 'say hi', 'echo hi')], files: { laws: '@append @laws\n  lead-law: a leading underscore module law\n' } });
+    writeModule(sb, 'extensions', '-dash', { manifest: '# summary: a leading dash extension module\n', verbs: [verb('hi', 'say hi', 'echo hi')], files: { laws: '@append @laws\n  dash-law: a leading dash module law\n' } });
     const r = await run(sb, ['help']);
     expect(r.code).toBe(0);
     expect(r.stderr).toContain('skipping module _lead: a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit\n');
@@ -78,7 +78,7 @@ describe.concurrent('discovery over both module roots', () => {
   it.each(['compose', 'package', 'search', 'config'])('CT-XR1 [the-engine-r2, modules-r6]: a valid module named %s warns in each root and never lists, since the engine builtin holds the name', async (name) => {
     const sb = engineSandbox(`discovery-${name}`);
     for (const root of ['modules', 'extensions'] as const) {
-      writeModule(sb, root, name, { manifest: `# summary: a ${name} fixture module\n`, files: { 'scripts/hi': shVerb('say hi', 'echo hi') } });
+      writeModule(sb, root, name, { manifest: `# summary: a ${name} fixture module\n`, verbs: [verb('hi', 'say hi', 'echo hi')] });
     }
     const r = await run(sb, ['help']);
     expect(r.code).toBe(0);
@@ -125,24 +125,24 @@ describe.concurrent('discovery validates every manifest', () => {
 });
 
 describe('a module verb table', () => {
-  it('N12 [the-engine-r3, modules-r2]: verbs are the summary-carrying files in LC_ALL=C order; a private file beside them stays unlisted and undispatchable', async () => {
+  it('N12 [the-engine-r3, modules-r2]: verbs are the manifest command lines in line order; a private file beside them stays unlisted and undispatchable', async () => {
     const sb = engineSandbox('discovery-order');
     writeModule(sb, 'modules', 'ordmod', {
       manifest: '# summary: verb order fixture\n',
-      files: {
-        'scripts/b-verb': shVerb('the b verb', 'echo b'),
-        'scripts/a-verb': shVerb('the a verb', 'echo a'),
-        'scripts/Z-verb': shVerb('the Z verb', 'echo Z'),
-        'scripts/engine': '#!/bin/sh\necho private\n',
-      },
+      verbs: [
+        verb('z-verb', 'the z verb', 'echo z'),
+        verb('a-verb', 'the a verb', 'echo a'),
+        verb('b-verb', 'the b verb', 'echo b'),
+      ],
+      files: { 'scripts/engine': scriptText('echo private') },
     });
     const table = await run(sb, ['ordmod', 'help']);
     expect(table.code).toBe(0);
-    expect(verbs(table.stdout)).toEqual(['Z-verb', 'a-verb', 'b-verb']);
+    expect(verbs(table.stdout)).toEqual(['z-verb', 'a-verb', 'b-verb']);
     const priv = await run(sb, ['ordmod', 'engine']);
     expect(priv.code).toBe(1);
     expect(priv.stderr).toContain('unknown verb: engine');
     expect(priv.stdout).not.toContain('private');
-    expect((await run(sb, ['ordmod', 'Z-verb'])).stdout).toBe('Z\n');
+    expect((await run(sb, ['ordmod', 'z-verb'])).stdout).toBe('z\n');
   });
 });

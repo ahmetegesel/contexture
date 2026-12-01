@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { unitLock } from '../support/drawer';
 import { holdLock } from '../support/locks';
-import { shVerb, writeModule } from '../support/modules';
+import { verb, writeModule } from '../support/modules';
 import { appendArtifact } from '../support/record';
 import { ROOT } from '../support/root';
 import { fresh, seed } from '../support/snapshot';
@@ -194,8 +194,8 @@ describe.concurrent('the full address refs on every write path through the verbs
 
   it('E3-d [the-record-r-hxgfj]: each owner is probed once and a ref given twice in one write is checked once; a module with no get verb refuses naming that', async () => {
     const sb = fresh(sb0);
-    writeModule(sb, 'modules', 'probe', { manifest: '# summary: a probe owner\n', files: { 'scripts/get': shVerb('read one probe', 'printf \'%s\\n\' "$1" >> "$CTX_ROOT/probe-gets"') } });
-    writeModule(sb, 'modules', 'quiet', { manifest: '# summary: an owner with no get verb\n', files: { 'scripts/hi': shVerb('say hi', 'echo hi') } });
+    writeModule(sb, 'modules', 'probe', { manifest: '# summary: a probe owner\n', verbs: [verb('get', 'read one probe', 'printf \'%s\\n\' "$1" >> "$CTX_ROOT/probe-gets"')] });
+    writeModule(sb, 'modules', 'quiet', { manifest: '# summary: an owner with no get verb\n', verbs: [verb('hi', 'say hi', 'echo hi')] });
     await must(unit(sb, 'record', U, '--what=twice', ...refs('probe#a', 'probe#a', 'probe#b', 'probe#a', 'file#.contexture/ctx', 'file#.contexture/ctx')));
     expect(readFileSync(join(sb, 'probe-gets'), 'utf8')).toBe('a\nb\n');
     const before = await unitChecksum(sb, U, ['e3-lane']);

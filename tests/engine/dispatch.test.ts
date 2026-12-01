@@ -2,7 +2,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
-import { shVerb, writeModule } from '../support/modules';
+import { scriptText, verb, writeModule } from '../support/modules';
 import { run } from '../support/unit';
 import { engineSandbox } from './fixture';
 
@@ -17,14 +17,14 @@ describe.concurrent('dispatch', () => {
     real = realpathSync(sb);
     writeModule(sb, 'modules', 'io', {
       manifest: '# summary: the stream and exit code fixture\n',
-      files: { 'scripts/pipe': shVerb('echo stdin, write stderr, exit with the first argument', 'cat\necho "to stderr" >&2\nexit "$1"') },
+      verbs: [verb('pipe', 'echo stdin, write stderr, exit with the first argument', 'cat\necho "to stderr" >&2\nexit "$1"')],
     });
     const tag = 'printf "%s|%s|%s\\n" "${CTX_MODULE-unset}" "${CTX_SCRATCH_ROOT-unset}" "$*"';
     writeModule(sb, 'modules', 'tagged', {
       manifest: '# summary: the module tag fixture\n',
-      files: { 'scripts/tag': shVerb('print the tag', tag), 'scripts/diagnose': shVerb('diagnose the tag', tag), 'scripts/plain': '# summary: a verb with no shebang line\necho "plain $*"\n' },
+      verbs: [verb('tag', 'print the tag', tag), verb('diagnose', 'diagnose the tag', tag), verb('plain', 'a verb with no shebang line', 'echo "plain $*"')],
     });
-    writeModule(sb, 'extensions', 'tagext', { manifest: '# summary: an extension tag fixture\n', files: { 'scripts/tag': shVerb('print the tag', tag) } });
+    writeModule(sb, 'extensions', 'tagext', { manifest: '# summary: an extension tag fixture\n', verbs: [verb('tag', 'print the tag', tag)] });
   });
 
   it('CT-D3 [the-engine-r5]: an unknown top name refuses rc 1 naming the command, with no help', async () => {

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { filter, writeModule } from '../support/modules';
+import { filterFile, writeModule } from '../support/modules';
 import { run } from '../support/unit';
 import { engineSandbox, withBin } from './fixture';
 
@@ -41,8 +41,8 @@ describe.concurrent('ctx run selection over the fixture sandbox', () => {
 
 function familySandbox(label: string): string {
   const sb = engineSandbox(label);
-  writeModule(sb, 'modules', 'famone', { manifest: '# summary: fixture module one\n', files: { 'filters/a.awk': filter({ filter: 'famone', command: '^famcmd$', 'format-only': 'famone' }, '{ print "FAM-ONE" }') } });
-  writeModule(sb, 'modules', 'famtow', { manifest: '# summary: fixture module two\n', files: { 'filters/b.awk': filter({ filter: 'famtow', command: '^famcmd$', 'format-only': 'famtow' }, '{ print "FAM-TWO" }') } });
+  writeModule(sb, 'modules', 'famone', { manifest: '# summary: fixture module one\n', filters: [filterFile('famone', { command: '^famcmd$', 'format-only': 'famone' }, '{ print "FAM-ONE" }')] });
+  writeModule(sb, 'modules', 'famtow', { manifest: '# summary: fixture module two\n', filters: [filterFile('famtow', { command: '^famcmd$', 'format-only': 'famtow' }, '{ print "FAM-TWO" }')] });
   return sb;
 }
 
@@ -51,37 +51,29 @@ describe.concurrent('ctx run filter merge', () => {
     const sb = familySandbox('run-shadow');
     const r = await run(sb, ['run', 'famcmd'], { env: withBin(sb) });
     expect(r.stdout).toBe('FAM-ONE\n');
-    expect(r.stderr).toContain('shadow warning: a.awk and famtow/b.awk both claim: famcmd');
+    expect(r.stderr).toContain('shadow warning: famone/famone and famtow/famtow both claim: famcmd');
   });
 
-  it('CT-R2 [the-engine-r10, modules-r4]: priority over replaces the earlier selection, reported in debug', async () => {
-    const sb = familySandbox('run-priority');
-    writeModule(sb, 'modules', 'famtow', { files: { 'filters/b.awk': filter({ filter: 'famtow', command: '^famcmd$', 'format-only': 'famtow', 'ctx-filter-priority': 'over' }, '{ print "FAM-TWO" }') } });
-    const r = await run(sb, ['run', 'famcmd'], { env: withBin(sb, DEBUG) });
-    expect(r.stdout).toBe('FAM-TWO\n');
-    expect(r.stderr).toContain('selected famtow/b.awk (command match: famcmd, priority over)');
-  });
-
-  it('CT-R2 [the-engine-r10]: the builtin default answers over a module default, reported in debug', async () => {
+  it('CT-R2 [the-engine-r10]: a declared default filter answers before the builtin log, reported in debug', async () => {
     const sb = engineSandbox('run-default');
-    writeModule(sb, 'modules', 'famdef', { manifest: '# summary: fixture module default\n', files: { 'filters/d.awk': filter({ filter: 'famdef', default: 'famdef', 'format-only': 'famdef' }, '{ print "DEF" }') } });
+    writeModule(sb, 'modules', 'famdef', { manifest: '# summary: fixture module default\n', filters: [filterFile('famdef', { default: 'true', 'format-only': 'famdef' }, '{ print "DEF" }')] });
     const r = await run(sb, ['run'], { input: 'hello world\n', env: DEBUG });
-    expect(r.stdout).toBe('hello world\n');
-    expect(r.stderr).toContain('selected log.awk (default)');
+    expect(r.stdout).toBe('DEF\n');
+    expect(r.stderr).toContain('selected famdef/famdef (default)');
   });
 });
 
 describe.concurrent('ctx run signature bounds and root order', () => {
   const sigSandbox = (label: string): string => {
     const sb = engineSandbox(label);
-    writeModule(sb, 'modules', 'sigmod', { manifest: '# summary: signature fixture\n', files: { 'filters/sig.awk': filter({ filter: 'sig', match: '^SIGLINE', 'format-only': 'sig' }, '/SIGLINE/ { print "SIG" }') } });
+    writeModule(sb, 'modules', 'sigmod', { manifest: '# summary: signature fixture\n', filters: [filterFile('sig', { match: '^SIGLINE', 'format-only': 'sig' }, '/SIGLINE/ { print "SIG" }')] });
     return sb;
   };
   const stream = (at: number): string => Array.from({ length: at - 1 }, (_, i) => `filler ${i + 1}`).concat('SIGLINE here').join('\n') + '\n';
 
   it('N10 [the-engine-r10]: a signature on line 40 selects its filter', async () => {
     const r = await run(sigSandbox('run-sig40'), ['run'], { input: stream(40), env: DEBUG });
-    expect(r.stderr).toContain('selected sigmod/sig.awk (signature match: ^SIGLINE)');
+    expect(r.stderr).toContain('selected sigmod/sig (signature match: ^SIGLINE)');
     expect(r.stdout).toBe('SIG\n');
   });
 
@@ -94,11 +86,11 @@ describe.concurrent('ctx run signature bounds and root order', () => {
 
   it('N11 [the-engine-r10]: on a shared signature the workspace module wins over an extension module that sorts first by name', async () => {
     const sb = engineSandbox('run-shared');
-    writeModule(sb, 'modules', 'zzclaim', { manifest: '# summary: the workspace claim\n', files: { 'filters/w.awk': filter({ filter: 'w', match: '^SHARED', 'format-only': 'w' }, '{ print "WS" }') } });
-    writeModule(sb, 'extensions', 'aaclaim', { manifest: '# summary: the extension claim\n', files: { 'filters/e.awk': filter({ filter: 'e', match: '^SHARED', 'format-only': 'e' }, '{ print "EXT" }') } });
+    writeModule(sb, 'modules', 'zzclaim', { manifest: '# summary: the workspace claim\n', filters: [filterFile('w', { match: '^SHARED', 'format-only': 'w' }, '{ print "WS" }')] });
+    writeModule(sb, 'extensions', 'aaclaim', { manifest: '# summary: the extension claim\n', filters: [filterFile('e', { match: '^SHARED', 'format-only': 'e' }, '{ print "EXT" }')] });
     const r = await run(sb, ['run'], { input: 'SHARED line\n', env: DEBUG });
     expect(r.stdout).toBe('WS\n');
-    expect(r.stderr).toContain('selected zzclaim/w.awk (signature match: ^SHARED)');
-    expect(r.stderr).toContain('shadow warning: w.awk and aaclaim/e.awk both claim: ^SHARED');
+    expect(r.stderr).toContain('selected zzclaim/w (signature match: ^SHARED)');
+    expect(r.stderr).toContain('shadow warning: zzclaim/w and aaclaim/e both claim: ^SHARED');
   });
 });

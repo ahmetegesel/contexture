@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { filter, writeModule } from '../support/modules';
+import { filterFile, writeModule } from '../support/modules';
 import { owner, pairsOf, viaFilter } from '../support/pairs';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
@@ -32,7 +32,7 @@ describe.concurrent('the builtin run filters byte for byte through the staged ct
 
   it('[modules-r7] a filter that answers nothing reads red against a pair', async () => {
     const sb = stage('posix', 'pair-empty');
-    writeModule(sb, 'modules', 'empty', { files: { 'filters/empty.awk': filter({ filter: 'empty' }, '{ }') } });
+    writeModule(sb, 'modules', 'empty', { filters: [filterFile('empty', {}, '{ }')] });
     const pair = pairsOf(FILTERS, PAIRS).find((p) => p.filter === 'log')!;
     const r = await viaFilter(sb, 'empty', pair.input);
     expect(r.code).toBe(0);

@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { hook, writeModule } from '../support/modules';
-import { addFile, addModule, newPkg, writeManifest } from '../support/packages';
+import { hookFile, writeModule } from '../support/modules';
+import { addFile, addModule, declareHook, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run, unit } from '../support/unit';
@@ -36,8 +36,8 @@ const CALLER = {
 };
 
 // a hook noting its whole CTX_ and LC_ALL environment and whether its scratch root exists
-const noting = (point: string, name: string): string =>
-  hook(point, `env | grep -E '^(CTX_|LC_ALL=)' | LC_ALL=C sort > "$(pwd)/${name}.env"\n[ -n "\${CTX_SCRATCH_ROOT:-}" ] && mkdir -p "$CTX_SCRATCH_ROOT" && : > "$CTX_SCRATCH_ROOT/${name}.mark"\nexit 0`);
+const noting = (point: string, name: string) =>
+  hookFile(point, `hooks/${name}.sh`, `env | grep -E '^(CTX_|LC_ALL=)' | LC_ALL=C sort > "$(pwd)/${name}.env"\n[ -n "\${CTX_SCRATCH_ROOT:-}" ] && mkdir -p "$CTX_SCRATCH_ROOT" && : > "$CTX_SCRATCH_ROOT/${name}.mark"\nexit 0`);
 
 function noted(sb: string, name: string): Record<string, string> {
   const file = join(sb, `${name}.env`);
@@ -53,7 +53,7 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
   it('[the-engine-r12, modules-r5] a second module\'s load-end hook fired by ctx unit load sees its own tag and folder, the root, the engine, the C locale, and the load verb\'s scratch root, whatever the caller exported', async () => {
     const sb = stage('posix', 'hook-id-load');
     const root = realpathSync(sb);
-    writeModule(sb, 'modules', 'second', { files: { 'hooks/10-note.sh': noting('load-end', 'second-load-end') } });
+    writeModule(sb, 'modules', 'second', { hooks: [noting('load-end', 'second-load-end')] });
     expect((await unit(sb, 'bootstrap', 'demo', 'a unit to load')).code).toBe(0);
     const first = await unit(sb, 'load', 'demo');
     const last = 1 + Number(/\((\d+) pages? remain\)/.exec(first.stdout)?.[1] ?? 0);
@@ -77,11 +77,11 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
   it('[the-engine-r12] a direct ctx _hooks run sees the root and the bin, its own tag and folder, and a scratch root of its own, removed after the run', async () => {
     const sb = stage('posix', 'hook-id-direct');
     const root = realpathSync(sb);
-    writeModule(sb, 'modules', 'direct', { files: { 'hooks/10-note.sh': noting('pt', 'direct-pt') } });
-    const r = await ctx(sb, ['_hooks', 'pt', 'CTX_UNIT', 'u'], { ...CALLER, CTX_SCRATCH_ROOT: '' });
+    writeModule(sb, 'modules', 'direct', { hooks: [noting('load-pre', 'direct-pt')] });
+    const r = await ctx(sb, ['_hooks', 'load-pre', 'CTX_UNIT', 'u'], { ...CALLER, CTX_SCRATCH_ROOT: '' });
     expect([r.code, r.stderr]).toEqual([0, '']);
     const env = noted(sb, 'direct-pt');
-    expect(env).toMatchObject({ CTX_MODULE: 'direct', CTX_MODULE_DIR: join(root, '.contexture/modules/direct'), CTX_ROOT: root, CTX_BIN: join(root, '.contexture/ctx'), LC_ALL: 'C', CTX_HOOK_POINT: 'pt', CTX_UNIT: 'u' });
+    expect(env).toMatchObject({ CTX_MODULE: 'direct', CTX_MODULE_DIR: join(root, '.contexture/modules/direct'), CTX_ROOT: root, CTX_BIN: join(root, '.contexture/ctx'), LC_ALL: 'C', CTX_HOOK_POINT: 'load-pre', CTX_UNIT: 'u' });
     expect(env.CTX_SCRATCH_ROOT).toMatch(/\/\.contexture\/tmp\/verb\.\d+\.\d+$/);
     expect(existsSync(env.CTX_SCRATCH_ROOT!)).toBe(false);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('verb.'))).toEqual([]);
@@ -91,9 +91,9 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
   it('[the-engine-r12] a direct ctx _hooks run under a caller exporting a scratch root that names no verb root of this drawer gets a root of its own, removed after', async () => {
     const sb = stage('posix', 'hook-id-lie');
     const root = realpathSync(sb);
-    writeModule(sb, 'modules', 'lied', { files: { 'hooks/10-note.sh': noting('pt', 'lied-pt') } });
+    writeModule(sb, 'modules', 'lied', { hooks: [noting('load-pre', 'lied-pt')] });
     for (const lie of ['/nowhere/scratch', join(root, '.contexture/tmp/not-a-verb'), join(root, 'verb.1.1')]) {
-      const r = await ctx(sb, ['_hooks', 'pt'], { ...CALLER, CTX_SCRATCH_ROOT: lie });
+      const r = await ctx(sb, ['_hooks', 'load-pre'], { ...CALLER, CTX_SCRATCH_ROOT: lie });
       expect([r.code, r.stderr]).toEqual([0, '']);
       const own = noted(sb, 'lied-pt').CTX_SCRATCH_ROOT!;
       expect(own, lie).toMatch(new RegExp(`^${root.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/\\.contexture/tmp/verb\\.\\d+\\.\\d+$`));
@@ -104,9 +104,9 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
 
   it('[the-engine-r12] a hook fired inside a verb keeps the verb\'s scratch root, the firing verb removing it as its own', async () => {
     const sb = stage('posix', 'hook-id-fired');
-    writeModule(sb, 'modules', 'fired', { files: { 'hooks/10-note.sh': noting('pt', 'fired-pt') } });
+    writeModule(sb, 'modules', 'fired', { hooks: [noting('load-pre', 'fired-pt')] });
     const scratch = join(realpathSync(sb), '.contexture/tmp/verb.1.1');
-    const r = await ctx(sb, ['_hooks', 'pt'], { ...CALLER, CTX_SCRATCH_ROOT: scratch });
+    const r = await ctx(sb, ['_hooks', 'load-pre'], { ...CALLER, CTX_SCRATCH_ROOT: scratch });
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(noted(sb, 'fired-pt').CTX_SCRATCH_ROOT).toBe(scratch);
     expect(existsSync(join(scratch, 'fired-pt.mark'))).toBe(true);
@@ -117,7 +117,8 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
     const root = realpathSync(sb);
     const p = newPkg(sb, 'pkg-hooked');
     addModule(p, 'hooked');
-    addFile(p, 'modules/hooked/hooks/10-note.sh', noting('task-landing', 'aliased-landing'), 0o755);
+    addFile(p, 'modules/hooked/hooks/10-note.sh', noting('task-landing', 'aliased-landing').files['hooks/aliased-landing.sh']!, 0o755);
+    declareHook(p, 'hooked', 'task-landing', 'hooks/10-note.sh');
     writeManifest(p);
     const inst = await run(sb, ['package', 'install', p, '--as=hooked=renamed']);
     expect(inst.code, inst.stderr).toBe(0);

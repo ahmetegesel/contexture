@@ -2,7 +2,7 @@ import { cpSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { launch } from '../support/exec';
-import { shVerb, writeModule } from '../support/modules';
+import { verb, verbWith, writeModule } from '../support/modules';
 import { alive } from '../support/procs';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
@@ -23,9 +23,7 @@ describe.concurrent('the engine-owned help', () => {
     sb = engineSandbox('help');
     writeModule(sb, 'modules', 'awkmod', {
       manifest: '# summary: an awk verb fixture\n',
-      files: {
-        'scripts/show': ['#!/usr/bin/awk -f', '# summary: an awk verb', '# usage: ctx awkmod show', '# help: prints the awk verb table', 'BEGIN { print "RAN" }', ''].join('\n'),
-      },
+      verbs: [verbWith('show', 'an awk verb', '#!/usr/bin/awk -f', 'BEGIN { print "RAN" }', '# usage: ctx awkmod show', '# help: prints the awk verb table')],
     });
   });
 
@@ -57,9 +55,8 @@ describe.concurrent('the engine-owned help', () => {
     for (const s of ['say hi', 'ctx good hi [<name>]', 'prints hi, optionally to a name']) expect(r.stdout).toContain(s);
   });
 
-  it('CT-A1 [the-engine-r4]: a scripts/help file is ignored with a warning; help of an unknown verb refuses rc 1', async () => {
+  it('CT-A1 [the-engine-r4]: a private scripts/help file is not a verb; help of an unknown verb refuses rc 1', async () => {
     const r = await run(sb, ['good', 'help']);
-    expect(r.stderr).toContain('help is engine-owned; ignoring scripts/help in good');
     expect(r.stdout).not.toContain('shadow-help');
     expect((await run(sb, ['good', 'help', 'nosuch'])).code).toBe(1);
   });
@@ -91,14 +88,14 @@ describe.concurrent('the engine-owned help', () => {
   });
 
   it('N1 [the-engine-r7]: a verb whose header carries only its summary prints that line alone, rc 0, nothing warned', async () => {
-    writeModule(sb, 'modules', 'barehelp', { manifest: '# summary: a summary only fixture\n', files: { 'scripts/only': shVerb('a verb with only its summary', 'echo RAN') } });
+    writeModule(sb, 'modules', 'barehelp', { manifest: '# summary: a summary only fixture\n', verbs: [verb('only', 'a verb with only its summary', 'echo RAN')] });
     const r = await run(sb, ['barehelp', 'only', '-h']);
     expect([r.code, r.stdout, own(r.stderr)]).toEqual([0, 'ctx barehelp only: a verb with only its summary\n', '']);
   });
 });
 
-const HOOK = (summary: string, guard: string, body = 'printf "RAN %s\\n" "$*"'): string =>
-  ['#!/bin/sh', `# summary: ${summary}`, '# usage: ctx hk <verb>', '# help: the fixed line', '# help-from: code', `if [ "\${CTX_HELP:-}" = 1 ]; then`, guard, 'fi', body, ''].join('\n');
+const HOOK = (name: string, summary: string, guard: string, body = 'printf "RAN %s\\n" "$*"') =>
+  verb(name, summary, [`if [ "\${CTX_HELP:-}" = 1 ]; then`, guard, 'fi', body].join('\n'), '# usage: ctx hk <verb>', '# help: the fixed line', '# help-from: code');
 
 describe.concurrent('the help hook: a verb declaring # help-from: code appends its help mode output below the header table', () => {
   let sb: string;
@@ -112,8 +109,9 @@ describe.concurrent('the help hook: a verb declaring # help-from: code appends i
     sb = stage('posix', 'help-hook');
     writeModule(sb, 'modules', 'hk', {
       manifest: '# summary: the help hook fixture\n',
-      files: {
-        'scripts/sh1': HOOK(
+      verbs: [
+        HOOK(
+          'sh1',
           'a shell hook',
           [
             '  if read -r l; then in=read; else in=empty; fi',
@@ -123,29 +121,24 @@ describe.concurrent('the help hook: a verb declaring # help-from: code appends i
             '  exit 0',
           ].join('\n'),
         ),
-        'scripts/awk1': [
-          '#!/usr/bin/awk -f',
-          '# summary: an awk hook',
-          '# usage: ctx hk <verb>',
-          '# help: the fixed line',
-          '# help-from: code',
+        verbWith('awk1', 'an awk hook', '#!/usr/bin/awk -f', [
           'BEGIN { if (ENVIRON["CTX_HELP"] == "1") { print "awk help for " ENVIRON["CTX_HELP_VERB"] " argc " ARGC - 1; help = 1; exit 0 } }',
           '{ print "BODY " $0 }',
           'END { if (help) exit 0; print "AWK RAN" }',
-          '',
-        ].join('\n'),
-        'scripts/fail1': HOOK('a failing hook', '  printf "partial\\n"; printf "boom\\n" >&2; exit 3'),
-        'scripts/err1': HOOK('a hook writing stderr', '  printf "out line\\n"; printf "noise\\n" >&2; exit 0'),
-        'scripts/empty1': HOOK('an empty hook', '  exit 0'),
-        'scripts/badval': ['#!/bin/sh', '# summary: an unknown value', '# usage: ctx hk <verb>', '# help: the fixed line', '# help-from: file', 'printf "RAN\\n"', ''].join('\n'),
-        'scripts/slow1': HOOK('a hook past the bound', '  sleep 60 & printf "%s\\n%s\\n%s\\n" "$!" "$$" "${CTX_SCRATCH_ROOT##*/}" > "$CTX_ROOT/slow1.trace"; sleep 60; exit 0'),
-        'scripts/term1': HOOK('a hook stopped by a signal', '  sleep 90 & printf "%s\\n%s\\n%s\\n" "$!" "$$" "${CTX_SCRATCH_ROOT##*/}" > "$CTX_ROOT/term1.trace"; sleep 90; exit 0'),
-        'scripts/plant': HOOK(
+        ].join('\n'), '# usage: ctx hk <verb>', '# help: the fixed line', '# help-from: code'),
+        HOOK('fail1', 'a failing hook', '  printf "partial\\n"; printf "boom\\n" >&2; exit 3'),
+        HOOK('err1', 'a hook writing stderr', '  printf "out line\\n"; printf "noise\\n" >&2; exit 0'),
+        HOOK('empty1', 'an empty hook', '  exit 0'),
+        verb('badval', 'an unknown value', 'printf "RAN\\n"', '# usage: ctx hk <verb>', '# help: the fixed line', '# help-from: file'),
+        HOOK('slow1', 'a hook past the bound', '  sleep 60 & printf "%s\\n%s\\n%s\\n" "$!" "$$" "${CTX_SCRATCH_ROOT##*/}" > "$CTX_ROOT/slow1.trace"; sleep 60; exit 0'),
+        HOOK('term1', 'a hook stopped by a signal', '  sleep 90 & printf "%s\\n%s\\n%s\\n" "$!" "$$" "${CTX_SCRATCH_ROOT##*/}" > "$CTX_ROOT/term1.trace"; sleep 90; exit 0'),
+        HOOK(
+          'plant',
           'a red plant writing through ctx store put',
           '  if "$CTX_BIN" store put containers/hookplant --description=planted --minting=given > /dev/null 2> "$CTX_SCRATCH_ROOT/e"; then echo wrote; else cat "$CTX_SCRATCH_ROOT/e"; fi\n  exit 0',
         ),
-        'scripts/mark': HOOK('a hook leaving a mark', '  printf "x\\n" >> "$CTX_ROOT/mark.log"; exit 0'),
-      },
+        HOOK('mark', 'a hook leaving a mark', '  printf "x\\n" >> "$CTX_ROOT/mark.log"; exit 0'),
+      ],
     });
   });
 
@@ -283,14 +276,14 @@ describe.concurrent('the subcommand grammar: # subcommand: sections in the leadi
     sb = stage('posix', 'help-sections');
     writeModule(sb, 'modules', 'sx', {
       manifest: '# summary: the subcommand grammar fixture\n',
-      files: {
-        'scripts/go': [
-          '#!/bin/sh',
-          '# summary: a verb with sections',
+      verbs: [
+        verb(
+          'go',
+          'a verb with sections',
+          ['if [ "${CTX_HELP:-}" = 1 ]; then printf "hook sub=[%s]\\n" "$CTX_HELP_SUB"; exit 0; fi', 'printf "RAN %s\\n" "$*"'].join('\n'),
           '# usage: ctx sx go <subcommand> [args...]',
           '# help: the verb line',
           '# help-from: code',
-          '',
           '# subcommand: one the first subcommand',
           '# usage: ctx sx go one <x>',
           "# help: one's help",
@@ -298,13 +291,12 @@ describe.concurrent('the subcommand grammar: # subcommand: sections in the leadi
           '# usage: ctx sx go two [--y]',
           '# subcommand: three',
           "# help: three's help",
-          'if [ "${CTX_HELP:-}" = 1 ]; then printf "hook sub=[%s]\\n" "$CTX_HELP_SUB"; exit 0; fi',
+        ),
+        verb('plain', 'a flat verb', 'printf "RAN %s\\n" "$*"'),
+        verb(
+          'bad',
+          'a verb with section defects',
           'printf "RAN %s\\n" "$*"',
-          '',
-        ].join('\n'),
-        'scripts/bad': [
-          '#!/bin/sh',
-          '# summary: a verb with section defects',
           '# usage: ctx sx bad <subcommand>',
           '# subcommand: one the first',
           '# usage: ctx sx bad one',
@@ -317,32 +309,30 @@ describe.concurrent('the subcommand grammar: # subcommand: sections in the leadi
           '# subcommand: two',
           '# help-from: code',
           "# help: two's help",
-          'printf "RAN %s\\n" "$*"',
-          '',
-        ].join('\n'),
-        'scripts/late': ['#!/bin/sh', '# summary: a verb with a late header', '# usage: ctx sx late', 'printf "RAN %s\\n" "$*"', '# usage: LATE usage', '# subcommand: latesub', '# help-from: code', ''].join('\n'),
-        'scripts/priv': ['#!/bin/sh', 'printf "RAN\\n"', '# summary: a late summary', ''].join('\n'),
+        ),
+      ],
+      files: {
+        'scripts/priv': '#!/bin/sh\nprintf "RAN\\n"\n',
+        'scripts/late': '#!/bin/sh\nprintf "RAN %s\\n" "$*"\n',
+        'help/late': 'summary: a help file with no command line\nusage: ctx sx late\n',
       },
     });
     writeModule(sb, 'modules', 'sd', {
       manifest: '# summary: the diagnose route fixture\n',
-      files: {
-        'scripts/diagnose': ['#!/bin/sh', '# summary: a diagnose verb with a section', '# usage: ctx sd diagnose <subcommand>', '# subcommand: one the first', '# usage: ctx sd diagnose one', 'printf "RAN %s\\n" "$*"', ''].join('\n'),
-      },
+      verbs: [verb('diagnose', 'a diagnose verb with a section', 'printf "RAN %s\\n" "$*"', '# usage: ctx sd diagnose <subcommand>', '# subcommand: one the first', '# usage: ctx sd diagnose one')],
     });
   });
 
-  it('[the-engine-r3, modules-r2]: every header line is read from the leading block alone: a late usage, subcommand, and help-from are read nowhere, and a late summary makes no verb; null check: the same lines in the block read', async () => {
+  it('[the-engine-r3, modules-r2]: only a manifest command line declares a verb: a script with a help file but no command line stays unlisted and undispatchable', async () => {
     const listing = await run(sb, ['sx', 'help']);
     expect([listing.code, listing.stderr]).toEqual([0, '']);
-    expect(listing.stdout.split(/^verbs:$/m)[1]?.split('\n\n')[0]?.trim().split('\n').map((l) => l.trim().split(/ +/)[0])).toEqual(['bad', 'go', 'late']);
-    expect(await run(sb, ['sx', 'help', 'late']).then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'ctx sx late: a verb with a late header\n\nusage:\n  ctx sx late\n', '']);
-    expect(await run(sb, ['sx', 'late', 'latesub', '-h']).then((r) => [r.code, r.stdout])).toEqual([0, 'RAN latesub -h\n']);
+    expect(listing.stdout.split(/^verbs:$/m)[1]?.split('\n\n')[0]?.trim().split('\n').map((l) => l.trim().split(/ +/)[0])).toEqual(['go', 'plain', 'bad']);
+    expect((await run(sb, ['sx', 'help', 'late'])).code).toBe(1);
+    expect((await run(sb, ['sx', 'late', 'latesub', '-h'])).code).toBe(1);
     const priv = await run(sb, ['sx', 'priv']);
     expect([priv.code, priv.stdout, priv.stderr.split('\n')[0]]).toEqual([1, '', 'ctx: unknown verb: priv']);
     expect((await run(sb, ['sx', 'help', 'go'])).stdout).toContain('hook sub=[]');
   });
-
   it('[the-engine-r4]: the usage lines of ctx help and of the module table name the subcommand form help [<verb> [<sub>]]', async () => {
     expect((await run(sb, ['help'])).stdout).toContain("\n  ctx <module> help [<verb> [<sub>]]  the module's verb table; one verb's detail with <verb>, one subcommand's with <sub>\n");
     expect((await run(sb, ['sx', 'help'])).stdout).toContain('\nusage:\n  ctx sx <verb> [args...]\n  ctx sx help [<verb> [<sub>]]\n');
@@ -366,7 +356,9 @@ describe.concurrent('the subcommand grammar: # subcommand: sections in the leadi
       expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([1, '', `ctx: sx go: unknown subcommand: ${args[0]}\n${goTable}`]);
     }
     expect(await run(sb, ['sx', 'help', 'go', 'four']).then((r) => [r.code, r.stdout, r.stderr])).toEqual([1, '', `ctx: sx go: unknown subcommand: four\n${goTable}`]);
-    expect(await run(sb, ['sx', 'help', 'late', 'x']).then((r) => [r.code, r.stdout, r.stderr])).toEqual([1, '', 'ctx: sx late: unknown subcommand: x\nctx sx late: a verb with a late header\n\nusage:\n  ctx sx late\n']);
+    const late = await run(sb, ['sx', 'help', 'late', 'x']);
+    expect([late.code, late.stdout]).toEqual([1, '']);
+    expect(late.stderr).toContain('ctx: unknown verb: late');
   });
 
   it('[the-engine-r5, the-engine-r7]: an absent subcommand, a dash first argument, a declared one with arguments, and a help flag further along reach the verb; a verb without sections takes any first word', async () => {
@@ -375,7 +367,7 @@ describe.concurrent('the subcommand grammar: # subcommand: sections in the leadi
     expect(await ran('--y', 'four')).toEqual([0, 'RAN --y four\n', '']);
     expect(await ran('one', 'a', 'b')).toEqual([0, 'RAN one a b\n', '']);
     expect(await ran('one', 'x', '-h')).toEqual([0, 'RAN one x -h\n', '']);
-    expect(await run(sb, ['sx', 'late', 'anything']).then((r) => [r.code, r.stdout])).toEqual([0, 'RAN anything\n']);
+    expect(await run(sb, ['sx', 'plain', 'anything']).then((r) => [r.code, r.stdout])).toEqual([0, 'RAN anything\n']);
   });
 
   it('[the-engine-r5, the-engine-r7]: ctx <module> --diagnose checks a declared subcommand as ctx <module> diagnose does: an unknown word refuses with the verb table on stderr, a sole -h after a declared one prints its section, a declared one with arguments runs', async () => {

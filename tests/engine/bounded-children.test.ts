@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { launch } from '../support/exec';
-import { shVerb, writeModule } from '../support/modules';
+import { verb, writeModule } from '../support/modules';
 import { alive } from '../support/procs';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
@@ -28,7 +28,7 @@ describe.concurrent('bounded children: process groups, notes, and the guarded sw
     writeFileSync(join(sb, '.contexture/config'), 'search.timeout: 120\n');
     writeModule(sb, 'modules', 'omod', {
       manifest: '# summary: the orphan fixture\n',
-      files: { 'scripts/search': shVerb('search the fixture', 'sleep 120 & printf "%s\\n%s\\n" "$!" "$$" > "$CTX_ROOT/omod.pids"; sleep 120') },
+      verbs: [verb('search', 'search the fixture', 'sleep 120 & printf "%s\\n%s\\n" "$!" "$$" > "$CTX_ROOT/omod.pids"; sleep 120')],
     });
     const { result, signal } = launch('./.contexture/ctx', ['search', 'needle', '--module=omod'], { cwd: sb, timeout: 90_000 });
     const pidFile = join(sb, 'omod.pids');
