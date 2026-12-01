@@ -730,6 +730,24 @@ done
 # its content: a dir is copied to the stage and the payload merged over it, a file is moved to the
 # stage, so a failure puts the pre-existing entry back.
 mkdir -p "$stage_dir/keep" "$stage_dir/failed" || die 2 "cannot create the install stage"
+
+# The engine writes two entries the payload does not carry: the configuration and the installed
+# extension tree. A pre-existing one is copied to the stage before the engine runs, so a failed
+# plugin install puts back the exact bytes it found; a fresh target has neither, so nothing is
+# copied and the cost stays on the pre-existing case alone.
+save_engine_entry() {
+  se_name=$1
+  [ -e "$target_dir/.contexture/$se_name" ] || [ -L "$target_dir/.contexture/$se_name" ] || return 0
+  if [ -e "$stage_dir/payload/.contexture/$se_name" ]; then
+    return 0
+  fi
+  cp -Rp "$target_dir/.contexture/$se_name" "$stage_dir/keep/$se_name" || die 2 "cannot back up .contexture/$se_name"
+  saved_names="${saved_names}$se_name
+"
+}
+save_engine_entry config
+save_engine_entry extensions
+
 for entry in "$stage_dir/payload/.contexture"/*; do
   [ -e "$entry" ] || continue
   ename=${entry##*/}

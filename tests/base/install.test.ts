@@ -335,6 +335,46 @@ describe.concurrent('the root installer install.sh', () => {
     }
   });
 
+  it('a compose failure or a selected plugin failure restores a pre-existing drawer byte for byte, including its config and extensions', async () => {
+    const caller = sandbox('install-seeded-caller');
+
+    const composeSrc = sandbox('install-seeded-compose-src');
+    buildCleanBaseCopy(composeSrc);
+    rmSync(join(composeSrc, 'base/.contexture/laws/core.md'), { force: true });
+
+    const pluginSrc = sandbox('install-seeded-plugin-src');
+    buildCleanBaseCopy(pluginSrc);
+    const manifest = join(pluginSrc, 'plugins/git/manifest');
+    writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(/^# needs: git$/m, '# needs: git\n# needs: ctx-no-such-program-installer-recovery'));
+
+    const seed = (sb: string): void => {
+      put(join(sb, '.contexture/config'), 'record.format: 1\n');
+      put(join(sb, '.contexture/extensions/old/data'), 'the pre-existing extension\n');
+      put(join(sb, '.contexture/keep/note'), 'the workspace keeps this\n');
+      put(join(sb, '.contexture/modules/workspace-note/module'), '# summary: the workspace note module\n');
+      put(join(sb, '.contexture/ONBOARDING.md'), '# the pre-existing onboarding text\n');
+    };
+
+    for (const [label, from, args, rc, said] of [
+      ['compose', composeSrc, [], 2, 'missing core law source'],
+      ['plugin', pluginSrc, ['--plugins=starter-rhythms,git'], 1, "unmet need 'ctx-no-such-program-installer-recovery'"],
+    ] as const) {
+      const sb = sandbox(`install-seeded-${label}`);
+      seed(sb);
+      const before = treeState(sb);
+      const failed = await exec('sh', [INSTALL_SH, '--from', from, '--dir', sb, '--non-interactive', ...args], { cwd: caller });
+      expect(failed.code, `${label}: ${failed.stderr}`).toBe(rc);
+      expect(failed.stderr, label).toContain(said);
+      expect(treeState(sb), label).toBe(before);
+
+      const again = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sb, '--non-interactive'], { cwd: caller });
+      expect(again.code, `${label}: ${again.stderr}`).toBe(0);
+      expect(readFileSync(join(sb, '.contexture/config'), 'utf8'), label).toBe('record.format: 1\n');
+      expect(existsSync(join(sb, '.contexture/extensions/old/data')), label).toBe(true);
+      expect((await ctx(sb, 'compose', '--check')).code, label).toBe(0);
+    }
+  });
+
   it('--dry-run prints the resolved plan and exits 0 without creating .contexture/ or writing any file', async () => {
     const sb = sandbox('install-dry-run');
     const caller = sandbox('install-dry-run-caller');
