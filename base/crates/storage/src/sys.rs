@@ -1224,15 +1224,27 @@ fn find_in(dir: &[u8], name: &[u8], exts: &[Vec<u8>]) -> Option<Vec<u8>> {
     exts.iter().map(|e| q(&[dir, b"/", name, e])).find(|c| is_file(c))
 }
 
+/// A path in the one separator form comparisons read: backslashes as slashes, a trailing slash
+/// dropped, so a PATH entry and SystemRoot compare alike whichever form each arrived in.
+#[cfg(windows)]
+fn slashed(b: &[u8]) -> Vec<u8> {
+    let mut v: Vec<u8> = b.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect();
+    if v.last() == Some(&b'/') {
+        v.pop();
+    }
+    v
+}
+
 /// The folder Windows keeps its own tools in, whose bash.exe is the WSL launcher.
 #[cfg(windows)]
 fn is_system32(dir: &[u8]) -> bool {
-    let root = env_bytes("SystemRoot");
+    let root = slashed(&env_bytes("SystemRoot"));
     if root.is_empty() {
         return false;
     }
-    let sys32 = q(&[&root, b"/system32"]);
-    eq_ci(dir, &sys32) || (dir.len() > sys32.len() && eq_ci(&dir[..sys32.len()], &sys32) && dir[sys32.len()] == b'/')
+    let sys32 = slashed(&q(&[&root, b"/system32"]));
+    let dir = slashed(dir);
+    eq_ci(&dir, &sys32) || (dir.len() > sys32.len() && eq_ci(&dir[..sys32.len()], &sys32) && dir[sys32.len()] == b'/')
 }
 
 /// The Git for Windows root: the folder above a git.exe found on PATH in its cmd, bin or
@@ -1264,8 +1276,8 @@ pub fn child_path(c: &mut Command, root: &[u8]) {
     {
         let old = env_bytes("PATH");
         let want = q(&[root, b"/usr/bin"]);
-        let first = old.split(|&b| b == b';' || b == b':').next().unwrap_or_default();
-        if eq_ci(first, &want) || first == b"/usr/bin" {
+        let first = slashed(old.split(|&b| b == b';' || b == b':').next().unwrap_or_default());
+        if eq_ci(&first, &slashed(&want)) || eq_ci(&first, b"/usr/bin") {
             return;
         }
         let win: Vec<u8> = want.iter().map(|&b| if b == b'/' { b'\\' } else { b }).collect();
