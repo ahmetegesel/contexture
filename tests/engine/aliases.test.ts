@@ -13,10 +13,9 @@ const ctx = (sb: string, args: string[]): Promise<Run> => exec('./.contexture/ct
 function memoPkg(sb: string, name: string): string {
   const p = newPkg(sb, name);
   const dir = join(p, '.contexture/extensions/modules/memo');
-  put(join(dir, 'module'), `# summary: the memo search fixture of ${name}\n# version: 1.0.0\n`);
+  put(join(dir, 'module'), `# summary: the memo search fixture of ${name}\n# version: 1.0.0\n# command: search scripts/search\n`);
   put(join(dir, 'scripts/search'), [
     '#!/bin/sh',
-    '# summary: search the memos',
     'm=${CTX_MODULE_DIR##*/}',
     `printf '{"query":"needle","mode":"exact","total":1,"rows":[{"module":"%s","container":"%s/c","type":"memo","id":"one","address":"%s#c/one","snippet":"a needle","read":"ctx %s get c/one"}]}\\n' "$m" "$m" "$m" "$m"`,
     '',

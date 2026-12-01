@@ -36,10 +36,10 @@ describe('the builtin table the binary carries', () => {
     expect(await replay(sb)).toEqual([]);
   });
 
-  it('derives the reserved set from the table, so a planted summary script stays free', async () => {
+  it('derives the reserved set from the table, so a planted manifest command stays free', async () => {
     const sb = stage('posix', 'builtin-reserved');
-    const planted = join(sb, '.contexture/modules/unit/scripts/planted');
-    writeFileSync(planted, '#!/bin/sh\n# summary: a planted verb\n', { mode: 0o755 });
+    writeFileSync(join(sb, '.contexture/modules/unit/module'), '# summary: a planted manifest\n# command: planted scripts/planted\n');
+    writeFileSync(join(sb, '.contexture/modules/unit/scripts/planted'), '#!/bin/sh\nprintf planted\n', { mode: 0o755 });
     expect((await ctx(sb, '_reserved', 'planted')).code).toBe(1);
     expect((await ctx(sb, '_reserved', 'get')).code).toBe(0);
     expect((await ctx(sb, 'unit', 'help')).stdout).not.toContain('planted');

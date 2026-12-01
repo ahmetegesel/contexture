@@ -478,8 +478,8 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
 
   it('a module named storage stays a module the engine lists while its config never becomes a configuration namespace, the storage core owning storage.*', async () => {
     const sb = stage('posix', 'cfg-reserved-storage');
-    put(join(sb, '.contexture/modules/storage/module'), '# summary: a module named storage\n');
-    put(join(sb, '.contexture/modules/storage/scripts/hi'), '#!/bin/sh\n# summary: say hi\necho hi\n', 0o755);
+    put(join(sb, '.contexture/modules/storage/module'), '# summary: a module named storage\n# command: hi scripts/hi\n');
+    put(join(sb, '.contexture/modules/storage/scripts/hi'), '#!/bin/sh\necho hi\n', 0o755);
     put(join(sb, '.contexture/modules/storage/config'), 'mine: optional string default m\n');
     expect((await run(sb, ['storage', 'hi'])).stdout).toBe('hi\n');
     const schema = await run(sb, ['config', 'schema', 'storage']);

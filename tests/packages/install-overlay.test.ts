@@ -82,7 +82,9 @@ describe.concurrent('package-install: the six package shapes', () => {
   it('[modules-r16, plugins-r9] a filters-only package lands its filter part', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'shape-filters');
-    addFile(p, 'modules/shapefilters/filters/shape.awk', '#!/usr/bin/awk -f\n# command: ^shapefilters$\n# format-only: shape\n{ print "SHAPED" }', 0o755);
+    addFile(p, 'modules/shapefilters/module', '# filter: shape awk -f {module}/filters/shape.awk');
+    addFile(p, 'modules/shapefilters/filter-rules/shape', 'command: ^shapefilters$\nformat-only: shape');
+    addFile(p, 'modules/shapefilters/filters/shape.awk', '#!/usr/bin/awk -f\n{ print "SHAPED" }', 0o755);
     expect((await installPkg(sb, p)).code).toBe(0);
     expect(existsSync(extPath(sb, 'modules/shapefilters/filters/shape.awk'))).toBe(true);
   });
