@@ -21,6 +21,7 @@ const LAUNCH_CLASSES = ['command', 'driver', 'extension', 'resolver', 'shell', '
 const WRITES = 'base/crates/storage/src/posix/write.rs';
 const MOVER = 'base/crates/storage/src/mover.rs';
 const RESOLVER = 'base/crates/storage/src/resolver/mod.rs';
+const SYS = 'base/crates/storage/src/sys.rs';
 const PACKAGE = 'base/crates/engine/src/package/mod.rs';
 const RUN = 'base/crates/engine/src/run.rs';
 const SEARCH = 'base/crates/engine/src/search.rs';
@@ -205,13 +206,27 @@ describe.concurrent('the native process launch census: every program the native 
   const SHELLISH = /^(?:\S*\/)?(?:sh|bash|dash|zsh|ksh|awk|gawk|mawk|nawk)$/;
   const shellLines = (root: string, files: readonly string[] = rustFiles(root)) =>
     files.flatMap((f) => codeLines(root, f)).filter((l) => [...l.text.matchAll(/b?"((?:[^"\\]|\\.)*)"/g)].some((m) => SHELLISH.test(m[1]!)));
+  // the lines that name a POSIX tool for the program resolver rather than start one: sys::which
+  // reads the name and finds it at the Git for Windows root or on PATH, and a launch of the
+  // result stands on the rows above
+  const INTERPRETERS: readonly [file: string, text: string, why: string][] = [
+    [SYS, 'const POSIX_TOOLS: &[&[u8]] = &[b"sh", b"bash", b"awk", b"gawk", b"sed", b"env"];', 'the tools a script part may name, resolved by sys::which'],
+    [SYS, 'Err(b"sh".to_vec())', 'the name a script with no #! line answers when the host lacks sh'],
+    [SYS, 'let Some(f) = which(b"sh") else { return Err(b"sh".to_vec()) };', 'the sh fallback a script with no #! line is read by'],
+    [RESOLVER, 'let Some(sh) = crate::sys::which(b"sh") else { return Err(b"sh".to_vec()) };', 'the driver script fallback, sh found through the host'],
+    [RUN, 'let Some(awk) = ctx_storage::sys::which(b"awk") else { return Vec::new() };', 'the awk a selected filter runs as, found through the host'],
+    [PACKAGE, 'let f = ctx_storage::sys::which(b"sh")?;', 'the sh a module part hook always runs by, found through the host'],
+    [PACKAGE, '_ => Err(b"sh".to_vec()),', 'the name a part answers when the host lacks sh'],
+  ];
+  const INTERPRETER = new Set(INTERPRETERS.map(([file, text]) => `${file}\n${text}`));
   const shellLiterals = (root: string, files?: readonly string[]): string[] =>
     shellLines(root, files)
       .filter((l) => !rows.some((r) => r.census === 'launch' && (r.cls === 'extension' || r.cls === 'shell') && r.file === l.file && r.text === l.text))
+      .filter((l) => !INTERPRETER.has(`${l.file}\n${l.text}`))
       .map((l) => `${l.file}:${l.at}: ${l.text}`);
 
   it('[the-engine-r6] every literal naming a shell or awk, by name or by path, stands on a listed launch of an extension part or the driver script fallback, so no other line can start one by a computed path', () => {
-    expect(shellLines(ROOT).map((l) => l.file).sort()).toEqual([PACKAGE, RESOLVER, RUN, SEARCH].sort());
+    expect([...new Set(shellLines(ROOT).map((l) => l.file))].sort()).toEqual([PACKAGE, RESOLVER, RUN, SEARCH, SYS].sort());
     expect(shellLiterals(ROOT)).toEqual([]);
   });
 

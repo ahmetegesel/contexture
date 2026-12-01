@@ -9,6 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { RECORD_ROOT } from './drawer';
 import { ROOT } from './root';
 
 const WINDOWS = process.platform === 'win32';
@@ -102,7 +103,7 @@ async function main(): Promise<void> {
     'audit',
     () => {
       if (plant === 'audit') {
-        appendFileSync(join(ws, '.contexture/units/smoke/journal.md'), '\n@entry 2026-12-01-event-plant\n  WHAT: "a planted closer"\n  CLOSES: no-such-entry (done: nothing)\n');
+        appendFileSync(join(ws, RECORD_ROOT, 'smoke', 'journal.md'), '\n@entry 2026-12-01-event-plant\n  WHAT: "a planted closer"\n  CLOSES: no-such-entry (done: nothing)\n');
       }
       ok(run(ctx, ['unit', 'audit', 'smoke'], { cwd: ws }), 'ctx unit audit');
     },

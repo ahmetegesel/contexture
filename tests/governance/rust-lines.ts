@@ -195,6 +195,14 @@ export function childReach(root: string, launches: readonly RustLine[], files: r
   // either leans on its callers; a function that builds and starts its own command has no caller to lean on
   const has = (k: string, re: RegExp): boolean => (body.get(k) ?? []).some((t) => re.test(t));
   const own = (k: string): boolean => has(k, /\bCommand::new\s*\(/) && has(k, /\.(spawn|status|output)\s*\(/);
-  const ok = (k: string): boolean => reach.has(k) || (!own(k) && callers(k).length > 0 && callers(k).every((h) => reach.has(h)));
-  return launches.filter((l) => !ok(key(fileKey.get(l.file) ?? [], l.fn))).map((l) => `${l.file}:${l.at}: ${l.fn}: ${l.text}`);
+  const safe = new Set(reach);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const k of body.keys()) {
+      if (safe.has(k)) continue;
+      const cs = callers(k);
+      if (!own(k) && cs.length > 0 && cs.every((h) => safe.has(h))) grew = safe.add(k).size > 0;
+    }
+  }
+  return launches.filter((l) => !safe.has(key(fileKey.get(l.file) ?? [], l.fn))).map((l) => `${l.file}:${l.at}: ${l.fn}: ${l.text}`);
 }

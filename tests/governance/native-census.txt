@@ -172,10 +172,16 @@ launch	tool	base/crates/storage/src/mover.rs	the placed driver-resolver, store-d
 launch	driver	base/crates/storage/src/resolver/mod.rs	a child started under the held signal state: the handshake's capability call or a drain probe	let child = c.spawn()?;
 launch	shell	base/crates/storage/src/resolver/mod.rs	a driver file of no executable format and no #! line run by /bin/sh as a script, as the shell's exec ran it (ENOEXEC); the placed posix driver is a binary, so never on the core path	let mut c = Command::new("/bin/sh");
 launch	driver	base/crates/storage/src/resolver/mod.rs	the resolved driver run by its path	Command::new(path_of(prog))
-launch	driver	base/crates/storage/src/resolver/mod.rs	the dispatch: the resolved driver takes the process over (exec), argument zero kept; the status form off unix	let mut e = self.command(&full, &args, false).arg0(path_of(path)).exec();
-launch	shell	base/crates/storage/src/resolver/mod.rs	the dispatch's retry when the driver file has no executable format (ENOEXEC): /bin/sh reads it as a script, as the shell's exec did; never on the core path	e = self.command(&full, &args, true).exec();
-launch	driver	base/crates/storage/src/resolver/mod.rs	the dispatch: the resolved driver takes the process over (exec), argument zero kept; the status form off unix	match self.command(path, &args, false).status() {
+launch	shell	base/crates/storage/src/resolver/mod.rs	the driver script fallback on Windows: sh found through the host (the Git for Windows root first, then PATH), reading the driver as a script	let mut c = Command::new(path_of(&sh.path));
+launch	driver	base/crates/storage/src/resolver/mod.rs	the dispatch: the resolved driver takes the process over (exec), argument zero kept; the status form off unix	Ok(mut c) => c.arg0(path_of(path)).exec(),
+launch	shell	base/crates/storage/src/resolver/mod.rs	the dispatch's retry when the driver file has no executable format (ENOEXEC): sh found through the host reads it as a script, as the shell's exec did; never on the core path	Ok(mut c) => c.arg0(path_of(path)).exec(),
+launch	driver	base/crates/storage/src/resolver/mod.rs	the dispatch: the resolved driver takes the process over (exec), argument zero kept; the status form off unix	match c.status() {
+launch	driver	base/crates/storage/src/resolver/mod.rs	the resolved driver run by its path, the platform no other arm names	let mut c = Command::new(path_of(prog));
 launch	tool	base/crates/storage/src/tool.rs	a private tool's call from files, started in the caller's entry signal state and marked in flight	let started = c.spawn();
+launch	extension	base/crates/storage/src/sys.rs	the host's program rules for a verb, hook, part, or search script: on unix the file itself, the caller's ENOEXEC sh fallback beside it	Ok(Command::new(path_of(file)))
+launch	extension	base/crates/storage/src/sys.rs	an MZ file or a .exe, .com, .cmd, or .bat script run directly on Windows, as the host runs it	return Ok(Command::new(path_of(file)));
+launch	extension	base/crates/storage/src/sys.rs	a #! line's interpreter found through sys::which (the Git for Windows root first), with its one argument and the script	let mut c = Command::new(path_of(&f.path));
+launch	extension	base/crates/storage/src/sys.rs	the sh fallback for a script with no #! line, found through sys::which at the Git for Windows root first	let mut c = Command::new(path_of(&f.path));
 write	config	base/crates/engine/src/config/writer.rs	the configuration writer's stage config.tmp.<pid> removed by its cleanup, a signal's or the run's end	let _ = std::fs::remove_file(path_of(&t));
 write	lock	base/crates/engine/src/config/writer.rs	the configuration lock config.lock released by the writer's cleanup	remove_tree(&l);
 write	lock	base/crates/engine/src/config/writer.rs	the drawer's lock folder made before the configuration lock is taken	if !mkdir_p(&dir) {
@@ -257,6 +263,8 @@ launch	tool	base/crates/engine/src/package/install.rs	the placed store-clear's k
 launch	tool	base/crates/engine/src/package/install.rs	the placed store-clear's key count, or the behavior test driver-behavior on the installed driver part, a held child	let mut c = Command::new(path_of(&tool));
 launch	tool	base/crates/engine/src/package/mod.rs	the package piece's one start of a child: an extension part, a storage core tool, or the behavior test, through entry::child	c.spawn()
 launch	extension	base/crates/engine/src/package/mod.rs	an extension's own part run by sh as the shell ran it: a module part hook always, a package hook, probe, or driver hook that is not executable or has no executable format	let mut c = Command::new("sh");
+launch	extension	base/crates/engine/src/package/mod.rs	an extension's own part run by sh found through the host (the Git for Windows root first) on Windows	let mut c = Command::new(path_of(&f.path));
+launch	extension	base/crates/engine/src/package/mod.rs	an extension's own part run by sh, the platform no other arm names	let mut c = Command::new("sh");
 launch	extension	base/crates/engine/src/package/mod.rs	an extension's own part run directly when executable: a package hook, the readiness probe, a driver hook	let mut direct = Command::new(path_of(file));
 launch	tool	base/crates/engine/src/package/uninstall.rs	the placed store-clear's key count or delete of a namespace, a held child	let mut c = Command::new(path_of(&bin));
 write	scratch	base/crates/engine/src/children.rs	a bounded or held child's group note (held: its group id and its leader's start time) in the run's scratch folder	let _ = std::fs::write(path_of(&q(&[folder, b"/held"])), q(&[group.to_string().as_bytes(), b" ", &start, b"\n"]));
@@ -282,16 +290,18 @@ write	scratch	base/crates/engine/src/search.rs	a search child's io folder and it
 write	scratch	base/crates/engine/src/search.rs	a search child's io folder and its own scratch root, made in the drawer's tmp	if !mkdir_p(io) || !mkdir_p(scratch) || !is_dir(io) {
 write	scratch	base/crates/engine/src/search.rs	a search child's stdout and stderr files in its io folder	let (Ok(of), Ok(ef)) = (std::fs::File::create(path_of(&o)), std::fs::File::create(path_of(&e))) else { return fail };
 write	scratch	base/crates/engine/src/search.rs	a search child that cannot start: the reason written into its stderr file in its io folder	let _ = std::fs::write(path_of(&e), q(&[&file, b": ", x.to_string().split(" (os error").next().unwrap_or_default().as_bytes(), b"\n"]));
+write	scratch	base/crates/engine/src/search.rs	a search verb whose interpreter is found nowhere: the line naming it and the Git for Windows tools written into the child's stderr file	let _ = std::fs::write(path_of(&e), &line);
 launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a process group of its own: a module's search verb, or a verb's computed help	c.spawn().map(|child| (child, 0))
 launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a job of its own on Windows: a module's search verb, or a verb's computed help	let mut child = match c.spawn() {
-launch	extension	base/crates/engine/src/helphook.rs	a verb file run once in help mode as a bounded child (the computed help)	let mut c = Command::new(path_of(&q(&[md, b"/scripts/", v])));
 launch	command	base/crates/engine/src/run.rs	the caller's own command ctx run wraps, run in the caller's working folder and environment	let mut c = Command::new(&cmd[0]);
 launch	command	base/crates/engine/src/run.rs	the wrapped command's start through entry::child	match c.spawn() {
-launch	extension	base/crates/engine/src/run.rs	the selected filter, an extension's own part, run as awk -f with COMPACT_EXIT as the shell ran it, its stderr discarded	let mut c = Command::new("awk");
+launch	command	base/crates/engine/src/run.rs	the caller's own command ctx run wraps, a bare name found through PATH and PATHEXT before the spawn	let mut c = Command::new(path_of(&f.path));
+launch	extension	base/crates/engine/src/run.rs	the selected filter, an extension's own part, run as the host's awk -f with COMPACT_EXIT as the shell ran it, its stderr discarded	let mut c = Command::new(path_of(&awk.path));
 launch	extension	base/crates/engine/src/run.rs	the selected filter's start through entry::child	let Ok(mut ch) = c.spawn() else { return Vec::new() };
 launch	tool	base/crates/engine/src/search.rs	the storage core's resolver answering the mode registry (driver-resolver modes) from the workspace root	let mut c = Command::new(path_of(&r));
 launch	tool	base/crates/engine/src/search.rs	the mode registry's answer read through entry::child	match c.output() {
 launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child	Command::new(path_of(&file))
+launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child, the platform no other arm names	Command::new(path_of(&file))
 launch	extension	base/crates/engine/src/search.rs	a module's search verb that is not executable, run by sh as the shell ran it, as a bounded child	let mut c = Command::new("sh");
 write	scratch	base/crates/engine/src/package/verbs.rs	the drawer's scratch folder, made when absent, for the readiness probe's capture	if mkdir_p(&tmp) && is_dir(&tmp) && writable(&tmp) {
 write	scratch	base/crates/engine/src/package/verbs.rs	the readiness probe's capture file pkg-probe.<pid>.XXXXXX in the drawer's scratch folder	cap = mktemp(&q(&[&tmp, b"/pkg-probe.", pid.as_bytes(), b"."]));
@@ -299,7 +309,6 @@ write	tmp-fallback	base/crates/engine/src/package/verbs.rs	the readiness probe's
 write	scratch	base/crates/engine/src/package/verbs.rs	the readiness probe's capture file, removed once read	let _ = std::fs::remove_file(path_of(&cp));
 launch	extension	base/crates/engine/src/ctx.rs	the dispatch: a module verb's script takes the process over in the caller's entry signal state, a script of no executable format read by the system shell through the C library's execvp, as the shell's exec read it	let e = c.exec();
 launch	extension	base/crates/engine/src/ctx.rs	the dispatch's status form off unix, the verb run to its exit	match c.status() {
-launch	extension	base/crates/engine/src/ctx.rs	a module verb's script, scripts/<verb> of the module's folder, run from the workspace root with the dispatch exports	let mut c = Command::new(path_of(&file));
 launch	tool	base/crates/engine/src/package/verbs.rs	the placed store-data --retained listing the kept data for ctx package list, from the workspace root	let mut c = Command::new(path_of(&sd));
 launch	tool	base/crates/engine/src/package/verbs.rs	the placed store-clear count of one kept namespace for ctx package list, from the workspace root	let mut cc = Command::new(path_of(&sc));
 write	scratch	base/crates/record/src/engine.rs	the record layer's engine run scratch: if !ctx_storage::sys::mkdir_p(&s) {	if !ctx_storage::sys::mkdir_p(&s) {
