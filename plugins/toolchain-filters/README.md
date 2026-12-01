@@ -16,9 +16,9 @@ The investigation that produced this menu is the worked example: a multi-project
 
 ## How Discovery Works
 
-`ctx run` answers the builtin filters (`diff`, `list`, `log`) first, in process; then it reads every module's `# filter: <name> <program>` lines and each filter's `filter-rules/<name>` file, the other modules by name. A module that declares no filter line keeps the old scan of its `filters/*.awk` files.
+`ctx run` answers the builtin filters (`diff`, `list`, `log`) first, in process; then it reads every module's `# filter: <name> <program>` lines and each filter's `filter-rules/<name>` file, the other modules by name. A module that declares no filter line contributes no filter.
 
-- Runner mode (`ctx run <cmd>`) selects by command identity: the `command: <regex>` line of the filter's rules file is matched against the reconstructed command line (the basename of the command plus its arguments). First match wins, and two filters claiming one command raise a shadow warning.
+- Runner mode (`ctx run <cmd>`) selects by command identity: the `command: <regex>` line of the filter's rules file is matched against the reconstructed command line (the basename of the command plus its arguments). First match wins, and two filters claiming one command raise a filter clash warning naming both and `run.filter-prefer`.
 - Stdin mode (`<cmd> | ctx run`) selects by stream signature: the `match: <regex>` line of the rules file is tested against a sample of the first 40 lines. The builtin `log` filter is the fallback.
 - A stream holding a NUL byte in its first 8000 bytes is binary and passes through byte for byte, before the ANSI strip and selection, so no filter sees it, an explicit `--filter` included.
 - ANSI escape sequences are stripped from text before selection and filtering, so colored output matches its plain shapes; the captured bytes stay untouched for the fail-safe comparison and every exact copy.
