@@ -13,6 +13,8 @@ import { RECORD_ROOT } from './drawer';
 import { ROOT } from './root';
 
 const WINDOWS = process.platform === 'win32';
+// a path handed to bash goes in with forward slashes; MSYS tools read a drive path that way
+const shPath = (p: string): string => (WINDOWS ? p.replace(/\\/g, '/') : p);
 
 type Run = { code: number | null; stdout: string; stderr: string; error?: Error };
 
@@ -41,11 +43,12 @@ const versionOf = (): string => readFileSync(join(ROOT, 'base/AGENTS.md'), 'utf8
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  const archive = argv.find((a) => !a.startsWith('--'));
-  if (!archive) {
+  const archiveArg = argv.find((a) => !a.startsWith('--'));
+  if (!archiveArg) {
     console.error('usage: bun run smoke:archive <archive> [--scratch=<dir>] [--plant=<step>]');
     process.exit(1);
   }
+  const archive = resolve(archiveArg);
   const scratchArg = argv.find((a) => a.startsWith('--scratch='))?.slice('--scratch='.length);
   const plant = argv.find((a) => a.startsWith('--plant='))?.slice('--plant='.length);
   const base = resolve(scratchArg ?? tmpdir());
@@ -59,7 +62,7 @@ async function main(): Promise<void> {
     'install',
     () => {
       const from = plant === 'install' ? join(ws, 'no-such.tar.gz') : archive;
-      ok(run('bash', [join(ROOT, 'install.sh'), `--from=${from}`, `--dir=${ws}`, '--non-interactive'], { cwd: ws }), 'install.sh --from');
+      ok(run('bash', [shPath(join(ROOT, 'install.sh')), `--from=${shPath(from)}`, `--dir=${shPath(ws)}`, '--non-interactive'], { cwd: ws }), 'install.sh --from');
       if (!existsSync(ctx)) throw new Error(`the archive placed no ${ctx}`);
     },
   ]);
