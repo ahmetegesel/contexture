@@ -1247,26 +1247,29 @@ fn is_system32(dir: &[u8]) -> bool {
     eq_ci(&dir, &sys32) || (dir.len() > sys32.len() && eq_ci(&dir[..sys32.len()], &sys32) && dir[sys32.len()] == b'/')
 }
 
-/// The Git for Windows root: the folder above a git.exe found on PATH in its cmd, bin or
-/// mingw64/bin, with a usr/bin beside it.
+/// The Git for Windows root: the folder whose usr/bin holds the POSIX tools, found from a
+/// git.exe on PATH under cmd, bin, usr/bin or mingw64/bin; a git elsewhere (a shim) is passed
+/// over so the next PATH entry is tried.
 #[cfg(windows)]
 fn git_root() -> Option<Vec<u8>> {
     let exts = pathext();
-    let git = env_bytes("PATH")
-        .split(|&c| c == b';')
-        .map(strip_quotes)
-        .filter(|d| !d.is_empty())
-        .find_map(|d| find_in(d, b"git", &exts))?;
-    let d = dirname(&git);
     let base = |p: &[u8]| p.rsplit(|&c| c == b'/').next().unwrap_or(p).to_vec();
-    let root = if base(&d).as_slice() == b"bin" && base(&dirname(&d)).as_slice() == b"mingw64" {
-        dirname(&dirname(&d))
-    } else if base(&d).as_slice() == b"cmd" || base(&d).as_slice() == b"bin" {
-        dirname(&d)
-    } else {
-        return None;
-    };
-    is_dir(&q(&[&root, b"/usr/bin"])).then_some(root)
+    for dir in env_bytes("PATH").split(|&c| c == b';').map(strip_quotes).filter(|d| !d.is_empty()) {
+        let Some(git) = find_in(dir, b"git", &exts) else { continue };
+        let d = dirname(&git);
+        let parent = base(&dirname(&d));
+        let root = if base(&d).as_slice() == b"bin" && (parent.as_slice() == b"mingw64" || parent.as_slice() == b"usr") {
+            dirname(&dirname(&d))
+        } else if base(&d).as_slice() == b"cmd" || base(&d).as_slice() == b"bin" {
+            dirname(&d)
+        } else {
+            continue;
+        };
+        if is_dir(&q(&[&root, b"/usr/bin"])) {
+            return Some(root);
+        }
+    }
+    None
 }
 
 /// The child's PATH with the Git for Windows root's usr/bin first, the caller's form kept; a
