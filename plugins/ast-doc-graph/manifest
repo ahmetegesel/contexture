@@ -1,5 +1,5 @@
 # summary: the AST symbol graph linked with centralized documentation
-# version: 1.6.1
+# version: 1.6.2
 # kind: feature
 # part: module modules/ast-doc-graph
 # category: analysis

@@ -1,4 +1,6 @@
 # summary: the AST and documentation graph: index the workspace's TypeScript code and documentation corpus into a queryable graph, then query symbols, call graphs, rules, and pitfalls
+# command: index scripts/index
+# command: query scripts/query
 # description:
 # The ast-doc-graph module owns the code and documentation graph: it indexes the
 # workspace's TypeScript sources and docs corpus into one graph and answers symbol,
