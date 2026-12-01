@@ -221,9 +221,12 @@ describe.concurrent('ctx _data: the typed records', () => {
       key: 'r1',
       record: { what: 'the body', status: 'OPEN', ref: ['unit#portable-runtime/task/hidden-data-command'] },
     });
-    expect((await data(sb, ['record-set', 'r1', '--status=DONE', '--add-ref=unit#portable-runtime/lane/hidden-data/report'])).code).toBe(0);
-    expect((await data(sb, ['record-get', 'r1'])).stdout).toContain('status: "DONE"');
-    expect((await data(sb, ['record-get', 'r1'])).stdout).toContain('ref: "unit#portable-runtime/lane/hidden-data/report"');
+    const set = await data(sb, ['record-set', 'r1', '--status=DONE', '--add-ref=unit#portable-runtime/lane/hidden-data/report']);
+    expect(set.code).toBe(0);
+    const updated = await data(sb, ['record-get', 'r1']);
+    expect(JSON.parse(set.stdout).fingerprint).toBe(sha(updated.stdout));
+    expect(updated.stdout).toContain('status: "DONE"');
+    expect(updated.stdout).toContain('ref: "unit#portable-runtime/lane/hidden-data/report"');
     const stale = await data(sb, ['record-set', 'r1', `--if-match=${'0'.repeat(64)}`, '--status=OPEN']);
     expect([stale.code, stale.stderr]).toEqual([1, "store.cond: error: key 'r1' changed since the read (ERR_CONFLICT)\n"]);
     const missing = await data(sb, ['record-set', 'absent', '--status=DONE']);
