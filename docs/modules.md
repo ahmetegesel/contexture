@@ -14,13 +14,13 @@ The standard module folder is a directory under `.contexture/modules/` (the work
   laws          the typed-block law fragment the compose reads           (optional)
   data          the module's store declaration (see The data file)      (optional)
   config        the module's configuration schema (see The config file)  (optional)
-  install       the install part hook the old path runs after the overlay   (optional)
-  uninstall     the uninstall part hook the old path runs before the overlay is removed (optional)
+  install       the install program a "# hook: install" line runs (the old path runs it when undeclared) (optional)
+  uninstall     the uninstall program a "# hook: uninstall" line runs (the old path runs it when undeclared) (optional)
   help/         a command's help file, named by the command              (optional)
   filter-rules/ a filter's selection rules, named by the filter          (optional)
-  scripts/      the verbs on the old path: extension-less files, file name = verb
-  hooks/        hook files on the old path, each declaring one "# ctx-hook:" point       (optional)
-  filters/      stream-compaction filters on the old path                (optional)
+  scripts/      the verb programs: a manifest command names one, the old path finds verbs by their header
+  hooks/        hook programs a "# hook:" line names (the old path reads a "# ctx-hook:" header) (optional)
+  filters/      filter programs a "# filter:" line names (the old path scans "*.awk") (optional)
   README.md     off-path maintainer notes; the engine ignores it         (optional)
 ```
 
@@ -177,7 +177,7 @@ Every package carries a `manifest` at its root, beside `README.md` and `tests/`:
 - The four version lines are distinct: the package version (this manifest's `# version:`: install, upgrade, the generated law hash), the storage format version (a driver package manifest's `# format:`: the shape of the data the driver stores, a database driver's schema version, such as a database's `user_version`; the manifest is never installed, so a driver that checks its format holds the same number as its own constant and a test keeps the two equal), the driver descriptor version (the driver's `capability`, `4.0.0` at contract 4, never checked), and the storage contract (`4` today): the store-only card that describes posix exactly, with the record's rules in the unit module over the storage layer.
 - The private reader `ctx _package <manifest> validate|summary|version|kind|parts|driver|format` is the one parser (the engine answers it, and the installer, the package list, catalog, and info read every manifest through the same reader); a manifest's lines read alike in LF and CRLF; the installer refuses a package without a manifest and a malformed one, and `ctx package info` prints a driver package's `format:` line (`format` in its JSON, null for a feature package). The reader refuses an unknown field, a duplicate field or part path, a bad part type or path, a feature/driver mismatch, a `# format:` line that is empty, zero, or anything but a positive whole number without a leading zero, a repeated one, one missing from a driver package or present on a feature package (each naming its line, as a `# driver:` line refuses), a module part in a driver package, and a `# requires:` line.
 
-The shipped catalog's shapes: `docs-discipline` (a module with its laws and its private grammar inside it, plus rhythms), `ast-doc-graph` (a module), `toolchain-filters` (filters only), `starter-rhythms` (rhythms only), and `git` (a module with its laws, no verbs); the `lane-isolation` folder is removed, with its subagent clauses in the lane module's laws and its git clauses in the git package.
+The shipped catalog's shapes: `docs-discipline` (a module with its laws and its private grammar inside it, plus rhythms), `ast-doc-graph` (a module), `toolchain-filters` (a module declaring five filters and no command, silent and unlisted), `starter-rhythms` (rhythms only), and `git` (a module with its laws, no verbs); the `lane-isolation` folder is removed, with its subagent clauses in the lane module's laws and its git clauses in the git package.
 
 ### The install and uninstall lifecycle hooks
 
@@ -247,7 +247,7 @@ A module that declares no hook line still answers by the old path: a file under 
 
 ### Filters
 
-Filters declare themselves with their own header vocabulary; see Filters.
+A filter is declared in the module manifest and its selection rules live in `filter-rules/<name>`; see Filters.
 
 ## Engine assembly
 
@@ -469,12 +469,13 @@ The steps below use the workspace modules root; a package installs its feature m
 [`tests/fixtures/worked-package/`](../tests/fixtures/worked-package/README.md) is this guide's worked example: a feature package that carries one module and nothing else. It is authoring material, never a catalog entry, and its test is the proof the checklist describes. Read it beside this page:
 
 - `manifest`: the package manifest, with the summary, the package version, `# kind: feature`, and one `# part: module modules/notes` line.
-- `.contexture/extensions/modules/notes/module`: the module manifest, with the summary, the version, and the `# description:` block last.
+- `.contexture/extensions/modules/notes/module`: the module manifest, with the summary, the version, the `# command: keys`, `# command: put`, and `# command: show` lines, the `# hook: install sh {module}/install` lifecycle line, and the `# description:` block last.
+- `.contexture/extensions/modules/notes/help/`: one help file per command, `keys`, `put`, and `show`, carrying the summary, usage, and help lines the engine renders.
 - `.contexture/extensions/modules/notes/laws`: one `@append @laws` clause, the fragment the compose merges.
 - `.contexture/extensions/modules/notes/data`: only `key: <owner>/<slug>`; the namespace is the module's folder name, `notes` (a `namespace:` line refuses), the root defaults to the namespace, and the suffix is empty.
-- `.contexture/extensions/modules/notes/install`: the install part hook. The package installer runs it after the overlay and the record; it seeds one welcome note through the module's own verb, reached by the hook's folder name so an aliased install seeds it too, and leaves a present note unchanged.
-- `.contexture/extensions/modules/notes/scripts/`: the private `notes` implementation (no summary line, so it is not a verb) and the `put`, `show`, and `keys` wrappers. The implementation sources the storage core's library and calls `store_put`, `store_get`, and `store_list` with no namespace, so the module never names the configured driver nor its own namespace: the library finds it from the calling script's folder.
-- `README.md`, `tests/`: the package prose and the test; neither installs, and the package carries no install script, since `ctx package install` takes its root.
+- `.contexture/extensions/modules/notes/install`: the install program the lifecycle line names. The package installer runs it after the overlay and the record; it seeds one welcome note through the module's own verb, reached by the hook's folder name so an aliased install seeds it too, and leaves a present note unchanged.
+- `.contexture/extensions/modules/notes/scripts/`: the private `notes` implementation (undeclared, so it is not a verb) and the `put`, `show`, and `keys` programs the manifest declares. The implementation sources the storage core's library and calls `store_put`, `store_get`, and `store_list` with no namespace, so the module never names the configured driver nor its own namespace: the library finds it from the calling script's folder.
+- `README.md`, `tests/`: the package prose and the test; neither installs, and the package root carries no install script, since `ctx package install` takes its root.
 
 The test (`tests/notes.test.ts`, a vitest file) stages the shipped base in a sandbox, copies the package into the sandbox's catalog, installs it there through `ctx package install` with its package root path, and proves the manifests, the landed laws and data files, the install hook's seed, the notes roundtrip through the verbs, the malformed key refusal, the re-install's no-overwrite rule, and the uninstall asking for the notes, keeping them on `--keep-data`, and the re-install bringing the module back over them. It belongs to the `packages` vitest project, which also proves the package installer itself; run it from `tests/`:
 
@@ -482,7 +483,7 @@ The test (`tests/notes.test.ts`, a vitest file) stages the shipped base in a san
 bun run test:packages
 ```
 
-The package shows the whole path the sections above describe: a module part under the extension root, a module that calls the library and never the driver, a part hook that uses its own verbs, and a test that stages the shipped core rather than the live drawer.
+The package shows the whole path the sections above describe: a module part under the extension root, a module that calls the library and never the driver, a declared install lifecycle program that uses its own verbs, and a test that stages the shipped core rather than the live drawer.
 
 ### the store module: generic data with no module of its own
 
@@ -512,7 +513,7 @@ No verb is an awk script, and the rhythms are the rhythm module's (`ctx rhythm l
 
 ### run: the builtin filters
 
-The builtin run module. It ships no folder and no module file: its three filters (`diff`, `list`, `log`) are carried in the binary and answer in process, with the command and signature patterns their files declared, so it is silent and unlisted in `ctx help`, yet its filters answer first. An ecosystem filter pack copies the filter-only shape with a folder: `filters/` and no module file.
+The builtin run module. It ships no folder and no module file: its three filters (`diff`, `list`, `log`) are carried in the binary and answer in process, with the command and signature patterns their files declared, so it is silent and unlisted in `ctx help`, yet its filters answer first. An ecosystem filter pack declares its filters in a module manifest with no command line (silent and unlisted) or, on the old path, ships a filter-only folder with `filters/` and no module file.
 
 ## Payload
 
