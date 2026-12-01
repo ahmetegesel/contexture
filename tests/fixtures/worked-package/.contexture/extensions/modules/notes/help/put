@@ -1,0 +1,2 @@
+summary: save a note from stdin under <owner>/<slug>
+usage: ctx notes put <owner>/<slug> < text

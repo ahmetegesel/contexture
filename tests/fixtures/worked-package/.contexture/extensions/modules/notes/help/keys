@@ -1,0 +1,2 @@
+summary: print the store's key list for the notes namespace
+usage: ctx notes keys

@@ -1,0 +1,2 @@
+summary: print a note stored under <owner>/<slug>
+usage: ctx notes show <owner>/<slug>

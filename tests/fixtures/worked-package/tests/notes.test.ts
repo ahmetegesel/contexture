@@ -29,6 +29,8 @@ describe.concurrent('the worked example package: notes, from manifest to uninsta
     const mod = join(p, '.contexture/extensions/modules/notes/module');
     expect((await ctx(sb, '_module', mod, 'validate')).code).toBe(0);
     expect(out(await ctx(sb, '_module', mod, 'summary'))).toBe('the worked example notes module: put, show, and keys over the module store');
+    expect(out(await ctx(sb, '_module', mod, 'commands'))).toBe('keys scripts/keys\nput scripts/put\nshow scripts/show');
+    expect(out(await ctx(sb, '_module', mod, 'hooks'))).toBe('install sh {module}/install');
     expect((await ctx(sb, '_module', mod, 'description')).stdout).toContain('worked example');
     expect((await ctx(sb, '_package', join(p, 'manifest'), 'validate')).code).toBe(0);
     expect(out(await ctx(sb, '_package', join(p, 'manifest'), 'kind'))).toBe('feature');
@@ -42,6 +44,7 @@ describe.concurrent('the worked example package: notes, from manifest to uninsta
     expect(r.stdout).toContain('installed worked-package');
     for (const f of ['module', 'laws', 'data', 'install']) expect(existsSync(extPath(sb, `modules/notes/${f}`))).toBe(true);
     expect((await ctx(sb, 'help')).stdout).toContain('the worked example notes module');
+    expect((await ctx(sb, 'notes', 'help', 'put')).stdout).toContain('save a note from stdin');
     expect(r.stdout).toContain('seeded the welcome note');
     expect((await ctx(sb, 'notes', 'show', 'welcome/readme')).stdout).toContain('A note reaches the module store through the notes verbs');
   });

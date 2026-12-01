@@ -1,5 +1,9 @@
 # summary: the worked example notes module: put, show, and keys over the module store
-# version: 0.1.0
+# version: 0.1.1
+# command: keys scripts/keys
+# command: put scripts/put
+# command: show scripts/show
+# hook: install sh {module}/install
 # description:
 # The notes module is the worked example of the module authoring guide. It is a
 # feature module: a package part the engine discovers and dispatches.

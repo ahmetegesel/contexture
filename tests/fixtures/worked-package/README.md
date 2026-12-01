@@ -7,16 +7,19 @@ end:
 - `manifest`: the package manifest (summary, package version, feature kind, one
   module part);
 - `.contexture/extensions/modules/notes/module`: the module manifest (summary,
-  version, description block);
+  version, the three command lines, the install lifecycle line, and the
+  description block);
+- `.contexture/extensions/modules/notes/help/`: one help file per command;
 - `.contexture/extensions/modules/notes/laws`: the law fragment the compose
   merges into `@laws`;
 - `.contexture/extensions/modules/notes/data`: the store declaration (namespace
   and key pattern; the root, suffix, and change-log defaults are the core's);
-- `.contexture/extensions/modules/notes/install`: the install part hook, which
-  seeds one welcome note through the module's own verb and never overwrites a
-  present one;
+- `.contexture/extensions/modules/notes/install`: the install program the
+  lifecycle line names, which seeds one welcome note through the module's own
+  verb and never overwrites a present one;
 - `.contexture/extensions/modules/notes/scripts/`: the private implementation
-  `notes` and the three wrappers `put`, `show`, and `keys`;
+  `notes` and the three programs `put`, `show`, and `keys` the manifest
+  declares;
 - `tests/notes.test.ts`: the test, a vitest file, which stages the shipped base
   in a sandbox, copies this package into the sandbox's catalog, installs it
   there through `ctx package install` with its package root path, exercises
@@ -24,8 +27,9 @@ end:
   keeps them on `--keep-data`, and the re-install brings the module back
   over them.
 
-The package carries no install or uninstall script of its own: `ctx package
-install` and `ctx package uninstall` take its root.
+The package root carries no install or uninstall script: `ctx package install`
+and `ctx package uninstall` take its root, and the module's declared lifecycle
+line runs its install program.
 
 The test belongs to the `packages` vitest project, which also proves the
 package installer; run it from the repository's `tests/` folder:
