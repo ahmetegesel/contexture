@@ -482,6 +482,7 @@ fn a_verb_whose_interpreter_is_found_nowhere_answers_127_naming_it() {
     assert_eq!(o.status.code(), Some(127), "{}", String::from_utf8_lossy(&o.stderr));
     let e = String::from_utf8_lossy(&o.stderr);
     assert!(e.lines().any(|l| l.starts_with("ctx: ") && l.contains("interpreter interp not found")), "{e}");
+    assert!(!e.contains("ctx: ctx: "), "one prefix: {e}");
     assert!(e.contains("Git for Windows provides sh, bash, and awk"), "{e}");
     assert!(o.stdout.is_empty());
 }
