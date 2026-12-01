@@ -150,10 +150,15 @@ fn run(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) -> i3
     let r = d.reserved();
     for n in scan(d, &r) {
         let Some(nd) = module_dir(d, &n) else { continue };
-        let declared = match crate::discovery::manifest(&q(&[&nd, b"/module"])) {
-            Ok(m) if !m.hooks.is_empty() => m.hooks,
-            Ok(_) => Vec::new(),
-            Err(_) => continue,
+        let mf = q(&[&nd, b"/module"]);
+        let declared = if is_file(&mf) {
+            match crate::discovery::manifest(&mf) {
+                Ok(m) if !m.hooks.is_empty() => m.hooks,
+                Ok(_) => Vec::new(),
+                Err(_) => continue,
+            }
+        } else {
+            Vec::new()
         };
         if !declared.is_empty() {
             for h in declared.into_iter().filter(|h| h.point == point) {
