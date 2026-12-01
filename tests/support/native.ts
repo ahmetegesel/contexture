@@ -61,11 +61,12 @@ function sweepPlacing(dest: string): void {
 }
 
 // copies the binary to each replaced path through a rename, so a process running the old
-// copy keeps its file, and leaves an equal copy untouched
-export function placeNative(root: string = ROOT, binary: string = NATIVE_BINARY): void {
+// copy keeps its file, and leaves an equal copy untouched; a Windows archive names each placed
+// path with .exe, the suffix Windows runs
+export function placeNative(root: string = ROOT, binary: string = NATIVE_BINARY, exe = false): void {
   const bin = readFileSync(binary);
   for (const rel of PLACED) {
-    const dest = join(root, rel);
+    const dest = join(root, exe ? `${rel}.exe` : rel);
     sweepPlacing(dest);
     if (existsSync(dest) && readFileSync(dest).equals(bin)) continue;
     mkdirSync(dirname(dest), { recursive: true });

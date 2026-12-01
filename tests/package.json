@@ -28,6 +28,7 @@
     "test:ast-doc-graph": "vitest run --project ast-doc-graph",
     "build:native": "bun support/build-native.ts",
     "release:archive": "bun support/release-archive.ts",
+    "smoke:archive": "bun support/smoke-archive.ts",
     "bench:storage": "bun support/bench-storage.ts",
     "typecheck": "tsc --noEmit"
   },

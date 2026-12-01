@@ -7,7 +7,9 @@ import { ROOT } from './root';
 
 // the platforms a release ships the native ctx for, each one archive named after its target
 // triple: install.sh picks one by uname, and the release workflow builds each
-export const TRIPLES: readonly string[] = ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl'];
+export const TRIPLES: readonly string[] = ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl', 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'];
+// the Windows archives place each binary at its .exe name
+export const isWindows = (triple: string): boolean => triple.includes('-pc-windows-');
 // the committed tree an archive carries beside the placed binary: the loader, the drawer, and
 // the catalog, so the Rust sources (base/Cargo.toml, base/crates) and every untracked file stay out
 export const ARCHIVED: readonly string[] = ['base/AGENTS.md', 'base/.contexture', 'plugins'];
@@ -45,7 +47,7 @@ export function assemble(triple: string, binary: string, out: string): string {
     mkdirSync(tree);
     run('git', ['-c', 'tar.umask=022', 'archive', '--format=tar', '-o', join(stage, 'tree.tar'), 'HEAD', '--', ...ARCHIVED], ROOT);
     run('tar', ['-x', '-p', '-f', join(stage, 'tree.tar'), '-C', tree], stage);
-    placeNative(tree, bin);
+    placeNative(tree, bin, isWindows(triple));
     run('tar', ['--no-xattrs', '--owner=0', '--group=0', '--numeric-owner', '-c', '-z', '-f', join(dest, archiveName(triple)), '-C', tree, 'base', 'plugins'], stage);
   } finally {
     rmSync(stage, { recursive: true, force: true });

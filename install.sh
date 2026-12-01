@@ -21,8 +21,9 @@ usage: install.sh [options]
 Fresh-workspace installer for contexture (git-agnostic, POSIX /bin/sh).
 Handles fresh installs only; existing workspaces see docs/adoption.md#updating.
 From v0.86.0 on it downloads the release's archive for this platform (macOS
-arm64 or x86_64, Linux x86_64 or arm64) and checks it against the release's
-SHA256SUMS; an older tag installs from its source tarball.
+arm64 or x86_64, Linux x86_64 or arm64, Windows x86_64 or arm64 under Git
+Bash, MSYS or Cygwin) and checks it against the release's SHA256SUMS; an older
+tag installs from its source tarball.
 
 options:
   --non-interactive       Do not open /dev/tty; install core plus --plugins only
@@ -184,9 +185,21 @@ fi
 target_dir=$(CDPATH= cd -- "$target_arg" 2>/dev/null && pwd) || die 2 "cannot enter target directory: $target_arg"
 [ -w "$target_dir" ] || die 2 "target directory is not writable: $target_dir"
 
+# Windows archives place ctx.exe at every placed path; Git Bash, MSYS and Cygwin are its hosts
+windows_host=0
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) windows_host=1 ;;
+esac
+ctx_rel=".contexture/ctx"
+placed_exe=""
+if [ "$windows_host" -eq 1 ]; then
+  ctx_rel=".contexture/ctx.exe"
+  placed_exe=".exe"
+fi
+
 # Fresh-workspace guard
-if [ -e "$target_dir/.contexture/ctx" ] || [ -L "$target_dir/.contexture/ctx" ]; then
-  printf 'install.sh: contexture is already installed in %s (.contexture/ctx exists).\n' "$target_dir" >&2
+if [ -e "$target_dir/$ctx_rel" ] || [ -L "$target_dir/$ctx_rel" ]; then
+  printf 'install.sh: contexture is already installed in %s (%s exists).\n' "$target_dir" "$ctx_rel" >&2
   printf 'install.sh: this installer handles fresh installs only; to update an existing workspace, see docs/adoption.md#updating (%s/blob/main/docs/adoption.md#updating).\n' "$REPO_URL" >&2
   exit 1
 fi
@@ -216,7 +229,9 @@ if [ -n "$from_arg" ]; then
   if [ -d "$from_arg" ]; then
     from_kind="dir"
     from_path=$(CDPATH= cd -- "$from_arg" 2>/dev/null && pwd) || die 2 "cannot enter --from directory: $from_arg"
-    [ -f "$from_path/base/.contexture/ctx" ] || die 2 "source directory lacks base/.contexture/ctx: $from_path"
+    if [ ! -f "$from_path/base/.contexture/ctx" ] && [ ! -f "$from_path/base/.contexture/ctx.exe" ]; then
+      die 2 "source directory lacks base/.contexture/ctx: $from_path"
+    fi
     [ -d "$from_path/plugins" ] || die 2 "source directory lacks plugins/: $from_path"
   elif [ -f "$from_arg" ]; then
     from_kind="archive"
@@ -358,11 +373,12 @@ read_version_from_file() {
 }
 
 # the platforms a release ships the native ctx for, each one archive named after its target triple
-SHIPPED_TRIPLES="aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-musl, aarch64-unknown-linux-musl"
+SHIPPED_TRIPLES="aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, x86_64-pc-windows-msvc, aarch64-pc-windows-msvc"
 
 # platform_triple: this machine's target triple from uname -s and uname -m, nothing for a
 # platform no release ships; a shell under Rosetta reads x86_64 on Apple silicon, where
-# sysctl.proc_translated answers 1 and the native arm64 build runs
+# sysctl.proc_translated answers 1 and the native arm64 build runs; Git Bash, MSYS and Cygwin
+# name Windows MINGW*, MSYS* and CYGWIN* and run the x86_64 or arm64 build
 platform_triple() {
   case "$(uname -s 2>/dev/null)/$(uname -m 2>/dev/null)" in
     Darwin/arm64) printf 'aarch64-apple-darwin\n' ;;
@@ -375,6 +391,8 @@ platform_triple() {
       ;;
     Linux/x86_64) printf 'x86_64-unknown-linux-musl\n' ;;
     Linux/aarch64|Linux/arm64) printf 'aarch64-unknown-linux-musl\n' ;;
+    MINGW*/x86_64|MSYS*/x86_64|CYGWIN*/x86_64) printf 'x86_64-pc-windows-msvc\n' ;;
+    MINGW*/aarch64|MINGW*/arm64|MSYS*/aarch64|MSYS*/arm64|CYGWIN*/aarch64|CYGWIN*/arm64) printf 'aarch64-pc-windows-msvc\n' ;;
   esac
 }
 
@@ -439,7 +457,7 @@ if [ "$dry_run" -eq 1 ]; then
     replace) printf '  AGENTS.md: replace existing contexture loader at %s/AGENTS.md\n' "$target_dir" ;;
     preserve) printf '  AGENTS.md: preserve existing %s/AGENTS.md; stage loader at .contexture/tmp/AGENTS.loader.md\n' "$target_dir" ;;
   esac
-  printf '  compose: run .contexture/ctx compose -> %s/AGENTS.generated.md\n' "$target_dir"
+  printf '  compose: run %s compose -> %s/AGENTS.generated.md\n' "$ctx_rel" "$target_dir"
   if [ "$plugins_given" -eq 1 ]; then
     if [ -n "$selected_plugins" ]; then
       printf '  plugins: %s\n' "$selected_plugins"
@@ -581,18 +599,18 @@ else
   else
     (umask 022 && tar -xpf "$archive" -C "$stage_dir/extract") || die 2 "failed to extract archive: $archive"
   fi
-  if [ -f "$stage_dir/extract/base/.contexture/ctx" ]; then
+  if [ -f "$stage_dir/extract/base/$ctx_rel" ]; then
     src_root="$stage_dir/extract"
   else
     match_count=0
     for xd in "$stage_dir/extract"/*; do
       [ -d "$xd" ] || continue
-      if [ -f "$xd/base/.contexture/ctx" ]; then
+      if [ -f "$xd/base/$ctx_rel" ]; then
         src_root=$xd
         match_count=$((match_count + 1))
       fi
     done
-    [ "$match_count" -eq 1 ] || die 2 "archive lacks valid contexture payload (base/.contexture/ctx)"
+    [ "$match_count" -eq 1 ] || die 2 "archive lacks valid contexture payload (base/$ctx_rel)"
   fi
   [ -d "$src_root/plugins" ] || die 2 "archive lacks plugins/ catalog"
 fi
@@ -622,9 +640,9 @@ for entry in "$stage_dir/payload/.contexture"/*; do
 done
 
 # Verify executable mode bits survived transport and placement
-[ -x "$target_dir/.contexture/ctx" ] || die 2 "executable bit missing on .contexture/ctx after install"
-[ -x "$target_dir/.contexture/storage/drivers/posix/driver" ] || die 2 "executable bit missing on posix storage driver after install"
-[ -x "$target_dir/.contexture/storage/scripts/driver-resolver" ] || die 2 "executable bit missing on driver-resolver after install"
+[ -x "$target_dir/$ctx_rel" ] || die 2 "executable bit missing on $ctx_rel after install"
+[ -x "$target_dir/.contexture/storage/drivers/posix/driver$placed_exe" ] || die 2 "executable bit missing on posix storage driver after install"
+[ -x "$target_dir/.contexture/storage/scripts/driver-resolver$placed_exe" ] || die 2 "executable bit missing on driver-resolver after install"
 
 # Place AGENTS.md or stage loader when a non-contexture AGENTS.md already exists
 [ -f "$src_root/base/AGENTS.md" ] || die 2 "source lacks base/AGENTS.md"
@@ -640,7 +658,7 @@ esac
 installed_committed=1
 
 run_ctx() {
-  (cd "$target_dir" && ./.contexture/ctx "$@" 3<&-)
+  (cd "$target_dir" && ./$ctx_rel "$@" 3<&-)
 }
 
 # Compose generated law layer
@@ -657,7 +675,7 @@ in_catalog() {
 # Validate explicit --plugins names before installing any plugin
 if [ "$plugins_given" -eq 1 ] && [ -n "$selected_plugins" ]; then
   for p in $selected_plugins; do
-    in_catalog "$p" || die 1 "unknown catalog plugin '$p' (run .contexture/ctx package catalog to list available plugins)"
+    in_catalog "$p" || die 1 "unknown catalog plugin '$p' (run $ctx_rel package catalog to list available plugins)"
   done
 fi
 
@@ -847,7 +865,7 @@ if [ -n "$installed_plugins" ]; then
     printf '  storage driver: %s (its package install moved the record into it)\n' "${active_driver:-unknown}"
   fi
 else
-  printf '  plugins installed: none (core only; run .contexture/ctx package catalog to inspect)\n'
+  printf '  plugins installed: none (core only; run %s package catalog to inspect)\n' "$ctx_rel"
 fi
 
 if [ "$agents_disp" = "preserve" ]; then
@@ -864,5 +882,5 @@ printf '       "Read .contexture/ONBOARDING.md and onboard this workspace in gui
 printf '     Fast (already familiar; crisp plan, single confirmation, brief receipt):\n'
 printf '       "Read .contexture/ONBOARDING.md and onboard this workspace in familiar mode."\n'
 printf '  2. Once onboarding closes, start a fresh chat so your agent boots from AGENTS.md on turn 1.\n'
-printf '  3. Inspect or add optional plugins anytime with: .contexture/ctx package catalog\n'
+printf '  3. Inspect or add optional plugins anytime with: %s package catalog\n' "$ctx_rel"
 exit 0
