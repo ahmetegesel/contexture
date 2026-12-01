@@ -171,7 +171,8 @@ fn filter(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
         return Err(at(&q(&[b"duplicate filter '", t[0], b"'"])));
     }
     program_check(t[1]).map_err(|e| at(&e))?;
-    if t[1] == q(&[b"filter-rules/", t[0]]) {
+    let normalized = t[1].strip_prefix(b"./").unwrap_or(t[1]);
+    if normalized == q(&[b"filter-rules/", t[0]]) {
         return Err(at(b"the filter program and its rules file are one path"));
     }
     m.filters.push(Filter { name: t[0].to_vec(), program: t[1].to_vec(), args: t[2..].iter().map(|a| a.to_vec()).collect(), line });
@@ -498,6 +499,7 @@ mod tests {
         );
         assert_eq!(refusal(b"# summary: a\n# filter: f awk\n# filter: f true\n"), "line 3: duplicate filter 'f'");
         assert_eq!(refusal(b"# summary: a\n# filter: f filter-rules/f\n"), "line 2: the filter program and its rules file are one path");
+        assert_eq!(refusal(b"# summary: a\n# filter: f ./filter-rules/f\n"), "line 2: the filter program and its rules file are one path");
         assert_eq!(refusal(b"# summary: a\n# data-format: 01\n"), "line 2: malformed data-format '01' (a positive whole number)");
         assert_eq!(refusal(b"# summary: a\n# data-format: 0\n"), "line 2: the data-format is zero (a positive whole number)");
         assert_eq!(refusal(b"# summary: a\n# data-format: 1\n# data-format: 2\n"), "line 3: duplicate # data-format:");
