@@ -20,6 +20,7 @@
 mod driver;
 mod install;
 pub mod manifest;
+pub(crate) mod needs;
 mod settle;
 mod uninstall;
 pub(crate) mod verbs;
@@ -269,6 +270,33 @@ pub(crate) fn part_command(file: &[u8], sh_only: bool, setup: &dyn Fn(&mut Comma
             c
         };
         Part::Forms(sh(), sh())
+    }
+}
+
+/// The part a declared package probe names: a path relative to the package root, or a bare
+/// program on the PATH.
+pub(crate) fn probe_part(pkg: &[u8], program: &[u8], setup: &dyn Fn(&mut Command)) -> Part {
+    if program.contains(&b'/') {
+        return part_command(&q(&[pkg, b"/", program]), false, setup);
+    }
+    let make = || -> Option<Command> {
+        #[cfg(not(windows))]
+        let mut c = Command::new(path_of(program));
+        #[cfg(windows)]
+        let mut c = {
+            let f = ctx_storage::sys::which(program)?;
+            let mut c = Command::new(path_of(&f.path));
+            if let Some(root) = &f.root {
+                ctx_storage::sys::child_path(&mut c, root);
+            }
+            c
+        };
+        setup(&mut c);
+        Some(c)
+    };
+    match (make(), make()) {
+        (Some(a), Some(b)) => Part::Forms(a, b),
+        _ => Part::Missing(q(&[program, b": program not found on the PATH"])),
     }
 }
 

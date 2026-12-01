@@ -268,6 +268,12 @@ launch	extension	base/crates/engine/src/package/mod.rs	an extension's own part r
 launch	extension	base/crates/engine/src/package/mod.rs	an extension's own part run directly when executable: a package hook, the readiness probe, a driver hook	let mut direct = Command::new(path_of(file));
 launch	tool	base/crates/engine/src/package/uninstall.rs	the placed store-clear's key count or delete of a namespace, a held child	let mut c = Command::new(path_of(&bin));
 write	scratch	base/crates/engine/src/children.rs	a bounded or held child's group note (held: its group id and its leader's start time) in the run's scratch folder	let _ = std::fs::write(path_of(&q(&[folder, b"/held"])), q(&[group.to_string().as_bytes(), b" ", &start, b"\n"]));
+write	scratch	base/crates/engine/src/package/needs.rs	a declared need's version answer captured in the run's scratch folder, removed after it is read	let (path, f) = mktemp(&q(&[scratch, b"/need."]))?;
+write	scratch	base/crates/engine/src/package/needs.rs	a declared need's version answer captured in the run's scratch folder, removed after it is read	let _ = std::fs::remove_file(ctx_storage::sys::path_of(&path));
+write	scratch	base/crates/engine/src/package/verbs.rs	the catalog and info answers' needs resolution: the drawer's scratch folder made for a version capture	let _ = mkdir_p(&tmp);
+launch	extension	base/crates/engine/src/package/mod.rs	a declared package probe, a path from the package root run directly or by sh, or a bare PATH word found through the host	let mut c = Command::new(path_of(program));
+launch	extension	base/crates/engine/src/package/mod.rs	a declared package probe's bare PATH word found through the host on Windows	let mut c = Command::new(path_of(&f.path));
+launch	tool	base/crates/engine/src/package/needs.rs	a declared need's version answer: the program found on the PATH, a bounded child from the workspace root	let mut c = Command::new(ctx_storage::sys::path_of(program));
 write	scratch	base/crates/engine/src/children.rs	a dead run's folder in the drawer's tmp (verb.<pid>.*, pkg-install.<pid>.*, pkg-uninstall.<pid>.*) removed by the dead root sweep once its noted group is stopped	remove_tree(&f);
 write	scratch	base/crates/engine/src/children.rs	the drawer's scratch folder, made before the per verb scratch root is named	if !mkdir_p(tmp) {
 write	scratch	base/crates/engine/src/children.rs	the run's held scratch folders removed by a hangup, interrupt, or termination before the run exits by it	remove_scratch(p);

@@ -8,6 +8,8 @@ use ctx_storage::sys::{is_file, os_bytes, path_of, q};
 
 use crate::discovery::{sh_lines, space, trim};
 
+use super::needs::{self, Need};
+
 #[derive(Default)]
 pub struct Manifest {
     pub summary: Vec<u8>,
@@ -20,7 +22,12 @@ pub struct Manifest {
     pub category: Vec<u8>,
     pub pitch: Vec<u8>,
     pub when: Vec<u8>,
-    pub needs: Vec<u8>,
+    /// the supported platform tokens of the '# os:' line, empty when unrestricted
+    pub os: Vec<Vec<u8>>,
+    /// the '# needs:' lines, each '<program> [<range>] [(<version flag>)]'
+    pub needs: Vec<Need>,
+    /// the '# probe:' program, empty when the package declares none
+    pub probe: Vec<u8>,
     pub tags: Vec<u8>,
     pub description: Vec<u8>,
     /// whether the manifest carries the '# description:' marker, its block empty or not
@@ -40,7 +47,7 @@ fn token(c: u8) -> bool {
 }
 
 const FIELDS: &[&[u8]] = &[
-    b"summary", b"version", b"kind", b"part", b"driver", b"format", b"category", b"pitch", b"when", b"needs", b"tags", b"description",
+    b"summary", b"version", b"kind", b"part", b"driver", b"format", b"category", b"pitch", b"when", b"os", b"needs", b"probe", b"tags", b"description",
 ];
 
 /// package_file_parse: the manifest's fields, or the refusal (the text after
@@ -123,7 +130,8 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                     (true, b"category") => b"the category is empty",
                     (true, b"pitch") => b"the pitch is empty",
                     (true, b"when") => b"the when field is empty",
-                    (true, b"needs") => b"the needs field is empty",
+                    (true, b"os") => b"the os field is empty",
+                    (true, b"probe") => b"the probe field is empty",
                     (true, _) => b"the tags field is empty",
                     (false, _) => b"malformed field line (expected '# <field>: <value>')",
                 },
@@ -133,23 +141,28 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
             part(&mut m, value, n)?;
             continue;
         }
+        if field == b"needs" {
+            need(&mut m, value, n)?;
+            continue;
+        }
         let dup = if field == b"format" { format_line > 0 } else { seen.contains(&field) };
         if dup {
             return Err(at(n, &q(&[b"duplicate # ", field, b":"])));
         }
         let v = trim(value).to_vec();
         match field {
-            b"summary" | b"pitch" | b"when" | b"needs" if v.is_empty() => {
+            b"summary" | b"pitch" | b"when" if v.is_empty() => {
                 return Err(at(
                     n,
                     match field {
                         b"summary" => b"the summary is empty",
                         b"pitch" => b"the pitch is empty",
-                        b"when" => b"the when field is empty",
-                        _ => b"the needs field is empty",
+                        _ => b"the when field is empty",
                     },
                 ))
             }
+            b"os" => os(&mut m, &v, n)?,
+            b"probe" => probe(&mut m, &v, n)?,
             b"version" if v.is_empty() || !only(&v, |c| token(c) || c == b'+') => {
                 return Err(at(n, &q(&[b"malformed version '", &v, b"' (one token of letters, digits, dot, underscore, plus, or hyphen)"])))
             }
@@ -187,7 +200,6 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
             b"category" => m.category = v,
             b"pitch" => m.pitch = v,
             b"when" => m.when = v,
-            b"needs" => m.needs = v,
             _ => {}
         }
         if field != b"format" {
@@ -237,6 +249,75 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
         }
     }
     Ok(m)
+}
+
+/// '# needs: <program> [<range>] [(<version flag>)]': one program on the PATH, an optional
+/// approved range, and an optional version flag that needs a range and stands last.
+fn need(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
+    let v = trim(rest);
+    let toks: Vec<&[u8]> = v.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()).collect();
+    let Some(program) = toks.first() else { return Err(at(n, b"the needs field is empty")) };
+    if !only(program, |c| c.is_ascii_alphanumeric() || b"._-+".contains(&c)) {
+        return Err(at(n, &q(&[b"malformed need program '", program, b"' (a program on the PATH)"])));
+    }
+    let (mut range, mut flag) = (None, None);
+    for (i, t) in toks.iter().enumerate().skip(1) {
+        if t.starts_with(b"(") || t.ends_with(b")") {
+            let inner = t.strip_prefix(b"(").and_then(|r| r.strip_suffix(b")")).filter(|r| !r.is_empty() && !r.contains(&b' ') && !r.contains(&b'(') && !r.contains(&b')'));
+            let Some(inner) = inner else { return Err(at(n, &q(&[b"malformed version flag '", t, b"' (one token in parentheses)"]))) };
+            if range.is_none() {
+                return Err(at(n, &q(&[b"a version flag '", t, b"' needs a range before it"])));
+            }
+            if i + 1 != toks.len() {
+                return Err(at(n, b"the version flag stands last on its # needs: line"));
+            }
+            flag = Some(inner.to_vec());
+        } else if range.is_none() && i == 1 {
+            range = Some(needs::parse_range(t).map_err(|e| at(n, &e))?);
+        } else {
+            return Err(at(n, b"the needs line takes <program> [<range>] [(<version flag>)]"));
+        }
+    }
+    if range.is_some() && flag.is_none() && program != b"ctx" {
+        return Err(at(n, b"a range declares its version flag, as (version)"));
+    }
+    if m.needs.iter().any(|x| x.program == *program) {
+        return Err(at(n, &q(&[b"duplicate # needs: line for '", program, b"'"])));
+    }
+    m.needs.push(Need { program: program.to_vec(), range, flag });
+    Ok(())
+}
+
+/// '# os: <token>...': the approved platform tokens, each once.
+fn os(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
+    for t in v.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()) {
+        if !needs::platform_ok(t) {
+            return Err(at(n, &q(&[b"unknown platform token '", t, b"' (macos, linux, or windows)"])));
+        }
+        if m.os.iter().any(|x| x == t) {
+            return Err(at(n, &q(&[b"duplicate platform token '", t, b"'"])));
+        }
+        m.os.push(t.to_vec());
+    }
+    Ok(())
+}
+
+/// '# probe: <program>': one token, a path relative to the package root or a PATH program.
+fn probe(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
+    if v.contains(&b' ') || v.contains(&b'\t') {
+        return Err(at(n, b"the probe line takes one program"));
+    }
+    if v.starts_with(b"/") {
+        return Err(at(n, b"the probe path is relative to the package root"));
+    }
+    if !only(v, |c| token(c) || c == b'/') {
+        return Err(at(n, &q(&[b"malformed probe program '", v, b"'"])));
+    }
+    if v.split(|&c| c == b'/').any(|s| s == b"." || s == b"..") || v.ends_with(b"/") || ctx_storage::sys::find(v, b"//").is_some() {
+        return Err(at(n, b"the probe path is relative to the package root and holds no . or .. segment"));
+    }
+    m.probe = v.to_vec();
+    Ok(())
 }
 
 fn part(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
@@ -299,7 +380,7 @@ fn tags(v: &[u8], n: usize) -> Result<Vec<u8>, Vec<u8>> {
     Ok(out.join(&b' '))
 }
 
-const USAGE: &[u8] = b"ctx: _package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|needs|tags|description\n";
+const USAGE: &[u8] = b"ctx: _package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|os|needs|probe|tags|description\n";
 
 /// ctx _package <file> <field>: the field's value on stdout, the refusals on stderr rc 1.
 pub fn reader(args: &[std::ffi::OsString]) -> i32 {
@@ -327,7 +408,9 @@ pub fn reader(args: &[std::ffi::OsString]) -> i32 {
         b"category" => line(&m.category),
         b"pitch" => line(&m.pitch),
         b"when" => line(&m.when),
-        b"needs" => line(&m.needs),
+        b"os" => line(&m.os.join(&b' ')),
+        b"needs" => m.needs.iter().flat_map(|n| q(&[&n.text(), b"\n"])).collect(),
+        b"probe" => line(&m.probe),
         b"tags" => line(&m.tags),
         b"description" => m.description.clone(),
         other => {
@@ -366,5 +449,31 @@ mod tests {
         assert_eq!(refusal(&format!("{HEAD}# other: y\n")), "line 3: unknown field 'other'");
         assert_eq!(refusal(&format!("{HEAD}#x\n")), "line 3: not a # header line");
         assert_eq!(refusal("# summary: x\r\n# version: 1\r\n# kind: feature\r\n# part: hooks modules/m/hooks\r\n"), "");
+    }
+
+    #[test]
+    fn reads_the_host_lines_and_refuses_their_shapes_at_the_line() {
+        let ok = parse_bytes(
+            b"# summary: x\n# version: 1\n# kind: feature\n# part: module modules/x\n# os: macos linux\n# needs: go >=1.22 (version)\n# needs: bash\n# probe: hooks/probe\n",
+        )
+        .ok()
+        .unwrap_or_default();
+        assert_eq!(ok.os, vec![b"macos".to_vec(), b"linux".to_vec()]);
+        assert_eq!(ok.needs.len(), 2);
+        assert_eq!(ok.needs[0].text(), b"go >=1.22 (version)");
+        assert_eq!(ok.needs[1].text(), b"bash");
+        assert_eq!(ok.probe, b"hooks/probe");
+        let ctx = parse_bytes(b"# summary: x\n# version: 1\n# kind: feature\n# part: module modules/x\n# needs: ctx >=0.87\n").ok().unwrap_or_default();
+        assert_eq!(ctx.needs[0].text(), b"ctx >=0.87");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go 1.22\n")), "line 4: malformed range '1.22' (the approved forms are >=1.22, >1.22, <=1.22, <1.22, and =1.22)");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go >=1.22 version\n")), "line 4: the needs line takes <program> [<range>] [(<version flag>)]");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go (version)\n")), "line 4: a version flag '(version)' needs a range before it");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go >=1 (version) extra\n")), "line 4: the version flag stands last on its # needs: line");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go >=1 (version)\n# needs: go >=2 (version)\n")), "line 5: duplicate # needs: line for 'go'");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: /bin/sh\n")), "line 4: malformed need program '/bin/sh' (a program on the PATH)");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# os: plan9\n")), "line 4: unknown platform token 'plan9' (macos, linux, or windows)");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# os: macos macos\n")), "line 4: duplicate platform token 'macos'");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# probe: hooks/a hooks/b\n")), "line 4: the probe line takes one program");
+        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# probe: ../probe\n")), "line 4: the probe path is relative to the package root and holds no . or .. segment");
     }
 }

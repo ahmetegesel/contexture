@@ -41,6 +41,7 @@ function makePkg(
     addModule(p, `m-${name}`);
     lines.push(`# part: module modules/m-${name}`);
   }
+  if (opts.probe) lines.push('# probe: hooks/probe');
   if (opts.extraManifest) lines.push(...opts.extraManifest.map((l) => (l.startsWith('#') ? l : `# ${l}`)));
   put(join(p, 'manifest'), lines.join('\n') + '\n');
   if (opts.probe) put(join(p, 'hooks/probe'), opts.probe.body, opts.probe.mode ?? 0o755);
@@ -97,7 +98,7 @@ describe.concurrent('ctx package catalog', () => {
       extraManifest: ['category: workflow', 'pitch: absent probe defaults ready'],
     });
     makePkg(pluginsDir, 'p-ready', {
-      extraManifest: ['category: tools', 'needs: none', 'tags: ok fast'],
+      extraManifest: ['category: tools', 'needs: sh', 'tags: ok fast'],
       probe: {
         body: [
           '#!/bin/sh',
@@ -228,7 +229,7 @@ describe.concurrent('ctx package info', () => {
       category: 'docs',
       pitch: 'concise pitch',
       when: 'when writing docs',
-      needs: 'awk',
+      needs: [{ program: 'awk', range: null, found: null, met: true }],
       tags: ['one', 'two-three'],
       parts: [{ type: 'module', path: 'modules/m-feat' }],
       description: 'Line one of description.\nLine two of description.',

@@ -11,8 +11,9 @@ use std::process::Command;
 
 use ctx_storage::sys::{dirname, enter, env_bytes, exists, find, is_dir, is_file, is_root, mkdir_p, os_bytes, path_of, placed, q, searchable, writable};
 
-use super::driver::{carried, cp_p, first, first_of, last_line, slurp, Dl};
+use super::driver::{carried, cp_p, first, first_of, first_raw, last_line, slurp, Dl};
 use super::manifest::{parse, Manifest};
+use super::needs;
 use super::settle::{self, Act};
 use super::{check, cksum_of, die, foreground, held, ignore_signals, mode_of, part_command, rec_file, say, Out, Rec, Stop, S};
 use crate::config::schema::Key;
@@ -220,7 +221,7 @@ impl In {
         if !is_dir(&self.payload) {
             return Err(refuse(1, &q(&[b"no .contexture/extensions payload in ", &self.pkg_root])));
         }
-        for h in [&b"probe"[..], b"install", b"uninstall"] {
+        for h in [&b"install"[..], b"uninstall"] {
             let f = q(&[&self.pkg_root, b"/hooks/", h]);
             if exists(&f) && !is_file(&f) {
                 return Err(refuse(1, &q(&[b"malformed package hook: hooks/", h, b" is not a regular file"])));
@@ -259,8 +260,10 @@ impl In {
         super::hold_scratch(&self.scratch);
         check()?;
         self.read_manifest()?;
+        self.host_ok()?;
         if self.m.kind != b"driver" {
             self.phase = b"pre";
+            self.feature_probe()?;
         }
         self.preflight()?;
         check()?;
@@ -288,10 +291,55 @@ impl In {
         if self.m.kind != b"driver" && !env_bytes("CTX_PACKAGE_DRIVER_CONFIG").is_empty() {
             return Err(refuse(1, &q(&[b"--driver-config sets a driver package's setting, and '", &self.pkg, b"' is a feature package"])));
         }
+        if !self.m.probe.is_empty() && self.m.probe.contains(&b'/') {
+            let p = q(&[&self.pkg_root, b"/", &self.m.probe]);
+            if !is_file(&p) {
+                return Err(refuse(1, &q(&[b"the declared probe is missing: ", &self.m.probe])));
+            }
+        }
         if self.m.kind == b"driver" {
             self.dl = Some(Dl::new(&self.ws, L, &self.ctx_bin, &self.scratch, &self.pkg, &self.pkg_root, &old));
         }
         Ok(())
+    }
+
+    /// The host checks before any write: the package's # os: line against this machine and
+    /// every declared need, refused naming the need and what the machine has.
+    fn host_ok(&mut self) -> S<()> {
+        let host = needs::platform();
+        if !self.m.os.is_empty() && !self.m.os.iter().any(|t| t == host) {
+            let list: Vec<&[u8]> = self.m.os.iter().map(Vec::as_slice).collect();
+            return Err(refuse(1, &q(&[b"this host runs ", host, b", and the package supports ", &list.join(&b", "[..]), b" (its # os: line)"])));
+        }
+        let answers = needs::resolve(&self.m.needs, &self.scratch);
+        if let Some(a) = answers.iter().find(|a| !a.met) {
+            return Err(refuse(1, &needs::unmet(a)));
+        }
+        Ok(())
+    }
+
+    fn probe_part(&self) -> super::Part {
+        super::probe_part(&self.pkg_root, &self.m.probe, &|c: &mut Command| self.hook_env(c, None))
+    }
+
+    /// A feature package's declared probe at install: 1 refuses, 3 installs with a warning
+    /// naming the partial line, any other failure refuses rc 2.
+    fn feature_probe(&mut self) -> S<()> {
+        if self.m.probe.is_empty() {
+            return Ok(());
+        }
+        let out = q(&[&self.scratch, b"/probe"]);
+        let rc = held(self.probe_part(), Out::Both(&out), &self.scratch)?;
+        let line = first(&out);
+        match rc {
+            0 => Ok(()),
+            1 => Err(refuse(1, &q(&[b"the package's readiness probe answers that this host cannot run it: ", &line]))),
+            3 => {
+                say(L, &q(&[b"warning: the package's readiness probe answers partial: ", &first_raw(&out), b" (installing)"]));
+                Ok(())
+            }
+            _ => Err(refuse(2, &q(&[b"the package's readiness probe failed (rc ", rc.to_string().as_bytes(), b"): ", &line]))),
+        }
     }
 
     fn preflight(&mut self) -> S<()> {
@@ -1651,10 +1699,9 @@ impl In {
         if let Some((o, _, _)) = self.dl().driver_pkgs().into_iter().find(|(p, _, _)| *p != self.pkg) {
             return Err(refuse(1, &q(&[b"the driver package '", &o, b"' is installed, and one driver package is installed at a time: uninstall it first (ctx package uninstall ", &o, b")"])));
         }
-        let probe = q(&[&self.pkg_root, b"/hooks/probe"]);
-        if is_file(&probe) {
+        if !self.m.probe.is_empty() {
             let out = q(&[&self.scratch, b"/probe"]);
-            let rc = held(part_command(&probe, false, &|c: &mut Command| self.hook_env(c, None)), Out::Both(&out), &self.scratch)?;
+            let rc = held(self.probe_part(), Out::Both(&out), &self.scratch)?;
             match rc {
                 0 => {}
                 1 | 3 => return Err(refuse(1, &q(&[b"the package's readiness probe answers that this host cannot run it: ", &first(&out)]))),

@@ -39,7 +39,18 @@ const REFUSED: [string, string[]][] = [
   ['an empty when line', [...HEAD, 'kind: feature', 'part: module modules/x', 'when:']],
   ['a duplicate when', [...HEAD, 'kind: feature', 'part: module modules/x', 'when: a', 'when: b']],
   ['an empty needs line', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs:']],
-  ['a duplicate needs', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs: a', 'needs: b']],
+  ['a duplicate needs program', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs: awk', 'needs: awk']],
+  ['a needs line without an approved range', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs: go 1.22']],
+  ['a range with no version', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs: go >=']],
+  ['a range with an empty segment', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs: go >=1..2']],
+  ['a version flag without a range', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs: go (version)']],
+  ['a range without a version flag', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs: go >=1.22']],
+  ['a trailing word after the version flag', [...HEAD, 'kind: feature', 'part: module modules/x', 'needs: go >=1 (version) extra']],
+  ['an unknown platform token', [...HEAD, 'kind: feature', 'part: module modules/x', 'os: plan9']],
+  ['a duplicate platform token', [...HEAD, 'kind: feature', 'part: module modules/x', 'os: macos macos']],
+  ['an empty probe line', [...HEAD, 'kind: feature', 'part: module modules/x', 'probe:']],
+  ['a probe with two programs', [...HEAD, 'kind: feature', 'part: module modules/x', 'probe: a b']],
+  ['a probe path with a .. segment', [...HEAD, 'kind: feature', 'part: module modules/x', 'probe: ../probe']],
   ['an empty tags line', [...HEAD, 'kind: feature', 'part: module modules/x', 'tags:']],
   ['a malformed uppercase tag', [...HEAD, 'kind: feature', 'part: module modules/x', 'tags: docs Upper']],
   ['a duplicate tag', [...HEAD, 'kind: feature', 'part: module modules/x', 'tags: docs corpus docs']],
@@ -76,7 +87,7 @@ describe.concurrent('ctx _package: the package manifest grammar', () => {
       'category: code-intel',
       'pitch:  fast queryable index  ',
       'when: you have TypeScript sources',
-      'needs: sqlite3 3.44+',
+      'needs: sqlite3 >=3.34 (--version)',
       'tags:   ast   graph   sqlite-3  ',
       'description:',
       'First paragraph line.',
@@ -87,9 +98,17 @@ describe.concurrent('ctx _package: the package manifest grammar', () => {
     expect(out(await pkgv(f, 'category'))).toBe('code-intel');
     expect(out(await pkgv(f, 'pitch'))).toBe('fast queryable index');
     expect(out(await pkgv(f, 'when'))).toBe('you have TypeScript sources');
-    expect(out(await pkgv(f, 'needs'))).toBe('sqlite3 3.44+');
+    expect(out(await pkgv(f, 'needs'))).toBe('sqlite3 >=3.34 (--version)');
     expect(out(await pkgv(f, 'tags'))).toBe('ast graph sqlite-3');
     expect((await pkgv(f, 'description')).stdout).toBe('First paragraph line.\n\nSecond paragraph line.\n');
+  });
+
+  it('[modules-r16] reads the os, repeated needs, and probe lines with the approved range and version grammar', async () => {
+    const f = manifest('host', [...HEAD, 'kind: feature', 'part: module modules/x', 'os: macos linux', 'needs: bash', 'needs: go >=1.22 (version)', 'needs: sqlite3 >=3.34.1 (--version)', 'probe: hooks/probe']);
+    expect((await pkgv(f, 'validate')).code).toBe(0);
+    expect(out(await pkgv(f, 'os'))).toBe('macos linux');
+    expect(out(await pkgv(f, 'needs'))).toBe('bash\ngo >=1.22 (version)\nsqlite3 >=3.34.1 (--version)');
+    expect(out(await pkgv(f, 'probe'))).toBe('hooks/probe');
   });
 
   it('[the-engine-r23, modules-r16] a non-hash line inside the description block refuses rc1, and # key lines after description stay description text', async () => {

@@ -30,6 +30,18 @@ pub(crate) fn first(p: &[u8]) -> Vec<u8> {
     first_of(&std::fs::read(path_of(p)).unwrap_or_default())
 }
 
+/// The first non-blank line as the program wrote it, a path in it included: the partial
+/// readiness warning names its line.
+pub(crate) fn first_raw(p: &[u8]) -> Vec<u8> {
+    let b = std::fs::read(path_of(p)).unwrap_or_default();
+    for l in b.split(|&c| c == b'\n') {
+        if l.iter().any(|&c| !crate::discovery::space(c)) {
+            return l.strip_suffix(b"\r").unwrap_or(l).to_vec();
+        }
+    }
+    b"it gave no reason".to_vec()
+}
+
 /// $(cat <file>): the bytes, trailing newlines removed.
 pub(crate) fn slurp(p: &[u8]) -> Vec<u8> {
     let mut b = std::fs::read(path_of(p)).unwrap_or_default();

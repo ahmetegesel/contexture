@@ -129,6 +129,14 @@ describe.concurrent('the real package manifests', () => {
     for (const p of PLUGINS) expect(await pkgv(p, 'format')).toBe('');
   });
 
+  const NEEDS: Record<string, string[]> = {
+    'docs-discipline': ['sh', 'awk'],
+    'ast-doc-graph': ['bash', 'sqlite3 >=3.34 (--version)'],
+    git: ['git'],
+    'toolchain-filters': ['awk'],
+    'starter-rhythms': [],
+  };
+
   it('[plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata and passes ctx package catalog and info', async () => {
     const sb = sandbox();
     for (const p of PLUGINS) {
@@ -136,7 +144,7 @@ describe.concurrent('the real package manifests', () => {
       expect(await pkgv(p, 'category')).not.toBe('');
       expect(await pkgv(p, 'pitch')).not.toBe('');
       expect(await pkgv(p, 'when')).not.toBe('');
-      expect(await pkgv(p, 'needs')).not.toBe('');
+      expect((await pkgv(p, 'needs')).split('\n').filter(Boolean)).toEqual(NEEDS[p]);
       expect(await pkgv(p, 'tags')).not.toBe('');
       expect(await pkgv(p, 'description')).not.toBe('');
     }
@@ -154,8 +162,14 @@ describe.concurrent('the real package manifests', () => {
     expect([catLive.code, catLive.stderr]).toEqual([0, '']);
     const parsedLive = JSON.parse(catLive.stdout);
     const starter = parsedLive.packages.find((p: any) => p.name === 'starter-rhythms');
-    expect(starter.version).toBe('1.1.1');
+    expect(starter.version).toBe('1.1.2');
     expect(starter.probe).toEqual({ status: 'ready', code: 0, detail: '' });
+    expect(starter.needs).toEqual([]);
+    const ast = parsedLive.packages.find((p: any) => p.name === 'ast-doc-graph');
+    expect(ast.needs.map((n: any) => [n.program, n.range, n.met])).toEqual([
+      ['bash', null, true],
+      ['sqlite3', '>=3.34', true],
+    ]);
 
     for (const p of PLUGINS) {
       const info = await ctx(sb, 'package', 'info', p, '--json');
@@ -165,7 +179,7 @@ describe.concurrent('the real package manifests', () => {
       expect(obj.category).toBeTruthy();
       expect(obj.tags.length).toBeGreaterThan(0);
       expect(obj.description).toBeTruthy();
-      expect(obj.lifecycle).toEqual(p === 'starter-rhythms' ? [] : ['probe']);
+      expect(obj.lifecycle).toEqual(['docs-discipline', 'ast-doc-graph'].includes(p) ? ['probe'] : []);
     }
   });
 

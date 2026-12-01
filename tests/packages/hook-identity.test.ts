@@ -123,6 +123,7 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     const p = newPkg(sb, 'pkg-probe');
     addModule(p, 'probed');
     writeManifest(p);
+    put(join(p, 'manifest'), `${readFileSync(join(p, 'manifest'), 'utf8')}# probe: hooks/probe\n`);
     put(join(p, 'hooks/probe'), `${noting('probe-catalog')}exit 0\n`, 0o755);
     cpSync(p, join(sb, 'plugins/pkg-probe'), { recursive: true });
     for (const args of [['catalog'], ['info', 'pkg-probe']]) {

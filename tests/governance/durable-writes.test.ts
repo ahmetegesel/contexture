@@ -24,7 +24,7 @@ const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], flo
   // native verbs replaced (transfer, diagnose, migrate), and the three run filters
   ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 5],
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
-  ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 4],
+  ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 2],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
   ['the worked package', (root) => walk(join(root, 'tests/fixtures/worked-package'), (p) => p.endsWith('/tests')), 5],
 ];

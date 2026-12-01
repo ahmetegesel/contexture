@@ -12,7 +12,8 @@ use std::process::Command;
 use ctx_storage::sys::{enter, exists, is_dir, is_file, mkdir_p, mktemp, names, path_of, placed, q, readable, searchable, writable};
 
 use super::manifest::{parse as manifest, Manifest};
-use super::{answer_of, captured, part_command, rec_file, Rec, Stop};
+use super::needs::{self, Answer};
+use super::{answer_of, captured, rec_file, Rec, Stop};
 use crate::discovery::name_ok;
 use crate::help::{err, put, To};
 use crate::listing::Drawer;
@@ -81,7 +82,7 @@ exit codes: 0 the listing; 1 an argument; 2 an install record area or record tha
 ";
 
 const CATALOG_HELP: &[u8] = b"usage: ctx package catalog [--names] [--no-probe] [--json]
-lists available catalog packages from .contexture/plugins/ (falling back to plugins/) with metadata, install status, and host readiness, sorted by name; read only
+lists available catalog packages from .contexture/plugins/ (falling back to plugins/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; read only
 --names: print sorted catalog package names, one per line, without probing (cannot combine with --json)
 --no-probe: skip readiness probes and mark each package skipped
 --json: emit one compact JSON object on stdout
@@ -90,7 +91,7 @@ exit codes: 0 the catalog listing (even when empty or when probes report partial
 ";
 
 const INFO_HELP: &[u8] = b"usage: ctx package info <package> [--no-probe] [--json]
-shows one package's manifest metadata, parts, install status, and host readiness; read only
+shows one package's manifest metadata, parts, os and needs resolved to found and met, install status, and the declared probe's readiness; read only
 <package>: a catalog name (resolving .contexture/plugins/<name> then plugins/<name>) or a package root path holding a slash
 --no-probe: skip the readiness probe
 --json: emit one compact JSON object on stdout
@@ -405,15 +406,41 @@ impl P<'_> {
         0
     }
 
-    /// package_run_probe: the package's hooks/probe run from the workspace root with stdin from
-    /// the null device and both streams captured, no bound; an absent probe reads ready.
-    fn probe(&self, name: &[u8], pkg: &[u8], version: &[u8], skip: bool) -> Probe {
+    /// Every declared need resolved against this machine; the catalog and info answers carry
+    /// the list, and install refuses from the same answers.
+    fn needs_answers(&self, m: &Manifest) -> Vec<Answer> {
+        let tmp = self.d.tmp();
+        let _ = mkdir_p(&tmp);
+        needs::resolve(&m.needs, &tmp)
+    }
+
+    fn needs_text(o: &mut Vec<u8>, answers: &[Answer]) {
+        for a in answers {
+            o.extend_from_slice(&q(&[b"  needs: ", &a.program]));
+            if let Some(r) = &a.range {
+                o.extend_from_slice(&q(&[b" ", r]));
+            }
+            match &a.found {
+                Some(f) => o.extend_from_slice(&q(&[b" (found ", f, b", ", if a.met { &b"met"[..] } else { b"unmet" }, b")"])),
+                None => o.extend_from_slice(&q(&[b" (", if a.met { &b"met"[..] } else { b"unmet" }, b")"])),
+            }
+            o.push(b'\n');
+        }
+    }
+
+    fn needs_json(answers: &[Answer]) -> Vec<u8> {
+        let rows: Vec<Vec<u8>> = answers.iter().map(needs::json).collect();
+        q(&[b"[", &rows.join(&b","[..]), b"]"])
+    }
+
+    /// The package's declared # probe: program run from the workspace root with stdin from the
+    /// null device and both streams captured, no bound; a package declaring none reads ready.
+    fn probe(&self, name: &[u8], pkg: &[u8], m: &Manifest, skip: bool) -> Probe {
         let p = |s: &[u8], c: &[u8], d: &[u8], l: &[u8]| Probe { status: s.to_vec(), code: c.to_vec(), detail: d.to_vec(), lines: l.to_vec() };
         if skip {
             return p(b"skipped", b"", b"", b"");
         }
-        let hook = q(&[pkg, b"/hooks/probe"]);
-        if !is_file(&hook) {
+        if m.probe.is_empty() {
             return p(b"ready", b"0", b"", b"");
         }
         let tmp = self.d.tmp();
@@ -445,10 +472,10 @@ impl P<'_> {
                     .env("CTX_BIN", path_of(&self.d.ctx_bin()))
                     .env("CTX_PACKAGE_NAME", path_of(name))
                     .env("CTX_PACKAGE_ROOT", path_of(pkg))
-                    .env("CTX_PACKAGE_VERSION", path_of(version))
+                    .env("CTX_PACKAGE_VERSION", path_of(&m.version))
                     .env("LC_ALL", "C");
             };
-            captured(part_command(&hook, false, &setup), &f)
+            captured(super::probe_part(pkg, &m.probe, &setup), &f)
         } else {
             2
         };
@@ -525,7 +552,8 @@ impl P<'_> {
                 (false, Vec::new())
             };
             let is_decl = Self::declared(&decl, n).is_some();
-            let pr = self.probe(n, &pkg, &m.version, noprobe);
+            let pr = self.probe(n, &pkg, &m, noprobe);
+            let answers = self.needs_answers(&m);
             match pr.status.as_slice() {
                 b"ready" => ready += 1,
                 b"partial" => partial += 1,
@@ -552,8 +580,10 @@ impl P<'_> {
                     &jq(&pitch),
                     b",\"when\":",
                     &jopt(&m.when),
+                    b",\"os\":",
+                    &jlist(m.os.iter().map(Vec::as_slice)),
                     b",\"needs\":",
-                    &jopt(&m.needs),
+                    &Self::needs_json(&answers),
                     b",\"tags\":",
                     &jlist(m.tags.split(|&c| c == b' ')),
                     b",\"installed\":",
@@ -585,9 +615,10 @@ impl P<'_> {
             };
             let cat = if m.category.is_empty() { Vec::new() } else { q(&[b", ", &m.category]) };
             let mut o = q(&[n, b" (", &m.version, b", ", &m.kind, &cat, b") [", &st, b"] [probe: ", &pr.status, b"]\n  ", &pitch, b"\n"]);
-            if !m.needs.is_empty() {
-                o.extend_from_slice(&q(&[b"  needs: ", &m.needs, b"\n"]));
+            if !m.os.is_empty() {
+                o.extend_from_slice(&q(&[b"  os: ", &m.os.join(&b" "[..]), b"\n"]));
             }
+            Self::needs_text(&mut o, &answers);
             if pr.status == b"error" {
                 let d = if pr.detail.is_empty() { Vec::new() } else { q(&[b": ", &pr.detail]) };
                 o.extend_from_slice(&q(&[b"  probe: rc ", &pr.code, &d, b"\n"]));
@@ -657,8 +688,17 @@ impl P<'_> {
         };
         let (inst, iver) = if is_file(&rec) { (true, first_value(&rec_file(&rec), b"version")) } else { (false, Vec::new()) };
         let is_decl = Self::declared(&self.decl().unwrap_or_default(), &name).is_some();
-        let hooks: Vec<&[u8]> = [&b"probe"[..], b"install", b"uninstall"].into_iter().filter(|h| is_file(&q(&[&pkg, b"/hooks/", h]))).collect();
-        let pr = self.probe(&name, &pkg, &m.version, noprobe);
+        let mut hooks: Vec<&[u8]> = Vec::new();
+        if !m.probe.is_empty() {
+            hooks.push(b"probe");
+        }
+        for h in [&b"install"[..], b"uninstall"] {
+            if is_file(&q(&[&pkg, b"/hooks/", h])) {
+                hooks.push(h);
+            }
+        }
+        let pr = self.probe(&name, &pkg, &m, noprobe);
+        let answers = self.needs_answers(&m);
         if json {
             let parts: Vec<Vec<u8>> = m.parts.iter().map(|(t, p)| q(&[b"{\"type\":", &jq(t), b",\"path\":", &jq(p), b"}"])).collect();
             let desc = if m.has_description { jq(m.description.strip_suffix(b"\n").unwrap_or(&m.description)) } else { b"null".to_vec() };
@@ -682,8 +722,10 @@ impl P<'_> {
                 &jopt(&m.pitch),
                 b",\"when\":",
                 &jopt(&m.when),
+                b",\"os\":",
+                &jlist(m.os.iter().map(Vec::as_slice)),
                 b",\"needs\":",
-                &jopt(&m.needs),
+                &Self::needs_json(&answers),
                 b",\"tags\":",
                 &jlist(m.tags.split(|&c| c == b' ')),
                 b",\"parts\":[",
@@ -721,7 +763,10 @@ impl P<'_> {
         o.extend_from_slice(&q(&[b"summary: ", &m.summary, b"\n"]));
         opt(&mut o, b"pitch", &m.pitch);
         opt(&mut o, b"when", &m.when);
-        opt(&mut o, b"needs", &m.needs);
+        if !m.os.is_empty() {
+            o.extend_from_slice(&q(&[b"os: ", &m.os.join(&b" "[..]), b"\n"]));
+        }
+        Self::needs_text(&mut o, &answers);
         if !m.tags.is_empty() {
             let tags: Vec<&[u8]> = m.tags.split(|&c| crate::discovery::space(c)).filter(|t| !t.is_empty()).collect();
             o.extend_from_slice(&q(&[b"tags: ", &tags.join(&b", "[..]), b"\n"]));

@@ -104,6 +104,7 @@ export function twinPkg(sb: string, o: TwinOptions = {}): string {
   }
   if (o.probe) put(join(p, 'hooks/probe'), `#!/bin/sh\n${o.probe}\n`, 0o755);
   const parts = [`# part: driver storage/drivers/${driver}`];
+  if (o.probe) parts.push('# probe: hooks/probe');
   put(join(p, 'manifest'), [
     `# summary: a posix twin for tests`,
     `# version: ${o.version ?? '1.0.0'}`,
