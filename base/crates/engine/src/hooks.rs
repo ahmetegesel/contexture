@@ -110,10 +110,61 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     rc
 }
 
+fn hook_env(c: &mut Command, d: &Drawer, n: &[u8], nd: &[u8], point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) {
+    for v in NOT_A_POINT_HOOKS {
+        c.env_remove(v);
+    }
+    for (k, v) in pairs {
+        c.env(path_of(k), path_of(v));
+    }
+    c.env("CTX_HOOK_POINT", path_of(point))
+        .current_dir(path_of(&d.root))
+        .env("PWD", path_of(&d.root))
+        .env("CTX_ROOT", path_of(&d.root))
+        .env("CTX_BIN", path_of(&d.ctx_bin()))
+        .env("LC_ALL", "C")
+        .env("CTX_MODULE", path_of(n))
+        .env("CTX_MODULE_DIR", path_of(nd));
+    if scratch.is_empty() {
+        c.env_remove("CTX_SCRATCH_ROOT");
+    } else {
+        c.env("CTX_SCRATCH_ROOT", path_of(scratch));
+    }
+}
+
+/// One hook's failure: a block hook stops the point rc 1, any other warns and the point goes on.
+fn failed(point: &[u8], n: &[u8], label: &[u8], rc: i32, block: bool) -> Option<i32> {
+    if rc == 0 {
+        return None;
+    }
+    let tail = q(&[point, b": ", n, b": ", label, b" (rc=", rc.to_string().as_bytes(), b")"]);
+    if block {
+        say(&q(&[b"hook blocked the point at ", &tail]));
+        return Some(1);
+    }
+    say(&q(&[b"hook failed at ", &tail, b"; continuing"]));
+    None
+}
+
 fn run(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) -> i32 {
     let r = d.reserved();
     for n in scan(d, &r) {
         let Some(nd) = module_dir(d, &n) else { continue };
+        let declared = match crate::discovery::manifest(&q(&[&nd, b"/module"])) {
+            Ok(m) if !m.hooks.is_empty() => m.hooks,
+            Ok(_) => Vec::new(),
+            Err(_) => continue,
+        };
+        if !declared.is_empty() {
+            for h in declared.into_iter().filter(|h| h.point == point) {
+                let setup = |c: &mut Command| hook_env(c, d, &n, &nd, point, pairs, scratch);
+                let rc = crate::program::run(&nd, &h.program, &h.args, false, &setup);
+                if let Some(rc) = failed(point, &n, &h.program, rc, h.block) {
+                    return rc;
+                }
+            }
+            continue;
+        }
         let hd = q(&[&nd, b"/hooks"]);
         if !is_dir(&hd) {
             continue;
@@ -124,36 +175,11 @@ fn run(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) -> i3
                 continue;
             }
             let block = header_field(&h, b"ctx-hook-mode") == b"block";
-            let setup = |c: &mut Command| {
-                for v in NOT_A_POINT_HOOKS {
-                    c.env_remove(v);
-                }
-                for (k, v) in pairs {
-                    c.env(path_of(k), path_of(v));
-                }
-                c.env("CTX_HOOK_POINT", path_of(point))
-                    .current_dir(path_of(&d.root))
-                    .env("PWD", path_of(&d.root))
-                    .env("CTX_ROOT", path_of(&d.root))
-                    .env("CTX_BIN", path_of(&d.ctx_bin()))
-                    .env("LC_ALL", "C")
-                    .env("CTX_MODULE", path_of(&n))
-                    .env("CTX_MODULE_DIR", path_of(&nd));
-                if scratch.is_empty() {
-                    c.env_remove("CTX_SCRATCH_ROOT");
-                } else {
-                    c.env("CTX_SCRATCH_ROOT", path_of(scratch));
-                }
-            };
+            let setup = |c: &mut Command| hook_env(c, d, &n, &nd, point, pairs, scratch);
             let rc = crate::package::foreground(crate::package::part_command(&h, false, &setup), false);
-            if rc != 0 {
-                let file = h.rsplit(|&c| c == b'/').next().unwrap_or(&h);
-                let tail = q(&[point, b": ", &n, b": ", file, b" (rc=", rc.to_string().as_bytes(), b")"]);
-                if block {
-                    say(&q(&[b"hook blocked the point at ", &tail]));
-                    return 1;
-                }
-                say(&q(&[b"hook failed at ", &tail, b"; continuing"]));
+            let file = h.rsplit(|&c| c == b'/').next().unwrap_or(&h);
+            if let Some(rc) = failed(point, &n, file, rc, block) {
+                return rc;
             }
         }
     }

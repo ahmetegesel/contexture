@@ -227,34 +227,55 @@ fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
     }
 }
 
-/// The verb's script exec'd from the workspace root with the dispatch exports; a scratch root
-/// exported when the dispatch named one (--diagnose names none, an inherited one passing).
-fn run(d: &Drawer, m: &[u8], md: &[u8], verb: &[u8], args: &[Vec<u8>], scratch: Option<Vec<u8>>) -> i32 {
-    if let Some(v) = builtin_at(d, md).and_then(|b| b.verb(verb)) {
-        if let Some(f) = v.native {
-            return f(&d.root, args);
-        }
-    }
-    let file = q(&[md, b"/scripts/", verb]);
-    let mut c = match ctx_storage::sys::program(&file) {
-        Ok(c) => c,
-        Err(name) => {
-            err(&ctx_storage::sys::missing_interpreter(&file, &name));
-            return 127;
-        }
-    };
-    c.args(args.iter().map(|x| path_of(x)))
-        .current_dir(path_of(&d.root))
+/// The dispatch exports every verb, hook, and declared program receives.
+fn dispatch_env(c: &mut std::process::Command, d: &Drawer, m: &[u8], md: &[u8]) {
+    c.current_dir(path_of(&d.root))
         .env("PWD", path_of(&d.root))
         .env("CTX_ROOT", path_of(&d.root))
         .env("CTX_MODULE_DIR", path_of(md))
         .env("CTX_MODULE", path_of(m))
         .env("CTX_BIN", path_of(&d.ctx_bin()))
         .env("LC_ALL", "C");
+}
+
+/// The verb's script exec'd from the workspace root with the dispatch exports; a scratch root
+/// exported when the dispatch named one (--diagnose names none, an inherited one passing). A
+/// manifest command runs its declared program the same way, its fixed arguments first.
+fn run(d: &Drawer, m: &[u8], md: &[u8], verb: &[u8], args: &[Vec<u8>], scratch: Option<Vec<u8>>) -> i32 {
+    if let Some(v) = builtin_at(d, md).and_then(|b| b.verb(verb)) {
+        if let Some(f) = v.native {
+            return f(&d.root, args);
+        }
+    }
+    let declared = crate::discovery::manifest(&q(&[md, b"/module"])).ok().and_then(|man| man.commands.into_iter().find(|c| c.name == verb));
+    let (mut c, label) = match declared {
+        Some(cmd) => match crate::program::command(md, &cmd.program, &cmd.args) {
+            Ok(c) => {
+                let label = cmd.program.clone();
+                (c, label)
+            }
+            Err(line) => {
+                err(&line);
+                return 127;
+            }
+        },
+        None => {
+            let file = q(&[md, b"/scripts/", verb]);
+            match ctx_storage::sys::program(&file) {
+                Ok(c) => (c, file),
+                Err(name) => {
+                    err(&ctx_storage::sys::missing_interpreter(&file, &name));
+                    return 127;
+                }
+            }
+        }
+    };
+    c.args(args.iter().map(|x| path_of(x)));
+    dispatch_env(&mut c, d, m, md);
     if let Some(s) = scratch {
         c.env("CTX_SCRATCH_ROOT", path_of(&s));
     }
-    exec(c, &file)
+    exec(c, &label)
 }
 
 /// verb_help_first: a sole -h or --help after the verb prints its table rc 0; followed by

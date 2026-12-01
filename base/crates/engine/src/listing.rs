@@ -93,14 +93,26 @@ pub fn builtin_at(d: &Drawer, md: &[u8]) -> Option<&'static builtin::Module> {
 }
 
 /// One listed module's shape, or the warning that skips it; none for a folder with neither a
-/// manifest nor scripts (a filter only or hook only folder, silent and unlisted).
+/// manifest nor scripts (a filter only or hook only folder, silent and unlisted). A manifest
+/// that declares lines beyond the old fields lists only when it declares a command; one that
+/// declares none keeps the old summary rule, and the script header path still answers it.
 fn shape(folder: &[u8], n: &[u8]) -> Option<Result<(), Vec<u8>>> {
     let m = q(&[folder, b"/module"]);
     if is_file(&m) {
-        if header_field(&m, b"summary").is_empty() {
-            return Some(Err(q(&[b"skipping module ", n, b": module file has no summary"])));
-        }
-        return Some(manifest(&m).map(|_| ()).map_err(|e| q(&[b"skipping module ", n, b": ", &e])));
+        return Some(match manifest(&m) {
+            Err(e) => Err(q(&[b"skipping module ", n, b": ", &e])),
+            Ok(man) => {
+                if !man.commands.is_empty() {
+                    Ok(())
+                } else if man.declares() {
+                    return None;
+                } else if man.summary.is_empty() {
+                    Err(q(&[b"skipping module ", n, b": module file has no summary"]))
+                } else {
+                    Ok(())
+                }
+            }
+        });
     }
     if is_dir(&q(&[folder, b"/scripts"])) {
         return Some(Err(q(&[b"skipping module ", n, b": scripts/ without a module file"])));
@@ -185,10 +197,16 @@ pub fn summary_files(dir: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// verb_names: a module's verbs, help left out (with its warning). A builtin module answers from
-/// the binary's table, so its drawer needs no scripts.
+/// the binary's table; a manifest declaring commands answers them in line order; any other
+/// module answers by the old script header path.
 pub fn verb_names(d: &Drawer, md: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
     if let Some(m) = builtin_at(d, md) {
         return (m.verbs.iter().map(|v| v.name.to_vec()).collect(), Vec::new());
+    }
+    if let Ok(m) = manifest(&q(&[md, b"/module"])) {
+        if !m.commands.is_empty() {
+            return (m.commands.iter().map(|c| c.name.clone()).collect(), Vec::new());
+        }
     }
     let base = md.rsplit(|&c| c == b'/').next().unwrap_or(md);
     let mut warn = Vec::new();
@@ -205,13 +223,18 @@ pub fn verb_names(d: &Drawer, md: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
     (verbs, warn)
 }
 
-/// verb_exists: a builtin's table, else a module's own scripts.
+/// verb_exists: a builtin's table, else a module's declared commands, else its own scripts.
 pub fn verb_exists(d: &Drawer, r: &Reserved, md: &[u8], verb: &[u8]) -> bool {
     if let Some(b) = builtin_at(d, md) {
         return verb != b"help" && b.verb(verb).is_some();
     }
     if md.rsplit(|&c| c == b'/').next() == Some(b"unit") {
         return verb != b"help" && r.has_unit_verb(verb);
+    }
+    if let Ok(m) = manifest(&q(&[md, b"/module"])) {
+        if !m.commands.is_empty() {
+            return m.commands.iter().any(|c| c.name == verb);
+        }
     }
     verb_names(d, md).0.iter().any(|v| v == verb)
 }

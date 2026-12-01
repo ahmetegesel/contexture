@@ -266,6 +266,9 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
         clauses(&mut g, app.get(kw));
         if kw == b"layout" {
             for (name, m) in &read {
+                if m.summary.is_empty() {
+                    continue;
+                }
                 g.extend_from_slice(&q(&[b"\n@module ", name, b"\n  summary: ", &m.summary, b"\n"]));
                 for dl in records_of(&m.description) {
                     if dl.is_empty() {
