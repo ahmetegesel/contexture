@@ -1,4 +1,5 @@
 # summary: the worked example package: the notes module over the generic store
 # version: 0.1.1
 # kind: feature
+# needs: sh
 # part: module modules/notes

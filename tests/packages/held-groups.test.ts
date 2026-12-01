@@ -80,7 +80,7 @@ describe.concurrent('held children in a process group of their own', () => {
     addModule(p, 'term');
     put(join(p, '.contexture/extensions/modules/term/install'), '#!/bin/sh\necho $$ > "$CTX_ROOT/term.pid"\nsleep 2\n', 0o755);
     declareHook(p, 'term', 'install', 'sh {module}/install');
-    writeManifest(p);
+    writeManifest(p, '1.0.0', ['sh']);
     const run = launch('.contexture/ctx', ['package', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
     let hook = 0;
     const hookAtExit = new Promise<boolean>((done) => run.child.on('exit', () => done(hook > 0 && alive(hook))));

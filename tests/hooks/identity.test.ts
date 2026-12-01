@@ -138,7 +138,7 @@ describe.concurrent('hook identity: the other hook kinds hold no point hook vari
     addFile(p, 'modules/kinds/install', note('part'), 0o755);
     declareHook(p, 'kinds', 'install', 'sh {module}/install');
     put(join(p, 'hooks/install'), note('pkg'), 0o755);
-    writeManifest(p);
+    writeManifest(p, '1.0.0', ['sh']);
     const r = await ctx(sb, ['package', 'install', p], { ...CALLER, CTX_HOOK_POINT: 'load-end', CTX_SCRATCH_ROOT: '/nowhere/scratch' });
     expect(r.code, r.stderr).toBe(0);
     for (const name of ['part', 'pkg']) {

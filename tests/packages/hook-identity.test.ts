@@ -37,7 +37,7 @@ function hooked(sb: string, name: string, modules: readonly string[]): string {
   }
   put(join(p, 'hooks/install'), noting('pkg-install'), 0o755);
   put(join(p, 'hooks/uninstall'), noting('pkg-uninstall'), 0o755);
-  writeManifest(p);
+  writeManifest(p, '1.0.0', ['sh']);
   return p;
 }
 

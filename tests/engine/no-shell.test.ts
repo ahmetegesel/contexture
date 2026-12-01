@@ -179,7 +179,7 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     addModule(p, 'parted');
     addFile(p, 'modules/parted/install', 'exit 97', 0o755);
     declareHook(p, 'parted', 'install', 'sh {module}/install');
-    writeManifest(p);
+    writeManifest(p, '1.0.0', ['sh']);
     const r = await c(['package', 'install', p]);
     expect([r.code, r.stderr]).toEqual([2, expect.stringContaining("the 'parted' module's install hook failed (rc 97)")]);
     expect(ran()).toEqual(['sh']);

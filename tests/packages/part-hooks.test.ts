@@ -30,7 +30,7 @@ describe.concurrent('package-install: the module part hooks', () => {
     put(join(h, 'uninstall'), '#!/bin/sh\n[ -f "$CTX_ROOT/.contexture/extensions/modules/h/module" ] || exit 1\nprintf "uninstall\\n" >> "$CTX_ROOT/hook.log"\n', 0o755);
     declareHook(ph, 'h', 'install', 'sh {module}/install');
     declareHook(ph, 'h', 'uninstall', 'sh {module}/uninstall');
-    expect((await installPkg(sb, ph)).code).toBe(0);
+    expect((await installPkg(sb, ph, '1.0.0', ['sh'])).code).toBe(0);
     const log = join(sb, 'hook.log');
     expect(existsSync(log)).toBe(true);
     expect(readFileSync(log, 'utf8')).toContain(`install ${realpathSync(sb)} ${realpathSync(ph)}`);
@@ -45,7 +45,7 @@ describe.concurrent('package-install: the module part hooks', () => {
     addModule(pf, 'f');
     put(join(pf, '.contexture/extensions/modules/f/install'), '#!/bin/sh\nexit 3\n', 0o755);
     declareHook(pf, 'f', 'install', 'sh {module}/install');
-    const r = await installPkg(sb, pf);
+    const r = await installPkg(sb, pf, '1.0.0', ['sh']);
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('install hook failed');
     expect(existsSync(extPath(sb, 'modules/f/module'))).toBe(true);
@@ -87,7 +87,7 @@ describe.concurrent('package-install and package-uninstall: package-level lifecy
     );
 
     const realP = realpathSync(p);
-    const ir = await installPkg(sb, p, '1.2.0');
+    const ir = await installPkg(sb, p, '1.2.0', ['sh']);
     expect(ir.code, ir.stderr).toBe(0);
     const stash = extPath(sb, '.state/pkglife.uninstall');
     expect(existsSync(stash)).toBe(true);

@@ -85,7 +85,7 @@ describe.concurrent('package-install: the six package shapes', () => {
     addFile(p, 'modules/shapefilters/module', '# filter: shape awk -f {module}/filters/shape.awk');
     addFile(p, 'modules/shapefilters/filter-rules/shape', 'command: ^shapefilters$\nformat-only: shape');
     addFile(p, 'modules/shapefilters/filters/shape.awk', '#!/usr/bin/awk -f\n{ print "SHAPED" }', 0o755);
-    expect((await installPkg(sb, p)).code).toBe(0);
+    expect((await installPkg(sb, p, '1.0.0', ['awk'])).code).toBe(0);
     expect(existsSync(extPath(sb, 'modules/shapefilters/filters/shape.awk'))).toBe(true);
   });
 

@@ -59,7 +59,7 @@ function pkg(sb: string): string {
   put(join(dir, 'scripts/put'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null\n', 0o755);
   // the module install hook opens a window after the record lands and the stage is gone
   put(join(dir, 'install'), '#!/bin/sh\necho ran > "$CTX_ROOT/hook-ran"\nsleep 1\n', 0o755);
-  writeManifest(p, '1.0.0');
+  writeManifest(p, '1.0.0', ['sh']);
   return p;
 }
 

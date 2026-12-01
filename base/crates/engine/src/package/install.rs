@@ -261,6 +261,7 @@ impl In {
         check()?;
         self.read_manifest()?;
         self.host_ok()?;
+        self.programs_ok()?;
         self.preflight()?;
         check()?;
         if self.m.kind != b"driver" {
@@ -324,6 +325,44 @@ impl In {
 
     fn probe_part(&self) -> super::Part {
         super::probe_part(&self.pkg_root, &self.m.probe, &|c: &mut Command| self.hook_env(c, None))
+    }
+
+    /// Every module part's declared command, hook, and filter lines: a bare program word comes
+    /// from the PATH and must be a declared need of its package, so the install refuses an
+    /// undeclared word and a word the PATH lacks before any write.
+    fn programs_ok(&mut self) -> S<()> {
+        let payload = q(&[&self.pkg_root, b"/.contexture/extensions"]);
+        let parts: Vec<Vec<u8>> = self.m.parts.iter().filter(|(t, _)| t == b"module").map(|(_, p)| p.clone()).collect();
+        for part in parts {
+            let md = q(&[&payload, b"/", &part]);
+            let mf = q(&[&md, b"/module"]);
+            if !is_file(&mf) {
+                continue;
+            }
+            let Ok(m) = crate::discovery::manifest(&mf) else { continue };
+            let mut lines: Vec<(&[u8], Vec<u8>, Vec<u8>)> = Vec::new();
+            for c in m.commands {
+                lines.push((b"command", c.name, c.program));
+            }
+            for h in m.hooks {
+                lines.push((b"hook", h.point, h.program));
+            }
+            for f in m.filters {
+                lines.push((b"filter", f.name, f.program));
+            }
+            for (kind, label, program) in lines {
+                if program.contains(&b'/') || self.m.needs.iter().any(|n| n.program == program) {
+                    continue;
+                }
+                let line = if needs::resolve_program(&program).is_some() {
+                    q(&[b"the ", kind, b" '", &label, b"' runs '", &program, b"', which the package's needs do not declare: add '# needs: ", &program, b"'"])
+                } else {
+                    q(&[b"the ", kind, b" '", &label, b"' runs '", &program, b"', which is not on the PATH and the package's needs do not declare: add '# needs: ", &program, b"'"])
+                };
+                return Err(refuse(1, &line));
+            }
+        }
+        Ok(())
     }
 
     /// A feature package's declared probe at install: 1 refuses, 3 installs with a warning

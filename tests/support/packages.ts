@@ -45,7 +45,7 @@ export function addFile(pkg: string, rel: string, text: string, mode = 0o644): v
 
 const entries = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).sort() : []);
 
-export function writeManifest(pkg: string, version = '1.0.0'): void {
+export function writeManifest(pkg: string, version = '1.0.0', needs: readonly string[] = []): void {
   const ext = join(pkg, '.contexture/extensions');
   const parts: string[] = [];
   const driver = entries(join(ext, 'storage/drivers'))[0];
@@ -66,15 +66,15 @@ export function writeManifest(pkg: string, version = '1.0.0'): void {
   const name = pkg.split('/').pop();
   const head = [`# summary: fixture package ${name}`, `# version: ${version}`, `# kind: ${driver ? 'driver' : 'feature'}`];
   if (driver) head.push(`# driver: ${driver}`, '# format: 1');
-  writeFileSync(join(pkg, 'manifest'), [...head, ...parts.map((p) => `# part: ${p}`)].join('\n') + '\n');
+  writeFileSync(join(pkg, 'manifest'), [...head, ...needs.map((n) => `# needs: ${n}`), ...parts.map((p) => `# part: ${p}`)].join('\n') + '\n');
 }
 
 export function install(sb: string, pkg: string): Promise<Run> {
   return exec('./.contexture/ctx', ['package', 'install', pkg], { cwd: sb, timeout: 600_000 });
 }
 
-export function installPkg(sb: string, pkg: string, version = '1.0.0'): Promise<Run> {
-  writeManifest(pkg, version);
+export function installPkg(sb: string, pkg: string, version = '1.0.0', needs: readonly string[] = []): Promise<Run> {
+  writeManifest(pkg, version, needs);
   return install(sb, pkg);
 }
 
