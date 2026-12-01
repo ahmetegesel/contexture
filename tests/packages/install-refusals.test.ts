@@ -209,9 +209,11 @@ describe.concurrent('package-install: the collision classes', () => {
     const p = newPkg(sb, 'pkgparts');
     addModule(p, 'docs');
     addFile(p, 'rhythms/docs.md', 'the package rhythm');
+    addFile(p, 'rhythms/docs', 'the package rhythm named exactly after the module');
     expect((await installPkg(sb, p)).code).toBe(0);
     expect(existsSync(extPath(sb, 'modules/pkgparts-docs/module'))).toBe(true);
     expect(readFileSync(extPath(sb, 'rhythms/docs.md'), 'utf8')).toBe('the package rhythm\n');
+    expect(readFileSync(extPath(sb, 'rhythms/docs'), 'utf8')).toBe('the package rhythm named exactly after the module\n');
   });
 
   it('[modules-r15] a clashing module whose automatic name breaks the module name rule refuses naming --as', async () => {
