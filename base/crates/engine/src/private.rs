@@ -25,16 +25,54 @@ fn out(b: &[u8]) {
 /// module_reader <file> <field>: the manifest read before the field is named, so a manifest
 /// refusal answers whatever the field.
 pub fn module(args: &[OsString]) -> i32 {
-    let [file, field] = args else { return say(1, b"ctx: _module: usage: ctx _module <file> validate|summary|version|description") };
+    let [file, field] = args else {
+        return say(
+            1,
+            b"ctx: _module: usage: ctx _module <file> validate|summary|version|description|commands|hooks|filters|data-format|config",
+        );
+    };
     let m = match manifest(&os_bytes(file)) {
         Ok(m) => m,
         Err(e) => return say(1, &q(&[b"module-file: error: ", &e])),
+    };
+    let args_line = |o: &mut Vec<u8>, a: &[Vec<u8>]| {
+        for x in a {
+            o.push(b' ');
+            o.extend_from_slice(x);
+        }
+        o.push(b'\n');
     };
     match os_bytes(field).as_slice() {
         b"validate" => {}
         b"summary" => out(&q(&[&m.summary, b"\n"])),
         b"version" => out(&q(&[&m.version, b"\n"])),
         b"description" => out(&m.description),
+        b"commands" => {
+            let mut o = Vec::new();
+            for c in &m.commands {
+                o.extend_from_slice(&q(&[&c.name, b" ", &c.program]));
+                args_line(&mut o, &c.args);
+            }
+            out(&o);
+        }
+        b"hooks" => {
+            let mut o = Vec::new();
+            for h in &m.hooks {
+                o.extend_from_slice(&q(&[&h.point, if h.block { b" block " } else { b" " }, &h.program]));
+                args_line(&mut o, &h.args);
+            }
+            out(&o);
+        }
+        b"filters" => {
+            let mut o = Vec::new();
+            for f in &m.filters {
+                o.extend_from_slice(&q(&[&f.name, b" ", &f.program]));
+                args_line(&mut o, &f.args);
+            }
+            out(&o);
+        }
+        b"data-format" => out(&q(&[&m.data_format, b"\n"])),
+        b"config" => out(if m.config.is_some() { &b"owner\n"[..] } else { &b""[..] }),
         other => return say(1, &q(&[b"ctx: _module: unknown field: ", other])),
     }
     0
