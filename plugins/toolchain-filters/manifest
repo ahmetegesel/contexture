@@ -1,7 +1,7 @@
 # summary: the test runner and compiler filter pack
-# version: 1.1.0
+# version: 1.1.1
 # kind: feature
-# part: filters modules/toolchain-filters/filters
+# part: module modules/toolchain-filters
 # category: filters
 # pitch: compact noisy test runner and compiler output (vitest, jest, pytest, cargo, go, tsc, gcc)
 # when: your workspace runs those test runners or compilers through ctx run

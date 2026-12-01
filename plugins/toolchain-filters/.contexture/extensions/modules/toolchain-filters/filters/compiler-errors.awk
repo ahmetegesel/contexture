@@ -1,9 +1,4 @@
 #!/usr/bin/awk -f
-# compiler-errors.awk: caps compiler diagnostic cascades at 20 errors
-# match: ([(][0-9]+,[0-9]+[)]: (error|warning) TS[0-9]+:|:[0-9]+:[0-9]+ - (error|warning) TS[0-9]+:|^(error|warning) TS[0-9]+:|:[0-9]+:[0-9]+: (fatal )?error:|^error)
-# command: ^(tsc|gcc|clang)( |$)
-# stream: merged
-
 BEGIN {
   if (max_errors == "") max_errors = 20
   raw_count = 0
@@ -77,8 +72,8 @@ END {
   # False-green guard: a non-zero exit with no parsed diagnostic start means
   # a failing command produced nothing this filter understands; surface the
   # notice alone so the failure never reads as a clean run
-  if (COMPACT_EXIT + 0 != 0 && err_count == 0) {
-    print "[ctx: compiler-errors.awk: exit " COMPACT_EXIT " with no parsed diagnostics; COMPACT_DISABLE=1 for the raw stream]"
+  if (ENVIRON["COMPACT_EXIT"] + 0 != 0 && err_count == 0) {
+    print "[ctx: compiler-errors.awk: exit " ENVIRON["COMPACT_EXIT"] " with no parsed diagnostics; COMPACT_DISABLE=1 for the raw stream]"
     exit 0
   }
 

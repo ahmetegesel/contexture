@@ -1,8 +1,4 @@
 #!/usr/bin/awk -f
-# pytest.awk: collapses passing pytest outputs, isolates failures
-# match: ^(=+ test session starts =+|collected [0-9]+ item)
-# command: ^(python3? -m )?pytest( |$)
-
 BEGIN {
   raw_count = 0
   raw_bytes = 0

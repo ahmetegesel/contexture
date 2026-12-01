@@ -1,0 +1,3 @@
+command: ^cargo test( |$)
+match: ^running [0-9]+ test
+stream: merged

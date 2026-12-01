@@ -1,8 +1,4 @@
 #!/usr/bin/awk -f
-# vitest.awk: collapses passing vitest / jest test runs, isolates failing suites and cases
-# match: ^[ \t]*(✓|❯|×|↓|PASS |FAIL |Test Files[ \t]|Test Suites:|Tests:[ \t])
-# command: ^(npx )?(vitest|jest)( |$)
-
 BEGIN {
   raw_count = 0
   raw_bytes = 0

@@ -16,13 +16,13 @@ The investigation that produced this menu is the worked example: a multi-project
 
 ## How Discovery Works
 
-`ctx run` answers the builtin filters (`diff`, `list`, `log`) first, in process; then it discovers every filter in any module's `filters/` directory (`.contexture/modules/<name>/filters/*.awk` or `.contexture/extensions/modules/<name>/filters/*.awk`), the other modules by name.
+`ctx run` answers the builtin filters (`diff`, `list`, `log`) first, in process; then it reads every module's `# filter: <name> <program>` lines and each filter's `filter-rules/<name>` file, the other modules by name. A module that declares no filter line keeps the old scan of its `filters/*.awk` files.
 
-- Runner mode (`ctx run <cmd>`) selects by command identity: the `# command: <regex>` header is matched against the reconstructed command line (the basename of the command plus its arguments). First match wins, and two filters claiming one command raise a shadow warning.
-- Stdin mode (`<cmd> | ctx run`) selects by stream signature: the `# match: <regex>` header is tested against a sample of the first 40 lines. The builtin `log` filter is the fallback.
+- Runner mode (`ctx run <cmd>`) selects by command identity: the `command: <regex>` line of the filter's rules file is matched against the reconstructed command line (the basename of the command plus its arguments). First match wins, and two filters claiming one command raise a shadow warning.
+- Stdin mode (`<cmd> | ctx run`) selects by stream signature: the `match: <regex>` line of the rules file is tested against a sample of the first 40 lines. The builtin `log` filter is the fallback.
 - A stream holding a NUL byte in its first 8000 bytes is binary and passes through byte for byte, before the ANSI strip and selection, so no filter sees it, an explicit `--filter` included.
 - ANSI escape sequences are stripped from text before selection and filtering, so colored output matches its plain shapes; the captured bytes stay untouched for the fail-safe comparison and every exact copy.
-- Guards: empty or grown output falls back to the exact copy of the command's stdout (the joined stdout and stderr text under a `# stream: merged` filter); a shrinking filter with no notice line falls back to the exact copy unless it declares `# format-only`; a filter output identical to the captured stdout hands back the exact bytes too; a notice-only output passes through so a false-green signal is never hidden; command stderr stays visible, whole on failure or empty stdout and tail-capped with its own notice otherwise.
+- Guards: empty or grown output falls back to the exact copy of the command's stdout (the joined stdout and stderr text under a `stream: merged` filter); a shrinking filter with no notice line falls back to the exact copy unless its rules file declares `format-only:`; a filter output identical to the captured stdout hands back the exact bytes too; a notice-only output passes through so a false-green signal is never hidden; command stderr stays visible, whole on failure or empty stdout and tail-capped with its own notice otherwise.
 - `COMPACT_DISABLE=1` bypasses compaction and passes the stream through byte for byte; `COMPACT_DEBUG=1` reports the selection, the filter name and the match line, on stderr.
 
 ```sh
@@ -44,7 +44,7 @@ When no specialized filter matches, `ctx run` falls back to the builtin `log` fi
 | `pytest.awk` | `^=+ test session starts =+` or `collected [0-9]+ item` | `pytest`, `python -m pytest`, `python3 -m pytest` | Python | Collapses passed tests and quiet progress lines; isolates failures, XPASS, and XFAIL; keeps the final counters. |
 | `vitest.awk` | vitest and jest markers (`✓`, `❯`, `×`, `↓`, `PASS`, `FAIL`, `Test Files`, `Tests`) | `vitest`, `jest`, `npx vitest`, `npx jest` | JavaScript, TypeScript | Collapses passing suites and specs; isolates failing suites and cases with their details verbatim. |
 
-Each filter's header carries the exact `# match:` and `# command:` regexes; the table states what they target.
+Each filter's `filter-rules/<name>` file carries the exact `match:` and `command:` regexes; the table states what they target.
 
 ## Adoption
 
@@ -54,18 +54,21 @@ Install the pack into the extension root, on the human's go at the act:
 .contexture/ctx package install toolchain-filters
 ```
 
-The install lands every filter at
-`.contexture/extensions/modules/toolchain-filters/filters/`, where `ctx run`
-discovers it. The installed module is workspace-owned: remove the filters the
-inventory did not match, because each one joins the discovery scan and can
-claim a command identity. To adopt a single filter without the pack, copy it
-into a workspace module (`.contexture/modules/toolchain-filters/filters/`)
-instead:
+The install lands the module at
+`.contexture/extensions/modules/toolchain-filters/` with its module manifest,
+its `filters/` programs, and its `filter-rules/` selection files, where
+`ctx run` discovers the declarations. The installed module is
+workspace-owned: remove the filters the inventory did not match, because each
+one joins the discovery scan and can claim a command identity. To adopt a
+single filter without the pack, copy its program and rules into a workspace
+module and declare the filter line there:
 
 ```sh
-mkdir -p .contexture/modules/toolchain-filters/filters
-cp .contexture/plugins/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filters/vitest.awk .contexture/modules/toolchain-filters/filters/
-chmod +x .contexture/modules/toolchain-filters/filters/*.awk
+mkdir -p .contexture/modules/my-filters/filters .contexture/modules/my-filters/filter-rules
+cp .contexture/plugins/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filters/vitest.awk .contexture/modules/my-filters/filters/
+cp .contexture/plugins/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filter-rules/vitest .contexture/modules/my-filters/filter-rules/
+printf '# filter: vitest awk -f {module}/filters/vitest.awk\n' > .contexture/modules/my-filters/module
+chmod +x .contexture/modules/my-filters/filters/vitest.awk
 ```
 
 The filters' test material stays upstream, under `plugins/toolchain-filters/tests/`: the upstream harness pins the plugin's filters, and the adopted copies are byte-identical, so they are pinned too. A workspace carries no test material: the `tests/` folder lives with the plugin, is never copied, and the upstream runner may invoke it.
@@ -90,9 +93,9 @@ Each test pipes an input through the runner (`ctx run --filter=<filter>`) of a s
 
 ## Writing Custom Filters
 
-1. Create `.contexture/extensions/modules/toolchain-filters/filters/<your-tool>.awk`.
-2. Add `# match: <regex>` for the stdin signature and `# command: <regex>` for runner identity.
-3. Add the optional headers: `# stream: merged` (merge the command's stderr into the filtered stream, for compiler-style tools whose diagnostics land on stderr), `# format-only: <why>` (declare marker-less reductions as layout, not lost content).
+1. Create `.contexture/extensions/modules/toolchain-filters/filters/<your-tool>.awk` and write `.contexture/extensions/modules/toolchain-filters/filter-rules/<your-tool>`.
+2. Add `match: <regex>` for the stdin signature and `command: <regex>` for runner identity to the rules file, and declare the filter in the module manifest: `# filter: <your-tool> awk -f {module}/filters/<your-tool>.awk`.
+3. Add the optional rules: `stream: merged` (merge the command's stderr into the filtered stream, for compiler-style tools whose diagnostics land on stderr), `format-only: <why>` (declare marker-less reductions as layout, not lost content).
 4. Buffer lines and process them in the `END` block.
 5. Keep the fail-safe fallback: if output would be empty or larger than the input, print the input lines unchanged; the engine treats an output identical to the captured stdout like an empty or grown one and hands back the exact copy.
 6. Emit a notice when truncating: a marker line carrying one of `collapsed`, `elided`, `repeated`, `capped`, or a `COMPACT_DISABLE` recovery pointer; a shrink with no notice falls back to raw.
@@ -101,7 +104,7 @@ Each test pipes an input through the runner (`ctx run --filter=<filter>`) of a s
 ### Authoring Gotchas
 
 - **Multibyte markers need literal alternation.** On macOS one-true-awk a bracket class holding multibyte characters matches one byte per member, so `[✓❯×↓]` can never complete and a required trailing space after the class can never match. Write `(✓|❯|×|↓)` instead. The vitest filter's marker branches were dead for exactly this reason before the adaptation.
-- **Directive regexes travel verbatim.** The runner reads a header directive with `sed` and passes it to awk through the environment, so backslash escapes (`\(`, `\[`) reach the regex intact. Keep each directive on a single line: the header read takes the first matching line only.
+- **Directive regexes travel verbatim.** The runner reads a rules line and passes it to awk through the environment, so backslash escapes (`\(`, `\[`) reach the regex intact. Keep each directive on a single line: one key per line, and a repeated key refuses.
 
 ## Needs
 
@@ -109,4 +112,4 @@ None beyond the base: every filter is a plain awk program, and the runner (`ctx 
 
 ## Contributing
 
-A new filter or an adapted one lands upstream with its fixture pair (the presence check fails without one) and a green run of `bun run test:filters` and `bun run test:toolchain-filters`. Keep each filter's `# match:` and `# command:` headers exact: they are the selection contract. Packaging, naming, and the test convention are in `docs/plugins.md`.
+A new filter or an adapted one lands upstream with its fixture pair (the presence check fails without one) and a green run of `bun run test:filters` and `bun run test:toolchain-filters`. Keep each filter's `match:` and `command:` rules exact: they are the selection contract. Packaging, naming, and the test convention are in `docs/plugins.md`.
