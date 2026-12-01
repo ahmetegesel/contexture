@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { writeModule } from '../support/modules';
+import { filterFile, writeModule } from '../support/modules';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
@@ -56,7 +56,7 @@ describe.concurrent('a reader that stops early', () => {
 
   it('[the-engine-r14] null check: a filtered output into the closed pipe ends the run by SIGPIPE, as the shell runner\'s printf did', async () => {
     const sb = stage('posix', 'run-early');
-    writeModule(sb, 'modules', 'half', { files: { 'filters/half.awk': '# command: ^halfme\n{ if (NR % 2) print }\nEND { print "... (halved)" }\n' } });
+    writeModule(sb, 'modules', 'half', { filters: [filterFile('half', { command: '^halfme' }, '{ if (NR % 2) print }\nEND { print "... (halved)" }')] });
     const r = await early(sb, './.contexture/ctx run --filter=half seq 1 400000');
     expect([r.stdout, r.stderr]).toEqual(['1\n', 'rc=141\n']);
   });

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { hookFile, writeModule } from '../support/modules';
+import { filterFile, hookFile, writeModule } from '../support/modules';
 import { addFile, addModule, declareHook, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
@@ -151,7 +151,9 @@ describe.concurrent('hook identity: the other hook kinds hold no point hook vari
 
   it('[the-engine-r6] a filter runs with no module tag or folder, whatever the caller of ctx run exported', async () => {
     const sb = stage('posix', 'hook-id-filter');
-    writeModule(sb, 'modules', 'tagged', { files: { 'filters/tag.awk': '# command: ^printf( |$)\n# format-only: the environment\n{ next }\nEND { print "... (MODULE=" ENVIRON["CTX_MODULE"] " DIR=" ENVIRON["CTX_MODULE_DIR"] ")" }\n' } });
+    writeModule(sb, 'modules', 'tagged', {
+      filters: [filterFile('tag', { command: '^printf( |$)', 'format-only': 'the environment' }, '{ next }\nEND { print "... (MODULE=" ENVIRON["CTX_MODULE"] " DIR=" ENVIRON["CTX_MODULE_DIR"] ")" }')],
+    });
     const r = await ctx(sb, ['run', 'printf', 'a\\nb\\n'], { ...CALLER });
     expect([r.code, r.stdout]).toEqual([0, '... (MODULE= DIR=)\n']);
   });
