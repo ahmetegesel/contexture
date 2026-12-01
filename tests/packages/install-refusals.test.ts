@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
-import { addFile, addModule, extPath, install, installPkg, newPkg, writeManifest } from '../support/packages';
+import { addFile, addModule, extPath, install, installPkg, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
@@ -134,30 +134,92 @@ describe.concurrent('package-install: the collision classes', () => {
   });
 
   it.each([
-    ['the unit builtin', 'pkgbuiltin', 'unit', 'collides with a builtin'],
-    ['the lane builtin', 'pkgbuiltinlane', 'lane', 'collides with a builtin'],
-    ['the rhythm builtin', 'pkgbuiltinrhythm', 'rhythm', 'collides with a builtin'],
-    ['the store builtin', 'pkgbuiltinstore', 'store', 'collides with a builtin'],
-    ['a reserved name', 'pkgreserved', 'refresh', 'reserved name'],
-    ['the compose builtin', 'pkgcompose', 'compose', 'reserved name'],
-    ['the package builtin', 'pkgpackage', 'package', 'reserved name'],
-  ])('[modules-r15, modules-r14] a module named after %s refuses rc1 naming its class', async (_label, pkg, module, message) => {
+    ['the unit builtin', 'pkgbuiltin', 'unit'],
+    ['the lane builtin', 'pkgbuiltinlane', 'lane'],
+    ['the rhythm builtin', 'pkgbuiltinrhythm', 'rhythm'],
+    ['the store builtin', 'pkgbuiltinstore', 'store'],
+    ['a reserved name', 'pkgreserved', 'refresh'],
+    ['the compose builtin', 'pkgcompose', 'compose'],
+    ['the package builtin', 'pkgpackage', 'package'],
+  ])('[modules-r15, modules-r14] a module named after %s installs as <package>-<module>, saying the name', async (_label, pkg, module) => {
     const sb = sandbox();
     const p = newPkg(sb, pkg);
-    addModule(p, module);
+    addModule(p, module, true);
     const r = await installPkg(sb, p);
-    expect(r.code).toBe(1);
-    expect(r.stderr).toContain(message);
+    expect(r.code).toBe(0);
+    expect(r.stderr).not.toMatch(/error|refus/);
+    expect(r.stdout).toContain(`installed module '${module}' as '${pkg}-${module}'`);
+    expect(existsSync(extPath(sb, `modules/${pkg}-${module}/scripts/hello`))).toBe(true);
+    expect(recordText(sb, pkg)).toMatch(new RegExp(`^module ${pkg}-${module} ${module}$`, 'm'));
+    const alias = await exec('./.contexture/ctx', [`${pkg}-${module}`, 'hello'], { cwd: sb });
+    expect(alias.stdout).toBe(`hello from ${module}\n`);
+    const listing = await exec('.contexture/storage/scripts/store-data', ['--list'], { cwd: sb, env: { CTX_STORE_WORKSPACE: sb } });
+    expect(listing.stdout).toMatch(new RegExp(`^${pkg}-${module}\\t${pkg}-${module}$`, 'm'));
   });
 
-  it('[modules-r15, modules-r14] a workspace module name refuses rc1 naming its class', async () => {
+  it('[modules-r15] a module name clash with a workspace module installs as <package>-<module>', async () => {
     const sb = sandbox();
     put(join(sb, '.contexture/modules/wsmod/module'), '# summary: a workspace fixture module\n');
     const p = newPkg(sb, 'pkgws');
     addModule(p, 'wsmod');
     const r = await installPkg(sb, p);
+    expect(r.code).toBe(0);
+    expect(r.stderr).not.toMatch(/error|refus/);
+    expect(r.stdout).toContain("installed module 'wsmod' as 'pkgws-wsmod'");
+    expect(existsSync(extPath(sb, 'modules/pkgws-wsmod/module'))).toBe(true);
+    expect(existsSync(extPath(sb, 'modules/wsmod'))).toBe(false);
+  });
+
+  it('[modules-r15] the automatic name lands on the package line, and a fresh clone reproduces it with a bare install', async () => {
+    const sb = sandbox();
+    put(join(sb, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
+    const p = newPkg(sb, 'pkgdocs');
+    addModule(p, 'docs');
+    expect((await installPkg(sb, p)).code).toBe(0);
+    const declared = readFileSync(join(sb, '.contexture/config'), 'utf8').split('\n').find((l) => l.startsWith('package.pkgdocs:'))!;
+    expect(declared).toBe('package.pkgdocs: ./catalog/pkgdocs --as=docs=pkgdocs-docs');
+    const clone = stage('posix', 'pkg-clone');
+    put(join(clone, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
+    cpSync(p, join(clone, 'catalog/pkgdocs'), { recursive: true });
+    put(join(clone, '.contexture/config'), `${declared}\n`);
+    const bare = await exec('./.contexture/ctx', ['package', 'install'], { cwd: clone });
+    expect(bare.code).toBe(0);
+    expect(bare.stderr).not.toMatch(/error|refus/);
+    expect(existsSync(extPath(clone, 'modules/pkgdocs-docs/module'))).toBe(true);
+    expect(recordText(clone, 'pkgdocs')).toMatch(/^module pkgdocs-docs docs$/m);
+  });
+
+  it('[modules-r15, container-part] the automatic rename reaches module folders alone, never another part', async () => {
+    const sb = sandbox();
+    put(join(sb, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
+    const p = newPkg(sb, 'pkgparts');
+    addModule(p, 'docs');
+    addFile(p, 'rhythms/docs.md', 'the package rhythm');
+    expect((await installPkg(sb, p)).code).toBe(0);
+    expect(existsSync(extPath(sb, 'modules/pkgparts-docs/module'))).toBe(true);
+    expect(readFileSync(extPath(sb, 'rhythms/docs.md'), 'utf8')).toBe('the package rhythm\n');
+  });
+
+  it('[modules-r15] a clashing module whose automatic name breaks the module name rule refuses naming --as', async () => {
+    const sb = sandbox();
+    const p = newPkg(sb, 'PkgUpper');
+    addModule(p, 'unit');
+    const r = await installPkg(sb, p);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('collides with a workspace module');
+    expect(r.stderr).toContain("module name 'unit' is taken, and 'PkgUpper-unit' breaks the module name rule");
+    expect(r.stderr).toContain('--as=unit=<name>');
+    expect(existsSync(recordPath(sb, 'PkgUpper'))).toBe(false);
+  });
+
+  it('[modules-r15] a clashing module whose automatic name is taken refuses naming --as', async () => {
+    const sb = sandbox();
+    put(join(sb, '.contexture/modules/pkgtaken-unit/module'), '# summary: the automatic name holder\n');
+    const p = newPkg(sb, 'pkgtaken');
+    addModule(p, 'unit');
+    const r = await installPkg(sb, p);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("module name 'unit' is taken, and so is 'pkgtaken-unit' (install it under another name: --as=unit=<name>)");
+    expect(existsSync(recordPath(sb, 'pkgtaken'))).toBe(false);
   });
 
   it('[modules-r15, modules-r10] the installer reads no namespace: two package modules with data files install, each module\'s namespace its own name', async () => {

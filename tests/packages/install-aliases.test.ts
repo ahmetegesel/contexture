@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -37,29 +37,48 @@ function rootedPkg(sb: string, name: string, module: string): string {
 }
 
 describe.concurrent('package-install: install aliases', () => {
-  it('[modules-r15, the-engine-r22, modules-r19] two packages carrying a module of one name coexist: the second refuses naming --as, then installs under the alias with its files, laws, record line, and namespace', async () => {
+  it('[modules-r15, the-engine-r22, modules-r19] two packages carrying a module of one name coexist: the second installs as <package>-<module>, the first keeps its name, and the name lands on the package line', async () => {
     const sb = sandbox();
     expect((await install(sb, memosPkg(sb, 'pkg-memos'))).code).toBe(0);
     const pro = memosPkg(sb, 'pkg-memos-pro');
-    const clash = await install(sb, pro);
-    expect([clash.code, clash.stderr]).toEqual([1, "package-install: another package's module: .contexture/extensions/modules/memos (recorded by pkg-memos; install it under another name: --as=memos=<name>)\n"]);
-    const aliased = await install(sb, pro, '--as=memos=memos2');
-    expect(aliased.stderr).not.toMatch(/error|refus/);
-    expect(aliased.code).toBe(0);
-    expect(existsSync(extPath(sb, 'modules/memos2/scripts/put'))).toBe(true);
+    const auto = await install(sb, pro);
+    expect(auto.code).toBe(0);
+    expect(auto.stderr).not.toMatch(/error|refus/);
+    expect(auto.stdout).toContain("installed module 'memos' as 'pkg-memos-pro-memos'");
+    expect(existsSync(extPath(sb, 'modules/pkg-memos-pro-memos/scripts/put'))).toBe(true);
     const record = recordText(sb, 'pkg-memos-pro');
-    expect(record).toMatch(/^module memos2 memos$/m);
-    expect(record).toMatch(/^file \S+ \S+ \.contexture\/extensions\/modules\/memos2\/scripts\/put$/m);
-    expect(record).toMatch(/^law \.contexture\/extensions\/modules\/memos2\/laws$/m);
-    expect(record).not.toMatch(/extensions\/modules\/memos\//);
+    expect(record).toMatch(/^module pkg-memos-pro-memos memos$/m);
+    expect(record).toMatch(/^file \S+ \S+ \.contexture\/extensions\/modules\/pkg-memos-pro-memos\/scripts\/put$/m);
+    expect(record).toMatch(/^law \.contexture\/extensions\/modules\/pkg-memos-pro-memos\/laws$/m);
     expect(recordText(sb, 'pkg-memos')).toMatch(/^module memos memos$/m);
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('package.pkg-memos-pro: ./catalog/pkg-memos-pro --as=memos=pkg-memos-pro-memos');
     const generated = readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8');
-    expect(generated).toMatch(/^@module memos2$/m);
+    expect(generated).toMatch(/^@module pkg-memos-pro-memos$/m);
     expect(generated).toContain('pkg-memos-pro-law');
     expect(await say(sb, ['memos', 'put', 'a/b'], 'first\n')).toMatchObject({ code: 0, stdout: 'memos\n' });
-    expect(await say(sb, ['memos2', 'put', 'a/b'], 'second\n')).toMatchObject({ code: 0, stdout: 'memos2\n' });
+    expect(await say(sb, ['pkg-memos-pro-memos', 'put', 'a/b'], 'second\n')).toMatchObject({ code: 0, stdout: 'pkg-memos-pro-memos\n' });
     expect(readFileSync(join(sb, 'memos/a/b'), 'utf8')).toBe('first\n');
-    expect(readFileSync(join(sb, 'memos2/a/b'), 'utf8')).toBe('second\n');
+    expect(readFileSync(join(sb, 'pkg-memos-pro-memos/a/b'), 'utf8')).toBe('second\n');
+  });
+
+  it('[modules-r15, the-engine-r22] --as overrides the automatic name on a clash, and a fresh clone reproduces the recorded name from the package line', async () => {
+    const sb = sandbox();
+    expect((await install(sb, memosPkg(sb, 'pkg-memos'))).code).toBe(0);
+    const pro = memosPkg(sb, 'pkg-memos-pro');
+    const aliased = await install(sb, pro, '--as=memos=memos2');
+    expect(aliased.code).toBe(0);
+    expect(aliased.stderr).not.toMatch(/error|refus/);
+    expect(existsSync(extPath(sb, 'modules/memos2/scripts/put'))).toBe(true);
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('package.pkg-memos-pro: ./catalog/pkg-memos-pro --as=memos=memos2');
+    const clone = stage('posix', 'pkg-alias-clone');
+    cpSync(pro, join(clone, 'catalog/pkg-memos-pro'), { recursive: true });
+    const declared = readFileSync(join(sb, '.contexture/config'), 'utf8').split('\n').find((l) => l.startsWith('package.pkg-memos-pro:'))!;
+    put(join(clone, '.contexture/config'), `${declared}\n`);
+    const bare = await exec('./.contexture/ctx', ['package', 'install'], { cwd: clone });
+    expect(bare.code).toBe(0);
+    expect(bare.stderr).not.toMatch(/error|refus/);
+    expect(existsSync(extPath(clone, 'modules/memos2/scripts/put'))).toBe(true);
+    expect(recordText(clone, 'pkg-memos-pro')).toMatch(/^module memos2 memos$/m);
   });
 
   it('[modules-r15, the-engine-r22] a re-install without --as keeps the recorded alias, and the uninstall removes the alias folder by its recorded paths', async () => {

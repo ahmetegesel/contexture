@@ -68,6 +68,8 @@ struct In {
     modules: Vec<Vec<u8>>,
     drivers: Vec<Vec<u8>>,
     inames: Vec<(Vec<u8>, Vec<u8>)>,
+    /// the modules this install renamed automatically: original and installed names
+    auto: Vec<(Vec<u8>, Vec<u8>)>,
     map: Vec<(Vec<u8>, Vec<u8>)>,
     kept_return: Vec<(Vec<u8>, Vec<u8>)>,
     newpaths: Vec<Vec<u8>>,
@@ -507,7 +509,60 @@ impl In {
         self.binaries()
     }
 
-    /// The install names: the --as pairs, the record's aliases, the kept data's names.
+    /// Whether an installed module name is taken: a builtin, a reserved name, a workspace module,
+    /// another package's module or file, or data another package kept (this package's own kept
+    /// data of the same module aside).
+    fn name_taken(&self, n: &[u8], orig: &[u8]) -> bool {
+        if is_builtin(n) || Reserved::load().has(n) {
+            return true;
+        }
+        if exists(&q(&[&self.ws, b"/.contexture/modules/", n])) {
+            return true;
+        }
+        let kr = q(&[&self.kept_root, b"/", n]);
+        if exists(&kr) {
+            let (kp, km) = super::origin(&rec_file(&q(&[&kr, b"/origin"])), n);
+            if kp != self.pkg || km != orig {
+                return true;
+            }
+        }
+        if exists(&q(&[&self.ext, b"/modules/", n])) {
+            let pre = q(&[b".contexture/extensions/modules/", n, b"/"]);
+            if !self.record_has_prefix(&pre) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The automatic name of a clashing newcomer: <package>-<module>, when it meets the module
+    /// name rule and nothing holds it; else the refusal names --as.
+    fn auto_name(&mut self, m: &[u8], aliases: &mut Vec<(Vec<u8>, Vec<u8>)>) -> S<()> {
+        let cand = q(&[&self.pkg, b"-", m]);
+        let other = q(&[b"--as=", m, b"=<name>"]);
+        if !name_ok(&cand) {
+            return Err(refuse(
+                1,
+                &q(&[
+                    b"module name '",
+                    m,
+                    b"' is taken, and '",
+                    &cand,
+                    b"' breaks the module name rule (lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit); install it under another name: ",
+                    &other,
+                ]),
+            ));
+        }
+        if self.name_taken(&cand, m) || self.modules.iter().any(|x| x != m && *x == cand) {
+            return Err(refuse(1, &q(&[b"module name '", m, b"' is taken, and so is '", &cand, b"' (install it under another name: ", &other, b")"])));
+        }
+        aliases.push((m.to_vec(), cand.clone()));
+        self.auto.push((m.to_vec(), cand));
+        Ok(())
+    }
+
+    /// The install names: the --as pairs, the record's aliases, the kept data's names, and the
+    /// automatic name of a clashing newcomer.
     fn names(&mut self) -> S<()> {
         let mut aliases: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
         let given = env_bytes("CTX_PACKAGE_AS");
@@ -579,6 +634,13 @@ impl In {
                 return Err(self.kept_back_refuse(&km, &kn, b"this version carries no data file for it"));
             }
             self.kept_return.push((km, kn));
+        }
+        let modules = self.modules.clone();
+        for m in &modules {
+            if aliases.iter().any(|(o, _)| o == m) || !name_ok(m) || !self.name_taken(m, m) {
+                continue;
+            }
+            self.auto_name(m, &mut aliases)?;
         }
         self.inames = self
             .modules
@@ -1358,6 +1420,17 @@ impl In {
             &said,
             b"\n",
         ]));
+        for (orig, inst) in &self.auto {
+            super::answer(&q(&[
+                b"package-install: installed module '",
+                orig,
+                b"' as '",
+                inst,
+                b"' (its name is taken; the package's configuration line records this name, and --as=",
+                orig,
+                b"=<name> picks another)\n",
+            ]));
+        }
         Ok(())
     }
 

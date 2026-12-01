@@ -825,6 +825,20 @@ impl P<'_> {
         pkg.to_vec()
     }
 
+    /// The package's configuration line from a source and the record's module lines: every module
+    /// installed under another name rides as --as=<original>=<installed>; whether any did.
+    fn declared_line(&self, name: &[u8], src: &[u8]) -> (Vec<u8>, bool) {
+        let mut line = src.to_vec();
+        let mut renamed = false;
+        for r in rec_file(&self.record(name)) {
+            if r.f.len() == 3 && r.f[0] == b"module" && r.f[1] != r.f[2] {
+                line.extend_from_slice(&q(&[b" --as=", &r.f[2], b"=", &r.f[1]]));
+                renamed = true;
+            }
+        }
+        (line, renamed)
+    }
+
     /// ctx package install|uninstall with their flags: the package resolved and refused before
     /// the run, the run, then the package line written or removed.
     fn run_verb(&self, verb: &[u8], args: &[Vec<u8>]) -> i32 {
@@ -951,10 +965,9 @@ impl P<'_> {
         } else {
             arg.to_vec()
         };
-        for r in rec_file(&self.record(&name)) {
-            if r.f.len() == 3 && r.f[0] == b"module" && r.f[1] != r.f[2] {
-                src.extend_from_slice(&q(&[b" --as=", &r.f[2], b"=", &r.f[1]]));
-            }
+        let (line, renamed) = self.declared_line(&name, &src);
+        if renamed {
+            src = line;
         }
         if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Raw(&src)) != 0 {
             return refuse(2, &q(&[b"package install: installed, but the workspace configuration's package.", &name, b" line could not be written"]));
@@ -992,7 +1005,7 @@ impl P<'_> {
             out(b"package install: no package is declared (the workspace configuration holds no package.<name> line)\n");
             return 0;
         }
-        let mut plan: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut plan: Vec<(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>)> = Vec::new();
         let mut seen: Vec<Vec<u8>> = Vec::new();
         let mut skipped = false;
         for row in &rows {
@@ -1049,7 +1062,7 @@ impl P<'_> {
                 skipped = true;
                 continue;
             }
-            plan.push((name, root, pairs.join(&b' ')));
+            plan.push((name, root, pairs.join(&b' '), src));
         }
         if plan.is_empty() {
             out(if skipped {
@@ -1059,10 +1072,14 @@ impl P<'_> {
             });
             return 0;
         }
-        for (name, root, pairs) in plan {
+        for (name, root, pairs, source) in plan {
             let rc = self.exec(b"install", &root, &pairs, b"", ans);
             if rc != 0 {
                 return refuse(rc, &q(&[b"package install: the declared package '", &name, b"' did not install (rc ", rc.to_string().as_bytes(), b"); the packages before it stay installed"]));
+            }
+            let (line, renamed) = self.declared_line(&name, &source);
+            if renamed && crate::config::writer::write(&self.d.dir, &q(&[b"package.", &name]), crate::config::writer::Mode::Raw(&line)) != 0 {
+                return refuse(2, &q(&[b"package install: installed, but the workspace configuration's package.", &name, b" line could not be written"]));
             }
         }
         0
