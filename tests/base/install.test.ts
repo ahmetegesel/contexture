@@ -41,7 +41,7 @@ function buildCleanBaseCopy(dest: string): void {
     recursive: true,
     filter: (src) => {
       const rel = relative(join(ROOT, 'base'), src);
-      return rel !== 'AGENTS.generated.md' && rel !== '.contexture/tmp' && !rel.startsWith('.contexture/tmp/') && rel !== '.contexture/laws/AGENTS.generated.md';
+      return rel !== 'AGENTS.generated.md' && rel !== '.contexture/tmp' && !rel.startsWith('.contexture/tmp/') && rel !== '.contexture/laws/AGENTS.generated.md' && rel !== 'target' && !rel.startsWith('target/');
     },
   });
   cpSync(join(ROOT, 'plugins'), join(dest, 'plugins'), { recursive: true });
