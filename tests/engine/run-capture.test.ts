@@ -157,3 +157,19 @@ describe.concurrent('the runner signalled alone', () => {
     expect([r.code, r.stdout, r.stderr]).toEqual([3, 'FIXED\n', '']);
   });
 });
+
+// a run the caller holds the terminal for: its command must read the terminal as it did before
+// the wrapped child got a group of its own (a group of its own is not the foreground group, so a
+// read there stops on SIGTTIN)
+describe('a run holding the terminal', () => {
+  it.skipIf(process.platform !== 'darwin')(
+    'CT-RT [the-engine-r14]: the wrapped command reads the terminal, as the shell run did (the BSD script pty case; the Linux pty form is unproven here)',
+    { timeout: 15_000 },
+    async () => {
+      const sb = stage('posix', 'run-terminal');
+      const line = `{ printf 'hello\\n'; sleep 1; } | script -q /dev/null ./.contexture/ctx run sh -c 'read x; printf "got:%s\\n" "$x"'`;
+      const r = await exec('sh', ['-c', line], { cwd: sb, timeout: 12_000 });
+      expect([r.code, r.stdout.includes('got:hello')]).toEqual([0, true]);
+    },
+  );
+});

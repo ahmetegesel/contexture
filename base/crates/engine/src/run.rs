@@ -6,11 +6,14 @@
 //! lines, the default; the run module's builtin filters first, then the other modules by name)
 //! and answered in process when the binary carries it, else run as its declared program with
 //! COMPACT_EXIT; the fail safe, notice only, and recovery guards; --stats; the stderr cap; the
-//! command's exit status. The wrapped command and a declared filter child each start in a
-//! process group of their own, noted in the run's scratch folder while they run; a hangup,
-//! interrupt, or termination of the runner stops the group and removes the scratch before the
-//! run exits 129, 130, or 143. Every value the shell held in a command substitution reads as
-//! one: its NUL bytes dropped and its trailing newlines removed.
+//! command's exit status. The wrapped command starts in a process group of its own (a job on
+//! Windows), noted in the run's scratch folder while it runs, except that a run holding the
+//! terminal keeps the caller's group so a command reading the terminal is not stopped; a declared
+//! filter child always starts in a group of its own, noted the same way. A hangup, interrupt, or
+//! termination of the runner stops the running child (its group, or the wrapped child alone in the
+//! terminal case) and removes the scratch before the run exits 129, 130, or 143. Every value the
+//! shell held in a command substitution reads as one: its NUL bytes dropped and its trailing
+//! newlines removed.
 
 use std::ffi::OsString;
 use std::fs::File;
@@ -404,7 +407,9 @@ fn cannot_run(prog: &OsString, e: &std::io::Error) -> (i32, Vec<u8>) {
 
 /// The wrapped command run to its end in the caller's working folder and environment, the given
 /// streams its stdout and stderr; its exit code. It starts in a process group (a job on Windows)
-/// of its own, noted under the run's scratch, so a signal to the runner stops it with the run.
+/// of its own, noted under the run's scratch, so a signal to the runner stops it with the run; a
+/// run holding the terminal keeps the caller's group, so a command reading the terminal is not
+/// stopped and the signal to the runner alone stops the child by pid.
 fn run_command(cmd: &[OsString], stdout: Stdio, stderr: Stdio, note: &[u8], on_fail: &mut dyn FnMut(&[u8])) -> i32 {
     #[cfg(windows)]
     let mut c = match windows_command(cmd, on_fail) {
@@ -414,7 +419,7 @@ fn run_command(cmd: &[OsString], stdout: Stdio, stderr: Stdio, note: &[u8], on_f
     #[cfg(not(windows))]
     let mut c = Command::new(&cmd[0]);
     c.args(&cmd[1..]).stdout(stdout).stderr(stderr);
-    match crate::children::bounded(&mut c, note, None) {
+    match crate::children::bounded_foreground(&mut c, note) {
         Ok(crate::children::End::Rc(rc)) => rc,
         // no bound means the wait is never cut short; 2 stands if that ever changes
         Ok(crate::children::End::Over) => 2,

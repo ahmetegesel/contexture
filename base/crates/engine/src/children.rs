@@ -3,7 +3,9 @@
 //! stopped TERM then KILL 0.2 s later past its bound or on a signal to the engine; the per verb
 //! scratch root and the dead root sweep, which stops a dead run's noted group before its folder
 //! goes, only while the group's leader is still the noted process, so a reused id is never
-//! killed: a group whose leader is gone is left and said.
+//! killed: a group whose leader is gone is left and said. A run holding the terminal starts its
+//! wrapped command in the caller's group instead, stopped by pid, since a group of its own is not
+//! the terminal's foreground group and a read would stop on SIGTTIN.
 
 use std::process::{Child, Command, ExitStatus};
 use std::sync::{Mutex, MutexGuard, Once};
@@ -123,6 +125,26 @@ pub fn stop_group(group: i32) {
     kill_group(group, KILL);
 }
 
+/// One process sent TERM, then KILL 0.2 s later: a child sharing the runner's group, which must
+/// not be signalled as a group (that group is the caller's own).
+#[cfg(unix)]
+fn stop_pid(pid: i32) {
+    kill_pid(pid, TERM);
+    std::thread::sleep(Duration::from_millis(200));
+    kill_pid(pid, KILL);
+}
+
+#[cfg(unix)]
+fn kill_pid(pid: i32, sig: i32) {
+    extern "C" {
+        fn kill(pid: i32, sig: std::os::raw::c_int) -> std::os::raw::c_int;
+    }
+    // SAFETY: a positive pid names one process; nothing else is touched
+    unsafe {
+        kill(pid, sig);
+    }
+}
+
 /// The scratch names a run leaves under the drawer's tmp carrying its pid: the per verb roots
 /// (verb.<pid>.*) and the package installer's and uninstaller's (pkg-install.<pid>.*,
 /// pkg-uninstall.<pid>.*); the pid of a name, when it is one.
@@ -157,35 +179,41 @@ pub fn scratch_root(tmp: &[u8]) -> Option<Vec<u8>> {
     Some(q(&[tmp, b"/verb.", std::process::id().to_string().as_bytes(), b".", epoch.to_string().as_bytes()]))
 }
 
-/// What a signal to the engine stops and removes: the running child's group (or job) and the
-/// run's scratch.
+/// What a signal to the engine stops and removes: the running child (its group or job, or the
+/// child alone when it shares the runner's group) and the run's scratch.
 struct Current {
+    pid: i32,
     group: i32,
     job: usize,
     clean: Vec<Vec<u8>>,
 }
 
-static CURRENT: Mutex<Current> = Mutex::new(Current { group: 0, job: 0, clean: Vec::new() });
+static CURRENT: Mutex<Current> = Mutex::new(Current { pid: 0, group: 0, job: 0, clean: Vec::new() });
 static TRAPS: Once = Once::new();
 
 fn current() -> MutexGuard<'static, Current> {
     CURRENT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The running child ended: its job handle (Windows) closed, the group cleared.
+/// The running child ended: its job handle (Windows) closed, the group and the pid cleared.
 fn stopped() {
     let mut c = current();
     close_job(c.job);
+    c.pid = 0;
     c.group = 0;
     c.job = 0;
 }
 
-/// The running child stopped now: its group TERMed and KILLed on unix, its job terminated on
-/// Windows.
+/// The running child stopped now: its group TERMed and KILLed on unix when it leads one, else the
+/// child alone; its job terminated on Windows.
 fn stop_current(c: &Current) {
     #[cfg(unix)]
     {
-        stop_group(c.group);
+        if c.group > 0 {
+            stop_group(c.group);
+        } else if c.pid > 1 {
+            stop_pid(c.pid);
+        }
     }
     #[cfg(windows)]
     {
@@ -195,7 +223,7 @@ fn stop_current(c: &Current) {
 
 fn on_signal(code: i32) -> ! {
     let c = current();
-    if c.group > 0 {
+    if c.group > 0 || c.pid > 1 {
         stop_current(&c);
     }
     for p in &c.clean {
@@ -231,17 +259,52 @@ pub enum End {
 /// to the bound, and past it stopped with its group (its job); a signal meanwhile stops it
 /// through the traps.
 pub fn bounded(c: &mut Command, note_dir: &[u8], bound: Option<Duration>) -> std::io::Result<End> {
+    wait(c, note_dir, bound, false)
+}
+
+/// The wrapped command's start: a bounded child as above, except that a run holding the
+/// terminal keeps its caller's process group. A group of its own is not the terminal's
+/// foreground group, so a command reading the terminal would stop on SIGTTIN; there the child is
+/// noted only by its pid and stopped alone, the run keeping the terminal's signals as it had
+/// them.
+pub fn bounded_foreground(c: &mut Command, note_dir: &[u8]) -> std::io::Result<End> {
+    wait(c, note_dir, None, true)
+}
+
+/// Whether this process holds the terminal's foreground group: stdin is a terminal and its
+/// foreground group is this process's own.
+#[cfg(unix)]
+fn foreground_terminal() -> bool {
+    use std::os::raw::c_int;
+    extern "C" {
+        fn isatty(fd: c_int) -> c_int;
+        fn tcgetpgrp(fd: c_int) -> i32;
+        fn getpgrp() -> i32;
+    }
+    // SAFETY: reads the descriptor's terminal state and the two process groups; nothing written
+    unsafe { isatty(0) == 1 && tcgetpgrp(0) == getpgrp() }
+}
+
+#[cfg(not(unix))]
+fn foreground_terminal() -> bool {
+    false
+}
+
+fn wait(c: &mut Command, note_dir: &[u8], bound: Option<Duration>, terminal: bool) -> std::io::Result<End> {
+    let solo = terminal && foreground_terminal();
     let mut child = {
         let mut cur = current();
-        let (child, job) = spawn(c)?;
-        cur.group = child.id() as i32;
+        let (child, job) = spawn(c, !solo)?;
+        cur.pid = child.id() as i32;
+        cur.group = if solo { 0 } else { child.id() as i32 };
         cur.job = job;
         child
     };
-    let group = child.id() as i32;
-    #[cfg(windows)]
-    let job = current().job;
-    note(note_dir, group);
+    let pid = child.id() as i32;
+    let group = if solo { 0 } else { pid };
+    if group > 0 {
+        note(note_dir, group);
+    }
     let deadline = bound.and_then(|b| Instant::now().checked_add(b));
     let end = loop {
         match child.try_wait() {
@@ -251,15 +314,23 @@ pub fn bounded(c: &mut Command, note_dir: &[u8], bound: Option<Duration>) -> std
         }
         if deadline.is_some_and(|d| Instant::now() >= d) {
             #[cfg(unix)]
-            stop_group(group);
+            {
+                if group > 0 {
+                    stop_group(group);
+                } else {
+                    stop_pid(pid);
+                }
+            }
             #[cfg(windows)]
-            terminate_job(job);
+            terminate_job(current().job);
             let _ = child.wait();
             break End::Over;
         }
         std::thread::sleep(Duration::from_millis(10));
     };
-    let _ = std::fs::remove_file(path_of(&q(&[note_dir, b"/held"])));
+    if group > 0 {
+        let _ = std::fs::remove_file(path_of(&q(&[note_dir, b"/held"])));
+    }
     stopped();
     Ok(end)
 }
@@ -270,7 +341,8 @@ pub fn bounded(c: &mut Command, note_dir: &[u8], bound: Option<Duration>) -> std
 pub fn piped(c: &mut Command, note_dir: &[u8]) -> std::io::Result<Child> {
     let child = {
         let mut cur = current();
-        let (child, job) = spawn(c)?;
+        let (child, job) = spawn(c, true)?;
+        cur.pid = child.id() as i32;
         cur.group = child.id() as i32;
         cur.job = job;
         child
@@ -285,18 +357,21 @@ pub fn piped_end(note_dir: &[u8]) {
     stopped();
 }
 
-/// The one start of a bounded child: a process group of its own (a job of its own on Windows),
-/// the caller's entry signal state. The job handle is returned so the wait can end the job.
+/// The one start of a bounded child: a process group of its own (a job of its own on Windows)
+/// unless the run holds the terminal and keeps its caller's group, the caller's entry signal
+/// state. The job handle is returned so the wait can end the job.
 #[cfg(unix)]
-fn spawn(c: &mut Command) -> std::io::Result<(Child, usize)> {
+fn spawn(c: &mut Command, own_group: bool) -> std::io::Result<(Child, usize)> {
     use std::os::unix::process::CommandExt;
-    c.process_group(0);
+    if own_group {
+        c.process_group(0);
+    }
     ctx_storage::entry::child(c);
     c.spawn().map(|child| (child, 0))
 }
 
 #[cfg(windows)]
-fn spawn(c: &mut Command) -> std::io::Result<(Child, usize)> {
+fn spawn(c: &mut Command, _own_group: bool) -> std::io::Result<(Child, usize)> {
     let job = new_job()?;
     ctx_storage::entry::child(c);
     let mut child = match c.spawn() {
