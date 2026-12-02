@@ -77,7 +77,7 @@ impl Drv {
         if exists(&to) {
             return Err(1);
         }
-        let parent = crate::sys::dirname(&to);
+        let parent = dirname(&to);
         if !is_dir(&parent) && !mkdir_p(&parent) {
             return Err(2);
         }

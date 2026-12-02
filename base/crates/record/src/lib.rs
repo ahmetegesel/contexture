@@ -89,7 +89,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             }
             payload.insert(
                 line.as_bytes()[..eq].to_vec(),
-                crate::text::unescape(&line.as_bytes()[eq + 1..]),
+                text::unescape(&line.as_bytes()[eq + 1..]),
             );
         }
     }

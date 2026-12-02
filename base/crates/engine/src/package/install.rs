@@ -2458,7 +2458,7 @@ impl In {
             for (i, (a, pa)) in rows.iter().enumerate() {
                 for (b, pb) in rows.iter().skip(i + 1) {
                     if pa == pb && (mine(a) || mine(b)) {
-                        super::say(
+                        say(
                             L,
                             &q(&[
                                 b"warning: filters '",

@@ -1024,7 +1024,7 @@ pub fn ref_shape_ok(r: &[u8]) -> bool {
         })
 }
 impl Engine {
-    pub fn fetch_unit_public(&mut self, u: &[u8], all: bool) -> Result<(), crate::store::Fail> {
+    pub fn fetch_unit_public(&mut self, u: &[u8], all: bool) -> Result<(), Fail> {
         self.fetch_unit(u, &[], all, false, None, 2)
     }
 }

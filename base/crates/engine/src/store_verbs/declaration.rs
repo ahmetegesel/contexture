@@ -8,7 +8,7 @@ use ctx_storage::records::{self, Record};
 use super::wire::{self, Loaded, State};
 
 fn containers_decl() -> Decl {
-    Decl::parse(super::wire::CONTAINERS_DECL).unwrap_or_default()
+    Decl::parse(wire::CONTAINERS_DECL).unwrap_or_default()
 }
 
 fn refuse_system(name: &[u8], actions: &[Action], label: &[u8]) -> Result<(), i32> {

@@ -80,7 +80,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         },
     ) {
         Ok(r) => {
-            wire::out(&r.out);
+            out(&r.out);
             let _ = std::io::stderr().write_all(&r.err);
             if r.rc != 0 {
                 return r.rc;

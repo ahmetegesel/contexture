@@ -541,7 +541,7 @@ impl Un {
             return Err(refuse(2, b"cannot create the uninstall staging folder"));
         }
         let fail = |msg: &[u8]| -> Stop {
-            ctx_storage::sys::remove_tree(&stage);
+            remove_tree(&stage);
             refuse(2, msg)
         };
         let kept_data: Vec<Vec<u8>> = if answer == b"keep" {

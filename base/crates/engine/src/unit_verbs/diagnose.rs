@@ -157,7 +157,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let (health_status, health_detail, health_store): (Vec<u8>, Vec<u8>, Vec<u8>) = if hrc == 0 {
         held.extend_from_slice(&herr);
         let flat = ctx_storage::json::flatten(&hout).unwrap_or_default();
-        let f = ctx_record::views::Flat::new(&flat);
+        let f = views::Flat::new(&flat);
         (f.field(b"health"), f.field(b"detail"), f.field(b"store"))
     } else {
         (

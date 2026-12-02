@@ -413,7 +413,7 @@ pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
 /// mv: a rename, or across file systems a copy of the entry (its mode and times kept) and the
 /// removal of the source.
 pub fn move_entry(from: &[u8], to: &[u8]) -> bool {
-    match crate::sys::replace(from, to) {
+    match replace(from, to) {
         Ok(()) => true,
         Err(e) if e.raw_os_error() == Some(CROSS_VOLUME) => {
             copy_tree(from, to) && remove_tree(from)
@@ -526,8 +526,8 @@ pub fn rfind(hay: &[u8], needle: &[u8]) -> Option<usize> {
 pub fn remove_tree(p: &[u8]) -> bool {
     match lstat(p) {
         None => true,
-        Some(m) if m.file_type().is_dir() => crate::sys::remove_dir_all_retry(p),
-        Some(_) => crate::sys::remove_file(p),
+        Some(m) if m.file_type().is_dir() => remove_dir_all_retry(p),
+        Some(_) => remove_file(p),
     }
 }
 

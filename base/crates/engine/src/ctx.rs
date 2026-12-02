@@ -281,7 +281,7 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
 }
 
 /// The dispatch exports every verb, hook, and declared program receives.
-fn dispatch_env(c: &mut std::process::Command, d: &Drawer, m: &[u8], md: &[u8]) {
+fn dispatch_env(c: &mut Command, d: &Drawer, m: &[u8], md: &[u8]) {
     c.current_dir(path_of(&d.root))
         .env("PWD", path_of(&d.root))
         .env("CTX_ROOT", path_of(&d.root))

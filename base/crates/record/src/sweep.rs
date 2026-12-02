@@ -76,8 +76,8 @@ impl Engine {
         }
         let run_file = q_join(&[&sw_dir, b"/run"]);
         let stop_file = q_join(&[&sw_dir, b"/stop"]);
-        let _ = std::fs::remove_file(ctx_storage::sys::path_of(&run_file));
-        let _ = std::fs::remove_file(ctx_storage::sys::path_of(&stop_file));
+        let _ = std::fs::remove_file(path_of(&run_file));
+        let _ = std::fs::remove_file(path_of(&stop_file));
         let mut calls = 0usize;
         let mut segments: Vec<(Vec<u8>, Vec<u8>)> = Vec::new(); // kind, name
         let all = rest.first().map(|a| a.as_slice()) == Some(b"--all");
@@ -149,11 +149,8 @@ impl Engine {
                 std::process::id()
             )
         };
-        let _ = std::fs::write(ctx_storage::sys::path_of(&run_file), format!("{stamp}\n"));
-        let _ = std::fs::write(
-            ctx_storage::sys::path_of(&q_join(&[&sw_dir, b"/sweep.tsv"])),
-            b"",
-        );
+        let _ = std::fs::write(path_of(&run_file), format!("{stamp}\n"));
+        let _ = std::fs::write(path_of(&q_join(&[&sw_dir, b"/sweep.tsv"])), b"");
         let mut fallback_asked = false;
         let mut fallback_walked = false;
         let mut tsv = Vec::new();
@@ -273,10 +270,7 @@ impl Engine {
                 .open(path_of(&q_join(&[&sw_dir, b"/sweep.tsv"])))
                 .and_then(|mut f| std::io::Write::write_all(&mut f, &line));
         }
-        let _ = std::fs::write(
-            ctx_storage::sys::path_of(&q_join(&[&sw_dir, b"/sweep.tsv"])),
-            &tsv,
-        );
+        let _ = std::fs::write(path_of(&q_join(&[&sw_dir, b"/sweep.tsv"])), &tsv);
         let mode = if del { "delete" } else { "move" };
         Ok(q_join(&[
             b"{\"mode\":\"",
@@ -301,7 +295,7 @@ impl Engine {
         match self.store.sweep(args) {
             Ok(ans) => {
                 let f = q_join(&[dir, b"/", n.to_string().as_bytes(), b".json"]);
-                let _ = std::fs::write(ctx_storage::sys::path_of(&f), &ans);
+                let _ = std::fs::write(path_of(&f), &ans);
                 Ok(ans)
             }
             Err(f) => {
@@ -326,10 +320,7 @@ impl Engine {
                         }
                     })
                     .unwrap_or_else(|| "0".to_string());
-                let _ = std::fs::write(
-                    ctx_storage::sys::path_of(&q_join(&[dir, b"/stop"])),
-                    format!("{done}\n"),
-                );
+                let _ = std::fs::write(path_of(&q_join(&[dir, b"/stop"])), format!("{done}\n"));
                 Err(Fail {
                     rc: f.rc,
                     stderr: q_join(&[self.label(), b": error: ", what, b": ", &msg, b"\n"]),
