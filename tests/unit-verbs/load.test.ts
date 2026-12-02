@@ -37,6 +37,16 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
     expect(range.stderr).toContain('page out of range');
   });
 
+  it('P: a second argument that is neither a page nor a ref slug names the page form, while a ref slug still points at the refs form', async () => {
+    const sb = fresh(refs);
+    const neg = await unit(sb, 'load', 'ref-unit', '-1');
+    expect([neg.code, neg.stdout]).toEqual([1, '']);
+    expect(neg.stderr).toBe("unit load: '-1' is not a page; the page is a positive whole number: ctx unit load <unit> [<page>]\n");
+    const hint = await unit(sb, 'load', 'ref-unit', 'ref-src');
+    expect(hint.code).toBe(1);
+    expect(hint.stderr).toContain('to read a reference unit: ctx unit load refs <ref-slug>');
+  });
+
   it('P: load pages a large journal to completion, hands off to stamp on the last page, and refuses one page past the end', async () => {
     const sb = stage('posix', 'load-paging');
     await seedUnit(sb, 'page-unit', 'paging unit');

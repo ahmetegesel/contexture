@@ -38,6 +38,16 @@ fn ref_hint() -> i32 {
     usage()
 }
 
+/// A second argument that is neither a page nor a ref slug: one line naming the page form.
+fn page_hint(v: &[u8]) -> i32 {
+    line(&wire::cat(&[
+        b"unit load: '",
+        v,
+        b"' is not a page; the page is a positive whole number: ctx unit load <unit> [<page>]",
+    ]));
+    1
+}
+
 fn numeric(v: &[u8]) -> bool {
     !v.is_empty() && v.iter().all(u8::is_ascii_digit)
 }
@@ -121,7 +131,10 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut page = 1;
     if let Some(p) = args.get(1) {
         if !numeric(p) {
-            return ref_hint();
+            if wire::slug_ok(p) {
+                return ref_hint();
+            }
+            return page_hint(p);
         }
         page = number(p);
         if page < 1 {
