@@ -1013,11 +1013,9 @@ impl P<'_> {
                     return refuse(
                         1,
                         &q(&[
-                            b"package info: no package at .contexture/plugins/",
+                            b"package info: no package named '",
                             t,
-                            b" or plugins/",
-                            t,
-                            b" (name a package root path, a value holding a slash, instead)",
+                            b"' in the catalog (name a package root path, a value holding a slash, instead)",
                         ]),
                     )
                 }
@@ -1427,11 +1425,9 @@ impl P<'_> {
                     return refuse(
                         1,
                         &q(&[
-                            b"package install: no package at .contexture/plugins/",
+                            b"package install: no package named '",
                             arg,
-                            b" or plugins/",
-                            arg,
-                            b" (name a package root path, a value holding a slash, instead)",
+                            b"' in the catalog (name a package root path, a value holding a slash, instead)",
                         ]),
                     )
                 }

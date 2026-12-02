@@ -107,7 +107,7 @@ describe.concurrent('ctx package: the refusals before the exec', () => {
     ['uninstall', [], 1, 'ctx: package uninstall: usage: ctx package uninstall <package>'],
     ['install', ['.hidden'], 1, "ctx: package install: malformed package name '.hidden' (letters, digits, dot, underscore, hyphen; not starting with a dot)"],
     ['uninstall', ['bad name'], 1, "ctx: package uninstall: malformed package name 'bad name' (letters, digits, dot, underscore, hyphen; not starting with a dot)"],
-    ['install', ['nosuch'], 1, 'ctx: package install: no package at .contexture/plugins/nosuch or plugins/nosuch (name a package root path, a value holding a slash, instead)'],
+    ['install', ['nosuch'], 1, "ctx: package install: no package named 'nosuch' in the catalog (name a package root path, a value holding a slash, instead)"],
     ['install', ['catalog/absent'], 1, 'ctx: package install: no package root at catalog/absent'],
   ] as const)('[the-engine-r22] ctx package %s %j refuses rc %i with one line, writing nothing', async (sub, args, rc, line) => {
     const sb = sandbox('refuse');
@@ -124,7 +124,7 @@ describe.concurrent('ctx package: the refusals before the exec', () => {
     mkdirSync(join(sb, '.contexture/modules/orphan/scripts'), { recursive: true });
     const refusal = await verb(sb, ['install', 'nosuch']);
     expect(refusal.code).toBe(1);
-    expect(refusal.stderr).toBe('ctx: package install: no package at .contexture/plugins/nosuch or plugins/nosuch (name a package root path, a value holding a slash, instead)\n');
+    expect(refusal.stderr).toBe("ctx: package install: no package named 'nosuch' in the catalog (name a package root path, a value holding a slash, instead)\n");
     const help = await verb(sb, ['--help']);
     expect(help.code).toBe(0);
     expect(help.stderr).toBe('');

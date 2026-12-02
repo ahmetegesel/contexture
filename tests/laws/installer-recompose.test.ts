@@ -55,7 +55,7 @@ describe.concurrent('the installer recompose', () => {
     rmSync(join(sb, '.contexture/laws/core.md'));
     const r = await install(sb, lawPackage());
     expect(r.code).toBe(2);
-    expect(r.stderr).toContain('compose: error: missing core law source: .contexture/laws/core.md');
+    expect(r.stderr).toContain('compose: error: missing core law source of this workspace; restore it or reinstall the base payload, then run ctx compose');
     expect(r.stderr).toContain('the law layer did not recompose');
     expect(existsSync(join(sb, '.contexture/extensions/modules/pkgfix/module'))).toBe(true);
     expect(existsSync(join(sb, '.contexture/extensions/.state/lawfix.files'))).toBe(true);

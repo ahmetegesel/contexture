@@ -78,7 +78,7 @@ pub fn main(laws_dir: &[u8], args: &[OsString]) -> i32 {
         say(&q(&[
             b"compose: error: ",
             why,
-            b" core law source: .contexture/laws/core.md\n",
+            b" core law source of this workspace; restore it or reinstall the base payload, then run ctx compose\n",
         ]));
         return 2;
     };
@@ -169,14 +169,14 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
     let out = q(&[&root, b"/", LAYER]);
     let legacy = q(&[dir, b"/", LAYER]);
     if !is_file(&core) {
-        return refuse(2, b"missing core law source: .contexture/laws/core.md");
+        return refuse(2, b"missing core law source of this workspace; restore it or reinstall the base payload, then run ctx compose");
     }
     let Some(core_text) = readable(&core)
         .then(|| std::fs::read(path_of(&core)).ok())
         .flatten()
         .map(|b| lf(&b))
     else {
-        return refuse(2, b"unreadable core law source: .contexture/laws/core.md");
+        return refuse(2, b"unreadable core law source of this workspace; restore it or reinstall the base payload, then run ctx compose");
     };
     let Some(version) = core_version(&core_text) else {
         return refuse(1, &q(&[CORE, b" carries no version"]));
@@ -441,7 +441,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
     }
     if exists(&legacy) || is_link(&legacy) {
         if std::fs::remove_file(path_of(&legacy)).is_err() {
-            return refuse(2, b"cannot remove the legacy .contexture/laws/AGENTS.generated.md, the root layer already written");
+            return refuse(2, b"cannot remove the legacy generated law layer, the root layer already written; check its permissions or remove it, then run ctx compose again");
         }
         notes.push(b"compose: removed legacy .contexture/laws/AGENTS.generated.md\n");
     }
@@ -539,7 +539,7 @@ fn install_records(drawer: &[u8]) -> Run<Records> {
     if !readable(&state) {
         return refuse(
             2,
-            b"unreadable install record folder: .contexture/extensions/.state",
+            b"unreadable install record folder of this workspace's extensions; check its permissions, then retry",
         );
     }
     for n in listed(&state)
@@ -591,14 +591,14 @@ fn standalone(root: &[u8], drawer: &[u8]) -> Run<(Parts, Records)> {
             if !readable(&el) {
                 return refuse(
                     2,
-                    b"unreadable standalone law folder: .contexture/extensions/laws",
+                    b"unreadable standalone law folder of the installed extensions; check its permissions or reinstall the extension that ships it",
                 );
             }
             let mut files = Vec::new();
             if !is_link(&el) && !walk_files(&el, &mut files) {
                 return refuse(
                     2,
-                    b"cannot read the standalone law folder: .contexture/extensions/laws",
+                    b"cannot read the standalone law folder of the installed extensions; check its permissions or reinstall the extension that ships it",
                 );
             }
             files.sort();
@@ -606,7 +606,7 @@ fn standalone(root: &[u8], drawer: &[u8]) -> Run<(Parts, Records)> {
                 cands.push((rel(root, &abs).to_vec(), abs));
             }
         } else {
-            return refuse(2, b"the standalone laws part is neither a file nor a folder: .contexture/extensions/laws");
+            return refuse(2, b"the standalone laws part of the installed extensions is neither a file nor a folder; remove it or reinstall the extension that ships it");
         }
     }
     let records = install_records(drawer)?;

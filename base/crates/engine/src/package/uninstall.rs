@@ -181,21 +181,19 @@ impl Un {
                     &q(&[
                         b"package '",
                         &self.pkg,
-                        b"' is not installed (no record at .contexture/extensions/.state/",
-                        &self.pkg,
-                        b".files)",
+                        b"' is not installed; check the name or install it first",
                     ]),
                 ));
             }
         } else {
             if !(writable(&self.state_root) && searchable(&self.state_root)) {
-                return Err(die(L, 2, b"the install record area is not writable: .contexture/extensions/.state (nothing removed)"));
+                return Err(die(L, 2, b"the install record area is not writable (nothing removed); make it writable, then retry"));
             }
             if !(writable(&self.ext) && searchable(&self.ext)) {
                 return Err(die(
                     L,
                     2,
-                    b"the extension root is not writable: .contexture/extensions (nothing removed)",
+                    b"the extension root is not writable (nothing removed); make it writable, then retry",
                 ));
             }
         }
@@ -535,11 +533,7 @@ impl Un {
         if exists(&stage) {
             return Err(die(L,
                 2,
-                &q(&[
-                    b"the uninstall stage of an earlier run still stands at .contexture/extensions/.state/.stage.",
-                    std::process::id().to_string().as_bytes(),
-                    b"; no run of this package settled it, so this one removes nothing over it",
-                ]),
+                b"the uninstall stage of an earlier run still stands for this package; no run of it settled the stage, so this one removes nothing over it (remove the stale uninstall stage, then retry)",
             ));
         }
         if ctx_storage::sys::mkdir_private(&stage).is_err() || !mkdir_p(&q(&[&stage, b"/backup"])) {

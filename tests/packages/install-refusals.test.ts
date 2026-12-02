@@ -94,7 +94,7 @@ describe.concurrent('package-install: the collision classes', () => {
     put(join(p, '.contexture', folder, file), 'x\n');
     const r = await installPkg(sb, p);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain(`core path refused: .contexture/${folder} (a package overlays .contexture/extensions/ only)`);
+    expect(r.stderr).toContain(`core path refused: '${folder}' is part of the workspace (a package overlays the extension root only)`);
     expect(existsSync(join(sb, '.contexture', folder, file))).toBe(false);
   });
 

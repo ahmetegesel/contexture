@@ -116,7 +116,7 @@ describe.concurrent('the compose refusals', () => {
     const before = layerBytes(sb);
     for (const args of [[], ['--check']]) {
       const r = await compose(sb, ...args);
-      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([2, '', 'compose: error: missing core law source: .contexture/laws/core.md\n']);
+      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([2, '', 'compose: error: missing core law source of this workspace; restore it or reinstall the base payload, then run ctx compose\n']);
     }
     expect(layerBytes(sb)).toEqual(before);
   });
@@ -128,7 +128,7 @@ describe.concurrent('the compose refusals', () => {
     if (readable(join(laws, 'core.md'))) skip('the chmod plant did not take');
     const before = layerBytes(sb);
     const r = await compose(sb);
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'compose: error: unreadable core law source: .contexture/laws/core.md\n']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'compose: error: unreadable core law source of this workspace; restore it or reinstall the base payload, then run ctx compose\n']);
     expect(layerBytes(sb)).toEqual(before);
   });
 

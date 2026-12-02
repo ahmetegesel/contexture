@@ -309,15 +309,15 @@ impl In {
                     1,
                     &if core {
                         q(&[
-                            b"core path refused: .contexture/",
+                            b"core path refused: '",
                             &b,
-                            b" (a package overlays .contexture/extensions/ only)",
+                            b"' is part of the workspace (a package overlays the extension root only)",
                         ])
                     } else {
                         q(&[
-                            b"path outside the extension root: .contexture/",
+                            b"path outside the extension root: '",
                             &b,
-                            b" (a package overlays .contexture/extensions/ only)",
+                            b"' (a package overlays the extension root only)",
                         ])
                     },
                 ));
@@ -328,7 +328,11 @@ impl In {
             return Err(die(
                 L,
                 1,
-                &q(&[b"no .contexture/extensions payload in ", &self.pkg_root]),
+                &q(&[
+                    b"no extension payload in package '",
+                    &self.pkg,
+                    b"'; name a package root holding an extension tree",
+                ]),
             ));
         }
         for h in [&b"install"[..], b"uninstall"] {
@@ -350,7 +354,7 @@ impl In {
                 return Err(die(
                     L,
                     2,
-                    b"the extension root is not writable: .contexture/extensions (nothing written)",
+                    b"the extension root is not writable (nothing written); make it writable, then retry",
                 ));
             }
         } else {
@@ -375,11 +379,11 @@ impl In {
                 return Err(die(
                     L,
                     1,
-                    b"the install record area is not a directory: .contexture/extensions/.state",
+                    b"the install record area is not a directory; restore it as a folder or reinstall the extension",
                 ));
             }
             if !(writable(&self.state_root) && searchable(&self.state_root)) {
-                return Err(die(L, 2, b"the install record area is not writable: .contexture/extensions/.state (nothing written)"));
+                return Err(die(L, 2, b"the install record area is not writable (nothing written); make it writable, then retry"));
             }
         }
         settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"install")?;
@@ -389,9 +393,9 @@ impl In {
                     L,
                     1,
                     &q(&[
-                        b"the install record is not a regular file: .contexture/extensions/.state/",
+                        b"the install record of '",
                         &self.pkg,
-                        b".files",
+                        b"' is not a regular file; restore it or reinstall the extension",
                     ]),
                 ));
             }
@@ -662,7 +666,11 @@ impl In {
         files.sort();
         self.files = files;
         if self.files.is_empty() {
-            return Err(die(L, 1, b"the .contexture/extensions payload is empty"));
+            return Err(die(
+                L,
+                1,
+                b"the package's extension payload is empty; add an extension tree to the package",
+            ));
         }
         if let Some(p) = self.files.iter().find(|p| {
             let s = segs(p);
@@ -1126,9 +1134,9 @@ impl In {
                             L,
                             1,
                             &q(&[
-                                b"another package's module: .contexture/extensions/modules/",
+                                b"another package's module '",
                                 mname,
-                                b" (recorded by ",
+                                b"' (recorded by ",
                                 &o,
                                 b"; install it under another name: ",
                                 &other,
@@ -1140,9 +1148,9 @@ impl In {
                         L,
                         1,
                         &q(&[
-                            b"existing non-recorded file: .contexture/extensions/modules/",
+                            b"existing non-recorded file 'modules/",
                             mname,
-                            b" (uninstall or remove it first)",
+                            b"' in the extension root (uninstall or remove it first)",
                         ]),
                     ));
                 }
@@ -1447,15 +1455,25 @@ impl In {
                 let pre = q(&[b".contexture/extensions/storage/drivers/", d, b"/"]);
                 if !self.record_has_prefix(&pre) {
                     if let Some(o) = self.other(&pre, true) {
-                        return Err(die(L, 1, &q(&[b"another package's driver: .contexture/extensions/storage/drivers/", d, b" (recorded by ", &o, b")"])));
+                        return Err(die(
+                            L,
+                            1,
+                            &q(&[
+                                b"another package's driver '",
+                                d,
+                                b"' (recorded by ",
+                                &o,
+                                b"); uninstall that package first",
+                            ]),
+                        ));
                     }
                     return Err(die(
                         L,
                         1,
                         &q(&[
-                            b"existing non-recorded file: .contexture/extensions/storage/drivers/",
+                            b"existing non-recorded file 'storage/drivers/",
                             d,
-                            b" (uninstall or remove it first)",
+                            b"' in the extension root (uninstall or remove it first)",
                         ]),
                     ));
                 }
@@ -1899,11 +1917,7 @@ impl In {
         if exists(&self.stage) {
             return Err(die(L,
                 2,
-                &q(&[
-                    b"the install stage of an earlier run still stands at .contexture/extensions/.state/.stage.",
-                    std::process::id().to_string().as_bytes(),
-                    b"; no run of this package settled it, so this one lands nothing over it",
-                ]),
+                b"the install stage of an earlier run still stands for this package; no run of it settled the stage, so this one lands nothing over it (remove the stale install stage, then retry)",
             ));
         }
         let feature = self.m.kind != b"driver";

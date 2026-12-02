@@ -30,8 +30,8 @@ options:
   --plugins=<list>        Comma-separated catalog plugin names, or 'none'
   --tag=<vX.Y.Z>          Pin an exact release tag (mutually exclusive with --from)
   --from=<path>           Install offline from a local directory or .tar.gz/.tar archive
-                          (a directory must hold base/.contexture/ctx for this host,
-                          base/.contexture/ctx.exe on Windows, before any write)
+                          (a directory must hold the ctx entry for this host,
+                          ctx.exe on Windows, before any write)
   --dir=<path>            Target workspace directory (default: .)
   --dry-run               Print the resolved installation plan without writing files
   --help, -h              Print this usage message and exit
@@ -584,11 +584,11 @@ $1
 # and a saved one is merged over in place. Both are reused by the rollback, so the census reads
 # the same two lines it already allows.
 place_entry() {
-    mv "$entry" "$target_dir/.contexture/$ename" || die 2 "cannot place .contexture/$ename"
+    mv "$entry" "$target_dir/.contexture/$ename" || die 2 "cannot place the $ename entry in the workspace (check the workspace folder's permissions, then retry)"
 }
 
 merge_tree() {
-    (umask 022 && cp -Rp "$entry/." "$target_dir/.contexture/$ename/") || die 2 "cannot place .contexture/$ename"
+    (umask 022 && cp -Rp "$entry/." "$target_dir/.contexture/$ename/") || die 2 "cannot place the $ename entry in the workspace (check the workspace folder's permissions, then retry)"
 }
 
 cleanup() {
@@ -657,7 +657,7 @@ trap 'cleanup; exit 129' HUP
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
-mkdir -p "$target_dir/.contexture/tmp" || die 2 "cannot create $target_dir/.contexture/tmp"
+mkdir -p "$target_dir/.contexture/tmp" || die 2 "cannot create the installer's scratch folder under $target_dir (check its permissions, then retry)"
 
 if command -v mktemp >/dev/null 2>&1; then
   stage_dir=$(mktemp -d "$target_dir/.contexture/tmp/install.$$.XXXXXX" 2>/dev/null) || stage_dir=""
@@ -673,7 +673,7 @@ if [ -z "$stage_dir" ]; then
     si=$((si + 1))
   done
 fi
-[ -n "$stage_dir" ] || die 2 "cannot create staging directory under $target_dir/.contexture/tmp"
+[ -n "$stage_dir" ] || die 2 "cannot create the install staging folder under $target_dir (check permissions and free space, then retry)"
 
 src_root=""
 if [ "$from_kind" = "dir" ]; then
@@ -746,7 +746,7 @@ save_engine_entry() {
   if [ -e "$stage_dir/payload/.contexture/$se_name" ]; then
     return 0
   fi
-  cp -Rp "$target_dir/.contexture/$se_name" "$stage_dir/keep/$se_name" || die 2 "cannot back up .contexture/$se_name"
+  cp -Rp "$target_dir/.contexture/$se_name" "$stage_dir/keep/$se_name" || die 2 "cannot back up the existing $se_name entry before replacing it (check the workspace folder's permissions, then retry)"
   saved_names="${saved_names}$se_name
 "
 }
@@ -758,13 +758,13 @@ for entry in "$stage_dir/payload/.contexture"/*; do
   ename=${entry##*/}
   if [ -e "$target_dir/.contexture/$ename" ] || [ -L "$target_dir/.contexture/$ename" ]; then
     if [ -d "$target_dir/.contexture/$ename" ] && [ ! -L "$target_dir/.contexture/$ename" ] && [ -d "$entry" ]; then
-      cp -Rp "$target_dir/.contexture/$ename" "$stage_dir/keep/$ename" || die 2 "cannot back up .contexture/$ename"
+      cp -Rp "$target_dir/.contexture/$ename" "$stage_dir/keep/$ename" || die 2 "cannot back up the existing $ename entry before replacing it (check the workspace folder's permissions, then retry)"
       saved_names="${saved_names}$ename
 "
       merge_tree
       rm -rf "$entry"
     else
-      mv "$target_dir/.contexture/$ename" "$stage_dir/keep/$ename" || die 2 "cannot back up .contexture/$ename"
+      mv "$target_dir/.contexture/$ename" "$stage_dir/keep/$ename" || die 2 "cannot back up the existing $ename entry before replacing it (check the workspace folder's permissions, then retry)"
       saved_names="${saved_names}$ename
 "
       place_entry
@@ -793,7 +793,7 @@ case "$agents_disp" in
   preserve)
     created_root_names="${created_root_names}.contexture/tmp/AGENTS.loader.md
 "
-    cp -p "$src_root/base/AGENTS.md" "$target_dir/.contexture/tmp/AGENTS.loader.md" || die 2 "cannot stage .contexture/tmp/AGENTS.loader.md"
+    cp -p "$src_root/base/AGENTS.md" "$target_dir/.contexture/tmp/AGENTS.loader.md" || die 2 "cannot stage the loader file in the installer's scratch folder under $target_dir (check permissions and free space, then retry)"
     ;;
 esac
 

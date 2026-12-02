@@ -120,7 +120,7 @@ describe.concurrent('the legacy layer cleanup (the composer default mode, until 
     const r = await compose(sb);
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('compose: composed AGENTS.generated.md');
-    expect(r.stderr).toContain('compose: error: cannot remove the legacy .contexture/laws/AGENTS.generated.md, the root layer already written');
+    expect(r.stderr).toContain('compose: error: cannot remove the legacy generated law layer, the root layer already written; check its permissions or remove it, then run ctx compose again');
     expect(r.stderr).not.toContain('removed legacy');
     expect(existsSync(legacy)).toBe(true);
     expect(count(layer(sb), /^@boot$/)).toBe(1);

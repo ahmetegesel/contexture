@@ -268,7 +268,7 @@ describe.concurrent('ctx package uninstall: the data answer', () => {
     expect(existsSync(extPath(sb, '.state'))).toBe(false);
     expect(existsSync(join(sb, 'memos/a/b'))).toBe(false);
     const again = await uninstall(sb, 'pkg-memos', '--delete-data');
-    expect([again.code, again.stderr]).toEqual([1, 'package-uninstall: package \'pkg-memos\' is not installed (no record at .contexture/extensions/.state/pkg-memos.files)\n']);
+    expect([again.code, again.stderr]).toEqual([1, "package-uninstall: package 'pkg-memos' is not installed; check the name or install it first\n"]);
   });
 
   it('[the-engine-r22] ctx package list prints one line per kept namespace before the closing line: the package that kept it, its key count (unknown when the count fails), and the two ways forward, naming no storage path', async () => {
