@@ -185,7 +185,7 @@ pub fn embed() {
 /// One write of the drawer's configuration under its lock; its exit code, each refusal's line
 /// printed. A restore answers 3 and writes nothing when the configuration's bytes differ from
 /// the expected file's (another writer changed it).
-pub fn write(ctx: &[u8], key: &[u8], mode: Mode) -> i32 {
+pub fn write(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> i32 {
     match apply(ctx, key, mode) {
         Ok(()) => 0,
         Err((rc, l)) if l.is_empty() => rc,
@@ -200,7 +200,7 @@ fn fail(rc: i32, l: &[u8]) -> Done {
 }
 
 /// The write, its refusal's exit code and line returned unprinted (a restore's 3 with none).
-pub fn apply(ctx: &[u8], key: &[u8], mode: Mode) -> Done {
+pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
     if !matches!(mode, Mode::Restore(_)) {
         key_ok(key).map_err(|e| (1, e))?;
     }
@@ -230,7 +230,7 @@ pub fn apply(ctx: &[u8], key: &[u8], mode: Mode) -> Done {
     rc
 }
 
-fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
+fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
     let dir = q(&[ctx, b"/tmp/locks"]);
     if !mkdir_p(&dir) {
         return fail(

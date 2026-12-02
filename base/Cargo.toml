@@ -22,6 +22,7 @@ dead_code = "deny"
 unused_mut = "deny"
 unused_lifetimes = "deny"
 trivial_numeric_casts = "deny"
+elided_lifetimes_in_paths = "deny"
 
 [workspace.lints.clippy]
 all = "deny"

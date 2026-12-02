@@ -545,7 +545,7 @@ impl Dl {
         }
     }
 
-    fn write(&mut self, key: &[u8], mode: Mode) -> i32 {
+    fn write(&mut self, key: &[u8], mode: Mode<'_>) -> i32 {
         self.note_key(key);
         match apply(&self.drawer, key, mode) {
             Ok(()) => {

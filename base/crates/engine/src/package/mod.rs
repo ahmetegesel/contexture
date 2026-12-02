@@ -384,7 +384,7 @@ fn create(p: &[u8]) -> Option<std::fs::File> {
 /// A held step: the child started in a process group of its own with stdin the null device,
 /// its group noted in the note folder (the driver run's, else the scratch) while it runs, and
 /// waited for; a signal that arrived meanwhile stops it and is answered instead of its status.
-pub(crate) fn held(part: impl Into<Part>, out: Out, note: &[u8]) -> S<i32> {
+pub(crate) fn held(part: impl Into<Part>, out: Out<'_>, note: &[u8]) -> S<i32> {
     let (mut a, mut b) = match part.into() {
         Part::Missing(line) => {
             say(b"ctx", &line);

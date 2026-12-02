@@ -285,7 +285,7 @@ struct Opts<'a> {
 
 /// One root of the walk as its JSON object: absent, link, unreadable, or walked; Err(4) when
 /// the sweep's plan holds an item that is, or holds, a symbolic link at a document's key path.
-fn lo_root(d: &Drv, dir: &[u8], o: &Opts) -> Result<Plan, i32> {
+fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
     let none = |s: &[u8]| Plan {
         json: s.to_vec(),
         walked: false,

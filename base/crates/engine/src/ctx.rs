@@ -162,7 +162,7 @@ fn exec(mut c: Command, file: &[u8]) -> i32 {
 
 /// A module target: discovery's warnings on every attempt, then its help forms, --diagnose, or
 /// a verb.
-fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
+fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
     let mods = h.listed();
     if target == b"session" {
         put(To::Err, b"ctx session retired: use ctx unit\n");
@@ -331,7 +331,7 @@ fn run(
 
 /// verb_help_first: a sole -h or --help after the verb prints its table rc 0; followed by
 /// anything it refuses rc 1.
-fn help_first(h: &mut Help, m: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32> {
+fn help_first(h: &mut Help<'_>, m: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32> {
     let f = args.first().filter(|f| *f == b"--help" || *f == b"-h")?;
     if args.len() == 1 {
         h.verb(m, v, To::Out);
@@ -358,7 +358,7 @@ fn help_first(h: &mut Help, m: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32>
 /// is its subcommand slot: an unknown word refuses rc 1 with the verb's table on stderr; after
 /// a declared one a sole -h or --help prints the section's table rc 0, followed by anything it
 /// refuses rc 1.
-fn sub_first(h: &mut Help, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32> {
+fn sub_first(h: &mut Help<'_>, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32> {
     let s = args.first().filter(|s| s.first() != Some(&b'-'))?;
     let names = h.subs(m, md, v);
     if names.is_empty() {
@@ -397,7 +397,7 @@ fn sub_first(h: &mut Help, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> O
 
 /// verb_help_sub: ctx <module> help <verb> <sub> prints the section's table rc 0; a name no
 /// section declares refuses rc 1 with the verb's table on stderr; a further argument refuses.
-fn help_sub(h: &mut Help, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> i32 {
+fn help_sub(h: &mut Help<'_>, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> i32 {
     let names = h.subs(m, md, v);
     let Some(s) = args.first() else { return 1 };
     if !names.contains(s) {

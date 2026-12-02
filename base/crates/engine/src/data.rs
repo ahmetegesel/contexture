@@ -79,7 +79,7 @@ impl Call {
         self.call(method, args, Source::Stdin)
     }
 
-    fn call(&self, method: &[u8], args: &[&[u8]], source: Source) -> Result<Vec<u8>, Fail> {
+    fn call(&self, method: &[u8], args: &[&[u8]], source: Source<'_>) -> Result<Vec<u8>, Fail> {
         let some = resolver(&self.root).ok_or_else(|| Fail {
             rc: 2,
             stderr: q(&[
