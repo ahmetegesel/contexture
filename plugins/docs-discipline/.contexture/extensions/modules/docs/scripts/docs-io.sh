@@ -1,7 +1,7 @@
 # docs-io.sh: the docs module's one door to the corpus (sourced by every verb; never run,
-# so it carries no summary line and discovery ignores it). It is the only file of the module
-# that reaches the corpus or composes a doc's path: the verbs and their engines receive the
-# paths it hands them.
+# so it carries no summary line and discovery ignores it). It and its private
+# docs-codec.awk are the only files of the module that reach the corpus or compose a doc's
+# path: the verbs and their engines receive the paths it hands them.
 #
 # The corpus is reached through ctx _data, the private doorway a module's own programs use:
 # the engine names this module in CTX_MODULE and its folder in CTX_MODULE_DIR, so the
@@ -1372,19 +1372,23 @@ docs_get() {
 }
 
 # docs_read_addr <argument>: rc 0 and RD_REPO/RD_SLUG when the argument is a doc's logical
-# address docs/<repo>/<slug>.md (any prefix the caller put before docs/); rc 1 otherwise
+# address docs/<repo>/<slug>.md (any prefix the caller put before the docs component, the
+# parse docs_args shares, so a repo named docs reads too); rc 1 otherwise
 docs_read_addr() {
   case "$1" in
-    *docs/*.md) ra_rest=${1##*docs/} ;;
+    *docs/*.md) ;;
     *) return 1 ;;
   esac
-  ra_repo=${ra_rest%%/*}
-  ra_slug=${ra_rest#*/}
-  [ "$ra_slug" != "$ra_rest" ] || return 1
-  case "$ra_slug" in */*) return 1 ;; esac
-  ra_slug=${ra_slug%.md}
-  docs_key_valid "$ra_repo" && docs_key_valid "$ra_slug" || return 1
-  RD_REPO=$ra_repo
+  ra_s=${1##*/}
+  ra_rest=${1%/*}
+  ra_r=${ra_rest##*/}
+  case "$ra_rest" in */*) ra_up=${ra_rest%/*} ;; *) ra_up="" ;; esac
+  ra_d=${ra_up##*/}
+  [ "$ra_d" = "docs" ] && [ -n "$ra_r" ] || return 1
+  ra_slug=${ra_s%.md}
+  [ "$ra_slug" != "$ra_s" ] || return 1
+  docs_key_valid "$ra_r" && docs_key_valid "$ra_slug" || return 1
+  RD_REPO=$ra_r
   RD_SLUG=$ra_slug
   return 0
 }

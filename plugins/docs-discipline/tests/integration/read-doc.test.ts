@@ -85,4 +85,17 @@ describe('ctx docs read: the stored bytes at the logical address and the hash on
     const r = await docs(fresh(empty), ['read', '--hash']);
     expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'ctx docs read: the corpus is empty\n']);
   });
+
+  it.for(DRIVERS)('[docs-module-r27] a repo named docs is addressable in every form (%s)', async (driver) => {
+    const own = await seed(async (sb) => {
+      addModule(sb);
+      await putDocs(sb, driver, { 'docs/odd': EOL });
+    }, driver, `read-doc-repo-docs-${driver}`);
+    const direct = await docs(fresh(own), ['read', 'docs', 'odd']);
+    expect([direct.code, direct.stdout]).toEqual([0, EOL]);
+    const address = await docs(fresh(own), ['read', 'docs/docs/odd.md']);
+    expect([address.code, address.stdout]).toEqual([0, EOL]);
+    const hash = await docs(fresh(own), ['read', '--hash', 'docs/docs/odd.md']);
+    expect([hash.code, hash.stdout]).toEqual([0, `docs/docs/odd.md\t${sha(EOL)}\n`]);
+  });
 });
