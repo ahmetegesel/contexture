@@ -153,10 +153,16 @@ describe.skipIf(!sqliteFts5 || !compilerApi())('the docs side through the read v
     expect(install.code, install.stdout + install.stderr).toBe(0);
     const write = await docsVerb(repo, ['mydocs', 'write', 'orders', 'order-flow'], FIXTURE_DOC);
     expect(write.code, write.stderr).toBe(0);
+    for (const [r, slug] of [['notes', 'page'], ['guides', 'start']]) {
+      const body = `@doc capability ${slug}\n  repo: ${r}\n  description: "an alias corpus page"\n  sources: [src/**]\n`;
+      const extra = await docsVerb(repo, ['mydocs', 'write', r, slug], body);
+      expect(extra.code, extra.stderr).toBe(0);
+    }
     withCode(repo);
     await indexed(repo);
-    expect(docs(repo)).toEqual(['doc:orders:order-flow']);
-    expect(docFiles(repo)).toEqual([`docs/orders/order-flow.md ${FIXTURE_HASH}`]);
+    expect(docs(repo)).toEqual(['doc:guides:start', 'doc:notes:page', 'doc:orders:order-flow']);
+    expect(docFiles(repo)).toHaveLength(3);
+    expect(docFiles(repo)).toContain(`docs/orders/order-flow.md ${FIXTURE_HASH}`);
     expect(meta(repo)).toBe('docs|read');
     const edit = await docsVerb(repo, ['mydocs', 'replace', 'orders', 'order-flow', '--old=A cart is validated before it is priced', '--new=A refreshed rule holds', '--count=1']);
     expect(edit.code, edit.stderr).toBe(0);
