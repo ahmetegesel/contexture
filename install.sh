@@ -30,9 +30,14 @@ options:
   --plugins=<list>        Comma-separated catalog plugin names, or 'none'
   --tag=<vX.Y.Z>          Pin an exact release tag (mutually exclusive with --from)
   --from=<path>           Install offline from a local directory or .tar.gz/.tar archive
+                          (a directory must hold base/.contexture/ctx for this host,
+                          base/.contexture/ctx.exe on Windows, before any write)
   --dir=<path>            Target workspace directory (default: .)
   --dry-run               Print the resolved installation plan without writing files
   --help, -h              Print this usage message and exit
+
+A failed install removes what it placed or leaves a stage note the next run
+settles, so a rerun with a good source installs.
 EOF
 }
 
