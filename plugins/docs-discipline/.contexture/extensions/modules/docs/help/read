@@ -1,0 +1,9 @@
+summary: read a doc's stored bytes at its logical address, or every doc's address with its content hash
+usage: ctx docs read <repo> <slug>
+usage: ctx docs read docs/<repo>/<slug>.md
+usage: ctx docs read --hash [<repo> [<slug>]]
+help: prints exactly the stored bytes of one doc and nothing else, so a caller that needs the corpus bytes reads them without a projection: <repo> <slug> and the logical address docs/<repo>/<slug>.md name the same doc, whatever the caller's spelling and whatever the storage driver
+help: --hash prints one line per selected doc, docs/<repo>/<slug>.md and the sha256 of its stored bytes separated by a tab; no argument selects the whole corpus, a repo selects its docs, and a repo and a slug select one doc
+help: the hash is the storage layer's own fingerprint of the stored bytes, so a caller compares freshness without reading the corpus; the bytes form is the same read the hash names, and the hash form of a doc that vanished since the answer is left out
+help: exit codes: 0 the read printed; 1 a doc or repo the corpus lacks, or a malformed address; 2 a storage failure
+help: example: ctx docs read --hash workspace

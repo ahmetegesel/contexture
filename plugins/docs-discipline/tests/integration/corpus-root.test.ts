@@ -149,17 +149,14 @@ for (const install of INSTALLS) {
       expect(r.stdout).not.toContain('FRESH: workspace > gw-unit');
     });
 
-    it('[docs-module-r16, the-engine-r21] roots the storage core cannot list refuse the gate and the check rc 2 with the library\'s line', async () => {
+    it('[docs-module-r16, the-engine-r21] the root answer names this module alone, so a foreign module data file cannot refuse the gate or the check', async () => {
       const sb = fresh(tracked);
       mkdirSync(join(sb, '.contexture/modules/broken'), { recursive: true });
       writeFileSync(join(sb, '.contexture/modules/broken/data'), 'root: /outside\nkey: <a>\n');
-      const line = /^store\.roots: error: a module's data file cannot be read, so no root list is answered \(.+\) \(ERR_STORAGE_READ\)$/m;
       const gate = await verb(sb, ['gate']);
-      expect([gate.code, gate.stdout]).toEqual([2, '']);
-      expect(gate.stderr).toMatch(line);
-      const check = await verb(sb, ['check', 'workspace'], 'M\tsrc/gw.sh\n');
-      expect([check.code, check.stdout]).toEqual([2, '']);
-      expect(check.stderr).toMatch(line);
+      expect(gate.code, gate.stdout + gate.stderr).toBe(0);
+      const check = await verb(sb, ['check', 'workspace'], 'M\tsrc/gw.sh\nM\tdocs/workspace/gw-unit.md\n');
+      expect(check.code, check.stdout + check.stderr).toBe(0);
     });
   });
 }

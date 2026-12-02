@@ -21,23 +21,8 @@ if docs_file_form "$first"; then
         ;;
     esac
   done
-  # the backlog-file form: a value another module stores is never read as a file (the
-  # single store)
-  docs_record_file "$first"
-  case $? in
-    0)
-      echo "ctx docs nudge: a path inside another module's storage root is read through that module, never as a file; a record artifact through its unit: ctx docs nudge <unit> [--task=<slug>]... [<repo>...]" >&2
-      exit 1
-      ;;
-    2)
-      if [ "$DOCS_RF_WHY" = core ]; then
-        echo "ctx docs nudge: no storage core lists the storage layer's roots, so the file is not read (need: the storage core) (ERR_DRIVER_NOT_FOUND)" >&2
-      else
-        echo "ctx docs nudge: the storage core cannot list every module's storage roots (a module data file it cannot read refuses the whole list, never a partial one) or cannot name this module's own namespace, so the file is not read (ERR_STORAGE_READ)" >&2
-      fi
-      exit 2
-      ;;
-  esac
+  # the backlog-file form reads a backlog outside the record; the record's own tasks go
+  # through the unit form, which addresses its artifacts through ctx unit, never as files
   docs_args 0 1 "$@" || exit $?
   docs_no_display
   docs_exec "$dir/docs-nudge.awk" "$first"

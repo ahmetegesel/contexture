@@ -52,17 +52,21 @@ scratch	install.sh	scand	assigned $target_dir/.contexture/tmp/install.$$.$si
 scratch	install.sh	stage_dir	assigned $(mktemp -d $target_dir/.contexture/tmp/install.$$.XXXXXX 2>/dev/null)
 scratch	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	RUN_DIR	assigned $(mktemp -d $SCRATCH_BASE/ast-doc-index.XXXXXX 2>/dev/null)
 scratch	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	SCRATCH_BASE	assigned ${CTX_SCRATCH_ROOT:-$DRAWER/.contexture/tmp}
-scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_GRAMMAR	assigned $DOCS_SCRATCH/grammar
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_MOUNT	assigned $DOCS_SCRATCH/corpus
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_PATHS	assigned $DOCS_SCRATCH/paths
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_PAYLOAD	assigned $DOCS_SCRATCH/payload
+scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_PLAN	assigned $DOCS_SCRATCH/plan
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_SCRATCH	assigned $(mktemp -d $ds_base/docs-io.XXXXXX 2>/dev/null)
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_SHEBANG_LIST	assigned $DOCS_SCRATCH/shebangs
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_UNIVERSE_LIST	assigned $DOCS_SCRATCH/universe
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_UNREAD	assigned $DOCS_SCRATCH/unread
+scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_WFPS	assigned $DOCS_SCRATCH/fps
+scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_WIRE	assigned $DOCS_SCRATCH/wire
+scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_WTREE	assigned $DOCS_SCRATCH/write
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	UNREAD	assigned ${DOCS_UNREAD}
-scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	dd_new	assigned $DOCS_SCRATCH/new
-scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	dd_old	assigned $DOCS_SCRATCH/old
+scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	da_new	assigned $DOCS_SCRATCH/new
+scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	da_old	assigned $DOCS_WTREE/docs/$da_key.md
+scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	dm_new	assigned $DOCS_SCRATCH/m$dm_idx.new
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	ds_base	assigned ${TMPDIR:-/tmp}
 scratch	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	FIXTURE_DIR	assigned $DOCS_SCRATCH/matrix
 from	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	DOCS_SCRATCH	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh
@@ -149,3 +153,5 @@ payload	install.sh	the installer places the drawer code, the catalog, and the lo
 # store
 # tmp-fallback
 tmp-fallback	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	the docs module's scratch falls back to the system temp when the drawer cannot hold it	  ds_base="${TMPDIR:-/tmp}"
+payload	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-codec.awk	the decoded doc lands in the module scratch file its caller names	    if (length(chunk) >= 240) { printf "%s", chunk > path; chunk = "" }
+payload	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-codec.awk	the decoded doc lands in the module scratch file its caller names	  if (chunk != "") printf "%s", chunk > path

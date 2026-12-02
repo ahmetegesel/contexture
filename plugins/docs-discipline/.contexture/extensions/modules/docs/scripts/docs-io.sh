@@ -1,16 +1,16 @@
-# docs-io.sh: the docs module's one door to the corpus (sourced by the read verbs query,
-# audit, check, gate, and nudge; never run, so it carries no summary line and discovery
-# ignores it). It is the only file of the module that calls a store function or composes a
-# doc's path: the verbs and their engines receive the paths it hands them.
+# docs-io.sh: the docs module's one door to the corpus (sourced by every verb; never run,
+# so it carries no summary line and discovery ignores it). It is the only file of the module
+# that reaches the corpus or composes a doc's path: the verbs and their engines receive the
+# paths it hands them.
 #
-# The corpus is served by the configured storage driver through the generic storage layer
-# (the capability store, asked through the storage core library). A verb reads it through
-# the library's store_list and store_get: the docs module materializes the returned bytes into its own scratch at
-# docs/<repo>/<slug>.md and the engines parse those files. No driver parses a doc. Every
-# driver call runs with the workspace root as its cwd and CTX_ROOT, an inherited CTX_DIR
-# unset, and stdin from /dev/null (the check's delta on stdin stays the verb's). Every write
-# pipeline holds the library's lock of the module's namespace across its read, edit, and put, so
-# two writers of one doc both land and two creators of one slug never both pass the check.
+# The corpus is reached through ctx _data, the private doorway a module's own programs use:
+# the engine names this module in CTX_MODULE and its folder in CTX_MODULE_DIR, so the
+# doorway opens this module's own namespace and every storage gate, the uninstall answer,
+# and the storage move cover it unchanged. Reads use one ctx _data scan (or list) decoded by
+# the module's own docs-codec.awk into the verb's scratch at docs/<repo>/<slug>.md; writes
+# read the repo's docs and their fingerprints through ctx _data get --raw, audit the repo in
+# that tree, and commit one conditioned ctx _data batch that puts every doc read, so the
+# whole repo lands together or the write retries. No driver parses a doc.
 #
 # The display rule: every doc path a verb prints is the logical address
 # docs/<repo>/<slug>.md, whatever the caller's spelling and whatever the driver. Scratch
@@ -22,9 +22,7 @@ DOCS_VERB=""
 DOCS_MODULE=""
 DOCS_ROOT=""
 DOCS_ROOT_P=""
-DOCS_RESOLVER=""
-DOCS_LIB=""
-DOCS_JSON=""
+DOCS_CTX=""
 DOCS_SCRATCH=""
 DOCS_MOUNT=""
 DOCS_KEYS=""
@@ -33,14 +31,20 @@ DOCS_CD=0
 DOCS_PATHS=""
 DOCS_ERR=""
 DOCS_SINCE_REV=""
-DOCS_RF_WHY=""
+DOCS_LOADED=""
+DOCS_WTREE=""
+DOCS_WKEYS=""
+DOCS_WFPS=""
+DOCS_PLAN=""
+DOCS_WIRE=""
+DOCS_READ_FP=""
+DOCS_RETRIES=5
 
 # docs_io_init <scripts dir> <verb>: the module's installed name (its folder's, so an
 # install under an alias names itself), the workspace root as the verbs resolve it
 # (DOCS_WORKSPACE_ROOT, then CTX_ROOT, then the walk up to the .contexture drawer's
-# parent) and the storage core's resolver, library, and JSON decoder, all absolute from
-# CTX_ROOT (the core drawer, then the base mirror), never a relative climb from the
-# module folder
+# parent), and the ctx runtime the private data doorway runs through (CTX_BIN when the
+# engine exported it, else the runtime at the workspace root).
 docs_io_init() {
   DOCS_MODULE=${1%/*}
   DOCS_MODULE=${DOCS_MODULE##*/}
@@ -53,75 +57,56 @@ docs_io_init() {
   [ -n "$di_root" ] || di_root=$(CDPATH= cd -- "$1/../../.." && pwd)
   DOCS_ROOT="${DOCS_WORKSPACE_ROOT:-${CTX_ROOT:-$di_root}}"
   DOCS_ROOT_P=$(CDPATH= cd -- "$DOCS_ROOT" 2>/dev/null && pwd) || DOCS_ROOT_P=""
-  # the storage core resolves from CTX_ROOT, never a relative walk: the docs module may
-  # sit under the extension root, one level deeper than the workspace modules root, so a
-  # relative climb would leave the core's tree. The core drawer and the base mirror are
-  # tried in that order for the resolver, the library, and the JSON decoder alike.
-  di_ctx="${CTX_ROOT:-$DOCS_ROOT}"
-  DOCS_RESOLVER=""
-  for di_c in "$di_ctx/.contexture/storage/scripts/driver-resolver" \
-              "$di_ctx/base/.contexture/storage/scripts/driver-resolver"; do
-    if [ -x "$di_c" ]; then DOCS_RESOLVER=$di_c; break; fi
-  done
-  DOCS_LIB=""
-  for di_c in "$di_ctx/.contexture/storage/scripts/library" \
-              "$di_ctx/base/.contexture/storage/scripts/library"; do
-    if [ -f "$di_c" ]; then DOCS_LIB=$di_c; break; fi
-  done
-  DOCS_JSON=""
-  for di_c in "$di_ctx/.contexture/storage/scripts/json.awk" \
-              "$di_ctx/base/.contexture/storage/scripts/json.awk"; do
-    if [ -f "$di_c" ]; then DOCS_JSON=$di_c; break; fi
-  done
-  if [ -n "$DOCS_LIB" ]; then
-    CTX_STORE_ROOT="$DOCS_ROOT"
-    CTX_STORE_RESOLVER="$DOCS_RESOLVER"
-    export CTX_STORE_ROOT CTX_STORE_RESOLVER
-    . "$DOCS_LIB"
+  DOCS_CTX=""
+  if [ -n "${CTX_BIN:-}" ] && [ -x "$CTX_BIN" ]; then
+    DOCS_CTX=$CTX_BIN
+  elif [ -x "$DOCS_ROOT/.contexture/ctx" ]; then
+    DOCS_CTX=$DOCS_ROOT/.contexture/ctx
   fi
   return 0
 }
 
-# docs_require: the configured driver serves the store contract (store), else rc 2 with the
-# resolver's message and the verb's own line
+# docs_require: the doorway is available to this program, else rc 2 naming the need. The
+# storage capability itself is checked by the first ctx _data call, whose refusal is the
+# resolver's own, so a driver without the store contract reads exactly as it does there.
 docs_require() {
-  if [ -z "$DOCS_LIB" ] || [ -z "$DOCS_RESOLVER" ]; then
-    printf '%s: the storage core library is not installed (need: the storage core) (ERR_DRIVER_NOT_FOUND)\n' "$DOCS_VERB" >&2
+  if [ -z "$DOCS_CTX" ]; then
+    printf '%s: no ctx runtime serves the module (need: ctx at the workspace root) (ERR_DRIVER_NOT_FOUND)\n' "$DOCS_VERB" >&2
     return 2
   fi
   if [ -z "$DOCS_ROOT_P" ]; then
     printf '%s: the workspace root is not a folder (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" >&2
     return 2
   fi
-  if store_require store < /dev/null; then
-    return 0
-  fi
-  printf '%s: the configured storage driver does not serve the store contract (store)\n' "$DOCS_VERB" >&2
-  return 2
-}
-
-# docs_lock: the storage library's lock of the docs namespace, taken by every write pipeline
-# before its first read and released after its last store call (and by the exit cleanup, so
-# a signal frees it): a concurrent writer waits up to 60 s, then refuses with the library's
-# line under the verb's name (ERR_STORAGE_LOCKED); a base whose library has no lock refuses
-# rc 2 naming the need
-docs_lock() {
-  if ! command -v lib_lock > /dev/null 2>&1; then
-    printf '%s: the storage core library has no lock (need: the storage core of this release) (ERR_DRIVER_NOT_FOUND)\n' "$DOCS_VERB" >&2
+  if [ -z "${CTX_MODULE:-}" ] || [ -z "${CTX_MODULE_DIR:-}" ]; then
+    printf '%s: ctx did not start this program for a module (need: CTX_MODULE and CTX_MODULE_DIR) (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" >&2
     return 2
   fi
-  if lib_lock 2> "$DOCS_SCRATCH/lock.err"; then
-    return 0
-  else
-    dl_rc=$?
+  return 0
+}
+
+# docs_data <operation>...: one call at the private doorway; the caller redirects its
+# answers and its stdin. The engine exports the caller tag and folder, so the doorway opens
+# this module's own namespace and nothing else.
+docs_data() {
+  "$DOCS_CTX" _data "$@"
+}
+
+# docs_refuse <rc> <err file>: the doorway's or the storage layer's first refusal line as
+# the verb's own, its function prefix stripped
+docs_refuse() {
+  dr_rc=$1
+  dr_line=$(head -n 1 "$2" 2>/dev/null)
+  if [ -n "$dr_line" ]; then
+    case "$dr_line" in
+      *": error: "*) dr_line=${dr_line#*: error: } ;;
+    esac
+    printf '%s: %s\n' "$DOCS_VERB" "$dr_line" >&2
   fi
-  dl_msg=$(head -n 1 "$DOCS_SCRATCH/lock.err")
-  printf '%s: %s\n' "$DOCS_VERB" "${dl_msg#lib.lock: error: }" >&2
-  return "$dl_rc"
+  return "$dr_rc"
 }
 
 docs_io_cleanup() {
-  [ -z "${LIB_LOCK:-}" ] || lib_unlock
   if [ -n "$DOCS_SCRATCH" ]; then
     rm -rf "$DOCS_SCRATCH"
     DOCS_SCRATCH=""
@@ -154,28 +139,85 @@ docs_scratch() {
   return 0
 }
 
-# docs_keys [<repo>]: DOCS_KEYS holds one <repo>/<slug> per line in the store's bytewise
-# order (the module pattern filters the list); rc 1 for a repo the corpus lacks (quiet: the
-# verb names it), rc 2 when the store fails (its message kept)
-docs_keys() {
+# docs_list_all: DOCS_ALL, every key of this module's namespace in the store's order,
+# through one ctx _data list; rc 2 with the doorway's or the storage layer's line
+docs_list_all() {
   docs_scratch || return 2
-  if ! store_list < /dev/null > "$DOCS_SCRATCH/list.json" 2> "$DOCS_SCRATCH/list.err"; then
-    dk_rc=$?
-    DOCS_KEYS=""
-    cat "$DOCS_SCRATCH/list.err" >&2
-    return "$dk_rc"
+  docs_data list > "$DOCS_SCRATCH/all.json" 2> "$DOCS_SCRATCH/all.err"
+  dl_rc=$?
+  if [ "$dl_rc" -ne 0 ]; then
+    DOCS_ALL=""
+    docs_refuse "$dl_rc" "$DOCS_SCRATCH/all.err"
+    return "$dl_rc"
   fi
-  if [ -z "$DOCS_JSON" ]; then
-    printf '%s: the storage answer decoder is missing (need: the storage core) (ERR_DRIVER_NOT_FOUND)\n' "$DOCS_VERB" >&2
-    DOCS_KEYS=""
+  if ! DOCS_ALL=$(LC_ALL=C awk -f "$DOCS_DIR/docs-codec.awk" -v mode=keys < "$DOCS_SCRATCH/all.json" 2> "$DOCS_SCRATCH/codec.err"); then
+    cat "$DOCS_SCRATCH/codec.err" >&2
+    DOCS_ALL=""
     return 2
   fi
-  if ! awk -f "$DOCS_JSON" < "$DOCS_SCRATCH/list.json" > "$DOCS_SCRATCH/list.flat" 2> "$DOCS_SCRATCH/json.err"; then
-    cat "$DOCS_SCRATCH/json.err" >&2
-    DOCS_KEYS=""
+  return 0
+}
+
+# docs_repo_list <repo>: that repo's keys, one per line, through one ctx _data list with the
+# repo's prefix; rc 2 with the refusal
+docs_repo_list() {
+  docs_data list "$1/" > "$DOCS_SCRATCH/repo.json" 2> "$DOCS_SCRATCH/repo.err"
+  rl_rc=$?
+  if [ "$rl_rc" -ne 0 ]; then
+    docs_refuse "$rl_rc" "$DOCS_SCRATCH/repo.err"
+    return "$rl_rc"
+  fi
+  LC_ALL=C awk -f "$DOCS_DIR/docs-codec.awk" -v mode=keys < "$DOCS_SCRATCH/repo.json"
+}
+
+# docs_load: the whole corpus once per verb through one ctx _data scan, decoded by the
+# module's own docs-codec.awk into DOCS_MOUNT/docs/<repo>/<slug>.md; DOCS_ALL and DOCS_KEYS
+# then hold the keys. A script failure is the module's own (rc 2); a store refusal is the
+# storage layer's, under the verb's name
+docs_load() {
+  [ -n "$DOCS_LOADED" ] && return 0
+  docs_scratch || return 2
+  DOCS_MOUNT="$DOCS_SCRATCH/corpus"
+  rm -rf "$DOCS_MOUNT"
+  mkdir -p "$DOCS_MOUNT/docs" || {
+    printf '%s: cannot make its corpus scratch (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
+    return 2
+  }
+  docs_data scan > "$DOCS_SCRATCH/scan.json" 2> "$DOCS_SCRATCH/scan.err"
+  dl_rc=$?
+  if [ "$dl_rc" -ne 0 ]; then
+    docs_refuse "$dl_rc" "$DOCS_SCRATCH/scan.err"
+    return "$dl_rc"
+  fi
+  if ! LC_ALL=C awk -f "$DOCS_DIR/docs-codec.awk" -v mode=items < "$DOCS_SCRATCH/scan.json" > "$DOCS_SCRATCH/scan.map" 2> "$DOCS_SCRATCH/codec.err"; then
+    cat "$DOCS_SCRATCH/codec.err" >&2
+    printf '%s: cannot read the corpus answer (ERR_STORAGE_READ)\n' "$DOCS_VERB" >&2
     return 2
   fi
-  DOCS_ALL=$(awk -F= '$1 ~ /^keys\.[0-9]+$/ { print substr($0, index($0, "=") + 1) }' "$DOCS_SCRATCH/list.flat")
+  dl_tab=$(printf '\t')
+  while IFS="$dl_tab" read -r dl_k dl_b; do
+    [ -n "$dl_k" ] || continue
+    mkdir -p "$DOCS_MOUNT/docs/${dl_k%/*}" || {
+      printf '%s: cannot stage the corpus (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
+      return 2
+    }
+  done < "$DOCS_SCRATCH/scan.map"
+  if ! LC_ALL=C awk -f "$DOCS_DIR/docs-codec.awk" -v mode=decode -v mount="$DOCS_MOUNT" < "$DOCS_SCRATCH/scan.map" 2> "$DOCS_SCRATCH/codec.err"; then
+    cat "$DOCS_SCRATCH/codec.err" >&2
+    printf '%s: cannot stage the corpus (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
+    return 2
+  fi
+  DOCS_ALL=$(cut -f1 "$DOCS_SCRATCH/scan.map")
+  DOCS_KEYS=$DOCS_ALL
+  DOCS_LOADED=1
+  return 0
+}
+
+# docs_keys [<repo>]: DOCS_KEYS holds one <repo>/<slug> per line in the store's bytewise
+# order (the scan keeps the store's order); rc 1 for a repo the corpus lacks (quiet: the
+# verb names it), rc 2 when the doorway fails (its line kept)
+docs_keys() {
+  docs_load || return $?
   if [ -n "${1:-}" ]; then
     DOCS_KEYS=$(printf '%s\n' "$DOCS_ALL" | DOCS_SEL="$1/" awk 'NF && index($0, ENVIRON["DOCS_SEL"]) == 1')
     [ -n "$DOCS_KEYS" ] && return 0
@@ -185,8 +227,8 @@ docs_keys() {
   return 0
 }
 
-# docs_select <repo>: DOCS_KEYS narrowed from the whole list (DOCS_ALL, one store call per
-# verb) to that repo's docs, the order kept; rc 1 when the corpus holds none
+# docs_select <repo>: DOCS_KEYS narrowed from the whole list (DOCS_ALL, one scan per verb)
+# to that repo's docs, the order kept; rc 1 when the corpus holds none
 docs_select() {
   DOCS_KEYS=$(printf '%s\n' "$DOCS_ALL" | DOCS_SEL="$1/" awk 'NF && index($0, ENVIRON["DOCS_SEL"]) == 1')
   [ -n "$DOCS_KEYS" ] && return 0
@@ -200,52 +242,10 @@ docs_key_valid() {
   return 0
 }
 
-# docs_materialize: every key of DOCS_KEYS read through one batched store.get into the
-# module's scratch at DOCS_MOUNT/docs/<repo>/<slug>.md; the engines parse those bytes, never
-# a driver. A refused batch or a key gone since the list replays the reads one key at a
-# time, so the verb fails with the very line a one key read prints
+# docs_materialize: the selected docs are already in DOCS_MOUNT from the one scan; kept as
+# the name the read paths share
 docs_materialize() {
-  docs_scratch || return 2
-  DOCS_MOUNT="$DOCS_SCRATCH/corpus"
-  rm -rf "$DOCS_MOUNT"
-  mkdir -p "$DOCS_MOUNT/docs" || {
-    printf '%s: cannot make its corpus scratch (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
-    return 2
-  }
-  printf '%s\n' "$DOCS_KEYS" > "$DOCS_SCRATCH/materialize.keys"
-  : > "$DOCS_SCRATCH/materialize.t"
-  dm_made=" "
-  while IFS= read -r dm_k; do
-    [ -n "$dm_k" ] || continue
-    case "$dm_made" in
-      *" ${dm_k%/*} "*) ;;
-      *)
-        mkdir -p "$DOCS_MOUNT/docs/${dm_k%/*}" || {
-          printf '%s: cannot stage the corpus (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
-          return 2
-        }
-        dm_made="$dm_made${dm_k%/*} "
-        ;;
-    esac
-    printf '%s\t%s\n' "$dm_k" "$DOCS_MOUNT/docs/$dm_k.md" >> "$DOCS_SCRATCH/materialize.t"
-  done < "$DOCS_SCRATCH/materialize.keys"
-  [ -s "$DOCS_SCRATCH/materialize.t" ] || return 0
-  if store_get_into "$DOCS_SCRATCH/materialize.t" < /dev/null > "$DOCS_SCRATCH/materialize.s" 2> "$DOCS_SCRATCH/get.err" \
-    && ! grep -q '^0' "$DOCS_SCRATCH/materialize.s"; then
-    return 0
-  fi
-  while IFS= read -r dm_k; do
-    [ -n "$dm_k" ] || continue
-    mkdir -p "$DOCS_MOUNT/docs/${dm_k%/*}" || {
-      printf '%s: cannot stage the corpus (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
-      return 2
-    }
-    if ! store_get "$dm_k" < /dev/null > "$DOCS_MOUNT/docs/$dm_k.md" 2> "$DOCS_SCRATCH/get.err"; then
-      dm_rc=$?
-      cat "$DOCS_SCRATCH/get.err" >&2
-      return "$dm_rc"
-    fi
-  done < "$DOCS_SCRATCH/materialize.keys"
+  docs_load || return $?
   return 0
 }
 
@@ -391,53 +391,6 @@ docs_file_form() {
 # docs_no_display: the verb prints no doc path (the nudge), so no display work is due
 docs_no_display() {
   return 0
-}
-
-# docs_record_file <path>: rc 0 when the path lies inside the store root of a namespace
-# another module declares (every root the storage library's store_roots lists but this
-# module's own namespace, which the library finds from the calling script): by its
-# workspace relative spelling, physically under the workspace, or, for a root inside the
-# drawer alone, by an unanchored spelling; rc 1 when it
-# lies in none; rc 2 when the storage core cannot list the roots, or cannot name this
-# module's own namespace (an empty own namespace would turn this module's own root into a
-# foreign one, so the guard refuses rather than answer). DOCS_RF_WHY names the rc 2 cause:
-# core when no storage core lists the roots (the library has no store_roots, or its line
-# ends ERR_DRIVER_NOT_FOUND: the storage core's data reader is not installed), refused when
-# the storage core refuses the list (a module data file it cannot read refuses the whole
-# list, never a partial one) or the own namespace. One capture holds the rows or, on a
-# refusal, the library's one line, which no row ends with. A value another module stores is
-# read through that module, never as a file (the single store)
-docs_record_file() {
-  DOCS_RF_WHY=core
-  command -v store_roots >/dev/null 2>&1 || return 2
-  if ! rf_roots=$(store_roots < /dev/null 2>&1); then
-    DOCS_RF_WHY=refused
-    case $(printf '%s\n' "$rf_roots" | head -n 1) in
-      *'(ERR_DRIVER_NOT_FOUND)') DOCS_RF_WHY=core ;;
-    esac
-    return 2
-  fi
-  DOCS_RF_WHY=refused
-  rf_own=$(store_namespace 2>/dev/null) || return 2
-  [ -n "$rf_own" ] || return 2
-  DOCS_RF_WHY=""
-  case "$1" in */*) rf_d=${1%/*} ;; *) rf_d=. ;; esac
-  rf_p=$(CDPATH= cd -- "${rf_d:-/}" 2>/dev/null && pwd -P) || rf_p=""
-  rf_tab=$(printf '\t')
-  rf_hit=1
-  while IFS="$rf_tab" read -r rf_ns rf_root; do
-    [ -n "$rf_root" ] && [ "$rf_ns" != "$rf_own" ] || continue
-    case "$1" in "$rf_root"/*) rf_hit=0; break ;; esac
-    case "$rf_root" in
-      .contexture/*) case "$1" in */"$rf_root"/*) rf_hit=0; break ;; esac ;;
-    esac
-    [ -n "$rf_p" ] && [ -d "$DOCS_ROOT/$rf_root" ] || continue
-    rf_s=$(CDPATH= cd -- "$DOCS_ROOT/$rf_root" 2>/dev/null && pwd -P) || continue
-    case "$rf_p/" in "$rf_s"/*) rf_hit=0; break ;; esac
-  done <<EOF
-$rf_roots
-EOF
-  return "$rf_hit"
 }
 
 # docs_task_files <unit> [<slug>...]: the named tasks' blocks through ctx unit get,
@@ -602,24 +555,27 @@ docs_delta_unread() {
     END { printf "%s %d delta path(s) hold a control character (a tab, a newline) that a status line cannot carry; the check does not read them: %s\n", ENVIRON["DOCS_NOTICE_LABEL"], NR, s }' "$DOCS_SCRATCH/unread" >&2
 }
 
-# docs_corpus_root: DOCS_CORPUS_ROOT, the workspace relative folder the storage core declares
-# for this module's own namespace (its row of store_roots; a fallback row after it is not
-# read), the folder where git sees the corpus when posix keeps it as files; docs at
-# the default declaration, so every translation below is the identity there. rc 2 with the
-# library's line when the storage core cannot list the roots or name the own namespace, as
-# the record file guard refuses, never a guessed folder
+# docs_corpus_root: DOCS_CORPUS_ROOT, the workspace relative folder this module's own
+# declaration names, through ctx _data root: the folder where git sees the corpus when the
+# built in posix layout keeps it as files, empty under an external driver, whose layout is
+# not the drawer's. docs at the default declaration, so every translation below is the
+# identity there. rc 2 with the doorway's line when the root cannot be answered, never a
+# guessed folder.
 docs_corpus_root() {
   DOCS_CORPUS_ROOT=""
-  if ! command -v store_roots >/dev/null 2>&1; then
-    printf '%s: the storage core library cannot list the declared roots (need: the storage core of this release) (ERR_DRIVER_NOT_FOUND)\n' "$DOCS_VERB" >&2
-    return 2
+  docs_scratch || return 2
+  docs_data root > "$DOCS_SCRATCH/root.json" 2> "$DOCS_SCRATCH/root.err"
+  cr_rc=$?
+  if [ "$cr_rc" -ne 0 ]; then
+    docs_refuse "$cr_rc" "$DOCS_SCRATCH/root.err"
+    return "$cr_rc"
   fi
-  cr_roots=$(store_roots < /dev/null) || return 2
-  cr_own=$(store_namespace) || return 2
-  DOCS_CORPUS_ROOT=$(printf '%s\n' "$cr_roots" | DOCS_CR_NS="$cr_own" awk -F '\t' '$1 == ENVIRON["DOCS_CR_NS"] { print $2; exit }')
+  DOCS_CORPUS_ROOT=$(LC_ALL=C awk -f "$DOCS_DIR/docs-codec.awk" -v mode=field -v field=root < "$DOCS_SCRATCH/root.json")
   if [ -z "$DOCS_CORPUS_ROOT" ]; then
-    printf '%s: the storage core declares no root for the %s namespace (ERR_STORAGE_READ)\n' "$DOCS_VERB" "$cr_own" >&2
-    return 2
+    # an external driver keeps no corpus file in the drawer, so the empty answer names no
+    # git path: the absolute sentinel never matches a workspace relative path, and every
+    # corpus doc counts untracked, as a store corpus does
+    DOCS_CORPUS_ROOT="/.no-corpus"
   fi
   return 0
 }
@@ -869,14 +825,15 @@ EOF
 # ---------------------------------------------------------------------------------------
 # The write side (ctx docs new, write, header, rule, pitfall, entry, section, replace,
 # remove, ids, and query --entry). Every write runs one pipeline: the arguments parsed and
-# refused early (an unknown flag); the doc read through store.get; one structural edit by
-# docs-edit.awk against the grammar's #% schema (the module's grammar asset), which
-# refuses what the schema refuses (an unknown field, an enum value outside its set, a
-# missing required field, a duplicate key or id, a missing address, a newline in a one-line
-# field, a carriage return); the result audited by docs-audit.awk over its whole repo (the
-# stored docs with the edited ones in place, run from a scratch copy so errors name
-# docs/<repo>/<slug>.md); then store.put. A refusal at any step writes nothing. --dry-run stops before the store and prints
-# the changed lines.
+# refused early (an unknown flag); the repo's docs and fingerprints read through ctx _data
+# (one list, one get --raw per key); one structural edit by docs-edit.awk against the
+# grammar's #% schema (the module's grammar asset), which refuses what the schema refuses
+# (an unknown field, an enum value outside its set, a missing required field, a duplicate
+# key or id, a missing address, a newline in a one-line field, a carriage return); the
+# result audited by docs-audit.awk over its whole repo in that read tree (errors name
+# docs/<repo>/<slug>.md); the repo's key set re-listed; then one conditioned ctx _data
+# batch putting every doc read, retried bounded on a conflict. A refusal at any step writes
+# nothing. --dry-run stops before the batch and prints the changed lines.
 
 DOCS_NA=0
 DOCS_NP=0
@@ -894,7 +851,6 @@ DOCS_HAS_NEW=0
 DOCS_COUNT=""
 DOCS_STDIN_FIELD=""
 DOCS_FLAGS=""
-DOCS_GRAMMAR=""
 
 # docs_template: the grammar asset inside the module (scripts/doc.grammar): the schema
 # the write verbs and the audit enforce, private to the module, never a shared drawer file
@@ -1039,32 +995,25 @@ docs_noeol() {
   [ "$(tail -c 1 "$1" | wc -l | tr -d ' ')" -eq 0 ]
 }
 
-# docs_read_doc <repo> <slug> <file>: the stored doc into <file> through store.get; rc 1
-# names an absent doc
+# docs_read_doc <repo> <slug> <file>: the stored doc into <file> through ctx _data get
+# --raw, whose first line is the fingerprint and whose bytes follow exactly; DOCS_READ_FP
+# keeps the fingerprint, so the write pipeline reads bytes and condition in one call. rc 1
+# names an absent doc.
 docs_read_doc() {
-  if store_get "$1/$2" < /dev/null > "$3" 2> "$DOCS_SCRATCH/read.err"; then
+  docs_data get "$1/$2" --raw > "$3.raw" 2> "$DOCS_SCRATCH/read.err"
+  dr_rc=$?
+  if [ "$dr_rc" -eq 0 ]; then
+    DOCS_READ_FP=$(sed -n '1s/^fingerprint: //p' "$3.raw")
+    tail -n +2 "$3.raw" > "$3"
+    rm -f "$3.raw"
     return 0
-  else
-    dr_rc=$?
   fi
   if [ "$dr_rc" -eq 1 ]; then
     printf '%s: no such doc: %s/%s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$1" "$2" >&2
   else
-    cat "$DOCS_SCRATCH/read.err" >&2
+    docs_refuse "$dr_rc" "$DOCS_SCRATCH/read.err"
   fi
   return "$dr_rc"
-}
-
-# docs_exists <repo> <slug>: rc 0 when the corpus holds the doc, 1 when not, 2 on a failure
-docs_exists() {
-  if store_get "$1/$2" < /dev/null > /dev/null 2> "$DOCS_SCRATCH/exists.err"; then
-    return 0
-  else
-    de_rc=$?
-  fi
-  [ "$de_rc" -eq 1 ] && return 1
-  cat "$DOCS_SCRATCH/exists.err" >&2
-  return 2
 }
 
 # docs_id_seed: the seed of a new id's draw, fresh per engine run: DOCS_ID_SEED when set (a
@@ -1112,37 +1061,11 @@ docs_engine() {
   return 2
 }
 
-# docs_grammar_put <repo> <slug> <file>: the grammar check's scratch copy of the corpus
-# (made once per verb from one store.list and store.get pass), with <file> in the doc's
-# place (an empty <file> name removes it)
-docs_grammar_put() {
-  if [ -z "$DOCS_GRAMMAR" ]; then
-    docs_keys || return $?
-    DOCS_ALL=$DOCS_KEYS
-    docs_materialize || return $?
-    DOCS_GRAMMAR="$DOCS_SCRATCH/grammar"
-    mkdir -p "$DOCS_GRAMMAR/docs" || return 2
-    gp_list=$(printf '%s\n' "$DOCS_ALL")
-    for gp_k in $gp_list; do
-      mkdir -p "$DOCS_GRAMMAR/docs/${gp_k%/*}" && cp "$DOCS_MOUNT/docs/$gp_k.md" "$DOCS_GRAMMAR/docs/$gp_k.md" || {
-        printf '%s: cannot stage the grammar check (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
-        return 2
-      }
-    done
-  fi
-  mkdir -p "$DOCS_GRAMMAR/docs/$1" || return 2
-  if [ -n "$3" ]; then
-    cp "$3" "$DOCS_GRAMMAR/docs/$1/$2.md" || return 2
-  else
-    rm -f "$DOCS_GRAMMAR/docs/$1/$2.md"
-  fi
-  return 0
-}
-
-# docs_grammar_check <repo>: the audit engine over the repo's docs in the scratch copy (the
-# canonical addresses in its messages); rc 1 prints the audit's lines and the refusal
+# docs_grammar_check <repo>: the audit engine over the repo's docs in the write tree the
+# read staged, the edited doc already in its place (the canonical addresses in its
+# messages); rc 1 prints the audit's lines and the refusal
 docs_grammar_check() {
-  if (cd "$DOCS_GRAMMAR" && set -- docs/"$1"/*.md && [ -f "$1" ] && exec awk -f "$DOCS_DIR/docs-audit.awk" "$@") 2> "$DOCS_SCRATCH/audit.err"; then
+  if (cd "$DOCS_WTREE" && set -- docs/"$1"/*.md && [ -f "$1" ] && exec awk -f "$DOCS_DIR/docs-audit.awk" "$@") 2> "$DOCS_SCRATCH/audit.err"; then
     return 0
   fi
   cat "$DOCS_SCRATCH/audit.err" >&2
@@ -1150,25 +1073,118 @@ docs_grammar_check() {
   return 1
 }
 
-# docs_store <repo> <slug> <op> <file>: store.put of the file (the op names the verb, which
-# the store keeps no record of); a refusal carries the storage layer's message and code
-# under the verb's name
-docs_store() {
-  if store_put "$1/$2" < "$4" > /dev/null 2> "$DOCS_SCRATCH/store.err"; then
-    return 0
-  else
-    dst_rc=$?
+# docs_repo_read <repo>: the repo's docs and their fingerprints through the doorway: one
+# ctx _data list names the keys, then one ctx _data get --raw per key reads its bytes and
+# its fingerprint in one call, staged at DOCS_WTREE/docs/<key>.md with key<TAB>fingerprint in
+# DOCS_WFPS and the read key set in DOCS_SCRATCH/repo.keys. A doc that vanishes between the
+# list and its read refuses as the read does. rc 2 on a doorway failure.
+docs_repo_read() {
+  docs_scratch || return 2
+  DOCS_WTREE="$DOCS_SCRATCH/write"
+  rm -rf "$DOCS_WTREE"
+  mkdir -p "$DOCS_WTREE/docs/$1" || {
+    printf '%s: cannot make its write scratch (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
+    return 2
+  }
+  DOCS_WFPS="$DOCS_SCRATCH/fps"
+  : > "$DOCS_WFPS"
+  if ! docs_repo_list "$1" > "$DOCS_SCRATCH/repo.keys"; then
+    return 2
   fi
-  docs_store_refuse store.put
-  return "$dst_rc"
+  while IFS= read -r wr_k; do
+    [ -n "$wr_k" ] || continue
+    mkdir -p "$DOCS_WTREE/docs/${wr_k%/*}" || {
+      printf '%s: cannot stage the repo (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
+      return 2
+    }
+    docs_data get "$wr_k" --raw > "$DOCS_SCRATCH/raw" 2> "$DOCS_SCRATCH/read.err"
+    wr_rc=$?
+    if [ "$wr_rc" -ne 0 ]; then
+      if [ "$wr_rc" -eq 1 ]; then
+        printf '%s: no such doc: %s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$wr_k" >&2
+      else
+        docs_refuse "$wr_rc" "$DOCS_SCRATCH/read.err"
+      fi
+      return "$wr_rc"
+    fi
+    wr_fp=$(sed -n '1s/^fingerprint: //p' "$DOCS_SCRATCH/raw")
+    if [ -z "$wr_fp" ]; then
+      printf '%s: cannot read the fingerprint of %s (ERR_STORAGE_READ)\n' "$DOCS_VERB" "$wr_k" >&2
+      return 2
+    fi
+    tail -n +2 "$DOCS_SCRATCH/raw" > "$DOCS_WTREE/docs/$wr_k.md"
+    printf '%s\t%s\n' "$wr_k" "$wr_fp" >> "$DOCS_WFPS"
+  done < "$DOCS_SCRATCH/repo.keys"
+  DOCS_WKEYS=$(cat "$DOCS_SCRATCH/repo.keys")
+  return 0
 }
 
-# docs_store_refuse <store function>: the store's refusal line as the verb's own, the
-# function's prefix stripped (the resolver's own line rides whole as the message)
-docs_store_refuse() {
-  dsr_line=$(head -n 1 "$DOCS_SCRATCH/store.err")
-  [ -n "$dsr_line" ] || return 0
-  printf '%s: %s\n' "$DOCS_VERB" "${dsr_line#"$1: error: "}" >&2
+# docs_fp <key>: the fingerprint the read took, from DOCS_WFPS
+docs_fp() {
+  awk -F '\t' -v k="$1" '$1 == k { print $2; exit }' "$DOCS_WFPS"
+}
+
+# docs_plan_put <key> <condition> <file>, docs_plan_del <key> <condition>: one action of the
+# conditioned batch the write commits
+docs_plan_put() {
+  printf 'put\t%s\t%s\t%s\n' "$1" "$2" "$3" >> "$DOCS_PLAN"
+}
+
+docs_plan_del() {
+  printf 'delete\t%s\t%s\t\n' "$1" "$2" >> "$DOCS_PLAN"
+}
+
+# docs_encode_plan <plan file>: append the plan's actions, encoded by docs-codec.awk, to
+# DOCS_WIRE, so a multi-repo write builds one batch while each repo's tree is still in place
+docs_encode_plan() {
+  if ! LC_ALL=C awk -f "$DOCS_DIR/docs-codec.awk" -v mode=batch -v batch_plan="$1" >> "$DOCS_WIRE" 2> "$DOCS_SCRATCH/codec.err"; then
+    cat "$DOCS_SCRATCH/codec.err" >&2
+    printf '%s: cannot build the batch (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" >&2
+    return 2
+  fi
+  return 0
+}
+
+# docs_commit_wire: the wire as one conditioned ctx _data batch, applied together; returns
+# 0 landed, 75 a conflict or an entity-exists refusal (the caller decides whether the write
+# retries), else the storage layer's refusal under the verb's name
+docs_commit_wire() {
+  docs_data batch < "$DOCS_WIRE" > "$DOCS_SCRATCH/batch.out" 2> "$DOCS_SCRATCH/batch.err"
+  dc_rc=$?
+  if [ "$dc_rc" -eq 0 ]; then
+    return 0
+  fi
+  dc_line=$(head -n 1 "$DOCS_SCRATCH/batch.err")
+  case "$dc_line" in
+    *"(ERR_CONFLICT)"*) return 75 ;;
+    *"(ERR_ENTITY_EXISTS)"*) return 76 ;;
+  esac
+  docs_refuse "$dc_rc" "$DOCS_SCRATCH/batch.err"
+  return "$dc_rc"
+}
+
+# docs_commit: the one-repo plan as one conditioned batch
+docs_commit() {
+  docs_scratch || return 2
+  DOCS_WIRE="$DOCS_SCRATCH/wire"
+  : > "$DOCS_WIRE"
+  docs_encode_plan "$DOCS_PLAN" || return $?
+  docs_commit_wire
+}
+
+# docs_delete_one <key> <condition>: one conditioned ctx _data delete; returns 0 landed,
+# 75 a conflict, else the refusal under the verb's name
+docs_delete_one() {
+  docs_data delete "$1" --if-match="$2" > /dev/null 2> "$DOCS_SCRATCH/store.err"
+  dd_rc=$?
+  if [ "$dd_rc" -eq 0 ]; then
+    return 0
+  fi
+  case "$(head -n 1 "$DOCS_SCRATCH/store.err")" in
+    *"(ERR_CONFLICT)"*) return 75 ;;
+  esac
+  docs_refuse "$dd_rc" "$DOCS_SCRATCH/store.err"
+  return "$dd_rc"
 }
 
 # docs_say <repo> <slug> <note file>: the verb's line (docs <verb>: <repo>/<slug> <note>)
@@ -1184,80 +1200,134 @@ docs_keys_ok() {
 }
 
 # docs_edit <op> <repo> <slug>: the one-doc write pipeline (new, write, header, rule, entry,
-# section); EDIT_BLOCK and EDIT_KEY name the address, the field actions are in place; the
-# docs lock is held from before the existence check or the read to after the put
+# section). Each attempt reads the repo's docs and fingerprints, edits, audits the repo,
+# re-lists its keys, and commits one batch putting every doc it read; a conflict or a key
+# set changed since the read retries the attempt from the read, bounded. A create-only
+# conflict refuses ERR_ENTITY_EXISTS; no lock is held across calls.
 docs_edit() {
   docs_keys_ok "$2" "$3" || return 1
   docs_require || return 2
   docs_scratch || return 2
-  docs_lock || return $?
-  docs_edit_locked "$@"
-  dd_rc=$?
-  lib_unlock
-  return "$dd_rc"
+  docs_template || return 2
+  dd_try=0
+  while :; do
+    dd_try=$((dd_try + 1))
+    docs_edit_attempt "$@"
+    dd_rc=$?
+    case "$dd_rc" in
+      75)
+        if [ "$dd_try" -ge "$DOCS_RETRIES" ]; then
+          printf '%s: the corpus kept changing; retry (ERR_CONFLICT)\n' "$DOCS_VERB" >&2
+          return 1
+        fi
+        ;;
+      *) return "$dd_rc" ;;
+    esac
+  done
 }
 
-docs_edit_locked() {
-  dd_op=$1
-  dd_repo=$2
-  dd_slug=$3
-  docs_template || return 2
-  dd_old="$DOCS_SCRATCH/old"
-  dd_new="$DOCS_SCRATCH/new"
-  : > "$dd_old"
-  case "$dd_op" in
+docs_edit_attempt() {
+  da_op=$1
+  da_repo=$2
+  da_slug=$3
+  da_key="$da_repo/$da_slug"
+  docs_repo_read "$da_repo" || return $?
+  da_exists=0
+  grep -qxF -- "$da_key" "$DOCS_SCRATCH/repo.keys" && da_exists=1
+  da_old="$DOCS_WTREE/docs/$da_key.md"
+  da_new="$DOCS_SCRATCH/new"
+  : > "$da_new"
+  da_create=0
+  da_cond=""
+  case "$da_op" in
     new)
-      if docs_exists "$dd_repo" "$dd_slug"; then
-        printf '%s: %s/%s already exists (ERR_ENTITY_EXISTS)\n' "$DOCS_VERB" "$dd_repo" "$dd_slug" >&2
+      if [ "$da_exists" -eq 1 ]; then
+        printf '%s: %s/%s already exists (ERR_ENTITY_EXISTS)\n' "$DOCS_VERB" "$da_repo" "$da_slug" >&2
         return 1
-      else
-        dd_rc=$?
-        [ "$dd_rc" -eq 1 ] || return "$dd_rc"
       fi
+      da_create=1
+      da_cond=absent
       ;;
     write)
-      if docs_exists "$dd_repo" "$dd_slug"; then
+      if [ "$da_exists" -eq 1 ]; then
         if [ "$DOCS_REPLACE" -ne 1 ]; then
-          printf '%s: %s/%s already exists; --replace rewrites it whole (ERR_ENTITY_EXISTS)\n' "$DOCS_VERB" "$dd_repo" "$dd_slug" >&2
+          printf '%s: %s/%s already exists; --replace rewrites it whole (ERR_ENTITY_EXISTS)\n' "$DOCS_VERB" "$da_repo" "$da_slug" >&2
           return 1
         fi
-        # a rewrite of the stored bytes changes nothing: nothing written and, under a store,
-        # no change-log row (a row would let the doc ride the delta and freshen its code)
-        docs_read_doc "$dd_repo" "$dd_slug" "$DOCS_SCRATCH/stored" || return $?
-        if cmp -s "$DOCS_SCRATCH/stored" "$DOCS_PAYLOAD"; then
-          printf '%s: %s/%s unchanged (nothing written)\n' "${DOCS_VERB#ctx }" "$dd_repo" "$dd_slug"
-          return 0
-        fi
+        da_cond=$(docs_fp "$da_key")
       else
-        dd_rc=$?
-        [ "$dd_rc" -eq 1 ] || return "$dd_rc"
         if [ "$DOCS_REPLACE" -eq 1 ]; then
-          printf '%s: no such doc: %s/%s; --replace rewrites an existing doc (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$dd_repo" "$dd_slug" >&2
+          printf '%s: no such doc: %s/%s; --replace rewrites an existing doc (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$da_repo" "$da_slug" >&2
           return 1
         fi
+        da_create=1
+        da_cond=absent
       fi
-      dd_old=$DOCS_PAYLOAD
-      DOCS_PAYLOAD=""
       ;;
     *)
-      docs_read_doc "$dd_repo" "$dd_slug" "$dd_old" || return $?
+      if [ "$da_exists" -ne 1 ]; then
+        printf '%s: no such doc: %s/%s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$da_repo" "$da_slug" >&2
+        return 1
+      fi
+      da_cond=$(docs_fp "$da_key")
       ;;
   esac
-  docs_engine "$dd_op" "$dd_repo" "$dd_slug" "$dd_old" "$dd_new" || return $?
-  if [ "$dd_op" != new ] && [ "$dd_op" != write ] && cmp -s "$dd_old" "$dd_new"; then
-    printf '%s: %s/%s unchanged (nothing written)\n' "${DOCS_VERB#ctx }" "$dd_repo" "$dd_slug"
+  case "$da_op" in
+    write)
+      docs_engine write "$da_repo" "$da_slug" "$DOCS_PAYLOAD" "$da_new" || return $?
+      ;;
+    new)
+      : > "$DOCS_SCRATCH/empty"
+      docs_engine new "$da_repo" "$da_slug" "$DOCS_SCRATCH/empty" "$da_new" || return $?
+      ;;
+    *)
+      docs_engine "$da_op" "$da_repo" "$da_slug" "$da_old" "$da_new" || return $?
+      ;;
+  esac
+  if [ "$da_exists" -eq 1 ] && cmp -s "$da_old" "$da_new"; then
+    printf '%s: %s/%s unchanged (nothing written)\n' "${DOCS_VERB#ctx }" "$da_repo" "$da_slug"
     return 0
   fi
-  docs_grammar_put "$dd_repo" "$dd_slug" "$dd_new" || return $?
-  docs_grammar_check "$dd_repo" || return 1
   if [ "$DOCS_DRY" -eq 1 ]; then
-    docs_say "$dd_repo" "$dd_slug" "$dd_new.note"
+    docs_say "$da_repo" "$da_slug" "$da_new.note"
     printf '%s: dry run, nothing written\n' "$DOCS_VERB"
     return 0
   fi
-  # the change-log op is the verb's own (pitfall runs the engine's entry op)
-  docs_store "$dd_repo" "$dd_slug" "${DOCS_STORE_OP:-$dd_op}" "$dd_new" || return $?
-  docs_say "$dd_repo" "$dd_slug" "$dd_new.note"
+  # the edited doc (or the new one) takes its place in the audit tree
+  cp "$da_new" "$da_old" || return 2
+  docs_grammar_check "$da_repo" || return 1
+  # the key set must be the one read: a create or a delete since then retries the attempt
+  if ! docs_repo_list "$da_repo" > "$DOCS_SCRATCH/repo.now"; then
+    return 2
+  fi
+  if ! cmp -s "$DOCS_SCRATCH/repo.keys" "$DOCS_SCRATCH/repo.now"; then
+    return 75
+  fi
+  DOCS_PLAN="$DOCS_SCRATCH/plan"
+  : > "$DOCS_PLAN"
+  while IFS= read -r da_k; do
+    [ -n "$da_k" ] || continue
+    if [ "$da_k" = "$da_key" ]; then
+      docs_plan_put "$da_k" "$da_cond" "$da_old"
+    else
+      docs_plan_put "$da_k" "$(docs_fp "$da_k")" "$DOCS_WTREE/docs/$da_k.md"
+    fi
+  done < "$DOCS_SCRATCH/repo.keys"
+  if [ "$da_create" -eq 1 ]; then
+    docs_plan_put "$da_key" absent "$da_old"
+  fi
+  docs_commit
+  da_rc=$?
+  if [ "$da_rc" -eq 76 ]; then
+    if [ "$da_op" = new ]; then
+      printf '%s: %s/%s already exists (ERR_ENTITY_EXISTS)\n' "$DOCS_VERB" "$da_repo" "$da_slug" >&2
+    else
+      printf '%s: %s/%s already exists; --replace rewrites it whole (ERR_ENTITY_EXISTS)\n' "$DOCS_VERB" "$da_repo" "$da_slug" >&2
+    fi
+    return 1
+  fi
+  [ "$da_rc" -eq 0 ] || return "$da_rc"
+  docs_say "$da_repo" "$da_slug" "$da_new.note"
   return 0
 }
 
@@ -1279,8 +1349,8 @@ docs_show() {
 }
 
 # docs_get <repo> <slug> <key>: one entity's stored lines (the get verb): the doc read
-# through store.get, then the entity engine behind the grammar asset (the block shapes and
-# keys); rc 1 names an absent doc or entity, rc 2 a storage or engine failure
+# through ctx _data get, then the entity engine behind the grammar asset (the block shapes
+# and keys); rc 1 names an absent doc or entity, rc 2 a storage or engine failure
 docs_get() {
   docs_keys_ok "$1" "$2" || return 1
   docs_require || return 2
@@ -1299,6 +1369,175 @@ docs_get() {
   fi
   printf '%s: the entity engine failed (rc %s) (ERR_STORAGE_READ)\n' "$DOCS_VERB" "$dg_rc" >&2
   return 2
+}
+
+# docs_read_addr <argument>: rc 0 and RD_REPO/RD_SLUG when the argument is a doc's logical
+# address docs/<repo>/<slug>.md (any prefix the caller put before docs/); rc 1 otherwise
+docs_read_addr() {
+  case "$1" in
+    *docs/*.md) ra_rest=${1##*docs/} ;;
+    *) return 1 ;;
+  esac
+  ra_repo=${ra_rest%%/*}
+  ra_slug=${ra_rest#*/}
+  [ "$ra_slug" != "$ra_rest" ] || return 1
+  case "$ra_slug" in */*) return 1 ;; esac
+  ra_slug=${ra_slug%.md}
+  docs_key_valid "$ra_repo" && docs_key_valid "$ra_slug" || return 1
+  RD_REPO=$ra_repo
+  RD_SLUG=$ra_slug
+  return 0
+}
+
+# docs_read_key <repo> <slug>: rc 0 when the repo's list names the doc, 1 when it does not,
+# 2 on a doorway failure; a repo with no doc refuses the repo under the caller's word
+docs_read_key() {
+  if ! docs_repo_list "$1" > "$DOCS_SCRATCH/repo.keys"; then
+    return 2
+  fi
+  grep -qxF -- "$1/$2" "$DOCS_SCRATCH/repo.keys" && return 0
+  return 1
+}
+
+# docs_read_bytes <repo> <slug>: exactly the stored bytes on stdout, through one ctx _data
+# get; rc 1 names an absent doc, 2 a storage failure
+docs_read_bytes() {
+  docs_keys_ok "$1" "$2" || return 1
+  docs_data get "$1/$2" > "$DOCS_SCRATCH/doc" 2> "$DOCS_SCRATCH/read.err"
+  rb_rc=$?
+  if [ "$rb_rc" -ne 0 ]; then
+    if [ "$rb_rc" -eq 1 ]; then
+      printf '%s: no such doc: %s/%s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$1" "$2" >&2
+    else
+      docs_refuse "$rb_rc" "$DOCS_SCRATCH/read.err"
+    fi
+    return "$rb_rc"
+  fi
+  cat "$DOCS_SCRATCH/doc"
+}
+
+# docs_read_hash <keys>: one line per key, docs/<key>.md<TAB><the core sha256 of the stored
+# bytes>, through one ctx _data get --fingerprint call; a key gone since the list is left
+# out. rc 2 on a doorway failure
+docs_read_hash() {
+  if [ -z "$1" ]; then
+    return 0
+  fi
+  rh_keys=$1
+  set --
+  while IFS= read -r rh_k; do
+    [ -n "$rh_k" ] || continue
+    set -- "$@" "$rh_k"
+  done <<EOF
+$rh_keys
+EOF
+  docs_data get "$@" --fingerprint > "$DOCS_SCRATCH/fp.json" 2> "$DOCS_SCRATCH/fp.err"
+  rh_rc=$?
+  if [ "$rh_rc" -ne 0 ]; then
+    docs_refuse "$rh_rc" "$DOCS_SCRATCH/fp.err"
+    return "$rh_rc"
+  fi
+  rh_tab=$(printf '\t')
+  LC_ALL=C awk -f "$DOCS_DIR/docs-codec.awk" -v mode=fingerprints < "$DOCS_SCRATCH/fp.json" |
+    while IFS="$rh_tab" read -r rh_k rh_fp; do
+      [ -n "$rh_k" ] && [ "$rh_fp" != absent ] || continue
+      printf 'docs/%s.md\t%s\n' "$rh_k" "$rh_fp"
+    done
+  return 0
+}
+
+# docs_read <arguments>: the read verb. A doc named by <repo> <slug> or by its logical
+# address docs/<repo>/<slug>.md prints exactly its stored bytes; --hash prints one line per
+# selected doc, the logical address and the core sha256 of its stored bytes. No lock, no
+# engine, no projection.
+docs_read() {
+  rv_hash=0
+  rv_n=0
+  for rv_a in "$@"; do
+    case "$rv_a" in
+      --hash)
+        rv_hash=1
+        ;;
+      -*)
+        printf '%s: unknown option: %s (usage: ctx docs read <repo> <slug> | docs/<repo>/<slug>.md [--hash]) (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$rv_a" >&2
+        return 1
+        ;;
+      *)
+        rv_n=$((rv_n + 1))
+        eval "rv_p$rv_n=\$rv_a"
+        ;;
+    esac
+  done
+  docs_require || return 2
+  docs_scratch || return 2
+  if [ "$rv_hash" -eq 1 ]; then
+    case "$rv_n" in
+      0)
+        docs_list_all || return $?
+        if [ -z "$DOCS_ALL" ]; then
+          printf '%s: the corpus is empty\n' "$DOCS_VERB" >&2
+          return 1
+        fi
+        docs_read_hash "$DOCS_ALL"
+        ;;
+      1)
+        if docs_read_addr "$rv_p1"; then
+          docs_read_key "$RD_REPO" "$RD_SLUG" || {
+            rv_rc=$?
+            [ "$rv_rc" -eq 1 ] && printf '%s: no such doc: %s/%s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$RD_REPO" "$RD_SLUG" >&2
+            return "$rv_rc"
+          }
+          docs_read_hash "$RD_REPO/$RD_SLUG"
+        else
+          docs_key_valid "$rv_p1" || {
+            printf '%s: not a doc address: %s (name docs/<repo>/<slug>.md or a repo) (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$rv_p1" >&2
+            return 1
+          }
+          rv_keys=$(docs_repo_list "$rv_p1" 2> "$DOCS_SCRATCH/repo.err")
+          rv_rc=$?
+          if [ "$rv_rc" -ne 0 ]; then
+            return 2
+          fi
+          if [ -z "$rv_keys" ]; then
+            printf '%s: no such repo: %s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$rv_p1" >&2
+            return 1
+          fi
+          docs_read_hash "$rv_keys"
+        fi
+        ;;
+      2)
+        docs_keys_ok "$rv_p1" "$rv_p2" || return 1
+        docs_read_key "$rv_p1" "$rv_p2" || {
+          rv_rc=$?
+          [ "$rv_rc" -eq 1 ] && printf '%s: no such doc: %s/%s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$rv_p1" "$rv_p2" >&2
+          return "$rv_rc"
+        }
+        docs_read_hash "$rv_p1/$rv_p2"
+        ;;
+      *)
+        printf '%s: --hash takes a repo or a doc, not %s arguments (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$rv_n" >&2
+        return 1
+        ;;
+    esac
+    return 0
+  fi
+  case "$rv_n" in
+    2)
+      docs_read_bytes "$rv_p1" "$rv_p2"
+      ;;
+    1)
+      if docs_read_addr "$rv_p1"; then
+        docs_read_bytes "$RD_REPO" "$RD_SLUG"
+      else
+        printf '%s: not a doc address: %s (name <repo> <slug> or docs/<repo>/<slug>.md) (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$rv_p1" >&2
+        return 1
+      fi
+      ;;
+    *)
+      printf '%s: the read names one doc (<repo> <slug> or docs/<repo>/<slug>.md) or asks --hash (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" >&2
+      return 1
+      ;;
+  esac
 }
 
 # docs_search_refuse <message>: one search refusal line, rc 1
@@ -1387,125 +1626,204 @@ docs_search() {
   fi
 }
 
-# docs_remove_doc <repo> <slug>: store.delete of the doc; a dry
-# run prints the verb's line and the stored doc whole, then writes nothing; the docs lock is
-# held from the existence check to the delete
+# docs_remove_doc <repo> <slug>: one conditioned ctx _data delete of the doc, retried
+# bounded on a conflict; a dry run prints the verb's line and the stored doc whole, then
+# writes nothing
 docs_remove_doc() {
   docs_keys_ok "$1" "$2" || return 1
   docs_require || return 2
   docs_scratch || return 2
-  docs_lock || return $?
-  docs_remove_locked "$@"
-  dx_rc=$?
-  lib_unlock
-  return "$dx_rc"
+  dx_try=0
+  while :; do
+    dx_try=$((dx_try + 1))
+    docs_remove_attempt "$@"
+    dx_rc=$?
+    case "$dx_rc" in
+      75)
+        if [ "$dx_try" -ge "$DOCS_RETRIES" ]; then
+          printf '%s: the corpus kept changing; retry (ERR_CONFLICT)\n' "$DOCS_VERB" >&2
+          return 1
+        fi
+        ;;
+      *) return "$dx_rc" ;;
+    esac
+  done
 }
 
-docs_remove_locked() {
-  docs_exists "$1" "$2" || {
-    dx_rc=$?
-    [ "$dx_rc" -eq 1 ] && printf '%s: no such doc: %s/%s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$1" "$2" >&2
-    return "$dx_rc"
-  }
+docs_remove_attempt() {
+  dx_repo=$1
+  dx_slug=$2
+  dx_key="$dx_repo/$dx_slug"
+  docs_repo_read "$dx_repo" || return $?
+  if ! grep -qxF -- "$dx_key" "$DOCS_SCRATCH/repo.keys"; then
+    printf '%s: no such doc: %s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$dx_key" >&2
+    return 1
+  fi
   if [ "$DOCS_DRY" -eq 1 ]; then
-    docs_read_doc "$1" "$2" "$DOCS_SCRATCH/old" || return $?
-    printf 'docs remove: %s/%s removed\n' "$1" "$2"
-    awk '{ print }' "$DOCS_SCRATCH/old"
+    printf 'docs remove: %s removed\n' "$dx_key"
+    cat "$DOCS_WTREE/docs/$dx_key.md"
     printf '%s: dry run, nothing written\n' "$DOCS_VERB"
     return 0
   fi
-  if store_delete "$1/$2" < /dev/null > /dev/null 2> "$DOCS_SCRATCH/store.err"; then
-    printf 'docs remove: %s/%s removed\n' "$1" "$2"
-    return 0
-  else
-    dx_rc=$?
-  fi
-  docs_store_refuse store.delete
-  return "$dx_rc"
-}
-
-# docs_scope [<repo> [<slug>]]: DOCS_KEYS narrowed to the scope a multi-doc verb names (the
-# whole corpus, one repo, one doc); rc 1 names what the corpus lacks
-docs_scope() {
-  docs_keys || return $?
-  DOCS_ALL=$DOCS_KEYS
-  if [ -n "${1:-}" ]; then
-    docs_key_valid "$1" || { printf '%s: malformed repo: %s (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$1" >&2; return 1; }
-    docs_select "$1" || { printf '%s: no such repo: %s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$1" >&2; return 1; }
-  fi
-  if [ -n "${2:-}" ]; then
-    docs_key_valid "$2" || { printf '%s: malformed slug: %s (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$2" >&2; return 1; }
-    printf '%s\n' "$DOCS_KEYS" | grep -qxF -- "$1/$2" || { printf '%s: no such doc: %s/%s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$1" "$2" >&2; return 1; }
-    DOCS_KEYS="$1/$2"
-  fi
-  [ -n "$DOCS_KEYS" ] || { printf '%s: the corpus is empty\n' "$DOCS_VERB" >&2; return 1; }
+  docs_delete_one "$dx_key" "$(docs_fp "$dx_key")" || return $?
+  printf 'docs remove: %s removed\n' "$dx_key"
   return 0
 }
 
-# docs_multi <op> [<repo> [<slug>]]: the multi-doc pipeline (replace, ids): every doc of the
-# scope edited into scratch first, the counts checked (replace: the total must equal
-# --count, else each doc's count is printed and nothing written), every touched repo
-# audited, then the writes one doc after another (a failure names the docs that landed); the
-# docs lock is held from the first read to the last put
+# docs_multi <op> [<repo> [<slug>]]: the multi-doc pipeline (replace, ids). Every doc of the
+# scope is edited from the docs and fingerprints read, the counts checked (replace: the total
+# must equal --count, else each doc's count is printed and nothing written), every touched
+# repo audited in its tree, then one conditioned batch putting every doc of every touched
+# repo is committed; a conflict or a repo key set changed since the read retries the whole
+# attempt, bounded. Nothing lands on a refusal and no lock is held across calls.
 docs_multi() {
   docs_require || return 2
   docs_scratch || return 2
-  docs_lock || return $?
-  docs_multi_locked "$@"
-  dm_rc=$?
-  lib_unlock
-  return "$dm_rc"
+  docs_template || return 2
+  dm_try=0
+  while :; do
+    dm_try=$((dm_try + 1))
+    docs_multi_attempt "$@"
+    dm_rc=$?
+    case "$dm_rc" in
+      75)
+        if [ "$dm_try" -ge "$DOCS_RETRIES" ]; then
+          printf '%s: the corpus kept changing; retry (ERR_CONFLICT)\n' "$DOCS_VERB" >&2
+          return 1
+        fi
+        ;;
+      *) return "$dm_rc" ;;
+    esac
+  done
 }
 
-docs_multi_locked() {
+docs_multi_attempt() {
   dm_op=$1
   shift
-  docs_template || return 2
-  docs_scope "$@" || return $?
-  dm_i=0
-  dm_total=0
-  : > "$DOCS_SCRATCH/touched"
-  : > "$DOCS_SCRATCH/counts"
-  dm_list=$(printf '%s\n' "$DOCS_KEYS")
-  for dm_k in $dm_list; do
-    dm_i=$((dm_i + 1))
-    dm_r=${dm_k%/*}
-    dm_s=${dm_k#*/}
-    docs_read_doc "$dm_r" "$dm_s" "$DOCS_SCRATCH/m$dm_i.old" || return $?
-    docs_engine "$dm_op" "$dm_r" "$dm_s" "$DOCS_SCRATCH/m$dm_i.old" "$DOCS_SCRATCH/m$dm_i.new" || return $?
-    dm_c=$(awk 'NR == 1 { print $NF + 0; exit }' "$DOCS_SCRATCH/m$dm_i.new.note")
-    dm_total=$((dm_total + dm_c))
-    if [ "$dm_c" -gt 0 ]; then
-      printf '%s\t%s\t%s\n' "$dm_i" "$dm_k" "$dm_c" >> "$DOCS_SCRATCH/counts"
+  dm_repo=""
+  dm_slug=""
+  if [ "$#" -ge 1 ] && [ -n "${1:-}" ]; then dm_repo=$1; fi
+  if [ "$#" -ge 2 ] && [ -n "${2:-}" ]; then dm_slug=$2; fi
+  docs_list_all || return $?
+  DOCS_KEYS=$DOCS_ALL
+  if [ -n "$dm_repo" ]; then
+    docs_key_valid "$dm_repo" || { printf '%s: malformed repo: %s (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$dm_repo" >&2; return 1; }
+    if ! docs_select "$dm_repo"; then
+      printf '%s: no such repo: %s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$dm_repo" >&2
+      return 1
     fi
-  done
-  if [ "$dm_op" = replace ] && [ "$dm_total" -ne "$DOCS_COUNT" ]; then
-    awk -F '\t' '{ print "  " $2 ": " $3 }' "$DOCS_SCRATCH/counts" >&2
-    printf '%s: %s occurrences in scope, --count says %s; nothing written (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$dm_total" "$DOCS_COUNT" >&2
+  fi
+  if [ -n "$dm_slug" ]; then
+    docs_key_valid "$dm_slug" || { printf '%s: malformed slug: %s (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$dm_slug" >&2; return 1; }
+    if ! printf '%s\n' "$DOCS_KEYS" | grep -qxF -- "$dm_repo/$dm_slug"; then
+      printf '%s: no such doc: %s/%s (ERR_ENTITY_NOT_FOUND)\n' "$DOCS_VERB" "$dm_repo" "$dm_slug" >&2
+      return 1
+    fi
+    DOCS_KEYS="$dm_repo/$dm_slug"
+  fi
+  if [ -z "$DOCS_KEYS" ]; then
+    printf '%s: the corpus is empty\n' "$DOCS_VERB" >&2
     return 1
   fi
   dm_tab=$(printf '\t')
-  while IFS=$dm_tab read -r dm_i dm_k dm_c; do
-    docs_grammar_put "${dm_k%/*}" "${dm_k#*/}" "$DOCS_SCRATCH/m$dm_i.new" || return $?
-    printf '%s\n' "${dm_k%/*}" >> "$DOCS_SCRATCH/touched"
-  done < "$DOCS_SCRATCH/counts"
-  for dm_r in $(sort -u "$DOCS_SCRATCH/touched"); do
-    docs_grammar_check "$dm_r" || return 1
-  done
+  : > "$DOCS_SCRATCH/counts"
+  : > "$DOCS_SCRATCH/notes"
+  : > "$DOCS_SCRATCH/repos"
+  : > "$DOCS_SCRATCH/touched"
+  DOCS_WIRE="$DOCS_SCRATCH/wire"
+  : > "$DOCS_WIRE"
+  DOCS_PLAN="$DOCS_SCRATCH/plan"
+  dm_total=0
+  dm_n=0
+  # the repos this scope names, in corpus order
+  printf '%s\n' "$DOCS_KEYS" | awk -F/ '{ print $1 }' | awk '!seen[$0]++' > "$DOCS_SCRATCH/repos"
+  while IFS= read -r dm_r; do
+    [ -n "$dm_r" ] || continue
+    dm_n=$((dm_n + 1))
+    docs_repo_read "$dm_r" || return $?
+    cp "$DOCS_SCRATCH/repo.keys" "$DOCS_SCRATCH/keys.$dm_n"
+    cp "$DOCS_WFPS" "$DOCS_SCRATCH/fps.$dm_n"
+    : > "$DOCS_PLAN"
+    : > "$DOCS_SCRATCH/new.repo"
+    dm_changed=0
+    while IFS= read -r dm_k; do
+      [ -n "$dm_k" ] || continue
+      case "$dm_k" in "$dm_r"/*) ;; *) continue ;; esac
+      dm_i=$((dm_i + 1))
+      dm_old="$DOCS_WTREE/docs/$dm_k.md"
+      dm_new="$DOCS_SCRATCH/m$dm_i.new"
+      docs_engine "$dm_op" "$dm_r" "${dm_k#*/}" "$dm_old" "$dm_new" || return $?
+      dm_c=$(awk 'NR == 1 { print $NF + 0; exit }' "$dm_new.note")
+      dm_total=$((dm_total + dm_c))
+      if [ "$dm_c" -gt 0 ]; then
+        printf '%s\t%s\t%s\n' "$dm_k" "$dm_c" "$dm_i" >> "$DOCS_SCRATCH/counts"
+        printf '%s\n' "$dm_k" >> "$DOCS_SCRATCH/new.repo"
+        dm_changed=1
+      fi
+    done <<EOF
+$DOCS_KEYS
+EOF
+    if [ "$dm_changed" -eq 1 ]; then
+      printf '%s\n' "$dm_r" >> "$DOCS_SCRATCH/touched"
+      while IFS= read -r dm_k; do
+        [ -n "$dm_k" ] || continue
+        dm_idx=$(awk -F '\t' -v k="$dm_k" '$1 == k { print $3; exit }' "$DOCS_SCRATCH/counts")
+        dm_new="$DOCS_SCRATCH/m$dm_idx.new"
+        cp "$dm_new" "$DOCS_WTREE/docs/$dm_k.md" || return 2
+      done < "$DOCS_SCRATCH/new.repo"
+      docs_grammar_check "$dm_r" || return 1
+      # this repo's plan, while its tree and fingerprints are in place
+      while IFS= read -r dm_k; do
+        [ -n "$dm_k" ] || continue
+        docs_plan_put "$dm_k" "$(docs_fp "$dm_k")" "$DOCS_WTREE/docs/$dm_k.md"
+      done < "$DOCS_SCRATCH/keys.$dm_n"
+      docs_encode_plan "$DOCS_PLAN" || return $?
+    fi
+  done < "$DOCS_SCRATCH/repos"
+  if [ "$dm_op" = replace ] && [ "$dm_total" -ne "$DOCS_COUNT" ]; then
+    awk -F '\t' '{ print "  " $1 ": " $2 }' "$DOCS_SCRATCH/counts" >&2
+    printf '%s: %s occurrences in scope, --count says %s; nothing written (ERR_INVALID_ARGUMENT)\n' "$DOCS_VERB" "$dm_total" "$DOCS_COUNT" >&2
+    return 1
+  fi
   dm_docs=$(awk 'END { print NR }' "$DOCS_SCRATCH/counts")
   if [ "$DOCS_DRY" -eq 1 ]; then
-    while IFS=$dm_tab read -r dm_i dm_k dm_c; do
-      docs_say "${dm_k%/*}" "${dm_k#*/}" "$DOCS_SCRATCH/m$dm_i.new.note"
+    while IFS=$dm_tab read -r dm_k dm_c dm_idx; do
+      [ -n "$dm_k" ] || continue
+      docs_say "${dm_k%/*}" "${dm_k#*/}" "$DOCS_SCRATCH/m$dm_idx.new.note"
     done < "$DOCS_SCRATCH/counts"
     printf '%s: dry run: %s in %s docs, nothing written\n' "$DOCS_VERB" "$dm_total" "$dm_docs"
     return 0
   fi
-  while IFS=$dm_tab read -r dm_i dm_k dm_c; do
-    if ! docs_store "${dm_k%/*}" "${dm_k#*/}" "$dm_op" "$DOCS_SCRATCH/m$dm_i.new"; then
-      printf '%s: stopped at %s; the docs printed above landed (ERR_STORAGE_WRITE)\n' "$DOCS_VERB" "$dm_k" >&2
+  if [ "$dm_docs" -eq 0 ]; then
+    case "$dm_op" in
+      replace) printf '%s: %s replaced in 0 docs\n' "${DOCS_VERB#ctx }" "$dm_total" ;;
+      ids) printf '%s: %s entries keyed\n' "${DOCS_VERB#ctx }" "$dm_total" ;;
+    esac
+    return 0
+  fi
+  # every touched repo's key set must be the one read
+  dm_n=0
+  while IFS= read -r dm_r; do
+    [ -n "$dm_r" ] || continue
+    dm_n=$((dm_n + 1))
+    grep -qxF -- "$dm_r" "$DOCS_SCRATCH/touched" || continue
+    if ! docs_repo_list "$dm_r" > "$DOCS_SCRATCH/keys.now"; then
       return 2
     fi
-    docs_say "${dm_k%/*}" "${dm_k#*/}" "$DOCS_SCRATCH/m$dm_i.new.note" | awk 'NR == 1'
+    if ! cmp -s "$DOCS_SCRATCH/keys.$dm_n" "$DOCS_SCRATCH/keys.now"; then
+      return 75
+    fi
+  done < "$DOCS_SCRATCH/repos"
+  docs_commit_wire
+  dm_rc=$?
+  if [ "$dm_rc" -eq 76 ]; then
+    printf '%s: a doc was created while the batch was forming; retry (ERR_CONFLICT)\n' "$DOCS_VERB" >&2
+    return 1
+  fi
+  [ "$dm_rc" -eq 0 ] || return "$dm_rc"
+  while IFS=$dm_tab read -r dm_k dm_c dm_idx; do
+    [ -n "$dm_k" ] || continue
+    docs_say "${dm_k%/*}" "${dm_k#*/}" "$DOCS_SCRATCH/m$dm_idx.new.note" | awk 'NR == 1'
   done < "$DOCS_SCRATCH/counts"
   case "$dm_op" in
     replace) printf '%s: %s replaced in %s docs\n' "${DOCS_VERB#ctx }" "$dm_total" "$dm_docs" ;;

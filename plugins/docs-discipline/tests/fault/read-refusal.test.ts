@@ -31,7 +31,7 @@ describe('RS5f the read verbs on a driver that declares no store', { concurrent:
     plantStoreless(sb);
     const r = await docs(sb, args, { input });
     expect(r.code, r.stdout + r.stderr).toBe(2);
-    expect(r.stderr).toContain('store (ERR_CAPABILITY_UNSUPPORTED)');
+    expect(r.stderr).toContain('declares no store family');
   });
 
   it('[docs-module-r1, the-engine-r15] null check: the same verb on the shipped posix driver answers', async () => {

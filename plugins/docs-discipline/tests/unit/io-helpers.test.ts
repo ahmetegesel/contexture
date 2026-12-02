@@ -1,12 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DOCS_SHAPED, dataFile } from '@support/data-file';
-import { FALLBACK_ROOT, RECORD_ROOT } from '@support/drawer';
 import { exec, type Run } from '@support/exec';
 import { sandbox } from '@support/sandbox';
-import { moduleScript } from '@support/sh';
-import { stage } from '@support/stage';
 import { SCRIPTS } from '../support/corpus';
 
 let sb: string;
@@ -125,64 +121,3 @@ describe('docs_children: the one child repository discovery the gate and the dea
   });
 });
 
-describe('docs_record_file: a path inside another module\'s storage root, read through store_roots', { concurrent: true }, () => {
-  let drawer: string;
-  beforeAll(() => {
-    drawer = stage('posix', 'record-file');
-    dataFile(drawer, 'extensions', 'docs', DOCS_SHAPED);
-    dataFile(drawer, 'modules', 'notes', 'key: <a>/<b>\n');
-    mkdirSync(join(drawer, 'notes'));
-  });
-
-  // one probe script per call, written once and never rewritten: the rows run concurrently,
-  // and a shared script rewritten (truncated, then written) while a sibling row's sh reads it
-  // runs empty, rc 0
-  let probes = 0;
-  const guard = (sb: string, path: string): Promise<Run> =>
-    exec('sh', [moduleScript(sb, 'docs', `guard-probe-${++probes}`, '. "$1/docs-io.sh"; docs_io_init "$1" nudge; docs_record_file "$2"\n', 'extensions'), SCRIPTS, path], { cwd: sb, env: { CTX_ROOT: sb } });
-
-  it.each([
-    [`${RECORD_ROOT}/u/backlog.md`, 0],
-    [`/elsewhere/${RECORD_ROOT}/u/backlog.md`, 0],
-    [`${FALLBACK_ROOT}/u/backlog.md`, 0],
-    [`/elsewhere/${FALLBACK_ROOT}/u/backlog.md`, 0],
-    ['backlog.md', 1],
-    ['docs/demo/x.md', 1],
-    ['notes/x.md', 0],
-    ['./notes/x.md', 0],
-    ['/elsewhere/notes/x.md', 1],
-  ])('[docs-module-r26] docs_record_file %j is rc %i', async (path, rc) => {
-    const r = await guard(drawer, path);
-    expect([r.code, r.stderr]).toEqual([rc, '']);
-  });
-
-  it('[docs-module-r26] answers rc 2 for every path, never a partial root list, when a module\'s data file cannot be read beside a good one', async () => {
-    const broken = stage('posix', 'record-file-broken');
-    dataFile(broken, 'extensions', 'docs', DOCS_SHAPED);
-    dataFile(broken, 'modules', 'notes', 'key: <a>/<b>\n');
-    dataFile(broken, 'modules', 'broken', 'key: <a>\nbogus: x\n');
-    mkdirSync(join(broken, 'notes'));
-    for (const path of [`${RECORD_ROOT}/u/backlog.md`, 'notes/x.md', 'backlog.md', 'docs/demo/x.md']) {
-      const r = await guard(broken, path);
-      expect([path, r.code, r.stderr]).toEqual([path, 2, '']);
-    }
-  });
-
-  it.each([
-    ['fails', 'rc', 'store_namespace() { return 2; }'],
-    ['answers nothing', 'empty', 'store_namespace() { :; }'],
-  ])('[docs-module-r26] refuses rc 2 for every path when its own namespace lookup %s, never counting its own root as foreign', async (_, name, plant) => {
-    const probe = moduleScript(drawer, 'docs', `guard-probe-ns-${name}`, `. "$1/docs-io.sh"; docs_io_init "$1" nudge; ${plant}; docs_record_file "$2"\n`, 'extensions');
-    for (const path of ['docs/demo/x.md', 'backlog.md', `${RECORD_ROOT}/u/backlog.md`, 'notes/x.md']) {
-      const r = await exec('sh', [probe, SCRIPTS, path], { cwd: drawer, env: { CTX_ROOT: drawer } });
-      expect([path, r.code, r.stderr]).toEqual([path, 2, '']);
-    }
-  });
-
-  it('[docs-module-r26] refuses rc 2 when no storage core lists the roots', async () => {
-    const bare = sandbox('record-file-bare');
-    mkdirSync(join(bare, '.contexture/modules'), { recursive: true });
-    expect((await guard(bare, 'backlog.md')).code).toBe(2);
-    expect((await sourced('DOCS_ROOT="$PWD"; docs_record_file "$1"', `${RECORD_ROOT}/u/backlog.md`)).code).toBe(2);
-  });
-});

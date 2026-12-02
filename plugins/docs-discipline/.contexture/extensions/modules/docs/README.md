@@ -2,12 +2,12 @@
 
 The docs module ships with the docs-discipline plugin. The package install
 overlays this directory at `<workspace>/.contexture/extensions/modules/docs/`;
-the engine discovers its seventeen verbs. This page is the off-path maintainer
+the engine discovers its eighteen verbs. This page is the off-path maintainer
 map: it is not linked from the workspace's boot, laws, or help.
 
 ## Layout
 
-The folder is the standard module folder (`docs/modules.md`): `module` carries the summary, the version, the seventeen command lines, the two point hook lines, the install and uninstall lifecycle lines, and the description block the compose reads; `help/` carries one help file per command; `laws` carries the docs laws, its layout clauses, its boot clause, and its close clause; `data` is the storage declaration; `install` and `uninstall` are the lifecycle programs (install writes no corpus doc and, a temporary guard of the one time root move, refuses while the corpus is empty and a corpus written at the old root still sits in the repository's docs folder; uninstall claims nothing about the corpus, which the core uninstaller keeps or deletes on the human's answer); `scripts/` holds the verb programs, their private engines, and the private grammar asset `doc.grammar`; `hooks/` holds the two handler programs the unit module's points run: `task-landing` nudges a task that starts, `load-end` nudges the unit's in-progress tasks; both call `ctx docs nudge` and carry no block mode; this README is off-path.
+The folder is the standard module folder (`docs/modules.md`): `module` carries the summary, the version, the eighteen command lines, the two point hook lines, the install and uninstall lifecycle lines, and the description block the compose reads; `help/` carries one help file per command; `laws` carries the docs laws, its layout clauses, its boot clause, and its close clause; `data` is the storage declaration; `install` and `uninstall` are the lifecycle programs (install writes no corpus doc and, a temporary guard of the one time root move, refuses while the corpus is empty and a corpus written at the old root still sits in the repository's docs folder; uninstall claims nothing about the corpus, which the core uninstaller keeps or deletes on the human's answer); `scripts/` holds the verb programs, their private engines, and the private grammar asset `doc.grammar`; `hooks/` holds the two handler programs the unit module's points run: `task-landing` nudges a task that starts, `load-end` nudges the unit's in-progress tasks; both call `ctx docs nudge` and carry no block mode; this README is off-path.
 
 | verb | engine |
 |---|---|
@@ -15,11 +15,12 @@ The folder is the standard module folder (`docs/modules.md`): `module` carries t
 | `check` | `scripts/docs-check.awk` behind `scripts/docs-glob.awk` |
 | `query` | `scripts/docs-query.awk` behind `scripts/docs-glob.awk` (`--entry`: `scripts/docs-edit.awk`); the retired `--search` form refuses naming `search` |
 | `get` | `scripts/docs-entity.awk` over the one doc read through `docs-io.sh`, behind the grammar asset (the block shapes and keys) |
+| `read` | none: the stored bytes of one doc, or every selected doc's logical address and stored-byte sha256, through `docs-io.sh` and the private data doorway (`--hash`) |
 | `search` | `scripts/docs-entity.awk` over the materialized corpus (or one repo's docs), behind the grammar asset; the arguments parse in `docs-io.sh` (`docs_search`) |
 | `nudge` | `scripts/docs-nudge.awk` |
 | `gate` | self-contained; uses `scripts/docs-audit.awk`, and `scripts/docs-check.awk` behind `scripts/docs-glob.awk` |
 | `new`, `write`, `header`, `rule`, `pitfall`, `entry`, `section`, `replace`, `ids` | `scripts/docs-edit.awk` (the edit), then `scripts/docs-audit.awk` (the grammar check) |
-| `remove` | none: `store.delete` through `docs-io.sh` (`--dry-run` prints the stored doc whole and writes nothing) |
+| `remove` | none: one conditioned delete through `docs-io.sh` (`--dry-run` prints the stored doc whole and writes nothing) |
 | (every verb) | `scripts/docs-io.sh`, sourced: the one door to the corpus |
 
 - The `.awk` engines, `docs-io.sh`, `doc.grammar`, the install and uninstall
@@ -54,17 +55,23 @@ The folder is the standard module folder (`docs/modules.md`): `module` carries t
   wrappers over their engine: audit, check, and nudge hand it the corpus paths
   `docs-io.sh` resolved from their arguments, and query drives it with parsed
   options over the helper's paths.
-- `docs-io.sh` is the only file of the module that calls a store function or
+- `docs-io.sh` is the only file of the module that reaches the corpus or
   composes a doc's path (the plugin's census, `tests/census.awk` run by `tests/static/census.test.ts`, holds it there). It
-  asks `driver-resolver require store`, lists the docs namespace with
-  `store.list`, reads each key with `store.get` into the module's scratch at
-  `docs/<repo>/<slug>.md`, and runs the engines there; no driver parses a doc
-  and no mount is materialized by a driver. The store answer is flattened with
-  the storage core's flattener (`scripts/json.awk`). Every view prints the logical address
+  calls `ctx _data`, the private doorway a module's own programs use: the
+  engine exports this module's installed name in `CTX_MODULE` and its folder in
+  `CTX_MODULE_DIR`, so the doorway opens this module's own namespace and every
+  storage gate, the uninstall answer, and the storage move cover it unchanged.
+  One `ctx _data scan` per verb brings every value, decoded by the module's own
+  `scripts/docs-codec.awk` (the scan and list JSON, the base64, and the
+  conditioned batch wire) into the module's scratch at
+  `docs/<repo>/<slug>.md`; no driver parses a doc and no mount is materialized
+  by a driver. A write reads its repo through `ctx _data get --raw` (bytes and
+  fingerprint in one call) and commits one conditioned `ctx _data batch`.
+  Every view prints the logical address
   `docs/<repo>/<slug>.md`, whatever the caller's spelling and whatever the
   driver; the old display-path mapping and the draft-path refusal retire
-  because the stored bytes are what a verb reads. Driver calls run from the
-  workspace root with stdin from `/dev/null`. `docs_scratch` makes the verb's
+  because the stored bytes are what a verb reads. Every call runs from the
+  workspace root with its own stdin. `docs_scratch` makes the verb's
   scratch once, one `docs-io.*` folder inside the per-verb root the engine
   exports at dispatch (`CTX_SCRATCH_ROOT`, as the unit verbs and the drivers
   use it), so a SIGKILLed verb's folder goes with the next dispatch's sweep of
@@ -86,13 +93,15 @@ The folder is the standard module folder (`docs/modules.md`): `module` carries t
   counts the corpus docs the root's repository does not track at the corpus's
   declared folder (`git ls-files`, ignored or not; every doc a store driver
   holds, since no file lives there).
-- The declared folder: `docs_corpus_root` reads the module's own row of the
-  storage library's `store_roots` (the own namespace from `store_namespace`)
-  into `DOCS_CORPUS_ROOT`, `.contexture/docs` at the shipped declaration
-  (the drawer, beside the other modules' data) and the namespace under an
-  alias install, and refuses rc 2 with the library's line
-  when the roots cannot be listed (a module data file the core cannot read)
-  or no row names the namespace, never a guessed folder. `DOCS_CORPUS_AWK`
+- The declared folder: `docs_corpus_root` reads this module's own declaration
+  through `ctx _data root` into `DOCS_CORPUS_ROOT`, `.contexture/docs` at the
+  shipped declaration (the drawer, beside the other modules' data) and the
+  alias under an alias install, and refuses rc 2 with the doorway's line
+  when the root cannot be answered, never a guessed folder. Under an external
+  driver the doorway answers empty, whose layout is not the drawer's; the
+  helper then uses the absolute sentinel `/.no-corpus`, which no workspace
+  relative git path matches, so every corpus doc reads untracked, as a store
+  corpus does. `DOCS_CORPUS_AWK`
   holds the one translation pair, `logical()` (a path under the declared
   folder to its logical address `docs/<repo>/<slug>.md`) and `corpus()` (a
   git path under the declared folder naming a doc), which
@@ -124,35 +133,33 @@ The folder is the standard module folder (`docs/modules.md`): `module` carries t
   scores) into its own scratch file, and the engine runs once per task, so a
   unit with two in-progress tasks prints two blocks; a named task is nudged
   whatever its status (the force). The backlog-file form keeps its one-backlog
-  first-IN_PROGRESS read, names repos alone, and refuses `--task`; it refuses a
-  path inside another module's storage root (`docs_record_file`
-  reads every declared root through the storage library's `store_roots`, this module's
-  own `docs` namespace aside: a path spelled under a root, one physically under it, and,
-  for a root inside the drawer alone, one holding `/<root>/` anywhere). It refuses rc 2
-  and reads no file in two cases, each with its own line: with no storage core to list
-  the roots (no `store_roots`, or its data reader not installed: `ERR_DRIVER_NOT_FOUND`),
-  and when the storage core refuses: `store_roots`
-  answers the whole list or refuses, so a module data file it cannot read refuses the
-  list rather than leave that module's root out, and a failed or empty `store_namespace`
-  refuses too, since an empty own namespace would count this module's own root as
-  another module's (`ERR_STORAGE_READ`).
+  first-IN_PROGRESS read, names repos alone, and refuses `--task`; a record
+  artifact is read through its unit, never as a file, so the unit form is the
+  way to nudge the record's own tasks. The foreign-root guard retires with the
+  storage library's root list it read: the doorway opens this module's own
+  namespace alone, so no other module's declaration is consulted.
 - The write verbs run one pipeline in `docs-io.sh`: the arguments parsed
   (`docs_parse`: the verb's control flags, every other `--<field>=` as a field
   action, a control another verb takes included, so `ctx docs entry` sets a
   component's kind with `--kind` while `ctx docs new` keeps `--kind` as the
   doc kind; a field action is carried in the environment as `EDIT_A_<n>`, `EDIT_F_<n>`,
-  `EDIT_V_<n>`, a `--stdin=<field>` value kept in a scratch file the engine reads as its payload operand, so a body of any size meets no environment limit); the doc read by `store.get`; one edit by `docs-edit.awk`
+  `EDIT_V_<n>`, a `--stdin=<field>` value kept in a scratch file the engine reads as its payload operand, so a body of any size meets no environment limit); the repo's docs and their fingerprints read through one `ctx _data list` and one `ctx _data get --raw` per key (bytes and fingerprint in one call); one edit by `docs-edit.awk`
   (operands `part=1 <scripts/doc.grammar> part=2 <doc> part=3 <payload>`; only
   the grammar's `#%` schema lines are read; the request through the environment,
   never `awk -v`; the whole new doc on stdout, the note or the refusal on
   stderr, rc 1 on a refusal); the result audited by `docs-audit.awk` over its
-  repo in a scratch copy of the corpus made from one store pass (errors name
-  `docs/<repo>/<slug>.md`); then `store.put` of the key alone, no stamp (the
-  module's own existence check covers what the retired create flag did). A result equal to the stored doc writes
+  repo in that read tree (errors name
+  `docs/<repo>/<slug>.md`); the repo's key set re-listed; then one `ctx _data batch` putting every doc read, each
+  conditioned on its fingerprint, the edited doc on its new bytes and a new doc
+  on `--if-match=absent`. A conflict from any condition, or a key set changed
+  since the read, retries the attempt from the read, bounded at five; a
+  create-only conflict refuses `ERR_ENTITY_EXISTS`. Nothing lands on a refusal
+  and no lock is held across calls. A result equal to the stored doc writes
   nothing. `replace` and
-  `ids` run the edit over every doc of their scope first, check the counts
-  (replace: the total must equal `--count`), audit every touched repo, then
-  write one doc after another. The grammar asset resolves beside the module
+  `ids` run the edit over every doc of their scope, check the counts
+  (replace: the total must equal `--count`), audit every touched repo in its
+  read tree, then commit one batch over every touched repo, retried whole on a
+  conflict. The grammar asset resolves beside the module
    (`$DOCS_DIR/doc.grammar`), never from `CTX_ROOT`; the plugin's module copy
    carries it in the suite sandbox, so no separate staging exists.
 - `docs-edit.awk` addresses what the schema names: an entry by its key (the
@@ -291,12 +298,13 @@ The instruments resolve the workspace root in this order:
 3. standalone: walk up from the script to the `.contexture` drawer's parent.
 
 `docs-io.sh` resolves it once for every verb and hands the same root to the
-storage driver (as its cwd and `CTX_ROOT`), so the corpus the driver serves
-and the root the verb reports agree. The storage core's resolver and library
-and its JSON decoder resolve from that same `CTX_ROOT` (the
-core drawer or the base mirror), never by a relative climb from the module
-folder, so the docs module works under the modules root and the extension root
-alike; the grammar asset is the one path resolved beside the module. The gate's git
+private data doorway (the engine runs the call from that root with `CTX_ROOT`),
+so the corpus the driver serves and the root the verb reports agree. The
+doorway's resolver and its answers need no library or decoder from the core:
+the module's own `scripts/docs-codec.awk` reads them. The calls use the module
+folder the engine exports, so the docs module works under the modules root and
+the extension root alike; the grammar asset is the one path resolved beside
+the module. The gate's git
 aggregation reads from that root; the corpus reads go through the driver
 (under posix the corpus is `<root>/.contexture/docs/<repo>/<slug>.md`, the
 docs namespace's declared root; the repository's own `docs/` folder belongs to

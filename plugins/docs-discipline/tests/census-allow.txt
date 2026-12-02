@@ -154,3 +154,8 @@ false-positive	docs-entity.awk	      if (v1 != "" && v2 != "") k = EB "/" v1 ((f
 helper-source	search	. "$dir/docs-io.sh"
 usage-text	query	      echo "ctx docs query: --search is retired: use ctx docs search \"<term>\" [--repo=<repo>]" >&2
 helper-output	search	docs_search "$@"
+scratch-read	docs-codec.awk	  if ((getline data < path) < 0) data = ""
+decode-write	docs-codec.awk	  b64dec_out(b, mount "/docs/" key ".md")
+scratch-read	docs-codec.awk	  while ((getline line < plan) > 0) {
+helper-source	read	. "$dir/docs-io.sh"
+helper-output	read	docs_read "$@"
