@@ -794,8 +794,18 @@ store_get() {
   store_data store.get "$sg_ns"
   store_key_for store.get "$sg_ns" "$sg_key"
   store_read_path "$sg_key" || refuse 1 ERR_ENTITY_NOT_FOUND "key '$sg_key' not found in namespace '$sg_ns'"
-  cond_hold
-  cat "$SR_PATH" 2>/dev/null || refuse 2 ERR_STORAGE_READ "cannot read key '$sg_key' in namespace '$sg_ns'"
+  # the race case holds a read once its bytes are in hand, before they print, so the caller's
+  # compare sees the value it read even if a plain writer lands meanwhile; test only
+  if [ -n "${FIXTURE_COND_HOLD:-}" ]; then
+    sg_tmp=$(mktemp "$(scratch_dir)/store-get.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_WRITE "cannot create the driver's scratch file"
+    store_temp "$sg_tmp"
+    { cat "$SR_PATH" > "$sg_tmp"; } 2>/dev/null || refuse 2 ERR_STORAGE_READ "cannot read key '$sg_key' in namespace '$sg_ns'"
+    cond_hold
+    { cat "$sg_tmp"; } 2>/dev/null || refuse 2 ERR_STORAGE_READ "cannot read key '$sg_key' in namespace '$sg_ns'"
+    rm -f "$sg_tmp"
+  else
+    cat "$SR_PATH" 2>/dev/null || refuse 2 ERR_STORAGE_READ "cannot read key '$sg_key' in namespace '$sg_ns'"
+  fi
   store_notice
 }
 
