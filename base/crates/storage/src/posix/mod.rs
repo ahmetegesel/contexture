@@ -2,7 +2,8 @@
 //! the shell driver's calling convention byte for byte: capability, storage.health,
 //! storage.leftovers, and storage.sweep as its own methods, the six store functions (store.list,
 //! store.get, store.put, store.delete, store.batch, store.scan), store.search, and the optional
-//! store.promote, over each namespace's declared data file, root, and fallback root.
+//! store.promote and store.cond, over each namespace's declared data file, root, and fallback
+//! root.
 //!
 //! A key's file is <workspace>/<root>/<key><suffix>; a namespace's fallback root is read after
 //! its root and never written, and a put, a delete, or a batch first lifts the key's top folder
@@ -418,7 +419,7 @@ pub fn main(args: &[OsString]) -> i32 {
     let mut d = Drv::new(&cmd);
     match cmd.as_slice() {
         b"capability" => {
-            d.answer(br#"{"driver":"posix","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote"]}"#);
+            d.answer(br#"{"driver":"posix","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote","store.cond"]}"#);
             d.answer(b"\n");
             0
         }

@@ -16,8 +16,8 @@ import { answer, refused, refusedLike } from '../support/wire';
 const ALL_KEYS = DOCS_KEYS.map(([k]) => k);
 
 const CARDS = {
-  posix: `${JSON.stringify({ driver: 'posix', version: '4.0.0', contract: '4', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote'] })}\n`,
-  fixture: `${JSON.stringify({ driver: 'fixture', version: '4.0.0', contract: '4', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote'] })}\n`,
+  posix: `${JSON.stringify({ driver: 'posix', version: '4.0.0', contract: '4', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote', 'store.cond'] })}\n`,
+  fixture: `${JSON.stringify({ driver: 'fixture', version: '4.0.0', contract: '4', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote', 'store.cond'] })}\n`,
 };
 
 const HEALTH_ABSENT = {

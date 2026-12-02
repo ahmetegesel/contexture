@@ -94,8 +94,10 @@ describe('the resolver', { concurrent: true }, () => {
   it.each([
     ['require store', ['require', 'store'], 0],
     ['require store.promote', ['require', 'store.promote'], 0],
+    ['require store.cond', ['require', 'store.cond'], 0],
     ['require store.changelog', ['require', 'store.changelog'], 2],
     ['has store', ['has', 'store'], 0],
+    ['has store.cond', ['has', 'store.cond'], 0],
     ['has store.changelog', ['has', 'store.changelog'], 1],
     ['has search.schema', ['has', 'search.schema'], 1],
     ['has search.mode.exact', ['has', 'search.mode.exact'], 0],
@@ -112,9 +114,12 @@ describe('the resolver', { concurrent: true }, () => {
     ['no store family', { store: [] }, ['has', 'store'], 1],
     ['the store token alone', { optional: ['store'], store: [] }, ['require', 'store.promote'], 2],
     ['the promote token', { optional: ['store.promote'] }, ['require', 'store.promote'], 0],
+    ['the condition token', { optional: ['store.cond'] }, ['require', 'store.cond'], 0],
     ['the store family', {}, ['require', 'store', 'store.promote'], 2],
+    ['the store family', {}, ['require', 'store.cond'], 2],
     ['the store family', {}, ['require', 'search.mode.hybrid'], 2],
     ['the store family', {}, ['has', 'store.promote'], 1],
+    ['the store family', {}, ['has', 'store.cond'], 1],
   ] as const)('[the-engine-r15] a planted card with %s (%j) answers %j rc %i', async (_, card, args, rc) => {
     const sb = fresh(posix);
     const w = plant(sb, 'card', driverPath(sb, 'posix'), card as Card);
@@ -567,8 +572,8 @@ for (const driver of DRIVERS) {
       ['a name outside the six', { optional: ['store'], store: [...SIX, 'store.search'] }, ['six data names']],
       ['the contract 3 family, changes among the names', { optional: ['store'], store: SEVEN }, ['six data names']],
       ['an optional token outside the card', { optional: ['store', 'retired.token'] }, ['optional capability']],
-      ['the retired change log token', { optional: ['store', 'store.changelog'] }, ["optional capability 'store.changelog' outside store, store.promote"]],
-      ['the retired search schema token', { optional: ['search.schema'] }, ["optional capability 'search.schema' outside store, store.promote"]],
+      ['the retired change log token', { optional: ['store', 'store.changelog'] }, ["optional capability 'store.changelog' outside store, store.promote, store.cond"]],
+      ['the retired search schema token', { optional: ['search.schema'] }, ["optional capability 'search.schema' outside store, store.promote, store.cond"]],
     ] as const)('[the-engine-r8] halts %s rc 2 ERR_DRIVER_PROTOCOL, naming what is wrong', async (_, card, words) => {
       const sb = fresh(snap);
       const w = plant(sb, 'bad', driverPath(sb, driver), card as Card);

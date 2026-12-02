@@ -8,9 +8,11 @@
 # dispatches it. What follows is the posix driver's own description. The driver is store-only: it answers capability,
 # storage.health, storage.leftovers, and storage.sweep as its own methods and the six generic module store functions
 # (store.list, store.get, store.put, store.delete, store.batch, store.scan)
-# over a module's declared data file and root, plus the store.search entry. The record's
-# operations live in the unit module's data script over this store; the driver keeps no
-# record function. store.list takes an optional literal key prefix; store.search carries
+# over a module's declared data file and root, plus the store.search entry and the optional
+# store.cond condition (contract 4's store.cond token): the read, the compare, and the write
+# in one call under the namespace lock, so a plain put or delete of the same driver either
+# lands before the read or waits for the lock. The record's operations live in the unit
+# module's data script over this store; the driver keeps no record function. store.list takes an optional literal key prefix; store.search carries
 # the document rules' entity_type and entity_id, collects every match, and applies the
 # limit (0 = all) after the walk.
 #
@@ -25,11 +27,12 @@
 # function and the namespace. The optional store.promote moves a whole key prefix from the
 # fallback to the root.
 #
-# Writes: the namespace lock (.contexture/tmp/locks/store-<namespace>.lock, carrying its
-# holder pid) is held across the batch or put, each put is a same-directory temp renamed
-# over the key, and a batch commits every key under one store-scope undo log so a failed
-# step restores the earlier ones; a refusal stages nothing. Every awk runs in the C locale
-# (bytes) and takes every value through the environment or a file, never through awk -v.
+# Put and delete write under the namespace lock (.contexture/tmp/locks/store-<namespace>.lock,
+# carrying its holder pid); a put is a same-directory temp renamed over the key, and a batch
+# commits every key under one store-scope undo log so a failed step restores the earlier ones;
+# a refusal stages nothing. store.cond takes the same lock for its read, compare, and write.
+# Every awk runs in the C locale (bytes) and takes every value through the environment or a
+# file, never through awk -v.
 
 set -u
 
@@ -282,6 +285,38 @@ store_lock_held() {
     ""|*[!0-9]*) return 0 ;;
   esac
   kill -0 "$lh_pid" 2>/dev/null
+}
+
+# sha256_file <path>: the lowercase SHA-256 hex of the file's bytes, the one fingerprint form
+# the conditional write compares. The host's checksum tool is tried in its two shipped
+# spellings, then openssl; none found refuses the caller rc 2 rather than comparing nothing.
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" 2>/dev/null | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha256 "$1" 2>/dev/null | awk '{ print $NF }'
+  else
+    return 2
+  fi
+}
+
+# cond_hold: the deterministic hold the plain-writer race case uses. FIXTURE_COND_HOLD names a
+# folder; the conditional call writes ready there once it has read the key and waits, bounded
+# at 20 s, for go. Test only: without the variable the call runs straight through. It lives in
+# store.get as well as store.cond, so the case holds the read under the pre change engine too.
+cond_hold() {
+  [ -n "${FIXTURE_COND_HOLD:-}" ] || return 0
+  ch_dir=$FIXTURE_COND_HOLD
+  { : > "$ch_dir/ready"; } 2>/dev/null || return 0
+  ch_n=0
+  while [ ! -e "$ch_dir/go" ] && [ "$ch_n" -lt 200 ]; do
+    ch_n=$((ch_n + 1))
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  rm -f "$ch_dir/ready" 2>/dev/null
+  return 0
 }
 
 SD_NL='
@@ -759,6 +794,7 @@ store_get() {
   store_data store.get "$sg_ns"
   store_key_for store.get "$sg_ns" "$sg_key"
   store_read_path "$sg_key" || refuse 1 ERR_ENTITY_NOT_FOUND "key '$sg_key' not found in namespace '$sg_ns'"
+  cond_hold
   cat "$SR_PATH" 2>/dev/null || refuse 2 ERR_STORAGE_READ "cannot read key '$sg_key' in namespace '$sg_ns'"
   store_notice
 }
@@ -894,14 +930,20 @@ store_put() {
   FN=store.put
   [ $# -ge 2 ] || refuse 1 ERR_INVALID_ARGUMENT "store.put takes the namespace and the key"
   [ $# -eq 2 ] || refuse 1 ERR_INVALID_ARGUMENT "unknown argument '$3'"
-  sp_ns=$1; sp_key=$2
-  store_data store.put "$sp_ns"
-  store_key_for store.put "$sp_ns" "$sp_key"
+  store_data store.put "$1"
+  store_key_for store.put "$1" "$2"
   trap 'store_cleanup' EXIT
   trap 'store_cleanup; exit 129' HUP
   trap 'store_cleanup; exit 130' INT
   trap 'store_cleanup; exit 143' TERM
-  store_lock "$sp_ns"
+  store_lock "$1"
+  store_put_body "$1" "$2"
+}
+
+# store_put_body <namespace> <key>: the put under the lock the caller holds: the twin pass, the
+# lift, the staged value renamed onto the key, then the answer.
+store_put_body() {
+  sp_ns=$1; sp_key=$2
   sp_twin=$(store_twin "$sp_key")
   [ -z "$sp_twin" ] || store_twin_refuse "$sp_twin"
   sp_path=$(store_path "$sp_key")
@@ -943,14 +985,20 @@ store_delete() {
   FN=store.delete
   [ $# -ge 2 ] || refuse 1 ERR_INVALID_ARGUMENT "store.delete takes the namespace and the key"
   [ $# -eq 2 ] || refuse 1 ERR_INVALID_ARGUMENT "unknown argument '$3'"
-  sx_ns=$1; sx_key=$2
-  store_data store.delete "$sx_ns"
-  store_key_for store.delete "$sx_ns" "$sx_key"
+  store_data store.delete "$1"
+  store_key_for store.delete "$1" "$2"
   trap 'store_cleanup' EXIT
   trap 'store_cleanup; exit 129' HUP
   trap 'store_cleanup; exit 130' INT
   trap 'store_cleanup; exit 143' TERM
-  store_lock "$sx_ns"
+  store_lock "$1"
+  store_delete_body "$1" "$2"
+}
+
+# store_delete_body <namespace> <key>: the delete under the lock the caller holds: the key's
+# files removed, the folders it emptied pruned, then the answer.
+store_delete_body() {
+  sx_ns=$1; sx_key=$2
   if ! store_key_exists "$sx_key"; then
     store_unlock
     refuse 1 ERR_ENTITY_NOT_FOUND "key '$sx_key' not found in namespace '$sx_ns'"
@@ -968,15 +1016,63 @@ store_delete() {
   printf '{"namespace":"%s","key":"%s"}\n' "$(escape_json "$sx_ns")" "$(escape_json "$sx_key")"
 }
 
+# store_cond <namespace> <put|delete> <key> <fingerprint|absent>: the read, the compare, and
+# the write in one call under the namespace lock, the same lock store.put and store.delete
+# take, so a plain writer either lands before the read or waits for it. The fingerprint is the
+# lowercase SHA-256 hex of the value bytes; absent is the create only condition. A changed
+# value refuses ERR_CONFLICT, absent meeting a stored key ERR_ENTITY_EXISTS, and a delete of
+# an absent key ERR_ENTITY_NOT_FOUND, nothing written.
+store_cond() {
+  FN=store.cond
+  [ $# -eq 4 ] || refuse 1 ERR_INVALID_ARGUMENT "store.cond takes the namespace, put or delete, the key, and the expected fingerprint"
+  sc_ns=$1; sc_op=$2; sc_key=$3; sc_expect=$4
+  case "$sc_op" in
+    put|delete) ;;
+    *) refuse 1 ERR_INVALID_ARGUMENT "unknown condition action '$sc_op' (put or delete)" ;;
+  esac
+  store_data store.cond "$sc_ns"
+  store_key_for store.cond "$sc_ns" "$sc_key"
+  trap 'store_cleanup' EXIT
+  trap 'store_cleanup; exit 129' HUP
+  trap 'store_cleanup; exit 130' INT
+  trap 'store_cleanup; exit 143' TERM
+  store_lock "$sc_ns"
+  sc_now=absent
+  if store_read_path "$sc_key"; then
+    sc_now=$(sha256_file "$SR_PATH") || {
+      store_unlock
+      refuse 2 ERR_STORAGE_READ "cannot read key '$sc_key' in namespace '$sc_ns'"
+    }
+  fi
+  cond_hold
+  if [ "$sc_expect" = absent ]; then
+    if [ "$sc_now" != absent ]; then
+      store_unlock
+      refuse 1 ERR_ENTITY_EXISTS "key '$sc_key' already exists in namespace '$sc_ns'"
+    fi
+  elif [ "$sc_now" != "$sc_expect" ]; then
+    store_unlock
+    refuse 1 ERR_CONFLICT "key '$sc_key' changed since the read"
+  fi
+  if [ "$sc_op" = put ]; then
+    store_put_body "$sc_ns" "$sc_key"
+  else
+    store_delete_body "$sc_ns" "$sc_key"
+  fi
+}
+
 # ==============================================================================
 # The transactional batch and the scan
 # ==============================================================================
 # The batch wire (stdin, the driver's escaped payload format): an action=put or
-# action=delete line opens an action, then key=<escaped key> and, for a put,
-# value_b64=<base64>; any other line refuses. The action list is validated whole under the
-# namespace lock, staged, and committed under one store-scope undo log; the first failure
-# prints store.batch: error: action <n> (<op> '<key>'): <message> (<CODE>), 1-based, and
-# nothing is written.
+# action=delete line opens an action, then key=<escaped key>, an optional
+# if-match=<fingerprint|absent>, and, for a put, value_b64=<base64>; any other line refuses.
+# The action list is validated whole under the namespace lock, staged, and committed under one
+# store-scope undo log; the first failure prints store.batch: error: action <n> (<op>
+# '<key>'): <message> (<CODE>), 1-based, and nothing is written. Every if-match condition is
+# checked under that same lock before the first act, so a plain writer either lands before the
+# read or waits for the lock, and a condition line naming no fingerprint, a second one for an
+# action, or one outside an action refuses before anything lands.
 batch_unescape() {
   BU_RAW="$1" LC_ALL=C awk 'BEGIN {
     s = ENVIRON["BU_RAW"]; out = ""
@@ -1034,6 +1130,10 @@ batch_close_action() {
   SB_N=$((SB_N + 1))
   [ "$sb_seen_key" -eq 1 ] && [ -n "$sb_key" ] || batch_refuse 1 "$SB_N" "$sb_op" "?" ERR_INVALID_ARGUMENT "the action carries no key"
   batch_key_for "$SB_N" "$sb_op" "$sb_key"
+  if [ -n "$sb_expect" ]; then
+    scratch_add "$STORE_BATCH_STAGE/cond" '%s\t%s\t%s\t%s\n' "$SB_N" "$sb_op" "$sb_key" "$sb_expect" \
+      || batch_refuse 2 "$SB_N" "$sb_op" "$sb_key" ERR_STORAGE_WRITE "cannot stage the condition"
+  fi
   case "$sb_op" in
     put)
       [ "$sb_seen_val" -eq 1 ] || batch_refuse 1 "$SB_N" put "$sb_key" ERR_INVALID_ARGUMENT "a put carries no value"
@@ -1058,10 +1158,10 @@ batch_close_action() {
 # batch_parse: read the action payload from stdin; values stage under STORE_BATCH_STAGE
 batch_parse() {
   STORE_BATCH_STAGE=$(mktemp -d "$(get_tmp_dir)/store-batch.XXXXXX" 2>/dev/null) || refuse 2 ERR_STORAGE_WRITE "cannot create the batch staging folder"
-  scratch_new "$STORE_BATCH_STAGE/man" || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
+  scratch_new "$STORE_BATCH_STAGE/man" "$STORE_BATCH_STAGE/cond" || refuse 2 ERR_STORAGE_WRITE "$SCRATCH_FAILED"
   SB_N=0
   sb_open=0
-  sb_op=""; sb_key=""; sb_val=""; sb_seen_key=0; sb_seen_val=0
+  sb_op=""; sb_key=""; sb_val=""; sb_expect=""; sb_seen_key=0; sb_seen_val=0; sb_seen_expect=0
   while IFS= read -r sb_l || [ -n "$sb_l" ]; do
     case "$sb_l" in *"$cr_byte") sb_l=${sb_l%?} ;; esac
     case "$sb_l" in
@@ -1074,13 +1174,20 @@ batch_parse() {
           put|delete) ;;
           *) batch_refuse 1 "$((SB_N + 1))" "$sb_op" "?" ERR_INVALID_ARGUMENT "unknown action '$sb_op' (put or delete)" ;;
         esac
-        sb_key=""; sb_val=""; sb_seen_key=0; sb_seen_val=0
+        sb_key=""; sb_val=""; sb_expect=""; sb_seen_key=0; sb_seen_val=0; sb_seen_expect=0
         ;;
       key=*)
         [ "$sb_open" -eq 1 ] || batch_refuse 1 1 "?" "?" ERR_INVALID_ARGUMENT "a payload line outside an action"
         [ "$sb_seen_key" -eq 0 ] || batch_refuse 1 "$((SB_N + 1))" "$sb_op" "${sb_key:-?}" ERR_INVALID_ARGUMENT "duplicate payload line 'key='"
         sb_seen_key=1
         sb_key=$(batch_unescape "${sb_l#key=}")
+        ;;
+      if-match=*)
+        [ "$sb_open" -eq 1 ] || batch_refuse 1 1 "?" "?" ERR_INVALID_ARGUMENT "a payload line outside an action"
+        [ "$sb_seen_expect" -eq 0 ] || batch_refuse 1 "$((SB_N + 1))" "$sb_op" "${sb_key:-?}" ERR_INVALID_ARGUMENT "duplicate payload line 'if-match='"
+        sb_seen_expect=1
+        sb_expect=${sb_l#if-match=}
+        [ -n "$sb_expect" ] || batch_refuse 1 "$((SB_N + 1))" "$sb_op" "${sb_key:-?}" ERR_INVALID_ARGUMENT "an empty if-match (name a fingerprint or absent)"
         ;;
       value_b64=*)
         [ "$sb_open" -eq 1 ] || batch_refuse 1 1 "?" "?" ERR_INVALID_ARGUMENT "a payload line outside an action"
@@ -1186,6 +1293,27 @@ batch_live() {
     esac
   done >> "$SB_LIVE" || return 1
   LC_ALL=C sort -u -o "$SB_LIVE" "$SB_LIVE"
+}
+
+# batch_conditions: every action's if-match line checked under the namespace lock before the
+# first act, as the built in driver checks one: absent meeting a stored key refuses
+# ERR_ENTITY_EXISTS, any other fingerprint that no longer names the stored value refuses
+# ERR_CONFLICT, the action's line printed and nothing written.
+batch_conditions() {
+  [ -f "$STORE_BATCH_STAGE/cond" ] || return 0
+  while IFS='	' read -r bc_n bc_op bc_key bc_expect; do
+    [ -n "$bc_key" ] || continue
+    bc_now=absent
+    if store_key_exists "$bc_key"; then
+      store_read_path "$bc_key" || batch_refuse 2 "$bc_n" "$bc_op" "$bc_key" ERR_STORAGE_READ "cannot read key '$bc_key' in namespace '$SB_NS'"
+      bc_now=$(sha256_file "$SR_PATH") || batch_refuse 2 "$bc_n" "$bc_op" "$bc_key" ERR_STORAGE_READ "cannot read key '$bc_key' in namespace '$SB_NS'"
+    fi
+    if [ "$bc_expect" = absent ]; then
+      [ "$bc_now" = absent ] || batch_refuse 1 "$bc_n" "$bc_op" "$bc_key" ERR_ENTITY_EXISTS "key '$bc_key' already exists in namespace '$SB_NS'"
+    elif [ "$bc_now" != "$bc_expect" ]; then
+      batch_refuse 1 "$bc_n" "$bc_op" "$bc_key" ERR_CONFLICT "key '$bc_key' changed since the read"
+    fi
+  done < "$STORE_BATCH_STAGE/cond"
 }
 
 # batch_validate: the whole action list against the live keys in one pass, under the
@@ -1318,6 +1446,7 @@ store_batch() {
   trap 'store_cleanup; exit 143' TERM
   batch_parse
   store_lock "$SB_NS"
+  batch_conditions
   batch_validate
   batch_lift
   batch_commit
@@ -1653,7 +1782,7 @@ store_search() {
 # no record function family; capability and storage.health are the driver's own methods
 # the handshake and the diagnose call.
 capability() {
-  printf '{"driver":"fixture","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote"]}\n'
+  printf '{"driver":"fixture","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote","store.cond"]}\n'
 }
 
 # store.promote <namespace> <prefix>: the optional move of one whole key prefix (whole key
@@ -2505,6 +2634,7 @@ case "$cmd" in
   store.get) store_get "$@"; exit $? ;;
   store.put) store_put "$@"; exit $? ;;
   store.delete) store_delete "$@"; exit $? ;;
+  store.cond) store_cond "$@"; exit $? ;;
   store.batch) store_batch "$@"; exit $? ;;
   store.scan) store_scan "$@"; exit $? ;;
   store.search) store_search "$@"; exit $? ;;

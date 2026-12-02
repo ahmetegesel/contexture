@@ -400,11 +400,11 @@ impl Res {
             return Err(());
         }
         for o in words(&tr_nl(&desc_field(&card, b"optional"))) {
-            if o != b"store" && o != b"store.promote" {
+            if o != b"store" && o != b"store.promote" && o != b"store.cond" {
                 says(&q(&[
                     b"declares optional capability '",
                     &o,
-                    b"' outside store, store.promote",
+                    b"' outside store, store.promote, store.cond",
                 ]));
                 return Err(());
             }
@@ -489,7 +489,7 @@ impl Res {
 mod tests {
     use super::*;
 
-    const POSIX: &[u8] = br#"{"driver":"posix","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a rule"}],"optional":["store","store.promote"]}"#;
+    const POSIX: &[u8] = br#"{"driver":"posix","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a rule"}],"optional":["store","store.promote","store.cond"]}"#;
 
     #[test]
     fn fields_read_as_the_awk_reader() {
@@ -542,6 +542,7 @@ mod tests {
             vec![
                 b"store".to_vec(),
                 b"store.promote".to_vec(),
+                b"store.cond".to_vec(),
                 b"search.mode.exact".to_vec()
             ]
         );
