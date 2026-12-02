@@ -16,8 +16,8 @@ use std::io::Write;
 use std::sync::Mutex;
 
 use ctx_storage::sys::{
-    alive_since, enter, exists, is_dir, is_file, is_link, mkdir_p, mktemp_dir, move_entry, names,
-    os_bytes, path_of, q, readable, remove_tree,
+    alive_since, enter, env_bytes, exists, is_dir, is_file, is_link, mkdir_p, mktemp_dir,
+    move_entry, names, os_bytes, path_of, q, readable, remove_tree,
 };
 
 use crate::discovery::{is_builtin, manifest, name_ok, space, Manifest, Reserved};
@@ -41,6 +41,8 @@ const BLOCKS: &[&[u8]] = &[
 const CORE: &[u8] = b"the core law source";
 const LAYER: &[u8] = b"AGENTS.generated.md";
 const EXT_LAWS: &[u8] = b".contexture/extensions/laws";
+const SEAM: &str = "CTX_COMPOSE_LAW_SEAM";
+const SEAM_AT: &str = "CTX_COMPOSE_LAW_SEAM_AT";
 
 /// The scratch folder of a composing run, removed however the run ends.
 static WORK: Mutex<Option<Vec<u8>>> = Mutex::new(None);
@@ -131,6 +133,63 @@ fn lf(b: &[u8]) -> Vec<u8> {
         }
     }
     o
+}
+
+/// A law fragment's text, read once at its check. The run stamps the file, the tests' seam
+/// pauses, and the read refuses a fragment that vanished or changed since the stamp, so a
+/// fragment found readable can never compose as an empty clause. `who` names the fragment in
+/// the refusal: the module with its laws fragment, or the standalone law fragment by its leaf.
+fn read_fragment(abs: &[u8], rel: &[u8], who: &[u8]) -> Run<Vec<u8>> {
+    let Some(before) = std::fs::metadata(path_of(abs)).ok() else {
+        return refuse(
+            2,
+            &q(&[who, b" vanished while composing; run ctx compose again"]),
+        );
+    };
+    seam(rel)?;
+    let Ok(bytes) = std::fs::read(path_of(abs)) else {
+        return refuse(
+            2,
+            &q(&[who, b" vanished while composing; run ctx compose again"]),
+        );
+    };
+    let after = std::fs::metadata(path_of(abs)).ok();
+    let same = after
+        .is_some_and(|a| a.len() == before.len() && a.modified().ok() == before.modified().ok());
+    if !same || bytes.len() as u64 != before.len() {
+        return refuse(
+            2,
+            &q(&[who, b" changed while composing; run ctx compose again"]),
+        );
+    }
+    Ok(lf(&bytes))
+}
+
+/// The compose test seam: with `CTX_COMPOSE_LAW_SEAM` set and `CTX_COMPOSE_LAW_SEAM_AT` the
+/// fragment's path from the root, the run marks the check on stderr and waits for one line on
+/// stdin, so the test's swap lands between a fragment's check and its read deterministically.
+/// Without both variables it does nothing; the shipped composer sets neither.
+fn seam(rel: &[u8]) -> Run<()> {
+    if env_bytes(SEAM).is_empty() || env_bytes(SEAM_AT) != rel {
+        return Ok(());
+    }
+    say(&q(&[b"compose: seam: ", rel, b"\n"]));
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+        let _ = done.send(());
+    });
+    if wait
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .is_err()
+    {
+        return refuse(
+            2,
+            b"the compose test seam timed out waiting for the swap; run the test again",
+        );
+    }
+    Ok(())
 }
 
 /// awk's records of a text: split at newlines, a last record without one still read.
@@ -281,13 +340,14 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                     ]),
                 );
             }
+            let who = q(&[b"module '", &name, b"': the laws fragment"]);
+            let text = read_fragment(&lawfile, &r, &who)?;
             laws.push(Law {
                 name: name.clone(),
                 renamed: renamed.get(&name).cloned(),
                 label: q(&[b"module:", &name]),
                 rel: r.clone(),
-                abs: lawfile,
-                text: Vec::new(),
+                text,
             });
             module_law_paths.push(r);
         }
@@ -312,13 +372,14 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                 ]),
             );
         }
+        let who = q(&[b"standalone law fragment '", leaf(&r), b"'"]);
+        let text = read_fragment(&abs, &r, &who)?;
         laws.push(Law {
             name: Vec::new(),
             renamed: None,
             label: q(&[b"law:", &r]),
             rel: r,
-            abs,
-            text: Vec::new(),
+            text,
         });
     }
     let packages: Vec<(Vec<u8>, Vec<u8>)> = records
@@ -355,9 +416,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
     for (pkg, ver) in &packages {
         hash.extend_from_slice(&q(&[b"package ", pkg, b" ", ver, b"\n"]));
     }
-    for l in laws.iter_mut() {
-        // the fragment was found readable a moment ago; one that vanished since reads empty
-        l.text = lf(&std::fs::read(path_of(&l.abs)).unwrap_or_default());
+    for l in &laws {
         hash.extend_from_slice(&q(&[b"law ", &l.label, b"\n", &l.text]));
     }
 
@@ -768,7 +827,6 @@ struct Law {
     renamed: Option<Vec<u8>>,
     label: Vec<u8>,
     rel: Vec<u8>,
-    abs: Vec<u8>,
     text: Vec<u8>,
 }
 
