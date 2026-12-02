@@ -19,6 +19,16 @@ sqlite_exec() {
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SEP=$'\x1f'
+TAB=$'\t'
+
+CTX_CMD="${CTX_BIN:-}"
+if [[ -z "$CTX_CMD" || ! -x "$CTX_CMD" ]]; then
+  if [[ -n "${CTX_ROOT:-}" && -x "$CTX_ROOT/.contexture/ctx" ]]; then
+    CTX_CMD="$CTX_ROOT/.contexture/ctx"
+  else
+    CTX_CMD="$(command -v ctx || true)"
+  fi
+fi
 
 # --- HELP DISPLAY ---
 
@@ -162,17 +172,39 @@ scan_find() {
   done
 }
 
+# docs_module_name <drawer>: the installed docs module's name, empty when none is installed or
+# its help has no read verb
+docs_module_name() {
+  local drawer="$1" state="$1/.contexture/extensions/.state" f t a b rest
+  [[ -n "$CTX_CMD" && -x "$CTX_CMD" && -d "$state" ]] || return 0
+  for f in "$state"/*.files; do
+    [[ -f "$f" ]] || continue
+    while read -r t a b rest; do
+      [[ "$t" == module && "$b" == docs && -n "$a" ]] || continue
+      if (cd "$drawer" && "$CTX_CMD" "$a" help read < /dev/null > /dev/null 2>&1); then
+        printf '%s\n' "$a"
+        return 0
+      fi
+    done < "$f"
+  done
+}
+
 check_and_sync_freshness() {
   if [[ "$NO_SYNC" == true ]]; then
     return 0
   fi
 
-  # The repository and source roots the graph's full index recorded, else a guess for a graph loaded
-  # before the record, whose refresh then removes and adds no file beyond the newer ones
-  local repo_root="" src_root="" recorded no_reconcile=""
-  recorded="$(sqlite_exec -separator "$SEP" "$DB_PATH" "SELECT repo_root, src_root FROM graph_meta LIMIT 1;" 2>/dev/null || true)"
+  # The repository and source roots the graph's full index recorded, and how its docs side was
+  # read, else a guess for a graph loaded before the record, whose refresh then removes and adds
+  # no file beyond the newer ones
+  local repo_root="" src_root="" docs_mode="walk" recorded no_reconcile=""
+  recorded="$(sqlite_exec -separator "$SEP" "$DB_PATH" "SELECT repo_root, src_root, coalesce(docs_mode, 'walk') FROM graph_meta LIMIT 1;" 2>/dev/null || true)"
+  if [[ -z "$recorded" ]]; then
+    recorded="$(sqlite_exec -separator "$SEP" "$DB_PATH" "SELECT repo_root, src_root FROM graph_meta LIMIT 1;" 2>/dev/null || true)"
+  fi
   if [[ -n "$recorded" ]]; then
-    IFS="$SEP" read -r repo_root src_root <<< "$recorded"
+    IFS="$SEP" read -r repo_root src_root docs_mode <<< "$recorded"
+    [[ -n "$docs_mode" ]] || docs_mode=walk
     if [[ ! -d "$repo_root" ]]; then
       echo "[ast-doc-graph: the repository root the graph records, $repo_root, is absent; answering from the graph as it stands. Run a full ast-doc-index of the repository to rebuild it]" >&2
       return 0
@@ -206,7 +238,8 @@ check_and_sync_freshness() {
     index_driver="$(command -v ast-doc-index)"
   fi
 
-  # Discover files newer than DB_PATH with standard excludes: TypeScript under the source root, markdown under the repository root
+  # Discover files newer than DB_PATH with standard excludes: TypeScript under the source root,
+  # and in the walk mode markdown under the repository root
   [[ -f "$DB_PATH" ]] || return 0
   local db_abs
   db_abs="$(cd "$(dirname "$DB_PATH")" && pwd)/$(basename "$DB_PATH")"
@@ -231,39 +264,67 @@ check_and_sync_freshness() {
     -newer "$db_abs"
   )
   local dirty_files=()
+  local scan_kind=(-name "*.ts" -o -name "*.tsx")
+  if [[ "$docs_mode" == walk ]]; then scan_kind+=(-o -name "*.md"); fi
   while IFS= read -r f; do
     if [[ -n "$f" ]]; then
       dirty_files+=("$f")
     fi
   done < <(if [[ "$src_root" == "$repo_root" ]]; then
-      scan_find "$repo_root" -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.md" \) "${newer[@]}"
+      scan_find "$repo_root" -type f \( "${scan_kind[@]}" \) "${newer[@]}"
     else
       scan_find "$src_root" -type f \( -name "*.ts" -o -name "*.tsx" \) "${newer[@]}"
-      scan_find "$repo_root" -type f -name "*.md" "${newer[@]}"
+      if [[ "$docs_mode" == walk ]]; then scan_find "$repo_root" -type f -name "*.md" "${newer[@]}"; fi
     fi 2>/dev/null || true)
 
   # The docs walk folder the full index recorded, which the scan above can exclude (a drawer
-  # root): markdown under it newer than the database is dirty too, once
-  local docs_root="" seen=" "
-  docs_root="$(sqlite_exec "$DB_PATH" "SELECT coalesce(docs_root, '') FROM graph_meta LIMIT 1;" 2>/dev/null || true)"
-  if [[ -n "$docs_root" && -d "$repo_root/$docs_root" ]]; then
-    for f in ${dirty_files[@]+"${dirty_files[@]}"}; do seen+="$f "; done
-    while IFS= read -r f; do
-      if [[ -n "$f" && "$seen" != *" $f "* ]]; then dirty_files+=("$f"); fi
-    done < <(scan_find "$repo_root/$docs_root" -type f -name "*.md" -newer "$db_abs" 2>/dev/null || true)
+  # root): in the walk mode markdown under it newer than the database is dirty too, once
+  if [[ "$docs_mode" == walk ]]; then
+    local docs_root="" seen=" "
+    docs_root="$(sqlite_exec "$DB_PATH" "SELECT coalesce(docs_root, '') FROM graph_meta LIMIT 1;" 2>/dev/null || true)"
+    if [[ -n "$docs_root" && -d "$repo_root/$docs_root" ]]; then
+      for f in ${dirty_files[@]+"${dirty_files[@]}"}; do seen+="$f "; done
+      while IFS= read -r f; do
+        if [[ -n "$f" && "$seen" != *" $f "* ]]; then dirty_files+=("$f"); fi
+      done < <(scan_find "$repo_root/$docs_root" -type f -name "*.md" -newer "$db_abs" 2>/dev/null || true)
+    fi
+  fi
+
+  # The read mode's docs freshness: the read verb's hash list against indexed_files, only under
+  # ctx dispatch (CTX_ROOT set), else one notice and no docs check
+  local docs_dirty=0 docs_notice=""
+  if [[ "$docs_mode" == read ]]; then
+    if [[ -z "${CTX_ROOT:-}" ]]; then
+      docs_notice="[ast-doc-graph: the graph's docs side was read through the docs module; its freshness check runs only under ctx dispatch (ctx ast-doc-graph query). Run ast-doc-index --delta to refresh]"
+    else
+      local docs_name=""
+      docs_name="$(docs_module_name "$CTX_ROOT")"
+      if [[ -z "$docs_name" ]]; then
+        docs_notice="[ast-doc-graph: the graph's docs side was read through the docs module, which is not installed now; the docs freshness is skipped. Run a full ast-doc-index to rebuild the graph]"
+      else
+        local docs_report=""
+        docs_report="$(awk -F "$TAB" '
+          NR == FNR { cur[$1] = $2; next }
+          { seen[$1] = 1; if (!($1 in cur) || cur[$1] != $2) d++ }
+          END { for (a in cur) if (!(a in seen)) d++; print d + 0 }
+        ' <(sqlite_exec -separator "$TAB" "$DB_PATH" "SELECT file, hash FROM indexed_files WHERE file LIKE 'docs/%';" 2>/dev/null) \
+          <(cd "$CTX_ROOT" && "$CTX_CMD" docs read --hash 2>/dev/null))"
+        docs_dirty="${docs_report:-0}"
+      fi
+    fi
+    if [[ -n "$docs_notice" ]]; then echo "$docs_notice" >&2; fi
   fi
 
   # For a graph that records its roots, an indexed file the disk no longer has is dirty too,
-  # unless every one reads gone (another root)
-  local indexed_files=() indexed_file gone_files=() saved_ifs="$IFS"
+  # unless every one reads gone (another root); the read mode's docs are the hash check's
+  local indexed_files=() indexed_file gone_files=()
   if [[ -z "$no_reconcile" ]]; then
-    IFS=$'\n'
-    set -f
-    indexed_files=($(sqlite_exec "$DB_PATH" "SELECT file FROM indexed_files;" 2>/dev/null || true))
-    set +f
-    IFS="$saved_ifs"
+    while IFS= read -r indexed_file; do
+      [[ -n "$indexed_file" ]] && indexed_files+=("$indexed_file")
+    done < <(sqlite_exec "$DB_PATH" "SELECT file FROM indexed_files;" 2>/dev/null || true)
   fi
   for indexed_file in ${indexed_files[@]+"${indexed_files[@]}"}; do
+    if [[ "$docs_mode" == read && "$indexed_file" == docs/*.md ]]; then continue; fi
     [[ "$indexed_file" == /* ]] || indexed_file="$repo_root/$indexed_file"
     [[ -e "$indexed_file" ]] || gone_files+=("$indexed_file")
   done
@@ -271,13 +332,13 @@ check_and_sync_freshness() {
     dirty_files+=("${gone_files[@]}")
   fi
 
-  local dirty_count=${#dirty_files[@]}
+  local dirty_count=$(( ${#dirty_files[@]} + docs_dirty ))
   if [[ "$dirty_count" -eq 0 ]]; then
     return 0
   elif [[ "$dirty_count" -le 2 ]]; then
     if [[ -n "$index_driver" && -x "$index_driver" ]]; then
       local sync_err sync_rc=0 reason
-      sync_err="$("$index_driver" --repo-root "$repo_root" --db "$DB_PATH" --delta ${no_reconcile:+"$no_reconcile"} "${dirty_files[@]}" 2>&1 >/dev/null)" || sync_rc=$?
+      sync_err="$("$index_driver" --repo-root "$repo_root" --db "$DB_PATH" --delta ${no_reconcile:+"$no_reconcile"} ${dirty_files[@]+"${dirty_files[@]}"} 2>&1 >/dev/null)" || sync_rc=$?
       if [[ "$sync_rc" -ne 0 ]]; then
         reason="$(printf '%s\n' "$sync_err" | grep -m 1 -E '^(Error|Fatal)' || printf '%s\n' "$sync_err" | grep -v '^[[:space:]]*$' | tail -n 1 || true)"
         echo "[ast-doc-graph: the inline delta index failed (rc $sync_rc${reason:+: $reason}); answering from the graph as it stands. Run ast-doc-index --delta to refresh]" >&2

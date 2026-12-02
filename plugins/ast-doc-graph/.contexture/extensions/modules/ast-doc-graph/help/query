@@ -1,6 +1,7 @@
 summary: query the graph database: symbols, callers, callees, search, rules, pitfalls, and stats
 usage: ctx ast-doc-graph query <subcommand> [args...]
 help: answers directly from system sqlite3 with a zero-daemon JIT freshness check: one or two dirty files micro-sync inline, three or more print an advisory notice on stderr and the query still answers against the current database; --no-sync bypasses the freshness scan
+help: a docs side read through the docs module's read verb is compared by its hash form with indexed_files only under ctx dispatch (CTX_ROOT set); outside it the docs check is skipped with one notice and the code side still checks, and a graph indexed over the repository's markdown keeps the file check
 help: the database defaults to $GRAPH_DB or ./graph.db
 help: example: ctx ast-doc-graph query stats --db ./graph.db
 subcommand: symbol display a symbol's definition, callers, callees, docs, rules, and pitfalls

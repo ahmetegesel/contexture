@@ -18,6 +18,8 @@ const ALLOW: readonly [file: string, line: string, why: string][] = [
   [`${GRAPH}/bin/graph-query`, '  SQLITE_BIN="$(command -v sqlite3 || true)"', 'the graph module queries its own graph database'],
   [`${GRAPH}/bin/graph-query`, '  echo "Error: sqlite3 binary not found." >&2', 'the graph module queries its own graph database'],
   [`${GRAPH}/loader/index-graph.ts`, "    const sqliteBin = fs.existsSync('/usr/bin/sqlite3') ? '/usr/bin/sqlite3' : 'sqlite3';", 'the graph loader writes its own graph database'],
+  [`${GRAPH}/bin/ast-doc-index`, '    SQLITE_BIN="${SQLITE_BIN:-$(command -v sqlite3 || true)}"', 'the graph module reads its docs index from its own graph database'],
+  [`${GRAPH}/bin/ast-doc-index`, `      echo "Error: sqlite3 is not on the PATH, so the graph's docs index cannot be read" >&2`, 'the graph module reads its docs index from its own graph database'],
 ];
 
 const allowed = new Set(ALLOW.map(([file, line]) => `${file}\n${line}`));

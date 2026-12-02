@@ -288,6 +288,11 @@ Options:
                           a reconcile refuses one other than the recorded root
   --docs-root <path>      The docs walk folder relative to the project root, stripped from a
                           markdown path for its unit ids; a full load records it (default: docs)
+  --docs-mode <mode>      read (the docs module's read verb: indexed_files at the logical
+                          address with the hash list's sha256) or walk (the repository files);
+                          a full load records it, default walk
+  --docs-hashes <file>    The read verb's hash list: docs/<repo>/<slug>.md<TAB>sha256 per line,
+                          with --docs-mode=read
   --schema <file>         Path to schema.sql (default: ../schema.sql)
   --clean                 Remove existing database before indexing
   -h, --help              Display this help message
@@ -306,7 +311,24 @@ const READ_ROOTS = 'SELECT repo_root, src_root FROM graph_meta LIMIT 1;';
 /* A graph_meta made before the docs walk folder was recorded gains its column on the next load */
 const META_COLUMNS = "SELECT name FROM pragma_table_info('graph_meta');";
 const ADD_DOCS_ROOT = 'ALTER TABLE graph_meta ADD COLUMN docs_root TEXT;';
+const ADD_DOCS_MODE = 'ALTER TABLE graph_meta ADD COLUMN docs_mode TEXT;';
 const lacksDocsRoot = (columns: any[]): boolean => columns.length > 0 && !columns.some((c) => c.name === 'docs_root');
+const lacksDocsMode = (columns: any[]): boolean => columns.length > 0 && !columns.some((c) => c.name === 'docs_mode');
+
+/* The logical doc address -> the read verb's sha256, when the docs side was read through the
+ * docs module; absent in the repository walk mode, where the files are hashed as read. */
+function readDocsHashes(filePath: string): Map<string, string> {
+  const hashes = new Map<string, string>();
+  if (!filePath || !fs.existsSync(filePath)) return hashes;
+  for (const line of fs.readFileSync(filePath, 'utf8').split('\n')) {
+    const at = line.indexOf('\t');
+    if (at <= 0) continue;
+    const addr = line.slice(0, at).trim();
+    const hash = line.slice(at + 1).trim();
+    if (addr) hashes.set(addr, hash);
+  }
+  return hashes;
+}
 
 /* SQL helper for fallback */
 
@@ -437,6 +459,8 @@ async function main(): Promise<void> {
   let reconcilePath = '';
   let clean = false;
   let delta = false;
+  let docsMode = 'walk';
+  let docsHashesPath = '';
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -478,6 +502,14 @@ async function main(): Promise<void> {
       docsRoot = args[++i] ?? '';
     } else if (arg.startsWith('--docs-root=')) {
       docsRoot = arg.slice('--docs-root='.length);
+    } else if (arg === '--docs-mode') {
+      docsMode = args[++i] ?? 'walk';
+    } else if (arg.startsWith('--docs-mode=')) {
+      docsMode = arg.slice('--docs-mode='.length);
+    } else if (arg === '--docs-hashes') {
+      docsHashesPath = args[++i] ?? '';
+    } else if (arg.startsWith('--docs-hashes=')) {
+      docsHashesPath = arg.slice('--docs-hashes='.length);
     } else if (arg === '--schema') {
       schemaPath = args[++i];
     } else if (arg.startsWith('--schema=')) {
@@ -543,6 +575,25 @@ async function main(): Promise<void> {
   const existsUnderRoot = (rel: string): boolean => fs.existsSync(projectRoot ? path.resolve(projectRoot, rel) : path.resolve(rel));
   const here = path.resolve(projectRoot || '.');
   const roots: GraphRoots = { repo_root: here, src_root: path.resolve(here, srcRoot || '.') };
+  const isRead = docsMode === 'read';
+  const docsHashes = readDocsHashes(docsHashesPath);
+  const isDocsAddress = (f: string): boolean => isRead && f.startsWith('docs/') && /\.md$/i.test(f);
+  /* The indexed_files stamp: the read verb's hash for a logical doc address, else the file's
+   * mtime and hash; null when the file is absent and a delta should remove its row. */
+  const stamp = (relFile: string, create: boolean): { mtime: number; hash: string } | null => {
+    const dh = isRead ? docsHashes.get(relFile) : undefined;
+    if (dh !== undefined) return { mtime: 0, hash: dh };
+    if (isRead && isDocsAddress(relFile)) return create ? { mtime: 0, hash: '' } : null;
+    const absPath = projectRoot ? path.resolve(projectRoot, relFile) : path.resolve(relFile);
+    if (!fs.existsSync(absPath)) return null;
+    try {
+      const stat = fs.statSync(absPath);
+      const content = fs.readFileSync(absPath);
+      return { mtime: stat.mtimeMs / 1000, hash: crypto.createHash('sha256').update(content).digest('hex') };
+    } catch {
+      return { mtime: 0, hash: '' };
+    }
+  };
   const printReconcile = (indexed: string[], recorded: GraphRoots | undefined): void => {
     if (recorded && !sameFolder(here, recorded.repo_root)) {
       console.error(`Error: the graph records the repository root ${recorded.repo_root}, not ${here}: run the delta with --repo-root ${recorded.repo_root}, or a full index of ${here} to rebuild the graph there`);
@@ -553,8 +604,9 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     const discovered = readLines(reconcilePath).map((f) => projectRelative(f, projectRoot));
-    const { added, gone } = reconcileFiles(indexed, discovered, existsUnderRoot);
-    if (indexed.length > 0 && gone.length === indexed.length) {
+    const scoped = isRead ? indexed.filter((f) => !isDocsAddress(f)) : indexed;
+    const { added, gone } = reconcileFiles(scoped, discovered, existsUnderRoot);
+    if (scoped.length > 0 && gone.length === scoped.length) {
       console.error(`Error: every file the graph indexed is absent under ${here}: a delta there would empty the graph; run a full index of that repository to rebuild it`);
       process.exit(1);
     }
@@ -665,6 +717,7 @@ async function main(): Promise<void> {
     db.exec('PRAGMA busy_timeout = 5000;');
     db.exec(schemaSql);
     if (lacksDocsRoot(db.prepare(META_COLUMNS).all() as any[])) db.exec(ADD_DOCS_ROOT);
+    if (lacksDocsMode(db.prepare(META_COLUMNS).all() as any[])) db.exec(ADD_DOCS_MODE);
 
     db.exec('BEGIN TRANSACTION;');
 
@@ -710,7 +763,7 @@ async function main(): Promise<void> {
       }
     } else {
       db.exec(CLEAR_GRAPH);
-      db.prepare('INSERT INTO graph_meta (repo_root, src_root, docs_root) VALUES (?, ?, ?);').run(roots.repo_root, roots.src_root, docsRoot);
+      db.prepare('INSERT INTO graph_meta (repo_root, src_root, docs_root, docs_mode) VALUES (?, ?, ?, ?);').run(roots.repo_root, roots.src_root, docsRoot, docsMode);
     }
 
     // Insert incoming symbols
@@ -888,20 +941,9 @@ async function main(): Promise<void> {
       `);
       const deleteFile = db.prepare(`DELETE FROM indexed_files WHERE file = ?;`);
       for (const relFile of modifiedFiles) {
-        const absPath = projectRoot ? path.resolve(projectRoot, relFile) : path.resolve(relFile);
-        if (fs.existsSync(absPath)) {
-          try {
-            const stat = fs.statSync(absPath);
-            const mtime = stat.mtimeMs / 1000;
-            const content = fs.readFileSync(absPath);
-            const hash = crypto.createHash('sha256').update(content).digest('hex');
-            insertFile.run(relFile, mtime, hash);
-          } catch {
-            insertFile.run(relFile, 0, '');
-          }
-        } else {
-          deleteFile.run(relFile);
-        }
+        const st = stamp(relFile, false);
+        if (st) insertFile.run(relFile, st.mtime, st.hash);
+        else deleteFile.run(relFile);
       }
 
       const totalEdgesRow = db.prepare('SELECT count(*) AS count FROM edges;').get() as any;
@@ -976,21 +1018,8 @@ async function main(): Promise<void> {
         VALUES (?, ?, ?, CURRENT_TIMESTAMP);
       `);
       for (const relFile of Array.from(filesToIndex).sort()) {
-        const absPath = projectRoot ? path.resolve(projectRoot, relFile) : path.resolve(relFile);
-        let mtime = 0;
-        let hash = '';
-        if (fs.existsSync(absPath)) {
-          try {
-            const stat = fs.statSync(absPath);
-            mtime = stat.mtimeMs / 1000;
-            const content = fs.readFileSync(absPath);
-            hash = crypto.createHash('sha256').update(content).digest('hex');
-          } catch {
-            mtime = 0;
-            hash = '';
-          }
-        }
-        insertFile.run(relFile, mtime, hash);
+        const st = stamp(relFile, true) ?? { mtime: 0, hash: '' };
+        insertFile.run(relFile, st.mtime, st.hash);
       }
     }
 
@@ -1012,6 +1041,7 @@ async function main(): Promise<void> {
       return;
     }
     if (lacksDocsRoot(queryJson(META_COLUMNS))) execFileSync(sqliteBin, ['-bail', dbPath, ADD_DOCS_ROOT], { stdio: ['ignore', 'ignore', 'inherit'] });
+    if (lacksDocsMode(queryJson(META_COLUMNS))) execFileSync(sqliteBin, ['-bail', dbPath, ADD_DOCS_MODE], { stdio: ['ignore', 'ignore', 'inherit'] });
 
     if (delta) {
       // Query existing state to re-link edges
@@ -1236,21 +1266,10 @@ async function main(): Promise<void> {
       }
 
       for (const relFile of modifiedFiles) {
-        const absPath = projectRoot ? path.resolve(projectRoot, relFile) : path.resolve(relFile);
-        if (fs.existsSync(absPath)) {
-          let mtime = 0;
-          let hash = '';
-          try {
-            const stat = fs.statSync(absPath);
-            mtime = stat.mtimeMs / 1000;
-            const content = fs.readFileSync(absPath);
-            hash = crypto.createHash('sha256').update(content).digest('hex');
-          } catch {
-            mtime = 0;
-            hash = '';
-          }
+        const st = stamp(relFile, false);
+        if (st) {
           sqlChunks.push(
-            `INSERT OR REPLACE INTO indexed_files (file, mtime, hash, indexed_at) VALUES (${sqlEscape(relFile)}, ${mtime}, ${sqlEscape(hash)}, CURRENT_TIMESTAMP);`
+            `INSERT OR REPLACE INTO indexed_files (file, mtime, hash, indexed_at) VALUES (${sqlEscape(relFile)}, ${st.mtime}, ${sqlEscape(st.hash)}, CURRENT_TIMESTAMP);`
           );
         } else {
           sqlChunks.push(`DELETE FROM indexed_files WHERE file = ${sqlEscape(relFile)};`);
@@ -1333,7 +1352,7 @@ async function main(): Promise<void> {
         schemaSql,
         'BEGIN TRANSACTION;',
         CLEAR_GRAPH,
-        `INSERT INTO graph_meta (repo_root, src_root, docs_root) VALUES (${sqlEscape(roots.repo_root)}, ${sqlEscape(roots.src_root)}, ${sqlEscape(docsRoot)});`,
+        `INSERT INTO graph_meta (repo_root, src_root, docs_root, docs_mode) VALUES (${sqlEscape(roots.repo_root)}, ${sqlEscape(roots.src_root)}, ${sqlEscape(docsRoot)}, ${sqlEscape(docsMode)});`,
       ];
 
       for (const s of symbols) {
@@ -1411,26 +1430,13 @@ async function main(): Promise<void> {
       }
 
       for (const relFile of Array.from(filesToIndex).sort()) {
-        const absPath = projectRoot ? path.resolve(projectRoot, relFile) : path.resolve(relFile);
-        let mtime = 0;
-        let hash = '';
-        if (fs.existsSync(absPath)) {
-          try {
-            const stat = fs.statSync(absPath);
-            mtime = stat.mtimeMs / 1000;
-            const content = fs.readFileSync(absPath);
-            hash = crypto.createHash('sha256').update(content).digest('hex');
-          } catch {
-            mtime = 0;
-            hash = '';
-          }
-        }
+        const st = stamp(relFile, true) ?? { mtime: 0, hash: '' };
         sqlChunks.push(
           `INSERT OR REPLACE INTO indexed_files (file, mtime, hash, indexed_at) VALUES (` +
             [
               sqlEscape(relFile),
-              mtime,
-              sqlEscape(hash),
+              st.mtime,
+              sqlEscape(st.hash),
               'CURRENT_TIMESTAMP',
             ].join(', ') +
             ');'

@@ -97,29 +97,36 @@ earlier release loaded it) gets the guess, counts no gone file, and has its
 inline delta run with `--no-reconcile`, which keeps the reconcile's refusals
 but removes and adds nothing, so only its newer files sync; the query prints
 one stderr notice naming the guess and the full index that records the root.
+A docs side indexed in the read mode is freshened by `ctx docs read --hash` against
+`indexed_files`, not by file times: the query compares the hashes only when
+`CTX_ROOT` is set (under ctx dispatch), and outside it prints one notice and leaves
+the docs side as it stands while the code side still checks. The walk mode keeps
+the file check. The index's own `--delta` compares the hash form whether or not the
+query started it, so a direct delta always catches a corpus change.
 
-The docs extractor reads the corpus as files: `bin/ast-doc-index` reads the
-docs namespace's declared root through the drawer's storage library
-(`store_roots`, the drawer's copy, then the base mirror, in a plain `sh` child
-apart from the index's own bash options) and lists the regular markdown files
-under it when it lies inside the repository root (`.contexture/docs/` for
-docs-discipline under posix); a root outside the repository root (`--repo-root`
-naming a child repository) leaves the docs side empty with one stderr notice,
-roots the library cannot list stop the index rc 2 before any write, and a
-drawer declaring no docs namespace (no docs module, or no storage core) walks
-the workspace's `docs/` folder, else the repository root outside the
-exclusion folders. The walk folder, relative to the repository root, reaches
-the extractor and the loader as `--docs-root` (stripped for the unit ids, so
-a doc reads `doc:<repo>:<slug>` at either root, and joined for a unit's file
-candidates), and the loader records it as `graph_meta.docs_root` on every
-full load, adding the column to a graph made before it; the query's freshness
-scan walks that folder beside the repository root, whose drawer exclusion
-hides it. `extractors/docs/extract-docs.ts` parses each listed file, never
-through `ctx docs` or the storage driver; a walk that finds no markdown yields
-empty docs streams, never a refusal. Under a store driver the declared root
-holds no file, so the graph carries no docs, rules, or pitfalls (the code side
-is unaffected).
-This files-only limit stands until the extraction routes through `ctx docs`.
+The docs side has two sources, decided by what is installed. When a docs module is
+installed, `bin/ast-doc-index` finds it by the install record's
+`module <installed> <original>` line (`docs` original, the alias or `docs` installed)
+and requires its `help read`; `ctx docs read --hash` then answers every doc's
+logical address `docs/<repo>/<slug>.md` and its sha256, and each changed doc is
+materialized with `ctx docs read <address>` into the run folder at
+`<run>/docs-mount/docs/<repo>/<slug>.md`. The extractor reads that mount with
+`--project-root <run>/docs-mount --docs-root docs`, so a doc's file and unit id are
+its logical address (`doc:<repo>:<slug>`), and the loader records the address with
+the read verb's sha256 in `indexed_files` through `--docs-mode=read --docs-hashes`;
+its `mtime` is 0, since the hash is the freshness. A full index materializes every
+doc; a delta compares the hash form with `indexed_files` and materializes only the
+changed docs, and a doc the hash list no longer holds leaves the graph. With no
+docs module installed (or no read verb), the repository's `docs/` folder, else the
+repository root outside the exclusion folders, is walked as files with
+`--docs-mode=walk`, and the file's mtime and sha256 are recorded as before. The walk
+folder, relative to the repository root, reaches the extractor and the loader as
+`--docs-root`; a full load records it as `graph_meta.docs_root` and the source as
+`graph_meta.docs_mode` (`read` or `walk`), adding both columns to a graph made
+before them. The graph's own docs rows, rules, pitfalls, definition edges, and
+coverage edges are the same shape under either source. Under a store driver the
+corpus lives in the store, so the read mode materializes it from the verb; the walk
+mode sees no file there.
 
 Launchers resolve their runner dynamically: a project-local `tsx`, `tsx` on
 PATH, or Node with type stripping (the launchers end with
@@ -168,7 +175,7 @@ the refusal, the variable by package folder and by entry file, and the
 refusal of a variable without the API; a refusal case skips, naming the
 need, when a TypeScript 5 or 6 is reachable from the module or the sandbox
 ancestors.
-`integration/docs-root` proves the walk at the declared root: at the drawer root the same unit ids, rules, pitfalls, and governance edges a root `docs` walk gives, an adopter page in `docs/` unread, the walk folder recorded, a corpus edit refreshed by the query, a removal leaving on a delta, the roots refusal writing no database, the outside root notice, the generic walk when no docs namespace is declared, an old `graph_meta` answering and gaining its column under both loader branches, and the empty docs side under a store driver (the test suite's fixture driver).
+`integration/docs-root` proves the read verb's docs side: the installed docs module's logical addresses and sha256 in `indexed_files`, the same unit ids, rules, pitfalls, and governance edges a root docs walk gives, a repo `docs/` page unread, the repo root's own page ignored, a corpus edit refreshed by the query's inline delta under ctx dispatch, a removal through the docs verb leaving on a delta, a docs read storage failure stopping the index rc 2 before any write, a child repository indexing the drawer's corpus, the generic walk when no docs module is installed, an old `graph_meta` answering and gaining both columns under both loader branches, and the corpus materialized from a store driver (the suite's fixture driver).
 `integration/docs-walk`, `rebuild`, and `removed-files` prove a rule or
 pitfall before any `@doc` line skipped with its one warning, a code-only
 repository indexing rc 0, a repository with no docs folder walking its root

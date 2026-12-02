@@ -62,10 +62,12 @@ Drawer:
   repository root when it holds a .contexture folder; refuses rc 1 outside one.
 
 Docs walk:
-  The docs namespace's declared root, read through the drawer's storage library, when it
-  lies inside the repository root (a root outside it leaves the docs side empty with a
-  notice, and roots the library cannot list refuse rc 2); a drawer declaring no docs
-  namespace walks the docs folder, else the repository root outside the exclusions.
+  With the docs module installed (the install record names its installed and original
+  names) its read verb is the source: every doc's logical address docs/<repo>/<slug>.md
+  and sha256 come from ctx docs read --hash, the bytes are materialized into the run
+  folder, and indexed_files records each at the logical address. --delta compares that
+  hash form with indexed_files. With no docs module installed, the repository's docs
+  folder, else the repository root outside the exclusions, is walked as files.
 
 Pipeline steps:
   1. Discovery: scans TypeScript sources (.ts, .tsx) and documentation (.md)
@@ -256,50 +258,91 @@ else
   SCAN_DIR="$REPO_ROOT"
 fi
 
-# Resolve the docs walk: the docs namespace's declared root, read through the storage library's
-# store_roots (in a plain sh child, apart from this script's bash options) and walked when it lies
-# inside the repository root; a drawer that declares no docs namespace keeps the generic walk,
-# the docs folder, else the repository root outside the exclusions. DOCS_ROOT_REL, the walk
-# folder relative to the repository root, reaches the extractor and the loader
-DOCS_SCAN_DIR=""
+# Resolve the docs side: the installed docs module's read verb when one is installed, else the
+# repository walk. The install record names a module's installed and original names
+# ('module <installed> <original>'); the read verb must answer help read, and with none the
+# walk covers the docs folder, else the repository root outside the exclusions. DOCS_ROOT_REL,
+# the walk folder or the logical address prefix, reaches the extractor and the loader.
+DOCS_MODE=walk
 DOCS_ROOT_REL="docs"
-STORE_LIB=""
-for store_lib in "$DRAWER/.contexture/storage/scripts/library" "$DRAWER/base/.contexture/storage/scripts/library"; do
-  if [[ -f "$store_lib" ]]; then
-    STORE_LIB="$store_lib"
-    break
+DOCS_SCAN_DIR=""
+DOCS_MOUNT=""
+DOCS_HASHES=""
+
+CTX_CMD="${CTX_BIN:-}"
+if [[ -z "$CTX_CMD" || ! -x "$CTX_CMD" ]]; then
+  if [[ -x "$DRAWER/.contexture/ctx" ]]; then
+    CTX_CMD="$DRAWER/.contexture/ctx"
+  else
+    CTX_CMD="$(command -v ctx || true)"
   fi
-done
-DOCS_DECLARED=""
-if [[ -n "$STORE_LIB" ]]; then
-  if ! DOCS_ROWS="$(CTX_STORE_ROOT="$DRAWER" sh -c '. "$1" && store_roots' ast-doc-index "$STORE_LIB" < /dev/null 2> "$CACHE_DIR/store-roots.err")"; then
-    echo "Error: the docs root cannot be read: $(head -n 1 "$CACHE_DIR/store-roots.err")" >&2
-    exit 2
-  fi
-  DOCS_DECLARED="$(printf '%s\n' "$DOCS_ROWS" | awk -F '\t' '$1 == "docs" { print $2; exit }')"
 fi
-if [[ -n "$DOCS_DECLARED" ]]; then
-  DOCS_ABS="$(cd "$DRAWER" && pwd -P)/$DOCS_DECLARED"
-  REPO_ABS="$(cd "$REPO_ROOT" && pwd -P)"
-  case "$DOCS_ABS" in
-    "$REPO_ABS"/*)
-      DOCS_ROOT_REL="${DOCS_ABS#"$REPO_ABS"/}"
-      DOCS_SCAN_DIR="$REPO_ROOT/$DOCS_ROOT_REL"
-      ;;
-    *)
-      echo "Notice: the docs namespace's root lies outside the repository root $REPO_ROOT, so the graph's docs side stays empty" >&2
-      DOCS_ROOT_REL=""
-      ;;
-  esac
+
+# docs_module: the installed docs module's name, empty when none is installed or its help has
+# no read verb
+docs_module() {
+  local state="$DRAWER/.contexture/extensions/.state" f t a b rest
+  [[ -n "$CTX_CMD" && -x "$CTX_CMD" && -d "$state" ]] || return 0
+  for f in "$state"/*.files; do
+    [[ -f "$f" ]] || continue
+    while read -r t a b rest; do
+      [[ "$t" == module && "$b" == docs && -n "$a" ]] || continue
+      if (cd "$DRAWER" && "$CTX_CMD" "$a" help read < /dev/null > /dev/null 2>&1); then
+        printf '%s\n' "$a"
+        return 0
+      fi
+    done < "$f"
+  done
+  return 0
+}
+
+DOCS_MODULE="$(docs_module)"
+if [[ -n "$DOCS_MODULE" ]]; then
+  DOCS_MODE=read
+  DOCS_MOUNT="$CACHE_DIR/docs-mount"
+  DOCS_HASHES="$CACHE_DIR/docs_hashes.tsv"
 elif [[ -d "$REPO_ROOT/docs" ]]; then
   DOCS_SCAN_DIR="$REPO_ROOT/docs"
 else
   DOCS_SCAN_DIR="$REPO_ROOT"
 fi
-# docs_find <find expression...>: the docs walk, nothing when no folder is there to walk
+# docs_find <find expression...>: the repository walk, nothing when no folder is there to walk
 docs_find() {
   [[ -n "$DOCS_SCAN_DIR" && -d "$DOCS_SCAN_DIR" ]] || return 0
   scan_find "$DOCS_SCAN_DIR" "$@"
+}
+
+# docs_read_hashes: the read verb's hash list into $DOCS_HASHES; an empty corpus is an empty
+# list, a storage failure stops the index rc 2
+docs_read_hashes() {
+  : > "$DOCS_HASHES"
+  local rc=0
+  (cd "$DRAWER" && "$CTX_CMD" docs read --hash) > "$DOCS_HASHES" 2> "$CACHE_DIR/docs-hash.err" || rc=$?
+  [[ "$rc" -eq 0 ]] && return 0
+  if [[ "$rc" -eq 1 ]]; then
+    : > "$DOCS_HASHES"
+    return 0
+  fi
+  echo "Error: the docs read verb failed (rc $rc): $(head -n 1 "$CACHE_DIR/docs-hash.err")" >&2
+  return 2
+}
+
+# docs_materialize: the addresses on stdin into $DOCS_MOUNT/docs/<repo>/<slug>.md, exact bytes
+docs_materialize() {
+  local addr rel dest
+  while IFS= read -r addr; do
+    [[ -n "$addr" ]] || continue
+    case "$addr" in docs/*) ;; *) continue ;; esac
+    rel=${addr#docs/}
+    dest="$DOCS_MOUNT/docs/$rel"
+    mkdir -p "$(dirname "$dest")" || return 2
+    if ! (cd "$DRAWER" && "$CTX_CMD" docs read "$addr") > "$dest" 2> "$CACHE_DIR/docs-read.err"; then
+      echo "Error: the docs read verb cannot answer '$addr': $(head -n 1 "$CACHE_DIR/docs-read.err")" >&2
+      rm -f "$dest"
+      return 2
+    fi
+  done
+  return 0
 }
 
 SYMBOLS_JSONL="$CACHE_DIR/symbols.jsonl"
@@ -333,14 +376,15 @@ if [[ "$DELTA" == true ]]; then
 
   # Reconcile: the loader refuses a root other than the recorded one, then prints S for the recorded
   # source root, D for an indexed file the disk lacks, and A for a discovered file the graph lacks in a
-  # folder it covers; --no-reconcile keeps the refusals and the S line, never a D or an A
+  # folder it covers; --no-reconcile keeps the refusals and the S line, never a D or an A. The docs
+  # side is no repository walk in the read mode, so the reconcile sees the code files alone.
   DISCOVERED_LIST="$CACHE_DIR/discovered_files.txt"
   RECONCILED_LIST="$CACHE_DIR/reconciled_files.txt"
   {
     scan_find "$SCAN_DIR" "${EXCLUDES[@]}" "${TS_SOURCES[@]}"
-    docs_find "${EXCLUDES[@]}" -type f -name "*.md"
+    [[ "$DOCS_MODE" == read ]] || docs_find "${EXCLUDES[@]}" -type f -name "*.md"
   } > "$DISCOVERED_LIST"
-  RECONCILE_FLAGS=(--db "$DB_PATH" --project-root "$REPO_ROOT" --schema "$SCHEMA_SQL" --reconcile "$DISCOVERED_LIST")
+  RECONCILE_FLAGS=(--db "$DB_PATH" --project-root "$REPO_ROOT" --schema "$SCHEMA_SQL" --docs-mode "$DOCS_MODE" --reconcile "$DISCOVERED_LIST")
   [[ -z "$SRC_DIR" ]] || RECONCILE_FLAGS+=(--src-root "$SCAN_DIR")
   "$INDEX_GRAPH" "${RECONCILE_FLAGS[@]}" > "$RECONCILED_LIST"
 
@@ -358,8 +402,42 @@ if [[ "$DELTA" == true ]]; then
   done < "$RECONCILED_LIST"
   [[ -z "$RECORDED_SRC" ]] || SCAN_DIR="$RECORDED_SRC"
 
+  # The docs side through the read verb: compare its hashes with indexed_files, materialize the
+  # changed docs, and list the changed and gone logical addresses beside the code files.
+  DOCS_DIRTY_LIST="$CACHE_DIR/docs_dirty.txt"
+  DOCS_GONE_LIST="$CACHE_DIR/docs_gone.txt"
+  : > "$DOCS_DIRTY_LIST"
+  : > "$DOCS_GONE_LIST"
+  if [[ "$DOCS_MODE" == read ]]; then
+    docs_read_hashes || exit $?
+    SQLITE_BIN="${SQLITE_BIN:-$(command -v sqlite3 || true)}"
+    if [[ -z "$SQLITE_BIN" ]]; then
+      echo "Error: sqlite3 is not on the PATH, so the graph's docs index cannot be read" >&2
+      exit 2
+    fi
+    if ! "$SQLITE_BIN" -separator "$(printf '\t')" "$DB_PATH" "SELECT file, hash FROM indexed_files WHERE file LIKE 'docs/%';" > "$CACHE_DIR/docs_indexed.tsv" 2> "$CACHE_DIR/docs-sqlite.err"; then
+      echo "Error: the graph's docs index cannot be read: $(head -n 1 "$CACHE_DIR/docs-sqlite.err")" >&2
+      exit 2
+    fi
+    LC_ALL=C awk -F '\t' -v dirty="$DOCS_DIRTY_LIST" -v gone="$DOCS_GONE_LIST" '
+      NR == FNR { cur[$1] = $2; next }
+      { seen[$1] = 1; if (!($1 in cur) || cur[$1] != $2) print $1 > dirty }
+      END { for (a in cur) if (!(a in seen)) print a > gone }
+    ' "$CACHE_DIR/docs_indexed.tsv" "$DOCS_HASHES"
+    docs_materialize < "$DOCS_DIRTY_LIST" || exit $?
+  fi
+
   if [[ ${#EXPLICIT_FILES[@]} -gt 0 ]]; then
     for raw_f in "${EXPLICIT_FILES[@]}"; do
+      if [[ "$DOCS_MODE" == read && "$raw_f" == docs/* && "$raw_f" == *.md ]]; then
+        if cut -f 1 "$DOCS_HASHES" | grep -Fqx -- "$raw_f"; then
+          printf '%s\n' "$raw_f" >> "$DOCS_DIRTY_LIST"
+          docs_materialize < <(printf '%s\n' "$raw_f") || exit $?
+        else
+          printf '%s\n' "$raw_f" >> "$DOCS_GONE_LIST"
+        fi
+        continue
+      fi
       target_f=""
       if [[ -f "$raw_f" ]]; then
         target_f="$raw_f"
@@ -387,7 +465,7 @@ if [[ "$DELTA" == true ]]; then
     done
   else
     { scan_find "$SCAN_DIR" "${EXCLUDES[@]}" "${TS_SOURCES[@]}" -newer "$DB_PATH" 2>/dev/null || true
-      docs_find "${EXCLUDES[@]}" -type f -name "*.md" -newer "$DB_PATH" 2>/dev/null || true
+      if [[ "$DOCS_MODE" == walk ]]; then docs_find "${EXCLUDES[@]}" -type f -name "*.md" -newer "$DB_PATH" 2>/dev/null || true; fi
     } | while IFS= read -r f; do
       printf '%s\n' "${f#"$REPO_ROOT"/}"
     done >> "$DIRTY_LIST"
@@ -399,12 +477,20 @@ if [[ "$DELTA" == true ]]; then
   while IFS= read -r rel_f; do
     if [[ "$rel_f" =~ \.(ts|tsx)$ && ! "$rel_f" =~ \.d\.ts$ ]]; then
       DIRTY_TS+=("$rel_f")
-    elif [[ "$rel_f" =~ \.md$ ]]; then
+    elif [[ "$DOCS_MODE" == walk && "$rel_f" =~ \.md$ ]]; then
       DIRTY_DOCS+=("$rel_f")
     fi
   done < <(LC_ALL=C sort -u "$DIRTY_LIST")
+  if [[ "$DOCS_MODE" == read ]]; then
+    while IFS= read -r rel_f; do
+      [[ -n "$rel_f" ]] && DIRTY_DOCS+=("$rel_f")
+    done < <(LC_ALL=C sort -u "$DOCS_DIRTY_LIST")
+    while IFS= read -r rel_f; do
+      [[ -n "$rel_f" ]] && REMOVED+=("$rel_f")
+    done < <(LC_ALL=C sort -u "$DOCS_GONE_LIST")
+  fi
   while IFS= read -r rel_f; do
-    REMOVED+=("$rel_f")
+    [[ -n "$rel_f" ]] && REMOVED+=("$rel_f")
   done < "$GONE_LIST"
 
   DIRTY_COUNT=$(( ${#DIRTY_TS[@]} + ${#DIRTY_DOCS[@]} + ${#REMOVED[@]} ))
@@ -426,17 +512,32 @@ if [[ "$DELTA" == true ]]; then
     : > "$EDGES_JSONL"
   fi
 
-  # Extract dirty Markdown documentation files
+  # Extract dirty documentation: the materialized logical addresses in the read mode, the
+  # repository files in the walk mode
+  DOCS_DELTA_LIST="$CACHE_DIR/docs_delta_files.txt"
+  : > "$DOCS_DELTA_LIST"
   if [[ ${#DIRTY_DOCS[@]} -gt 0 ]]; then
-    DOCS_DELTA_LIST="$CACHE_DIR/docs_delta_files.txt"
-    printf '%s\n' "${DIRTY_DOCS[@]/#/$REPO_ROOT/}" > "$DOCS_DELTA_LIST"
-    "$EXTRACT_DOCS" \
-      --project-root "$REPO_ROOT" \
-      --docs-root "$DOCS_ROOT_REL" \
-      --out-docs "$DOCS_JSONL" \
-      --out-rules "$RULES_JSONL" \
-      --out-pitfalls "$PITFALLS_JSONL" \
-      "-" < "$DOCS_DELTA_LIST"
+    if [[ "$DOCS_MODE" == read ]]; then
+      while IFS= read -r rel_f; do
+        [[ -n "$rel_f" ]] && printf '%s\n' "$DOCS_MOUNT/docs/${rel_f#docs/}" >> "$DOCS_DELTA_LIST"
+      done < <(printf '%s\n' "${DIRTY_DOCS[@]}")
+      "$EXTRACT_DOCS" \
+        --project-root "$DOCS_MOUNT" \
+        --docs-root "$DOCS_ROOT_REL" \
+        --out-docs "$DOCS_JSONL" \
+        --out-rules "$RULES_JSONL" \
+        --out-pitfalls "$PITFALLS_JSONL" \
+        "-" < "$DOCS_DELTA_LIST"
+    else
+      printf '%s\n' "${DIRTY_DOCS[@]/#/$REPO_ROOT/}" > "$DOCS_DELTA_LIST"
+      "$EXTRACT_DOCS" \
+        --project-root "$REPO_ROOT" \
+        --docs-root "$DOCS_ROOT_REL" \
+        --out-docs "$DOCS_JSONL" \
+        --out-rules "$RULES_JSONL" \
+        --out-pitfalls "$PITFALLS_JSONL" \
+        "-" < "$DOCS_DELTA_LIST"
+    fi
   else
     : > "$DOCS_JSONL"
     : > "$RULES_JSONL"
@@ -459,10 +560,12 @@ if [[ "$DELTA" == true ]]; then
     --pitfalls "$PITFALLS_JSONL"
     --project-root "$REPO_ROOT"
     --docs-root "$DOCS_ROOT_REL"
+    --docs-mode "$DOCS_MODE"
     --schema "$SCHEMA_SQL"
     --delta
     --file-list "$DELTA_LIST"
   )
+  [[ "$DOCS_MODE" != read ]] || LOADER_FLAGS+=(--docs-hashes "$DOCS_HASHES")
 
   "$INDEX_GRAPH" "${LOADER_FLAGS[@]}"
   touch "$DB_PATH"
@@ -470,14 +573,25 @@ if [[ "$DELTA" == true ]]; then
 fi
 
 # Full indexing mode
-# Step 1: Discover the TypeScript sources and the markdown files of the docs walk, the
-# repository root walked outside the exclusion folders when it holds no docs folder
+# Step 1: Discover the TypeScript sources and, in the walk mode, the markdown files; in the
+# read mode the read verb's hash list names every doc, and its bytes are materialized first
 TS_FILE_LIST="$CACHE_DIR/ts_files.txt"
 scan_find "$SCAN_DIR" "${EXCLUDES[@]}" "${TS_SOURCES[@]}" | sort > "$TS_FILE_LIST"
 MD_FILE_LIST="$CACHE_DIR/md_files.txt"
-DOCS_WALK=(-type f -name "*.md")
-[[ "$DOCS_SCAN_DIR" != "$REPO_ROOT" ]] || DOCS_WALK=("${EXCLUDES[@]}" "${DOCS_WALK[@]}")
-docs_find "${DOCS_WALK[@]}" | sort > "$MD_FILE_LIST"
+if [[ "$DOCS_MODE" == read ]]; then
+  docs_read_hashes || exit $?
+  docs_materialize < <(cut -f 1 "$DOCS_HASHES") || exit $?
+  : > "$MD_FILE_LIST"
+  while IFS=$'\t' read -r addr _; do
+    [[ -n "$addr" ]] && printf '%s\n' "$DOCS_MOUNT/docs/${addr#docs/}" >> "$MD_FILE_LIST"
+  done < "$DOCS_HASHES"
+  DOCS_PROJECT_ROOT="$DOCS_MOUNT"
+else
+  DOCS_WALK=(-type f -name "*.md")
+  [[ "$DOCS_SCAN_DIR" != "$REPO_ROOT" ]] || DOCS_WALK=("${EXCLUDES[@]}" "${DOCS_WALK[@]}")
+  docs_find "${DOCS_WALK[@]}" | sort > "$MD_FILE_LIST"
+  DOCS_PROJECT_ROOT="$REPO_ROOT"
+fi
 
 TS_COUNT="$(wc -l < "$TS_FILE_LIST" | tr -d ' ')"
 
@@ -495,7 +609,7 @@ fi
 
 # Step 3: Extract documentation units, contract rules, and pitfalls
 "$EXTRACT_DOCS" \
-  --project-root "$REPO_ROOT" \
+  --project-root "$DOCS_PROJECT_ROOT" \
   --docs-root "$DOCS_ROOT_REL" \
   --out-docs "$DOCS_JSONL" \
   --out-rules "$RULES_JSONL" \
@@ -514,11 +628,16 @@ LOADER_FLAGS=(
   --pitfalls "$PITFALLS_JSONL"
   --project-root "$REPO_ROOT"
   --docs-root "$DOCS_ROOT_REL"
+  --docs-mode "$DOCS_MODE"
   --src-root "$SCAN_DIR"
   --schema "$SCHEMA_SQL"
   --file-list "$TS_FILE_LIST"
-  --file-list "$MD_FILE_LIST"
 )
+if [[ "$DOCS_MODE" == read ]]; then
+  LOADER_FLAGS+=(--docs-hashes "$DOCS_HASHES")
+else
+  LOADER_FLAGS+=(--file-list "$MD_FILE_LIST")
+fi
 
 if [[ "$CLEAN" == true ]]; then
   LOADER_FLAGS+=(--clean)
