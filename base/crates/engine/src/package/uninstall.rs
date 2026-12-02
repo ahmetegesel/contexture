@@ -1245,7 +1245,7 @@ fn drop_ignore(ext: &[u8], paths: &[Vec<u8>]) {
     let prior = std::fs::read(path_of(&file)).unwrap_or_default();
     let lines: Vec<Vec<u8>> = ctx_storage::datafile::records(&prior)
         .into_iter()
-        .map(|l| l.strip_suffix(b"\r").unwrap_or(&l).to_vec())
+        .map(|l| l.strip_suffix(b"\r").unwrap_or(l).to_vec())
         .collect();
     let rels: Vec<&[u8]> = paths
         .iter()

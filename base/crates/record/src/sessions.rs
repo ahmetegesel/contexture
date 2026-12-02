@@ -174,8 +174,7 @@ impl Engine {
                     &q_join(&[b"malformed unit '", u, b"'"]),
                 ));
             }
-            let have = self.fetch_unit(u, &[], false, false, None, 0)?;
-            let _ = have;
+            self.fetch_unit(u, &[], false, false, None, 0)?;
             if self.units.iter().any(|x| x == u) && self.state_of(u).active() {
                 self.fetch_exact(u, &[b"backlog".to_vec()])?;
             }

@@ -406,7 +406,7 @@ pub(crate) fn backup(from: &[u8], to: &[u8]) -> bool {
 #[derive(PartialEq)]
 enum Live {
     Dead,
-    Live,
+    Alive,
     Unknown,
 }
 
@@ -425,13 +425,13 @@ fn liveness(h: &Head, file: &[u8]) -> Live {
         return Live::Dead;
     }
     if cfg!(windows) {
-        return Live::Live;
+        return Live::Alive;
     }
     let (Some(now), true) = (crate::children::start_of(pid), h.start != b"-") else {
         return Live::Unknown;
     };
     if now == h.start {
-        Live::Live
+        Live::Alive
     } else {
         Live::Dead
     }
@@ -510,7 +510,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
             continue;
         }
         match liveness(&read.head, &stage) {
-            Live::Live => continue,
+            Live::Alive => continue,
             Live::Unknown => {
                 return Err(die(
                     label,
@@ -1028,7 +1028,7 @@ mod tests {
             ws: b"/w".to_vec(),
         };
         assert!(
-            matches!(liveness(&at(pid, start), b"."), Live::Live),
+            matches!(liveness(&at(pid, start), b"."), Live::Alive),
             "the same start is the live run"
         );
         assert!(

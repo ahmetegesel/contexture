@@ -20,13 +20,10 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return 1;
     }
     let mut relay: Vec<u8> = Vec::new();
-    match board::body(root, slug) {
-        Ok(b) => {
-            wire::out(&b.out);
-            let _ = std::io::stderr().write_all(&b.err);
-            relay.extend_from_slice(&b.relay);
-        }
-        Err(_) => {}
+    if let Ok(b) = board::body(root, slug) {
+        wire::out(&b.out);
+        let _ = std::io::stderr().write_all(&b.err);
+        relay.extend_from_slice(&b.relay);
     }
     let mut rrc;
     match audit::body(root, slug) {

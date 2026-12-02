@@ -50,9 +50,7 @@ fn split_path(label: &[u8], path: &[u8]) -> Result<(Vec<u8>, Vec<u8>), i32> {
         ));
     }
     if pc == wire::CONTAINERS {
-        if let Err(rc) = id_shape(label, &pi) {
-            return Err(rc);
-        }
+        id_shape(label, &pi)?;
     }
     Ok((pc, pi))
 }
@@ -892,8 +890,7 @@ pub fn put(root: &[u8], args: &[Vec<u8>]) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let id: Vec<u8>;
-    if l.minting == b"generated" {
+    let id: Vec<u8> = if l.minting == b"generated" {
         if !pi.is_empty() {
             return wire::fail(
                 &lbl,
@@ -908,10 +905,10 @@ pub fn put(root: &[u8], args: &[Vec<u8>]) -> i32 {
                 ]),
             );
         }
-        id = match wire::mint(&store, &pc, &l, &lbl) {
+        match wire::mint(&store, &pc, &l, &lbl) {
             Ok(v) => v,
             Err(rc) => return rc,
-        };
+        }
     } else {
         if pi.is_empty() {
             return wire::fail(
@@ -933,8 +930,8 @@ pub fn put(root: &[u8], args: &[Vec<u8>]) -> i32 {
         if let Err(rc) = id_free(&lbl, &store, &pc, &pi, &l) {
             return rc;
         }
-        id = pi.clone();
-    }
+        pi.clone()
+    };
     let (field_actions, ref_actions) = split(actions);
     let new = match wire::apply(&l, b"", &field_actions, &wire::today(), &lbl) {
         Ok(v) => v,

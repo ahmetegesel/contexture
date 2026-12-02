@@ -313,7 +313,7 @@ impl Run {
             };
             if let Some(f) = m.filters.into_iter().find(|f| f.name == name) {
                 let rules = self.rules(&bn, &fd, &f.name);
-                let label = q(&[&bn, b"/", &name]);
+                let label = q(&[&bn, b"/", name]);
                 return Some(Pick::Decl {
                     label,
                     md: fd,
@@ -612,23 +612,23 @@ fn notice_state(v: &[u8]) -> (bool, bool) {
             .iter()
             .position(|&c| c != b' ' && c != b'\t')
             .unwrap_or(l.len())..];
-        if t.starts_with(b"... (") {
-            notice = true;
-        } else if t.first() == Some(&b'[') && {
-            let inner = &t[1..];
-            inner.iter().position(|&c| c == b']').is_some_and(|k| {
-                let body = &inner[..k];
-                [
-                    &b"collapsed"[..],
-                    b"elided",
-                    b"repeated",
-                    b"capped",
-                    b"COMPACT_DISABLE",
-                ]
-                .iter()
-                .any(|w| ctx_storage::sys::find(body, w).is_some())
+        if t.starts_with(b"... (")
+            || (t.first() == Some(&b'[') && {
+                let inner = &t[1..];
+                inner.iter().position(|&c| c == b']').is_some_and(|k| {
+                    let body = &inner[..k];
+                    [
+                        &b"collapsed"[..],
+                        b"elided",
+                        b"repeated",
+                        b"capped",
+                        b"COMPACT_DISABLE",
+                    ]
+                    .iter()
+                    .any(|w| ctx_storage::sys::find(body, w).is_some())
+                })
             })
-        } {
+        {
             notice = true;
         } else if !t.is_empty() {
             other = true;
@@ -959,21 +959,19 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
         };
         by_cmd.or_else(|| run.by_signature(&clean))
     };
-    if selected.as_ref().is_some_and(|f| f.merged()) {
-        if !cap.stderr.is_empty() {
-            cap.merged = true;
-            cap.raw = if cap.raw.is_empty() {
-                cap.stderr.clone()
-            } else {
-                cmdsub(&q(&[&cap.raw, b"\n", &cap.stderr]))
-            };
-            cap.stderr.clear();
-            clean = if cap.raw.contains(&0x1b) {
-                cmdsub(&strip_ansi(&cap.raw))
-            } else {
-                cap.raw.clone()
-            };
-        }
+    if selected.as_ref().is_some_and(|f| f.merged()) && !cap.stderr.is_empty() {
+        cap.merged = true;
+        cap.raw = if cap.raw.is_empty() {
+            cap.stderr.clone()
+        } else {
+            cmdsub(&q(&[&cap.raw, b"\n", &cap.stderr]))
+        };
+        cap.stderr.clear();
+        clean = if cap.raw.contains(&0x1b) {
+            cmdsub(&strip_ansi(&cap.raw))
+        } else {
+            cap.raw.clone()
+        };
     }
     let Some(filter) = selected else {
         if !head_empty {

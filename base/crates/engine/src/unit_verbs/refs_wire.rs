@@ -506,15 +506,11 @@ fn file_line(t: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let r = &t[..colon];
-    let dotted = {
-        let Some(dot) = r.iter().rposition(|&c| c == b'.') else {
-            return None;
-        };
-        dot > 0
-            && dot + 1 < r.len()
-            && r[dot + 1].is_ascii_alphabetic()
-            && r[dot + 1..].iter().all(u8::is_ascii_alphanumeric)
-    };
+    let dot = r.iter().rposition(|&c| c == b'.')?;
+    let dotted = dot > 0
+        && dot + 1 < r.len()
+        && r[dot + 1].is_ascii_alphabetic()
+        && r[dot + 1..].iter().all(u8::is_ascii_alphanumeric);
     if r.contains(&b'/') {
         return Some(cat(&[b"file#", r]));
     }

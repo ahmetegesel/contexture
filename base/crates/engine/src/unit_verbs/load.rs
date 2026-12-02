@@ -422,7 +422,7 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
             ]);
         }
         out.extend_from_slice(
-            &format!(
+            format!(
                 "[load {} | {} | page {}/{} | from {}]\n",
                 text(form),
                 text(&psec[page - 1]),
@@ -455,7 +455,7 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
             );
         }
         o.extend_from_slice(
-            &format!(
+            format!(
                 "unit-load refs {}: {} lines, {} pages\n",
                 text(refstr),
                 total,
@@ -469,7 +469,7 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
         body(&mut o);
         if page < npages {
             o.extend_from_slice(
-                &format!(
+                format!(
                     "keep reading: ctx unit load refs {} {} ({} pages remain)\n",
                     text(refstr),
                     page + 1,
@@ -512,7 +512,7 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
     }
     let mut o = Vec::new();
     o.extend_from_slice(
-        &format!(
+        format!(
             "unit-load {}: {} lines, {} pages\n",
             text(slug),
             total,
@@ -522,7 +522,7 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
     );
     map(&mut o);
     o.extend_from_slice(
-        &format!(
+        format!(
             "WRITE SCOPE: unit {} + repos: [{}]; ref units READ-ONLY\n",
             text(slug),
             text(&repos)
@@ -530,7 +530,7 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
         .as_bytes(),
     );
     o.extend_from_slice(
-        &format!(
+        format!(
             "legend: ~/ stands for unit#{}/ (ctx unit get prints the full address)\n\n",
             text(slug)
         )
@@ -540,7 +540,7 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
     body(&mut o);
     if page < npages {
         o.extend_from_slice(
-            &format!(
+            format!(
                 "keep reading: ctx unit load {} {} ({} pages remain)\n",
                 text(slug),
                 page + 1,

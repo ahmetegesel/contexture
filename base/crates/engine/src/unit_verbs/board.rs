@@ -55,10 +55,7 @@ pub fn body(root: &[u8], unit: &[u8]) -> Result<Board, i32> {
         compress: true,
         ..Inputs::default()
     };
-    let r = match wire::view(&a.out, &inp) {
-        Ok(r) => r,
-        Err(rc) => return Err(rc),
-    };
+    let r = wire::view(&a.out, &inp)?;
     let mut out = r.out;
     if r.rc == 0 {
         let flat = ctx_storage::json::flatten(&a.out).unwrap_or_default();

@@ -54,10 +54,7 @@ pub fn body(root: &[u8], unit: &[u8]) -> Result<Audit, i32> {
         view: b"audit".to_vec(),
         ..Inputs::default()
     };
-    let r = match wire::view(&a.out, &inp) {
-        Ok(r) => r,
-        Err(rc) => return Err(rc),
-    };
+    let r = wire::view(&a.out, &inp)?;
     Ok(Audit {
         out: r.out,
         err: r.err,

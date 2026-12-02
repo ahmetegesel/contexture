@@ -97,9 +97,7 @@ impl Reduce {
             formatted.extend_from_slice(tag);
             formatted.push(b' ');
             formatted.extend_from_slice(&size);
-            for _ in size.len()..7 {
-                formatted.push(b' ');
-            }
+            formatted.resize(formatted.len() + 7usize.saturating_sub(size.len()), b' ');
             formatted.push(b' ');
             formatted.extend_from_slice(&name);
             self.section.push(formatted);

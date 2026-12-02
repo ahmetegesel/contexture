@@ -386,12 +386,9 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
                 fwd = true;
                 let v = a.strip_prefix(b"--forward").unwrap_or_default();
                 let v = v.strip_prefix(b"=").unwrap_or(v);
-                match v.iter().position(|&c| c == b'=') {
-                    Some(e) => {
-                        fwd_old = v[..e].to_vec();
-                        fwd_new = v[e + 1..].to_vec();
-                    }
-                    None => {}
+                if let Some(e) = v.iter().position(|&c| c == b'=') {
+                    fwd_old = v[..e].to_vec();
+                    fwd_new = v[e + 1..].to_vec();
                 }
                 if fwd_old.is_empty() || fwd_new.is_empty() {
                     return bad_forward(v, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes");

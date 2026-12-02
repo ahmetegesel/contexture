@@ -2186,7 +2186,7 @@ impl In {
         };
         let mut lines: Vec<Vec<u8>> = ctx_storage::datafile::records(&prior)
             .into_iter()
-            .map(|l| l.strip_suffix(b"\r").unwrap_or(&l).to_vec())
+            .map(|l| l.strip_suffix(b"\r").unwrap_or(l).to_vec())
             .collect();
         let mut dropped: Vec<Vec<u8>> = Vec::new();
         if self.have_record {
@@ -2223,13 +2223,12 @@ impl In {
             body.push(b'\n');
         }
         let tmp = q(&[&file, b".tmp"]);
-        let ok = if lines.is_empty() {
+        if lines.is_empty() {
             std::fs::remove_file(path_of(&file)).is_ok() || !exists(&file)
         } else {
             std::fs::write(path_of(&tmp), &body).is_ok()
                 && ctx_storage::sys::replace(&tmp, &file).is_ok()
-        };
-        ok
+        }
     }
 
     /// The plan, the new record, every backup, and one sync point, all before the first move.
