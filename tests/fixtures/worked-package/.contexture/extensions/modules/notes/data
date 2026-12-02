@@ -1,2 +1,3 @@
-# the notes module's store declaration: the minimum is the key pattern (the namespace is the folder name)
+# the notes module's data declaration for ctx _data: the key pattern is the minimum
+# (the namespace is the folder name, the root defaults to it)
 key: <owner>/<slug>

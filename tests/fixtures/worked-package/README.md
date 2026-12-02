@@ -12,14 +12,17 @@ end:
 - `.contexture/extensions/modules/notes/help/`: one help file per command;
 - `.contexture/extensions/modules/notes/laws`: the law fragment the compose
   merges into `@laws`;
-- `.contexture/extensions/modules/notes/data`: the store declaration (namespace
-  and key pattern; the root, suffix, and change-log defaults are the core's);
+- `.contexture/extensions/modules/notes/data`: the module's data declaration for
+  its own store (the key pattern; the namespace is the folder name and the root,
+  suffix, and fields take the core defaults);
 - `.contexture/extensions/modules/notes/install`: the install program the
   lifecycle line names, which seeds one welcome note through the module's own
   verb and never overwrites a present one;
 - `.contexture/extensions/modules/notes/scripts/`: the private implementation
   `notes` and the three programs `put`, `show`, and `keys` the manifest
-  declares;
+  declares. The implementation reaches the module's own store through
+  `ctx _data`, the private doorway a module's programs use; it sources no
+  storage library and names no driver or storage path;
 - `tests/notes.test.ts`: the test, a vitest file, which stages the shipped base
   in a sandbox, copies this package into the sandbox's catalog, installs it
   there through `ctx package install` with its package root path, exercises

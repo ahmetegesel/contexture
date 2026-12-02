@@ -32,9 +32,22 @@ describe.concurrent('the worked example package: notes, from manifest to uninsta
     expect(out(await ctx(sb, '_module', mod, 'commands'))).toBe('keys scripts/keys\nput scripts/put\nshow scripts/show');
     expect(out(await ctx(sb, '_module', mod, 'hooks'))).toBe('install sh {module}/install');
     expect((await ctx(sb, '_module', mod, 'description')).stdout).toContain('worked example');
+    expect(out(await ctx(sb, '_module', mod, 'version'))).toBe('0.1.2');
     expect((await ctx(sb, '_package', join(p, 'manifest'), 'validate')).code).toBe(0);
+    expect(out(await ctx(sb, '_package', join(p, 'manifest'), 'version'))).toBe('0.1.2');
     expect(out(await ctx(sb, '_package', join(p, 'manifest'), 'kind'))).toBe('feature');
     expect(out(await ctx(sb, '_package', join(p, 'manifest'), 'parts'))).toBe('module modules/notes');
+  });
+
+  it('[modules-r18] the worked package teaches only the public way: its program calls ctx _data and sources no storage library', () => {
+    const script = readFileSync(join(PACKAGE, '.contexture/extensions/modules/notes/scripts/notes'), 'utf8');
+    expect(script).toContain('_data');
+    expect(script).not.toContain('storage/scripts');
+    expect(script).not.toContain('store_put');
+    expect(script).not.toContain('store_get');
+    expect(script).not.toContain('store_list');
+    const module = readFileSync(join(PACKAGE, '.contexture/extensions/modules/notes/module'), 'utf8');
+    expect(module).not.toContain('storage/scripts');
   });
 
   it('[modules-r18, modules-r13] the install lands the module, its laws, data, and part hook, lists it, and the hook seeds the welcome note through the verb', async () => {
