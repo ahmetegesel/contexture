@@ -60,12 +60,14 @@ fn stop_all(pids: &[i32]) {
         fn waitpid(pid: i32, status: *mut std::os::raw::c_int, options: std::os::raw::c_int)
             -> i32;
     }
-    // SAFETY: each pid is a child this process started and has not reaped; a pid another
-    // thread reaped meanwhile answers ECHILD, which is ignored
+    // SAFETY: each pid is a child this process started and has not reaped
     unsafe {
         for &p in pids {
             kill(p, 15);
         }
+    }
+    // SAFETY: the same children; a pid another thread reaped meanwhile answers ECHILD, ignored
+    unsafe {
         for &p in pids {
             let mut status = 0;
             waitpid(p, &mut status, 0);

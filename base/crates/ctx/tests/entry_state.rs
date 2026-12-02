@@ -25,6 +25,32 @@ const SIG_BLOCK: i32 = 0;
 #[cfg(not(target_os = "linux"))]
 const SIG_BLOCK: i32 = 1;
 
+/// The child closes one descriptor, as a shell's `<&-` or `>&-` starts it.
+fn close_child(fd: i32) -> std::io::Result<()> {
+    // SAFETY: the descriptor belongs to this test's child and is not used after the close
+    unsafe { close(fd) };
+    Ok(())
+}
+
+/// The child resets SIGPIPE's action to ignore, as a shell that ignored it starts it.
+fn ignore_pipe_child() -> std::io::Result<()> {
+    // SAFETY: sets one signal's action in the forked child; no handler runs
+    unsafe { signal(13, 1) };
+    Ok(())
+}
+
+/// The child blocks SIGTERM, as a shell that blocked it starts it.
+fn block_term_child() -> std::io::Result<()> {
+    let mut s = [0u64; 16];
+    // SAFETY: s is a zeroed buffer larger than any platform's sigset_t
+    unsafe { sigemptyset(&mut s) };
+    // SAFETY: s was just emptied and 15 is SIGTERM
+    unsafe { sigaddset(&mut s, 15) };
+    // SAFETY: s is filled just above; the child blocks it with a null old set
+    unsafe { pthread_sigmask(SIG_BLOCK, &s, std::ptr::null_mut()) };
+    Ok(())
+}
+
 /// A workspace whose drawer declares the namespace m, the binary copied to the resolver's, the
 /// data reader's, and the posix driver's paths, as the build places it.
 fn workspace(name: &str) -> PathBuf {
@@ -87,12 +113,9 @@ fn get(w: &Path, key: &str) -> Output {
 
 /// The command started with the descriptor closed, as a shell's `<&-` or `>&-` starts it.
 fn closing(mut c: Command, fd: i32) -> Output {
-    // SAFETY: the closure runs in the forked child and only closes a descriptor
+    // SAFETY: pre_exec runs the closure in the forked child; close_child closes one descriptor
     unsafe {
-        c.pre_exec(move || {
-            close(fd);
-            Ok(())
-        });
+        c.pre_exec(move || close_child(fd));
     }
     c.output().unwrap()
 }
@@ -160,12 +183,9 @@ fn an_ignored_sigpipe_stays_ignored_through_the_exec_of_the_driver() {
         let mut c = tool(&w, RESOLVER, &["store.get", "m", "a/k"]);
         c.stdin(Stdio::null()).stdout(writer);
         if ignore {
-            // SAFETY: the closure runs in the forked child and only sets one signal's action
+            // SAFETY: pre_exec runs the closure in the forked child; ignore_pipe_child sets one action
             unsafe {
-                c.pre_exec(|| {
-                    signal(13, 1);
-                    Ok(())
-                });
+                c.pre_exec(ignore_pipe_child);
             }
         }
         c.output().unwrap()
@@ -183,15 +203,9 @@ fn a_signal_blocked_on_entry_stays_blocked_and_untrapped() {
     let w = workspace("blocked");
     let mut c = tool(&w, RESOLVER, &["store.put", "m", "a/t"]);
     c.stdin(Stdio::piped());
-    // SAFETY: the closure runs in the forked child and only blocks one signal
+    // SAFETY: pre_exec runs the closure in the forked child; block_term_child blocks one signal
     unsafe {
-        c.pre_exec(|| {
-            let mut s = [0u64; 16];
-            sigemptyset(&mut s);
-            sigaddset(&mut s, 15);
-            pthread_sigmask(SIG_BLOCK, &s, std::ptr::null_mut());
-            Ok(())
-        });
+        c.pre_exec(block_term_child);
     }
     let mut child = c.spawn().unwrap();
     std::thread::sleep(Duration::from_millis(300));

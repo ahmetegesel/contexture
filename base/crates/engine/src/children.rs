@@ -349,8 +349,15 @@ fn foreground_terminal() -> bool {
         fn tcgetpgrp(fd: c_int) -> i32;
         fn getpgrp() -> i32;
     }
-    // SAFETY: reads the descriptor's terminal state and the two process groups; nothing written
-    unsafe { isatty(0) == 1 && tcgetpgrp(0) == getpgrp() }
+    // SAFETY: reads the descriptor's terminal state; nothing is written
+    if unsafe { isatty(0) } != 1 {
+        return false;
+    }
+    // SAFETY: reads the terminal's foreground group; nothing is written
+    let fg = unsafe { tcgetpgrp(0) };
+    // SAFETY: reads this process's group; nothing is written
+    let pg = unsafe { getpgrp() };
+    fg == pg
 }
 
 #[cfg(not(unix))]

@@ -599,13 +599,14 @@ pub fn local_time(format: &str) -> Vec<u8> {
     let Ok(f) = std::ffi::CString::new(format) else {
         return Vec::new();
     };
-    // SAFETY: tm is larger than any platform's struct tm and only libc reads or writes it;
-    // buf bounds the formatted text, whose length strftime returns
+    // SAFETY: tm is larger than any platform's struct tm and only libc reads or writes it
+    let t = unsafe { time(std::ptr::null_mut()) };
+    // SAFETY: tm points at 16 u64 words, larger than any platform's struct tm
+    if unsafe { localtime_r(&t, tm.as_mut_ptr() as *mut c_void) }.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: buf bounds the formatted text and tm was filled just above; strftime returns its length
     let n = unsafe {
-        let t = time(std::ptr::null_mut());
-        if localtime_r(&t, tm.as_mut_ptr() as *mut c_void).is_null() {
-            return Vec::new();
-        }
         strftime(
             buf.as_mut_ptr() as *mut c_char,
             buf.len(),
@@ -724,6 +725,9 @@ pub(crate) fn sig_set(sigs: &[i32]) -> SigSet {
     // SAFETY: s is a zeroed buffer larger than any platform's sigset_t
     unsafe {
         sigemptyset(&mut s);
+    }
+    // SAFETY: s is the set just emptied and each sig is a signal number the caller chose
+    unsafe {
         for &sig in sigs {
             sigaddset(&mut s, sig);
         }
@@ -741,12 +745,11 @@ pub fn on_signals(handler: fn(i32) -> !) {
     // queues a blocked signal even while its action is to ignore it, so sigwait would take it;
     // a signal blocked on entry stays blocked, as the shell's trap never ran for one
     let ignored = |sig: c_int| {
-        // SAFETY: the action is read by setting it to ignore and restoring the one returned
-        unsafe {
-            let prev = signal(sig, 1);
-            signal(sig, prev);
-            prev == 1
-        }
+        // SAFETY: the action is read by setting it to ignore
+        let prev = unsafe { signal(sig, 1) };
+        // SAFETY: the action just returned is restored
+        unsafe { signal(sig, prev) };
+        prev == 1
     };
     let sigs: Vec<c_int> = [1, 2, 15]
         .into_iter()
@@ -798,12 +801,11 @@ pub fn signal_loop(handler: fn(i32)) {
         fn signal(signum: c_int, handler: usize) -> usize;
     }
     let ignored = |sig: c_int| {
-        // SAFETY: the action is read by setting it to ignore and restoring the one returned
-        unsafe {
-            let prev = signal(sig, 1);
-            signal(sig, prev);
-            prev == 1
-        }
+        // SAFETY: the action is read by setting it to ignore
+        let prev = unsafe { signal(sig, 1) };
+        // SAFETY: the action just returned is restored
+        unsafe { signal(sig, prev) };
+        prev == 1
     };
     let sigs: Vec<c_int> = [1, 2, 15]
         .into_iter()
@@ -890,12 +892,12 @@ pub fn die_by(sig: i32) -> ! {
         fn raise(sig: c_int) -> c_int;
     }
     let s = sig_set(&[sig]);
-    // SAFETY: restores the default action, then delivers the signal to this thread alone
-    unsafe {
-        signal(sig, 0);
-        pthread_sigmask(SIG_UNBLOCK, &s, std::ptr::null_mut());
-        raise(sig);
-    }
+    // SAFETY: restores the default action for the signal
+    unsafe { signal(sig, 0) };
+    // SAFETY: s holds only sig, made above; unblocking lets the raise below deliver
+    unsafe { pthread_sigmask(SIG_UNBLOCK, &s, std::ptr::null_mut()) };
+    // SAFETY: the action is the default and the signal is unblocked; raise targets this thread
+    unsafe { raise(sig) };
     exit_now(128 + sig)
 }
 
@@ -914,10 +916,9 @@ pub fn stop_child(pid: i32) {
     }
     let mut status: c_int = 0;
     // SAFETY: the pid is a child this process started and has not reaped
-    unsafe {
-        kill(pid, 15);
-        waitpid(pid, &mut status, 0);
-    }
+    unsafe { kill(pid, 15) };
+    // SAFETY: the same child; waitpid reaps it and writes status
+    unsafe { waitpid(pid, &mut status, 0) };
 }
 
 #[cfg(not(unix))]

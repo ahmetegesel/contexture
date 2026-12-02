@@ -146,16 +146,21 @@ fn handler(code: i32) {
 #[cfg(unix)]
 fn new_group(c: &mut Command) {
     use std::os::unix::process::CommandExt;
-    // SAFETY: the closure runs in the forked child and calls setpgid alone
+    // SAFETY: pre_exec runs the closure in the forked child; set_group calls setpgid alone
     unsafe {
-        c.pre_exec(|| {
-            extern "C" {
-                fn setpgid(pid: i32, pgid: i32) -> i32;
-            }
-            setpgid(0, 0);
-            Ok(())
-        });
+        c.pre_exec(set_group);
     }
+}
+
+/// The child's own group, set after the fork and before the exec.
+#[cfg(unix)]
+fn set_group() -> std::io::Result<()> {
+    extern "C" {
+        fn setpgid(pid: i32, pgid: i32) -> i32;
+    }
+    // SAFETY: the child calls setpgid on itself; nothing else
+    unsafe { setpgid(0, 0) };
+    Ok(())
 }
 
 #[cfg(not(unix))]

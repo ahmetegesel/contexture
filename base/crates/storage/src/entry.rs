@@ -46,27 +46,25 @@ pub extern "C" fn record() {
             continue;
         }
         let mode = if fd == 0 { O_WRONLY } else { O_RDONLY };
-        // SAFETY: the null device opens on the lowest free descriptor, moved onto fd when that
-        // is another; the descriptor then closes at an exec
-        unsafe {
-            let p = open(c"/dev/null".as_ptr(), mode);
-            if p < 0 {
-                continue;
-            }
-            if p != fd {
-                dup2(p, fd);
-                close(p);
-            }
-            fcntl(fd, F_SETFD, FD_CLOEXEC);
+        // SAFETY: the null device opens on the lowest free descriptor
+        let p = unsafe { open(c"/dev/null".as_ptr(), mode) };
+        if p < 0 {
+            continue;
         }
+        if p != fd {
+            // SAFETY: p and fd are open descriptors; dup2 moves p onto fd
+            unsafe { dup2(p, fd) };
+            // SAFETY: p was just moved onto fd, so closing it drops the spare descriptor
+            unsafe { close(p) };
+        }
+        // SAFETY: fd is open and the flag only marks it close at an exec
+        unsafe { fcntl(fd, F_SETFD, FD_CLOEXEC) };
     }
-    // SAFETY: the action is read by setting it to ignore and restoring the one returned, before
-    // any thread starts
-    let prev = unsafe {
-        let p = signal(SIGPIPE, 1);
-        signal(SIGPIPE, p);
-        p
-    };
+    // SAFETY: the action is read by setting it to ignore, before any thread starts
+    let p = unsafe { signal(SIGPIPE, 1) };
+    // SAFETY: the previous action is restored before any thread starts
+    unsafe { signal(SIGPIPE, p) };
+    let prev = p;
     PIPE_IGNORED.store(prev == 1, Relaxed);
     let mut old = crate::sys::SigSet([0; 16]);
     // SAFETY: a null set reads the calling thread's mask into old without changing it
@@ -151,17 +149,23 @@ pub fn child(c: &mut std::process::Command) {
     use std::os::unix::process::CommandExt;
     let s = mask();
     let ignore = PIPE_IGNORED.load(Relaxed);
-    // SAFETY: the closure runs in the forked child and calls only signal and pthread_sigmask
-    // over a set made before the fork
+    // SAFETY: pre_exec runs the closure in the forked child; child_signals calls only signal
+    // and pthread_sigmask over a set made before the fork
     unsafe {
-        c.pre_exec(move || {
-            if ignore {
-                signal(SIGPIPE, 1);
-            }
-            crate::sys::pthread_sigmask(crate::sys::SIG_SETMASK, &s, std::ptr::null_mut());
-            Ok(())
-        });
+        c.pre_exec(move || child_signals(ignore, s));
     }
+}
+
+/// The child's signal state, set after the fork and before the exec; async signal safe.
+#[cfg(unix)]
+fn child_signals(ignore: bool, s: crate::sys::SigSet) -> std::io::Result<()> {
+    if ignore {
+        // SAFETY: the child resets SIGPIPE to ignore before its exec
+        unsafe { signal(SIGPIPE, 1) };
+    }
+    // SAFETY: s was made before the fork; the child restores it with a null old set
+    unsafe { crate::sys::pthread_sigmask(crate::sys::SIG_SETMASK, &s, std::ptr::null_mut()) };
+    Ok(())
 }
 
 #[cfg(not(unix))]
