@@ -1353,12 +1353,12 @@ impl Renderer<'_> {
             b"  store:           ",
             ns.to_string().as_bytes(),
             b" declared (",
-            if s.is_empty() { b"none" as &[u8] } else { &s },
+            if s.is_empty() { &b"none"[..] } else { &s },
             b")\n"
         ));
         self.out.extend_from_slice(&cat!(
             b"  search modes:    ",
-            if m.is_empty() { b"none" as &[u8] } else { &m },
+            if m.is_empty() { &b"none"[..] } else { &m },
             b"\n"
         ));
         let opt = {
@@ -1375,11 +1375,7 @@ impl Renderer<'_> {
         };
         self.out.extend_from_slice(&cat!(
             b"  optional:        ",
-            if opt.is_empty() {
-                b"none" as &[u8]
-            } else {
-                &opt
-            },
+            if opt.is_empty() { &b"none"[..] } else { &opt },
             b"\n"
         ));
     }

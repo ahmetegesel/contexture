@@ -25,7 +25,7 @@ fn input(label: &[u8], relay: &[u8]) -> Result<Box<dyn Read>, i32> {
             return Err(2);
         }
         return std::fs::File::open(path_of(&seam))
-            .map(|f| Box::new(f) as Box<dyn Read>)
+            .map(|f| -> Box<dyn Read> { Box::new(f) })
             .map_err(|_| 2);
     }
     if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
