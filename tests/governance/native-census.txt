@@ -22,7 +22,6 @@ write	config	base/crates/engine/src/config/writer.rs	a restore: the saved config
 write	lock	base/crates/engine/src/config/writer.rs	the drawer's lock folder made before the configuration lock is taken	if !mkdir_p(&dir) {
 write	store	base/crates/engine/src/config/writer.rs	a rename or removal through the retrying host helper	let ok = ctx_storage::sys::replace(&tmp, conf).is_ok();
 write	config	base/crates/engine/src/config/writer.rs	a restore of no saved configuration: the drawer's config removed under the lock while it holds the expected bytes	return if std::fs::remove_file(path_of(conf)).is_ok() {
-write	lock	base/crates/engine/src/data/cond.rs	the conditional write lock's folder under the drawer's locks (locks/data), its own family	if !ctx_storage::sys::mkdir_p(&dir) {
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, removed before the hook runs and after it	remove_scratch(&io);
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, removed before the hook runs and after it	remove_scratch(&scratch);
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, made in the drawer's tmp	if !mkdir_p(&io) || !mkdir_p(&scratch) {
@@ -411,8 +410,6 @@ literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's o
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock config.lock, its one name (writer::locked)	let lock = q(&[&dir, b"/config.lock"]);
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
-literal	owner	base/crates/engine/src/data/cond.rs	the conditional write lock of one namespace, its own family: locks/data/<namespace>.lock	let dir = q(&[&c.root, b"/.contexture/tmp/locks/data"]);
-literal	owner	base/crates/engine/src/data/cond.rs	the conditional write lock of one namespace, its own family: locks/data/<namespace>.lock	let path = q(&[&dir, b"/", &c.ns, b".lock"]);
 literal	owner	base/crates/record/src/store.rs	the library lock's folder, its name, and the refusals that name it	let dir = q(&[&self.root, b"/.contexture/tmp/locks/lib"]);
 literal	owner	base/crates/record/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: cannot create the library lock folder of '",
 literal	owner	base/crates/record/src/store.rs	the library lock's folder, its name, and the refusals that name it	let lock = q(&[&dir, b"/", &self.ns, b".lock"]);
