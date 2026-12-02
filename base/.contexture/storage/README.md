@@ -103,7 +103,8 @@ The script runs under bun on any host, given the installed workspaces to time.
 
 The store-only driver card is contract 4, which describes posix exactly: the driver
 answers `capability` and `storage.health <namespace>` as its own methods and the six data
-functions plus the search entry, and the record's operations live in the unit module's data program over
+functions plus the search entry, with its optional `store.promote` promotion and `store.cond`
+condition, and the record's operations live in the unit module's data program over
 the store. The health probes the named namespace's store, validated through `store-data`
 like any store function (a missing, extra, or malformed argument refuses rc 1
 `ERR_INVALID_ARGUMENT`, an undeclared namespace rc 1 `ERR_ENTITY_NOT_FOUND`, a
@@ -118,12 +119,28 @@ folder, and the probe prints no fallback notice.
 
 The resolver holds every driver but the bundled posix one to the card at dispatch: the
 contract `4`, the six store names in the fixed order (`list get put delete batch scan`),
-the one search mode `exact`, and the optional tokens `store` and `store.promote` alone,
+the one search mode `exact`, and the optional tokens `store`, `store.promote`, and
+`store.cond` alone,
 each refusal rc 2 `ERR_DRIVER_PROTOCOL` naming the expectation; the version is never
 checked. Its verdict is cached under the drawer's scratch, one file per driver path, and
 stands only while it is newer than the driver, the workspace configuration, and the
 resolver itself, so a core update (a copy stamps the resolver anew) verifies every driver
 against the contract it brings at its next call.
+
+`store.cond <namespace> <put|delete> <key> <fingerprint|absent>` is the optional conditional
+write, declared by the `store.cond` token: a driver that serves it makes the read, the
+compare, and the write one call under its namespace lock, the same lock its `store.put`,
+`store.delete`, and `store.batch` take, so a plain writer of that driver either lands before
+the read (and the condition refuses) or waits for the lock and lands after. The fingerprint
+is the lowercase SHA-256 hex of the stored value; `absent` is the create only condition. A
+mismatch refuses rc 1 `ERR_CONFLICT` (`key '<key>' changed since the read`), `absent` meeting
+a stored key rc 1 `ERR_ENTITY_EXISTS`, and a delete of an absent key rc 1
+`ERR_ENTITY_NOT_FOUND`, nothing written. The built in posix driver answers it in process and
+the test suite's fixture driver answers it in shell; a driver that declares no `store.cond`
+answers its unknown function line rc 2 `ERR_CAPABILITY_UNSUPPORTED`, and a batch carrying an
+`if-match=` line is refused by a driver that does not check it, never landed without the
+condition. The core holds no lock of its own around the read and the write: the atomicity is
+the driver's, under the namespace lock every write of the namespace takes.
 
 The posix driver answers a third method of its own, `storage.leftovers <namespace>`: what
 the named namespace's declared root and fallback root hold beyond the documents its
@@ -225,7 +242,7 @@ unknown function line rc 2. Its callers are `ctx unit migrate --sweep`
 (per unit under its unit lock, `--prefix=<unit>/`, then `--loose` under `--all`) and
 `ctx store check --leftovers --sweep` (the store namespace whole).
 
-Six data functions and the optional promotion, called through the resolver:
+Six data functions, the optional promotion, and the optional condition, called through the resolver:
 
 | function | argv | stdin | answer |
 |---|---|---|---|
@@ -233,10 +250,11 @@ Six data functions and the optional promotion, called through the resolver:
 | `store.get` | `<namespace> <key> [<key>...]` | none | one key: the raw bytes of the key, no JSON; absent rc 1 `ERR_ENTITY_NOT_FOUND`. Two or more: `{"namespace","items":[...]}`, one item per asked key in the asked order: `{"key","value"}`, `{"key","value_b64"}` for a value holding a NUL byte, or `{"key","missing":true}` |
 | `store.put` | `<namespace> <key>` | the raw bytes | `{"namespace","key"}`; atomic per key; an extra argument refuses rc 1 `ERR_INVALID_ARGUMENT` |
 | `store.delete` | `<namespace> <key>` | none | `{"namespace","key"}`; posix removes the folders it empties, never the root; an extra argument refuses rc 1 |
-| `store.batch` | `<namespace>` | the action lines (`action=put\|delete`, `key=<escaped>`, `value_b64=<base64>` for a put; any other line refuses as an unknown payload line) | `{"namespace","actions":N}`; all or none |
+| `store.batch` | `<namespace>` | the action lines (`action=put\|delete`, `key=<escaped>`, an optional `if-match=<fingerprint\|absent>`, `value_b64=<base64>` for a put; any other line refuses as an unknown payload line) | `{"namespace","actions":N}`; all or none; every `if-match` checked under the namespace lock before the first act |
 | `store.scan` | `<namespace>` | none | `{"namespace","items":[{"key","value_b64"}]}`: every admitted key, bytewise, its raw value in base64 |
 | `store.search` | `<namespace> <mode> [<limit>]` | `query=<escaped>` | `{"namespace","query","mode","total_matches","results":[{key,entity_type,entity_id,section,snippet,score}]}`; limit 0 answers every result |
 | `store.promote` | `<namespace> <prefix>` | none | `{"namespace","prefix","state"}`: optional (the `store.promote` token); moves the prefix (whole key segments ending in a slash) from the fallback root to the root; `moved`, or `none` when the fallback holds nothing for it or none is declared; a move that empties the fallback root, or a `none` answer over an empty one, removes that root; the root already holding it refuses rc 1 `ERR_ENTITY_EXISTS` |
+| `store.cond` | `<namespace> <put\|delete> <key> <fingerprint\|absent>` | the raw bytes for a put | `{"namespace","key"}` as the put or delete it stands in for: optional (the `store.cond` token); the read, the compare, and the write in one call under the namespace lock; `ERR_CONFLICT` for a changed value, `ERR_ENTITY_EXISTS` for `absent` meeting a stored key, `ERR_ENTITY_NOT_FOUND` for a delete of an absent key, nothing written |
 
 The batched `store.get` is the one key read made once for many keys: every key passes the
 key rule (at the dispatch gate, then again in the driver) and the pattern first, and the
@@ -264,7 +282,8 @@ with the namespace's suffix (`u/a` beside `u/a.md/x` under `.md` would make one 
 another key's file). A value is any bytes, empty allowed, at most 16 MiB (16777216 bytes).
 The resolver checks the rule at its dispatch, one function (`kv_gate`) in the `exec` and
 the dotted arm, before it resolves or runs any driver: every key of `store.get`, the key of
-`store.put` and `store.delete`, the prefix of `store.list`, `store.promote`, and
+`store.put` and `store.delete`, the key and the put's value of `store.cond`, the prefix of
+`store.list`, `store.promote`, and
 `storage.sweep --prefix=`, and every `key=` and `value_b64=` line of a `store.batch`
 payload. A list prefix may end inside a segment or on a slash, its whole segments under the
 rule and its trailing part from the same alphabet opening with a letter or a digit; a
@@ -587,9 +606,9 @@ is a list of `{name, description}` objects, `exact` alone at contract 4, `driver
 modes` prints the registry one `name<TAB>description` line per mode, and the library's
 `store_modes` answers it (any argument refuses, and a registry it cannot write whole refuses
 rc 2 `ERR_STORAGE_WRITE`, `cannot write the mode list`). Every driver refuses any other mode
-naming its registry, `exact`. Posix declares the optional tokens `store` and
-`store.promote`; the resolver refuses any optional token outside `store` and
-`store.promote`.
+naming its registry, `exact`. Posix declares the optional tokens `store`, `store.promote`,
+and `store.cond`; the resolver refuses any optional token outside `store`, `store.promote`,
+and `store.cond`.
 
 ## Errors
 
@@ -619,7 +638,7 @@ library passes it through unchanged.
 
 Help mode writes nothing: while `CTX_HELP=1` (the engine sets it for a verb's help hook and its
 whole process tree), the resolver refuses `store.put`, `store.delete`, `store.batch`,
-`store.promote`, and `storage.sweep`, in the direct and the `exec` form, rc 1 with its one
+`store.promote`, `store.cond`, and `storage.sweep`, in the direct and the `exec` form, rc 1 with its one
 line `driver-resolver: ERROR: <function> refused in help mode: help writes nothing
 (ERR_INVALID_ARGUMENT)`, before the driver runs; every read passes. It refuses ahead of the
 storage moving freeze and the override rule, so a help mode write meets this line even while a
