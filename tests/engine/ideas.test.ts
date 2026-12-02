@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { declaredRoot, lockPath, namespaceLock } from '../support/drawer';
+import { declaredRoot, lockPath, namespaceLock, placed } from '../support/drawer';
 import type { Run } from '../support/exec';
 import { holdLock, holdMove } from '../support/locks';
 import { ROOT } from '../support/root';
@@ -32,10 +32,10 @@ const SET_UNKNOWN = (a: string): string =>
 
 const today = (): string => spawnSync('date', ['+%Y-%m-%d'], { encoding: 'utf8' }).stdout.trim();
 const ideas = (sb: string, args: readonly string[], input: string | Buffer = '', env?: Record<string, string>): Promise<Run> => run(sb, ['ideas', ...args], { input, env });
-const dataRoot = (sb: string): string => join(sb, existsSync(join(LIVE, 'data')) ? declaredRoot(join(LIVE, 'data')) : '.contexture/ideas');
+const dataRoot = (sb: string, driver = 'posix'): string => join(sb, placed(driver, existsSync(join(LIVE, 'data')) ? declaredRoot(join(LIVE, 'data')) : '.contexture/ideas'));
 
-function state(sb: string): string {
-  const root = dataRoot(sb);
+function state(sb: string, driver = 'posix'): string {
+  const root = dataRoot(sb, driver);
   if (!existsSync(root)) return '';
   return readdirSync(root)
     .sort()
@@ -608,5 +608,34 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
       expect([r.code, r.stdout, r.stderr], verb).toEqual([2, '', `ideas ${verb}: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n`]);
     }
     expect([state(sb), (await ideas(sb, ['get', 'kept'])).stdout, (await ideas(sb, ['list'])).stdout]).toEqual(before);
+  });
+});
+
+
+describe.skipIf(!existsSync(LIVE))('the ideas module under the fixture driver', { concurrent: true }, () => {
+  let sandbox: () => string;
+  beforeAll(async () => {
+    const snap = await seed(async (sb) => {
+      cpSync(LIVE, join(sb, '.contexture/modules/ideas'), { recursive: true });
+      await must(unit(sb, 'bootstrap', 'demo', 'the demo objective'));
+      await must(unit(sb, 'task', 'add', 'demo', 't1', '--objective=a task to point at'));
+    }, 'fixture', 'ideas-fixture');
+    sandbox = () => fresh(snap);
+  });
+
+  it("[the-engine-r-sx11j] the record verbs answer through the fixture driver: add, get, list, set, pick, and search, the ref check, and the storage layer's case twin", async () => {
+    const sb = sandbox();
+    await must(ideas(sb, ['add', 'fx', '--what=through the fixture', '--why=a why', '--ref=unit#demo/task/t1']));
+    expect((await ideas(sb, ['get', 'fx'])).stdout).toBe(['what ::', '  through the fixture', 'why ::', '  a why', 'status: "OPEN"', `dumped: "${today()}"`, 'ref: "unit#demo/task/t1"', ''].join('\n'));
+    expect((await ideas(sb, ['list'])).stdout).toContain('fx | status: OPEN');
+    await must(ideas(sb, ['set', 'fx', '--note=a note', '--add-ref=ideas#fx']));
+    await must(ideas(sb, ['pick', 'fx', '--by=demo']));
+    expect((await ideas(sb, ['get', 'fx'])).stdout).toContain('status: "PICKED"');
+    expect(JSON.parse((await ideas(sb, ['search', 'fixture', '--json'])).stdout)).toMatchObject({ total: 1, rows: [{ id: 'fx', read: 'ctx ideas get fx' }] });
+    await must(ideas(sb, ['add', 'Taken', '--what=x']));
+    const twin = await ideas(sb, ['add', 'taken', '--what=y']);
+    expect(twin.stderr).toContain("folds onto 'Taken' under ASCII case");
+    expect(state(sb, 'fixture')).toMatch(/^Taken=/m);
+    expect(state(sb, 'fixture')).not.toMatch(/^taken=/m);
   });
 });
