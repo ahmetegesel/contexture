@@ -445,29 +445,8 @@ pub fn name_ok(name: &[u8]) -> bool {
     name.first().is_some_and(word) && name.iter().all(|c| word(c) || b"._-".contains(c))
 }
 
-/// The engine's reserved names: the static list and the unit module's verb table, carried in the
-/// binary rather than read from the drawer's unit scripts.
-pub struct Reserved;
-
-impl Reserved {
-    pub fn load() -> Reserved {
-        Reserved
-    }
-
-    /// is_reserved
-    pub fn has(&self, name: &[u8]) -> bool {
-        const STATIC: &[&[u8]] = &[
-            b"refresh", b"run", b"hooks", b"compose", b"package", b"search", b"config", b"append",
-            b"amend", b"query", b"flip", b"drop", b"next", b"resolve", b"help",
-        ];
-        STATIC.contains(&name) || self.has_unit_verb(name)
-    }
-
-    /// One of the unit module's verbs.
-    pub fn has_unit_verb(&self, name: &[u8]) -> bool {
-        crate::builtin::unit_verb(name)
-    }
-}
+/// The engine's reserved names, the leaf's one definition.
+pub use crate::reserved::Reserved;
 
 #[cfg(test)]
 mod tests {

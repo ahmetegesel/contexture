@@ -16,7 +16,8 @@ use std::process::Command;
 use ctx_storage::flags;
 use ctx_storage::sys::{os_bytes, path_of, q};
 
-use crate::help::{err, put, Help, To};
+use crate::emit::{err, put, To};
+use crate::help::Help;
 use crate::listing::{builtin_at, module_dir, Drawer};
 
 /// `--help` or `-h`, the top layer's one help form.
@@ -30,14 +31,8 @@ fn is_help(a: &[u8]) -> bool {
     )
 }
 
-/// cd to the workspace root, PWD following it as the shell's cd set it.
-pub fn enter_root(root: &[u8]) -> bool {
-    if std::env::set_current_dir(path_of(root)).is_err() {
-        return false;
-    }
-    std::env::set_var("PWD", path_of(root));
-    true
-}
+/// cd to the workspace root, the leaf's one definition.
+pub use crate::root::enter_root;
 
 /// retired_replacement: a retired record verb's replacement.
 fn retired(v: &[u8]) -> Option<&'static [u8]> {
@@ -318,8 +313,8 @@ fn run(
     args: &[Vec<u8>],
     scratch: Option<Vec<u8>>,
 ) -> i32 {
-    if let Some(v) = builtin_at(d, md).and_then(|b| b.verb(verb)) {
-        if let Some(f) = v.native {
+    if builtin_at(d, md).is_some_and(|b| b.verb(verb).is_some()) {
+        if let Some(f) = crate::native::verb(m, verb) {
             return f(&d.root, args);
         }
     }

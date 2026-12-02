@@ -19,8 +19,6 @@ pub struct Verb {
     /// The script's leading header block, exactly the bytes help reads: shebang, blank lines,
     /// and comment lines before the first code line.
     pub head: &'static [u8],
-    /// The in-process implementation, when one exists.
-    pub native: Option<Run>,
 }
 
 pub struct Program {
@@ -54,12 +52,11 @@ impl Module {
     }
 }
 
-macro_rules! vnat {
-    ($m:literal, $n:literal, $f:path) => {
+macro_rules! v {
+    ($m:literal, $n:literal) => {
         Verb {
             name: $n.as_bytes(),
             head: include_bytes!(concat!("builtin_data/", $m, "/", $n)),
-            native: Some($f),
         }
     };
 }
@@ -68,27 +65,27 @@ const UNIT: Module = Module {
     name: b"unit",
     manifest: include_bytes!("builtin_data/unit/module"),
     verbs: &[
-        vnat!("unit", "audit", crate::unit_verbs::audit::run),
-        vnat!("unit", "board", crate::unit_verbs::board::run),
-        vnat!("unit", "bootstrap", crate::unit_verbs::bootstrap::run),
-        vnat!("unit", "close", crate::unit_verbs::close::run),
-        vnat!("unit", "diagnose", crate::unit_verbs::diagnose::run),
-        vnat!("unit", "entry", crate::unit_verbs::entry::run),
-        vnat!("unit", "finding", crate::unit_verbs::finding::run),
-        vnat!("unit", "get", crate::unit_verbs::get::run),
-        vnat!("unit", "list", crate::unit_verbs::list::run),
-        vnat!("unit", "load", crate::unit_verbs::load::run),
-        vnat!("unit", "migrate", crate::unit_verbs::migrate::run),
-        vnat!("unit", "objective", crate::unit_verbs::objective::run),
-        vnat!("unit", "record", crate::unit_verbs::record::run),
-        vnat!("unit", "refresh", crate::unit_verbs::refresh::run),
-        vnat!("unit", "refs", crate::unit_verbs::refs::run),
-        vnat!("unit", "refs-to", crate::unit_verbs::refs_to::run),
-        vnat!("unit", "reopen", crate::unit_verbs::reopen::run),
-        vnat!("unit", "search", crate::unit_verbs::search::run),
-        vnat!("unit", "stamp", crate::unit_verbs::stamp::run),
-        vnat!("unit", "task", crate::unit_verbs::task::run),
-        vnat!("unit", "transfer", crate::unit_verbs::transfer::run),
+        v!("unit", "audit"),
+        v!("unit", "board"),
+        v!("unit", "bootstrap"),
+        v!("unit", "close"),
+        v!("unit", "diagnose"),
+        v!("unit", "entry"),
+        v!("unit", "finding"),
+        v!("unit", "get"),
+        v!("unit", "list"),
+        v!("unit", "load"),
+        v!("unit", "migrate"),
+        v!("unit", "objective"),
+        v!("unit", "record"),
+        v!("unit", "refresh"),
+        v!("unit", "refs"),
+        v!("unit", "refs-to"),
+        v!("unit", "reopen"),
+        v!("unit", "search"),
+        v!("unit", "stamp"),
+        v!("unit", "task"),
+        v!("unit", "transfer"),
     ],
     programs: &[Program {
         name: b"data",
@@ -100,10 +97,10 @@ const LANE: Module = Module {
     name: b"lane",
     manifest: include_bytes!("builtin_data/lane/module"),
     verbs: &[
-        vnat!("lane", "create", crate::lane_verbs::create::run),
-        vnat!("lane", "record", crate::lane_verbs::record::run),
-        vnat!("lane", "report", crate::lane_verbs::report::run),
-        vnat!("lane", "show", crate::lane_verbs::show::run),
+        v!("lane", "create"),
+        v!("lane", "record"),
+        v!("lane", "report"),
+        v!("lane", "show"),
     ],
     programs: &[],
 };
@@ -112,9 +109,9 @@ const RHYTHM: Module = Module {
     name: b"rhythm",
     manifest: include_bytes!("builtin_data/rhythm/module"),
     verbs: &[
-        vnat!("rhythm", "current", crate::rhythm_verbs::current::run),
-        vnat!("rhythm", "list", crate::rhythm_verbs::list::run),
-        vnat!("rhythm", "show", crate::rhythm_verbs::show::run),
+        v!("rhythm", "current"),
+        v!("rhythm", "list"),
+        v!("rhythm", "show"),
     ],
     programs: &[],
 };
@@ -123,14 +120,14 @@ const STORE: Module = Module {
     name: b"store",
     manifest: include_bytes!("builtin_data/store/module"),
     verbs: &[
-        vnat!("store", "check", crate::store_verbs::check::run),
-        vnat!("store", "config", crate::store_verbs::config::run),
-        vnat!("store", "delete", crate::store_verbs::records::delete),
-        vnat!("store", "get", crate::store_verbs::records::get),
-        vnat!("store", "list", crate::store_verbs::records::list),
-        vnat!("store", "put", crate::store_verbs::records::put),
-        vnat!("store", "search", crate::store_verbs::search::run),
-        vnat!("store", "set", crate::store_verbs::records::set),
+        v!("store", "check"),
+        v!("store", "config"),
+        v!("store", "delete"),
+        v!("store", "get"),
+        v!("store", "list"),
+        v!("store", "put"),
+        v!("store", "search"),
+        v!("store", "set"),
     ],
     programs: &[],
 };
@@ -148,7 +145,7 @@ pub fn module(name: &[u8]) -> Option<&'static Module> {
 
 /// one of the unit module's verbs, the reserved set's source.
 pub fn unit_verb(name: &[u8]) -> bool {
-    UNIT.verb(name).is_some()
+    crate::reserved::UNIT_VERBS.contains(&name)
 }
 
 /// A private program by name, whichever module carries it.
@@ -160,17 +157,12 @@ pub fn program(name: &[u8]) -> Option<&'static Program> {
 mod tests {
     use super::{Module, Program, Verb};
 
-    fn planted(_root: &[u8], _args: &[Vec<u8>]) -> i32 {
-        7
-    }
-
     static PLANT: Module = Module {
         name: b"plant",
         manifest: b"# summary: a planted module\n",
         verbs: &[Verb {
             name: b"native",
             head: b"#!/bin/sh\n# summary: runs in process\n",
-            native: Some(planted),
         }],
         programs: &[Program {
             name: b"data",
@@ -179,15 +171,13 @@ mod tests {
     };
 
     #[test]
-    fn a_native_verb_runs_in_process_and_every_builtin_table_reads() {
+    fn every_builtin_table_reads_and_a_planted_verb_carries_its_head() {
         assert_eq!(super::modules().len(), 4);
         assert!(super::module(b"unit")
             .is_some_and(|m| m.verb(b"get").is_some() && m.verb(b"nosuch").is_none()));
         assert!(super::unit_verb(b"get") && !super::unit_verb(b"data"));
-        assert_eq!(
-            (PLANT.verb(b"native").and_then(|v| v.native)).map(|f| f(b"/root", &[])),
-            Some(7)
-        );
+        let names: Vec<&[u8]> = super::UNIT.verbs.iter().map(|v| v.name).collect();
+        assert_eq!(names, crate::reserved::UNIT_VERBS.to_vec());
         assert_eq!(
             PLANT
                 .verb(b"native")
@@ -195,5 +185,9 @@ mod tests {
             Some(b"runs in process".to_vec())
         );
         assert!(PLANT.manifest().is_some());
+        assert_eq!(
+            PLANT.program(b"data").map(|p| p.name),
+            Some(b"data".as_slice())
+        );
     }
 }

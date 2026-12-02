@@ -108,11 +108,11 @@ fn launch(
         Some(End::Rc(0)) => {
             let b = std::fs::read(path_of(&o)).unwrap_or_default();
             if !b.is_empty() {
-                crate::help::put(
+                crate::emit::put(
                     if to_err {
-                        crate::help::To::Err
+                        crate::emit::To::Err
                     } else {
-                        crate::help::To::Out
+                        crate::emit::To::Out
                     },
                     &q(&[b"\n", &b]),
                 );

@@ -320,7 +320,8 @@ pub fn state(root: &[u8], unit: &[u8], last: Option<(&[u8], &[u8])>) -> Vec<u8> 
 /// rhythm; its next gate line, or the refusal printed rc 1.
 pub fn stamp_check(root: &[u8], value: &[u8]) -> Result<Vec<u8>, i32> {
     let fail = |text: Vec<u8>| -> Result<Vec<u8>, i32> {
-        crate::unit_verbs::wire::line(&text);
+        crate::emit::put(crate::emit::To::Err, &text);
+        crate::emit::put(crate::emit::To::Err, b"\n");
         Err(1)
     };
     let words: Vec<&[u8]> = value

@@ -280,11 +280,11 @@ pub fn alias_of(d: &Drawer, n: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     if !is_dir(&state) {
         return None;
     }
-    for f in crate::package::state_records(&state)
+    for f in crate::install_state::state_records(&state)
         .into_iter()
         .filter(|f| readable(f))
     {
-        let lines = crate::package::rec_file(&f);
+        let lines = crate::install_state::rec_file(&f);
         let Some(orig) = lines
             .iter()
             .find(|r| r.f.len() == 3 && r.f[0] == b"module" && r.f[1] == n && r.f[2] != n)

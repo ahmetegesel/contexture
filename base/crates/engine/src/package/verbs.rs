@@ -20,7 +20,7 @@ use super::manifest::{parse as manifest, Manifest};
 use super::needs::{self, Answer};
 use super::{answer_of, captured, rec_file, Rec, Stop};
 use crate::discovery::name_ok;
-use crate::help::{err, put, To};
+use crate::emit::{err, put, To};
 use crate::listing::Drawer;
 
 const NAME_RULE: &[u8] = b"a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit";
@@ -152,11 +152,11 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         }
         let mut o = HELP.to_vec();
         for l in [
-            crate::help::PACKAGE_INSTALL,
-            crate::help::PACKAGE_UNINSTALL,
-            crate::help::PACKAGE_LIST,
-            crate::help::PACKAGE_CATALOG,
-            crate::help::PACKAGE_INFO,
+            crate::help_texts::PACKAGE_INSTALL,
+            crate::help_texts::PACKAGE_UNINSTALL,
+            crate::help_texts::PACKAGE_LIST,
+            crate::help_texts::PACKAGE_CATALOG,
+            crate::help_texts::PACKAGE_INFO,
         ] {
             o.extend_from_slice(&q(&[l, b"\n"]));
         }
@@ -1502,7 +1502,7 @@ impl P<'_> {
     /// that root, with its answers in the environment it reads; a signal the engine receives is
     /// the run's.
     fn exec(&self, verb: &[u8], target: &[u8], aliases: &[u8], data: &[u8], ans: &Answers) -> i32 {
-        if !crate::ctx::enter_root(&self.d.root) {
+        if !crate::root::enter_root(&self.d.root) {
             err(&q(&[b"cannot enter workspace root: ", &self.d.root]));
             return 2;
         }

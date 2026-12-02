@@ -825,10 +825,7 @@ fn child(
     ) else {
         return fail;
     };
-    let native_verb = builtin_at(d, md)
-        .and_then(|b| b.verb(b"search"))
-        .and_then(|v| v.native)
-        .is_some();
+    let native_verb = builtin_at(d, md).and_then(|b| b.verb(b"search")).is_some();
     let mut c = if native_verb {
         let mut c = Command::new(path_of(&d.ctx_bin()));
         c.arg(path_of(m)).arg("search");
