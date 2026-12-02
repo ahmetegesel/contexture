@@ -99,13 +99,6 @@ function jdecode(r,    out, i, n, c, d, h) {
   return out
 }
 
-# jfield: the value of "<name>":"..." in s, "" when absent
-function jfield(s, name,    p) {
-  p = index(s, "\"" name "\":\"")
-  if (p == 0) return ""
-  return jdecode(substr(s, p + length(name) + 4))
-}
-
 # jarray: the quoted strings of "<name>":[...] in s, into A, the count returned
 function jarray(s, name, A,    p, r, i, v, n) {
   p = index(s, "\"" name "\":[")

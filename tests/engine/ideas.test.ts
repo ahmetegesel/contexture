@@ -191,6 +191,39 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     expect(state(sb)).toBe(before);
   });
 
+  it('a value holding a newline keeps its refusal on one line through the payload escape', async () => {
+    const sb = sandbox();
+    const cases: [args: string[], verb: string, message: string][] = [
+      [['add', 'bad\nid', '--what=x'], 'add', "malformed id 'bad\\nid' (letters, digits, underscore, and dash, starting with a letter or digit)"],
+      [['add', 'fresh', '--what=x', '--dumped=bad\nid'], 'add', "field 'dumped': 'bad\\nid' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"],
+      [['add', 'fresh', '--what=x', '--ref=bad\nref'], 'add', "malformed ref 'bad\\nref': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes"],
+      [['add', 'fresh', '--what=x', '--stdin=what\nid'], 'add', "add reads one block of what or why on stdin, not 'what\\nid'"],
+      [['list', '--status=bad\nid'], 'list', "field 'status': 'bad\\nid' is not one of OPEN|PICKED|DROPPED"],
+      [['pick', 'nope', '--by=bad\nid'], 'pick', "field 'picked_by': 'bad\\nid' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)"],
+      [['search', 'x', '--mode=bad\nid'], 'search', "mode 'bad\\nid' cannot answer the ideas module (it answers: exact)"],
+    ];
+    for (const [args, verb, message] of cases) refused(await ideas(sb, args), verb, INV, message);
+  });
+
+  it('a multi-block add creates and writes the second block under the create fingerprint, removing the created idea when that write refuses', async () => {
+    const sb = sandbox();
+    const before = state(sb);
+    const r = await ideas(sb, ['add', 'partial', '--what=x', '--stdin=why'], Buffer.from([0x62, 0x61, 0x64, 0xff, 0x0a]));
+    refused(r, 'add', INV, "field 'why': the value is not valid UTF-8");
+    expect(state(sb)).toBe(before);
+    refused(await ideas(sb, ['get', 'partial']), 'get', MISSING, "idea 'partial' not found");
+  });
+
+  it('a multi-block set writes the first block and restores the pre-set record when a later block refuses', async () => {
+    const sb = sandbox();
+    await must(ideas(sb, ['add', 'multi', '--what=one', '--why=two', '--dumped=2026-02-03']));
+    const before = state(sb);
+    const r = await ideas(sb, ['set', 'multi', '--what=changed', '--status=PICKED', '--stdin=why'], Buffer.from([0x62, 0x61, 0x64, 0xff, 0x0a]));
+    refused(r, 'set', INV, "field 'why': the value is not valid UTF-8");
+    expect(state(sb)).toBe(before);
+    expect((await ideas(sb, ['get', 'multi'])).stdout).toBe(['what ::', '  one', 'why ::', '  two', 'status: "OPEN"', 'dumped: "2026-02-03"', ''].join('\n'));
+  });
+
   it('add takes --dumped only as a real calendar date: the month 01 to 12, the day within its month, leap years counted; any other value refuses naming the field and the value', async () => {
     const sb = sandbox();
     for (const [id, d] of [['leap-4', '2024-02-29'], ['leap-400', '2000-02-29'], ['april-end', '2026-04-30'], ['year-end', '2026-12-31'], ['year-start', '2026-01-01']]) {

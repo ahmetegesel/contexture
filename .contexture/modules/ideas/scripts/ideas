@@ -55,6 +55,23 @@ one_line() {
   case "$2" in *"$NL"*|*"$CR"*) die 1 ERR_INVALID_ARGUMENT "$1 takes one line$3" ;; esac
 }
 
+# esc <value>: the payload escape (backslash, newline, tab, carriage return), so a refusal that
+# names a value keeps the module's one line shape
+esc() {
+  E=$1 LC_ALL=C awk 'BEGIN {
+    s = ENVIRON["E"]; out = ""
+    for (i = 1; i <= length(s); i++) {
+      c = substr(s, i, 1)
+      if (c == "\\") out = out "\\" "\\"
+      else if (c == "\n") out = out "\\" "n"
+      else if (c == "\t") out = out "\\" "t"
+      else if (c == "\r") out = out "\\" "r"
+      else out = out c
+    }
+    printf "%s", out
+  }'
+}
+
 # blank <value>: the value holds nothing but blanks (spaces and tabs), or nothing at all, so
 # it refuses as the empty value does
 blank() {
@@ -102,7 +119,7 @@ word_ok() {
 }
 
 id_arg() {
-  word_ok "$1" || die 1 ERR_INVALID_ARGUMENT "malformed id '$1' (letters, digits, underscore, and dash, starting with a letter or digit)"
+  word_ok "$1" || die 1 ERR_INVALID_ARGUMENT "malformed id '$(esc "$1")' (letters, digits, underscore, and dash, starting with a letter or digit)"
 }
 
 # ref_shape <ref>: a reference is <owner>#<path>, one token without blanks, control
@@ -124,7 +141,7 @@ ref_shape() {
 }
 
 ref_add_check() {
-  ref_shape "$1" || die 1 ERR_INVALID_ARGUMENT "malformed ref '$1': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes"
+  ref_shape "$1" || die 1 ERR_INVALID_ARGUMENT "malformed ref '$(esc "$1")': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes"
 }
 
 # try_data <out> <args...>: one doorway call, its stdout in <out>, stderr in $SCR/err, its rc
@@ -318,7 +335,7 @@ move() {
     get_raw_missing "$1"
     eff < "$SCR/rec" > "$SCR/eff"
     mv_st=$(rec values status < "$SCR/eff")
-    [ "$mv_st" = OPEN ] || die 1 ERR_INVALID_TRANSITION "idea '$1' is $mv_st; $verb moves only from OPEN"
+    [ "$mv_st" = OPEN ] || die 1 ERR_INVALID_TRANSITION "idea '$1' is $(esc "$mv_st"); $verb moves only from OPEN"
     if [ -n "$(rec values "$mv_other" < "$SCR/eff")" ]; then
       die 1 ERR_SCHEMA_VIOLATION "idea '$1' holds field '$mv_other', which pairs only with status $mv_pair, so $verb would leave it beside $2"
     fi
@@ -345,7 +362,7 @@ case "$verb" in
     for a in "$@"; do
       case "$a" in
         --json) json=1 ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (usage: ctx $ME get <id> [--json])" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(esc "$a")' (usage: ctx $ME get <id> [--json])" ;;
         *) [ -z "$gid" ] || die 1 ERR_INVALID_ARGUMENT "get takes one id (usage: ctx $ME get <id> [--json])"; gid=$a ;;
       esac
     done
@@ -364,8 +381,8 @@ case "$verb" in
         --json) json=1 ;;
         --status=*) want=${a#--status=}
           [ -n "$want" ] || die 1 ERR_INVALID_ARGUMENT "field 'status': an empty filter value"
-          status_ok "$want" || die 1 ERR_INVALID_ARGUMENT "field 'status': '$want' is not one of $STATUSES" ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (usage: ctx $ME list [--status=$STATUSES] [--json])" ;;
+          status_ok "$want" || die 1 ERR_INVALID_ARGUMENT "field 'status': '$(esc "$want")' is not one of $STATUSES" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(esc "$a")' (usage: ctx $ME list [--status=$STATUSES] [--json])" ;;
         *) die 1 ERR_INVALID_ARGUMENT "list takes no operand (usage: ctx $ME list [--status=$STATUSES] [--json])" ;;
       esac
     done
@@ -432,10 +449,10 @@ case "$verb" in
           [ "$af" = what ] && what_set=1
           [ "$af" = why ] && why_set=1
           ;;
-        --stdin=*) die 1 ERR_INVALID_ARGUMENT "add reads one block of what or why on stdin, not '${a#--stdin=}'" ;;
+        --stdin=*) die 1 ERR_INVALID_ARGUMENT "add reads one block of what or why on stdin, not '$(esc "${a#--stdin=}")'" ;;
         --dumped=*)
           ad=${a#--dumped=}
-          date_ok "$ad" || die 1 ERR_INVALID_ARGUMENT "field 'dumped': '$ad' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"
+          date_ok "$ad" || die 1 ERR_INVALID_ARGUMENT "field 'dumped': '$(esc "$ad")' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"
           printf -- '--dumped=%s\n' "$ad" >> "$SCR/args"
           ;;
         --ref=*)
@@ -444,7 +461,7 @@ case "$verb" in
           grep -Fqx -- "$rv" "$SCR/refs" || printf '%s\n' "$rv" >> "$SCR/refs"
           printf -- '--add-ref=%s\n' "$rv" >> "$SCR/args"
           ;;
-        *) die 1 ERR_INVALID_ARGUMENT "unknown argument '$a' (add takes --what, --why, --stdin=what or --stdin=why, --ref, and --dumped)" ;;
+        *) die 1 ERR_INVALID_ARGUMENT "unknown argument '$(esc "$a")' (add takes --what, --why, --stdin=what or --stdin=why, --ref, and --dumped)" ;;
       esac
     done
     id_arg "$aid"
@@ -483,7 +500,7 @@ case "$verb" in
     for a in "$@"; do
       case "$a" in
         "$mflag"=*) [ "$mset" = 0 ] || die 1 ERR_INVALID_ARGUMENT "field '$mf' is given twice"; mval=${a#"$mflag"=}; mset=1 ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (usage: ctx $ME $verb <id> $mflag=$mwhat)" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(esc "$a")' (usage: ctx $ME $verb <id> $mflag=$mwhat)" ;;
         *) [ -z "$mid" ] || die 1 ERR_INVALID_ARGUMENT "$verb takes one id (usage: ctx $ME $verb <id> $mflag=$mwhat)"; mid=$a ;;
       esac
     done
@@ -492,7 +509,7 @@ case "$verb" in
     [ "$mset" = 1 ] || die 1 ERR_INVALID_ARGUMENT "$verb needs $mflag=$mwhat: field '$mf' pairs with status $mto"
     [ -n "$mval" ] || die 1 ERR_INVALID_ARGUMENT "field '$mf': an empty value"
     if [ "$verb" = pick ]; then
-      word_ok "$mval" || die 1 ERR_INVALID_ARGUMENT "field 'picked_by': '$mval' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)"
+      word_ok "$mval" || die 1 ERR_INVALID_ARGUMENT "field 'picked_by': '$(esc "$mval")' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)"
     else
       blank "$mval" && die 1 ERR_INVALID_ARGUMENT "field '$mf': an empty value"
     fi
@@ -531,8 +548,8 @@ case "$verb" in
         --status=*|--dumped=*|--picked_by=*|--reason=*) sop=set; sf=${a#--}; sv=${sf#*=}; sf=${sf%%=*} ;;
         --unset=what|--unset=why|--unset=note|--unset=status|--unset=dumped|--unset=picked_by|--unset=reason) sop=unset; sf=${a#--unset=} ;;
         --stdin=what|--stdin=why|--stdin=note) sop=stdin; sf=${a#--stdin=} ;;
-        --stdin=*) die 1 ERR_INVALID_ARGUMENT "set reads one block of what, why, or note on stdin, not '${a#--stdin=}'" ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (set takes --<field>=<line>, --stdin=<field>, and --unset=<field> for the fields what, why, status, dumped, picked_by, reason, and note, then --unset=ref, --add-ref=<full address>, and --remove-ref=<address>)" ;;
+        --stdin=*) die 1 ERR_INVALID_ARGUMENT "set reads one block of what, why, or note on stdin, not '$(esc "${a#--stdin=}")'" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(esc "$a")' (set takes --<field>=<line>, --stdin=<field>, and --unset=<field> for the fields what, why, status, dumped, picked_by, reason, and note, then --unset=ref, --add-ref=<full address>, and --remove-ref=<address>)" ;;
         *) die 1 ERR_INVALID_ARGUMENT "set takes one id (usage: ctx $ME set <id> [flags])" ;;
       esac
       case "$given" in *" $sf "*) die 1 ERR_INVALID_ARGUMENT "field '$sf' is given twice" ;; esac
@@ -554,7 +571,7 @@ case "$verb" in
           one_line "--$sf" "$sv" ""
           blank "$sv" && die 1 ERR_INVALID_ARGUMENT "field '$sf': an empty value"
           if [ "$sf" = dumped ] && ! date_ok "$sv"; then
-            die 1 ERR_INVALID_ARGUMENT "field 'dumped': '$sv' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"
+            die 1 ERR_INVALID_ARGUMENT "field 'dumped': '$(esc "$sv")' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"
           fi
           printf -- '--%s=%s\n' "$sf" "$sv" >> "$SCR/args"
           ;;
@@ -627,19 +644,19 @@ case "$verb" in
         --mode=*) s_mode=${a#--mode=} ;;
         --limit=*) s_limit=${a#--limit=} ;;
         --json) json=1 ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (usage: ctx $ME search \"<query>\" [--type=$TYPE] [--mode=<m>] [--limit=<n>] [--json])" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(esc "$a")' (usage: ctx $ME search \"<query>\" [--type=$TYPE] [--mode=<m>] [--limit=<n>] [--json])" ;;
         *) [ "$sq_set" = 0 ] || die 1 ERR_INVALID_ARGUMENT 'search takes one query'; sq=$a; sq_set=1 ;;
       esac
     done
     [ -n "$sq" ] || die 1 ERR_INVALID_ARGUMENT "usage: ctx $ME search \"<query>\" [--type=$TYPE] [--mode=<m>] [--limit=<n>] [--json]"
     case "$sq" in *"$NL"*|*"$CR"*) die 1 ERR_INVALID_ARGUMENT 'a query holds no newline or carriage return' ;; esac
-    case "$s_limit" in ''|*[!0123456789]*|0*) die 1 ERR_INVALID_ARGUMENT "--limit takes a positive whole number, not '$s_limit'" ;; esac
+    case "$s_limit" in ''|*[!0123456789]*|0*) die 1 ERR_INVALID_ARGUMENT "--limit takes a positive whole number, not '$(esc "$s_limit")'" ;; esac
     if [ "$s_mode" != exact ]; then
-      [ -n "${CTX_SEARCH_FANOUT:-}" ] || die 1 ERR_INVALID_ARGUMENT "mode '$s_mode' cannot answer the $ME module (it answers: exact)"
+      [ -n "${CTX_SEARCH_FANOUT:-}" ] || die 1 ERR_INVALID_ARGUMENT "mode '$(esc "$s_mode")' cannot answer the $ME module (it answers: exact)"
     fi
     hit=1
     if [ -n "$s_type" ] && [ "$s_type" != "$TYPE" ]; then
-      [ -n "${CTX_SEARCH_FANOUT:-}" ] || die 1 ERR_INVALID_ARGUMENT "type '$s_type' is no $ME type (the $ME module answers type $TYPE)"
+      [ -n "${CTX_SEARCH_FANOUT:-}" ] || die 1 ERR_INVALID_ARGUMENT "type '$(esc "$s_type")' is no $ME type (the $ME module answers type $TYPE)"
       hit=0
     fi
     if [ "$hit" = 1 ]; then
@@ -653,6 +670,6 @@ case "$verb" in
     exit 0
     ;;
   *)
-    die 1 ERR_INVALID_ARGUMENT "unknown verb '$verb'"
+    die 1 ERR_INVALID_ARGUMENT "unknown verb '$(esc "$verb")'"
     ;;
 esac
