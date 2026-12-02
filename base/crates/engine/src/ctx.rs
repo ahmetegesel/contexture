@@ -79,8 +79,14 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             0
         }
         Some(f) if is_help(f) => {
-            if a.len() != 1 {
-                err(&q(&[b"unknown command: ", f]));
+            if let Some(extra) = a.get(1) {
+                err(&q(&[
+                    b"unexpected argument '",
+                    extra,
+                    b"' after ",
+                    f,
+                    b" (ctx --help prints the summary)",
+                ]));
                 return 1;
             }
             help().top(To::Out);

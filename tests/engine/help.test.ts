@@ -36,6 +36,15 @@ describe.concurrent('the engine-owned help', () => {
     expect(extra.stderr).toContain('help accepts only --all as an extra argument');
   });
 
+  it('CT-D3 [the-engine-r4, general/cli-help]: ctx --help with an extra argument names the argument and the help form rc 1', async () => {
+    const extra = await run(sb, ['--help', 'extra']);
+    expect([extra.code, extra.stdout]).toEqual([1, '']);
+    expect(extra.stderr).toBe("ctx: unexpected argument 'extra' after --help (ctx --help prints the summary)\n");
+    const short = await run(sb, ['-h', 'extra']);
+    expect([short.code, short.stdout]).toEqual([1, '']);
+    expect(short.stderr).toBe("ctx: unexpected argument 'extra' after -h (ctx --help prints the summary)\n");
+  });
+
   it('CT-D2 [the-engine-r4]: help --all renders every module block with its verb summaries', async () => {
     const r = await run(sb, ['help', '--all']);
     expect(r.code).toBe(0);
