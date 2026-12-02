@@ -273,6 +273,7 @@ describe('the nudge tasks through its unit', { concurrent: true }, () => {
   it('RS5c [docs-module-r26] with no task the unit form nudges every IN_PROGRESS task in backlog order', async () => {
     const r = await docs(fresh(multi), ['nudge', 'nudge-multi']);
     expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout.split('\n').filter((l) => l === CONVENTIONS_LINE)).toHaveLength(1);
     expect(r.stdout.split('\n').filter((l) => l.startsWith('[CONTEXT NUDGE: Task '))).toEqual(["[CONTEXT NUDGE: Task 'alpha']", "[CONTEXT NUDGE: Task 'beta']"]);
   });
 
