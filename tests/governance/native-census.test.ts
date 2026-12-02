@@ -211,8 +211,10 @@ describe.concurrent('the native process launch census: every program the native 
   const INTERPRETERS: readonly [file: string, text: string, why: string][] = [
     [SYS, 'const POSIX_TOOLS: &[&[u8]] = &[b"sh", b"bash", b"awk", b"gawk", b"sed", b"env"];', 'the tools a script part may name, resolved by sys::which'],
     [SYS, 'Err(b"sh".to_vec())', 'the name a script with no #! line answers when the host lacks sh'],
-    [SYS, 'let Some(f) = which(b"sh") else { return Err(b"sh".to_vec()) };', 'the sh fallback a script with no #! line is read by'],
-    [RESOLVER, 'let Some(sh) = crate::sys::which(b"sh") else { return Err(b"sh".to_vec()) };', 'the driver script fallback, sh found through the host'],
+    [SYS, 'let Some(f) = which(b"sh") else {', 'the sh fallback a script with no #! line is read by'],
+    [SYS, 'return Err(b"sh".to_vec());', 'the name a script with no #! line answers when the host lacks sh'],
+    [RESOLVER, 'let Some(sh) = crate::sys::which(b"sh") else {', 'the driver script fallback, sh found through the host'],
+    [RESOLVER, 'return Err(b"sh".to_vec());', 'the name the driver script fallback answers when the host lacks sh'],
     [PACKAGE, 'let f = ctx_storage::sys::which(b"sh")?;', 'the sh a package part run by a shell script names, found through the host'],
     [PACKAGE, '_ => Err(b"sh".to_vec()),', 'the name a part answers when the host lacks sh'],
   ];
