@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { launch } from '../support/exec';
@@ -57,6 +57,20 @@ describe.concurrent('the compose fragment swap', () => {
     const sb = fresh(composed);
     const before = layerBytes(sb);
     const r = await swap(sb, BETA, () => writeFileSync(join(sb, BETA), '# swapped\n'));
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("module 'beta': the laws fragment changed while composing; run ctx compose again");
+    expect(layerBytes(sb)).toEqual(before);
+  });
+
+  it('[practice/compose-fragment] refuses rc2 a module laws fragment rewritten to the same length between its check and its read when its modified time changed, naming the module, writing nothing', async () => {
+    const sb = fresh(composed);
+    const fragment = join(sb, BETA);
+    const older = new Date(Date.now() - 60_000);
+    utimesSync(fragment, older, older);
+    const before = layerBytes(sb);
+    const r = await swap(sb, BETA, () => {
+      writeFileSync(fragment, readFileSync(fragment, 'utf8').replaceAll('beta', 'BETA'));
+    });
     expect(r.code).toBe(2);
     expect(r.stderr).toContain("module 'beta': the laws fragment changed while composing; run ctx compose again");
     expect(layerBytes(sb)).toEqual(before);
