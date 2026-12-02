@@ -54,7 +54,7 @@ Three layers, from the smallest proof to the full one:
 
 ### The Rust gates
 
-The native crates carry the standard's gates beside the suite: the adopted lint set lives in `base/Cargo.toml` (the 15-row workspace table) and `base/clippy.toml` (`msrv = "1.93"`), and `.github/workflows/test.yml` runs G1 and G2 on each hosted push beside G3. G5 is G2's unsafe set (the adopted unsafe lints and a review of any new site; 42 production blocks in six files). G8 is the release gate above, and G9 the `base` installer and `packages` cases.
+The native crates carry the standard's gates beside the suite: the adopted lint set lives in `base/Cargo.toml` (the 26-row workspace table, 9 rust and 17 clippy rows, every row at deny) and `base/clippy.toml` (`msrv = "1.93"`), and `.github/workflows/test.yml` runs G1 and G2 on each hosted push beside G3. G5 is G2's unsafe set (the adopted unsafe lints and a review of any new site; 60 production blocks in six files, one operation each). G8 is the release gate above, and G9 the `base` installer and `packages` cases.
 
 | gate | command | state |
 | --- | --- | --- |

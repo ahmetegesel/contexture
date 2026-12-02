@@ -13,8 +13,8 @@ rust-version = "1.93"
 license = "MIT"
 publish = false
 
-# the adopted lint set: the 13 zero-site lints at deny and the clippy::all group at allow,
-# the ratchet's base for phase one (see docs/rust-standard.md and the lane's report)
+# the adopted lint set: every group and single lint at deny, the end state of phase one's
+# ratchet; the record's P1 lane report carries the reasons and the measured baseline
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 unused_imports = "deny"
