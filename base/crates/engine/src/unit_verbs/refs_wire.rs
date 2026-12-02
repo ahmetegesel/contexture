@@ -667,7 +667,10 @@ pub fn exist(root: &[u8], label: &[u8], refs: &[Vec<u8>]) -> Option<i32> {
 }
 
 /// vb_ref_state: a file# path is the core's, every other owner answers through its own get.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the state walk threads its four caches and three outputs; a context struct would only rename the same eight values"
+)]
 fn state(
     root: &[u8],
     d: &Drawer,

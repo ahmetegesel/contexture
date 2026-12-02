@@ -13,5 +13,27 @@ rust-version = "1.93"
 license = "MIT"
 publish = false
 
+# the adopted lint set: the 13 zero-site lints at deny and the clippy::all group at allow,
+# the ratchet's base for phase one (see docs/rust-standard.md and the lane's report)
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_imports = "deny"
+dead_code = "deny"
+unused_mut = "deny"
+unused_lifetimes = "deny"
+trivial_numeric_casts = "deny"
+
+[workspace.lints.clippy]
+all = { level = "allow", priority = -1 }
+correctness = "deny"
+cargo = "deny"
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+print_stdout = "deny"
+mem_forget = "deny"
+
 [profile.release]
 strip = true

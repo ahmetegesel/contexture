@@ -1,0 +1,3 @@
+# the workspace's declared minimum toolchain: clippy reads it so every suggestion
+# names an API that 1.93, the rust-version in Cargo.toml, actually has
+msrv = "1.93"

@@ -254,7 +254,14 @@ pub(crate) fn resolve_program(_name: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn program_command(program: &[u8]) -> Command {
-    #[allow(unused_mut)]
+    // the Windows PATH setup below is the only mutation; on unix the command is final as built
+    #[cfg_attr(
+        not(windows),
+        expect(
+            unused_mut,
+            reason = "the Windows-only PATH setup is the only mutation"
+        )
+    )]
     let mut c = Command::new(ctx_storage::sys::path_of(program));
     #[cfg(windows)]
     if let Some(root) = ctx_storage::sys::which(program).and_then(|f| f.root) {

@@ -853,7 +853,10 @@ impl Sm {
 
     /// sm_judge: the dump compare, its outcome read alone, and the five counts with the health
     /// presence; a failure refuses rc 2 with the diagnosis from the two dumps.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the judge reads the two dumps, five counts and two healths as one comparison; a struct would only rename them"
+    )]
     fn sm_judge(
         &self,
         ns: &[u8],

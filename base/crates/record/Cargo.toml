@@ -13,3 +13,6 @@ path = "src/lib.rs"
 
 [dependencies]
 ctx-storage = { path = "../storage" }
+
+[lints]
+workspace = true

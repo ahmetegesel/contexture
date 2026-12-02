@@ -3,7 +3,6 @@
 //! responsibility: the engine and its fetch, stage, and commit; the model and the canon render;
 //! the store and its unit lock; the search; the migration; and the operations by the verb family
 //! they serve (sessions, tasks, entries, findings, lanes, refs, transfer, sweep, audit).
-#![deny(unused_imports, dead_code)]
 
 pub mod audit;
 pub mod engine;

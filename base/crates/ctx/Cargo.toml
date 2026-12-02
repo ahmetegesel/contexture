@@ -14,3 +14,6 @@ path = "src/main.rs"
 [dependencies]
 ctx-engine = { path = "../engine" }
 ctx-storage = { path = "../storage" }
+
+[lints]
+workspace = true

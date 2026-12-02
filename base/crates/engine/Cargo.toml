@@ -22,3 +22,6 @@ windows-sys = { version = "=0.59.0", features = [
   "Win32_System_JobObjects",
   "Win32_System_Threading",
 ] }
+
+[lints]
+workspace = true
