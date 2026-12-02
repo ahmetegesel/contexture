@@ -134,8 +134,9 @@ compare, and the write one call under its namespace lock, the same lock its `sto
 the read (and the condition refuses) or waits for the lock and lands after. The fingerprint
 is the lowercase SHA-256 hex of the stored value; `absent` is the create only condition. A
 mismatch refuses rc 1 `ERR_CONFLICT` (`key '<key>' changed since the read`), `absent` meeting
-a stored key rc 1 `ERR_ENTITY_EXISTS`, and a delete of an absent key rc 1
-`ERR_ENTITY_NOT_FOUND`, nothing written. The built in posix driver answers it in process and
+a stored key rc 1 `ERR_ENTITY_EXISTS`, a stored key the driver cannot read rc 2
+`ERR_STORAGE_READ`, and a delete of an absent key rc 1 `ERR_ENTITY_NOT_FOUND`, nothing
+written. The built in posix driver answers it in process and
 the test suite's fixture driver answers it in shell; a driver that declares no `store.cond`
 answers its unknown function line rc 2 `ERR_CAPABILITY_UNSUPPORTED`, and a batch carrying an
 `if-match=` line is refused by a driver that does not check it, never landed without the

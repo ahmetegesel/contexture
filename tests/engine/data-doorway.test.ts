@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { dataLock, lockPath, moveMarker, namespaceLock } from '../support/drawer';
+import { dataLock, lockPath, moveMarker, namespaceLock, placed } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { addModule, installPkg, newPkg, uninstall, writeManifest } from '../support/packages';
@@ -182,6 +182,22 @@ describe.concurrent('ctx _data: the conditions', () => {
     // the core takes no lock of its own: the condition is the driver's, under its namespace lock
     expect(existsSync(dirname(lockPath(sb, dataLock('notes'))))).toBe(false);
     expect(existsSync(lockPath(sb, namespaceLock('notes')))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses the condition, writing nothing, when a stored key cannot be read, under both drivers (POSIX only: a Windows read-only attribute denies no read)', async () => {
+    for (const driver of ['posix', 'fixture'] as const) {
+      const sb = stage(driver, `data-cond-read-${driver}`);
+      notes(sb);
+      expect((await data(sb, ['put', 'race'], { input: 'old\n' })).code).toBe(0);
+      const stored = join(sb, placed(driver, '.contexture/notes'), 'race');
+      chmodSync(stored, 0o000);
+      const cond = await data(sb, ['put', 'race', '--if-match=absent'], { input: 'new\n' });
+      expect([cond.code, cond.stderr]).toEqual([2, "store.cond: error: cannot read key 'race' in namespace 'notes' (ERR_STORAGE_READ)\n"]);
+      const batch = await data(sb, ['batch'], { input: 'action=put\nkey=race\nif-match=absent\nvalue_b64=bmV3Cg==\n' });
+      expect([batch.code, batch.stderr]).toEqual([2, "store.batch: error: action 1 (put 'race'): cannot read key 'race' in namespace 'notes' (ERR_STORAGE_READ)\n"]);
+      chmodSync(stored, 0o600);
+      expect(readFileSync(stored, 'utf8')).toBe('old\n');
+    }
   });
 
   it('refuses a batch condition line naming no fingerprint, a second one, or one outside an action, under both drivers', async () => {

@@ -4,7 +4,7 @@
 use std::fs;
 use std::io::Write;
 
-use super::{done, esc, lock_dir, q, state, Drv, EXISTS, INVALID, NOT_FOUND, WRITE};
+use super::{done, esc, lock_dir, q, state, Drv, EXISTS, INVALID, NOT_FOUND, READ, WRITE};
 use crate::keyrule::{whole_prefix_ok, FoldSet, PutRefusal};
 use crate::sys::{dirname, exists, is_dir, mkdir_p, path_of};
 
@@ -402,10 +402,13 @@ fn write_delete(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
 }
 
 /// The current value of a key the caller holds the lock for: the root's copy, else the
-/// fallback's; None when neither holds it.
-pub(crate) fn current(d: &mut Drv, key: &[u8]) -> Option<Vec<u8>> {
-    let p = d.read_path(key)?;
-    fs::read(path_of(&p)).ok()
+/// fallback's; `Ok(None)` when neither holds it. A stored key the host will not let the driver
+/// read is a read failure, never absent: a condition that read it absent would overwrite it.
+pub(crate) fn current(d: &mut Drv, key: &[u8]) -> Result<Option<Vec<u8>>, ()> {
+    let Some(p) = d.read_path(key) else {
+        return Ok(None);
+    };
+    fs::read(path_of(&p)).map(Some).map_err(|_| ())
 }
 
 /// store.cond <namespace> <put|delete> <key> <expected>: the read, the compare, and the write in
@@ -435,8 +438,16 @@ pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.key_for(key);
     d.lock(b"");
     let now = match current(d, key) {
-        Some(v) => crate::sha256::hex(&v),
-        None => b"absent".to_vec(),
+        Ok(Some(v)) => crate::sha256::hex(&v),
+        Ok(None) => b"absent".to_vec(),
+        Err(()) => {
+            d.unlock();
+            d.refuse(
+                2,
+                READ,
+                &q(&[b"cannot read key '", key, b"' in namespace '", ns, b"'"]),
+            );
+        }
     };
     if expect == b"absent" {
         if now != b"absent" {

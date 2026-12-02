@@ -289,14 +289,21 @@ store_lock_held() {
 
 # sha256_file <path>: the lowercase SHA-256 hex of the file's bytes, the one fingerprint form
 # the conditional write compares. The host's checksum tool is tried in its two shipped
-# spellings, then openssl; none found refuses the caller rc 2 rather than comparing nothing.
+# spellings, then openssl; none found, or a tool that fails to read the file, refuses the caller
+# rc 2 rather than comparing nothing or an empty answer as a mismatch.
 sha256_file() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" 2>/dev/null | cut -d' ' -f1
+    sf_h=$(sha256sum "$1" 2>/dev/null) || return 2
+    [ -n "$sf_h" ] || return 2
+    printf '%s\n' "$sf_h" | cut -d' ' -f1
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1
+    sf_h=$(shasum -a 256 "$1" 2>/dev/null) || return 2
+    [ -n "$sf_h" ] || return 2
+    printf '%s\n' "$sf_h" | cut -d' ' -f1
   elif command -v openssl >/dev/null 2>&1; then
-    openssl dgst -sha256 "$1" 2>/dev/null | awk '{ print $NF }'
+    sf_h=$(openssl dgst -sha256 "$1" 2>/dev/null) || return 2
+    [ -n "$sf_h" ] || return 2
+    printf '%s\n' "$sf_h" | awk '{ print $NF }'
   else
     return 2
   fi

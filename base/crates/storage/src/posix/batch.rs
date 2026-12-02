@@ -12,7 +12,7 @@ use super::undo::{self, Log, Rec};
 use super::walk::{entries, px_key};
 use super::{
     done, esc, q, state, stdin_lines, tmp_dir, unescape, Drv, KeyBad, EXISTS, INVALID, NOT_FOUND,
-    WRITE,
+    READ, WRITE,
 };
 use crate::keyrule::{reserved, FoldSet};
 use crate::sys::{dirname, is_dir, is_file, is_link, path_of, searchable};
@@ -295,8 +295,16 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         let Some(expect) = &x.expect else { continue };
         let op: &[u8] = if x.put { b"put" } else { b"delete" };
         let now = match super::write::current(d, &x.key) {
-            Some(v) => crate::sha256::hex(&v),
-            None => b"absent".to_vec(),
+            Ok(Some(v)) => crate::sha256::hex(&v),
+            Ok(None) => b"absent".to_vec(),
+            Err(()) => d.batch_refuse(
+                2,
+                x.n,
+                op,
+                &x.key,
+                READ,
+                &q(&[b"cannot read key '", &x.key, b"' in namespace '", ns, b"'"]),
+            ),
         };
         if expect == b"absent" {
             if now != b"absent" {
