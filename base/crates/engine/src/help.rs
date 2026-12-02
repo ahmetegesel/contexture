@@ -52,8 +52,8 @@ pub const CONFIG_SCHEMA: &[u8] = b"  ctx config schema [<ns>] [--json]  show dec
 pub const PACKAGE_INSTALL: &[u8] = b"  ctx package install [<package>]  install or update a package (a catalog name or a package root path; --as=<module>=<alias> renames a module; a driver package moves the record into its driver, --backup-old|--delete-old answering for the old copy and --driver-config=<key>=<value> setting the driver), or bare every declared one but the driver packages, on the human's explicit go at the act";
 pub const PACKAGE_UNINSTALL: &[u8] = b"  ctx package uninstall <package> [--keep-data|--delete-data] [--backup-old|--delete-old]  remove an installed package (its name or its package root path), its modules' data kept or deleted and a driver's old copy backed up or deleted as the human answers, the configured driver's record moved back into posix, on the human's explicit go at the act";
 pub const PACKAGE_LIST: &[u8] = b"  ctx package list                 the declared packages against the installed ones: versions, modules, aliases, drift, and kept data; read only";
-pub const PACKAGE_CATALOG: &[u8] = b"  ctx package catalog [--names] [--no-probe] [--json]  list available catalog packages with value, install status, and host readiness; read only";
-pub const PACKAGE_INFO: &[u8] = b"  ctx package info <package> [--no-probe] [--json]     show one package's metadata, parts, install status, and host readiness; read only";
+pub const PACKAGE_CATALOG: &[u8] = b"  ctx package catalog [--names] [--probe|--no-probe] [--json]  list available catalog packages with value, install status, and host readiness; read only";
+pub const PACKAGE_INFO: &[u8] = b"  ctx package info <package> [--probe|--no-probe] [--json]     show one package's metadata, parts, install status, and host readiness; read only";
 const SEARCH: &[u8] = b"  ctx search \"<query>\" [flags]     search every module that carries a search verb, one group per module; ctx search --modes lists modes; ctx search config manages search settings";
 
 const TOP_HEAD: &[u8] = b"ctx: the workspace command binder
