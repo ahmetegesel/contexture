@@ -24,7 +24,7 @@ unused_lifetimes = "deny"
 trivial_numeric_casts = "deny"
 
 [workspace.lints.clippy]
-all = { level = "allow", priority = -1 }
+all = "deny"
 correctness = "deny"
 cargo = "deny"
 undocumented_unsafe_blocks = "deny"
