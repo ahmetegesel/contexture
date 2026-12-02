@@ -3,8 +3,7 @@
 
 use ctx_record::store::Store;
 use ctx_record::views;
-use ctx_storage::fields;
-use ctx_storage::records;
+use ctx_storage::{fields, flags, records};
 
 use super::wire::{self, State};
 
@@ -21,15 +20,39 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return usage(&lbl);
     };
     let store = Store::open(root, wire::NS);
-    if first == b"--leftovers" {
+    if matches!(
+        flags::classify(first),
+        flags::Kind::Flag {
+            name: b"leftovers",
+            value: None
+        }
+    ) {
         let mut sweep = false;
         let mut dry = false;
         let mut del = false;
-        for a in &args[1..] {
-            match a.as_slice() {
-                b"--sweep" if !sweep => sweep = true,
-                b"--dry-run" if !dry => dry = true,
-                b"--delete" if !del => del = true,
+        const FLAGS: &[flags::Flag] = &[
+            flags::word(b"sweep"),
+            flags::word(b"dry-run"),
+            flags::word(b"delete"),
+        ];
+        let mut rd = flags::Reader::new(FLAGS, &args[1..]);
+        while let Some(item) = rd.next_item() {
+            match item {
+                Ok(flags::Item::Flag {
+                    name: b"sweep",
+                    value: None,
+                    ..
+                }) if !sweep => sweep = true,
+                Ok(flags::Item::Flag {
+                    name: b"dry-run",
+                    value: None,
+                    ..
+                }) if !dry => dry = true,
+                Ok(flags::Item::Flag {
+                    name: b"delete",
+                    value: None,
+                    ..
+                }) if !del => del = true,
                 _ => return usage(&lbl),
             }
         }

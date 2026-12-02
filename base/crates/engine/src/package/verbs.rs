@@ -10,6 +10,7 @@
 
 use std::process::Command;
 
+use ctx_storage::flags;
 use ctx_storage::sys::{
     enter, exists, is_dir, is_file, mkdir_p, mktemp, names, path_of, placed, q, readable,
     searchable, writable,
@@ -27,6 +28,17 @@ const PKG_RULE: &[u8] = b"(letters, digits, dot, underscore, hyphen; not startin
 
 fn out(b: &[u8]) {
     put(To::Out, b);
+}
+
+/// `--help` or `-h`.
+fn is_help(a: &[u8]) -> bool {
+    matches!(
+        flags::classify(a),
+        flags::Kind::Flag {
+            name: b"help",
+            value: None
+        } | flags::Kind::Short(b"-h")
+    )
 }
 
 fn refuse(rc: i32, text: &[u8]) -> i32 {
@@ -130,33 +142,37 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         state: q(&[&d.dir, b"/extensions/.state"]),
     };
     let verb = args.first().map(Vec::as_slice);
-    match verb {
-        None | Some(b"" | b"help" | b"--help" | b"-h") => {
-            if args.len() > 1 {
-                return refuse(1, &q(&[b"package: ", verb.unwrap_or_default(), b" takes no argument; ctx package <sub-verb> --help prints one sub-verb's detail"]));
-            }
-            let mut o = HELP.to_vec();
-            for l in [
-                crate::help::PACKAGE_INSTALL,
-                crate::help::PACKAGE_UNINSTALL,
-                crate::help::PACKAGE_LIST,
-                crate::help::PACKAGE_CATALOG,
-                crate::help::PACKAGE_INFO,
-            ] {
-                o.extend_from_slice(&q(&[l, b"\n"]));
-            }
-            o.extend_from_slice(b"  ctx package <sub-verb> --help    one sub-verb's detail\n");
-            out(&o);
-            return 0;
+    let help_word = match verb {
+        None => true,
+        Some(v) => v.is_empty() || v == b"help" || is_help(v),
+    };
+    if help_word {
+        if args.len() > 1 {
+            return refuse(1, &q(&[b"package: ", verb.unwrap_or_default(), b" takes no argument; ctx package <sub-verb> --help prints one sub-verb's detail"]));
         }
-        Some(b"install" | b"uninstall" | b"list" | b"catalog" | b"info") => {}
+        let mut o = HELP.to_vec();
+        for l in [
+            crate::help::PACKAGE_INSTALL,
+            crate::help::PACKAGE_UNINSTALL,
+            crate::help::PACKAGE_LIST,
+            crate::help::PACKAGE_CATALOG,
+            crate::help::PACKAGE_INFO,
+        ] {
+            o.extend_from_slice(&q(&[l, b"\n"]));
+        }
+        o.extend_from_slice(b"  ctx package <sub-verb> --help    one sub-verb's detail\n");
+        out(&o);
+        return 0;
+    }
+    match verb {
+        Some(b"install" | b"uninstall" | b"list" | b"catalog" | b"info") | None => {}
         Some(other) => {
             return refuse(1, &q(&[b"package: unknown sub-verb: ", other, b" (ctx package install, ctx package uninstall, ctx package list, ctx package catalog, or ctx package info)"]));
         }
     }
     let verb = verb.unwrap_or_default();
     let rest = &args[1..];
-    if rest.len() == 1 && (rest[0] == b"--help" || rest[0] == b"-h") {
+    if rest.len() == 1 && is_help(&rest[0]) {
         out(match verb {
             b"install" => INSTALL_HELP,
             b"uninstall" => UNINSTALL_HELP,
@@ -181,7 +197,13 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
 /// package_as_ok: one --as=<module>=<alias> flag, both sides module names; else the refusal's
 /// text.
 fn as_ok(flag: &[u8]) -> Result<(), Vec<u8>> {
-    let pair = flag.strip_prefix(b"--as=").unwrap_or_default();
+    let pair = match flags::classify(flag) {
+        flags::Kind::Flag {
+            name: b"as",
+            value: Some(v),
+        } => v,
+        _ => &[],
+    };
     let shaped = pair
         .iter()
         .enumerate()
@@ -661,19 +683,48 @@ impl P<'_> {
     fn catalog(&self, args: &[Vec<u8>]) -> i32 {
         const USE: &[u8] = b" (ctx package catalog [--names] [--probe|--no-probe] [--json])";
         let (mut names_only, mut run_probe, mut noprobe, mut json) = (false, false, false, false);
-        for a in args {
-            match a.as_slice() {
-                b"--names" => names_only = true,
-                b"--probe" => run_probe = true,
-                b"--no-probe" => noprobe = true,
-                b"--json" => json = true,
-                x if x.first() == Some(&b'-') => {
-                    return refuse(1, &q(&[b"package catalog: unknown option '", x, b"'", USE]))
+        const FLAGS: &[flags::Flag] = &[
+            flags::word(b"names"),
+            flags::word(b"probe"),
+            flags::word(b"no-probe"),
+            flags::word(b"json"),
+        ];
+        let mut rd = flags::Reader::new(FLAGS, args);
+        while let Some(item) = rd.next_item() {
+            match item {
+                Ok(flags::Item::Flag {
+                    name: b"names",
+                    value: None,
+                    ..
+                }) => names_only = true,
+                Ok(flags::Item::Flag {
+                    name: b"probe",
+                    value: None,
+                    ..
+                }) => run_probe = true,
+                Ok(flags::Item::Flag {
+                    name: b"no-probe",
+                    value: None,
+                    ..
+                }) => noprobe = true,
+                Ok(flags::Item::Flag {
+                    name: b"json",
+                    value: None,
+                    ..
+                }) => json = true,
+                Ok(flags::Item::Short(s)) => {
+                    return refuse(1, &q(&[b"package catalog: unknown option '", s, b"'", USE]))
                 }
-                x => {
+                Ok(flags::Item::Word(w)) => {
                     return refuse(
                         1,
-                        &q(&[b"package catalog: unexpected argument '", x, b"'", USE]),
+                        &q(&[b"package catalog: unexpected argument '", w, b"'", USE]),
+                    )
+                }
+                Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
+                    return refuse(
+                        1,
+                        &q(&[b"package catalog: unknown option '", raw, b"'", USE]),
                     )
                 }
             }
@@ -865,21 +916,44 @@ impl P<'_> {
         const USE: &[u8] = b" (ctx package info <package> [--probe|--no-probe] [--json])";
         let (mut run_probe, mut noprobe, mut json, mut target): (bool, bool, bool, Option<&[u8]>) =
             (false, false, false, None);
-        for a in args {
-            match a.as_slice() {
-                b"--probe" => run_probe = true,
-                b"--no-probe" => noprobe = true,
-                b"--json" => json = true,
-                x if x.first() == Some(&b'-') => {
-                    return refuse(1, &q(&[b"package info: unknown option '", x, b"'", USE]))
+        const FLAGS: &[flags::Flag] = &[
+            flags::word(b"probe"),
+            flags::word(b"no-probe"),
+            flags::word(b"json"),
+        ];
+        let mut rd = flags::Reader::new(FLAGS, args);
+        while let Some(item) = rd.next_item() {
+            match item {
+                Ok(flags::Item::Flag {
+                    name: b"probe",
+                    value: None,
+                    ..
+                }) => run_probe = true,
+                Ok(flags::Item::Flag {
+                    name: b"no-probe",
+                    value: None,
+                    ..
+                }) => noprobe = true,
+                Ok(flags::Item::Flag {
+                    name: b"json",
+                    value: None,
+                    ..
+                }) => json = true,
+                Ok(flags::Item::Short(s)) => {
+                    return refuse(1, &q(&[b"package info: unknown option '", s, b"'", USE]))
                 }
-                x if target.is_some() => {
-                    return refuse(
-                        1,
-                        &q(&[b"package info: unexpected argument '", x, b"'", USE]),
-                    )
+                Ok(flags::Item::Word(w)) => {
+                    if target.is_some() {
+                        return refuse(
+                            1,
+                            &q(&[b"package info: unexpected argument '", w, b"'", USE]),
+                        );
+                    }
+                    target = Some(w);
                 }
-                x => target = Some(x),
+                Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
+                    return refuse(1, &q(&[b"package info: unknown option '", raw, b"'", USE]))
+                }
             }
         }
         if run_probe && noprobe {
@@ -1188,21 +1262,38 @@ impl P<'_> {
         );
         let (mut old, mut data, mut dcfg, mut aliases, mut pos): Flags<'_> = Default::default();
         for a in args {
-            match a.as_slice() {
-                b"--backup-old" | b"--delete-old" => {
-                    if old == *a {
+            match flags::classify(a) {
+                flags::Kind::Flag {
+                    name: b"backup-old",
+                    value: None,
+                } => {
+                    if old == b"backup" {
                         return say(1, &q(&[a, b" is given twice"]));
                     }
                     if !old.is_empty() {
                         return say(1, b"--backup-old and --delete-old together; give the one answer the human chose");
                     }
-                    old = a.clone();
+                    old = b"backup".to_vec();
                 }
-                x if x.starts_with(b"--driver-config=") => {
+                flags::Kind::Flag {
+                    name: b"delete-old",
+                    value: None,
+                } => {
+                    if old == b"delete" {
+                        return say(1, &q(&[a, b" is given twice"]));
+                    }
+                    if !old.is_empty() {
+                        return say(1, b"--backup-old and --delete-old together; give the one answer the human chose");
+                    }
+                    old = b"delete".to_vec();
+                }
+                flags::Kind::Flag {
+                    name: b"driver-config",
+                    value: Some(pair),
+                } => {
                     if verb != b"install" {
                         return say(1, b"--driver-config sets a driver package's setting at its install; an uninstall takes none");
                     }
-                    let pair = &x[16..];
                     let shaped = pair.first().is_some_and(u8::is_ascii_alphabetic)
                         && pair
                             .iter()
@@ -1218,7 +1309,7 @@ impl P<'_> {
                             1,
                             &q(&[
                                 b"package install: malformed ",
-                                x,
+                                a,
                                 b" (--driver-config=<key>=<value>)",
                             ]),
                         );
@@ -1228,33 +1319,53 @@ impl P<'_> {
                             1,
                             &q(&[
                                 b"package install: malformed ",
-                                x,
+                                a,
                                 b" (a value holds no line break)",
                             ]),
                         );
                     }
                     dcfg.extend_from_slice(&q(&[pair, b"\n"]));
                 }
-                b"--keep-data" | b"--delete-data" => {
+                flags::Kind::Flag {
+                    name: b"keep-data",
+                    value: None,
+                } => {
                     if verb != b"uninstall" {
                         return say(1, &q(&[a, b" answers an uninstall's data question; an install takes no data answer"]));
                     }
-                    if data == *a {
+                    if data == b"keep" {
                         return refuse(1, &q(&[b"package uninstall: ", a, b" is given twice"]));
                     }
                     if !data.is_empty() {
                         return refuse(1, b"package uninstall: --keep-data and --delete-data together; give the one answer the human chose");
                     }
-                    data = a.clone();
+                    data = b"keep".to_vec();
                 }
-                x if x.starts_with(b"--as=") => {
+                flags::Kind::Flag {
+                    name: b"delete-data",
+                    value: None,
+                } => {
+                    if verb != b"uninstall" {
+                        return say(1, &q(&[a, b" answers an uninstall's data question; an install takes no data answer"]));
+                    }
+                    if data == b"delete" {
+                        return refuse(1, &q(&[b"package uninstall: ", a, b" is given twice"]));
+                    }
+                    if !data.is_empty() {
+                        return refuse(1, b"package uninstall: --keep-data and --delete-data together; give the one answer the human chose");
+                    }
+                    data = b"delete".to_vec();
+                }
+                flags::Kind::Flag {
+                    name: b"as",
+                    value: Some(pair),
+                } => {
                     if verb != b"install" {
                         return say(1, b"--as names an install alias; an uninstall takes the installed package alone");
                     }
-                    if let Err(e) = as_ok(x) {
+                    if let Err(e) = as_ok(a) {
                         return refuse(1, &q(&[b"package install: ", &e]));
                     }
-                    let pair = &x[5..];
                     let eq = pair.iter().position(|&c| c == b'=').unwrap_or(pair.len());
                     let (m, al) = (pair[..eq].to_vec(), pair[eq + 1..].to_vec());
                     if aliases.iter().any(|(x, _)| *x == m) {
@@ -1271,15 +1382,11 @@ impl P<'_> {
                     }
                     aliases.push((m, al));
                 }
-                x => pos.push(x),
+                _ => pos.push(a),
             }
         }
         let ans = Answers {
-            old: old
-                .strip_prefix(b"--")
-                .and_then(|o| o.strip_suffix(b"-old"))
-                .unwrap_or_default()
-                .to_vec(),
+            old: old.clone(),
             dcfg,
         };
         if verb == b"install" && pos.is_empty() && aliases.is_empty() {
@@ -1337,10 +1444,7 @@ impl P<'_> {
         let name = base(&target).to_vec();
         let was = is_file(&self.record(&name));
         let pairs: Vec<Vec<u8>> = aliases.iter().map(|(m, a)| q(&[m, b"=", a])).collect();
-        let answer = data
-            .strip_prefix(b"--")
-            .and_then(|d| d.strip_suffix(b"-data"))
-            .unwrap_or_default();
+        let answer = data.as_slice();
         let rc = self.exec(verb, &target, &pairs.join(&b' '), answer, &ans);
         if rc != 0 {
             return rc;

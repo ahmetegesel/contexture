@@ -13,10 +13,22 @@
 use std::ffi::OsString;
 use std::process::Command;
 
+use ctx_storage::flags;
 use ctx_storage::sys::{os_bytes, path_of, q};
 
 use crate::help::{err, put, Help, To};
 use crate::listing::{builtin_at, module_dir, Drawer};
+
+/// `--help` or `-h`, the top layer's one help form.
+fn is_help(a: &[u8]) -> bool {
+    matches!(
+        flags::classify(a),
+        flags::Kind::Flag {
+            name: b"help",
+            value: None
+        } | flags::Kind::Short(b"-h")
+    )
+}
 
 /// cd to the workspace root, PWD following it as the shell's cd set it.
 pub fn enter_root(root: &[u8]) -> bool {
@@ -71,7 +83,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             help().top(To::Out);
             0
         }
-        Some(f @ (b"--help" | b"-h")) => {
+        Some(f) if is_help(f) => {
             if a.len() != 1 {
                 err(&q(&[b"unknown command: ", f]));
                 return 1;
@@ -84,7 +96,15 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 help().top(To::Out);
                 0
             }
-            [all] if all == b"--all" => {
+            [all]
+                if matches!(
+                    flags::classify(all),
+                    flags::Kind::Flag {
+                        name: b"all",
+                        value: None
+                    }
+                ) =>
+            {
                 let h = help();
                 h.top(To::Out);
                 i32::from(!h.blocks())
@@ -179,9 +199,7 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
     let config_word = match args {
         [first, ..] if first.as_slice() == b"config" => true,
         [help, verb, ..]
-            if (help.as_slice() == b"help"
-                || help.as_slice() == b"--help"
-                || help.as_slice() == b"-h")
+            if (help.as_slice() == b"help" || is_help(help.as_slice()))
                 && verb.as_slice() == b"config" =>
         {
             true
@@ -204,9 +222,7 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
         return 0;
     };
     if first.as_slice() == b"config" && crate::listing::config_declared(&md) {
-        let help_flag = rest
-            .first()
-            .is_some_and(|f| f.as_slice() == b"--help" || f.as_slice() == b"-h");
+        let help_flag = rest.first().is_some_and(|f| is_help(f));
         if !help_flag {
             if let Some(rc) = sub_first(&mut h, target, &md, b"config", rest) {
                 return rc;
@@ -220,7 +236,7 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
         }
     }
     match first.as_slice() {
-        b"help" | b"--help" | b"-h" => {
+        f if f == b"help" || is_help(f) => {
             let Some((v, more)) = rest.split_first() else {
                 h.module(target, To::Out);
                 return 0;
@@ -332,7 +348,7 @@ fn run(
 /// verb_help_first: a sole -h or --help after the verb prints its table rc 0; followed by
 /// anything it refuses rc 1.
 fn help_first(h: &mut Help<'_>, m: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32> {
-    let f = args.first().filter(|f| *f == b"--help" || *f == b"-h")?;
+    let f = args.first().filter(|f| is_help(f))?;
     if args.len() == 1 {
         h.verb(m, v, To::Out);
         return Some(0);
@@ -369,7 +385,7 @@ fn sub_first(h: &mut Help<'_>, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) 
         h.verb(m, v, To::Err);
         return Some(1);
     }
-    let f = args.get(1).filter(|f| *f == b"--help" || *f == b"-h")?;
+    let f = args.get(1).filter(|f| is_help(f))?;
     if args.len() == 2 {
         h.sub(m, v, s, To::Out);
         return Some(0);

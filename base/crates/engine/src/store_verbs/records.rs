@@ -5,6 +5,7 @@ use std::io::Read;
 
 use ctx_record::store::Store;
 use ctx_storage::fields::Action;
+use ctx_storage::flags;
 use ctx_storage::records::{self, Record};
 
 use super::declaration;
@@ -185,29 +186,50 @@ pub fn get(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let lbl = label("get");
     let mut json = false;
     let mut gp: Option<&[u8]> = None;
-    for a in args {
-        if a == b"--json" {
-            json = true;
-        } else if a.first() == Some(&b'-') {
-            return wire::fail(
-                &lbl,
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &wire::cat(&[
-                    b"unknown flag '",
-                    &wire::escape(a),
-                    b"' (usage: ctx store get <container>/<id> [--json])",
-                ]),
-            );
-        } else if gp.is_some() {
-            return wire::fail(
-                &lbl,
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                b"get takes one path (usage: ctx store get <container>/<id> [--json])",
-            );
-        } else {
-            gp = Some(a);
+    const FLAGS: &[flags::Flag] = &[flags::word(b"json")];
+    let mut rd = flags::Reader::new(FLAGS, args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Word(w)) => {
+                if gp.is_some() {
+                    return wire::fail(
+                        &lbl,
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        b"get takes one path (usage: ctx store get <container>/<id> [--json])",
+                    );
+                }
+                gp = Some(w);
+            }
+            Ok(flags::Item::Short(s)) => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"unknown flag '",
+                        &wire::escape(s),
+                        b"' (usage: ctx store get <container>/<id> [--json])",
+                    ]),
+                );
+            }
+            Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"unknown flag '",
+                        &wire::escape(raw),
+                        b"' (usage: ctx store get <container>/<id> [--json])",
+                    ]),
+                );
+            }
         }
     }
     let Some(gp) = gp else {
@@ -278,29 +300,37 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut container: Option<&[u8]> = None;
     let mut filters: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     for a in args {
-        if a == b"--json" {
-            json = true;
-        } else if a == b"--dropped" {
-            dropped = true;
-        } else if a.starts_with(b"--") && a.contains(&b'=') {
-            let body = &a[2..];
-            let p = body.iter().position(|&c| c == b'=').unwrap_or(body.len());
-            filters.push((body[..p].to_vec(), body[p + 1..].to_vec()));
-        } else if a.first() == Some(&b'-') {
-            return wire::fail(
-                &lbl,
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &wire::cat(&[
-                    b"unknown flag '",
-                    &wire::escape(a),
-                    b"' (a filter is --<field>=<value>)",
-                ]),
-            );
-        } else if container.is_some() {
-            return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"list takes one container (usage: ctx store list <container> [--<field>=<value>]... [--json])");
-        } else {
-            container = Some(a);
+        match flags::classify(a) {
+            flags::Kind::Flag {
+                name: b"json",
+                value: None,
+            } => json = true,
+            flags::Kind::Flag {
+                name: b"dropped",
+                value: None,
+            } => dropped = true,
+            flags::Kind::Flag {
+                name,
+                value: Some(v),
+            } => filters.push((name.to_vec(), v.to_vec())),
+            flags::Kind::Word(w) => {
+                if container.is_some() {
+                    return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"list takes one container (usage: ctx store list <container> [--<field>=<value>]... [--json])");
+                }
+                container = Some(w);
+            }
+            flags::Kind::Short(_) | flags::Kind::Flag { .. } => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"unknown flag '",
+                        &wire::escape(a),
+                        b"' (a filter is --<field>=<value>)",
+                    ]),
+                );
+            }
         }
     }
     let Some(lc) = container else {
@@ -568,34 +598,36 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
     let mut actions = Vec::new();
     let mut stdin_field: Vec<u8> = Vec::new();
     for a in args {
-        let (op, rest) = if let Some(v) = a.strip_prefix(b"--unset=") {
-            (b"unset".as_slice(), v)
-        } else if let Some(v) = a.strip_prefix(b"--stdin=") {
-            (b"stdin".as_slice(), v)
-        } else if let Some(v) = a.strip_prefix(b"--add-") {
-            (b"add".as_slice(), v)
-        } else if let Some(v) = a.strip_prefix(b"--remove-") {
-            (b"remove".as_slice(), v)
-        } else if let Some(v) = a.strip_prefix(b"--").filter(|v| v.contains(&b'=')) {
-            (b"set".as_slice(), v)
-        } else {
-            return Err(wire::fail(
-                lbl,
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &wire::cat(&[
-                    b"unknown argument '",
-                    &wire::escape(a),
-                    b"' (a write takes --<field>=<value>, --add-<field>=<item>, --remove-<field>=<item>, --unset=<field>, or --stdin=<field>)",
-                ]),
-            ));
-        };
-        let (f, v): (&[u8], &[u8]) = if op == b"unset" || op == b"stdin" {
-            (rest, b"")
-        } else {
-            match rest.iter().position(|&c| c == b'=') {
-                Some(p) => (&rest[..p], &rest[p + 1..]),
-                None => (rest, b""),
+        let (op, f, v): (&[u8], &[u8], &[u8]) = match flags::classify(a) {
+            flags::Kind::Flag {
+                name: b"unset",
+                value: Some(v),
+            } => (b"unset", v, b""),
+            flags::Kind::Flag {
+                name: b"stdin",
+                value: Some(v),
+            } => (b"stdin", v, b""),
+            flags::Kind::Flag { name, value } if name.starts_with(b"add-") => {
+                (b"add", &name[4..], value.unwrap_or_default())
+            }
+            flags::Kind::Flag { name, value } if name.starts_with(b"remove-") => {
+                (b"remove", &name[7..], value.unwrap_or_default())
+            }
+            flags::Kind::Flag {
+                name,
+                value: Some(v),
+            } => (b"set", name, v),
+            _ => {
+                return Err(wire::fail(
+                    lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"unknown argument '",
+                        &wire::escape(a),
+                        b"' (a write takes --<field>=<value>, --add-<field>=<item>, --remove-<field>=<item>, --unset=<field>, or --stdin=<field>)",
+                    ]),
+                ));
             }
         };
         if f.is_empty() {

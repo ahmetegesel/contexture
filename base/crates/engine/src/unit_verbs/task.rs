@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::io::Write;
 
 use ctx_record::views::Inputs;
+use ctx_storage::flags;
 
 use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
@@ -32,12 +33,6 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
 }
 
-/// The next argument as a flag's value.
-fn next_value(rest: &[Vec<u8>], i: &mut usize) -> Option<Vec<u8>> {
-    *i += 1;
-    rest.get(*i).cloned()
-}
-
 /// task add, task update: the declared fields, an update's no-field refusal, and the landing hooks.
 fn field(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
     let label = cat(&[b"task ", sub]);
@@ -62,45 +57,81 @@ fn field(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
     let mut refs: Vec<u8> = Vec::new();
     let mut has_refs = false;
     let mut json = false;
-    while i < rest.len() {
-        let a = rest[i].as_slice();
-        let inline = |lead: &str| a.strip_prefix(lead.as_bytes()).map(|v| v.to_vec());
-        if let Some(v) = inline("--objective=") {
-            objective = v;
-            has_objective = true;
-        } else if a == b"-o" {
-            if let Some(v) = next_value(rest, &mut i) {
-                objective = v;
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"objective"),
+        flags::value(b"desc"),
+        flags::value(b"description"),
+        flags::value(b"criteria"),
+        flags::value(b"details"),
+        flags::value(b"refs"),
+        flags::word(b"json"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &rest[i..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"objective",
+                value: Some(v),
+                ..
+            }) => {
+                objective = v.to_vec();
                 has_objective = true;
             }
-        } else if let Some(v) = inline("--desc=").or_else(|| inline("--description=")) {
-            desc = v;
-        } else if a == b"-d" {
-            if let Some(v) = next_value(rest, &mut i) {
-                desc = v;
+            Ok(flags::Item::Short(b"-o")) => {
+                if let Some(v) = rd.raw() {
+                    objective = v.to_vec();
+                    has_objective = true;
+                }
             }
-        } else if let Some(v) = inline("--criteria=") {
-            criteria = v;
-        } else if a == b"-c" {
-            if let Some(v) = next_value(rest, &mut i) {
-                criteria = v;
+            Ok(flags::Item::Flag {
+                name: b"desc" | b"description",
+                value: Some(v),
+                ..
+            }) => desc = v.to_vec(),
+            Ok(flags::Item::Short(b"-d")) => {
+                if let Some(v) = rd.raw() {
+                    desc = v.to_vec();
+                }
             }
-        } else if let Some(v) = inline("--details=") {
-            details = v;
-        } else if let Some(v) = inline("--refs=") {
-            refs = v;
-            has_refs = true;
-        } else if a == b"-r" {
-            if let Some(v) = next_value(rest, &mut i) {
-                refs = v;
+            Ok(flags::Item::Flag {
+                name: b"criteria",
+                value: Some(v),
+                ..
+            }) => criteria = v.to_vec(),
+            Ok(flags::Item::Short(b"-c")) => {
+                if let Some(v) = rd.raw() {
+                    criteria = v.to_vec();
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"details",
+                value: Some(v),
+                ..
+            }) => details = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"refs",
+                value: Some(v),
+                ..
+            }) => {
+                refs = v.to_vec();
                 has_refs = true;
             }
-        } else if a == b"--json" {
-            json = true;
-        } else {
-            return unknown(&label, a);
+            Ok(flags::Item::Short(b"-r")) => {
+                if let Some(v) = rd.raw() {
+                    refs = v.to_vec();
+                    has_refs = true;
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(&label, s),
+            Ok(flags::Item::Word(w)) => return unknown(&label, w),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw),
+            Err(raw) => return unknown(&label, raw),
         }
-        i += 1;
     }
     if slug.is_empty() {
         line(&cat(&[&label, b": error: missing task slug"]));
@@ -243,40 +274,57 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
     let mut reason: Vec<u8> = b"task dropped".to_vec();
     let mut json = false;
     let mut npos = 0;
-    let mut i = 2;
-    while i < rest.len() {
-        let a = rest[i].as_slice();
-        match (sub, a) {
-            (b"complete", _) if a.starts_with(b"--evidence=") => evidence = a[11..].to_vec(),
-            (b"complete", b"-e") => {
-                if let Some(v) = next_value(rest, &mut i) {
-                    evidence = v;
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"evidence"),
+        flags::value(b"reason"),
+        flags::word(b"json"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &rest[2..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"evidence",
+                value: Some(v),
+                ..
+            }) if sub == b"complete" => evidence = v.to_vec(),
+            Ok(flags::Item::Short(b"-e")) if sub == b"complete" => {
+                if let Some(v) = rd.raw() {
+                    evidence = v.to_vec();
                 }
             }
-            (b"drop", _) if a.starts_with(b"--reason=") => reason = a[9..].to_vec(),
-            (b"drop", b"-r") => {
-                if let Some(v) = next_value(rest, &mut i) {
-                    reason = v;
+            Ok(flags::Item::Flag {
+                name: b"reason",
+                value: Some(v),
+                ..
+            }) if sub == b"drop" => reason = v.to_vec(),
+            Ok(flags::Item::Short(b"-r")) if sub == b"drop" => {
+                if let Some(v) = rd.raw() {
+                    reason = v.to_vec();
                 }
             }
-            (_, b"--json") => json = true,
-            (_, _) if a.first() == Some(&b'-') => return unknown(&label, a),
-            (b"complete", _) | (b"drop", _) => {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(&label, s),
+            Ok(flags::Item::Word(w)) if sub == b"complete" || sub == b"drop" => {
                 npos += 1;
                 if npos != 1 {
-                    return unknown(&label, a);
+                    return unknown(&label, w);
                 }
                 if sub == b"complete" {
                     if evidence.is_empty() {
-                        evidence = a.to_vec();
+                        evidence = w.to_vec();
                     }
-                } else if !a.is_empty() {
-                    reason = a.to_vec();
+                } else if !w.is_empty() {
+                    reason = w.to_vec();
                 }
             }
-            _ => return unknown(&label, a),
+            Ok(flags::Item::Word(w)) => return unknown(&label, w),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw),
+            Err(raw) => return unknown(&label, raw),
         }
-        i += 1;
     }
     if !wire::slug_ok(slug) {
         line(&cat(&[
@@ -454,21 +502,30 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     }
     let mut filter: Vec<u8> = Vec::new();
     let mut json = false;
-    let mut i = 1;
-    while i < rest.len() {
-        let a = rest[i].as_slice();
-        if let Some(v) = a.strip_prefix(b"--status=") {
-            filter = v.to_vec();
-        } else if a == b"-s" {
-            if let Some(v) = next_value(rest, &mut i) {
-                filter = v;
+    const FLAGS: &[flags::Flag] = &[flags::value(b"status"), flags::word(b"json")];
+    let mut rd = flags::Reader::new(FLAGS, &rest[1..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"status",
+                value: Some(v),
+                ..
+            }) => filter = v.to_vec(),
+            Ok(flags::Item::Short(b"-s")) => {
+                if let Some(v) = rd.raw() {
+                    filter = v.to_vec();
+                }
             }
-        } else if a == b"--json" {
-            json = true;
-        } else {
-            return unknown(b"task list", a);
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(b"task list", s),
+            Ok(flags::Item::Word(w)) => return unknown(b"task list", w),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"task list", raw),
+            Err(raw) => return unknown(b"task list", raw),
         }
-        i += 1;
     }
     let canon: &[u8] = match filter.as_slice() {
         b"" | b"all" | b"ALL" => b"all",

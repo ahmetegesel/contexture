@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use ctx_record::views::Inputs;
+use ctx_storage::flags;
 
 use crate::unit_verbs::wire::{self, cat, line};
 
@@ -34,16 +35,15 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut artifact: &[u8] = b"report";
     let mut json = false;
     for a in &args[2..] {
-        if a == b"--json" {
-            json = true;
-        } else if a.starts_with(b"recipe") {
-            artifact = b"recipe";
-        } else if a.starts_with(b"journal") {
-            artifact = b"journal";
-        } else if a.starts_with(b"report") {
-            artifact = b"report";
-        } else {
-            return wire::unknown(&lbl, a);
+        match flags::classify(a) {
+            flags::Kind::Flag {
+                name: b"json",
+                value: None,
+            } => json = true,
+            flags::Kind::Word(w) if w.starts_with(b"recipe") => artifact = b"recipe",
+            flags::Kind::Word(w) if w.starts_with(b"journal") => artifact = b"journal",
+            flags::Kind::Word(w) if w.starts_with(b"report") => artifact = b"report",
+            _ => return wire::unknown(&lbl, a),
         }
     }
     let a = wire::call(

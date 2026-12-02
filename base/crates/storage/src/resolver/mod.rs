@@ -19,6 +19,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 
+use crate::flags;
 use crate::sys::{
     cat, dirname, env_bytes, is_dir, is_file, is_root, os_bytes, path_of, placed, q, searchable,
     shell_pwd, status_rc, stdout_writer,
@@ -560,21 +561,34 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     while i < a.len() {
         let w = &a[i];
         i += 1;
-        if let Some(d) = w.strip_prefix(b"--driver=") {
-            r.cli = d.to_vec();
-        } else if w == b"-d" {
-            let Some(d) = a.get(i) else {
-                err_line(b"driver-resolver: ERROR: -d requires driver name (ERR_INVALID_ARGUMENT)");
-                return 1;
-            };
-            r.cli = d.clone();
-            i += 1;
-        } else if w == b"--help" || w == b"-h" || w == b"help" {
-            out(USAGE);
-            return 0;
-        } else {
-            command = w.clone();
-            break;
+        match flags::classify(w) {
+            flags::Kind::Flag {
+                name: b"driver",
+                value: Some(d),
+            } => r.cli = d.to_vec(),
+            flags::Kind::Flag {
+                name: b"help",
+                value: None,
+            }
+            | flags::Kind::Short(b"-h")
+            | flags::Kind::Word(b"help") => {
+                out(USAGE);
+                return 0;
+            }
+            flags::Kind::Short(b"-d") => {
+                let Some(d) = a.get(i) else {
+                    err_line(
+                        b"driver-resolver: ERROR: -d requires driver name (ERR_INVALID_ARGUMENT)",
+                    );
+                    return 1;
+                };
+                r.cli = d.clone();
+                i += 1;
+            }
+            _ => {
+                command = w.clone();
+                break;
+            }
         }
     }
     let rest: Vec<Vec<u8>> = a[i..].to_vec();

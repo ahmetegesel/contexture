@@ -57,7 +57,17 @@ impl Res {
         if READS.contains(&self.method.as_slice()) {
             return true;
         }
-        self.method == b"storage.sweep" && a.len() > 1 && a[1..].iter().any(|x| x == b"--dry-run")
+        self.method == b"storage.sweep"
+            && a.len() > 1
+            && a[1..].iter().any(|x| {
+                matches!(
+                    crate::flags::classify(x),
+                    crate::flags::Kind::Flag {
+                        name: b"dry-run",
+                        value: None
+                    }
+                )
+            })
     }
 
     /// move_marker: the marker's three files read, the pid first; false when no marker stands.

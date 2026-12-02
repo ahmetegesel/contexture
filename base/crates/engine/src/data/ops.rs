@@ -4,23 +4,44 @@
 
 use std::io::{Read, Write};
 
+use ctx_storage::flags;
 use ctx_storage::sys::q;
 
 use super::{cond, fail, out, Call};
 
 pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
     let (mut fingerprint, mut raw, mut keys) = (false, false, Vec::new());
-    for a in args {
-        match a.as_slice() {
-            b"--fingerprint" => fingerprint = true,
-            b"--raw" => raw = true,
-            _ if a.first() == Some(&b'-') => {
+    const FLAGS: &[flags::Flag] = &[flags::word(b"fingerprint"), flags::word(b"raw")];
+    let mut rd = flags::Reader::new(FLAGS, args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"fingerprint",
+                value: None,
+                ..
+            }) => fingerprint = true,
+            Ok(flags::Item::Flag {
+                name: b"raw",
+                value: None,
+                ..
+            }) => raw = true,
+            Ok(flags::Item::Word(w)) => keys.push(w.to_vec()),
+            Ok(flags::Item::Short(s)) => {
                 return fail(
                     1,
-                    &q(&[b"get: unknown argument '", a, b"' (--fingerprint or --raw)"]),
-                )
+                    &q(&[b"get: unknown argument '", s, b"' (--fingerprint or --raw)"]),
+                );
             }
-            _ => keys.push(a.clone()),
+            Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
+                return fail(
+                    1,
+                    &q(&[
+                        b"get: unknown argument '",
+                        raw,
+                        b"' (--fingerprint or --raw)",
+                    ]),
+                );
+            }
         }
     }
     if keys.is_empty() {
@@ -101,25 +122,46 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
 fn condition(args: &[Vec<u8>]) -> Result<(Vec<u8>, Option<Vec<u8>>), i32> {
     let mut key: Option<Vec<u8>> = None;
     let mut expect: Option<Vec<u8>> = None;
-    for a in args {
-        if let Some(m) = a.strip_prefix(b"--if-match=") {
-            if expect.is_some() {
-                return Err(fail(1, b"the write takes one --if-match"));
+    const FLAGS: &[flags::Flag] = &[flags::value(b"if-match")];
+    let mut rd = flags::Reader::new(FLAGS, args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"if-match",
+                value: Some(m),
+                ..
+            }) => {
+                if expect.is_some() {
+                    return Err(fail(1, b"the write takes one --if-match"));
+                }
+                expect = Some(m.to_vec());
             }
-            expect = Some(m.to_vec());
-        } else if a.first() == Some(&b'-') {
-            return Err(fail(
-                1,
-                &q(&[
-                    b"unknown argument '",
-                    a,
-                    b"' (--if-match=<fingerprint>|absent)",
-                ]),
-            ));
-        } else if key.is_some() {
-            return Err(fail(1, b"the write names one key"));
-        } else {
-            key = Some(a.clone());
+            Ok(flags::Item::Word(w)) => {
+                if key.is_some() {
+                    return Err(fail(1, b"the write names one key"));
+                }
+                key = Some(w.to_vec());
+            }
+            Ok(flags::Item::Short(s)) => {
+                return Err(fail(
+                    1,
+                    &q(&[
+                        b"unknown argument '",
+                        s,
+                        b"' (--if-match=<fingerprint>|absent)",
+                    ]),
+                ));
+            }
+            Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
+                return Err(fail(
+                    1,
+                    &q(&[
+                        b"unknown argument '",
+                        raw,
+                        b"' (--if-match=<fingerprint>|absent)",
+                    ]),
+                ));
+            }
         }
     }
     match key {

@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use ctx_storage::conf::{get_file, line, parse_val, records, text, Line};
 use ctx_storage::datafile::awk_fields;
+use ctx_storage::flags;
 use ctx_storage::sys::{glob_names, is_dir, is_file, names, path_of, q, readable};
 
 use super::schema::{self, jq, schema_value, Key};
@@ -670,22 +671,62 @@ fn local(lbl: &[u8], k: &[u8]) -> Result<(), Vec<u8>> {
     ]))
 }
 
+/// `--help` or `-h`, the layer's one help form.
+fn is_help(a: &[u8]) -> bool {
+    matches!(
+        flags::classify(a),
+        flags::Kind::Flag {
+            name: b"help",
+            value: None
+        } | flags::Kind::Short(b"-h")
+    )
+}
+
 /// The --json flag alone, else the refusal of the first other argument.
 fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
     let mut json = false;
-    for a in args {
-        if a == b"--json" {
-            json = true;
-        } else {
-            return Err(say(
-                1,
-                &q(&[
-                    lbl,
-                    b": error: unknown argument '",
-                    a,
-                    b"' (ERR_INVALID_ARGUMENT)",
-                ]),
-            ));
+    const FLAGS: &[flags::Flag] = &[flags::word(b"json")];
+    let mut rd = flags::Reader::new(FLAGS, args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => {
+                return Err(say(
+                    1,
+                    &q(&[
+                        lbl,
+                        b": error: unknown argument '",
+                        s,
+                        b"' (ERR_INVALID_ARGUMENT)",
+                    ]),
+                ));
+            }
+            Ok(flags::Item::Word(w)) => {
+                return Err(say(
+                    1,
+                    &q(&[
+                        lbl,
+                        b": error: unknown argument '",
+                        w,
+                        b"' (ERR_INVALID_ARGUMENT)",
+                    ]),
+                ));
+            }
+            Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
+                return Err(say(
+                    1,
+                    &q(&[
+                        lbl,
+                        b": error: unknown argument '",
+                        raw,
+                        b"' (ERR_INVALID_ARGUMENT)",
+                    ]),
+                ));
+            }
         }
     }
     Ok(json)
@@ -697,7 +738,7 @@ pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
     let Some((sub, rest)) = args.split_first() else {
         return owner_help(ns, lbl, b"");
     };
-    if sub == b"--help" || sub == b"-h" {
+    if is_help(sub) {
         if let Some(x) = rest.first() {
             return say(
                 1,
@@ -712,7 +753,7 @@ pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
         return owner_help(ns, lbl, b"");
     }
     if let [h] = rest {
-        if h == b"--help" || h == b"-h" {
+        if is_help(h) {
             return owner_help(ns, lbl, sub);
         }
     }
@@ -879,21 +920,21 @@ fn ctx_err(m: &[u8]) -> i32 {
 /// ctx config: the read only verb over the drawer.
 pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
     let first = args.first().map(Vec::as_slice).unwrap_or_default();
-    match first {
-        b"" | b"--help" | b"-h" => {
-            if args.len() > 1 {
-                return ctx_err(&q(&[
-                    b"config: ",
-                    first,
-                    b" takes no argument; ctx config help <sub-verb> prints one sub-verb's detail",
-                ]));
-            }
-            return emit(CONFIG_HELP);
+    if first.is_empty() || is_help(first) {
+        if args.len() > 1 {
+            return ctx_err(&q(&[
+                b"config: ",
+                first,
+                b" takes no argument; ctx config help <sub-verb> prints one sub-verb's detail",
+            ]));
         }
+        return emit(CONFIG_HELP);
+    }
+    match first {
         b"help" => {
             return match &args[1..] {
                 [] => emit(CONFIG_HELP),
-                [h] if h == b"--help" || h == b"-h" => emit(verb_help(b"help").unwrap_or_default()),
+                [h] if is_help(h) => emit(verb_help(b"help").unwrap_or_default()),
                 [v] => match verb_help(v) {
                     Some(t) => emit(t),
                     None => ctx_err(&q(&[
@@ -919,7 +960,7 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     let rest = &args[1..];
     if let [h] = rest {
-        if h == b"--help" || h == b"-h" {
+        if is_help(h) {
             return emit(verb_help(first).unwrap_or_default());
         }
     }
@@ -927,25 +968,46 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
     match first {
         b"load" => {
             let (mut module, mut json) = (Vec::new(), false);
-            for a in rest {
-                if a == b"--module=" {
-                    return ctx_err(b"config load: --module= names no namespace");
-                } else if let Some(m) = a.strip_prefix(b"--module=") {
-                    module = m.to_vec();
-                } else if a == b"--json" {
-                    json = true;
-                } else if a.starts_with(b"-") {
-                    return ctx_err(&q(&[
-                        b"config load: unknown option '",
-                        a,
-                        b"' (ctx config load [--module=<ns>] [--json])",
-                    ]));
-                } else {
-                    return ctx_err(&q(&[
-                        b"config load: unexpected argument '",
-                        a,
-                        b"' (ctx config load [--module=<ns>] [--json])",
-                    ]));
+            const FLAGS: &[flags::Flag] = &[flags::value(b"module"), flags::word(b"json")];
+            let mut rd = flags::Reader::new(FLAGS, rest);
+            while let Some(item) = rd.next_item() {
+                match item {
+                    Ok(flags::Item::Flag {
+                        name: b"module",
+                        value: Some(m),
+                        ..
+                    }) => {
+                        if m.is_empty() {
+                            return ctx_err(b"config load: --module= names no namespace");
+                        }
+                        module = m.to_vec();
+                    }
+                    Ok(flags::Item::Flag {
+                        name: b"json",
+                        value: None,
+                        ..
+                    }) => json = true,
+                    Ok(flags::Item::Short(s)) => {
+                        return ctx_err(&q(&[
+                            b"config load: unknown option '",
+                            s,
+                            b"' (ctx config load [--module=<ns>] [--json])",
+                        ]));
+                    }
+                    Ok(flags::Item::Word(w)) => {
+                        return ctx_err(&q(&[
+                            b"config load: unexpected argument '",
+                            w,
+                            b"' (ctx config load [--module=<ns>] [--json])",
+                        ]));
+                    }
+                    Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
+                        return ctx_err(&q(&[
+                            b"config load: unknown option '",
+                            raw,
+                            b"' (ctx config load [--module=<ns>] [--json])",
+                        ]));
+                    }
                 }
             }
             load(LBL, drawer, &module, json, false)
@@ -966,31 +1028,51 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
 /// cfg_assembly_schema's arguments: one namespace and --json.
 fn schema_args(lbl: &[u8], ctx: &[u8], args: &[Vec<u8>]) -> i32 {
     let (mut ns, mut json): (&[u8], bool) = (b"", false);
-    for a in args {
-        if a == b"--json" {
-            json = true;
-        } else if a.starts_with(b"-") {
-            return say(
-                1,
-                &q(&[
-                    lbl,
-                    b": error: unknown option '",
-                    a,
-                    b"' (ERR_INVALID_ARGUMENT)",
-                ]),
-            );
-        } else if !ns.is_empty() {
-            return say(
-                1,
-                &q(&[
-                    lbl,
-                    b": error: unexpected argument '",
-                    a,
-                    b"' (ERR_INVALID_ARGUMENT)",
-                ]),
-            );
-        } else {
-            ns = a;
+    const FLAGS: &[flags::Flag] = &[flags::word(b"json")];
+    let mut rd = flags::Reader::new(FLAGS, args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => {
+                return say(
+                    1,
+                    &q(&[
+                        lbl,
+                        b": error: unknown option '",
+                        s,
+                        b"' (ERR_INVALID_ARGUMENT)",
+                    ]),
+                );
+            }
+            Ok(flags::Item::Word(w)) => {
+                if !ns.is_empty() {
+                    return say(
+                        1,
+                        &q(&[
+                            lbl,
+                            b": error: unexpected argument '",
+                            w,
+                            b"' (ERR_INVALID_ARGUMENT)",
+                        ]),
+                    );
+                }
+                ns = w;
+            }
+            Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
+                return say(
+                    1,
+                    &q(&[
+                        lbl,
+                        b": error: unknown option '",
+                        raw,
+                        b"' (ERR_INVALID_ARGUMENT)",
+                    ]),
+                );
+            }
         }
     }
     schema(lbl, ctx, ns, json)

@@ -2,6 +2,8 @@
 //! text, a column-0 comment never matching; one result per matching entity and section, in
 //! record order, its snippet the first matching line, every exact result scoring 0.
 
+use ctx_storage::flags;
+
 use crate::engine::Engine;
 use crate::model::next_kind;
 use crate::store::Fail;
@@ -155,52 +157,89 @@ pub fn run(e: &mut Engine) -> Result<Vec<u8>, Fail> {
     let mut limit = 20usize;
     let mut entity = b"all".to_vec();
     let mut mode = b"exact".to_vec();
-    for a in &e.args {
-        if let Some(v) = a.strip_prefix(b"--limit=") {
-            if v.is_empty() || !v.iter().all(u8::is_ascii_digit) {
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"limit"),
+        flags::value(b"entity"),
+        flags::value(b"mode"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &e.args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"limit",
+                value: Some(v),
+                ..
+            }) => {
+                if v.is_empty() || !v.iter().all(u8::is_ascii_digit) {
+                    return Err(e.refuse(
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        &q_join(&[b"--limit takes a number, 0 for every result: '", v, b"'"]),
+                    ));
+                }
+                limit = String::from_utf8_lossy(v).parse().unwrap_or(0);
+            }
+            Ok(flags::Item::Flag {
+                name: b"entity",
+                value: Some(v),
+                ..
+            }) => {
+                if !matches!(
+                    v,
+                    b"all" | b"session" | b"task" | b"entry" | b"finding" | b"lane" | b"lane_entry"
+                ) {
+                    return Err(e.refuse(
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        &q_join(&[
+                            b"unknown entity type '",
+                            v,
+                            b"' (session, task, entry, finding, lane, lane_entry, all)",
+                        ]),
+                    ));
+                }
+                entity = v.to_vec();
+            }
+            Ok(flags::Item::Flag {
+                name: b"mode",
+                value: Some(v),
+                ..
+            }) => {
+                if !v.is_empty()
+                    && (!v[0].is_ascii_lowercase()
+                        || !v.iter().all(|&c| {
+                            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-')
+                        }))
+                {
+                    return Err(e.refuse(
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        &q_join(&[b"malformed mode '", v, b"'"]),
+                    ));
+                }
+                mode = v.to_vec();
+            }
+            Ok(flags::Item::Short(s)) => {
                 return Err(e.refuse(
                     1,
                     b"ERR_INVALID_ARGUMENT",
-                    &q_join(&[b"--limit takes a number, 0 for every result: '", v, b"'"]),
+                    &q_join(&[b"unknown option '", s, b"'"]),
                 ));
             }
-            limit = String::from_utf8_lossy(v).parse().unwrap_or(0);
-        } else if let Some(v) = a.strip_prefix(b"--entity=") {
-            if !matches!(
-                v,
-                b"all" | b"session" | b"task" | b"entry" | b"finding" | b"lane" | b"lane_entry"
-            ) {
+            Ok(flags::Item::Word(w)) => {
                 return Err(e.refuse(
                     1,
                     b"ERR_INVALID_ARGUMENT",
-                    &q_join(&[
-                        b"unknown entity type '",
-                        v,
-                        b"' (session, task, entry, finding, lane, lane_entry, all)",
-                    ]),
+                    &q_join(&[b"unknown option '", w, b"'"]),
                 ));
             }
-            entity = v.to_vec();
-        } else if let Some(v) = a.strip_prefix(b"--mode=") {
-            if !v.is_empty()
-                && (!v[0].is_ascii_lowercase()
-                    || !v.iter().all(|&c| {
-                        c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-')
-                    }))
-            {
+            Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
                 return Err(e.refuse(
                     1,
                     b"ERR_INVALID_ARGUMENT",
-                    &q_join(&[b"malformed mode '", v, b"'"]),
+                    &q_join(&[b"unknown option '", raw, b"'"]),
                 ));
             }
-            mode = v.to_vec();
-        } else {
-            return Err(e.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &q_join(&[b"unknown option '", a, b"'"]),
-            ));
         }
     }
     if mode != b"exact" {

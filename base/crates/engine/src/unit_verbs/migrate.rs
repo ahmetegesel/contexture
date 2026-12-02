@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, Once};
 
 use ctx_record::views;
+use ctx_storage::flags;
 use ctx_storage::sys::{env_bytes, is_file, path_of, writable};
 
 use super::wire::{self, cat, line};
@@ -364,33 +365,44 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
-        match a.as_slice() {
-            b"--dry-run" => {
+        match flags::classify(a) {
+            flags::Kind::Flag {
+                name: b"dry-run",
+                value: None,
+            } => {
                 if dry {
                     return wire::unknown(b"migrate", a);
                 }
                 dry = true;
             }
-            b"--sweep" => {
+            flags::Kind::Flag {
+                name: b"sweep",
+                value: None,
+            } => {
                 if sweep {
                     return wire::unknown(b"migrate", a);
                 }
                 sweep = true;
             }
-            b"--delete" => {
+            flags::Kind::Flag {
+                name: b"delete",
+                value: None,
+            } => {
                 if del {
                     return wire::unknown(b"migrate", a);
                 }
                 del = true;
             }
-            _ if a.as_slice() == b"--forward" || a.starts_with(b"--forward=") => {
+            flags::Kind::Flag {
+                name: b"forward",
+                value,
+            } => {
                 if fwd {
                     line(b"migrate: error: --forward is given once per run (ERR_INVALID_ARGUMENT)");
                     return 1;
                 }
                 fwd = true;
-                let v = a.strip_prefix(b"--forward").unwrap_or_default();
-                let v = v.strip_prefix(b"=").unwrap_or(v);
+                let v = value.unwrap_or_default();
                 if let Some(e) = v.iter().position(|&c| c == b'=') {
                     fwd_old = v[..e].to_vec();
                     fwd_new = v[e + 1..].to_vec();
@@ -430,7 +442,13 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if rest.is_empty() {
         return wire::usage(&[USAGE, b"help: ctx unit help migrate"]);
     }
-    if rest[0] == b"--all" {
+    if matches!(
+        flags::classify(&rest[0]),
+        flags::Kind::Flag {
+            name: b"all",
+            value: None
+        }
+    ) {
         if rest.len() > 1 {
             return wire::unknown(b"migrate", &rest[1]);
         }

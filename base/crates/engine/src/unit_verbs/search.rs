@@ -6,6 +6,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 use ctx_record::views::Inputs;
+use ctx_storage::flags;
 use ctx_storage::sys::{path_of, placed};
 
 use super::wire::{self, line};
@@ -42,30 +43,80 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut mode = b"exact".to_vec();
     let mut limit = b"20".to_vec();
     let mut json = false;
-    for a in args {
-        let s = a.as_slice();
-        if let Some(v) = s.strip_prefix(b"--unit=") {
-            only = v.to_vec();
-        } else if s == b"--all" {
-            all = true;
-        } else if let Some(v) = s.strip_prefix(b"--type=") {
-            etype = v.to_vec();
-        } else if let Some(v) = s.strip_prefix(b"--mode=") {
-            mode = v.to_vec();
-        } else if let Some(v) = s.strip_prefix(b"--limit=") {
-            limit = v.to_vec();
-        } else if s == b"--json" {
-            json = true;
-        } else if s == b"--entity" || s.starts_with(b"--entity=") {
-            return refuse(b"--entity is retired: use --type=<type> (ctx unit search \"<query>\" --type=<type>)");
-        } else if s == b"-l" {
-            return refuse(b"-l is retired: use --limit=N");
-        } else if s.first() == Some(&b'-') {
-            return refuse(&wire::cat(&[b"unknown option '", s, b"' (the --flag=value forms: --unit=, --all, --type=, --mode=, --limit=, and --json)"]));
-        } else if query.is_some() {
-            return refuse(b"the unit is a flag now: ctx unit search \"<query>\" --unit=<unit>");
-        } else {
-            query = Some(s.to_vec());
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"unit"),
+        flags::word(b"all"),
+        flags::value(b"type"),
+        flags::value(b"mode"),
+        flags::value(b"limit"),
+        flags::word(b"json"),
+        flags::value(b"entity"),
+        flags::word(b"entity"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"unit",
+                value: Some(v),
+                ..
+            }) => only = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"all",
+                value: None,
+                ..
+            }) => all = true,
+            Ok(flags::Item::Flag {
+                name: b"type",
+                value: Some(v),
+                ..
+            }) => etype = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"mode",
+                value: Some(v),
+                ..
+            }) => mode = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"limit",
+                value: Some(v),
+                ..
+            }) => limit = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Flag {
+                name: b"entity", ..
+            }) => {
+                return refuse(b"--entity is retired: use --type=<type> (ctx unit search \"<query>\" --type=<type>)");
+            }
+            Ok(flags::Item::Short(s)) if s == b"-l" => {
+                return refuse(b"-l is retired: use --limit=N");
+            }
+            Ok(flags::Item::Short(s)) => {
+                return refuse(&wire::cat(&[
+                    b"unknown option '",
+                    s,
+                    b"' (the --flag=value forms: --unit=, --all, --type=, --mode=, --limit=, and --json)",
+                ]));
+            }
+            Ok(flags::Item::Word(w)) => {
+                if query.is_some() {
+                    return refuse(
+                        b"the unit is a flag now: ctx unit search \"<query>\" --unit=<unit>",
+                    );
+                }
+                query = Some(w.to_vec());
+            }
+            Err(raw) => {
+                return refuse(&wire::cat(&[
+                    b"unknown option '",
+                    raw,
+                    b"' (the --flag=value forms: --unit=, --all, --type=, --mode=, --limit=, and --json)",
+                ]));
+            }
+            Ok(flags::Item::Flag { .. }) => {}
         }
     }
     let Some(query) = query else {

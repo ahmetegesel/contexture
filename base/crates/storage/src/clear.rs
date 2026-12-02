@@ -16,6 +16,7 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::process::Command;
 
+use crate::flags;
 use crate::json::{flatten, lines, listed_keys};
 use crate::keyrule::namespace_ok;
 use crate::sys::{
@@ -119,22 +120,31 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     };
     let mut keys: Vec<u8> = Vec::new();
     for x in &a[1..] {
-        if let Some(d) = x.strip_prefix(b"--driver=") {
-            if !sc.driver.is_empty() {
-                sc.refuse(1, INVALID, b"--driver is given twice");
+        match flags::classify(x) {
+            flags::Kind::Flag {
+                name: b"driver",
+                value: Some(d),
+            } => {
+                if !sc.driver.is_empty() {
+                    sc.refuse(1, INVALID, b"--driver is given twice");
+                }
+                sc.driver = d.to_vec();
+                if sc.driver.is_empty() {
+                    sc.refuse(1, INVALID, b"--driver names no driver");
+                }
             }
-            sc.driver = d.to_vec();
-            if sc.driver.is_empty() {
-                sc.refuse(1, INVALID, b"--driver names no driver");
+            flags::Kind::Word(w) => {
+                if sc.ns.is_empty() {
+                    sc.ns = w.to_vec();
+                } else if sc.cmd == b"keys" && keys.is_empty() {
+                    keys = w.to_vec();
+                } else {
+                    sc.need();
+                }
             }
-        } else if x.first() == Some(&b'-') {
-            sc.refuse(1, INVALID, &q(&[b"unknown option '", x, b"'"]));
-        } else if sc.ns.is_empty() {
-            sc.ns = x.clone();
-        } else if sc.cmd == b"keys" && keys.is_empty() {
-            keys = x.clone();
-        } else {
-            sc.need();
+            flags::Kind::Short(_) | flags::Kind::Flag { .. } => {
+                sc.refuse(1, INVALID, &q(&[b"unknown option '", x, b"'"]));
+            }
         }
     }
     if sc.ns.is_empty() || (sc.cmd == b"keys" && keys.is_empty()) {

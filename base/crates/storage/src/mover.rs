@@ -556,11 +556,19 @@ impl Sm {
                 b"the kept data listing left a namespace out: ",
             ),
         ] {
-            let out = self.at(if arg == b"--list" {
-                b"ns.list"
-            } else {
-                b"ns.kept"
-            });
+            let out = self.at(
+                if matches!(
+                    crate::flags::classify(arg),
+                    crate::flags::Kind::Flag {
+                        name: b"list",
+                        value: None
+                    }
+                ) {
+                    b"ns.list"
+                } else {
+                    b"ns.kept"
+                },
+            );
             let rc = self.sm_run(b"/dev/null", &out, &self.at(b"ns.err"), &self.data, &[arg]);
             if rc != 0 {
                 let err = slurp(&self.at(b"ns.err"));

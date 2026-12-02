@@ -8,6 +8,7 @@ pub mod datafile;
 pub mod entry;
 pub mod fail;
 pub mod fields;
+pub mod flags;
 pub mod json;
 pub mod keyrule;
 pub mod lockdir;

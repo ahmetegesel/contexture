@@ -1,6 +1,8 @@
 //! ctx lane record: an append-only lane journal event, its refs, and its thread, isolated
 //! from the unit's main journal.
 
+use ctx_storage::flags;
+
 use crate::unit_verbs::refs_wire;
 use crate::unit_verbs::wire::{self, cat, line};
 use crate::unit_verbs::write_wire::{self, Payload};
@@ -25,58 +27,74 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut json = false;
     let mut refs: Vec<Vec<u8>> = Vec::new();
     let mut positional = 0;
-    let mut i = 2;
-    while i < args.len() {
-        let a = args[i].as_slice();
-        match a {
-            b"-w" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    what = v.clone();
-                }
-            }
-            b"-s" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    slug = v.clone();
-                }
-            }
-            b"-t" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    thread = v.clone();
-                }
-            }
-            b"-r" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    refs.push(v.clone());
-                }
-            }
-            b"--json" => json = true,
-            _ => {
-                if let Some(v) = a.strip_prefix(b"--what=") {
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"what"),
+        flags::value(b"slug"),
+        flags::value(b"thread"),
+        flags::value(b"ref"),
+        flags::word(b"json"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &args[2..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Short(b"-w")) => {
+                if let Some(v) = rd.raw() {
                     what = v.to_vec();
-                } else if let Some(v) = a.strip_prefix(b"--slug=") {
-                    slug = v.to_vec();
-                } else if let Some(v) = a.strip_prefix(b"--thread=") {
-                    thread = v.to_vec();
-                } else if let Some(v) = a.strip_prefix(b"--ref=") {
-                    refs.push(v.to_vec());
-                } else if a.first() == Some(&b'-') {
-                    return wire::unknown(&lbl, a);
-                } else {
-                    positional += 1;
-                    if positional > 1 {
-                        return wire::unknown(&lbl, a);
-                    }
-                    if what.is_empty() {
-                        what = a.to_vec();
-                    }
                 }
             }
+            Ok(flags::Item::Short(b"-s")) => {
+                if let Some(v) = rd.raw() {
+                    slug = v.to_vec();
+                }
+            }
+            Ok(flags::Item::Short(b"-t")) => {
+                if let Some(v) = rd.raw() {
+                    thread = v.to_vec();
+                }
+            }
+            Ok(flags::Item::Short(b"-r")) => {
+                if let Some(v) = rd.raw() {
+                    refs.push(v.to_vec());
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Flag {
+                name: b"what",
+                value: Some(v),
+                ..
+            }) => what = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"slug",
+                value: Some(v),
+                ..
+            }) => slug = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"thread",
+                value: Some(v),
+                ..
+            }) => thread = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"ref",
+                value: Some(v),
+                ..
+            }) => refs.push(v.to_vec()),
+            Ok(flags::Item::Word(w)) => {
+                positional += 1;
+                if positional > 1 {
+                    return wire::unknown(&lbl, w);
+                }
+                if what.is_empty() {
+                    what = w.to_vec();
+                }
+            }
+            Ok(flags::Item::Short(s)) => return wire::unknown(&lbl, s),
+            Ok(flags::Item::Flag { raw, .. }) => return wire::unknown(&lbl, raw),
+            Err(raw) => return wire::unknown(&lbl, raw),
         }
-        i += 1;
     }
     if what.is_empty() {
         line(b"lane record: error: missing required --what parameter");

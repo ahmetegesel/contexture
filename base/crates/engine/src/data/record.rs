@@ -6,6 +6,7 @@
 use std::io::{Read, Write};
 
 use ctx_storage::fields::{self, Action};
+use ctx_storage::flags;
 use ctx_storage::records::{self, Record};
 use ctx_storage::sys::q;
 
@@ -49,33 +50,35 @@ fn forms(lbl: &[u8], args: &[Vec<u8>]) -> Result<Forms, i32> {
     let mut refs = Vec::new();
     let mut block = false;
     for a in args {
-        let (op, rest) = if let Some(v) = a.strip_prefix(b"--unset=") {
-            (b"unset".as_slice(), v)
-        } else if let Some(v) = a.strip_prefix(b"--stdin=") {
-            (b"stdin".as_slice(), v)
-        } else if let Some(v) = a.strip_prefix(b"--add-") {
-            (b"add".as_slice(), v)
-        } else if let Some(v) = a.strip_prefix(b"--remove-") {
-            (b"remove".as_slice(), v)
-        } else if let Some(v) = a.strip_prefix(b"--").filter(|v| v.contains(&b'=')) {
-            (b"set".as_slice(), v)
-        } else {
-            return Err(fail(
-                1,
-                &q(&[
-                    lbl,
-                    b": unknown argument '",
-                    a,
-                    b"' (a write takes --<field>=<value>, --add-<field>=<item>, --remove-<field>=<item>, --unset=<field>, --stdin=<field>, --add-ref=<ref>, --remove-ref=<ref>, or --unset=ref)",
-                ]),
-            ));
-        };
-        let (f, v): (&[u8], &[u8]) = if op == b"unset" || op == b"stdin" {
-            (rest, b"")
-        } else {
-            match rest.iter().position(|&c| c == b'=') {
-                Some(p) => (&rest[..p], &rest[p + 1..]),
-                None => (rest, b""),
+        let (op, f, v): (&[u8], &[u8], &[u8]) = match flags::classify(a) {
+            flags::Kind::Flag {
+                name: b"unset",
+                value: Some(v),
+            } => (b"unset", v, b""),
+            flags::Kind::Flag {
+                name: b"stdin",
+                value: Some(v),
+            } => (b"stdin", v, b""),
+            flags::Kind::Flag { name, value } if name.starts_with(b"add-") => {
+                (b"add", &name[4..], value.unwrap_or_default())
+            }
+            flags::Kind::Flag { name, value } if name.starts_with(b"remove-") => {
+                (b"remove", &name[7..], value.unwrap_or_default())
+            }
+            flags::Kind::Flag {
+                name,
+                value: Some(v),
+            } => (b"set", name, v),
+            _ => {
+                return Err(fail(
+                    1,
+                    &q(&[
+                        lbl,
+                        b": unknown argument '",
+                        a,
+                        b"' (a write takes --<field>=<value>, --add-<field>=<item>, --remove-<field>=<item>, --unset=<field>, --stdin=<field>, --add-ref=<ref>, --remove-ref=<ref>, or --unset=ref)",
+                    ]),
+                ));
             }
         };
         if f.is_empty() {
@@ -369,13 +372,17 @@ pub fn set(c: &Call, args: &[Vec<u8>]) -> i32 {
     let mut expect: Option<Vec<u8>> = None;
     let mut rest: Vec<Vec<u8>> = Vec::new();
     for a in args {
-        if let Some(m) = a.strip_prefix(b"--if-match=") {
-            if expect.is_some() {
-                return fail(1, &q(&[&lbl, b": --if-match is given twice"]));
+        match flags::classify(a) {
+            flags::Kind::Flag {
+                name: b"if-match",
+                value: Some(m),
+            } => {
+                if expect.is_some() {
+                    return fail(1, &q(&[&lbl, b": --if-match is given twice"]));
+                }
+                expect = Some(m.to_vec());
             }
-            expect = Some(m.to_vec());
-        } else {
-            rest.push(a.clone());
+            _ => rest.push(a.clone()),
         }
     }
     let (forms, key) = match split_key(&lbl, &rest) {

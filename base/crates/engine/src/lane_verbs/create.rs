@@ -2,7 +2,7 @@
 //! journal, and the dispatch prompt it prints; a report section name its address could not
 //! carry refuses rc 1 naming the fix.
 
-use ctx_storage::records;
+use ctx_storage::{flags, records};
 
 use crate::unit_verbs::refs_wire;
 use crate::unit_verbs::wire::{self, cat, line};
@@ -371,9 +371,13 @@ fn many(b: &mut Brief, name: &[u8], v: Vec<u8>) {
 }
 
 fn eq_flag(a: &[u8]) -> Option<(&[u8], Vec<u8>)> {
-    let rest = a.strip_prefix(b"--")?;
-    let p = rest.iter().position(|&c| c == b'=')?;
-    Some((&rest[..p], rest[p + 1..].to_vec()))
+    match flags::classify(a) {
+        flags::Kind::Flag {
+            name,
+            value: Some(v),
+        } => Some((name, v.to_vec())),
+        _ => None,
+    }
 }
 
 /// The name before the first ` ::` a report section line carries, or the value whole when it

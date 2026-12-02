@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use ctx_record::views::Inputs;
+use ctx_storage::flags;
 
 use super::wire::{self, line, unknown};
 
@@ -17,11 +18,21 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             b"  --json      output JSON format",
         ]);
     };
-    for a in &args[1..] {
-        if a == b"--json" {
-            json = true;
-        } else {
-            return unknown(b"get", a);
+    const FLAGS: &[flags::Flag] = &[flags::word(b"json")];
+    let mut rd = flags::Reader::new(FLAGS, &args[1..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(b"get", s),
+            Ok(flags::Item::Word(w)) => return unknown(b"get", w),
+            Ok(flags::Item::Flag { name, value, .. }) => {
+                return unknown(b"get", &flags::render(name, value));
+            }
+            Err(raw) => return unknown(b"get", raw),
         }
     }
     if path.first() == Some(&b'-') {

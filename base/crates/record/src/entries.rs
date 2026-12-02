@@ -1,5 +1,7 @@
 //! The journal entries: record, get, list, and closure.
 
+use ctx_storage::flags;
+
 use crate::engine::{ident_valid, Engine};
 use crate::model::{entry_json, entryitem_json, Item, Kind};
 use crate::model::{is_date, is_date_slug};
@@ -256,35 +258,52 @@ impl Engine {
         let mut anchor: Option<Vec<u8>> = None;
         let mut group: Option<Vec<u8>> = None;
         for a in &self.args {
-            if let Some(v) = a.strip_prefix(b"--anchor=A") {
-                if v.is_empty() || !v.iter().all(u8::is_ascii_digit) {
+            match flags::classify(a) {
+                flags::Kind::Flag {
+                    name: b"anchor",
+                    value: Some(v),
+                } => {
+                    let Some(digits) = v.strip_prefix(b"A") else {
+                        return Err(self.refuse(
+                            1,
+                            b"ERR_INVALID_ARGUMENT",
+                            &q_join(&[b"unknown option '", a, b"'"]),
+                        ));
+                    };
+                    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+                        return Err(self.refuse(
+                            1,
+                            b"ERR_INVALID_ARGUMENT",
+                            &q_join(&[b"unknown option '", a, b"'"]),
+                        ));
+                    }
+                    anchor = Some(v.to_vec());
+                }
+                flags::Kind::Flag {
+                    name: b"group",
+                    value: Some(v),
+                } => {
+                    if v.is_empty()
+                        || !v[0].is_ascii_alphanumeric()
+                        || !v
+                            .iter()
+                            .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+                    {
+                        return Err(self.refuse(
+                            1,
+                            b"ERR_INVALID_ARGUMENT",
+                            &q_join(&[b"malformed group in '", a, b"'"]),
+                        ));
+                    }
+                    group = Some(v.to_vec());
+                }
+                _ => {
                     return Err(self.refuse(
                         1,
                         b"ERR_INVALID_ARGUMENT",
                         &q_join(&[b"unknown option '", a, b"'"]),
                     ));
                 }
-                anchor = Some(q_join(&[b"A", v]));
-            } else if let Some(v) = a.strip_prefix(b"--group=") {
-                if v.is_empty()
-                    || !v[0].is_ascii_alphanumeric()
-                    || !v
-                        .iter()
-                        .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-                {
-                    return Err(self.refuse(
-                        1,
-                        b"ERR_INVALID_ARGUMENT",
-                        &q_join(&[b"malformed group in '", a, b"'"]),
-                    ));
-                }
-                group = Some(v.to_vec());
-            } else {
-                return Err(self.refuse(
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &q_join(&[b"unknown option '", a, b"'"]),
-                ));
             }
         }
         let a = self.art(&u, b"journal");

@@ -19,6 +19,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::process::Command;
 
+use crate::flags;
 use crate::posix::b64;
 use crate::sys::{is_dir, is_file, os_bytes, path_of, placed, q, searchable};
 use crate::tool;
@@ -1300,15 +1301,20 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let mut all = false;
     let mut part: Option<Vec<u8>> = None;
     for a in args.iter().map(|s| os_bytes(s)) {
-        if a == b"--all" {
-            all = true;
-        } else if a.first() == Some(&b'-') {
-            bh_bad(&q(&[b"unknown option '", &a, b"'"]));
-        } else {
-            if part.is_some() {
-                bh_bad(PART_NEED);
+        match flags::classify(&a) {
+            flags::Kind::Flag {
+                name: b"all",
+                value: None,
+            } => all = true,
+            flags::Kind::Word(w) => {
+                if part.is_some() {
+                    bh_bad(PART_NEED);
+                }
+                part = Some(w.to_vec());
             }
-            part = Some(a);
+            flags::Kind::Short(_) | flags::Kind::Flag { .. } => {
+                bh_bad(&q(&[b"unknown option '", &a, b"'"]));
+            }
         }
     }
     let mut part = part.unwrap_or_default();

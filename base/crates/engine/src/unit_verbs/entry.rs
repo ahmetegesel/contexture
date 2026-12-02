@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use ctx_record::views::Inputs;
+use ctx_storage::flags;
 
 use std::io::Write;
 
@@ -44,11 +45,19 @@ fn one(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         return 1;
     };
     let mut json = false;
-    for a in &rest[2..] {
-        if a == b"--json" {
-            json = true;
-        } else {
-            return unknown(&label, a);
+    let flags_json: &[flags::Flag] = &[flags::word(b"json")];
+    let mut rd = flags::Reader::new(flags_json, &rest[2..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(&label, s),
+            Ok(flags::Item::Word(w)) => return unknown(&label, w),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw),
+            Err(raw) => return unknown(&label, raw),
         }
     }
     let (func, view): (&[u8], &[u8]) = if sub == b"show" {
@@ -89,19 +98,41 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     }
     let mut json = false;
     let mut cargs = Vec::new();
-    for a in &rest[1..] {
-        if a == b"--json" {
-            json = true;
-        } else if let Some(v) = a.strip_prefix(b"--anchor=") {
-            if !v.is_empty() {
-                cargs.push(a.clone());
+    const FLAGS: &[flags::Flag] = &[
+        flags::word(b"json"),
+        flags::value(b"anchor"),
+        flags::value(b"group"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &rest[1..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Flag {
+                raw,
+                name: b"anchor",
+                value: Some(v),
+            }) => {
+                if !v.is_empty() {
+                    cargs.push(raw.to_vec());
+                }
             }
-        } else if let Some(v) = a.strip_prefix(b"--group=") {
-            if !v.is_empty() {
-                cargs.push(a.clone());
+            Ok(flags::Item::Flag {
+                raw,
+                name: b"group",
+                value: Some(v),
+            }) => {
+                if !v.is_empty() {
+                    cargs.push(raw.to_vec());
+                }
             }
-        } else {
-            return unknown(b"entry list", a);
+            Ok(flags::Item::Short(s)) => return unknown(b"entry list", s),
+            Ok(flags::Item::Word(w)) => return unknown(b"entry list", w),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"entry list", raw),
+            Err(raw) => return unknown(b"entry list", raw),
         }
     }
     let a = wire::call(root, b"entry.list", unit, &cargs, HashMap::new());

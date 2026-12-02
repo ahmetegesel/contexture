@@ -4,7 +4,7 @@
 use std::io::{IsTerminal, Read};
 
 use ctx_record::views::Inputs;
-use ctx_storage::records;
+use ctx_storage::{flags, records};
 
 use crate::unit_verbs::wire::{self, cat, line};
 use crate::unit_verbs::write_wire;
@@ -35,26 +35,30 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     let mut body: Vec<u8> = Vec::new();
     let mut json = false;
-    let mut i = 2;
-    while i < args.len() {
-        let a = args[i].as_slice();
-        match a {
-            b"--json" => json = true,
-            b"-b" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    body = v.clone();
-                }
-            }
-            _ => {
-                if let Some(v) = a.strip_prefix(b"--body=") {
+    const FLAGS: &[flags::Flag] = &[flags::word(b"json"), flags::value(b"body")];
+    let mut rd = flags::Reader::new(FLAGS, &args[2..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(b"-b")) => {
+                if let Some(v) = rd.raw() {
                     body = v.to_vec();
-                } else {
-                    return wire::unknown(&lbl, a);
                 }
             }
+            Ok(flags::Item::Flag {
+                name: b"body",
+                value: Some(v),
+                ..
+            }) => body = v.to_vec(),
+            Ok(flags::Item::Short(s)) => return wire::unknown(&lbl, s),
+            Ok(flags::Item::Word(w)) => return wire::unknown(&lbl, w),
+            Ok(flags::Item::Flag { raw, .. }) => return wire::unknown(&lbl, raw),
+            Err(raw) => return wire::unknown(&lbl, raw),
         }
-        i += 1;
     }
     if body.is_empty() && !std::io::stdin().is_terminal() {
         let mut raw = Vec::new();

@@ -10,6 +10,7 @@ use std::fs;
 use std::io::{self, Write};
 
 use crate::datafile::{self, awk_fields, records, Want};
+use crate::flags;
 use crate::keyrule::namespace_ok;
 use crate::sys::{
     cat, dirname, env_bytes, exists, glob_names, is_dir, is_file, is_root, os_bytes, path_of, q,
@@ -243,7 +244,13 @@ pub fn call(ws: &[u8], args: &[&[u8]]) -> (i32, Vec<u8>, Vec<u8>) {
 
 fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
     let first = a.first().cloned().unwrap_or_default();
-    let listing = first == b"--list" || first == b"--retained";
+    let listing = matches!(
+        flags::classify(&first),
+        flags::Kind::Flag {
+            name: b"list" | b"retained",
+            value: None
+        }
+    );
     let mut want = Want::default();
     if listing {
         if a.len() > 1 {
@@ -258,10 +265,19 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
         }
     } else {
         for arg in &a[a.len().min(1)..] {
-            match arg.as_slice() {
-                b"--with-fallback" if !want.fallback => want.fallback = true,
-                b"--with-fields" if !want.fields => want.fields = true,
-                b"--with-unsearched" if !want.unsearched => want.unsearched = true,
+            match flags::classify(arg) {
+                flags::Kind::Flag {
+                    name: b"with-fallback",
+                    value: None,
+                } if !want.fallback => want.fallback = true,
+                flags::Kind::Flag {
+                    name: b"with-fields",
+                    value: None,
+                } if !want.fields => want.fields = true,
+                flags::Kind::Flag {
+                    name: b"with-unsearched",
+                    value: None,
+                } if !want.unsearched => want.unsearched = true,
                 _ => {
                     out.err(&q(&[
                         b"unexpected argument '",
@@ -285,10 +301,22 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
         return 2;
     }
 
-    if first == b"--retained" {
+    if matches!(
+        flags::classify(&first),
+        flags::Kind::Flag {
+            name: b"retained",
+            value: None
+        }
+    ) {
         return retained(&d, out);
     }
-    if first == b"--list" {
+    if matches!(
+        flags::classify(&first),
+        flags::Kind::Flag {
+            name: b"list",
+            value: None
+        }
+    ) {
         return list(&d, out);
     }
 

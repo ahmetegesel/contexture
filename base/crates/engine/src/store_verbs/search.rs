@@ -2,7 +2,7 @@
 //! record, the store's own exact mode the one it answers.
 
 use ctx_record::store::Store;
-use ctx_storage::records;
+use ctx_storage::{flags, records};
 
 use super::wire;
 
@@ -22,26 +22,59 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut typ: Vec<u8> = Vec::new();
     let mut mode: Vec<u8> = b"exact".to_vec();
     let mut limit: Vec<u8> = b"20".to_vec();
-    for a in args {
-        if let Some(v) = a.strip_prefix(b"--container=") {
-            container = v.to_vec();
-        } else if let Some(v) = a.strip_prefix(b"--type=") {
-            typ = v.to_vec();
-        } else if let Some(v) = a.strip_prefix(b"--mode=") {
-            mode = v.to_vec();
-        } else if let Some(v) = a.strip_prefix(b"--limit=") {
-            limit = v.to_vec();
-        } else if a == b"--json" {
-            json = true;
-        } else if a.first() == Some(&b'-') {
-            return says(
-                &lbl,
-                &wire::cat(&[b"unknown flag '", &wire::escape(a), b"' (", usage(), b")"]),
-            );
-        } else if query.is_some() {
-            return says(&lbl, b"search takes one query");
-        } else {
-            query = Some(a);
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"container"),
+        flags::value(b"type"),
+        flags::value(b"mode"),
+        flags::value(b"limit"),
+        flags::word(b"json"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"container",
+                value: Some(v),
+                ..
+            }) => container = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"type",
+                value: Some(v),
+                ..
+            }) => typ = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"mode",
+                value: Some(v),
+                ..
+            }) => mode = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"limit",
+                value: Some(v),
+                ..
+            }) => limit = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => {
+                return says(
+                    &lbl,
+                    &wire::cat(&[b"unknown flag '", &wire::escape(s), b"' (", usage(), b")"]),
+                );
+            }
+            Ok(flags::Item::Word(w)) => {
+                if query.is_some() {
+                    return says(&lbl, b"search takes one query");
+                }
+                query = Some(w);
+            }
+            Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
+                return says(
+                    &lbl,
+                    &wire::cat(&[b"unknown flag '", &wire::escape(raw), b"' (", usage(), b")"]),
+                );
+            }
         }
     }
     let Some(query) = query else {

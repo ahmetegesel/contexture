@@ -4,6 +4,7 @@
 use std::io::Write;
 
 use ctx_record::views::Inputs;
+use ctx_storage::flags;
 
 use super::wire::{self, cat, line, unknown};
 use super::write_wire;
@@ -40,38 +41,72 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut dry = false;
     let mut npos = 0;
-    for a in args {
-        if let Some(v) = a.strip_prefix(b"--task=") {
-            if !wire::slug_ok(v) {
-                return bad(&cat(&[b"malformed task slug '", v, b"'"]));
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"task"),
+        flags::value(b"entry"),
+        flags::value(b"group"),
+        flags::value(b"finding"),
+        flags::word(b"dry-run"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"task",
+                value: Some(v),
+                ..
+            }) => {
+                if !wire::slug_ok(v) {
+                    return bad(&cat(&[b"malformed task slug '", v, b"'"]));
+                }
+                add(&mut tasks, v);
             }
-            add(&mut tasks, v);
-        } else if let Some(v) = a.strip_prefix(b"--entry=") {
-            if !wire::slug_ok(v) {
-                return bad(&cat(&[b"malformed entry slug '", v, b"'"]));
+            Ok(flags::Item::Flag {
+                name: b"entry",
+                value: Some(v),
+                ..
+            }) => {
+                if !wire::slug_ok(v) {
+                    return bad(&cat(&[b"malformed entry slug '", v, b"'"]));
+                }
+                add(&mut entries, v);
             }
-            add(&mut entries, v);
-        } else if let Some(v) = a.strip_prefix(b"--group=") {
-            if !wire::slug_ok(v) {
-                return bad(&cat(&[b"malformed group '", v, b"'"]));
+            Ok(flags::Item::Flag {
+                name: b"group",
+                value: Some(v),
+                ..
+            }) => {
+                if !wire::slug_ok(v) {
+                    return bad(&cat(&[b"malformed group '", v, b"'"]));
+                }
+                add(&mut groups, v);
             }
-            add(&mut groups, v);
-        } else if let Some(v) = a.strip_prefix(b"--finding=") {
-            if !name_ok(v) {
-                return bad(&cat(&[b"malformed finding NAME '", v, b"'"]));
+            Ok(flags::Item::Flag {
+                name: b"finding",
+                value: Some(v),
+                ..
+            }) => {
+                if !name_ok(v) {
+                    return bad(&cat(&[b"malformed finding NAME '", v, b"'"]));
+                }
+                add(&mut findings, v);
             }
-            add(&mut findings, v);
-        } else if a == b"--dry-run" {
-            dry = true;
-        } else if a.first() == Some(&b'-') {
-            return unknown(b"transfer", a);
-        } else {
-            npos += 1;
-            match npos {
-                1 => src = a.clone(),
-                2 => tgt = a.clone(),
-                _ => return unknown(b"transfer", a),
+            Ok(flags::Item::Flag {
+                name: b"dry-run",
+                value: None,
+                ..
+            }) => dry = true,
+            Ok(flags::Item::Word(w)) => {
+                npos += 1;
+                match npos {
+                    1 => src = w.to_vec(),
+                    2 => tgt = w.to_vec(),
+                    _ => return unknown(b"transfer", w),
+                }
             }
+            Ok(flags::Item::Short(s)) => return unknown(b"transfer", s),
+            Err(raw) => return unknown(b"transfer", raw),
+            Ok(flags::Item::Flag { .. }) => {}
         }
     }
     if npos < 2 {

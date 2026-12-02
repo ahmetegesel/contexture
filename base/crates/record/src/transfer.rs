@@ -1,5 +1,7 @@
 //! The transfer: the open tasks, findings, and entries one unit moves to another in one batch.
 
+use ctx_storage::flags;
+
 use crate::engine::{ident_valid, Engine};
 use crate::model::jstr_list;
 use crate::model::{BlockKind, Kind};
@@ -8,7 +10,13 @@ use crate::text::{jstr, q_join};
 
 impl Engine {
     pub fn f_transfer(&mut self) -> Result<Vec<u8>, Fail> {
-        let dry_flag = self.unit == b"--dry-run";
+        let dry_flag = matches!(
+            flags::classify(&self.unit),
+            flags::Kind::Flag {
+                name: b"dry-run",
+                value: None
+            }
+        );
         let (src, tgt, dry, extra) = if dry_flag {
             (
                 self.arg(0).to_vec(),

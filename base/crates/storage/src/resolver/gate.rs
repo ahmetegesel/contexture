@@ -267,7 +267,11 @@ impl Res {
             }
             b"storage.sweep" if !a.is_empty() => {
                 for arg in &a[1..] {
-                    if let Some(p) = arg.strip_prefix(b"--prefix=") {
+                    if let crate::flags::Kind::Flag {
+                        name: b"prefix",
+                        value: Some(p),
+                    } = crate::flags::classify(arg)
+                    {
                         self.kv_check(Mode::Whole, &ns, b"malformed key prefix", &[p.to_vec()]);
                     }
                 }

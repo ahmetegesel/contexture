@@ -11,6 +11,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use ctx_storage::flags;
 use ctx_storage::sys::{
     enter, is_dir, mkdir_p, os_bytes, path_of, placed, q, remove_scratch, searchable,
 };
@@ -421,7 +422,13 @@ fn timeout(d: &Drawer) -> Result<Duration, i32> {
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     if let [h] = a.as_slice() {
-        if h == b"--help" || h == b"-h" {
+        if matches!(
+            flags::classify(h),
+            flags::Kind::Flag {
+                name: b"help",
+                value: None
+            } | flags::Kind::Short(b"-h")
+        ) {
             out(HELP);
             return 0;
         }
@@ -444,31 +451,88 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     );
     let (mut json, mut module, mut modset, mut modes, mut flags) =
         (false, Vec::new(), false, false, false);
-    for x in &a {
-        if let Some(v) = x.strip_prefix(b"--type=") {
-            ty = v.to_vec();
-            flags = true;
-        } else if let Some(v) = x.strip_prefix(b"--mode=") {
-            mode = v.to_vec();
-            flags = true;
-        } else if let Some(v) = x.strip_prefix(b"--limit=") {
-            limit = v.to_vec();
-            flags = true;
-        } else if let Some(v) = x.strip_prefix(b"--module=") {
-            module = v.to_vec();
-            modset = true;
-            flags = true;
-        } else if x == b"--json" {
-            json = true;
-        } else if x == b"--modes" {
-            modes = true;
-        } else if x.first() == Some(&b'-') {
-            return refuse(&q(&[b"unknown option '", x, b"' (the --flag=value forms: --type=, --mode=, --limit=, --module=, and --json; or --modes)"]));
-        } else if qset {
-            return refuse(&q(&[b"unexpected argument '", x, b"' (one query)"]));
-        } else {
-            query = x.clone();
-            qset = true;
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"type"),
+        flags::value(b"mode"),
+        flags::value(b"limit"),
+        flags::value(b"module"),
+        flags::word(b"json"),
+        flags::word(b"modes"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &a);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"type",
+                value: Some(v),
+                ..
+            }) => {
+                ty = v.to_vec();
+                flags = true;
+            }
+            Ok(flags::Item::Flag {
+                name: b"mode",
+                value: Some(v),
+                ..
+            }) => {
+                mode = v.to_vec();
+                flags = true;
+            }
+            Ok(flags::Item::Flag {
+                name: b"limit",
+                value: Some(v),
+                ..
+            }) => {
+                limit = v.to_vec();
+                flags = true;
+            }
+            Ok(flags::Item::Flag {
+                name: b"module",
+                value: Some(v),
+                ..
+            }) => {
+                module = v.to_vec();
+                modset = true;
+                flags = true;
+            }
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Flag {
+                name: b"modes",
+                value: None,
+                ..
+            }) => modes = true,
+            Ok(flags::Item::Short(s)) => {
+                return refuse(&q(&[
+                    b"unknown option '",
+                    s,
+                    b"' (the --flag=value forms: --type=, --mode=, --limit=, --module=, and --json; or --modes)",
+                ]));
+            }
+            Ok(flags::Item::Word(w)) => {
+                if qset {
+                    return refuse(&q(&[b"unexpected argument '", w, b"' (one query)"]));
+                }
+                query = w.to_vec();
+                qset = true;
+            }
+            Ok(flags::Item::Flag { raw, .. }) => {
+                return refuse(&q(&[
+                    b"unknown option '",
+                    raw,
+                    b"' (the --flag=value forms: --type=, --mode=, --limit=, --module=, and --json; or --modes)",
+                ]));
+            }
+            Err(raw) => {
+                return refuse(&q(&[
+                    b"unknown option '",
+                    raw,
+                    b"' (the --flag=value forms: --type=, --mode=, --limit=, --module=, and --json; or --modes)",
+                ]));
+            }
         }
     }
     if modes {

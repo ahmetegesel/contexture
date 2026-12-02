@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::io::Write;
 
 use ctx_record::views::Inputs;
+use ctx_storage::flags;
 
 use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
@@ -37,12 +38,6 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
         _ => 1,
     }
-}
-
-/// The next argument as a flag's value.
-fn next_value(rest: &[Vec<u8>], i: &mut usize) -> Option<Vec<u8>> {
-    *i += 1;
-    rest.get(*i).cloned()
 }
 
 /// The uppercase NAME a new finding takes.
@@ -100,32 +95,55 @@ fn parse_flags(
         refs: Vec::new(),
         json: false,
     };
-    let mut i = from;
-    while i < rest.len() {
-        let a = rest[i].as_slice();
-        if let Some(v) = a.strip_prefix(b"--summary=") {
-            f.summary = v.to_vec();
-        } else if a == b"-s" {
-            if let Some(v) = next_value(rest, &mut i) {
-                f.summary = v;
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"summary"),
+        flags::value(b"ref"),
+        flags::value(b"supersedes"),
+        flags::word(b"json"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &rest[from..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"summary",
+                value: Some(v),
+                ..
+            }) => f.summary = v.to_vec(),
+            Ok(flags::Item::Short(b"-s")) => {
+                if let Some(v) = rd.raw() {
+                    f.summary = v.to_vec();
+                }
             }
-        } else if let Some(v) = a.strip_prefix(b"--ref=") {
-            f.refs.push(v.to_vec());
-        } else if a == b"-r" {
-            if let Some(v) = next_value(rest, &mut i) {
-                f.refs.push(v);
+            Ok(flags::Item::Flag {
+                name: b"ref",
+                value: Some(v),
+                ..
+            }) => f.refs.push(v.to_vec()),
+            Ok(flags::Item::Short(b"-r")) => {
+                if let Some(v) = rd.raw() {
+                    f.refs.push(v.to_vec());
+                }
             }
-        } else if a.starts_with(b"--supersedes=") {
-            if !supersedes_ok {
-                return Err(unknown(label, a));
+            Ok(flags::Item::Flag {
+                raw,
+                name: b"supersedes",
+                value: Some(v),
+            }) => {
+                if !supersedes_ok {
+                    return Err(unknown(label, raw));
+                }
+                f.supersedes = v.to_vec();
             }
-            f.supersedes = a[13..].to_vec();
-        } else if a == b"--json" {
-            f.json = true;
-        } else {
-            return Err(unknown(label, a));
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => f.json = true,
+            Ok(flags::Item::Short(s)) => return Err(unknown(label, s)),
+            Ok(flags::Item::Word(w)) => return Err(unknown(label, w)),
+            Ok(flags::Item::Flag { raw, .. }) => return Err(unknown(label, raw)),
+            Err(raw) => return Err(unknown(label, raw)),
         }
-        i += 1;
     }
     Ok(f)
 }
@@ -235,11 +253,19 @@ fn show(root: &[u8], rest: &[Vec<u8>]) -> i32 {
         return rc;
     }
     let mut json = false;
-    for a in &rest[2..] {
-        if a == b"--json" {
-            json = true;
-        } else {
-            return unknown(b"finding show", a);
+    let flags_json: &[flags::Flag] = &[flags::word(b"json")];
+    let mut rd = flags::Reader::new(flags_json, &rest[2..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(b"finding show", s),
+            Ok(flags::Item::Word(w)) => return unknown(b"finding show", w),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"finding show", raw),
+            Err(raw) => return unknown(b"finding show", raw),
         }
     }
     if let Some(rc) = write_wire::scratch(root) {
@@ -414,11 +440,19 @@ fn drop(root: &[u8], rest: &[Vec<u8>]) -> i32 {
         return rc;
     }
     let mut json = false;
-    for a in &rest[2..] {
-        if a == b"--json" {
-            json = true;
-        } else {
-            return unknown(b"finding drop", a);
+    let flags_json: &[flags::Flag] = &[flags::word(b"json")];
+    let mut rd = flags::Reader::new(flags_json, &rest[2..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(b"finding drop", s),
+            Ok(flags::Item::Word(w)) => return unknown(b"finding drop", w),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"finding drop", raw),
+            Err(raw) => return unknown(b"finding drop", raw),
         }
     }
     if let Some(rc) = write_wire::scratch(root) {
