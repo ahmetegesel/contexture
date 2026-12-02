@@ -718,7 +718,13 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 return 0;
             }
             b"--stats" => run.stats = true,
-            x if x.starts_with(b"--filter=") => explicit = x[9..].to_vec(),
+            x if x.starts_with(b"--filter=") => {
+                if x.len() == 9 {
+                    err(b"ctx run: --filter= needs a filter name (ctx run --filter=<name>)\n");
+                    return 1;
+                }
+                explicit = x[9..].to_vec();
+            }
             b"--" => {
                 i += 1;
                 break;

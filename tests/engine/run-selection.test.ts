@@ -27,6 +27,12 @@ describe.concurrent('ctx run selection over the fixture sandbox', () => {
     expect(r.stdout).toBe('x\n');
   });
 
+  it('CT-R2: an empty --filter= refuses rc 1 naming the flag and runs no command', async () => {
+    const r = await run(sb, ['run', '--filter=', 'sh', '-c', 'printf RAN']);
+    expect([r.code, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toBe('ctx run: --filter= needs a filter name (ctx run --filter=<name>)\n');
+  });
+
   it('CT-R1: ctx run --help prints the run usage rc 0', async () => {
     const r = await run(sb, ['run', '--help']);
     expect(r.code).toBe(0);
