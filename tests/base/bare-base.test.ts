@@ -103,7 +103,7 @@ const CARD = {
   contract: '4',
   store: ['list', 'get', 'put', 'delete', 'batch', 'scan'],
   search_modes: [{ name: 'exact', description: 'a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver' }],
-  optional: ['store', 'store.promote'],
+  optional: ['store', 'store.promote', 'store.cond'],
 };
 
 describe('the bare base: the posix descriptor, the contract 4 store-only card', () => {
