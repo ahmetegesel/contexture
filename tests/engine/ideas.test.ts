@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { declaredRoot, libraryLock, lockPath } from '../support/drawer';
+import { declaredRoot, lockPath, namespaceLock } from '../support/drawer';
 import type { Run } from '../support/exec';
 import { holdLock, holdMove } from '../support/locks';
 import { ROOT } from '../support/root';
@@ -167,9 +167,9 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     await must(ideas(sb, ['add', 'Taken', '--what=x']));
     const before = state(sb);
     const cases: [args: string[], input: string | Buffer, code: string, message: string][] = [
-      [['Taken', '--what=y'], '', EXISTS, "idea 'Taken' already exists"],
-      [['taken', '--what=y'], '', EXISTS, "idea 'taken' already exists as 'Taken' (ids are unique whatever their case)"],
-      [['TAKEN', '--what=y'], '', EXISTS, "idea 'TAKEN' already exists as 'Taken' (ids are unique whatever their case)"],
+      [['Taken', '--what=y'], '', EXISTS, "key 'Taken' already exists in namespace 'ideas'"],
+      [['taken', '--what=y'], '', EXISTS, "key 'taken' folds onto 'Taken' under ASCII case; keys differing only by case never coexist in namespace 'ideas'"],
+      [['TAKEN', '--what=y'], '', EXISTS, "key 'TAKEN' folds onto 'Taken' under ASCII case; keys differing only by case never coexist in namespace 'ideas'"],
       [['bad id', '--what=y'], '', INV, "malformed id 'bad id' (letters, digits, underscore, and dash, starting with a letter or digit)"],
       [['-x'], '', INV, 'add takes the id first (usage: ctx ideas add <id> [flags])'],
       [['fresh'], '', SV, "field 'what' is required and absent"],
@@ -489,10 +489,10 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     expect((await ideas(sb, ['get', 'bare'])).stdout).toBe('what ::\n  stored with no status\nwhy ::\n  a why\nstatus: "OPEN"\nref: "ideas#bare"\n');
   });
 
-  it('[the-engine-r-uv5a3] set waits on a held ideas library lock and lands once it is released', async () => {
+  it('[the-engine-r-uv5a3] set waits on the storage namespace lock and lands once it is released', async () => {
     const sb = sandbox();
     await must(ideas(sb, ['add', 'locked', '--what=w']));
-    const release = holdLock(sb, libraryLock('ideas'), 'live');
+    const release = holdLock(sb, namespaceLock('ideas'), 'live');
     const pending = ideas(sb, ['set', 'locked', '--why=written after the release', '--add-ref=ideas#locked']);
     expect(await waitFor(() => false, 1500)).toBe(false);
     expect(readFileSync(join(dataRoot(sb), 'locked'), 'utf8')).not.toContain('why ::');
@@ -500,7 +500,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     const r = await pending;
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'locked\n', '']);
     expect(readFileSync(join(dataRoot(sb), 'locked'), 'utf8')).toContain('why ::\n  written after the release\n');
-    expect(existsSync(lockPath(sb, libraryLock('ideas')))).toBe(false);
+    expect(existsSync(lockPath(sb, namespaceLock('ideas')))).toBe(false);
   }, 30_000);
 
   it('list is complete and uncapped in id order, --json answers every record whole, and a bad filter refuses naming it', async () => {
@@ -574,13 +574,13 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     expect([miss.code, miss.stderr]).toEqual([1, "record: error: ref 'ideas#absent': target not found (ERR_ENTITY_NOT_FOUND)\n"]);
   });
 
-  it('[the-engine-r-uv5a3] the writers serialize under the ideas library lock: concurrent adds of one id leave one idea, and a pick waits on a held lock', async () => {
+  it('[the-engine-r-uv5a3] the writers serialize through the storage layer: concurrent adds of one id leave one idea, and a pick waits on a held namespace lock', async () => {
     const sb = sandbox();
     const runs = await Promise.all([1, 2, 3, 4].map((n) => ideas(sb, ['add', 'same', `--what=writer ${n}`])));
     expect(runs.filter((r) => r.code === 0)).toHaveLength(1);
     const lost = runs.filter((r) => r.code === 1);
     expect(lost).toHaveLength(3);
-    for (const r of lost) expect(r.stderr).toBe(`ideas add: error: idea 'same' already exists (${EXISTS})\n`);
+    for (const r of lost) expect(r.stderr).toBe(`ideas add: error: key 'same' already exists in namespace 'ideas' (${EXISTS})\n`);
     expect(state(sb).match(/^same=/gm)).toHaveLength(1);
     for (const n of [1, 2, 3]) await must(ideas(sb, ['add', `raced-${n}`, '--what=r']));
     for (const n of [1, 2, 3]) {
@@ -588,14 +588,14 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
       expect(moves.filter((r) => r.code === 0)).toHaveLength(1);
       for (const r of moves.filter((m) => m.code !== 0)) expect(r.stderr).toMatch(new RegExp(`^ideas (pick|drop): error: idea 'raced-${n}' is (PICKED|DROPPED); (pick|drop) moves only from OPEN \\(${MOVE}\\)\\n$`));
     }
-    const release = holdLock(sb, libraryLock('ideas'), 'live');
+    const release = holdLock(sb, namespaceLock('ideas'), 'live');
     const pending = ideas(sb, ['pick', 'same', '--by=demo']);
     expect(await waitFor(() => false, 1500)).toBe(false);
     expect(readFileSync(join(dataRoot(sb), 'same'), 'utf8')).toContain('status: "OPEN"');
     release();
     const r = await pending;
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'same\n', '']);
-    expect(existsSync(lockPath(sb, libraryLock('ideas')))).toBe(false);
+    expect(existsSync(lockPath(sb, namespaceLock('ideas')))).toBe(false);
   }, 30_000);
 
   it('[the-engine-r-mvf01] while storage is being moved, add and pick refuse rc 2 under their own names with the freeze\'s message and code, and every view reads unchanged', async () => {

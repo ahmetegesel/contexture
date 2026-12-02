@@ -1,15 +1,14 @@
 #!/bin/sh
 # ideas: the private worker behind the ideas verbs. It carries no summary line, so the engine
 # never lists it as a verb; each verb is a thin wrapper that execs it with its act name. Its
-# one door to the data is the storage layer's module library, which serves this module's own
+# one door to the data is the private ctx _data doorway, which serves this module's own
 # namespace alone and checks every write against the field lines of the module's data file.
-# The module keeps what the library does not: the ref field (the reserved built in list of
-# full addresses, each checked here), the pairings of picked_by with PICKED and reason with
-# DROPPED and the OPEN only moves (pick and drop alone; set edits any field free of them),
-# and no delete.
+# The module keeps what the doorway does not: the pairing rules of picked_by with PICKED and
+# reason with DROPPED, the OPEN only moves (pick and drop alone; set edits any field free of
+# them), the owner get check of a ref, and no delete.
 #
 # Every refusal is rc 1 or 2 with one stderr line, ideas <verb>: error: <message> (<CODE>),
-# a library refusal re-framed under the verb's name; a write refusal writes nothing.
+# a doorway refusal re-framed under the verb's name; a write refusal writes nothing.
 set -u
 
 verb=${1:-}
@@ -32,18 +31,11 @@ FN="$ME $verb"
 CTXB=${CTX_BIN:-$CTX_ROOT/.contexture/ctx}
 
 REC_AWK=$MOD/lib/idea.awk
-LIB=$CTX_ROOT/.contexture/storage/scripts/library
-[ -f "$LIB" ] || die 2 ERR_DRIVER_NOT_FOUND 'the storage layer library is not installed'
-CTX_STORE_ROOT=$CTX_ROOT
-export CTX_STORE_ROOT
-. "$LIB"
-CORE=${LIB%/library}
 
 scratch=${CTX_SCRATCH_ROOT:-$CTX_ROOT/.contexture/tmp}
 mkdir -p "$scratch" 2>/dev/null
 SCR=$(mktemp -d "$scratch/ideas.XXXXXX" 2>/dev/null) || die 2 ERR_STORAGE_WRITE 'cannot make the verb scratch'
 cleanup() {
-  lib_unlock
   rm -rf "$SCR"
 }
 trap 'cleanup' EXIT
@@ -58,42 +50,7 @@ CONTAINER=ideas
 TYPE=idea
 STATUSES='OPEN|PICKED|DROPPED'
 
-reframe() {
-  rf_line=$(sed -n 1p "$SCR/err")
-  printf '%s: error: %s\n' "$FN" "${rf_line#*: error: }" >&2
-}
-
-# lib_or_die <function> [args...]: one library call; a refusal re-framed, its rc the exit
-lib_or_die() {
-  "$@" 2> "$SCR/err"
-  lod_rc=$?
-  [ "$lod_rc" -eq 0 ] && return 0
-  reframe
-  exit "$lod_rc"
-}
-
-rec() {
-  REC_MODE=$1 REC_ARG=${2:-} awk -f "$REC_AWK"
-}
-
-# word_ok <word>: the slug rule of ids and units: letters, digits, underscore, and dash,
-# starting with a letter or digit
-word_ok() {
-  case "$1" in
-    [ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789]*) ;;
-    *) return 1 ;;
-  esac
-  case "$1" in
-    *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) return 1 ;;
-  esac
-  return 0
-}
-
-id_arg() {
-  word_ok "$1" || die 1 ERR_INVALID_ARGUMENT "malformed id '$(store_lib_escape "$1")' (letters, digits, underscore, and dash, starting with a letter or digit)"
-}
-
-# one_line <flag> <value>: a flag value holds no newline or carriage return
+# one_line <flag> <value> [<hint>]: a flag value holds no newline or carriage return
 one_line() {
   case "$2" in *"$NL"*|*"$CR"*) die 1 ERR_INVALID_ARGUMENT "$1 takes one line$3" ;; esac
 }
@@ -131,31 +88,127 @@ date_ok() {
   }' < /dev/null
 }
 
-# keys: every stored id, one per line, bytewise
-keys() {
-  lib_or_die store_list > "$SCR/list.json"
-  awk -f "$CORE/json.awk" < "$SCR/list.json" | sed -n 's/^keys\.[0-9][0-9]*=//p'
+# word_ok <word>: the slug rule of ids and units: letters, digits, underscore, and dash,
+# starting with a letter or digit
+word_ok() {
+  case "$1" in
+    [ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789]*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) return 1 ;;
+  esac
+  return 0
 }
 
-# id_free <id>: refuses an id an idea holds, in any case
-id_free() {
-  keys > "$SCR/keys"
-  if if_twin=$(IF_ID=$(printf '%s\n' "$1" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz') awk 'tolower($0) == ENVIRON["IF_ID"] { print; found = 1; exit } END { exit !found }' "$SCR/keys"); then
-    [ "$if_twin" = "$1" ] && die 1 ERR_ENTITY_EXISTS "idea '$1' already exists"
-    die 1 ERR_ENTITY_EXISTS "idea '$1' already exists as '$if_twin' (ids are unique whatever their case)"
-  fi
+id_arg() {
+  word_ok "$1" || die 1 ERR_INVALID_ARGUMENT "malformed id '$1' (letters, digits, underscore, and dash, starting with a letter or digit)"
 }
 
-# load <id> <record file>: the idea with its read defaults filled; a missing one refused
-load() {
-  fields_get "$1" "$2" 2> "$SCR/err"
-  ld_rc=$?
-  [ "$ld_rc" -eq 0 ] && return 0
-  if [ "$ld_rc" -eq 1 ] && grep -q '(ERR_ENTITY_NOT_FOUND)$' "$SCR/err" && grep -q "^fields.get: error: key '" "$SCR/err"; then
-    die 1 ERR_ENTITY_NOT_FOUND "idea '$1' not found"
-  fi
+# ref_shape <ref>: a reference is <owner>#<path>, one token without blanks, control
+# characters, or double quotes; the owner is a lowercase word
+ref_shape() {
+  RS_REF=$1 LC_ALL=C awk 'BEGIN {
+    for (i = 0; i < 256; i++) ORD[sprintf("%c", i)] = i
+    v = ENVIRON["RS_REF"]; h = index(v, "#")
+    if (v == "" || h <= 1 || h >= length(v)) exit 1
+    for (i = 1; i <= length(v); i++) {
+      o = ORD[substr(v, i, 1)]
+      if (o <= 32 || o == 34 || o == 127) exit 1
+    }
+    o = substr(v, 1, h - 1)
+    if (substr(o, 1, 1) !~ /[a-z0-9]/) exit 1
+    for (i = 1; i <= length(o); i++) if (substr(o, i, 1) !~ /[a-z0-9._-]/) exit 1
+    exit 0
+  }'
+}
+
+ref_add_check() {
+  ref_shape "$1" || die 1 ERR_INVALID_ARGUMENT "malformed ref '$1': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes"
+}
+
+# try_data <out> <args...>: one doorway call, its stdout in <out>, stderr in $SCR/err, its rc
+# in DRC
+try_data() {
+  td_out=$1
+  shift
+  "$CTXB" _data "$@" > "$td_out" 2> "$SCR/err"
+  DRC=$?
+}
+
+# reframe: the doorway's line under the verb's name, its record verb prefix and a missing code
+# settled so every refusal keeps the module's one-line coded shape
+reframe() {
+  rf_line=$(sed -n 1p "$SCR/err")
+  rf_line=${rf_line#*: error: }
+  case "$rf_line" in
+    record-put:\ *|record-set:\ *|record-check:\ *|record-get:\ *) rf_line=${rf_line#*: } ;;
+  esac
+  case "$rf_line" in
+    *"(ERR_"*) ;;
+    *) rf_line="$rf_line (ERR_INVALID_ARGUMENT)" ;;
+  esac
+  printf '%s: error: %s\n' "$FN" "$rf_line" >&2
+}
+
+data_or_die() {
+  data_out=$1
+  shift
+  try_data "$data_out" "$@"
+  [ "$DRC" -eq 0 ] && return 0
   reframe
-  exit "$ld_rc"
+  exit "$DRC"
+}
+
+missing_idea() {
+  die 1 ERR_ENTITY_NOT_FOUND "idea '$1' not found"
+}
+
+# answer_fp <answer file>: the fingerprint the doorway answered
+answer_fp() {
+  sed -n 's/.*"fingerprint":"\([0-9a-f][0-9a-f]*\)".*/\1/p' "$1"
+}
+
+# get_raw_missing <id>: the stored record into $SCR/rec and its fingerprint into FP; a missing
+# idea refuses under the module's own line
+get_raw_missing() {
+  try_data "$SCR/raw" get --raw "$1"
+  if [ "$DRC" -ne 0 ]; then
+    case "$(sed -n 1p "$SCR/err")" in
+      *"(ERR_ENTITY_NOT_FOUND)"*) missing_idea "$1" ;;
+    esac
+    reframe
+    exit "$DRC"
+  fi
+  gr_line=$(sed -n 1p "$SCR/raw")
+  case "$gr_line" in
+    "fingerprint: "*) FP=${gr_line#fingerprint: } ;;
+    *) die 2 ERR_STORAGE_READ 'the storage layer answered no fingerprint' ;;
+  esac
+  tail -n +2 "$SCR/raw" > "$SCR/rec"
+}
+
+# load_fields: the data file's field lines into $SCR/decl, the read defaults' source
+load_fields() {
+  data_or_die "$SCR/fields.json" fields
+  REC_MODE=fields awk -f "$REC_AWK" < "$SCR/fields.json" > "$SCR/decl" || die 2 ERR_STORAGE_READ 'the storage layer answered malformed fields'
+}
+
+# eff: the record on stdin with the declaration's static defaults filled
+eff() {
+  REC_MODE=effective REC_DECL="$SCR/decl" awk -f "$REC_AWK"
+}
+
+rec() {
+  REC_MODE=$1 REC_ARG=${2:-} awk -f "$REC_AWK"
+}
+
+# block_in <field>: this program's stdin as the one block of <field>, blank only refused later
+block_in() {
+  [ ! -s "$SCR/stdin.used" ] || die 1 ERR_INVALID_ARGUMENT "one block per call: --stdin names '$(cat "$SCR/stdin.used")' already"
+  printf '%s' "$1" > "$SCR/stdin.used"
+  cat > "$SCR/block"
+  [ "$(tr -d ' \t\n' < "$SCR/block" | wc -c)" -eq 0 ] && : > "$SCR/block"
 }
 
 # print_record <id> <record file>
@@ -167,20 +220,6 @@ print_record() {
   else
     cat "$2"
   fi
-}
-
-# block_act <field> <file>: one block action for the file's bytes
-block_act() {
-  ba_v=$("$CORE/store-b64" "$2") || die 2 ERR_STORAGE_READ "cannot encode field '$1'"
-  printf 'block\t%s\t%s\n' "$1" "$ba_v" >> "$SCR/acts"
-}
-
-# ref_add <ref>: one ref checked for its shape and kept once, in order
-ref_add() {
-  lib_utf8_ok "$1" || die 1 ERR_INVALID_ARGUMENT "field 'ref': the value is not valid UTF-8"
-  lib_ref_ok "$FN" "$1" || exit $?
-  grep -Fqx -- "$1" "$SCR/refs" && die 1 ERR_INVALID_ARGUMENT "field 'ref' already holds '$1'"
-  printf '%s\n' "$1" >> "$SCR/refs"
 }
 
 # owner_kind <owner>: has (the owner answers get), noget (installed, no get verb), or none;
@@ -198,7 +237,7 @@ owner_kind() {
   fi
 }
 
-# refs_exist: each kept ref names something that exists, checked before any lock: a file#
+# refs_exist: each added ref names something that exists, checked before any write: a file#
 # path by the module (inside the workspace it must exist, outside it the shape alone, the
 # symbol never), every other owner through its own ctx <owner> get <path>
 refs_exist() {
@@ -236,23 +275,66 @@ refs_exist() {
   done < "$SCR/refs"
 }
 
+# write_retry <id> <args file> <stdin file>: one conditioned record-set, re-read and retried
+# on a conflict, bounded; prints the id on success
+write_retry() {
+  wr_id=$1
+  wr_args=$2
+  wr_in=$3
+  wr_try=0
+  while [ "$wr_try" -lt 5 ]; do
+    wr_try=$((wr_try + 1))
+    get_raw_missing "$wr_id"
+    set -- record-set "$wr_id" "--if-match=$FP"
+    while IFS= read -r wr_a; do
+      set -- "$@" "$wr_a"
+    done < "$wr_args"
+    try_data "$SCR/out" "$@" < "$wr_in"
+    if [ "$DRC" -eq 0 ]; then
+      printf '%s\n' "$wr_id"
+      return 0
+    fi
+    if grep -q '(ERR_CONFLICT)' "$SCR/err" && [ "$wr_try" -lt 5 ]; then
+      continue
+    fi
+    reframe
+    return "$DRC"
+  done
+  reframe
+  return 1
+}
+
 # move <id> <to> <field> <value>: one OPEN idea moved to the status with its paired field, in
-# one checked write; the other paired field, stored, would stay beside the wrong status, so it
-# refuses
+# one conditioned write; the other paired field, stored, would stay beside the wrong status, so
+# it refuses
 move() {
   mv_other=picked_by
   mv_pair=PICKED
   [ "$3" = picked_by ] && { mv_other=reason; mv_pair=DROPPED; }
-  lib_or_die lib_lock
-  load "$1" "$SCR/rec"
-  mv_st=$(rec values status < "$SCR/rec")
-  [ "$mv_st" = OPEN ] || die 1 ERR_INVALID_TRANSITION "idea '$1' is $mv_st; $verb moves only from OPEN"
-  if [ -n "$(rec values "$mv_other" < "$SCR/rec")" ]; then
-    die 1 ERR_SCHEMA_VIOLATION "idea '$1' holds field '$mv_other', which pairs only with status $mv_pair, so $verb would leave it beside $2"
-  fi
-  printf 'set\tstatus\t%s\nset\t%s\t%s\n' "$2" "$3" "$(store_lib_escape "$4")" > "$SCR/acts"
-  lib_or_die fields_set "$1" "$SCR/acts" "$SCR/new"
-  printf '%s\n' "$1"
+  load_fields
+  mv_try=0
+  while [ "$mv_try" -lt 5 ]; do
+    mv_try=$((mv_try + 1))
+    get_raw_missing "$1"
+    eff < "$SCR/rec" > "$SCR/eff"
+    mv_st=$(rec values status < "$SCR/eff")
+    [ "$mv_st" = OPEN ] || die 1 ERR_INVALID_TRANSITION "idea '$1' is $mv_st; $verb moves only from OPEN"
+    if [ -n "$(rec values "$mv_other" < "$SCR/eff")" ]; then
+      die 1 ERR_SCHEMA_VIOLATION "idea '$1' holds field '$mv_other', which pairs only with status $mv_pair, so $verb would leave it beside $2"
+    fi
+    try_data "$SCR/out" record-set "$1" "--if-match=$FP" "--status=$2" "--$3=$4"
+    if [ "$DRC" -eq 0 ]; then
+      printf '%s\n' "$1"
+      return 0
+    fi
+    if grep -q '(ERR_CONFLICT)' "$SCR/err" && [ "$mv_try" -lt 5 ]; then
+      continue
+    fi
+    reframe
+    exit "$DRC"
+  done
+  reframe
+  exit 1
 }
 
 json=0
@@ -263,14 +345,16 @@ case "$verb" in
     for a in "$@"; do
       case "$a" in
         --json) json=1 ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(store_lib_escape "$a")' (usage: ctx $ME get <id> [--json])" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (usage: ctx $ME get <id> [--json])" ;;
         *) [ -z "$gid" ] || die 1 ERR_INVALID_ARGUMENT "get takes one id (usage: ctx $ME get <id> [--json])"; gid=$a ;;
       esac
     done
     [ -n "$gid" ] || die 1 ERR_INVALID_ARGUMENT "usage: ctx $ME get <id> [--json]"
     id_arg "$gid"
-    load "$gid" "$SCR/rec"
-    print_record "$gid" "$SCR/rec"
+    load_fields
+    get_raw_missing "$gid"
+    eff < "$SCR/rec" > "$SCR/eff"
+    print_record "$gid" "$SCR/eff"
     exit 0
     ;;
   list)
@@ -280,27 +364,20 @@ case "$verb" in
         --json) json=1 ;;
         --status=*) want=${a#--status=}
           [ -n "$want" ] || die 1 ERR_INVALID_ARGUMENT "field 'status': an empty filter value"
-          status_ok "$want" || die 1 ERR_INVALID_ARGUMENT "field 'status': '$(store_lib_escape "$want")' is not one of $STATUSES" ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(store_lib_escape "$a")' (usage: ctx $ME list [--status=$STATUSES] [--json])" ;;
+          status_ok "$want" || die 1 ERR_INVALID_ARGUMENT "field 'status': '$want' is not one of $STATUSES" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (usage: ctx $ME list [--status=$STATUSES] [--json])" ;;
         *) die 1 ERR_INVALID_ARGUMENT "list takes no operand (usage: ctx $ME list [--status=$STATUSES] [--json])" ;;
       esac
     done
-    lib_or_die fields_own "$SCR/decl"
-    keys > "$SCR/keys"
-    : > "$SCR/targets"
-    n=0
-    while IFS= read -r k; do
-      n=$((n + 1))
-      printf '%s\t%s\n' "$k" "$SCR/r.$n" >> "$SCR/targets"
-    done < "$SCR/keys"
-    [ "$n" -eq 0 ] || lib_or_die store_get_into "$SCR/targets" > /dev/null
+    load_fields
+    data_or_die "$SCR/scan.json" scan
+    REC_MODE=scan REC_OUT="$SCR" awk -f "$REC_AWK" < "$SCR/scan.json" > "$SCR/map" || die 2 ERR_STORAGE_READ 'the storage layer answered a malformed scan'
     [ "$json" = 1 ] && printf '{"container":"%s","records":[' "$CONTAINER"
     first=1
     count=0
-    n=0
-    while IFS= read -r k; do
-      n=$((n + 1))
-      lib_or_die fields_effective "$SCR/decl" "$SCR/r.$n" > "$SCR/r.$n.eff"
+    while IFS='	' read -r n k; do
+      [ -n "$k" ] || continue
+      eff < "$SCR/r.$n" > "$SCR/r.$n.eff"
       [ "$(rec values status < "$SCR/r.$n.eff")" = "$want" ] || continue
       count=$((count + 1))
       if [ "$json" = 1 ]; then
@@ -312,7 +389,7 @@ case "$verb" in
       else
         rec text "$k" < "$SCR/r.$n.eff"
       fi
-    done < "$SCR/keys"
+    done < "$SCR/map"
     [ "$json" = 1 ] && printf '],"total":%s}\n' "$count"
     exit 0
     ;;
@@ -321,8 +398,11 @@ case "$verb" in
     aid=$1
     shift
     case "$aid" in -*) die 1 ERR_INVALID_ARGUMENT "add takes the id first (usage: ctx $ME add <id> [flags])" ;; esac
-    : > "$SCR/acts"
+    : > "$SCR/args"
     : > "$SCR/refs"
+    : > "$SCR/block"
+    what_set=0
+    why_set=0
     given=" "
     for a in "$@"; do
       case "$a" in
@@ -341,40 +421,56 @@ case "$verb" in
           af=${af%%=*}
           one_line "--$af" "$av" " (a block comes on stdin: --stdin=$af)"
           blank "$av" && die 1 ERR_INVALID_ARGUMENT "field '$af': an empty value"
-          printf '%s' "$av" > "$SCR/val"
-          block_act "$af" "$SCR/val"
+          printf '%s' "$av" > "$SCR/b.$af"
+          [ "$af" = what ] && what_set=1
+          [ "$af" = why ] && why_set=1
           ;;
         --stdin=what|--stdin=why)
           af=${a#--stdin=}
-          [ ! -s "$SCR/stdin.used" ] || die 1 ERR_INVALID_ARGUMENT "one block per call: --stdin names '$(cat "$SCR/stdin.used")' already"
-          printf '%s' "$af" > "$SCR/stdin.used"
-          cat > "$SCR/block"
-          # a block of only blanks and newlines goes to the write empty, refused as the empty one is
-          [ "$(tr -d ' \t\n' < "$SCR/block" | wc -c)" -eq 0 ] && : > "$SCR/block"
-          block_act "$af" "$SCR/block"
+          block_in "$af"
+          mv "$SCR/block" "$SCR/b.$af"
+          [ "$af" = what ] && what_set=1
+          [ "$af" = why ] && why_set=1
           ;;
-        --stdin=*) die 1 ERR_INVALID_ARGUMENT "add reads one block of what or why on stdin, not '$(store_lib_escape "${a#--stdin=}")'" ;;
+        --stdin=*) die 1 ERR_INVALID_ARGUMENT "add reads one block of what or why on stdin, not '${a#--stdin=}'" ;;
         --dumped=*)
           ad=${a#--dumped=}
-          date_ok "$ad" || die 1 ERR_INVALID_ARGUMENT "field 'dumped': '$(store_lib_escape "$ad")' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"
-          printf 'set\tdumped\t%s\n' "$ad" >> "$SCR/acts"
+          date_ok "$ad" || die 1 ERR_INVALID_ARGUMENT "field 'dumped': '$ad' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"
+          printf -- '--dumped=%s\n' "$ad" >> "$SCR/args"
           ;;
-        --ref=*) ref_add "${a#--ref=}" ;;
-        *) die 1 ERR_INVALID_ARGUMENT "unknown argument '$(store_lib_escape "$a")' (add takes --what, --why, --stdin=what or --stdin=why, --ref, and --dumped)" ;;
+        --ref=*)
+          rv=${a#--ref=}
+          ref_add_check "$rv"
+          grep -Fqx -- "$rv" "$SCR/refs" || printf '%s\n' "$rv" >> "$SCR/refs"
+          printf -- '--add-ref=%s\n' "$rv" >> "$SCR/args"
+          ;;
+        *) die 1 ERR_INVALID_ARGUMENT "unknown argument '$a' (add takes --what, --why, --stdin=what or --stdin=why, --ref, and --dumped)" ;;
       esac
     done
     id_arg "$aid"
     refs_exist
-    lib_or_die lib_lock
-    id_free "$aid"
-    if [ -s "$SCR/refs" ]; then
-      lib_or_die fields_own "$SCR/decl"
-      : > "$SCR/empty"
-      lib_or_die fields_apply "$SCR/decl" "$SCR/empty" "$SCR/acts" "$SCR/new"
-      while IFS= read -r r; do printf 'ref: "%s"\n' "$(store_lib_escape "$r")"; done < "$SCR/refs" >> "$SCR/new"
-      lib_or_die store_put "$aid" < "$SCR/new" > /dev/null
-    else
-      lib_or_die fields_put "$aid" "$SCR/acts" "$SCR/new"
+    : > "$SCR/in"
+    set -- record-put "$aid"
+    while IFS= read -r aa; do
+      set -- "$@" "$aa"
+    done < "$SCR/args"
+    if [ "$what_set" = 1 ]; then
+      set -- "$@" --stdin=what
+      cp "$SCR/b.what" "$SCR/in"
+    fi
+    try_data "$SCR/out" "$@" < "$SCR/in"
+    [ "$DRC" -eq 0 ] || { reframe; exit "$DRC"; }
+    if [ "$why_set" = 1 ]; then
+      c_fp=$(answer_fp "$SCR/out")
+      [ -n "$c_fp" ] || die 2 ERR_STORAGE_READ 'the storage layer answered no fingerprint'
+      try_data "$SCR/out2" record-set "$aid" "--if-match=$c_fp" --stdin=why < "$SCR/b.why"
+      if [ "$DRC" -ne 0 ]; then
+        ad_line=$(sed -n 1p "$SCR/err")
+        ad_rc=$DRC
+        try_data "$SCR/rollback" delete "$aid" "--if-match=$c_fp"
+        printf '%s: error: %s\n' "$FN" "${ad_line#*: error: }" >&2
+        exit "$ad_rc"
+      fi
     fi
     printf '%s\n' "$aid"
     exit 0
@@ -387,7 +483,7 @@ case "$verb" in
     for a in "$@"; do
       case "$a" in
         "$mflag"=*) [ "$mset" = 0 ] || die 1 ERR_INVALID_ARGUMENT "field '$mf' is given twice"; mval=${a#"$mflag"=}; mset=1 ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(store_lib_escape "$a")' (usage: ctx $ME $verb <id> $mflag=$mwhat)" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (usage: ctx $ME $verb <id> $mflag=$mwhat)" ;;
         *) [ -z "$mid" ] || die 1 ERR_INVALID_ARGUMENT "$verb takes one id (usage: ctx $ME $verb <id> $mflag=$mwhat)"; mid=$a ;;
       esac
     done
@@ -396,7 +492,7 @@ case "$verb" in
     [ "$mset" = 1 ] || die 1 ERR_INVALID_ARGUMENT "$verb needs $mflag=$mwhat: field '$mf' pairs with status $mto"
     [ -n "$mval" ] || die 1 ERR_INVALID_ARGUMENT "field '$mf': an empty value"
     if [ "$verb" = pick ]; then
-      word_ok "$mval" || die 1 ERR_INVALID_ARGUMENT "field 'picked_by': '$(store_lib_escape "$mval")' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)"
+      word_ok "$mval" || die 1 ERR_INVALID_ARGUMENT "field 'picked_by': '$mval' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)"
     else
       blank "$mval" && die 1 ERR_INVALID_ARGUMENT "field '$mf': an empty value"
     fi
@@ -409,101 +505,113 @@ case "$verb" in
     sid=$1
     shift
     case "$sid" in -*) die 1 ERR_INVALID_ARGUMENT "set takes the id first (usage: ctx $ME set <id> [flags])" ;; esac
-    : > "$SCR/acts"
+    : > "$SCR/args"
     : > "$SCR/refs"
-    : > "$SCR/refacts"
+    : > "$SCR/blocks"
+    : > "$SCR/block"
     given=" "
     for a in "$@"; do
       case "$a" in
         --add-ref=*)
           sv=${a#--add-ref=}
-          lib_utf8_ok "$sv" || die 1 ERR_INVALID_ARGUMENT "field 'ref': the value is not valid UTF-8"
-          lib_ref_ok "$FN" "$sv" || exit $?
+          ref_add_check "$sv"
           grep -Fqx -- "$sv" "$SCR/refs" || printf '%s\n' "$sv" >> "$SCR/refs"
-          printf 'add\t%s\n' "$sv" >> "$SCR/refacts"
+          printf -- '--add-ref=%s\n' "$sv" >> "$SCR/args"
           continue
           ;;
         --remove-ref=*)
           sv=${a#--remove-ref=}
           one_line --remove-ref "$sv" ""
           [ -n "$sv" ] || die 1 ERR_INVALID_ARGUMENT "field 'ref': an empty value (unset removes a field)"
-          printf 'remove\t%s\n' "$sv" >> "$SCR/refacts"
+          printf -- '--remove-ref=%s\n' "$sv" >> "$SCR/args"
           continue
           ;;
-        --unset=ref) printf 'unset\n' >> "$SCR/refacts"; continue ;;
-        --what=*|--why=*|--status=*|--dumped=*|--picked_by=*|--reason=*|--note=*) sop=set; sf=${a#--}; sv=${sf#*=}; sf=${sf%%=*} ;;
-        --unset=what|--unset=why|--unset=status|--unset=dumped|--unset=picked_by|--unset=reason|--unset=note) sop=unset; sf=${a#--unset=} ;;
+        --unset=ref) printf -- '--unset=ref\n' >> "$SCR/args"; continue ;;
+        --what=*|--why=*|--note=*) sop=block; sf=${a#--}; sv=${sf#*=}; sf=${sf%%=*} ;;
+        --status=*|--dumped=*|--picked_by=*|--reason=*) sop=set; sf=${a#--}; sv=${sf#*=}; sf=${sf%%=*} ;;
+        --unset=what|--unset=why|--unset=note|--unset=status|--unset=dumped|--unset=picked_by|--unset=reason) sop=unset; sf=${a#--unset=} ;;
         --stdin=what|--stdin=why|--stdin=note) sop=stdin; sf=${a#--stdin=} ;;
-        --stdin=*) die 1 ERR_INVALID_ARGUMENT "set reads one block of what, why, or note on stdin, not '$(store_lib_escape "${a#--stdin=}")'" ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(store_lib_escape "$a")' (set takes --<field>=<line>, --stdin=<field>, and --unset=<field> for the fields what, why, status, dumped, picked_by, reason, and note, then --unset=ref, --add-ref=<full address>, and --remove-ref=<address>)" ;;
+        --stdin=*) die 1 ERR_INVALID_ARGUMENT "set reads one block of what, why, or note on stdin, not '${a#--stdin=}'" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (set takes --<field>=<line>, --stdin=<field>, and --unset=<field> for the fields what, why, status, dumped, picked_by, reason, and note, then --unset=ref, --add-ref=<full address>, and --remove-ref=<address>)" ;;
         *) die 1 ERR_INVALID_ARGUMENT "set takes one id (usage: ctx $ME set <id> [flags])" ;;
       esac
       case "$given" in *" $sf "*) die 1 ERR_INVALID_ARGUMENT "field '$sf' is given twice" ;; esac
       given="$given$sf "
       case "$sop" in
-        unset) printf 'unset\t%s\n' "$sf" >> "$SCR/acts" ;;
+        unset) printf -- '--unset=%s\n' "$sf" >> "$SCR/args" ;;
         stdin)
-          [ ! -s "$SCR/stdin.used" ] || die 1 ERR_INVALID_ARGUMENT "one block per call: --stdin names '$(cat "$SCR/stdin.used")' already"
-          printf '%s' "$sf" > "$SCR/stdin.used"
-          cat > "$SCR/block"
-          [ "$(tr -d ' \t\n' < "$SCR/block" | wc -c)" -eq 0 ] && : > "$SCR/block"
-          block_act "$sf" "$SCR/block"
+          block_in "$sf"
+          mv "$SCR/block" "$SCR/b.$sf"
+          printf '%s\n' "$sf" >> "$SCR/blocks"
+          ;;
+        block)
+          one_line "--$sf" "$sv" " (a block comes on stdin: --stdin=$sf)"
+          blank "$sv" && die 1 ERR_INVALID_ARGUMENT "field '$sf': an empty value"
+          printf '%s' "$sv" > "$SCR/b.$sf"
+          printf '%s\n' "$sf" >> "$SCR/blocks"
           ;;
         set)
-          case "$sf" in
-            what|why|note) one_line "--$sf" "$sv" " (a block comes on stdin: --stdin=$sf)" ;;
-            *) one_line "--$sf" "$sv" "" ;;
-          esac
+          one_line "--$sf" "$sv" ""
           blank "$sv" && die 1 ERR_INVALID_ARGUMENT "field '$sf': an empty value"
-          case "$sf" in
-            what|why|note)
-              printf '%s' "$sv" > "$SCR/val"
-              block_act "$sf" "$SCR/val"
-              ;;
-            *)
-              if [ "$sf" = dumped ] && ! date_ok "$sv"; then
-                die 1 ERR_INVALID_ARGUMENT "field 'dumped': '$(store_lib_escape "$sv")' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"
-              fi
-              printf 'set\t%s\t%s\n' "$sf" "$(store_lib_escape "$sv")" >> "$SCR/acts"
-              ;;
-          esac
+          if [ "$sf" = dumped ] && ! date_ok "$sv"; then
+            die 1 ERR_INVALID_ARGUMENT "field 'dumped': '$sv' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"
+          fi
+          printf -- '--%s=%s\n' "$sf" "$sv" >> "$SCR/args"
           ;;
       esac
     done
-    [ -s "$SCR/acts" ] || [ -s "$SCR/refacts" ] || die 1 ERR_INVALID_ARGUMENT 'set takes at least one field flag'
+    [ -s "$SCR/args" ] || [ -s "$SCR/blocks" ] || die 1 ERR_INVALID_ARGUMENT 'set takes at least one field flag'
     id_arg "$sid"
     refs_exist
-    lib_or_die lib_lock
-    printf '%s\t%s\n' "$sid" "$SCR/raw" > "$SCR/raw.t"
-    lib_or_die store_get_into "$SCR/raw.t" > "$SCR/raw.got"
-    [ "$(cat "$SCR/raw.got")" = "1	$sid" ] || die 1 ERR_ENTITY_NOT_FOUND "idea '$sid' not found"
-    if [ ! -s "$SCR/refacts" ]; then
-      lib_or_die fields_set "$sid" "$SCR/acts" "$SCR/new"
-      printf '%s\n' "$sid"
-      exit 0
+    bcount=$(wc -l < "$SCR/blocks" | tr -d ' ')
+    if [ "$bcount" -le 1 ]; then
+      : > "$SCR/in"
+      cp "$SCR/args" "$SCR/args1"
+      if [ "$bcount" -eq 1 ]; then
+        bf=$(sed -n 1p "$SCR/blocks")
+        printf -- '--stdin=%s\n' "$bf" >> "$SCR/args1"
+        cp "$SCR/b.$bf" "$SCR/in"
+      fi
+      wr_rc=0
+      write_retry "$sid" "$SCR/args1" "$SCR/in" || wr_rc=$?
+      exit "$wr_rc"
     fi
-    rec values ref < "$SCR/raw" > "$SCR/held"
-    while IFS= read -r sl; do
-      so=${sl%%"	"*}
-      sv=${sl#*"	"}
-      case "$so" in
-        unset) : > "$SCR/held" ;;
-        add)
-          HH=$sv awk '$0 == ENVIRON["HH"] { f = 1 } END { exit !f }' "$SCR/held" && die 1 ERR_INVALID_ARGUMENT "field 'ref' already holds '$sv'"
-          printf '%s\n' "$sv" >> "$SCR/held"
-          ;;
-        remove)
-          HH=$sv awk '$0 == ENVIRON["HH"] { f = 1 } END { exit !f }' "$SCR/held" || die 1 ERR_INVALID_ARGUMENT "field 'ref' holds no item '$(store_lib_escape "$sv")'"
-          HH=$sv awk '$0 != ENVIRON["HH"]' "$SCR/held" > "$SCR/held.next"
-          mv "$SCR/held.next" "$SCR/held"
-          ;;
-      esac
-    done < "$SCR/refacts"
-    grep -q '^ref: "' "$SCR/raw" && printf 'unset\tref\n' >> "$SCR/acts"
-    lib_or_die fields_own "$SCR/decl"
-    lib_or_die fields_apply "$SCR/decl" "$SCR/raw" "$SCR/acts" "$SCR/new"
-    while IFS= read -r r; do printf 'ref: "%s"\n' "$(store_lib_escape "$r")"; done < "$SCR/held" >> "$SCR/new"
-    lib_or_die store_put "$sid" < "$SCR/new" > /dev/null
+    st_try=0
+    while :; do
+      st_try=$((st_try + 1))
+      get_raw_missing "$sid"
+      cp "$SCR/rec" "$SCR/orig"
+      bf=$(sed -n 1p "$SCR/blocks")
+      cp "$SCR/args" "$SCR/args1"
+      printf -- '--stdin=%s\n' "$bf" >> "$SCR/args1"
+      set -- record-set "$sid" "--if-match=$FP"
+      while IFS= read -r sa; do
+        set -- "$@" "$sa"
+      done < "$SCR/args1"
+      try_data "$SCR/out" "$@" < "$SCR/b.$bf"
+      if [ "$DRC" -eq 0 ]; then break; fi
+      if grep -q '(ERR_CONFLICT)' "$SCR/err" && [ "$st_try" -lt 5 ]; then continue; fi
+      reframe
+      exit "$DRC"
+    done
+    cur_fp=$(answer_fp "$SCR/out")
+    [ -n "$cur_fp" ] || die 2 ERR_STORAGE_READ 'the storage layer answered no fingerprint'
+    first_done=0
+    while IFS= read -r bf; do
+      if [ "$first_done" = 0 ]; then first_done=1; continue; fi
+      try_data "$SCR/out" record-set "$sid" "--if-match=$cur_fp" "--stdin=$bf" < "$SCR/b.$bf"
+      if [ "$DRC" -eq 0 ]; then
+        cur_fp=$(answer_fp "$SCR/out")
+        continue
+      fi
+      st_line=$(sed -n 1p "$SCR/err")
+      st_rc=$DRC
+      if ! grep -q '(ERR_CONFLICT)' "$SCR/err"; then
+        try_data "$SCR/rollback" put "$sid" "--if-match=$cur_fp" < "$SCR/orig"
+      fi
+      printf '%s: error: %s\n' "$FN" "${st_line#*: error: }" >&2
+      exit "$st_rc"
+    done < "$SCR/blocks"
     printf '%s\n' "$sid"
     exit 0
     ;;
@@ -519,34 +627,32 @@ case "$verb" in
         --mode=*) s_mode=${a#--mode=} ;;
         --limit=*) s_limit=${a#--limit=} ;;
         --json) json=1 ;;
-        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$(store_lib_escape "$a")' (usage: ctx $ME search \"<query>\" [--type=$TYPE] [--mode=<m>] [--limit=<n>] [--json])" ;;
+        -*) die 1 ERR_INVALID_ARGUMENT "unknown flag '$a' (usage: ctx $ME search \"<query>\" [--type=$TYPE] [--mode=<m>] [--limit=<n>] [--json])" ;;
         *) [ "$sq_set" = 0 ] || die 1 ERR_INVALID_ARGUMENT 'search takes one query'; sq=$a; sq_set=1 ;;
       esac
     done
     [ -n "$sq" ] || die 1 ERR_INVALID_ARGUMENT "usage: ctx $ME search \"<query>\" [--type=$TYPE] [--mode=<m>] [--limit=<n>] [--json]"
     case "$sq" in *"$NL"*|*"$CR"*) die 1 ERR_INVALID_ARGUMENT 'a query holds no newline or carriage return' ;; esac
-    case "$s_limit" in ''|*[!0123456789]*|0*) die 1 ERR_INVALID_ARGUMENT "--limit takes a positive whole number, not '$(store_lib_escape "$s_limit")'" ;; esac
-    lib_or_die store_modes > "$SCR/modes"
-    if ! cut -f 1 "$SCR/modes" | grep -Fqx -- "$s_mode"; then
-      [ -n "${CTX_SEARCH_FANOUT:-}" ] || die 1 ERR_INVALID_ARGUMENT "mode '$(store_lib_escape "$s_mode")' cannot answer the $ME module (it answers: $(cut -f 1 "$SCR/modes" | tr '\n' ' ' | sed 's/ $//; s/ /, /g'))"
+    case "$s_limit" in ''|*[!0123456789]*|0*) die 1 ERR_INVALID_ARGUMENT "--limit takes a positive whole number, not '$s_limit'" ;; esac
+    if [ "$s_mode" != exact ]; then
+      [ -n "${CTX_SEARCH_FANOUT:-}" ] || die 1 ERR_INVALID_ARGUMENT "mode '$s_mode' cannot answer the $ME module (it answers: exact)"
     fi
     hit=1
     if [ -n "$s_type" ] && [ "$s_type" != "$TYPE" ]; then
-      [ -n "${CTX_SEARCH_FANOUT:-}" ] || die 1 ERR_INVALID_ARGUMENT "type '$(store_lib_escape "$s_type")' is no $ME type (the $ME module answers type $TYPE)"
+      [ -n "${CTX_SEARCH_FANOUT:-}" ] || die 1 ERR_INVALID_ARGUMENT "type '$s_type' is no $ME type (the $ME module answers type $TYPE)"
       hit=0
     fi
     if [ "$hit" = 1 ]; then
-      lib_or_die store_search "$sq" exact 0 > "$SCR/search.json"
-      awk -f "$CORE/json.awk" < "$SCR/search.json" > "$SCR/search.flat" || die 2 ERR_STORAGE_READ 'the storage layer answered a malformed search'
+      data_or_die "$SCR/search.json" search "$sq"
     else
-      : > "$SCR/search.flat"
+      printf '{"total_matches":0,"results":[]}\n' > "$SCR/search.json"
     fi
     fmt=text
     [ "$json" = 1 ] && fmt=json
-    ROWS_OWNER=$ME ROWS_CONTAINER=$CONTAINER ROWS_TYPE=$TYPE ROWS_LIMIT=$s_limit ROWS_QUERY=$sq ROWS_FORMAT=$fmt REC_MODE=rows awk -f "$REC_AWK" < "$SCR/search.flat"
+    ROWS_OWNER=$ME ROWS_CONTAINER=$CONTAINER ROWS_TYPE=$TYPE ROWS_LIMIT=$s_limit ROWS_QUERY=$sq ROWS_FORMAT=$fmt REC_MODE=rows awk -f "$REC_AWK" < "$SCR/search.json"
     exit 0
     ;;
   *)
-    die 1 ERR_INVALID_ARGUMENT "unknown verb '$(store_lib_escape "$verb")'"
+    die 1 ERR_INVALID_ARGUMENT "unknown verb '$verb'"
     ;;
 esac

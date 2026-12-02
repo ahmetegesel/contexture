@@ -1,5 +1,5 @@
 # summary: the idea dump: ideas kept until a unit picks one up or the human drops one; list, get, add, pick, drop, set, and search, never delete
-# version: 1.2.0
+# version: 1.2.1
 # command: add scripts/add
 # command: drop scripts/drop
 # command: get scripts/get

@@ -1,4 +1,4 @@
-summary: change any field of one idea, whatever its status, in one checked write
+summary: change any field of one idea, whatever its status, in checked writes
 usage: ctx ideas set <id> [--<field>=<line>]... [--stdin=<field>] [--unset=<field>]... [--add-ref=<full address>]... [--remove-ref=<address>]...
 help: any idea, any field, any time: the fields are what, why, status, dumped, picked_by, reason, and note, and set holds no status gate and no pairing check, so it may leave PICKED with no picked_by or a reason beside OPEN; the moves with their pairings stay pick and drop; the id never changes
 help: --<field>=<line> sets one line (the block fields what, why, and note take it as a one line block); --stdin=<field> reads one block of what, why, or note on stdin (one per call); --unset=<field> removes a field, what excepted since it is required; status takes OPEN, PICKED, or DROPPED; dumped takes a calendar date YYYY-MM-DD
