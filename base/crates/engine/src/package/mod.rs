@@ -204,7 +204,6 @@ const ENOEXEC: i32 = 8;
 /// A part's two command forms, or the line its interpreter is found nowhere answers.
 pub(crate) enum Part {
     Forms(Command, Command),
-    #[cfg_attr(not(windows), allow(dead_code))]
     Missing(Vec<u8>),
 }
 
