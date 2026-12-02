@@ -172,7 +172,7 @@ describe.concurrent('the declared probe at install', () => {
     const c = await run(sb, ['package', 'catalog', '--no-probe', '--json'], path);
     expect(c.code, c.stderr).toBe(0);
     const row = JSON.parse(c.stdout).packages.find((x: any) => x.name === 'noprobe');
-    expect(row.probe).toEqual({ status: 'skipped', code: null, detail: '' });
+    expect(row.probe).toEqual({ status: 'not run', code: null, detail: '' });
     expect(row.needs).toEqual([{ program: 'tool', range: '>=1.2', found: '1.2.3', met: true }]);
     expect(existsSync(join(sb, 'noprobe-ran'))).toBe(false);
 
@@ -192,7 +192,7 @@ describe.concurrent('the declared probe at install', () => {
     const row = JSON.parse(js.stdout).packages.find((p: any) => p.name === 'answered');
     expect(row.os).toEqual(['macos', 'linux']);
     expect(row.needs).toEqual([{ program: 'tool', range: '>=1.2', found: '1.2.3', met: true }]);
-    expect(row.probe).toEqual({ status: 'ready', code: 0, detail: '' });
+    expect(row.probe).toEqual({ status: 'not run', code: null, detail: '' });
 
     const txt = await run(sb, ['package', 'catalog'], path);
     expect(txt.code, txt.stderr).toBe(0);

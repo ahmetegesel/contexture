@@ -156,7 +156,16 @@ describe.concurrent('the real package manifests', () => {
     expect([catNoProbe.code, catNoProbe.stderr]).toEqual([0, '']);
     const parsedCat = JSON.parse(catNoProbe.stdout);
     expect(parsedCat.packages.map((p: any) => p.name)).toEqual([...PLUGINS].sort());
-    expect(parsedCat.packages.every((p: any) => p.probe.status === 'skipped')).toBe(true);
+    expect(
+      parsedCat.packages
+        .filter((p: any) => ['docs-discipline', 'ast-doc-graph'].includes(p.name))
+        .every((p: any) => p.probe.status === 'not run'),
+    ).toBe(true);
+    expect(
+      parsedCat.packages
+        .filter((p: any) => ['git', 'toolchain-filters', 'starter-rhythms'].includes(p.name))
+        .every((p: any) => p.probe.status === 'ready'),
+    ).toBe(true);
 
     const catLive = await ctx(sb, 'package', 'catalog', '--json');
     expect([catLive.code, catLive.stderr]).toEqual([0, '']);

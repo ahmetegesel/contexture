@@ -1,5 +1,6 @@
 //! ctx package: the builtin group answered before discovery. list, catalog, and info read the
-//! declared, installed, and catalog packages and write nothing; install and uninstall check
+//! declared, installed, and catalog packages; catalog and info run no declared probe without
+//! --probe and write nothing; install and uninstall check
 //! their flags and the package, run the installer or uninstaller in process from the workspace
 //! root, handed that root (its answers in the environment it reads: CTX_PACKAGE_AS,
 //! CTX_PACKAGE_DATA, CTX_PACKAGE_OLD, CTX_PACKAGE_DRIVER_CONFIG; CTX_ROOT exported for the
@@ -81,21 +82,23 @@ read only: it writes nothing and installs nothing, and needs no go
 exit codes: 0 the listing; 1 an argument; 2 an install record area or record that exists but cannot be read
 ";
 
-const CATALOG_HELP: &[u8] = b"usage: ctx package catalog [--names] [--no-probe] [--json]
-lists available catalog packages from .contexture/plugins/ (falling back to plugins/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; read only
---names: print sorted catalog package names, one per line, without probing (cannot combine with --json)
---no-probe: skip the declared readiness probe and mark it skipped; each need is still resolved to found and met (a ranged need runs its version flag)
+const CATALOG_HELP: &[u8] = b"usage: ctx package catalog [--names] [--probe|--no-probe] [--json]
+lists available catalog packages from .contexture/plugins/ (falling back to plugins/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; read only by default
+--names: print sorted catalog package names, one per line, without probing (cannot combine with --json or --probe)
+--probe: run each declared readiness probe, package code, on the human's explicit go at the act; the verb checks no go
+--no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met (a ranged need runs its version flag)
 --json: emit one compact JSON object on stdout
-read only: it writes nothing and installs nothing, and needs no go
+read only: with no --probe it runs no package code, writes nothing, and installs nothing; --probe runs only the declared probe
 exit codes: 0 the catalog listing (even when empty or when probes report partial, unmet, or error); 1 a bad flag or unexpected argument; 2 an install record area or record that exists but cannot be read
 ";
 
-const INFO_HELP: &[u8] = b"usage: ctx package info <package> [--no-probe] [--json]
-shows one package's manifest metadata, parts, os and needs resolved to found and met, install status, and the declared probe's readiness; read only
+const INFO_HELP: &[u8] = b"usage: ctx package info <package> [--probe|--no-probe] [--json]
+shows one package's manifest metadata, parts, os and needs resolved to found and met, install status, and the declared probe's readiness; read only by default
 <package>: a catalog name (resolving .contexture/plugins/<name> then plugins/<name>) or a package root path holding a slash
---no-probe: skip the declared readiness probe; each need is still resolved to found and met
+--probe: run the declared readiness probe, package code, on the human's explicit go at the act; the verb checks no go
+--no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met
 --json: emit one compact JSON object on stdout
-read only: it writes nothing and installs nothing, and needs no go
+read only: with no --probe it runs no package code, writes nothing, and installs nothing; --probe runs only the declared probe
 exit codes: 0 info printed (even when probe is partial, unmet, or error); 1 a bad flag, missing package, or malformed manifest; 2 a path failure or an unreadable install record area or record
 ";
 
@@ -434,14 +437,15 @@ impl P<'_> {
     }
 
     /// The package's declared # probe: program run from the workspace root with stdin from the
-    /// null device and both streams captured, no bound; a package declaring none reads ready.
-    fn probe(&self, name: &[u8], pkg: &[u8], m: &Manifest, skip: bool) -> Probe {
+    /// null device and both streams captured, no bound; a package declaring none reads ready,
+    /// and a declared probe reads not run unless the caller opts in.
+    fn probe(&self, name: &[u8], pkg: &[u8], m: &Manifest, run: bool) -> Probe {
         let p = |s: &[u8], c: &[u8], d: &[u8], l: &[u8]| Probe { status: s.to_vec(), code: c.to_vec(), detail: d.to_vec(), lines: l.to_vec() };
-        if skip {
-            return p(b"skipped", b"", b"", b"");
-        }
         if m.probe.is_empty() {
             return p(b"ready", b"0", b"", b"");
+        }
+        if !run {
+            return p(b"not run", b"", b"", b"");
         }
         let tmp = self.d.tmp();
         let pid = std::process::id().to_string();
@@ -499,19 +503,26 @@ impl P<'_> {
     }
 
     fn catalog(&self, args: &[Vec<u8>]) -> i32 {
-        const USE: &[u8] = b" (ctx package catalog [--names] [--no-probe] [--json])";
-        let (mut names_only, mut noprobe, mut json) = (false, false, false);
+        const USE: &[u8] = b" (ctx package catalog [--names] [--probe|--no-probe] [--json])";
+        let (mut names_only, mut run_probe, mut noprobe, mut json) = (false, false, false, false);
         for a in args {
             match a.as_slice() {
                 b"--names" => names_only = true,
+                b"--probe" => run_probe = true,
                 b"--no-probe" => noprobe = true,
                 b"--json" => json = true,
                 x if x.first() == Some(&b'-') => return refuse(1, &q(&[b"package catalog: unknown option '", x, b"'", USE])),
                 x => return refuse(1, &q(&[b"package catalog: unexpected argument '", x, b"'", USE])),
             }
         }
+        if run_probe && noprobe {
+            return refuse(1, b"package catalog: --probe and --no-probe cannot be used together; give the one answer the human chose");
+        }
         if names_only && json {
             return refuse(1, b"package catalog: --names and --json cannot be used together");
+        }
+        if names_only && run_probe {
+            return refuse(1, b"package catalog: --names runs no probe; --probe cannot be used with it");
         }
         let mut decl = Vec::new();
         if !names_only {
@@ -539,7 +550,7 @@ impl P<'_> {
             }
             return 0;
         }
-        let (mut count, mut inst_count, mut ready, mut partial, mut unmet, mut errs) = (0, 0, 0, 0, 0, 0);
+        let (mut count, mut inst_count, mut ready, mut partial, mut unmet, mut notrun, mut errs) = (0, 0, 0, 0, 0, 0, 0);
         let mut rows: Vec<Vec<u8>> = Vec::new();
         for n in &cand {
             let Some((pkg, m)) = parsed(n) else { continue };
@@ -552,12 +563,13 @@ impl P<'_> {
                 (false, Vec::new())
             };
             let is_decl = Self::declared(&decl, n).is_some();
-            let pr = self.probe(n, &pkg, &m, noprobe);
+            let pr = self.probe(n, &pkg, &m, run_probe);
             let answers = self.needs_answers(&m);
             match pr.status.as_slice() {
                 b"ready" => ready += 1,
                 b"partial" => partial += 1,
                 b"unmet" => unmet += 1,
+                b"not run" => notrun += 1,
                 b"error" => errs += 1,
                 _ => {}
             }
@@ -633,20 +645,20 @@ impl P<'_> {
         }
         if count == 0 {
             out(b"package catalog: no catalog packages found (.contexture/plugins/ and plugins/ hold none)\n");
-        } else if noprobe {
-            out(format!("package catalog: {count} packages ({inst_count} installed, probes skipped)\n").as_bytes());
         } else {
+            let nr = if notrun == 0 { String::new() } else { format!(", {notrun} not run") };
             let e = if errs == 0 { String::new() } else { format!(", {errs} error") };
-            out(format!("package catalog: {count} packages ({inst_count} installed, {ready} ready, {partial} partial, {unmet} unmet{e})\n").as_bytes());
+            out(format!("package catalog: {count} packages ({inst_count} installed, {ready} ready, {partial} partial, {unmet} unmet{nr}{e})\n").as_bytes());
         }
         0
     }
 
     fn info(&self, args: &[Vec<u8>]) -> i32 {
-        const USE: &[u8] = b" (ctx package info <package> [--no-probe] [--json])";
-        let (mut noprobe, mut json, mut target): (bool, bool, Option<&[u8]>) = (false, false, None);
+        const USE: &[u8] = b" (ctx package info <package> [--probe|--no-probe] [--json])";
+        let (mut run_probe, mut noprobe, mut json, mut target): (bool, bool, bool, Option<&[u8]>) = (false, false, false, None);
         for a in args {
             match a.as_slice() {
+                b"--probe" => run_probe = true,
                 b"--no-probe" => noprobe = true,
                 b"--json" => json = true,
                 x if x.first() == Some(&b'-') => return refuse(1, &q(&[b"package info: unknown option '", x, b"'", USE])),
@@ -654,7 +666,10 @@ impl P<'_> {
                 x => target = Some(x),
             }
         }
-        let Some(t) = target else { return refuse(1, b"package info: usage: ctx package info <package> [--no-probe] [--json]") };
+        if run_probe && noprobe {
+            return refuse(1, b"package info: --probe and --no-probe cannot be used together; give the one answer the human chose");
+        }
+        let Some(t) = target else { return refuse(1, b"package info: usage: ctx package info <package> [--probe|--no-probe] [--json]") };
         if let Err(rc) = self.records_readable(b"package info", false) {
             return rc;
         }
@@ -697,7 +712,7 @@ impl P<'_> {
                 hooks.push(h);
             }
         }
-        let pr = self.probe(&name, &pkg, &m, noprobe);
+        let pr = self.probe(&name, &pkg, &m, run_probe);
         let answers = self.needs_answers(&m);
         if json {
             let parts: Vec<Vec<u8>> = m.parts.iter().map(|(t, p)| q(&[b"{\"type\":", &jq(t), b",\"path\":", &jq(p), b"}"])).collect();

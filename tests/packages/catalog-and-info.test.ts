@@ -89,7 +89,7 @@ describe.concurrent('ctx package catalog', () => {
     expect(badFlag.stderr).toContain('unknown option');
   });
 
-  it('[the-engine-r22, plugins-r6] renders ready, partial, unmet, error, absent probes, /dev/null stdin, installed/declared states, and shadowing with zero internal leaks', async () => {
+  it('[the-engine-r22, plugins-r6] renders not run by default and ready, partial, unmet, error with --probe, absent probes, /dev/null stdin, installed/declared states, and shadowing with zero internal leaks', async () => {
     const sb = sandbox('states');
     const pluginsDir = join(sb, 'plugins');
     const ctxPluginsDir = join(sb, '.contexture/plugins');
@@ -137,19 +137,35 @@ describe.concurrent('ctx package catalog', () => {
     expect(txt.stderr).not.toContain('.hidden');
     expect(txt.stderr).not.toContain('no-manifest');
     expect(txt.stdout).toContain('p-absent (1.0.0, feature, workflow) [not installed] [probe: ready]');
-    expect(txt.stdout).toContain('p-ready (1.0.0, feature, tools) [installed 1.0.0] [probe: ready]');
-    expect(txt.stdout).toContain('p-partial (1.0.0, feature) [declared, not installed] [probe: partial]');
-    expect(txt.stdout).toContain('p-unmet (1.0.0, feature) [not installed] [probe: unmet]');
-    expect(txt.stdout).toContain('p-error (1.0.0, feature) [not installed] [probe: error]');
-    expect(txt.stdout).toContain('probe: rc 2: unexpected failure');
+    expect(txt.stdout).toContain('p-ready (1.0.0, feature, tools) [installed 1.0.0] [probe: not run]');
+    expect(txt.stdout).toContain('p-partial (1.0.0, feature) [declared, not installed] [probe: not run]');
+    expect(txt.stdout).toContain('p-unmet (1.0.0, feature) [not installed] [probe: not run]');
+    expect(txt.stdout).toContain('p-error (1.0.0, feature) [not installed] [probe: not run]');
+    expect(txt.stdout).not.toContain('probe: rc 2: unexpected failure');
     expect(txt.stdout).toContain('p-shadow (2.0.0, feature) [not installed] [probe: ready]');
     expect(txt.stdout).toContain('primary pitch');
     expect(txt.stdout).not.toContain('fallback pitch');
-    expect(txt.stdout).toContain('package catalog: 6 packages (1 installed, 3 ready, 1 partial, 1 unmet, 1 error)');
+    expect(txt.stdout).toContain('package catalog: 6 packages (1 installed, 2 ready, 0 partial, 0 unmet, 4 not run)');
     for (const line of txt.stdout.split('\n')) expect(leaks(line)).toBe(false);
     expect(treeState(sb)).toBe(before);
 
-    const js = await ctx(sb, 'package', 'catalog', '--json');
+    const jsDefault = await ctx(sb, 'package', 'catalog', '--json');
+    expect(jsDefault.code).toBe(0);
+    expect(JSON.parse(jsDefault.stdout).packages.find((p: any) => p.name === 'p-ready').probe).toEqual({ status: 'not run', code: null, detail: '' });
+
+    const live = await ctx(sb, 'package', 'catalog', '--probe');
+    expect(live.code).toBe(0);
+    expect(live.stdout).toContain('p-absent (1.0.0, feature, workflow) [not installed] [probe: ready]');
+    expect(live.stdout).toContain('p-ready (1.0.0, feature, tools) [installed 1.0.0] [probe: ready]');
+    expect(live.stdout).toContain('p-partial (1.0.0, feature) [declared, not installed] [probe: partial]');
+    expect(live.stdout).toContain('p-unmet (1.0.0, feature) [not installed] [probe: unmet]');
+    expect(live.stdout).toContain('p-error (1.0.0, feature) [not installed] [probe: error]');
+    expect(live.stdout).toContain('probe: rc 2: unexpected failure');
+    expect(live.stdout).toContain('p-shadow (2.0.0, feature) [not installed] [probe: ready]');
+    expect(live.stdout).toContain('package catalog: 6 packages (1 installed, 3 ready, 1 partial, 1 unmet, 1 error)');
+    expect(treeState(sb)).toBe(before);
+
+    const js = await ctx(sb, 'package', 'catalog', '--probe', '--json');
     expect(js.code).toBe(0);
     const parsed = JSON.parse(js.stdout);
     expect(parsed.packages).toHaveLength(6);
@@ -160,7 +176,7 @@ describe.concurrent('ctx package catalog', () => {
 
     const skipped = await ctx(sb, 'package', 'catalog', '--no-probe');
     expect(skipped.code).toBe(0);
-    expect(skipped.stdout).toContain('package catalog: 6 packages (1 installed, probes skipped)');
+    expect(skipped.stdout).toContain('package catalog: 6 packages (1 installed, 2 ready, 0 partial, 0 unmet, 4 not run)');
   });
 
   it.skipIf(ROOT_USER)('[the-engine-r22] unreadable install record area refuses rc 2', async ({ onTestFinished }) => {
@@ -208,8 +224,14 @@ describe.concurrent('ctx package info', () => {
     expect(txt.stdout).toContain('version: 1.2.0');
     expect(txt.stdout).toContain('parts (under .contexture/extensions/): module: modules/m-feat');
     expect(txt.stdout).toContain('status: installed 1.0.0, declared, catalog holds 1.2.0');
-    expect(txt.stdout).toContain('probe: ready\n  shadow line 1\n  shadow line 2');
+    expect(txt.stdout).toContain('probe: not run');
+    expect(txt.stdout).not.toContain('shadow line 1');
     for (const line of txt.stdout.split('\n')) expect(leaks(line)).toBe(false);
+
+    const live = await ctx(sb, 'package', 'info', 'feat', '--probe');
+    expect([live.code, live.stderr]).toEqual([0, '']);
+    expect(live.stdout).toContain('probe: ready\n  shadow line 1\n  shadow line 2');
+    for (const line of live.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
     const pathTxt = await ctx(sb, 'package', 'info', './plugins/feat', '--no-probe');
     expect([pathTxt.code, pathTxt.stderr]).toEqual([0, '']);
@@ -237,7 +259,7 @@ describe.concurrent('ctx package info', () => {
       installed_version: '1.0.0',
       declared: true,
       lifecycle: ['probe', 'install', 'uninstall'],
-      probe: { status: 'skipped', code: null, lines: [] },
+      probe: { status: 'not run', code: null, lines: [] },
     });
   });
 
@@ -254,8 +276,13 @@ describe.concurrent('ctx package info', () => {
     expect(r.stdout).toContain('kind: driver');
     expect(r.stdout).toContain('driver: customdrv\nformat: 3\n');
     expect(r.stdout).toContain('parts (under .contexture/extensions/): driver: storage/drivers/customdrv');
-    expect(r.stdout).toContain('probe: error (rc 7)\n  boom');
+    expect(r.stdout).toContain('probe: not run');
     for (const line of r.stdout.split('\n')) expect(leaks(line)).toBe(false);
+
+    const live = await ctx(sb, 'package', 'info', 'drvpkg', '--probe');
+    expect([live.code, live.stderr]).toEqual([0, '']);
+    expect(live.stdout).toContain('probe: error (rc 7)\n  boom');
+    for (const line of live.stdout.split('\n')) expect(leaks(line)).toBe(false);
     const drvJson = await ctx(sb, 'package', 'info', 'drvpkg', '--json', '--no-probe');
     expect([drvJson.code, drvJson.stderr]).toEqual([0, '']);
     expect(JSON.parse(drvJson.stdout)).toMatchObject({ kind: 'driver', driver: 'customdrv', format: 3 });
