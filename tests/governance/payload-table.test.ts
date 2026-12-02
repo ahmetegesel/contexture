@@ -9,6 +9,10 @@ import { atTop, git, kids, text } from './walk';
 
 const SHIPPED = 'base/.contexture/{ctx,storage,laws,modules/lane,modules/rhythm,modules/store,modules/unit,ONBOARDING.md}';
 
+// the build's own configuration beside the manifest: cargo and clippy read it, and the payload
+// ships none of it
+const BUILD_CONFIGS: readonly string[] = ['base/clippy.toml'];
+
 const rooted = atTop();
 
 const declaration = (rel: string): string => text(join(ROOT, rel)).match(/base\/\.contexture\/\{[^}]*\}/)?.[0] ?? '';
@@ -383,15 +387,15 @@ describe('the payload path tables', () => {
       expect(tracked.length).toBeGreaterThan(0);
     });
 
-    // the loader and the native ctx's Rust sources are the tracked base/ paths outside the payload roots
-    const outside = (p: string): boolean => p !== 'base/AGENTS.md' && !isCargoFile(p) && !declared.some((r) => under(p, r));
+    // the loader, the native ctx's Rust sources, and their tool configuration are the tracked base/ paths outside the payload roots
+    const outside = (p: string): boolean => p !== 'base/AGENTS.md' && !BUILD_CONFIGS.includes(p) && !isCargoFile(p) && !declared.some((r) => under(p, r));
 
     it('every tracked base/ path sits under a declared root', () => {
       expect(tracked.filter(outside)).toEqual([]);
     });
 
     it('the instrument flags a path outside the declared roots', () => {
-      expect(['base/.contexture/stray', 'base/.contexture/ctx', 'base/Cargo.toml', 'base/crates/ctx/src/main.rs', 'base/cratesx'].filter(outside)).toEqual([
+      expect(['base/.contexture/stray', 'base/.contexture/ctx', 'base/Cargo.toml', 'base/clippy.toml', 'base/crates/ctx/src/main.rs', 'base/cratesx'].filter(outside)).toEqual([
         'base/.contexture/stray',
         'base/cratesx',
       ]);

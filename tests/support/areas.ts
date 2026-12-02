@@ -2,6 +2,10 @@ export const EVERY = '*';
 
 const CORE = ['harness', 'drivers', 'unit-record', 'unit-verbs', 'governance', 'filters', 'engine', 'hooks', 'laws', 'packages', 'base', 'store-module', 'integration', 'driver-smoke'];
 
+// the projects that read the native ctx's Rust build: its manifest and lock, its sources, and the
+// clippy configuration beside them
+const NATIVE = ['drivers', 'unit-record', 'unit-verbs', 'engine', 'filters', 'hooks', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'toolchain-filters', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance'];
+
 export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['tests/support/**', [EVERY]],
   ['tests/vitest.config.mts', [EVERY]],
@@ -22,10 +26,12 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['base/.contexture/modules/rhythm/**', ['unit-verbs', 'base', 'packages', 'laws', 'engine', 'integration', 'governance']],
   ['base/.contexture/storage/**', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'packages', 'governance']],
   // the native ctx's Rust sources: the binary they build is the engine at .contexture/ctx, its
-  // composer included, and is placed at the storage core's paths
-  ['base/Cargo.toml', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'filters', 'hooks', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'toolchain-filters', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
-  ['base/Cargo.lock', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'filters', 'hooks', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'toolchain-filters', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
-  ['base/crates/**', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'filters', 'hooks', 'laws', 'base', 'store-module', 'integration', 'driver-smoke', 'toolchain-filters', 'docs-discipline', 'ast-doc-graph', 'packages', 'governance']],
+  // composer included, and is placed at the storage core's paths; the clippy configuration beside
+  // the manifest holds the same build's lint levels
+  ['base/Cargo.toml', NATIVE],
+  ['base/Cargo.lock', NATIVE],
+  ['base/crates/**', NATIVE],
+  ['base/clippy.toml', NATIVE],
   // the workspace's own ideas module, tracked in the live drawer and never shipped: its suite is the engine project's, and the governance split census reads it
   ['.contexture/modules/ideas/**', ['engine', 'governance']],
   ['plugins/*/manifest', ['packages', 'governance']],
