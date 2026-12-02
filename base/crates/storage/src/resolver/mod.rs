@@ -16,12 +16,12 @@ mod gate;
 
 use std::ffi::OsString;
 use std::io::Write;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 
 use crate::sys::{
     cat, dirname, env_bytes, is_dir, is_file, is_root, os_bytes, path_of, placed, q, searchable,
-    shell_pwd, stdout_writer,
+    shell_pwd, status_rc, stdout_writer,
 };
 pub(crate) use crate::sys::{logical, self_path};
 
@@ -140,16 +140,6 @@ fn out(b: &[u8]) {
         err_line(b"driver-resolver: ERROR: the answer cannot be written (ERR_STORAGE_WRITE)");
         bail(2);
     }
-}
-
-fn status_rc(s: ExitStatus) -> i32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        s.code().unwrap_or_else(|| 128 + s.signal().unwrap_or(0))
-    }
-    #[cfg(not(unix))]
-    s.code().unwrap_or(1)
 }
 
 /// The exit code a shell gives a command it cannot run: 127 not found, else 126.

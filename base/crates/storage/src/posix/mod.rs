@@ -209,14 +209,7 @@ impl Drv {
 
     /// The one fixed stderr line of a refusal, then the call ends.
     pub fn refuse(&self, rc: i32, code: &str, msg: &[u8]) -> ! {
-        let line = q(&[
-            &self.fname,
-            b": error: ",
-            msg,
-            b" (",
-            code.as_bytes(),
-            b")\n",
-        ]);
+        let line = crate::fail::Refusal::new(rc, code.as_bytes(), msg).line(&self.fname);
         let _ = std::io::stderr().write_all(&line);
         finish(rc)
     }

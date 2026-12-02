@@ -6,7 +6,9 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::Write;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, Stdio};
+
+use crate::sys::status_rc;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use crate::sys::{
@@ -120,16 +122,6 @@ pub(crate) fn exit(code: i32) -> ! {
     std::process::exit(code)
 }
 
-pub(crate) fn status_rc(s: ExitStatus) -> i32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        s.code().unwrap_or_else(|| 128 + s.signal().unwrap_or(0))
-    }
-    #[cfg(not(unix))]
-    s.code().unwrap_or(1)
-}
-
 /// A filesystem act in the scratch held, taken whole under the hold a signal's cleanup takes,
 /// so the cleanup never meets an entry made while it removes the tree.
 pub(crate) fn locked<T>(f: impl FnOnce() -> T) -> T {
@@ -226,6 +218,12 @@ pub(crate) fn warn(b: &[u8]) {
     let mut h = held();
     let r = std::io::stderr().write_all(b);
     written(&mut h, r);
+}
+
+/// One storage refusal at the tool layer: the line printed under the scratch hold, then rc.
+pub(crate) fn refuse(label: &[u8], r: crate::fail::Refusal) -> ! {
+    warn(&r.line(label));
+    exit(r.rc)
 }
 
 pub(crate) use crate::sys::enter;

@@ -27,10 +27,6 @@ use crate::discovery::{is_builtin, name_ok, Reserved};
 
 const L: &[u8] = b"package-install";
 
-fn refuse(rc: i32, msg: &[u8]) -> Stop {
-    die(L, rc, msg)
-}
-
 fn pkg_name_ok(n: &[u8]) -> bool {
     !n.is_empty()
         && n[0] != b'.'
@@ -199,7 +195,8 @@ impl In {
             b"version",
         );
         let v = if v.is_empty() { b"unknown".to_vec() } else { v };
-        refuse(
+        die(
+            L,
             1,
             &q(&[
                 b"module '",
@@ -247,9 +244,9 @@ impl In {
         };
         let arg = os_bytes(arg);
         if !is_dir(&arg) {
-            return Err(refuse(1, &q(&[b"no package root at ", &arg])));
+            return Err(die(L, 1, &q(&[b"no package root at ", &arg])));
         }
-        self.pkg_root = enter(&arg).ok_or_else(|| refuse(2, &q(&[b"cannot resolve ", &arg])))?;
+        self.pkg_root = enter(&arg).ok_or_else(|| die(L, 2, &q(&[b"cannot resolve ", &arg])))?;
         self.pkg = self
             .pkg_root
             .rsplit(|&c| c == b'/')
@@ -257,7 +254,8 @@ impl In {
             .unwrap_or_default()
             .to_vec();
         if !pkg_name_ok(&self.pkg) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"malformed package name '",
@@ -267,10 +265,11 @@ impl In {
             ));
         }
         self.ws =
-            enter(root).ok_or_else(|| refuse(2, &q(&[b"cannot enter workspace root: ", root])))?;
+            enter(root).ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root])))?;
         self.ctx_bin = placed(&q(&[&self.ws, b"/.contexture/ctx"]));
         if !searchable(&self.ctx_bin) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 2,
                 &q(&[b"no engine at ", &self.ctx_bin, b" (adopt the base first)"]),
             ));
@@ -282,7 +281,8 @@ impl In {
         self.kept_root = q(&[&self.state_root, b"/retained"]);
         let pc = q(&[&self.pkg_root, b"/.contexture"]);
         if exists(&pc) && !is_dir(&pc) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 b"malformed package: .contexture is not a directory",
             ));
@@ -304,7 +304,8 @@ impl In {
                         | b"tmp"
                         | b"ONBOARDING.md"
                 );
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &if core {
                         q(&[
@@ -324,7 +325,8 @@ impl In {
         }
         self.payload = q(&[&pc, b"/extensions"]);
         if !is_dir(&self.payload) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[b"no .contexture/extensions payload in ", &self.pkg_root]),
             ));
@@ -332,7 +334,8 @@ impl In {
         for h in [&b"install"[..], b"uninstall"] {
             let f = q(&[&self.pkg_root, b"/hooks/", h]);
             if exists(&f) && !is_file(&f) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"malformed package hook: hooks/",
@@ -344,7 +347,8 @@ impl In {
         }
         if is_dir(&self.ext) {
             if !(writable(&self.ext) && searchable(&self.ext)) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     2,
                     b"the extension root is not writable: .contexture/extensions (nothing written)",
                 ));
@@ -352,7 +356,8 @@ impl In {
         } else {
             let d = q(&[&self.ws, b"/.contexture"]);
             if !is_dir(&d) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     2,
                     &q(&[
                         b"no .contexture drawer at ",
@@ -362,24 +367,26 @@ impl In {
                 ));
             }
             if !(writable(&d) && searchable(&d)) {
-                return Err(refuse(2, b"the drawer is not writable, so the extension root cannot be created (nothing written)"));
+                return Err(die(L, 2, b"the drawer is not writable, so the extension root cannot be created (nothing written)"));
             }
         }
         if exists(&self.state_root) {
             if !is_dir(&self.state_root) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     b"the install record area is not a directory: .contexture/extensions/.state",
                 ));
             }
             if !(writable(&self.state_root) && searchable(&self.state_root)) {
-                return Err(refuse(2, b"the install record area is not writable: .contexture/extensions/.state (nothing written)"));
+                return Err(die(L, 2, b"the install record area is not writable: .contexture/extensions/.state (nothing written)"));
             }
         }
         settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"install")?;
         if exists(&self.state_file) {
             if !is_file(&self.state_file) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"the install record is not a regular file: .contexture/extensions/.state/",
@@ -392,7 +399,7 @@ impl In {
             self.record = rec_file(&self.state_file);
         }
         self.scratch = scratch(&self.ws, b"pkg-install.")
-            .ok_or_else(|| refuse(2, b"cannot create a scratch folder"))?;
+            .ok_or_else(|| die(L, 2, b"cannot create a scratch folder"))?;
         super::hold_scratch(&self.scratch);
         check()?;
         self.read_manifest()?;
@@ -415,7 +422,8 @@ impl In {
     fn read_manifest(&mut self) -> S<()> {
         let mf = q(&[&self.pkg_root, b"/manifest"]);
         if !is_file(&mf) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"no package manifest at ",
@@ -425,17 +433,19 @@ impl In {
             ));
         }
         self.m = parse(&mf).map_err(|e| {
-            refuse(
+            die(
+                L,
                 1,
                 &q(&[b"malformed package manifest: package-file: error: ", &e]),
             )
         })?;
         if self.m.parts.is_empty() {
-            return Err(refuse(1, b"the package manifest declares no parts"));
+            return Err(die(L, 1, b"the package manifest declares no parts"));
         }
         let old = env_bytes("CTX_PACKAGE_OLD");
         if !matches!(old.as_slice(), b"" | b"backup" | b"delete") {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"malformed old copy answer '",
@@ -445,7 +455,8 @@ impl In {
             ));
         }
         if self.m.kind != b"driver" && !env_bytes("CTX_PACKAGE_DRIVER_CONFIG").is_empty() {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"--driver-config sets a driver package's setting, and '",
@@ -458,13 +469,15 @@ impl In {
             if self.m.probe.contains(&b'/') {
                 let p = q(&[&self.pkg_root, b"/", &self.m.probe]);
                 if !is_file(&p) {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[b"the declared probe is missing: ", &self.m.probe]),
                     ));
                 }
             } else if needs::resolve_program(&self.m.probe).is_none() {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[b"the declared probe is not on the PATH: ", &self.m.probe]),
                 ));
@@ -490,7 +503,8 @@ impl In {
         let host = needs::platform();
         if !self.m.os.is_empty() && !self.m.os.iter().any(|t| t == host) {
             let list: Vec<&[u8]> = self.m.os.iter().map(Vec::as_slice).collect();
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"this host runs ",
@@ -503,7 +517,7 @@ impl In {
         }
         let answers = needs::resolve(&self.m.needs, &self.scratch);
         if let Some(a) = answers.iter().find(|a| !a.met) {
-            return Err(refuse(1, &needs::unmet(a)));
+            return Err(die(L, 1, &needs::unmet(a)));
         }
         Ok(())
     }
@@ -579,7 +593,7 @@ impl In {
                 } else {
                     continue;
                 };
-                return Err(refuse(1, &line));
+                return Err(die(L, 1, &line));
             }
         }
         Ok(())
@@ -596,7 +610,8 @@ impl In {
         let line = first(&out);
         match rc {
             0 => Ok(()),
-            1 => Err(refuse(
+            1 => Err(die(
+                L,
                 1,
                 &q(&[
                     b"the package's readiness probe answers that this host cannot run it: ",
@@ -614,7 +629,8 @@ impl In {
                 );
                 Ok(())
             }
-            _ => Err(refuse(
+            _ => Err(die(
+                L,
                 2,
                 &q(&[
                     b"the package's readiness probe failed (rc ",
@@ -630,10 +646,11 @@ impl In {
         let mut specials = Vec::new();
         let mut files = Vec::new();
         if !walk(&self.payload, b".", &mut specials, &mut files) {
-            return Err(refuse(2, b"cannot read the package payload"));
+            return Err(die(L, 2, b"cannot read the package payload"));
         }
         if let Some(s) = specials.first() {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"the package carries a non-regular file: ",
@@ -645,13 +662,14 @@ impl In {
         files.sort();
         self.files = files;
         if self.files.is_empty() {
-            return Err(refuse(1, b"the .contexture/extensions payload is empty"));
+            return Err(die(L, 1, b"the .contexture/extensions payload is empty"));
         }
         if let Some(p) = self.files.iter().find(|p| {
             let s = segs(p);
             s[0] == b"modules" && s.len() == 2
         }) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[b"malformed payload path: ", p, b" (a module is a folder)"]),
             ));
@@ -660,7 +678,8 @@ impl In {
             let s = segs(p);
             s[0] == b"storage" && s.len() < 3
         }) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"malformed payload path: ",
@@ -671,17 +690,18 @@ impl In {
         }
         for (t, p) in &self.m.parts {
             if p.is_empty() {
-                return Err(refuse(1, b"the package manifest carries an empty part"));
+                return Err(die(L, 1, b"the package manifest carries an empty part"));
             }
             let src = q(&[&self.payload, b"/", p]);
             if !exists(&src) {
-                return Err(refuse(1, &q(&[b"declared part is missing: ", t, b" ", p])));
+                return Err(die(L, 1, &q(&[b"declared part is missing: ", t, b" ", p])));
             }
             if t == b"module" && !is_dir(&src) {
-                return Err(refuse(1, &q(&[b"the module part is not a folder: ", p])));
+                return Err(die(L, 1, &q(&[b"the module part is not a folder: ", p])));
             }
             if t == b"laws" && !is_file(&src) && !is_dir(&src) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[b"the laws part is neither a file nor a folder: ", p]),
                 ));
@@ -693,7 +713,8 @@ impl In {
                     rel == p || (rel.starts_with(p) && rel.get(p.len()) == Some(&b'/'))
                 });
             if !covered {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[b"payload path outside the declared parts: ", rel]),
                 ));
@@ -736,7 +757,8 @@ impl In {
             .collect();
         if self.m.kind == b"driver" {
             if self.drivers.len() != 1 || self.drivers[0] != self.m.driver {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"the driver part storage/drivers/",
@@ -746,7 +768,7 @@ impl In {
                 ));
             }
         } else if !self.drivers.is_empty() {
-            return Err(refuse(1, b"a feature package carries no driver part"));
+            return Err(die(L, 1, b"a feature package carries no driver part"));
         }
         self.module_checks()?;
         self.roots()?;
@@ -787,7 +809,7 @@ impl In {
         let cand = q(&[&self.pkg, b"-", m]);
         let other = q(&[b"--as=", m, b"=<name>"]);
         if !name_ok(&cand) {
-            return Err(refuse(
+            return Err(die(L,
                 1,
                 &q(&[
                     b"module name '",
@@ -800,7 +822,8 @@ impl In {
             ));
         }
         if self.name_taken(&cand, m) || self.modules.iter().any(|x| x != m && *x == cand) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"module name '",
@@ -832,7 +855,8 @@ impl In {
                 .enumerate()
                 .any(|(i, &c)| c == b'=' && i >= 1 && i + 1 < pair.len());
             if !ok {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[b"malformed --as '", pair, b"' (--as=<module>=<alias>)"]),
                 ));
@@ -840,13 +864,14 @@ impl In {
             let e = pair.iter().position(|&c| c == b'=').unwrap_or(0);
             let (am, aa) = (&pair[..e], &pair[e + 1..]);
             if !self.modules.iter().any(|m| m == am) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[b"--as names no module of the package: '", am, b"'"]),
                 ));
             }
             if aliases.iter().any(|(o, _)| o == am) {
-                return Err(refuse(1, &q(&[b"--as names the module '", am, b"' twice"])));
+                return Err(die(L, 1, &q(&[b"--as names the module '", am, b"' twice"])));
             }
             aliases.push((am.to_vec(), aa.to_vec()));
         }
@@ -880,7 +905,8 @@ impl In {
             match Self::alias_of(&aliases, &km) {
                 None => aliases.push((km.clone(), kn.clone())),
                 Some(ka) if ka != kn => {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"module '",
@@ -933,7 +959,8 @@ impl In {
         let mut inst: Vec<&Vec<u8>> = self.inames.iter().map(|(_, i)| i).collect();
         inst.sort();
         if let Some(w) = inst.windows(2).find(|w| w[0] == w[1]) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"two modules of the package would install as '",
@@ -988,7 +1015,7 @@ impl In {
             if dc == b"0" {
                 continue;
             }
-            return Err(refuse(
+            return Err(die(L,
                 1,
                 &q(&[
                     b"the re-install would leave the data of module '",
@@ -1008,14 +1035,15 @@ impl In {
         let reserved = Reserved::load();
         for (mo, mname) in &self.inames {
             if !name_ok(mname) {
-                return Err(refuse(
+                return Err(die(L,
                     1,
                     &q(&[b"malformed module name '", mname, b"': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit"]),
                 ));
             }
             let other = q(&[b"--as=", mo, b"=<name>"]);
             if is_builtin(mname) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"module name '",
@@ -1034,13 +1062,15 @@ impl In {
                     .iter()
                     .any(|(t, p)| t == b"module" && *p == q(&[b"modules/", mo]))
             {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[b"module '", mo, b"' is not declared as a module part"]),
                 ));
             }
             if reserved.has(mname) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"module name '",
@@ -1052,7 +1082,8 @@ impl In {
                 ));
             }
             if exists(&q(&[&self.ws, b"/.contexture/modules/", mname])) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"module name '",
@@ -1072,7 +1103,8 @@ impl In {
                     } else {
                         kp
                     };
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"module name '",
@@ -1090,7 +1122,8 @@ impl In {
                 let pre = q(&[b".contexture/extensions/modules/", mname, b"/"]);
                 if !self.record_has_prefix(&pre) {
                     if let Some(o) = self.other(&pre, true) {
-                        return Err(refuse(
+                        return Err(die(
+                            L,
                             1,
                             &q(&[
                                 b"another package's module: .contexture/extensions/modules/",
@@ -1103,7 +1136,8 @@ impl In {
                             ]),
                         ));
                     }
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"existing non-recorded file: .contexture/extensions/modules/",
@@ -1115,13 +1149,15 @@ impl In {
             }
             if is_file(&q(&[&mdir, b"/module"])) {
                 if let Err(e) = crate::discovery::manifest(&q(&[&mdir, b"/module"])) {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[b"malformed module '", mo, b"': module-file: error: ", &e]),
                     ));
                 }
             } else if is_dir(&q(&[&mdir, b"/scripts"])) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[b"module '", mo, b"' ships scripts/ without a module file"]),
                 ));
@@ -1142,7 +1178,7 @@ impl In {
             return Ok(());
         }
         let sw = q(&[&self.scratch, b"/roots"]);
-        let stage_fail = || refuse(2, b"cannot stage the storage root check");
+        let stage_fail = || die(L, 2, b"cannot stage the storage root check");
         if !mkdir_p(&q(&[&sw, b"/.contexture/modules"]))
             || !mkdir_p(&q(&[&sw, b"/.contexture/extensions/.state"]))
         {
@@ -1182,7 +1218,7 @@ impl In {
         let (rc, new_rows, new_err) = ctx_storage::store_data::call(&sw, &[b"--list"]);
         if rc != 0 {
             let rc = if rc == 1 { 1 } else { 2 };
-            return Err(refuse(rc, &q(&[b"a module data file of the package cannot be read, so its storage roots cannot be checked (", &why(&new_err), b")"])));
+            return Err(die(L, rc, &q(&[b"a module data file of the package cannot be read, so its storage roots cannot be checked (", &why(&new_err), b")"])));
         }
         let mut own: Vec<Vec<u8>> = Vec::new();
         if self.have_record {
@@ -1238,7 +1274,8 @@ impl In {
                 .map(|i| left[i + 3..].to_vec())
                 .unwrap_or_else(|| left.clone());
             if !lkp.is_empty() {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     2,
                     &q(&[
                         b"the data package '",
@@ -1255,7 +1292,7 @@ impl In {
             }
             if rc != 1 || !left.is_empty() {
                 let w = if left.is_empty() { why(&old_err) } else { left };
-                return Err(refuse(2, &q(&[b"a module data file of the workspace cannot be read, so the storage roots cannot be checked (", &w, b"); fix that module's data file first"])));
+                return Err(die(L, 2, &q(&[b"a module data file of the workspace cannot be read, so the storage roots cannot be checked (", &w, b"); fix that module's data file first"])));
             }
         }
         let rows = |b: &[u8]| -> Vec<Vec<Vec<u8>>> {
@@ -1327,7 +1364,8 @@ impl In {
         if let Some((cm, cr, co)) = clash {
             let as_ = q(&[b" (install it under another name: --as=", &cm, b"=<name>)"]);
             if let Some(m) = co.strip_prefix(b"@") {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"two modules of the package would store under the root '",
@@ -1344,7 +1382,8 @@ impl In {
             }
             let ckp = kept_pkg(&co);
             if !ckp.is_empty() {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"module '",
@@ -1360,7 +1399,8 @@ impl In {
                     ]),
                 ));
             }
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"module '",
@@ -1380,13 +1420,14 @@ impl In {
     fn driver_checks(&self) -> S<()> {
         for d in &self.drivers {
             if d.is_empty() || d[0] == b'.' {
-                return Err(refuse(1, &q(&[b"malformed driver name '", d, b"'"])));
+                return Err(die(L, 1, &q(&[b"malformed driver name '", d, b"'"])));
             }
             if !d
                 .iter()
                 .all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
             {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"malformed driver name '",
@@ -1396,7 +1437,8 @@ impl In {
                 ));
             }
             if d == b"posix" {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     b"driver name 'posix' collides with the core posix driver",
                 ));
@@ -1405,9 +1447,10 @@ impl In {
                 let pre = q(&[b".contexture/extensions/storage/drivers/", d, b"/"]);
                 if !self.record_has_prefix(&pre) {
                     if let Some(o) = self.other(&pre, true) {
-                        return Err(refuse(1, &q(&[b"another package's driver: .contexture/extensions/storage/drivers/", d, b" (recorded by ", &o, b")"])));
+                        return Err(die(L, 1, &q(&[b"another package's driver: .contexture/extensions/storage/drivers/", d, b" (recorded by ", &o, b")"])));
                     }
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"existing non-recorded file: .contexture/extensions/storage/drivers/",
@@ -1420,7 +1463,8 @@ impl In {
             let single = q(&[&self.payload, b"/storage/drivers/", d]);
             if is_file(&single) {
                 if !searchable(&single) {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"driver '",
@@ -1431,7 +1475,8 @@ impl In {
                     ));
                 }
             } else if !searchable(&placed(&q(&[&single, b"/driver"]))) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"driver '",
@@ -1450,12 +1495,13 @@ impl In {
         for (src, rel) in &self.map {
             for r in [src, rel] {
                 if r.is_empty() || r[0] == b'/' {
-                    return Err(refuse(1, &q(&[b"malformed payload path '", r, b"'"])));
+                    return Err(die(L, 1, &q(&[b"malformed payload path '", r, b"'"])));
                 }
                 if r.iter()
                     .any(|&c| c == b' ' || (b'\t'..=b'\r').contains(&c) || c < 32 || c == 127)
                 {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"malformed payload path '",
@@ -1466,13 +1512,15 @@ impl In {
                 }
                 let s = segs(r);
                 if s.iter().any(|x| *x == b".." || *x == b".") {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[b"malformed payload path '", r, b"' (no . or .. segment)"]),
                     ));
                 }
                 if s.iter().any(|x| *x == b".state") {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[b"the install record area is reserved: ", r]),
                     ));
@@ -1492,7 +1540,8 @@ impl In {
                         .and_then(|r| r.strip_prefix(b"/"))
                         .unwrap_or(&p)
                         .to_vec();
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[b"path conflict: ", &shown, b" is not a directory"]),
                     ));
@@ -1500,7 +1549,8 @@ impl In {
             }
             if exists(&target) {
                 if is_dir(&target) {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"path conflict: ",
@@ -1511,7 +1561,8 @@ impl In {
                 }
                 if !self.record_has(&rel_ws) {
                     if let Some(o) = self.other(&rel_ws, false) {
-                        return Err(refuse(
+                        return Err(die(
+                            L,
                             1,
                             &q(&[
                                 b"another package's file: ",
@@ -1522,7 +1573,8 @@ impl In {
                             ]),
                         ));
                     }
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"existing non-recorded file: ",
@@ -1564,7 +1616,8 @@ impl In {
                     platforms.push(&b.platform);
                 }
             }
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"the package ships no binary for ",
@@ -1587,7 +1640,8 @@ impl In {
             };
             let file = q(&[&self.pkg_root, b"/", &b.file]);
             if !is_file(&file) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"the binary file '",
@@ -1598,7 +1652,8 @@ impl In {
             }
             for (_, dest) in &self.map {
                 if dest == &rel {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"the installed binary '",
@@ -1612,7 +1667,8 @@ impl In {
                     ));
                 }
                 if dest.len() > rel.len() && dest.starts_with(&rel) && dest[rel.len()] == b'/' {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"the installed binary '",
@@ -1626,7 +1682,8 @@ impl In {
                     ));
                 }
                 if rel.len() > dest.len() && rel.starts_with(dest) && rel[dest.len()] == b'/' {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"the installed binary '",
@@ -1654,7 +1711,8 @@ impl In {
                         .and_then(|r| r.strip_prefix(b"/"))
                         .unwrap_or(&p)
                         .to_vec();
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[b"path conflict: ", &shown, b" is not a directory"]),
                     ));
@@ -1662,7 +1720,8 @@ impl In {
             }
             if exists(&target) {
                 if is_dir(&target) {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"path conflict: ",
@@ -1673,7 +1732,8 @@ impl In {
                 }
                 if !self.record_has(&rel_ws) {
                     if let Some(o) = self.other(&rel_ws, false) {
-                        return Err(refuse(
+                        return Err(die(
+                            L,
                             1,
                             &q(&[
                                 b"another package's file: ",
@@ -1684,7 +1744,8 @@ impl In {
                             ]),
                         ));
                     }
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"existing non-recorded file: ",
@@ -1820,7 +1881,7 @@ impl In {
         for d in made.iter().rev() {
             let _ = std::fs::remove_dir(path_of(d));
         }
-        refuse(rc, msg)
+        die(L, rc, msg)
     }
 
     /// The overlay, its record, its stash, and the kept data taken back; then the driver run's
@@ -1836,7 +1897,7 @@ impl In {
             std::process::id().to_string().as_bytes(),
         ]);
         if exists(&self.stage) {
-            return Err(refuse(
+            return Err(die(L,
                 2,
                 &q(&[
                     b"the install stage of an earlier run still stands at .contexture/extensions/.state/.stage.",
@@ -1990,7 +2051,8 @@ impl In {
                 });
                 check()?;
                 if rc != 0 {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         2,
                         &q(&[
                             b"the '",
@@ -2013,7 +2075,8 @@ impl In {
             if rc != 0 {
                 let n = rc.to_string();
                 if self.m.kind != b"driver" {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         2,
                         &q(&[
                             b"the '",
@@ -2042,7 +2105,7 @@ impl In {
         }
         if crate::compose::embedded(&q(&[&self.ws, b"/.contexture/laws"])) != 0 {
             if self.m.kind != b"driver" {
-                return Err(refuse(2, b"the law layer did not recompose; run .contexture/ctx compose and fix what it names (the overlay and its record are in place)"));
+                return Err(die(L, 2, b"the law layer did not recompose; run .contexture/ctx compose and fix what it names (the overlay and its record are in place)"));
             }
             say(
                 L,
@@ -2559,7 +2622,8 @@ impl In {
 
     fn driver_setting_ok(&self, k: &[u8], v: &[u8], what: &[u8]) -> S<()> {
         if !self.rows.iter().any(|r| r.key == k) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     what,
@@ -2582,7 +2646,7 @@ impl In {
                 .strip_prefix(&b"package-install: error: "[..])
                 .unwrap_or_default()
                 .to_vec();
-            return Err(refuse(1, &q(&[what, b": ", &why])));
+            return Err(die(L, 1, &q(&[what, b": ", &why])));
         }
         Ok(())
     }
@@ -2596,7 +2660,8 @@ impl In {
         ]);
         if is_file(&cf) {
             self.rows = crate::config::schema::parse_file(&cf, L).map_err(|(_, l)| {
-                refuse(
+                die(
+                    L,
                     1,
                     &q(&[
                         b"the '",
@@ -2617,7 +2682,8 @@ impl In {
                 None => (pair.clone(), pair.clone()),
             };
             if self.dset.iter().any(|(x, _)| *x == k) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"--driver-config names the key '",
@@ -2646,7 +2712,8 @@ impl In {
         if self.mode == b"plain" {
             for (k, v) in &self.dset {
                 if self.setting_now(k) != *v {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"--driver-config=",
@@ -2889,8 +2956,8 @@ impl In {
             }
         };
         match self.phase {
-            b"pre" => code(refuse(sig, b"stopped by a signal before its overlay landed; nothing changed")),
-            b"overlay" => code(refuse(
+            b"pre" => code(die(L, sig, b"stopped by a signal before its overlay landed; nothing changed")),
+            b"overlay" => code(die(L,
                 sig,
                 &q(&[
                     b"stopped by a signal after the record landed: '",
@@ -2902,14 +2969,14 @@ impl In {
             )),
             b"plain-pre" => {
                 self.dl().release_now();
-                code(refuse(sig, b"stopped by a signal before the update's files landed; nothing changed"))
+                code(die(L, sig, b"stopped by a signal before the update's files landed; nothing changed"))
             }
             b"out" => {
                 self.phase = b"unwinding";
                 self.dl().out_unwind();
                 let u = self.dl().unwound.clone();
                 let msg = q(&[b"stopped by a signal during the update's move out", &tail(&u), b"; ", &self.pkg, b" stays installed at ", &self.old_version, b" and configured"]);
-                code(refuse(sig, &msg))
+                code(die(L, sig, &msg))
             }
             b"out-past" => {
                 self.dl().release_now();
@@ -2920,7 +2987,7 @@ impl In {
                     &self.old_version,
                     b", not configured; install it again to move the record back in",
                 ]);
-                code(refuse(sig, &msg))
+                code(die(L, sig, &msg))
             }
             b"plain-post" => {
                 self.phase = b"unwinding";
@@ -2959,7 +3026,8 @@ impl In {
     fn driver_pre(&mut self) -> S<()> {
         let v = self.dl().env_vars();
         if !v.is_empty() {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"the environment sets ",
@@ -2974,7 +3042,7 @@ impl In {
             .into_iter()
             .find(|(p, _, _)| *p != self.pkg)
         {
-            return Err(refuse(1, &q(&[b"the driver package '", &o, b"' is installed, and one driver package is installed at a time: uninstall it first (ctx package uninstall ", &o, b")"])));
+            return Err(die(L, 1, &q(&[b"the driver package '", &o, b"' is installed, and one driver package is installed at a time: uninstall it first (ctx package uninstall ", &o, b")"])));
         }
         if !self.m.probe.is_empty() {
             let out = q(&[&self.scratch, b"/probe"]);
@@ -2982,7 +3050,8 @@ impl In {
             match rc {
                 0 => {}
                 1 | 3 => {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         1,
                         &q(&[
                             b"the package's readiness probe answers that this host cannot run it: ",
@@ -2991,7 +3060,8 @@ impl In {
                     ))
                 }
                 _ => {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         2,
                         &q(&[
                             b"the package's readiness probe failed (rc ",
@@ -3005,7 +3075,7 @@ impl In {
         }
         self.driver_settings_read()?;
         if !self.dl().run_make() {
-            return Err(refuse(2, b"the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing written)"));
+            return Err(die(L, 2, b"the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing written)"));
         }
         let rc = self.dl().recover()?;
         if rc != 0 {
@@ -3024,7 +3094,8 @@ impl In {
             };
         } else {
             if conf != b"posix" && conf != self.m.driver {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"the configured storage driver is '",
@@ -3045,7 +3116,8 @@ impl In {
                 self.m.driver.clone()
             };
             let Some(counts) = self.dl().count(&from)? else {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     2,
                     b"the namespaces cannot be listed, so the record cannot be counted",
                 ));
@@ -3079,14 +3151,16 @@ impl In {
                 self.phase = b"plain-pre";
                 if self.dl().take(&driver, &driver)? != 0 {
                     let w = first(&self.dl().scr_file(b"take.err"));
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         2,
                         &q(&[b"the update cannot take the storage moving freeze: ", &w]),
                     ));
                 }
                 if self.driver_dump(b"before")? != 0 {
                     self.dl().release()?;
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         2,
                         &q(&[
                             b"the update's dump before its files land failed: ",
@@ -3110,7 +3184,8 @@ impl In {
                     } else {
                         q(&[b"; unwound: ", &u])
                     };
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         2,
                         &q(&[
                             b"the update's move out failed at ",
@@ -3153,7 +3228,7 @@ impl In {
                 let old = self.old_version.clone();
                 if self.dl().finish_out(&driver, &old, &ans)? != 0 {
                     let line = self.dl().line.clone();
-                    return Err(refuse(
+                    return Err(die(L,
                         2,
                         &q(&[
                             b"the update moved the record out through posix and verified it, but the old version's finish failed (",

@@ -873,6 +873,20 @@ pub fn kill_group(group: i32, sig: i32) {
 #[cfg(not(unix))]
 pub fn kill_group(_group: i32, _sig: i32) {}
 
+/// The exit code a waited child answered: its code, else 128 plus its signal on unix, else 1.
+/// The one platform definition; every crate's `status_rc` delegates here.
+pub fn status_rc(s: std::process::ExitStatus) -> i32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        s.code().unwrap_or_else(|| 128 + s.signal().unwrap_or(0))
+    }
+    #[cfg(not(unix))]
+    {
+        s.code().unwrap_or(1)
+    }
+}
+
 /// _exit: the process ends at once, no handler or buffer of this process run.
 pub fn exit_now(code: i32) -> ! {
     extern "C" {

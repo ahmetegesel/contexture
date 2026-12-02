@@ -181,6 +181,6 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
 }
 
 fn fail(lbl: &[u8], m: &[u8]) -> i32 {
-    line(&cat(&[lbl, b": error: ", m, b" (ERR_INVALID_ARGUMENT)"]));
+    line(&crate::refuse::body(lbl, Some(b"ERR_INVALID_ARGUMENT"), m));
     1
 }

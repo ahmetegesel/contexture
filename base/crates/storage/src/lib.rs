@@ -6,6 +6,7 @@ pub mod clear;
 pub mod conf;
 pub mod datafile;
 pub mod entry;
+pub mod fail;
 pub mod fields;
 pub mod json;
 pub mod keyrule;

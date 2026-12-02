@@ -87,10 +87,7 @@ impl Engine {
     }
 
     pub fn refuse(&self, rc: i32, code: &[u8], msg: &[u8]) -> Fail {
-        Fail {
-            rc,
-            stderr: q_join(&[self.label(), b": error: ", msg, b" (", code, b")\n"]),
-        }
+        Fail::refuse(self.label(), rc, code, msg)
     }
 
     pub fn store_fail(&self, f: Fail, store_fn: &[u8], fallback: &[u8]) -> Fail {

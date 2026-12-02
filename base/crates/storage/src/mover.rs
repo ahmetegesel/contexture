@@ -352,8 +352,10 @@ fn isdoc(key: &[u8], pats: &[DocPat]) -> bool {
 
 /// sm_refuse with no Sm at hand: the one refusal line, then the run's work folder removed.
 fn refuse_as(label: &[u8], rc: i32, code: &[u8], msg: &[u8], detail: &[u8]) -> ! {
-    tool::warn(&q(&[label, b": error: ", msg, b" (", code, b")\n", detail]));
-    tool::exit(rc)
+    tool::refuse(
+        label,
+        crate::fail::Refusal::with_detail(rc, code, msg, detail),
+    )
 }
 
 fn write_file(p: &[u8], b: &[u8]) -> bool {

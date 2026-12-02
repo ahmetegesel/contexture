@@ -24,10 +24,6 @@ use crate::config::writer::{apply, Mode};
 
 const L: &[u8] = b"package-uninstall";
 
-fn refuse(rc: i32, msg: &[u8]) -> Stop {
-    die(L, rc, msg)
-}
-
 /// One namespace of the package's data: its name, its module's original name, whether an
 /// installed module or kept data holds it, and its key count.
 struct Ns {
@@ -125,7 +121,7 @@ impl Un {
         let arg = os_bytes(arg);
         if is_dir(&arg) {
             self.pkg_root =
-                enter(&arg).ok_or_else(|| refuse(2, &q(&[b"cannot resolve ", &arg])))?;
+                enter(&arg).ok_or_else(|| die(L, 2, &q(&[b"cannot resolve ", &arg])))?;
             self.pkg = self
                 .pkg_root
                 .rsplit(|&c| c == b'/')
@@ -142,7 +138,8 @@ impl Un {
                 .iter()
                 .all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
         {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"malformed package name '",
@@ -153,16 +150,18 @@ impl Un {
         }
         let answer0 = env_bytes("CTX_PACKAGE_DATA");
         if !matches!(answer0.as_slice(), b"" | b"keep" | b"delete") {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[b"malformed data answer '", &answer0, b"' (keep or delete)"]),
             ));
         }
         self.ws =
-            enter(root).ok_or_else(|| refuse(2, &q(&[b"cannot enter workspace root: ", root])))?;
+            enter(root).ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root])))?;
         self.ctx_bin = placed(&q(&[&self.ws, b"/.contexture/ctx"]));
         if !searchable(&self.ctx_bin) {
-            return Err(refuse(
+            return Err(die(
+                L,
                 2,
                 &q(&[b"no engine at ", &self.ctx_bin, b" (adopt the base first)"]),
             ));
@@ -176,7 +175,8 @@ impl Un {
         self.installed = is_file(&self.state_file);
         if !self.installed {
             if self.own_kept().is_empty() {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     1,
                     &q(&[
                         b"package '",
@@ -189,17 +189,18 @@ impl Un {
             }
         } else {
             if !(writable(&self.state_root) && searchable(&self.state_root)) {
-                return Err(refuse(2, b"the install record area is not writable: .contexture/extensions/.state (nothing removed)"));
+                return Err(die(L, 2, b"the install record area is not writable: .contexture/extensions/.state (nothing removed)"));
             }
             if !(writable(&self.ext) && searchable(&self.ext)) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     2,
                     b"the extension root is not writable: .contexture/extensions (nothing removed)",
                 ));
             }
         }
         self.scratch = super::install::scratch(&self.ws, b"pkg-uninstall.")
-            .ok_or_else(|| refuse(2, b"cannot create a scratch folder"))?;
+            .ok_or_else(|| die(L, 2, b"cannot create a scratch folder"))?;
         super::hold_scratch(&self.scratch);
         self.phase = b"pre";
         if self.installed {
@@ -267,7 +268,8 @@ impl Un {
             );
             check()?;
             if rc != 0 {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     2,
                     &q(&[
                         b"the '",
@@ -295,7 +297,8 @@ impl Un {
                 });
                 check()?;
                 if rc != 0 {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         2,
                         &q(&[
                             b"the '",
@@ -401,7 +404,8 @@ impl Un {
     fn not_installed(&mut self, answer: &[u8], counts: &[Ns]) -> S<()> {
         if answer == b"delete" {
             if !(writable(&self.kept_root) && searchable(&self.kept_root)) {
-                return Err(refuse(
+                return Err(die(
+                    L,
                     2,
                     b"the kept data declarations are not writable (nothing deleted)",
                 ));
@@ -458,7 +462,7 @@ impl Un {
                         .next()
                         .unwrap_or_default();
                     let why = first.strip_prefix(&b"store-data: "[..]).unwrap_or_default();
-                    return Err(refuse(
+                    return Err(die(L,
                         2,
                         &q(&[
                             b"deleting the kept data of '",
@@ -483,15 +487,16 @@ impl Un {
                 .map(<[u8]>::to_vec)
                 .unwrap_or(line);
             if post {
-                return Err(refuse(
+                return Err(die(L,
                     2,
                     &q(&[b"the package is removed and its record is gone, but deleting the data of '", ns, b"' stopped (", &why, b"); run the uninstall again to finish"]),
                 ));
             }
             if self.installed {
-                return Err(refuse(2, &q(&[b"deleting the data of '", ns, b"' stopped (", &why, b"); no file and no record removed, so the package stays installed: run the uninstall again to finish"])));
+                return Err(die(L, 2, &q(&[b"deleting the data of '", ns, b"' stopped (", &why, b"); no file and no record removed, so the package stays installed: run the uninstall again to finish"])));
             }
-            return Err(refuse(
+            return Err(die(
+                L,
                 2,
                 &q(&[
                     b"deleting the kept data of '",
@@ -506,7 +511,7 @@ impl Un {
             let k = q(&[&self.kept_root, b"/", ns]);
             remove_tree(&k);
             if exists(&k) {
-                return Err(refuse(2, &q(&[b"deleted every key of '", ns, b"', but its kept declaration cannot be removed; run the uninstall again to finish"])));
+                return Err(die(L, 2, &q(&[b"deleted every key of '", ns, b"', but its kept declaration cannot be removed; run the uninstall again to finish"])));
             }
         }
         self.outcome.extend_from_slice(&q(&[
@@ -528,7 +533,7 @@ impl Un {
             std::process::id().to_string().as_bytes(),
         ]);
         if exists(&stage) {
-            return Err(refuse(
+            return Err(die(L,
                 2,
                 &q(&[
                     b"the uninstall stage of an earlier run still stands at .contexture/extensions/.state/.stage.",
@@ -538,11 +543,11 @@ impl Un {
             ));
         }
         if ctx_storage::sys::mkdir_private(&stage).is_err() || !mkdir_p(&q(&[&stage, b"/backup"])) {
-            return Err(refuse(2, b"cannot create the uninstall staging folder"));
+            return Err(die(L, 2, b"cannot create the uninstall staging folder"));
         }
         let fail = |msg: &[u8]| -> Stop {
             remove_tree(&stage);
-            refuse(2, msg)
+            die(L, 2, msg)
         };
         let kept_data: Vec<Vec<u8>> = if answer == b"keep" {
             counts
@@ -718,7 +723,7 @@ impl Un {
         } else {
             say(L, b"warning: the uninstall's rollback stopped; its stage is kept, and the next run of this package settles it");
         }
-        refuse(rc, msg)
+        die(L, rc, msg)
     }
 
     /// The keep answer acts while each module's data file still declares its namespace: each
@@ -899,7 +904,8 @@ impl Un {
             let t = q(&[&self.ws, b"/", p]);
             if is_file(&t) {
                 if std::fs::remove_file(path_of(&t)).is_err() {
-                    return Err(refuse(
+                    return Err(die(
+                        L,
                         2,
                         &q(&[
                             b"the package is removed and its record is gone, but ",
@@ -924,7 +930,7 @@ impl Un {
             }
         }
         if crate::compose::embedded(&q(&[&self.ws, b"/.contexture/laws"])) != 0 {
-            return Err(refuse(2, b"the law layer did not recompose after the removal; run .contexture/ctx compose and fix what it names (the package is removed)"));
+            return Err(die(L, 2, b"the law layer did not recompose after the removal; run .contexture/ctx compose and fix what it names (the package is removed)"));
         }
         settle::discard(&self.stage);
         let _ = std::fs::remove_dir(path_of(&self.state_root));
@@ -981,7 +987,8 @@ impl Un {
         self.driver = super::first2(&self.record, b"driver");
         let old = env_bytes("CTX_PACKAGE_OLD");
         if !matches!(old.as_slice(), b"" | b"backup" | b"delete") {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"malformed old copy answer '",
@@ -1002,7 +1009,8 @@ impl Un {
         self.part = q(&[&self.ext, b"/storage/drivers/", &self.driver]);
         let v = self.dl().env_vars();
         if !v.is_empty() {
-            return Err(refuse(
+            return Err(die(
+                L,
                 1,
                 &q(&[
                     b"the environment sets ",
@@ -1012,7 +1020,7 @@ impl Un {
             ));
         }
         if !self.dl().run_make() {
-            return Err(refuse(2, b"the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing removed)"));
+            return Err(die(L, 2, b"the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing removed)"));
         }
         self.phase = b"traps";
         let rc = self.dl().recover()?;
@@ -1041,7 +1049,7 @@ impl Un {
             };
         let driver = self.driver.clone();
         let Some(counts) = self.dl().count(&driver)? else {
-            return Err(refuse(2, b"the namespaces cannot be listed, so the driver's storage cannot be counted (nothing removed)"));
+            return Err(die(L, 2, b"the namespaces cannot be listed, so the driver's storage cannot be counted (nothing removed)"));
         };
         self.dl().ask(&counts, &lead)?;
         self.old_counts = counts;
@@ -1062,7 +1070,8 @@ impl Un {
             } else {
                 q(&[b"; unwound: ", &u])
             };
-            return Err(refuse(
+            return Err(die(
+                L,
                 2,
                 &q(&[
                     b"the move back into posix failed at ",
@@ -1110,7 +1119,7 @@ impl Un {
         if self.dl().finish_out(&driver, &version, &ans)? != 0 {
             let line = self.dl().line.clone();
             if self.mode == b"out" {
-                return Err(refuse(
+                return Err(die(L,
                     2,
                     &q(&[
                         b"the record moved back into posix and was verified, but the '",
@@ -1123,7 +1132,8 @@ impl Un {
                     ]),
                 ));
             }
-            return Err(refuse(
+            return Err(die(
+                L,
                 2,
                 &q(&[
                     b"the '",

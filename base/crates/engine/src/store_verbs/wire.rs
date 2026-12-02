@@ -40,7 +40,7 @@ pub fn cat(parts: &[&[u8]]) -> Vec<u8> {
 
 /// `<label>: error: <message> (<code>)`, rc 1 or 2.
 pub fn fail(label: &[u8], rc: i32, code: &[u8], message: &[u8]) -> i32 {
-    line(&cat(&[label, b": error: ", message, b" (", code, b")"]));
+    line(&crate::refuse::body(label, Some(code), message));
     rc
 }
 

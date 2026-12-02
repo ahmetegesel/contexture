@@ -30,7 +30,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::SeqCst};
 use std::sync::{Mutex, Once};
 
-use ctx_storage::sys::{lstat, os_bytes, path_of, q, remove_scratch, remove_tree};
+use ctx_storage::sys::{lstat, os_bytes, path_of, q, remove_scratch, remove_tree, status_rc};
 
 /// Why a step stopped: a signal the run now acts on, or an exit whose line is printed.
 pub(crate) enum Stop {
@@ -176,18 +176,6 @@ pub(crate) fn check() -> S<()> {
 fn spawn(c: &mut Command) -> std::io::Result<Child> {
     ctx_storage::entry::child(c);
     c.spawn()
-}
-
-/// The shell's $? of a waited child: its exit code, or 128 plus the signal that ended it.
-fn status_rc(s: std::process::ExitStatus) -> i32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(sig) = s.signal() {
-            return 128 + sig;
-        }
-    }
-    s.code().unwrap_or(2)
 }
 
 /// The shell's status for a program its exec could not start.

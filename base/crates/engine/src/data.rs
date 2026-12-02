@@ -11,7 +11,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 use ctx_storage::datafile::Declaration;
-use ctx_storage::sys::{env_bytes, os_bytes, path_of, placed, q, searchable};
+use ctx_storage::sys::{env_bytes, os_bytes, path_of, placed, q, searchable, status_rc};
 
 use crate::listing::Drawer;
 
@@ -40,7 +40,7 @@ pub fn out(b: &[u8]) {
 
 /// The call's own refusal: `ctx _data: error: <message>`, rc 1 or 2.
 pub fn fail(rc: i32, message: &[u8]) -> i32 {
-    let _ = std::io::stderr().write_all(&q(&[LABEL, b": error: ", message, b"\n"]));
+    let _ = std::io::stderr().write_all(&crate::refuse::line(LABEL, None, message));
     rc
 }
 
@@ -168,18 +168,6 @@ fn spawn_rc(e: &std::io::Error) -> i32 {
         127
     } else {
         126
-    }
-}
-
-fn status_rc(s: std::process::ExitStatus) -> i32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        s.code().unwrap_or_else(|| 128 + s.signal().unwrap_or(0))
-    }
-    #[cfg(not(unix))]
-    {
-        s.code().unwrap_or(1)
     }
 }
 

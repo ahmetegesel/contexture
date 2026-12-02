@@ -41,8 +41,7 @@ struct Sc {
 
 /// sc_refuse: the one refusal line, the scratch removed, then rc.
 fn sc_refuse(label: &[u8], rc: i32, code: &[u8], msg: &[u8]) -> ! {
-    tool::warn(&q(&[label, b": error: ", msg, b" (", code, b")\n"]));
-    tool::exit(rc)
+    tool::refuse(label, crate::fail::Refusal::new(rc, code, msg))
 }
 
 impl Sc {

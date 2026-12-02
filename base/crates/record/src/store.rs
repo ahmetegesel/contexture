@@ -8,7 +8,7 @@ use std::sync::{Mutex, Once};
 
 use ctx_storage::sys::{
     alive_since, dirname, env_bytes, is_dir, is_file, logical, mkdir_p, path_of, placed, q,
-    searchable, self_path, shell_pwd,
+    searchable, self_path, shell_pwd, status_rc,
 };
 
 /// A refused call: the exit code and the one stderr line the caller's refusal carries.
@@ -16,6 +16,16 @@ use ctx_storage::sys::{
 pub struct Fail {
     pub rc: i32,
     pub stderr: Vec<u8>,
+}
+
+impl Fail {
+    /// The record layer's one refusal constructor: `<label>: error: <msg> (<code>)`.
+    pub fn refuse(label: &[u8], rc: i32, code: &[u8], msg: &[u8]) -> Fail {
+        Fail {
+            rc,
+            stderr: q(&[label, b": error: ", msg, b" (", code, b")\n"]),
+        }
+    }
 }
 
 pub struct Store {
@@ -458,18 +468,6 @@ fn spawn_rc(e: &std::io::Error) -> i32 {
         127
     } else {
         126
-    }
-}
-
-fn status_rc(s: std::process::ExitStatus) -> i32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        s.code().unwrap_or_else(|| 128 + s.signal().unwrap_or(0))
-    }
-    #[cfg(not(unix))]
-    {
-        s.code().unwrap_or(1)
     }
 }
 

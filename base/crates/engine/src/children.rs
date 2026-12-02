@@ -7,7 +7,7 @@
 //! wrapped command in the caller's group instead, stopped by pid, since a group of its own is not
 //! the terminal's foreground group and a read would stop on SIGTTIN.
 
-use std::process::{Child, Command, ExitStatus};
+use std::process::{Child, Command};
 use std::sync::{Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
 
@@ -15,20 +15,11 @@ use ctx_storage::sys::{
     alive_since, is_dir, kill_group, mkdir_p, names, path_of, q, remove_scratch, remove_tree,
 };
 
+/// The shell's $? of a waited child, the platform layer's one definition.
+pub use ctx_storage::sys::status_rc;
+
 const TERM: i32 = 15;
 const KILL: i32 = 9;
-
-/// The shell's $? of a waited child: its exit code, or 128 plus the signal that ended it.
-pub fn status_rc(s: ExitStatus) -> i32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(sig) = s.signal() {
-            return 128 + sig;
-        }
-    }
-    s.code().unwrap_or(2)
-}
 
 /// The leader's process group and its start time, read from the system's process table.
 #[cfg(target_os = "macos")]
