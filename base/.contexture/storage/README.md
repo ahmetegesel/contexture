@@ -2,8 +2,9 @@
 
 The storage core sits beside the engine at `.contexture/storage/`. It is not a module:
 the engine does not discover it, `ctx help` does not list it, and a package never writes
-it. It owns the driver resolver, the generic storage layer contract, the module-facing
-library, the move engine, and the posix driver.
+it. It owns the driver resolver, the generic storage layer contract, the move engine, and
+the posix driver; a module's own programs reach their data through the engine's private
+`ctx _data` doorway, which lands at this resolver with the caller's own namespace.
 
 ```text
 storage/
@@ -24,13 +25,6 @@ storage/
                             resolver: the native ctx binary, placed here by the build (see The
                             native build), the one key rule in process (as in the resolver's
                             dispatch gate and the posix driver)
-  scripts/store-b64         the private base64 encoder of a stored value
-  scripts/store-pack        the private codec of a batched store.get answer: pack, unpack
-  scripts/store-fields.awk  the private field validator engine the library's fields functions
-                            run (the data reader carries the same declaration check natively)
-  scripts/json.awk          the one JSON flattener: a storage answer to path=value lines, read
-                            by the unit, rhythm, and docs modules
-  scripts/library           the module-facing interface, sourced by a module's scripts
   config                    the core storage configuration schema (driver: optional string default posix)
   drivers/posix/driver      the zero-dependency baseline driver: the native ctx binary, placed here
                             by the build (see The native build), the exact search engine in process
@@ -267,8 +261,8 @@ lines escaped, every other byte below 0x20 as `\u00XX`, and the bytes from 0x80 
 the posix driver encodes byte by byte and the reader decodes per escape; a value holding a
 NUL byte, which awk cannot carry, travels in base64 instead, so a value the driver cannot read
 whole refuses the call as unreadable. Inside a value every double quote is escaped, so the
-item separator and a key's closing quote cannot occur in one; the line is the one
-`store-pack pack` writes, so the library's `store-pack unpack` reads either. The posix driver
+item separator and a key's closing quote cannot occur in one; the line is the driver's own
+batched-read answer, and the engine reads it in process. The posix driver
 finds the asked keys by listing their own folders alone, one level each, as the walk of their
 common folder would list them (the exact stored spelling, the root's copy first), so a read
 across many units never walks the namespace.
@@ -408,8 +402,7 @@ nothing is written. The namespace lock (`.contexture/tmp/locks/store-<namespace>
 while the drawer's scratch folder is writable, else under the per-user
 `contexture-<user>` folder in the system temp, one rule for a writer and the health probe
 on both drivers; the unit module's unit locks keep their own folder,
-`locks/unit/`, so no unit name meets a namespace lock, and the library lock its own,
-`locks/lib/`) carries its holder's pid: a waiter polls every 0.1 s, removes
+`locks/unit/`, so no unit name meets a namespace lock) carries its holder's pid: a waiter polls every 0.1 s, removes
 a lock whose pid is gone at once, gives a pid-less lock ten polls of grace, and refuses a
 live holder rc 2 `ERR_STORAGE_LOCKED` after 600 polls (60 s of sleep), the unit lock's
 wait (the unit module's README names why and how it was sized); where `sleep` refuses a
@@ -546,24 +539,13 @@ value read whole once (a value renamed over its file while the scan reads answer
 whole), starting no process. A value it cannot read (removed or replaced between the listing
 and the read, a write landing beside the unlocked scan, or unreadable) drops the pass, and
 the scan is read again from a fresh listing, which skips a key gone since and refuses rc 2
-naming the first value it still cannot read, never answering part of a value. `store-b64`
-prints a value only when its `od` succeeded and read as many bytes as the file held, sized
-before or after the read, so a failed or short read refuses rc 2 naming the key. Every caller
-reads that exit code before it uses the answer, the encoder's own line sent to `/dev/null`
-where the caller prints its own refusal: the codec's NUL values, the behavior test's
-fixtures, the store module's block write and
-the declaration its record delete and container drop rewrite (rc 2 `ERR_STORAGE_READ`,
-nothing written), and the unit module's batch values, which it encodes through this one
-encoder found beside the library it loaded (rc 2 `ERR_STORAGE_WRITE` naming the key, nothing
-written). The governance encoder census (`tests/governance/encoder-status.test.ts`) holds
-every encoder call in the shipped code to it: a call of `store-b64`, of a variable assigned
-from it, or of `od` (by name or by path), at a command position after any assignment words
-and a `command`, `env`, or shell word, reads its status (a `||` after it with nothing between
-but redirections, the substitution's or a group's close, and further `&&` members, or the
-condition of an `if` or a loop before its `then` or `do`), an encoding embedded in another
-command's argument or in backticks reads red whatever its context, and the
-two calls that read no stored value whole by design stand on an exact allow list (the two
-`od` reads of random bytes for a generated id and a seed). No driver keeps a
+naming the first value it still cannot read, never answering part of a value. The native
+driver encodes each scan value in process, reading every file whole, so no shell encoder
+stands on the shipped path. The governance encoder census
+(`tests/governance/encoder-status.test.ts`) holds the few remaining shell `od` reads (the
+docs plugin's random seed) to their status, an encoding embedded in another command's
+argument or in backticks reading red whatever its context, and the one `od` read of random
+bytes by design standing on an exact allow list. No driver keeps a
 change log: a module's delta is its own (the docs module's is git), and `store.changes` is
 an unknown function rc 2.
 
@@ -571,9 +553,9 @@ A guarded scratch write empties its file with `true` (or `printf ''`) in a group
 stderr goes to `/dev/null`, never with a special builtin such as `:`: a special builtin whose
 own redirect cannot open its file ends a dash shell then and there, so the `||` after it never
 prints its refusal line (bash goes on), and a shell reports a failing redirect before a
-trailing `2>/dev/null` applies, so the group carries the silence. The storage library's scratch
-writes and the codec's (`store-pack`) take that form; the configuration writer and the human's
-answer are the native configuration owner's, outside the shell. The governance special builtin guard census
+trailing `2>/dev/null` applies, so the group carries the silence. The remaining shell scratch
+writes (the docs plugin's and the fixture driver's) take that form; the configuration writer
+and the human's answer are the native configuration owner's, outside the shell. The governance special builtin guard census
 (`tests/governance/builtin-guards.test.ts`) holds the shipped shell to it: a special builtin's
 own file redirect (a device or a descriptor dup left out) read by a `||` or `&&` with nothing
 between but redirections, a group's close, and further `&&` members, or as the condition of
@@ -604,9 +586,8 @@ flat form reads one document per key (section `body`), the document-set form one
 per entity; a module with no schema falls back to the generic raw value. The search mode
 is registered by the driver, never declared by a module: the descriptor's `search_modes`
 is a list of `{name, description}` objects, `exact` alone at contract 4, `driver-resolver
-modes` prints the registry one `name<TAB>description` line per mode, and the library's
-`store_modes` answers it (any argument refuses, and a registry it cannot write whole refuses
-rc 2 `ERR_STORAGE_WRITE`, `cannot write the mode list`). Every driver refuses any other mode
+modes` prints the registry one `name<TAB>description` line per mode, and the engine reads it
+in process for `ctx _data search` and the store verbs. Every driver refuses any other mode
 naming its registry, `exact`. Posix declares the optional tokens `store`, `store.promote`,
 and `store.cond`; the resolver refuses any optional token outside `store`, `store.promote`,
 and `store.cond`.
@@ -625,17 +606,17 @@ driver; retry after the move ends (ERR_STORAGE_LOCKED)`; each module re-frames i
 own label (`entry.record: error: ...`, `store put: error: ...`, `ctx docs header: ...`). The scan uses the storage layer's codes (a malformed namespace or
 data declaration is `ERR_INVALID_ARGUMENT`, an undeclared namespace
 `ERR_ENTITY_NOT_FOUND`, an unreadable key or store `ERR_STORAGE_READ`) and stages its
-answer, so a read failure midway prints no partial line. The library's caller lookup
-refuses a caller it cannot place (a script run by a relative path, or one in no module
-folder) with its one line under the store function's name, `ERR_INVALID_ARGUMENT`.
+answer, so a read failure midway prints no partial line. The doorway's identity check
+refuses a caller it cannot place (a program ctx did not start, or one whose folder names
+another module) with its one line, `ERR_INVALID_ARGUMENT`.
 `ERR_SCHEMA_VIOLATION` is a tier 1 code the
-library owns, outside the core code table: its field validator answers it for a write that
+module data layer owns, outside the core code table: its field validator answers it for a write that
 breaks a container's declaration, and the docs module for a write its grammar refuses (a
 field its edit engine checks, or a result that fails its grammar audit), rc 1 and nothing
 written. A module may still mint its own tier 1 code; core codes are
 never redefined. The resolver's `driver-resolver: ERROR: ...` line is the one shape exception,
 its own commands' refusals among them (`move-freeze`, `move-release`, `move-state`), and the
-library passes it through unchanged.
+doorway passes it through unchanged.
 
 Help mode writes nothing: while `CTX_HELP=1` (the engine sets it for a verb's help hook and its
 whole process tree), the resolver refuses `store.put`, `store.delete`, `store.batch`,
@@ -673,8 +654,8 @@ unsearched: <key-pattern>           # repeatable; a document no search schema na
 field: <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]   # repeatable
 ```
 
-A `field` line declares one field of the module's container in the library's field
-grammar (The library, below), exactly as a store declaration writes it: the blanks after
+A `field` line declares one field of the module's container in the field validator's
+grammar (The module doorway, below), exactly as a store declaration writes it: the blanks after
 `field:` are the file's separator, while the declaration keeps its own, one blank between
 clauses and none trailing, so a trailing blank refuses. For example:
 
@@ -684,8 +665,8 @@ field: status: optional line one-of OPEN|PICKED|DROPPED default OPEN
 field: dumped: optional line default today
 ```
 
-The reader checks every field line by the library's field validator's declaration rules
-(`fields_decl_check`'s grammar, reserved names, and reasons, carried in the reader itself) at
+The reader checks every field line by the field validator's declaration rules
+(its grammar, reserved names, and reasons, carried in the reader itself) at
 every read of the data file, and refuses a
 malformed line, a reserved name, or a name declared twice rc 1 naming the data file line,
 `store-data: line <N>: <the validator's reason>`; a data file without a field line never
@@ -734,7 +715,7 @@ of the module's data file) and `origin` (the `package <name>`, `version <v>`, an
 listed, and movable while no module serves it; the reader hands the origin to its alias
 rule, so an aliased kept namespace keeps its namespace as its root and no fallback root,
 and an origin it cannot read refuses rc 2 naming no path. No file named `module` ever sits
-there, so the library's caller lookup never answers a kept namespace; the same package's
+there, so the doorway's identity check never answers a kept namespace; the same package's
 install takes the declaration back. The install stage beside the kept declarations,
 `.contexture/extensions/.state/.stage.<pid>/`, carries a feature run's note, its backups,
 and its new record; a run killed mid overlay is settled by the next package run of that
@@ -745,8 +726,8 @@ rules, and never the fallback root, so a parser reading by position ignores the 
 line when none applies) and the rules from line 12, the form the posix driver reads;
 `store-data <namespace> --with-fields` (alone or beside `--with-fallback`, in either
 order) answers, after the rules, one tagged line per declared field,
-`@field<TAB><name>: <spec>`, in declaration order, the form the library's `fields_own`
-reads; no document rule starts with `@`, and a reader that does not ask never sees the
+`@field<TAB><name>: <spec>`, in declaration order, the form the doorway's record verbs
+read; no document rule starts with `@`, and a reader that does not ask never sees the
 family, so the plain and fallback answers stay byte for byte as before (a driver reading
 only the fixed lines never meets a field line); `store-data <namespace> --with-unsearched`, beside the other flags in
 any order, answers after the rules and before any field line one tagged line per
@@ -1058,167 +1039,40 @@ base mirror's other names and places, `ctx-storage-<name>` executables on PATH, 
 named by its path are retired, and a workspace driver named `posix` no longer shadows the
 core one: a driver reaches a workspace only as a driver package.
 
-## The library
+## The module doorway
 
-A module's script sources `.contexture/storage/scripts/library` and calls the storage layer
-through it; the module never names the driver, and never names a namespace: the library
-serves the calling module's own namespace alone, its installed module name. At the first
-storage call (never when the library is sourced, since a lane verb sources the unit verb
-library by path) it takes the calling script's path (`$0`, which a sourced file shares
-with the script that sourced it), folds its `.` and `..` segments lexically (no symlink
-resolved, so a linked module folder answers by the link's name, as discovery names
-modules), and walks up to the nearest folder holding a `module` manifest: that folder's
-name is the namespace, kept for the rest of the shell and passed to the driver, whose
-contract keeps its namespace argument. A relative script path (a later `cd` would
-misattribute it) or no module folder above the script refuses rc 1 with one line under
-the store function's name, `ERR_INVALID_ARGUMENT`. The engine runs every verb, hook, and
-part hook by its absolute path, so a module's scripts always place. Another module's data
-is reached only through that module's `ctx` verbs (`get`, `search`). The library exports:
-
-- `store_namespace`, the caller lookup's answer on stdout;
-- `store_list [<prefix>]`, `store_get <key>...`, `store_put <key>`, `store_delete <key>`,
-  `store_batch`, `store_scan`, `store_search <query> <mode> [<limit>]`, each over the
-  caller's namespace;
-- `store_modes`, the mode registry, `exact` alone (any argument refuses, a registry it
-  cannot write whole rc 2 `ERR_STORAGE_WRITE`);
-- `store_get_into <targets>`, the batched read into files: the targets file
-  holds one `<key><TAB><path>` line per key in the asked order; one `store.get` call answers
-  every key (the one key form for a single key), each present value lands in its path byte
-  for byte through `store-pack unpack`, and one `1<TAB><key>` or `0<TAB><key>` line per key
-  prints on stdout; a refused call passes its rc and its one line through; an answer line it
-  cannot write (a full disk under the caller's answer file) refuses rc 2 `ERR_STORAGE_WRITE`
-  with one line (`store.get: error: cannot write the answer`, or the codec's `store-pack:
-  error: cannot write the answer` for two or more keys), never rc 0 with a short answer;
-- `store_promote <prefix>`, the optional promotion (ask `store_has
-  store.promote` first);
-- `store_require <capability>...` and `store_has <capability>`;
-- `store_roots`, the declared roots read through `store-data --list` (found beside the
-  resolver the library calls, then under the drawer, then in the base mirror), never the
-  driver: one `<namespace><TAB><root>` line per declared root, a fallback root on its own
-  line after its root; the whole list or none: rc 2 with one `store.roots: error:` line,
-  `ERR_DRIVER_NOT_FOUND` when no data reader is found and `ERR_STORAGE_READ` quoting the
-  reader's first reason when the listing left a module out (a data file it cannot read)
-  or failed (no module drawer), never a partial list; it reads its reader's exit inside an
-  or list, so a caller under `set -e` still gets the refusal line;
-- `store_leftovers`, the driver's `storage.leftovers` over the caller's own namespace, its
-  one JSON line on stdout (a driver without the method passes its unknown function line
-  through, rc 2), and `store_leftovers_text <answer> <summary|kinds>`, the one text form
-  of that answer, naming no folder, through the storage core's flattener: `summary` prints
-  one line per root (`root:`, `fallback root:`), its state (`absent (not made yet)`, `none
-  declared`, unreadable, a symbolic link) or `<documents> documents in <entries> entries`
-  with `nothing beyond them` or `beyond them:` and each kind found with its count and
-  bytes; `kinds` prints one `<root label>: <kind>: <count> (<bytes> bytes)` line per root
-  and kind found (a root it cannot walk on one line too) and nothing when nothing lies
-  beyond the documents; the flattened answer stages at `<answer>.flat` beside the
-  caller's file, and a malformed answer refuses rc 2 with one `store.leftovers: error:`
-  line;
-- `store_sweep [--dry-run] [--delete] [--stamp=<stamp>] [--prefix=<prefix> | --loose]`,
-  the driver's `storage.sweep` over the caller's own namespace, its one JSON line on stdout
-  (a driver without the method passes its unknown function line through, rc 2), and
-  `store_sweep_text <answer> <summary|kinds|close> [<answer>...]`, its one text form,
-  naming no folder, on the same kinds table: `summary` prints one line for the answer,
-  `<kind> <n> (<bytes> bytes), ...; <e> folders emptied` over both roots or `nothing beyond
-  the documents`, followed by `, leaving <n> unreadable folders untouched (their rights
-  need fixing)` when the sweep left any (`nothing swept, leaving ...` when it swept
-  nothing); `kinds` prints one `<root label>: <kind>: <count> (<bytes> bytes)` line per
-  root and kind swept, `<root label>: folders emptied: <n>` and `<root label>: unreadable
-  folders left: <n>` when any; `close` prints the one closing line over every answer
-  given, the items, bytes, emptied folders, and folders left summed: `swept: moved <n>
-  items (<bytes> bytes) into the backup stamped <stamp> and emptied <e> folders`,
-  `swept: deleted ... with no backup kept ...`, `swept: nothing beyond the documents;
-  nothing moved`, or for a dry run `dry run: would move|delete ...; nothing written`, each
-  naming the unreadable folders left in the same words (`swept: nothing moved, leaving
-  ...` when only those remain); a malformed answer refuses rc 2 with one `store.sweep:
-  error:` line;
-- the shared checks, each silent with rc 0 for a pass, 1 for a fail, and 2 when the check
-  cannot run: `lib_utf8_ok <string>` and `lib_utf8_file_ok <file>`, the UTF-8 check (RFC
-  3629: no overlong form, no surrogate, nothing above U+10FFFF), with its awk text in
-  `LIB_UTF8_AWK` for a caller that folds it into its own awk program; the unit verb
-  library and `ctx lane create` call it, keeping their own refusal lines;
-- `lib_ref_ok <label> <ref>`, the full address shape check: one token `<owner>#<path>`,
-  the owner the text before the first hash (lowercase letters, digits, dot, underscore,
-  and dash, starting with a letter or digit), the path every byte after it, non-empty (a
-  further hash belongs to the path: `file#<path>#<symbol>`), no blank (ASCII or Unicode),
-  control character, or double quote; rc 1 prints one line
-  `<label>: error: malformed ref '<ref>': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)`.
-  It checks the shape alone (an old short unit ref such as `journal#<slug>` passes): the
-  owner's presence and the target's existence are the caller's: the unit and lane verbs
-  refuse the retired short owners first, then call it, then check each target through
-  its owner's get before any lock;
-- `lib_lock` and `lib_unlock`, the library lock of the caller's namespace (`lib_lock`
-  takes no argument and refuses one): one lock folder per namespace
-  at `.contexture/tmp/locks/lib/<namespace>.lock`, its own family beside the unit locks
-  (`locks/unit/`) and the drivers' namespace locks (`locks/store-<namespace>.lock`), so a
-  holder calls every store function freely while a module's writers of the namespace wait
-  their turn across a check and a write. The folder holds the holder's pid (the calling
-  shell's `$$`) and `LIB_LOCK` names it while held; the wait is the namespace lock's (a dead
-  holder's lock removed at once, a pid-less one after ten polls, a live holder refused rc 2
-  `lib.lock: error: the library lock of '<namespace>' is held (60 s timeout) (ERR_STORAGE_LOCKED)`
-  after 600 polls 0.1 s apart). A malformed namespace or a second lock in one process
-  refuses rc 1 `ERR_INVALID_ARGUMENT`, an unwritable folder or pid rc 2
-  `ERR_STORAGE_WRITE`. `lib_unlock` removes the lock the process holds (a no-op when none);
-  the caller also calls it from its exit trap, so a signal frees the lock;
-- the field validator, opt in, run over files the module stages (no storage read or write):
-  `fields_decl_check <declaration>`, `fields_apply <declaration> <old record> <actions>
-  <new record>`, `fields_effective <declaration> <record>`, `fields_conforms <declaration>
-  <record>`, and `fields_reserved_ok <name>`, the engine being `scripts/store-fields.awk`
-  (found beside the resolver, then under the drawer, then in the base mirror).
-  A declaration holds one field line per field:
-
-  ```text
-  <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]
-  ```
-
-  The name is lowercase letters, digits, underscore, and dash starting with a letter,
-  never reserved (`json`, `limit`, `type`, `mode`, `container`, `id`, `ref`, `unset`,
-  `stdin`, any `add-` or `remove-` name); a block takes no list, one-of, or default, a list
-  no default, a required field no default, and `today` is the one dynamic default (the
-  write's date, never with a one-of set). An actions file holds one tab separated action
-  per line: `set`, `add`, or `remove <field> <value>` (the value in the payload escape),
-  `unset <field>`, or `block <field> <base64 body>` (the body through `store-b64`; its one
-  final newline dropped), the write forms `--<field>=`, `--add-<field>=`,
-  `--remove-<field>=`, `--unset=`, and `--stdin=` one to one. A record is the unit record
-  dialect: `name: "value"` per line value (the payload escape, a double quote as text), a
-  list one line per item, a block `name ::` with its body indented two spaces, the declared
-  fields in declaration order, a leftover after them in encounter order. `fields_apply`
-  checks in a fixed order (the actions, UTF-8, a newline in a line value, an empty value,
-  an unknown field, a value outside its one-of set, the action against the field's shape,
-  a required field left absent), fills the defaults at create only, and writes the
-  canonical result, nothing on a refusal; `fields_effective` fills an absent static
-  default at read and never stores it; `fields_conforms` prints one `<field>: <reason>`
-  line per field breaking the declaration and exits 1 when any prints;
-- the checked record entry, for a module that declares its container's fields as `field`
-  lines in its data file (the store reads its declarations from its own records instead,
-  and both feed the one validator): `fields_own <declaration>` writes the caller's
-  declared field lines to the file, one `<name>: <spec>` line each in declaration order
-  (read through `store-data <namespace> --with-fields`; an empty file when none is
-  declared; the reader's refusal re-framed under `fields.own`, rc 1
-  `ERR_ENTITY_NOT_FOUND` for no data file, rc 1 `ERR_INVALID_ARGUMENT` for a malformed
-  declaration); `fields_put <key> <actions> <record>` is a checked create and
-  `fields_set <key> <actions> <record>` a checked change of one record of the caller's own
-  namespace, each under the library lock (the one the caller holds, else its own for the
-  call): the declared fields read, an existing key refusing a put rc 1
-  `ERR_ENTITY_EXISTS` and a missing key refusing a set rc 1 `ERR_ENTITY_NOT_FOUND`, the
-  actions applied by `fields_apply`'s rules (the defaults filled at create, today the
-  write's date; an absent field staying absent on a change), the canonical record put at
-  the key and written to the record file for the module to print back; `fields_get <key>
-  <record>` writes one record with each absent static default filled at read, never
-  stored, read only and lock free. A namespace whose data file carries no field line
-  refuses each rc 1 `ERR_INVALID_ARGUMENT`; the validator's refusal carries the entry's
-  label (`fields.put: error: field 'status': 'BOGUS' is not one of OPEN|PICKED|DROPPED (ERR_SCHEMA_VIOLATION)`),
-  a store function's or the lock's refusal passes through as its own line, and a refusal
-  writes nothing. The scratch sits beside the record file (`<record>.decl`, `.old`,
-  `.new`, and `.t` with its answers) and is removed on return. A `ref` stays the module's
-  own (a reserved name, so never a declared field), as the store keeps it.
+A module's own programs reach its data through `ctx _data`, the private doorway the engine
+answers before discovery and names in no help, law, or list. The caller is the module ctx
+started the program for: `CTX_MODULE` names it and `CTX_MODULE_DIR` its folder, and a program
+ctx did not start, or one whose folder names another module, is refused rc 1. The namespace is
+the caller's own, and every call lands here at the resolver with that namespace, so every gate,
+the uninstall keep or delete answer, and the storage move cover the drawer unchanged. The
+doorway's operations are `get` (the raw bytes; `--raw` one key with its fingerprint header;
+`--fingerprint` one JSON line per key), `put`, `list`, `delete`, `batch`, `scan`, `search`,
+`root`, `fields`, and the typed record verbs `record-get`, `record-put`, `record-set`, and
+`record-check`; a write may carry `--if-match=<fingerprint>` or `--if-match=absent`, the
+condition and the write in one driver call under the namespace lock, and a batch carries one
+`if-match` line per action. The doorway holds no lock across calls, so a caller that holds an
+invariant across keys reads them, writes one conditioned batch, and re-reads and re-applies on
+`ERR_CONFLICT` with a bounded retry. The data file beside the module manifest declares the key
+pattern, the optional root, fallback root, suffix, search schema, and `field` lines; the field
+lines are checked by the data reader at every read, and the record verbs apply the same
+validator to a write. The declared root is relative to the workspace under the built in posix
+layout and empty under an external driver; `ctx _data root` answers it. The module never names
+the driver; the configured driver alone holds the data, and installing or uninstalling a driver
+package moves exactly the store's namespaces, the doorway's among them. The agent facing
+contract is docs/modules.md (The doorway to a module's own data); docs/the-engine.md states
+the same operations beside the resolver's gates.
 
 ## Errors
 
 A store call passes the driver's answer and refusal through unchanged; the resolver's own
-`driver-resolver: ERROR: ...` line is the one shape exception. The caller lookup's refusal
-and the library's own checks use the one-line shape `<function>: error: <message> (<CODE>)`.
+`driver-resolver: ERROR: ...` line is the one shape exception. The doorway's refusal and its
+own checks use the one-line shape `<function>: error: <message> (<CODE>)`.
 
 The module-addressed ref interface (`data_get` and `data_emit`) retired with the caller
-lookup: a module reads another module's entity through that module's `ctx` verbs.
+lookup, and the module-facing shell library retired with the `ctx _data` doorway: a module
+reads another module's entity through that module's `ctx` verbs.
 
 ## The retirements
 
