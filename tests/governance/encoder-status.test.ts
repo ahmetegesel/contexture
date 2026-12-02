@@ -1,5 +1,5 @@
 import { appendFileSync, copyFileSync, mkdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -14,9 +14,8 @@ import { text } from './walk';
 const POSITION = String.raw`(?:^|;|&&|\|\||\||\$\(|${TICK}|(?<!\$)\((?!\()|(?<!\$)\{(?=\s)|!(?=\s)|\b(?:then|do|else|exec|if|while|until)\b)\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;|&()"'${TICK}])*|command|env|sh|dash|bash)\s+)*`;
 const ASSIGNED = /(?:^|;|&&|\|\||(?<!\$)\(|(?<!\$)\{\s|!\s|\b(?:then|do|else|if|while|until)\s)\s*[A-Za-z_][A-Za-z0-9_]*=$/;
 
-const UNIT = 'base/.contexture/modules/unit';
-const LIB = 'base/.contexture/storage/scripts/library';
 const DOCS_IO = 'plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh';
+const PLANT = 'plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
 
 const ALLOW: readonly [file: string, line: string, why: string][] = [
   [DOCS_IO, "  di_seed=$(od -An -N4 -tu4 /dev/urandom 2> /dev/null | tr -dc '0-9')", 'random bytes for a seed, never a stored value'],
@@ -93,9 +92,9 @@ const remainder = (calls: readonly Call[]) => calls.filter((c) => c.verdict === 
 
 function plantedTree(lines: readonly string[]): string {
   const tree = sandbox('encoder-plant');
-  mkdirSync(join(tree, 'base/.contexture/storage/scripts'), { recursive: true });
-  copyFileSync(join(ROOT, LIB), join(tree, LIB));
-  appendFileSync(join(tree, LIB), `${lines.join('\n')}\n`);
+  mkdirSync(dirname(join(tree, PLANT)), { recursive: true });
+  copyFileSync(join(ROOT, PLANT), join(tree, PLANT));
+  appendFileSync(join(tree, PLANT), `${lines.join('\n')}\n`);
   return tree;
 }
 
@@ -108,8 +107,10 @@ describe.concurrent('the encoder census: every value encoder call in the shipped
     const read = r.calls.filter((c) => c.verdict === 'read');
     const listed = r.calls.filter((c) => c.verdict === 'listed');
     expect(remainder(r.calls).join('\n')).toBe('');
-    // the floor follows the record's seven shell files deleted with the native record layer alone
-    expect(read.length).toBeGreaterThan(1);
+    // the record's seven shell files and the storage library's encoders retired with the native
+    // layer and the doorway; the census still proves every remaining call is judged, and the
+    // plant cases below prove an unread call reads red
+    expect(r.calls.length).toBeGreaterThan(0);
     expect(read.length + listed.length).toBe(r.calls.length);
     expect(listed.map((c) => `${c.file}\n${c.line}`).sort()).toEqual([...allowed].sort());
   });

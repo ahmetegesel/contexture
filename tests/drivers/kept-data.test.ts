@@ -176,14 +176,3 @@ for (const driver of DRIVERS) {
     });
   });
 }
-
-describe('kept data and the module library', () => {
-  it('[the-engine-r26] the caller lookup never answers a kept namespace: a script inside the kept folder sits in no module folder', async () => {
-    const sb = stage('posix', 'kept-lib');
-    kept(sb, 'notebook', 'key: <a>/<b>\n', 'pkg-a', 'memos');
-    const script = put(join(sb, '.contexture/extensions/.state/retained/notebook/probe'), '. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_namespace\n');
-    const r = await exec('sh', [script], { cwd: sb, env: { CTX_ROOT: sb } });
-    expect([r.code, r.stdout]).toEqual([1, '']);
-    expect(r.stderr).toBe('store.namespace: error: the calling script sits in no module folder (no folder above it holds a module manifest), so it has no namespace (ERR_INVALID_ARGUMENT)\n');
-  });
-});

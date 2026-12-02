@@ -1,5 +1,5 @@
 import { appendFileSync, copyFileSync, mkdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -110,13 +110,13 @@ function census(root: string) {
 
 const remainder = (redirects: readonly Redirect[]) => redirects.filter((r) => r.verdict === 'guarded').map((r) => `${r.file}:${r.at}: ${r.builtin}: ${r.line.trim()}`);
 
-const LIB = 'base/.contexture/storage/scripts/library';
+const PLANT = 'plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
 
 function plantedTree(lines: readonly string[]): string {
   const tree = sandbox('builtin-guard-plant');
-  mkdirSync(join(tree, 'base/.contexture/storage/scripts'), { recursive: true });
-  copyFileSync(join(ROOT, LIB), join(tree, LIB));
-  appendFileSync(join(tree, LIB), `${lines.join('\n')}\n`);
+  mkdirSync(dirname(join(tree, PLANT)), { recursive: true });
+  copyFileSync(join(ROOT, PLANT), join(tree, PLANT));
+  appendFileSync(join(tree, PLANT), `${lines.join('\n')}\n`);
   return tree;
 }
 

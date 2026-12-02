@@ -2,13 +2,13 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { performance } from 'node:perf_hooks';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { dataFile } from '../support/data-file';
+import { dataFile, moduleDir } from '../support/data-file';
 import { RECORD_ROOT } from '../support/drawer';
 import { driverOp } from '../support/driver';
 import { exec, launch } from '../support/exec';
 import { shimPath } from '../support/plants';
 import { alive } from '../support/procs';
-import { moduleCall } from '../support/sh';
+import { moduleScript } from '../support/sh';
 import { DRIVERS, stage } from '../support/stage';
 import { batchPayload, listAnswer, store } from '../support/store';
 import { waitFor } from '../support/unit';
@@ -16,7 +16,6 @@ import { answer, refused } from '../support/wire';
 
 const CAP = 16 * 1024 * 1024;
 const DEEP = 'key: <p...>\nsuffix: .md\n';
-const LIBRARY = '.contexture/storage/scripts/library';
 const resolver = (sb: string) => join(sb, '.contexture/storage/scripts/driver-resolver');
 const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
   exec(resolver(sb), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
@@ -165,13 +164,19 @@ describe('the key and value gate at the resolver\'s dispatch', { concurrent: tru
     expect([done.code, done.stdout, staged(tmp), scratch, r.log(), await waitFor(() => !alive(capability), 5_000)]).toEqual([rc, '', [], [], [], true]);
   });
 
-  it('[the-engine-r-kvr01, the-engine-r26] a module call through the library meets the same line, and no driver runs', async () => {
-    const r = recorder('gate-library');
-    const call = (fn: string, ...args: string[]) => moduleCall(r.sb, 'deep', join(r.sb, LIBRARY), fn, args, { input: 'v', env: { CTX_STORE_ROOT: r.sb } });
-    refused(await call('store_put', 'a/.b'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', "malformed key 'a/.b'");
-    refused(await call('store_list', 'Bad prefix'), 'store.list', 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix 'Bad prefix'");
+  it('[the-engine-r-kvr01, the-engine-r26] a module call through the doorway meets the same line, and no driver runs', async () => {
+    const r = recorder('gate-doorway');
+    const script = moduleScript(r.sb, 'deep', 'doorway', '"$CTX_BIN" _data "$@"\n');
+    const call = (args: readonly string[], input = 'v') =>
+      exec('sh', [script, ...args], {
+        cwd: r.sb,
+        input,
+        env: { CTX_ROOT: r.sb, CTX_MODULE: 'deep', CTX_MODULE_DIR: moduleDir(r.sb, 'modules', 'deep'), CTX_BIN: join(r.sb, '.contexture/ctx') },
+      });
+    refused(await call(['put', 'a/.b']), 'store.put', 1, 'ERR_INVALID_ARGUMENT', "malformed key 'a/.b'");
+    refused(await call(['list', 'Bad prefix']), 'store.list', 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix 'Bad prefix'");
     expect(r.log()).toEqual([]);
-    answer(await call('store_put', 'a/b'), 'store.put');
+    answer(await call(['put', 'a/b']), 'store.put');
     expect(r.log()).toEqual(['store.put deep a/b']);
   });
 });

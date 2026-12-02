@@ -20,15 +20,15 @@ const DATA = 'key: <a>/<b>\n';
 const ASK = "this needs the human's answer, keep (--keep-data) or delete (--delete-data): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)";
 
 // memosPkg: a package carrying one module named memos that declares data, with verbs that put
-// and list its own namespace through the storage library, and a package uninstall hook that
+// and list its own namespace through ctx _data, and a package uninstall hook that
 // notes whether the kept declaration existed when it ran
 function memosPkg(sb: string, name = 'pkg-memos', module = 'memos', data = DATA, version = '1.0.0'): string {
   const p = newPkg(sb, name);
   const dir = join(p, '.contexture/extensions/modules', module);
   put(join(dir, 'module'), `# summary: the ${module} module of ${name}\n# version: 1.0.0\n# command: put scripts/put\n# command: ls scripts/ls\n# description:\n# A memo fixture module.\n`);
   put(join(dir, 'data'), data);
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
-  put(join(dir, 'scripts/ls'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_list\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\n"$CTX_BIN" _data put "$1" > /dev/null\nm=${0%/scripts/*}\nprintf "%s\\n" "${m##*/}"\n', 0o755);
+  put(join(dir, 'scripts/ls'), '#!/bin/sh\n"$CTX_BIN" _data list\n', 0o755);
   put(join(p, 'hooks/uninstall'), `#!/bin/sh\nif [ -e "$CTX_ROOT/.contexture/extensions/.state/retained" ]; then echo kept > "$CTX_ROOT/hook-saw"; else echo none > "$CTX_ROOT/hook-saw"; fi\n`, 0o755);
   writeManifest(p, version);
   return p;
@@ -40,7 +40,7 @@ function twoPkg(sb: string): string {
   const dir = join(p, '.contexture/extensions/modules/beta');
   put(join(dir, 'module'), '# summary: the beta module of pkg-two\n# version: 1.0.0\n# command: put scripts/put\n# description:\n# A second memo fixture module.\n');
   put(join(dir, 'data'), DATA);
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\n"$CTX_BIN" _data put "$1" > /dev/null\nm=${0%/scripts/*}\nprintf "%s\\n" "${m##*/}"\n', 0o755);
   writeManifest(p);
   return p;
 }

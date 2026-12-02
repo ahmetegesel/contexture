@@ -19,10 +19,9 @@ const shipped = (path: string): boolean =>
   !path.endsWith('.md') && !path.includes('/help/') && !(DECLARATION.test(path) && !readFileSync(path, 'utf8').startsWith('#!'));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
-  // the floor follows the files deleted with the native layers alone: the seven record files
-  // (data, canon, model, ops, payfield, refs, search), the nine write verb scripts, the three the
-  // native verbs replaced (transfer, diagnose, migrate), and the three run filters
-  ['the base drawer', (root) => walk(join(root, 'base/.contexture')), 5],
+  // the base drawer's shell files all retired (the storage library and its four tools are gone,
+  // the native binary serves the rest), and the new no-shell census proves it; the shipped shell
+  // writes left live in the plugin drawer trees, the hooks, the installer, and the worked package
   ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 2],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
@@ -73,15 +72,17 @@ function planted(rel: string, lines: readonly string[]): { root: string; file: s
   return { root, file };
 }
 
-const LIB = 'base/.contexture/storage/scripts/library';
-const JSON = 'base/.contexture/storage/scripts/json.awk';
+const LIB = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/library';
+const JSON = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/store-fields.awk';
+const FIXTURE_TABLE = join(ROOT, 'tests/governance/durable-writes-fixture.txt');
 const GRAPH_TS = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts';
 const GRAPH_INDEX = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
 const INSTALL = 'install.sh';
 
 async function plantedRemainder(rel: string, lines: readonly string[]): Promise<string[]> {
   const p = planted(rel, lines);
-  return (await census(p.root, [p.file])).remainder;
+  const table = rel.startsWith('tests/fixtures/storage-fixture') ? FIXTURE_TABLE : TABLE;
+  return (await census(p.root, [p.file], table)).remainder;
 }
 
 describe.concurrent('the durable write census: every write outside the store lands in scratch or stands on the allow list', () => {
@@ -97,12 +98,9 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(files).toBe(s.files.length);
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
-    // the floor drops by the scratch writes the shell engine held, its run engine, search fan out,
-    // and computed help's run in the native entry first (35 lines) and its last 10 (the per verb
-    // scratch, the probe's capture) once the binary became ctx itself, alone
-    // the floor follows the deleted files alone: the seven record files' scratch writes, then
-    // the three verb scripts the native layer replaced
-    expect(scratch).toBeGreaterThan(200);
+    // the floor drops with the storage library's five files (their scratch writes, the fields
+    // engine's and the codec's among them) and the record's native layers before them
+    expect(scratch).toBeGreaterThan(160);
     // the store class (a driver's own writes into its namespace roots), the config class (the
     // configuration's locked writer), the laws class (the generated law layer), the overlay class
     // (the package overlay), and the backups class (the sweep, the move, and a driver hook's

@@ -10,14 +10,14 @@ const sandbox = () => stage('posix', 'pkg-alias');
 const install = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec('./.contexture/ctx', ['package', 'install', ...flags, pkg], { cwd: sb });
 
 // memosPkg: a package carrying one module named memos whose verbs write and name the module's
-// own namespace through the storage library, its law slug the package's own
+// own namespace through ctx _data, its law slug the package's own
 function memosPkg(sb: string, name: string): string {
   const p = newPkg(sb, name);
   const dir = join(p, '.contexture/extensions/modules/memos');
   put(join(dir, 'module'), `# summary: the memos module of ${name}\n# version: 1.0.0\n# command: put scripts/put\n# description:\n# A memo fixture module.\n`);
   put(join(dir, 'laws'), `@append @laws\n  ${name}-law: a memo fixture law\n`);
   put(join(dir, 'data'), 'key: <a>/<b>\n');
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\n"$CTX_BIN" _data put "$1" > /dev/null\nm=${0%/scripts/*}\nprintf "%s\\n" "${m##*/}"\n', 0o755);
   writeManifest(p);
   return p;
 }
@@ -25,13 +25,13 @@ function memosPkg(sb: string, name: string): string {
 const say = (sb: string, args: string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input });
 
 // rootedPkg: a package carrying one module whose data file declares the root shared, its put
-// verb writing through the storage library and naming the namespace it wrote
+// verb writing through ctx _data and naming the namespace it wrote
 function rootedPkg(sb: string, name: string, module: string): string {
   const p = newPkg(sb, name);
   const dir = join(p, '.contexture/extensions/modules', module);
   put(join(dir, 'module'), `# summary: the ${module} module of ${name}\n# version: 1.0.0\n# command: put scripts/put\n# description:\n# A rooted fixture module.\n`);
   put(join(dir, 'data'), 'root: shared\nkey: <a>/<b>\n');
-  put(join(dir, 'scripts/put'), '#!/bin/sh\n. "$CTX_ROOT/.contexture/storage/scripts/library"\nstore_put "$1" > /dev/null && store_namespace\n', 0o755);
+  put(join(dir, 'scripts/put'), '#!/bin/sh\n"$CTX_BIN" _data put "$1" > /dev/null\nm=${0%/scripts/*}\nprintf "%s\\n" "${m##*/}"\n', 0o755);
   writeManifest(p);
   return p;
 }

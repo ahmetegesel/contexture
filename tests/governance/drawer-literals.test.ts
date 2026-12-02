@@ -11,8 +11,7 @@ const COMMENT = /^[ \t]*(#|\/\/)/;
 const UNIT = 'base/.contexture/modules/unit';
 const FIXTURE_PART = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture';
 const FIXTURE = `${FIXTURE_PART}/driver`;
-const LIBRARY = 'base/.contexture/storage/scripts/library';
-const ENCODER = 'base/.contexture/storage/scripts/store-b64';
+const ENCODER = `${FIXTURE_PART}/scripts/store-b64`;
 
 const OWNERS: readonly [file: string, line: string, why: string][] = [
   [`${UNIT}/data`, 'root: .contexture/units', 'the record root, declared once by the unit module'],
@@ -20,13 +19,12 @@ const OWNERS: readonly [file: string, line: string, why: string][] = [
   [FIXTURE, '  sl_lock="$(get_lock_dir)/store-$1.lock"', 'the fixture driver\'s namespace lock (store_lock), the folder the native posix driver takes'],
   [FIXTURE, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the fixture driver\'s namespace lock probe (store_lock_held), the folder the native posix driver reads'],
   [`${FIXTURE_PART}/scripts/library`, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder in the fixture driver\'s own copy of the library'],
-  [LIBRARY, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder, its own family (lib_lock)'],
 ];
 
 const owned = new Set(OWNERS.map(([file, line]) => `${file}\n${line}`));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
-  ['the storage core', (root) => walk(join(root, 'base/.contexture/storage')), 6],
+  ['the storage core', (root) => walk(join(root, 'base/.contexture/storage')), 1],
   ['the driver packages', (root) => [...kids(join(root, 'plugins')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
   ['the module roots', (root) => moduleDirs(root).flatMap((d) => walk(d)), 68],
 ];
@@ -133,8 +131,8 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
   it.each([
     ['a record read in a copied encoder', ENCODER, 'cat "$CTX_DIR/sessions/$1/state.md" "$PWD/.contexture/sessions/$1/state.md"'],
     ['a lock folder in the copied fixture driver', FIXTURE, 'rm -rf "$STORE_WS/.contexture/tmp/locks/unit"'],
-    ['a record root split by quoting', 'base/.contexture/storage/scripts/library', 'cat "$sr_root/.contexture/"sess"ions/u/state.md"'],
-    ['a record root in an escaped regex', 'base/.contexture/storage/scripts/store-pack', "grep -E '\\.contexture\\/sessions' \"$sp_file\""],
+    ['a record root split by quoting', `${FIXTURE_PART}/scripts/library`, 'cat "$sr_root/.contexture/"sess"ions/u/state.md"'],
+    ['a record root in an escaped regex', `${FIXTURE_PART}/scripts/store-pack`, "grep -E '\\.contexture\\/sessions' \"$sp_file\""],
     ['the new record root in a copied encoder', ENCODER, 'ls "$PWD/.contexture/units"'],
   ])('[the-record-r10] %s reads red with exactly one remainder', (_name, rel, line) => {
     const r = scan(plantedTree(rel, line));
