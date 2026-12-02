@@ -64,6 +64,46 @@ describe.concurrent('the package declaration in the workspace configuration', ()
     expect(confText(sb)).toBe('storage.driver: posix');
   });
 
+  it('[the-engine-r22, install/equals-form] the declarations read the one configuration grammar: an equals separator and a quoted source, single or double, list and install alike', async () => {
+    const sb = sandbox();
+    pkg(sb, 'pkg-eq');
+    pkg(sb, 'pkg-sq', 'sq');
+    writeFileSync(conf(sb), 'package.pkg-eq = "./catalog/pkg-eq"\npackage.pkg-sq: \'./catalog/pkg-sq\'\n');
+    const listed = await ctx(sb, ['package', 'list']);
+    expect(listed.code).toBe(0);
+    expect(listed.stdout).toContain('pkg-eq: declared, not installed (drift)');
+    expect(listed.stdout).toContain('pkg-sq: declared, not installed (drift)');
+    expect(listed.stdout).toContain('package list: 2 declared, 0 installed, 2 drift');
+    const bare = await ctx(sb, ['package', 'install']);
+    expect(bare.code).toBe(0);
+    expect(existsSync(extPath(sb, 'modules/eq/module'))).toBe(true);
+    expect(existsSync(extPath(sb, 'modules/sq/module'))).toBe(true);
+  });
+
+  it('[install/config-read] an unreadable configuration refuses rc 2 naming it in list, catalog and info, while catalog --names still lists since it reads no configuration', async () => {
+    const sb = sandbox();
+    put(join(sb, 'plugins/pkg-locked/README.md'), '# locked\n');
+    addModule(join(sb, 'plugins/pkg-locked'), 'locked');
+    writeManifest(join(sb, 'plugins/pkg-locked'), '1.0.0');
+    writeFileSync(conf(sb), 'package.pkg-locked: pkg-locked\n');
+    chmodSync(conf(sb), 0o000);
+    try {
+      for (const args of [
+        ['package', 'list'],
+        ['package', 'catalog'],
+        ['package', 'info', 'pkg-locked'],
+      ]) {
+        const r = await ctx(sb, args);
+        expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `ctx: package ${args[1]}: cannot read the workspace configuration\n`]);
+      }
+      const names = await ctx(sb, ['package', 'catalog', '--names']);
+      expect([names.code, names.stderr]).toEqual([0, '']);
+      expect(names.stdout).toContain('pkg-locked\n');
+    } finally {
+      chmodSync(conf(sb), 0o644);
+    }
+  });
+
   it('[the-engine-r22, plugins-r6] the bare install installs every declared package the record lacks, with its declared flags, and a second bare install prints one line and writes nothing', async () => {
     const sb = sandbox();
     pkg(sb, 'pkg-one');

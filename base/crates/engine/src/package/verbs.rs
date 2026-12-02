@@ -10,6 +10,7 @@
 
 use std::process::Command;
 
+use ctx_storage::conf;
 use ctx_storage::flags;
 use ctx_storage::sys::{
     enter, exists, is_dir, is_file, mkdir_p, mktemp, names, path_of, placed, q, readable,
@@ -306,58 +307,50 @@ impl P<'_> {
     }
 
     /// pkg_decl_lines: every package line of the workspace configuration as its name and its
-    /// tokens, a token opening with # ending the line; an unreadable configuration is an error.
+    /// tokens, read through the one configuration grammar (`:` or `=`, the quote forms, an inline
+    /// `#` comment); an absent file is no line, an unreadable one an error.
     fn decl(&self) -> Result<Vec<Vec<Vec<u8>>>, ()> {
-        let conf = q(&[&self.d.dir, b"/config"]);
-        if !is_file(&conf) {
-            return Ok(Vec::new());
-        }
-        let b = std::fs::read(path_of(&conf)).map_err(|_| ())?;
+        let conf_file = q(&[&self.d.dir, b"/config"]);
+        let b = match conf::text(&conf_file) {
+            None => return Ok(Vec::new()),
+            Some(Err(_)) => return Err(()),
+            Some(Ok(b)) => b,
+        };
         let mut rows = Vec::new();
-        for raw in ctx_storage::datafile::records(&b) {
-            let l = raw.strip_suffix(b"\r").unwrap_or(raw);
-            let s = l
-                .iter()
-                .position(|&c| c != b' ' && c != b'\t')
-                .unwrap_or(l.len());
-            let Some(after) = l[s..].strip_prefix(b"package.") else {
+        for raw in conf::records(&b) {
+            let conf::Line::Entry(k, rest) = conf::line(raw) else {
                 continue;
             };
-            let n = after
-                .iter()
-                .position(|&c| c == b':' || c == b' ' || c == b'\t')
-                .unwrap_or(after.len());
-            let tail = &after[n..];
-            let gap = tail
-                .iter()
-                .position(|&c| c != b' ' && c != b'\t')
-                .unwrap_or(tail.len());
-            if n == 0 || tail.get(gap) != Some(&b':') {
+            let Some(name) = k.strip_prefix(b"package.") else {
+                continue;
+            };
+            if name.is_empty() {
                 continue;
             }
-            let c = l.iter().position(|&x| x == b':').unwrap_or(l.len());
-            let k = &l[..c];
-            let ks = k
-                .iter()
-                .position(|&x| x != b' ' && x != b'\t')
-                .unwrap_or(k.len());
-            let ke = k
-                .iter()
-                .rposition(|&x| x != b' ' && x != b'\t')
-                .map_or(ks, |i| i + 1);
-            let mut row = vec![k[ks..ke].get(8..).unwrap_or_default().to_vec()];
-            for t in l[c + 1..]
-                .split(|&x| x == b' ' || x == b'\t')
+            let Some(value) = conf::parse_val(rest) else {
+                continue;
+            };
+            let mut row = vec![name.to_vec()];
+            for t in value
+                .split(|&c| c == b' ' || c == b'\t')
                 .filter(|t| !t.is_empty())
             {
-                if t[0] == b'#' {
-                    break;
-                }
                 row.push(t.to_vec());
             }
             rows.push(row);
         }
         Ok(rows)
+    }
+
+    /// The package declarations, or the verb's one refusal line when the workspace configuration
+    /// cannot be read through the one grammar.
+    fn decl_or(&self, label: &[u8]) -> Result<Vec<Vec<Vec<u8>>>, i32> {
+        self.decl().map_err(|()| {
+            refuse(
+                2,
+                &q(&[label, b": cannot read the workspace configuration"]),
+            )
+        })
     }
 
     fn declared(rows: &[Vec<Vec<u8>>], n: &[u8]) -> Option<usize> {
@@ -486,7 +479,10 @@ impl P<'_> {
         if let Err(rc) = self.records_readable(b"package list", true) {
             return rc;
         }
-        let decl = self.decl().unwrap_or_default();
+        let decl = match self.decl_or(b"package list") {
+            Ok(d) => d,
+            Err(rc) => return rc,
+        };
         let kept = self.kept();
         let mut all: Vec<Vec<u8>> = decl.iter().filter_map(|r| r.first().cloned()).collect();
         all.extend(
@@ -749,7 +745,10 @@ impl P<'_> {
             if let Err(rc) = self.records_readable(b"package catalog", true) {
                 return rc;
             }
-            decl = self.decl().unwrap_or_default();
+            decl = match self.decl_or(b"package catalog") {
+                Ok(d) => d,
+                Err(rc) => return rc,
+            };
         }
         let cand = self.catalog_names();
         let parsed = |n: &[u8]| -> Option<(Vec<u8>, Manifest)> {
@@ -1035,7 +1034,11 @@ impl P<'_> {
         } else {
             (false, Vec::new())
         };
-        let is_decl = Self::declared(&self.decl().unwrap_or_default(), &name).is_some();
+        let decl = match self.decl_or(b"package info") {
+            Ok(d) => d,
+            Err(rc) => return rc,
+        };
+        let is_decl = Self::declared(&decl, &name).is_some();
         let mut hooks: Vec<&[u8]> = Vec::new();
         if !m.probe.is_empty() {
             hooks.push(b"probe");
@@ -1523,11 +1526,9 @@ impl P<'_> {
     /// declared flags, after every pending line passed its checks; a driver package left out
     /// with one line each.
     fn bare(&self, ans: &Answers) -> i32 {
-        let Ok(rows) = self.decl() else {
-            return refuse(
-                2,
-                b"package install: cannot read the workspace configuration",
-            );
+        let rows = match self.decl_or(b"package install") {
+            Ok(rows) => rows,
+            Err(rc) => return rc,
         };
         if rows.is_empty() {
             out(b"package install: no package is declared (the workspace configuration holds no package.<name> line)\n");
