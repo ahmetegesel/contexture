@@ -242,7 +242,7 @@ fn rows(flat: &[u8], query: &[u8], allow: &[Vec<u8>], limit: &[u8], json: bool) 
                 b"store#", container, b"/", id,
             ])));
             out.extend_from_slice(b",\"snippet\":");
-            out.extend_from_slice(&jesc_rows(snip));
+            out.extend_from_slice(&records::jesc(snip));
             out.extend_from_slice(b",\"read\":");
             out.extend_from_slice(&records::jesc(&wire::cat(&[
                 b"ctx store get ",
@@ -293,22 +293,4 @@ fn split_key(key: &[u8]) -> (&[u8], &[u8]) {
         Some(p) => (&key[..p], &key[p + 1..]),
         None => (key, b""),
     }
-}
-
-fn jesc_rows(v: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(v.len() + 2);
-    o.push(b'"');
-    for &c in v {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'"' => o.extend_from_slice(b"\\\""),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            b'\r' => o.extend_from_slice(b"\\r"),
-            c if (1..32).contains(&c) => o.extend_from_slice(format!("\\u{:04x}", c).as_bytes()),
-            c => o.push(c),
-        }
-    }
-    o.push(b'"');
-    o
 }

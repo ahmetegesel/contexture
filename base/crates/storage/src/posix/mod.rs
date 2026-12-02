@@ -434,26 +434,7 @@ pub(crate) fn stdin_lines() -> Vec<Vec<u8>> {
 
 /// The payload decode of the batch's key= and the search's query=: \n, \t, \r, and any other
 /// escaped byte as itself, a lone trailing backslash dropped.
-pub(crate) fn unescape(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    let mut i = 0;
-    while i < s.len() {
-        if s[i] == b'\\' {
-            i += 1;
-            match s.get(i) {
-                Some(b'n') => o.push(b'\n'),
-                Some(b't') => o.push(b'\t'),
-                Some(b'r') => o.push(b'\r'),
-                Some(&c) => o.push(c),
-                None => {}
-            }
-        } else {
-            o.push(s[i]);
-        }
-        i += 1;
-    }
-    o
-}
+pub(crate) use crate::text::unescape;
 
 pub fn main(args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();

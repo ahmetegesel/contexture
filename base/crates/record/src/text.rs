@@ -1,5 +1,8 @@
-//! Bytes and JSON as the record's shell modules wrote them: the C locale's space class, the
-//! trim and block rules, the one JSON string form, and the base64 a batch action carries.
+//! Bytes and JSON as the record's shell modules wrote them: the shared space classes and
+//! payload escapes (defined once in `storage::text`), the record's JSON.stringify string
+//! form, the block rules, and the base64 a batch action carries.
+
+pub use ctx_storage::text::{escape, is_space as space, trim, trim_blank as trimb, unescape};
 
 /// The parts joined with no separator.
 pub fn q_join(parts: &[&[u8]]) -> Vec<u8> {
@@ -10,51 +13,18 @@ pub fn q_join(parts: &[&[u8]]) -> Vec<u8> {
     o
 }
 
-/// Text of the C locale's [[:space:]] class.
-pub fn space(c: u8) -> bool {
-    matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
-}
-
-pub fn trim(b: &[u8]) -> &[u8] {
-    let s = b.iter().position(|&c| !space(c)).unwrap_or(b.len());
-    let e = b.iter().rposition(|&c| !space(c)).map_or(s, |i| i + 1);
-    &b[s..e]
-}
-
-pub fn trimb(b: &[u8]) -> &[u8] {
-    let s = b
-        .iter()
-        .position(|&c| c != b' ' && c != b'\t')
-        .unwrap_or(b.len());
-    let e = b
-        .iter()
-        .rposition(|&c| c != b' ' && c != b'\t')
-        .map_or(s, |i| i + 1);
-    &b[s..e]
-}
-
+/// Whether every byte is a space or a tab.
 pub fn is_blank(b: &[u8]) -> bool {
     b.iter().all(|&c| c == b' ' || c == b'\t')
 }
 
 /// The JSON string body of `s` in the JSON.stringify form the record used: \" and \\, the
-/// short escapes, \u00XX (lower case) for every other byte below 0x20, every other byte raw.
+/// short escapes (0x08 and 0x0c as `\b` and `\f`), \u00XX (lower case) for every other byte
+/// below 0x20, every other byte raw. The shell's record.awk jesc spells 0x08 and 0x0c as
+/// `\u0008` and `\u000c`; that byte is the store record view's, named at
+/// `storage::text::RECORD_AWK` and kept, never merged silently.
 pub fn jesc(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    for &c in s {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'"' => o.extend_from_slice(b"\\\""),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            b'\r' => o.extend_from_slice(b"\\r"),
-            8 => o.extend_from_slice(b"\\b"),
-            12 => o.extend_from_slice(b"\\f"),
-            c if c < 0x20 => o.extend_from_slice(format!("\\u{c:04x}").as_bytes()),
-            c => o.push(c),
-        }
-    }
-    o
+    ctx_storage::text::jesc_body(s, ctx_storage::text::JSON_STRINGIFY)
 }
 
 pub fn jstr(s: &[u8]) -> Vec<u8> {
@@ -119,44 +89,6 @@ pub fn b64(b: &[u8]) -> Vec<u8> {
         } else {
             b'='
         });
-    }
-    o
-}
-
-/// The payload escape (backslash, newline, tab, carriage return).
-pub fn escape(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    for &c in s {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            b'\r' => o.extend_from_slice(b"\\r"),
-            c => o.push(c),
-        }
-    }
-    o
-}
-
-/// The payload decode: \n, \t, \r, and any other escaped byte as itself; a lone trailing
-/// backslash drops.
-pub fn unescape(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    let mut i = 0;
-    while i < s.len() {
-        if s[i] == b'\\' {
-            i += 1;
-            match s.get(i) {
-                Some(b'n') => o.push(b'\n'),
-                Some(b't') => o.push(b'\t'),
-                Some(b'r') => o.push(b'\r'),
-                Some(&c) => o.push(c),
-                None => {}
-            }
-        } else {
-            o.push(s[i]);
-        }
-        i += 1;
     }
     o
 }

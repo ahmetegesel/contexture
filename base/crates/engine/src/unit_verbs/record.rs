@@ -3,6 +3,8 @@
 
 use std::io::Write;
 
+use ctx_record::text::trimb as trim;
+
 use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
 use super::write_wire::{self, Payload};
@@ -424,16 +426,4 @@ fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
 fn legacy_delimiter(ts: &[u8]) -> bool {
     ts.windows(3).any(|w| w == b" - " || w == b"\t-\t")
         || ts.windows(4).any(|w| w == b" -\t" || w == b"\t- ")
-}
-
-fn trim(v: &[u8]) -> &[u8] {
-    let mut a = 0;
-    let mut b = v.len();
-    while a < b && matches!(v[a], b' ' | b'\t') {
-        a += 1;
-    }
-    while b > a && matches!(v[b - 1], b' ' | b'\t') {
-        b -= 1;
-    }
-    &v[a..b]
 }

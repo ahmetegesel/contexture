@@ -17,4 +17,5 @@ pub mod resolver;
 pub mod sha256;
 pub mod store_data;
 pub mod sys;
+pub mod text;
 mod tool;

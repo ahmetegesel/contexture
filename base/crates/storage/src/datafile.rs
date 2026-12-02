@@ -34,24 +34,12 @@ pub struct Want {
     pub fields: bool,
 }
 
-/// C locale [[:space:]]
-pub fn is_space(c: u8) -> bool {
-    matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
-}
+/// C locale [[:space:]], the shared contract.
+pub use crate::text::{is_space, trim};
 
 /// C locale [[:cntrl:]]
 fn is_cntrl(c: u8) -> bool {
     c < 0x20 || c == 0x7f
-}
-
-pub fn trim(s: &[u8]) -> &[u8] {
-    let a = s.iter().position(|&c| !is_space(c)).unwrap_or(s.len());
-    let b = s
-        .iter()
-        .rposition(|&c| !is_space(c))
-        .map(|i| i + 1)
-        .unwrap_or(a);
-    &s[a..b.max(a)]
 }
 
 fn ltrim_space(s: &[u8]) -> &[u8] {

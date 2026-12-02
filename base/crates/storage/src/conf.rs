@@ -5,8 +5,6 @@
 
 use crate::sys::{is_file, path_of, q, readable};
 
-const BLANK: &[u8] = b" \t";
-
 pub const READ: &[u8] =
     b"config: error: cannot read the workspace configuration (ERR_STORAGE_READ)";
 pub const NUL: &[u8] =
@@ -15,20 +13,24 @@ pub const UTF8: &[u8] =
     b"config: error: the workspace configuration is not valid UTF-8 (ERR_STORAGE_READ)";
 
 pub fn trim_start(s: &[u8]) -> &[u8] {
-    let i = s.iter().position(|c| !BLANK.contains(c)).unwrap_or(s.len());
+    let i = s
+        .iter()
+        .position(|c| !crate::text::is_blank(*c))
+        .unwrap_or(s.len());
     &s[i..]
 }
 
 pub fn trim_end(s: &[u8]) -> &[u8] {
     let i = s
         .iter()
-        .rposition(|c| !BLANK.contains(c))
+        .rposition(|c| !crate::text::is_blank(*c))
         .map_or(0, |i| i + 1);
     &s[..i]
 }
 
+/// The configuration value's trim: a space and a tab, the shared blank contract.
 pub fn trim(s: &[u8]) -> &[u8] {
-    trim_end(trim_start(s))
+    crate::text::trim_blank(s)
 }
 
 /// cfg_parse_val: one value, unquoted (cut at its first #, right trimmed) or quoted (a double

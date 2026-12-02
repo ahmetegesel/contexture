@@ -4,6 +4,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+use ctx_record::text::trimb as trim;
 use ctx_record::views::Inputs;
 
 use super::wire::{self, cat, line, out};
@@ -98,19 +99,6 @@ fn usage() -> i32 {
         b"Usage: ctx unit bootstrap <slug> \"<objective>\" [<repos>]",
         b"help: ctx unit help",
     ])
-}
-
-/// A repository name's blanks, the script's trim of a space and a tab at either end.
-fn trim(v: &[u8]) -> &[u8] {
-    let mut a = 0;
-    let mut b = v.len();
-    while a < b && matches!(v[a], b' ' | b'\t') {
-        a += 1;
-    }
-    while b > a && matches!(v[b - 1], b' ' | b'\t') {
-        b -= 1;
-    }
-    &v[a..b]
 }
 
 /// The branch line of git status, "none" outside a repository: the bootstrap help states the

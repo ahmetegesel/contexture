@@ -245,38 +245,16 @@ pub fn view(answer: &[u8], inp: &Inputs) -> Result<views::Rendered, i32> {
     }
 }
 
-/// A JSON string body: the quote and the backslash escaped, every control character a \u escape.
+/// A JSON string body: the quote and the backslash escaped, every control character a \u
+/// escape, the get JSON's mode (0x0d as `\u000d`, unlike the search row's `\r`).
 pub fn jesc(v: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(v.len() + 2);
-    for &c in v {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'"' => o.extend_from_slice(b"\\\""),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            c if (1..32).contains(&c) => o.extend_from_slice(format!("\\u{:04x}", c).as_bytes()),
-            c => o.push(c),
-        }
-    }
-    o
+    ctx_storage::text::jesc_body(v, ctx_storage::text::GET_JSON)
 }
 
-/// The search row encoder: the shell's search-rows.awk jesc, which escapes a carriage return as
-/// \r and leaves a DEL byte raw, beside the get JSON's one jesc.
+/// The search row encoder: the shell's search-rows.awk jesc, which escapes a carriage return
+/// as \r and leaves a DEL byte raw, the record.awk mode beside the get JSON's one jesc.
 pub fn jesc_rows(v: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(v.len() + 2);
-    for &c in v {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'"' => o.extend_from_slice(b"\\\""),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            b'\r' => o.extend_from_slice(b"\\r"),
-            c if (1..32).contains(&c) => o.extend_from_slice(format!("\\u{:04x}", c).as_bytes()),
-            c => o.push(c),
-        }
-    }
-    o
+    ctx_storage::text::jesc_body(v, ctx_storage::text::RECORD_AWK)
 }
 
 /// The first stderr line's message, the "<function>: error: " prefix stripped, for a verb's

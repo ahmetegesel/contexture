@@ -60,56 +60,15 @@ fn name_ok(n: &[u8]) -> bool {
     }
 }
 
-/// The store payload escape: a backslash, newline, tab, and carriage return are written as
-/// two characters each.
+/// The store payload escape, the shared payload contract `storage::text::escape`.
 pub fn esc(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    for &c in s {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            b'\r' => o.extend_from_slice(b"\\r"),
-            c => o.push(c),
-        }
-    }
-    o
+    crate::text::escape(s)
 }
 
-/// The store payload escape read back.
+/// The store payload escape read back; unlike the record wire's reading, a lone trailing
+/// backslash is kept, the store record grammar's own contract.
 pub fn unesc(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    let mut i = 0;
-    while i < s.len() {
-        if s[i] == b'\\' && i + 1 < s.len() {
-            match s[i + 1] {
-                b'\\' => {
-                    o.push(b'\\');
-                    i += 2;
-                    continue;
-                }
-                b'n' => {
-                    o.push(b'\n');
-                    i += 2;
-                    continue;
-                }
-                b't' => {
-                    o.push(b'\t');
-                    i += 2;
-                    continue;
-                }
-                b'r' => {
-                    o.push(b'\r');
-                    i += 2;
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        o.push(s[i]);
-        i += 1;
-    }
-    o
+    crate::text::unescape_keep(s)
 }
 
 /// The storage library's UTF-8 check (RFC 3629): no overlong form, no surrogate, nothing past
@@ -388,24 +347,11 @@ fn put_field(out: &mut Vec<u8>, f: &Field) {
     }
 }
 
-/// JSON string escaping, record.awk's jesc: the quote, the backslash, a newline, tab, and
-/// carriage return as their short escapes and the other control bytes as \u00xx.
+/// JSON string escaping in record.awk's jesc mode: 0x08 and 0x0c as `\u0008` and `\u000c`
+/// (JSON.stringify's `\b` and `\f` are the record artifact view's forms, never this wire's),
+/// 0x0d as `\r`, the rest the shared body.
 pub fn jesc(v: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(v.len() + 2);
-    o.push(b'"');
-    for &c in v {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'"' => o.extend_from_slice(b"\\\""),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            b'\r' => o.extend_from_slice(b"\\r"),
-            c if (1..32).contains(&c) => o.extend_from_slice(format!("\\u{:04x}", c).as_bytes()),
-            c => o.push(c),
-        }
-    }
-    o.push(b'"');
-    o
+    crate::text::jesc(v, crate::text::RECORD_AWK)
 }
 
 /// RFC 4648 base64 with padding, the batch wire's value form.

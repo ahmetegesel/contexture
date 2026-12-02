@@ -45,17 +45,8 @@ pub struct Manifest {
     pub config: Option<usize>,
 }
 
-/// A byte of the C locale's [[:space:]] class.
-pub fn space(c: u8) -> bool {
-    matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
-}
-
-/// The bytes with their leading and trailing [[:space:]] run removed.
-pub fn trim(b: &[u8]) -> &[u8] {
-    let s = b.iter().position(|&c| !space(c)).unwrap_or(b.len());
-    let e = b.iter().rposition(|&c| !space(c)).map_or(s, |i| i + 1);
-    &b[s..e]
-}
+/// The C locale's [[:space:]] class and the trim over it, the shared contracts.
+pub use ctx_storage::text::{is_space as space, trim};
 
 /// The lines a shell's `while IFS= read -r line || [ -n "$line" ]` reads: split at newlines, a
 /// last line without one still read, NUL bytes dropped.

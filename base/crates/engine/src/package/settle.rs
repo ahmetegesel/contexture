@@ -20,6 +20,7 @@ use ctx_storage::sys::{
     alive_since, dirname, exists, is_dir, is_file, is_link, mkdir_p, move_entry, names, path_of,
     placed, q, remove_tree, same_dir, sync_dir,
 };
+use ctx_storage::text::{line_escape as escape, line_unescape as unescape};
 
 use super::driver::cp_p;
 use super::{cksum_of, die, mode_of, say, S};
@@ -94,36 +95,6 @@ pub(crate) fn head(kind: &[u8], pkg: &[u8], ws: &[u8]) -> Head {
         pkg: pkg.to_vec(),
         ws: ws.to_vec(),
     }
-}
-
-fn escape(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    for &c in s {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            _ => o.push(c),
-        }
-    }
-    o
-}
-
-fn unescape(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    let mut i = 0;
-    while i < s.len() {
-        if s[i] == b'\\' && i + 1 < s.len() {
-            i += 1;
-            o.push(match s[i] {
-                b'n' => b'\n',
-                c => c,
-            });
-        } else {
-            o.push(s[i]);
-        }
-        i += 1;
-    }
-    o
 }
 
 fn yes(s: &[u8]) -> Option<bool> {

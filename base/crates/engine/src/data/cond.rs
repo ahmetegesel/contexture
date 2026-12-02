@@ -7,6 +7,7 @@
 use std::io::Write;
 
 use ctx_storage::sys::q;
+use ctx_storage::text::unescape;
 
 use super::{Call, Fail, LABEL};
 
@@ -158,28 +159,6 @@ pub struct Condition {
     pub op: Vec<u8>,
     pub key: Vec<u8>,
     pub expect: Vec<u8>,
-}
-
-/// The wire's own unescape, as the driver reads a `key=` line.
-fn unescape(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    let mut i = 0;
-    while i < s.len() {
-        if s[i] == b'\\' {
-            i += 1;
-            match s.get(i) {
-                Some(b'n') => o.push(b'\n'),
-                Some(b't') => o.push(b'\t'),
-                Some(b'r') => o.push(b'\r'),
-                Some(&c) => o.push(c),
-                None => {}
-            }
-        } else {
-            o.push(s[i]);
-        }
-        i += 1;
-    }
-    o
 }
 
 fn close(n: &mut usize, op: &[u8], key: &[u8], expect: &[u8], out: &mut Vec<Condition>) {

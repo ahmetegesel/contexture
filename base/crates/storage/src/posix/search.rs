@@ -11,6 +11,7 @@ use super::{done, q, stdin_lines, unescape, Drv, INVALID};
 type Seen = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
 use crate::keyrule::pattern_admits;
 use crate::sys::is_file;
+use crate::text::trim_line as trim;
 
 /// A file's records as awk's getline reads them: split at newlines (a last line without one
 /// still read), each cut at its first NUL byte; none when the file cannot be read.
@@ -35,13 +36,6 @@ fn strip_cr(mut l: Vec<u8>) -> Vec<u8> {
         l.pop();
     }
     l
-}
-
-fn trim(s: &[u8]) -> &[u8] {
-    let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\r' | b'\n');
-    let a = s.iter().position(|c| !ws(c)).unwrap_or(s.len());
-    let e = s.iter().rposition(|c| !ws(c)).map_or(a, |i| i + 1);
-    &s[a..e.max(a)]
 }
 
 fn blank(c: &u8) -> bool {

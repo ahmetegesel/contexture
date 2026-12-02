@@ -6,6 +6,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use ctx_record::text::trimb as trim;
 use ctx_storage::sys::q;
 
 pub const SELECT_LINE: &[u8] = b"select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
@@ -42,19 +43,6 @@ pub fn name_ok(v: &[u8]) -> bool {
         && v[0].is_ascii_alphanumeric()
         && v.iter()
             .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-}
-
-fn trim(v: &[u8]) -> &[u8] {
-    let a = v
-        .iter()
-        .position(|&c| c != b' ' && c != b'\t')
-        .unwrap_or(v.len());
-    let b = v
-        .iter()
-        .rposition(|&c| c != b' ' && c != b'\t')
-        .map(|i| i + 1)
-        .unwrap_or(a);
-    &v[a..b]
 }
 
 /// Whether the rhythm module is installed: its manifest in the workspace modules root or the

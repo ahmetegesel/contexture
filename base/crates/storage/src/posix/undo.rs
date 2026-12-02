@@ -15,6 +15,7 @@ use crate::sys::{
     alive_since, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree,
     same_dir,
 };
+use crate::text::line_escape as escape;
 
 pub(crate) const LOG: &[u8] = b"log";
 pub(crate) const DONE: &[u8] = b"done";
@@ -35,19 +36,6 @@ pub(crate) struct Head {
     pub pid: Vec<u8>,
     pub ns: Vec<u8>,
     pub ws: Vec<u8>,
-}
-
-/// A backslash and a newline escaped, so a path stays one line.
-fn escape(s: &[u8]) -> Vec<u8> {
-    let mut o = Vec::with_capacity(s.len());
-    for &c in s {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            _ => o.push(c),
-        }
-    }
-    o
 }
 
 pub(crate) fn header(pid: &[u8], ns: &[u8], ws: &[u8]) -> Vec<u8> {
