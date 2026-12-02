@@ -307,8 +307,8 @@ check_and_sync_freshness() {
           NR == FNR { cur[$1] = $2; next }
           { seen[$1] = 1; if (!($1 in cur) || cur[$1] != $2) d++ }
           END { for (a in cur) if (!(a in seen)) d++; print d + 0 }
-        ' <(sqlite_exec -separator "$TAB" "$DB_PATH" "SELECT file, hash FROM indexed_files WHERE file LIKE 'docs/%';" 2>/dev/null) \
-          <(cd "$CTX_ROOT" && "$CTX_CMD" docs read --hash 2>/dev/null))"
+        ' <(sqlite_exec -separator "$TAB" "$DB_PATH" "SELECT file, hash FROM indexed_files WHERE file LIKE 'docs/%.md';" 2>/dev/null) \
+          <(cd "$CTX_ROOT" && "$CTX_CMD" "$docs_name" read --hash 2>/dev/null))"
         docs_dirty="${docs_report:-0}"
       fi
     fi

@@ -147,6 +147,40 @@ describe.skipIf(!sqliteFts5 || !compilerApi())('the docs side through the read v
     expect(docFiles(repo)).toHaveLength(1);
   });
 
+  it('[ast-doc-graph-r2] a docs module installed under an alias is the read source under that installed name', async () => {
+    const repo = drawer('read-alias');
+    const install = await docsVerb(repo, ['package', 'install', DOCS_PLUGIN, '--as=docs=mydocs']);
+    expect(install.code, install.stdout + install.stderr).toBe(0);
+    const write = await docsVerb(repo, ['mydocs', 'write', 'orders', 'order-flow'], FIXTURE_DOC);
+    expect(write.code, write.stderr).toBe(0);
+    withCode(repo);
+    await indexed(repo);
+    expect(docs(repo)).toEqual(['doc:orders:order-flow']);
+    expect(docFiles(repo)).toEqual([`docs/orders/order-flow.md ${FIXTURE_HASH}`]);
+    expect(meta(repo)).toBe('docs|read');
+    const edit = await docsVerb(repo, ['mydocs', 'replace', 'orders', 'order-flow', '--old=A cart is validated before it is priced', '--new=A refreshed rule holds', '--count=1']);
+    expect(edit.code, edit.stderr).toBe(0);
+    const q = await queryCtx(repo, 'stats');
+    expect(q.code, q.stderr).toBe(0);
+    expect(q.stderr).toBe('');
+    expect(count(DB(repo), "SELECT count(*) FROM rules WHERE statement = 'A refreshed rule holds';")).toBe(1);
+  });
+
+  it('[ast-doc-graph-r2] a TypeScript source under a docs folder stays out of the docs hash comparison', async () => {
+    const repo = drawer('read-docs-ts');
+    await installDocs(repo);
+    withCode(repo);
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    writeFileSync(join(repo, 'docs/tool.ts'), 'export const docsTool = (x: number): number => x + 1;\n');
+    await indexed(repo);
+    expect(rows(repo, "SELECT file FROM indexed_files WHERE file = 'docs/tool.ts';")).toEqual(['docs/tool.ts']);
+    expect(count(DB(repo), "SELECT count(*) FROM symbols WHERE qname = 'docsTool';")).toBe(1);
+    const d = await astDocIndex(repo, ['--delta']);
+    expect(d.code, d.stderr).toBe(0);
+    expect(count(DB(repo), "SELECT count(*) FROM symbols WHERE qname = 'docsTool';")).toBe(1);
+    expect(rows(repo, "SELECT file FROM indexed_files WHERE file = 'docs/tool.ts';")).toEqual(['docs/tool.ts']);
+  });
+
   it.each([[{}], [NO_NODE_SQLITE]])('[ast-doc-graph-r1, ast-doc-graph-r16] a graph whose graph_meta lacks the docs columns answers its queries and gains them on its next load (%j)', async (env) => {
     if (Object.keys(env).length && !fallbackReachable) return;
     const repo = await indexed(miniRepo('read-oldmeta'));

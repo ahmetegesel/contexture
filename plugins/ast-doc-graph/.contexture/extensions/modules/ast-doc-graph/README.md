@@ -97,19 +97,21 @@ earlier release loaded it) gets the guess, counts no gone file, and has its
 inline delta run with `--no-reconcile`, which keeps the reconcile's refusals
 but removes and adds nothing, so only its newer files sync; the query prints
 one stderr notice naming the guess and the full index that records the root.
-A docs side indexed in the read mode is freshened by `ctx docs read --hash` against
-`indexed_files`, not by file times: the query compares the hashes only when
-`CTX_ROOT` is set (under ctx dispatch), and outside it prints one notice and leaves
-the docs side as it stands while the code side still checks. The walk mode keeps
+A docs side indexed in the read mode is freshened by the installed docs module's
+read verb (`ctx docs read --hash` at the default name) against `indexed_files`, not
+by file times: the query compares the hashes only when `CTX_ROOT` is set (under ctx
+dispatch), and outside it prints one notice and leaves the docs side as it stands
+while the code side still checks. The walk mode keeps
 the file check. The index's own `--delta` compares the hash form whether or not the
 query started it, so a direct delta always catches a corpus change.
 
 The docs side has two sources, decided by what is installed. When a docs module is
 installed, `bin/ast-doc-index` finds it by the install record's
 `module <installed> <original>` line (`docs` original, the alias or `docs` installed)
-and requires its `help read`; `ctx docs read --hash` then answers every doc's
+and requires its `help read`; its read verb is then called under that installed name
+(`ctx docs read --hash` at the default name), answering every doc's
 logical address `docs/<repo>/<slug>.md` and its sha256, and each changed doc is
-materialized with `ctx docs read <address>` into the run folder at
+materialized with the same verb's bytes form into the run folder at
 `<run>/docs-mount/docs/<repo>/<slug>.md`. The extractor reads that mount with
 `--project-root <run>/docs-mount --docs-root docs`, so a doc's file and unit id are
 its logical address (`doc:<repo>:<slug>`), and the loader records the address with

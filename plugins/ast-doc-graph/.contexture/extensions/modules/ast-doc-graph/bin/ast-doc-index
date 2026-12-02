@@ -317,7 +317,7 @@ docs_find() {
 docs_read_hashes() {
   : > "$DOCS_HASHES"
   local rc=0
-  (cd "$DRAWER" && "$CTX_CMD" docs read --hash) > "$DOCS_HASHES" 2> "$CACHE_DIR/docs-hash.err" || rc=$?
+  (cd "$DRAWER" && "$CTX_CMD" "$DOCS_MODULE" read --hash) > "$DOCS_HASHES" 2> "$CACHE_DIR/docs-hash.err" || rc=$?
   [[ "$rc" -eq 0 ]] && return 0
   if [[ "$rc" -eq 1 ]]; then
     : > "$DOCS_HASHES"
@@ -336,7 +336,7 @@ docs_materialize() {
     rel=${addr#docs/}
     dest="$DOCS_MOUNT/docs/$rel"
     mkdir -p "$(dirname "$dest")" || return 2
-    if ! (cd "$DRAWER" && "$CTX_CMD" docs read "$addr") > "$dest" 2> "$CACHE_DIR/docs-read.err"; then
+    if ! (cd "$DRAWER" && "$CTX_CMD" "$DOCS_MODULE" read "$addr") > "$dest" 2> "$CACHE_DIR/docs-read.err"; then
       echo "Error: the docs read verb cannot answer '$addr': $(head -n 1 "$CACHE_DIR/docs-read.err")" >&2
       rm -f "$dest"
       return 2
@@ -415,7 +415,7 @@ if [[ "$DELTA" == true ]]; then
       echo "Error: sqlite3 is not on the PATH, so the graph's docs index cannot be read" >&2
       exit 2
     fi
-    if ! "$SQLITE_BIN" -separator "$(printf '\t')" "$DB_PATH" "SELECT file, hash FROM indexed_files WHERE file LIKE 'docs/%';" > "$CACHE_DIR/docs_indexed.tsv" 2> "$CACHE_DIR/docs-sqlite.err"; then
+    if ! "$SQLITE_BIN" -separator "$(printf '\t')" "$DB_PATH" "SELECT file, hash FROM indexed_files WHERE file LIKE 'docs/%.md';" > "$CACHE_DIR/docs_indexed.tsv" 2> "$CACHE_DIR/docs-sqlite.err"; then
       echo "Error: the graph's docs index cannot be read: $(head -n 1 "$CACHE_DIR/docs-sqlite.err")" >&2
       exit 2
     fi
