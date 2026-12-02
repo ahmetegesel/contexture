@@ -7,7 +7,7 @@ import { exec } from '@support/exec';
 import { sandbox } from '@support/sandbox';
 import { fresh } from '@support/snapshot';
 import { unit } from '@support/unit';
-import { docs, ENGINE_FIXTURES, putDocs, SAMPLE, stageSeed, TESTS } from '../support/corpus';
+import { CONVENTIONS_LINE, docs, ENGINE_FIXTURES, putDocs, SAMPLE, stageSeed, TESTS } from '../support/corpus';
 
 const fixtureDocs = (): Record<string, string> => {
   const out: Record<string, string> = {};
@@ -175,13 +175,13 @@ describe('the nudge through its unit', { concurrent: true }, () => {
     expect(r.stdout).toBe(readFileSync(join(SAMPLE, 'backlog.md'), 'utf8'));
   });
 
-  it('RS5b [docs-module-r26] the unit form equals the backlog-file form, the top pitfall first', async () => {
+  it('RS5b [docs-module-r26] the unit form equals the backlog-file form behind the one conventions line, the top pitfall first', async () => {
     const sb = fresh(corpus);
     const byUnit = await docs(sb, ['nudge', 'nudge-demo']);
     const byFile = await docs(sb, ['nudge', 'backlog.md', 'demo-orders', 'demo-web', 'workspace']);
     expect([byUnit.code, byFile.code]).toEqual([0, 0]);
     expect(byUnit.stdout).toMatch(/^Pitfalls: order-flow-p1/m);
-    expect(byUnit.stdout).toBe(byFile.stdout);
+    expect(byUnit.stdout).toBe(`${CONVENTIONS_LINE}\n${byFile.stdout}`);
   });
 
   it('RS5b [docs-module-r26] the nudge help states the backlog-file form rule, a first argument holding a / or ending in .md, and a bare name names a unit, refusing rc 1 when the store holds none', async () => {

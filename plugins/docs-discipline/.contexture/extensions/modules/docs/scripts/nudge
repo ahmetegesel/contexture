@@ -80,5 +80,16 @@ $nf_tasks
 EOF
 docs_task_files "$first" "$@" || exit $?
 [ -n "$DOCS_TASKS" ] || exit 0
+# the workspace's own conventions, when the corpus holds them, lead the unit form once,
+# before the task blocks; a workspace without workspace/conventions prints none
+nf_conv=0
+while IFS= read -r nf_k; do
+  [ "$nf_k" = "workspace/conventions" ] && nf_conv=1
+done <<EOF
+$DOCS_KEYS
+EOF
+if [ "$nf_conv" -eq 1 ]; then
+  echo "The workspace conventions bind: read them with ctx docs query workspace conventions; the summary of the rules is there."
+fi
 export DOCS_NUDGE_TASK=1
 docs_exec_tasks "$dir/docs-nudge.awk"

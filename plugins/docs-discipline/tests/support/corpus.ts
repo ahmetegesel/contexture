@@ -16,6 +16,8 @@ export const TESTS = join(PLUGIN, 'tests');
 export const WRITE = join(TESTS, 'write');
 export const SAMPLE = join(TESTS, 'sample');
 export const STAGED_SCRIPTS = '.contexture/extensions/modules/docs/scripts';
+// the one line the unit-form nudge leads with when the corpus holds workspace/conventions
+export const CONVENTIONS_LINE = 'The workspace conventions bind: read them with ctx docs query workspace conventions; the summary of the rules is there.';
 // the folder the module's data file declares for the corpus under posix
 export const CORPUS = /^root: (.+)$/m.exec(readFileSync(join(MODULE, 'data'), 'utf8'))?.[1] ?? 'docs';
 const IN_DRAWER = CORPUS.startsWith('.contexture/');

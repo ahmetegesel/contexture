@@ -1,10 +1,10 @@
-import { existsSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
 import { stage } from '@support/stage';
 import { unit } from '@support/unit';
-import { CORPUS, docs, MODULE, PLUGIN, SAMPLE, stageSeed } from '../support/corpus';
+import { CONVENTIONS_LINE, CORPUS, docs, MODULE, PLUGIN, SAMPLE, stageSeed } from '../support/corpus';
 
 let ws: string;
 const ctx = (args: readonly string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: ws, env: { GIT_CEILING_DIRECTORIES: dirname(ws) } });
@@ -88,18 +88,20 @@ describe('the docs module handler files on the unit points, in order on one work
     expect(r.stdout).not.toContain('[CONTEXT NUDGE');
   });
 
-  it('RS4b [docs-module-r26, modules-r5] a task start prints one nudge block for the task', async () => {
+  it('RS4b [docs-module-r26, modules-r5] a task start prints one nudge block for the task, led by the conventions line', async () => {
     const r = await unit(handlers, 'task', 'start', 'handlers-demo', 'start-nudge');
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout.match(/^\[CONTEXT NUDGE: Task 'start-nudge'\]$/gm)).toHaveLength(1);
+    expect(r.stdout).toContain(`${CONVENTIONS_LINE}\n[CONTEXT NUDGE: Task 'start-nudge']`);
   });
 
-  it('RS4c [docs-module-r26, modules-r5] the last load page nudges the in-progress tasks, after the render; page 1 never', async () => {
+  it('RS4c [docs-module-r26, modules-r5] the last load page nudges the in-progress tasks, after the render and behind the conventions line; page 1 never', async () => {
     const pages = await loadPages();
     const last = pages[pages.length - 1] as Run;
     expect(pages[0]?.stdout).not.toContain('[CONTEXT NUDGE');
     expect(last.stdout).toContain("[CONTEXT NUDGE: Task 'start-nudge']");
-    expect(last.stdout.indexOf('load complete:')).toBeLessThan(last.stdout.indexOf('[CONTEXT NUDGE'));
+    expect(last.stdout.indexOf('load complete:')).toBeLessThan(last.stdout.indexOf(CONVENTIONS_LINE));
+    expect(last.stdout.indexOf(CONVENTIONS_LINE)).toBeLessThan(last.stdout.indexOf('[CONTEXT NUDGE'));
   });
 
   it('RS4d [docs-module-r26, modules-r5] complete and drop print no nudge, and reopen off an in-progress task prints none', async () => {
@@ -137,5 +139,42 @@ describe('the docs module handler files on the unit points, in order on one work
     } finally {
       renameSync(`${nudge}.off`, nudge);
     }
+  });
+});
+
+describe('the docs module handler files on a workspace without the conventions doc', { concurrent: false }, () => {
+  let bare: string;
+  const task = 'bare-nudge';
+  const lastPage = async (): Promise<Run> => {
+    for (let page = 1; page <= 20; page++) {
+      const r = await unit(bare, 'load', 'handlers-bare', String(page));
+      if (r.code !== 0) throw new Error(`load page ${page}: ${r.stderr}`);
+      if (r.stdout.includes('load complete:')) return r;
+    }
+    throw new Error('the load did not reach its last page');
+  };
+
+  beforeAll(async () => {
+    bare = await stageSeed('posix', 'handlers-bare', async (sb) => {
+      rmSync(join(sb, CORPUS, 'workspace/conventions.md'));
+      for (const args of [
+        ['bootstrap', 'handlers-bare', 'the bare handler case'],
+        ['task', 'add', 'handlers-bare', task, '--objective=Install the local toolchain and run the demo-orders service and test the checkout path on demo-orders'],
+      ]) {
+        const r = await unit(sb, ...args);
+        if (r.code !== 0) throw new Error(`unit ${args.join(' ')}: ${r.stderr}`);
+      }
+    });
+  });
+
+  it('RS4g [docs-module-r26, modules-r5] a task start and the load end nudge without the conventions line when the corpus lacks the doc', async () => {
+    expect(existsSync(join(bare, CORPUS, 'workspace/conventions.md'))).toBe(false);
+    const start = await unit(bare, 'task', 'start', 'handlers-bare', task);
+    expect(start.code, start.stderr).toBe(0);
+    expect(start.stdout).toContain(`[CONTEXT NUDGE: Task '${task}']`);
+    expect(start.stdout).not.toContain(CONVENTIONS_LINE);
+    const last = await lastPage();
+    expect(last.stdout).toContain(`[CONTEXT NUDGE: Task '${task}']`);
+    expect(last.stdout).not.toContain(CONVENTIONS_LINE);
   });
 });

@@ -27,7 +27,9 @@ lists exactly, or a glob source a deletion left matching no file in the
 working tree); `ctx docs gate` runs the audit
 and the check as one close check; `ctx docs nudge` extracts a task's
 intent and injects the matched docs, the top pitfalls, and (on setup verbs) the
-owning repo's run, build, and test targets.
+owning repo's run, build, and test targets; in the unit form, when the corpus
+holds `workspace/conventions`, one line leads the output naming the workspace
+conventions, their summary, and the read command that serves it.
 
 | verb | what it is | engine (private) |
 |---|---|---|
@@ -37,7 +39,7 @@ owning repo's run, build, and test targets.
 | `ctx docs audit` | the grammar and integrity audit: header, blocks, indentation, rule fields, the pitfall required fields and class/severity enums, symbol-only evidence, duplicate ids | `docs-audit.awk` |
 | `ctx docs check` | the change check: coverage, freshness, and dead sources (a deleted file a header source lists exactly, or a glob that claimed a deleted path and matches no file of the working tree after the delta) over a status-prefixed delta | `docs-check.awk` behind `docs-glob.awk` |
 | `ctx docs gate` | the close gate: audit then check over the aggregated working-tree delta (a committed range with `--since=<rev>`, or the incoming remote delta with `--drift`), plus a self-planted eight-scenario matrix | self-contained |
-| `ctx docs nudge` | the task nudge: matched docs, top pitfalls, forced setup targets | `docs-nudge.awk` |
+| `ctx docs nudge` | the task nudge: matched docs, top pitfalls, forced setup targets, and (in the unit form, when the corpus holds `workspace/conventions`) one leading conventions line | `docs-nudge.awk` |
 | `ctx docs new` | a doc holding only its header (first extraction, block by block) | `docs-edit.awk` |
 | `ctx docs write` | a whole doc from stdin (first extraction, or `--replace` for a deliberate rewrite) | `docs-edit.awk` (the checks) |
 | `ctx docs header` | header fields without a read: `--add-source`, `--remove-source` (the UNCOVERED and DEAD SOURCE fixes: a dead exact path or a dead glob removed, or the glob replaced by one that claims the renamed code), keywords, children, description, role, upstream, parent | `docs-edit.awk` |
@@ -312,7 +314,10 @@ it walk below runs every one of these.
   release's since the previous tag) with `ctx docs gate --since=<rev>`.
 - Setup tasks: the module's handlers run `ctx docs nudge` when a task starts and
   at the session load's end, so a task naming setup verbs gets the owning
-  operational doc's run, build, and test targets plus the top pitfalls; to nudge
+  operational doc's run, build, and test targets plus the top pitfalls; both
+  moments lead with one line when the corpus holds the workspace conventions
+  (`workspace/conventions`), naming the conventions and the read command that
+  serves their summary, and a corpus without that doc prints none. To nudge
   named tasks by hand, run `ctx docs nudge <unit> --task=<slug>` (it reads the
   record through `ctx unit`, never the backlog as a file).
 
@@ -618,7 +623,8 @@ edit engine's tests hold every write against the expected docs under
 query and nudge engines' tests hold their answers against the committed
 expected output under `tests/unit/expected/`; the handler files on the unit's
 points have their integration cases (a started task's nudge, the load's
-in-progress nudge, and the warn-don't-block runner). Keep the module's grammar (`scripts/doc.grammar`), its
+in-progress nudge, the conventions line that leads both moments, its absence in
+a corpus without the doc, and the warn-don't-block runner). Keep the module's grammar (`scripts/doc.grammar`), its
 machine-readable schema (section 6), and the audit in step: the project's
 grammar agreement check (`tests/grammar-agreement.awk`) fails on any
 difference among the three, and the flag collision check
@@ -797,6 +803,14 @@ Setup (demo-orders/operational):
   toolchain: Run `npm install` at the repository root. `.nvmrc` pins Node 20, so switch to it before installing.
 Pitfalls: order-flow-p1: A retried checkout can persist the same cart twice; order-flow-p2: A price edited between validation and persistence is applied inconsistently; cart-ui-p1: A stale cart snapshot is posted after a failed checkout
 ```
+
+The walk above is the backlog-file form, so it opens with the block. The unit
+form the two handlers run, when the corpus holds `workspace/conventions`, leads
+with one line:
+
+`The workspace conventions bind: read them with ctx docs query workspace conventions; the summary of the rules is there.`
+
+A workspace whose corpus lacks that doc prints the blocks without it.
 
 The check over a delta: clean when the doc rides the change, red when it does
 not, red when a new file no doc claims (the repo names select the corpus; the
@@ -1153,7 +1167,7 @@ docs-check: CLEAN: all touched code files are covered and fresh.
 | `.contexture/extensions/modules/docs/scripts/audit` | authored fresh from the docs-query precedent: its help in `help/audit` and delegation to `docs-audit.awk` over the corpus the IO helper resolved (a bare call reads the whole corpus) |
 | `.contexture/extensions/modules/docs/scripts/query` | reworked from the source CLI: the workspace root and the corpus from the IO helper (`CTX_ROOT`, the `DOCS_WORKSPACE_ROOT` override), the usage strings are ctx forms, valueless-flag validation (a missing value refuses loudly), an unknown-option refusal, a no-such-repo refusal, an empty-corpus refusal, a no-match note on an empty projection, its help in `help/query`, the free-text options exported to the engine's environment, and `--entry` through the edit engine |
 | `.contexture/extensions/modules/docs/scripts/check` | authored fresh from the docs-query precedent: its help in `help/check`, the zero-argument refusal, and delegation to `docs-check.awk` over the corpus the IO helper resolved, on git's delta under every driver with the corpus's declared folder passed (`-v corpus_root=`) and the caller's list riding at the logical address too (`-v logical_rides=1`); the delta staged in the scratch and read by name, the shebang list and the dead glob universe drawn from it first |
-| `.contexture/extensions/modules/docs/scripts/nudge` | authored fresh from the docs-query precedent: its help in `help/nudge`, the zero-argument refusal, the unit form (the named tasks, or with none every in-progress task, through `ctx unit task list` and `ctx unit get <unit>/task/<slug>`), the backlog-file form keeping its own shape and refusing `--task` plus a path inside another module's storage root (read through the storage library's `store_roots`; rc 2 without a storage core, and rc 2 when the storage core refuses the list, a module data file it cannot read refusing the whole list, or cannot name the module's own namespace), and delegation to `docs-nudge.awk` over the corpus the IO helper resolved |
+| `.contexture/extensions/modules/docs/scripts/nudge` | authored fresh from the docs-query precedent: its help in `help/nudge`, the zero-argument refusal, the unit form (the named tasks, or with none every in-progress task, through `ctx unit task list` and `ctx unit get <unit>/task/<slug>`, leading with one line when the corpus holds `workspace/conventions`), the backlog-file form keeping its own shape and refusing `--task` plus a path inside another module's storage root (read through the storage library's `store_roots`; rc 2 without a storage core, and rc 2 when the storage core refuses the list, a module data file it cannot read refusing the whole list, or cannot name the module's own namespace), and delegation to `docs-nudge.awk` over the corpus the IO helper resolved |
 | `.contexture/extensions/modules/docs/hooks/task-landing` | authored fresh: the unit module's task-landing handler; on `CTX_ACT=start` it calls `ctx docs nudge <CTX_UNIT> --task=$CTX_SLUGS`, and it carries no block mode |
 | `.contexture/extensions/modules/docs/hooks/load-end` | authored fresh: the unit module's load-end handler; it calls `ctx docs nudge <CTX_UNIT>` for the unit's in-progress tasks, and it carries no block mode |
 | `.contexture/extensions/modules/docs/scripts/gate` | neutralized from the source gate: comment header, one workspace root variable (from the IO helper: `DOCS_WORKSPACE_ROOT`, `CTX_ROOT` fallback), the corpus read once through the IO helper into its scratch, the product-repos directory parameterized (`DOCS_PRODUCT_REPOS_DIR`, default `projects/`), the test matrix re-authored over self-planted fixtures, an unknown-argument refusal, its help in `help/gate`, git's delta under every driver with the corpus's declared folder (split by source: its git halves count a doc at its path under that folder, `--stdin` at the logical address too), and the `--since=<rev>` range with every form's delta staged in the IO helper's scratch and the delta notices on stderr; the child repository discovery moved into the IO helper (`docs_children`) so the check lists the same children, and the dead glob universe drawn in every form but `--drift`, which skips it with a notice |
