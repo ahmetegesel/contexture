@@ -145,7 +145,7 @@ impl Engine {
         } else {
             format!(
                 "{}-{}",
-                String::from_utf8_lossy(&ctx_storage::sys::local_time("%Y%m%d-%H%M%S")).to_string(),
+                String::from_utf8_lossy(&ctx_storage::sys::local_time("%Y%m%d-%H%M%S")),
                 std::process::id()
             )
         };

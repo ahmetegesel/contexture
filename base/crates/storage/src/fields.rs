@@ -250,7 +250,7 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
         if hasdef && hasset && def == b"today" {
             return fail(field(&[b"a today default cannot satisfy a one-of set"]));
         }
-        if hasdef && hasset && !oneof.iter().any(|v| *v == def) {
+        if hasdef && hasset && !oneof.contains(&def) {
             return fail(field(&[b"the default '", &def, b"' is not one of ", &set]));
         }
         declared.push(name);

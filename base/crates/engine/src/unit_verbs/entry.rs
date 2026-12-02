@@ -56,7 +56,7 @@ fn one(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
     } else {
         (b"entry.closure", b"closure")
     };
-    let a = wire::call(root, func, unit, &[slug.clone()], HashMap::new());
+    let a = wire::call(root, func, unit, std::slice::from_ref(slug), HashMap::new());
     if a.rc != 0 {
         return wire::through(&a);
     }

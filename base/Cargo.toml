@@ -39,6 +39,7 @@ allow_attributes_without_reason = "deny"
 suspicious = "deny"
 style = "deny"
 complexity = "deny"
+perf = "deny"
 
 [profile.release]
 strip = true

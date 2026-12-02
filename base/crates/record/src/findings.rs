@@ -101,7 +101,9 @@ impl Engine {
         })?;
         self.nocr(
             b"summary",
-            self.payload.get(&b"summary".to_vec()).map(|v| v.as_slice()),
+            self.payload
+                .get(b"summary".as_slice())
+                .map(|v| v.as_slice()),
         )?;
         let refs = self.plist(b"refs")?;
         if let Some(rs) = &refs {

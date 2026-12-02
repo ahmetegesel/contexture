@@ -227,7 +227,7 @@ fn kept_ref(v: &[u8]) -> bool {
         b"lane#L",
         b"lane#L/journal#X",
     ];
-    if EXCL.iter().any(|e| *e == v) {
+    if EXCL.contains(&v) {
         return false;
     }
     for owner in [

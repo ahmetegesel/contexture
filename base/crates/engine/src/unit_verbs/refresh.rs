@@ -64,7 +64,7 @@ fn dedupe(relay: &[u8]) -> Vec<u8> {
     let mut seen: Vec<&[u8]> = Vec::new();
     let mut o = Vec::new();
     for l in relay.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
-        if seen.iter().any(|s| *s == l) {
+        if seen.contains(&l) {
             continue;
         }
         seen.push(l);

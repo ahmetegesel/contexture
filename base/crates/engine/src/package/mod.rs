@@ -203,13 +203,13 @@ const ENOEXEC: i32 = 8;
 
 /// A part's two command forms, or the line its interpreter is found nowhere answers.
 pub(crate) enum Part {
-    Forms(Command, Command),
+    Forms(Box<(Command, Command)>),
     Missing(Vec<u8>),
 }
 
 impl From<(Command, Command)> for Part {
     fn from(forms: (Command, Command)) -> Part {
-        Part::Forms(forms.0, forms.1)
+        Part::Forms(Box::new(forms))
     }
 }
 
@@ -227,11 +227,11 @@ pub(crate) fn part_command(file: &[u8], sh_only: bool, setup: &dyn Fn(&mut Comma
             c
         };
         if sh_only || !ctx_storage::sys::searchable(file) {
-            return Part::Forms(sh(), sh());
+            return Part::Forms(Box::new((sh(), sh())));
         }
         let mut direct = Command::new(path_of(file));
         setup(&mut direct);
-        Part::Forms(direct, sh())
+        Part::Forms(Box::new((direct, sh())))
     }
     #[cfg(windows)]
     {
@@ -262,7 +262,7 @@ pub(crate) fn part_command(file: &[u8], sh_only: bool, setup: &dyn Fn(&mut Comma
             Ok((mut a, mut b)) => {
                 setup(&mut a);
                 setup(&mut b);
-                Part::Forms(a, b)
+                Part::Forms(Box::new((a, b)))
             }
             Err(name) => Part::Missing(ctx_storage::sys::missing_interpreter(file, &name)),
         }
@@ -275,7 +275,7 @@ pub(crate) fn part_command(file: &[u8], sh_only: bool, setup: &dyn Fn(&mut Comma
             setup(&mut c);
             c
         };
-        Part::Forms(sh(), sh())
+        Part::Forms(Box::new((sh(), sh())))
     }
 }
 
@@ -301,7 +301,7 @@ pub(crate) fn probe_part(pkg: &[u8], program: &[u8], setup: &dyn Fn(&mut Command
         Some(c)
     };
     match (make(), make()) {
-        (Some(a), Some(b)) => Part::Forms(a, b),
+        (Some(a), Some(b)) => Part::Forms(Box::new((a, b))),
         _ => Part::Missing(q(&[program, b": program not found on the PATH"])),
     }
 }
@@ -314,7 +314,7 @@ pub(crate) fn foreground(part: Part, stdin_null: bool) -> i32 {
             say(b"ctx", &line);
             return 127;
         }
-        Part::Forms(a, b) => (a, b),
+        Part::Forms(forms) => *forms,
     };
     for c in [&mut a, &mut b] {
         if stdin_null {
@@ -340,7 +340,7 @@ pub(crate) fn captured(part: Part, file: &std::fs::File) -> i32 {
             say(b"ctx", &line);
             return 127;
         }
-        Part::Forms(a, b) => (a, b),
+        Part::Forms(forms) => *forms,
     };
     let streams = |c: &mut Command| -> Option<()> {
         let (o, e) = (file.try_clone().ok()?, file.try_clone().ok()?);
@@ -390,7 +390,7 @@ pub(crate) fn held(part: impl Into<Part>, out: Out, note: &[u8]) -> S<i32> {
             say(b"ctx", &line);
             return Ok(127);
         }
-        Part::Forms(a, b) => (a, b),
+        Part::Forms(forms) => *forms,
     };
     let streams = |c: &mut Command| -> Option<()> {
         let (o, e): (Stdio, Stdio) = match out {

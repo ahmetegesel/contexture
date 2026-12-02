@@ -147,7 +147,13 @@ fn field(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         if let Some(rc) = refs_payload(root, &label, unit, &refs, &mut p) {
             return rc;
         }
-        let a = wire::call(root, b"task.add", unit, &[slug.clone()], p.into_map());
+        let a = wire::call(
+            root,
+            b"task.add",
+            unit,
+            std::slice::from_ref(&slug),
+            p.into_map(),
+        );
         if a.rc != 0 {
             return wire::through(&a);
         }
@@ -200,7 +206,13 @@ fn field(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         line(b"task update: error: no field to update (give --objective, --desc, --criteria, --details, or --refs) (ERR_INVALID_ARGUMENT)");
         return 1;
     }
-    let a = wire::call(root, b"task.update", unit, &[slug.clone()], p.into_map());
+    let a = wire::call(
+        root,
+        b"task.update",
+        unit,
+        std::slice::from_ref(&slug),
+        p.into_map(),
+    );
     if a.rc != 0 {
         return wire::through(&a);
     }
@@ -284,7 +296,7 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             } else {
                 b"task.reopen"
             };
-            let a = wire::call(root, func, unit, &[slug.clone()], HashMap::new());
+            let a = wire::call(root, func, unit, std::slice::from_ref(slug), HashMap::new());
             if a.rc != 0 {
                 return wire::through(&a);
             }
@@ -310,7 +322,13 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             if let Some(rc) = write_wire::scratch(root) {
                 return rc;
             }
-            let a = wire::call(root, b"task.get", unit, &[slug.clone()], HashMap::new());
+            let a = wire::call(
+                root,
+                b"task.get",
+                unit,
+                std::slice::from_ref(slug),
+                HashMap::new(),
+            );
             if a.rc != 0 {
                 return wire::through(&a);
             }
@@ -347,7 +365,13 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             {
                 return rc;
             }
-            let a = wire::call(root, b"task.complete", unit, &[slug.clone()], p.into_map());
+            let a = wire::call(
+                root,
+                b"task.complete",
+                unit,
+                std::slice::from_ref(slug),
+                p.into_map(),
+            );
             if a.rc != 0 {
                 return wire::through(&a);
             }
@@ -386,7 +410,13 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             {
                 return rc;
             }
-            let a = wire::call(root, b"task.drop", unit, &[slug.clone()], p.into_map());
+            let a = wire::call(
+                root,
+                b"task.drop",
+                unit,
+                std::slice::from_ref(slug),
+                p.into_map(),
+            );
             if a.rc != 0 {
                 return wire::through(&a);
             }

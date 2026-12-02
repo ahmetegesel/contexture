@@ -386,7 +386,7 @@ fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
     };
     let verdict = trim(&body[..colon]);
     let reason = trim(&body[colon + 1..]);
-    if !VERDICTS.iter().any(|v| *v == verdict) {
+    if !VERDICTS.contains(&verdict) {
         return Err(fail(&cat(&[b"unknown verdict '", verdict, b"'"])));
     }
     if reason.is_empty() {

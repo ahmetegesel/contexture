@@ -201,7 +201,13 @@ fn add(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if let Err(rc) = staged {
         return rc;
     }
-    let a = wire::call(root, b"finding.add", unit, &[name.clone()], p.into_map());
+    let a = wire::call(
+        root,
+        b"finding.add",
+        unit,
+        std::slice::from_ref(&name),
+        p.into_map(),
+    );
     if a.rc != 0 {
         return wire::through(&a);
     }
@@ -239,7 +245,13 @@ fn show(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if let Some(rc) = write_wire::scratch(root) {
         return rc;
     }
-    let a = wire::call(root, b"finding.get", unit, &[name.clone()], HashMap::new());
+    let a = wire::call(
+        root,
+        b"finding.get",
+        unit,
+        std::slice::from_ref(name),
+        HashMap::new(),
+    );
     if a.rc != 0 {
         return wire::through(&a);
     }
@@ -300,7 +312,13 @@ fn update(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if let Err(rc) = staged {
         return rc;
     }
-    let a = wire::call(root, b"finding.update", unit, &[name.clone()], p.into_map());
+    let a = wire::call(
+        root,
+        b"finding.update",
+        unit,
+        std::slice::from_ref(name),
+        p.into_map(),
+    );
     if a.rc != 0 {
         return wire::through(&a);
     }
@@ -406,7 +424,13 @@ fn drop(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if let Some(rc) = write_wire::scratch(root) {
         return rc;
     }
-    let a = wire::call(root, b"finding.drop", unit, &[name.clone()], HashMap::new());
+    let a = wire::call(
+        root,
+        b"finding.drop",
+        unit,
+        std::slice::from_ref(name),
+        HashMap::new(),
+    );
     if a.rc != 0 {
         return wire::through(&a);
     }

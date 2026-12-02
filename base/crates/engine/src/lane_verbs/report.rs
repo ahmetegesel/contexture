@@ -79,7 +79,13 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     if !body.is_empty() {
         body.push(b'\n');
-        let a = wire::call_doc(root, b"lane.write_report", &unit, &[lane.clone()], body);
+        let a = wire::call_doc(
+            root,
+            b"lane.write_report",
+            &unit,
+            std::slice::from_ref(&lane),
+            body,
+        );
         if a.rc != 0 {
             return wire::through(&a);
         }

@@ -2750,7 +2750,7 @@ impl In {
             let rc = held(
                 d.core_cmd(None, false, b"driver-resolver", &[b"store.scan", &ns]),
                 Out::Files(&q(&[&dir, b"/", &ns]), &err),
-                &d.note_dir().to_vec(),
+                d.note_dir(),
             )?;
             if rc != 0 {
                 self.why = q(&[b"namespace '", &ns, b"' cannot be read: ", &first(&err)]);

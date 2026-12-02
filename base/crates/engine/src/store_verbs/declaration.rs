@@ -41,7 +41,7 @@ fn compose(new: &[u8], kept: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut done = false;
     for f in &rec.fields {
-        if !done && !names.iter().any(|n| *n == f.name.as_slice()) {
+        if !done && !names.contains(&f.name.as_slice()) {
             out.extend_from_slice(kept);
             done = true;
         }

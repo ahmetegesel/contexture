@@ -152,7 +152,13 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if let Err(rc) = staged {
         return rc;
     }
-    let a = wire::call(root, b"lane.record", &unit, &[lane.clone()], p.into_map());
+    let a = wire::call(
+        root,
+        b"lane.record",
+        &unit,
+        std::slice::from_ref(&lane),
+        p.into_map(),
+    );
     if a.rc != 0 {
         return wire::through(&a);
     }

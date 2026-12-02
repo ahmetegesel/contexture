@@ -85,17 +85,19 @@ impl Engine {
         }
         self.nocr(
             b"desc",
-            self.payload.get(&b"desc".to_vec()).map(|v| v.as_slice()),
+            self.payload.get(b"desc".as_slice()).map(|v| v.as_slice()),
         )?;
         self.nocr(
             b"criteria",
             self.payload
-                .get(&b"criteria".to_vec())
+                .get(b"criteria".as_slice())
                 .map(|v| v.as_slice()),
         )?;
         self.nocr(
             b"details",
-            self.payload.get(&b"details".to_vec()).map(|v| v.as_slice()),
+            self.payload
+                .get(b"details".as_slice())
+                .map(|v| v.as_slice()),
         )?;
         {
             let k = crate::engine::key(&u, b"backlog");
@@ -151,7 +153,7 @@ impl Engine {
             )
         })?;
         let cur = self.art(u, b"backlog").items[i].status().to_vec();
-        if !allow.iter().any(|a| *a == cur.as_slice()) {
+        if !allow.contains(&cur.as_slice()) {
             let allowed = allow
                 .iter()
                 .map(|a| String::from_utf8_lossy(a).to_string())
