@@ -289,9 +289,7 @@ write	scratch	base/crates/engine/src/search.rs	a search verb whose interpreter i
 launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a process group of its own: a module's search verb, or a verb's computed help	c.spawn().map(|child| (child, 0))
 launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a job of its own on Windows: a module's search verb, or a verb's computed help	let mut child = match c.spawn() {
 launch	command	base/crates/engine/src/run.rs	the caller's own command ctx run wraps, run in the caller's working folder and environment	let mut c = Command::new(&cmd[0]);
-launch	command	base/crates/engine/src/run.rs	the wrapped command's start through entry::child	match c.spawn() {
 launch	command	base/crates/engine/src/run.rs	the caller's own command ctx run wraps, a bare name found through PATH and PATHEXT before the spawn	let mut c = Command::new(path_of(&f.path));
-launch	extension	base/crates/engine/src/run.rs	a declared filter's program start through entry::child	let Ok(ch) = c.spawn() else { return Vec::new() };
 launch	extension	base/crates/engine/src/program.rs	a declared program's bare word found through sys::which, the Git for Windows root first on Windows	let mut c = Command::new(path_of(&f.path));
 launch	extension	base/crates/engine/src/program.rs	a declared command, hook, filter, or help program's start through entry::child	match c.spawn() {
 launch	tool	base/crates/engine/src/search.rs	the storage core's resolver answering the mode registry (driver-resolver modes) from the workspace root	let mut c = Command::new(path_of(&r));
@@ -489,3 +487,6 @@ write	overlay	base/crates/engine/src/package/install.rs	the rollback puts the ex
 write	overlay	base/crates/engine/src/package/install.rs	the rollback removes the extension root's ignore file the run made	None => ok &= std::fs::remove_file(path_of(&file)).is_ok() || !exists(&file),
 write	overlay	base/crates/engine/src/package/install.rs	the install removes the extension root's ignore file when the last line goes	std::fs::remove_file(path_of(&file)).is_ok() || !exists(&file)
 write	overlay	base/crates/engine/src/package/install.rs	the install writes the extension root's ignore file through a temp and moves it over the old one	std::fs::write(path_of(&tmp), &body).is_ok() && ctx_storage::sys::replace(&tmp, &file).is_ok()
+write	scratch	base/crates/engine/src/children.rs	a filter child's group note removed once it is reaped (the wrapped child's note is the row above)	let _ = std::fs::remove_file(path_of(&q(&[note_dir, b"/held"])));
+write	scratch	base/crates/engine/src/run.rs	the run's note folder (verb.<pid>.run) that holds the running child's group, made before the traps are armed	let noted = mkdir_p(&note);
+write	scratch	base/crates/engine/src/run.rs	the run's note folder removed after a normal run (a signalled run's trap and a killed run's dead root sweep remove it)	remove_scratch(&run.note);
