@@ -22,7 +22,10 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
     } else {
         b.strip_prefix(b"\\\\?\\").unwrap_or(b).to_vec()
     };
-    let mut v: Vec<u8> = b.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect();
+    let mut v: Vec<u8> = b
+        .iter()
+        .map(|&c| if c == b'\\' { b'/' } else { c })
+        .collect();
     if v.len() > 1 && v[1] == b':' && v[0].is_ascii_lowercase() {
         v[0] = v[0].to_ascii_uppercase();
     }
@@ -56,7 +59,9 @@ pub const CROSS_VOLUME: i32 = if cfg!(windows) { 17 } else { 18 };
 
 /// The environment variable's value, empty when unset.
 pub fn env_bytes(name: &str) -> Vec<u8> {
-    std::env::var_os(name).map(|v| os_bytes(&v)).unwrap_or_default()
+    std::env::var_os(name)
+        .map(|v| os_bytes(&v))
+        .unwrap_or_default()
 }
 
 /// The pieces joined as the shell joins "$a$b$c".
@@ -79,21 +84,30 @@ pub fn exists(p: &[u8]) -> bool {
 
 /// test -f: a regular file, a symbolic link followed.
 pub fn is_file(p: &[u8]) -> bool {
-    fs::metadata(path_of(p)).map(|m| m.is_file()).unwrap_or(false)
+    fs::metadata(path_of(p))
+        .map(|m| m.is_file())
+        .unwrap_or(false)
 }
 
 /// test -d: a folder, a symbolic link followed.
 pub fn is_dir(p: &[u8]) -> bool {
-    fs::metadata(path_of(p)).map(|m| m.is_dir()).unwrap_or(false)
+    fs::metadata(path_of(p))
+        .map(|m| m.is_dir())
+        .unwrap_or(false)
 }
 
 #[cfg(unix)]
 fn access(p: &[u8], mode: i32) -> bool {
     use std::os::unix::ffi::OsStrExt;
     extern "C" {
-        fn access(path: *const std::os::raw::c_char, mode: std::os::raw::c_int) -> std::os::raw::c_int;
+        fn access(
+            path: *const std::os::raw::c_char,
+            mode: std::os::raw::c_int,
+        ) -> std::os::raw::c_int;
     }
-    let Ok(c) = std::ffi::CString::new(OsStr::from_bytes(p).as_bytes()) else { return false };
+    let Ok(c) = std::ffi::CString::new(OsStr::from_bytes(p).as_bytes()) else {
+        return false;
+    };
     // SAFETY: c is a NUL terminated path that outlives the call
     unsafe { access(c.as_ptr(), mode) == 0 }
 }
@@ -125,7 +139,9 @@ pub fn lstat(p: &[u8]) -> Option<fs::Metadata> {
 
 /// test -h: a symbolic link.
 pub fn is_link(p: &[u8]) -> bool {
-    lstat(p).map(|m| m.file_type().is_symlink()).unwrap_or(false)
+    lstat(p)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
 }
 
 /// mkdir -p: the folder and its parents made, an existing folder (or a link to one) kept.
@@ -137,7 +153,11 @@ pub fn mkdir_p(p: &[u8]) -> bool {
 /// none when it cannot be read.
 pub fn names(dir: &[u8]) -> Option<Vec<Vec<u8>>> {
     let rd = fs::read_dir(path_of(dir)).ok()?;
-    Some(rd.filter_map(|e| e.ok()).map(|e| os_bytes(&e.file_name())).collect())
+    Some(
+        rd.filter_map(|e| e.ok())
+            .map(|e| os_bytes(&e.file_name()))
+            .collect(),
+    )
 }
 
 /// kill -0 <pid>: the digits name a live process this user may signal (the shell's builtin
@@ -147,7 +167,12 @@ pub fn alive(pid: &[u8]) -> bool {
     extern "C" {
         fn kill(pid: i32, sig: std::os::raw::c_int) -> std::os::raw::c_int;
     }
-    let Some(n) = std::str::from_utf8(pid).ok().and_then(|s| s.parse::<u64>().ok()) else { return false };
+    let Some(n) = std::str::from_utf8(pid)
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+    else {
+        return false;
+    };
     if n > i32::MAX as u64 {
         return false;
     }
@@ -161,8 +186,15 @@ const SYNCHRONIZE: u32 = 0x0010_0000;
 #[cfg(windows)]
 pub fn alive(pid: &[u8]) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
-    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION};
-    let Some(n) = std::str::from_utf8(pid).ok().and_then(|s| s.parse::<u32>().ok()) else { return false };
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    let Some(n) = std::str::from_utf8(pid)
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok())
+    else {
+        return false;
+    };
     // SAFETY: OpenProcess reads the process table; a null handle is checked before use and a
     // live handle is closed before the answer
     unsafe {
@@ -192,8 +224,15 @@ pub fn alive_since(pid: &[u8], _file: &[u8]) -> bool {
 #[cfg(windows)]
 pub fn alive_since(pid: &[u8], file: &[u8]) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, WAIT_TIMEOUT};
-    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION};
-    let Some(n) = std::str::from_utf8(pid).ok().and_then(|s| s.parse::<u32>().ok()) else { return false };
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    let Some(n) = std::str::from_utf8(pid)
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok())
+    else {
+        return false;
+    };
     // SAFETY: the handle is checked, four FILETIME records receive times, then the handle closes
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, n);
@@ -201,7 +240,10 @@ pub fn alive_since(pid: &[u8], file: &[u8]) -> bool {
             let err = windows_sys::Win32::Foundation::GetLastError();
             return err == windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
         }
-        let mut created = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let mut created = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
         let mut exited = created;
         let mut kernel = created;
         let mut user = created;
@@ -214,8 +256,12 @@ pub fn alive_since(pid: &[u8], file: &[u8]) -> bool {
         if !read {
             return true;
         }
-        let Some(f) = file_time(file) else { return true };
-        let Some(p) = filetime_us(created) else { return true };
+        let Some(f) = file_time(file) else {
+            return true;
+        };
+        let Some(p) = filetime_us(created) else {
+            return true;
+        };
         p <= f + REUSE_SLACK_100NS
     }
 }
@@ -245,12 +291,19 @@ pub fn alive(_pid: &[u8]) -> bool {
 #[cfg(unix)]
 pub fn create_new(p: &[u8]) -> std::io::Result<fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
-    fs::OpenOptions::new().write(true).create_new(true).mode(0o666).open(path_of(p))
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o666)
+        .open(path_of(p))
 }
 
 #[cfg(not(unix))]
 pub fn create_new(p: &[u8]) -> std::io::Result<fs::File> {
-    fs::OpenOptions::new().write(true).create_new(true).open(path_of(p))
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path_of(p))
 }
 
 /// fsync of a folder, so the entries just made in it reach the disk, its answer left to the
@@ -262,7 +315,9 @@ pub fn sync_dir(p: &[u8]) -> bool {
     extern "C" {
         fn fsync(fd: std::os::raw::c_int) -> std::os::raw::c_int;
     }
-    let Ok(f) = fs::File::open(path_of(p)) else { return false };
+    let Ok(f) = fs::File::open(path_of(p)) else {
+        return false;
+    };
     // SAFETY: the descriptor is the open folder's, alive until f drops after the call
     unsafe { fsync(f.as_raw_fd()) == 0 }
 }
@@ -288,7 +343,8 @@ pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
 
 #[cfg(not(unix))]
 pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
-    a == b || matches!((fs::canonicalize(path_of(a)), fs::canonicalize(path_of(b))), (Ok(x), Ok(y)) if x == y)
+    a == b
+        || matches!((fs::canonicalize(path_of(a)), fs::canonicalize(path_of(b))), (Ok(x), Ok(y)) if x == y)
 }
 
 /// A folder only this user reaches, as mktemp -d makes one.
@@ -309,8 +365,13 @@ pub fn temp_tail() -> Vec<u8> {
     use std::time::{SystemTime, UNIX_EPOCH};
     static SEED: AtomicU64 = AtomicU64::new(0);
     const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
-    let mut x = SEED.fetch_add(0x9e37_79b9_7f4a_7c15, Ordering::Relaxed) ^ nanos ^ ((std::process::id() as u64) << 32);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let mut x = SEED.fetch_add(0x9e37_79b9_7f4a_7c15, Ordering::Relaxed)
+        ^ nanos
+        ^ ((std::process::id() as u64) << 32);
     let mut out = Vec::with_capacity(6);
     for _ in 0..6 {
         x ^= x << 13;
@@ -336,7 +397,10 @@ pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
         loop {
             match fs::rename(path_of(from), path_of(to)) {
                 Ok(()) => return Ok(()),
-                Err(e) if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33)) && start.elapsed() < std::time::Duration::from_secs(2) => {
+                Err(e)
+                    if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33))
+                        && start.elapsed() < std::time::Duration::from_secs(2) =>
+                {
                     std::thread::sleep(wait);
                     wait = (wait * 2).min(std::time::Duration::from_millis(250));
                 }
@@ -351,7 +415,9 @@ pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
 pub fn move_entry(from: &[u8], to: &[u8]) -> bool {
     match crate::sys::replace(from, to) {
         Ok(()) => true,
-        Err(e) if e.raw_os_error() == Some(CROSS_VOLUME) => copy_tree(from, to) && remove_tree(from),
+        Err(e) if e.raw_os_error() == Some(CROSS_VOLUME) => {
+            copy_tree(from, to) && remove_tree(from)
+        }
         Err(_) => false,
     }
 }
@@ -373,7 +439,10 @@ pub fn remove_file(p: &[u8]) -> bool {
             match fs::remove_file(path_of(p)) {
                 Ok(()) => return true,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
-                Err(e) if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33)) && start.elapsed() < std::time::Duration::from_secs(2) => {
+                Err(e)
+                    if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33))
+                        && start.elapsed() < std::time::Duration::from_secs(2) =>
+                {
                     std::thread::sleep(wait);
                     wait = (wait * 2).min(std::time::Duration::from_millis(250));
                 }
@@ -391,7 +460,9 @@ pub fn copy_tree(from: &[u8], to: &[u8]) -> bool {
     if ft.is_symlink() {
         #[cfg(unix)]
         {
-            let Ok(t) = fs::read_link(path_of(from)) else { return false };
+            let Ok(t) = fs::read_link(path_of(from)) else {
+                return false;
+            };
             return std::os::unix::fs::symlink(t, path_of(to)).is_ok();
         }
         #[cfg(not(unix))]
@@ -413,7 +484,9 @@ pub fn copy_tree(from: &[u8], to: &[u8]) -> bool {
 
 /// cp -p of one file: its bytes, its mode, and its times.
 pub fn copy_file(from: &[u8], to: &[u8]) -> bool {
-    let Ok(m) = fs::metadata(path_of(from)) else { return false };
+    let Ok(m) = fs::metadata(path_of(from)) else {
+        return false;
+    };
     if fs::copy(path_of(from), path_of(to)).is_err() {
         return false;
     }
@@ -430,7 +503,10 @@ pub fn find_from(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     if needle.is_empty() || from > hay.len() {
         return None;
     }
-    hay[from..].windows(needle.len()).position(|w| w == needle).map(|i| i + from)
+    hay[from..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|i| i + from)
 }
 
 /// The first place a needle stands in hay; none for an empty needle.
@@ -463,7 +539,10 @@ fn remove_dir_all_retry(p: &[u8]) -> bool {
         match fs::remove_dir_all(path_of(p)) {
             Ok(()) => return true,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
-            Err(e) if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33)) && start.elapsed() < std::time::Duration::from_secs(2) => {
+            Err(e)
+                if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33))
+                    && start.elapsed() < std::time::Duration::from_secs(2) =>
+            {
                 std::thread::sleep(wait);
                 wait = (wait * 2).min(std::time::Duration::from_millis(250));
             }
@@ -494,7 +573,10 @@ fn open_up(p: &[u8]) {
     if !m.file_type().is_dir() {
         return;
     }
-    let _ = fs::set_permissions(path_of(p), fs::Permissions::from_mode(m.permissions().mode() | 0o700));
+    let _ = fs::set_permissions(
+        path_of(p),
+        fs::Permissions::from_mode(m.permissions().mode() | 0o700),
+    );
     for n in names(p).unwrap_or_default() {
         open_up(&q(&[p, b"/", &n]));
     }
@@ -514,7 +596,9 @@ pub fn local_time(format: &str) -> Vec<u8> {
     }
     let mut tm = [0u64; 16];
     let mut buf = [0u8; 64];
-    let Ok(f) = std::ffi::CString::new(format) else { return Vec::new() };
+    let Ok(f) = std::ffi::CString::new(format) else {
+        return Vec::new();
+    };
     // SAFETY: tm is larger than any platform's struct tm and only libc reads or writes it;
     // buf bounds the formatted text, whose length strftime returns
     let n = unsafe {
@@ -522,7 +606,12 @@ pub fn local_time(format: &str) -> Vec<u8> {
         if localtime_r(&t, tm.as_mut_ptr() as *mut c_void).is_null() {
             return Vec::new();
         }
-        strftime(buf.as_mut_ptr() as *mut c_char, buf.len(), f.as_ptr(), tm.as_ptr() as *const c_void)
+        strftime(
+            buf.as_mut_ptr() as *mut c_char,
+            buf.len(),
+            f.as_ptr(),
+            tm.as_ptr() as *const c_void,
+        )
     };
     buf[..n].to_vec()
 }
@@ -531,16 +620,42 @@ pub fn local_time(format: &str) -> Vec<u8> {
 pub fn local_time(format: &str) -> Vec<u8> {
     use windows_sys::Win32::Foundation::SYSTEMTIME;
     use windows_sys::Win32::System::SystemInformation::GetLocalTime;
-    let mut t = SYSTEMTIME { wYear: 0, wMonth: 0, wDayOfWeek: 0, wDay: 0, wHour: 0, wMinute: 0, wSecond: 0, wMilliseconds: 0 };
+    let mut t = SYSTEMTIME {
+        wYear: 0,
+        wMonth: 0,
+        wDayOfWeek: 0,
+        wDay: 0,
+        wHour: 0,
+        wMinute: 0,
+        wSecond: 0,
+        wMilliseconds: 0,
+    };
     // SAFETY: GetLocalTime fills the one SYSTEMTIME record it is given
     unsafe { GetLocalTime(&mut t) };
     let pad = |n: u16| format!("{n:02}").into_bytes();
     match format {
-        "%Y%m%d-%H%M%S" => q(&[&t.wYear.to_string().into_bytes(), &pad(t.wMonth), &pad(t.wDay), b"-", &pad(t.wHour), &pad(t.wMinute), &pad(t.wSecond)]),
-        "%Y-%m-%d" => q(&[&t.wYear.to_string().into_bytes(), b"-", &pad(t.wMonth), b"-", &pad(t.wDay)]),
+        "%Y%m%d-%H%M%S" => q(&[
+            &t.wYear.to_string().into_bytes(),
+            &pad(t.wMonth),
+            &pad(t.wDay),
+            b"-",
+            &pad(t.wHour),
+            &pad(t.wMinute),
+            &pad(t.wSecond),
+        ]),
+        "%Y-%m-%d" => q(&[
+            &t.wYear.to_string().into_bytes(),
+            b"-",
+            &pad(t.wMonth),
+            b"-",
+            &pad(t.wDay),
+        ]),
         "%s" => {
             let days = days_from_civil(t.wYear as i64, t.wMonth as i64, t.wDay as i64);
-            let secs = days * 86_400 + (t.wHour as i64) * 3_600 + (t.wMinute as i64) * 60 + t.wSecond as i64;
+            let secs = days * 86_400
+                + (t.wHour as i64) * 3_600
+                + (t.wMinute as i64) * 60
+                + t.wSecond as i64;
             secs.to_string().into_bytes()
         }
         _ => Vec::new(),
@@ -577,8 +692,15 @@ pub(crate) struct SigSet(pub(crate) [u64; 16]);
 extern "C" {
     fn sigemptyset(set: *mut SigSet) -> std::os::raw::c_int;
     fn sigaddset(set: *mut SigSet, signum: std::os::raw::c_int) -> std::os::raw::c_int;
-    pub(crate) fn sigismember(set: *const SigSet, signum: std::os::raw::c_int) -> std::os::raw::c_int;
-    pub(crate) fn pthread_sigmask(how: std::os::raw::c_int, set: *const SigSet, old: *mut SigSet) -> std::os::raw::c_int;
+    pub(crate) fn sigismember(
+        set: *const SigSet,
+        signum: std::os::raw::c_int,
+    ) -> std::os::raw::c_int;
+    pub(crate) fn pthread_sigmask(
+        how: std::os::raw::c_int,
+        set: *const SigSet,
+        old: *mut SigSet,
+    ) -> std::os::raw::c_int;
     fn sigwait(set: *const SigSet, sig: *mut std::os::raw::c_int) -> std::os::raw::c_int;
 }
 
@@ -626,7 +748,10 @@ pub fn on_signals(handler: fn(i32) -> !) {
             prev == 1
         }
     };
-    let sigs: Vec<c_int> = [1, 2, 15].into_iter().filter(|&s| !ignored(s) && !crate::entry::blocked(s)).collect();
+    let sigs: Vec<c_int> = [1, 2, 15]
+        .into_iter()
+        .filter(|&s| !ignored(s) && !crate::entry::blocked(s))
+        .collect();
     if sigs.is_empty() {
         return;
     }
@@ -638,14 +763,16 @@ pub fn on_signals(handler: fn(i32) -> !) {
     }
     // the stack size named, so RUST_MIN_STACK cannot fail the start; a thread the system cannot
     // start leaves the signals unblocked, their default action ending the process
-    let started = std::thread::Builder::new().stack_size(THREAD_STACK).spawn(move || loop {
-        let s = set();
-        let mut sig: c_int = 0;
-        // SAFETY: sigwait fills sig with one of the blocked signals of the set
-        if unsafe { sigwait(&s, &mut sig) } == 0 {
-            handler(128 + sig);
-        }
-    });
+    let started = std::thread::Builder::new()
+        .stack_size(THREAD_STACK)
+        .spawn(move || loop {
+            let s = set();
+            let mut sig: c_int = 0;
+            // SAFETY: sigwait fills sig with one of the blocked signals of the set
+            if unsafe { sigwait(&s, &mut sig) } == 0 {
+                handler(128 + sig);
+            }
+        });
     if started.is_err() {
         // SAFETY: the mask applies to the calling thread alone
         unsafe {
@@ -678,7 +805,10 @@ pub fn signal_loop(handler: fn(i32)) {
             prev == 1
         }
     };
-    let sigs: Vec<c_int> = [1, 2, 15].into_iter().filter(|&s| !ignored(s) && !crate::entry::blocked(s)).collect();
+    let sigs: Vec<c_int> = [1, 2, 15]
+        .into_iter()
+        .filter(|&s| !ignored(s) && !crate::entry::blocked(s))
+        .collect();
     if sigs.is_empty() {
         return;
     }
@@ -687,14 +817,16 @@ pub fn signal_loop(handler: fn(i32)) {
     unsafe {
         pthread_sigmask(SIG_BLOCK, &s, std::ptr::null_mut());
     }
-    let started = std::thread::Builder::new().stack_size(THREAD_STACK).spawn(move || loop {
-        let s = sig_set(&sigs);
-        let mut sig: c_int = 0;
-        // SAFETY: sigwait fills sig with one of the blocked signals of the set
-        if unsafe { sigwait(&s, &mut sig) } == 0 {
-            handler(128 + sig);
-        }
-    });
+    let started = std::thread::Builder::new()
+        .stack_size(THREAD_STACK)
+        .spawn(move || loop {
+            let s = sig_set(&sigs);
+            let mut sig: c_int = 0;
+            // SAFETY: sigwait fills sig with one of the blocked signals of the set
+            if unsafe { sigwait(&s, &mut sig) } == 0 {
+                handler(128 + sig);
+            }
+        });
     if started.is_err() {
         // SAFETY: the mask applies to the calling thread alone
         unsafe {
@@ -815,7 +947,16 @@ pub fn stdin_from(f: &fs::File) -> bool {
     unsafe {
         let p = GetCurrentProcess();
         let mut dup = std::ptr::null_mut();
-        if DuplicateHandle(p, f.as_raw_handle() as _, p, &mut dup, 0, 1, DUPLICATE_SAME_ACCESS) == 0 {
+        if DuplicateHandle(
+            p,
+            f.as_raw_handle() as _,
+            p,
+            &mut dup,
+            0,
+            1,
+            DUPLICATE_SAME_ACCESS,
+        ) == 0
+        {
             return false;
         }
         if SetStdHandle(STD_INPUT_HANDLE, dup) == 0 {
@@ -868,8 +1009,14 @@ pub fn mktemp_dir(prefix: &[u8]) -> Option<Vec<u8>> {
 /// the physical one, as sh sets $PWD at its start; Windows always takes the physical folder.
 #[cfg(unix)]
 pub fn shell_pwd() -> Vec<u8> {
-    let physical = || std::env::current_dir().map(|p| os_bytes(p.as_os_str())).unwrap_or_default();
-    let Some(pwd) = std::env::var_os("PWD") else { return physical() };
+    let physical = || {
+        std::env::current_dir()
+            .map(|p| os_bytes(p.as_os_str()))
+            .unwrap_or_default()
+    };
+    let Some(pwd) = std::env::var_os("PWD") else {
+        return physical();
+    };
     let b = os_bytes(&pwd);
     if root_len(&b) == 0 || !same_file(&b, b".") {
         return physical();
@@ -879,7 +1026,9 @@ pub fn shell_pwd() -> Vec<u8> {
 
 #[cfg(windows)]
 pub fn shell_pwd() -> Vec<u8> {
-    std::env::current_dir().map(|p| os_bytes(p.as_os_str())).unwrap_or_default()
+    std::env::current_dir()
+        .map(|p| os_bytes(p.as_os_str()))
+        .unwrap_or_default()
 }
 
 #[cfg(unix)]
@@ -931,7 +1080,9 @@ pub fn dirname(p: &[u8]) -> Vec<u8> {
 /// a dot, sorted as the full matched paths sort bytewise; a folder that cannot be read
 /// matches nothing.
 pub fn glob_names(dir: &[u8], leaf: &[u8]) -> Vec<Vec<u8>> {
-    let Ok(rd) = fs::read_dir(path_of(dir)) else { return Vec::new() };
+    let Ok(rd) = fs::read_dir(path_of(dir)) else {
+        return Vec::new();
+    };
     let mut names: Vec<Vec<u8>> = rd
         .filter_map(|e| e.ok())
         .map(|e| os_bytes(&e.file_name()))
@@ -946,7 +1097,9 @@ pub fn glob_names(dir: &[u8], leaf: &[u8]) -> Vec<Vec<u8>> {
 #[cfg(unix)]
 pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
     use std::os::fd::AsFd;
-    Ok(Box::new(fs::File::from(std::io::stdout().as_fd().try_clone_to_owned()?)))
+    Ok(Box::new(fs::File::from(
+        std::io::stdout().as_fd().try_clone_to_owned()?,
+    )))
 }
 
 #[cfg(not(unix))]
@@ -959,7 +1112,9 @@ pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
 #[cfg(unix)]
 pub fn stdin_reader() -> std::io::Result<Box<dyn std::io::Read>> {
     use std::os::fd::AsFd;
-    Ok(Box::new(fs::File::from(std::io::stdin().as_fd().try_clone_to_owned()?)))
+    Ok(Box::new(fs::File::from(
+        std::io::stdin().as_fd().try_clone_to_owned()?,
+    )))
 }
 
 #[cfg(not(unix))]
@@ -1040,7 +1195,11 @@ pub fn enter(p: &[u8]) -> Option<Vec<u8>> {
     if p.is_empty() {
         return None;
     }
-    let base = if root_len(p) > 0 { p.to_vec() } else { q(&[&shell_pwd(), b"/", p]) };
+    let base = if root_len(p) > 0 {
+        p.to_vec()
+    } else {
+        q(&[&shell_pwd(), b"/", p])
+    };
     let l = logical(&base);
     (is_dir(&l) && searchable(&l)).then_some(l)
 }
@@ -1053,12 +1212,16 @@ pub fn self_path(argv0: &OsString) -> Vec<u8> {
     if b.contains(&b'/') {
         return b;
     }
-    std::env::current_exe().map(|p| os_bytes(p.as_os_str())).unwrap_or(b)
+    std::env::current_exe()
+        .map(|p| os_bytes(p.as_os_str()))
+        .unwrap_or(b)
 }
 
 #[cfg(windows)]
 pub fn self_path(_argv0: &OsString) -> Vec<u8> {
-    std::env::current_exe().map(|p| os_bytes(p.as_os_str())).unwrap_or_default()
+    std::env::current_exe()
+        .map(|p| os_bytes(p.as_os_str()))
+        .unwrap_or_default()
 }
 
 /// The base name of an invoked program, as the shell's ${0##*/}; Windows strips either
@@ -1089,7 +1252,9 @@ pub fn program_name(b: &[u8]) -> Vec<u8> {
     #[cfg(windows)]
     {
         let at = b.iter().rposition(|&c| c == b'/' || c == b'\\');
-        let n = at.map(|i| b[i + 1..].to_vec()).unwrap_or_else(|| b.to_vec());
+        let n = at
+            .map(|i| b[i + 1..].to_vec())
+            .unwrap_or_else(|| b.to_vec());
         for ext in [&b".exe"[..], b".cmd", b".bat"] {
             if n.len() > ext.len() && n[n.len() - ext.len()..].eq_ignore_ascii_case(ext) {
                 return n[..n.len() - ext.len()].to_vec();
@@ -1107,8 +1272,15 @@ pub fn program_name(b: &[u8]) -> Vec<u8> {
 }
 
 fn trim_blanks(b: &[u8]) -> &[u8] {
-    let s = b.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(b.len());
-    let e = b.iter().rposition(|&c| c != b' ' && c != b'\t').map(|i| i + 1).unwrap_or(s);
+    let s = b
+        .iter()
+        .position(|&c| c != b' ' && c != b'\t')
+        .unwrap_or(b.len());
+    let e = b
+        .iter()
+        .rposition(|&c| c != b' ' && c != b'\t')
+        .map(|i| i + 1)
+        .unwrap_or(s);
     &b[s..e]
 }
 
@@ -1120,7 +1292,10 @@ pub fn shebang(line: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     let rest = rest.strip_suffix(b"\n").unwrap_or(rest);
     let rest = rest.strip_suffix(b"\r").unwrap_or(rest);
     let body = trim_blanks(rest);
-    let cut = body.iter().position(|&c| c == b' ' || c == b'\t').unwrap_or(body.len());
+    let cut = body
+        .iter()
+        .position(|&c| c == b' ' || c == b'\t')
+        .unwrap_or(body.len());
     if cut == 0 {
         return None;
     }
@@ -1129,8 +1304,14 @@ pub fn shebang(line: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
 
 /// The program '/usr/bin/env <prog>' names: the first word that is not a NAME=VALUE assignment.
 pub fn env_program(arg: &[u8]) -> Option<Vec<u8>> {
-    for w in arg.split(|&c| c == b' ' || c == b'\t').filter(|w| !w.is_empty()) {
-        let assignment = w.iter().position(|&c| c == b'=').is_some_and(|eq| !w[..eq].contains(&b'/'));
+    for w in arg
+        .split(|&c| c == b' ' || c == b'\t')
+        .filter(|w| !w.is_empty())
+    {
+        let assignment = w
+            .iter()
+            .position(|&c| c == b'=')
+            .is_some_and(|eq| !w[..eq].contains(&b'/'));
         if !assignment {
             return Some(w.to_vec());
         }
@@ -1156,7 +1337,10 @@ fn eq_ci(a: &[u8], b: &[u8]) -> bool {
 }
 #[cfg(unix)]
 pub fn which(name: &[u8]) -> Option<Found> {
-    (!name.is_empty()).then(|| Found { path: name.to_vec(), root: None })
+    (!name.is_empty()).then(|| Found {
+        path: name.to_vec(),
+        root: None,
+    })
 }
 
 #[cfg(windows)]
@@ -1168,7 +1352,10 @@ pub fn which(name: &[u8]) -> Option<Found> {
         if let Some(root) = git_root() {
             let p = q(&[&root, b"/usr/bin/", name, b".exe"]);
             if is_file(&p) {
-                return Some(Found { path: p, root: Some(root) });
+                return Some(Found {
+                    path: p,
+                    root: Some(root),
+                });
             }
         }
     }
@@ -1179,7 +1366,10 @@ pub fn which(name: &[u8]) -> Option<Found> {
             continue;
         }
         if let Some(p) = find_in(dir, name, &exts) {
-            return Some(Found { path: p, root: None });
+            return Some(Found {
+                path: p,
+                root: None,
+            });
         }
     }
     None
@@ -1199,16 +1389,24 @@ fn strip_quotes(d: &[u8]) -> &[u8] {
 #[cfg(windows)]
 fn pathext() -> Vec<Vec<u8>> {
     let raw = env_bytes("PATHEXT");
-    let v: Vec<Vec<u8>> = raw.split(|&c| c == b';').filter(|e| !e.is_empty()).map(|e| e.to_vec()).collect();
+    let v: Vec<Vec<u8>> = raw
+        .split(|&c| c == b';')
+        .filter(|e| !e.is_empty())
+        .map(|e| e.to_vec())
+        .collect();
     if v.is_empty() {
-        return [&b".COM"[..], b".EXE", b".BAT", b".CMD"].into_iter().map(|e| e.to_vec()).collect();
+        return [&b".COM"[..], b".EXE", b".BAT", b".CMD"]
+            .into_iter()
+            .map(|e| e.to_vec())
+            .collect();
     }
     v
 }
 
 #[cfg(windows)]
 fn has_ext(name: &[u8], exts: &[Vec<u8>]) -> bool {
-    exts.iter().any(|e| name.len() > e.len() && name[name.len() - e.len()..].eq_ignore_ascii_case(e))
+    exts.iter()
+        .any(|e| name.len() > e.len() && name[name.len() - e.len()..].eq_ignore_ascii_case(e))
 }
 
 /// A name in a PATH folder: as given, then under each PATHEXT extension while it carries none.
@@ -1221,14 +1419,19 @@ fn find_in(dir: &[u8], name: &[u8], exts: &[Vec<u8>]) -> Option<Vec<u8>> {
     if has_ext(name, exts) {
         return None;
     }
-    exts.iter().map(|e| q(&[dir, b"/", name, e])).find(|c| is_file(c))
+    exts.iter()
+        .map(|e| q(&[dir, b"/", name, e]))
+        .find(|c| is_file(c))
 }
 
 /// A path in the one separator form comparisons read: backslashes as slashes, a trailing slash
 /// dropped, so a PATH entry and SystemRoot compare alike whichever form each arrived in.
 #[cfg(any(windows, test))]
 fn slashed(b: &[u8]) -> Vec<u8> {
-    let mut v: Vec<u8> = b.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect();
+    let mut v: Vec<u8> = b
+        .iter()
+        .map(|&c| if c == b'\\' { b'/' } else { c })
+        .collect();
     if v.last() == Some(&b'/') {
         v.pop();
     }
@@ -1240,7 +1443,8 @@ fn slashed(b: &[u8]) -> Vec<u8> {
 fn same_folder_path(dir: &[u8], want: &[u8]) -> bool {
     let dir = slashed(dir);
     let want = slashed(want);
-    eq_ci(&dir, &want) || (dir.len() > want.len() && eq_ci(&dir[..want.len()], &want) && dir[want.len()] == b'/')
+    eq_ci(&dir, &want)
+        || (dir.len() > want.len() && eq_ci(&dir[..want.len()], &want) && dir[want.len()] == b'/')
 }
 
 /// The folder Windows keeps its own tools in, whose bash.exe is the WSL launcher.
@@ -1260,11 +1464,19 @@ fn is_system32(dir: &[u8]) -> bool {
 fn git_root() -> Option<Vec<u8>> {
     let exts = pathext();
     let base = |p: &[u8]| p.rsplit(|&c| c == b'/').next().unwrap_or(p).to_vec();
-    for dir in env_bytes("PATH").split(|&c| c == b';').map(strip_quotes).filter(|d| !d.is_empty()) {
-        let Some(git) = find_in(dir, b"git", &exts) else { continue };
+    for dir in env_bytes("PATH")
+        .split(|&c| c == b';')
+        .map(strip_quotes)
+        .filter(|d| !d.is_empty())
+    {
+        let Some(git) = find_in(dir, b"git", &exts) else {
+            continue;
+        };
         let d = dirname(&git);
         let parent = base(&dirname(&d));
-        let root = if base(&d).as_slice() == b"bin" && (parent.as_slice() == b"mingw64" || parent.as_slice() == b"usr") {
+        let root = if base(&d).as_slice() == b"bin"
+            && (parent.as_slice() == b"mingw64" || parent.as_slice() == b"usr")
+        {
             dirname(&dirname(&d))
         } else if base(&d).as_slice() == b"cmd" || base(&d).as_slice() == b"bin" {
             dirname(&d)
@@ -1285,12 +1497,23 @@ pub fn child_path(c: &mut Command, root: &[u8]) {
     {
         let old = env_bytes("PATH");
         let want = q(&[root, b"/usr/bin"]);
-        let first = slashed(old.split(|&b| b == b';' || b == b':').next().unwrap_or_default());
+        let first = slashed(
+            old.split(|&b| b == b';' || b == b':')
+                .next()
+                .unwrap_or_default(),
+        );
         if eq_ci(&first, &slashed(&want)) || eq_ci(&first, b"/usr/bin") {
             return;
         }
-        let win: Vec<u8> = want.iter().map(|&b| if b == b'/' { b'\\' } else { b }).collect();
-        let sep = if old.contains(&b';') || !old.starts_with(b"/") { b';' } else { b':' };
+        let win: Vec<u8> = want
+            .iter()
+            .map(|&b| if b == b'/' { b'\\' } else { b })
+            .collect();
+        let sep = if old.contains(&b';') || !old.starts_with(b"/") {
+            b';'
+        } else {
+            b':'
+        };
         let mut v = win;
         if !old.is_empty() {
             v.push(sep);
@@ -1308,7 +1531,9 @@ pub fn child_path(c: &mut Command, root: &[u8]) {
 #[cfg(windows)]
 fn first_line(file: &[u8]) -> Vec<u8> {
     use std::io::Read;
-    let Ok(mut f) = fs::File::open(path_of(file)) else { return Vec::new() };
+    let Ok(mut f) = fs::File::open(path_of(file)) else {
+        return Vec::new();
+    };
     let mut b = Vec::new();
     let mut buf = [0u8; 512];
     while b.len() < 512 {
@@ -1340,7 +1565,10 @@ pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
     #[cfg(windows)]
     {
         let head = first_line(file);
-        let bare = file.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(file);
+        let bare = file
+            .rsplit(|&c| c == b'/' || c == b'\\')
+            .next()
+            .unwrap_or(file);
         let mut direct = head.starts_with(b"MZ");
         for ext in [&b".exe"[..], b".com", b".cmd", b".bat"] {
             if bare.len() > ext.len() && bare[bare.len() - ext.len()..].eq_ignore_ascii_case(ext) {
@@ -1357,7 +1585,11 @@ pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
                     None => run_through_sh(file),
                 };
             }
-            return if arg.is_empty() { run_with(&interp, &[], file) } else { run_with(&interp, &[arg], file) };
+            return if arg.is_empty() {
+                run_with(&interp, &[], file)
+            } else {
+                run_with(&interp, &[arg], file)
+            };
         }
         run_through_sh(file)
     }
@@ -1375,7 +1607,10 @@ fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Ve
     let name = program_name(interp);
     let found = which(&name).or_else(|| {
         let p = interp.to_vec();
-        is_file(&p).then(|| Found { path: p, root: None })
+        is_file(&p).then(|| Found {
+            path: p,
+            root: None,
+        })
     });
     let Some(f) = found else { return Err(name) };
     let mut c = Command::new(path_of(&f.path));
@@ -1392,7 +1627,9 @@ fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Ve
 /// The file read by sh, from the Git for Windows root first.
 #[cfg(windows)]
 fn run_through_sh(file: &[u8]) -> Result<Command, Vec<u8>> {
-    let Some(f) = which(b"sh") else { return Err(b"sh".to_vec()) };
+    let Some(f) = which(b"sh") else {
+        return Err(b"sh".to_vec());
+    };
     let mut c = Command::new(path_of(&f.path));
     if let Some(root) = &f.root {
         child_path(&mut c, root);
@@ -1403,22 +1640,34 @@ fn run_through_sh(file: &[u8]) -> Result<Command, Vec<u8>> {
 
 /// The line a part whose interpreter is found nowhere answers, after the 'ctx: ' prefix.
 pub fn missing_interpreter(file: &[u8], name: &[u8]) -> Vec<u8> {
-    q(&[file, b": interpreter ", name, b" not found (Git for Windows provides sh, bash, and awk)"])
+    q(&[
+        file,
+        b": interpreter ",
+        name,
+        b" not found (Git for Windows provides sh, bash, and awk)",
+    ])
 }
-
 
 #[cfg(test)]
 mod tests {
-    use super::{dirname, env_program, find, find_from, program_name, rfind, same_folder_path, shebang};
+    use super::{
+        dirname, env_program, find, find_from, program_name, rfind, same_folder_path, shebang,
+    };
 
     #[test]
     fn finds_a_needle_and_never_an_empty_one() {
         assert_eq!(find(b"a: error: b: error: c", b": error: "), Some(1));
-        assert_eq!(find_from(b"a: error: b: error: c", b": error: ", 2), Some(11));
+        assert_eq!(
+            find_from(b"a: error: b: error: c", b": error: ", 2),
+            Some(11)
+        );
         assert_eq!(rfind(b"a (b) (c)", b" ("), Some(5));
         assert_eq!(find(b"ab", b"abc"), None);
         assert_eq!(find_from(b"ab", b"b", 3), None);
-        assert_eq!((find(b"ab", b""), rfind(b"ab", b""), find(b"", b"")), (None, None, None));
+        assert_eq!(
+            (find(b"ab", b""), rfind(b"ab", b""), find(b"", b"")),
+            (None, None, None)
+        );
     }
 
     #[test]
@@ -1439,21 +1688,51 @@ mod tests {
 
     #[test]
     fn a_folder_path_reads_the_same_in_either_separator() {
-        assert!(same_folder_path(b"C:\\Windows\\System32", b"C:\\Windows/system32"));
-        assert!(same_folder_path(b"C:/Windows/System32/", b"C:\\Windows\\system32"));
-        assert!(same_folder_path(b"C:\\Windows\\System32\\OpenSSH", b"C:/Windows/System32"));
-        assert!(!same_folder_path(b"C:\\Windows\\System32x", b"C:/Windows/System32"));
+        assert!(same_folder_path(
+            b"C:\\Windows\\System32",
+            b"C:\\Windows/system32"
+        ));
+        assert!(same_folder_path(
+            b"C:/Windows/System32/",
+            b"C:\\Windows\\system32"
+        ));
+        assert!(same_folder_path(
+            b"C:\\Windows\\System32\\OpenSSH",
+            b"C:/Windows/System32"
+        ));
+        assert!(!same_folder_path(
+            b"C:\\Windows\\System32x",
+            b"C:/Windows/System32"
+        ));
         assert!(!same_folder_path(b"C:\\Windows", b"C:/Windows/System32"));
     }
 
     #[test]
     fn a_shebang_splits_as_the_kernel_does() {
-        assert_eq!(shebang(b"#!/bin/sh"), Some((b"/bin/sh".to_vec(), Vec::new())));
-        assert_eq!(shebang(b"#! /usr/bin/env bash \r"), Some((b"/usr/bin/env".to_vec(), b"bash".to_vec())));
-        assert_eq!(shebang(b"#!/usr/bin/awk -f\t\n"), Some((b"/usr/bin/awk".to_vec(), b"-f".to_vec())));
-        assert_eq!(shebang(b"#!/usr/bin/env -S sh -e"), Some((b"/usr/bin/env".to_vec(), b"-S sh -e".to_vec())));
-        assert_eq!(shebang(b"#!C:/Program Files/Git/bin/sh"), Some((b"C:/Program".to_vec(), b"Files/Git/bin/sh".to_vec())));
-        assert_eq!(shebang(b"#!/bin/sh\r\n"), Some((b"/bin/sh".to_vec(), Vec::new())));
+        assert_eq!(
+            shebang(b"#!/bin/sh"),
+            Some((b"/bin/sh".to_vec(), Vec::new()))
+        );
+        assert_eq!(
+            shebang(b"#! /usr/bin/env bash \r"),
+            Some((b"/usr/bin/env".to_vec(), b"bash".to_vec()))
+        );
+        assert_eq!(
+            shebang(b"#!/usr/bin/awk -f\t\n"),
+            Some((b"/usr/bin/awk".to_vec(), b"-f".to_vec()))
+        );
+        assert_eq!(
+            shebang(b"#!/usr/bin/env -S sh -e"),
+            Some((b"/usr/bin/env".to_vec(), b"-S sh -e".to_vec()))
+        );
+        assert_eq!(
+            shebang(b"#!C:/Program Files/Git/bin/sh"),
+            Some((b"C:/Program".to_vec(), b"Files/Git/bin/sh".to_vec()))
+        );
+        assert_eq!(
+            shebang(b"#!/bin/sh\r\n"),
+            Some((b"/bin/sh".to_vec(), Vec::new()))
+        );
         assert_eq!(shebang(b"# !/bin/sh"), None);
         assert_eq!(shebang(b"#!"), None);
         assert_eq!(shebang(b"#!  "), None);
@@ -1502,7 +1781,9 @@ mod tests {
         let b = b.trim_end_matches('\\');
         assert!(super::is_system32(format!("{b}\\System32").as_bytes()));
         assert!(super::is_system32(format!("{b}/System32/").as_bytes()));
-        assert!(super::is_system32(format!("{b}\\System32\\OpenSSH").as_bytes()));
+        assert!(super::is_system32(
+            format!("{b}\\System32\\OpenSSH").as_bytes()
+        ));
         assert!(!super::is_system32(format!("{b}\\System32x").as_bytes()));
     }
 
@@ -1517,6 +1798,10 @@ mod tests {
             .and_then(|(_, v)| v)
             .map(|v| v.as_encoded_bytes().to_vec())
             .expect("child_path sets PATH");
-        assert!(path.starts_with(b"C:\\review-win-b\\git\\usr\\bin"), "{}", String::from_utf8_lossy(&path));
+        assert!(
+            path.starts_with(b"C:\\review-win-b\\git\\usr\\bin"),
+            "{}",
+            String::from_utf8_lossy(&path)
+        );
     }
 }

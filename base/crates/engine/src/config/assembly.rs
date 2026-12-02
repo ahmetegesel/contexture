@@ -23,7 +23,14 @@ pub struct Row {
 type Fail = (i32, Vec<u8>);
 
 fn rows(ns: &[u8], keys: Vec<Key>, alias: &(Vec<u8>, Vec<u8>)) -> Vec<Row> {
-    keys.into_iter().map(|k| Row { ns: ns.to_vec(), k, alias: alias.0.clone(), pkg: alias.1.clone() }).collect()
+    keys.into_iter()
+        .map(|k| Row {
+            ns: ns.to_vec(),
+            k,
+            alias: alias.0.clone(),
+            pkg: alias.1.clone(),
+        })
+        .collect()
 }
 
 /// The configuration namespaces a module may not take: the engine's reserved module names, and
@@ -38,7 +45,11 @@ fn dir_name_ok(name: &[u8]) -> bool {
 
 /// The folders a glob `<dir>/*/` lists, in byte order.
 fn folders(dir: &[u8]) -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = names(dir).unwrap_or_default().into_iter().filter(|n| n.first() != Some(&b'.') && is_dir(&q(&[dir, b"/", n]))).collect();
+    let mut v: Vec<Vec<u8>> = names(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.') && is_dir(&q(&[dir, b"/", n])))
+        .collect();
     v.sort();
     v
 }
@@ -103,7 +114,8 @@ fn alias_of(ctx: &[u8], name: &[u8]) -> (Vec<u8>, Vec<u8>) {
         let Some(orig) = orig else { continue };
         let pkg = lines.iter().find_map(|l| {
             let w = awk_fields(l);
-            (w.first() == Some(&&b"package"[..])).then(|| w.get(1).map(|p| p.to_vec()).unwrap_or_default())
+            (w.first() == Some(&&b"package"[..]))
+                .then(|| w.get(1).map(|p| p.to_vec()).unwrap_or_default())
         });
         let pkg = match pkg {
             Some(p) if !p.is_empty() => p,
@@ -121,17 +133,30 @@ fn alias_of(ctx: &[u8], name: &[u8]) -> (Vec<u8>, Vec<u8>) {
 /// installed driver package's at the extension root, a key colliding with one before refused.
 fn storage_keys(ctx: &[u8], lbl: &[u8]) -> Result<Vec<Key>, Fail> {
     let root = root_dir(ctx);
-    let core = [q(&[ctx, b"/storage/config"]), q(&[&root, b"/base/.contexture/storage/config"])].into_iter().find(|f| is_file(f));
+    let core = [
+        q(&[ctx, b"/storage/config"]),
+        q(&[&root, b"/base/.contexture/storage/config"]),
+    ]
+    .into_iter()
+    .find(|f| is_file(f));
     let mut keys = match core {
         Some(f) => schema::parse_file(&f, lbl)?,
         None => Vec::new(),
     };
     let ext = q(&[ctx, b"/extensions/storage/drivers"]);
-    let mut files = vec![(b"posix".to_vec(), q(&[ctx, b"/storage/drivers/posix/config"]))];
-    files.extend(glob_names(&ext, b"config").into_iter().filter(|d| d != b"posix").map(|d| {
-        let f = q(&[&ext, b"/", &d, b"/config"]);
-        (d, f)
-    }));
+    let mut files = vec![(
+        b"posix".to_vec(),
+        q(&[ctx, b"/storage/drivers/posix/config"]),
+    )];
+    files.extend(
+        glob_names(&ext, b"config")
+            .into_iter()
+            .filter(|d| d != b"posix")
+            .map(|d| {
+                let f = q(&[&ext, b"/", &d, b"/config"]);
+                (d, f)
+            }),
+    );
     let mut seen: Vec<Vec<u8>> = Vec::new();
     for (drv, f) in files {
         if !is_file(&f) || seen.contains(&drv) {
@@ -140,7 +165,17 @@ fn storage_keys(ctx: &[u8], lbl: &[u8]) -> Result<Vec<Key>, Fail> {
         seen.push(drv.clone());
         for k in schema::parse_file(&f, &q(&[lbl, b" (", &drv, b")"]))? {
             if keys.iter().any(|x| x.key == k.key) {
-                return Err((1, q(&[lbl, b": error: driver '", &drv, b"' config key 'storage.", &k.key, b"' collides with an existing storage key (ERR_INVALID_ARGUMENT)"])));
+                return Err((
+                    1,
+                    q(&[
+                        lbl,
+                        b": error: driver '",
+                        &drv,
+                        b"' config key 'storage.",
+                        &k.key,
+                        b"' collides with an existing storage key (ERR_INVALID_ARGUMENT)",
+                    ]),
+                ));
             }
             keys.push(k);
         }
@@ -152,8 +187,12 @@ fn storage_keys(ctx: &[u8], lbl: &[u8]) -> Result<Vec<Key>, Fail> {
 /// empty (search, storage, then the modules by name).
 pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
     let none = (Vec::new(), Vec::new());
-    let search = || schema::parse_text(schema::SEARCH, &q(&[lbl, b" (search)"])).map(|k| rows(b"search", k, &none));
-    let run = || schema::parse_text(schema::RUN, &q(&[lbl, b" (run)"])).map(|k| rows(b"run", k, &none));
+    let search = || {
+        schema::parse_text(schema::SEARCH, &q(&[lbl, b" (search)"]))
+            .map(|k| rows(b"search", k, &none))
+    };
+    let run =
+        || schema::parse_text(schema::RUN, &q(&[lbl, b" (run)"])).map(|k| rows(b"run", k, &none));
     match ns {
         b"" => {}
         b"search" => return search(),
@@ -162,7 +201,15 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
         _ => {
             let r = Reserved::load();
             if !module_dir_valid(ctx, &r, ns) {
-                return Err((1, q(&[lbl, b": error: unknown configuration namespace '", ns, b"' (ERR_ENTITY_NOT_FOUND)"])));
+                return Err((
+                    1,
+                    q(&[
+                        lbl,
+                        b": error: unknown configuration namespace '",
+                        ns,
+                        b"' (ERR_ENTITY_NOT_FOUND)",
+                    ]),
+                ));
             }
             let ws = q(&[ctx, b"/modules/", ns]);
             let ex = q(&[ctx, b"/extensions/modules/", ns, b"/config"]);
@@ -173,7 +220,8 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
             } else {
                 return Ok(Vec::new());
             };
-            return schema::parse_file(&f, &q(&[lbl, b" (", ns, b")"])).map(|k| rows(ns, k, &alias));
+            return schema::parse_file(&f, &q(&[lbl, b" (", ns, b")"]))
+                .map(|k| rows(ns, k, &alias));
         }
     }
     let mut all = search()?;
@@ -205,11 +253,26 @@ fn entries(file: &[u8]) -> Result<Vec<(Vec<u8>, Vec<u8>)>, &'static [u8]> {
         let n = n.as_bytes();
         match line(raw) {
             Line::Skip => {}
-            Line::Malformed => warn(&q(&[b"config: warning: ignoring malformed line ", n, b" in the workspace configuration"])),
-            Line::Entry(b"", _) => warn(&q(&[b"config: warning: ignoring empty key at line ", n, b" in the workspace configuration"])),
+            Line::Malformed => warn(&q(&[
+                b"config: warning: ignoring malformed line ",
+                n,
+                b" in the workspace configuration",
+            ])),
+            Line::Entry(b"", _) => warn(&q(&[
+                b"config: warning: ignoring empty key at line ",
+                n,
+                b" in the workspace configuration",
+            ])),
             Line::Entry(k, rest) => match parse_val(rest) {
-                None => warn(&q(&[b"config: warning: ignoring malformed quoted value for '", k, b"' at line ", n])),
-                Some(v) if !v.is_empty() && !out.iter().any(|(x, _)| x == k) => out.push((k.to_vec(), v)),
+                None => warn(&q(&[
+                    b"config: warning: ignoring malformed quoted value for '",
+                    k,
+                    b"' at line ",
+                    n,
+                ])),
+                Some(v) if !v.is_empty() && !out.iter().any(|(x, _)| x == k) => {
+                    out.push((k.to_vec(), v))
+                }
                 Some(_) => {}
             },
         }
@@ -232,17 +295,39 @@ pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i
         Ok(e) => e,
         Err(l) => return say(2, l),
     };
-    if !owner && (module.is_empty() || module == b"storage") && is_file(&q(&[ctx, b"/storage.conf"])) {
+    if !owner
+        && (module.is_empty() || module == b"storage")
+        && is_file(&q(&[ctx, b"/storage.conf"]))
+    {
         warn(&q(&[lbl, b": warning: legacy storage configuration is deprecated; move settings into the workspace configuration"]));
     }
     let decl: HashSet<Vec<u8>> = rows.iter().map(full).collect();
-    let legacy = |k: &[u8]| warn(&q(&[lbl, b": warning: legacy key '", k, b"' is deprecated; use 'storage.", &k[16..], b"'"]));
-    let undeclared = |k: &[u8]| warn(&q(&[lbl, b": warning: undeclared configuration key '", k, b"'"]));
+    let legacy = |k: &[u8]| {
+        warn(&q(&[
+            lbl,
+            b": warning: legacy key '",
+            k,
+            b"' is deprecated; use 'storage.",
+            &k[16..],
+            b"'",
+        ]))
+    };
+    let undeclared = |k: &[u8]| {
+        warn(&q(&[
+            lbl,
+            b": warning: undeclared configuration key '",
+            k,
+            b"'",
+        ]))
+    };
     for (k, _) in set.iter().filter(|(k, _)| !k.starts_with(b"package.")) {
         let is_legacy = k.starts_with(b"session.storage.");
         if owner || !module.is_empty() {
             if !module.is_empty() {
-                let ns_of = k.iter().rposition(|&c| c == b'.').map_or(&b""[..], |i| &k[..i]);
+                let ns_of = k
+                    .iter()
+                    .rposition(|&c| c == b'.')
+                    .map_or(&b""[..], |i| &k[..i]);
                 if ns_of == module && !decl.contains(k) {
                     undeclared(k);
                 }
@@ -263,18 +348,37 @@ pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i
     }
     for r in &rows {
         let f = full(r);
-        let (val, src): (&[u8], &[u8]) = match (set.iter().find(|(k, _)| *k == f && !k.starts_with(b"package.")), &r.k.default) {
+        let (val, src): (&[u8], &[u8]) = match (
+            set.iter()
+                .find(|(k, _)| *k == f && !k.starts_with(b"package.")),
+            &r.k.default,
+        ) {
             (Some((_, v)), _) => (v, b"config"),
             (None, Some(d)) => (d, b"default"),
             (None, None) => continue,
         };
         if json {
             out.extend_from_slice(if first { b"{" } else { b",{" });
-            out.extend_from_slice(&q(&[b"\"namespace\":", &jq(&r.ns), b",\"key\":", &jq(&r.k.key), b",\"full_key\":", &jq(&f)]));
+            out.extend_from_slice(&q(&[
+                b"\"namespace\":",
+                &jq(&r.ns),
+                b",\"key\":",
+                &jq(&r.k.key),
+                b",\"full_key\":",
+                &jq(&f),
+            ]));
             if !r.alias.is_empty() {
                 out.extend_from_slice(&q(&[b",\"alias_of\":", &jq(&r.alias)]));
             }
-            out.extend_from_slice(&q(&[b",\"value\":", &jq(val), b",\"type\":", &jq(&r.k.typ), b",\"source\":", &jq(src), b"}"]));
+            out.extend_from_slice(&q(&[
+                b",\"value\":",
+                &jq(val),
+                b",\"type\":",
+                &jq(&r.k.typ),
+                b",\"source\":",
+                &jq(src),
+                b"}",
+            ]));
         } else if src == b"default" {
             out.extend_from_slice(&q(&[&f, b": ", val, b" (default)\n"]));
         } else {
@@ -289,7 +393,9 @@ pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i
 }
 
 fn local_key(k: &[u8]) -> bool {
-    k.first().is_some_and(u8::is_ascii_lowercase) && k.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
+    k.first().is_some_and(u8::is_ascii_lowercase)
+        && k.iter()
+            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
 }
 
 /// cfg_assembly_get: one key's effective value, or the refusal line and its exit code.
@@ -298,20 +404,54 @@ fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
         return Err((1, q(&[lbl, b": error: package declarations are managed by 'ctx package list' (ERR_INVALID_ARGUMENT)"])));
     }
     let Some(dot) = key.iter().rposition(|&c| c == b'.') else {
-        return Err((1, q(&[lbl, b": error: expected <namespace>.<key>, got '", key, b"' (ERR_INVALID_ARGUMENT)"])));
+        return Err((
+            1,
+            q(&[
+                lbl,
+                b": error: expected <namespace>.<key>, got '",
+                key,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+        ));
     };
     let (ns, k) = (&key[..dot], &key[dot + 1..]);
     if ns.is_empty() || !local_key(k) {
-        return Err((1, q(&[lbl, b": error: malformed configuration key '", key, b"' (ERR_INVALID_ARGUMENT)"])));
+        return Err((
+            1,
+            q(&[
+                lbl,
+                b": error: malformed configuration key '",
+                key,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+        ));
     }
     let rows = discover(ctx, ns, lbl)?;
     let Some(row) = rows.into_iter().find(|r| r.k.key == k) else {
-        return Err((1, q(&[lbl, b": error: unknown configuration key '", key, b"' (ERR_SCHEMA_VIOLATION)"])));
+        return Err((
+            1,
+            q(&[
+                lbl,
+                b": error: unknown configuration key '",
+                key,
+                b"' (ERR_SCHEMA_VIOLATION)",
+            ]),
+        ));
     };
     match get_file(&q(&[ctx, b"/config"]), key) {
         Ok(Some(v)) => Ok(v),
         Err(l) => Err((2, l)),
-        Ok(None) => row.k.default.ok_or_else(|| (1, q(&[lbl, b": error: configuration key '", key, b"' is not set (ERR_ENTITY_NOT_FOUND)"]))),
+        Ok(None) => row.k.default.ok_or_else(|| {
+            (
+                1,
+                q(&[
+                    lbl,
+                    b": error: configuration key '",
+                    key,
+                    b"' is not set (ERR_ENTITY_NOT_FOUND)",
+                ]),
+            )
+        }),
     }
 }
 
@@ -344,7 +484,11 @@ pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
     if json {
         out.extend_from_slice(b"{\"schemas\":[");
         for (i, (h, ks)) in groups.iter().enumerate() {
-            out.extend_from_slice(&q(&[if i > 0 { b"," } else { b"" }, b"{\"namespace\":", &jq(&h.ns)]));
+            out.extend_from_slice(&q(&[
+                if i > 0 { b"," } else { b"" },
+                b"{\"namespace\":",
+                &jq(&h.ns),
+            ]));
             if !h.alias.is_empty() {
                 out.extend_from_slice(&q(&[b",\"alias_of\":", &jq(&h.alias)]));
             }
@@ -354,7 +498,17 @@ pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
             out.extend_from_slice(b",\"keys\":[");
             for (j, r) in ks.iter().enumerate() {
                 let k = &r.k;
-                out.extend_from_slice(&q(&[if j > 0 { b"," } else { b"" }, b"{\"key\":", &jq(&k.key), b",\"full_key\":", &jq(&full(r)), b",\"presence\":", &jq(&k.presence), b",\"type\":", &jq(&k.typ)]));
+                out.extend_from_slice(&q(&[
+                    if j > 0 { b"," } else { b"" },
+                    b"{\"key\":",
+                    &jq(&k.key),
+                    b",\"full_key\":",
+                    &jq(&full(r)),
+                    b",\"presence\":",
+                    &jq(&k.presence),
+                    b",\"type\":",
+                    &jq(&k.typ),
+                ]));
                 if !k.one_of.is_empty() {
                     let vs: Vec<Vec<u8>> = k.one_of.split(|&c| c == b'|').map(jq).collect();
                     out.extend_from_slice(&q(&[b",\"one_of\":[", &vs.join(&b","[..]), b"]"]));
@@ -382,7 +536,14 @@ pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
         if h.alias.is_empty() {
             out.extend_from_slice(&q(&[&h.ns, b":\n"]));
         } else {
-            out.extend_from_slice(&q(&[&h.ns, b" (alias of ", &h.alias, b" from package ", &h.pkg, b"):\n"]));
+            out.extend_from_slice(&q(&[
+                &h.ns,
+                b" (alias of ",
+                &h.alias,
+                b" from package ",
+                &h.pkg,
+                b"):\n",
+            ]));
         }
         for r in ks {
             let k = &r.k;
@@ -412,12 +573,24 @@ pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
 
 fn owner_table(ns: &[u8], lbl: &[u8]) -> Vec<u8> {
     q(&[
-        b"usage: ", lbl, b" <subcommand> [args...]\nsubcommands:\n",
-        b"  load [--json]         show effective configuration for ", ns, b"\n",
-        b"  get <key>             read one configuration value for ", ns, b"\n",
-        b"  set <key> <value>     validate and write one configuration value for ", ns, b"\n",
-        b"  unset <key>           remove one configuration value for ", ns, b"\n",
-        b"  schema [--json]       show configuration schema for ", ns, b"\n",
+        b"usage: ",
+        lbl,
+        b" <subcommand> [args...]\nsubcommands:\n",
+        b"  load [--json]         show effective configuration for ",
+        ns,
+        b"\n",
+        b"  get <key>             read one configuration value for ",
+        ns,
+        b"\n",
+        b"  set <key> <value>     validate and write one configuration value for ",
+        ns,
+        b"\n",
+        b"  unset <key>           remove one configuration value for ",
+        ns,
+        b"\n",
+        b"  schema [--json]       show configuration schema for ",
+        ns,
+        b"\n",
     ])
 }
 
@@ -438,7 +611,15 @@ fn owner_help(ns: &[u8], lbl: &[u8], sub: &[u8]) -> i32 {
     }
     match owner_section(ns, lbl, sub) {
         Some(t) => emit(&t),
-        None => say(1, &q(&[lbl, b": error: unknown subcommand '", sub, b"' (ERR_INVALID_ARGUMENT)"])),
+        None => say(
+            1,
+            &q(&[
+                lbl,
+                b": error: unknown subcommand '",
+                sub,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+        ),
     }
 }
 
@@ -479,7 +660,12 @@ fn local(lbl: &[u8], k: &[u8]) -> Result<(), Vec<u8>> {
     } else {
         return Ok(());
     };
-    Err(q(&[lbl, b": error: ", &why.concat(), b" (ERR_INVALID_ARGUMENT)"]))
+    Err(q(&[
+        lbl,
+        b": error: ",
+        &why.concat(),
+        b" (ERR_INVALID_ARGUMENT)",
+    ]))
 }
 
 /// The --json flag alone, else the refusal of the first other argument.
@@ -489,7 +675,15 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
         if a == b"--json" {
             json = true;
         } else {
-            return Err(say(1, &q(&[lbl, b": error: unknown argument '", a, b"' (ERR_INVALID_ARGUMENT)"])));
+            return Err(say(
+                1,
+                &q(&[
+                    lbl,
+                    b": error: unknown argument '",
+                    a,
+                    b"' (ERR_INVALID_ARGUMENT)",
+                ]),
+            ));
         }
     }
     Ok(json)
@@ -498,10 +692,20 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
 /// config_owner_verb <ns> <label> <validator> [args...]: the owner config verb over local key
 /// names; the validator storage runs the store config hook before a set or an unset writes.
 pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
-    let Some((sub, rest)) = args.split_first() else { return owner_help(ns, lbl, b"") };
+    let Some((sub, rest)) = args.split_first() else {
+        return owner_help(ns, lbl, b"");
+    };
     if sub == b"--help" || sub == b"-h" {
         if let Some(x) = rest.first() {
-            return say(1, &q(&[lbl, b": error: unexpected argument '", x, b"' (ERR_INVALID_ARGUMENT)"]));
+            return say(
+                1,
+                &q(&[
+                    lbl,
+                    b": error: unexpected argument '",
+                    x,
+                    b"' (ERR_INVALID_ARGUMENT)",
+                ]),
+            );
         }
         return owner_help(ns, lbl, b"");
     }
@@ -522,7 +726,9 @@ pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
             Err(rc) => rc,
         },
         b"get" => {
-            let [k] = rest else { return refuse(b"get takes one local key name") };
+            let [k] = rest else {
+                return refuse(b"get takes one local key name");
+            };
             if let Err(l) = local(lbl, k) {
                 return say(1, &l);
             }
@@ -544,14 +750,42 @@ pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
                 Err((rc, l)) => return say(rc, &l),
             };
             let Some(row) = rows.into_iter().find(|r| r.k.key == k) else {
-                return say(1, &q(&[lbl, b": error: unknown configuration key '", k, b"' (ERR_SCHEMA_VIOLATION)"]));
+                return say(
+                    1,
+                    &q(&[
+                        lbl,
+                        b": error: unknown configuration key '",
+                        k,
+                        b"' (ERR_SCHEMA_VIOLATION)",
+                    ]),
+                );
             };
             if unset && row.k.presence == b"required" {
-                return say(1, &q(&[lbl, b": error: cannot unset required configuration key '", k, b"' (ERR_SCHEMA_VIOLATION)"]));
+                return say(
+                    1,
+                    &q(&[
+                        lbl,
+                        b": error: cannot unset required configuration key '",
+                        k,
+                        b"' (ERR_SCHEMA_VIOLATION)",
+                    ]),
+                );
             }
             if !unset {
                 if let Some((why, code)) = schema::check(&row.k, v) {
-                    return say(1, &q(&[lbl, b": error: key '", k, b"': ", &why, b" (", code.as_bytes(), b")"]));
+                    return say(
+                        1,
+                        &q(&[
+                            lbl,
+                            b": error: key '",
+                            k,
+                            b"': ",
+                            &why,
+                            b" (",
+                            code.as_bytes(),
+                            b")",
+                        ]),
+                    );
                 }
             }
             let dangling = if validator == b"storage" {
@@ -563,17 +797,38 @@ pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
                 None
             };
             let key = q(&[ns, b".", k]);
-            let mode = if unset { writer::Mode::Unset } else { writer::Mode::Set(v) };
+            let mode = if unset {
+                writer::Mode::Unset
+            } else {
+                writer::Mode::Set(v)
+            };
             let rc = writer::write(&ctx, &key, mode);
             if rc != 0 {
                 return rc;
             }
             if let Some(old) = dangling {
-                say(0, &q(&[b"notice: storage.driver named '", &old, b"', which resolves nothing, so it is unset and the record reads from ", &super::effective_driver(&ctx), b" again"]));
+                say(
+                    0,
+                    &q(&[
+                        b"notice: storage.driver named '",
+                        &old,
+                        b"', which resolves nothing, so it is unset and the record reads from ",
+                        &super::effective_driver(&ctx),
+                        b" again",
+                    ]),
+                );
             }
             0
         }
-        _ => say(1, &q(&[lbl, b": error: unknown subcommand '", sub, b"' (ERR_INVALID_ARGUMENT)"])),
+        _ => say(
+            1,
+            &q(&[
+                lbl,
+                b": error: unknown subcommand '",
+                sub,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+        ),
     }
 }
 
@@ -625,7 +880,11 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
     match first {
         b"" | b"--help" | b"-h" => {
             if args.len() > 1 {
-                return ctx_err(&q(&[b"config: ", first, b" takes no argument; ctx config help <sub-verb> prints one sub-verb's detail"]));
+                return ctx_err(&q(&[
+                    b"config: ",
+                    first,
+                    b" takes no argument; ctx config help <sub-verb> prints one sub-verb's detail",
+                ]));
             }
             return emit(CONFIG_HELP);
         }
@@ -635,7 +894,11 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
                 [h] if h == b"--help" || h == b"-h" => emit(verb_help(b"help").unwrap_or_default()),
                 [v] => match verb_help(v) {
                     Some(t) => emit(t),
-                    None => ctx_err(&q(&[b"config help: unknown sub-verb '", v, b"' (load, get, schema, or help)"])),
+                    None => ctx_err(&q(&[
+                        b"config help: unknown sub-verb '",
+                        v,
+                        b"' (load, get, schema, or help)",
+                    ])),
                 },
                 _ => ctx_err(b"config help: takes at most one sub-verb name"),
             };
@@ -644,7 +907,13 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
             return ctx_err(&q(&[b"config ", first, b": ctx config is read only; use the owning domain verb: ctx store config, ctx search config, ctx package, or ctx <module> config"]));
         }
         b"load" | b"get" | b"schema" => {}
-        _ => return ctx_err(&q(&[b"config: unknown sub-verb: ", first, b" (ctx config load, ctx config get, ctx config schema, or ctx config help)"])),
+        _ => {
+            return ctx_err(&q(&[
+                b"config: unknown sub-verb: ",
+                first,
+                b" (ctx config load, ctx config get, ctx config schema, or ctx config help)",
+            ]))
+        }
     }
     let rest = &args[1..];
     if let [h] = rest {
@@ -664,15 +933,27 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
                 } else if a == b"--json" {
                     json = true;
                 } else if a.starts_with(b"-") {
-                    return ctx_err(&q(&[b"config load: unknown option '", a, b"' (ctx config load [--module=<ns>] [--json])"]));
+                    return ctx_err(&q(&[
+                        b"config load: unknown option '",
+                        a,
+                        b"' (ctx config load [--module=<ns>] [--json])",
+                    ]));
                 } else {
-                    return ctx_err(&q(&[b"config load: unexpected argument '", a, b"' (ctx config load [--module=<ns>] [--json])"]));
+                    return ctx_err(&q(&[
+                        b"config load: unexpected argument '",
+                        a,
+                        b"' (ctx config load [--module=<ns>] [--json])",
+                    ]));
                 }
             }
             load(LBL, drawer, &module, json, false)
         }
         b"get" => match rest {
-            [k] if k.starts_with(b"-") => ctx_err(&q(&[b"config get: unknown option '", k, b"' (ctx config get <namespace>.<key>)"])),
+            [k] if k.starts_with(b"-") => ctx_err(&q(&[
+                b"config get: unknown option '",
+                k,
+                b"' (ctx config get <namespace>.<key>)",
+            ])),
             [k] => print_get(LBL, drawer, k),
             _ => ctx_err(b"config get: usage: ctx config get <namespace>.<key>"),
         },
@@ -687,9 +968,25 @@ fn schema_args(lbl: &[u8], ctx: &[u8], args: &[Vec<u8>]) -> i32 {
         if a == b"--json" {
             json = true;
         } else if a.starts_with(b"-") {
-            return say(1, &q(&[lbl, b": error: unknown option '", a, b"' (ERR_INVALID_ARGUMENT)"]));
+            return say(
+                1,
+                &q(&[
+                    lbl,
+                    b": error: unknown option '",
+                    a,
+                    b"' (ERR_INVALID_ARGUMENT)",
+                ]),
+            );
         } else if !ns.is_empty() {
-            return say(1, &q(&[lbl, b": error: unexpected argument '", a, b"' (ERR_INVALID_ARGUMENT)"]));
+            return say(
+                1,
+                &q(&[
+                    lbl,
+                    b": error: unexpected argument '",
+                    a,
+                    b"' (ERR_INVALID_ARGUMENT)",
+                ]),
+            );
         } else {
             ns = a;
         }
@@ -707,7 +1004,29 @@ pub fn setting_problem(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> Optio
         Err(e) => return Some(e),
     };
     let Some(k) = keys.iter().find(|k| k.key == key) else {
-        return Some((1, q(&[lbl, b": error: unknown configuration key '", key, b"' (ERR_SCHEMA_VIOLATION)"])));
+        return Some((
+            1,
+            q(&[
+                lbl,
+                b": error: unknown configuration key '",
+                key,
+                b"' (ERR_SCHEMA_VIOLATION)",
+            ]),
+        ));
     };
-    schema::check(k, val).map(|(why, code)| (1, q(&[lbl, b": error: key '", key, b"': ", &why, b" (", code.as_bytes(), b")"])))
+    schema::check(k, val).map(|(why, code)| {
+        (
+            1,
+            q(&[
+                lbl,
+                b": error: key '",
+                key,
+                b"': ",
+                &why,
+                b" (",
+                code.as_bytes(),
+                b")",
+            ]),
+        )
+    })
 }

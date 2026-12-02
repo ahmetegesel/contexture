@@ -34,7 +34,9 @@ impl Flat {
     pub fn new(flat: &[u8]) -> Flat {
         let mut v = HashMap::new();
         for line in ctx_storage::json::lines(flat) {
-            let Some(pos) = line.iter().position(|&c| matches!(c, b'=' | b':' | b'#')) else { continue };
+            let Some(pos) = line.iter().position(|&c| matches!(c, b'=' | b':' | b'#')) else {
+                continue;
+            };
             let tail = &line[pos + 1..];
             let val = match (line[pos], tail) {
                 (b'=', _) => Val::Str,
@@ -55,7 +57,12 @@ impl Flat {
 
     /// Every path under a prefix with its value text, for a caller that sums an answer.
     pub fn entries(&self, prefix: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
-        let mut v: Vec<(Vec<u8>, Vec<u8>)> = self.v.iter().filter(|(k, _)| k.starts_with(prefix)).map(|(k, e)| (k.clone(), e.1.clone())).collect();
+        let mut v: Vec<(Vec<u8>, Vec<u8>)> = self
+            .v
+            .iter()
+            .filter(|(k, _)| k.starts_with(prefix))
+            .map(|(k, e)| (k.clone(), e.1.clone()))
+            .collect();
         v.sort();
         v
     }
@@ -201,7 +208,18 @@ pub struct Refusal {
 
 /// The view named by the inputs, rendered over the flattened answer.
 pub fn render(flat: &[u8], inp: &Inputs) -> Result<Rendered, Refusal> {
-    let mut r = Renderer { f: Flat::new(flat), out: Vec::new(), err: Vec::new(), rc: 0, tagged: false, sec: Vec::new(), zp: Vec::new(), view: inp.view.clone(), repos: Vec::new(), inp };
+    let mut r = Renderer {
+        f: Flat::new(flat),
+        out: Vec::new(),
+        err: Vec::new(),
+        rc: 0,
+        tagged: false,
+        sec: Vec::new(),
+        zp: Vec::new(),
+        view: inp.view.clone(),
+        repos: Vec::new(),
+        inp,
+    };
     r.run()
 }
 
@@ -264,15 +282,29 @@ impl Renderer<'_> {
                 let v = self.f.sv(&p);
                 self.out.extend_from_slice(&v);
             }
-            other => return Err(Refusal { err: cat!(b"views: error: unknown view '", other, b"'\n"), rc: 1 }),
+            other => {
+                return Err(Refusal {
+                    err: cat!(b"views: error: unknown view '", other, b"'\n"),
+                    rc: 1,
+                })
+            }
         }
-        Ok(Rendered { out: std::mem::take(&mut self.out), err: std::mem::take(&mut self.err), rc: self.rc, repos: std::mem::take(&mut self.repos) })
+        Ok(Rendered {
+            out: std::mem::take(&mut self.out),
+            err: std::mem::take(&mut self.err),
+            rc: self.rc,
+            repos: std::mem::take(&mut self.repos),
+        })
     }
 
     // ---- the flat output ----
 
     fn put(&mut self, text: &[u8]) {
-        let text = if self.zp.is_empty() { text.to_vec() } else { replace(text, &self.zp, b"~/") };
+        let text = if self.zp.is_empty() {
+            text.to_vec()
+        } else {
+            replace(text, &self.zp, b"~/")
+        };
         if !self.tagged {
             self.out.extend_from_slice(&text);
             return;
@@ -285,7 +317,8 @@ impl Renderer<'_> {
             lines.pop();
         }
         for l in lines {
-            self.out.extend_from_slice(&cat!(&self.sec, b"\t", l, b"\n"));
+            self.out
+                .extend_from_slice(&cat!(&self.sec, b"\t", l, b"\n"));
         }
     }
 
@@ -310,7 +343,10 @@ impl Renderer<'_> {
     }
 
     fn fail(&mut self, s: &[u8]) -> Refusal {
-        Refusal { err: cat!(s, b"\n"), rc: 1 }
+        Refusal {
+            err: cat!(s, b"\n"),
+            rc: 1,
+        }
     }
 
     // ---- the canonical lines ----
@@ -374,7 +410,9 @@ impl Renderer<'_> {
         let fields = kid(p, b"extra_fields");
         for i in 1..=self.f.nn(&fields) {
             let e = idx(&fields, i);
-            o.extend_from_slice(&self.c_xfield(&self.f.sv(&kid(&e, b"key")), &self.f.sv(&kid(&e, b"value"))));
+            o.extend_from_slice(
+                &self.c_xfield(&self.f.sv(&kid(&e, b"key")), &self.f.sv(&kid(&e, b"value"))),
+            );
         }
         o
     }
@@ -391,8 +429,17 @@ impl Renderer<'_> {
 
     fn c_state(&self, p: &[u8]) -> Vec<u8> {
         let mut o = self.c_xl(p);
-        o.extend_from_slice(&cat!(b"status: ", &self.f.sv(&kid(p, b"status")), b"\ncurrent_anchor: ", &self.f.sv(&kid(p, b"current_anchor"))));
-        o.extend_from_slice(&cat!(b"\nobjective: \"", &self.f.sv(&kid(p, b"objective")), b"\"\nrepos: ["));
+        o.extend_from_slice(&cat!(
+            b"status: ",
+            &self.f.sv(&kid(p, b"status")),
+            b"\ncurrent_anchor: ",
+            &self.f.sv(&kid(p, b"current_anchor"))
+        ));
+        o.extend_from_slice(&cat!(
+            b"\nobjective: \"",
+            &self.f.sv(&kid(p, b"objective")),
+            b"\"\nrepos: ["
+        ));
         o.extend_from_slice(&self.list_join(&kid(p, b"repos"), b", "));
         o.extend_from_slice(b"]\n");
         if !self.f.nul(&kid(p, b"ref_sessions")) {
@@ -424,10 +471,14 @@ impl Renderer<'_> {
             o.extend_from_slice(&self.c_block(b"DESCRIPTION", &self.f.sv(&kid(p, b"description"))));
         }
         if !self.f.nul(&kid(p, b"criteria")) {
-            o.extend_from_slice(&self.c_block(b"ACCEPTANCE CRITERIA", &self.f.sv(&kid(p, b"criteria"))));
+            o.extend_from_slice(
+                &self.c_block(b"ACCEPTANCE CRITERIA", &self.f.sv(&kid(p, b"criteria"))),
+            );
         }
         if !self.f.nul(&kid(p, b"details")) {
-            o.extend_from_slice(&self.c_block(b"IMPLEMENTATION DETAILS", &self.f.sv(&kid(p, b"details"))));
+            o.extend_from_slice(
+                &self.c_block(b"IMPLEMENTATION DETAILS", &self.f.sv(&kid(p, b"details"))),
+            );
         }
         o.extend_from_slice(&self.c_xf(p));
         o
@@ -443,7 +494,13 @@ impl Renderer<'_> {
             o.extend_from_slice(&self.f.sv(&kid(p, b"extra_text")));
         }
         if !self.f.nul(&kid(p, b"verdict")) {
-            o.extend_from_slice(&cat!(b" (", &self.f.sv(&kid(p, b"verdict")), b": ", &self.f.sv(&kid(p, b"reason")), b")"));
+            o.extend_from_slice(&cat!(
+                b" (",
+                &self.f.sv(&kid(p, b"verdict")),
+                b": ",
+                &self.f.sv(&kid(p, b"reason")),
+                b")"
+            ));
         } else if !self.f.nul(&kid(p, b"reason")) {
             o.extend_from_slice(&cat!(b" (", &self.f.sv(&kid(p, b"reason")), b")"));
         }
@@ -458,7 +515,11 @@ impl Renderer<'_> {
             o.extend_from_slice(&cat!(b"  ANCHOR: ", &self.f.sv(&kid(p, b"anchor")), b"\n"));
         }
         if !self.f.nul(&kid(p, b"legacy_status")) {
-            o.extend_from_slice(&cat!(b"  STATUS: ", &self.f.sv(&kid(p, b"legacy_status")), b"\n"));
+            o.extend_from_slice(&cat!(
+                b"  STATUS: ",
+                &self.f.sv(&kid(p, b"legacy_status")),
+                b"\n"
+            ));
         }
         if !self.f.nul(&kid(p, b"what")) {
             o.extend_from_slice(&self.c_quoted(b"WHAT", &self.f.sv(&kid(p, b"what"))));
@@ -473,7 +534,11 @@ impl Renderer<'_> {
             o.extend_from_slice(&cat!(b"  THREAD: ", &self.f.sv(&kid(p, b"thread")), b"\n"));
         }
         for i in 1..=self.f.nn(&kid(p, b"refs")) {
-            o.extend_from_slice(&cat!(b"  REF: \"", &self.f.sv(&idx(&kid(p, b"refs"), i)), b"\"\n"));
+            o.extend_from_slice(&cat!(
+                b"  REF: \"",
+                &self.f.sv(&idx(&kid(p, b"refs"), i)),
+                b"\"\n"
+            ));
         }
         for i in 1..=self.f.nn(&kid(p, b"closers")) {
             o.extend_from_slice(&self.c_closer(&idx(&kid(p, b"closers"), i)));
@@ -487,12 +552,24 @@ impl Renderer<'_> {
 
     fn c_anchor(&self, p: &[u8]) -> Vec<u8> {
         if !self.f.nul(&kid(p, b"date")) {
-            let mut o = cat!(b"@anchor ", &self.f.sv(&kid(p, b"anchor")), b" ", &self.f.sv(&kid(p, b"date")), b"\n");
+            let mut o = cat!(
+                b"@anchor ",
+                &self.f.sv(&kid(p, b"anchor")),
+                b" ",
+                &self.f.sv(&kid(p, b"date")),
+                b"\n"
+            );
             o.extend_from_slice(&self.c_xl(p));
             return o;
         }
         if !self.f.nul(&kid(p, b"continues")) && !self.f.nul(&kid(p, b"attention")) {
-            let mut o = cat!(b"@anchor ", &self.f.sv(&kid(p, b"anchor")), b" (\"continues ", &self.f.sv(&kid(p, b"continues")), b"\", attention: ");
+            let mut o = cat!(
+                b"@anchor ",
+                &self.f.sv(&kid(p, b"anchor")),
+                b" (\"continues ",
+                &self.f.sv(&kid(p, b"continues")),
+                b"\", attention: "
+            );
             o.extend_from_slice(&self.f.sv(&kid(p, b"attention")));
             o.extend_from_slice(b")\n");
             o.extend_from_slice(&self.c_xl(p));
@@ -506,10 +583,20 @@ impl Renderer<'_> {
         o.extend_from_slice(&self.c_xl(p));
         let sup = kid(p, b"supersedes");
         if !self.f.znull(&sup) && self.f.ex(&kid(&sup, b"name")) {
-            o.extend_from_slice(&cat!(b"  SUPERSEDES: ", &self.f.sv(&kid(&sup, b"name")), b" (", &self.f.sv(&kid(&sup, b"reason")), b")\n"));
+            o.extend_from_slice(&cat!(
+                b"  SUPERSEDES: ",
+                &self.f.sv(&kid(&sup, b"name")),
+                b" (",
+                &self.f.sv(&kid(&sup, b"reason")),
+                b")\n"
+            ));
         }
         for i in 1..=self.f.nn(&kid(p, b"refs")) {
-            o.extend_from_slice(&cat!(b"  REF: \"", &self.f.sv(&idx(&kid(p, b"refs"), i)), b"\"\n"));
+            o.extend_from_slice(&cat!(
+                b"  REF: \"",
+                &self.f.sv(&idx(&kid(p, b"refs"), i)),
+                b"\"\n"
+            ));
         }
         o.extend_from_slice(&self.c_block(b"SUMMARY", &self.f.sv(&kid(p, b"summary"))));
         o.extend_from_slice(&self.c_xf(p));
@@ -572,16 +659,38 @@ impl Renderer<'_> {
         if !bp {
             self.warn(&cat!(b"WARNING: missing backlog: unit ", &u));
         }
-        let usize_units = |n: usize, one: &str, many: &str| if n == 1 { one.to_string() } else { many.to_string() };
+        let usize_units = |n: usize, one: &str, many: &str| {
+            if n == 1 {
+                one.to_string()
+            } else {
+                many.to_string()
+            }
+        };
         let head = if bp {
-            format!("board {}: {} live {}, {} open {}", text(&u), live, usize_units(live, "entry", "entries"), tasks, usize_units(tasks, "task", "tasks"))
+            format!(
+                "board {}: {} live {}, {} open {}",
+                text(&u),
+                live,
+                usize_units(live, "entry", "entries"),
+                tasks,
+                usize_units(tasks, "task", "tasks")
+            )
         } else {
-            format!("board {}: {} live {}, no backlog", text(&u), live, usize_units(live, "entry", "entries"))
+            format!(
+                "board {}: {} live {}, no backlog",
+                text(&u),
+                live,
+                usize_units(live, "entry", "entries")
+            )
         };
         self.line(head.as_bytes());
         if !self.zp.is_empty() && self.view == b"board" {
             let saved = std::mem::take(&mut self.zp);
-            self.line(&cat!(b"legend: ~/ stands for ", &saved, b" (ctx unit get prints the full address)"));
+            self.line(&cat!(
+                b"legend: ~/ stands for ",
+                &saved,
+                b" (ctx unit get prints the full address)"
+            ));
             self.zp = saved;
         }
         if live > 0 {
@@ -604,7 +713,14 @@ impl Renderer<'_> {
             self.line(b"OPEN THREADS (awaiting outside the unit)");
             for i in 1..=threads {
                 let e = idx(&kid(p, b"open_threads"), i);
-                let l = cat!(b"  ", &self.f.sv(&kid(&e, b"slug")), b" (", &self.f.sv(&kid(&e, b"anchor")), b"): ", &self.f.sv(&kid(&e, b"thread")));
+                let l = cat!(
+                    b"  ",
+                    &self.f.sv(&kid(&e, b"slug")),
+                    b" (",
+                    &self.f.sv(&kid(&e, b"anchor")),
+                    b"): ",
+                    &self.f.sv(&kid(&e, b"thread"))
+                );
                 self.line(&l);
             }
             self.line(b"these await someone outside: resolve or re-ask");
@@ -626,7 +742,11 @@ impl Renderer<'_> {
         let mut st = Vec::new();
         for l in b.iter().take(endc).skip(1) {
             if l.starts_with(b"  STATUS:") && l.get(9).is_some_and(|&c| c == b' ' || c == b'\t') {
-                st = l[9..].iter().copied().skip_while(|&c| c == b' ' || c == b'\t').collect();
+                st = l[9..]
+                    .iter()
+                    .copied()
+                    .skip_while(|&c| c == b' ' || c == b'\t')
+                    .collect();
                 if let Some(p) = st.iter().position(|&c| c == b' ' || c == b'\t') {
                     st.truncate(p);
                 }
@@ -659,7 +779,10 @@ impl Renderer<'_> {
             }
             if ln.starts_with(b"  DESCRIPTION") {
                 let rest = &ln[13..];
-                let t = rest.iter().take_while(|&&c| c == b' ' || c == b'\t').count();
+                let t = rest
+                    .iter()
+                    .take_while(|&&c| c == b' ' || c == b'\t')
+                    .count();
                 if rest[t..].starts_with(b"::") {
                     o.extend_from_slice(&cat!(ln, b"\n"));
                     mode = "desc";
@@ -738,7 +861,9 @@ impl Renderer<'_> {
         let u = self.f.sv(&kid(p, b"unit"));
         self.sec = cat!(b"ref ", &u);
         self.line(&cat!(b"# === REF UNIT: ", &u, b" (READ-ONLY) ==="));
-        self.line(b"# NOTICE: Read-only reference context. Do not edit, resolve, or append entries here.");
+        self.line(
+            b"# NOTICE: Read-only reference context. Do not edit, resolve, or append entries here.",
+        );
         self.line(b"# All new tasks, active events, and state changes belong exclusively to the active unit.");
         self.line(b"# --- ref knowledge ---");
         let k = kid(p, b"knowledge");
@@ -774,7 +899,8 @@ impl Renderer<'_> {
         for i in 1..=self.f.nn(b"refs") {
             self.load_ref(&idx(b"refs", i));
         }
-        self.out.extend_from_slice(&cat!(b"\x01repos\t", &self.repos, b"\n"));
+        self.out
+            .extend_from_slice(&cat!(b"\x01repos\t", &self.repos, b"\n"));
     }
 
     fn v_refload(&mut self) {
@@ -790,13 +916,31 @@ impl Renderer<'_> {
         let code = self.f.sv(&kid(p, b"code"));
         let slug = self.f.sv(&kid(p, b"slug"));
         let detail = self.f.sv(&kid(p, b"detail"));
-        let ln = if self.f.nul(&kid(p, b"line")) { Vec::new() } else { cat!(b" at line ", &self.f.num(&kid(p, b"line"))) };
+        let ln = if self.f.nul(&kid(p, b"line")) {
+            Vec::new()
+        } else {
+            cat!(b" at line ", &self.f.num(&kid(p, b"line")))
+        };
         match code.as_slice() {
             b"LEGACY_DUPLICATE_SLUG" => {
                 if self.f.nul(&kid(p, b"line")) {
-                    return cat!(b"LEGACY DUPLICATE SLUG: ", &slug, b" (occurrence ", &self.f.num(&kid(p, b"occurrence")), b"; warning: a closer closes the occurrences before it)");
+                    return cat!(
+                        b"LEGACY DUPLICATE SLUG: ",
+                        &slug,
+                        b" (occurrence ",
+                        &self.f.num(&kid(p, b"occurrence")),
+                        b"; warning: a closer closes the occurrences before it)"
+                    );
                 }
-                cat!(b"LEGACY DUPLICATE SLUG", &ln, b": ", &slug, b" (first at line ", &self.f.num(&kid(p, b"first_line")), b"; warning: a closer closes the occurrences before it)")
+                cat!(
+                    b"LEGACY DUPLICATE SLUG",
+                    &ln,
+                    b": ",
+                    &slug,
+                    b" (first at line ",
+                    &self.f.num(&kid(p, b"first_line")),
+                    b"; warning: a closer closes the occurrences before it)"
+                )
             }
             b"DATELESS_SLUG" => cat!(b"DATELESS SLUG", &ln, b": ", &slug),
             b"INLINE_MARKER" => cat!(b"INLINE MARKER", &ln, b": ", &slug),
@@ -810,8 +954,16 @@ impl Renderer<'_> {
                 }
             }
             b"UNHARVESTED_KNOWLEDGE" => cat!(b"UNHARVESTED KNOWLEDGE", &ln, b": ", &slug),
-            b"DONE_WITHOUT_EVENT" => cat!(b"DONE WITHOUT EVENT (backlog/", &slug, b": DONE): ", &slug),
-            b"MISSING_THREAD" => cat!(b"MISSING THREAD", &ln, b": ", &slug, b" (declare THREAD: <what it awaits> | none)"),
+            b"DONE_WITHOUT_EVENT" => {
+                cat!(b"DONE WITHOUT EVENT (backlog/", &slug, b": DONE): ", &slug)
+            }
+            b"MISSING_THREAD" => cat!(
+                b"MISSING THREAD",
+                &ln,
+                b": ",
+                &slug,
+                b" (declare THREAD: <what it awaits> | none)"
+            ),
             _ => cat!(&code, &ln, b": ", &slug),
         }
     }
@@ -833,8 +985,17 @@ impl Renderer<'_> {
         self.line(b"OPEN THREADS (awaiting resolution):");
         for i in 1..=n {
             let e = idx(b"open_threads", i);
-            let mut l: Vec<u8> = if self.f.nul(&kid(&e, b"line")) { b"  ".to_vec() } else { cat!(b"  line ", &self.f.num(&kid(&e, b"line")), b": ") };
-            l.extend_from_slice(&cat!(&self.f.sv(&kid(&e, b"slug")), b" (", &self.f.sv(&kid(&e, b"thread")), b")"));
+            let mut l: Vec<u8> = if self.f.nul(&kid(&e, b"line")) {
+                b"  ".to_vec()
+            } else {
+                cat!(b"  line ", &self.f.num(&kid(&e, b"line")), b": ")
+            };
+            l.extend_from_slice(&cat!(
+                &self.f.sv(&kid(&e, b"slug")),
+                b" (",
+                &self.f.sv(&kid(&e, b"thread")),
+                b")"
+            ));
             self.line(&l);
         }
     }
@@ -846,7 +1007,11 @@ impl Renderer<'_> {
         if !self.f.bv(b"audit.clean") {
             let n = self.f.nn(&kid(b"audit", b"findings"));
             if n == 0 {
-                self.warn(&cat!(b"WARNING: audit failed rc=1 (run: ctx unit audit ", &u, b")"));
+                self.warn(&cat!(
+                    b"WARNING: audit failed rc=1 (run: ctx unit audit ",
+                    &u,
+                    b")"
+                ));
             }
             for i in 1..=n {
                 let l = self.audit_line(&idx(&kid(b"audit", b"findings"), i));
@@ -897,7 +1062,13 @@ impl Renderer<'_> {
             }
             list.extend_from_slice(k);
         }
-        Err(self.fail(&cat!(b"ERROR: no unit touches repo: ", &self.inp.repo, b" (known: ", &list, b")")))
+        Err(self.fail(&cat!(
+            b"ERROR: no unit touches repo: ",
+            &self.inp.repo,
+            b" (known: ",
+            &list,
+            b")"
+        )))
     }
 
     /// The state group rule over a rendered state: the status word, the current_anchor line,
@@ -940,7 +1111,9 @@ impl Renderer<'_> {
     fn active_next(&self, p: &[u8]) -> Vec<u8> {
         let nt = !self.f.nul(&kid(p, b"next_task.slug"));
         let bp = self.f.bv(&kid(p, b"backlog_present"));
-        let tc: usize = String::from_utf8_lossy(&self.f.num(&kid(p, b"task_count"))).parse().unwrap_or(0);
+        let tc: usize = String::from_utf8_lossy(&self.f.num(&kid(p, b"task_count")))
+            .parse()
+            .unwrap_or(0);
         let s: Vec<u8> = if !bp {
             b"none (no backlog)".to_vec()
         } else if tc == 0 {
@@ -948,7 +1121,12 @@ impl Renderer<'_> {
         } else if !nt {
             b"none (no open task)".to_vec()
         } else {
-            cat!(&self.f.sv(&kid(p, b"next_task.slug")), b" (", &self.f.sv(&kid(p, b"next_task.status")), b")")
+            cat!(
+                &self.f.sv(&kid(p, b"next_task.slug")),
+                b" (",
+                &self.f.sv(&kid(p, b"next_task.status")),
+                b")"
+            )
         };
         cat!(b"next: ", &s)
     }
@@ -992,7 +1170,12 @@ impl Renderer<'_> {
                     self.line(&cat!(b"  ", &l));
                 }
             } else if status != b"CLOSED" {
-                self.warn(&cat!(b"WARNING: unrecognized status [", &status, b"] in state: unit ", &self.f.sv(&kid(&p, b"unit"))));
+                self.warn(&cat!(
+                    b"WARNING: unrecognized status [",
+                    &status,
+                    b"] in state: unit ",
+                    &self.f.sv(&kid(&p, b"unit"))
+                ));
             }
         }
         if nact == 0 {
@@ -1022,7 +1205,13 @@ impl Renderer<'_> {
             let mut l = cat!(&self.f.sv(&kid(&p, b"unit")), b" [", &status, b"]");
             if !anchor.is_empty() {
                 l.push(b' ');
-                l.extend_from_slice(trimmed(&anchor[anchor.iter().position(|&c| c == b':').map(|c| c + 1).unwrap_or(0)..]));
+                l.extend_from_slice(trimmed(
+                    &anchor[anchor
+                        .iter()
+                        .position(|&c| c == b':')
+                        .map(|c| c + 1)
+                        .unwrap_or(0)..],
+                ));
             }
             self.line(&l);
         }
@@ -1037,7 +1226,12 @@ impl Renderer<'_> {
             self.rc = f.rc;
             return;
         }
-        let head = format!("refs-to {}: {} {}", text(&self.f.sv(b"unit")), n + m, if n + m == 1 { "referrer" } else { "referrers" });
+        let head = format!(
+            "refs-to {}: {} {}",
+            text(&self.f.sv(b"unit")),
+            n + m,
+            if n + m == 1 { "referrer" } else { "referrers" }
+        );
         self.line(head.as_bytes());
         self.line(b"");
         for i in 1..=n {
@@ -1046,7 +1240,16 @@ impl Renderer<'_> {
         }
         for i in 1..=m {
             let p = idx(b"rows", i);
-            self.line(&cat!(b"  ", &self.f.sv(&kid(&p, b"unit")), b" ", &self.f.sv(&kid(&p, b"kind")), b" ", &self.f.sv(&kid(&p, b"id")), b" ", &self.f.sv(&kid(&p, b"ref"))));
+            self.line(&cat!(
+                b"  ",
+                &self.f.sv(&kid(&p, b"unit")),
+                b" ",
+                &self.f.sv(&kid(&p, b"kind")),
+                b" ",
+                &self.f.sv(&kid(&p, b"id")),
+                b" ",
+                &self.f.sv(&kid(&p, b"ref"))
+            ));
         }
     }
 
@@ -1069,22 +1272,61 @@ impl Renderer<'_> {
         }
         for i in 1..=nen {
             let w = self.f.sv(&idx(b"entries", i));
-            self.line(&cat!(b"  entry ", &w, b" copied to unit#", &t, b"/entry/", &w));
+            self.line(&cat!(
+                b"  entry ",
+                &w,
+                b" copied to unit#",
+                &t,
+                b"/entry/",
+                &w
+            ));
         }
-        self.line(&cat!(b"  pointer unit#", &s, b"/entry/", &self.f.sv(b"pointer")));
-        let fwd: i64 = String::from_utf8_lossy(&self.f.num(b"forwarded")).parse().unwrap_or(0);
-        self.line(&cat!(b"  refs forwarded in place: ", fwd.to_string().as_bytes()));
-        let c = cat!(ntk.to_string().as_bytes(), b" tasks, ", nfd.to_string().as_bytes(), b" findings, ", nen.to_string().as_bytes(), b" entries from ", &s, b" to ", &t);
+        self.line(&cat!(
+            b"  pointer unit#",
+            &s,
+            b"/entry/",
+            &self.f.sv(b"pointer")
+        ));
+        let fwd: i64 = String::from_utf8_lossy(&self.f.num(b"forwarded"))
+            .parse()
+            .unwrap_or(0);
+        self.line(&cat!(
+            b"  refs forwarded in place: ",
+            fwd.to_string().as_bytes()
+        ));
+        let c = cat!(
+            ntk.to_string().as_bytes(),
+            b" tasks, ",
+            nfd.to_string().as_bytes(),
+            b" findings, ",
+            nen.to_string().as_bytes(),
+            b" entries from ",
+            &s,
+            b" to ",
+            &t
+        );
         if !self.f.bv(b"dry_run") {
             self.line(&cat!(b"transferred: ", &c));
         }
         if m == 0 {
             self.line(b"outside referrers: none");
         } else {
-            self.line(&cat!(b"outside referrers, listed and never rewritten: ", m.to_string().as_bytes()));
+            self.line(&cat!(
+                b"outside referrers, listed and never rewritten: ",
+                m.to_string().as_bytes()
+            ));
             for i in 1..=m {
                 let p = idx(b"outside", i);
-                self.line(&cat!(b"  ", &self.f.sv(&kid(&p, b"unit")), b" ", &self.f.sv(&kid(&p, b"kind")), b" ", &self.f.sv(&kid(&p, b"id")), b" ", &self.f.sv(&kid(&p, b"ref"))));
+                self.line(&cat!(
+                    b"  ",
+                    &self.f.sv(&kid(&p, b"unit")),
+                    b" ",
+                    &self.f.sv(&kid(&p, b"kind")),
+                    b" ",
+                    &self.f.sv(&kid(&p, b"id")),
+                    b" ",
+                    &self.f.sv(&kid(&p, b"ref"))
+                ));
             }
         }
         if self.f.bv(b"dry_run") {
@@ -1108,12 +1350,34 @@ impl Renderer<'_> {
             }
             o
         };
-        self.out.extend_from_slice(&cat!(b"  contract:        ", &self.f.sv(b"contract"), b" (", &self.f.sv(b"driver"), b" ", &self.f.sv(b"version"), b")\n"));
+        self.out.extend_from_slice(&cat!(
+            b"  contract:        ",
+            &self.f.sv(b"contract"),
+            b" (",
+            &self.f.sv(b"driver"),
+            b" ",
+            &self.f.sv(b"version"),
+            b")\n"
+        ));
         let n = self.f.nn(b"functions");
-        self.out.extend_from_slice(&cat!(b"  functions:       ", n.to_string().as_bytes(), b" declared\n"));
+        self.out.extend_from_slice(&cat!(
+            b"  functions:       ",
+            n.to_string().as_bytes(),
+            b" declared\n"
+        ));
         let ns = self.f.nn(b"store");
-        self.out.extend_from_slice(&cat!(b"  store:           ", ns.to_string().as_bytes(), b" declared (", if s.is_empty() { b"none" as &[u8] } else { &s }, b")\n"));
-        self.out.extend_from_slice(&cat!(b"  search modes:    ", if m.is_empty() { b"none" as &[u8] } else { &m }, b"\n"));
+        self.out.extend_from_slice(&cat!(
+            b"  store:           ",
+            ns.to_string().as_bytes(),
+            b" declared (",
+            if s.is_empty() { b"none" as &[u8] } else { &s },
+            b")\n"
+        ));
+        self.out.extend_from_slice(&cat!(
+            b"  search modes:    ",
+            if m.is_empty() { b"none" as &[u8] } else { &m },
+            b"\n"
+        ));
         let opt = {
             let n = self.f.nn(b"optional");
             let mut o = Vec::new();
@@ -1126,12 +1390,27 @@ impl Renderer<'_> {
             }
             o
         };
-        self.out.extend_from_slice(&cat!(b"  optional:        ", if opt.is_empty() { b"none" as &[u8] } else { &opt }, b"\n"));
+        self.out.extend_from_slice(&cat!(
+            b"  optional:        ",
+            if opt.is_empty() {
+                b"none" as &[u8]
+            } else {
+                &opt
+            },
+            b"\n"
+        ));
     }
 
     /// storage.health's answer as one tab separated line.
     fn v_health(&mut self) {
-        self.out.extend_from_slice(&cat!(&self.f.sv(b"health"), b"\t", &self.f.sv(b"detail"), b"\t", &self.f.sv(b"store"), b"\n"));
+        self.out.extend_from_slice(&cat!(
+            &self.f.sv(b"health"),
+            b"\t",
+            &self.f.sv(b"detail"),
+            b"\t",
+            &self.f.sv(b"store"),
+            b"\n"
+        ));
     }
 
     fn v_closure(&mut self) {
@@ -1141,7 +1420,11 @@ impl Renderer<'_> {
         if !self.f.bv(b"closed") {
             self.line(&cat!(b"closure ", &u, b" ", &slug, b": open"));
         } else {
-            let v = if self.f.nul(b"closers.1.closer.verdict") { Vec::new() } else { self.f.sv(b"closers.1.closer.verdict") };
+            let v = if self.f.nul(b"closers.1.closer.verdict") {
+                Vec::new()
+            } else {
+                self.f.sv(b"closers.1.closer.verdict")
+            };
             if !v.is_empty() {
                 self.line(&cat!(b"closure ", &u, b" ", &slug, b": closed (", &v, b")"));
             } else {
@@ -1151,7 +1434,13 @@ impl Renderer<'_> {
         for i in 1..=n {
             let p = idx(b"closers", i);
             self.line(b"");
-            self.line(&cat!(b"closer ", &self.f.sv(&kid(&p, b"by")), b" (", &self.f.sv(&kid(&p, b"by_anchor")), b")"));
+            self.line(&cat!(
+                b"closer ",
+                &self.f.sv(&kid(&p, b"by")),
+                b" (",
+                &self.f.sv(&kid(&p, b"by_anchor")),
+                b")"
+            ));
             let c = self.c_closer(&kid(&p, b"closer"));
             self.line(&c);
         }
@@ -1160,28 +1449,54 @@ impl Renderer<'_> {
     fn v_task_list(&mut self) {
         for i in 1..=self.f.nn(b"tasks") {
             let p = idx(b"tasks", i);
-            self.out.extend_from_slice(&cat!(b"  [", &self.f.sv(&kid(&p, b"status")), b"] ", &self.f.sv(&kid(&p, b"slug")), b": ", &self.f.sv(&kid(&p, b"objective")), b"\n"));
+            self.out.extend_from_slice(&cat!(
+                b"  [",
+                &self.f.sv(&kid(&p, b"status")),
+                b"] ",
+                &self.f.sv(&kid(&p, b"slug")),
+                b": ",
+                &self.f.sv(&kid(&p, b"objective")),
+                b"\n"
+            ));
         }
     }
 
     fn v_entry_list(&mut self) {
         for i in 1..=self.f.nn(b"entries") {
             let p = idx(b"entries", i);
-            self.out.extend_from_slice(&cat!(b"  [", &self.f.sv(&kid(&p, b"anchor")), b"] ", &self.f.sv(&kid(&p, b"slug")), b": ", &self.f.sv(&kid(&p, b"what")), b"\n"));
+            self.out.extend_from_slice(&cat!(
+                b"  [",
+                &self.f.sv(&kid(&p, b"anchor")),
+                b"] ",
+                &self.f.sv(&kid(&p, b"slug")),
+                b": ",
+                &self.f.sv(&kid(&p, b"what")),
+                b"\n"
+            ));
         }
     }
 
     fn v_finding_list(&mut self) {
         for i in 1..=self.f.nn(b"findings") {
             let p = idx(b"findings", i);
-            self.out.extend_from_slice(&cat!(b"  ", &self.f.sv(&kid(&p, b"name")), b": ", &oneline(&self.f.sv(&kid(&p, b"summary"))), b"\n"));
+            self.out.extend_from_slice(&cat!(
+                b"  ",
+                &self.f.sv(&kid(&p, b"name")),
+                b": ",
+                &oneline(&self.f.sv(&kid(&p, b"summary"))),
+                b"\n"
+            ));
         }
     }
 
     fn v_finding_show(&mut self) {
         let mut t = self.block(b"finding", b"finding");
         if !self.f.nul(b"finding.superseded_by") {
-            let line = cat!(b"  SUPERSEDED_BY: ", &self.f.sv(b"finding.superseded_by"), b"\n");
+            let line = cat!(
+                b"  SUPERSEDED_BY: ",
+                &self.f.sv(b"finding.superseded_by"),
+                b"\n"
+            );
             match t.iter().position(|&c| c == b'\n') {
                 Some(nl) => {
                     let mut o = t[..=nl].to_vec();
@@ -1200,8 +1515,17 @@ impl Renderer<'_> {
 
     fn v_search(&mut self) {
         let n = self.f.nn(b"rows");
-        let total_n: i64 = String::from_utf8_lossy(&self.f.num(b"total")).parse().unwrap_or(0);
-        let mut l = cat!(b"search \"", &self.inp.query, b"\": ", total_n.to_string().as_bytes(), b" match", if total_n == 1 { b"" } else { b"es" });
+        let total_n: i64 = String::from_utf8_lossy(&self.f.num(b"total"))
+            .parse()
+            .unwrap_or(0);
+        let mut l = cat!(
+            b"search \"",
+            &self.inp.query,
+            b"\": ",
+            total_n.to_string().as_bytes(),
+            b" match",
+            if total_n == 1 { b"" } else { b"es" }
+        );
         if total_n > 0 {
             l.extend_from_slice(format!(", {} shown", n).as_bytes());
         }
@@ -1212,23 +1536,38 @@ impl Renderer<'_> {
         self.out.extend_from_slice(&l);
         for i in 1..=n {
             let p = idx(b"rows", i);
-            let w = if self.f.nul(&kid(&p, b"address")) { self.f.sv(&kid(&p, b"container")) } else { self.f.sv(&kid(&p, b"address")) };
+            let w = if self.f.nul(&kid(&p, b"address")) {
+                self.f.sv(&kid(&p, b"container"))
+            } else {
+                self.f.sv(&kid(&p, b"address"))
+            };
             let mut l = cat!(b"  ", &self.f.sv(&kid(&p, b"type")), b" ", &w);
             if !self.f.nul(&kid(&p, b"label")) {
                 l.extend_from_slice(&cat!(b" [", &self.f.sv(&kid(&p, b"label")), b"]"));
             }
-            l.extend_from_slice(&cat!(b": ", &oneline_nl(&self.f.sv(&kid(&p, b"snippet"))), b"\n"));
+            l.extend_from_slice(&cat!(
+                b": ",
+                &oneline_nl(&self.f.sv(&kid(&p, b"snippet"))),
+                b"\n"
+            ));
             self.out.extend_from_slice(&l);
         }
         if n > 0 {
-            self.out.extend_from_slice(b"read one: ctx unit get <path> (the address after unit#)\n");
+            self.out
+                .extend_from_slice(b"read one: ctx unit get <path> (the address after unit#)\n");
         }
     }
 
     fn v_resolve(&mut self) -> Result<(), Refusal> {
         let k = self.inp.kind.clone();
         let miss = if self.inp.miss.is_empty() {
-            cat!(b"resolve: error: reference '", &self.inp.claim, b"' not found in unit '", &self.inp.unit, b"' (ERR_ENTITY_NOT_FOUND)")
+            cat!(
+                b"resolve: error: reference '",
+                &self.inp.claim,
+                b"' not found in unit '",
+                &self.inp.unit,
+                b"' (ERR_ENTITY_NOT_FOUND)"
+            )
         } else {
             self.inp.miss.clone()
         };
@@ -1256,7 +1595,11 @@ impl Renderer<'_> {
             return Ok(());
         }
         let content = self.f.sv(b"content");
-        let mut lines: Vec<&[u8]> = if content.is_empty() { Vec::new() } else { content.split(|&c| c == b'\n').collect() };
+        let mut lines: Vec<&[u8]> = if content.is_empty() {
+            Vec::new()
+        } else {
+            content.split(|&c| c == b'\n').collect()
+        };
         if lines.last().is_some_and(|l| l.is_empty()) {
             lines.pop();
         }
@@ -1268,7 +1611,10 @@ impl Renderer<'_> {
         let keyed_head = cat!(&claim, b" :: ");
         for (i, raw) in lines.iter().enumerate() {
             let mut t = *raw;
-            while t.last().is_some_and(|&c| c == b' ' || c == b'\t' || c == b'\r') {
+            while t
+                .last()
+                .is_some_and(|&c| c == b' ' || c == b'\t' || c == b'\r')
+            {
                 t = &t[..t.len() - 1];
             }
             if t == at.as_slice() {
@@ -1277,8 +1623,13 @@ impl Renderer<'_> {
             } else if t == keyed_exact.as_slice() || t.starts_with(&keyed_head) {
                 found = i + 1;
                 keyed = true;
-            } else if raw.starts_with(b"@claim") && raw.get(6).is_some_and(|&c| c == b' ' || c == b'\t') {
-                let words: Vec<&[u8]> = raw.split(|&c| c == b' ' || c == b'\t').filter(|w| !w.is_empty()).collect();
+            } else if raw.starts_with(b"@claim")
+                && raw.get(6).is_some_and(|&c| c == b' ' || c == b'\t')
+            {
+                let words: Vec<&[u8]> = raw
+                    .split(|&c| c == b' ' || c == b'\t')
+                    .filter(|w| !w.is_empty())
+                    .collect();
                 if words.get(1).is_some_and(|w| *w == claim.as_slice()) {
                     found = i + 1;
                     keyed = false;
@@ -1290,11 +1641,18 @@ impl Renderer<'_> {
         }
         let mut e = found + 1;
         if keyed {
-            while e <= n && !lines[e - 1].first().is_some_and(|&c| c != b' ' && c != b'\t' && c != b'\r') {
+            while e <= n
+                && !lines[e - 1]
+                    .first()
+                    .is_some_and(|&c| c != b' ' && c != b'\t' && c != b'\r')
+            {
                 e += 1;
             }
         } else {
-            while e <= n && !(lines[e - 1].first() == Some(&b'@') && lines[e - 1].get(1).is_some_and(u8::is_ascii_alphabetic)) {
+            while e <= n
+                && !(lines[e - 1].first() == Some(&b'@')
+                    && lines[e - 1].get(1).is_some_and(u8::is_ascii_alphabetic))
+            {
                 e += 1;
             }
         }
@@ -1366,17 +1724,28 @@ fn split_text(t: &[u8]) -> Vec<Vec<u8>> {
 }
 
 fn trimmed(l: &[u8]) -> &[u8] {
-    let start = l.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(l.len());
-    let end = l.iter().rposition(|&c| c != b' ' && c != b'\t').map(|i| i + 1).unwrap_or(start);
+    let start = l
+        .iter()
+        .position(|&c| c != b' ' && c != b'\t')
+        .unwrap_or(l.len());
+    let end = l
+        .iter()
+        .rposition(|&c| c != b' ' && c != b'\t')
+        .map(|i| i + 1)
+        .unwrap_or(start);
     &l[start..end.max(start)]
 }
 
 fn oneline(v: &[u8]) -> Vec<u8> {
-    v.iter().map(|&c| if c == b'\n' || c == b'\t' { b' ' } else { c }).collect()
+    v.iter()
+        .map(|&c| if c == b'\n' || c == b'\t' { b' ' } else { c })
+        .collect()
 }
 
 fn oneline_nl(v: &[u8]) -> Vec<u8> {
-    v.iter().map(|&c| if c == b'\n' { b' ' } else { c }).collect()
+    v.iter()
+        .map(|&c| if c == b'\n' { b' ' } else { c })
+        .collect()
 }
 
 fn odd_bs_before(v: &[u8], pos: usize) -> bool {
@@ -1405,7 +1774,11 @@ const KINDS: &[(&[u8], &[u8])] = &[
 ];
 
 fn count(v: &[u8]) -> i64 {
-    String::from_utf8_lossy(v).trim().parse::<f64>().map(|n| n.round() as i64).unwrap_or(0)
+    String::from_utf8_lossy(v)
+        .trim()
+        .parse::<f64>()
+        .map(|n| n.round() as i64)
+        .unwrap_or(0)
 }
 
 fn plural(n: i64, one: &str, many: &str) -> String {
@@ -1413,7 +1786,11 @@ fn plural(n: i64, one: &str, many: &str) -> String {
 }
 
 fn leaving(n: i64) -> String {
-    format!("leaving {} untouched ({} rights need fixing)", plural(n, "unreadable folder", "unreadable folders"), if n == 1 { "its" } else { "their" })
+    format!(
+        "leaving {} untouched ({} rights need fixing)",
+        plural(n, "unreadable folder", "unreadable folders"),
+        if n == 1 { "its" } else { "their" }
+    )
 }
 
 fn root_state(f: &Flat, r: &[u8]) -> Vec<u8> {
@@ -1425,7 +1802,10 @@ fn root_state(f: &Flat, r: &[u8]) -> Vec<u8> {
 pub fn leftovers_summary(flat: &[u8]) -> Vec<u8> {
     let f = Flat::new(flat);
     let mut out = Vec::new();
-    for (r, label) in [(&b"root"[..], &b"root"[..]), (&b"fallback"[..], &b"fallback root"[..])] {
+    for (r, label) in [
+        (&b"root"[..], &b"root"[..]),
+        (&b"fallback"[..], &b"fallback root"[..]),
+    ] {
         let st = root_state(&f, r);
         if st == b"walked" {
             let mut o = Vec::new();
@@ -1441,18 +1821,38 @@ pub fn leftovers_summary(flat: &[u8]) -> Vec<u8> {
                     o.extend_from_slice(b", ");
                 }
                 let bytes = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".bytes")));
-                o.extend_from_slice(&cat!(name, b" ", c.to_string().as_bytes(), b" (", bytes.to_string().as_bytes(), b" bytes)"));
+                o.extend_from_slice(&cat!(
+                    name,
+                    b" ",
+                    c.to_string().as_bytes(),
+                    b" (",
+                    bytes.to_string().as_bytes(),
+                    b" bytes)"
+                ));
             }
-            out.extend_from_slice(&cat!(label, b": ", count(&f.num(&kid(r, b"documents"))).to_string().as_bytes(), b" documents in ", count(&f.num(&kid(r, b"entries"))).to_string().as_bytes(), b" entries"));
+            out.extend_from_slice(&cat!(
+                label,
+                b": ",
+                count(&f.num(&kid(r, b"documents"))).to_string().as_bytes(),
+                b" documents in ",
+                count(&f.num(&kid(r, b"entries"))).to_string().as_bytes(),
+                b" entries"
+            ));
             if n == 0 {
                 out.extend_from_slice(b", nothing beyond them\n");
             } else {
                 out.extend_from_slice(&cat!(b"; beyond them: ", &o, b"\n"));
             }
         } else if st == b"unreadable" {
-            out.extend_from_slice(&cat!(label, b": unreadable, so its content cannot be walked\n"));
+            out.extend_from_slice(&cat!(
+                label,
+                b": unreadable, so its content cannot be walked\n"
+            ));
         } else if st == b"link" {
-            out.extend_from_slice(&cat!(label, b": a symbolic link, which the storage layer does not walk\n"));
+            out.extend_from_slice(&cat!(
+                label,
+                b": a symbolic link, which the storage layer does not walk\n"
+            ));
         } else if st == b"absent" {
             out.extend_from_slice(&cat!(label, b": absent (not made yet)\n"));
         } else if st == b"none" {
@@ -1467,7 +1867,10 @@ pub fn leftovers_summary(flat: &[u8]) -> Vec<u8> {
 pub fn leftovers_kinds(flat: &[u8]) -> Vec<u8> {
     let f = Flat::new(flat);
     let mut out = Vec::new();
-    for (r, label) in [(&b"root"[..], &b"root"[..]), (&b"fallback"[..], &b"fallback root"[..])] {
+    for (r, label) in [
+        (&b"root"[..], &b"root"[..]),
+        (&b"fallback"[..], &b"fallback root"[..]),
+    ] {
         match root_state(&f, r).as_slice() {
             b"walked" => {
                 for (k, name) in KINDS {
@@ -1476,11 +1879,26 @@ pub fn leftovers_kinds(flat: &[u8]) -> Vec<u8> {
                         continue;
                     }
                     let b = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".bytes")));
-                    out.extend_from_slice(&cat!(label, b": ", name, b": ", c.to_string().as_bytes(), b" (", b.to_string().as_bytes(), b" bytes)\n"));
+                    out.extend_from_slice(&cat!(
+                        label,
+                        b": ",
+                        name,
+                        b": ",
+                        c.to_string().as_bytes(),
+                        b" (",
+                        b.to_string().as_bytes(),
+                        b" bytes)\n"
+                    ));
                 }
             }
-            b"unreadable" => out.extend_from_slice(&cat!(label, b": unreadable, so its content cannot be walked\n")),
-            b"link" => out.extend_from_slice(&cat!(label, b": a symbolic link, which the storage layer does not walk\n")),
+            b"unreadable" => out.extend_from_slice(&cat!(
+                label,
+                b": unreadable, so its content cannot be walked\n"
+            )),
+            b"link" => out.extend_from_slice(&cat!(
+                label,
+                b": a symbolic link, which the storage layer does not walk\n"
+            )),
             _ => {}
         }
     }
@@ -1492,7 +1910,10 @@ pub fn leftovers_kinds(flat: &[u8]) -> Vec<u8> {
 pub fn sweep_kinds(flat: &[u8]) -> Vec<u8> {
     let f = Flat::new(flat);
     let mut out = Vec::new();
-    for (r, label) in [(&b"root"[..], &b"root"[..]), (&b"fallback"[..], &b"fallback root"[..])] {
+    for (r, label) in [
+        (&b"root"[..], &b"root"[..]),
+        (&b"fallback"[..], &b"fallback root"[..]),
+    ] {
         match root_state(&f, r).as_slice() {
             b"walked" => {
                 for (k, name) in KINDS {
@@ -1501,19 +1922,44 @@ pub fn sweep_kinds(flat: &[u8]) -> Vec<u8> {
                         continue;
                     }
                     let b = count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".bytes")));
-                    out.extend_from_slice(&cat!(label, b": ", name, b": ", c.to_string().as_bytes(), b" (", b.to_string().as_bytes(), b" bytes)\n"));
+                    out.extend_from_slice(&cat!(
+                        label,
+                        b": ",
+                        name,
+                        b": ",
+                        c.to_string().as_bytes(),
+                        b" (",
+                        b.to_string().as_bytes(),
+                        b" bytes)\n"
+                    ));
                 }
                 let e = count(&f.num(&kid(r, b"emptied")));
                 if e > 0 {
-                    out.extend_from_slice(&cat!(label, b": folders emptied: ", e.to_string().as_bytes(), b"\n"));
+                    out.extend_from_slice(&cat!(
+                        label,
+                        b": folders emptied: ",
+                        e.to_string().as_bytes(),
+                        b"\n"
+                    ));
                 }
                 let l = count(&f.num(&kid(r, b"left")));
                 if l > 0 {
-                    out.extend_from_slice(&cat!(label, b": unreadable folders left: ", l.to_string().as_bytes(), b"\n"));
+                    out.extend_from_slice(&cat!(
+                        label,
+                        b": unreadable folders left: ",
+                        l.to_string().as_bytes(),
+                        b"\n"
+                    ));
                 }
             }
-            b"unreadable" => out.extend_from_slice(&cat!(label, b": unreadable, so its content cannot be swept\n")),
-            b"link" => out.extend_from_slice(&cat!(label, b": a symbolic link, which the storage layer does not walk\n")),
+            b"unreadable" => out.extend_from_slice(&cat!(
+                label,
+                b": unreadable, so its content cannot be swept\n"
+            )),
+            b"link" => out.extend_from_slice(&cat!(
+                label,
+                b": a symbolic link, which the storage layer does not walk\n"
+            )),
             _ => {}
         }
     }
@@ -1529,10 +1975,21 @@ struct SweepTotals {
     skip: Vec<u8>,
 }
 
-fn sweep_totals(flat: &[u8], totals: &mut (i64, i64, i64, i64), mode0: &mut Vec<u8>, dry: &mut bool, stamp: &mut Vec<u8>) -> SweepTotals {
+fn sweep_totals(
+    flat: &[u8],
+    totals: &mut (i64, i64, i64, i64),
+    mode0: &mut Vec<u8>,
+    dry: &mut bool,
+    stamp: &mut Vec<u8>,
+) -> SweepTotals {
     let f = Flat::new(flat);
     if f.nul(b"mode") {
-        return SweepTotals { kinds: Vec::new(), emptied: 0, left: 0, skip: Vec::new() };
+        return SweepTotals {
+            kinds: Vec::new(),
+            emptied: 0,
+            left: 0,
+            skip: Vec::new(),
+        };
     }
     if mode0.is_empty() {
         *mode0 = f.sv(b"mode");
@@ -1547,14 +2004,25 @@ fn sweep_totals(flat: &[u8], totals: &mut (i64, i64, i64, i64), mode0: &mut Vec<
     let mut emptied = 0;
     let mut left = 0;
     let mut skip = Vec::new();
-    for (r, label) in [(&b"root"[..], &b"root"[..]), (&b"fallback"[..], &b"fallback root"[..])] {
+    for (r, label) in [
+        (&b"root"[..], &b"root"[..]),
+        (&b"fallback"[..], &b"fallback root"[..]),
+    ] {
         let st = root_state(&f, r);
         if st == b"unreadable" {
-            skip.extend_from_slice(&cat!(b"; ", label, b": unreadable, so its content cannot be swept"));
+            skip.extend_from_slice(&cat!(
+                b"; ",
+                label,
+                b": unreadable, so its content cannot be swept"
+            ));
             continue;
         }
         if st == b"link" {
-            skip.extend_from_slice(&cat!(b"; ", label, b": a symbolic link, which the storage layer does not walk"));
+            skip.extend_from_slice(&cat!(
+                b"; ",
+                label,
+                b": a symbolic link, which the storage layer does not walk"
+            ));
             continue;
         }
         if st != b"walked" {
@@ -1577,7 +2045,12 @@ fn sweep_totals(flat: &[u8], totals: &mut (i64, i64, i64, i64), mode0: &mut Vec<
     }
     totals.2 += emptied;
     totals.3 += left;
-    SweepTotals { kinds, emptied, left, skip }
+    SweepTotals {
+        kinds,
+        emptied,
+        left,
+        skip,
+    }
 }
 
 /// store_sweep_text summary: one sweep answer's kinds, its emptied folders, the unreadable ones
@@ -1596,15 +2069,32 @@ pub fn sweep_summary(flat: &[u8]) -> Vec<u8> {
         if !o.is_empty() {
             o.extend_from_slice(b", ");
         }
-        o.extend_from_slice(&cat!(KINDS[*i].1, b" ", c.to_string().as_bytes(), b" (", b.to_string().as_bytes(), b" bytes)"));
+        o.extend_from_slice(&cat!(
+            KINDS[*i].1,
+            b" ",
+            c.to_string().as_bytes(),
+            b" (",
+            b.to_string().as_bytes(),
+            b" bytes)"
+        ));
     }
     let mut out = Vec::new();
     if n == 0 && t.left == 0 {
         out.extend_from_slice(&cat!(b"nothing beyond the documents", &t.skip, b"\n"));
     } else if n == 0 {
-        out.extend_from_slice(&cat!(b"nothing swept, ", leaving(t.left).as_bytes(), &t.skip, b"\n"));
+        out.extend_from_slice(&cat!(
+            b"nothing swept, ",
+            leaving(t.left).as_bytes(),
+            &t.skip,
+            b"\n"
+        ));
     } else {
-        out.extend_from_slice(&cat!(&o, b"; ", plural(t.emptied, "folder", "folders").as_bytes(), b" emptied"));
+        out.extend_from_slice(&cat!(
+            &o,
+            b"; ",
+            plural(t.emptied, "folder", "folders").as_bytes(),
+            b" emptied"
+        ));
         if t.left > 0 {
             out.extend_from_slice(&cat!(b", ", leaving(t.left).as_bytes()));
         }
@@ -1637,7 +2127,11 @@ pub fn sweep_close(flats: &[&[u8]]) -> Vec<u8> {
     }
     let (ti, tb, te, tl) = totals;
     let verb = if mode0 == b"delete" { "delete" } else { "move" };
-    let lt = if tl > 0 { format!(", {}", leaving(tl)) } else { String::new() };
+    let lt = if tl > 0 {
+        format!(", {}", leaving(tl))
+    } else {
+        String::new()
+    };
     let mut out = Vec::new();
     if ti == 0 && tl == 0 {
         if dry {
@@ -1647,16 +2141,51 @@ pub fn sweep_close(flats: &[&[u8]]) -> Vec<u8> {
         }
     } else if ti == 0 {
         if dry {
-            out.extend_from_slice(format!("dry run: nothing to sweep, {}; nothing written\n", leaving(tl)).as_bytes());
+            out.extend_from_slice(
+                format!(
+                    "dry run: nothing to sweep, {}; nothing written\n",
+                    leaving(tl)
+                )
+                .as_bytes(),
+            );
         } else {
             out.extend_from_slice(format!("swept: nothing moved, {}\n", leaving(tl)).as_bytes());
         }
     } else if dry {
-        out.extend_from_slice(format!("dry run: would {} {} ({} bytes) and empty {}{}; nothing written\n", verb, plural(ti, "item", "items"), tb, plural(te, "folder", "folders"), lt).as_bytes());
+        out.extend_from_slice(
+            format!(
+                "dry run: would {} {} ({} bytes) and empty {}{}; nothing written\n",
+                verb,
+                plural(ti, "item", "items"),
+                tb,
+                plural(te, "folder", "folders"),
+                lt
+            )
+            .as_bytes(),
+        );
     } else if verb == "delete" {
-        out.extend_from_slice(format!("swept: deleted {} ({} bytes) with no backup kept and emptied {}{}\n", plural(ti, "item", "items"), tb, plural(te, "folder", "folders"), lt).as_bytes());
+        out.extend_from_slice(
+            format!(
+                "swept: deleted {} ({} bytes) with no backup kept and emptied {}{}\n",
+                plural(ti, "item", "items"),
+                tb,
+                plural(te, "folder", "folders"),
+                lt
+            )
+            .as_bytes(),
+        );
     } else {
-        out.extend_from_slice(format!("swept: moved {} ({} bytes) into the backup stamped {} and emptied {}{}\n", plural(ti, "item", "items"), tb, String::from_utf8_lossy(&stamp), plural(te, "folder", "folders"), lt).as_bytes());
+        out.extend_from_slice(
+            format!(
+                "swept: moved {} ({} bytes) into the backup stamped {} and emptied {}{}\n",
+                plural(ti, "item", "items"),
+                tb,
+                String::from_utf8_lossy(&stamp),
+                plural(te, "folder", "folders"),
+                lt
+            )
+            .as_bytes(),
+        );
     }
     out
 }

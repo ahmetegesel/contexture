@@ -58,7 +58,11 @@ pub fn module(args: &[OsString]) -> i32 {
         b"hooks" => {
             let mut o = Vec::new();
             for h in &m.hooks {
-                o.extend_from_slice(&q(&[&h.point, if h.block { b" block " } else { b" " }, &h.program]));
+                o.extend_from_slice(&q(&[
+                    &h.point,
+                    if h.block { b" block " } else { b" " },
+                    &h.program,
+                ]));
                 args_line(&mut o, &h.args);
             }
             out(&o);
@@ -72,7 +76,11 @@ pub fn module(args: &[OsString]) -> i32 {
             out(&o);
         }
         b"data-format" => out(&q(&[&m.data_format, b"\n"])),
-        b"config" => out(if m.config.is_some() { &b"owner\n"[..] } else { &b""[..] }),
+        b"config" => out(if m.config.is_some() {
+            &b"owner\n"[..]
+        } else {
+            &b""[..]
+        }),
         other => return say(1, &q(&[b"ctx: _module: unknown field: ", other])),
     }
     0
@@ -80,13 +88,19 @@ pub fn module(args: &[OsString]) -> i32 {
 
 /// ctx _reserved <name>: rc 0 for a name of the engine's reserved set, 1 otherwise.
 pub fn reserved(argv0: &OsString, args: &[OsString]) -> i32 {
-    let [name] = args else { return say(1, b"ctx: _reserved: usage: ctx _reserved <name>") };
-    let Some(d) = Drawer::of_entry(argv0) else { return say(2, b"ctx: _reserved: cannot enter the drawer") };
+    let [name] = args else {
+        return say(1, b"ctx: _reserved: usage: ctx _reserved <name>");
+    };
+    let Some(d) = Drawer::of_entry(argv0) else {
+        return say(2, b"ctx: _reserved: cannot enter the drawer");
+    };
     i32::from(!d.reserved().has(&os_bytes(name)))
 }
 
 /// ctx _builtin <name>: rc 0 for a builtin module, 1 otherwise.
 pub fn builtin(args: &[OsString]) -> i32 {
-    let [name] = args else { return say(1, b"ctx: _builtin: usage: ctx _builtin <name>") };
+    let [name] = args else {
+        return say(1, b"ctx: _builtin: usage: ctx _builtin <name>");
+    };
     i32::from(!is_builtin(&os_bytes(name)))
 }

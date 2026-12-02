@@ -56,7 +56,11 @@ impl Module {
 
 macro_rules! vnat {
     ($m:literal, $n:literal, $f:path) => {
-        Verb { name: $n.as_bytes(), head: include_bytes!(concat!("builtin_data/", $m, "/", $n)), native: Some($f) }
+        Verb {
+            name: $n.as_bytes(),
+            head: include_bytes!(concat!("builtin_data/", $m, "/", $n)),
+            native: Some($f),
+        }
     };
 }
 
@@ -86,9 +90,10 @@ const UNIT: Module = Module {
         vnat!("unit", "task", crate::unit_verbs::task::run),
         vnat!("unit", "transfer", crate::unit_verbs::transfer::run),
     ],
-    programs: &[
-        Program { name: b"data", native: Some(ctx_record::main) },
-    ],
+    programs: &[Program {
+        name: b"data",
+        native: Some(ctx_record::main),
+    }],
 };
 
 const LANE: Module = Module {
@@ -162,17 +167,33 @@ mod tests {
     static PLANT: Module = Module {
         name: b"plant",
         manifest: b"# summary: a planted module\n",
-        verbs: &[Verb { name: b"native", head: b"#!/bin/sh\n# summary: runs in process\n", native: Some(planted) }],
-        programs: &[Program { name: b"data", native: None }],
+        verbs: &[Verb {
+            name: b"native",
+            head: b"#!/bin/sh\n# summary: runs in process\n",
+            native: Some(planted),
+        }],
+        programs: &[Program {
+            name: b"data",
+            native: None,
+        }],
     };
 
     #[test]
     fn a_native_verb_runs_in_process_and_every_builtin_table_reads() {
         assert_eq!(super::modules().len(), 4);
-        assert!(super::module(b"unit").is_some_and(|m| m.verb(b"get").is_some() && m.verb(b"nosuch").is_none()));
+        assert!(super::module(b"unit")
+            .is_some_and(|m| m.verb(b"get").is_some() && m.verb(b"nosuch").is_none()));
         assert!(super::unit_verb(b"get") && !super::unit_verb(b"data"));
-        assert_eq!((PLANT.verb(b"native").and_then(|v| v.native)).map(|f| f(b"/root", &[])), Some(7));
-        assert_eq!(PLANT.verb(b"native").map(|v| crate::discovery::field(v.head, b"summary")), Some(b"runs in process".to_vec()));
+        assert_eq!(
+            (PLANT.verb(b"native").and_then(|v| v.native)).map(|f| f(b"/root", &[])),
+            Some(7)
+        );
+        assert_eq!(
+            PLANT
+                .verb(b"native")
+                .map(|v| crate::discovery::field(v.head, b"summary")),
+            Some(b"runs in process".to_vec())
+        );
         assert!(PLANT.manifest().is_some());
     }
 }

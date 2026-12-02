@@ -11,8 +11,8 @@ use std::sync::{Mutex, Once};
 use ctx_storage::conf::{line, records, text, Line};
 use ctx_storage::sys::{is_file, mkdir_p, path_of, q};
 
-use super::schema::line_value;
 use super::say;
+use super::schema::line_value;
 
 /// What a signal's cleanup removes while the writer runs.
 struct Hold {
@@ -21,7 +21,11 @@ struct Hold {
     tmp: Option<Vec<u8>>,
 }
 
-static HOLD: Mutex<Hold> = Mutex::new(Hold { active: false, lock: None, tmp: None });
+static HOLD: Mutex<Hold> = Mutex::new(Hold {
+    active: false,
+    lock: None,
+    tmp: None,
+});
 static TRAPS: Once = Once::new();
 
 fn hold() -> std::sync::MutexGuard<'static, Hold> {
@@ -65,17 +69,30 @@ pub fn plain(label: &[u8], what: &[u8], v: &[u8]) -> Result<(), Vec<u8>> {
     } else {
         return Ok(());
     };
-    Err(q(&[label, b": error: ", what, b" ", why, b" (ERR_INVALID_ARGUMENT)"]))
+    Err(q(&[
+        label,
+        b": error: ",
+        what,
+        b" ",
+        why,
+        b" (ERR_INVALID_ARGUMENT)",
+    ]))
 }
 
 /// cfg_write_key_ok
 fn key_ok(key: &[u8]) -> Result<(), Vec<u8>> {
     if key.is_empty() {
-        return Err(b"config: error: configuration key cannot be empty (ERR_INVALID_ARGUMENT)".to_vec());
+        return Err(
+            b"config: error: configuration key cannot be empty (ERR_INVALID_ARGUMENT)".to_vec(),
+        );
     }
     plain(b"config", &q(&[b"key '", key, b"'"]), key)?;
     if key.iter().any(|c| b" \t\x0b\x0c:=#".contains(c)) {
-        return Err(q(&[b"config: error: malformed configuration key '", key, b"' (ERR_INVALID_ARGUMENT)"]));
+        return Err(q(&[
+            b"config: error: malformed configuration key '",
+            key,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
     }
     Ok(())
 }
@@ -116,8 +133,10 @@ fn rewrite(content: &[u8], key: &[u8], new: Option<&[u8]>) -> Option<Vec<u8>> {
     Some(b)
 }
 
-const WRITE_FAIL: &[u8] = b"config: error: cannot write the workspace configuration (ERR_STORAGE_WRITE)";
-const STAGE_FAIL: &[u8] = b"config: error: cannot stage the workspace configuration (ERR_STORAGE_WRITE)";
+const WRITE_FAIL: &[u8] =
+    b"config: error: cannot write the workspace configuration (ERR_STORAGE_WRITE)";
+const STAGE_FAIL: &[u8] =
+    b"config: error: cannot stage the workspace configuration (ERR_STORAGE_WRITE)";
 
 /// The stage opened once, its text written through this one descriptor: made under the cleanup
 /// mutex, so a signal's cleanup finds it or comes first and ends the process; a name already
@@ -130,7 +149,10 @@ fn open_stage(tmp: &[u8]) -> Option<std::fs::File> {
         ctx_storage::sys::create_new(tmp)
     };
     let f = match made {
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new().write(true).truncate(true).open(path_of(tmp)),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(path_of(tmp)),
         r => r,
     };
     if f.is_err() {
@@ -141,7 +163,9 @@ fn open_stage(tmp: &[u8]) -> Option<std::fs::File> {
 
 /// cp -p into the open stage: the saved file's bytes, then its mode and times.
 fn copy_into(saved: &[u8], f: &mut std::fs::File) -> bool {
-    let Ok(mut src) = std::fs::File::open(path_of(saved)) else { return false };
+    let Ok(mut src) = std::fs::File::open(path_of(saved)) else {
+        return false;
+    };
     let Ok(m) = src.metadata() else { return false };
     if std::io::copy(&mut src, f).is_err() || f.set_permissions(m.permissions()).is_err() {
         return false;
@@ -182,7 +206,14 @@ pub fn apply(ctx: &[u8], key: &[u8], mode: Mode) -> Done {
     }
     if let Mode::Set(v) | Mode::Raw(v) = mode {
         if v.is_empty() {
-            return fail(1, &q(&[b"config: error: empty value for key '", key, b"' (use unset to remove a key) (ERR_INVALID_ARGUMENT)"]));
+            return fail(
+                1,
+                &q(&[
+                    b"config: error: empty value for key '",
+                    key,
+                    b"' (use unset to remove a key) (ERR_INVALID_ARGUMENT)",
+                ]),
+            );
         }
         plain(b"config", &q(&[b"value for '", key, b"'"]), v).map_err(|e| (1, e))?;
     }
@@ -200,10 +231,12 @@ pub fn apply(ctx: &[u8], key: &[u8], mode: Mode) -> Done {
 }
 
 fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
-
     let dir = q(&[ctx, b"/tmp/locks"]);
     if !mkdir_p(&dir) {
-        return fail(2, b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)");
+        return fail(
+            2,
+            b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)",
+        );
     }
     let lock = q(&[&dir, b"/config.lock"]);
     let pid = std::process::id().to_string();
@@ -227,14 +260,21 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
         ok
     };
     if let Mode::Restore(expected) = mode {
-        let same = is_file(conf) && matches!((std::fs::read(path_of(conf)), std::fs::read(path_of(expected))), (Ok(a), Ok(b)) if a == b);
+        let same = is_file(conf)
+            && matches!((std::fs::read(path_of(conf)), std::fs::read(path_of(expected))), (Ok(a), Ok(b)) if a == b);
         if !same {
             return fail(3, b"");
         }
         if key == b"-" {
-            return if std::fs::remove_file(path_of(conf)).is_ok() { Ok(()) } else { fail(2, WRITE_FAIL) };
+            return if std::fs::remove_file(path_of(conf)).is_ok() {
+                Ok(())
+            } else {
+                fail(2, WRITE_FAIL)
+            };
         }
-        let Some(mut f) = open_stage(&tmp) else { return fail(2, WRITE_FAIL) };
+        let Some(mut f) = open_stage(&tmp) else {
+            return fail(2, WRITE_FAIL);
+        };
         if !copy_into(key, &mut f) || !land(&mut hold()) {
             return fail(2, WRITE_FAIL);
         }
@@ -248,7 +288,9 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
         Some(Ok(c)) => Some(c),
         Some(Err(e)) => return fail(2, e),
     };
-    let Some(mut f) = open_stage(&tmp) else { return fail(2, STAGE_FAIL) };
+    let Some(mut f) = open_stage(&tmp) else {
+        return fail(2, STAGE_FAIL);
+    };
     let new_line = match mode {
         Mode::Set(v) => Some(q(&[key, b": ", &line_value(v)])),
         Mode::Raw(v) => Some(q(&[key, b": ", v])),
@@ -262,7 +304,14 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode) -> Done {
         None => q(&[new_line.as_deref().unwrap_or_default(), b"\n"]),
     };
     if f.write_all(&body).is_err() {
-        return fail(2, if existing.is_some() { STAGE_FAIL } else { WRITE_FAIL });
+        return fail(
+            2,
+            if existing.is_some() {
+                STAGE_FAIL
+            } else {
+                WRITE_FAIL
+            },
+        );
     }
     drop(f);
     if !land(&mut hold()) {
@@ -276,16 +325,34 @@ mod tests {
     use super::{key_ok, rewrite};
 
     fn rw(c: &str, k: &str, n: Option<&str>) -> Option<String> {
-        rewrite(c.as_bytes(), k.as_bytes(), n.map(str::as_bytes)).map(|b| String::from_utf8(b).unwrap())
+        rewrite(c.as_bytes(), k.as_bytes(), n.map(str::as_bytes))
+            .map(|b| String::from_utf8(b).unwrap())
     }
 
     #[test]
     fn rewrites_as_the_shell_writer() {
-        assert_eq!(rw("# top\nfoo.k = one\n# mid\nfoo.k: two\nother.k: keep\n", "foo.k", Some("foo.k: three")).as_deref(), Some("# top\nfoo.k: three\n# mid\nother.k: keep\n"));
-        assert_eq!(rw("alpha.x: 1\nbeta.y: 2", "alpha.x", None).as_deref(), Some("beta.y: 2"));
+        assert_eq!(
+            rw(
+                "# top\nfoo.k = one\n# mid\nfoo.k: two\nother.k: keep\n",
+                "foo.k",
+                Some("foo.k: three")
+            )
+            .as_deref(),
+            Some("# top\nfoo.k: three\n# mid\nother.k: keep\n")
+        );
+        assert_eq!(
+            rw("alpha.x: 1\nbeta.y: 2", "alpha.x", None).as_deref(),
+            Some("beta.y: 2")
+        );
         assert_eq!(rw("alpha.x: 1\nbeta.y: 2", "missing", None), None);
-        assert_eq!(rw("a: 1", "b", Some("b: 2")).as_deref(), Some("a: 1\nb: 2\n"));
-        assert_eq!(rw("k: 1\r\nm: old\n# f\r\n", "m", Some("m: new")).as_deref(), Some("k: 1\r\nm: new\n# f\r\n"));
+        assert_eq!(
+            rw("a: 1", "b", Some("b: 2")).as_deref(),
+            Some("a: 1\nb: 2\n")
+        );
+        assert_eq!(
+            rw("k: 1\r\nm: old\n# f\r\n", "m", Some("m: new")).as_deref(),
+            Some("k: 1\r\nm: new\n# f\r\n")
+        );
         assert_eq!(rw("only: 1\n", "only", None).as_deref(), Some(""));
         assert_eq!(rw("", "a", Some("a: 1")).as_deref(), Some("a: 1\n"));
     }
@@ -293,7 +360,17 @@ mod tests {
     #[test]
     fn refuses_keys_as_the_shell_writer() {
         assert!(key_ok(b"a.b-c_d").is_ok());
-        for k in [&b""[..], b"a b", b"a:b", b"a=b", b"a#b", b"a\x0bb", b"a\rb", b"a\nb", b"\xff"] {
+        for k in [
+            &b""[..],
+            b"a b",
+            b"a:b",
+            b"a=b",
+            b"a#b",
+            b"a\x0bb",
+            b"a\rb",
+            b"a\nb",
+            b"\xff",
+        ] {
             assert!(key_ok(k).is_err());
         }
     }

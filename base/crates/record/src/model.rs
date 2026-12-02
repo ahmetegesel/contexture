@@ -103,14 +103,30 @@ pub struct Art {
 
 impl Art {
     pub fn absent() -> Art {
-        Art { present: false, lines: Vec::new(), eofnl: true, block: None, preamble: None, items: Vec::new(), superseded_by: HashMap::new() }
+        Art {
+            present: false,
+            lines: Vec::new(),
+            eofnl: true,
+            block: None,
+            preamble: None,
+            items: Vec::new(),
+            superseded_by: HashMap::new(),
+        }
     }
     pub fn value(present: bool, bytes: &[u8], block: Option<BlockKind>) -> Art {
         if !present {
             return Art::absent();
         }
         let (lines, eofnl) = lines_of(bytes);
-        let mut a = Art { present, lines, eofnl, block, preamble: None, items: Vec::new(), superseded_by: HashMap::new() };
+        let mut a = Art {
+            present,
+            lines,
+            eofnl,
+            block,
+            preamble: None,
+            items: Vec::new(),
+            superseded_by: HashMap::new(),
+        };
         if block.is_some() {
             a.parse_art();
         } else {
@@ -122,7 +138,10 @@ impl Art {
         crate::text::value_of(&self.lines, self.eofnl)
     }
     pub fn line(&self, n: usize) -> &[u8] {
-        self.lines.get(n.saturating_sub(1)).map(|l| l.body.as_slice()).unwrap_or_default()
+        self.lines
+            .get(n.saturating_sub(1))
+            .map(|l| l.body.as_slice())
+            .unwrap_or_default()
     }
 
     fn parse_art(&mut self) {
@@ -131,7 +150,9 @@ impl Art {
         for (i, l) in self.lines.iter().enumerate() {
             let t = l.body.as_slice();
             let head = match kind {
-                BlockKind::Journal | BlockKind::LaneJournal => t.starts_with(b"@entry ") || t.starts_with(b"@anchor "),
+                BlockKind::Journal | BlockKind::LaneJournal => {
+                    t.starts_with(b"@entry ") || t.starts_with(b"@anchor ")
+                }
                 _ => t.first() == Some(&b'@') && t.get(1).is_some_and(u8::is_ascii_alphabetic),
             };
             if head {
@@ -144,8 +165,17 @@ impl Art {
         });
         let mut items = Vec::new();
         for (i, &h) in heads.iter().enumerate() {
-            let e = if i + 1 < heads.len() { heads[i + 1] - 1 } else { self.lines.len() };
-            let mut it = Item { head_line: h, end_line: e, kind: Some(kind_of(kind, self.line(h))), ..Item::default() };
+            let e = if i + 1 < heads.len() {
+                heads[i + 1] - 1
+            } else {
+                self.lines.len()
+            };
+            let mut it = Item {
+                head_line: h,
+                end_line: e,
+                kind: Some(kind_of(kind, self.line(h))),
+                ..Item::default()
+            };
             match it.kind() {
                 Kind::Task => parse_task(&self.lines, self.eofnl, &mut it),
                 Kind::Finding => parse_finding(&self.lines, self.eofnl, &mut it),
@@ -198,25 +228,37 @@ impl Art {
                 continue;
             }
             if let Some(n) = &it.sup_name {
-                self.superseded_by.entry(n.clone()).or_insert_with(|| it.name.clone().unwrap_or_default());
+                self.superseded_by
+                    .entry(n.clone())
+                    .or_insert_with(|| it.name.clone().unwrap_or_default());
             }
         }
     }
 
     pub fn find_task(&self, slug: &[u8]) -> Option<usize> {
-        self.items.iter().position(|it| it.kind() == Kind::Task && it.slug() == slug)
+        self.items
+            .iter()
+            .position(|it| it.kind() == Kind::Task && it.slug() == slug)
     }
     pub fn find_finding(&self, name: &[u8]) -> Option<usize> {
-        self.items.iter().position(|it| it.kind() == Kind::Finding && it.name() == name)
+        self.items
+            .iter()
+            .position(|it| it.kind() == Kind::Finding && it.name() == name)
     }
     pub fn held(&self, slug: &[u8]) -> Option<usize> {
-        self.items.iter().position(|it| it.kind() == Kind::Entry && it.slug() == slug)
+        self.items
+            .iter()
+            .position(|it| it.kind() == Kind::Entry && it.slug() == slug)
     }
     pub fn live_flag(&self, slug: &[u8]) -> bool {
-        self.items.iter().any(|it| it.kind == Some(Kind::Entry) && it.slug() == slug && it.know && it.closed_by == 0)
+        self.items.iter().any(|it| {
+            it.kind == Some(Kind::Entry) && it.slug() == slug && it.know && it.closed_by == 0
+        })
     }
     pub fn last_occurrence(&self, slug: &[u8]) -> Option<usize> {
-        self.items.iter().rposition(|it| it.kind() == Kind::Entry && it.slug() == slug)
+        self.items
+            .iter()
+            .rposition(|it| it.kind() == Kind::Entry && it.slug() == slug)
     }
 }
 
@@ -268,7 +310,10 @@ fn block_field(line: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut from = 0;
     while let Some(p) = find_from(rest, b" ::", from) {
         let label = &rest[..p];
-        if label.iter().all(|&c| c.is_ascii_uppercase() || c == b' ' || c == b'_') {
+        if label
+            .iter()
+            .all(|&c| c.is_ascii_uppercase() || c == b' ' || c == b'_')
+        {
             let after = &rest[p + 3..];
             if after.is_empty() || after.first().is_some_and(|&c| c == b' ' || c == b'\t') {
                 let mut first = after;
@@ -324,13 +369,19 @@ fn scan(lines: &[Line], a: usize, cend: usize) -> Scan {
     let mut s = Scan::default();
     let mut j = a + 1;
     while j <= cend {
-        let t = lines.get(j - 1).map(|l| l.body.as_slice()).unwrap_or_default();
+        let t = lines
+            .get(j - 1)
+            .map(|l| l.body.as_slice())
+            .unwrap_or_default();
         if let Some((label, first)) = block_field(t) {
             let hasfirst = !is_blank(&first);
             let mut last = j;
             let mut m = j + 1;
             while m <= cend {
-                let l = lines.get(m - 1).map(|l| l.body.as_slice()).unwrap_or_default();
+                let l = lines
+                    .get(m - 1)
+                    .map(|l| l.body.as_slice())
+                    .unwrap_or_default();
                 if l.starts_with(b"    ") {
                     last = m;
                     m += 1;
@@ -342,7 +393,10 @@ fn scan(lines: &[Line], a: usize, cend: usize) -> Scan {
             }
             let mut v = if hasfirst { first } else { Vec::new() };
             for m in j + 1..=last {
-                let l = lines.get(m - 1).map(|l| l.body.as_slice()).unwrap_or_default();
+                let l = lines
+                    .get(m - 1)
+                    .map(|l| l.body.as_slice())
+                    .unwrap_or_default();
                 if m > j + 1 || hasfirst {
                     v.push(b'\n');
                 }
@@ -350,7 +404,12 @@ fn scan(lines: &[Line], a: usize, cend: usize) -> Scan {
                     v.extend_from_slice(&l[4..]);
                 }
             }
-            s.fields.push(Field { label, value: nb(&v), block: true, line: j });
+            s.fields.push(Field {
+                label,
+                value: nb(&v),
+                block: true,
+                line: j,
+            });
             j = last + 1;
             continue;
         }
@@ -360,7 +419,10 @@ fn scan(lines: &[Line], a: usize, cend: usize) -> Scan {
             if (label == b"WHAT" || label == b"OBJECTIVE") && opens_quote(&value) {
                 let mut m = j + 1;
                 while m <= cend {
-                    let l = lines.get(m - 1).map(|l| l.body.as_slice()).unwrap_or_default();
+                    let l = lines
+                        .get(m - 1)
+                        .map(|l| l.body.as_slice())
+                        .unwrap_or_default();
                     value.push(b'\n');
                     value.extend_from_slice(l);
                     if l.last() == Some(&b'"') {
@@ -371,7 +433,12 @@ fn scan(lines: &[Line], a: usize, cend: usize) -> Scan {
                 let m = m.min(cend);
                 end = m;
             }
-            s.fields.push(Field { label, value, block: false, line: j });
+            s.fields.push(Field {
+                label,
+                value,
+                block: false,
+                line: j,
+            });
             j = end + 1;
             continue;
         }
@@ -401,7 +468,10 @@ fn p_head(line: &[u8], word: &[u8], it: &mut Item) {
         i += 1;
     }
     h.drain(..i);
-    let end = h.iter().position(|&c| c == b' ' || c == b'\t').unwrap_or(h.len());
+    let end = h
+        .iter()
+        .position(|&c| c == b' ' || c == b'\t')
+        .unwrap_or(h.len());
     let id = h[..end].to_vec();
     let ht = trimb(&h[end..]).to_vec();
     it.head = id;
@@ -422,7 +492,11 @@ fn parse_task(lines: &[Line], eofnl: bool, it: &mut Item) {
         if f.label == b"STATUS" && !f.block && status.is_none() {
             status = Some(f.value.clone());
         } else if f.label == b"OBJECTIVE" && objective.is_none() {
-            objective = Some(if f.block { f.value.clone() } else { unq(&f.value) });
+            objective = Some(if f.block {
+                f.value.clone()
+            } else {
+                unq(&f.value)
+            });
         } else if f.label == b"REFS" && !f.block && refsv.is_none() {
             refsv = Some(f.value.clone());
         } else if f.label == b"DESCRIPTION" && f.block && desc.is_none() {
@@ -443,7 +517,14 @@ fn parse_task(lines: &[Line], eofnl: bool, it: &mut Item) {
     it.det = det;
     it.extra_fields = extras;
     it.extra_lines = s.strings;
-    p_head(lines.get(it.head_line - 1).map(|l| l.body.as_slice()).unwrap_or_default(), b"task", it);
+    p_head(
+        lines
+            .get(it.head_line - 1)
+            .map(|l| l.body.as_slice())
+            .unwrap_or_default(),
+        b"task",
+        it,
+    );
     it.slug = Some(std::mem::take(&mut it.head));
 }
 
@@ -469,12 +550,26 @@ fn parse_finding(lines: &[Line], eofnl: bool, it: &mut Item) {
     it.refs = refs;
     it.extra_fields = extras;
     it.extra_lines = s.strings;
-    p_head(lines.get(it.head_line - 1).map(|l| l.body.as_slice()).unwrap_or_default(), b"finding", it);
+    p_head(
+        lines
+            .get(it.head_line - 1)
+            .map(|l| l.body.as_slice())
+            .unwrap_or_default(),
+        b"finding",
+        it,
+    );
     it.name = Some(std::mem::take(&mut it.head));
     if let Some(s) = sup {
-        let end = s.iter().position(|&c| c == b' ' || c == b'\t').unwrap_or(s.len());
+        let end = s
+            .iter()
+            .position(|&c| c == b' ' || c == b'\t')
+            .unwrap_or(s.len());
         it.sup_name = Some(s[..end].to_vec());
-        it.sup_reason = Some(if let Some(p) = s.iter().position(|&c| c == b'(') { lastparen(&s[p + 1..]).to_vec() } else { Vec::new() });
+        it.sup_reason = Some(if let Some(p) = s.iter().position(|&c| c == b'(') {
+            lastparen(&s[p + 1..]).to_vec()
+        } else {
+            Vec::new()
+        });
     }
 }
 
@@ -496,9 +591,16 @@ fn parse_entry(lines: &[Line], eofnl: bool, it: &mut Item) {
     for (j, f) in s.fields.iter().enumerate() {
         let lab = f.label.as_slice();
         if lab == b"WHAT" && j == lw {
-            it.what = Some(if f.block { f.value.clone() } else { unq(&f.value) });
+            it.what = Some(if f.block {
+                f.value.clone()
+            } else {
+                unq(&f.value)
+            });
         } else if !f.block
-            && matches!(lab, b"ANCHOR" | b"GROUP" | b"RHYTHM" | b"THREAD" | b"STATUS")
+            && matches!(
+                lab,
+                b"ANCHOR" | b"GROUP" | b"RHYTHM" | b"THREAD" | b"STATUS"
+            )
             && last.get(lab) == Some(&j)
         {
             match lab {
@@ -511,7 +613,8 @@ fn parse_entry(lines: &[Line], eofnl: bool, it: &mut Item) {
                 }
                 _ => it.legacy_status = Some(f.value.clone()),
             }
-        } else if !f.block && lab == b"KNOWLEDGE" && last.get(lab) == Some(&j) && f.value == b"true" {
+        } else if !f.block && lab == b"KNOWLEDGE" && last.get(lab) == Some(&j) && f.value == b"true"
+        {
             it.know = true;
         } else if !f.block && lab == b"REF" {
             refs.push(unq_both(&f.value));
@@ -526,7 +629,14 @@ fn parse_entry(lines: &[Line], eofnl: bool, it: &mut Item) {
     it.refs = refs;
     it.extra_fields = extras;
     it.extra_lines = s.strings;
-    p_head(lines.get(it.head_line - 1).map(|l| l.body.as_slice()).unwrap_or_default(), b"entry", it);
+    p_head(
+        lines
+            .get(it.head_line - 1)
+            .map(|l| l.body.as_slice())
+            .unwrap_or_default(),
+        b"entry",
+        it,
+    );
     it.slug = Some(std::mem::take(&mut it.head));
 }
 
@@ -543,7 +653,11 @@ fn parse_closer(v: &[u8], line: usize) -> Closer {
         Some(c) => (&v[..c], trimb(&v[c + 1..]).to_vec()),
         None => (v, Vec::new()),
     };
-    let mut c = Closer { kind: Vec::new(), line, ..Closer::default() };
+    let mut c = Closer {
+        kind: Vec::new(),
+        line,
+        ..Closer::default()
+    };
     let mut xt: Option<Vec<u8>> = None;
     for w in tpart.split(|&b| b == b' ' || b == b'\t') {
         if w.is_empty() {
@@ -581,7 +695,14 @@ fn parse_closer(v: &[u8], line: usize) -> Closer {
 }
 
 fn verdict_of(inner: &[u8]) -> Option<&'static [u8]> {
-    for v in [&b"done"[..], b"superseded", b"dropped", b"folded", b"harvested", b"discarded"] {
+    for v in [
+        &b"done"[..],
+        b"superseded",
+        b"dropped",
+        b"folded",
+        b"harvested",
+        b"discarded",
+    ] {
         if inner.starts_with(v) && inner.get(v.len()..v.len() + 2) == Some(b": ") {
             return Some(v);
         }
@@ -590,7 +711,14 @@ fn verdict_of(inner: &[u8]) -> Option<&'static [u8]> {
 }
 
 fn parse_anchor(lines: &[Line], eofnl: bool, it: &mut Item) {
-    p_head(lines.get(it.head_line - 1).map(|l| l.body.as_slice()).unwrap_or_default(), b"anchor", it);
+    p_head(
+        lines
+            .get(it.head_line - 1)
+            .map(|l| l.body.as_slice())
+            .unwrap_or_default(),
+        b"anchor",
+        it,
+    );
     let rest = it.head_text.clone().unwrap_or_default();
     if is_date(&rest) {
         it.adate = Some(rest);
@@ -610,9 +738,15 @@ fn parse_anchor(lines: &[Line], eofnl: bool, it: &mut Item) {
 }
 
 fn parse_opaque(lines: &[Line], eofnl: bool, it: &mut Item) {
-    it.head = lines.get(it.head_line - 1).map(|l| l.body.clone()).unwrap_or_default();
+    it.head = lines
+        .get(it.head_line - 1)
+        .map(|l| l.body.clone())
+        .unwrap_or_default();
     let cend = content_end(lines, eofnl, it.head_line, it.end_line);
-    it.extra_lines = (it.head_line + 1..=cend).filter_map(|n| lines.get(n - 1)).map(|l| l.body.clone()).collect();
+    it.extra_lines = (it.head_line + 1..=cend)
+        .filter_map(|n| lines.get(n - 1))
+        .map(|l| l.body.clone())
+        .collect();
 }
 
 fn legacy_anchor(rest: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
@@ -643,7 +777,9 @@ pub fn is_date_slug(s: &[u8]) -> bool {
         return false;
     }
     let tail = &s[11..];
-    tail.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') && tail.last().is_some_and(|c| c.is_ascii_alphanumeric())
+    tail.iter()
+        .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        && tail.last().is_some_and(|c| c.is_ascii_alphanumeric())
 }
 
 fn unq(v: &[u8]) -> Vec<u8> {
@@ -734,7 +870,10 @@ impl State {
             if k == b"next_action" {
                 continue;
             }
-            let typed = matches!(k.as_slice(), b"status" | b"current_anchor" | b"objective" | b"repos" | b"ref_sessions");
+            let typed = matches!(
+                k.as_slice(),
+                b"status" | b"current_anchor" | b"objective" | b"repos" | b"ref_sessions"
+            );
             if typed && !seen.contains_key(&k) {
                 seen.insert(k.clone(), ());
                 match k.as_slice() {
@@ -756,7 +895,12 @@ impl State {
     }
 
     pub fn active(&self) -> bool {
-        let t = self.status.iter().copied().filter(|&c| c != b'\r').collect::<Vec<_>>();
+        let t = self
+            .status
+            .iter()
+            .copied()
+            .filter(|&c| c != b'\r')
+            .collect::<Vec<_>>();
         let s = trim_start_tab(&t);
         trimb(s) == b"ACTIVE"
     }
@@ -768,11 +912,27 @@ impl State {
             o.push(b'\n');
         }
         o.extend_from_slice(&crate::text::q_join(&[b"status: ", &self.status, b"\n"]));
-        o.extend_from_slice(&crate::text::q_join(&[b"current_anchor: ", &self.anchor, b"\n"]));
-        o.extend_from_slice(&crate::text::q_join(&[b"objective: \"", &self.objective, b"\"\n"]));
-        o.extend_from_slice(&crate::text::q_join(&[b"repos: [", &c_join(&self.repos, b", "), b"]\n"]));
+        o.extend_from_slice(&crate::text::q_join(&[
+            b"current_anchor: ",
+            &self.anchor,
+            b"\n",
+        ]));
+        o.extend_from_slice(&crate::text::q_join(&[
+            b"objective: \"",
+            &self.objective,
+            b"\"\n",
+        ]));
+        o.extend_from_slice(&crate::text::q_join(&[
+            b"repos: [",
+            &c_join(&self.repos, b", "),
+            b"]\n",
+        ]));
         if let Some(rs) = &self.ref_sessions {
-            o.extend_from_slice(&crate::text::q_join(&[b"ref_sessions: [", &c_join(rs, b", "), b"]\n"]));
+            o.extend_from_slice(&crate::text::q_join(&[
+                b"ref_sessions: [",
+                &c_join(rs, b", "),
+                b"]\n",
+            ]));
         }
         for (k, v) in &self.extra_fields {
             o.extend_from_slice(&crate::text::q_join(&[k, b": ", v, b"\n"]));
@@ -873,7 +1033,13 @@ fn closer_line(c: &Closer) -> Vec<u8> {
         o.extend_from_slice(xt);
     }
     if let Some(v) = &c.verdict {
-        o.extend_from_slice(&crate::text::q_join(&[b" (", v, b": ", c.reason.as_deref().unwrap_or_default(), b")"]));
+        o.extend_from_slice(&crate::text::q_join(&[
+            b" (",
+            v,
+            b": ",
+            c.reason.as_deref().unwrap_or_default(),
+            b")",
+        ]));
     } else if let Some(r) = &c.reason {
         o.extend_from_slice(&crate::text::q_join(&[b" (", r, b")"]));
     }
@@ -889,9 +1055,16 @@ pub fn item_lines(it: &Item) -> Vec<u8> {
                 o.push(b'\n');
             }
             o.extend_from_slice(&crate::text::q_join(&[b"  STATUS: ", it.status(), b"\n"]));
-            o.extend_from_slice(&c_quoted(b"OBJECTIVE", it.objective.as_deref().unwrap_or_default()));
+            o.extend_from_slice(&c_quoted(
+                b"OBJECTIVE",
+                it.objective.as_deref().unwrap_or_default(),
+            ));
             if !it.refs.is_empty() {
-                o.extend_from_slice(&crate::text::q_join(&[b"  REFS: [", &c_join(&it.refs, b", "), b"]\n"]));
+                o.extend_from_slice(&crate::text::q_join(&[
+                    b"  REFS: [",
+                    &c_join(&it.refs, b", "),
+                    b"]\n",
+                ]));
             }
             if let Some(d) = &it.desc {
                 o.extend_from_slice(&c_block(b"DESCRIPTION", d));
@@ -914,12 +1087,21 @@ pub fn item_lines(it: &Item) -> Vec<u8> {
                 o.push(b'\n');
             }
             if let Some(n) = &it.sup_name {
-                o.extend_from_slice(&crate::text::q_join(&[b"  SUPERSEDES: ", n, b" (", it.sup_reason.as_deref().unwrap_or_default(), b")\n"]));
+                o.extend_from_slice(&crate::text::q_join(&[
+                    b"  SUPERSEDES: ",
+                    n,
+                    b" (",
+                    it.sup_reason.as_deref().unwrap_or_default(),
+                    b")\n",
+                ]));
             }
             for r in &it.refs {
                 o.extend_from_slice(&crate::text::q_join(&[b"  REF: \"", r, b"\"\n"]));
             }
-            o.extend_from_slice(&c_block(b"SUMMARY", it.summary.as_deref().unwrap_or_default()));
+            o.extend_from_slice(&c_block(
+                b"SUMMARY",
+                it.summary.as_deref().unwrap_or_default(),
+            ));
             for (k, v) in &it.extra_fields {
                 o.extend_from_slice(&c_xfield(k, v));
             }
@@ -966,11 +1148,29 @@ pub fn item_lines(it: &Item) -> Vec<u8> {
         }
         Kind::Anchor => {
             let mut o = if let Some(d) = &it.adate {
-                crate::text::q_join(&[b"@anchor ", it.anchor.as_deref().unwrap_or_default(), b" ", d, b"\n"])
+                crate::text::q_join(&[
+                    b"@anchor ",
+                    it.anchor.as_deref().unwrap_or_default(),
+                    b" ",
+                    d,
+                    b"\n",
+                ])
             } else if let (Some(c), Some(a)) = (&it.cont, &it.att) {
-                crate::text::q_join(&[b"@anchor ", it.anchor.as_deref().unwrap_or_default(), b" (\"continues ", c, b"\", attention: ", a, b")\n"])
+                crate::text::q_join(&[
+                    b"@anchor ",
+                    it.anchor.as_deref().unwrap_or_default(),
+                    b" (\"continues ",
+                    c,
+                    b"\", attention: ",
+                    a,
+                    b")\n",
+                ])
             } else {
-                c_head(b"anchor", it.anchor.as_deref().unwrap_or_default(), it.head_text.as_deref())
+                c_head(
+                    b"anchor",
+                    it.anchor.as_deref().unwrap_or_default(),
+                    it.head_text.as_deref(),
+                )
             };
             for l in &it.extra_lines {
                 o.extend_from_slice(l);
@@ -1008,13 +1208,19 @@ pub fn last_event(a: &Art) -> Option<Vec<u8>> {
         let s = l.body.as_slice();
         if let Some(rest) = s.strip_prefix(b"@entry ") {
             let h = rest.trim_ascii_start();
-            let end = h.iter().position(|&c| c == b' ' || c == b'\t').unwrap_or(h.len());
+            let end = h
+                .iter()
+                .position(|&c| c == b' ' || c == b'\t')
+                .unwrap_or(h.len());
             let d = &h[..end.min(10)];
             return is_date(d).then(|| d.to_vec());
         }
         if let Some(rest) = s.strip_prefix(b"@anchor ") {
             let h = rest.trim_ascii_start();
-            let end = h.iter().position(|&c| c == b' ' || c == b'\t').unwrap_or(h.len());
+            let end = h
+                .iter()
+                .position(|&c| c == b' ' || c == b'\t')
+                .unwrap_or(h.len());
             let h = h[end..].trim_ascii();
             return is_date(h).then(|| h.to_vec());
         }
@@ -1025,10 +1231,25 @@ pub fn last_event(a: &Art) -> Option<Vec<u8>> {
 pub fn state_json(u: &[u8], st: &State) -> Vec<u8> {
     let mut o = b"{\"unit\":".to_vec();
     o.extend_from_slice(&jstr(u));
-    o.extend_from_slice(&crate::text::q_join(&[b",\"status\":", &jstr(&st.status), b",\"current_anchor\":", &jstr(&st.anchor), b",\"objective\":", &jstr(&st.objective)]));
-    o.extend_from_slice(&crate::text::q_join(&[b",\"repos\":[", &jstr_list(&st.repos), b"]"]));
+    o.extend_from_slice(&crate::text::q_join(&[
+        b",\"status\":",
+        &jstr(&st.status),
+        b",\"current_anchor\":",
+        &jstr(&st.anchor),
+        b",\"objective\":",
+        &jstr(&st.objective),
+    ]));
+    o.extend_from_slice(&crate::text::q_join(&[
+        b",\"repos\":[",
+        &jstr_list(&st.repos),
+        b"]",
+    ]));
     match &st.ref_sessions {
-        Some(rs) => o.extend_from_slice(&crate::text::q_join(&[b",\"ref_sessions\":[", &jstr_list(rs), b"]"])),
+        Some(rs) => o.extend_from_slice(&crate::text::q_join(&[
+            b",\"ref_sessions\":[",
+            &jstr_list(rs),
+            b"]",
+        ])),
         None => o.extend_from_slice(b",\"ref_sessions\":null"),
     }
     o.extend_from_slice(b",\"extra_fields\":");
@@ -1040,7 +1261,11 @@ pub fn state_json(u: &[u8], st: &State) -> Vec<u8> {
 }
 
 pub fn jstr_list(v: &[Vec<u8>]) -> Vec<u8> {
-    v.iter().map(|x| jstr(x)).collect::<Vec<_>>().join(&b',').to_vec()
+    v.iter()
+        .map(|x| jstr(x))
+        .collect::<Vec<_>>()
+        .join(&b',')
+        .to_vec()
 }
 
 pub fn str_list_json(v: &[Vec<u8>]) -> Vec<u8> {
@@ -1056,7 +1281,13 @@ pub fn kv_json(v: &[(Vec<u8>, Vec<u8>)]) -> Vec<u8> {
         if i > 0 {
             o.push(b',');
         }
-        o.extend_from_slice(&crate::text::q_join(&[b"{\"key\":", &jstr(k), b",\"value\":", &jstr(val), b"}"]));
+        o.extend_from_slice(&crate::text::q_join(&[
+            b"{\"key\":",
+            &jstr(k),
+            b",\"value\":",
+            &jstr(val),
+            b"}",
+        ]));
     }
     o.push(b']');
     o
@@ -1130,7 +1361,15 @@ pub fn taskitem_json(it: &Item) -> Vec<u8> {
 
 pub fn opaque_json(a: &Art, i: usize) -> Vec<u8> {
     let it = &a.items[i];
-    let mut o = crate::text::q_join(&[b"{\"kind\":\"opaque\",\"seq\":", (i + 1).to_string().as_bytes(), b",\"head\":", &jstr(&it.head), b",\"lines\":", &str_list_json(&it.extra_lines), b",\"next\":"]);
+    let mut o = crate::text::q_join(&[
+        b"{\"kind\":\"opaque\",\"seq\":",
+        (i + 1).to_string().as_bytes(),
+        b",\"head\":",
+        &jstr(&it.head),
+        b",\"lines\":",
+        &str_list_json(&it.extra_lines),
+        b",\"next\":",
+    ]);
     o.extend_from_slice(&next_json(a, i));
     o.push(b'}');
     o
@@ -1140,7 +1379,13 @@ pub fn finding_json(a: &Art, i: usize) -> Vec<u8> {
     let it = &a.items[i];
     let sb = a.superseded_by.get(it.name());
     let sup = match &it.sup_name {
-        Some(n) => crate::text::q_join(&[b"{\"name\":", &jstr(n), b",\"reason\":", &jstr(it.sup_reason.as_deref().unwrap_or_default()), b"}"]),
+        Some(n) => crate::text::q_join(&[
+            b"{\"name\":",
+            &jstr(n),
+            b",\"reason\":",
+            &jstr(it.sup_reason.as_deref().unwrap_or_default()),
+            b"}",
+        ]),
         None => b"null".to_vec(),
     };
     let mut o = crate::text::q_join(&[
@@ -1265,7 +1510,11 @@ pub fn entry_json(a: &Art, i: usize, with_closed: bool) -> Vec<u8> {
                 b",\"closed\":true,\"closed_by\":",
                 &jstr(a.items[it.closed_by - 1].slug()),
                 b",\"close_reason\":",
-                &jstr(if c.verdict.is_some() || c.reason.is_some() { &reason } else { b"" }),
+                &jstr(if c.verdict.is_some() || c.reason.is_some() {
+                    &reason
+                } else {
+                    b""
+                }),
             ]));
         }
     }
@@ -1326,7 +1575,13 @@ pub fn entryitem_json(it: &Item) -> Vec<u8> {
 }
 
 pub fn board_json(u: &[u8], backlog: &Art, journal: &Art, with_rhythm: bool) -> Vec<u8> {
-    let mut o = crate::text::q_join(&[b"{\"unit\":", &jstr(u), b",\"backlog_present\":", jbool(backlog.preamble.is_some()), b",\"live\":["]);
+    let mut o = crate::text::q_join(&[
+        b"{\"unit\":",
+        &jstr(u),
+        b",\"backlog_present\":",
+        jbool(backlog.preamble.is_some()),
+        b",\"live\":[",
+    ]);
     let mut first = true;
     let mut threads: Vec<Vec<u8>> = Vec::new();
     for (i, it) in journal.items.iter().enumerate() {
@@ -1370,7 +1625,10 @@ pub fn board_json(u: &[u8], backlog: &Art, journal: &Art, with_rhythm: bool) -> 
     }
     o.push(b']');
     if with_rhythm {
-        let last = journal.items.iter().rposition(|it| it.kind() == Kind::Entry && it.rhythm.is_some());
+        let last = journal
+            .items
+            .iter()
+            .rposition(|it| it.kind() == Kind::Entry && it.rhythm.is_some());
         o.extend_from_slice(b",\"rhythm\":");
         match last {
             Some(i) => o.extend_from_slice(&crate::text::q_join(&[

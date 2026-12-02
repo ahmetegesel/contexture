@@ -9,7 +9,9 @@ use std::io::Write;
 use ctx_storage::sys::q;
 
 use crate::discovery::{space, trim, Reserved};
-use crate::listing::{alias_of, builtin_at, config_declared, module_dir, modules, verb_names, Drawer};
+use crate::listing::{
+    alias_of, builtin_at, config_declared, module_dir, modules, verb_names, Drawer,
+};
 
 /// The stream a help table goes to.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,8 +49,10 @@ pub fn pad10(v: &[u8]) -> Vec<u8> {
 }
 
 pub const CONFIG_LOAD: &[u8] = b"  ctx config load [--module=<ns>] [--json]  assemble effective workspace configuration; read only";
-pub const CONFIG_GET: &[u8] = b"  ctx config get <ns>.<key>        read one effective configuration value; read only";
-pub const CONFIG_SCHEMA: &[u8] = b"  ctx config schema [<ns>] [--json]  show declared configuration schemas; read only";
+pub const CONFIG_GET: &[u8] =
+    b"  ctx config get <ns>.<key>        read one effective configuration value; read only";
+pub const CONFIG_SCHEMA: &[u8] =
+    b"  ctx config schema [<ns>] [--json]  show declared configuration schemas; read only";
 pub const PACKAGE_INSTALL: &[u8] = b"  ctx package install [<package>]  install or update a package (a catalog name or a package root path; --as=<module>=<alias> renames a module; a driver package moves the record into its driver, --backup-old|--delete-old answering for the old copy and --driver-config=<key>=<value> setting the driver), or bare every declared one but the driver packages, on the human's explicit go at the act";
 pub const PACKAGE_UNINSTALL: &[u8] = b"  ctx package uninstall <package> [--keep-data|--delete-data] [--backup-old|--delete-old]  remove an installed package (its name or its package root path), its modules' data kept or deleted and a driver's old copy backed up or deleted as the human answers, the configured driver's record moved back into posix, on the human's explicit go at the act";
 pub const PACKAGE_LIST: &[u8] = b"  ctx package list                 the declared packages against the installed ones: versions, modules, aliases, drift, and kept data; read only";
@@ -86,18 +90,29 @@ struct Head {
 }
 
 fn slug(n: &[u8]) -> bool {
-    n.first().is_some_and(u8::is_ascii_alphanumeric) && n.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    n.first().is_some_and(u8::is_ascii_alphanumeric)
+        && n.iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
 impl Head {
     fn read_help(file: &[u8]) -> Head {
-        Head::parse(&std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default(), false)
+        Head::parse(
+            &std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default(),
+            false,
+        )
     }
 
     /// The one grammar: the builtin table's embedded header with a '#' before each key, or a
     /// help file's lines with the key at column 0.
     fn parse(bytes: &[u8], hash: bool) -> Head {
-        let mut h = Head { summary: Vec::new(), subs: Vec::new(), lines: Vec::new(), from: None, warns: Vec::new() };
+        let mut h = Head {
+            summary: Vec::new(),
+            subs: Vec::new(),
+            lines: Vec::new(),
+            from: None,
+            warns: Vec::new(),
+        };
         let (mut sec, mut skip): (Vec<u8>, bool) = (Vec::new(), false);
         let mut recs: Vec<&[u8]> = bytes.split(|&c| c == b'\n').collect();
         if recs.last().is_some_and(|l| l.is_empty()) {
@@ -124,9 +139,14 @@ impl Head {
                 if !slug(name) {
                     h.warns.push(q(&[b"subcommand '", name, b"' breaks the slug rule (letters, digits, underscore, and dash, starting with a letter or digit); its section is ignored"]));
                 } else if name == b"help" {
-                    h.warns.push(b"help is never a subcommand; its section is ignored".to_vec());
+                    h.warns
+                        .push(b"help is never a subcommand; its section is ignored".to_vec());
                 } else if h.subs.iter().any(|(n, _)| n == name) {
-                    h.warns.push(q(&[b"duplicate subcommand shadowed: ", name, b" (the first section wins)"]));
+                    h.warns.push(q(&[
+                        b"duplicate subcommand shadowed: ",
+                        name,
+                        b" (the first section wins)",
+                    ]));
                 } else {
                     skip = false;
                     sec = name.to_vec();
@@ -147,7 +167,11 @@ impl Head {
                 h.keep(&sec, b'h', trim(v));
             } else if let Some(v) = l.strip_prefix(b"help-from: ") {
                 if !sec.is_empty() {
-                    h.warns.push(q(&[b"help-from in subcommand '", &sec, b"' is ignored; the verb's declaration serves every section"]));
+                    h.warns.push(q(&[
+                        b"help-from in subcommand '",
+                        &sec,
+                        b"' is ignored; the verb's declaration serves every section",
+                    ]));
                 } else if h.from.is_none() {
                     h.from = Some(trim(v).to_vec());
                 }
@@ -160,14 +184,22 @@ impl Head {
         if v.is_empty() {
             return;
         }
-        match self.lines.iter_mut().find(|((s, kk), _)| s == sec && *kk == k) {
+        match self
+            .lines
+            .iter_mut()
+            .find(|((s, kk), _)| s == sec && *kk == k)
+        {
             Some((_, l)) => l.push(v.to_vec()),
             None => self.lines.push(((sec.to_vec(), k), vec![v.to_vec()])),
         }
     }
 
     fn kept(&self, sec: &[u8], k: u8) -> &[Vec<u8>] {
-        self.lines.iter().find(|((s, kk), _)| s == sec && *kk == k).map(|(_, l)| l.as_slice()).unwrap_or_default()
+        self.lines
+            .iter()
+            .find(|((s, kk), _)| s == sec && *kk == k)
+            .map(|(_, l)| l.as_slice())
+            .unwrap_or_default()
     }
 
     fn block(&self, sec: &[u8], k: u8, head: &[u8]) -> Vec<u8> {
@@ -191,21 +223,35 @@ impl Head {
         }
         o.extend_from_slice(b"\nsubcommands:\n");
         for (n, t) in &self.subs {
-            let d = if t.is_empty() { self.kept(n, b'u').first().cloned().unwrap_or_default() } else { t.clone() };
+            let d = if t.is_empty() {
+                self.kept(n, b'u').first().cloned().unwrap_or_default()
+            } else {
+                t.clone()
+            };
             if d.is_empty() {
                 o.extend_from_slice(&q(&[b"  ", n, b"\n"]));
             } else {
                 o.extend_from_slice(&q(&[b"  ", &pad10(n), b" ", &d, b"\n"]));
             }
         }
-        o.extend_from_slice(&q(&[b"\ndetail: ctx ", m, b" help ", v, b" <subcommand>\n"]));
+        o.extend_from_slice(&q(&[
+            b"\ndetail: ctx ",
+            m,
+            b" help ",
+            v,
+            b" <subcommand>\n",
+        ]));
         o
     }
 
     /// One declared section's table; none for a name no section declares.
     fn section(&self, m: &[u8], v: &[u8], s: &[u8]) -> Option<Vec<u8>> {
         let (_, t) = self.subs.iter().find(|(n, _)| !s.is_empty() && n == s)?;
-        let mut o = if t.is_empty() { q(&[b"ctx ", m, b" ", v, b" ", s, b"\n"]) } else { q(&[b"ctx ", m, b" ", v, b" ", s, b": ", t, b"\n"]) };
+        let mut o = if t.is_empty() {
+            q(&[b"ctx ", m, b" ", v, b" ", s, b"\n"])
+        } else {
+            q(&[b"ctx ", m, b" ", v, b" ", s, b": ", t, b"\n"])
+        };
         o.extend(self.block(s, b'u', b"usage"));
         o.extend(self.block(s, b'h', b"help"));
         Some(o)
@@ -222,7 +268,11 @@ pub struct Help<'a> {
 
 impl<'a> Help<'a> {
     pub fn new(d: &'a Drawer, r: &'a Reserved) -> Help<'a> {
-        Help { d, r, said: Vec::new() }
+        Help {
+            d,
+            r,
+            said: Vec::new(),
+        }
     }
 
     /// module_names: the listed modules, discovery's warnings printed.
@@ -248,7 +298,9 @@ impl<'a> Help<'a> {
     fn module_summary(&self, md: &[u8]) -> Vec<u8> {
         match builtin_at(self.d, md) {
             Some(b) => b.summary(),
-            None => crate::discovery::manifest(&q(&[md, b"/module"])).map(|m| m.summary).unwrap_or_default(),
+            None => crate::discovery::manifest(&q(&[md, b"/module"]))
+                .map(|m| m.summary)
+                .unwrap_or_default(),
         }
     }
 
@@ -256,8 +308,13 @@ impl<'a> Help<'a> {
     /// module's declared config verb, the help file otherwise.
     fn verb_summary(&self, md: &[u8], v: &[u8]) -> Vec<u8> {
         match builtin_at(self.d, md) {
-            Some(b) => b.verb(v).map(|x| crate::discovery::field(x.head, b"summary")).unwrap_or_default(),
-            None if v == b"config" && config_declared(md) => b"module configuration (load, get, set, unset, schema)".to_vec(),
+            Some(b) => b
+                .verb(v)
+                .map(|x| crate::discovery::field(x.head, b"summary"))
+                .unwrap_or_default(),
+            None if v == b"config" && config_declared(md) => {
+                b"module configuration (load, get, set, unset, schema)".to_vec()
+            }
             None => self.read_head(md, v).summary,
         }
     }
@@ -274,14 +331,31 @@ impl<'a> Help<'a> {
     /// The note an aliased module carries: ' (alias of <original> from package <package>)'.
     fn alias_note(&self, m: &[u8]) -> Vec<u8> {
         match alias_of(self.d, m) {
-            Some((o, p)) if !o.iter().chain(&p).any(|&c| matches!(c, b' ' | b'\t' | b'\n')) => q(&[b" (alias of ", &o, b" from package ", &p, b")"]),
+            Some((o, p))
+                if !o
+                    .iter()
+                    .chain(&p)
+                    .any(|&c| matches!(c, b' ' | b'\t' | b'\n')) =>
+            {
+                q(&[b" (alias of ", &o, b" from package ", &p, b")"])
+            }
             _ => Vec::new(),
         }
     }
 
     pub fn top(&self, to: To) {
         let mut o = TOP_HEAD.to_vec();
-        for l in [CONFIG_LOAD, CONFIG_GET, CONFIG_SCHEMA, PACKAGE_INSTALL, PACKAGE_UNINSTALL, PACKAGE_LIST, PACKAGE_CATALOG, PACKAGE_INFO, SEARCH] {
+        for l in [
+            CONFIG_LOAD,
+            CONFIG_GET,
+            CONFIG_SCHEMA,
+            PACKAGE_INSTALL,
+            PACKAGE_UNINSTALL,
+            PACKAGE_LIST,
+            PACKAGE_CATALOG,
+            PACKAGE_INFO,
+            SEARCH,
+        ] {
             o.extend_from_slice(&q(&[l, b"\n"]));
         }
         o.extend_from_slice(TOP_TAIL);
@@ -295,7 +369,14 @@ impl<'a> Help<'a> {
         let mut o = Vec::new();
         for n in mods {
             let s = self.module_summary(&self.dir_of(&n));
-            o.extend_from_slice(&q(&[b"  ", &pad10(&n), b" ", &s, &self.alias_note(&n), b"\n"]));
+            o.extend_from_slice(&q(&[
+                b"  ",
+                &pad10(&n),
+                b" ",
+                &s,
+                &self.alias_note(&n),
+                b"\n",
+            ]));
         }
         put(to, &o);
     }
@@ -303,7 +384,21 @@ impl<'a> Help<'a> {
     pub fn module(&self, m: &[u8], to: To) {
         let md = self.dir_of(m);
         let s = self.module_summary(&md);
-        put(to, &q(&[b"ctx ", m, b": ", &s, &self.alias_note(m), b"\n\nusage:\n  ctx ", m, b" <verb> [args...]\n  ctx ", m, b" help [<verb> [<sub>]]\n"]));
+        put(
+            to,
+            &q(&[
+                b"ctx ",
+                m,
+                b": ",
+                &s,
+                &self.alias_note(m),
+                b"\n\nusage:\n  ctx ",
+                m,
+                b" <verb> [args...]\n  ctx ",
+                m,
+                b" help [<verb> [<sub>]]\n",
+            ]),
+        );
         let verbs = self.verbs(&md);
         let mut o = b"\nverbs:\n".to_vec();
         if verbs.is_empty() {
@@ -312,7 +407,13 @@ impl<'a> Help<'a> {
             return;
         }
         for v in &verbs {
-            o.extend_from_slice(&q(&[b"  ", &pad10(v), b" ", &self.verb_summary(&md, v), b"\n"]));
+            o.extend_from_slice(&q(&[
+                b"  ",
+                &pad10(v),
+                b" ",
+                &self.verb_summary(&md, v),
+                b"\n",
+            ]));
         }
         o.extend_from_slice(&q(&[b"\ndetail: ctx ", m, b" help <verb>\n"]));
         put(to, &o);
@@ -349,12 +450,33 @@ impl<'a> Help<'a> {
     pub fn verb(&mut self, m: &[u8], v: &[u8], to: To) {
         let md = self.dir_of(m);
         if v == b"config" && config_declared(&md) {
-            put(to, &q(&[b"ctx ", m, b" config: module configuration (load, get, set, unset, schema)\n"]));
-            put(to, &crate::config::assembly::module_table(m, &q(&[b"ctx ", m, b" config"])));
+            put(
+                to,
+                &q(&[
+                    b"ctx ",
+                    m,
+                    b" config: module configuration (load, get, set, unset, schema)\n",
+                ]),
+            );
+            put(
+                to,
+                &crate::config::assembly::module_table(m, &q(&[b"ctx ", m, b" config"])),
+            );
             self.mark(&md, v);
             return;
         }
-        put(to, &q(&[b"ctx ", m, b" ", v, b": ", &self.verb_summary(&md, v), b"\n"]));
+        put(
+            to,
+            &q(&[
+                b"ctx ",
+                m,
+                b" ",
+                v,
+                b": ",
+                &self.verb_summary(&md, v),
+                b"\n",
+            ]),
+        );
         let h = self.head(m, &md, v, self.quiet(&md, v));
         put(to, &h.table(m, v));
         self.mark(&md, v);
@@ -365,7 +487,9 @@ impl<'a> Help<'a> {
     pub fn sub(&mut self, m: &[u8], v: &[u8], s: &[u8], to: To) {
         let md = self.dir_of(m);
         if v == b"config" && config_declared(&md) {
-            if let Some(t) = crate::config::assembly::module_section(m, &q(&[b"ctx ", m, b" config"]), s) {
+            if let Some(t) =
+                crate::config::assembly::module_section(m, &q(&[b"ctx ", m, b" config"]), s)
+            {
                 put(to, &t);
             }
             self.mark(&md, v);
@@ -382,7 +506,13 @@ impl<'a> Help<'a> {
     /// verb_subs: the declared section names, their warnings printed once in this run.
     pub fn subs(&mut self, m: &[u8], md: &[u8], v: &[u8]) -> Vec<Vec<u8>> {
         if v == b"config" && config_declared(md) {
-            return vec![b"load".to_vec(), b"get".to_vec(), b"set".to_vec(), b"unset".to_vec(), b"schema".to_vec()];
+            return vec![
+                b"load".to_vec(),
+                b"get".to_vec(),
+                b"set".to_vec(),
+                b"unset".to_vec(),
+                b"schema".to_vec(),
+            ];
         }
         let h = self.head(m, md, v, self.quiet(md, v));
         self.mark(md, v);
@@ -392,12 +522,24 @@ impl<'a> Help<'a> {
     /// verb_help_hook: a verb declaring 'help-from: code' run once in help mode, in process;
     /// any other value warns and the table stands.
     fn hook(&self, m: &[u8], md: &[u8], v: &[u8], s: &[u8], to: To) {
-        let Some(from) = self.read_head(md, v).from.filter(|f| !f.is_empty()) else { return };
+        let Some(from) = self.read_head(md, v).from.filter(|f| !f.is_empty()) else {
+            return;
+        };
         if from != b"code" {
-            err(&q(&[m, b" ", v, b": help-from '", &from, b"' is not code; the header table stands"]));
+            err(&q(&[
+                m,
+                b" ",
+                v,
+                b": help-from '",
+                &from,
+                b"' is not code; the header table stands",
+            ]));
             return;
         }
-        if let Some(c) = crate::discovery::manifest(&q(&[md, b"/module"])).ok().and_then(|man| man.commands.into_iter().find(|c| c.name == v)) {
+        if let Some(c) = crate::discovery::manifest(&q(&[md, b"/module"]))
+            .ok()
+            .and_then(|man| man.commands.into_iter().find(|c| c.name == v))
+        {
             crate::helphook::run_decl(self.d, m, md, v, s, to == To::Err, &c);
         }
     }
@@ -436,7 +578,10 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&h.table(b"m", b"v")), "\nusage:\n  ctx m v a\n\nhelp:\n  h1\n\nsubcommands:\n  one        first\n  two\n\ndetail: ctx m help v <subcommand>\n");
         assert_eq!(h.from.as_deref(), Some(&b"code"[..]));
         assert_eq!(h.warns.len(), 3);
-        assert_eq!(String::from_utf8_lossy(&h.section(b"m", b"v", b"one").unwrap_or_default()), "ctx m v one: first\n\nusage:\n  ctx m v one\n");
+        assert_eq!(
+            String::from_utf8_lossy(&h.section(b"m", b"v", b"one").unwrap_or_default()),
+            "ctx m v one: first\n\nusage:\n  ctx m v one\n"
+        );
         assert!(h.section(b"m", b"v", b"").is_none() && h.section(b"m", b"v", b"three").is_none());
     }
 

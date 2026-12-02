@@ -6,7 +6,9 @@
 
 use std::process::Command;
 
-use ctx_storage::sys::{alive_since, is_dir, is_file, mkdir_p, path_of, placed, q, remove_tree, writable};
+use ctx_storage::sys::{
+    alive_since, is_dir, is_file, mkdir_p, path_of, placed, q, remove_tree, writable,
+};
 
 use super::{held, part_command, rec_file, say, stop_noted, storage_vars, Out, Stop, S};
 use crate::config::writer::{apply, Mode};
@@ -58,13 +60,22 @@ pub(crate) fn last_line(p: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let body = b.strip_suffix(b"\n").unwrap_or(&b);
-    Some(body.rsplit(|&c| c == b'\n').next().unwrap_or_default().to_vec())
+    Some(
+        body.rsplit(|&c| c == b'\n')
+            .next()
+            .unwrap_or_default()
+            .to_vec(),
+    )
 }
 
 /// awk's numeric reading of a leading run of digits.
 pub(crate) fn num(b: &[u8]) -> u64 {
     let t = ctx_storage::conf::trim_start(b);
-    t.iter().take_while(|c| c.is_ascii_digit()).fold(0u64, |n, &c| n.saturating_mul(10).saturating_add((c - b'0') as u64))
+    t.iter()
+        .take_while(|c| c.is_ascii_digit())
+        .fold(0u64, |n, &c| {
+            n.saturating_mul(10).saturating_add((c - b'0') as u64)
+        })
 }
 
 /// cp -p: the bytes, then the mode and the times.
@@ -73,7 +84,11 @@ pub(crate) fn cp_p(from: &[u8], to: &[u8]) -> bool {
         return false;
     }
     if let Ok(m) = std::fs::metadata(path_of(from)) {
-        if let (Ok(a), Ok(md), Ok(f)) = (m.accessed(), m.modified(), std::fs::File::options().write(true).open(path_of(to))) {
+        if let (Ok(a), Ok(md), Ok(f)) = (
+            m.accessed(),
+            m.modified(),
+            std::fs::File::options().write(true).open(path_of(to)),
+        ) {
             let _ = f.set_times(std::fs::FileTimes::new().set_accessed(a).set_modified(md));
         }
     }
@@ -87,7 +102,11 @@ fn lines(p: &[u8]) -> Vec<Vec<u8>> {
 
 /// grep -vx <word>... over the pending file, written back through a stage.
 fn drop_pending(file: &[u8], words: &[&[u8]]) {
-    let kept: Vec<u8> = lines(file).into_iter().filter(|l| !words.contains(&l.as_slice())).flat_map(|l| q(&[&l, b"\n"])).collect();
+    let kept: Vec<u8> = lines(file)
+        .into_iter()
+        .filter(|l| !words.contains(&l.as_slice()))
+        .flat_map(|l| q(&[&l, b"\n"]))
+        .collect();
     let new = q(&[file, b".new"]);
     if std::fs::write(path_of(&new), kept).is_ok() {
         let _ = ctx_storage::sys::replace(&new, file);
@@ -127,7 +146,15 @@ pub(crate) struct Dl {
 }
 
 impl Dl {
-    pub fn new(ws: &[u8], label: &'static [u8], bin: &[u8], scr: &[u8], pkg: &[u8], pkg_root: &[u8], answer: &[u8]) -> Dl {
+    pub fn new(
+        ws: &[u8],
+        label: &'static [u8],
+        bin: &[u8],
+        scr: &[u8],
+        pkg: &[u8],
+        pkg_root: &[u8],
+        answer: &[u8],
+    ) -> Dl {
         Dl {
             ws: ws.to_vec(),
             label,
@@ -201,19 +228,36 @@ impl Dl {
         }
         self.run = run;
         super::hold_run(&self.run);
-        self.stamp = q(&[&ctx_storage::sys::local_time("%Y%m%d-%H%M%S"), b"-", pid.as_bytes()]);
-        std::fs::write(path_of(&q(&[&self.run, b"/stamp"])), q(&[&self.stamp, b"\n"])).is_ok()
+        self.stamp = q(&[
+            &ctx_storage::sys::local_time("%Y%m%d-%H%M%S"),
+            b"-",
+            pid.as_bytes(),
+        ]);
+        std::fs::write(
+            path_of(&q(&[&self.run, b"/stamp"])),
+            q(&[&self.stamp, b"\n"]),
+        )
+        .is_ok()
     }
 
     /// dl_core_exec: a storage core tool from the workspace root, the scratch root and the
     /// freeze token exported into it when given.
-    pub(crate) fn core_cmd(&self, scratch: Option<&[u8]>, token: bool, tool: &[u8], args: &[&[u8]]) -> (Command, Command) {
+    pub(crate) fn core_cmd(
+        &self,
+        scratch: Option<&[u8]>,
+        token: bool,
+        tool: &[u8],
+        args: &[&[u8]],
+    ) -> (Command, Command) {
         let make = || {
             let mut c = Command::new(path_of(&placed(&q(&[&self.core, b"/", tool]))));
             for a in args {
                 c.arg(path_of(a));
             }
-            c.current_dir(path_of(&self.ws)).env_remove("CTX_DIR").env("CTX_ROOT", path_of(&self.ws)).env("CTX_STORE_WORKSPACE", path_of(&self.ws));
+            c.current_dir(path_of(&self.ws))
+                .env_remove("CTX_DIR")
+                .env("CTX_ROOT", path_of(&self.ws))
+                .env("CTX_STORE_WORKSPACE", path_of(&self.ws));
             if let Some(s) = scratch {
                 c.env("CTX_SCRATCH_ROOT", path_of(s));
             }
@@ -225,19 +269,50 @@ impl Dl {
         (make(), make())
     }
 
-    fn tool(&self, scratch: Option<&[u8]>, token: bool, tool: &[u8], args: &[&[u8]], out: &[u8], err: &[u8]) -> S<i32> {
-        held(self.core_cmd(scratch, token, tool, args), Out::Files(&self.scr_file(out), &self.scr_file(err)), self.note_dir())
+    fn tool(
+        &self,
+        scratch: Option<&[u8]>,
+        token: bool,
+        tool: &[u8],
+        args: &[&[u8]],
+        out: &[u8],
+        err: &[u8],
+    ) -> S<i32> {
+        held(
+            self.core_cmd(scratch, token, tool, args),
+            Out::Files(&self.scr_file(out), &self.scr_file(err)),
+            self.note_dir(),
+        )
     }
 
     /// dl_move <run subfolder> <store-move arguments>...
     pub fn mv(&self, sub: &[u8], args: &[&[u8]]) -> S<i32> {
-        self.tool(Some(sub), true, b"store-move", args, b"move.out", b"move.err")
+        self.tool(
+            Some(sub),
+            true,
+            b"store-move",
+            args,
+            b"move.out",
+            b"move.err",
+        )
     }
 
     /// dl_take <source> <target>: the storage moving freeze for this run.
     pub fn take(&mut self, src: &[u8], tgt: &[u8]) -> S<i32> {
         let pid = std::process::id().to_string();
-        let rc = self.tool(None, false, b"driver-resolver", &[&q(&[b"--driver=", src]), b"move-freeze", pid.as_bytes(), tgt], b"take.out", b"take.err")?;
+        let rc = self.tool(
+            None,
+            false,
+            b"driver-resolver",
+            &[
+                &q(&[b"--driver=", src]),
+                b"move-freeze",
+                pid.as_bytes(),
+                tgt,
+            ],
+            b"take.out",
+            b"take.err",
+        )?;
         if rc == 0 {
             self.token = true;
         }
@@ -250,7 +325,16 @@ impl Dl {
             return Ok(0);
         }
         let pid = std::process::id().to_string();
-        let rc = held(self.core_cmd(None, false, b"driver-resolver", &[b"move-release", pid.as_bytes()]), Out::Null(&self.scr_file(b"release.err")), self.note_dir())?;
+        let rc = held(
+            self.core_cmd(
+                None,
+                false,
+                b"driver-resolver",
+                &[b"move-release", pid.as_bytes()],
+            ),
+            Out::Null(&self.scr_file(b"release.err")),
+            self.note_dir(),
+        )?;
         if rc == 0 {
             self.token = false;
         }
@@ -268,18 +352,39 @@ impl Dl {
         if rc != 0 {
             return None;
         }
-        Some(ctx_storage::datafile::records(&out).into_iter().map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec()).collect())
+        Some(
+            ctx_storage::datafile::records(&out)
+                .into_iter()
+                .map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec())
+                .collect(),
+        )
     }
 
     /// dl_count <driver>: each namespace's key count through the driver, unknown when a count
     /// fails; none when the namespace listing fails.
     pub fn count(&self, driver: &[u8]) -> S<Option<Counts>> {
-        let Some(nss) = self.namespaces() else { return Ok(None) };
+        let Some(nss) = self.namespaces() else {
+            return Ok(None);
+        };
         let mut v = Vec::new();
         for ns in nss.into_iter().filter(|n| !n.is_empty()) {
-            let rc = self.tool(None, false, b"store-clear", &[b"count", &q(&[b"--driver=", driver]), &ns], b"count.out", b"count.err")?;
+            let rc = self.tool(
+                None,
+                false,
+                b"store-clear",
+                &[b"count", &q(&[b"--driver=", driver]), &ns],
+                b"count.out",
+                b"count.err",
+            )?;
             let n = slurp(&self.scr_file(b"count.out"));
-            v.push((ns, if rc == 0 && !n.is_empty() { n } else { b"unknown".to_vec() }));
+            v.push((
+                ns,
+                if rc == 0 && !n.is_empty() {
+                    n
+                } else {
+                    b"unknown".to_vec()
+                },
+            ));
         }
         Ok(Some(v))
     }
@@ -294,7 +399,14 @@ impl Dl {
             return Ok(());
         }
         let subj = q(&[subject, b": ", &h, b"; back it up or delete it"]);
-        match crate::config::answer::choose(self.label, &subj, b"backup", b"--backup-old", b"delete", b"--delete-old") {
+        match crate::config::answer::choose(
+            self.label,
+            &subj,
+            b"backup",
+            b"--backup-old",
+            b"delete",
+            b"--delete-old",
+        ) {
             Ok(w) => {
                 self.answer = w;
                 Ok(())
@@ -306,7 +418,15 @@ impl Dl {
     /// dl_hook <part> <hook> <version> <direction> [<old copy> [<backup folder>]]: a driver
     /// hook as a held child, never with the freeze token, a storage variable, or a module tag or folder;
     /// a missing hook answers 0; line holds its first stderr line.
-    pub fn hook(&mut self, part: &[u8], hook: &[u8], version: &[u8], direction: &[u8], old: &[u8], backup: &[u8]) -> S<i32> {
+    pub fn hook(
+        &mut self,
+        part: &[u8],
+        hook: &[u8],
+        version: &[u8],
+        direction: &[u8],
+        old: &[u8],
+        backup: &[u8],
+    ) -> S<i32> {
         self.line.clear();
         let file = q(&[part, b"/hooks/", hook]);
         if !is_file(&file) {
@@ -337,7 +457,11 @@ impl Dl {
                 c.env("CTX_DRIVER_BACKUP", path_of(backup));
             }
         };
-        let rc = held(part_command(&file, false, &setup), Out::Files(&self.scr_file(b"hook.out"), &self.scr_file(b"hook.err")), self.note_dir())?;
+        let rc = held(
+            part_command(&file, false, &setup),
+            Out::Files(&self.scr_file(b"hook.out"), &self.scr_file(b"hook.err")),
+            self.note_dir(),
+        )?;
         self.line = first(&self.scr_file(b"hook.err"));
         Ok(rc)
     }
@@ -345,10 +469,20 @@ impl Dl {
     /// dl_finish_out <driver> <version> <backup|delete>: the driver's finish out; done says
     /// what it did with its own storage.
     pub fn finish_out(&mut self, driver: &[u8], version: &[u8], ans: &[u8]) -> S<i32> {
-        let part = q(&[&self.ws, b"/.contexture/extensions/storage/drivers/", driver]);
+        let part = q(&[
+            &self.ws,
+            b"/.contexture/extensions/storage/drivers/",
+            driver,
+        ]);
         let mut b = Vec::new();
         if ans == b"backup" {
-            b = q(&[&self.ws, b"/.contexture/backups/move-", &self.stamp, b"/@", driver]);
+            b = q(&[
+                &self.ws,
+                b"/.contexture/backups/move-",
+                &self.stamp,
+                b"/@",
+                driver,
+            ]);
             if !mkdir_p(&b) {
                 self.line = b"the backup folder cannot be made in the drawer".to_vec();
                 return Ok(2);
@@ -376,7 +510,10 @@ impl Dl {
 
     /// dl_conf_save: the configuration's bytes and mode (or its absence) saved in the run folder.
     pub fn conf_save(&mut self) -> bool {
-        let (saved, expect) = (self.run_file(b"config.saved"), self.run_file(b"config.expect"));
+        let (saved, expect) = (
+            self.run_file(b"config.saved"),
+            self.run_file(b"config.expect"),
+        );
         let _ = std::fs::remove_file(path_of(&saved));
         let _ = std::fs::remove_file(path_of(&expect));
         if is_file(&self.conf()) && !cp_p(&self.conf(), &saved) {
@@ -455,7 +592,11 @@ impl Dl {
         self.conf_saved = false;
         let saved = self.run_file(b"config.saved");
         let expect = self.run_file(b"config.expect");
-        let s: Vec<u8> = if is_file(&saved) { saved } else { b"-".to_vec() };
+        let s: Vec<u8> = if is_file(&saved) {
+            saved
+        } else {
+            b"-".to_vec()
+        };
         let rc = if is_file(&expect) {
             match apply(&self.drawer, &s, Mode::Restore(&expect)) {
                 Ok(()) => 0,
@@ -472,8 +613,18 @@ impl Dl {
         if rc != 3 {
             return rc;
         }
-        for k in lines(&self.run_file(b"config.keys")).into_iter().filter(|k| !k.is_empty()) {
-            let v = if s != b"-" { ctx_storage::conf::get_file(&s, &k).ok().flatten().filter(|v| !v.is_empty()) } else { None };
+        for k in lines(&self.run_file(b"config.keys"))
+            .into_iter()
+            .filter(|k| !k.is_empty())
+        {
+            let v = if s != b"-" {
+                ctx_storage::conf::get_file(&s, &k)
+                    .ok()
+                    .flatten()
+                    .filter(|v| !v.is_empty())
+            } else {
+                None
+            };
             let r = match v {
                 Some(v) => apply(&self.drawer, &k, Mode::Set(&v)),
                 None => apply(&self.drawer, &k, Mode::Unset),
@@ -491,7 +642,12 @@ impl Dl {
         let mut v = Vec::new();
         for f in super::state_records(&self.state) {
             let l = rec_file(&f);
-            let (p, ver, k, d) = (super::first2(&l, b"package"), super::first2(&l, b"version"), super::first2(&l, b"kind"), super::first2(&l, b"driver"));
+            let (p, ver, k, d) = (
+                super::first2(&l, b"package"),
+                super::first2(&l, b"version"),
+                super::first2(&l, b"kind"),
+                super::first2(&l, b"driver"),
+            );
             if k == b"driver" && !p.is_empty() && !d.is_empty() {
                 v.push((p, d, ver));
             }
@@ -528,9 +684,20 @@ impl Dl {
         }
         let mut parts: Vec<Vec<u8>> = Vec::new();
         for (ns, w) in &self.written {
-            let d = deleted.iter().find(|(k, _)| k == ns).map(|(_, n)| *n).unwrap_or(0);
+            let d = deleted
+                .iter()
+                .find(|(k, _)| k == ns)
+                .map(|(_, n)| *n)
+                .unwrap_or(0);
             if *w > 0 || d > 0 {
-                parts.push(q(&[ns, b" ", w.to_string().as_bytes(), b" written, ", d.to_string().as_bytes(), b" deleted"]));
+                parts.push(q(&[
+                    ns,
+                    b" ",
+                    w.to_string().as_bytes(),
+                    b" written, ",
+                    d.to_string().as_bytes(),
+                    b" deleted",
+                ]));
             }
         }
         parts.join(&b"; "[..])
@@ -619,10 +786,21 @@ impl Dl {
         for d in self.runs().into_iter().filter(|d| self.dead(d)) {
             stop_noted(&d);
         }
-        let rc = self.tool(None, false, b"driver-resolver", &[b"move-state"], b"state.out", b"state.err")?;
+        let rc = self.tool(
+            None,
+            false,
+            b"driver-resolver",
+            &[b"move-state"],
+            b"state.out",
+            b"state.err",
+        )?;
         let line = slurp(&self.scr_file(b"state.out"));
         if rc != 0 {
-            self.err(&q(&[b"the storage moving state cannot be read (", &first(&self.scr_file(b"state.err")), b")"]));
+            self.err(&q(&[
+                b"the storage moving state cannot be read (",
+                &first(&self.scr_file(b"state.err")),
+                b")",
+            ]));
             return Ok(2);
         }
         if line == b"free" {
@@ -630,7 +808,11 @@ impl Dl {
             self.err(b"storage is being moved by another run; retry after that move ends (ERR_STORAGE_LOCKED)");
             return Ok(2);
         } else if let Some(d) = line.strip_prefix(b"held ") {
-            self.err(&q(&[b"storage is being moved to driver '", d, b"' by another run; retry after that move ends (ERR_STORAGE_LOCKED)"]));
+            self.err(&q(&[
+                b"storage is being moved to driver '",
+                d,
+                b"' by another run; retry after that move ends (ERR_STORAGE_LOCKED)",
+            ]));
             return Ok(2);
         } else if let Some(t) = line.strip_prefix(b"stale ") {
             let rc = self.stale(t)?;
@@ -648,7 +830,11 @@ impl Dl {
     /// release.
     fn clear(&mut self, src: &[u8]) -> S<i32> {
         if self.take(src, b"posix")? != 0 {
-            self.err(&q(&[b"the freeze a stopped move left cannot be cleared (", &first(&self.scr_file(b"take.err")), b")"]));
+            self.err(&q(&[
+                b"the freeze a stopped move left cannot be cleared (",
+                &first(&self.scr_file(b"take.err")),
+                b")",
+            ]));
             return Ok(2);
         }
         self.release()
@@ -656,7 +842,11 @@ impl Dl {
 
     fn runs(&self) -> Vec<Vec<u8>> {
         let tmp = q(&[&self.ws, b"/.contexture/tmp"]);
-        super::listed(&tmp).into_iter().filter(|n| n.starts_with(b"driver-run.")).map(|n| q(&[&tmp, b"/", &n])).collect()
+        super::listed(&tmp)
+            .into_iter()
+            .filter(|n| n.starts_with(b"driver-run."))
+            .map(|n| q(&[&tmp, b"/", &n]))
+            .collect()
     }
 
     /// dl_kept_for <driver>: a stopped run's folder holds an unfinished step of a move into it.
@@ -664,7 +854,11 @@ impl Dl {
         self.runs().iter().any(|d| {
             let (pending, run) = (q(&[d, b"/pending"]), q(&[d, b"/run"]));
             let full = std::fs::metadata(path_of(&pending)).is_ok_and(|m| m.len() > 0);
-            full && is_file(&run) && rec_file(&run).first().and_then(|r| r.f.get(1)).is_some_and(|f| f == driver)
+            full && is_file(&run)
+                && rec_file(&run)
+                    .first()
+                    .and_then(|r| r.f.get(1))
+                    .is_some_and(|f| f == driver)
         })
     }
 
@@ -677,12 +871,25 @@ impl Dl {
             let mut what = b"the record reads from posix".to_vec();
             if let Some((p, d, v)) = self.driver_pkgs().into_iter().next() {
                 let Some(counts) = self.count(&d)? else {
-                    self.err(b"the namespaces cannot be listed, so the stopped move cannot be recovered");
+                    self.err(
+                        b"the namespaces cannot be listed, so the stopped move cannot be recovered",
+                    );
                     return Ok(2);
                 };
                 if !holding(&counts).is_empty() {
-                    self.ask(&counts, &q(&[b"a stopped move back into posix left the '", &d, b"' driver's own storage, the old copy"]))?;
-                    let ans = if self.answer.is_empty() { b"backup".to_vec() } else { self.answer.clone() };
+                    self.ask(
+                        &counts,
+                        &q(&[
+                            b"a stopped move back into posix left the '",
+                            &d,
+                            b"' driver's own storage, the old copy",
+                        ]),
+                    )?;
+                    let ans = if self.answer.is_empty() {
+                        b"backup".to_vec()
+                    } else {
+                        self.answer.clone()
+                    };
                     if self.finish_out(&d, &v, &ans)? != 0 {
                         self.err(&q(&[
                             b"found a move back into posix stopped after its switch, but the '",
@@ -695,11 +902,20 @@ impl Dl {
                         ]));
                         return Ok(2);
                     }
-                    what = q(&[&what, b"; the '", &d, b"' driver's own storage ", &self.done]);
+                    what = q(&[
+                        &what,
+                        b"; the '",
+                        &d,
+                        b"' driver's own storage ",
+                        &self.done,
+                    ]);
                 }
                 what = q(&[&what, b"; ", &p, b" stays installed, not configured"]);
             }
-            self.note(&q(&[b"recovered a move back into posix stopped after its switch: ", &what]));
+            self.note(&q(&[
+                b"recovered a move back into posix stopped after its switch: ",
+                &what,
+            ]));
         } else if t == c.as_slice() {
             if self.kept_for(t) {
                 return Ok(0);
@@ -707,22 +923,46 @@ impl Dl {
             if self.clear(b"posix")? != 0 {
                 return Ok(2);
             }
-            self.note(&q(&[b"recovered a move into '", t, b"' stopped after its switch: the record reads from '", t, b"' and nothing was left to finish"]));
+            self.note(&q(&[
+                b"recovered a move into '",
+                t,
+                b"' stopped after its switch: the record reads from '",
+                t,
+                b"' and nothing was left to finish",
+            ]));
         } else if t == b"posix" {
             if self.take(&c, b"posix")? != 0 {
-                self.err(&q(&[b"the freeze a stopped move left cannot be cleared (", &first(&self.scr_file(b"take.err")), b")"]));
+                self.err(&q(&[
+                    b"the freeze a stopped move left cannot be cleared (",
+                    &first(&self.scr_file(b"take.err")),
+                    b")",
+                ]));
                 return Ok(2);
             }
             let Some(nss) = self.namespaces() else {
                 self.release_now();
-                self.err(b"the namespaces cannot be listed, so the stopped move cannot be recovered");
+                self.err(
+                    b"the namespaces cannot be listed, so the stopped move cannot be recovered",
+                );
                 return Ok(2);
             };
             let mut n: u64 = 0;
             for ns in nss.into_iter().filter(|n| !n.is_empty()) {
-                if self.tool(None, true, b"store-clear", &[b"namespace", b"--driver=posix", &ns], b"clear.out", b"clear.err")? != 0 {
+                if self.tool(
+                    None,
+                    true,
+                    b"store-clear",
+                    &[b"namespace", b"--driver=posix", &ns],
+                    b"clear.out",
+                    b"clear.err",
+                )? != 0
+                {
                     self.release_now();
-                    self.err(&q(&[b"the partial posix copy a stopped move back left cannot be deleted (", &first(&self.scr_file(b"clear.err")), b")"]));
+                    self.err(&q(&[
+                        b"the partial posix copy a stopped move back left cannot be deleted (",
+                        &first(&self.scr_file(b"clear.err")),
+                        b")",
+                    ]));
                     return Ok(2);
                 }
                 n += num(&slurp(&self.scr_file(b"clear.out")));
@@ -740,15 +980,32 @@ impl Dl {
             if let Some((p, d, v)) = self.driver_pkgs().into_iter().find(|(_, d, _)| d == t) {
                 let part = q(&[&self.ws, b"/.contexture/extensions/storage/drivers/", &d]);
                 if self.hook(&part, b"cleanup", &v, b"in", b"", b"")? != 0 {
-                    self.err(&q(&[b"found a move into '", &d, b"' stopped before its switch, but the driver's cleanup failed (", &self.line, b")"]));
+                    self.err(&q(&[
+                        b"found a move into '",
+                        &d,
+                        b"' stopped before its switch, but the driver's cleanup failed (",
+                        &self.line,
+                        b")",
+                    ]));
                     return Ok(2);
                 }
-                what = q(&[b"the driver's cleanup removed what the move made; ", &p, b" stays installed, not configured"]);
+                what = q(&[
+                    b"the driver's cleanup removed what the move made; ",
+                    &p,
+                    b" stays installed, not configured",
+                ]);
             }
             if self.clear(b"posix")? != 0 {
                 return Ok(2);
             }
-            self.note(&q(&[b"recovered a move into '", t, b"' stopped before its switch: the record reads from '", &c, b"'; ", &what]));
+            self.note(&q(&[
+                b"recovered a move into '",
+                t,
+                b"' stopped before its switch: the record reads from '",
+                &c,
+                b"'; ",
+                &what,
+            ]));
         }
         Ok(0)
     }
@@ -758,7 +1015,11 @@ impl Dl {
     /// A stopped run's folder: its pid in its name, never this run's, gone.
     fn dead(&self, d: &[u8]) -> bool {
         let p = d.rsplit(|&c| c == b'.').next().unwrap_or_default();
-        is_dir(d) && !p.is_empty() && p.iter().all(u8::is_ascii_digit) && p != std::process::id().to_string().as_bytes() && !alive_since(p, d)
+        is_dir(d)
+            && !p.is_empty()
+            && p.iter().all(u8::is_ascii_digit)
+            && p != std::process::id().to_string().as_bytes()
+            && !alive_since(p, d)
     }
 
     fn kept(&mut self) -> S<i32> {
@@ -767,7 +1028,8 @@ impl Dl {
                 continue;
             }
             stop_noted(&d);
-            let full = std::fs::metadata(path_of(&q(&[&d, b"/pending"]))).is_ok_and(|m| m.len() > 0);
+            let full =
+                std::fs::metadata(path_of(&q(&[&d, b"/pending"]))).is_ok_and(|m| m.len() > 0);
             if full && is_file(&q(&[&d, b"/run"])) {
                 let rc = self.kept_finish(&d)?;
                 if rc != 0 {
@@ -781,15 +1043,24 @@ impl Dl {
 
     fn kept_finish(&mut self, d: &[u8]) -> S<i32> {
         let runf = std::fs::read(path_of(&q(&[d, b"/run"]))).unwrap_or_default();
-        let Some(nl) = runf.iter().position(|&c| c == b'\n') else { return Ok(0) };
+        let Some(nl) = runf.iter().position(|&c| c == b'\n') else {
+            return Ok(0);
+        };
         let f = ctx_storage::datafile::awk_fields(&runf[..nl]);
         let at = |i: usize| f.get(i).map(|s| s.to_vec()).unwrap_or_default();
         let (pkg, drv) = (at(0), at(1));
-        let ver: Vec<u8> = if f.len() > 3 { f[2..].join(&b' ') } else { at(2) };
+        let ver: Vec<u8> = if f.len() > 3 {
+            f[2..].join(&b' ')
+        } else {
+            at(2)
+        };
         if crate::config::effective_driver(&self.drawer) != drv {
             return Ok(0);
         }
-        let stamp = lines(&q(&[d, b"/stamp"])).into_iter().next().unwrap_or_default();
+        let stamp = lines(&q(&[d, b"/stamp"]))
+            .into_iter()
+            .next()
+            .unwrap_or_default();
         let pending = q(&[d, b"/pending"]);
         let sub = q(&[d, b"/in"]);
         let mut said = Vec::new();
@@ -807,7 +1078,16 @@ impl Dl {
             Vec::new()
         };
         if holds(&pending, b"retire") {
-            self.ask(&counts, &q(&[b"a stopped run of '", &pkg, b"' left the old posix copy of the record it moved into '", &drv, b"'"]))?;
+            self.ask(
+                &counts,
+                &q(&[
+                    b"a stopped run of '",
+                    &pkg,
+                    b"' left the old posix copy of the record it moved into '",
+                    &drv,
+                    b"'",
+                ]),
+            )?;
             if self.take(b"posix", &drv)? != 0 {
                 self.err(&q(&[b"a stopped run's old copy step cannot be finished: the freeze cannot be taken (", &first(&self.scr_file(b"take.err")), b")"]));
                 return Ok(2);
@@ -821,16 +1101,32 @@ impl Dl {
                     why = first(&self.scr_file(b"move.err"));
                 }
             }
-            let ans = if self.answer.is_empty() { b"backup".to_vec() } else { self.answer.clone() };
-            let rc = if why.is_empty() { self.mv(&sub, &[b"retire", b"posix", &ans, &stamp])? } else { self.mv(&sub, &[b"retire", b"posix", b"backup", &stamp, b"--rescan"])? };
+            let ans = if self.answer.is_empty() {
+                b"backup".to_vec()
+            } else {
+                self.answer.clone()
+            };
+            let rc = if why.is_empty() {
+                self.mv(&sub, &[b"retire", b"posix", &ans, &stamp])?
+            } else {
+                self.mv(&sub, &[b"retire", b"posix", b"backup", &stamp, b"--rescan"])?
+            };
             if rc != 0 {
                 self.release_now();
-                self.err(&q(&[b"a stopped run's old copy step cannot be finished (", &first(&self.scr_file(b"move.err")), b"); its run state stays for the next driver package run"]));
+                self.err(&q(&[
+                    b"a stopped run's old copy step cannot be finished (",
+                    &first(&self.scr_file(b"move.err")),
+                    b"); its run state stays for the next driver package run",
+                ]));
                 return Ok(2);
             }
             self.release()?;
             let last = last_line(&self.scr_file(b"move.out")).unwrap_or_default();
-            said = if said.is_empty() { last } else { q(&[&said, b"; ", &last]) };
+            said = if said.is_empty() {
+                last
+            } else {
+                q(&[&said, b"; ", &last])
+            };
             drop_pending(&pending, &[b"check", b"retire"]);
             if !why.is_empty() {
                 self.err(&q(&[
@@ -849,20 +1145,42 @@ impl Dl {
         if holds(&pending, b"finish") {
             let part = q(&[&self.ws, b"/.contexture/extensions/storage/drivers/", &drv]);
             if self.hook(&part, b"finish", &ver, b"in", b"", b"")? != 0 {
-                self.err(&q(&[b"a stopped run's driver finish cannot be completed (", &self.line, b")"]));
+                self.err(&q(&[
+                    b"a stopped run's driver finish cannot be completed (",
+                    &self.line,
+                    b")",
+                ]));
                 return Ok(2);
             }
-            said = if said.is_empty() { b"the driver's finish ran".to_vec() } else { q(&[&said, b"; the driver's finish ran"]) };
+            said = if said.is_empty() {
+                b"the driver's finish ran".to_vec()
+            } else {
+                q(&[&said, b"; the driver's finish ran"])
+            };
         }
-        let said = if said.is_empty() { b"nothing remained".to_vec() } else { said };
-        self.note(&q(&[b"finished what a stopped run of '", &pkg, b"' left after its verify: ", &said]));
+        let said = if said.is_empty() {
+            b"nothing remained".to_vec()
+        } else {
+            said
+        };
+        self.note(&q(&[
+            b"finished what a stopped run of '",
+            &pkg,
+            b"' left after its verify: ",
+            &said,
+        ]));
         Ok(0)
     }
 }
 
 /// dl_holding <counts>: the namespaces holding a key (or whose count failed), for a line.
 pub(crate) fn holding(counts: &Counts) -> Vec<u8> {
-    counts.iter().filter(|(_, n)| n != b"0").map(|(ns, n)| q(&[ns, b" (", &super::keys_text(n), b")"])).collect::<Vec<_>>().join(&b", "[..])
+    counts
+        .iter()
+        .filter(|(_, n)| n != b"0")
+        .map(|(ns, n)| q(&[ns, b" (", &super::keys_text(n), b")"]))
+        .collect::<Vec<_>>()
+        .join(&b", "[..])
 }
 
 /// dl_carried <run subfolder>: the keys a move copied, summed over its namespaces.

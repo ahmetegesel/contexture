@@ -1,12 +1,13 @@
 //! ctx unit stamp: the unit's anchor bumped and its anchor line appended, then the stamp point's
 //! hooks and the transition printed.
 
-
 use super::wire::{self, cat, line, out};
 use super::write_wire::{self, Payload};
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
-    let Some(unit) = args.first() else { return usage() };
+    let Some(unit) = args.first() else {
+        return usage();
+    };
     if !wire::slug_ok(unit) {
         return usage();
     }
@@ -32,7 +33,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     let cur = write_wire::field(&a.out, b"current_anchor");
     let prev = write_wire::field(&a.out, b"previous_anchor");
-    if !write_wire::point(root, b"stamp", &[(b"CTX_UNIT", unit), (b"CTX_ANCHOR", &cur)]) {
+    if !write_wire::point(
+        root,
+        b"stamp",
+        &[(b"CTX_UNIT", unit), (b"CTX_ANCHOR", &cur)],
+    ) {
         line(b"ERROR: stamp point failed (block hook)");
         return 1;
     }

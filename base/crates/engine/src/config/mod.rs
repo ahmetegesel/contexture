@@ -26,7 +26,10 @@ pub(crate) fn emit(b: &[u8]) -> i32 {
     }
     match ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
         Ok(()) => 0,
-        Err(_) => say(2, b"config: error: the answer cannot be written (ERR_STORAGE_WRITE)"),
+        Err(_) => say(
+            2,
+            b"config: error: the answer cannot be written (ERR_STORAGE_WRITE)",
+        ),
     }
 }
 
@@ -93,7 +96,12 @@ pub(crate) fn effective_driver(ctx: &[u8]) -> Vec<u8> {
 
 /// The install records a glob `<state>/*.files` lists, in byte order.
 fn state_files(dir: &[u8]) -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = names(dir).unwrap_or_default().into_iter().filter(|n| n.first() != Some(&b'.') && n.ends_with(b".files")).map(|n| q(&[dir, b"/", &n])).collect();
+    let mut v: Vec<Vec<u8>> = names(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.') && n.ends_with(b".files"))
+        .map(|n| q(&[dir, b"/", &n]))
+        .collect();
     v.sort();
     v.retain(|f| ctx_storage::sys::is_file(f));
     v
@@ -101,5 +109,8 @@ fn state_files(dir: &[u8]) -> Vec<Vec<u8>> {
 
 /// An install record's lines, each read alike in LF and CRLF.
 fn record_lines(b: &[u8]) -> Vec<&[u8]> {
-    ctx_storage::conf::records(b).into_iter().map(|l| l.strip_suffix(b"\r").unwrap_or(l)).collect()
+    ctx_storage::conf::records(b)
+        .into_iter()
+        .map(|l| l.strip_suffix(b"\r").unwrap_or(l))
+        .collect()
 }

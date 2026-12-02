@@ -34,14 +34,19 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         } else if a == b"--json" {
             json = true;
         } else if a.first() == Some(&b'-') {
-            return says(&lbl, &wire::cat(&[b"unknown flag '", &wire::escape(a), b"' (", usage(), b")"]));
+            return says(
+                &lbl,
+                &wire::cat(&[b"unknown flag '", &wire::escape(a), b"' (", usage(), b")"]),
+            );
         } else if query.is_some() {
             return says(&lbl, b"search takes one query");
         } else {
             query = Some(a);
         }
     }
-    let Some(query) = query else { return says(&lbl, usage()) };
+    let Some(query) = query else {
+        return says(&lbl, usage());
+    };
     if query.is_empty() {
         return says(&lbl, usage());
     }
@@ -49,18 +54,42 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return says(&lbl, b"a query holds no newline or carriage return");
     }
     if limit.is_empty() || !limit.iter().all(u8::is_ascii_digit) || limit[0] == b'0' {
-        return says(&lbl, &wire::cat(&[b"--limit takes a positive whole number, not '", &wire::escape(&limit), b"'"]));
+        return says(
+            &lbl,
+            &wire::cat(&[
+                b"--limit takes a positive whole number, not '",
+                &wire::escape(&limit),
+                b"'",
+            ]),
+        );
     }
     let store = Store::open(root, wire::NS);
     let modes = match store.modes() {
         Ok(v) => v,
         Err(f) => return wire::frame(&lbl, &f),
     };
-    let names: Vec<Vec<u8>> = modes.split(|&c| c == b'\n').filter(|l| !l.is_empty()).map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec()).collect();
+    let names: Vec<Vec<u8>> = modes
+        .split(|&c| c == b'\n')
+        .filter(|l| !l.is_empty())
+        .map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec())
+        .collect();
     let fanout = !ctx_storage::sys::env_bytes("CTX_SEARCH_FANOUT").is_empty();
     if !names.iter().any(|n| n == &mode) && !fanout {
-        let list = names.iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect::<Vec<_>>().join(", ");
-        return says(&lbl, &wire::cat(&[b"mode '", &wire::escape(&mode), b"' cannot answer the store (it answers: ", list.as_bytes(), b")"]));
+        let list = names
+            .iter()
+            .map(|n| String::from_utf8_lossy(n).into_owned())
+            .collect::<Vec<_>>()
+            .join(", ");
+        return says(
+            &lbl,
+            &wire::cat(&[
+                b"mode '",
+                &wire::escape(&mode),
+                b"' cannot answer the store (it answers: ",
+                list.as_bytes(),
+                b")",
+            ]),
+        );
     }
     let keys = match wire::keys(&store, b"containers/", &lbl) {
         Ok(v) => v,
@@ -79,7 +108,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             live.push(k.strip_prefix(b"containers/").unwrap_or(k).to_vec());
         }
     }
-    let lvl = if live.is_empty() { b"none".to_vec() } else { live.join(&b", "[..]) };
+    let lvl = if live.is_empty() {
+        b"none".to_vec()
+    } else {
+        live.join(&b", "[..])
+    };
     let mut allow: Vec<Vec<u8>> = live.clone();
     for narrow in [&container, &typ] {
         if narrow.is_empty() {
@@ -91,9 +124,27 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
                 continue;
             }
             if narrow.as_slice() == container.as_slice() {
-                return says(&lbl, &wire::cat(&[b"container '", &wire::escape(narrow), b"' is not a live container (live: ", &lvl, b")"]));
+                return says(
+                    &lbl,
+                    &wire::cat(&[
+                        b"container '",
+                        &wire::escape(narrow),
+                        b"' is not a live container (live: ",
+                        &lvl,
+                        b")",
+                    ]),
+                );
             }
-            return says(&lbl, &wire::cat(&[b"type '", &wire::escape(narrow), b"' names no live container (the store's types are its containers: ", &lvl, b")"]));
+            return says(
+                &lbl,
+                &wire::cat(&[
+                    b"type '",
+                    &wire::escape(narrow),
+                    b"' names no live container (the store's types are its containers: ",
+                    &lvl,
+                    b")",
+                ]),
+            );
         }
         if allow.iter().any(|l| l == narrow) {
             allow = vec![narrow.clone()];
@@ -110,7 +161,14 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         };
         match ctx_storage::json::flatten(&ans) {
             Ok(v) => v,
-            Err(_) => return wire::fail(&lbl, 2, b"ERR_STORAGE_READ", b"the storage layer answered a malformed search"),
+            Err(_) => {
+                return wire::fail(
+                    &lbl,
+                    2,
+                    b"ERR_STORAGE_READ",
+                    b"the storage layer answered a malformed search",
+                )
+            }
         }
     };
     rows(&flat, query, &allow, &limit, json)
@@ -123,11 +181,17 @@ fn rows(flat: &[u8], query: &[u8], allow: &[Vec<u8>], limit: &[u8], json: bool) 
     let mut snip: Vec<u8> = Vec::new();
     let mut have = false;
     for line in flat.split(|&c| c == b'\n') {
-        let Some(eq) = line.iter().position(|&c| c == b'=') else { continue };
+        let Some(eq) = line.iter().position(|&c| c == b'=') else {
+            continue;
+        };
         let path = &line[..eq];
         let value = records::unesc(&line[eq + 1..]);
-        let Some(rest) = path.strip_prefix(b"results.") else { continue };
-        let Some(dot) = rest.iter().position(|&c| c == b'.') else { continue };
+        let Some(rest) = path.strip_prefix(b"results.") else {
+            continue;
+        };
+        let Some(dot) = rest.iter().position(|&c| c == b'.') else {
+            continue;
+        };
         if rest[..dot].iter().any(|c| !c.is_ascii_digit()) {
             continue;
         }
@@ -141,7 +205,10 @@ fn rows(flat: &[u8], query: &[u8], allow: &[Vec<u8>], limit: &[u8], json: bool) 
                 have = true;
             }
             b"snippet" => {
-                let v = value.strip_prefix(b" ").map(|s| s.to_vec()).unwrap_or(value);
+                let v = value
+                    .strip_prefix(b" ")
+                    .map(|s| s.to_vec())
+                    .unwrap_or(value);
                 snip = v;
             }
             _ => {}
@@ -171,23 +238,42 @@ fn rows(flat: &[u8], query: &[u8], allow: &[Vec<u8>], limit: &[u8], json: bool) 
             out.extend_from_slice(b",\"id\":");
             out.extend_from_slice(&records::jesc(id));
             out.extend_from_slice(b",\"address\":");
-            out.extend_from_slice(&records::jesc(&wire::cat(&[b"store#", container, b"/", id])));
+            out.extend_from_slice(&records::jesc(&wire::cat(&[
+                b"store#", container, b"/", id,
+            ])));
             out.extend_from_slice(b",\"snippet\":");
             out.extend_from_slice(&jesc_rows(snip));
             out.extend_from_slice(b",\"read\":");
-            out.extend_from_slice(&records::jesc(&wire::cat(&[b"ctx store get ", container, b"/", id])));
+            out.extend_from_slice(&records::jesc(&wire::cat(&[
+                b"ctx store get ",
+                container,
+                b"/",
+                id,
+            ])));
             out.push(b'}');
         }
         out.extend_from_slice(b"]}\n");
         wire::out(&out);
         return 0;
     }
-    out.extend_from_slice(&wire::cat(&[b"search \"", query, b"\": ", total.to_string().as_bytes(), if total == 1 { b" match" } else { b" matches" }]));
-    out.extend_from_slice(&wire::cat(&[b", ", shown.to_string().as_bytes(), b" shown"]));
+    out.extend_from_slice(&wire::cat(&[
+        b"search \"",
+        query,
+        b"\": ",
+        total.to_string().as_bytes(),
+        if total == 1 { b" match" } else { b" matches" },
+    ]));
+    out.extend_from_slice(&wire::cat(&[
+        b", ",
+        shown.to_string().as_bytes(),
+        b" shown",
+    ]));
     out.push(b'\n');
     for (key, snip) in found.iter().take(shown) {
         let (container, id) = split_key(key);
-        out.extend_from_slice(&wire::cat(&[b"  ", container, b" store#", container, b"/", id, b": ", snip, b"\n"]));
+        out.extend_from_slice(&wire::cat(&[
+            b"  ", container, b" store#", container, b"/", id, b": ", snip, b"\n",
+        ]));
     }
     out.extend_from_slice(b"read one: ctx store get <container>/<id> (the address after store#)\n");
     wire::out(&out);

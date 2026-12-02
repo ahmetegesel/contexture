@@ -50,7 +50,10 @@ exit codes: 0 current or composed; 1 stale under --check, or a content refusal; 
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if let [one] = args {
         if one == "--version" {
-            put(To::Out, concat!("ctx ", env!("CARGO_PKG_VERSION"), "\n").as_bytes());
+            put(
+                To::Out,
+                concat!("ctx ", env!("CARGO_PKG_VERSION"), "\n").as_bytes(),
+            );
             return 0;
         }
     }
@@ -128,7 +131,11 @@ fn exec(mut c: Command, file: &[u8]) -> i32 {
         use std::os::unix::process::CommandExt;
         ctx_storage::entry::child(&mut c);
         let e = c.exec();
-        let why = if e.kind() == std::io::ErrorKind::NotFound { "not found" } else { "Permission denied" };
+        let why = if e.kind() == std::io::ErrorKind::NotFound {
+            "not found"
+        } else {
+            "Permission denied"
+        };
         err(&q(&[file, b": ", why.as_bytes()]));
         if e.kind() == std::io::ErrorKind::NotFound {
             127
@@ -171,7 +178,14 @@ fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
     // target still needs a listed module.
     let config_word = match args {
         [first, ..] if first.as_slice() == b"config" => true,
-        [help, verb, ..] if (help.as_slice() == b"help" || help.as_slice() == b"--help" || help.as_slice() == b"-h") && verb.as_slice() == b"config" => true,
+        [help, verb, ..]
+            if (help.as_slice() == b"help"
+                || help.as_slice() == b"--help"
+                || help.as_slice() == b"-h")
+                && verb.as_slice() == b"config" =>
+        {
+            true
+        }
         _ => false,
     };
     let md = if mods.iter().any(|m| m == target) {
@@ -190,12 +204,19 @@ fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
         return 0;
     };
     if first.as_slice() == b"config" && crate::listing::config_declared(&md) {
-        let help_flag = rest.first().is_some_and(|f| f.as_slice() == b"--help" || f.as_slice() == b"-h");
+        let help_flag = rest
+            .first()
+            .is_some_and(|f| f.as_slice() == b"--help" || f.as_slice() == b"-h");
         if !help_flag {
             if let Some(rc) = sub_first(&mut h, target, &md, b"config", rest) {
                 return rc;
             }
-            return crate::config::assembly::owner(target, &q(&[b"ctx ", target, b" config"]), b"", rest);
+            return crate::config::assembly::owner(
+                target,
+                &q(&[b"ctx ", target, b" config"]),
+                b"",
+                rest,
+            );
         }
     }
     match first.as_slice() {
@@ -226,7 +247,9 @@ fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
                 err(&q(&[target, b" does not support --diagnose"]));
                 return 1;
             }
-            if let Some(rc) = help_first(&mut h, target, b"diagnose", rest).or_else(|| sub_first(&mut h, target, &md, b"diagnose", rest)) {
+            if let Some(rc) = help_first(&mut h, target, b"diagnose", rest)
+                .or_else(|| sub_first(&mut h, target, &md, b"diagnose", rest))
+            {
                 return rc;
             }
             run(d, target, &md, b"diagnose", rest, None)
@@ -234,7 +257,10 @@ fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
         verb => {
             if target == b"unit" {
                 if let Some(repl) = retired(verb) {
-                    put(To::Err, &q(&[b"ctx unit ", verb, b" retired: ", repl, b"\n"]));
+                    put(
+                        To::Err,
+                        &q(&[b"ctx unit ", verb, b" retired: ", repl, b"\n"]),
+                    );
                     return 1;
                 }
             }
@@ -243,7 +269,9 @@ fn dispatch(mut h: Help, target: &[u8], args: &[Vec<u8>]) -> i32 {
                 h.module(target, To::Err);
                 return 1;
             }
-            if let Some(rc) = help_first(&mut h, target, verb, rest).or_else(|| sub_first(&mut h, target, &md, verb, rest)) {
+            if let Some(rc) = help_first(&mut h, target, verb, rest)
+                .or_else(|| sub_first(&mut h, target, &md, verb, rest))
+            {
                 return rc;
             }
             let scratch = crate::children::scratch_root(&d.tmp());
@@ -266,13 +294,23 @@ fn dispatch_env(c: &mut std::process::Command, d: &Drawer, m: &[u8], md: &[u8]) 
 /// The verb's declared program exec'd from the workspace root with the dispatch exports; a
 /// scratch root exported when the dispatch named one (--diagnose names none, an inherited one
 /// passing). A manifest command runs its declared program with its fixed arguments first.
-fn run(d: &Drawer, m: &[u8], md: &[u8], verb: &[u8], args: &[Vec<u8>], scratch: Option<Vec<u8>>) -> i32 {
+fn run(
+    d: &Drawer,
+    m: &[u8],
+    md: &[u8],
+    verb: &[u8],
+    args: &[Vec<u8>],
+    scratch: Option<Vec<u8>>,
+) -> i32 {
     if let Some(v) = builtin_at(d, md).and_then(|b| b.verb(verb)) {
         if let Some(f) = v.native {
             return f(&d.root, args);
         }
     }
-    let Some(cmd) = crate::discovery::manifest(&q(&[md, b"/module"])).ok().and_then(|man| man.commands.into_iter().find(|c| c.name == verb)) else {
+    let Some(cmd) = crate::discovery::manifest(&q(&[md, b"/module"]))
+        .ok()
+        .and_then(|man| man.commands.into_iter().find(|c| c.name == verb))
+    else {
         err(&q(&[b"unknown verb: ", verb]));
         return 1;
     };
@@ -299,7 +337,20 @@ fn help_first(h: &mut Help, m: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32>
         h.verb(m, v, To::Out);
         return Some(0);
     }
-    err(&q(&[m, b" ", v, b": ", f, b" takes no further argument; help is ctx ", m, b" ", v, b" ", f, b" alone"]));
+    err(&q(&[
+        m,
+        b" ",
+        v,
+        b": ",
+        f,
+        b" takes no further argument; help is ctx ",
+        m,
+        b" ",
+        v,
+        b" ",
+        f,
+        b" alone",
+    ]));
     Some(1)
 }
 
@@ -323,7 +374,24 @@ fn sub_first(h: &mut Help, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> O
         h.sub(m, v, s, To::Out);
         return Some(0);
     }
-    err(&q(&[m, b" ", v, b" ", s, b": ", f, b" takes no further argument; help is ctx ", m, b" ", v, b" ", s, b" ", f, b" alone"]));
+    err(&q(&[
+        m,
+        b" ",
+        v,
+        b" ",
+        s,
+        b": ",
+        f,
+        b" takes no further argument; help is ctx ",
+        m,
+        b" ",
+        v,
+        b" ",
+        s,
+        b" ",
+        f,
+        b" alone",
+    ]));
     Some(1)
 }
 
@@ -338,7 +406,19 @@ fn help_sub(h: &mut Help, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> i3
         return 1;
     }
     if args.len() > 1 {
-        err(&q(&[m, b" ", v, b" ", s, b": help takes no further argument; help is ctx ", m, b" help ", v, b" ", s]));
+        err(&q(&[
+            m,
+            b" ",
+            v,
+            b" ",
+            s,
+            b": help takes no further argument; help is ctx ",
+            m,
+            b" help ",
+            v,
+            b" ",
+            s,
+        ]));
         return 1;
     }
     h.sub(m, v, s, To::Out);

@@ -15,12 +15,27 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::sync::Mutex;
 
-use ctx_storage::sys::{alive_since, enter, exists, is_dir, is_file, is_link, mkdir_p, mktemp_dir, move_entry, names, os_bytes, path_of, q, readable, remove_tree};
+use ctx_storage::sys::{
+    alive_since, enter, exists, is_dir, is_file, is_link, mkdir_p, mktemp_dir, move_entry, names,
+    os_bytes, path_of, q, readable, remove_tree,
+};
 
 use crate::discovery::{is_builtin, manifest, name_ok, space, Manifest, Reserved};
 
 const BLOCKS: &[&[u8]] = &[
-    b"laws", b"layout", b"boot", b"record", b"journal", b"backlog", b"query", b"interact", b"rhythms", b"subagents", b"refresh", b"close", b"handoff",
+    b"laws",
+    b"layout",
+    b"boot",
+    b"record",
+    b"journal",
+    b"backlog",
+    b"query",
+    b"interact",
+    b"rhythms",
+    b"subagents",
+    b"refresh",
+    b"close",
+    b"handoff",
     b"update",
 ];
 const CORE: &[u8] = b"the core law source .contexture/laws/core.md";
@@ -55,8 +70,16 @@ pub fn main(laws_dir: &[u8], args: &[OsString]) -> i32 {
         }
     };
     let Some(dir) = enter(laws_dir) else {
-        let why: &[u8] = if is_dir(laws_dir) { b"unreadable" } else { b"missing" };
-        say(&q(&[b"compose: error: ", why, b" core law source: .contexture/laws/core.md\n"]));
+        let why: &[u8] = if is_dir(laws_dir) {
+            b"unreadable"
+        } else {
+            b"missing"
+        };
+        say(&q(&[
+            b"compose: error: ",
+            why,
+            b" core law source: .contexture/laws/core.md\n",
+        ]));
         return 2;
     };
     compose(&dir, check, true)
@@ -120,12 +143,18 @@ fn records(b: &[u8]) -> Vec<&[u8]> {
 }
 
 fn rel<'a>(root: &[u8], abs: &'a [u8]) -> &'a [u8] {
-    abs.strip_prefix(root).and_then(|r| r.strip_prefix(b"/")).unwrap_or(abs)
+    abs.strip_prefix(root)
+        .and_then(|r| r.strip_prefix(b"/"))
+        .unwrap_or(abs)
 }
 
 /// A folder's entries a shell glob `<dir>/*` lists: no hidden name, in byte order.
 fn listed(dir: &[u8]) -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = names(dir).unwrap_or_default().into_iter().filter(|n| n.first() != Some(&b'.')).collect();
+    let mut v: Vec<Vec<u8>> = names(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.'))
+        .collect();
     v.sort();
     v
 }
@@ -133,17 +162,25 @@ fn listed(dir: &[u8]) -> Vec<Vec<u8>> {
 /// The composition; its stderr notes are printed by the caller once the scratch is gone, so a
 /// broken pipe that ends the run on a note leaves no scratch behind.
 fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> {
-    let Some(root) = enter(&q(&[dir, b"/../.."])) else { return refuse(2, b"") };
+    let Some(root) = enter(&q(&[dir, b"/../.."])) else {
+        return refuse(2, b"");
+    };
     let core = q(&[dir, b"/core.md"]);
     let out = q(&[&root, b"/", LAYER]);
     let legacy = q(&[dir, b"/", LAYER]);
     if !is_file(&core) {
         return refuse(2, b"missing core law source: .contexture/laws/core.md");
     }
-    let Some(core_text) = readable(&core).then(|| std::fs::read(path_of(&core)).ok()).flatten().map(|b| lf(&b)) else {
+    let Some(core_text) = readable(&core)
+        .then(|| std::fs::read(path_of(&core)).ok())
+        .flatten()
+        .map(|b| lf(&b))
+    else {
         return refuse(2, b"unreadable core law source: .contexture/laws/core.md");
     };
-    let Some(version) = core_version(&core_text) else { return refuse(1, &q(&[CORE, b" carries no version"])) };
+    let Some(version) = core_version(&core_text) else {
+        return refuse(1, &q(&[CORE, b" carries no version"]));
+    };
     if !check {
         scratch(&root, traps)?;
     }
@@ -167,7 +204,17 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
         Err(Fail::Replace) => return refuse(1, &q(&[CORE, b" is malformed: "])),
     }
     if blocks.join(&b' ') != BLOCKS.join(&b' ') {
-        return refuse(1, &q(&[CORE, b" has a broken block skeleton: expected '", &BLOCKS.join(&b' '), b"', found '", &blocks.join(&b' '), b"'"]));
+        return refuse(
+            1,
+            &q(&[
+                CORE,
+                b" has a broken block skeleton: expected '",
+                &BLOCKS.join(&b' '),
+                b"', found '",
+                &blocks.join(&b' '),
+                b"'",
+            ]),
+        );
     }
 
     let drawer = q(&[&root, b"/.contexture"]);
@@ -185,36 +232,76 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
     let mut module_law_paths: Vec<Vec<u8>> = Vec::new();
     let mut read: Vec<(Vec<u8>, Manifest)> = Vec::new();
     for (name, moddir) in modules {
-        let m = manifest(&q(&[&moddir, b"/module"])).or_else(|e| refuse(1, &q(&[b"module '", &name, b"': module-file: error: ", &e])))?;
+        let m = manifest(&q(&[&moddir, b"/module"]))
+            .or_else(|e| refuse(1, &q(&[b"module '", &name, b"': module-file: error: ", &e])))?;
         let lawfile = q(&[&moddir, b"/laws"]);
         if exists(&lawfile) || is_link(&lawfile) {
             let r = rel(&root, &lawfile).to_vec();
             if !is_file(&lawfile) {
-                return refuse(2, &q(&[b"module '", &name, b"': the laws fragment is not a file: ", &r]));
+                return refuse(
+                    2,
+                    &q(&[
+                        b"module '",
+                        &name,
+                        b"': the laws fragment is not a file: ",
+                        &r,
+                    ]),
+                );
             }
             if !readable(&lawfile) {
-                return refuse(2, &q(&[b"module '", &name, b"': unreadable laws fragment: ", &r]));
+                return refuse(
+                    2,
+                    &q(&[b"module '", &name, b"': unreadable laws fragment: ", &r]),
+                );
             }
-            laws.push(Law { name: name.clone(), renamed: renamed.get(&name).cloned(), label: q(&[b"module:", &name]), rel: r.clone(), abs: lawfile, text: Vec::new() });
+            laws.push(Law {
+                name: name.clone(),
+                renamed: renamed.get(&name).cloned(),
+                label: q(&[b"module:", &name]),
+                rel: r.clone(),
+                abs: lawfile,
+                text: Vec::new(),
+            });
             module_law_paths.push(r);
         }
         read.push((name, m));
     }
 
     for (r, abs) in cands {
-        if module_law_paths.contains(&r) || laws.iter().any(|l| l.rel == r && l.label.starts_with(b"law:")) {
+        if module_law_paths.contains(&r)
+            || laws
+                .iter()
+                .any(|l| l.rel == r && l.label.starts_with(b"law:"))
+        {
             continue;
         }
         if !(is_file(&abs) && readable(&abs)) {
-            return refuse(2, &q(&[b"missing or unreadable standalone law fragment: ", &r]));
+            return refuse(
+                2,
+                &q(&[b"missing or unreadable standalone law fragment: ", &r]),
+            );
         }
-        laws.push(Law { name: Vec::new(), renamed: None, label: q(&[b"law:", &r]), rel: r, abs, text: Vec::new() });
+        laws.push(Law {
+            name: Vec::new(),
+            renamed: None,
+            label: q(&[b"law:", &r]),
+            rel: r,
+            abs,
+            text: Vec::new(),
+        });
     }
     let packages: Vec<(Vec<u8>, Vec<u8>)> = records
         .iter()
         .filter_map(|(file, lines)| {
-            let first = |key: &[u8]| lines.iter().find(|f| f.first().map(|k| k.as_slice()) == Some(key)).map(|f| f.get(1).cloned().unwrap_or_default());
-            let mut pkg = first(b"package").filter(|p| !p.is_empty()).unwrap_or_else(|| file.clone());
+            let first = |key: &[u8]| {
+                lines
+                    .iter()
+                    .find(|f| f.first().map(|k| k.as_slice()) == Some(key))
+                    .map(|f| f.get(1).cloned().unwrap_or_default())
+            };
+            let mut pkg = first(b"package")
+                .filter(|p| !p.is_empty())
+                .unwrap_or_else(|| file.clone());
             if let Some(p) = pkg.strip_suffix(b".files") {
                 pkg = p.to_vec();
             }
@@ -225,7 +312,14 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
 
     let mut hash = q(&[b"core\n", &core_text]);
     for (name, m) in &read {
-        hash.extend_from_slice(&q(&[b"module ", name, b" ", &m.version, b"\n", &m.description]));
+        hash.extend_from_slice(&q(&[
+            b"module ",
+            name,
+            b" ",
+            &m.version,
+            b"\n",
+            &m.description,
+        ]));
     }
     for (pkg, ver) in &packages {
         hash.extend_from_slice(&q(&[b"package ", pkg, b" ", ver, b"\n"]));
@@ -241,8 +335,21 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
     for l in &laws {
         let items = match parse_stream(&l.text, false) {
             Ok(items) => items,
-            Err(Fail::Replace) => return refuse(1, &q(&[b"a law fragment may only @append; @replace refuses: ", &l.rel])),
-            Err(Fail::Unexpected(x)) => return refuse(1, &q(&[b"law fragment ", &l.rel, b" is malformed: ", field(&x)])),
+            Err(Fail::Replace) => {
+                return refuse(
+                    1,
+                    &q(&[
+                        b"a law fragment may only @append; @replace refuses: ",
+                        &l.rel,
+                    ]),
+                )
+            }
+            Err(Fail::Unexpected(x)) => {
+                return refuse(
+                    1,
+                    &q(&[b"law fragment ", &l.rel, b" is malformed: ", field(&x)]),
+                )
+            }
         };
         let frame = |c: Vec<u8>| -> Vec<u8> {
             match &l.renamed {
@@ -263,7 +370,15 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
         }
     }
 
-    let header = q(&[b"# contexture ", version, b": generated law layer; core cksum ", &cksum(&core_text), b"; sources ", &cksum(&hash), b"; never edit\n"]);
+    let header = q(&[
+        b"# contexture ",
+        version,
+        b": generated law layer; core cksum ",
+        &cksum(&core_text),
+        b"; sources ",
+        &cksum(&hash),
+        b"; never edit\n",
+    ]);
     let mut g = header;
     let clauses = |g: &mut Vec<u8>, cs: Option<&Vec<Vec<u8>>>| {
         for c in cs.into_iter().flatten() {
@@ -346,14 +461,25 @@ fn scratch(root: &[u8], traps: bool) -> Run<()> {
         return refuse(2, b"cannot create the workspace scratch drawer");
     }
     for n in listed(&tmp) {
-        let Some(rest) = n.strip_prefix(b"law-compose.") else { continue };
+        let Some(rest) = n.strip_prefix(b"law-compose.") else {
+            continue;
+        };
         let pid = rest.split(|&c| c == b'.').next().unwrap_or_default();
         let d = q(&[&tmp, b"/", &n]);
-        if is_dir(&d) && !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && !alive_since(pid, &d) {
+        if is_dir(&d)
+            && !pid.is_empty()
+            && pid.iter().all(u8::is_ascii_digit)
+            && !alive_since(pid, &d)
+        {
             remove_tree(&d);
         }
     }
-    let Some(w) = mktemp_dir(&q(&[&tmp, b"/law-compose.", std::process::id().to_string().as_bytes(), b"."])) else {
+    let Some(w) = mktemp_dir(&q(&[
+        &tmp,
+        b"/law-compose.",
+        std::process::id().to_string().as_bytes(),
+        b".",
+    ])) else {
         return refuse(2, b"cannot create the compose scratch");
     };
     if let Ok(mut held) = WORK.lock() {
@@ -387,7 +513,12 @@ fn effective_modules(drawer: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
     let ext = q(&[drawer, b"/extensions/modules"]);
     for n in listed(&ext) {
         let d = q(&[&ext, b"/", &n]);
-        if !is_dir(&d) || !name_ok(&n) || ws_names.contains(&n) || is_builtin(&n) || reserved.has(&n) {
+        if !is_dir(&d)
+            || !name_ok(&n)
+            || ws_names.contains(&n)
+            || is_builtin(&n)
+            || reserved.has(&n)
+        {
             continue;
         }
         if is_file(&q(&[&d, b"/module"])) && !mods.iter().any(|(m, _)| *m == n) {
@@ -406,9 +537,15 @@ fn install_records(drawer: &[u8]) -> Run<Records> {
         return Ok(out);
     }
     if !readable(&state) {
-        return refuse(2, b"unreadable install record folder: .contexture/extensions/.state");
+        return refuse(
+            2,
+            b"unreadable install record folder: .contexture/extensions/.state",
+        );
     }
-    for n in listed(&state).into_iter().filter(|n| n.ends_with(b".files")) {
+    for n in listed(&state)
+        .into_iter()
+        .filter(|n| n.ends_with(b".files"))
+    {
         let f = q(&[&state, b"/", &n]);
         if !is_file(&f) {
             continue;
@@ -416,10 +553,19 @@ fn install_records(drawer: &[u8]) -> Run<Records> {
         if !readable(&f) {
             return refuse(2, &q(&[b"unreadable install record: ", &n]));
         }
-        let Ok(b) = std::fs::read(path_of(&f)) else { return refuse(2, &q(&[b"cannot read install record: ", &n])) };
+        let Ok(b) = std::fs::read(path_of(&f)) else {
+            return refuse(2, &q(&[b"cannot read install record: ", &n]));
+        };
         let lines = records(&lf(&b))
             .into_iter()
-            .map(|l| l.strip_suffix(b"\r").unwrap_or(l).split(|&c| c == b' ' || c == b'\t').filter(|f| !f.is_empty()).map(<[u8]>::to_vec).collect())
+            .map(|l| {
+                l.strip_suffix(b"\r")
+                    .unwrap_or(l)
+                    .split(|&c| c == b' ' || c == b'\t')
+                    .filter(|f| !f.is_empty())
+                    .map(<[u8]>::to_vec)
+                    .collect()
+            })
             .collect();
         out.push((n, lines));
     }
@@ -441,11 +587,17 @@ fn standalone(root: &[u8], drawer: &[u8]) -> Run<(Vec<(Vec<u8>, Vec<u8>)>, Recor
             cands.push((EXT_LAWS.to_vec(), el.clone()));
         } else if is_dir(&el) {
             if !readable(&el) {
-                return refuse(2, b"unreadable standalone law folder: .contexture/extensions/laws");
+                return refuse(
+                    2,
+                    b"unreadable standalone law folder: .contexture/extensions/laws",
+                );
             }
             let mut files = Vec::new();
             if !is_link(&el) && !walk_files(&el, &mut files) {
-                return refuse(2, b"cannot read the standalone law folder: .contexture/extensions/laws");
+                return refuse(
+                    2,
+                    b"cannot read the standalone law folder: .contexture/extensions/laws",
+                );
             }
             files.sort();
             for abs in files {
@@ -457,7 +609,13 @@ fn standalone(root: &[u8], drawer: &[u8]) -> Run<(Vec<(Vec<u8>, Vec<u8>)>, Recor
     }
     let records = install_records(drawer)?;
     if !records.is_empty() {
-        let mut paths: Vec<Vec<u8>> = records.iter().flat_map(|(_, ls)| ls.iter()).filter(|f| f.first().is_some_and(|k| k == b"law")).map(|f| f.get(1).cloned().unwrap_or_default()).filter(|p| !p.is_empty()).collect();
+        let mut paths: Vec<Vec<u8>> = records
+            .iter()
+            .flat_map(|(_, ls)| ls.iter())
+            .filter(|f| f.first().is_some_and(|k| k == b"law"))
+            .map(|f| f.get(1).cloned().unwrap_or_default())
+            .filter(|p| !p.is_empty())
+            .collect();
         paths.sort();
         paths.dedup();
         for r in paths {
@@ -476,7 +634,9 @@ fn standalone(root: &[u8], drawer: &[u8]) -> Run<(Vec<(Vec<u8>, Vec<u8>)>, Recor
 /// find <dir> -type f: every regular file below the folder, links never followed; false when
 /// a folder cannot be read.
 fn walk_files(dir: &[u8], out: &mut Vec<Vec<u8>>) -> bool {
-    let Ok(rd) = std::fs::read_dir(path_of(dir)) else { return false };
+    let Ok(rd) = std::fs::read_dir(path_of(dir)) else {
+        return false;
+    };
     let mut ok = true;
     for e in rd {
         let Ok(e) = e else {
@@ -510,13 +670,30 @@ fn duplicate_slugs(root: &[u8], g: &[u8]) -> Run<()> {
         if !readable(&p) {
             return refuse(2, &q(&[b"unreadable overlay: ", ov]));
         }
-        let Ok(b) = std::fs::read(path_of(&p)) else { return refuse(2, &q(&[b"cannot read overlay: ", ov])) };
-        collect_slugs(&lf(&b), ov, |l| l == b"@append @laws" || l == b"@replace @laws", &mut slugs);
+        let Ok(b) = std::fs::read(path_of(&p)) else {
+            return refuse(2, &q(&[b"cannot read overlay: ", ov]));
+        };
+        collect_slugs(
+            &lf(&b),
+            ov,
+            |l| l == b"@append @laws" || l == b"@replace @laws",
+            &mut slugs,
+        );
     }
     let mut seen: HashMap<&[u8], &[u8]> = HashMap::new();
     for (slug, src) in &slugs {
         if let Some(first) = seen.get(slug.as_slice()) {
-            return refuse(1, &q(&[b"duplicate law slug '", slug, b"' in ", first, b" and ", src]));
+            return refuse(
+                1,
+                &q(&[
+                    b"duplicate law slug '",
+                    slug,
+                    b"' in ",
+                    first,
+                    b" and ",
+                    src,
+                ]),
+            );
         }
         seen.insert(slug, src);
     }
@@ -525,7 +702,12 @@ fn duplicate_slugs(root: &[u8], g: &[u8]) -> Run<()> {
 
 /// The slugs of a text's laws blocks: a two space indented clause opening with a letter or
 /// digit, then letters, digits, underscore, or dash, up to a colon.
-fn collect_slugs(text: &[u8], src: &[u8], opens: impl Fn(&[u8]) -> bool, into: &mut Vec<(Vec<u8>, Vec<u8>)>) {
+fn collect_slugs(
+    text: &[u8],
+    src: &[u8],
+    opens: impl Fn(&[u8]) -> bool,
+    into: &mut Vec<(Vec<u8>, Vec<u8>)>,
+) {
     let mut inlaws = false;
     for raw in records(text) {
         let l = raw.strip_suffix(b"\r").unwrap_or(raw);
@@ -533,8 +715,13 @@ fn collect_slugs(text: &[u8], src: &[u8], opens: impl Fn(&[u8]) -> bool, into: &
             inlaws = opens(l);
             continue;
         }
-        let Some(rest) = l.strip_prefix(b"  ") else { continue };
-        let end = rest.iter().position(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c == b'-')).unwrap_or(rest.len());
+        let Some(rest) = l.strip_prefix(b"  ") else {
+            continue;
+        };
+        let end = rest
+            .iter()
+            .position(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
+            .unwrap_or(rest.len());
         if inlaws && end > 0 && rest[0].is_ascii_alphanumeric() && rest.get(end) == Some(&b':') {
             into.push((rest[..end].to_vec(), src.to_vec()));
         }
@@ -569,7 +756,9 @@ fn field(l: &[u8]) -> &[u8] {
 
 /// A block keyword: letters, digits, dot, underscore, dash, at least one.
 fn keyword(b: &[u8]) -> bool {
-    !b.is_empty() && b.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+    !b.is_empty()
+        && b.iter()
+            .all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
 }
 
 /// parse_stream: a law source's lines as the shell composer's awk reads them. The core opens
@@ -644,7 +833,11 @@ const fn crc_table() -> [u32; 256] {
         let mut c = (i as u32) << 24;
         let mut k = 0;
         while k < 8 {
-            c = if c & 0x8000_0000 != 0 { (c << 1) ^ 0x04c1_1db7 } else { c << 1 };
+            c = if c & 0x8000_0000 != 0 {
+                (c << 1) ^ 0x04c1_1db7
+            } else {
+                c << 1
+            };
             k += 1;
         }
         t[i] = c;
@@ -686,20 +879,40 @@ mod tests {
 
     #[test]
     fn finds_the_version_and_reads_crlf_alike() {
-        assert_eq!(core_version(b"# contexture vv1.22.3.4: x\r\nv9.9.9"), Some(&b"v1.22.3"[..]));
+        assert_eq!(
+            core_version(b"# contexture vv1.22.3.4: x\r\nv9.9.9"),
+            Some(&b"v1.22.3"[..])
+        );
         assert_eq!(core_version(b"# v1.2 only\nv1.2.3\n"), None);
         assert_eq!(lf(b"a\r\nb\r\r\nc\r"), b"a\nb\r\nc\r");
     }
 
     #[test]
     fn parses_as_the_shell_awk() {
-        let items = parse_stream(b"# c\n@laws\r\n  a: x\r\n \t\n@boot\n  b: y", true).ok().unwrap();
+        let items = parse_stream(b"# c\n@laws\r\n  a: x\r\n \t\n@boot\n  b: y", true)
+            .ok()
+            .unwrap();
         assert_eq!(items.len(), 4);
         assert!(matches!(&items[1], Item::Clause(k, c) if k == b"laws" && c == b"  a: x"));
-        assert!(matches!(parse_stream(b"@append @laws\n", true), Err(Fail::Unexpected(_))));
-        assert!(matches!(parse_stream(b"@laws\n", false), Err(Fail::Unexpected(_))));
-        assert!(matches!(parse_stream(b"@replace @laws\n", false), Err(Fail::Replace)));
-        assert!(matches!(parse_stream(b"  x: before any block\n", false), Err(Fail::Unexpected(_))));
-        assert!(matches!(parse_stream(b"@append @laws\n\tx\n", false), Err(Fail::Unexpected(_))));
+        assert!(matches!(
+            parse_stream(b"@append @laws\n", true),
+            Err(Fail::Unexpected(_))
+        ));
+        assert!(matches!(
+            parse_stream(b"@laws\n", false),
+            Err(Fail::Unexpected(_))
+        ));
+        assert!(matches!(
+            parse_stream(b"@replace @laws\n", false),
+            Err(Fail::Replace)
+        ));
+        assert!(matches!(
+            parse_stream(b"  x: before any block\n", false),
+            Err(Fail::Unexpected(_))
+        ));
+        assert!(matches!(
+            parse_stream(b"@append @laws\n\tx\n", false),
+            Err(Fail::Unexpected(_))
+        ));
     }
 }

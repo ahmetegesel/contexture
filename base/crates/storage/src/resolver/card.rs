@@ -20,9 +20,15 @@ pub fn strip_nl(mut v: Vec<u8>) -> Vec<u8> {
 pub fn desc_field(card: &[u8], key: &[u8]) -> Vec<u8> {
     let t = q(&[card, b"\n"]);
     let k = q(&[b"\"", key, b"\""]);
-    let Some(p) = find(&t, &k) else { return Vec::new() };
+    let Some(p) = find(&t, &k) else {
+        return Vec::new();
+    };
     let mut r = &t[p + k.len()..];
-    let ws = |s: &[u8]| s.iter().position(|c| !b" \t\r\n".contains(c)).unwrap_or(s.len());
+    let ws = |s: &[u8]| {
+        s.iter()
+            .position(|c| !b" \t\r\n".contains(c))
+            .unwrap_or(s.len())
+    };
     let lead = ws(r);
     if r.get(lead) == Some(&b':') {
         r = &r[lead + 1..];
@@ -37,7 +43,9 @@ pub fn desc_field(card: &[u8], key: &[u8]) -> Vec<u8> {
             };
             let mut rest = inner;
             while let Some(a) = rest.iter().position(|&c| c == b'"') {
-                let Some(b) = rest[a + 1..].iter().position(|&c| c == b'"') else { break };
+                let Some(b) = rest[a + 1..].iter().position(|&c| c == b'"') else {
+                    break;
+                };
                 out.extend_from_slice(&rest[a + 1..a + 1 + b]);
                 out.push(b'\n');
                 rest = &rest[a + 2 + b..];
@@ -57,11 +65,16 @@ pub fn desc_field(card: &[u8], key: &[u8]) -> Vec<u8> {
 /// The card's tokens as the shell splits $(desc_field ... | tr '\n' ' '): blanks, tabs, and
 /// newlines apart.
 fn words(s: &[u8]) -> Vec<Vec<u8>> {
-    s.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect()
+    s.split(|c| b" \t\n".contains(c))
+        .filter(|w| !w.is_empty())
+        .map(|w| w.to_vec())
+        .collect()
 }
 
 fn tr_nl(v: &[u8]) -> Vec<u8> {
-    v.iter().map(|&c| if c == b'\n' { b' ' } else { c }).collect()
+    v.iter()
+        .map(|&c| if c == b'\n' { b' ' } else { c })
+        .collect()
 }
 
 /// desc_modes: the search mode registry, one name TAB description line per mode in the card's
@@ -70,9 +83,17 @@ fn tr_nl(v: &[u8]) -> Vec<u8> {
 pub fn desc_modes(card: &[u8]) -> Option<Vec<u8>> {
     let t = q(&[card, b"\n"]);
     let n = t.len();
-    let at = |i: usize| -> u8 { if i >= 1 && i <= n { t[i - 1] } else { 0 } };
+    let at = |i: usize| -> u8 {
+        if i >= 1 && i <= n {
+            t[i - 1]
+        } else {
+            0
+        }
+    };
     let k = b"\"search_modes\"";
-    let Some(p) = find(&t, k) else { return Some(Vec::new()) };
+    let Some(p) = find(&t, k) else {
+        return Some(Vec::new());
+    };
     let mut i = p + 1 + k.len();
     let ws = |i: &mut usize| {
         while *i <= n && b" \t\r\n".contains(&at(*i)) {
@@ -161,9 +182,13 @@ pub fn desc_modes(card: &[u8]) -> Option<Vec<u8>> {
                 _ => return None,
             }
         }
-        let (Some(name), Some(desc)) = (name, desc) else { return None };
+        let (Some(name), Some(desc)) = (name, desc) else {
+            return None;
+        };
         let name_ok = name.first().is_some_and(u8::is_ascii_lowercase)
-            && name.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-');
+            && name
+                .iter()
+                .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-');
         if !name_ok || desc.is_empty() {
             return None;
         }
@@ -184,7 +209,9 @@ fn mode_names(pairs: &[u8]) -> Vec<Vec<u8>> {
     if pairs.is_empty() {
         return Vec::new();
     }
-    body.split(|&c| c == b'\n').map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec()).collect()
+    body.split(|&c| c == b'\n')
+        .map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec())
+        .collect()
 }
 
 /// driver_caps: the capabilities a card declares, one per line: its optional tokens, the store
@@ -209,7 +236,15 @@ fn driver_caps(card: &[u8]) -> Vec<Vec<u8>> {
 
 /// A path as one verdict file name: every slash an underscore.
 fn verdict_key(path: &[u8]) -> Vec<u8> {
-    path.iter().map(|&c| if c == b'/' || c == b':' || c == b'\\' { b'_' } else { c }).collect()
+    path.iter()
+        .map(|&c| {
+            if c == b'/' || c == b':' || c == b'\\' {
+                b'_'
+            } else {
+                c
+            }
+        })
+        .collect()
 }
 
 #[cfg(unix)]
@@ -221,7 +256,9 @@ fn mtime(p: &[u8]) -> Option<i64> {
 #[cfg(not(unix))]
 fn mtime(p: &[u8]) -> Option<i64> {
     let t = std::fs::metadata(path_of(p)).ok()?.modified().ok()?;
-    t.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs() as i64)
+    t.duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs() as i64)
 }
 
 /// test <a> -nt <b> over whole second times.
@@ -262,7 +299,11 @@ impl Res {
     /// The driver's card: `<driver> capability` from /dev/null, its stderr held in a scratch file
     /// of the drawer; a failing driver refuses with its first stderr line, else its exit code.
     fn card(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
-        let errf = if mkdir_p(&q(&[&self.ctx, b"/tmp"])) { mktemp(&q(&[&self.ctx, b"/tmp/cap-err."])) } else { None };
+        let errf = if mkdir_p(&q(&[&self.ctx, b"/tmp"])) {
+            mktemp(&q(&[&self.ctx, b"/tmp/cap-err."]))
+        } else {
+            None
+        };
         held().errf = errf.as_ref().map(|(p, _)| p.clone());
         let (rc, out) = self.capture(path, errf.as_ref().map(|(_, f)| f));
         let first = errf.as_ref().map(|(p, _)| {
@@ -277,7 +318,12 @@ impl Res {
             return Ok(out);
         }
         match first {
-            Some(l) if !l.is_empty() => err_line(&q(&[b"driver-resolver: ERROR: capability handshake failed for driver '", name, b"': ", &l])),
+            Some(l) if !l.is_empty() => err_line(&q(&[
+                b"driver-resolver: ERROR: capability handshake failed for driver '",
+                name,
+                b"': ",
+                &l,
+            ])),
             _ => err_line(&q(&[
                 b"driver-resolver: ERROR: capability handshake failed for driver '",
                 name,
@@ -294,11 +340,23 @@ impl Res {
     /// card on success, else one refusal line (rc 2).
     pub fn verify_capabilities(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
         if !searchable(path) {
-            err_line(&q(&[b"driver-resolver: ERROR: driver executable '", path, b"' not found or not executable (ERR_DRIVER_NOT_FOUND)"]));
+            err_line(&q(&[
+                b"driver-resolver: ERROR: driver executable '",
+                path,
+                b"' not found or not executable (ERR_DRIVER_NOT_FOUND)",
+            ]));
             return Err(());
         }
         let card = self.card(path, name)?;
-        let says = |tail: &[u8]| err_line(&q(&[b"driver-resolver: ERROR: driver '", name, b"' ", tail, b" (ERR_DRIVER_PROTOCOL)"]));
+        let says = |tail: &[u8]| {
+            err_line(&q(&[
+                b"driver-resolver: ERROR: driver '",
+                name,
+                b"' ",
+                tail,
+                b" (ERR_DRIVER_PROTOCOL)",
+            ]))
+        };
         let contract = strip_nl(desc_field(&card, b"contract"));
         if contract != b"4" {
             says(&q(&[b"declares contract '", &contract, b"', not 4"]));
@@ -314,7 +372,13 @@ impl Res {
             return Err(());
         }
         if store != q(&[STORE_FUNCTIONS, b" "]) {
-            says(&q(&[b"declares the store family '", &store, b"', not the six data names in the fixed order (", STORE_FUNCTIONS, b")"]));
+            says(&q(&[
+                b"declares the store family '",
+                &store,
+                b"', not the six data names in the fixed order (",
+                STORE_FUNCTIONS,
+                b")",
+            ]));
             return Err(());
         }
         let Some(pairs) = desc_modes(&card) else {
@@ -323,14 +387,25 @@ impl Res {
         };
         let names = mode_names(&strip_nl(pairs));
         let joined = names.join(&b' ');
-        let modes = &joined[..joined.iter().rposition(|c| !b" \t\n\x0b\x0c\r".contains(c)).map_or(0, |i| i + 1)];
+        let modes = &joined[..joined
+            .iter()
+            .rposition(|c| !b" \t\n\x0b\x0c\r".contains(c))
+            .map_or(0, |i| i + 1)];
         if modes != b"exact" {
-            says(&q(&[b"declares the search modes [", modes, b"], not the exact mode alone"]));
+            says(&q(&[
+                b"declares the search modes [",
+                modes,
+                b"], not the exact mode alone",
+            ]));
             return Err(());
         }
         for o in words(&tr_nl(&desc_field(&card, b"optional"))) {
             if o != b"store" && o != b"store.promote" {
-                says(&q(&[b"declares optional capability '", &o, b"' outside store, store.promote"]));
+                says(&q(&[
+                    b"declares optional capability '",
+                    &o,
+                    b"' outside store, store.promote",
+                ]));
                 return Err(());
             }
         }
@@ -356,14 +431,30 @@ impl Res {
     /// are missing (named on stderr unless quiet), Err when the driver cannot answer its card. A
     /// require that passes caches its verdict per driver path and sorted capability set; has
     /// reads it and writes none.
-    pub fn require_caps(&self, quiet: bool, path: &[u8], name: &[u8], caps: &[Vec<u8>]) -> Result<bool, ()> {
+    pub fn require_caps(
+        &self,
+        quiet: bool,
+        path: &[u8],
+        name: &[u8],
+        caps: &[Vec<u8>],
+    ) -> Result<bool, ()> {
         let mut set = caps.to_vec();
         set.sort();
         set.dedup();
         let tag = set.join(&b'+');
-        let file = q(&[&self.verdicts(), b"/", &verdict_key(path), b".require.", &tag]);
+        let file = q(&[
+            &self.verdicts(),
+            b"/",
+            &verdict_key(path),
+            b".require.",
+            &tag,
+        ]);
         if !searchable(path) {
-            err_line(&q(&[b"driver-resolver: ERROR: driver executable '", path, b"' not found or not executable (ERR_DRIVER_NOT_FOUND)"]));
+            err_line(&q(&[
+                b"driver-resolver: ERROR: driver executable '",
+                path,
+                b"' not found or not executable (ERR_DRIVER_NOT_FOUND)",
+            ]));
             return Err(());
         }
         if self.verdict_fresh(&file, path) {
@@ -373,7 +464,11 @@ impl Res {
         let missing: Vec<&Vec<u8>> = set.iter().filter(|c| !have.contains(c)).collect();
         if !missing.is_empty() {
             if !quiet {
-                let mut line = q(&[b"driver-resolver: ERROR: driver '", name, b"' lacks capability:"]);
+                let mut line = q(&[
+                    b"driver-resolver: ERROR: driver '",
+                    name,
+                    b"' lacks capability:",
+                ]);
                 for m in missing {
                     line.push(b' ');
                     line.extend_from_slice(m);
@@ -399,32 +494,66 @@ mod tests {
     #[test]
     fn fields_read_as_the_awk_reader() {
         assert_eq!(desc_field(POSIX, b"contract"), b"4\n");
-        assert_eq!(desc_field(POSIX, b"store"), b"list\nget\nput\ndelete\nbatch\nscan\n");
+        assert_eq!(
+            desc_field(POSIX, b"store"),
+            b"list\nget\nput\ndelete\nbatch\nscan\n"
+        );
         assert_eq!(desc_field(POSIX, b"nothing"), b"");
         assert_eq!(desc_field(br#"{"contract": 4}"#, b"contract"), b"");
         assert_eq!(desc_field(br#"{"contract":"4"#, b"contract"), b"\n");
-        assert_eq!(desc_field(br#"{"x":"contract","contract":"4"}"#, b"contract"), b"");
+        assert_eq!(
+            desc_field(br#"{"x":"contract","contract":"4"}"#, b"contract"),
+            b""
+        );
         assert_eq!(desc_field(br#"{"store":["a","b"#, b"store"), b"");
-        assert_eq!(desc_field(br#"{"optional" :	["x y", "z"]}"#, b"optional"), b"x y\nz\n");
+        assert_eq!(
+            desc_field(br#"{"optional" :	["x y", "z"]}"#, b"optional"),
+            b"x y\nz\n"
+        );
     }
 
     #[test]
     fn modes_read_as_the_awk_reader() {
         assert_eq!(desc_modes(POSIX).unwrap(), b"exact\ta rule\n");
         let quoted = br#"{"search_modes":[{"description":"one ] line, with {a} \"quote\"\n\u0041","name":"exact"}]}"#;
-        assert_eq!(desc_modes(quoted).unwrap(), b"exact\tone ] line, with {a} \"quote\" ?\n");
+        assert_eq!(
+            desc_modes(quoted).unwrap(),
+            b"exact\tone ] line, with {a} \"quote\" ?\n"
+        );
         assert_eq!(desc_modes(b"{}").unwrap(), b"");
         assert_eq!(desc_modes(br#"{"search_modes":[]}"#).unwrap(), b"");
-        for bad in [&br#"{"search_modes":["exact"]}"#[..], br#"{"search_modes":[{"name":"exact"}]}"#, br#"{"search_modes":[{"name":"Exact","description":"d"}]}"#, br#"{"search_modes":[{"name":"exact","description":""}]}"#, br#"{"search_modes":[{"name":"exact","description":"d"},]}"#, br#"{"search_modes":{}}"#, br#"{"search_modes" [ ]}"#] {
+        for bad in [
+            &br#"{"search_modes":["exact"]}"#[..],
+            br#"{"search_modes":[{"name":"exact"}]}"#,
+            br#"{"search_modes":[{"name":"Exact","description":"d"}]}"#,
+            br#"{"search_modes":[{"name":"exact","description":""}]}"#,
+            br#"{"search_modes":[{"name":"exact","description":"d"},]}"#,
+            br#"{"search_modes":{}}"#,
+            br#"{"search_modes" [ ]}"#,
+        ] {
             assert_eq!(desc_modes(bad), None, "{}", String::from_utf8_lossy(bad));
         }
     }
 
     #[test]
     fn caps_as_the_card_declares_them() {
-        assert_eq!(driver_caps(POSIX), vec![b"store".to_vec(), b"store.promote".to_vec(), b"search.mode.exact".to_vec()]);
+        assert_eq!(
+            driver_caps(POSIX),
+            vec![
+                b"store".to_vec(),
+                b"store.promote".to_vec(),
+                b"search.mode.exact".to_vec()
+            ]
+        );
         let bare = br#"{"store":["list"],"search_modes":[{"name":"exact","description":"d"}]}"#;
-        assert_eq!(driver_caps(bare), vec![b"".to_vec(), b"store".to_vec(), b"search.mode.exact".to_vec()]);
+        assert_eq!(
+            driver_caps(bare),
+            vec![
+                b"".to_vec(),
+                b"store".to_vec(),
+                b"search.mode.exact".to_vec()
+            ]
+        );
         assert_eq!(verdict_key(b"/a/b/driver"), b"_a_b_driver");
     }
 }

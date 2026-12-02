@@ -19,8 +19,11 @@ use std::io::Write;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 
+use crate::sys::{
+    cat, dirname, env_bytes, is_dir, is_file, is_root, os_bytes, path_of, placed, q, searchable,
+    shell_pwd, stdout_writer,
+};
 pub(crate) use crate::sys::{logical, self_path};
-use crate::sys::{cat, dirname, env_bytes, is_dir, is_file, is_root, os_bytes, path_of, placed, q, searchable, shell_pwd, stdout_writer};
 
 pub(crate) const INVALID: &str = "ERR_INVALID_ARGUMENT";
 pub(crate) const READ: &str = "ERR_STORAGE_READ";
@@ -58,7 +61,13 @@ struct Held {
     marker: Option<Vec<u8>>,
 }
 
-static HELD: Mutex<Held> = Mutex::new(Held { armed: false, stage: None, child: 0, errf: None, marker: None });
+static HELD: Mutex<Held> = Mutex::new(Held {
+    armed: false,
+    stage: None,
+    child: 0,
+    errf: None,
+    marker: None,
+});
 static TRAPS: Once = Once::new();
 
 fn held() -> MutexGuard<'static, Held> {
@@ -124,13 +133,14 @@ fn err_line(line: &[u8]) {
 
 /// The answer on stdout; an output that refuses it refuses the call rc 2.
 fn out(b: &[u8]) {
-    let ok = stdout_writer().and_then(|mut w| w.write_all(b).and_then(|_| w.flush())).is_ok();
+    let ok = stdout_writer()
+        .and_then(|mut w| w.write_all(b).and_then(|_| w.flush()))
+        .is_ok();
     if !ok {
         err_line(b"driver-resolver: ERROR: the answer cannot be written (ERR_STORAGE_WRITE)");
         bail(2);
     }
 }
-
 
 fn status_rc(s: ExitStatus) -> i32 {
     #[cfg(unix)]
@@ -155,7 +165,11 @@ fn spawn_rc(e: &std::io::Error) -> i32 {
 /// <resolver>: <path>: <reason>.
 fn spawn_line(me: &[u8], path: &[u8], e: &std::io::Error) -> Vec<u8> {
     let text = e.to_string();
-    let why = if is_dir(path) { "is a directory" } else { text.split(" (os error").next().unwrap_or_default() };
+    let why = if is_dir(path) {
+        "is a directory"
+    } else {
+        text.split(" (os error").next().unwrap_or_default()
+    };
     q(&[me, b": ", path, b": ", why.as_bytes()])
 }
 
@@ -195,7 +209,9 @@ impl Res {
         };
         #[cfg(windows)]
         let mut c = if as_script {
-            let Some(sh) = crate::sys::which(b"sh") else { return Err(b"sh".to_vec()) };
+            let Some(sh) = crate::sys::which(b"sh") else {
+                return Err(b"sh".to_vec());
+            };
             let mut c = Command::new(path_of(&sh.path));
             if let Some(root) = &sh.root {
                 crate::sys::child_path(&mut c, root);
@@ -218,7 +234,11 @@ impl Res {
     /// The answer for a part whose interpreter is found nowhere: the line and 127, into the
     /// given stderr file or this process's own.
     fn missing(&self, path: &[u8], name: &[u8], errf: Option<&std::fs::File>) -> (i32, Vec<u8>) {
-        let line = q(&[b"ctx: ", &crate::sys::missing_interpreter(path, name), b"\n"]);
+        let line = q(&[
+            b"ctx: ",
+            &crate::sys::missing_interpreter(path, name),
+            b"\n",
+        ]);
         match errf {
             Some(mut f) => {
                 let _ = f.write_all(&line);
@@ -250,10 +270,12 @@ impl Res {
             Err(name) => return self.missing(path, &name, errf),
         };
         let r = match run(&mut first) {
-            Err(e) if e.raw_os_error() == Some(ENOEXEC) => match self.command(path, &[b"capability"], true) {
-                Ok(mut c) => run(&mut c),
-                Err(name) => return self.missing(path, &name, errf),
-            },
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => {
+                match self.command(path, &[b"capability"], true) {
+                    Ok(mut c) => run(&mut c),
+                    Err(name) => return self.missing(path, &name, errf),
+                }
+            }
             r => r,
         };
         match r {
@@ -276,7 +298,12 @@ impl Res {
     fn probe(&self, src: &[u8], ns: &[u8], answer: std::fs::File) -> i32 {
         let spawn = |mut c: Command| -> std::io::Result<std::process::Child> {
             c.stdin(Stdio::null()).stderr(Stdio::null());
-            c.stdout(answer.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null()));
+            c.stdout(
+                answer
+                    .try_clone()
+                    .map(Stdio::from)
+                    .unwrap_or_else(|_| Stdio::null()),
+            );
             start(&mut c)
         };
         let first = match self.command(src, &[b"storage.health", ns], false) {
@@ -287,13 +314,15 @@ impl Res {
             }
         };
         let child = match spawn(first) {
-            Err(e) if e.raw_os_error() == Some(ENOEXEC) => match self.command(src, &[b"storage.health", ns], true) {
-                Ok(c) => spawn(c),
-                Err(name) => {
-                    self.missing(src, &name, None);
-                    return 127;
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => {
+                match self.command(src, &[b"storage.health", ns], true) {
+                    Ok(c) => spawn(c),
+                    Err(name) => {
+                        self.missing(src, &name, None);
+                        return 127;
+                    }
                 }
-            },
+            }
             r => r,
         };
         let mut child = match child {
@@ -311,17 +340,26 @@ impl Res {
     #[cfg(unix)]
     fn exec(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
         use std::os::unix::process::CommandExt;
-        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice()).chain(a.iter().map(|x| x.as_slice())).collect();
+        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice())
+            .chain(a.iter().map(|x| x.as_slice()))
+            .collect();
         let full = if crate::sys::root_len(path) > 0 {
             path.to_vec()
         } else {
             let rel = path.strip_prefix(b"./").unwrap_or(path);
-            if self.pwd.ends_with(b"/") { cat(&self.pwd, rel) } else { q(&[&self.pwd, b"/", rel]) }
+            if self.pwd.ends_with(b"/") {
+                cat(&self.pwd, rel)
+            } else {
+                q(&[&self.pwd, b"/", rel])
+            }
         };
         let mut e = match self.command(&full, &args, false) {
             Ok(mut c) => c.arg0(path_of(path)).exec(),
             Err(name) => {
-                err_line(&q(&[b"ctx: ", &crate::sys::missing_interpreter(path, &name)]));
+                err_line(&q(&[
+                    b"ctx: ",
+                    &crate::sys::missing_interpreter(path, &name),
+                ]));
                 std::process::exit(127)
             }
         };
@@ -329,7 +367,10 @@ impl Res {
             e = match self.command(&full, &args, true) {
                 Ok(mut c) => c.arg0(path_of(path)).exec(),
                 Err(name) => {
-                    err_line(&q(&[b"ctx: ", &crate::sys::missing_interpreter(path, &name)]));
+                    err_line(&q(&[
+                        b"ctx: ",
+                        &crate::sys::missing_interpreter(path, &name),
+                    ]));
                     std::process::exit(127)
                 }
             };
@@ -340,11 +381,16 @@ impl Res {
 
     #[cfg(not(unix))]
     fn exec(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
-        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice()).chain(a.iter().map(|x| x.as_slice())).collect();
+        let args: Vec<&[u8]> = std::iter::once(self.method.as_slice())
+            .chain(a.iter().map(|x| x.as_slice()))
+            .collect();
         let mut c = match self.command(path, &args, false) {
             Ok(c) => c,
             Err(name) => {
-                err_line(&q(&[b"ctx: ", &crate::sys::missing_interpreter(path, &name)]));
+                err_line(&q(&[
+                    b"ctx: ",
+                    &crate::sys::missing_interpreter(path, &name),
+                ]));
                 std::process::exit(127)
             }
         };
@@ -375,9 +421,15 @@ impl Res {
     /// name at the extension root, a folder's driver or a single file.
     fn find_driver_executable(&self, name: &[u8]) -> Option<Vec<u8>> {
         if name == b"posix" {
-            return [placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])), placed(&q(&[&self.ctx, b"/../base/.contexture/storage/drivers/posix/driver"]))]
-                .into_iter()
-                .find(|p| is_file(p) && searchable(p));
+            return [
+                placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])),
+                placed(&q(&[
+                    &self.ctx,
+                    b"/../base/.contexture/storage/drivers/posix/driver",
+                ])),
+            ]
+            .into_iter()
+            .find(|p| is_file(p) && searchable(p));
         }
         let dir = q(&[&self.ctx, b"/extensions/storage/drivers/", name]);
         let inner = placed(&q(&[&dir, b"/driver"]));
@@ -390,7 +442,11 @@ impl Res {
     /// resolve_target_driver: the driver's path, the core posix driver's canonical path when it
     /// is found nowhere; else the refusal printed and its rc.
     fn resolve_target_driver(&self, name: &[u8]) -> Result<Vec<u8>, i32> {
-        let name_ok = !name.is_empty() && name[0] != b'.' && name.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
+        let name_ok = !name.is_empty()
+            && name[0] != b'.'
+            && name
+                .iter()
+                .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'));
         if !name_ok {
             err_line(&q(&[b"driver-resolver: ERROR: malformed storage driver name '", name, b"' (letters, digits, dot, underscore, hyphen; not opening with a dot) (ERR_INVALID_ARGUMENT)"]));
             return Err(1);
@@ -406,7 +462,8 @@ impl Res {
     }
 
     fn resolved(&self) -> Vec<u8> {
-        self.resolve_target_driver(&self.target).unwrap_or_else(|rc| bail(rc))
+        self.resolve_target_driver(&self.target)
+            .unwrap_or_else(|rc| bail(rc))
     }
 
     /// The dispatch: the gates in order, then the driver takes the process over.
@@ -417,7 +474,13 @@ impl Res {
         self.move_staged();
         let path = self.resolved();
         if !searchable(&path) {
-            err_line(&q(&[b"driver-resolver: ERROR: driver '", &self.target, b"' executable not found at ", &path, b" (ERR_DRIVER_NOT_FOUND)"]));
+            err_line(&q(&[
+                b"driver-resolver: ERROR: driver '",
+                &self.target,
+                b"' executable not found at ",
+                &path,
+                b" (ERR_DRIVER_NOT_FOUND)",
+            ]));
             bail(2);
         }
         if self.handshake_at_dispatch(&path, &self.target).is_err() {
@@ -431,12 +494,18 @@ impl Res {
 /// The script's folder as `cd "$(dirname "$0")" && pwd` answers it: logical, else physical.
 fn script_dir(me: &[u8], pwd: &[u8]) -> Option<Vec<u8>> {
     let d = dirname(me);
-    let base = if crate::sys::root_len(&d) > 0 { d.clone() } else { q(&[pwd, b"/", &d]) };
+    let base = if crate::sys::root_len(&d) > 0 {
+        d.clone()
+    } else {
+        q(&[pwd, b"/", &d])
+    };
     let l = logical(&base);
     if is_dir(&l) {
         return Some(l);
     }
-    std::fs::canonicalize(path_of(&d)).ok().map(|p| os_bytes(p.as_os_str()))
+    std::fs::canonicalize(path_of(&d))
+        .ok()
+        .map(|p| os_bytes(p.as_os_str()))
 }
 
 /// find_ctx_dir: CTX_DIR when a folder, else $CTX_ROOT/.contexture, else the walk up from the
@@ -520,9 +589,25 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     }
     let rest: Vec<Vec<u8>> = a[i..].to_vec();
     if env_bytes("CTX_HELP") == b"1" {
-        let m: &[u8] = if command == b"exec" || command == b"dispatch" { rest.first().map_or(b"", |x| x.as_slice()) } else { &command };
-        if matches!(m, b"store.put" | b"store.delete" | b"store.cond" | b"store.batch" | b"store.promote" | b"storage.sweep") {
-            err_line(&q(&[b"driver-resolver: ERROR: ", m, b" refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)"]));
+        let m: &[u8] = if command == b"exec" || command == b"dispatch" {
+            rest.first().map_or(b"", |x| x.as_slice())
+        } else {
+            &command
+        };
+        if matches!(
+            m,
+            b"store.put"
+                | b"store.delete"
+                | b"store.cond"
+                | b"store.batch"
+                | b"store.promote"
+                | b"storage.sweep"
+        ) {
+            err_line(&q(&[
+                b"driver-resolver: ERROR: ",
+                m,
+                b" refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)",
+            ]));
             return 1;
         }
     }
@@ -557,7 +642,9 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             }
             named(&mut r);
             let p = r.resolved();
-            let Ok(c) = r.verify_capabilities(&p, &r.target) else { return 2 };
+            let Ok(c) = r.verify_capabilities(&p, &r.target) else {
+                return 2;
+            };
             if let Some(m) = card::desc_modes(&c) {
                 out(&m);
             }
@@ -569,19 +656,36 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             if r.verify_capabilities(&p, &r.target).is_err() {
                 return 2;
             }
-            out(&q(&[b"OK: storage driver '", &r.target, b"' verified at ", &p, b"\n"]));
+            out(&q(&[
+                b"OK: storage driver '",
+                &r.target,
+                b"' verified at ",
+                &p,
+                b"\n",
+            ]));
             0
         }
         b"require" | b"has" => {
             let has = command == b"has";
             if rest.is_empty() || (has && rest.len() != 1) {
-                err_line(if has { &b"driver-resolver: ERROR: has takes exactly one capability (ERR_INVALID_ARGUMENT)"[..] } else { b"driver-resolver: ERROR: require takes one or more capabilities (ERR_INVALID_ARGUMENT)" });
+                err_line(if has {
+                    &b"driver-resolver: ERROR: has takes exactly one capability (ERR_INVALID_ARGUMENT)"[..]
+                } else {
+                    b"driver-resolver: ERROR: require takes one or more capabilities (ERR_INVALID_ARGUMENT)"
+                });
                 return 1;
             }
             for c in &rest {
-                let ok = c.first().is_some_and(u8::is_ascii_lowercase) && c.iter().all(|&b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_');
+                let ok = c.first().is_some_and(u8::is_ascii_lowercase)
+                    && c.iter().all(|&b| {
+                        b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_'
+                    });
                 if !ok {
-                    err_line(&q(&[b"driver-resolver: ERROR: malformed capability '", c, b"' (ERR_INVALID_ARGUMENT)"]));
+                    err_line(&q(&[
+                        b"driver-resolver: ERROR: malformed capability '",
+                        c,
+                        b"' (ERR_INVALID_ARGUMENT)",
+                    ]));
                     return 1;
                 }
             }
@@ -614,7 +718,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 out(&cat(&p, b"\n"));
                 return 0;
             }
-            err_line(&q(&[b"driver-resolver: ERROR: unknown command or invalid method: '", &command, b"' (ERR_INVALID_ARGUMENT)"]));
+            err_line(&q(&[
+                b"driver-resolver: ERROR: unknown command or invalid method: '",
+                &command,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]));
             1
         }
     }

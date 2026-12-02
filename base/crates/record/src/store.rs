@@ -6,7 +6,10 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, Once};
 
-use ctx_storage::sys::{alive_since, dirname, env_bytes, is_dir, is_file, logical, mkdir_p, path_of, placed, q, self_path, shell_pwd, searchable};
+use ctx_storage::sys::{
+    alive_since, dirname, env_bytes, is_dir, is_file, logical, mkdir_p, path_of, placed, q,
+    searchable, self_path, shell_pwd,
+};
 
 /// A refused call: the exit code and the one stderr line the caller's refusal carries.
 #[derive(Clone, Debug)]
@@ -27,9 +30,15 @@ fn resolver(root: &[u8]) -> Option<Vec<u8>> {
     if !env.is_empty() {
         return Some(env);
     }
-    [placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])), placed(&q(&[root, b"/base/.contexture/storage/scripts/driver-resolver"]))]
-        .into_iter()
-        .find(|p| searchable(p))
+    [
+        placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])),
+        placed(&q(&[
+            root,
+            b"/base/.contexture/storage/scripts/driver-resolver",
+        ])),
+    ]
+    .into_iter()
+    .find(|p| searchable(p))
 }
 
 impl Store {
@@ -38,15 +47,30 @@ impl Store {
         let ns = namespace_of(&self_path(argv0))?;
         let r = resolver(&root);
         if r.is_none() {
-            return Ok(Store { ns, root, resolver: None, notice: std::cell::RefCell::new(Vec::new()) });
+            return Ok(Store {
+                ns,
+                root,
+                resolver: None,
+                notice: std::cell::RefCell::new(Vec::new()),
+            });
         }
-        Ok(Store { ns, root, resolver: r, notice: std::cell::RefCell::new(Vec::new()) })
+        Ok(Store {
+            ns,
+            root,
+            resolver: r,
+            notice: std::cell::RefCell::new(Vec::new()),
+        })
     }
 
     /// The store of a namespace the caller names: a builtin verb answering for its own module
     /// in process, the data program's argv0 path never needed.
     pub fn open(root: &[u8], ns: &[u8]) -> Store {
-        Store { ns: ns.to_vec(), root: root.to_vec(), resolver: resolver(root), notice: std::cell::RefCell::new(Vec::new()) }
+        Store {
+            ns: ns.to_vec(),
+            root: root.to_vec(),
+            resolver: resolver(root),
+            notice: std::cell::RefCell::new(Vec::new()),
+        }
     }
 
     /// The configured driver's read only probe of what the namespace's storage holds beyond
@@ -59,7 +83,10 @@ impl Store {
         let Some(r) = &self.resolver else {
             return Err(Fail {
                 rc: 2,
-                stderr: q(&[method, b": error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n"]),
+                stderr: q(&[
+                    method,
+                    b": error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n",
+                ]),
             });
         };
         let mut c = Command::new(path_of(r));
@@ -77,7 +104,10 @@ impl Store {
         let mut child = match c.spawn() {
             Ok(c) => c,
             Err(e) => {
-                return Err(Fail { rc: spawn_rc(&e), stderr: q(&[method, b": error: ", e.to_string().as_bytes(), b"\n"]) });
+                return Err(Fail {
+                    rc: spawn_rc(&e),
+                    stderr: q(&[method, b": error: ", e.to_string().as_bytes(), b"\n"]),
+                });
             }
         };
         if let Some(mut si) = child.stdin.take() {
@@ -85,11 +115,19 @@ impl Store {
         }
         let out = match child.wait_with_output() {
             Ok(o) => o,
-            Err(e) => return Err(Fail { rc: 1, stderr: q(&[method, b": error: ", e.to_string().as_bytes(), b"\n"]) }),
+            Err(e) => {
+                return Err(Fail {
+                    rc: 1,
+                    stderr: q(&[method, b": error: ", e.to_string().as_bytes(), b"\n"]),
+                })
+            }
         };
         let rc = status_rc(out.status);
         if rc != 0 {
-            return Err(Fail { rc, stderr: out.stderr });
+            return Err(Fail {
+                rc,
+                stderr: out.stderr,
+            });
         }
         self.notice.borrow_mut().extend_from_slice(&out.stderr);
         Ok(out.stdout)
@@ -113,7 +151,10 @@ impl Store {
             return Ok(vec![self.get(keys[0])?]);
         }
         let ans = self.call(b"store.get", keys, b"")?;
-        let malformed = || Fail { rc: 2, stderr: b"store.get: error: the get answer is malformed (ERR_STORAGE_READ)\n".to_vec() };
+        let malformed = || Fail {
+            rc: 2,
+            stderr: b"store.get: error: the get answer is malformed (ERR_STORAGE_READ)\n".to_vec(),
+        };
         if ctx_storage::json::flatten(&ans).is_err() {
             return Err(malformed());
         }
@@ -121,9 +162,13 @@ impl Store {
         let mut pos = 0;
         while let Some(p) = find_bytes(&ans[pos..], b"\"key\":\"") {
             let start = pos + p + 7;
-            let Some(q) = ans[start..].iter().position(|&c| c == b'"') else { break };
+            let Some(q) = ans[start..].iter().position(|&c| c == b'"') else {
+                break;
+            };
             let after_key = start + q + 1;
-            let next_key = find_bytes(&ans[after_key..], b"\"key\":\"").map(|x| after_key + x).unwrap_or(ans.len());
+            let next_key = find_bytes(&ans[after_key..], b"\"key\":\"")
+                .map(|x| after_key + x)
+                .unwrap_or(ans.len());
             let item = &ans[after_key..next_key];
             let value = find_bytes(item, b"\"value\":\"").map(|v| {
                 let mut o = Vec::new();
@@ -181,7 +226,12 @@ impl Store {
     pub fn list_checked(&self, prefix: &[u8]) -> Result<Vec<Vec<u8>>, Fail> {
         let ans = self.call(b"store.list", &[prefix], b"")?;
         if ctx_storage::json::flatten(&ans).is_err() {
-            return Err(Fail { rc: 2, stderr: b"store.list: error: cannot read the key listing whole (ERR_STORAGE_READ)\n".to_vec() });
+            return Err(Fail {
+                rc: 2,
+                stderr:
+                    b"store.list: error: cannot read the key listing whole (ERR_STORAGE_READ)\n"
+                        .to_vec(),
+            });
         }
         Ok(parse_keys(&ans))
     }
@@ -209,13 +259,24 @@ impl Store {
             return Err(Fail { rc: 2, stderr: b"store.modes: error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
         };
         let mut c = Command::new(path_of(r));
-        c.arg("modes").current_dir(path_of(&self.root)).env("CTX_ROOT", path_of(&self.root)).env_remove("CTX_DIR");
-        c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        c.arg("modes")
+            .current_dir(path_of(&self.root))
+            .env("CTX_ROOT", path_of(&self.root))
+            .env_remove("CTX_DIR");
+        c.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         ctx_storage::entry::child(&mut c);
         match c.output() {
             Ok(o) if o.status.success() => Ok(o.stdout),
-            Ok(o) => Err(Fail { rc: o.status.code().unwrap_or(2), stderr: o.stderr }),
-            Err(e) => Err(Fail { rc: spawn_rc(&e), stderr: q(&[b"store.modes: error: ", e.to_string().as_bytes(), b"\n"]) }),
+            Ok(o) => Err(Fail {
+                rc: o.status.code().unwrap_or(2),
+                stderr: o.stderr,
+            }),
+            Err(e) => Err(Fail {
+                rc: spawn_rc(&e),
+                stderr: q(&[b"store.modes: error: ", e.to_string().as_bytes(), b"\n"]),
+            }),
         }
     }
 
@@ -224,16 +285,35 @@ impl Store {
     pub fn lock(&self) -> Result<LibLock, Fail> {
         let dir = q(&[&self.root, b"/.contexture/tmp/locks/lib"]);
         if !mkdir_p(&dir) {
-            return Err(Fail { rc: 2, stderr: q(&[b"lib.lock: error: cannot create the library lock folder of '", &self.ns, b"' (ERR_STORAGE_WRITE)\n"]) });
+            return Err(Fail {
+                rc: 2,
+                stderr: q(&[
+                    b"lib.lock: error: cannot create the library lock folder of '",
+                    &self.ns,
+                    b"' (ERR_STORAGE_WRITE)\n",
+                ]),
+            });
         }
         let lock = q(&[&dir, b"/", &self.ns, b".lock"]);
         let mut polls = 0;
         let mut missing = 0;
         while polls < 600 {
             if std::fs::create_dir(path_of(&lock)).is_ok() {
-                if std::fs::write(path_of(&q(&[&lock, b"/pid"])), format!("{}\n", std::process::id()).as_bytes()).is_err() {
+                if std::fs::write(
+                    path_of(&q(&[&lock, b"/pid"])),
+                    format!("{}\n", std::process::id()).as_bytes(),
+                )
+                .is_err()
+                {
                     ctx_storage::sys::remove_tree(&lock);
-                    return Err(Fail { rc: 2, stderr: q(&[b"lib.lock: error: cannot write the library lock holder pid of '", &self.ns, b"' (ERR_STORAGE_WRITE)\n"]) });
+                    return Err(Fail {
+                        rc: 2,
+                        stderr: q(&[
+                            b"lib.lock: error: cannot write the library lock holder pid of '",
+                            &self.ns,
+                            b"' (ERR_STORAGE_WRITE)\n",
+                        ]),
+                    });
                 }
                 return Ok(LibLock { dir: lock });
             }
@@ -255,7 +335,14 @@ impl Store {
             polls += 1;
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        Err(Fail { rc: 2, stderr: q(&[b"lib.lock: error: the library lock of '", &self.ns, b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n"]) })
+        Err(Fail {
+            rc: 2,
+            stderr: q(&[
+                b"lib.lock: error: the library lock of '",
+                &self.ns,
+                b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n",
+            ]),
+        })
     }
 
     pub fn has(&self, cap: &[u8]) -> Result<bool, Fail> {
@@ -263,8 +350,14 @@ impl Store {
             return Err(Fail { rc: 2, stderr: b"store.has: error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
         };
         let mut c = Command::new(path_of(r));
-        c.arg("has").arg(path_of(cap)).current_dir(path_of(&self.root)).env("CTX_ROOT", path_of(&self.root)).env_remove("CTX_DIR");
-        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        c.arg("has")
+            .arg(path_of(cap))
+            .current_dir(path_of(&self.root))
+            .env("CTX_ROOT", path_of(&self.root))
+            .env_remove("CTX_DIR");
+        c.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
         ctx_storage::entry::child(&mut c);
         match c.output() {
             Ok(o) => {
@@ -273,10 +366,16 @@ impl Store {
                 } else if o.status.code() == Some(1) {
                     Ok(false)
                 } else {
-                    Err(Fail { rc: 2, stderr: o.stderr })
+                    Err(Fail {
+                        rc: 2,
+                        stderr: o.stderr,
+                    })
                 }
             }
-            Err(e) => Err(Fail { rc: spawn_rc(&e), stderr: q(&[b"store.has: error: ", e.to_string().as_bytes(), b"\n"]) }),
+            Err(e) => Err(Fail {
+                rc: spawn_rc(&e),
+                stderr: q(&[b"store.has: error: ", e.to_string().as_bytes(), b"\n"]),
+            }),
         }
     }
 
@@ -295,19 +394,36 @@ impl Store {
         if let Some(r) = &self.resolver {
             paths.push(placed(&q(&[&dirname(r.as_slice()), b"/store-data"])));
         }
-        paths.push(placed(&q(&[&self.root, b"/.contexture/storage/scripts/store-data"])));
-        paths.push(placed(&q(&[&self.root, b"/base/.contexture/storage/scripts/store-data"])));
+        paths.push(placed(&q(&[
+            &self.root,
+            b"/.contexture/storage/scripts/store-data",
+        ])));
+        paths.push(placed(&q(&[
+            &self.root,
+            b"/base/.contexture/storage/scripts/store-data",
+        ])));
         let Some(p) = paths.into_iter().find(|p| searchable(p)) else {
             return Err(Fail { rc: 2, stderr: b"store-data: error: the storage core data reader is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
         };
         let mut c = Command::new(path_of(&p));
         c.arg(path_of(ns)).arg(path_of(flag));
-        c.current_dir(path_of(&self.root)).env("CTX_STORE_WORKSPACE", path_of(&self.root)).env("CTX_ROOT", path_of(&self.root)).env_remove("CTX_DIR");
-        c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        c.current_dir(path_of(&self.root))
+            .env("CTX_STORE_WORKSPACE", path_of(&self.root))
+            .env("CTX_ROOT", path_of(&self.root))
+            .env_remove("CTX_DIR");
+        c.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         ctx_storage::entry::child(&mut c);
-        let out = c.output().map_err(|e| Fail { rc: spawn_rc(&e), stderr: q(&[b"store-data: error: ", e.to_string().as_bytes(), b"\n"]) })?;
+        let out = c.output().map_err(|e| Fail {
+            rc: spawn_rc(&e),
+            stderr: q(&[b"store-data: error: ", e.to_string().as_bytes(), b"\n"]),
+        })?;
         if !out.status.success() {
-            return Err(Fail { rc: out.status.code().unwrap_or(2), stderr: out.stderr });
+            return Err(Fail {
+                rc: out.status.code().unwrap_or(2),
+                stderr: out.stderr,
+            });
         }
         Ok(out.stdout)
     }
@@ -361,7 +477,9 @@ fn status_rc(s: std::process::ExitStatus) -> i32 {
 pub fn parse_keys(ans: &[u8]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     for line in ans.split(|&c| c == b'\n') {
-        let Some(p) = line.windows(8).position(|w| w == b"\"keys\":[") else { continue };
+        let Some(p) = line.windows(8).position(|w| w == b"\"keys\":[") else {
+            continue;
+        };
         let mut s = &line[p + 8..];
         if let Some(e) = s.iter().position(|&c| c == b']') {
             s = &s[..e];
@@ -464,7 +582,13 @@ pub struct Work {
 impl Work {
     pub fn new(root: &[u8]) -> Work {
         arm();
-        Work { dir: None, root: root.to_vec(), locks: Vec::new(), scratch_root: Vec::new(), made_dir: false }
+        Work {
+            dir: None,
+            root: root.to_vec(),
+            locks: Vec::new(),
+            scratch_root: Vec::new(),
+            made_dir: false,
+        }
     }
 
     /// u_scratch: the verb's scratch root when ctx exported a writable one, else the
@@ -490,7 +614,10 @@ impl Work {
         let Some(d) = ctx_storage::sys::mktemp_dir(&q(&[&base, b"/unit."])) else {
             return Err(Fail { rc: 2, stderr: b"unit: error: cannot create the data script's scratch folder (ERR_STORAGE_WRITE)\n".to_vec() });
         };
-        CLEAN.lock().unwrap_or_else(|e| e.into_inner()).push(d.clone());
+        CLEAN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(d.clone());
         self.dir = Some(d.clone());
         self.made_dir = true;
         Ok(d)
@@ -506,18 +633,30 @@ impl Work {
         let tmp = q(&[&self.root, b"/.contexture/tmp"]);
         let dir = q(&[&tmp, b"/locks/unit"]);
         if !mkdir_p(&dir) {
-            return Err(Fail { rc: 2, stderr: b"unit: error: cannot create the lock folder (ERR_STORAGE_WRITE)\n".to_vec() });
+            return Err(Fail {
+                rc: 2,
+                stderr: b"unit: error: cannot create the lock folder (ERR_STORAGE_WRITE)\n"
+                    .to_vec(),
+            });
         }
         let lock = q(&[&dir, b"/", unit, b".lock"]);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
         let mut missing = 0;
         while std::time::Instant::now() < deadline {
             if std::fs::create_dir(path_of(&lock)).is_ok() {
-                if std::fs::write(path_of(&q(&[&lock, b"/pid"])), format!("{}\n", std::process::id()).as_bytes()).is_err() {
+                if std::fs::write(
+                    path_of(&q(&[&lock, b"/pid"])),
+                    format!("{}\n", std::process::id()).as_bytes(),
+                )
+                .is_err()
+                {
                     ctx_storage::sys::remove_tree(&lock);
                     return Err(Fail { rc: 2, stderr: b"unit: error: cannot write the unit lock holder pid (ERR_STORAGE_WRITE)\n".to_vec() });
                 }
-                CLEAN.lock().unwrap_or_else(|e| e.into_inner()).push(lock.clone());
+                CLEAN
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(lock.clone());
                 self.locks.push(lock);
                 return Ok(());
             }
@@ -539,7 +678,14 @@ impl Work {
 
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        Err(Fail { rc: 2, stderr: q(&[b"unit: error: the unit lock of '", unit, b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n"]) })
+        Err(Fail {
+            rc: 2,
+            stderr: q(&[
+                b"unit: error: the unit lock of '",
+                unit,
+                b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n",
+            ]),
+        })
     }
 
     pub fn unlock(&mut self, lock: &[u8]) {

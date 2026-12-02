@@ -1,12 +1,13 @@
 //! ctx unit objective: an ACTIVE unit's objective reworded, its receipt of the old and new
 //! wording appended, and the new wording printed.
 
-
 use super::wire::{self, cat, out};
 use super::write_wire::{self, Payload};
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
-    let [unit, objective] = args else { return usage() };
+    let [unit, objective] = args else {
+        return usage();
+    };
     if !wire::slug_ok(unit) {
         return usage();
     }
@@ -14,7 +15,10 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return rc;
     }
     let mut p = Payload::new(b"objective");
-    if let Err(rc) = p.kv(root, b"objective", objective).and_then(|_| p.kv(root, b"date", &write_wire::today())) {
+    if let Err(rc) = p
+        .kv(root, b"objective", objective)
+        .and_then(|_| p.kv(root, b"date", &write_wire::today()))
+    {
         return rc;
     }
     let a = wire::call(root, b"session.objective", unit, &[], p.into_map());
@@ -32,5 +36,8 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
 }
 
 fn usage() -> i32 {
-    wire::usage(&[b"Usage: ctx unit objective <unit> \"<objective>\"", b"help: ctx unit help"])
+    wire::usage(&[
+        b"Usage: ctx unit objective <unit> \"<objective>\"",
+        b"help: ctx unit help",
+    ])
 }

@@ -47,7 +47,9 @@ impl Reduce {
                 }
             }
             let elided = section.len() - limit;
-            let notice = format!("  ... ({elided} additional entries collapsed: {files} files, {dirs} dirs)");
+            let notice = format!(
+                "  ... ({elided} additional entries collapsed: {files} files, {dirs} dirs)"
+            );
             self.emit(notice.as_bytes());
         }
     }
@@ -65,7 +67,10 @@ impl Reduce {
             return;
         }
         if mode_line(line) {
-            let fields: Vec<&[u8]> = line.split(|&c| c == b' ' || c == b'\t').filter(|f| !f.is_empty()).collect();
+            let fields: Vec<&[u8]> = line
+                .split(|&c| c == b' ' || c == b'\t')
+                .filter(|f| !f.is_empty())
+                .collect();
             if fields.len() < 9 {
                 return;
             }
@@ -108,7 +113,9 @@ impl Reduce {
 
 /// `^total [0-9]+`: the block count line, dropped.
 fn total_line(line: &[u8]) -> bool {
-    line.strip_prefix(b"total ").and_then(|r| r.first()).is_some_and(u8::is_ascii_digit)
+    line.strip_prefix(b"total ")
+        .and_then(|r| r.first())
+        .is_some_and(u8::is_ascii_digit)
 }
 
 /// `^[-dcbpls][-rwxStTsST]{9}[@+]?[ \t]+[0-9]+`: a long listing entry.
@@ -157,7 +164,13 @@ pub(super) fn reduce(clean: &[u8]) -> Vec<u8> {
     }
     let raw = lines(clean);
     let raw_bytes: usize = raw.iter().map(|l| l.len() + 1).sum();
-    let mut r = Reduce { header: Vec::new(), section: Vec::new(), modes: Vec::new(), out: Vec::new(), out_bytes: 0 };
+    let mut r = Reduce {
+        header: Vec::new(),
+        section: Vec::new(),
+        modes: Vec::new(),
+        out: Vec::new(),
+        out_bytes: 0,
+    };
     for line in &raw {
         r.process(line);
     }
@@ -180,13 +193,22 @@ mod tests {
     fn a_listing_becomes_typed_entries_with_padded_sizes() {
         let stream = b"total 47\ndrwxr-xr-x 2 u g 96 Jan 1 00:00 src\n-rw-r--r-- 1 u g 100 Jan 1 00:00 a.txt\nlrwxr-xr-x 1 u g 5 Jan 1 00:00 link -> a.txt\n";
         let out = text(&reduce(stream));
-        assert_eq!(out, "[dir]  96B     src/\n[file] 100B    a.txt\n[link] 5B      link -> a.txt");
+        assert_eq!(
+            out,
+            "[dir]  96B     src/\n[file] 100B    a.txt\n[link] 5B      link -> a.txt"
+        );
     }
 
     #[test]
     fn sizes_switch_at_the_shell_boundaries() {
         let entry = |n: &str| format!("-rw-r--r-- 1 u g {n} Jan 1 00:00 x");
-        let size = |n: &str| text(&reduce(entry(n).as_bytes())).split(' ').nth(1).unwrap().to_string();
+        let size = |n: &str| {
+            text(&reduce(entry(n).as_bytes()))
+                .split(' ')
+                .nth(1)
+                .unwrap()
+                .to_string()
+        };
         assert_eq!(size("0"), "0B");
         assert_eq!(size("1023"), "1023B");
         assert_eq!(size("1024"), "1.0K");
@@ -213,7 +235,8 @@ mod tests {
 
     #[test]
     fn a_listing_that_reduces_to_nothing_keeps_the_raw_stream() {
-        let only_dots = b"total 2\ndrwxr-xr-x 2 u g 96 Jan 1 00:00 .\ndrwxr-xr-x 2 u g 96 Jan 1 00:00 ..";
+        let only_dots =
+            b"total 2\ndrwxr-xr-x 2 u g 96 Jan 1 00:00 .\ndrwxr-xr-x 2 u g 96 Jan 1 00:00 ..";
         assert_eq!(reduce(only_dots), only_dots);
         let header = b"dir:";
         assert_eq!(reduce(header), header);
@@ -221,8 +244,12 @@ mod tests {
 
     #[test]
     fn nonmatching_lines_flush_the_section_and_keep_their_bytes() {
-        let stream = b"src:\n-rw-r--r-- 1 u g 10 Jan 1 00:00 a\nls: nope: No such file or directory\n";
+        let stream =
+            b"src:\n-rw-r--r-- 1 u g 10 Jan 1 00:00 a\nls: nope: No such file or directory\n";
         let out = text(&reduce(stream));
-        assert_eq!(out, "src:\n[file] 10B     a\nls: nope: No such file or directory");
+        assert_eq!(
+            out,
+            "src:\n[file] 10B     a\nls: nope: No such file or directory"
+        );
     }
 }

@@ -12,8 +12,8 @@ use std::io::{self, Write};
 use crate::datafile::{self, awk_fields, records, Want};
 use crate::keyrule::namespace_ok;
 use crate::sys::{
-    cat, q, dirname, env_bytes, exists, glob_names, is_dir, is_file, is_root, os_bytes, path_of, readable, searchable, shell_pwd,
-    stdout_writer,
+    cat, dirname, env_bytes, exists, glob_names, is_dir, is_file, is_root, os_bytes, path_of, q,
+    readable, searchable, shell_pwd, stdout_writer,
 };
 
 struct Out {
@@ -99,7 +99,8 @@ impl Drawer {
 
     /// A module root holds a data carrying module of that name, which then serves it.
     fn shadowed(&self, ns: &[u8]) -> bool {
-        is_file(&q(&[&self.modules, b"/", ns, b"/data"])) || is_file(&q(&[&self.extension_modules, b"/", ns, b"/data"]))
+        is_file(&q(&[&self.modules, b"/", ns, b"/data"]))
+            || is_file(&q(&[&self.extension_modules, b"/", ns, b"/data"]))
     }
 
     /// The parse of the namespace's data file at path, with the alias read from the install
@@ -108,17 +109,33 @@ impl Drawer {
     fn parse(&self, ns: &[u8], path: &[u8]) -> Result<datafile::Declaration, (i32, Vec<u8>)> {
         let mut recs: Vec<Vec<u8>> = Vec::new();
         let unknown_root = || {
-            (2, q(&[b"the install record area cannot be read, so the storage root of namespace '", ns, b"' is unknown"]))
+            (
+                2,
+                q(&[
+                    b"the install record area cannot be read, so the storage root of namespace '",
+                    ns,
+                    b"' is unknown",
+                ]),
+            )
         };
         let origin_unread = || {
-            (2, q(&[b"the origin of the kept data of namespace '", ns, b"' cannot be read, so its storage root is unknown"]))
+            (
+                2,
+                q(&[
+                    b"the origin of the kept data of namespace '",
+                    ns,
+                    b"' cannot be read, so its storage root is unknown",
+                ]),
+            )
         };
         if path.starts_with(&cat(&self.extension_modules, b"/")) {
             if exists(&self.state) {
                 if !is_dir(&self.state) || !readable(&self.state) || !searchable(&self.state) {
                     return Err(unknown_root());
                 }
-                let Ok(rd) = fs::read_dir(path_of(&self.state)) else { return Err(unknown_root()) };
+                let Ok(rd) = fs::read_dir(path_of(&self.state)) else {
+                    return Err(unknown_root());
+                };
                 let mut names: Vec<Vec<u8>> = rd
                     .filter_map(|e| e.ok())
                     .map(|e| os_bytes(&e.file_name()))
@@ -146,7 +163,11 @@ impl Drawer {
         let mut aliased = false;
         for r in &recs {
             let Ok(content) = fs::read(path_of(r)) else {
-                return Err(if path.starts_with(&cat(&self.retained, b"/")) { origin_unread() } else { unknown_root() });
+                return Err(if path.starts_with(&cat(&self.retained, b"/")) {
+                    origin_unread()
+                } else {
+                    unknown_root()
+                });
             };
             for line in records(&content) {
                 let f = awk_fields(line.strip_suffix(b"\r").unwrap_or(line));
@@ -156,7 +177,10 @@ impl Drawer {
             }
         }
         let Ok(content) = fs::read(path_of(path)) else {
-            return Err((2, q(&[b"the data file of namespace '", ns, b"' cannot be read"])));
+            return Err((
+                2,
+                q(&[b"the data file of namespace '", ns, b"' cannot be read"]),
+            ));
         };
         let fname = path.rsplit(|&c| c == b'/').next().unwrap_or(path);
         let decl = datafile::parse(&content, fname, ns, aliased).map_err(|m| (1, m))?;
@@ -188,7 +212,11 @@ fn workspace(given: Vec<u8>) -> Vec<u8> {
 }
 
 pub fn main(args: &[OsString]) -> i32 {
-    let mut out = Out { stdout: stdout_writer().ok().map(io::BufWriter::new), lost: false, cap: None };
+    let mut out = Out {
+        stdout: stdout_writer().ok().map(io::BufWriter::new),
+        lost: false,
+        cap: None,
+    };
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let code = run(&a, &mut out, env_bytes("CTX_STORE_WORKSPACE"));
     out.flush();
@@ -202,7 +230,11 @@ pub fn main(args: &[OsString]) -> i32 {
 /// The reader called in process as CTX_STORE_WORKSPACE=<ws> store-data <args>: its exit
 /// code, its answer, and its refusal lines, each opening "store-data: ".
 pub fn call(ws: &[u8], args: &[&[u8]]) -> (i32, Vec<u8>, Vec<u8>) {
-    let mut out = Out { stdout: None, lost: false, cap: Some((Vec::new(), Vec::new())) };
+    let mut out = Out {
+        stdout: None,
+        lost: false,
+        cap: Some((Vec::new(), Vec::new())),
+    };
     let a: Vec<Vec<u8>> = args.iter().map(|s| s.to_vec()).collect();
     let code = run(&a, &mut out, ws.to_vec());
     let (o, e) = out.cap.unwrap_or_default();
@@ -215,7 +247,13 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
     let mut want = Want::default();
     if listing {
         if a.len() > 1 {
-            out.err(&q(&[b"unexpected argument '", &a[1], b"' (store-data ", &first, b" takes no argument)"]));
+            out.err(&q(&[
+                b"unexpected argument '",
+                &a[1],
+                b"' (store-data ",
+                &first,
+                b" takes no argument)",
+            ]));
             return 1;
         }
     } else {
@@ -265,7 +303,11 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
     }
     if found.is_none() {
         if !d.retained_ok(out, false) {
-            out.err(&q(&[b"the install record area cannot be read, so whether namespace '", &ns, b"' is kept data is unknown"]));
+            out.err(&q(&[
+                b"the install record area cannot be read, so whether namespace '",
+                &ns,
+                b"' is kept data is unknown",
+            ]));
             return 2;
         }
         let f = q(&[&d.retained, b"/", &ns, b"/data"]);
@@ -274,7 +316,11 @@ fn run(a: &[Vec<u8>], out: &mut Out, given_ws: Vec<u8>) -> i32 {
         }
     }
     let Some(path) = found else {
-        out.err(&q(&[b"namespace '", &ns, b"' is declared by no module data file"]));
+        out.err(&q(&[
+            b"namespace '",
+            &ns,
+            b"' is declared by no module data file",
+        ]));
         return 3;
     };
     match d.parse(&ns, &path) {
@@ -302,12 +348,20 @@ fn retained(d: &Drawer, out: &mut Out) -> i32 {
             continue;
         }
         if !namespace_ok(&ns) {
-            out.err(&q(&[b"the kept data folder '", &ns, b"' names no namespace"]));
+            out.err(&q(&[
+                b"the kept data folder '",
+                &ns,
+                b"' names no namespace",
+            ]));
             left = 1;
             continue;
         }
         if d.shadowed(&ns) {
-            out.err(&q(&[b"the kept data of namespace '", &ns, b"' is shadowed by a module of that name, so it is left out"]));
+            out.err(&q(&[
+                b"the kept data of namespace '",
+                &ns,
+                b"' is shadowed by a module of that name, so it is left out",
+            ]));
             left = 1;
             continue;
         }
@@ -323,7 +377,11 @@ fn retained(d: &Drawer, out: &mut Out) -> i32 {
             }
         }
         if p.is_empty() || m.is_empty() {
-            out.err(&q(&[b"the origin of the kept data of namespace '", &ns, b"' cannot be read"]));
+            out.err(&q(&[
+                b"the origin of the kept data of namespace '",
+                &ns,
+                b"' cannot be read",
+            ]));
             left = 1;
             continue;
         }
@@ -342,7 +400,11 @@ fn list(d: &Drawer, out: &mut Out) -> i32 {
     let mut left = 0;
     let mut seen = b" ".to_vec();
     let mut rows: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-    for (root, kept) in [(&d.modules, false), (&d.extension_modules, false), (&d.retained, true)] {
+    for (root, kept) in [
+        (&d.modules, false),
+        (&d.extension_modules, false),
+        (&d.retained, true),
+    ] {
         for ns in glob_names(root, b"data") {
             let path = q(&[root, b"/", &ns, b"/data"]);
             if !is_file(&path) {
@@ -351,7 +413,11 @@ fn list(d: &Drawer, out: &mut Out) -> i32 {
             let probe = q(&[b" ", &ns, b" "]);
             if crate::sys::find(&seen, &probe).is_some() {
                 if kept {
-                    out.err(&q(&[b"the kept data of namespace '", &ns, b"' is shadowed by a module of that name, so it is left out"]));
+                    out.err(&q(&[
+                        b"the kept data of namespace '",
+                        &ns,
+                        b"' is shadowed by a module of that name, so it is left out",
+                    ]));
                     left = 1;
                 }
                 continue;

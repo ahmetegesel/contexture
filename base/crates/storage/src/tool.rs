@@ -9,7 +9,9 @@ use std::io::Write;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
 
-use crate::sys::{dirname, env_bytes, find, find_from, is_dir, is_root, path_of, q, rfind, self_path, shell_pwd};
+use crate::sys::{
+    dirname, env_bytes, find, find_from, is_dir, is_root, path_of, q, rfind, self_path, shell_pwd,
+};
 
 /// What a hangup, interrupt, or termination stops and removes: the calls in flight, the
 /// scratch trees, and a folder the run made to hold them.
@@ -19,7 +21,11 @@ pub(crate) struct Held {
     made: Option<Vec<u8>>,
 }
 
-static HELD: Mutex<Held> = Mutex::new(Held { children: Vec::new(), trees: Vec::new(), made: None });
+static HELD: Mutex<Held> = Mutex::new(Held {
+    children: Vec::new(),
+    trees: Vec::new(),
+    made: None,
+});
 static TRAPS: Once = Once::new();
 
 pub(crate) fn held() -> MutexGuard<'static, Held> {
@@ -51,7 +57,8 @@ impl Held {
 fn stop_all(pids: &[i32]) {
     extern "C" {
         fn kill(pid: i32, sig: std::os::raw::c_int) -> std::os::raw::c_int;
-        fn waitpid(pid: i32, status: *mut std::os::raw::c_int, options: std::os::raw::c_int) -> i32;
+        fn waitpid(pid: i32, status: *mut std::os::raw::c_int, options: std::os::raw::c_int)
+            -> i32;
     }
     // SAFETY: each pid is a child this process started and has not reaped; a pid another
     // thread reaped meanwhile answers ECHILD, which is ignored
@@ -138,8 +145,19 @@ fn wait(mut child: Child) -> i32 {
 
 /// The exit code a shell gives a command it cannot run, and its reason.
 fn cannot_run(e: &std::io::Error) -> (i32, String) {
-    let rc = if e.kind() == std::io::ErrorKind::NotFound { 127 } else { 126 };
-    (rc, e.to_string().split(" (os error").next().unwrap_or_default().to_string())
+    let rc = if e.kind() == std::io::ErrorKind::NotFound {
+        127
+    } else {
+        126
+    };
+    (
+        rc,
+        e.to_string()
+            .split(" (os error")
+            .next()
+            .unwrap_or_default()
+            .to_string(),
+    )
 }
 
 /// One call with its stdin from a file and its stdout and stderr into files; the exit code.
@@ -149,11 +167,17 @@ fn cannot_run(e: &std::io::Error) -> (i32, String) {
 /// in flight, so a signal that arrives meanwhile finds both.
 pub(crate) fn run_files(c: &mut Command, input: &[u8], out: &[u8], err: &[u8]) -> i32 {
     let mut h = held();
-    let (Ok(i), Ok(o), Ok(mut e)) = (File::open(path_of(input)), File::create(path_of(out)), File::create(path_of(err))) else {
+    let (Ok(i), Ok(o), Ok(mut e)) = (
+        File::open(path_of(input)),
+        File::create(path_of(out)),
+        File::create(path_of(err)),
+    ) else {
         return 2;
     };
     let Ok(e2) = e.try_clone() else { return 2 };
-    c.stdin(Stdio::from(i)).stdout(Stdio::from(o)).stderr(Stdio::from(e2));
+    c.stdin(Stdio::from(i))
+        .stdout(Stdio::from(o))
+        .stderr(Stdio::from(e2));
     crate::entry::child(c);
     let started = c.spawn();
     if let Ok(child) = &started {
@@ -239,8 +263,12 @@ pub(crate) fn workspace() -> Option<Vec<u8>> {
 /// both.
 fn holds_then_closes(t: &[u8], a: &[u8], b: &[u8]) -> bool {
     let Some(i) = find(t, a) else { return false };
-    let j = if b.is_empty() { i + a.len() } else {
-        let Some(j) = find_from(t, b, i + a.len()) else { return false };
+    let j = if b.is_empty() {
+        i + a.len()
+    } else {
+        let Some(j) = find_from(t, b, i + a.len()) else {
+            return false;
+        };
         j
     };
     t.ends_with(b")") && t.len() > j + b.len()
@@ -280,19 +308,40 @@ mod tests {
 
     fn r(l: &str) -> (String, Option<String>) {
         let (m, c) = relay_parse(l.as_bytes());
-        (String::from_utf8(m).unwrap(), c.map(|c| String::from_utf8(c).unwrap()))
+        (
+            String::from_utf8(m).unwrap(),
+            c.map(|c| String::from_utf8(c).unwrap()),
+        )
     }
 
     #[test]
     fn relays_as_the_shell_tools_parse() {
         assert_eq!(r("store.list: error: namespace 'x' is declared by no module data file (ERR_ENTITY_NOT_FOUND)"), ("namespace 'x' is declared by no module data file".into(), Some("ERR_ENTITY_NOT_FOUND".into())));
-        assert_eq!(r("a: error: b (c) d (ERR_X)"), ("b (c) d".into(), Some("ERR_X".into())));
-        assert_eq!(r("driver-resolver: ERROR: the freeze holds (ERR_STORAGE_LOCKED)"), ("the freeze holds".into(), Some("ERR_STORAGE_LOCKED".into())));
-        assert_eq!(r("driver-resolver: ERROR: no code here"), ("no code here".into(), None));
-        assert_eq!(r("driver-resolver: ERROR: a (ERR_A) then (x)"), ("a (ERR_A) then".into(), Some("x".into())));
-        assert_eq!(r("driver-resolver: ERROR: (ERR_A) unspaced"), ("(ERR_A) unspaced".into(), None));
+        assert_eq!(
+            r("a: error: b (c) d (ERR_X)"),
+            ("b (c) d".into(), Some("ERR_X".into()))
+        );
+        assert_eq!(
+            r("driver-resolver: ERROR: the freeze holds (ERR_STORAGE_LOCKED)"),
+            ("the freeze holds".into(), Some("ERR_STORAGE_LOCKED".into()))
+        );
+        assert_eq!(
+            r("driver-resolver: ERROR: no code here"),
+            ("no code here".into(), None)
+        );
+        assert_eq!(
+            r("driver-resolver: ERROR: a (ERR_A) then (x)"),
+            ("a (ERR_A) then".into(), Some("x".into()))
+        );
+        assert_eq!(
+            r("driver-resolver: ERROR: (ERR_A) unspaced"),
+            ("(ERR_A) unspaced".into(), None)
+        );
         assert_eq!(r("plain words"), ("plain words".into(), None));
-        assert_eq!(r("f: error: no parentheses"), ("f: error: no parentheses".into(), None));
+        assert_eq!(
+            r("f: error: no parentheses"),
+            ("f: error: no parentheses".into(), None)
+        );
         assert_eq!(r(""), ("".into(), None));
     }
 }

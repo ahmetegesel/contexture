@@ -28,7 +28,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return usage(0);
     }
     let refuse = |m: &[u8]| -> i32 {
-        line(&wire::cat(&[b"search: error: ", m, b" (ERR_INVALID_ARGUMENT)"]));
+        line(&wire::cat(&[
+            b"search: error: ",
+            m,
+            b" (ERR_INVALID_ARGUMENT)",
+        ]));
         1
     };
     let mut query: Option<Vec<u8>> = None;
@@ -83,24 +87,43 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return refuse(b"--all and --unit=<unit> contradict each other");
     }
     if !only.is_empty() && !wire::slug_ok(&only) {
-        line(&wire::cat(&[b"search: error: malformed unit '", &only, b"' (ERR_INVALID_ARGUMENT)"]));
+        line(&wire::cat(&[
+            b"search: error: malformed unit '",
+            &only,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
         return 1;
     }
     if limit.is_empty() || !limit.iter().all(u8::is_ascii_digit) || limit[0] == b'0' {
-        return refuse(&wire::cat(&[b"--limit takes a positive whole number: '", &limit, b"'"]));
+        return refuse(&wire::cat(&[
+            b"--limit takes a positive whole number: '",
+            &limit,
+            b"'",
+        ]));
     }
-    let fanout = std::env::var_os("CTX_SEARCH_FANOUT").map(|v| v == "1").unwrap_or(false);
+    let fanout = std::env::var_os("CTX_SEARCH_FANOUT")
+        .map(|v| v == "1")
+        .unwrap_or(false);
     let mut none = false;
     match etype.as_slice() {
         b"" | b"all" | b"session" | b"task" | b"entry" | b"finding" | b"lane" | b"lane_entry" => {}
         other => {
             if !fanout {
-                return refuse(&wire::cat(&[b"unknown type '", other, b"' (task, entry, finding, lane, lane_entry, session, all)"]));
+                return refuse(&wire::cat(&[
+                    b"unknown type '",
+                    other,
+                    b"' (task, entry, finding, lane, lane_entry, session, all)",
+                ]));
             }
             none = true;
         }
     }
-    if mode.is_empty() || !mode[0].is_ascii_lowercase() || !mode.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-') {
+    if mode.is_empty()
+        || !mode[0].is_ascii_lowercase()
+        || !mode
+            .iter()
+            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
+    {
         return refuse(&wire::cat(&[b"malformed mode '", &mode, b"'"]));
     }
     if !wire::utf8_ok(&query) {
@@ -114,7 +137,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
                 mode = b"exact".to_vec();
             }
         } else {
-            line(&wire::cat(&[b"search.query: error: mode '", &mode, b"' is not supported; answerable modes: exact (ERR_CAPABILITY_UNSUPPORTED)"]));
+            line(&wire::cat(&[
+                b"search.query: error: mode '",
+                &mode,
+                b"' is not supported; answerable modes: exact (ERR_CAPABILITY_UNSUPPORTED)",
+            ]));
             return 1;
         }
     }
@@ -160,7 +187,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if json {
         return wire::ok(&a, &answer);
     }
-    let inp = Inputs { view: b"search".to_vec(), query: query.clone(), ..Inputs::default() };
+    let inp = Inputs {
+        view: b"search".to_vec(),
+        query: query.clone(),
+        ..Inputs::default()
+    };
     match wire::view(&answer, &inp) {
         Ok(r) => {
             if r.rc != 0 {
@@ -189,9 +220,18 @@ fn modes(root: &[u8]) -> Vec<Vec<u8>> {
     }
     let mut c = Command::new(path_of(&r));
     ctx_storage::entry::child(&mut c);
-    let out = c.arg("modes").current_dir(path_of(root)).stdin(Stdio::null()).output();
+    let out = c
+        .arg("modes")
+        .current_dir(path_of(root))
+        .stdin(Stdio::null())
+        .output();
     match out {
-        Ok(o) => o.stdout.split(|&c| c == b'\n').filter(|l| !l.is_empty()).map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec()).collect(),
+        Ok(o) => o
+            .stdout
+            .split(|&c| c == b'\n')
+            .filter(|l| !l.is_empty())
+            .map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec())
+            .collect(),
         Err(_) => Vec::new(),
     }
 }
@@ -222,7 +262,10 @@ fn unit_search(root: &[u8], unit: &[u8], query: &[u8], mode: &[u8]) -> Result<Ve
         return Err(2);
     }
     let mut c = Command::new(path_of(&data));
-    c.arg("search.query").arg(path_of(unit)).arg("--limit=0").arg(path_of(&wire::cat(&[b"--mode=", mode])));
+    c.arg("search.query")
+        .arg(path_of(unit))
+        .arg("--limit=0")
+        .arg(path_of(&wire::cat(&[b"--mode=", mode])));
     c.current_dir(path_of(root))
         .env("CTX_ROOT", path_of(root))
         .env("LC_ALL", "C")
@@ -270,7 +313,14 @@ fn payload_escape(v: &[u8]) -> Vec<u8> {
 }
 
 /// One unit's rows as search-rows.awk built them, merged in the units' order.
-fn rows(merged: &[u8], query: &[u8], mode: &[u8], limit: &[u8], etype: &[u8], fanout: bool) -> Vec<u8> {
+fn rows(
+    merged: &[u8],
+    query: &[u8],
+    mode: &[u8],
+    limit: &[u8],
+    etype: &[u8],
+    fanout: bool,
+) -> Vec<u8> {
     let filter: &[u8] = if etype == b"all" { b"" } else { etype };
     let limit: usize = String::from_utf8_lossy(limit).parse().unwrap_or(0);
     let mut out_rows: Vec<Vec<u8>> = Vec::new();
@@ -278,10 +328,17 @@ fn rows(merged: &[u8], query: &[u8], mode: &[u8], limit: &[u8], etype: &[u8], fa
     let mut status = Vec::new();
     let mut res: HashMap<usize, HashMap<Vec<u8>, Vec<u8>>> = HashMap::new();
     let mut max = 0;
-    let flush = |unit: &[u8], status: &[u8], res: &mut HashMap<usize, HashMap<Vec<u8>, Vec<u8>>>, max: &mut usize, out_rows: &mut Vec<Vec<u8>>| {
+    let flush = |unit: &[u8],
+                 status: &[u8],
+                 res: &mut HashMap<usize, HashMap<Vec<u8>, Vec<u8>>>,
+                 max: &mut usize,
+                 out_rows: &mut Vec<Vec<u8>>| {
         for i in 1..=*max {
             let Some(r) = res.get(&i) else { continue };
-            let ty = r.get(b"entity_type".as_slice()).cloned().unwrap_or_default();
+            let ty = r
+                .get(b"entity_type".as_slice())
+                .cloned()
+                .unwrap_or_default();
             let id = r.get(b"entity_id".as_slice()).cloned().unwrap_or_default();
             let sec = r.get(b"section".as_slice()).cloned().unwrap_or_default();
             let snip = r.get(b"snippet".as_slice()).cloned().unwrap_or_default();
@@ -290,16 +347,40 @@ fn rows(merged: &[u8], query: &[u8], mode: &[u8], limit: &[u8], etype: &[u8], fa
             }
             if ty == b"task" || ty == b"entry" || ty == b"finding" {
                 let path = wire::cat(&[unit, b"/", &ty, b"/", &id]);
-                out_rows.push(row(&container(unit, &sec, b""), &ty, &id, &wire::cat(&[b"unit#", &path]), &snip, &wire::cat(&[b"ctx unit get ", &path]), status));
+                out_rows.push(row(
+                    &container(unit, &sec, b""),
+                    &ty,
+                    &id,
+                    &wire::cat(&[b"unit#", &path]),
+                    &snip,
+                    &wire::cat(&[b"ctx unit get ", &path]),
+                    status,
+                ));
             } else if ty == b"lane" && (sec == b"lane_recipe" || sec == b"lane_report") {
-                let art: &[u8] = if sec == b"lane_recipe" { b"recipe" } else { b"report" };
+                let art: &[u8] = if sec == b"lane_recipe" {
+                    b"recipe"
+                } else {
+                    b"report"
+                };
                 let path = wire::cat(&[unit, b"/lane/", &id, b"/", art]);
-                out_rows.push(row(&container(unit, &sec, &id), &ty, &wire::cat(&[&id, b"/", art]), &wire::cat(&[b"unit#", &path]), &snip, &wire::cat(&[b"ctx unit get ", &path]), status));
+                out_rows.push(row(
+                    &container(unit, &sec, &id),
+                    &ty,
+                    &wire::cat(&[&id, b"/", art]),
+                    &wire::cat(&[b"unit#", &path]),
+                    &snip,
+                    &wire::cat(&[b"ctx unit get ", &path]),
+                    status,
+                ));
             } else if fanout {
                 continue;
             } else if ty == b"lane_entry" {
                 let lane = id.split(|&c| c == b'/').next().unwrap_or_default().to_vec();
-                let slug = if id.len() > lane.len() { &id[lane.len() + 1..] } else { b"" };
+                let slug = if id.len() > lane.len() {
+                    &id[lane.len() + 1..]
+                } else {
+                    b""
+                };
                 let path = wire::cat(&[unit, b"/lane/", &lane, b"/journal/", slug]);
                 out_rows.push(row(
                     &container(unit, &sec, &lane),
@@ -311,9 +392,25 @@ fn rows(merged: &[u8], query: &[u8], mode: &[u8], limit: &[u8], etype: &[u8], fa
                     status,
                 ));
             } else if ty == b"lane" {
-                out_rows.push(row(&container(unit, &sec, &id), &ty, &id, b"", &snip, &wire::cat(&[b"ctx lane show ", unit, b" ", &id, b" journal"]), status));
+                out_rows.push(row(
+                    &container(unit, &sec, &id),
+                    &ty,
+                    &id,
+                    b"",
+                    &snip,
+                    &wire::cat(&[b"ctx lane show ", unit, b" ", &id, b" journal"]),
+                    status,
+                ));
             } else {
-                out_rows.push(row(&container(unit, &sec, b""), &ty, unit, b"", &snip, &wire::cat(&[b"ctx unit load ", unit]), status));
+                out_rows.push(row(
+                    &container(unit, &sec, b""),
+                    &ty,
+                    unit,
+                    b"",
+                    &snip,
+                    &wire::cat(&[b"ctx unit load ", unit]),
+                    status,
+                ));
             }
         }
         res.clear();
@@ -329,24 +426,49 @@ fn rows(merged: &[u8], query: &[u8], mode: &[u8], limit: &[u8], etype: &[u8], fa
             status = it.next().unwrap_or_default().to_vec();
             continue;
         }
-        let Some(eq) = l.iter().position(|&c| c == b'=') else { continue };
+        let Some(eq) = l.iter().position(|&c| c == b'=') else {
+            continue;
+        };
         let path = &l[..eq];
-        let Some(rest) = path.strip_prefix(b"results.") else { continue };
-        let Some(dot) = rest.iter().position(|&c| c == b'.') else { continue };
-        let Ok(i) = String::from_utf8_lossy(&rest[..dot]).parse::<usize>() else { continue };
+        let Some(rest) = path.strip_prefix(b"results.") else {
+            continue;
+        };
+        let Some(dot) = rest.iter().position(|&c| c == b'.') else {
+            continue;
+        };
+        let Ok(i) = String::from_utf8_lossy(&rest[..dot]).parse::<usize>() else {
+            continue;
+        };
         let field = &rest[dot + 1..];
-        if !matches!(field, b"entity_type" | b"entity_id" | b"section" | b"snippet") {
+        if !matches!(
+            field,
+            b"entity_type" | b"entity_id" | b"section" | b"snippet"
+        ) {
             continue;
         }
         max = max.max(i);
-        res.entry(i).or_default().insert(field.to_vec(), pdec(&l[eq + 1..]));
+        res.entry(i)
+            .or_default()
+            .insert(field.to_vec(), pdec(&l[eq + 1..]));
     }
     if !unit.is_empty() || !res.is_empty() {
         flush(&unit, &status, &mut res, &mut max, &mut out_rows);
     }
     let total = out_rows.len();
-    let shown = if limit > 0 && total > limit { limit } else { total };
-    let mut o = wire::cat(&[b"{\"query\":", &jstr(query), b",\"mode\":", &jstr(mode), b",\"total\":", total.to_string().as_bytes(), b",\"rows\":["]);
+    let shown = if limit > 0 && total > limit {
+        limit
+    } else {
+        total
+    };
+    let mut o = wire::cat(&[
+        b"{\"query\":",
+        &jstr(query),
+        b",\"mode\":",
+        &jstr(mode),
+        b",\"total\":",
+        total.to_string().as_bytes(),
+        b",\"rows\":[",
+    ]);
     for (i, r) in out_rows.iter().take(shown).enumerate() {
         if i > 0 {
             o.push(b',');
@@ -367,12 +489,32 @@ fn container(unit: &[u8], sec: &[u8], lane: &[u8]) -> Vec<u8> {
     unit.to_vec()
 }
 
-fn row(cont: &[u8], ty: &[u8], id: &[u8], addr: &[u8], snip: &[u8], read: &[u8], status: &[u8]) -> Vec<u8> {
-    let mut o = wire::cat(&[b"{\"module\":\"unit\",\"container\":", &jstr(cont), b",\"type\":", &jstr(ty), b",\"id\":", &jstr(id)]);
+fn row(
+    cont: &[u8],
+    ty: &[u8],
+    id: &[u8],
+    addr: &[u8],
+    snip: &[u8],
+    read: &[u8],
+    status: &[u8],
+) -> Vec<u8> {
+    let mut o = wire::cat(&[
+        b"{\"module\":\"unit\",\"container\":",
+        &jstr(cont),
+        b",\"type\":",
+        &jstr(ty),
+        b",\"id\":",
+        &jstr(id),
+    ]);
     if !addr.is_empty() {
         o.extend_from_slice(&wire::cat(&[b",\"address\":", &jstr(addr)]));
     }
-    o.extend_from_slice(&wire::cat(&[b",\"snippet\":", &jstr(snip), b",\"read\":", &jstr(read)]));
+    o.extend_from_slice(&wire::cat(&[
+        b",\"snippet\":",
+        &jstr(snip),
+        b",\"read\":",
+        &jstr(read),
+    ]));
     if status == b"CLOSED" {
         o.extend_from_slice(b",\"label\":\"closed\"");
     }

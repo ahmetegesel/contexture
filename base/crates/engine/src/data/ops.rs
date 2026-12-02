@@ -14,7 +14,12 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
         match a.as_slice() {
             b"--fingerprint" => fingerprint = true,
             b"--raw" => raw = true,
-            _ if a.first() == Some(&b'-') => return fail(1, &q(&[b"get: unknown argument '", a, b"' (--fingerprint or --raw)"])),
+            _ if a.first() == Some(&b'-') => {
+                return fail(
+                    1,
+                    &q(&[b"get: unknown argument '", a, b"' (--fingerprint or --raw)"]),
+                )
+            }
             _ => keys.push(a.clone()),
         }
     }
@@ -26,13 +31,20 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
     }
     if raw {
         if keys.len() != 1 {
-            return fail(1, b"get --raw takes one key; its first line is the fingerprint");
+            return fail(
+                1,
+                b"get --raw takes one key; its first line is the fingerprint",
+            );
         }
         let v = match c.must(b"store.get", &[&keys[0]], b"") {
             Ok(v) => v,
             Err(rc) => return rc,
         };
-        out(&q(&[b"fingerprint: ", &ctx_storage::sha256::hex(&v), b"\n"]));
+        out(&q(&[
+            b"fingerprint: ",
+            &ctx_storage::sha256::hex(&v),
+            b"\n",
+        ]));
         out(&v);
         return 0;
     }
@@ -55,9 +67,21 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
                     } else {
                         q(&[b"\"value_b64\":\"", &ctx_storage::records::b64(&v), b"\""])
                     };
-                    out(&q(&[b"{\"key\":", &name, b",\"fingerprint\":\"", &fp, b"\",", &field, b"}\n"]));
+                    out(&q(&[
+                        b"{\"key\":",
+                        &name,
+                        b",\"fingerprint\":\"",
+                        &fp,
+                        b"\",",
+                        &field,
+                        b"}\n",
+                    ]));
                 }
-                None => out(&q(&[b"{\"key\":", &name, b",\"fingerprint\":\"absent\"}\n"])),
+                None => out(&q(&[
+                    b"{\"key\":",
+                    &name,
+                    b",\"fingerprint\":\"absent\"}\n",
+                ])),
             }
         }
         return 0;
@@ -84,7 +108,14 @@ fn condition(args: &[Vec<u8>]) -> Result<(Vec<u8>, Option<Vec<u8>>), i32> {
             }
             expect = Some(m.to_vec());
         } else if a.first() == Some(&b'-') {
-            return Err(fail(1, &q(&[b"unknown argument '", a, b"' (--if-match=<fingerprint>|absent)"])));
+            return Err(fail(
+                1,
+                &q(&[
+                    b"unknown argument '",
+                    a,
+                    b"' (--if-match=<fingerprint>|absent)",
+                ]),
+            ));
         } else if key.is_some() {
             return Err(fail(1, b"the write names one key"));
         } else {
@@ -193,7 +224,13 @@ pub fn root(c: &Call, args: &[Vec<u8>]) -> i32 {
         return fail(1, b"root takes no argument");
     }
     let root: &[u8] = if c.builtin() { &c.decl.root } else { b"" };
-    out(&q(&[b"{\"namespace\":", &ctx_storage::records::jesc(&c.ns), b",\"root\":", &ctx_storage::records::jesc(root), b"}\n"]));
+    out(&q(&[
+        b"{\"namespace\":",
+        &ctx_storage::records::jesc(&c.ns),
+        b",\"root\":",
+        &ctx_storage::records::jesc(root),
+        b"}\n",
+    ]));
     0
 }
 
@@ -202,7 +239,11 @@ pub fn fields(c: &Call, args: &[Vec<u8>]) -> i32 {
     if !args.is_empty() {
         return fail(1, b"fields takes no argument");
     }
-    let mut line = q(&[b"{\"namespace\":", &ctx_storage::records::jesc(&c.ns), b",\"fields\":["]);
+    let mut line = q(&[
+        b"{\"namespace\":",
+        &ctx_storage::records::jesc(&c.ns),
+        b",\"fields\":[",
+    ]);
     for (i, f) in c.fields.iter().enumerate() {
         if i > 0 {
             line.push(b',');

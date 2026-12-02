@@ -22,8 +22,14 @@ pub fn trim(b: &[u8]) -> &[u8] {
 }
 
 pub fn trimb(b: &[u8]) -> &[u8] {
-    let s = b.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(b.len());
-    let e = b.iter().rposition(|&c| c != b' ' && c != b'\t').map_or(s, |i| i + 1);
+    let s = b
+        .iter()
+        .position(|&c| c != b' ' && c != b'\t')
+        .unwrap_or(b.len());
+    let e = b
+        .iter()
+        .rposition(|&c| c != b' ' && c != b'\t')
+        .map_or(s, |i| i + 1);
     &b[s..e]
 }
 
@@ -79,7 +85,10 @@ pub fn nb(v: &[u8]) -> Vec<u8> {
     if v.is_empty() {
         return Vec::new();
     }
-    let t = v.iter().rposition(|&c| !(c == b' ' || c == b'\t' || c == b'\n')).map_or(0, |i| i + 1);
+    let t = v
+        .iter()
+        .rposition(|&c| !(c == b' ' || c == b'\t' || c == b'\n'))
+        .map_or(0, |i| i + 1);
     if t == 0 {
         return Vec::new();
     }
@@ -95,11 +104,21 @@ pub fn b64(b: &[u8]) -> Vec<u8> {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut o = Vec::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         o.push(T[(n >> 18) as usize & 63]);
         o.push(T[(n >> 12) as usize & 63]);
-        o.push(if c.len() > 1 { T[(n >> 6) as usize & 63] } else { b'=' });
-        o.push(if c.len() > 2 { T[n as usize & 63] } else { b'=' });
+        o.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63]
+        } else {
+            b'='
+        });
+        o.push(if c.len() > 2 {
+            T[n as usize & 63]
+        } else {
+            b'='
+        });
     }
     o
 }
@@ -173,8 +192,14 @@ pub fn lines_of(b: &[u8]) -> (Vec<Line>, bool) {
 
 fn push_line(lines: &mut Vec<Line>, raw: &[u8]) {
     match raw.split_last() {
-        Some((&b'\r', body)) => lines.push(Line { body: body.to_vec(), cr: true }),
-        _ => lines.push(Line { body: raw.to_vec(), cr: false }),
+        Some((&b'\r', body)) => lines.push(Line {
+            body: body.to_vec(),
+            cr: true,
+        }),
+        _ => lines.push(Line {
+            body: raw.to_vec(),
+            cr: false,
+        }),
     }
 }
 
@@ -231,7 +256,10 @@ mod tests {
 
     #[test]
     fn json_and_payload_bytes() {
-        assert_eq!(jesc(b"a\\b\"c\n\t\r\x01"), b"a\\\\b\\\"c\\n\\t\\r\\u0001".to_vec());
+        assert_eq!(
+            jesc(b"a\\b\"c\n\t\r\x01"),
+            b"a\\\\b\\\"c\\n\\t\\r\\u0001".to_vec()
+        );
         assert_eq!(unescape(b"a\\nb\\t\\\\c"), b"a\nb\t\\c".to_vec());
         assert_eq!(nb(b"abc  "), b"abc  ".to_vec());
         assert_eq!(nb(b"abc\n  \n"), b"abc".to_vec());

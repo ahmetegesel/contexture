@@ -16,7 +16,13 @@ pub struct Answer {
 }
 
 /// The record engine's one function answered in process.
-pub fn call(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], payload: HashMap<Vec<u8>, Vec<u8>>) -> Answer {
+pub fn call(
+    root: &[u8],
+    func: &[u8],
+    unit: &[u8],
+    args: &[Vec<u8>],
+    payload: HashMap<Vec<u8>, Vec<u8>>,
+) -> Answer {
     answer(root, func, unit, args, payload, Vec::new())
 }
 
@@ -25,7 +31,14 @@ pub fn call_doc(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], doc: Ve
     answer(root, func, unit, args, HashMap::new(), doc)
 }
 
-fn answer(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], payload: HashMap<Vec<u8>, Vec<u8>>, doc: Vec<u8>) -> Answer {
+fn answer(
+    root: &[u8],
+    func: &[u8],
+    unit: &[u8],
+    args: &[Vec<u8>],
+    payload: HashMap<Vec<u8>, Vec<u8>>,
+    doc: Vec<u8>,
+) -> Answer {
     let store = Store::open(root, b"unit");
     let work = Work::new(root);
     let doc_size = doc.len();
@@ -49,13 +62,25 @@ fn answer(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], payload: Hash
     };
     let mut out = match e.dispatch() {
         Ok(v) => v,
-        Err(f) => return Answer { rc: f.rc, out: Vec::new(), err: f.stderr },
+        Err(f) => {
+            return Answer {
+                rc: f.rc,
+                out: Vec::new(),
+                err: f.stderr,
+            }
+        }
     };
     if !out.ends_with(b"\n") {
         out.push(b'\n');
     }
     let mut err = Vec::new();
-    if func != b"unit.sweep" && e.store.notice.borrow().windows(DEPRECATED.len()).any(|w| w == DEPRECATED) {
+    if func != b"unit.sweep"
+        && e.store
+            .notice
+            .borrow()
+            .windows(DEPRECATED.len())
+            .any(|w| w == DEPRECATED)
+    {
         err.extend_from_slice(DEPRECATED_WARNING);
     }
     Answer { rc: 0, out, err }
@@ -98,16 +123,29 @@ pub fn usage(lines: &[&[u8]]) -> i32 {
 /// The shared unknown-flag refusal (vb_unknown).
 pub fn unknown(label: &[u8], arg: &[u8]) -> i32 {
     if arg.first() == Some(&b'-') {
-        line(&cat(&[label, b": error: unknown option '", arg, b"' (ERR_INVALID_ARGUMENT)"]));
+        line(&cat(&[
+            label,
+            b": error: unknown option '",
+            arg,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
     } else {
-        line(&cat(&[label, b": error: unexpected argument '", arg, b"' (ERR_INVALID_ARGUMENT)"]));
+        line(&cat(&[
+            label,
+            b": error: unexpected argument '",
+            arg,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
     }
     1
 }
 
 /// vb_slug_ok: a letter or digit, then letters, digits, underscore, and dash.
 pub fn slug_ok(v: &[u8]) -> bool {
-    !v.is_empty() && v[0].is_ascii_alphanumeric() && v.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    !v.is_empty()
+        && v[0].is_ascii_alphanumeric()
+        && v.iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
 /// vb_unit: the unit's slug shape refused with the caller's label.
@@ -115,7 +153,12 @@ pub fn unit_ok(label: &[u8], u: &[u8]) -> i32 {
     if slug_ok(u) {
         return 0;
     }
-    line(&cat(&[label, b": error: malformed unit '", u, b"' (ERR_INVALID_ARGUMENT)"]));
+    line(&cat(&[
+        label,
+        b": error: malformed unit '",
+        u,
+        b"' (ERR_INVALID_ARGUMENT)",
+    ]));
     1
 }
 
@@ -138,8 +181,17 @@ pub fn utf8_ok(s: &[u8]) -> bool {
         let cp = match n {
             1 => c as u32,
             2 => ((c as u32 & 0x1f) << 6) | (s[i + 1] as u32 & 0x3f),
-            3 => ((c as u32 & 0x0f) << 12) | ((s[i + 1] as u32 & 0x3f) << 6) | (s[i + 2] as u32 & 0x3f),
-            _ => ((c as u32 & 0x07) << 18) | ((s[i + 1] as u32 & 0x3f) << 12) | ((s[i + 2] as u32 & 0x3f) << 6) | (s[i + 3] as u32 & 0x3f),
+            3 => {
+                ((c as u32 & 0x0f) << 12)
+                    | ((s[i + 1] as u32 & 0x3f) << 6)
+                    | (s[i + 2] as u32 & 0x3f)
+            }
+            _ => {
+                ((c as u32 & 0x07) << 18)
+                    | ((s[i + 1] as u32 & 0x3f) << 12)
+                    | ((s[i + 2] as u32 & 0x3f) << 6)
+                    | (s[i + 3] as u32 & 0x3f)
+            }
         };
         if n > 1 && (!(0x80..=0x10ffff).contains(&cp) || (0xd800..=0xdfff).contains(&cp)) {
             return false;
@@ -229,7 +281,8 @@ pub fn jesc_rows(v: &[u8]) -> Vec<u8> {
 
 /// The first stderr line's message, the "<function>: error: " prefix stripped, for a verb's
 /// own refusal over the record's.
-pub fn message(f: &Fail) -> Vec<u8> {    let first = f.stderr.split(|&c| c == b'\n').next().unwrap_or_default();
+pub fn message(f: &Fail) -> Vec<u8> {
+    let first = f.stderr.split(|&c| c == b'\n').next().unwrap_or_default();
     match first.windows(9).position(|w| w == b": error: ") {
         Some(p) => first[p + 9..].to_vec(),
         None => first.to_vec(),

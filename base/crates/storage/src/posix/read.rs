@@ -8,17 +8,28 @@ use super::{done, esc, q, Drv, KeyBad, INVALID, NOT_FOUND, READ};
 use crate::keyrule::list_prefix_ok;
 use crate::sys::{is_dir, is_file, path_of, readable, searchable, writable};
 
-pub(crate) const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+pub(crate) const B64: &[u8; 64] =
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// RFC 4648 base64 with padding, on one line.
 pub(crate) fn b64(v: &[u8]) -> Vec<u8> {
     let mut o = Vec::with_capacity(v.len().div_ceil(3) * 4);
     for c in v.chunks(3) {
-        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
         o.push(B64[(n >> 18) as usize & 63]);
         o.push(B64[(n >> 12) as usize & 63]);
-        o.push(if c.len() > 1 { B64[(n >> 6) as usize & 63] } else { b'=' });
-        o.push(if c.len() > 2 { B64[n as usize & 63] } else { b'=' });
+        o.push(if c.len() > 1 {
+            B64[(n >> 6) as usize & 63]
+        } else {
+            b'='
+        });
+        o.push(if c.len() > 2 {
+            B64[n as usize & 63]
+        } else {
+            b'='
+        });
     }
     o
 }
@@ -44,7 +55,11 @@ fn pack_value(v: &[u8]) -> Vec<u8> {
 pub(crate) fn list(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.fname = b"store.list".to_vec();
     if a.is_empty() || a.len() > 2 {
-        d.refuse(1, INVALID, b"store.list takes the namespace and an optional key prefix");
+        d.refuse(
+            1,
+            INVALID,
+            b"store.list takes the namespace and an optional key prefix",
+        );
     }
     let prefix = a.get(1).cloned().unwrap_or_default();
     if !prefix.is_empty() && !list_prefix_ok(&prefix, b"", false) {
@@ -79,10 +94,16 @@ pub(crate) fn get(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.store_data(b"store.get", ns);
     d.key_for(key);
     let Some(p) = d.read_path(key) else {
-        d.refuse(1, NOT_FOUND, &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]));
+        d.refuse(
+            1,
+            NOT_FOUND,
+            &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]),
+        );
     };
     let cannot = q(&[b"cannot read key '", key, b"' in namespace '", ns, b"'"]);
-    let Ok(mut f) = fs::File::open(path_of(&p)) else { d.refuse(2, READ, &cannot) };
+    let Ok(mut f) = fs::File::open(path_of(&p)) else {
+        d.refuse(2, READ, &cannot)
+    };
     let mut buf = vec![0u8; 1 << 16];
     loop {
         match f.read(&mut buf) {
@@ -125,9 +146,17 @@ fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
             };
         }
     }
-    let pre = if pre.is_empty() { Vec::new() } else { q(&[pre, b"/"]) };
+    let pre = if pre.is_empty() {
+        Vec::new()
+    } else {
+        q(&[pre, b"/"])
+    };
     let root = d.list_asked(&d.root_dir(), &pre, keys);
-    let fb = if d.sd.fallback.is_empty() { Default::default() } else { d.list_asked(&d.fallback_dir(), &pre, keys) };
+    let fb = if d.sd.fallback.is_empty() {
+        Default::default()
+    } else {
+        d.list_asked(&d.fallback_dir(), &pre, keys)
+    };
     let mut man: Vec<(&Vec<u8>, Option<Vec<u8>>)> = Vec::new();
     for k in keys {
         let path = if root.contains(k) {
@@ -158,7 +187,9 @@ fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
             o.extend_from_slice(b"\"missing\":true}");
             continue;
         };
-        let Ok(v) = fs::read(path_of(p)) else { d.refuse(2, READ, &cannot(k)) };
+        let Ok(v) = fs::read(path_of(p)) else {
+            d.refuse(2, READ, &cannot(k))
+        };
         if v.contains(&0) {
             o.extend_from_slice(&q(&[b"\"value_b64\":\"", &b64(&v), b"\"}"]));
         } else {
@@ -181,11 +212,19 @@ fn scan_items(d: &mut Drv) -> Result<Vec<u8>, Vec<u8>> {
         if !is_file(&p) {
             continue;
         }
-        let Ok(v) = fs::read(path_of(&p)) else { return Err(k.clone()) };
+        let Ok(v) = fs::read(path_of(&p)) else {
+            return Err(k.clone());
+        };
         if !o.is_empty() {
             o.push(b',');
         }
-        o.extend_from_slice(&q(&[b"{\"key\":\"", &esc(k), b"\",\"value_b64\":\"", &b64(&v), b"\"}"]));
+        o.extend_from_slice(&q(&[
+            b"{\"key\":\"",
+            &esc(k),
+            b"\",\"value_b64\":\"",
+            &b64(&v),
+            b"\"}",
+        ]));
     }
     Ok(o)
 }
@@ -209,10 +248,22 @@ pub(crate) fn scan(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         Err(_) => {
             d.cache_listings();
             d.fb_served = false;
-            scan_items(d).unwrap_or_else(|k| d.refuse(2, READ, &q(&[b"cannot read key '", &k, b"' in namespace '", ns, b"'"])))
+            scan_items(d).unwrap_or_else(|k| {
+                d.refuse(
+                    2,
+                    READ,
+                    &q(&[b"cannot read key '", &k, b"' in namespace '", ns, b"'"]),
+                )
+            })
         }
     };
-    d.answer(&q(&[b"{\"namespace\":\"", &esc(ns), b"\",\"items\":[", &items, b"]}\n"]));
+    d.answer(&q(&[
+        b"{\"namespace\":\"",
+        &esc(ns),
+        b"\",\"items\":[",
+        &items,
+        b"]}\n",
+    ]));
     d.notice();
     done()
 }
@@ -274,7 +325,8 @@ pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
     let detail: Vec<u8>;
     if !made {
         health = b"degraded";
-        detail = b"the storage layer is not made yet for the namespace (the first write makes it)".to_vec();
+        detail = b"the storage layer is not made yet for the namespace (the first write makes it)"
+            .to_vec();
     } else if unread {
         health = b"error";
         detail = b"the storage layer is not readable for the namespace".to_vec();
@@ -287,14 +339,27 @@ pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
             detail = b"the storage layer is not writable for the namespace".to_vec();
         } else if lock_held(d) {
             health = b"locked";
-            detail = q(&[b"the storage layer's namespace '", &d.sd.ns, b"' is locked by a writer"]);
+            detail = q(&[
+                b"the storage layer's namespace '",
+                &d.sd.ns,
+                b"' is locked by a writer",
+            ]);
         } else if store == b"present" {
             detail = b"the storage layer is writable and unlocked for the namespace".to_vec();
         } else {
-            detail = b"the storage layer is writable and holds no key of the namespace yet".to_vec();
+            detail =
+                b"the storage layer is writable and holds no key of the namespace yet".to_vec();
         }
     }
-    let o = q(&[b"{\"driver\":\"posix\",\"health\":\"", health, b"\",\"detail\":\"", &detail, b"\",\"store\":\"", store, b"\"}\n"]);
+    let o = q(&[
+        b"{\"driver\":\"posix\",\"health\":\"",
+        health,
+        b"\",\"detail\":\"",
+        &detail,
+        b"\",\"store\":\"",
+        store,
+        b"\"}\n",
+    ]);
     d.answer(&o);
     done()
 }
@@ -306,7 +371,13 @@ impl Drv {
             KeyBad::Pattern => self.refuse(
                 1,
                 INVALID,
-                &q(&[b"key '", key, b"' does not match the namespace pattern '", &self.sd.keypat, b"'"]),
+                &q(&[
+                    b"key '",
+                    key,
+                    b"' does not match the namespace pattern '",
+                    &self.sd.keypat,
+                    b"'",
+                ]),
             ),
         }
     }

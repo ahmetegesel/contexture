@@ -20,7 +20,9 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::process::{Command, Stdio};
 
-use ctx_storage::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, remove_scratch, writable};
+use ctx_storage::sys::{
+    env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, remove_scratch, writable,
+};
 
 use crate::discovery;
 use crate::ere::Ere;
@@ -121,7 +123,13 @@ fn first_match<'a>(pat: &[u8], v: &'a [u8]) -> Option<&'a [u8]> {
 /// rules.
 enum Pick {
     Stream(&'static run_filters::Stream),
-    Decl { label: Vec<u8>, md: Vec<u8>, program: Vec<u8>, args: Vec<Vec<u8>>, rules: filter_rules::Rules },
+    Decl {
+        label: Vec<u8>,
+        md: Vec<u8>,
+        program: Vec<u8>,
+        args: Vec<Vec<u8>>,
+        rules: filter_rules::Rules,
+    },
 }
 
 impl Pick {
@@ -158,7 +166,9 @@ impl Pick {
     fn run(&self, clean: &[u8], status: i32, note: &[u8]) -> Vec<u8> {
         match self {
             Pick::Stream(s) => (s.reduce)(clean),
-            Pick::Decl { md, program, args, .. } => run_decl(md, program, args, clean, status, note),
+            Pick::Decl {
+                md, program, args, ..
+            } => run_decl(md, program, args, clean, status, note),
         }
     }
 }
@@ -192,7 +202,10 @@ impl Run {
         self.modules
             .get_or_init(|| {
                 let r = self.d.reserved();
-                filter_modules(&self.d, &r).into_iter().filter_map(|n| module_dir(&self.d, &n).map(|fd| (n, fd))).collect()
+                filter_modules(&self.d, &r)
+                    .into_iter()
+                    .filter_map(|n| module_dir(&self.d, &n).map(|fd| (n, fd)))
+                    .collect()
             })
             .clone()
     }
@@ -202,9 +215,23 @@ impl Run {
     }
 
     fn diagnose(&self) {
-        let mut o = q(&[b"ctx run: runner compaction diagnostics\n  workspace root:  ", &self.d.root, b"\n"]);
-        let w: &[u8] = if writable(&self.tmpdir) { b"writable" } else { b"not writable" };
-        o.extend_from_slice(&q(&[b"  temp directory:  ", &self.tmpdir, b" (", w, b")\n  capture mode:    anonymous (names removed before the command)\n"]));
+        let mut o = q(&[
+            b"ctx run: runner compaction diagnostics\n  workspace root:  ",
+            &self.d.root,
+            b"\n",
+        ]);
+        let w: &[u8] = if writable(&self.tmpdir) {
+            b"writable"
+        } else {
+            b"not writable"
+        };
+        o.extend_from_slice(&q(&[
+            b"  temp directory:  ",
+            &self.tmpdir,
+            b" (",
+            w,
+            b")\n  capture mode:    anonymous (names removed before the command)\n",
+        ]));
         let or0 = |n: &str| {
             let v = env_bytes(n);
             if v.is_empty() {
@@ -213,17 +240,28 @@ impl Run {
                 v
             }
         };
-        o.extend_from_slice(&q(&[b"  bypass config:   COMPACT_DISABLE=", &or0("COMPACT_DISABLE"), b" COMPACT_DEBUG=", &or0("COMPACT_DEBUG"), b"\n"]));
+        o.extend_from_slice(&q(&[
+            b"  bypass config:   COMPACT_DISABLE=",
+            &or0("COMPACT_DISABLE"),
+            b" COMPACT_DEBUG=",
+            &or0("COMPACT_DEBUG"),
+            b"\n",
+        ]));
         let bf: Vec<u8> = run_filters::streams()
             .iter()
             .flat_map(|s| q(&[b" ", s.name.strip_suffix(b".awk").unwrap_or(s.name)]))
             .collect();
-        o.extend_from_slice(&q(&[b"  builtin filters:", if bf.is_empty() { b" (none)" } else { &bf }, b"\n"]));
+        o.extend_from_slice(&q(&[
+            b"  builtin filters:",
+            if bf.is_empty() { b" (none)" } else { &bf },
+            b"\n",
+        ]));
         let mut count = 0;
         for (bn, fd) in self.filter_modules() {
             if let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) {
                 if !m.filters.is_empty() {
-                    let list: Vec<u8> = m.filters.iter().flat_map(|f| q(&[b" ", &f.name])).collect();
+                    let list: Vec<u8> =
+                        m.filters.iter().flat_map(|f| q(&[b" ", &f.name])).collect();
                     count += m.filters.len();
                     o.extend_from_slice(&q(&[b"  module filters (", &bn, b"):", &list, b"\n"]));
                 }
@@ -250,7 +288,15 @@ impl Run {
         match filter_rules::read(&file) {
             Ok(r) => r,
             Err(e) => {
-                err(&q(&[b"ctx: filter ", bn, b"/", name, b": ", &e, b"; the filter claims nothing"]));
+                err(&q(&[
+                    b"ctx: filter ",
+                    bn,
+                    b"/",
+                    name,
+                    b": ",
+                    &e,
+                    b"; the filter claims nothing",
+                ]));
                 filter_rules::Rules::default()
             }
         }
@@ -262,11 +308,19 @@ impl Run {
             return Some(Pick::Stream(s));
         }
         for (bn, fd) in self.filter_modules() {
-            let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) else { continue };
+            let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) else {
+                continue;
+            };
             if let Some(f) = m.filters.into_iter().find(|f| f.name == name) {
                 let rules = self.rules(&bn, &fd, &f.name);
                 let label = q(&[&bn, b"/", &name]);
-                return Some(Pick::Decl { label, md: fd, program: f.program, args: f.args, rules });
+                return Some(Pick::Decl {
+                    label,
+                    md: fd,
+                    program: f.program,
+                    args: f.args,
+                    rules,
+                });
             }
         }
         None
@@ -284,15 +338,30 @@ impl Run {
         }
         if self.modules_present() {
             for (bn, fd) in self.filter_modules() {
-                let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) else { continue };
+                let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) else {
+                    continue;
+                };
                 for f in m.filters {
                     let rules = self.rules(&bn, &fd, &f.name);
-                    let pattern = if kind == b'c' { rules.command.clone() } else { rules.signature.clone() };
+                    let pattern = if kind == b'c' {
+                        rules.command.clone()
+                    } else {
+                        rules.signature.clone()
+                    };
                     if pattern.is_empty() || !hit(&pattern) {
                         continue;
                     }
                     let label = q(&[&bn, b"/", &f.name]);
-                    out.push((Pick::Decl { label, md: fd.clone(), program: f.program, args: f.args, rules }, pattern));
+                    out.push((
+                        Pick::Decl {
+                            label,
+                            md: fd.clone(),
+                            program: f.program,
+                            args: f.args,
+                            rules,
+                        },
+                        pattern,
+                    ));
                 }
             }
         }
@@ -305,7 +374,10 @@ impl Run {
         if picks.is_empty() {
             return None;
         }
-        let chosen = self.prefer.iter().find_map(|want| picks.iter().position(|(p, _)| p.identity() == *want));
+        let chosen = self
+            .prefer
+            .iter()
+            .find_map(|want| picks.iter().position(|(p, _)| p.identity() == *want));
         let idx = chosen.unwrap_or(0);
         if chosen.is_none() {
             let first = picks[idx].0.identity();
@@ -347,13 +419,21 @@ impl Run {
     /// A manifest filter declaring default, the first in module order and line order.
     fn declared_default(&self) -> Option<Pick> {
         for (bn, fd) in self.filter_modules() {
-            let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) else { continue };
+            let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) else {
+                continue;
+            };
             for f in m.filters {
                 let rules = self.rules(&bn, &fd, &f.name);
                 if rules.default {
                     let label = q(&[&bn, b"/", &f.name]);
                     self.debug(&q(&[b"selected ", &label, b" (default)"]));
-                    return Some(Pick::Decl { label, md: fd, program: f.program, args: f.args, rules });
+                    return Some(Pick::Decl {
+                        label,
+                        md: fd,
+                        program: f.program,
+                        args: f.args,
+                        rules,
+                    });
                 }
             }
         }
@@ -364,7 +444,10 @@ impl Run {
     fn by_signature(&self, clean: &[u8]) -> Option<Pick> {
         let lines: Vec<&[u8]> = clean.split(|&c| c == b'\n').take(40).collect();
         let sample = cmdsub(&lines.join(&b'\n'));
-        let mut sel = self.settle(self.candidates(b'm', |pat| first_match(pat, &sample).is_some()), b"signature match: ");
+        let mut sel = self.settle(
+            self.candidates(b'm', |pat| first_match(pat, &sample).is_some()),
+            b"signature match: ",
+        );
         if sel.is_none() {
             sel = self.declared_default();
         }
@@ -389,7 +472,9 @@ fn capture_file(dir: &[u8], what: &[u8]) -> Option<(File, File)> {
 
 fn read_all(f: &mut File) -> Vec<u8> {
     let mut b = Vec::new();
-    let _ = f.seek(SeekFrom::Start(0)).and_then(|_| f.read_to_end(&mut b));
+    let _ = f
+        .seek(SeekFrom::Start(0))
+        .and_then(|_| f.read_to_end(&mut b));
     b
 }
 
@@ -410,7 +495,13 @@ fn cannot_run(prog: &OsString, e: &std::io::Error) -> (i32, Vec<u8>) {
 /// of its own, noted under the run's scratch, so a signal to the runner stops it with the run; a
 /// run holding the terminal keeps the caller's group, so a command reading the terminal is not
 /// stopped and the signal to the runner alone stops the child by pid.
-fn run_command(cmd: &[OsString], stdout: Stdio, stderr: Stdio, note: &[u8], on_fail: &mut dyn FnMut(&[u8])) -> i32 {
+fn run_command(
+    cmd: &[OsString],
+    stdout: Stdio,
+    stderr: Stdio,
+    note: &[u8],
+    on_fail: &mut dyn FnMut(&[u8]),
+) -> i32 {
     #[cfg(windows)]
     let mut c = match windows_command(cmd, on_fail) {
         Ok(c) => c,
@@ -440,7 +531,11 @@ fn windows_command(cmd: &[OsString], on_fail: &mut dyn FnMut(&[u8])) -> Result<C
         return match ctx_storage::sys::program(&p) {
             Ok(c) => Ok(c),
             Err(name) => {
-                on_fail(&q(&[b"ctx: ", &ctx_storage::sys::missing_interpreter(&p, &name), b"\n"]));
+                on_fail(&q(&[
+                    b"ctx: ",
+                    &ctx_storage::sys::missing_interpreter(&p, &name),
+                    b"\n",
+                ]));
                 Err(127)
             }
         };
@@ -464,15 +559,26 @@ fn windows_command(cmd: &[OsString], on_fail: &mut dyn FnMut(&[u8])) -> Result<C
 /// no module tag or folder, its stderr discarded; its stdout's command substitution value. It
 /// starts in a process group (a job on Windows) of its own, noted under the run's scratch, so a
 /// signal to the runner stops it with the run.
-fn run_decl(md: &[u8], program: &[u8], args: &[Vec<u8>], clean: &[u8], status: i32, note: &[u8]) -> Vec<u8> {
-    let Ok(mut c) = crate::program::command(md, program, args) else { return Vec::new() };
+fn run_decl(
+    md: &[u8],
+    program: &[u8],
+    args: &[Vec<u8>],
+    clean: &[u8],
+    status: i32,
+    note: &[u8],
+) -> Vec<u8> {
+    let Ok(mut c) = crate::program::command(md, program, args) else {
+        return Vec::new();
+    };
     c.env("COMPACT_EXIT", status.to_string())
         .env_remove("CTX_MODULE")
         .env_remove("CTX_MODULE_DIR")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let Ok(ch) = crate::children::piped(&mut c, note) else { return Vec::new() };
+    let Ok(ch) = crate::children::piped(&mut c, note) else {
+        return Vec::new();
+    };
     let out = pipe(ch, &q(&[clean, b"\n"]));
     crate::children::piped_end(note);
     out
@@ -502,14 +608,25 @@ fn pipe(mut ch: std::process::Child, input: &[u8]) -> Vec<u8> {
 fn notice_state(v: &[u8]) -> (bool, bool) {
     let (mut notice, mut other) = (false, false);
     for l in records(v) {
-        let t = &l[l.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(l.len())..];
+        let t = &l[l
+            .iter()
+            .position(|&c| c != b' ' && c != b'\t')
+            .unwrap_or(l.len())..];
         if t.starts_with(b"... (") {
             notice = true;
         } else if t.first() == Some(&b'[') && {
             let inner = &t[1..];
             inner.iter().position(|&c| c == b']').is_some_and(|k| {
                 let body = &inner[..k];
-                [&b"collapsed"[..], b"elided", b"repeated", b"capped", b"COMPACT_DISABLE"].iter().any(|w| ctx_storage::sys::find(body, w).is_some())
+                [
+                    &b"collapsed"[..],
+                    b"elided",
+                    b"repeated",
+                    b"capped",
+                    b"COMPACT_DISABLE",
+                ]
+                .iter()
+                .any(|w| ctx_storage::sys::find(body, w).is_some())
             })
         } {
             notice = true;
@@ -531,10 +648,20 @@ fn preferred(d: &Drawer) -> Result<Vec<Vec<u8>>, i32> {
         }
     };
     let mut out = Vec::new();
-    for t in v.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()) {
+    for t in v
+        .split(|&c| c == b' ' || c == b'\t')
+        .filter(|t| !t.is_empty())
+    {
         let slash = t.iter().position(|&c| c == b'/');
-        if slash.is_none_or(|i| i == 0 || i + 1 == t.len()) || t.iter().filter(|&&c| c == b'/').count() != 1 || t.iter().any(|&c| c < 32 || c == 127) {
-            err(&q(&[b"ctx run: run.filter-prefer takes a space separated list of <module>/<filter>: '", t, b"' is malformed\n"]));
+        if slash.is_none_or(|i| i == 0 || i + 1 == t.len())
+            || t.iter().filter(|&&c| c == b'/').count() != 1
+            || t.iter().any(|&c| c < 32 || c == 127)
+        {
+            err(&q(&[
+                b"ctx run: run.filter-prefer takes a space separated list of <module>/<filter>: '",
+                t,
+                b"' is malformed\n",
+            ]));
             return Err(1);
         }
         out.push(t.to_vec());
@@ -555,7 +682,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         return crate::config::assembly::owner(b"run", b"ctx run config", b"", &a[1..]);
     }
     let tmp = d.tmp();
-    let tmpdir = if is_dir(&q(&[&d.root, b"/.contexture"])) && mkdir_p(&tmp) && is_dir(&tmp) && writable(&tmp) {
+    let tmpdir = if is_dir(&q(&[&d.root, b"/.contexture"]))
+        && mkdir_p(&tmp)
+        && is_dir(&tmp)
+        && writable(&tmp)
+    {
         tmp
     } else {
         let t = env_bytes("TMPDIR");
@@ -565,7 +696,15 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             t
         }
     };
-    let mut run = Run { d, tmpdir, stats: false, debug: env_bytes("COMPACT_DEBUG") == b"1", prefer: Vec::new(), note: Vec::new(), modules: std::cell::OnceCell::new() };
+    let mut run = Run {
+        d,
+        tmpdir,
+        stats: false,
+        debug: env_bytes("COMPACT_DEBUG") == b"1",
+        prefer: Vec::new(),
+        note: Vec::new(),
+        modules: std::cell::OnceCell::new(),
+    };
     let mut explicit = Vec::new();
     let mut i = 0;
     while let Some(a) = args.get(i).map(|a| os_bytes(a)) {
@@ -596,7 +735,12 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     // the note folder holds the running child's group id while it runs, so a signal stops the
     // group and a killed run leaves it for the dead root sweep; a drawer that cannot hold the
     // note still gets the traps, only the sweep's note is lost
-    let note = q(&[&run.tmpdir, b"/verb.", std::process::id().to_string().as_bytes(), b".run"]);
+    let note = q(&[
+        &run.tmpdir,
+        b"/verb.",
+        std::process::id().to_string().as_bytes(),
+        b".run",
+    ]);
     let noted = mkdir_p(&note);
     if noted {
         crate::children::hold(&note);
@@ -618,7 +762,13 @@ fn execute(run: &mut Run, cmd: &[OsString], explicit: &[u8]) -> i32 {
         if cmd.is_empty() {
             return pass_stdin();
         }
-        return run_command(cmd, Stdio::inherit(), Stdio::inherit(), &run.note, &mut |l| err(l));
+        return run_command(
+            cmd,
+            Stdio::inherit(),
+            Stdio::inherit(),
+            &run.note,
+            &mut |l| err(l),
+        );
     }
     run.prefer = match preferred(&run.d) {
         Ok(p) => p,
@@ -627,24 +777,54 @@ fn execute(run: &mut Run, cmd: &[OsString], explicit: &[u8]) -> i32 {
     runner_descriptors();
     let cap = if cmd.is_empty() {
         let Some((mut w, r)) = capture_file(&run.tmpdir, b"stdout") else {
-            err(&q(&[b"ctx run: cannot create a capture file in ", &run.tmpdir, b"\n"]));
+            err(&q(&[
+                b"ctx run: cannot create a capture file in ",
+                &run.tmpdir,
+                b"\n",
+            ]));
             return pass_stdin();
         };
-        let copied = ctx_storage::sys::stdin_reader().and_then(|mut i| std::io::copy(&mut i, &mut w));
+        let copied =
+            ctx_storage::sys::stdin_reader().and_then(|mut i| std::io::copy(&mut i, &mut w));
         if let Err(e) = copied {
-            err(&q(&[b"ctx run: cannot read stdin: ", e.to_string().split(" (os error").next().unwrap_or_default().as_bytes(), b"\n"]));
+            err(&q(&[
+                b"ctx run: cannot read stdin: ",
+                e.to_string()
+                    .split(" (os error")
+                    .next()
+                    .unwrap_or_default()
+                    .as_bytes(),
+                b"\n",
+            ]));
             return 1;
         }
-        Capture { status: 0, stdout: r, stderr: Vec::new(), merged: false, raw: Vec::new() }
+        Capture {
+            status: 0,
+            stdout: r,
+            stderr: Vec::new(),
+            merged: false,
+            raw: Vec::new(),
+        }
     } else {
-        let (Some((ow, or)), Some((ew, mut er))) = (capture_file(&run.tmpdir, b"stdout"), capture_file(&run.tmpdir, b"stderr")) else {
-            err(&q(&[b"ctx run: cannot create a capture file in ", &run.tmpdir, b"\n"]));
+        let (Some((ow, or)), Some((ew, mut er))) = (
+            capture_file(&run.tmpdir, b"stdout"),
+            capture_file(&run.tmpdir, b"stderr"),
+        ) else {
+            err(&q(&[
+                b"ctx run: cannot create a capture file in ",
+                &run.tmpdir,
+                b"\n",
+            ]));
             return 2;
         };
         let mut ew2 = match ew.try_clone() {
             Ok(f) => f,
             Err(_) => {
-                err(&q(&[b"ctx run: cannot create a capture file in ", &run.tmpdir, b"\n"]));
+                err(&q(&[
+                    b"ctx run: cannot create a capture file in ",
+                    &run.tmpdir,
+                    b"\n",
+                ]));
                 return 2;
             }
         };
@@ -653,7 +833,13 @@ fn execute(run: &mut Run, cmd: &[OsString], explicit: &[u8]) -> i32 {
         });
         drop(ew2);
         let stderr = cmdsub(&read_all(&mut er));
-        Capture { status, stdout: or, stderr, merged: false, raw: Vec::new() }
+        Capture {
+            status,
+            stdout: or,
+            stderr,
+            merged: false,
+            raw: Vec::new(),
+        }
     };
     compact(run, cap, cmd, explicit)
 }
@@ -688,7 +874,15 @@ fn pass_stdin() -> i32 {
         }
         Err(e) => {
             out(&b);
-            err(&q(&[b"ctx run: cannot read stdin: ", e.to_string().split(" (os error").next().unwrap_or_default().as_bytes(), b"\n"]));
+            err(&q(&[
+                b"ctx run: cannot read stdin: ",
+                e.to_string()
+                    .split(" (os error")
+                    .next()
+                    .unwrap_or_default()
+                    .as_bytes(),
+                b"\n",
+            ]));
             1
         }
     }
@@ -732,7 +926,11 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
         return status;
     }
     cap.raw = cmdsub(&bytes);
-    let mut clean = if cap.raw.contains(&0x1b) { cmdsub(&strip_ansi(&cap.raw)) } else { cap.raw.clone() };
+    let mut clean = if cap.raw.contains(&0x1b) {
+        cmdsub(&strip_ansi(&cap.raw))
+    } else {
+        cap.raw.clone()
+    };
     let selected = if !explicit.is_empty() {
         match run.locate(explicit) {
             Some(f) => {
@@ -764,9 +962,17 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
     if selected.as_ref().is_some_and(|f| f.merged()) {
         if !cap.stderr.is_empty() {
             cap.merged = true;
-            cap.raw = if cap.raw.is_empty() { cap.stderr.clone() } else { cmdsub(&q(&[&cap.raw, b"\n", &cap.stderr])) };
+            cap.raw = if cap.raw.is_empty() {
+                cap.stderr.clone()
+            } else {
+                cmdsub(&q(&[&cap.raw, b"\n", &cap.stderr]))
+            };
             cap.stderr.clear();
-            clean = if cap.raw.contains(&0x1b) { cmdsub(&strip_ansi(&cap.raw)) } else { cap.raw.clone() };
+            clean = if cap.raw.contains(&0x1b) {
+                cmdsub(&strip_ansi(&cap.raw))
+            } else {
+                cap.raw.clone()
+            };
         }
     }
     let Some(filter) = selected else {
@@ -810,11 +1016,15 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
         stat(format!(" (fail-safe passthrough: {raw_bytes} bytes)"));
     } else if out_bytes < clean_bytes && !has_notice && !format_only {
         emit_raw(&mut cap);
-        stat(format!(" (recovery fallback: {clean_bytes} -> {out_bytes} bytes, no notice)"));
+        stat(format!(
+            " (recovery fallback: {clean_bytes} -> {out_bytes} bytes, no notice)"
+        ));
     } else {
         emit_filtered(&mut cap);
         let pct = (raw_bytes - out_bytes) * 100 / raw_bytes;
-        stat(format!(", {raw_bytes} -> {out_bytes} bytes ({pct}% reduction)"));
+        stat(format!(
+            ", {raw_bytes} -> {out_bytes} bytes ({pct}% reduction)"
+        ));
     }
     emit_stderr(&cap, head_empty);
     status
@@ -827,7 +1037,10 @@ mod tests {
     #[test]
     fn values_read_as_the_shell_held_them() {
         assert_eq!(cmdsub(b"a\0b\n\n"), b"ab");
-        assert_eq!(strip_ansi(b"\x1b[1;31mred\x1b[0m \x1b[12 x\x1b[K"), b"red \x1b[12 x");
+        assert_eq!(
+            strip_ansi(b"\x1b[1;31mred\x1b[0m \x1b[12 x\x1b[K"),
+            b"red \x1b[12 x"
+        );
         assert_eq!(basename(b"/usr/bin/git"), b"git");
         assert_eq!(basename(b"a/"), b"a");
         assert_eq!(basename(b"//"), b"/");

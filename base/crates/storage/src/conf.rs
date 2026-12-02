@@ -7,9 +7,12 @@ use crate::sys::{is_file, path_of, q, readable};
 
 const BLANK: &[u8] = b" \t";
 
-pub const READ: &[u8] = b"config: error: cannot read the workspace configuration (ERR_STORAGE_READ)";
-pub const NUL: &[u8] = b"config: error: the workspace configuration contains a NUL byte (ERR_STORAGE_READ)";
-pub const UTF8: &[u8] = b"config: error: the workspace configuration is not valid UTF-8 (ERR_STORAGE_READ)";
+pub const READ: &[u8] =
+    b"config: error: cannot read the workspace configuration (ERR_STORAGE_READ)";
+pub const NUL: &[u8] =
+    b"config: error: the workspace configuration contains a NUL byte (ERR_STORAGE_READ)";
+pub const UTF8: &[u8] =
+    b"config: error: the workspace configuration is not valid UTF-8 (ERR_STORAGE_READ)";
 
 pub fn trim_start(s: &[u8]) -> &[u8] {
     let i = s.iter().position(|c| !BLANK.contains(c)).unwrap_or(s.len());
@@ -17,7 +20,10 @@ pub fn trim_start(s: &[u8]) -> &[u8] {
 }
 
 pub fn trim_end(s: &[u8]) -> &[u8] {
-    let i = s.iter().rposition(|c| !BLANK.contains(c)).map_or(0, |i| i + 1);
+    let i = s
+        .iter()
+        .rposition(|c| !BLANK.contains(c))
+        .map_or(0, |i| i + 1);
     &s[..i]
 }
 
@@ -30,7 +36,9 @@ pub fn trim(s: &[u8]) -> &[u8] {
 /// quote); none when a quote is malformed.
 pub fn parse_val(rv: &[u8]) -> Option<Vec<u8>> {
     let rv = trim_start(rv);
-    let Some(&q0) = rv.first() else { return Some(Vec::new()) };
+    let Some(&q0) = rv.first() else {
+        return Some(Vec::new());
+    };
     if q0 == b'"' || q0 == b'\'' {
         let mut out = Vec::new();
         let mut i = 1;
@@ -94,7 +102,9 @@ pub fn text(file: &[u8]) -> Option<Result<Vec<u8>, &'static [u8]>> {
     if !readable(file) {
         return Some(Err(READ));
     }
-    let Ok(b) = std::fs::read(path_of(file)) else { return Some(Err(READ)) };
+    let Ok(b) = std::fs::read(path_of(file)) else {
+        return Some(Err(READ));
+    };
     if b.contains(&0) {
         return Some(Err(NUL));
     }
@@ -114,13 +124,21 @@ pub fn get_file(file: &[u8], key: &[u8]) -> Result<Option<Vec<u8>>, Vec<u8>> {
         Some(Ok(c)) => c,
     };
     for (i, raw) in records(&content).into_iter().enumerate() {
-        let Line::Entry(k, rest) = line(raw) else { continue };
+        let Line::Entry(k, rest) = line(raw) else {
+            continue;
+        };
         if k != key {
             continue;
         }
         let Some(v) = parse_val(rest) else {
             let n = (i + 1).to_string();
-            return Err(q(&[b"config: error: malformed quoted value for key '", k, b"' at line ", n.as_bytes(), b" (ERR_INVALID_ARGUMENT)"]));
+            return Err(q(&[
+                b"config: error: malformed quoted value for key '",
+                k,
+                b"' at line ",
+                n.as_bytes(),
+                b" (ERR_INVALID_ARGUMENT)",
+            ]));
         };
         if !v.is_empty() {
             return Ok(Some(v));
@@ -174,7 +192,9 @@ mod tests {
         assert!(matches!(line(b"\r"), Line::Skip));
         assert!(matches!(line(b"word"), Line::Malformed));
         assert!(matches!(line(b"\r\r"), Line::Malformed));
-        let Line::Entry(k, r) = line(b" a.b = c:d\r") else { panic!() };
+        let Line::Entry(k, r) = line(b" a.b = c:d\r") else {
+            panic!()
+        };
         assert_eq!((k, r), (&b"a.b"[..], &b" c:d"[..]));
         assert_eq!(records(b"a\nb"), vec![&b"a"[..], b"b"]);
         assert_eq!(records(b"a\n\n"), vec![&b"a"[..], b""]);

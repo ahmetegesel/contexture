@@ -17,12 +17,20 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     let unit = args[0].clone();
     if !wire::slug_ok(&unit) {
-        line(&cat(&[b"lane report: error: malformed unit '", &unit, b"' (ERR_INVALID_ARGUMENT)"]));
+        line(&cat(&[
+            b"lane report: error: malformed unit '",
+            &unit,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
         return 1;
     }
     let lane = args[1].clone();
     if !wire::slug_ok(&lane) {
-        line(&cat(&[b"lane report: error: malformed lane '", &lane, b"' (ERR_INVALID_ARGUMENT)"]));
+        line(&cat(&[
+            b"lane report: error: malformed lane '",
+            &lane,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
         return 1;
     }
     let mut body: Vec<u8> = Vec::new();
@@ -79,19 +87,36 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             wire::out(&a.out);
         } else {
             let bytes = write_wire::field(&a.out, b"bytes");
-            wire::out(&cat(&[b"lane report written: ", &lane, b" in ", &unit, b" (", &bytes, b" bytes)\n"]));
+            wire::out(&cat(&[
+                b"lane report written: ",
+                &lane,
+                b" in ",
+                &unit,
+                b" (",
+                &bytes,
+                b" bytes)\n",
+            ]));
         }
         let _ = std::io::Write::write_all(&mut std::io::stderr(), &a.err);
         return 0;
     }
-    let a = wire::call(root, b"lane.get", &unit, &[lane.clone(), b"report".to_vec()], std::collections::HashMap::new());
+    let a = wire::call(
+        root,
+        b"lane.get",
+        &unit,
+        &[lane.clone(), b"report".to_vec()],
+        std::collections::HashMap::new(),
+    );
     if a.rc != 0 {
         return wire::through(&a);
     }
     if json {
         wire::out(&a.out);
     } else {
-        let inp = Inputs { view: b"lane_doc".to_vec(), ..Inputs::default() };
+        let inp = Inputs {
+            view: b"lane_doc".to_vec(),
+            ..Inputs::default()
+        };
         match wire::view(&a.out, &inp) {
             Ok(r) => wire::out(&r.out),
             Err(rc) => return rc,

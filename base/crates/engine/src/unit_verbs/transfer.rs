@@ -11,7 +11,11 @@ use super::write_wire;
 const USAGE: &[u8] = b"ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]";
 
 fn bad(msg: &[u8]) -> i32 {
-    line(&cat(&[b"transfer: error: ", msg, b" (ERR_INVALID_ARGUMENT)"]));
+    line(&cat(&[
+        b"transfer: error: ",
+        msg,
+        b" (ERR_INVALID_ARGUMENT)",
+    ]));
     1
 }
 
@@ -23,12 +27,20 @@ fn add(list: &mut Vec<Vec<u8>>, v: &[u8]) {
 }
 
 fn name_ok(v: &[u8]) -> bool {
-    !v.is_empty() && (v[0].is_ascii_alphanumeric() || v[0] == b'_') && v.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    !v.is_empty()
+        && (v[0].is_ascii_alphanumeric() || v[0] == b'_')
+        && v.iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let (mut src, mut tgt) = (Vec::new(), Vec::new());
-    let (mut tasks, mut findings, mut entries, mut groups): (Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut tasks, mut findings, mut entries, mut groups): (
+        Vec<Vec<u8>>,
+        Vec<Vec<u8>>,
+        Vec<Vec<u8>>,
+        Vec<Vec<u8>>,
+    ) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut dry = false;
     let mut npos = 0;
     for a in args {
@@ -75,16 +87,28 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return 1;
     }
     if src == tgt {
-        return bad(&cat(&[b"the source and the target are the same unit '", &src, b"'"]));
+        return bad(&cat(&[
+            b"the source and the target are the same unit '",
+            &src,
+            b"'",
+        ]));
     }
     if tasks.is_empty() && findings.is_empty() && entries.is_empty() && groups.is_empty() {
-        return bad(&cat(&[b"no selector: name at least one --task, --finding, --entry, or --group; usage: ", USAGE]));
+        return bad(&cat(&[
+            b"no selector: name at least one --task, --finding, --entry, or --group; usage: ",
+            USAGE,
+        ]));
     }
     if let Some(rc) = write_wire::scratch(root) {
         return rc;
     }
     let mut p = write_wire::Payload::new(b"transfer");
-    let lists: [(&[u8], &Vec<Vec<u8>>); 4] = [(b"tasks", &tasks), (b"findings", &findings), (b"entries", &entries), (b"groups", &groups)];
+    let lists: [(&[u8], &Vec<Vec<u8>>); 4] = [
+        (b"tasks", &tasks),
+        (b"findings", &findings),
+        (b"entries", &entries),
+        (b"groups", &groups),
+    ];
     for (key, values) in lists {
         let refs: Vec<&[u8]> = values.iter().map(|v| v.as_slice()).collect();
         if let Err(rc) = p.list(root, key, &refs) {
@@ -97,12 +121,22 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if let Err(rc) = p.kv(root, b"epoch", &write_wire::epoch()) {
         return rc;
     }
-    let (unit, rest): (Vec<u8>, Vec<Vec<u8>>) = if dry { (b"--dry-run".to_vec(), vec![src.clone(), tgt.clone()]) } else { (src.clone(), vec![tgt.clone()]) };
+    let (unit, rest): (Vec<u8>, Vec<Vec<u8>>) = if dry {
+        (b"--dry-run".to_vec(), vec![src.clone(), tgt.clone()])
+    } else {
+        (src.clone(), vec![tgt.clone()])
+    };
     let a = wire::call(root, b"unit.transfer", &unit, &rest, p.into_map());
     if a.rc != 0 {
         return wire::through(&a);
     }
-    match wire::view(&a.out, &Inputs { view: b"transfer".to_vec(), ..Inputs::default() }) {
+    match wire::view(
+        &a.out,
+        &Inputs {
+            view: b"transfer".to_vec(),
+            ..Inputs::default()
+        },
+    ) {
         Ok(r) => {
             if r.rc != 0 {
                 let _ = std::io::stderr().write_all(&r.err);

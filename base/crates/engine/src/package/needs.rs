@@ -180,9 +180,19 @@ pub fn parse_range(tok: &[u8]) -> Result<Range, Vec<u8>> {
         return Err(q(&[b"malformed range '", tok, b"' (", forms, b")"]));
     };
     let Some(version) = segments(rest) else {
-        return Err(q(&[b"malformed range '", tok, b"' (dotted numeric segments, ", forms, b")"]));
+        return Err(q(&[
+            b"malformed range '",
+            tok,
+            b"' (dotted numeric segments, ",
+            forms,
+            b")",
+        ]));
     };
-    Ok(Range { op, text: tok.to_vec(), version })
+    Ok(Range {
+        op,
+        text: tok.to_vec(),
+        version,
+    })
 }
 
 /// The first dotted numeric run in the answer, as its segments: `go1.22.3`, `v20.11.1`, and
@@ -220,7 +230,11 @@ pub fn first_version(b: &[u8]) -> Option<Vec<Vec<u8>>> {
 pub(crate) fn resolve_program(name: &[u8]) -> Option<Vec<u8>> {
     let path = env_bytes("PATH");
     for dir in path.split(|&c| c == b':') {
-        let dir = if dir.is_empty() { b".".to_vec() } else { dir.to_vec() };
+        let dir = if dir.is_empty() {
+            b".".to_vec()
+        } else {
+            dir.to_vec()
+        };
         let p = q(&[&dir, b"/", name]);
         if is_file(&p) && searchable(&p) {
             return Some(p);
@@ -251,7 +265,11 @@ fn program_command(program: &[u8]) -> Command {
 
 /// A bounded version answer: the exit code and the merged streams, under five seconds with
 /// stdin from the null device; none when the run cannot be staged.
-fn version_answer(program: &[u8], flag: &Option<Vec<u8>>, scratch: &[u8]) -> Option<(i32, Vec<u8>)> {
+fn version_answer(
+    program: &[u8],
+    flag: &Option<Vec<u8>>,
+    scratch: &[u8],
+) -> Option<(i32, Vec<u8>)> {
     let (path, f) = mktemp(&q(&[scratch, b"/need."]))?;
     let mut c = program_command(program);
     if let Some(flag) = flag {
@@ -280,35 +298,93 @@ pub fn resolve(needs: &[Need], scratch: &[u8]) -> Vec<Answer> {
             let v = env!("CARGO_PKG_VERSION").as_bytes().to_vec();
             let segs = segments(&v).unwrap_or_default();
             let met = n.range.as_ref().map(|r| r.met(&segs)).unwrap_or(true);
-            let why = if met { Vec::new() } else { q(&[b"the running binary is ", &v]) };
-            out.push(Answer { program: n.program.clone(), range: range_text, found: Some(v), met, why });
+            let why = if met {
+                Vec::new()
+            } else {
+                q(&[b"the running binary is ", &v])
+            };
+            out.push(Answer {
+                program: n.program.clone(),
+                range: range_text,
+                found: Some(v),
+                met,
+                why,
+            });
             continue;
         }
         let Some(path) = resolve_program(&n.program) else {
-            out.push(Answer { program: n.program.clone(), range: range_text, found: None, met: false, why: b"not found on the PATH".to_vec() });
+            out.push(Answer {
+                program: n.program.clone(),
+                range: range_text,
+                found: None,
+                met: false,
+                why: b"not found on the PATH".to_vec(),
+            });
             continue;
         };
         let Some(r) = &n.range else {
-            out.push(Answer { program: n.program.clone(), range: None, found: None, met: true, why: Vec::new() });
+            out.push(Answer {
+                program: n.program.clone(),
+                range: None,
+                found: None,
+                met: true,
+                why: Vec::new(),
+            });
             continue;
         };
         let Some((rc, b)) = version_answer(&path, &n.flag, scratch) else {
-            out.push(Answer { program: n.program.clone(), range: range_text, found: None, met: false, why: b"its version cannot be read".to_vec() });
+            out.push(Answer {
+                program: n.program.clone(),
+                range: range_text,
+                found: None,
+                met: false,
+                why: b"its version cannot be read".to_vec(),
+            });
             continue;
         };
         if rc != 0 {
-            let why = if rc == 124 { b"no version answer in 5 s".to_vec() } else { q(&[b"its version cannot be read (exit ", rc.to_string().as_bytes(), b")"]) };
-            out.push(Answer { program: n.program.clone(), range: range_text, found: None, met: false, why });
+            let why = if rc == 124 {
+                b"no version answer in 5 s".to_vec()
+            } else {
+                q(&[
+                    b"its version cannot be read (exit ",
+                    rc.to_string().as_bytes(),
+                    b")",
+                ])
+            };
+            out.push(Answer {
+                program: n.program.clone(),
+                range: range_text,
+                found: None,
+                met: false,
+                why,
+            });
             continue;
         }
         let Some(v) = first_version(&b) else {
-            out.push(Answer { program: n.program.clone(), range: range_text, found: None, met: false, why: b"its version cannot be read (no dotted version in its answer)".to_vec() });
+            out.push(Answer {
+                program: n.program.clone(),
+                range: range_text,
+                found: None,
+                met: false,
+                why: b"its version cannot be read (no dotted version in its answer)".to_vec(),
+            });
             continue;
         };
         let found = v.join(&b'.');
         let met = r.met(&v);
-        let why = if met { Vec::new() } else { q(&[b"the machine has ", &found]) };
-        out.push(Answer { program: n.program.clone(), range: range_text, found: Some(found), met, why });
+        let why = if met {
+            Vec::new()
+        } else {
+            q(&[b"the machine has ", &found])
+        };
+        out.push(Answer {
+            program: n.program.clone(),
+            range: range_text,
+            found: Some(found),
+            met,
+            why,
+        });
     }
     out
 }
@@ -365,7 +441,10 @@ mod tests {
 
     #[test]
     fn versions_read_from_answers_and_stop_at_a_trailing_dot() {
-        assert_eq!(first_version(b"go version go1.22.3 darwin/arm64"), Some(v("1.22.3")));
+        assert_eq!(
+            first_version(b"go version go1.22.3 darwin/arm64"),
+            Some(v("1.22.3"))
+        );
         assert_eq!(first_version(b"git version 2.39.5"), Some(v("2.39.5")));
         assert_eq!(first_version(b"v20.11.1"), Some(v("20.11.1")));
         assert_eq!(first_version(b"awk version 20200816"), Some(v("20200816")));
@@ -375,9 +454,17 @@ mod tests {
 
     #[test]
     fn need_text_reconstructs_the_manifest_line() {
-        let n = Need { program: b"go".to_vec(), range: Some(parse_range(b">=1.22").unwrap()), flag: Some(b"version".to_vec()) };
+        let n = Need {
+            program: b"go".to_vec(),
+            range: Some(parse_range(b">=1.22").unwrap()),
+            flag: Some(b"version".to_vec()),
+        };
         assert_eq!(n.text(), b"go >=1.22 (version)".to_vec());
-        let n = Need { program: b"bash".to_vec(), range: None, flag: None };
+        let n = Need {
+            program: b"bash".to_vec(),
+            range: None,
+            flag: None,
+        };
         assert_eq!(n.text(), b"bash".to_vec());
     }
 }

@@ -33,7 +33,12 @@ impl<'a> Reduce<'a> {
         } else if self.deleted_file {
             q(&[b"diff (deleted): ", &self.pending])
         } else if !self.rename_from.is_empty() && !self.rename_to.is_empty() {
-            q(&[b"diff (rename): ", &self.rename_from, b" -> ", &self.rename_to])
+            q(&[
+                b"diff (rename): ",
+                &self.rename_from,
+                b" -> ",
+                &self.rename_to,
+            ])
         } else {
             q(&[b"diff: ", &self.pending])
         };
@@ -66,7 +71,9 @@ impl<'a> Reduce<'a> {
                 self.emit(line);
             }
             let elided = context.len() - (2 * MAX_CONTEXT);
-            let notice = format!("  ... ({elided} context lines collapsed; COMPACT_DISABLE=1 for the raw stream)");
+            let notice = format!(
+                "  ... ({elided} context lines collapsed; COMPACT_DISABLE=1 for the raw stream)"
+            );
             self.emit(notice.as_bytes());
             for line in context.iter().skip(context.len() - MAX_CONTEXT) {
                 self.emit(line);
@@ -207,7 +214,8 @@ mod tests {
         let stream = b"diff --git a/a.txt b/a.txt\nindex 1111111..2222222 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,7 +1,7 @@\n one\n two\n three\n four\n five\n-six\n+six!\n seven";
         let out = text(&reduce(stream));
         assert!(out.starts_with("diff: a.txt\n@@ -1,7 +1,7 @@\n one\n"));
-        assert!(out.contains("  ... (3 context lines collapsed; COMPACT_DISABLE=1 for the raw stream)\n"));
+        assert!(out
+            .contains("  ... (3 context lines collapsed; COMPACT_DISABLE=1 for the raw stream)\n"));
         assert!(out.ends_with(" five\n-six\n+six!\n seven"));
         assert!(!out.contains("two\n") && !out.contains("three\n") && !out.contains("four\n"));
     }
@@ -217,9 +225,15 @@ mod tests {
         let new = b"diff --git a/n.txt b/n.txt\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1 @@\n+one";
         assert_eq!(text(&reduce(new)), "diff (new): n.txt\n@@ -0,0 +1 @@\n+one");
         let deleted = b"diff --git a/d.txt b/d.txt\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/d.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-one";
-        assert_eq!(text(&reduce(deleted)), "diff (deleted): d.txt\n@@ -1 +0,0 @@\n-one");
+        assert_eq!(
+            text(&reduce(deleted)),
+            "diff (deleted): d.txt\n@@ -1 +0,0 @@\n-one"
+        );
         let renamed = b"diff --git a/old.txt b/new.txt\nsimilarity index 50%\nrename from old.txt\nrename to new.txt\n--- a/old.txt\n+++ b/new.txt\n@@ -1 +1 @@\n-x\n+y";
-        assert_eq!(text(&reduce(renamed)), "diff (rename): old.txt -> new.txt\n@@ -1 +1 @@\n-x\n+y");
+        assert_eq!(
+            text(&reduce(renamed)),
+            "diff (rename): old.txt -> new.txt\n@@ -1 +1 @@\n-x\n+y"
+        );
     }
 
     #[test]
@@ -247,7 +261,8 @@ mod tests {
 
     #[test]
     fn a_prefix_that_is_not_a_header_is_content() {
-        let stream = b"diff --git a/p b/p\n--- a/p\n+++ b/p\n@@ -1 +1 @@\n+++not a header\n---not a header";
+        let stream =
+            b"diff --git a/p b/p\n--- a/p\n+++ b/p\n@@ -1 +1 @@\n+++not a header\n---not a header";
         let out = text(&reduce(stream));
         assert!(out.ends_with("+++not a header\n---not a header"));
     }

@@ -18,7 +18,11 @@ fn workspace(name: &str) -> PathBuf {
 
 fn store_data(w: &Path, arg: &str) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
-    c.arg0("store-data").arg(arg).env_clear().env("CTX_STORE_WORKSPACE", w).stderr(Stdio::piped());
+    c.arg0("store-data")
+        .arg(arg)
+        .env_clear()
+        .env("CTX_STORE_WORKSPACE", w)
+        .stderr(Stdio::piped());
     c
 }
 
@@ -29,7 +33,11 @@ fn an_output_refusing_the_write_answers_rc_2() {
         let read_only = fs::File::open(w.join(".contexture/modules/m/data")).unwrap();
         let o = store_data(&w, arg).stdout(read_only).output().unwrap();
         assert_eq!(o.status.code(), Some(2), "{arg}");
-        assert_eq!(String::from_utf8_lossy(&o.stderr), "store-data: the answer cannot be written\n", "{arg}");
+        assert_eq!(
+            String::from_utf8_lossy(&o.stderr),
+            "store-data: the answer cannot be written\n",
+            "{arg}"
+        );
     }
 }
 

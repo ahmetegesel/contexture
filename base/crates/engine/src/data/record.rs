@@ -22,7 +22,14 @@ fn field_fail(f: &fields::FieldFail) -> i32 {
 fn decl(c: &Call) -> Result<fields::Decl, i32> {
     match fields::Decl::parse(&c.fields) {
         Ok(d) => Ok(d),
-        Err(r) => Err(fail(1, &q(&[b"the data file's field lines refuse: ", &r.message, b" (ERR_INVALID_ARGUMENT)"]))),
+        Err(r) => Err(fail(
+            1,
+            &q(&[
+                b"the data file's field lines refuse: ",
+                &r.message,
+                b" (ERR_INVALID_ARGUMENT)",
+            ]),
+        )),
     }
 }
 
@@ -75,13 +82,19 @@ fn forms(lbl: &[u8], args: &[Vec<u8>]) -> Result<Forms, i32> {
             return Err(fail(1, &q(&[lbl, b": argument '", a, b"' names no field"])));
         }
         if f.contains(&b'\n') || f.contains(&b'\t') || f.contains(&b'\r') {
-            return Err(fail(1, &q(&[lbl, b": argument '", a, b"' names a malformed field"])));
+            return Err(fail(
+                1,
+                &q(&[lbl, b": argument '", a, b"' names a malformed field"]),
+            ));
         }
         let action = match op {
             b"unset" => Action::Unset(f.to_vec()),
             b"stdin" => {
                 if block {
-                    return Err(fail(1, b"one block per call: --stdin names a field already"));
+                    return Err(fail(
+                        1,
+                        b"one block per call: --stdin names a field already",
+                    ));
                 }
                 block = true;
                 let mut body = Vec::new();
@@ -111,13 +124,17 @@ fn ref_ok(v: &[u8]) -> bool {
     if v.iter().any(|&c| c <= 0x20 || c == b'"' || c == 0x7f) {
         return false;
     }
-    let Some(h) = v.iter().position(|&c| c == b'#') else { return false };
+    let Some(h) = v.iter().position(|&c| c == b'#') else {
+        return false;
+    };
     if h == 0 || h + 1 == v.len() {
         return false;
     }
     let owner = &v[..h];
     (owner[0].is_ascii_lowercase() || owner[0].is_ascii_digit())
-        && owner.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-'))
+        && owner.iter().all(|&c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-')
+        })
 }
 
 /// The ref actions applied to the old items, each added ref checked, its lines composed.
@@ -125,15 +142,34 @@ fn apply_refs(lbl: &[u8], actions: &[Action], old: &[Vec<u8>]) -> Result<Vec<u8>
     let mut items = old.to_vec();
     for a in actions {
         match a {
-            Action::Set(_, _) => return Err(fail(1, &q(&[lbl, b": field 'ref' is a list: add or remove its items"]))),
-            Action::Block(_, _) => return Err(fail(1, &q(&[lbl, b": field 'ref' is a line field, not a block"]))),
+            Action::Set(_, _) => {
+                return Err(fail(
+                    1,
+                    &q(&[lbl, b": field 'ref' is a list: add or remove its items"]),
+                ))
+            }
+            Action::Block(_, _) => {
+                return Err(fail(
+                    1,
+                    &q(&[lbl, b": field 'ref' is a line field, not a block"]),
+                ))
+            }
             Action::Unset(_) => items.clear(),
             Action::Add(_, v) | Action::Remove(_, v) => {
                 if v.is_empty() {
-                    return Err(fail(1, &q(&[lbl, b": field 'ref': an empty value (unset removes a field)"])));
+                    return Err(fail(
+                        1,
+                        &q(&[
+                            lbl,
+                            b": field 'ref': an empty value (unset removes a field)",
+                        ]),
+                    ));
                 }
                 if !records::utf8_ok(v) {
-                    return Err(fail(1, &q(&[lbl, b": field 'ref': the value is not valid UTF-8"])));
+                    return Err(fail(
+                        1,
+                        &q(&[lbl, b": field 'ref': the value is not valid UTF-8"]),
+                    ));
                 }
                 if matches!(a, Action::Add(_, _)) {
                     if !ref_ok(v) {
@@ -143,12 +179,18 @@ fn apply_refs(lbl: &[u8], actions: &[Action], old: &[Vec<u8>]) -> Result<Vec<u8>
                         ));
                     }
                     if items.iter().any(|x| x == v) {
-                        return Err(fail(1, &q(&[lbl, b": field 'ref' already holds '", v, b"'"])));
+                        return Err(fail(
+                            1,
+                            &q(&[lbl, b": field 'ref' already holds '", v, b"'"]),
+                        ));
                     }
                     items.push(v.clone());
                 } else {
                     if !items.iter().any(|x| x == v) {
-                        return Err(fail(1, &q(&[lbl, b": field 'ref' holds no item '", v, b"'"])));
+                        return Err(fail(
+                            1,
+                            &q(&[lbl, b": field 'ref' holds no item '", v, b"'"]),
+                        ));
                     }
                     items.retain(|x| x != v);
                 }
@@ -164,7 +206,9 @@ fn apply_refs(lbl: &[u8], actions: &[Action], old: &[Vec<u8>]) -> Result<Vec<u8>
 
 /// The record's fields with its ref lines held apart: the core record bytes and the ref items.
 fn split_refs(rec: &[u8]) -> (Vec<u8>, Vec<Vec<u8>>) {
-    let Ok(r) = records::parse(rec) else { return (rec.to_vec(), Vec::new()) };
+    let Ok(r) = records::parse(rec) else {
+        return (rec.to_vec(), Vec::new());
+    };
     let refs = r.values(b"ref");
     let mut core = r;
     core.remove(b"ref");
@@ -188,7 +232,9 @@ fn list_names(c: &Call) -> Vec<Vec<u8>> {
 
 /// The ref lines placed after the declared fields, before any other field.
 fn compose(core: &[u8], ref_lines: &[u8], c: &Call) -> Vec<u8> {
-    let Ok(rec) = records::parse(core) else { return core.to_vec() };
+    let Ok(rec) = records::parse(core) else {
+        return core.to_vec();
+    };
     let names: Vec<Vec<u8>> = c
         .fields
         .iter()
@@ -201,7 +247,9 @@ fn compose(core: &[u8], ref_lines: &[u8], c: &Call) -> Vec<u8> {
             out.extend_from_slice(ref_lines);
             done = true;
         }
-        let one = Record { fields: vec![f.clone()] };
+        let one = Record {
+            fields: vec![f.clone()],
+        };
         out.extend_from_slice(&one.emit(&[]));
     }
     if !done {
@@ -239,7 +287,13 @@ fn read(c: &Call, key: &[u8]) -> Result<Option<Vec<u8>>, i32> {
 }
 
 fn missing(key: &[u8], ns: &[u8]) -> i32 {
-    let _ = std::io::stderr().write_all(&q(&[b"store.get: error: key '", key, b"' not found in namespace '", ns, b"' (ERR_ENTITY_NOT_FOUND)\n"]));
+    let _ = std::io::stderr().write_all(&q(&[
+        b"store.get: error: key '",
+        key,
+        b"' not found in namespace '",
+        ns,
+        b"' (ERR_ENTITY_NOT_FOUND)\n",
+    ]));
     1
 }
 
@@ -249,12 +303,16 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
     for a in args {
         match a.as_slice() {
             b"--json" => json = true,
-            _ if a.first() == Some(&b'-') => return fail(1, &q(&[&lbl, b": unknown argument '", a, b"' (--json)"])),
+            _ if a.first() == Some(&b'-') => {
+                return fail(1, &q(&[&lbl, b": unknown argument '", a, b"' (--json)"]))
+            }
             _ if key.is_some() => return fail(1, &q(&[&lbl, b": reads one key"])),
             _ => key = Some(a.clone()),
         }
     }
-    let Some(key) = key else { return fail(1, &q(&[&lbl, b" takes the key"])) };
+    let Some(key) = key else {
+        return fail(1, &q(&[&lbl, b" takes the key"]));
+    };
     let rec = match read(c, &key) {
         Ok(Some(v)) => v,
         Ok(None) => return missing(&key, &c.ns),
@@ -265,7 +323,13 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
         return 0;
     }
     let parsed = records::parse(&rec).unwrap_or_default();
-    let mut line = q(&[b"{\"namespace\":", &records::jesc(&c.ns), b",\"key\":", &records::jesc(&key), b",\"record\":"]);
+    let mut line = q(&[
+        b"{\"namespace\":",
+        &records::jesc(&c.ns),
+        b",\"key\":",
+        &records::jesc(&key),
+        b",\"record\":",
+    ]);
     line.extend_from_slice(&parsed.json(&list_names(c)));
     line.extend_from_slice(b"}\n");
     out(&line);
@@ -395,9 +459,17 @@ pub fn check(c: &Call, args: &[Vec<u8>]) -> i32 {
 
 /// The key the write forms act on: the first argument, which is not a flag.
 fn split_key(lbl: &[u8], args: &[Vec<u8>]) -> Result<(Forms, Vec<u8>), i32> {
-    let Some(first) = args.first() else { return Err(fail(1, &q(&[lbl, b" takes the key first, then its write forms"]))) };
+    let Some(first) = args.first() else {
+        return Err(fail(
+            1,
+            &q(&[lbl, b" takes the key first, then its write forms"]),
+        ));
+    };
     if first.first() == Some(&b'-') {
-        return Err(fail(1, &q(&[lbl, b" takes the key first, then its write forms"])));
+        return Err(fail(
+            1,
+            &q(&[lbl, b" takes the key first, then its write forms"]),
+        ));
     }
     let forms = forms(lbl, &args[1..])?;
     Ok((forms, first.clone()))

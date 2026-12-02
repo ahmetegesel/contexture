@@ -11,7 +11,10 @@ use std::fs;
 
 use super::write::prune;
 use super::{q, state, tmp_found, Drv, WRITE};
-use crate::sys::{alive_since, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree, same_dir};
+use crate::sys::{
+    alive_since, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree,
+    same_dir,
+};
 
 pub(crate) const LOG: &[u8] = b"log";
 pub(crate) const DONE: &[u8] = b"done";
@@ -52,11 +55,19 @@ pub(crate) fn header(pid: &[u8], ns: &[u8], ws: &[u8]) -> Vec<u8> {
 }
 
 pub(crate) fn line(r: &Rec) -> Vec<u8> {
-    q(&[&[r.kind], b" ", r.bak.as_deref().unwrap_or(b"-"), b" ", &escape(&r.path), b"\n"])
+    q(&[
+        &[r.kind],
+        b" ",
+        r.bak.as_deref().unwrap_or(b"-"),
+        b" ",
+        &escape(&r.path),
+        b"\n",
+    ])
 }
 
 fn bak_ok(b: &[u8]) -> bool {
-    b.strip_prefix(b"bak.").is_some_and(|n| !n.is_empty() && n.iter().all(u8::is_ascii_digit))
+    b.strip_prefix(b"bak.")
+        .is_some_and(|n| !n.is_empty() && n.iter().all(u8::is_ascii_digit))
 }
 
 /// The header and the records of a log's text; none when its first line is no complete native
@@ -74,7 +85,9 @@ pub(crate) fn read_log(text: &[u8]) -> Option<(Head, Vec<Rec>)> {
     let mut recs = Vec::new();
     for l in rest {
         let mut f = l.splitn(3, |&c| c == b' ');
-        let (Some(k), Some(b), Some(p)) = (f.next(), f.next(), f.next()) else { break };
+        let (Some(k), Some(b), Some(p)) = (f.next(), f.next(), f.next()) else {
+            break;
+        };
         let path = super::unescape(p);
         let kind = match k {
             b"d" | b"p" | b"x" => k[0],
@@ -90,7 +103,14 @@ pub(crate) fn read_log(text: &[u8]) -> Option<(Head, Vec<Rec>)> {
         }
         recs.push(Rec { kind, bak, path });
     }
-    Some((Head { pid: pid.to_vec(), ns: ns.to_vec(), ws: super::unescape(ws) }, recs))
+    Some((
+        Head {
+            pid: pid.to_vec(),
+            ns: ns.to_vec(),
+            ws: super::unescape(ws),
+        },
+        recs,
+    ))
 }
 
 /// The stage's marker and what its log reads; none for a folder holding no native log.
@@ -127,7 +147,11 @@ impl Log {
     /// failed.
     pub fn rollback(&self) -> bool {
         let mut seen: HashSet<&[u8]> = HashSet::new();
-        let firsts: Vec<&Rec> = self.recs.iter().filter(|r| r.kind != b'd' && seen.insert(&r.path)).collect();
+        let firsts: Vec<&Rec> = self
+            .recs
+            .iter()
+            .filter(|r| r.kind != b'd' && seen.insert(&r.path))
+            .collect();
         let mut ok = true;
         for r in firsts.into_iter().rev() {
             let p = self.abs(&r.path);
@@ -158,7 +182,12 @@ impl Log {
         let roots: Vec<&Vec<u8>> = self.roots.iter().filter(|r| !r.is_empty()).collect();
         for r in self.recs.iter().filter(|r| r.kind == b'x') {
             let p = self.abs(&r.path);
-            let Some(rel) = roots.iter().find_map(|root| p.strip_prefix(root.as_slice()).and_then(|t| t.strip_prefix(b"/"))) else { continue };
+            let Some(rel) = roots.iter().find_map(|root| {
+                p.strip_prefix(root.as_slice())
+                    .and_then(|t| t.strip_prefix(b"/"))
+            }) else {
+                continue;
+            };
             for root in &roots {
                 prune(root, rel);
             }
@@ -175,14 +204,26 @@ impl Log {
         if self.mark == DONE {
             self.prune();
         }
-        self.mark == GONE || crate::sys::replace(&q(&[&self.stage, b"/", self.mark]), &q(&[&self.stage, b"/", GONE])).is_ok()
+        self.mark == GONE
+            || crate::sys::replace(
+                &q(&[&self.stage, b"/", self.mark]),
+                &q(&[&self.stage, b"/", GONE]),
+            )
+            .is_ok()
     }
 }
 
 impl Drv {
     /// The namespace's roots, absolute, the fallback empty when none is declared.
     pub(crate) fn roots(&self) -> [Vec<u8>; 2] {
-        [self.root_dir(), if self.sd.fallback.is_empty() { Vec::new() } else { self.fallback_dir() }]
+        [
+            self.root_dir(),
+            if self.sd.fallback.is_empty() {
+                Vec::new()
+            } else {
+                self.fallback_dir()
+            },
+        ]
     }
 
     /// Every stage of this namespace and workspace but the call's own, as its log reads, with
@@ -190,7 +231,9 @@ impl Drv {
     /// spelling, since every spelling shares the one namespace lock. Another namespace's or
     /// workspace's stage and a folder holding no native log are never among them.
     fn stages(&self) -> Vec<(Vec<u8>, Log)> {
-        let Some(base) = tmp_found(&self.ws) else { return Vec::new() };
+        let Some(base) = tmp_found(&self.ws) else {
+            return Vec::new();
+        };
         let own = state().stage.clone();
         let mut found = names(&base).unwrap_or_default();
         found.sort();
@@ -200,11 +243,22 @@ impl Drv {
             if own.as_ref() == Some(&s) || is_link(&s) || !is_dir(&s) {
                 continue;
             }
-            let Some((mark, head, recs)) = read_stage(&s) else { continue };
+            let Some((mark, head, recs)) = read_stage(&s) else {
+                continue;
+            };
             if head.ns != self.sd.ns || !same_dir(&head.ws, &self.ws) {
                 continue;
             }
-            logs.push((head.pid, Log { stage: s, ws: self.ws.clone(), roots: self.roots(), recs, mark }));
+            logs.push((
+                head.pid,
+                Log {
+                    stage: s,
+                    ws: self.ws.clone(),
+                    roots: self.roots(),
+                    recs,
+                    mark,
+                },
+            ));
         }
         logs
     }
@@ -213,7 +267,11 @@ impl Drv {
     /// header pid no signal reaches, or the call's own pid, which another stage can carry only
     /// as a dead writer's pid reused by this call.
     fn dead_stages(&self) -> Vec<Log> {
-        self.stages().into_iter().filter(|(pid, log)| dead(pid, &log.stage)).map(|(_, log)| log).collect()
+        self.stages()
+            .into_iter()
+            .filter(|(pid, log)| dead(pid, &log.stage))
+            .map(|(_, log)| log)
+            .collect()
     }
 
     /// Each dead writer's stage settled and removed under the namespace lock the call holds;
@@ -231,8 +289,14 @@ impl Drv {
     /// staging or waiting for the lock, and stays. A stage that cannot be settled refuses the
     /// call, so no write lands over a half rolled back batch. The tail closes the refusal.
     pub(crate) fn recover(&self, tail: &[u8]) {
-        let (settle, live): (Vec<_>, Vec<_>) = self.stages().into_iter().partition(|(pid, log)| dead(pid, &log.stage));
-        if let Some((pid, _)) = live.iter().find(|(_, log)| !log.recs.is_empty() || log.mark != LOG) {
+        let (settle, live): (Vec<_>, Vec<_>) = self
+            .stages()
+            .into_iter()
+            .partition(|(pid, log)| dead(pid, &log.stage));
+        if let Some((pid, _)) = live
+            .iter()
+            .find(|(_, log)| !log.recs.is_empty() || log.mark != LOG)
+        {
             self.refuse(
                 2,
                 "ERR_STORAGE_LOCKED",
@@ -247,7 +311,15 @@ impl Drv {
             );
         }
         if !settle_all(settle.into_iter().map(|(_, log)| log).collect()) {
-            self.refuse(2, WRITE, &q(&[b"the batch a dead writer left in namespace '", &self.sd.ns, b"' cannot be rolled back"]));
+            self.refuse(
+                2,
+                WRITE,
+                &q(&[
+                    b"the batch a dead writer left in namespace '",
+                    &self.sd.ns,
+                    b"' cannot be rolled back",
+                ]),
+            );
         }
     }
 
@@ -307,18 +379,29 @@ mod tests {
     use super::{header, line, read_log, Rec};
 
     fn rec(kind: u8, bak: Option<&str>, path: &str) -> Rec {
-        Rec { kind, bak: bak.map(|b| b.as_bytes().to_vec()), path: path.as_bytes().to_vec() }
+        Rec {
+            kind,
+            bak: bak.map(|b| b.as_bytes().to_vec()),
+            path: path.as_bytes().to_vec(),
+        }
     }
 
     #[test]
     fn a_log_reads_back_as_written() {
-        let recs = [rec(b'd', None, "data/a"), rec(b'p', Some("bak.1"), "data/a/k 1.md"), rec(b'x', None, "old/b\\c\nd.md")];
+        let recs = [
+            rec(b'd', None, "data/a"),
+            rec(b'p', Some("bak.1"), "data/a/k 1.md"),
+            rec(b'x', None, "old/b\\c\nd.md"),
+        ];
         let mut t = header(b"4242", b"my.ns", b"/w s/\\x\ny");
         for r in &recs {
             t.extend(line(r));
         }
         let (h, got) = read_log(&t).expect("a native log");
-        assert_eq!((h.pid.as_slice(), h.ns.as_slice(), h.ws.as_slice()), (&b"4242"[..], &b"my.ns"[..], &b"/w s/\\x\ny"[..]));
+        assert_eq!(
+            (h.pid.as_slice(), h.ns.as_slice(), h.ws.as_slice()),
+            (&b"4242"[..], &b"my.ns"[..], &b"/w s/\\x\ny"[..])
+        );
         assert_eq!(got.len(), 3);
         for (a, b) in got.iter().zip(&recs) {
             assert_eq!((a.kind, &a.bak, &a.path), (b.kind, &b.bak, &b.path));
@@ -331,18 +414,41 @@ mod tests {
         t.extend(line(&rec(b'p', None, "r/a.md")));
         let whole = t.clone();
         t.extend(b"x bak.2 r/b".iter());
-        assert_eq!(read_log(&t).map(|(_, r)| r.len()), Some(1), "a last line without its newline is torn");
-        for bad in ["q - r/c.md\n", "p bak.x r/c.md\n", "d bak.1 r/c\n", "p - /etc/c\n", "p - \n", "p -\n"] {
+        assert_eq!(
+            read_log(&t).map(|(_, r)| r.len()),
+            Some(1),
+            "a last line without its newline is torn"
+        );
+        for bad in [
+            "q - r/c.md\n",
+            "p bak.x r/c.md\n",
+            "d bak.1 r/c\n",
+            "p - /etc/c\n",
+            "p - \n",
+            "p -\n",
+        ] {
             let mut b = whole.clone();
             b.extend(bad.as_bytes());
             b.extend(line(&rec(b'p', None, "r/z.md")));
-            assert_eq!(read_log(&b).map(|(_, r)| r.len()), Some(1), "{bad:?} stops the records");
+            assert_eq!(
+                read_log(&b).map(|(_, r)| r.len()),
+                Some(1),
+                "{bad:?} stops the records"
+            );
         }
     }
 
     #[test]
     fn no_native_header_reads_as_no_log() {
-        for t in ["", "posix-batch 1 12 ns /w", "posix-batch 2 12 ns /w\n", "posix-batch 1 x ns /w\n", "posix-batch 1 12  /w\n", "posix-batch 1 12 ns\n", "undo\n"] {
+        for t in [
+            "",
+            "posix-batch 1 12 ns /w",
+            "posix-batch 2 12 ns /w\n",
+            "posix-batch 1 x ns /w\n",
+            "posix-batch 1 12  /w\n",
+            "posix-batch 1 12 ns\n",
+            "undo\n",
+        ] {
             assert!(read_log(t.as_bytes()).is_none(), "{t:?}");
         }
         assert!(read_log(b"posix-batch 1 12 ns /w\n").is_some_and(|(_, r)| r.is_empty()));

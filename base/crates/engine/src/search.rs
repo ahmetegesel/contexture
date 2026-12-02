@@ -11,7 +11,9 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use ctx_storage::sys::{enter, is_dir, mkdir_p, os_bytes, path_of, placed, q, remove_scratch, searchable};
+use ctx_storage::sys::{
+    enter, is_dir, mkdir_p, os_bytes, path_of, placed, q, remove_scratch, searchable,
+};
 
 use crate::children::{bounded, End};
 use crate::discovery::space;
@@ -74,7 +76,9 @@ fn jq_flat(v: &[u8]) -> Vec<u8> {
     for &c in v {
         match c {
             b'"' => o.extend_from_slice(b"\\\""),
-            c if (1..32).contains(&c) || c == 127 => o.extend_from_slice(format!("\\u{:04x}", c).as_bytes()),
+            c if (1..32).contains(&c) || c == 127 => {
+                o.extend_from_slice(format!("\\u{:04x}", c).as_bytes())
+            }
             c => o.push(c),
         }
     }
@@ -123,8 +127,25 @@ fn jq_error(v: &[u8]) -> Vec<u8> {
     o
 }
 
-const SHARED: [&[u8]; 7] = [b"module", b"container", b"type", b"id", b"address", b"snippet", b"read"];
-const KEYS: [&[u8]; 8] = [b"module", b"container", b"type", b"id", b"address", b"snippet", b"read", b"label"];
+const SHARED: [&[u8]; 7] = [
+    b"module",
+    b"container",
+    b"type",
+    b"id",
+    b"address",
+    b"snippet",
+    b"read",
+];
+const KEYS: [&[u8]; 8] = [
+    b"module",
+    b"container",
+    b"type",
+    b"id",
+    b"address",
+    b"snippet",
+    b"read",
+    b"label",
+];
 
 /// One module's flattened answer read as the group program reads it.
 struct Answer {
@@ -140,12 +161,19 @@ fn digits(b: &[u8]) -> bool {
 
 /// awk's number of a digit run: its value, saturating.
 fn num(b: &[u8]) -> i64 {
-    b.iter().fold(0i64, |v, &c| v.saturating_mul(10).saturating_add((c - b'0') as i64))
+    b.iter().fold(0i64, |v, &c| {
+        v.saturating_mul(10).saturating_add((c - b'0') as i64)
+    })
 }
 
 impl Answer {
     fn read(flat: &[u8]) -> Answer {
-        let mut a = Answer { rows: None, total: None, mode: Vec::new(), values: Default::default() };
+        let mut a = Answer {
+            rows: None,
+            total: None,
+            mode: Vec::new(),
+            values: Default::default(),
+        };
         for l in flat.split(|&c| c == b'\n') {
             if let Some(n) = l.strip_prefix(b"rows#").filter(|n| digits(n)) {
                 a.rows = Some(num(n) as usize);
@@ -159,13 +187,25 @@ impl Answer {
                 a.mode = m.to_vec();
                 continue;
             }
-            let Some(eq) = l.iter().position(|&c| c == b'=') else { continue };
+            let Some(eq) = l.iter().position(|&c| c == b'=') else {
+                continue;
+            };
             let path = &l[..eq];
             let parts: Vec<&[u8]> = path.split(|&c| c == b'.').collect();
-            if parts.len() != 3 || parts[0] != b"rows" || !digits(parts[1]) || parts[2].is_empty() || !parts[2].iter().all(|c| c.is_ascii_lowercase() || *c == b'_') {
+            if parts.len() != 3
+                || parts[0] != b"rows"
+                || !digits(parts[1])
+                || parts[2].is_empty()
+                || !parts[2]
+                    .iter()
+                    .all(|c| c.is_ascii_lowercase() || *c == b'_')
+            {
                 continue;
             }
-            a.values.insert((num(parts[1]) as usize, parts[2].to_vec()), l[eq + 1..].to_vec());
+            a.values.insert(
+                (num(parts[1]) as usize, parts[2].to_vec()),
+                l[eq + 1..].to_vec(),
+            );
         }
         a
     }
@@ -179,28 +219,48 @@ impl Answer {
         if self.total.is_none() {
             return Some(b"the answer carries no total".to_vec());
         }
-        let Some(n) = self.rows else { return Some(b"the answer carries no rows".to_vec()) };
+        let Some(n) = self.rows else {
+            return Some(b"the answer carries no rows".to_vec());
+        };
         for i in 1..=n {
             for k in SHARED {
                 if self.get(i, k).is_none() {
                     return Some(q(&[b"row ", i.to_string().as_bytes(), b" carries no ", k]));
                 }
             }
-            let got = self.get(i, b"module").map(Vec::as_slice).unwrap_or_default();
+            let got = self
+                .get(i, b"module")
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             if got != m {
-                return Some(q(&[b"row ", i.to_string().as_bytes(), b" names module ", got]));
+                return Some(q(&[
+                    b"row ",
+                    i.to_string().as_bytes(),
+                    b" names module ",
+                    got,
+                ]));
             }
         }
         None
     }
 
     fn json(&self, m: &[u8], alias: &[u8], asked: &[u8]) -> Vec<u8> {
-        let mode = if self.mode.is_empty() { asked } else { &self.mode };
+        let mode = if self.mode.is_empty() {
+            asked
+        } else {
+            &self.mode
+        };
         let mut o = q(&[b"{\"module\":", &jq_flat(m), b","]);
         if !alias.is_empty() {
             o.extend_from_slice(&q(&[b"\"alias\":", &jq_flat(alias), b","]));
         }
-        o.extend_from_slice(&q(&[b"\"status\":\"ok\",\"mode\":", &jq_flat(mode), b",\"total\":", self.total.unwrap_or(0).to_string().as_bytes(), b",\"rows\":["]));
+        o.extend_from_slice(&q(&[
+            b"\"status\":\"ok\",\"mode\":",
+            &jq_flat(mode),
+            b",\"total\":",
+            self.total.unwrap_or(0).to_string().as_bytes(),
+            b",\"rows\":[",
+        ]));
         for i in 1..=self.rows.unwrap_or(0) {
             if i > 1 {
                 o.push(b',');
@@ -231,8 +291,20 @@ impl Answer {
         o.extend_from_slice(format!(": {} of {}\n", n, self.total.unwrap_or(0)).as_bytes());
         let v = |i: usize, k: &[u8]| txt(self.get(i, k).map(Vec::as_slice).unwrap_or_default());
         for i in 1..=n {
-            let label = self.get(i, b"label").map(|l| q(&[b" [", &txt(l), b"]"])).unwrap_or_default();
-            o.extend_from_slice(&q(&[b"  ", &v(i, b"type"), b" ", &v(i, b"address"), &label, b": ", &v(i, b"snippet"), b"\n"]));
+            let label = self
+                .get(i, b"label")
+                .map(|l| q(&[b" [", &txt(l), b"]"]))
+                .unwrap_or_default();
+            o.extend_from_slice(&q(&[
+                b"  ",
+                &v(i, b"type"),
+                b" ",
+                &v(i, b"address"),
+                &label,
+                b": ",
+                &v(i, b"snippet"),
+                b"\n",
+            ]));
             o.extend_from_slice(&q(&[b"    read: ", &v(i, b"read"), b"\n"]));
         }
         o
@@ -244,7 +316,9 @@ impl Answer {
 fn modes_list(d: &Drawer) -> Result<Vec<u8>, i32> {
     let r = placed(&q(&[&d.dir, b"/storage/scripts/driver-resolver"]));
     if !searchable(&r) {
-        line(b"ctx search: the storage core resolver is missing, so the mode registry cannot answer");
+        line(
+            b"ctx search: the storage core resolver is missing, so the mode registry cannot answer",
+        );
         return Err(2);
     }
     let mut c = Command::new(path_of(&r));
@@ -263,20 +337,62 @@ fn modes_list(d: &Drawer) -> Result<Vec<u8>, i32> {
 
 /// The registry's names, each line's first tab field.
 fn mode_names(reg: &[u8]) -> Vec<&[u8]> {
-    reg.split(|&c| c == b'\n').map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default()).filter(|n| !n.is_empty()).collect()
+    reg.split(|&c| c == b'\n')
+        .map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default())
+        .filter(|n| !n.is_empty())
+        .collect()
 }
 
 fn modes_answer(reg: &[u8], json: bool) -> Vec<u8> {
     let rows = reg.split(|&c| c == b'\n').map(|l| {
         let mut f = l.splitn(2, |&c| c == b'\t');
-        (f.next().unwrap_or_default(), f.next().unwrap_or_default().split(|&c| c == b'\t').next().unwrap_or_default())
+        (
+            f.next().unwrap_or_default(),
+            f.next()
+                .unwrap_or_default()
+                .split(|&c| c == b'\t')
+                .next()
+                .unwrap_or_default(),
+        )
     });
-    let esc = |v: &[u8]| -> Vec<u8> { v.iter().flat_map(|&c| if c == b'\\' || c == b'"' { vec![b'\\', c] } else { vec![c] }).collect() };
+    let esc = |v: &[u8]| -> Vec<u8> {
+        v.iter()
+            .flat_map(|&c| {
+                if c == b'\\' || c == b'"' {
+                    vec![b'\\', c]
+                } else {
+                    vec![c]
+                }
+            })
+            .collect()
+    };
     if json {
-        let parts: Vec<Vec<u8>> = rows.filter(|(n, _)| !n.is_empty()).map(|(n, d)| q(&[b"{\"name\":\"", &esc(n), b"\",\"description\":\"", &esc(d), b"\"}"])).collect();
+        let parts: Vec<Vec<u8>> = rows
+            .filter(|(n, _)| !n.is_empty())
+            .map(|(n, d)| {
+                q(&[
+                    b"{\"name\":\"",
+                    &esc(n),
+                    b"\",\"description\":\"",
+                    &esc(d),
+                    b"\"}",
+                ])
+            })
+            .collect();
         return q(&[b"[", &parts.join(&b','), b"]\n"]);
     }
-    rows.filter(|(n, _)| !n.is_empty()).map(|(n, d)| q(&[n, &vec![b' '; 10usize.saturating_sub(n.len())], b" ", d, b"\n"])).collect::<Vec<_>>().concat()
+    rows.filter(|(n, _)| !n.is_empty())
+        .map(|(n, d)| {
+            q(&[
+                n,
+                &vec![b' '; 10usize.saturating_sub(n.len())],
+                b" ",
+                d,
+                b"\n",
+            ])
+        })
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 /// search.timeout through the configuration owner's reader: 10 when absent or empty; a value
@@ -291,9 +407,15 @@ fn timeout(d: &Drawer) -> Result<Duration, i32> {
         }
     };
     if !digits(&v) || v[0] == b'0' {
-        return Err(refuse(&q(&[b"search.timeout takes a positive whole number of seconds: '", &v, b"'"])));
+        return Err(refuse(&q(&[
+            b"search.timeout takes a positive whole number of seconds: '",
+            &v,
+            b"'",
+        ])));
     }
-    Ok(Duration::from_secs(u64::try_from(num(&v)).unwrap_or(u64::MAX)))
+    Ok(Duration::from_secs(
+        u64::try_from(num(&v)).unwrap_or(u64::MAX),
+    ))
 }
 
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
@@ -313,8 +435,15 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         std::env::set_var("CTX_ROOT", path_of(&d.root));
         return crate::config::assembly::owner(b"search", b"ctx search config", b"", &a[1..]);
     }
-    let (mut query, mut qset, mut ty, mut mode, mut limit) = (Vec::new(), false, Vec::new(), b"exact".to_vec(), b"20".to_vec());
-    let (mut json, mut module, mut modset, mut modes, mut flags) = (false, Vec::new(), false, false, false);
+    let (mut query, mut qset, mut ty, mut mode, mut limit) = (
+        Vec::new(),
+        false,
+        Vec::new(),
+        b"exact".to_vec(),
+        b"20".to_vec(),
+    );
+    let (mut json, mut module, mut modset, mut modes, mut flags) =
+        (false, Vec::new(), false, false, false);
     for x in &a {
         if let Some(v) = x.strip_prefix(b"--type=") {
             ty = v.to_vec();
@@ -367,12 +496,23 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         return refuse(b"empty query");
     }
     if !digits(&limit) || limit[0] == b'0' {
-        return refuse(&q(&[b"--limit takes a positive whole number: '", &limit, b"'"]));
+        return refuse(&q(&[
+            b"--limit takes a positive whole number: '",
+            &limit,
+            b"'",
+        ]));
     }
-    if !mode.first().is_some_and(u8::is_ascii_lowercase) || !mode.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-') {
+    if !mode.first().is_some_and(u8::is_ascii_lowercase)
+        || !mode
+            .iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-')
+    {
         return refuse(&q(&[b"malformed mode '", &mode, b"'"]));
     }
-    if !ty.iter().all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(c)) {
+    if !ty
+        .iter()
+        .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(c))
+    {
         return refuse(&q(&[b"malformed type '", &ty, b"'"]));
     }
     if mode != b"exact" {
@@ -382,7 +522,12 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         };
         let names = mode_names(&reg);
         if !names.contains(&mode.as_slice()) {
-            return refuse(&q(&[b"mode '", &mode, b"' is not registered; registered modes: ", &names.join(&b", "[..])]));
+            return refuse(&q(&[
+                b"mode '",
+                &mode,
+                b"' is not registered; registered modes: ",
+                &names.join(&b", "[..]),
+            ]));
         }
     }
     let bound = match timeout(&d) {
@@ -396,11 +541,23 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             return refuse(b"--module= names no module");
         }
         if !mods.contains(&module) {
-            let by: Vec<Vec<u8>> = mods.iter().filter(|c| alias_of(&d, c).is_some_and(|(o, _)| o == module)).cloned().collect();
+            let by: Vec<Vec<u8>> = mods
+                .iter()
+                .filter(|c| alias_of(&d, c).is_some_and(|(o, _)| o == module))
+                .cloned()
+                .collect();
             match by.as_slice() {
                 [] => return refuse(&q(&[b"unknown module ", &module])),
                 [one] => module = one.clone(),
-                _ => return refuse(&q(&[b"module ", &module, b" is installed under several aliases (", &by.join(&b' '), b"); name one"])),
+                _ => {
+                    return refuse(&q(&[
+                        b"module ",
+                        &module,
+                        b" is installed under several aliases (",
+                        &by.join(&b' '),
+                        b"); name one",
+                    ]))
+                }
             }
         }
         if !module_dir(&d, &module).is_some_and(|md| verb_exists(&d, &r, &md, b"search")) {
@@ -429,34 +586,77 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let (mut groups, mut text, mut errs) = (Vec::<Vec<u8>>::new(), Vec::new(), Vec::new());
     let (mut searched, mut failed, mut none) = (0, Vec::<Vec<u8>>::new(), Vec::<Vec<u8>>::new());
     for m in &mods {
-        let Some(md) = module_dir(&d, m) else { continue };
+        let Some(md) = module_dir(&d, m) else {
+            continue;
+        };
         let alias = alias_of(&d, m).map(|(o, _)| o).unwrap_or_default();
-        let akey = if alias.is_empty() { Vec::new() } else { q(&[b"\"alias\":\"", &alias, b"\","]) };
+        let akey = if alias.is_empty() {
+            Vec::new()
+        } else {
+            q(&[b"\"alias\":\"", &alias, b"\","])
+        };
         if !verb_exists(&d, &r, &md, b"search") {
             none.push(m.clone());
-            groups.push(q(&[b"{\"module\":\"", m, b"\",", &akey, b"\"status\":\"not searched\"}"]));
+            groups.push(q(&[
+                b"{\"module\":\"",
+                m,
+                b"\",",
+                &akey,
+                b"\"status\":\"not searched\"}",
+            ]));
             continue;
         }
         searched += 1;
-        let io = q(&[&tmp, b"/verb.", pid.as_bytes(), b".search-", searched.to_string().as_bytes(), b".io"]);
-        let scratch = q(&[&tmp, b"/verb.", pid.as_bytes(), b".search-", searched.to_string().as_bytes()]);
+        let io = q(&[
+            &tmp,
+            b"/verb.",
+            pid.as_bytes(),
+            b".search-",
+            searched.to_string().as_bytes(),
+            b".io",
+        ]);
+        let scratch = q(&[
+            &tmp,
+            b"/verb.",
+            pid.as_bytes(),
+            b".search-",
+            searched.to_string().as_bytes(),
+        ]);
         crate::children::hold(&io);
         crate::children::hold(&scratch);
         let (rc, outb, errb) = child(&d, m, &md, &child_args, &io, &scratch, bound);
         let reason = match rc {
-            None => q(&[b"no answer within the bound of ", bound.as_secs().to_string().as_bytes(), b" s (search.timeout)"]),
+            None => q(&[
+                b"no answer within the bound of ",
+                bound.as_secs().to_string().as_bytes(),
+                b" s (search.timeout)",
+            ]),
             Some(0) => match ctx_storage::json::flatten(&outb) {
-                Err(what) => q(&[b"malformed answer: json.awk: error: malformed storage answer: ", &what]),
+                Err(what) => q(&[
+                    b"malformed answer: json.awk: error: malformed storage answer: ",
+                    &what,
+                ]),
                 Ok(flat) => {
                     let ans = Answer::read(&flat);
                     match ans.check(m) {
                         Some(why) => why,
                         None => {
                             groups.push(ans.json(m, &alias, &mode));
-                            text.extend_from_slice(&q(&[&crate::run::cmdsub(&ans.text(m, &alias)), b"\n"]));
+                            text.extend_from_slice(&q(&[
+                                &crate::run::cmdsub(&ans.text(m, &alias)),
+                                b"\n",
+                            ]));
                             if !errb.is_empty() {
-                                let lines: Vec<Vec<u8>> = errb.strip_suffix(b"\n").unwrap_or(&errb).split(|&c| c == b'\n').map(|l| q(&[m, b": ", l])).collect();
-                                errs.extend_from_slice(&q(&[&crate::run::cmdsub(&lines.join(&b'\n')), b"\n"]));
+                                let lines: Vec<Vec<u8>> = errb
+                                    .strip_suffix(b"\n")
+                                    .unwrap_or(&errb)
+                                    .split(|&c| c == b'\n')
+                                    .map(|l| q(&[m, b": ", l]))
+                                    .collect();
+                                errs.extend_from_slice(&q(&[
+                                    &crate::run::cmdsub(&lines.join(&b'\n')),
+                                    b"\n",
+                                ]));
                             }
                             Vec::new()
                         }
@@ -474,8 +674,20 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         };
         if !reason.is_empty() {
             failed.push(m.clone());
-            groups.push(q(&[b"{\"module\":\"", m, b"\",", &akey, b"\"status\":\"failed\",\"error\":\"", &jq_error(&reason), b"\"}"]));
-            let al = if alias.is_empty() { Vec::new() } else { q(&[b" (alias of ", &alias, b")"]) };
+            groups.push(q(&[
+                b"{\"module\":\"",
+                m,
+                b"\",",
+                &akey,
+                b"\"status\":\"failed\",\"error\":\"",
+                &jq_error(&reason),
+                b"\"}",
+            ]));
+            let al = if alias.is_empty() {
+                Vec::new()
+            } else {
+                q(&[b" (alias of ", &alias, b")"])
+            };
             text.extend_from_slice(&q(&[m, &al, b": failed: ", &reason, b"\n"]));
         }
         remove_scratch(&io);
@@ -487,9 +699,21 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         remove_scratch(o);
     }
     if json {
-        out(&q(&[b"{\"query\":", &jq_query(&query), b",\"groups\":[", &groups.join(&b','), b"]}\n"]));
+        out(&q(&[
+            b"{\"query\":",
+            &jq_query(&query),
+            b",\"groups\":[",
+            &groups.join(&b','),
+            b"]}\n",
+        ]));
     } else {
-        let names = |v: &[Vec<u8>]| if v.is_empty() { Vec::new() } else { q(&[b" (", &v.join(&b", "[..]), b")"]) };
+        let names = |v: &[Vec<u8>]| {
+            if v.is_empty() {
+                Vec::new()
+            } else {
+                q(&[b" (", &v.join(&b", "[..]), b")"])
+            }
+        };
         let mut t = text;
         t.extend_from_slice(format!("searched {searched}, failed {}", failed.len()).as_bytes());
         t.extend_from_slice(&names(&failed));
@@ -514,7 +738,15 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
 /// One module's search as a bounded child: the dispatch exports, its own scratch root, the
 /// fan out marker, no stdin, stdout and stderr into files of its io folder; its exit code (none
 /// past the bound) and both streams.
-fn child(d: &Drawer, m: &[u8], md: &[u8], args: &[Vec<u8>], io: &[u8], scratch: &[u8], bound: Duration) -> (Option<i32>, Vec<u8>, Vec<u8>) {
+fn child(
+    d: &Drawer,
+    m: &[u8],
+    md: &[u8],
+    args: &[Vec<u8>],
+    io: &[u8],
+    scratch: &[u8],
+    bound: Duration,
+) -> (Option<i32>, Vec<u8>, Vec<u8>) {
     let fail = (None, Vec::new(), Vec::new());
     remove_scratch(io);
     remove_scratch(scratch);
@@ -523,8 +755,16 @@ fn child(d: &Drawer, m: &[u8], md: &[u8], args: &[Vec<u8>], io: &[u8], scratch: 
     }
     let file = q(&[md, b"/scripts/search"]);
     let (o, e) = (q(&[io, b"/out"]), q(&[io, b"/err"]));
-    let (Ok(of), Ok(ef)) = (std::fs::File::create(path_of(&o)), std::fs::File::create(path_of(&e))) else { return fail };
-    let native_verb = builtin_at(d, md).and_then(|b| b.verb(b"search")).and_then(|v| v.native).is_some();
+    let (Ok(of), Ok(ef)) = (
+        std::fs::File::create(path_of(&o)),
+        std::fs::File::create(path_of(&e)),
+    ) else {
+        return fail;
+    };
+    let native_verb = builtin_at(d, md)
+        .and_then(|b| b.verb(b"search"))
+        .and_then(|v| v.native)
+        .is_some();
     let mut c = if native_verb {
         let mut c = Command::new(path_of(&d.ctx_bin()));
         c.arg(path_of(m)).arg("search");
@@ -545,7 +785,11 @@ fn child(d: &Drawer, m: &[u8], md: &[u8], args: &[Vec<u8>], io: &[u8], scratch: 
             match ctx_storage::sys::program(&file) {
                 Ok(c) => c,
                 Err(name) => {
-                    let line = q(&[b"ctx: ", &ctx_storage::sys::missing_interpreter(&file, &name), b"\n"]);
+                    let line = q(&[
+                        b"ctx: ",
+                        &ctx_storage::sys::missing_interpreter(&file, &name),
+                        b"\n",
+                    ]);
                     let _ = std::fs::write(path_of(&e), &line);
                     return (Some(127), Vec::new(), line);
                 }
@@ -573,8 +817,24 @@ fn child(d: &Drawer, m: &[u8], md: &[u8], args: &[Vec<u8>], io: &[u8], scratch: 
         Ok(End::Rc(rc)) => Some(rc),
         Ok(End::Over) => None,
         Err(x) => {
-            let _ = std::fs::write(path_of(&e), q(&[&file, b": ", x.to_string().split(" (os error").next().unwrap_or_default().as_bytes(), b"\n"]));
-            Some(if x.kind() == std::io::ErrorKind::NotFound { 127 } else { 126 })
+            let _ = std::fs::write(
+                path_of(&e),
+                q(&[
+                    &file,
+                    b": ",
+                    x.to_string()
+                        .split(" (os error")
+                        .next()
+                        .unwrap_or_default()
+                        .as_bytes(),
+                    b"\n",
+                ]),
+            );
+            Some(if x.kind() == std::io::ErrorKind::NotFound {
+                127
+            } else {
+                126
+            })
         }
     };
     let read = |p: &[u8]| std::fs::read(path_of(p)).unwrap_or_default();

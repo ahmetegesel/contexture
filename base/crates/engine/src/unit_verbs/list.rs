@@ -39,18 +39,33 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if has_repo {
         let ok = !repo.is_empty()
             && (repo[0].is_ascii_alphanumeric() || matches!(repo[0], b'.' | b'_' | b'-'))
-            && repo.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'/' | b'-'));
+            && repo
+                .iter()
+                .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'/' | b'-'));
         if !ok {
-            line(&wire::cat(&[b"list: error: malformed repo '", &repo, b"' (ERR_INVALID_ARGUMENT)"]));
+            line(&wire::cat(&[
+                b"list: error: malformed repo '",
+                &repo,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]));
             return 1;
         }
     }
-    let view: &[u8] = if form == b"all" { b"list_all" } else { b"active" };
+    let view: &[u8] = if form == b"all" {
+        b"list_all"
+    } else {
+        b"active"
+    };
     let a = wire::call(root, b"session.active", b"", &[], HashMap::new());
     if a.rc != 0 {
         return wire::through(&a);
     }
-    let inp = Inputs { view: view.to_vec(), repo: repo.clone(), has_repo, ..Inputs::default() };
+    let inp = Inputs {
+        view: view.to_vec(),
+        repo: repo.clone(),
+        has_repo,
+        ..Inputs::default()
+    };
     let r = match wire::view(&a.out, &inp) {
         Ok(r) => r,
         Err(rc) => return rc,
@@ -68,7 +83,10 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
 }
 
 fn usage() -> i32 {
-    wire::usage(&[b"Usage: ctx unit list [--active|--all] [--repo=<repo>]", b"help: ctx unit help"])
+    wire::usage(&[
+        b"Usage: ctx unit list [--active|--all] [--repo=<repo>]",
+        b"help: ctx unit help",
+    ])
 }
 
 /// The leftovers nudge: at most one probe a day, its line after the answer. A sweep's mark holds
@@ -86,13 +104,20 @@ fn nudge(root: &[u8]) -> Vec<u8> {
     }
     if let Some(pid) = rest.strip_prefix(b"sweeping") {
         let pid = pid.strip_prefix(b" ").unwrap_or(pid);
-        if !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && ctx_storage::sys::alive_since(pid, &stamp) {
+        if !pid.is_empty()
+            && pid.iter().all(u8::is_ascii_digit)
+            && ctx_storage::sys::alive_since(pid, &stamp)
+        {
             return Vec::new();
         }
     } else if last == today {
         return Vec::new();
     }
-    let claim = wire::cat(&[&today[..], b" probing ", std::process::id().to_string().as_bytes()]);
+    let claim = wire::cat(&[
+        &today[..],
+        b" probing ",
+        std::process::id().to_string().as_bytes(),
+    ]);
     if !stamp_put(&stamp, &claim) {
         return Vec::new();
     }
@@ -123,7 +148,11 @@ fn nudge(root: &[u8]) -> Vec<u8> {
             }
         }
     }
-    if std::fs::read(ctx_storage::sys::path_of(&stamp)).ok().and_then(|t| t.split(|&c| c == b'\n').next().map(|l| l.to_vec())) != Some(claim) {
+    if std::fs::read(ctx_storage::sys::path_of(&stamp))
+        .ok()
+        .and_then(|t| t.split(|&c| c == b'\n').next().map(|l| l.to_vec()))
+        != Some(claim)
+    {
         return Vec::new();
     }
     let counts = count.len() >= 3 && count.iter().all(|&c| c.is_ascii_digit() || c == b' ');
@@ -133,7 +162,9 @@ fn nudge(root: &[u8]) -> Vec<u8> {
     }
     let _ = stamp_put(&stamp, &wire::cat(&[&today[..], b" ", &count]));
     let mut w = count.split(|&c| c == b' ');
-    let items: i64 = String::from_utf8_lossy(w.next().unwrap_or_default()).parse().unwrap_or(0);
+    let items: i64 = String::from_utf8_lossy(w.next().unwrap_or_default())
+        .parse()
+        .unwrap_or(0);
     let bytes = String::from_utf8_lossy(w.next().unwrap_or_default()).to_string();
     if items <= 0 {
         return Vec::new();
@@ -155,9 +186,19 @@ fn stamp_put(stamp: &[u8], line: &[u8]) -> bool {
     if let Some(dir) = p.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let tmp = ctx_storage::sys::path_of(&wire::cat(&[stamp, b".", std::process::id().to_string().as_bytes()]));
+    let tmp = ctx_storage::sys::path_of(&wire::cat(&[
+        stamp,
+        b".",
+        std::process::id().to_string().as_bytes(),
+    ]));
     let wrote = std::fs::write(&tmp, wire::cat(&[line, b"\n"])).is_ok();
-    if wrote && ctx_storage::sys::replace(&ctx_storage::sys::os_bytes(tmp.as_os_str()), &ctx_storage::sys::os_bytes(p.as_os_str())).is_ok() {
+    if wrote
+        && ctx_storage::sys::replace(
+            &ctx_storage::sys::os_bytes(tmp.as_os_str()),
+            &ctx_storage::sys::os_bytes(p.as_os_str()),
+        )
+        .is_ok()
+    {
         return true;
     }
     let _ = std::fs::remove_file(&tmp);

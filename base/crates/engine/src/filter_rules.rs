@@ -74,11 +74,23 @@ mod tests {
         assert_eq!(r.command, b"^git diff$");
         assert_eq!(r.signature, b"^diff --git");
         assert!(r.merged && r.format_only && r.default);
-        assert_eq!(refusal(b"stream: split\n"), "line 1: the stream line takes the word merged");
-        assert_eq!(refusal(b"default: yes\n"), "line 1: the default line takes true or false");
+        assert_eq!(
+            refusal(b"stream: split\n"),
+            "line 1: the stream line takes the word merged"
+        );
+        assert_eq!(
+            refusal(b"default: yes\n"),
+            "line 1: the default line takes true or false"
+        );
         assert_eq!(refusal(b"other: x\n"), "line 1: unknown field 'other'");
-        assert_eq!(refusal(b"command: a\ncommand: b\n"), "line 2: duplicate command");
-        assert_eq!(refusal(b"no colon\n"), "line 1: not a <field>: <value> line");
+        assert_eq!(
+            refusal(b"command: a\ncommand: b\n"),
+            "line 2: duplicate command"
+        );
+        assert_eq!(
+            refusal(b"no colon\n"),
+            "line 1: not a <field>: <value> line"
+        );
         assert!(parse(b"# a comment is not a key\n").is_err());
     }
 }

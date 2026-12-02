@@ -10,7 +10,10 @@ use std::io::Write;
 
 use super::undo::{self, Log, Rec};
 use super::walk::{entries, px_key};
-use super::{done, esc, q, state, stdin_lines, tmp_dir, unescape, Drv, KeyBad, EXISTS, INVALID, NOT_FOUND, WRITE};
+use super::{
+    done, esc, q, state, stdin_lines, tmp_dir, unescape, Drv, KeyBad, EXISTS, INVALID, NOT_FOUND,
+    WRITE,
+};
 use crate::keyrule::{reserved, FoldSet};
 use crate::sys::{dirname, is_dir, is_file, is_link, path_of, searchable};
 
@@ -29,7 +32,12 @@ fn decode(s: &[u8]) -> Option<Vec<u8>> {
     if s.len() % 4 != 0 {
         return None;
     }
-    let val = |c: u8| super::read::B64.iter().position(|&b| b == c).map(|i| i as u32);
+    let val = |c: u8| {
+        super::read::B64
+            .iter()
+            .position(|&b| b == c)
+            .map(|i| i as u32)
+    };
     let mut o = Vec::with_capacity(s.len() / 4 * 3);
     let groups = s.len() / 4;
     for (g, c) in s.chunks(4).enumerate() {
@@ -55,14 +63,22 @@ fn decode(s: &[u8]) -> Option<Vec<u8>> {
 impl Drv {
     fn batch_key(&self, n: usize, op: &[u8], key: &[u8]) {
         match self.key_check(key) {
-            Some(KeyBad::Malformed) => self.batch_refuse(1, n, op, key, INVALID, &q(&[b"malformed key '", key, b"'"])),
+            Some(KeyBad::Malformed) => {
+                self.batch_refuse(1, n, op, key, INVALID, &q(&[b"malformed key '", key, b"'"]))
+            }
             Some(KeyBad::Pattern) => self.batch_refuse(
                 1,
                 n,
                 op,
                 key,
                 INVALID,
-                &q(&[b"key '", key, b"' does not match the namespace pattern '", &self.sd.keypat, b"'"]),
+                &q(&[
+                    b"key '",
+                    key,
+                    b"' does not match the namespace pattern '",
+                    &self.sd.keypat,
+                    b"'",
+                ]),
             ),
             None => {}
         }
@@ -81,7 +97,11 @@ impl Drv {
             let s: Vec<&[u8]> = k.split(|&c| c == b'/').collect();
             let mut f: Vec<u8> = Vec::new();
             for seg in &s[..s.len() - 1] {
-                f = if f.is_empty() { seg.to_vec() } else { q(&[&f, b"/", seg]) };
+                f = if f.is_empty() {
+                    seg.to_vec()
+                } else {
+                    q(&[&f, b"/", seg])
+                };
                 if seen.insert(f.clone()) {
                     ops.push(f.clone());
                 }
@@ -101,7 +121,11 @@ impl Drv {
             }
             let mut files = Vec::new();
             for op in &ops {
-                let at = if op.is_empty() { root.clone() } else { q(&[root, b"/", op]) };
+                let at = if op.is_empty() {
+                    root.clone()
+                } else {
+                    q(&[root, b"/", op])
+                };
                 for (n, ft) in entries(&at) {
                     if ft.is_dir() {
                         d.insert((*t, op.clone(), n.clone()));
@@ -128,7 +152,11 @@ impl Drv {
                     ok = false;
                     break;
                 }
-                f = if f.is_empty() { seg.to_vec() } else { q(&[&f, b"/", seg]) };
+                f = if f.is_empty() {
+                    seg.to_vec()
+                } else {
+                    q(&[&f, b"/", seg])
+                };
             }
             valid.insert((t, p.to_vec()), ok);
             ok
@@ -138,13 +166,23 @@ impl Drv {
         for k in keys {
             let mut r: Vec<u8> = Vec::new();
             for seg in k.split(|&c| c == b'/') {
-                r = if r.is_empty() { seg.to_vec() } else { q(&[&r, b"/", seg]) };
+                r = if r.is_empty() {
+                    seg.to_vec()
+                } else {
+                    q(&[&r, b"/", seg])
+                };
                 let f = r.to_ascii_lowercase();
                 af.insert(f.clone());
                 spell.entry(f).or_default().insert(r.clone());
             }
         }
-        let join = |p: &[u8], x: &[u8]| if p.is_empty() { x.to_vec() } else { q(&[p, b"/", x]) };
+        let join = |p: &[u8], x: &[u8]| {
+            if p.is_empty() {
+                x.to_vec()
+            } else {
+                q(&[p, b"/", x])
+            }
+        };
         let mut c: Vec<(u8, Vec<u8>, Vec<u8>)> = Vec::new();
         for (t, p, x) in &dl {
             if !is_valid(*t, p) {
@@ -163,7 +201,9 @@ impl Drv {
             if !is_valid(*t, p) {
                 continue;
             }
-            let Some(k) = px_key(&join(p, x), &self.sd.suffix, &self.sd.keypat) else { continue };
+            let Some(k) = px_key(&join(p, x), &self.sd.suffix, &self.sd.keypat) else {
+                continue;
+            };
             let f = k.to_ascii_lowercase();
             if !af.contains(&f) {
                 continue;
@@ -172,14 +212,28 @@ impl Drv {
             live.push(k);
         }
         let many = |f: &[u8]| spell.get(f).is_some_and(|s| s.len() > 1);
-        let w: HashSet<(u8, Vec<u8>)> = c.iter().filter(|(_, _, f)| many(f)).map(|(t, r, _)| (*t, r.clone())).collect();
-        let dir_of = |t: u8| if t == b'r' { self.root_dir() } else { self.fallback_dir() };
+        let w: HashSet<(u8, Vec<u8>)> = c
+            .iter()
+            .filter(|(_, _, f)| many(f))
+            .map(|(t, r, _)| (*t, r.clone()))
+            .collect();
+        let dir_of = |t: u8| {
+            if t == b'r' {
+                self.root_dir()
+            } else {
+                self.fallback_dir()
+            }
+        };
         for (t, r) in &w {
             let segs: Vec<&[u8]> = r.split(|&c| c == b'/').collect();
             let mut run: Vec<u8> = Vec::new();
             let mut top = true;
             for seg in &segs[..segs.len() - 1] {
-                run = if run.is_empty() { seg.to_vec() } else { q(&[&run, b"/", seg]) };
+                run = if run.is_empty() {
+                    seg.to_vec()
+                } else {
+                    q(&[&run, b"/", seg])
+                };
                 if w.contains(&(*t, run.clone())) {
                     top = false;
                     break;
@@ -246,10 +300,30 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         };
         if expect == b"absent" {
             if now != b"absent" {
-                d.batch_refuse(1, x.n, op, &x.key, EXISTS, &q(&[b"key '", &x.key, b"' already exists in namespace '", ns, b"'"]));
+                d.batch_refuse(
+                    1,
+                    x.n,
+                    op,
+                    &x.key,
+                    EXISTS,
+                    &q(&[
+                        b"key '",
+                        &x.key,
+                        b"' already exists in namespace '",
+                        ns,
+                        b"'",
+                    ]),
+                );
             }
         } else if &now != expect {
-            d.batch_refuse(1, x.n, op, &x.key, "ERR_CONFLICT", &q(&[b"key '", &x.key, b"' changed since the read"]));
+            d.batch_refuse(
+                1,
+                x.n,
+                op,
+                &x.key,
+                "ERR_CONFLICT",
+                &q(&[b"key '", &x.key, b"' changed since the read"]),
+            );
         }
     }
     // the twin pass over the live keys, folded once, and the actions in order
@@ -269,7 +343,20 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             }
             fold.add(&x.key);
         } else if !fold.remove(&x.key) {
-            d.batch_refuse(1, x.n, b"delete", &x.key, NOT_FOUND, &q(&[b"key '", &x.key, b"' not found in namespace '", &d.sd.ns, b"'"]));
+            d.batch_refuse(
+                1,
+                x.n,
+                b"delete",
+                &x.key,
+                NOT_FOUND,
+                &q(&[
+                    b"key '",
+                    &x.key,
+                    b"' not found in namespace '",
+                    &d.sd.ns,
+                    b"'",
+                ]),
+            );
         }
     }
     // each action's top key segment folder lifted from the fallback root, each checked once
@@ -284,8 +371,34 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             let op: &[u8] = if x.put { b"put" } else { b"delete" };
             match d.lift(top) {
                 Ok(()) => {}
-                Err(1) => d.batch_refuse(1, x.n, op, &x.key, EXISTS, &q(&[b"key prefix '", top, b"/' is held in both roots of namespace '", ns, b"'"])),
-                Err(_) => d.batch_refuse(2, x.n, op, &x.key, WRITE, &q(&[b"the move of key prefix '", top, b"/' in namespace '", ns, b"' failed"])),
+                Err(1) => d.batch_refuse(
+                    1,
+                    x.n,
+                    op,
+                    &x.key,
+                    EXISTS,
+                    &q(&[
+                        b"key prefix '",
+                        top,
+                        b"/' is held in both roots of namespace '",
+                        ns,
+                        b"'",
+                    ]),
+                ),
+                Err(_) => d.batch_refuse(
+                    2,
+                    x.n,
+                    op,
+                    &x.key,
+                    WRITE,
+                    &q(&[
+                        b"the move of key prefix '",
+                        top,
+                        b"/' in namespace '",
+                        ns,
+                        b"' failed",
+                    ]),
+                ),
             }
         }
     }
@@ -294,7 +407,13 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         let mut st = state();
         super::cleanup(&mut st);
     }
-    let o = q(&[b"{\"namespace\":\"", &esc(ns), b"\",\"actions\":", acts.len().to_string().as_bytes(), b"}\n"]);
+    let o = q(&[
+        b"{\"namespace\":\"",
+        &esc(ns),
+        b"\",\"actions\":",
+        acts.len().to_string().as_bytes(),
+        b"}\n",
+    ]);
     d.answer(&o);
     done()
 }
@@ -312,10 +431,25 @@ fn head(d: &Drv, stage: &[u8]) -> bool {
 /// holding a value always names its namespace and its writer.
 fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
     let mut acts: Vec<Action> = Vec::new();
-    let (mut open, mut op, mut key, mut val, mut expect) = (false, Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut open, mut op, mut key, mut val, mut expect) =
+        (false, Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let (mut seen_key, mut seen_val) = (false, false);
-    let or_q = |s: &[u8]| if s.is_empty() { b"?".to_vec() } else { s.to_vec() };
-    let close = |acts: &mut Vec<Action>, open: &mut bool, op: &[u8], key: &[u8], val: &[u8], expect: &[u8], seen_key: bool, seen_val: bool, headed: &mut bool| {
+    let or_q = |s: &[u8]| {
+        if s.is_empty() {
+            b"?".to_vec()
+        } else {
+            s.to_vec()
+        }
+    };
+    let close = |acts: &mut Vec<Action>,
+                 open: &mut bool,
+                 op: &[u8],
+                 key: &[u8],
+                 val: &[u8],
+                 expect: &[u8],
+                 seen_key: bool,
+                 seen_val: bool,
+                 headed: &mut bool| {
         if !*open {
             return;
         }
@@ -329,7 +463,9 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             if !seen_val {
                 d.batch_refuse(1, n, b"put", key, INVALID, b"a put carries no value");
             }
-            let Some(v) = decode(val) else { d.batch_refuse(1, n, b"put", key, INVALID, b"malformed base64 value") };
+            let Some(v) = decode(val) else {
+                d.batch_refuse(1, n, b"put", key, INVALID, b"malformed base64 value")
+            };
             let path = q(&[stage, b"/val.", n.to_string().as_bytes()]);
             *headed = *headed || head(d, stage);
             // under the state lock, so a signal's cleanup never removes the stage while a value
@@ -342,12 +478,24 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
                 let _ = crate::sys::remove_file(&path);
                 d.batch_refuse(2, n, b"put", key, WRITE, b"cannot stage the value");
             }
-            acts.push(Action { n, put: true, key: key.to_vec(), val: path, expect: (!expect.is_empty()).then(|| expect.to_vec()) });
+            acts.push(Action {
+                n,
+                put: true,
+                key: key.to_vec(),
+                val: path,
+                expect: (!expect.is_empty()).then(|| expect.to_vec()),
+            });
         } else {
             if seen_val {
                 d.batch_refuse(1, n, b"delete", key, INVALID, b"a delete carries no value");
             }
-            acts.push(Action { n, put: false, key: key.to_vec(), val: Vec::new(), expect: (!expect.is_empty()).then(|| expect.to_vec()) });
+            acts.push(Action {
+                n,
+                put: false,
+                key: key.to_vec(),
+                val: Vec::new(),
+                expect: (!expect.is_empty()).then(|| expect.to_vec()),
+            });
         }
     };
     for mut l in stdin_lines() {
@@ -358,11 +506,20 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             continue;
         }
         if let Some(o) = l.strip_prefix(b"action=") {
-            close(&mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val, headed);
+            close(
+                &mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val, headed,
+            );
             open = true;
             op = o.to_vec();
             if op != b"put" && op != b"delete" {
-                d.batch_refuse(1, acts.len() + 1, &op, b"?", INVALID, &q(&[b"unknown action '", &op, b"' (put or delete)"]));
+                d.batch_refuse(
+                    1,
+                    acts.len() + 1,
+                    &op,
+                    b"?",
+                    INVALID,
+                    &q(&[b"unknown action '", &op, b"' (put or delete)"]),
+                );
             }
             key.clear();
             val.clear();
@@ -371,10 +528,24 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             seen_val = false;
         } else if let Some(k) = l.strip_prefix(b"key=") {
             if !open {
-                d.batch_refuse(1, 1, b"?", b"?", INVALID, b"a payload line outside an action");
+                d.batch_refuse(
+                    1,
+                    1,
+                    b"?",
+                    b"?",
+                    INVALID,
+                    b"a payload line outside an action",
+                );
             }
             if seen_key {
-                d.batch_refuse(1, acts.len() + 1, &op, &or_q(&key), INVALID, b"duplicate payload line 'key='");
+                d.batch_refuse(
+                    1,
+                    acts.len() + 1,
+                    &op,
+                    &or_q(&key),
+                    INVALID,
+                    b"duplicate payload line 'key='",
+                );
             }
             seen_key = true;
             key = unescape(k);
@@ -383,29 +554,73 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             }
         } else if let Some(f) = l.strip_prefix(b"if-match=") {
             if !open {
-                d.batch_refuse(1, 1, b"?", b"?", INVALID, b"a payload line outside an action");
+                d.batch_refuse(
+                    1,
+                    1,
+                    b"?",
+                    b"?",
+                    INVALID,
+                    b"a payload line outside an action",
+                );
             }
             if !expect.is_empty() {
-                d.batch_refuse(1, acts.len() + 1, &op, &or_q(&key), INVALID, b"duplicate payload line 'if-match='");
+                d.batch_refuse(
+                    1,
+                    acts.len() + 1,
+                    &op,
+                    &or_q(&key),
+                    INVALID,
+                    b"duplicate payload line 'if-match='",
+                );
             }
             if f.is_empty() {
-                d.batch_refuse(1, acts.len() + 1, &op, &or_q(&key), INVALID, b"an empty if-match (name a fingerprint or absent)");
+                d.batch_refuse(
+                    1,
+                    acts.len() + 1,
+                    &op,
+                    &or_q(&key),
+                    INVALID,
+                    b"an empty if-match (name a fingerprint or absent)",
+                );
             }
             expect = f.to_vec();
         } else if let Some(v) = l.strip_prefix(b"value_b64=") {
             if !open {
-                d.batch_refuse(1, 1, b"?", b"?", INVALID, b"a payload line outside an action");
+                d.batch_refuse(
+                    1,
+                    1,
+                    b"?",
+                    b"?",
+                    INVALID,
+                    b"a payload line outside an action",
+                );
             }
             if seen_val {
-                d.batch_refuse(1, acts.len() + 1, &op, &or_q(&key), INVALID, b"duplicate payload line 'value_b64='");
+                d.batch_refuse(
+                    1,
+                    acts.len() + 1,
+                    &op,
+                    &or_q(&key),
+                    INVALID,
+                    b"duplicate payload line 'value_b64='",
+                );
             }
             seen_val = true;
             val = v.to_vec();
         } else {
-            d.batch_refuse(1, acts.len() + 1, &or_q(&op), &or_q(&key), INVALID, &q(&[b"unknown payload line '", &l, b"'"]));
+            d.batch_refuse(
+                1,
+                acts.len() + 1,
+                &or_q(&op),
+                &or_q(&key),
+                INVALID,
+                &q(&[b"unknown payload line '", &l, b"'"]),
+            );
         }
     }
-    close(&mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val, headed);
+    close(
+        &mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val, headed,
+    );
     if acts.is_empty() {
         d.batch_refuse(1, 1, b"?", b"?", INVALID, b"the batch carries no actions");
     }
@@ -455,7 +670,14 @@ fn plan(d: &Drv, acts: &[Action]) -> Vec<Step> {
                 q(&[b"bak.", nb.to_string().as_bytes()])
             });
             let path = abs.get(top..).unwrap_or_default().to_vec();
-            steps.push(Step { rec: Rec { kind, bak, path }, abs, src, n: x.n, put: x.put, key: x.key.clone() });
+            steps.push(Step {
+                rec: Rec { kind, bak, path },
+                abs,
+                src,
+                n: x.n,
+                put: x.put,
+                key: x.key.clone(),
+            });
         };
         if x.put {
             let p = d.path(&x.key);
@@ -498,20 +720,36 @@ fn plan(d: &Drv, acts: &[Action]) -> Vec<Step> {
 fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
     let steps = plan(d, acts);
     let log = q(&[stage, b"/", undo::LOG]);
-    let mut text = if headed { Vec::new() } else { undo::header(std::process::id().to_string().as_bytes(), &d.sd.ns, &d.ws) };
+    let mut text = if headed {
+        Vec::new()
+    } else {
+        undo::header(std::process::id().to_string().as_bytes(), &d.sd.ns, &d.ws)
+    };
     for s in &steps {
         text.extend(undo::line(&s.rec));
     }
     let file = {
         let mut st = state();
-        let f = fs::OpenOptions::new().append(true).create(true).open(path_of(&log)).and_then(|mut f| f.write_all(&text).map(|()| f));
+        let f = fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(path_of(&log))
+            .and_then(|mut f| f.write_all(&text).map(|()| f));
         if f.is_ok() {
             let recs = steps.iter().map(|s| s.rec.clone()).collect();
-            st.undo = Some(Log { stage: stage.to_vec(), ws: d.ws.clone(), roots: d.roots(), recs, mark: undo::LOG });
+            st.undo = Some(Log {
+                stage: stage.to_vec(),
+                ws: d.ws.clone(),
+                roots: d.roots(),
+                recs,
+                mark: undo::LOG,
+            });
         }
         f
     };
-    let Ok(file) = file else { d.refuse(2, WRITE, b"cannot write the batch's undo log") };
+    let Ok(file) = file else {
+        d.refuse(2, WRITE, b"cannot write the batch's undo log")
+    };
     for s in &steps {
         let Some(b) = &s.rec.bak else { continue };
         let b = q(&[stage, b"/", b]);
@@ -589,7 +827,21 @@ mod tests {
         assert_eq!(decode(b"QUI="), Some(b"AB".to_vec()));
         assert_eq!(decode(b"QUJD"), Some(b"ABC".to_vec()));
         assert_eq!(decode(b"+/8="), Some(vec![0xfb, 0xff]));
-        for bad in [&b"QQ"[..], b"QQ=", b"Q", b"***", b"QR==", b"QUK=", b"QQ==QQ==", b"Q===", b"====", b"QU JD", b"_-8=", b"QQ==x", b"=QQ="] {
+        for bad in [
+            &b"QQ"[..],
+            b"QQ=",
+            b"Q",
+            b"***",
+            b"QR==",
+            b"QUK=",
+            b"QQ==QQ==",
+            b"Q===",
+            b"====",
+            b"QU JD",
+            b"_-8=",
+            b"QQ==x",
+            b"=QQ=",
+        ] {
             assert_eq!(decode(bad), None, "{:?}", String::from_utf8_lossy(bad));
         }
     }

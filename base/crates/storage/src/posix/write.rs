@@ -29,13 +29,20 @@ impl Drv {
         let pid = std::process::id().to_string().into_bytes();
         match crate::lockdir::take(&lock, &pid) {
             Ok(()) => {}
-            Err(crate::lockdir::Fail::HolderPid) => {
-                self.refuse(2, WRITE, b"cannot write the storage layer's lock holder pid")
-            }
+            Err(crate::lockdir::Fail::HolderPid) => self.refuse(
+                2,
+                WRITE,
+                b"cannot write the storage layer's lock holder pid",
+            ),
             Err(crate::lockdir::Fail::Timeout) => self.refuse(
                 2,
                 "ERR_STORAGE_LOCKED",
-                &q(&[b"the storage layer's namespace '", &self.sd.ns, b"' is locked (60 s timeout)", tail]),
+                &q(&[
+                    b"the storage layer's namespace '",
+                    &self.sd.ns,
+                    b"' is locked (60 s timeout)",
+                    tail,
+                ]),
             ),
         }
         state().lock = Some(lock);
@@ -96,11 +103,31 @@ impl Drv {
             Ok(()) => {}
             Err(1) => {
                 self.unlock();
-                self.refuse(1, EXISTS, &q(&[b"key prefix '", top, b"/' is held in both roots of namespace '", ns, b"'"]));
+                self.refuse(
+                    1,
+                    EXISTS,
+                    &q(&[
+                        b"key prefix '",
+                        top,
+                        b"/' is held in both roots of namespace '",
+                        ns,
+                        b"'",
+                    ]),
+                );
             }
             Err(_) => {
                 self.unlock();
-                self.refuse(2, WRITE, &q(&[b"the move of key prefix '", top, b"/' in namespace '", ns, b"' failed"]));
+                self.refuse(
+                    2,
+                    WRITE,
+                    &q(&[
+                        b"the move of key prefix '",
+                        top,
+                        b"/' in namespace '",
+                        ns,
+                        b"' failed",
+                    ]),
+                );
             }
         }
     }
@@ -275,7 +302,10 @@ fn write_put(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
         d.unlock();
         d.refuse(2, WRITE, &failed);
     };
-    let copied = crate::sys::stdin_reader().and_then(|mut i| std::io::copy(&mut i, &mut f)).is_ok() && f.flush().is_ok();
+    let copied = crate::sys::stdin_reader()
+        .and_then(|mut i| std::io::copy(&mut i, &mut f))
+        .is_ok()
+        && f.flush().is_ok();
     drop(f);
     let landed = copied && {
         let mut st = state();
@@ -299,7 +329,13 @@ fn write_put(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
         d.fold_refusal(ns, key, &f);
     }
     d.unlock();
-    d.answer(&q(&[b"{\"namespace\":\"", &esc(ns), b"\",\"key\":\"", &esc(key), b"\"}\n"]));
+    d.answer(&q(&[
+        b"{\"namespace\":\"",
+        &esc(ns),
+        b"\",\"key\":\"",
+        &esc(key),
+        b"\"}\n",
+    ]));
     done()
 }
 
@@ -317,7 +353,11 @@ pub(crate) fn delete(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.lock(b"");
     if !d.key_exists(key) {
         d.unlock();
-        d.refuse(1, NOT_FOUND, &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]));
+        d.refuse(
+            1,
+            NOT_FOUND,
+            &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]),
+        );
     }
     write_delete(d, ns, key)
 }
@@ -338,7 +378,11 @@ fn write_delete(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
         };
         if !removed || exists(p) {
             d.unlock();
-            d.refuse(2, WRITE, &q(&[b"the storage remove of key '", key, b"' failed"]));
+            d.refuse(
+                2,
+                WRITE,
+                &q(&[b"the storage remove of key '", key, b"' failed"]),
+            );
         }
     }
     let rel = q(&[key, &d.sd.suffix]);
@@ -347,7 +391,13 @@ fn write_delete(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
         prune(&d.fallback_dir(), &rel);
     }
     d.unlock();
-    d.answer(&q(&[b"{\"namespace\":\"", &esc(ns), b"\",\"key\":\"", &esc(key), b"\"}\n"]));
+    d.answer(&q(&[
+        b"{\"namespace\":\"",
+        &esc(ns),
+        b"\",\"key\":\"",
+        &esc(key),
+        b"\"}\n",
+    ]));
     done()
 }
 
@@ -365,13 +415,21 @@ pub(crate) fn current(d: &mut Drv, key: &[u8]) -> Option<Vec<u8>> {
 pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.fname = b"store.cond".to_vec();
     if a.len() != 4 {
-        d.refuse(1, INVALID, b"store.cond takes the namespace, put or delete, the key, and the expected fingerprint");
+        d.refuse(
+            1,
+            INVALID,
+            b"store.cond takes the namespace, put or delete, the key, and the expected fingerprint",
+        );
     }
     let (ns, op, key, expect) = (&a[0], &a[1], &a[2], &a[3]);
     let put = match op.as_slice() {
         b"put" => true,
         b"delete" => false,
-        _ => d.refuse(1, INVALID, &q(&[b"unknown condition action '", op, b"' (put or delete)"])),
+        _ => d.refuse(
+            1,
+            INVALID,
+            &q(&[b"unknown condition action '", op, b"' (put or delete)"]),
+        ),
     };
     d.store_data(b"store.cond", ns);
     d.key_for(key);
@@ -383,17 +441,29 @@ pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     if expect == b"absent" {
         if now != b"absent" {
             d.unlock();
-            d.refuse(1, EXISTS, &q(&[b"key '", key, b"' already exists in namespace '", ns, b"'"]));
+            d.refuse(
+                1,
+                EXISTS,
+                &q(&[b"key '", key, b"' already exists in namespace '", ns, b"'"]),
+            );
         }
     } else if &now != expect {
         d.unlock();
-        d.refuse(1, "ERR_CONFLICT", &q(&[b"key '", key, b"' changed since the read"]));
+        d.refuse(
+            1,
+            "ERR_CONFLICT",
+            &q(&[b"key '", key, b"' changed since the read"]),
+        );
     }
     if put {
         write_put(d, ns, key)
     } else if !d.key_exists(key) {
         d.unlock();
-        d.refuse(1, NOT_FOUND, &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]));
+        d.refuse(
+            1,
+            NOT_FOUND,
+            &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]),
+        );
     } else {
         write_delete(d, ns, key)
     }
@@ -405,11 +475,23 @@ pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
 pub(crate) fn promote(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.fname = b"store.promote".to_vec();
     if a.len() != 2 {
-        d.refuse(1, INVALID, b"store.promote takes the namespace and a key prefix ending in a slash");
+        d.refuse(
+            1,
+            INVALID,
+            b"store.promote takes the namespace and a key prefix ending in a slash",
+        );
     }
     let (ns, prefix) = (&a[0], &a[1]);
     if !(prefix.ends_with(b"/") && whole_prefix_ok(prefix, b"", false)) {
-        d.refuse(1, INVALID, &q(&[b"malformed key prefix '", prefix, b"' (whole key segments ending in a slash)"]));
+        d.refuse(
+            1,
+            INVALID,
+            &q(&[
+                b"malformed key prefix '",
+                prefix,
+                b"' (whole key segments ending in a slash)",
+            ]),
+        );
     }
     d.store_data(b"store.promote", ns);
     let top = &prefix[..prefix.len() - 1];
@@ -420,11 +502,31 @@ pub(crate) fn promote(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             Ok(()) => {}
             Err(1) => {
                 d.unlock();
-                d.refuse(1, EXISTS, &q(&[b"key prefix '", prefix, b"' is held in both roots of namespace '", ns, b"'"]));
+                d.refuse(
+                    1,
+                    EXISTS,
+                    &q(&[
+                        b"key prefix '",
+                        prefix,
+                        b"' is held in both roots of namespace '",
+                        ns,
+                        b"'",
+                    ]),
+                );
             }
             Err(_) => {
                 d.unlock();
-                d.refuse(2, WRITE, &q(&[b"the move of key prefix '", prefix, b"' in namespace '", ns, b"' failed"]));
+                d.refuse(
+                    2,
+                    WRITE,
+                    &q(&[
+                        b"the move of key prefix '",
+                        prefix,
+                        b"' in namespace '",
+                        ns,
+                        b"' failed",
+                    ]),
+                );
             }
         }
         d.unlock();
@@ -433,6 +535,14 @@ pub(crate) fn promote(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         d.fallback_drop();
     }
     let state: &[u8] = if moved { b"moved" } else { b"none" };
-    d.answer(&q(&[b"{\"namespace\":\"", &esc(ns), b"\",\"prefix\":\"", &esc(prefix), b"\",\"state\":\"", state, b"\"}\n"]));
+    d.answer(&q(&[
+        b"{\"namespace\":\"",
+        &esc(ns),
+        b"\",\"prefix\":\"",
+        &esc(prefix),
+        b"\",\"state\":\"",
+        state,
+        b"\"}\n",
+    ]));
     done()
 }

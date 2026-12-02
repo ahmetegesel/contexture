@@ -4,7 +4,16 @@
 use std::ffi::OsString;
 use std::io::Write;
 
-const ENTRIES: &[&str] = &["ctx", "store-data", "driver", "driver-resolver", "store-clear", "store-move", "driver-behavior", "data"];
+const ENTRIES: &[&str] = &[
+    "ctx",
+    "store-data",
+    "driver",
+    "driver-resolver",
+    "store-clear",
+    "store-move",
+    "driver-behavior",
+    "data",
+];
 
 /// The caller's entry state recorded before the runtime's start, for every entry: a
 /// constructor runs before main and before the runtime touches a descriptor or a signal.

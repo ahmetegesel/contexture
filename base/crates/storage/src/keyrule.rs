@@ -13,21 +13,28 @@ fn lower_or_digit(c: u8) -> bool {
 /// and dash, opening with a letter or a digit.
 pub fn namespace_ok(s: &[u8]) -> bool {
     match s.first() {
-        Some(&c) if lower_or_digit(c) => s.iter().all(|&c| lower_or_digit(c) || matches!(c, b'.' | b'_' | b'-')),
+        Some(&c) if lower_or_digit(c) => s
+            .iter()
+            .all(|&c| lower_or_digit(c) || matches!(c, b'.' | b'_' | b'-')),
         _ => false,
     }
 }
 
 fn placeholder_name(s: &[u8]) -> bool {
     match s.first() {
-        Some(c) if c.is_ascii_alphabetic() => s.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_'),
+        Some(c) if c.is_ascii_alphabetic() => {
+            s.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_')
+        }
         _ => false,
     }
 }
 
 /// `<name>`: one key segment.
 pub fn is_placeholder(seg: &[u8]) -> bool {
-    seg.len() >= 3 && seg[0] == b'<' && seg[seg.len() - 1] == b'>' && placeholder_name(&seg[1..seg.len() - 1])
+    seg.len() >= 3
+        && seg[0] == b'<'
+        && seg[seg.len() - 1] == b'>'
+        && placeholder_name(&seg[1..seg.len() - 1])
 }
 
 /// `<name...>`: the rest of a key, one or more segments.
@@ -40,7 +47,10 @@ pub fn is_multi_placeholder(seg: &[u8]) -> bool {
 
 /// A literal key segment of a document pattern: letters, digits, dot, underscore, dash.
 fn literal_ok(seg: &[u8]) -> bool {
-    !seg.is_empty() && seg.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+    !seg.is_empty()
+        && seg
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
 fn pattern_ok(k: &[u8], literals: bool) -> bool {
@@ -50,7 +60,9 @@ fn pattern_ok(k: &[u8], literals: bool) -> bool {
     let segs: Vec<&[u8]> = k.split(|&c| c == b'/').collect();
     let n = segs.len();
     segs.iter().enumerate().all(|(i, seg)| {
-        (i + 1 == n && is_multi_placeholder(seg)) || is_placeholder(seg) || (literals && literal_ok(seg))
+        (i + 1 == n && is_multi_placeholder(seg))
+            || is_placeholder(seg)
+            || (literals && literal_ok(seg))
     })
 }
 
@@ -83,9 +95,9 @@ pub fn segments(s: &[u8]) -> Vec<&[u8]> {
 pub fn seg_ok(s: &[u8]) -> bool {
     s.len() <= 200
         && match s.first() {
-            Some(c) if c.is_ascii_alphanumeric() => {
-                s.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
-            }
+            Some(c) if c.is_ascii_alphanumeric() => s
+                .iter()
+                .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-')),
             _ => false,
         }
 }
@@ -103,7 +115,9 @@ pub fn reserved(s: &[u8]) -> bool {
     };
     let l = base.to_ascii_lowercase();
     matches!(l.as_slice(), b"con" | b"prn" | b"aux" | b"nul")
-        || (l.len() == 4 && (l.starts_with(b"com") || l.starts_with(b"lpt")) && l[3].is_ascii_digit())
+        || (l.len() == 4
+            && (l.starts_with(b"com") || l.starts_with(b"lpt"))
+            && l[3].is_ascii_digit())
 }
 
 /// The segment ends with the namespace's suffix (an empty suffix ends nothing).
@@ -113,7 +127,9 @@ pub fn ends_with_suffix(s: &[u8], sfx: &[u8]) -> bool {
 
 /// The key pattern's last segment is a `<name...>` placeholder.
 pub fn multi(pat: &[u8]) -> bool {
-    segments(pat).last().is_some_and(|s| is_multi_placeholder(s))
+    segments(pat)
+        .last()
+        .is_some_and(|s| is_multi_placeholder(s))
 }
 
 /// A key against a key or document pattern, both split at their slashes: a `<name>`
@@ -126,9 +142,19 @@ pub fn admits<P: AsRef<[u8]>, K: AsRef<[u8]>>(p: &[P], k: &[K]) -> bool {
     if (multi && n < m) || (!multi && n != m) {
         return false;
     }
-    let one = |p: &[u8], k: &[u8]| if is_placeholder(p) { !k.is_empty() } else { p == k };
+    let one = |p: &[u8], k: &[u8]| {
+        if is_placeholder(p) {
+            !k.is_empty()
+        } else {
+            p == k
+        }
+    };
     (0..m - 1).all(|i| one(p[i].as_ref(), k[i].as_ref()))
-        && if multi { k[m - 1..].iter().all(|s| !s.as_ref().is_empty()) } else { one(last.as_ref(), k[m - 1].as_ref()) }
+        && if multi {
+            k[m - 1..].iter().all(|s| !s.as_ref().is_empty())
+        } else {
+            one(last.as_ref(), k[m - 1].as_ref())
+        }
 }
 
 /// admits over an unsplit pattern and key.
@@ -144,7 +170,9 @@ pub fn key_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
     }
     let p = segments(s);
     let n = p.len();
-    p.iter().enumerate().all(|(i, seg)| seg_ok(seg) && !(multi && i + 1 < n && ends_with_suffix(seg, sfx)))
+    p.iter()
+        .enumerate()
+        .all(|(i, seg)| seg_ok(seg) && !(multi && i + 1 < n && ends_with_suffix(seg, sfx)))
 }
 
 /// A listing prefix: whole segments, then a part of one or a slash.
@@ -154,7 +182,10 @@ pub fn list_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
     }
     let p = segments(s);
     let n = p.len();
-    p[..n - 1].iter().all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx))) && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
+    p[..n - 1]
+        .iter()
+        .all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx)))
+        && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
 }
 
 /// A whole segment prefix ending in a slash.
@@ -162,7 +193,9 @@ pub fn whole_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
     if s.len() < 2 || s.len() > 512 || s.last() != Some(&b'/') {
         return false;
     }
-    segments(&s[..s.len() - 1]).iter().all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx)))
+    segments(&s[..s.len() - 1])
+        .iter()
+        .all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx)))
 }
 
 /// The leading runs of a key with the segment each ends in: a, a/b, a/b/c.
@@ -181,7 +214,11 @@ fn runs(k: &[u8]) -> Vec<(&[u8], &[u8])> {
 pub enum PutRefusal {
     /// the put's leading run folds onto a stored run of another spelling: that stored run, the
     /// put's run, and whether the run is the whole key
-    Twin { twin: Vec<u8>, at: Vec<u8>, whole: bool },
+    Twin {
+        twin: Vec<u8>,
+        at: Vec<u8>,
+        whole: bool,
+    },
     /// the put's new leading run ends in a segment Windows cannot store
     Reserved { seg: Vec<u8> },
 }
@@ -202,7 +239,10 @@ pub struct FoldSet {
 
 impl FoldSet {
     pub fn new(moving: bool) -> Self {
-        FoldSet { moving, ..FoldSet::default() }
+        FoldSet {
+            moving,
+            ..FoldSet::default()
+        }
     }
 
     pub fn add(&mut self, k: &[u8]) {
@@ -239,7 +279,11 @@ impl FoldSet {
         for (i, (r, _)) in rs.into_iter().enumerate() {
             if let Some(stored) = self.run.get(&r.to_ascii_lowercase()) {
                 if stored.as_slice() != r {
-                    return Some(PutRefusal::Twin { twin: stored.clone(), at: r.to_vec(), whole: i + 1 == n });
+                    return Some(PutRefusal::Twin {
+                        twin: stored.clone(),
+                        at: r.to_vec(),
+                        whole: i + 1 == n,
+                    });
                 }
             }
         }
@@ -258,7 +302,10 @@ impl FoldSet {
     /// The segment of the first leading run of the key ending in a reserved segment no live key
     /// held.
     pub fn new_reserved(&self, k: &[u8]) -> Option<Vec<u8>> {
-        runs(k).into_iter().find(|(r, seg)| reserved(seg) && !self.held.contains(*r)).map(|(_, seg)| seg.to_vec())
+        runs(k)
+            .into_iter()
+            .find(|(r, seg)| reserved(seg) && !self.held.contains(*r))
+            .map(|(_, seg)| seg.to_vec())
     }
 
     /// One put against the fold set: a leading run twin first, then a new reserved run unless
@@ -285,7 +332,17 @@ mod tests {
         for ok in [&b"unit"[..], b"a", b"0x", b"docs-pro", b"a.b_c-d", b"9"] {
             assert!(namespace_ok(ok), "{:?}", String::from_utf8_lossy(ok));
         }
-        for bad in [&b""[..], b"-a", b".a", b"_a", b"Unit", b"a b", b"a/b", b"a\n", b"caf\xc3\xa9"] {
+        for bad in [
+            &b""[..],
+            b"-a",
+            b".a",
+            b"_a",
+            b"Unit",
+            b"a b",
+            b"a/b",
+            b"a\n",
+            b"caf\xc3\xa9",
+        ] {
             assert!(!namespace_ok(bad), "{:?}", String::from_utf8_lossy(bad));
         }
     }
@@ -312,11 +369,20 @@ mod tests {
         assert!(pattern_admits(b"<a>/<rest...>", b"x/y/z"));
         assert!(!pattern_admits(b"<a>/<rest...>", b"x"));
         assert!(!pattern_admits(b"<a>/<rest...>", b"x//z"));
-        assert!(pattern_admits(b"<unit>/lanes/<lane>/report", b"u1/lanes/l1/report"));
-        assert!(!pattern_admits(b"<unit>/lanes/<lane>/report", b"u1/lanes/l1/recipe"));
+        assert!(pattern_admits(
+            b"<unit>/lanes/<lane>/report",
+            b"u1/lanes/l1/report"
+        ));
+        assert!(!pattern_admits(
+            b"<unit>/lanes/<lane>/report",
+            b"u1/lanes/l1/recipe"
+        ));
         assert!(!pattern_admits(b"<a>", b""));
         assert!(!pattern_admits(b"", b"a"));
-        assert!(admits(&[b"<a>".to_vec(), b"<b...>".to_vec()], &[&b"x"[..], b"y", b"z"]));
+        assert!(admits(
+            &[b"<a>".to_vec(), b"<b...>".to_vec()],
+            &[&b"x"[..], b"y", b"z"]
+        ));
     }
 
     #[test]
@@ -342,26 +408,72 @@ mod tests {
         let s200 = [b'a'; 200];
         let s201 = [b'a'; 201];
         assert!(seg_ok(&s200) && !seg_ok(&s201));
-        for bad in [&b""[..], b".a", b"_a", b"-a", b"a b", b"a/b", b"caf\xc3\xa9"] {
+        for bad in [
+            &b""[..],
+            b".a",
+            b"_a",
+            b"-a",
+            b"a b",
+            b"a/b",
+            b"caf\xc3\xa9",
+        ] {
             assert!(!seg_ok(bad), "{:?}", String::from_utf8_lossy(bad));
         }
         assert!(key_ok(b"a/b.c_d-e/9", b"", false));
-        assert!(!key_ok(b"", b"", false) && !key_ok(b"/a", b"", false) && !key_ok(b"a/", b"", false) && !key_ok(b"a//b", b"", false));
+        assert!(
+            !key_ok(b"", b"", false)
+                && !key_ok(b"/a", b"", false)
+                && !key_ok(b"a/", b"", false)
+                && !key_ok(b"a//b", b"", false)
+        );
         let k512 = [&s200[..], b"/", &s200[..], b"/", &[b'b'; 110][..]].concat();
         assert_eq!(k512.len(), 512);
         assert!(key_ok(&k512, b"", false) && !key_ok(&[&k512[..], b"c"].concat(), b"", false));
-        assert!(!key_ok(b"a.md/b", b".md", true) && key_ok(b"a/b.md", b".md", true) && key_ok(b"a.md/b", b".md", false));
-        assert!(list_prefix_ok(b"a/", b"", false) && list_prefix_ok(b"a/b", b"", false) && !list_prefix_ok(b"a//", b"", false));
-        assert!(whole_prefix_ok(b"a/b/", b"", false) && !whole_prefix_ok(b"a/b", b"", false) && !whole_prefix_ok(b"/", b"", false));
+        assert!(
+            !key_ok(b"a.md/b", b".md", true)
+                && key_ok(b"a/b.md", b".md", true)
+                && key_ok(b"a.md/b", b".md", false)
+        );
+        assert!(
+            list_prefix_ok(b"a/", b"", false)
+                && list_prefix_ok(b"a/b", b"", false)
+                && !list_prefix_ok(b"a//", b"", false)
+        );
+        assert!(
+            whole_prefix_ok(b"a/b/", b"", false)
+                && !whole_prefix_ok(b"a/b", b"", false)
+                && !whole_prefix_ok(b"/", b"", false)
+        );
         assert!(multi(b"<a>/<b...>") && !multi(b"<a>/<b>") && !multi(b""));
     }
 
     #[test]
     fn windows_reserved_segments() {
-        for r in [&b"con"[..], b"CON", b"Aux", b"nul.md", b"com0", b"LPT9", b"lpt1.x.y", b"a.", b"x..", b"con."] {
+        for r in [
+            &b"con"[..],
+            b"CON",
+            b"Aux",
+            b"nul.md",
+            b"com0",
+            b"LPT9",
+            b"lpt1.x.y",
+            b"a.",
+            b"x..",
+            b"con.",
+        ] {
             assert!(reserved(r), "{:?}", String::from_utf8_lossy(r));
         }
-        for ok in [&b"console"[..], b"x.con", b"com10", b"lpt", b"nul2", b"auxiliary", b"con_", b"0con", b"comx"] {
+        for ok in [
+            &b"console"[..],
+            b"x.con",
+            b"com10",
+            b"lpt",
+            b"nul2",
+            b"auxiliary",
+            b"con_",
+            b"0con",
+            b"comx",
+        ] {
             assert!(!reserved(ok), "{:?}", String::from_utf8_lossy(ok));
         }
     }
@@ -370,17 +482,49 @@ mod tests {
     fn the_fold_set() {
         let mut f = FoldSet::new(false);
         f.add(b"t/Alpha");
-        assert_eq!(f.put(b"t/alpha"), Some(PutRefusal::Twin { twin: b"t/Alpha".to_vec(), at: b"t/alpha".to_vec(), whole: true }));
-        assert_eq!(f.put(b"T/beta"), Some(PutRefusal::Twin { twin: b"t".to_vec(), at: b"T".to_vec(), whole: false }));
+        assert_eq!(
+            f.put(b"t/alpha"),
+            Some(PutRefusal::Twin {
+                twin: b"t/Alpha".to_vec(),
+                at: b"t/alpha".to_vec(),
+                whole: true
+            })
+        );
+        assert_eq!(
+            f.put(b"T/beta"),
+            Some(PutRefusal::Twin {
+                twin: b"t".to_vec(),
+                at: b"T".to_vec(),
+                whole: false
+            })
+        );
         assert_eq!(f.put(b"t/Alpha"), None);
         assert!(f.remove(b"t/Alpha") && !f.remove(b"t/Alpha"));
         assert_eq!(f.put(b"T/beta"), None);
-        assert_eq!(f.put(b"x/con/y"), Some(PutRefusal::Reserved { seg: b"con".to_vec() }));
+        assert_eq!(
+            f.put(b"x/con/y"),
+            Some(PutRefusal::Reserved {
+                seg: b"con".to_vec()
+            })
+        );
         f.add(b"x/con/z");
         f.hold(b"x/con/z");
-        assert_eq!(f.put(b"x/con/y"), None, "a run stored as the call began stays writable");
-        assert_eq!(f.put(b"x/nul/y"), Some(PutRefusal::Reserved { seg: b"nul".to_vec() }));
+        assert_eq!(
+            f.put(b"x/con/y"),
+            None,
+            "a run stored as the call began stays writable"
+        );
+        assert_eq!(
+            f.put(b"x/nul/y"),
+            Some(PutRefusal::Reserved {
+                seg: b"nul".to_vec()
+            })
+        );
         let moving = FoldSet::new(true);
-        assert_eq!(moving.put(b"x/nul/y"), None, "the move's own call skips the reserved test");
+        assert_eq!(
+            moving.put(b"x/nul/y"),
+            None,
+            "the move's own call skips the reserved test"
+        );
     }
 }

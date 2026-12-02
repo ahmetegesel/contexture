@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use super::{arm, bail, err_line, held, out, Res, INVALID, LOCKED, READ, WRITE};
 use crate::store_data;
-use crate::sys::{alive, alive_since, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree, writable};
+use crate::sys::{
+    alive, alive_since, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree, writable,
+};
 
 const LOCKED_HEALTH: &[u8] = b"\"health\":\"locked\"";
 
@@ -18,7 +20,15 @@ const LOCKED_HEALTH: &[u8] = b"\"health\":\"locked\"";
 const GRACE_POLLS: usize = 10;
 const GRACE_POLL_MS: u64 = 100;
 
-const READS: &[&[u8]] = &[b"store.list", b"store.get", b"store.scan", b"store.search", b"storage.health", b"storage.leftovers", b"capability"];
+const READS: &[&[u8]] = &[
+    b"store.list",
+    b"store.get",
+    b"store.scan",
+    b"store.search",
+    b"storage.health",
+    b"storage.leftovers",
+    b"capability",
+];
 
 fn digits(s: &[u8]) -> bool {
     !s.is_empty() && s.iter().all(u8::is_ascii_digit)
@@ -75,7 +85,10 @@ impl Res {
     /// move_own: a held marker stands, the call carries its token, and the call's driver is
     /// the move's target.
     fn move_own(&mut self) -> bool {
-        self.move_marker() && self.move_live() && self.move_holder() && self.target == self.mv.target
+        self.move_marker()
+            && self.move_live()
+            && self.move_holder()
+            && self.target == self.mv.target
     }
 
     fn move_refuse(&self) -> ! {
@@ -116,7 +129,14 @@ impl Res {
         if self.target == conf {
             return;
         }
-        err_line(&q(&[&self.method, b": error: the driver override '", &self.target, b"' reads only; writes go through the configured driver '", &conf, b"' (ERR_INVALID_ARGUMENT)"]));
+        err_line(&q(&[
+            &self.method,
+            b": error: the driver override '",
+            &self.target,
+            b"' reads only; writes go through the configured driver '",
+            &conf,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
         bail(1)
     }
 
@@ -132,14 +152,25 @@ impl Res {
                 return;
             }
         }
-        let ok = self.staged.file.is_some() && self.staged.wire.as_deref().is_some_and(super::gate::deletes_only);
+        let ok = self.staged.file.is_some()
+            && self
+                .staged
+                .wire
+                .as_deref()
+                .is_some_and(super::gate::deletes_only);
         if !ok {
             self.move_refuse();
         }
     }
 
     fn move_fail(&self, rc: i32, code: &str, msg: &[u8]) -> ! {
-        err_line(&q(&[b"driver-resolver: ERROR: ", msg, b" (", code.as_bytes(), b")"]));
+        err_line(&q(&[
+            b"driver-resolver: ERROR: ",
+            msg,
+            b" (",
+            code.as_bytes(),
+            b")",
+        ]));
         bail(rc)
     }
 
@@ -156,14 +187,22 @@ impl Res {
     /// drained; success leaves the marker.
     pub fn move_take(&mut self, a: &[Vec<u8>]) -> ! {
         if a.len() != 2 {
-            self.move_fail(1, INVALID, b"move-freeze takes the holder pid and the target driver");
+            self.move_fail(
+                1,
+                INVALID,
+                b"move-freeze takes the holder pid and the target driver",
+            );
         }
         let (pid, target) = (&a[0], &a[1]);
         if !digits(pid) || pid[0] == b'0' {
             self.move_fail(1, INVALID, &q(&[b"malformed holder pid '", pid, b"'"]));
         }
         if !alive(pid) {
-            self.move_fail(1, INVALID, &q(&[b"the holder pid '", pid, b"' names no live process"]));
+            self.move_fail(
+                1,
+                INVALID,
+                &q(&[b"the holder pid '", pid, b"' names no live process"]),
+            );
         }
         if let Err(rc) = self.resolve_target_driver(target) {
             bail(rc);
@@ -182,7 +221,11 @@ impl Res {
         self.mark = self.abs(&self.mark.clone());
         let locks = self.mark[..self.mark.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec();
         if !((is_dir(&locks) || mkdir_p(&locks)) && writable(&locks)) {
-            self.move_fail(2, WRITE, b"the drawer's lock folder cannot hold the storage moving marker");
+            self.move_fail(
+                2,
+                WRITE,
+                b"the drawer's lock folder cannot hold the storage moving marker",
+            );
         }
         if std::env::set_current_dir(path_of(&ws)).is_err() {
             self.move_fail(2, READ, b"the workspace root cannot be entered");
@@ -193,7 +236,11 @@ impl Res {
         let mut miss = 0;
         while std::fs::create_dir(path_of(&self.mark)).is_err() {
             if !is_dir(&self.mark) {
-                self.move_fail(2, WRITE, b"the drawer's lock folder cannot hold the storage moving marker");
+                self.move_fail(
+                    2,
+                    WRITE,
+                    b"the drawer's lock folder cannot hold the storage moving marker",
+                );
             }
             self.move_marker();
             if !digits(&self.mv.pid) {
@@ -204,12 +251,24 @@ impl Res {
                 }
                 miss = 0;
             } else if alive_since(&self.mv.pid, &q(&[&self.mark, b"/pid"])) {
-                self.move_fail(2, LOCKED, &q(&[b"storage is already being moved to driver '", &self.mv.target, b"'; one move at a time"]));
+                self.move_fail(
+                    2,
+                    LOCKED,
+                    &q(&[
+                        b"storage is already being moved to driver '",
+                        &self.mv.target,
+                        b"'; one move at a time",
+                    ]),
+                );
             }
             if self.mv.target.is_empty() {
                 err_line(b"driver-resolver: notice: a crashed take left its freeze before naming its target, removed now");
             } else {
-                err_line(&q(&[b"driver-resolver: notice: a crashed move to driver '", &self.mv.target, b"' left its freeze, removed now; that move needs its recovery"]));
+                err_line(&q(&[
+                    b"driver-resolver: notice: a crashed move to driver '",
+                    &self.mv.target,
+                    b"' left its freeze, removed now; that move needs its recovery",
+                ]));
             }
             if !remove_tree(&self.mark) {
                 self.move_fail(2, WRITE, b"the freeze of a crashed move cannot be removed");
@@ -245,17 +304,42 @@ impl Res {
         let mut list: Vec<Vec<u8>> = Vec::new();
         for line in listing.split(|&c| c == b'\n') {
             let field = line.split(|&c| c == b'\t').next().unwrap_or_default();
-            list.extend(field.split(|c| b" \t".contains(c)).filter(|w| !w.is_empty()).map(|w| w.to_vec()));
+            list.extend(
+                field
+                    .split(|c| b" \t".contains(c))
+                    .filter(|w| !w.is_empty())
+                    .map(|w| w.to_vec()),
+            );
         }
         let (mut n, mut free) = (0, 0);
         while free < 20 {
             let mut locked = None;
             for ns in &list {
                 let Ok(f) = std::fs::File::create(path_of(&probe)) else {
-                    self.move_fail(2, READ, &q(&[b"the health of namespace '", ns, b"' cannot be read through driver '", &self.target, b"'"]))
+                    self.move_fail(
+                        2,
+                        READ,
+                        &q(&[
+                            b"the health of namespace '",
+                            ns,
+                            b"' cannot be read through driver '",
+                            &self.target,
+                            b"'",
+                        ]),
+                    )
                 };
                 if self.probe(src, ns, f) != 0 {
-                    self.move_fail(2, READ, &q(&[b"the health of namespace '", ns, b"' cannot be read through driver '", &self.target, b"'"]));
+                    self.move_fail(
+                        2,
+                        READ,
+                        &q(&[
+                            b"the health of namespace '",
+                            ns,
+                            b"' cannot be read through driver '",
+                            &self.target,
+                            b"'",
+                        ]),
+                    );
                 }
                 let line = first_line(&probe);
                 if crate::sys::find(&line, LOCKED_HEALTH).is_some() {
@@ -266,7 +350,15 @@ impl Res {
             n += 1;
             if let Some(ns) = locked {
                 if n >= 600 {
-                    self.move_fail(2, LOCKED, &q(&[b"the storage layer's namespace '", &ns, b"' is still locked by a writer (60 s timeout)"]));
+                    self.move_fail(
+                        2,
+                        LOCKED,
+                        &q(&[
+                            b"the storage layer's namespace '",
+                            &ns,
+                            b"' is still locked by a writer (60 s timeout)",
+                        ]),
+                    );
                 }
                 free = 0;
                 if let Some(i) = list.iter().position(|x| *x == ns) {
@@ -295,7 +387,15 @@ impl Res {
             std::process::exit(0);
         }
         if self.mv.pid != a[0] {
-            self.move_fail(1, INVALID, &q(&[b"the storage moving freeze is not held by pid '", &a[0], b"'"]));
+            self.move_fail(
+                1,
+                INVALID,
+                &q(&[
+                    b"the storage moving freeze is not held by pid '",
+                    &a[0],
+                    b"'",
+                ]),
+            );
         }
         if !remove_tree(&self.mark) {
             self.move_fail(2, WRITE, b"the storage moving marker cannot be removed");
@@ -311,7 +411,11 @@ impl Res {
         let line = if !self.move_marker() {
             b"free\n".to_vec()
         } else if self.move_live() {
-            if self.mv.target.is_empty() { b"held\n".to_vec() } else { q(&[b"held ", &self.mv.target, b"\n"]) }
+            if self.mv.target.is_empty() {
+                b"held\n".to_vec()
+            } else {
+                q(&[b"held ", &self.mv.target, b"\n"])
+            }
         } else {
             q(&[b"stale ", &self.mv.target, b"\n"])
         };
@@ -322,7 +426,7 @@ impl Res {
 
 #[cfg(test)]
 mod tests {
-    use super::{GRACE_POLL_MS, GRACE_POLLS};
+    use super::{GRACE_POLLS, GRACE_POLL_MS};
 
     #[test]
     fn a_pidless_marker_gets_ten_polls_of_one_hundred_milliseconds() {

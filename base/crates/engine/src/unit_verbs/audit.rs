@@ -41,16 +41,27 @@ pub fn body(root: &[u8], unit: &[u8]) -> Result<Audit, i32> {
     }
     let a = wire::call(root, b"session.audit", unit, &[], HashMap::new());
     if a.rc != 0 {
-        if a.rc == 1 && (wire::err_has(&a, b"artifact 'journal' not found") || wire::err_has(&a, b"unit '") && wire::err_has(&a, b"' not found")) {
+        if a.rc == 1
+            && (wire::err_has(&a, b"artifact 'journal' not found")
+                || wire::err_has(&a, b"unit '") && wire::err_has(&a, b"' not found"))
+        {
             line(&wire::cat(&[b"ERROR: missing journal: unit ", unit]));
             return Err(1);
         }
         return Err(wire::through(&a));
     }
-    let inp = Inputs { view: b"audit".to_vec(), ..Inputs::default() };
+    let inp = Inputs {
+        view: b"audit".to_vec(),
+        ..Inputs::default()
+    };
     let r = match wire::view(&a.out, &inp) {
         Ok(r) => r,
         Err(rc) => return Err(rc),
     };
-    Ok(Audit { out: r.out, err: r.err, relay: a.err, rc: r.rc })
+    Ok(Audit {
+        out: r.out,
+        err: r.err,
+        relay: a.err,
+        rc: r.rc,
+    })
 }

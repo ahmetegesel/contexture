@@ -29,7 +29,10 @@ use std::sync::{Mutex, MutexGuard, Once};
 
 use crate::keyrule;
 use crate::store_data;
-use crate::sys::{dirname, env_bytes, is_dir, is_root, mkdir_p, os_bytes, path_of, shell_pwd, stdout_writer, writable};
+use crate::sys::{
+    dirname, env_bytes, is_dir, is_root, mkdir_p, os_bytes, path_of, shell_pwd, stdout_writer,
+    writable,
+};
 
 pub(crate) const READ: &str = "ERR_STORAGE_READ";
 pub(crate) const WRITE: &str = "ERR_STORAGE_WRITE";
@@ -49,7 +52,13 @@ struct State {
     undo: Option<undo::Log>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { ws: Vec::new(), lock: None, temps: Vec::new(), stage: None, undo: None });
+static STATE: Mutex<State> = Mutex::new(State {
+    ws: Vec::new(),
+    lock: None,
+    temps: Vec::new(),
+    stage: None,
+    undo: None,
+});
 static TRAPS: Once = Once::new();
 
 fn state() -> MutexGuard<'static, State> {
@@ -112,7 +121,10 @@ fn unlock(st: &mut State) {
 /// finished), its stage removed unless the rollback failed, which keeps the stage and its log
 /// for the next writer, then the temps and the lock.
 fn cleanup(st: &mut State) {
-    let settled = st.undo.take().is_none_or(|log| log.settle() || log.mark != undo::LOG);
+    let settled = st
+        .undo
+        .take()
+        .is_none_or(|log| log.settle() || log.mark != undo::LOG);
     for t in std::mem::take(&mut st.temps) {
         let _ = crate::sys::remove_file(&t);
     }
@@ -182,18 +194,40 @@ pub(crate) struct Drv {
 
 impl Drv {
     fn new(fname: &[u8]) -> Self {
-        Drv { fname: fname.to_vec(), ws: Vec::new(), sd: Sd::default(), fb_served: false, out: None, cache: None }
+        Drv {
+            fname: fname.to_vec(),
+            ws: Vec::new(),
+            sd: Sd::default(),
+            fb_served: false,
+            out: None,
+            cache: None,
+        }
     }
 
     /// The one fixed stderr line of a refusal, then the call ends.
     pub fn refuse(&self, rc: i32, code: &str, msg: &[u8]) -> ! {
-        let line = q(&[&self.fname, b": error: ", msg, b" (", code.as_bytes(), b")\n"]);
+        let line = q(&[
+            &self.fname,
+            b": error: ",
+            msg,
+            b" (",
+            code.as_bytes(),
+            b")\n",
+        ]);
         let _ = std::io::stderr().write_all(&line);
         finish(rc)
     }
 
     /// A batch's one failure line, framed by its action.
-    pub fn batch_refuse(&self, rc: i32, n: usize, op: &[u8], key: &[u8], code: &str, msg: &[u8]) -> ! {
+    pub fn batch_refuse(
+        &self,
+        rc: i32,
+        n: usize,
+        op: &[u8],
+        key: &[u8],
+        code: &str,
+        msg: &[u8],
+    ) -> ! {
         let line = q(&[
             b"store.batch: error: action ",
             n.to_string().as_bytes(),
@@ -227,7 +261,12 @@ impl Drv {
     /// The one notice line of a read that served a key from the fallback root.
     pub fn notice(&self) {
         if self.fb_served {
-            let line = q(&[&self.fname, b": notice: namespace '", &self.sd.ns, b"' was read from its deprecated fallback root\n"]);
+            let line = q(&[
+                &self.fname,
+                b": notice: namespace '",
+                &self.sd.ns,
+                b"' was read from its deprecated fallback root\n",
+            ]);
             let _ = std::io::stderr().write_all(&line);
         }
     }
@@ -247,7 +286,15 @@ impl Drv {
         let (rc, out, err) = store_data::call(&ws, &args);
         let mut msg: &[u8] = err.split(|&c| c == b'\n').next().unwrap_or_default();
         msg = msg.strip_prefix(b"store-data: ").unwrap_or(msg);
-        let msg = if msg.is_empty() { q(&[b"the namespace '", ns, b"' is not declared by a usable data file"]) } else { msg.to_vec() };
+        let msg = if msg.is_empty() {
+            q(&[
+                b"the namespace '",
+                ns,
+                b"' is not declared by a usable data file",
+            ])
+        } else {
+            msg.to_vec()
+        };
         match rc {
             0 => {}
             3 => self.refuse(1, NOT_FOUND, &msg),
@@ -281,7 +328,10 @@ impl Drv {
             docs,
         };
         self.ws = ws;
-        if matches!(fname, b"store.list" | b"store.get" | b"store.scan" | b"store.search") {
+        if matches!(
+            fname,
+            b"store.list" | b"store.get" | b"store.scan" | b"store.search"
+        ) {
             self.recover_for_read();
         }
     }
@@ -332,7 +382,9 @@ impl Drv {
             b.split(|&c| c == b'\n').next().unwrap_or_default().to_vec()
         };
         let pid = first(b"pid");
-        pid == token && first(b"target") == b"posix" && crate::sys::alive_since(&pid, &q(&[&mark, b"/pid"]))
+        pid == token
+            && first(b"target") == b"posix"
+            && crate::sys::alive_since(&pid, &q(&[&mark, b"/pid"]))
     }
 }
 
@@ -434,7 +486,11 @@ pub fn main(args: &[OsString]) -> i32 {
             }
         }
         b"storage.sweep" => sweep::sweep(&mut d, &rest),
-        _ => d.refuse(2, "ERR_CAPABILITY_UNSUPPORTED", &q(&[b"unknown function '", &cmd, b"'"])),
+        _ => d.refuse(
+            2,
+            "ERR_CAPABILITY_UNSUPPORTED",
+            &q(&[b"unknown function '", &cmd, b"'"]),
+        ),
     }
 }
 

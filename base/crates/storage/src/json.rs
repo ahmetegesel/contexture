@@ -64,12 +64,15 @@ fn hexval(h: &[u8]) -> Option<u32> {
     if h.len() != 4 {
         return None;
     }
-    h.iter().try_fold(0u32, |v, c| (*c as char).to_digit(16).map(|d| v * 16 + d))
+    h.iter()
+        .try_fold(0u32, |v, c| (*c as char).to_digit(16).map(|d| v * 16 + d))
 }
 
 impl Walk {
     fn path_of_value(&mut self) -> Vec<u8> {
-        let Some(l) = self.stack.last_mut() else { return Vec::new() };
+        let Some(l) = self.stack.last_mut() else {
+            return Vec::new();
+        };
         let p = if l.object {
             l.key.clone()
         } else {
@@ -108,11 +111,19 @@ impl Walk {
                     }
                     let path = self.path_of_value();
                     let object = c == b'{';
-                    self.stack.push(Level { object, path, idx: 0, key: Vec::new(), expect_key: object });
+                    self.stack.push(Level {
+                        object,
+                        path,
+                        idx: 0,
+                        key: Vec::new(),
+                        expect_key: object,
+                    });
                 }
                 b'}' | b']' => {
                     self.flush_lit()?;
-                    let Some(l) = self.stack.pop() else { return Err("an unbalanced close".into()) };
+                    let Some(l) = self.stack.pop() else {
+                        return Err("an unbalanced close".into());
+                    };
                     if !l.object {
                         self.out.extend_from_slice(&l.path);
                         self.out.push(b'#');
@@ -174,7 +185,9 @@ impl Walk {
                     self.out.extend_from_slice(rest);
                 }
                 b'u' => {
-                    let v = hexval(&rest[..rest.len().min(4)]).filter(|v| (1..128).contains(v)).ok_or_else(|| b"a \\u escape outside 0x01 to 0x7f".to_vec())?;
+                    let v = hexval(&rest[..rest.len().min(4)])
+                        .filter(|v| (1..128).contains(v))
+                        .ok_or_else(|| b"a \\u escape outside 0x01 to 0x7f".to_vec())?;
                     let tail = &rest[4..];
                     match v {
                         10 => self.out.extend_from_slice(b"\\n"),
@@ -203,9 +216,17 @@ pub fn flatten(input: &[u8]) -> Result<Vec<u8>, Bad> {
         return Err("an empty answer".into());
     }
     let s = input.strip_suffix(b"\n").unwrap_or(input);
-    let p: Vec<&[u8]> = if s.is_empty() { Vec::new() } else { s.split(|&c| c == b'"').collect() };
+    let p: Vec<&[u8]> = if s.is_empty() {
+        Vec::new()
+    } else {
+        s.split(|&c| c == b'"').collect()
+    };
     let n = p.len();
-    let mut w = Walk { out: Vec::new(), stack: Vec::new(), lit: Vec::new() };
+    let mut w = Walk {
+        out: Vec::new(),
+        stack: Vec::new(),
+        lit: Vec::new(),
+    };
     w.outside(p.first().copied().unwrap_or_default())?;
     let mut i = 1;
     while i < n {
@@ -295,15 +316,29 @@ mod tests {
     use super::flatten;
 
     fn f(s: &str) -> Result<String, String> {
-        flatten(s.as_bytes()).map(|v| String::from_utf8(v).unwrap()).map_err(|e| String::from_utf8(e).unwrap())
+        flatten(s.as_bytes())
+            .map(|v| String::from_utf8(v).unwrap())
+            .map_err(|e| String::from_utf8(e).unwrap())
     }
 
     #[test]
     fn flattens_as_json_awk_does() {
-        assert_eq!(f("{\"keys\":[\"a/b\",\"c\"]}\n").unwrap(), "keys.1=a/b\nkeys.2=c\nkeys#2\n");
-        assert_eq!(f("{\"actions\":3,\"ok\":true}").unwrap(), "actions:3\nok:true\n");
-        assert_eq!(f("{\"a\":{\"b\":[1,{\"c\":null}]}}").unwrap(), "a.b.1:1\na.b.2.c:null\na.b#2\n");
-        assert_eq!(f("{\"s\":\"x\\\"y\\\\z\\n\\u0041\\/\"}").unwrap(), "s=x\"y\\\\z\\nA/\n");
+        assert_eq!(
+            f("{\"keys\":[\"a/b\",\"c\"]}\n").unwrap(),
+            "keys.1=a/b\nkeys.2=c\nkeys#2\n"
+        );
+        assert_eq!(
+            f("{\"actions\":3,\"ok\":true}").unwrap(),
+            "actions:3\nok:true\n"
+        );
+        assert_eq!(
+            f("{\"a\":{\"b\":[1,{\"c\":null}]}}").unwrap(),
+            "a.b.1:1\na.b.2.c:null\na.b#2\n"
+        );
+        assert_eq!(
+            f("{\"s\":\"x\\\"y\\\\z\\n\\u0041\\/\"}").unwrap(),
+            "s=x\"y\\\\z\\nA/\n"
+        );
         assert_eq!(f("\n").unwrap(), "");
         assert_eq!(f("{\"items\":[]}").unwrap(), "items#0\n");
     }
@@ -316,7 +351,10 @@ mod tests {
         assert!(f("{\"a\":1").is_err());
         assert!(f("}").is_err());
         assert!(f("{\"a\":\"\\u0000\"}").is_err());
-        assert_eq!(f("{\"a\":\"\\q\"}"), Err("an unknown escape \\q".to_string()));
+        assert_eq!(
+            f("{\"a\":\"\\q\"}"),
+            Err("an unknown escape \\q".to_string())
+        );
         assert!(f("[1]:").is_err());
         // json.awk's leniency kept: a token before a key joins the value after its colon
         assert_eq!(f("{1\"a\":2}").unwrap(), "a:12\n");

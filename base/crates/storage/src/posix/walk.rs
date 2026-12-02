@@ -26,7 +26,9 @@ pub(crate) fn px_key(rel: &[u8], sfx: &[u8], keypat: &[u8]) -> Option<Vec<u8>> {
 /// link never followed); none when the folder cannot be read, and none of its entries when it
 /// cannot be searched (an entry's type cannot be read then).
 pub(crate) fn entries(dir: &[u8]) -> Vec<(Vec<u8>, fs::FileType)> {
-    let Ok(rd) = fs::read_dir(path_of(dir)) else { return Vec::new() };
+    let Ok(rd) = fs::read_dir(path_of(dir)) else {
+        return Vec::new();
+    };
     if !searchable(dir) {
         return Vec::new();
     }
@@ -112,8 +114,12 @@ impl Drv {
         let lead = q(&[dir, b"/"]);
         let (sfx, pat) = (&self.sd.suffix, &self.sd.keypat);
         files(&scan, &mut |line| {
-            let Some(rel) = line.strip_prefix(lead.as_slice()) else { return true };
-            let Some(k) = px_key(rel, sfx, pat) else { return true };
+            let Some(rel) = line.strip_prefix(lead.as_slice()) else {
+                return true;
+            };
+            let Some(k) = px_key(rel, sfx, pat) else {
+                return true;
+            };
             if !prefix.is_empty() && !k.starts_with(prefix) {
                 return true;
             }
@@ -150,7 +156,8 @@ impl Drv {
         if !c.contains_key(dir) {
             c.insert(dir.to_vec(), names(dir).map(|n| n.into_iter().collect()));
         }
-        c.get(dir).is_some_and(|v| v.as_ref().is_some_and(|n| n.contains(name)))
+        c.get(dir)
+            .is_some_and(|v| v.as_ref().is_some_and(|n| n.contains(name)))
     }
 
     /// Folder listings reused for the rest of the call: a read only walk asks one folder for
@@ -174,7 +181,11 @@ impl Drv {
         let mut d = dir.to_vec();
         for (i, seg) in segs.iter().enumerate() {
             let last = i + 1 == segs.len();
-            let name = if last { q(&[seg, &self.sd.suffix]) } else { seg.to_vec() };
+            let name = if last {
+                q(&[seg, &self.sd.suffix])
+            } else {
+                seg.to_vec()
+            };
             let p = q(&[&d, b"/", &name]);
             if !crate::sys::exists(&p) {
                 return false;
@@ -245,8 +256,16 @@ impl Drv {
             let mut ok = true;
             for (i, seg) in s.iter().enumerate() {
                 let last = i + 1 == s.len();
-                let name = if last { q(&[seg, &self.sd.suffix]) } else { seg.to_vec() };
-                let at = if folder.is_empty() { scan.clone() } else { q(&[&scan, b"/", &folder]) };
+                let name = if last {
+                    q(&[seg, &self.sd.suffix])
+                } else {
+                    seg.to_vec()
+                };
+                let at = if folder.is_empty() {
+                    scan.clone()
+                } else {
+                    q(&[&scan, b"/", &folder])
+                };
                 let es = listed.entry(folder.clone()).or_insert_with(|| entries(&at));
                 let hit = es.iter().find(|(n, _)| *n == name).map(|(_, t)| *t);
                 match hit {
@@ -257,7 +276,11 @@ impl Drv {
                     }
                 }
                 if !last {
-                    folder = if folder.is_empty() { seg.to_vec() } else { q(&[&folder, b"/", seg]) };
+                    folder = if folder.is_empty() {
+                        seg.to_vec()
+                    } else {
+                        q(&[&folder, b"/", seg])
+                    };
                 }
             }
             if ok {
@@ -267,4 +290,3 @@ impl Drv {
         held
     }
 }
-

@@ -17,16 +17,40 @@ use crate::children::{bounded, End};
 use crate::listing::Drawer;
 
 fn warn(m: &[u8], v: &[u8], what: &[u8]) {
-    let _ = std::io::stderr().write_all(&q(&[b"ctx: ", m, b" ", v, b": ", what, b"; the header table stands\n"]));
+    let _ = std::io::stderr().write_all(&q(&[
+        b"ctx: ",
+        m,
+        b" ",
+        v,
+        b": ",
+        what,
+        b"; the header table stands\n",
+    ]));
 }
 
 /// A declared command's help mode: its program with its fixed arguments, expanded.
-pub fn run_decl(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool, decl: &crate::discovery::Command) {
+pub fn run_decl(
+    d: &Drawer,
+    m: &[u8],
+    md: &[u8],
+    v: &[u8],
+    sub: &[u8],
+    to_err: bool,
+    decl: &crate::discovery::Command,
+) {
     let built = crate::program::command(md, &decl.program, &decl.args);
     launch(d, m, md, v, sub, to_err, built);
 }
 
-fn launch(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool, built: Result<Command, Vec<u8>>) {
+fn launch(
+    d: &Drawer,
+    m: &[u8],
+    md: &[u8],
+    v: &[u8],
+    sub: &[u8],
+    to_err: bool,
+    built: Result<Command, Vec<u8>>,
+) {
     let pid = std::process::id().to_string();
     let io = q(&[&d.tmp(), b"/verb.", pid.as_bytes(), b".help.io"]);
     let scratch = q(&[&d.tmp(), b"/verb.", pid.as_bytes(), b".help"]);
@@ -45,7 +69,10 @@ fn launch(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool, b
             warn(m, v, &line);
             None
         }
-        Ok(mut c) => match (std::fs::File::create(path_of(&o)), std::fs::File::create(path_of(&e))) {
+        Ok(mut c) => match (
+            std::fs::File::create(path_of(&o)),
+            std::fs::File::create(path_of(&e)),
+        ) {
             (Ok(of), Ok(ef)) => {
                 c.current_dir(path_of(&d.root))
                     .env("PWD", path_of(&d.root))
@@ -64,7 +91,11 @@ fn launch(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool, b
                     .stderr(Stdio::from(ef));
                 Some(match bounded(&mut c, &io, Some(Duration::from_secs(5))) {
                     Ok(end) => end,
-                    Err(x) => End::Rc(if x.kind() == std::io::ErrorKind::NotFound { 127 } else { 126 }),
+                    Err(x) => End::Rc(if x.kind() == std::io::ErrorKind::NotFound {
+                        127
+                    } else {
+                        126
+                    }),
                 })
             }
             _ => {
@@ -77,11 +108,22 @@ fn launch(d: &Drawer, m: &[u8], md: &[u8], v: &[u8], sub: &[u8], to_err: bool, b
         Some(End::Rc(0)) => {
             let b = std::fs::read(path_of(&o)).unwrap_or_default();
             if !b.is_empty() {
-                crate::help::put(if to_err { crate::help::To::Err } else { crate::help::To::Out }, &q(&[b"\n", &b]));
+                crate::help::put(
+                    if to_err {
+                        crate::help::To::Err
+                    } else {
+                        crate::help::To::Out
+                    },
+                    &q(&[b"\n", &b]),
+                );
             }
         }
         Some(End::Over) => warn(m, v, b"the help hook passed its 5 s bound"),
-        Some(End::Rc(rc)) => warn(m, v, &q(&[b"the help hook exited ", rc.to_string().as_bytes()])),
+        Some(End::Rc(rc)) => warn(
+            m,
+            v,
+            &q(&[b"the help hook exited ", rc.to_string().as_bytes()]),
+        ),
         None => {}
     }
     remove_scratch(&io);

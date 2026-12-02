@@ -27,7 +27,8 @@ pub fn expand(md: &[u8], arg: &[u8]) -> Vec<u8> {
 pub fn command(md: &[u8], program: &[u8], args: &[Vec<u8>]) -> Result<Command, Vec<u8>> {
     let mut c = if program.contains(&b'/') {
         let file = q(&[md, b"/", program]);
-        ctx_storage::sys::program(&file).map_err(|name| ctx_storage::sys::missing_interpreter(&file, &name))?
+        ctx_storage::sys::program(&file)
+            .map_err(|name| ctx_storage::sys::missing_interpreter(&file, &name))?
     } else {
         match ctx_storage::sys::which(program) {
             Some(f) => {
@@ -48,7 +49,9 @@ pub fn command(md: &[u8], program: &[u8], args: &[Vec<u8>]) -> Result<Command, V
 
 /// A module's declared hooks for one lifecycle name, in manifest line order.
 pub fn lifecycle(md: &[u8], name: &[u8]) -> Vec<crate::discovery::Hook> {
-    crate::discovery::manifest(&q(&[md, b"/module"])).map(|m| m.hooks.into_iter().filter(|h| h.point == name).collect()).unwrap_or_default()
+    crate::discovery::manifest(&q(&[md, b"/module"]))
+        .map(|m| m.hooks.into_iter().filter(|h| h.point == name).collect())
+        .unwrap_or_default()
 }
 
 fn say(line: &[u8]) {
@@ -57,7 +60,13 @@ fn say(line: &[u8]) {
 
 /// A declared program run in the foreground, its exit code; a missing interpreter or program
 /// prints one line and answers 127.
-pub fn run(md: &[u8], program: &[u8], args: &[Vec<u8>], stdin_null: bool, setup: &dyn Fn(&mut Command)) -> i32 {
+pub fn run(
+    md: &[u8],
+    program: &[u8],
+    args: &[Vec<u8>],
+    stdin_null: bool,
+    setup: &dyn Fn(&mut Command),
+) -> i32 {
     let mut c = match command(md, program, args) {
         Ok(c) => c,
         Err(line) => {
@@ -76,7 +85,16 @@ pub fn run(md: &[u8], program: &[u8], args: &[Vec<u8>], stdin_null: bool, setup:
     match c.spawn() {
         Ok(mut ch) => ch.wait().map(crate::children::status_rc).unwrap_or(2),
         Err(e) => {
-            let why = if e.kind() == std::io::ErrorKind::NotFound { b"not found".to_vec() } else { e.to_string().split(" (os error").next().unwrap_or_default().as_bytes().to_vec() };
+            let why = if e.kind() == std::io::ErrorKind::NotFound {
+                b"not found".to_vec()
+            } else {
+                e.to_string()
+                    .split(" (os error")
+                    .next()
+                    .unwrap_or_default()
+                    .as_bytes()
+                    .to_vec()
+            };
             say(&q(&[program, b": ", &why]));
             if e.kind() == std::io::ErrorKind::NotFound {
                 127

@@ -104,7 +104,9 @@ fn quoted(p: &[u8], i: &mut usize) -> u32 {
             let mut v: u32 = 0;
             let mut n = 0;
             while n < 2 {
-                let Some(d) = p.get(*i).and_then(|c| (*c as char).to_digit(16)) else { break };
+                let Some(d) = p.get(*i).and_then(|c| (*c as char).to_digit(16)) else {
+                    break;
+                };
                 v = v * 16 + d;
                 *i += 1;
                 n += 1;
@@ -153,7 +155,10 @@ impl Parser<'_> {
             } else if c == b'[' && p.get(self.i) == Some(&b':') {
                 let rest = &p[self.i + 1..];
                 let end = rest.iter().position(|&x| x == b':');
-                match end.filter(|&e| rest.get(e + 1) == Some(&b']')).and_then(|e| class(&rest[..e]).map(|m| (e, m))) {
+                match end
+                    .filter(|&e| rest.get(e + 1) == Some(&b']'))
+                    .and_then(|e| class(&rest[..e]).map(|m| (e, m)))
+                {
                     Some((e, members)) => {
                         self.i += e + 3;
                         run.extend(members.into_iter().map(|m| (u32::from(m), false)));
@@ -173,7 +178,12 @@ impl Parser<'_> {
         while k < run.len() {
             let (c, esc) = run[k];
             k += 1;
-            if c == u32::from(b'-') && !esc && !out.is_empty() && out.last() != Some(&0) && k < run.len() {
+            if c == u32::from(b'-')
+                && !esc
+                && !out.is_empty()
+                && out.last() != Some(&0)
+                && k < run.len()
+            {
                 let lo = out[out.len() - 1];
                 let (hi, _) = run[k];
                 k += 1;
@@ -193,7 +203,11 @@ impl Parser<'_> {
             return Some(Tok::Empty);
         }
         let s = set_of(out.into_iter().filter_map(|c| u8::try_from(c).ok()));
-        Some(Tok::Class(if negate { [!s[0], !s[1], !s[2], !s[3]] } else { s }))
+        Some(Tok::Class(if negate {
+            [!s[0], !s[1], !s[2], !s[3]]
+        } else {
+            s
+        }))
     }
 
     /// '{' after a digit: {n}, {n,}, or {n,m}; any other shape refuses (None); '{' before no
@@ -205,7 +219,9 @@ impl Parser<'_> {
         }
         let (mut num, mut n, mut digits, mut comma) = (0u64, 0u64, false, false);
         loop {
-            let Some(&c) = p.get(self.i) else { return Some(Err(())) };
+            let Some(&c) = p.get(self.i) else {
+                return Some(Err(()));
+            };
             self.i += 1;
             match c {
                 b'}' => break,
@@ -236,7 +252,9 @@ impl Parser<'_> {
     }
 
     fn next(&mut self) -> Result<Tok, ()> {
-        let Some(&c) = self.p.get(self.i) else { return Ok(Tok::End) };
+        let Some(&c) = self.p.get(self.i) else {
+            return Ok(Tok::End);
+        };
         self.i += 1;
         Ok(match c {
             b'|' => Tok::Or,
@@ -291,10 +309,18 @@ impl Grammar<'_> {
     /// A primary, then the atoms a concatenation takes (never a ^ after the first).
     fn concat(&mut self) -> Result<Ast, ()> {
         let mut v = vec![self.primary()?];
-        while matches!(self.tok, Tok::Char(_) | Tok::Dot | Tok::Class(_) | Tok::Empty | Tok::Dollar | Tok::Open) || self.stray_close() {
+        while matches!(
+            self.tok,
+            Tok::Char(_) | Tok::Dot | Tok::Class(_) | Tok::Empty | Tok::Dollar | Tok::Open
+        ) || self.stray_close()
+        {
             v.push(self.primary()?);
         }
-        Ok(if v.len() == 1 { v.pop().unwrap_or(Ast::Empty) } else { Ast::Cat(v) })
+        Ok(if v.len() == 1 {
+            v.pop().unwrap_or(Ast::Empty)
+        } else {
+            Ast::Cat(v)
+        })
     }
 
     /// A ')' with no group open, which awk reads as a character.
@@ -335,7 +361,11 @@ impl Grammar<'_> {
             Tok::Open => {
                 self.depth += 1;
                 self.advance()?;
-                let inner = if matches!(self.tok, Tok::Close) { Ast::Empty } else { self.regexp()? };
+                let inner = if matches!(self.tok, Tok::Close) {
+                    Ast::Empty
+                } else {
+                    self.regexp()?
+                };
                 if !matches!(self.tok, Tok::Close) {
                     return Err(());
                 }
@@ -360,7 +390,9 @@ impl Grammar<'_> {
                 Tok::Rep(lo, hi) => {
                     let each = steps(&a);
                     let mut units = written_out(a, lo, hi);
-                    self.grown = self.grown.saturating_add(units.iter().map(steps).sum::<usize>().saturating_sub(each));
+                    self.grown = self.grown.saturating_add(
+                        units.iter().map(steps).sum::<usize>().saturating_sub(each),
+                    );
                     if self.grown > MAX_PROGRAM {
                         return Err(());
                     }
@@ -510,7 +542,12 @@ impl Ere {
         let ast = if pattern.is_empty() {
             Ast::Empty
         } else {
-            let mut g = Grammar { lex: Parser { p: pattern, i: 0 }, tok: Tok::End, depth: 0, grown: 0 };
+            let mut g = Grammar {
+                lex: Parser { p: pattern, i: 0 },
+                tok: Tok::End,
+                depth: 0,
+                grown: 0,
+            };
             g.advance().ok()?;
             let a = g.regexp().ok()?;
             if !matches!(g.tok, Tok::End) {
@@ -518,10 +555,16 @@ impl Ere {
             }
             a
         };
-        let mut c = Compiler { prog: Vec::new(), sets: Vec::new() };
+        let mut c = Compiler {
+            prog: Vec::new(),
+            sets: Vec::new(),
+        };
         c.compile(&ast).ok()?;
         c.emit(Inst::Match).ok()?;
-        Some(Ere { prog: c.prog, sets: c.sets })
+        Some(Ere {
+            prog: c.prog,
+            sets: c.sets,
+        })
     }
 
     /// Whether the pattern matches anywhere in the line: a thread starts before every symbol but
@@ -564,7 +607,14 @@ impl Ere {
     }
 
     /// The epsilon closure of pc at the position into the list: true when it reaches Match.
-    fn add(&self, pc: usize, pos: usize, list: &mut Vec<usize>, seen: &mut [usize], stack: &mut Vec<usize>) -> bool {
+    fn add(
+        &self,
+        pc: usize,
+        pos: usize,
+        list: &mut Vec<usize>,
+        seen: &mut [usize],
+        stack: &mut Vec<usize>,
+    ) -> bool {
         stack.push(pc);
         while let Some(pc) = stack.pop() {
             if seen[pc] == pos {
@@ -601,14 +651,32 @@ mod tests {
         assert!(m("^git (diff|show)( |$)", "git diff HEAD"));
         assert!(m("^git (diff|show)( |$)", "git show"));
         assert!(!m("^git (diff|show)( |$)", "git showx"));
-        assert!(m("^(total [0-9]+|[-dcbpls][-rwxStTsST]{9}[@+]?[ \\t]+[0-9]+)", "drwxr-xr-x@ 5 me"));
-        assert!(m("^(total [0-9]+|[-dcbpls][-rwxStTsST]{9}[@+]?[ \\t]+[0-9]+)", "-rw-r--r--\t1 x"));
-        assert!(!m("^(total [0-9]+|[-dcbpls][-rwxStTsST]{9}[@+]?[ \\t]+[0-9]+)", "-rw-r--r 1 x"));
-        assert!(m("(:[0-9]+:[0-9]+: (fatal )?error:|^error)", "a.c:1:2: error: x"));
-        assert!(m("(:[0-9]+:[0-9]+: (fatal )?error:|^error)", "error[E0308]"));
+        assert!(m(
+            "^(total [0-9]+|[-dcbpls][-rwxStTsST]{9}[@+]?[ \\t]+[0-9]+)",
+            "drwxr-xr-x@ 5 me"
+        ));
+        assert!(m(
+            "^(total [0-9]+|[-dcbpls][-rwxStTsST]{9}[@+]?[ \\t]+[0-9]+)",
+            "-rw-r--r--\t1 x"
+        ));
+        assert!(!m(
+            "^(total [0-9]+|[-dcbpls][-rwxStTsST]{9}[@+]?[ \\t]+[0-9]+)",
+            "-rw-r--r 1 x"
+        ));
+        assert!(m(
+            "(:[0-9]+:[0-9]+: (fatal )?error:|^error)",
+            "a.c:1:2: error: x"
+        ));
+        assert!(m(
+            "(:[0-9]+:[0-9]+: (fatal )?error:|^error)",
+            "error[E0308]"
+        ));
         assert!(!m("(:[0-9]+:[0-9]+: (fatal )?error:|^error)", "an error"));
         assert!(m("^[ \\t]*(✓|❯|×)", "  ✓ ok"));
-        assert!(m("[(][0-9]+,[0-9]+[)]: (error|warning) TS[0-9]+:", "a.ts(1,2): error TS2322: x"));
+        assert!(m(
+            "[(][0-9]+,[0-9]+[)]: (error|warning) TS[0-9]+:",
+            "a.ts(1,2): error TS2322: x"
+        ));
         assert!(m("^(python3? -m )?pytest( |$)", "python -m pytest -q"));
     }
 
@@ -631,7 +699,13 @@ mod tests {
         assert!(!m("[^]a]", "]"));
         assert!(m("[a-]", "-"));
         assert!(m("[z-a]", "") && !m("^[z-a]$", "z"));
-        assert!(m("a\\0", "xa") && !m("a\\0", "ab") && m("\\", "") && m("[a\\0b]", "a") && !m("[a\\0b]", "b"));
+        assert!(
+            m("a\\0", "xa")
+                && !m("a\\0", "ab")
+                && m("\\", "")
+                && m("[a\\0b]", "a")
+                && !m("[a\\0b]", "b")
+        );
         assert!(Ere::new(b"\\777").is_some_and(|e| !e.is_match(b"\xff")));
         assert!(m("a)", "a)") && m("(a))", "a)") && m("^)", ")") && Ere::new(b"(a|))").is_none());
         assert!(m("\\.", "."));

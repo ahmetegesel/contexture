@@ -104,11 +104,17 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             }
             _ => {
                 if let Some((name, v)) = eq_flag(a) {
-                    if matches!(name, b"goal" | b"branch" | b"writes" | b"rhythm" | b"substrate") {
+                    if matches!(
+                        name,
+                        b"goal" | b"branch" | b"writes" | b"rhythm" | b"substrate"
+                    ) {
                         if let Err(rc) = once(&lbl, &mut b, name, v) {
                             return rc;
                         }
-                    } else if matches!(name, b"scope" | b"report" | b"ref" | b"task" | b"decision" | b"fact") {
+                    } else if matches!(
+                        name,
+                        b"scope" | b"report" | b"ref" | b"task" | b"decision" | b"fact"
+                    ) {
                         many(&mut b, name, v);
                     } else {
                         return wire::unknown(&lbl, a);
@@ -123,11 +129,23 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
 
     let mut missing: Vec<u8> = Vec::new();
     for (name, purpose) in [
-        (b"goal".as_slice(), b"the deliverable or decision the lane feeds, and where it stops".as_slice()),
-        (b"branch", b"the checkout or worktree and its branch, at a commit"),
-        (b"writes", b"read only, or the roots it edits and how it commits"),
+        (
+            b"goal".as_slice(),
+            b"the deliverable or decision the lane feeds, and where it stops".as_slice(),
+        ),
+        (
+            b"branch",
+            b"the checkout or worktree and its branch, at a commit",
+        ),
+        (
+            b"writes",
+            b"read only, or the roots it edits and how it commits",
+        ),
         (b"scope", b"a step or question with its exit condition"),
-        (b"report", b"a section the report owes: its name and what it carries"),
+        (
+            b"report",
+            b"a section the report owes: its name and what it carries",
+        ),
     ] {
         let n = match name {
             b"goal" => !b.goal.is_empty(),
@@ -145,15 +163,28 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         missing.extend_from_slice(&cat(&[b"--", name, b" (", purpose, b")"]));
     }
     if !missing.is_empty() {
-        return fail(&lbl, &cat(&[b"missing ", &missing, b"; the brief comes only as flags, stdin is never read: ctx lane help create"]));
+        return fail(
+            &lbl,
+            &cat(&[
+                b"missing ",
+                &missing,
+                b"; the brief comes only as flags, stdin is never read: ctx lane help create",
+            ]),
+        );
     }
 
     for (f, v) in &b.order {
         if v.contains(&b'\r') {
-            return fail(&lbl, &cat(&[b"--", f, b" holds a carriage return; the dialect is LF"]));
+            return fail(
+                &lbl,
+                &cat(&[b"--", f, b" holds a carriage return; the dialect is LF"]),
+            );
         }
         if v.contains(&b'\n') {
-            return fail(&lbl, &cat(&[b"--", f, b" holds a newline; each value is one line"]));
+            return fail(
+                &lbl,
+                &cat(&[b"--", f, b" holds a newline; each value is one line"]),
+            );
         }
         if !records::utf8_ok(v) {
             return fail(&lbl, &cat(&[f, b" is not valid UTF-8"]));
@@ -197,10 +228,27 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
         if let Some(slug) = t.strip_prefix(b"backlog#") {
             if wire::slug_ok(slug) {
-                return fail(&lbl, &cat(&[b"malformed task '", t, b"': a task is unit#<unit>/task/<slug>; write unit#", &unit, b"/task/", slug]));
+                return fail(
+                    &lbl,
+                    &cat(&[
+                        b"malformed task '",
+                        t,
+                        b"': a task is unit#<unit>/task/<slug>; write unit#",
+                        &unit,
+                        b"/task/",
+                        slug,
+                    ]),
+                );
             }
         }
-        return fail(&lbl, &cat(&[b"malformed task '", t, b"': a task is unit#<unit>/task/<slug>"]));
+        return fail(
+            &lbl,
+            &cat(&[
+                b"malformed task '",
+                t,
+                b"': a task is unit#<unit>/task/<slug>",
+            ]),
+        );
     }
     for d in &b.decisions {
         let ok = d.strip_prefix(b"unit#").is_some_and(|r| {
@@ -215,10 +263,27 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
         if let Some(slug) = d.strip_prefix(b"journal#") {
             if wire::slug_ok(slug) {
-                return fail(&lbl, &cat(&[b"malformed decision '", d, b"': a decision is unit#<unit>/entry/<slug>; write unit#", &unit, b"/entry/", slug]));
+                return fail(
+                    &lbl,
+                    &cat(&[
+                        b"malformed decision '",
+                        d,
+                        b"': a decision is unit#<unit>/entry/<slug>; write unit#",
+                        &unit,
+                        b"/entry/",
+                        slug,
+                    ]),
+                );
             }
         }
-        return fail(&lbl, &cat(&[b"malformed decision '", d, b"': a decision is unit#<unit>/entry/<slug>"]));
+        return fail(
+            &lbl,
+            &cat(&[
+                b"malformed decision '",
+                d,
+                b"': a decision is unit#<unit>/entry/<slug>",
+            ]),
+        );
     }
     if !b.rhythm.is_empty() {
         if let Err(rc) = crate::rhythm::stamp_check(root, &b.rhythm) {
@@ -230,13 +295,19 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
 
     let doc = recipe(&b, &unit, &lane);
-    let cargs: Vec<Vec<u8>> = if b.replace { vec![lane.clone(), b"replace".to_vec()] } else { vec![lane.clone()] };
+    let cargs: Vec<Vec<u8>> = if b.replace {
+        vec![lane.clone(), b"replace".to_vec()]
+    } else {
+        vec![lane.clone()]
+    };
     let a = wire::call_doc(root, b"lane.create", &unit, &cargs, doc);
     if a.rc != 0 {
         return wire::through(&a);
     }
     let act: &[u8] = if b.replace { b"replaced" } else { b"created" };
-    wire::out(&cat(&[b"lane ", act, b": ", &lane, b" in ", &unit, b"\n\n"]));
+    wire::out(&cat(&[
+        b"lane ", act, b": ", &lane, b" in ", &unit, b"\n\n",
+    ]));
     wire::out(b"dispatch prompt (the subagent's launch message; never stored):\n");
     let mut prompt = cat(&[
         b"You are a dispatched subagent working lane ",
@@ -271,7 +342,12 @@ fn once(lbl: &[u8], b: &mut Brief, name: &[u8], v: Vec<u8>) -> Result<(), i32> {
         _ => &mut b.substrate,
     };
     if !set.is_empty() {
-        line(&cat(&[lbl, b": error: --", name, b" given twice; it takes one value (ERR_INVALID_ARGUMENT)"]));
+        line(&cat(&[
+            lbl,
+            b": error: --",
+            name,
+            b" given twice; it takes one value (ERR_INVALID_ARGUMENT)",
+        ]));
         return Err(1);
     }
     *set = v.clone();
@@ -318,7 +394,13 @@ fn section_name(v: &[u8]) -> Vec<u8> {
 fn section_fix(name: &[u8]) -> Vec<u8> {
     let mut out: Vec<u8> = name
         .iter()
-        .map(|&c| if c.is_ascii_alphanumeric() || c == b'_' || c == b'-' { c } else { b'-' })
+        .map(|&c| {
+            if c.is_ascii_alphanumeric() || c == b'_' || c == b'-' {
+                c
+            } else {
+                b'-'
+            }
+        })
         .collect();
     if out.first().is_none_or(|c| !c.is_ascii_alphanumeric()) {
         out = cat(&[b"SECTION-", &out]);
@@ -327,7 +409,17 @@ fn section_fix(name: &[u8]) -> Vec<u8> {
 }
 
 fn recipe(b: &Brief, unit: &[u8], lane: &[u8]) -> Vec<u8> {
-    let mut o = cat(&[b"@recipe ", lane, b"\n  UNIT: ", unit, b"\n  LANE: ", lane, b"\n  BRANCH: ", &b.branch, b"\n"]);
+    let mut o = cat(&[
+        b"@recipe ",
+        lane,
+        b"\n  UNIT: ",
+        unit,
+        b"\n  LANE: ",
+        lane,
+        b"\n  BRANCH: ",
+        &b.branch,
+        b"\n",
+    ]);
     if !b.rhythm.is_empty() {
         o.extend_from_slice(&cat(&[b"  RHYTHM: ", &b.rhythm, b"\n"]));
     }
@@ -414,7 +506,9 @@ fn recipe(b: &Brief, unit: &[u8], lane: &[u8]) -> Vec<u8> {
     for r in &b.report {
         o.extend_from_slice(&cat(&[b"  ", r, b"\n"]));
     }
-    o.extend_from_slice(b"  The report and the journal land no matter the outcome; return a short summary only.\n");
+    o.extend_from_slice(
+        b"  The report and the journal land no matter the outcome; return a short summary only.\n",
+    );
     o
 }
 

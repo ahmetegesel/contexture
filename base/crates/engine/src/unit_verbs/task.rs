@@ -12,7 +12,10 @@ use super::write_wire::{self, Payload};
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let Some(sub) = args.first() else {
-        return wire::usage(&[b"usage: ctx unit task <subcommand> <unit> [args...]", b"subcommands: add, update, start, complete, reopen, drop, list, show"]);
+        return wire::usage(&[
+            b"usage: ctx unit task <subcommand> <unit> [args...]",
+            b"subcommands: add, update, start, complete, reopen, drop, list, show",
+        ]);
     };
     let rest = &args[1..];
     match sub.as_slice() {
@@ -104,7 +107,11 @@ fn field(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         return 1;
     }
     if !wire::slug_ok(&slug) {
-        line(&cat(&[b"task: error: malformed task slug '", &slug, b"' (letters, digits, underscore, dash; starts alphanumeric) (ERR_INVALID_ARGUMENT)"]));
+        line(&cat(&[
+            b"task: error: malformed task slug '",
+            &slug,
+            b"' (letters, digits, underscore, dash; starts alphanumeric) (ERR_INVALID_ARGUMENT)",
+        ]));
         return 1;
     }
     if sub == b"add" && objective.is_empty() {
@@ -117,13 +124,19 @@ fn field(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             return 1;
         }
     }
-    if let Some(rc) = write_wire::no_nl(b"--objective", &objective).or_else(|| write_wire::no_nl(b"--refs", &refs)) {
+    if let Some(rc) = write_wire::no_nl(b"--objective", &objective)
+        .or_else(|| write_wire::no_nl(b"--refs", &refs))
+    {
         return rc;
     }
     let mut p = Payload::new(b"task");
     if sub == b"add" {
         let mut staged = p.kv(root, b"objective", &objective);
-        for (k, v) in [(b"desc".as_slice(), &desc), (b"criteria", &criteria), (b"details", &details)] {
+        for (k, v) in [
+            (b"desc".as_slice(), &desc),
+            (b"criteria", &criteria),
+            (b"details", &details),
+        ] {
             if !v.is_empty() && staged.is_ok() {
                 staged = p.kv(root, k, v);
             }
@@ -143,7 +156,15 @@ fn field(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         } else {
             out(&cat(&[b"task added: ", &slug, b" (TODO)\n"]));
         }
-        if !write_wire::point(root, b"task-landing", &[(b"CTX_UNIT", unit), (b"CTX_ACT", b"add"), (b"CTX_SLUGS", &slug)]) {
+        if !write_wire::point(
+            root,
+            b"task-landing",
+            &[
+                (b"CTX_UNIT", unit),
+                (b"CTX_ACT", b"add"),
+                (b"CTX_SLUGS", &slug),
+            ],
+        ) {
             line(b"ERROR: task-landing point failed (block hook)");
             return 1;
         }
@@ -157,7 +178,11 @@ fn field(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         }
         nfield = 1;
     }
-    for (k, v) in [(b"desc".as_slice(), &desc), (b"criteria", &criteria), (b"details", &details)] {
+    for (k, v) in [
+        (b"desc".as_slice(), &desc),
+        (b"criteria", &criteria),
+        (b"details", &details),
+    ] {
         if !v.is_empty() {
             if let Err(rc) = p.kv(root, k, v) {
                 return rc;
@@ -242,7 +267,11 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         i += 1;
     }
     if !wire::slug_ok(slug) {
-        line(&cat(&[b"task: error: malformed task slug '", slug, b"' (letters, digits, underscore, dash; starts alphanumeric) (ERR_INVALID_ARGUMENT)"]));
+        line(&cat(&[
+            b"task: error: malformed task slug '",
+            slug,
+            b"' (letters, digits, underscore, dash; starts alphanumeric) (ERR_INVALID_ARGUMENT)",
+        ]));
         return 1;
     }
     match sub {
@@ -250,7 +279,11 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             if let Some(rc) = write_wire::scratch(root) {
                 return rc;
             }
-            let func: &[u8] = if sub == b"start" { b"task.start" } else { b"task.reopen" };
+            let func: &[u8] = if sub == b"start" {
+                b"task.start"
+            } else {
+                b"task.reopen"
+            };
             let a = wire::call(root, func, unit, &[slug.clone()], HashMap::new());
             if a.rc != 0 {
                 return wire::through(&a);
@@ -262,7 +295,11 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             } else {
                 out(&cat(&[b"task reopened: ", slug, b" (TODO)\n"]));
             }
-            if !write_wire::point(root, b"task-landing", &[(b"CTX_UNIT", unit), (b"CTX_ACT", sub), (b"CTX_SLUGS", slug)]) {
+            if !write_wire::point(
+                root,
+                b"task-landing",
+                &[(b"CTX_UNIT", unit), (b"CTX_ACT", sub), (b"CTX_SLUGS", slug)],
+            ) {
                 line(b"ERROR: task-landing point failed (block hook)");
                 return 1;
             }
@@ -280,7 +317,13 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             if json {
                 return wire::ok(&a, &a.out);
             }
-            match wire::view(&a.out, &Inputs { view: b"task_show".to_vec(), ..Inputs::default() }) {
+            match wire::view(
+                &a.out,
+                &Inputs {
+                    view: b"task_show".to_vec(),
+                    ..Inputs::default()
+                },
+            ) {
                 Ok(r) => wire::ok(&a, &r.out),
                 Err(rc) => rc,
             }
@@ -298,7 +341,10 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 return rc;
             }
             let mut p = Payload::new(b"task");
-            if let Err(rc) = p.kv(root, b"evidence", &evidence).and_then(|_| p.kv(root, b"date", &write_wire::today())) {
+            if let Err(rc) = p
+                .kv(root, b"evidence", &evidence)
+                .and_then(|_| p.kv(root, b"date", &write_wire::today()))
+            {
                 return rc;
             }
             let a = wire::call(root, b"task.complete", unit, &[slug.clone()], p.into_map());
@@ -310,7 +356,15 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             } else {
                 out(&cat(&[b"task completed: ", slug, b" (DONE)\n"]));
             }
-            if !write_wire::point(root, b"task-landing", &[(b"CTX_UNIT", unit), (b"CTX_ACT", b"complete"), (b"CTX_SLUGS", slug)]) {
+            if !write_wire::point(
+                root,
+                b"task-landing",
+                &[
+                    (b"CTX_UNIT", unit),
+                    (b"CTX_ACT", b"complete"),
+                    (b"CTX_SLUGS", slug),
+                ],
+            ) {
                 line(b"ERROR: task-landing point failed (block hook)");
                 return 1;
             }
@@ -326,7 +380,10 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 return rc;
             }
             let mut p = Payload::new(b"task");
-            if let Err(rc) = p.kv(root, b"reason", &reason).and_then(|_| p.kv(root, b"date", &write_wire::today())) {
+            if let Err(rc) = p
+                .kv(root, b"reason", &reason)
+                .and_then(|_| p.kv(root, b"date", &write_wire::today()))
+            {
                 return rc;
             }
             let a = wire::call(root, b"task.drop", unit, &[slug.clone()], p.into_map());
@@ -338,7 +395,15 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             } else {
                 out(&cat(&[b"task dropped: ", slug, b"\n"]));
             }
-            if !write_wire::point(root, b"task-landing", &[(b"CTX_UNIT", unit), (b"CTX_ACT", b"drop"), (b"CTX_SLUGS", slug)]) {
+            if !write_wire::point(
+                root,
+                b"task-landing",
+                &[
+                    (b"CTX_UNIT", unit),
+                    (b"CTX_ACT", b"drop"),
+                    (b"CTX_SLUGS", slug),
+                ],
+            ) {
                 line(b"ERROR: task-landing point failed (block hook)");
                 return 1;
             }
@@ -381,7 +446,11 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
         b"progress" | b"in_progress" | b"IN_PROGRESS" => b"IN_PROGRESS",
         b"done" | b"DONE" => b"DONE",
         _ => {
-            line(&cat(&[b"task list: error: unknown status '", &filter, b"' (todo, progress, done, all) (ERR_INVALID_ARGUMENT)"]));
+            line(&cat(&[
+                b"task list: error: unknown status '",
+                &filter,
+                b"' (todo, progress, done, all) (ERR_INVALID_ARGUMENT)",
+            ]));
             return 1;
         }
     };
@@ -395,7 +464,13 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if json {
         return wire::ok(&a, &a.out);
     }
-    match wire::view(&a.out, &Inputs { view: b"task_list".to_vec(), ..Inputs::default() }) {
+    match wire::view(
+        &a.out,
+        &Inputs {
+            view: b"task_list".to_vec(),
+            ..Inputs::default()
+        },
+    ) {
         Ok(r) => wire::ok(&a, &r.out),
         Err(rc) => rc,
     }
@@ -403,7 +478,13 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
 
 /// refs_payload: the REFS list split on blanks and commas, each a full address whose target
 /// exists, one per payload line.
-fn refs_payload(root: &[u8], label: &[u8], unit: &[u8], value: &[u8], p: &mut Payload) -> Option<i32> {
+fn refs_payload(
+    root: &[u8],
+    label: &[u8],
+    unit: &[u8],
+    value: &[u8],
+    p: &mut Payload,
+) -> Option<i32> {
     let split = refs_split(value);
     for r in &split {
         if let Some(rc) = refs_wire::ok(root, label, r, unit) {
@@ -425,9 +506,16 @@ fn refs_split(value: &[u8]) -> Vec<Vec<u8>> {
     if s.get(lead) == Some(&b'[') {
         s = &s[lead + 1..];
     }
-    let tail = s.iter().rev().take_while(|&&c| c == b' ' || c == b'\t').count();
+    let tail = s
+        .iter()
+        .rev()
+        .take_while(|&&c| c == b' ' || c == b'\t')
+        .count();
     if tail < s.len() && s[s.len() - tail - 1] == b']' {
         s = &s[..s.len() - tail - 1];
     }
-    s.split(|&c| c == b',' || c == b' ' || c == b'\t').filter(|e| !e.is_empty()).map(|e| e.to_vec()).collect()
+    s.split(|&c| c == b',' || c == b' ' || c == b'\t')
+        .filter(|e| !e.is_empty())
+        .map(|e| e.to_vec())
+        .collect()
 }

@@ -18,10 +18,15 @@ fn input(label: &[u8], relay: &[u8]) -> Result<Box<dyn Read>, i32> {
     let seam = env_bytes("CTX_PACKAGE_TTY");
     if !seam.is_empty() {
         if !is_file(&seam) || !readable(&seam) {
-            ask(&q(&[label, b": the answer cannot be read: CTX_PACKAGE_TTY names no readable file\n"]));
+            ask(&q(&[
+                label,
+                b": the answer cannot be read: CTX_PACKAGE_TTY names no readable file\n",
+            ]));
             return Err(2);
         }
-        return std::fs::File::open(path_of(&seam)).map(|f| Box::new(f) as Box<dyn Read>).map_err(|_| 2);
+        return std::fs::File::open(path_of(&seam))
+            .map(|f| Box::new(f) as Box<dyn Read>)
+            .map_err(|_| 2);
     }
     if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
         ask(&q(&[label, b": ", relay, b"\n"]));
@@ -47,21 +52,49 @@ fn line(r: &mut dyn Read) -> Option<Vec<u8>> {
 }
 
 /// The chosen word, or the exit code of a question no one answered (its line printed).
-pub fn choose(label: &[u8], subject: &[u8], w1: &[u8], f1: &[u8], w2: &[u8], f2: &[u8]) -> Result<Vec<u8>, i32> {
+pub fn choose(
+    label: &[u8],
+    subject: &[u8],
+    w1: &[u8],
+    f1: &[u8],
+    w2: &[u8],
+    f2: &[u8],
+) -> Result<Vec<u8>, i32> {
     let relay = q(&[subject, b"; this needs the human's answer, ", w1, b" (", f1, b") or ", w2, b" (", f2, b"): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)"]);
     let mut r = input(label, &relay)?;
     let mut prompt = q(&[label, b": ", subject, b"; answer ", w1, b" or ", w2, b": "]);
     loop {
         ask(&prompt);
         let Some(l) = line(&mut r) else {
-            ask(&q(&[b"\n", label, b": no answer was read; answer ", w1, b" or ", w2, b", or run it again with ", f1, b" or ", f2, b" as the human chooses\n"]));
+            ask(&q(&[
+                b"\n",
+                label,
+                b": no answer was read; answer ",
+                w1,
+                b" or ",
+                w2,
+                b", or run it again with ",
+                f1,
+                b" or ",
+                f2,
+                b" as the human chooses\n",
+            ]));
             return Err(1);
         };
         let l: Vec<u8> = l.into_iter().filter(|c| !b" \t\r".contains(c)).collect();
         if l == w1 || l == w2 {
             return Ok(l);
         }
-        prompt = q(&[label, b": '", &l, b"' is no answer; answer ", w1, b" or ", w2, b": "]);
+        prompt = q(&[
+            label,
+            b": '",
+            &l,
+            b"' is no answer; answer ",
+            w1,
+            b" or ",
+            w2,
+            b": ",
+        ]);
     }
 }
 
@@ -73,7 +106,13 @@ pub fn value_of(label: &[u8], subject: &[u8], flag: &[u8]) -> Result<Vec<u8>, i3
     loop {
         ask(&prompt);
         let Some(l) = line(&mut r) else {
-            ask(&q(&[b"\n", label, b": no answer was read; answer a value, or run it again with ", flag, b" as the human chooses\n"]));
+            ask(&q(&[
+                b"\n",
+                label,
+                b": no answer was read; answer a value, or run it again with ",
+                flag,
+                b" as the human chooses\n",
+            ]));
             return Err(1);
         };
         let l: Vec<u8> = l.into_iter().filter(|&c| c != b'\r').collect();

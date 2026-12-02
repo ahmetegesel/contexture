@@ -35,11 +35,19 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();
     if cmd == b"capability" || cmd == b"storage.health" {
-        eprintln!("{}: error: unknown function '{}' (ERR_CAPABILITY_UNSUPPORTED)", lossy(&cmd), lossy(&cmd));
+        eprintln!(
+            "{}: error: unknown function '{}' (ERR_CAPABILITY_UNSUPPORTED)",
+            lossy(&cmd),
+            lossy(&cmd)
+        );
         return 2;
     }
     if !known(&cmd) {
-        eprintln!("{}: error: unknown function '{}' (ERR_CAPABILITY_UNSUPPORTED)", lossy(&cmd), lossy(&cmd));
+        eprintln!(
+            "{}: error: unknown function '{}' (ERR_CAPABILITY_UNSUPPORTED)",
+            lossy(&cmd),
+            lossy(&cmd)
+        );
         return 2;
     }
     let store = match Store::new(argv0) {
@@ -67,14 +75,23 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 continue;
             }
             let Some(eq) = line.find('=') else {
-                eprintln!("{}: error: malformed payload line (want key=value) (ERR_INVALID_ARGUMENT)", lossy(&cmd));
+                eprintln!(
+                    "{}: error: malformed payload line (want key=value) (ERR_INVALID_ARGUMENT)",
+                    lossy(&cmd)
+                );
                 return 1;
             };
             if eq < 1 {
-                eprintln!("{}: error: malformed payload line (want key=value) (ERR_INVALID_ARGUMENT)", lossy(&cmd));
+                eprintln!(
+                    "{}: error: malformed payload line (want key=value) (ERR_INVALID_ARGUMENT)",
+                    lossy(&cmd)
+                );
                 return 1;
             }
-            payload.insert(line.as_bytes()[..eq].to_vec(), crate::text::unescape(&line.as_bytes()[eq + 1..]));
+            payload.insert(
+                line.as_bytes()[..eq].to_vec(),
+                crate::text::unescape(&line.as_bytes()[eq + 1..]),
+            );
         }
     }
     let doc_size = docbytes.len();
@@ -112,7 +129,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let mut out = std::io::stdout();
     let _ = out.write_all(&ans);
     let _ = out.flush();
-    if cmd != b"unit.sweep" && notice.windows(b"was read from its deprecated fallback root".len()).any(|w| w == b"was read from its deprecated fallback root") {
+    if cmd != b"unit.sweep"
+        && notice
+            .windows(b"was read from its deprecated fallback root".len())
+            .any(|w| w == b"was read from its deprecated fallback root")
+    {
         let _ = std::io::stderr().write_all(
             b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n",
         );

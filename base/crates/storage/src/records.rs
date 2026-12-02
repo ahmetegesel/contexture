@@ -27,11 +27,21 @@ pub struct Field {
 
 impl Field {
     pub fn line(name: &[u8], values: Vec<Vec<u8>>) -> Field {
-        Field { name: name.to_vec(), shape: Shape::Line, values, body: Vec::new() }
+        Field {
+            name: name.to_vec(),
+            shape: Shape::Line,
+            values,
+            body: Vec::new(),
+        }
     }
 
     pub fn block(name: &[u8], body: Vec<u8>) -> Field {
-        Field { name: name.to_vec(), shape: Shape::Block, values: Vec::new(), body }
+        Field {
+            name: name.to_vec(),
+            shape: Shape::Block,
+            values: Vec::new(),
+            body,
+        }
     }
 }
 
@@ -43,7 +53,9 @@ pub struct Record {
 
 fn name_ok(n: &[u8]) -> bool {
     match n.first() {
-        Some(c) if c.is_ascii_lowercase() => n.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-'),
+        Some(c) if c.is_ascii_lowercase() => n
+            .iter()
+            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-'),
         _ => false,
     }
 }
@@ -119,8 +131,17 @@ pub fn utf8_ok(s: &[u8]) -> bool {
         let cp = match n {
             1 => c as u32,
             2 => ((c as u32 & 0x1f) << 6) | (s[i + 1] as u32 & 0x3f),
-            3 => ((c as u32 & 0x0f) << 12) | ((s[i + 1] as u32 & 0x3f) << 6) | (s[i + 2] as u32 & 0x3f),
-            _ => ((c as u32 & 0x07) << 18) | ((s[i + 1] as u32 & 0x3f) << 12) | ((s[i + 2] as u32 & 0x3f) << 6) | (s[i + 3] as u32 & 0x3f),
+            3 => {
+                ((c as u32 & 0x0f) << 12)
+                    | ((s[i + 1] as u32 & 0x3f) << 6)
+                    | (s[i + 2] as u32 & 0x3f)
+            }
+            _ => {
+                ((c as u32 & 0x07) << 18)
+                    | ((s[i + 1] as u32 & 0x3f) << 12)
+                    | ((s[i + 2] as u32 & 0x3f) << 6)
+                    | (s[i + 3] as u32 & 0x3f)
+            }
         };
         if n > 1 && (!(0x80..=0x10ffff).contains(&cp) || (0xd800..=0xdfff).contains(&cp)) {
             return false;
@@ -170,14 +191,19 @@ pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
         cur = None;
         if let Some(name) = block_header(line) {
             if rec.fields.iter().any(|f| f.name == name) {
-                return Err(Malformed { line: n, message: twice(name) });
+                return Err(Malformed {
+                    line: n,
+                    message: twice(name),
+                });
             }
             rec.fields.push(Field::block(name, Vec::new()));
             body_lines.push(0);
             cur = Some(rec.fields.len() - 1);
             continue;
         }
-        let Some(p) = find(line, b": \"") else { return Err(plain(n)) };
+        let Some(p) = find(line, b": \"") else {
+            return Err(plain(n));
+        };
         if p == 0 || line.len() < p + 3 || line.last() != Some(&b'"') {
             return Err(plain(n));
         }
@@ -189,7 +215,10 @@ pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
         match rec.fields.iter().position(|f| f.name == name) {
             Some(k) => {
                 if rec.fields[k].shape != Shape::Line {
-                    return Err(Malformed { line: n, message: twice(name) });
+                    return Err(Malformed {
+                        line: n,
+                        message: twice(name),
+                    });
                 }
                 rec.fields[k].values.push(value);
             }
@@ -214,7 +243,10 @@ fn twice(name: &[u8]) -> Vec<u8> {
 }
 
 fn plain(n: usize) -> Malformed {
-    Malformed { line: n, message: Vec::new() }
+    Malformed {
+        line: n,
+        message: Vec::new(),
+    }
 }
 
 /// The validator's malformed line message, its own prefix aside.
@@ -251,7 +283,9 @@ impl Record {
     }
 
     pub fn values(&self, name: &[u8]) -> Vec<Vec<u8>> {
-        self.field(name).map(|f| f.values.clone()).unwrap_or_default()
+        self.field(name)
+            .map(|f| f.values.clone())
+            .unwrap_or_default()
     }
 
     /// The record emitted with the declared fields first in declaration order, then every
@@ -293,7 +327,9 @@ impl Record {
                     }
                     out.push(b']');
                 }
-                Shape::Line => out.extend_from_slice(&jesc(f.values.first().unwrap_or(&Vec::new()))),
+                Shape::Line => {
+                    out.extend_from_slice(&jesc(f.values.first().unwrap_or(&Vec::new())))
+                }
             }
         }
         out.push(b'}');
@@ -324,7 +360,8 @@ impl Record {
     /// Every filter line `<field> TAB <escaped value>` names a line field holding that value.
     pub fn matches(&self, filters: &[(Vec<u8>, Vec<u8>)]) -> bool {
         filters.iter().all(|(name, want)| {
-            self.field(name).is_some_and(|f| f.shape == Shape::Line && f.values.iter().any(|v| v == want))
+            self.field(name)
+                .is_some_and(|f| f.shape == Shape::Line && f.values.iter().any(|v| v == want))
         })
     }
 }
@@ -376,11 +413,23 @@ pub fn b64(v: &[u8]) -> Vec<u8> {
     const C: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut o = Vec::with_capacity(v.len().div_ceil(3) * 4);
     for chunk in v.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         o.push(C[(b[0] >> 2) as usize]);
         o.push(C[(((b[0] & 0x03) << 4) | (b[1] >> 4)) as usize]);
-        o.push(if chunk.len() > 1 { C[(((b[1] & 0x0f) << 2) | (b[2] >> 6)) as usize] } else { b'=' });
-        o.push(if chunk.len() > 2 { C[(b[2] & 0x3f) as usize] } else { b'=' });
+        o.push(if chunk.len() > 1 {
+            C[(((b[1] & 0x0f) << 2) | (b[2] >> 6)) as usize]
+        } else {
+            b'='
+        });
+        o.push(if chunk.len() > 2 {
+            C[(b[2] & 0x3f) as usize]
+        } else {
+            b'='
+        });
     }
     o
 }
@@ -391,21 +440,36 @@ mod tests {
 
     #[test]
     fn a_record_reads_and_writes_back_its_escape() {
-        let rec = parse(b"what ::\n  a\n  \n  b\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\\\\c\\n\"\n").unwrap();
+        let rec =
+            parse(b"what ::\n  a\n  \n  b\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\\\\c\\n\"\n")
+                .unwrap();
         assert_eq!(rec.value(b"what"), b"a\n\nb".to_vec());
         assert_eq!(rec.values(b"tags"), vec![b"a".to_vec(), b"b\\c\n".to_vec()]);
         let out = rec.emit(&[b"status".to_vec(), b"what".to_vec()]);
-        assert_eq!(out, b"status: \"OPEN\"\nwhat ::\n  a\n  \n  b\ntags: \"a\"\ntags: \"b\\\\c\\n\"\n");
+        assert_eq!(
+            out,
+            b"status: \"OPEN\"\nwhat ::\n  a\n  \n  b\ntags: \"a\"\ntags: \"b\\\\c\\n\"\n"
+        );
     }
 
     #[test]
     fn a_malformed_record_names_its_line() {
-        for (text, line) in [(b"loose\n".as_slice(), 1usize), (b"a: \"x\"\nloose\n", 2), (b"a ::\n  x\na: \"y\"\n", 3)] {
+        for (text, line) in [
+            (b"loose\n".as_slice(), 1usize),
+            (b"a: \"x\"\nloose\n", 2),
+            (b"a ::\n  x\na: \"y\"\n", 3),
+        ] {
             let e = parse(text).unwrap_err();
             assert_eq!(e.line, line);
         }
-        assert_eq!(parse(b"a ::\n  x\na ::\n  y\n").unwrap_err().message, b"field 'a' appears twice".to_vec());
-        assert_eq!(malformed_message(&plain(2)), b"the record is malformed at line 2".to_vec());
+        assert_eq!(
+            parse(b"a ::\n  x\na ::\n  y\n").unwrap_err().message,
+            b"field 'a' appears twice".to_vec()
+        );
+        assert_eq!(
+            malformed_message(&plain(2)),
+            b"the record is malformed at line 2".to_vec()
+        );
     }
 
     #[test]
@@ -433,8 +497,14 @@ mod tests {
     #[test]
     fn json_and_text_follow_the_store_views() {
         let rec = parse(b"what ::\n  hi\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\"\n").unwrap();
-        assert_eq!(rec.json(&[b"tags".to_vec()]), b"{\"what\":\"hi\",\"status\":\"OPEN\",\"tags\":[\"a\",\"b\"]}".to_vec());
-        assert_eq!(rec.text(b"one"), b"one | status: OPEN | tags: a, b\n".to_vec());
+        assert_eq!(
+            rec.json(&[b"tags".to_vec()]),
+            b"{\"what\":\"hi\",\"status\":\"OPEN\",\"tags\":[\"a\",\"b\"]}".to_vec()
+        );
+        assert_eq!(
+            rec.text(b"one"),
+            b"one | status: OPEN | tags: a, b\n".to_vec()
+        );
         assert!(rec.matches(&[(b"status".to_vec(), b"OPEN".to_vec())]));
         assert!(!rec.matches(&[(b"status".to_vec(), b"open".to_vec())]));
     }

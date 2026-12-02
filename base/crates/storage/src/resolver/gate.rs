@@ -9,7 +9,9 @@ use super::{arm, err_line, held, Res, INVALID, WRITE};
 use crate::keyrule;
 use crate::posix::unescape;
 use crate::store_data;
-use crate::sys::{dirname, env_bytes, is_dir, is_root, mkdir_p, mktemp, path_of, q, readable, writable};
+use crate::sys::{
+    dirname, env_bytes, is_dir, is_root, mkdir_p, mktemp, path_of, q, readable, writable,
+};
 
 pub const CAP: u64 = 16_777_216;
 
@@ -52,7 +54,9 @@ pub struct Staged {
 
 /// The shell's ${s#*\n}: after the first newline, or the whole when it holds none.
 fn after_nl(s: &[u8]) -> &[u8] {
-    s.iter().position(|&c| c == b'\n').map_or(s, |i| &s[i + 1..])
+    s.iter()
+        .position(|&c| c == b'\n')
+        .map_or(s, |i| &s[i + 1..])
 }
 
 /// The shell's ${s%%\n*}: up to the first newline.
@@ -62,7 +66,14 @@ fn upto_nl(s: &[u8]) -> &[u8] {
 
 impl Res {
     fn kv_fail(&self, rc: i32, code: &str, msg: &[u8]) -> ! {
-        err_line(&q(&[&self.method, b": error: ", msg, b" (", code.as_bytes(), b")"]));
+        err_line(&q(&[
+            &self.method,
+            b": error: ",
+            msg,
+            b" (",
+            code.as_bytes(),
+            b")",
+        ]));
         super::bail(rc)
     }
 
@@ -145,7 +156,9 @@ impl Res {
         let mut kept = wire.then(Vec::new);
         let mut buf = vec![0u8; 1 << 16];
         let mut size = 0u64;
-        let Ok(mut input) = crate::sys::stdin_reader() else { self.kv_fail(2, WRITE, b"cannot stage the payload") };
+        let Ok(mut input) = crate::sys::stdin_reader() else {
+            self.kv_fail(2, WRITE, b"cannot stage the payload")
+        };
         loop {
             let n = match input.read(&mut buf) {
                 Ok(0) => break,
@@ -174,7 +187,17 @@ impl Res {
     fn kv_value(&mut self, key: &[u8]) {
         let size = self.kv_stage(false);
         if size > CAP {
-            self.kv_fail(1, INVALID, &q(&[b"the value of key '", key, b"' is ", size.to_string().as_bytes(), b" bytes, past the 16 MiB cap (16777216 bytes)"]));
+            self.kv_fail(
+                1,
+                INVALID,
+                &q(&[
+                    b"the value of key '",
+                    key,
+                    b"' is ",
+                    size.to_string().as_bytes(),
+                    b" bytes, past the 16 MiB cap (16777216 bytes)",
+                ]),
+            );
         }
     }
 
@@ -188,10 +211,28 @@ impl Res {
         let bad = batch_check(&wire, &self.decl.sfx, self.decl.multi);
         self.staged.wire = Some(wire);
         if let Some((n, op, key, size)) = bad {
-            let mut line = q(&[b"store.batch: error: action ", n.to_string().as_bytes(), b" (", &op, b" '", &key, b"'): "]);
+            let mut line = q(&[
+                b"store.batch: error: action ",
+                n.to_string().as_bytes(),
+                b" (",
+                &op,
+                b" '",
+                &key,
+                b"'): ",
+            ]);
             match size {
-                Some(s) => line.extend_from_slice(&q(&[b"the value of key '", &key, b"' is ", s.to_string().as_bytes(), b" bytes, past the 16 MiB cap (16777216 bytes) (ERR_INVALID_ARGUMENT)"])),
-                None => line.extend_from_slice(&q(&[b"malformed key '", &key, b"' (ERR_INVALID_ARGUMENT)"])),
+                Some(s) => line.extend_from_slice(&q(&[
+                    b"the value of key '",
+                    &key,
+                    b"' is ",
+                    s.to_string().as_bytes(),
+                    b" bytes, past the 16 MiB cap (16777216 bytes) (ERR_INVALID_ARGUMENT)",
+                ])),
+                None => line.extend_from_slice(&q(&[
+                    b"malformed key '",
+                    &key,
+                    b"' (ERR_INVALID_ARGUMENT)",
+                ])),
             }
             err_line(&line);
             super::bail(1);
@@ -203,15 +244,21 @@ impl Res {
     pub fn kv_gate(&mut self, a: &[Vec<u8>]) {
         let ns = a.first().cloned().unwrap_or_default();
         match self.method.as_slice() {
-            b"store.get" if a.len() >= 2 => self.kv_check(Mode::Key, &ns, b"malformed key", &a[1..]),
+            b"store.get" if a.len() >= 2 => {
+                self.kv_check(Mode::Key, &ns, b"malformed key", &a[1..])
+            }
             b"store.put" | b"store.delete" if a.len() >= 2 => {
                 self.kv_check(Mode::Key, &ns, b"malformed key", &a[1..2]);
                 if self.method == b"store.put" {
                     self.kv_value(&a[1]);
                 }
             }
-            b"store.list" if a.len() >= 2 && !a[1].is_empty() => self.kv_check(Mode::List, &ns, b"malformed key prefix", &a[1..2]),
-            b"store.promote" if a.len() >= 2 => self.kv_check(Mode::Whole, &ns, b"malformed key prefix", &a[1..2]),
+            b"store.list" if a.len() >= 2 && !a[1].is_empty() => {
+                self.kv_check(Mode::List, &ns, b"malformed key prefix", &a[1..2])
+            }
+            b"store.promote" if a.len() >= 2 => {
+                self.kv_check(Mode::Whole, &ns, b"malformed key prefix", &a[1..2])
+            }
             b"store.cond" if a.len() >= 3 => {
                 self.kv_check(Mode::Key, &ns, b"malformed key", &a[2..3]);
                 if a[1] == b"put" {
@@ -233,11 +280,15 @@ impl Res {
     /// kv_handoff: the staged payload becomes the driver's stdin, its file unlinked before the
     /// exec; from here a signal takes its default action again.
     pub fn kv_handoff(&self) {
-        let Some(file) = self.staged.file.clone() else { return };
+        let Some(file) = self.staged.file.clone() else {
+            return;
+        };
         if !readable(&file) {
             self.kv_fail(2, WRITE, b"cannot stage the payload");
         }
-        let Ok(f) = std::fs::File::open(path_of(&file)) else { self.kv_fail(2, WRITE, b"cannot stage the payload") };
+        let Ok(f) = std::fs::File::open(path_of(&file)) else {
+            self.kv_fail(2, WRITE, b"cannot stage the payload")
+        };
         if !crate::sys::stdin_from(&f) {
             self.kv_fail(2, WRITE, b"cannot stage the payload");
         }
@@ -252,7 +303,11 @@ impl Res {
 /// The batch check over the staged lines: the first failing action, its 1 based number, its
 /// operation, its escaped key, and its decoded size when past the cap; none when every action
 /// passes or a line outside the wire's shape ends the check.
-fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<(usize, Vec<u8>, Vec<u8>, Option<u64>)> {
+fn batch_check(
+    wire: &[u8],
+    sfx: &[u8],
+    multi: bool,
+) -> Option<(usize, Vec<u8>, Vec<u8>, Option<u64>)> {
     struct Act {
         op: Vec<u8>,
         key: Option<Vec<u8>>,
@@ -261,26 +316,27 @@ fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<(usize, Vec<u8>, 
     let mut n = 0usize;
     let mut open: Option<Act> = None;
     // the action that ends: None passes on, Some(Err(())) stops the check passing
-    let shut = |act: Act, n: &mut usize| -> Result<Option<(usize, Vec<u8>, Vec<u8>, Option<u64>)>, ()> {
-        *n += 1;
-        let key = match act.key {
-            Some(k) if !k.is_empty() => k,
-            _ => return Err(()),
-        };
-        if !keyrule::key_ok(&key, sfx, multi) {
-            return Ok(Some((*n, act.op, kr_esc(&key), None)));
-        }
-        if act.op == b"put" {
-            if let Some(v) = act.val {
-                let l = v.len() - v.iter().rev().take_while(|&&c| c == b'=').count();
-                let size = (l as u64) * 3 / 4;
-                if size > CAP {
-                    return Ok(Some((*n, act.op, kr_esc(&key), Some(size))));
+    let shut =
+        |act: Act, n: &mut usize| -> Result<Option<(usize, Vec<u8>, Vec<u8>, Option<u64>)>, ()> {
+            *n += 1;
+            let key = match act.key {
+                Some(k) if !k.is_empty() => k,
+                _ => return Err(()),
+            };
+            if !keyrule::key_ok(&key, sfx, multi) {
+                return Ok(Some((*n, act.op, kr_esc(&key), None)));
+            }
+            if act.op == b"put" {
+                if let Some(v) = act.val {
+                    let l = v.len() - v.iter().rev().take_while(|&&c| c == b'=').count();
+                    let size = (l as u64) * 3 / 4;
+                    if size > CAP {
+                        return Ok(Some((*n, act.op, kr_esc(&key), Some(size))));
+                    }
                 }
             }
-        }
-        Ok(None)
-    };
+            Ok(None)
+        };
     let body = wire.strip_suffix(b"\n").unwrap_or(wire);
     if wire.is_empty() {
         return None;
@@ -301,7 +357,11 @@ fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<(usize, Vec<u8>, 
             if op != b"put" && op != b"delete" {
                 return None;
             }
-            open = Some(Act { op: op.to_vec(), key: None, val: None });
+            open = Some(Act {
+                op: op.to_vec(),
+                key: None,
+                val: None,
+            });
         } else if let Some(k) = line.strip_prefix(b"key=") {
             match open.as_mut() {
                 Some(act) if act.key.is_none() => act.key = Some(unescape(k)),
@@ -350,25 +410,61 @@ mod tests {
     use super::*;
 
     fn check(w: &str) -> Option<(usize, String, String, Option<u64>)> {
-        batch_check(w.as_bytes(), b"", false).map(|(n, o, k, s)| (n, String::from_utf8(o).unwrap(), String::from_utf8(k).unwrap(), s))
+        batch_check(w.as_bytes(), b"", false).map(|(n, o, k, s)| {
+            (
+                n,
+                String::from_utf8(o).unwrap(),
+                String::from_utf8(k).unwrap(),
+                s,
+            )
+        })
     }
 
     #[test]
     fn the_batch_check() {
         assert_eq!(check("action=put\nkey=a\nvalue_b64=QQ==\n"), None);
-        assert_eq!(check("action=put\nkey=a\nvalue_b64=QQ==\naction=delete\nkey=b c\n"), Some((2, "delete".into(), "b c".into(), None)));
-        assert_eq!(check("action=put\r\nkey=a\\nb\r\n\r\n"), Some((1, "put".into(), "a\\nb".into(), None)));
-        assert_eq!(check("action=put\nkey=\naction=delete\nkey=bad key\n"), None, "an empty key stops the check");
+        assert_eq!(
+            check("action=put\nkey=a\nvalue_b64=QQ==\naction=delete\nkey=b c\n"),
+            Some((2, "delete".into(), "b c".into(), None))
+        );
+        assert_eq!(
+            check("action=put\r\nkey=a\\nb\r\n\r\n"),
+            Some((1, "put".into(), "a\\nb".into(), None))
+        );
+        assert_eq!(
+            check("action=put\nkey=\naction=delete\nkey=bad key\n"),
+            None,
+            "an empty key stops the check"
+        );
         assert_eq!(check("action=move\nkey=bad key\n"), None);
         assert_eq!(check("key=bad key\n"), None);
         assert_eq!(check("action=put\nkey=a\nkey=b\n"), None);
-        assert_eq!(check("action=put\nvalue_b64=x\nvalue_b64=y\nkey=bad key"), None);
-        assert_eq!(check("action=delete\nkey=ok\nvalue_b64=QQ==\nnoise\naction=put\nkey=bad key\n"), None);
-        assert_eq!(check("action=put\nkey=bad key"), Some((1, "put".into(), "bad key".into(), None)));
-        let big = format!("action=put\nkey=a\nvalue_b64={}==\n", "A".repeat(22_369_622));
-        assert_eq!(check(&big), None, "a value decoding to the cap itself passes");
+        assert_eq!(
+            check("action=put\nvalue_b64=x\nvalue_b64=y\nkey=bad key"),
+            None
+        );
+        assert_eq!(
+            check("action=delete\nkey=ok\nvalue_b64=QQ==\nnoise\naction=put\nkey=bad key\n"),
+            None
+        );
+        assert_eq!(
+            check("action=put\nkey=bad key"),
+            Some((1, "put".into(), "bad key".into(), None))
+        );
+        let big = format!(
+            "action=put\nkey=a\nvalue_b64={}==\n",
+            "A".repeat(22_369_622)
+        );
+        assert_eq!(
+            check(&big),
+            None,
+            "a value decoding to the cap itself passes"
+        );
         let over = format!("action=put\nkey=a\nvalue_b64={}\n", "A".repeat(22_369_624));
-        assert_eq!(check(&over), Some((1, "put".into(), "a".into(), Some(16_777_218))));
+        assert_eq!(
+            check(&over),
+            Some((1, "put".into(), "a".into(), Some(16_777_218)))
+        );
         let at = format!("action=put\nkey=a\nvalue_b64={}\n", "A".repeat(22_369_621));
         assert_eq!(check(&at), None);
     }
@@ -376,7 +472,9 @@ mod tests {
     #[test]
     fn the_escape_and_the_delete_only_test() {
         assert_eq!(kr_esc(b"a\\b\nc\td\re"), b"a\\\\b\\nc\\td\\re");
-        assert!(deletes_only(b"action=delete\nkey=a\r\naction=delete\nkey=b"));
+        assert!(deletes_only(
+            b"action=delete\nkey=a\r\naction=delete\nkey=b"
+        ));
         assert!(!deletes_only(b"action=delete\nkey=a\naction=put\nkey=b\n"));
         assert!(!deletes_only(b"\n"));
         assert!(!deletes_only(b""));

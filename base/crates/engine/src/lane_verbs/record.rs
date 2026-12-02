@@ -88,14 +88,22 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             return 1;
         }
     }
-    for (f, v) in [(b"--what".as_slice(), &what), (b"--thread", &thread), (b"--slug", &slug)] {
+    for (f, v) in [
+        (b"--what".as_slice(), &what),
+        (b"--thread", &thread),
+        (b"--slug", &slug),
+    ] {
         if v.contains(&b'\n') {
             line(&cat(&[b"ERROR: embedded newline in ", f, b" (one line)"]));
             return 1;
         }
     }
     if thread.is_empty() || thread == b"true" || thread == b"false" {
-        line(&cat(&[b"ERROR: THREAD malformed: [", &thread, b"] (what the lane awaits, or none)"]));
+        line(&cat(&[
+            b"ERROR: THREAD malformed: [",
+            &thread,
+            b"] (what the lane awaits, or none)",
+        ]));
         return 1;
     }
     for r in &refs {
@@ -115,7 +123,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return rc;
     }
     if !slug.is_empty() && !wire::slug_ok(&slug) {
-        line(&cat(&[b"lane record: error: malformed entry slug '", &slug, b"' (ERR_INVALID_ARGUMENT)"]));
+        line(&cat(&[
+            b"lane record: error: malformed entry slug '",
+            &slug,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
         return 1;
     }
 
@@ -148,7 +160,15 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         wire::out(&a.out);
     } else {
         let recorded = write_wire::field(&a.out, b"entry.slug");
-        wire::out(&cat(&[b"lane entry recorded: ", &recorded, b" in ", &unit, b"/", &lane, b"\n"]));
+        wire::out(&cat(&[
+            b"lane entry recorded: ",
+            &recorded,
+            b" in ",
+            &unit,
+            b"/",
+            &lane,
+            b"\n",
+        ]));
     }
     let _ = std::io::Write::write_all(&mut std::io::stderr(), &a.err);
     0

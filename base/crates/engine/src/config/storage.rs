@@ -7,7 +7,9 @@
 use std::process::{Command, Stdio};
 
 use ctx_storage::datafile::awk_fields;
-use ctx_storage::sys::{dirname, env_bytes, glob_names, is_file, os_bytes, path_of, placed, q, searchable};
+use ctx_storage::sys::{
+    dirname, env_bytes, glob_names, is_file, os_bytes, path_of, placed, q, searchable,
+};
 
 use super::{root_dir, schema};
 
@@ -21,9 +23,15 @@ fn resolver(ctx: &[u8]) -> Option<Vec<u8>> {
         return Some(given);
     }
     let root = root_dir(ctx);
-    [placed(&q(&[ctx, b"/storage/scripts/driver-resolver"])), placed(&q(&[&root, b"/base/.contexture/storage/scripts/driver-resolver"]))]
-        .into_iter()
-        .find(|c| is_file(c) && searchable(c))
+    [
+        placed(&q(&[ctx, b"/storage/scripts/driver-resolver"])),
+        placed(&q(&[
+            &root,
+            b"/base/.contexture/storage/scripts/driver-resolver",
+        ])),
+    ]
+    .into_iter()
+    .find(|c| is_file(c) && searchable(c))
 }
 
 /// cfg_storage_core <ctx> <tool> <argument>...: a storage core tool run from the workspace root
@@ -38,12 +46,23 @@ fn core(ctx: &[u8], tool: &[u8], args: &[&[u8]], null_stdin: bool) -> Option<Vec
     }
     for (k, _) in std::env::vars_os() {
         let k = os_bytes(&k);
-        if k.strip_prefix(b"CTX_STORAGE_").is_some_and(|r| r.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_')) {
+        if k.strip_prefix(b"CTX_STORAGE_")
+            .is_some_and(|r| r.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_'))
+        {
             c.env_remove(path_of(&k));
         }
     }
-    c.env_remove("CTX_DIR").env("CTX_ROOT", path_of(&root)).env("CTX_STORE_WORKSPACE", path_of(&root)).current_dir(path_of(&root));
-    c.stdin(if null_stdin { Stdio::null() } else { Stdio::inherit() }).stdout(Stdio::piped()).stderr(Stdio::null());
+    c.env_remove("CTX_DIR")
+        .env("CTX_ROOT", path_of(&root))
+        .env("CTX_STORE_WORKSPACE", path_of(&root))
+        .current_dir(path_of(&root));
+    c.stdin(if null_stdin {
+        Stdio::null()
+    } else {
+        Stdio::inherit()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null());
     ctx_storage::entry::child(&mut c);
     let out = c.output().ok()?;
     out.status.success().then_some(out.stdout)
@@ -54,7 +73,9 @@ fn key_driver(ctx: &[u8], key: &[u8]) -> Option<Vec<u8>> {
     let dir = q(&[ctx, b"/extensions/storage/drivers"]);
     glob_names(&dir, b"config").into_iter().find(|d| {
         let f = q(&[&dir, b"/", d, b"/config"]);
-        d != b"posix" && is_file(&f) && schema::parse_file(&f, b"config").is_ok_and(|ks| ks.iter().any(|k| k.key == key))
+        d != b"posix"
+            && is_file(&f)
+            && schema::parse_file(&f, b"config").is_ok_and(|ks| ks.iter().any(|k| k.key == key))
     })
 }
 
@@ -64,7 +85,8 @@ fn driver_pkg(ctx: &[u8], drv: &[u8]) -> Vec<u8> {
     let dir = q(&[ctx, b"/extensions/.state"]);
     for f in super::state_files(&dir) {
         let b = std::fs::read(path_of(&f)).unwrap_or_default();
-        let (mut p, mut k, mut v): (Option<&[u8]>, Option<&[u8]>, Option<&[u8]>) = (None, None, None);
+        let (mut p, mut k, mut v): (Option<&[u8]>, Option<&[u8]>, Option<&[u8]>) =
+            (None, None, None);
         for l in super::record_lines(&b) {
             match awk_fields(l).as_slice() {
                 [b"package", x] => p = p.or(Some(*x)),
@@ -96,20 +118,35 @@ pub fn hook(unset: bool, key: &[u8], val: &[u8], ctx: &[u8]) -> Result<Option<Ve
         }
         return fail(1, b"storage.driver belongs to the driver package lifecycle: install a driver package (ctx package install <package>) or uninstall it (ctx package uninstall <package>) to change it (ERR_INVALID_ARGUMENT)");
     }
-    let Some(drv) = key_driver(ctx, key) else { return Ok(None) };
+    let Some(drv) = key_driver(ctx, key) else {
+        return Ok(None);
+    };
     let full = q(&[b"storage.", key]);
     if unset {
-        if !matches!(ctx_storage::conf::get_file(&q(&[ctx, b"/config"]), &full), Ok(Some(_))) {
+        if !matches!(
+            ctx_storage::conf::get_file(&q(&[ctx, b"/config"]), &full),
+            Ok(Some(_))
+        ) {
             return Ok(None);
         }
     } else if super::assembly::get_value(ctx, &full).as_deref() == Some(val) {
         return Ok(None);
     }
-    if core(ctx, b"driver-resolver", &[b"move-state"], false).unwrap_or_default().starts_with(b"held") {
+    if core(ctx, b"driver-resolver", &[b"move-state"], false)
+        .unwrap_or_default()
+        .starts_with(b"held")
+    {
         return fail(2, b"storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)");
     }
     let Some(list) = core(ctx, b"store-data", &[b"--list"], false) else {
-        return fail(2, &q(&[b"the declaration listing failed, so whether the driver '", &drv, b"' holds data cannot be read (ERR_STORAGE_READ)"]));
+        return fail(
+            2,
+            &q(&[
+                b"the declaration listing failed, so whether the driver '",
+                &drv,
+                b"' holds data cannot be read (ERR_STORAGE_READ)",
+            ]),
+        );
     };
     for l in ctx_storage::conf::records(&list) {
         let ns = l.split(|&c| c == b'\t').next().unwrap_or_default();
@@ -118,7 +155,16 @@ pub fn hook(unset: bool, key: &[u8], val: &[u8], ctx: &[u8]) -> Result<Option<Ve
         }
         let opt = q(&[b"--driver=", &drv]);
         let Some(keys) = core(ctx, b"driver-resolver", &[&opt, b"store.list", ns], true) else {
-            return fail(2, &q(&[b"listing the namespace '", ns, b"' through the driver '", &drv, b"' failed, so whether it holds data cannot be read (ERR_STORAGE_READ)"]));
+            return fail(
+                2,
+                &q(&[
+                    b"listing the namespace '",
+                    ns,
+                    b"' through the driver '",
+                    &drv,
+                    b"' failed, so whether it holds data cannot be read (ERR_STORAGE_READ)",
+                ]),
+            );
         };
         if ctx_storage::sys::find(&keys, br#""keys":[]"#).is_some() {
             continue;

@@ -33,7 +33,11 @@ fn ctl(c: u8) -> bool {
 
 /// awk's word(): the text before the first space, else before the first tab.
 fn word(s: &[u8]) -> &[u8] {
-    match s.iter().position(|&c| c == b' ').or_else(|| s.iter().position(|&c| c == b'\t')) {
+    match s
+        .iter()
+        .position(|&c| c == b' ')
+        .or_else(|| s.iter().position(|&c| c == b'\t'))
+    {
         Some(i) => &s[..i],
         None => s,
     }
@@ -50,11 +54,16 @@ pub fn integer(s: &[u8]) -> bool {
 
 /// awk's numeric value of a string of the integer shape.
 fn num(s: &[u8]) -> f64 {
-    std::str::from_utf8(s).ok().and_then(|t| t.parse().ok()).unwrap_or(0.0)
+    std::str::from_utf8(s)
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(0.0)
 }
 
 fn key_name(k: &[u8]) -> bool {
-    k.first().is_some_and(u8::is_ascii_lowercase) && k.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
+    k.first().is_some_and(u8::is_ascii_lowercase)
+        && k.iter()
+            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
 }
 
 /// The fields awk's split(s, a, /[ \t]+/) makes: an empty field before a leading run and after a
@@ -127,12 +136,15 @@ pub fn check(k: &Key, val: &[u8]) -> Option<(Vec<u8>, &'static str)> {
             }
             None
         }
-        b"boolean" => (val != b"true" && val != b"false").then(|| (q(&[b"takes true or false, not '", val, b"'"]), SCHEMA)),
+        b"boolean" => (val != b"true" && val != b"false")
+            .then(|| (q(&[b"takes true or false, not '", val, b"'"]), SCHEMA)),
         b"path" => {
             if val.is_empty() {
                 return Some((b"path cannot be empty".to_vec(), SCHEMA));
             }
-            val.iter().any(|&c| ctl(c)).then(|| (b"path holds a control character".to_vec(), INVALID))
+            val.iter()
+                .any(|&c| ctl(c))
+                .then(|| (b"path holds a control character".to_vec(), INVALID))
         }
         t => Some((q(&[b"unknown type ", t]), SCHEMA)),
     }
@@ -158,7 +170,13 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
             continue;
         }
         if let Some(d) = line.strip_prefix(b"  ") {
-            let Some(at) = last else { return Err(q(&[b"line ", n, b": orphaned description line with no preceding key"])) };
+            let Some(at) = last else {
+                return Err(q(&[
+                    b"line ",
+                    n,
+                    b": orphaned description line with no preceding key",
+                ]));
+            };
             let k = &mut keys[at];
             let mut d = d;
             if k.desc.is_empty() {
@@ -169,7 +187,13 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
                 }
             }
             if trim_start(d).is_empty() {
-                return Err(q(&[b"line ", n, b": empty description line for key '", &k.key, b"'"]));
+                return Err(q(&[
+                    b"line ",
+                    n,
+                    b": empty description line for key '",
+                    &k.key,
+                    b"'",
+                ]));
             }
             if !k.desc.is_empty() {
                 k.desc.push(b'\n');
@@ -178,18 +202,38 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
             continue;
         }
         if blank(line[0]) {
-            return Err(q(&[b"line ", n, b": unexpected indentation (descriptions use 2 spaces)"]));
+            return Err(q(&[
+                b"line ",
+                n,
+                b": unexpected indentation (descriptions use 2 spaces)",
+            ]));
         }
         let c = match line.iter().position(|&c| c == b':') {
             Some(c) if c > 0 => c,
-            _ => return Err(q(&[b"line ", n, b": expected <key>: <required|optional> <type> ..."])),
+            _ => {
+                return Err(q(&[
+                    b"line ",
+                    n,
+                    b": expected <key>: <required|optional> <type> ...",
+                ]))
+            }
         };
         let key = &line[..c];
         if key == b"namespace" {
-            return Err(q(&[b"line ", n, b": 'namespace:' is not allowed in a config schema"]));
+            return Err(q(&[
+                b"line ",
+                n,
+                b": 'namespace:' is not allowed in a config schema",
+            ]));
         }
         if !key_name(key) {
-            return Err(q(&[b"line ", n, b": invalid key '", key, b"' (expected ^[a-z][a-z0-9_-]*$)"]));
+            return Err(q(&[
+                b"line ",
+                n,
+                b": invalid key '",
+                key,
+                b"' (expected ^[a-z][a-z0-9_-]*$)",
+            ]));
         }
         if keys.iter().any(|k| k.key == key) {
             return Err(q(&[b"line ", n, b": key '", key, b"' declared twice"]));
@@ -203,14 +247,31 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
         let pres = word(rest);
         let rest = trim_start(&rest[pres.len()..]);
         if pres != b"required" && pres != b"optional" {
-            return Err(fail(&q(&[b"presence must be required or optional, not '", pres, b"'"])));
+            return Err(fail(&q(&[
+                b"presence must be required or optional, not '",
+                pres,
+                b"'",
+            ])));
         }
         let typ = word(rest);
         let mut rest = trim_start(&rest[typ.len()..]);
         if !matches!(typ, b"string" | b"integer" | b"boolean" | b"path") {
-            return Err(fail(&q(&[b"type must be string, integer, boolean, or path, not '", typ, b"'"])));
+            return Err(fail(&q(&[
+                b"type must be string, integer, boolean, or path, not '",
+                typ,
+                b"'",
+            ])));
         }
-        let mut k = Key { key: key.to_vec(), presence: pres.to_vec(), typ: typ.to_vec(), one_of: Vec::new(), min: Vec::new(), max: Vec::new(), default: None, desc: Vec::new() };
+        let mut k = Key {
+            key: key.to_vec(),
+            presence: pres.to_vec(),
+            typ: typ.to_vec(),
+            one_of: Vec::new(),
+            min: Vec::new(),
+            max: Vec::new(),
+            default: None,
+            desc: Vec::new(),
+        };
         let (mut has_oneof, mut has_min, mut has_max) = (false, false, false);
         while !rest.is_empty() {
             let cl = word(rest);
@@ -222,7 +283,9 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
                 if raw.is_empty() {
                     return Err(fail(b"default clause requires a value"));
                 }
-                let Some(v) = parse_val(raw) else { return Err(fail(b"malformed quoted default value")) };
+                let Some(v) = parse_val(raw) else {
+                    return Err(fail(b"malformed quoted default value"));
+                };
                 if v.is_empty() {
                     return Err(fail(b"default clause requires a value"));
                 }
@@ -259,9 +322,17 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
                     if v.iter().any(|&c| blank(c)) {
                         let w = split_blanks(v);
                         if w.len() >= 2 && !w[1].is_empty() {
-                            return Err(fail(&q(&[b"unexpected clause '", w[1], b"' after one-of"])));
+                            return Err(fail(&q(&[
+                                b"unexpected clause '",
+                                w[1],
+                                b"' after one-of",
+                            ])));
                         }
-                        return Err(fail(&q(&[b"one-of value '", v, b"' cannot contain whitespace"])));
+                        return Err(fail(&q(&[
+                            b"one-of value '",
+                            v,
+                            b"' cannot contain whitespace",
+                        ])));
                     }
                 }
                 k.one_of = raw.to_vec();
@@ -285,11 +356,22 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
                 }
                 rest = trim_start(&r[mv.len()..]);
             } else {
-                return Err(fail(&q(&[b"unsupported clause '", cl, b"' for type ", typ])));
+                return Err(fail(&q(&[
+                    b"unsupported clause '",
+                    cl,
+                    b"' for type ",
+                    typ,
+                ])));
             }
         }
         if has_min && has_max && num(&k.min) > num(&k.max) {
-            return Err(fail(&q(&[b"min (", &k.min, b") exceeds max (", &k.max, b")"])));
+            return Err(fail(&q(&[
+                b"min (",
+                &k.min,
+                b") exceeds max (",
+                &k.max,
+                b")",
+            ])));
         }
         if let Some(d) = &k.default {
             if let Some((why, _)) = check(&k, d) {
@@ -304,10 +386,30 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
 
 /// cfg_schema_parse <file> <label>: the declared keys, or the refusal line and its exit code.
 pub fn parse_file(file: &[u8], label: &[u8]) -> Result<Vec<Key>, (i32, Vec<u8>)> {
-    let read = || if is_file(file) && readable(file) { std::fs::read(path_of(file)).ok() } else { None };
-    let Some(b) = read() else { return Err((2, q(&[label, b": error: cannot read schema file (ERR_STORAGE_READ)"]))) };
+    let read = || {
+        if is_file(file) && readable(file) {
+            std::fs::read(path_of(file)).ok()
+        } else {
+            None
+        }
+    };
+    let Some(b) = read() else {
+        return Err((
+            2,
+            q(&[
+                label,
+                b": error: cannot read schema file (ERR_STORAGE_READ)",
+            ]),
+        ));
+    };
     if b.contains(&0) {
-        return Err((1, q(&[label, b": error: schema file contains a NUL byte (ERR_INVALID_ARGUMENT)"])));
+        return Err((
+            1,
+            q(&[
+                label,
+                b": error: schema file contains a NUL byte (ERR_INVALID_ARGUMENT)",
+            ]),
+        ));
     }
     parse_text(&b, label)
 }
@@ -383,16 +485,50 @@ mod tests {
     #[test]
     fn parses_as_the_shell_awk() {
         let k = parse(b"mode: optional string one-of a|b\tdefault a # c\n  description: Picks.\n  More.\nn: optional integer min -1 max 10 default 3\n").unwrap();
-        assert_eq!((k[0].one_of.as_slice(), k[0].default.as_deref(), k[0].desc.as_slice()), (&b"a|b"[..], Some(&b"a"[..]), &b"Picks.\nMore."[..]));
-        assert_eq!((k[1].min.as_slice(), k[1].max.as_slice()), (&b"-1"[..], &b"10"[..]));
-        assert_eq!(err("k: optional\tstring default x\n"), "key 'k': presence must be required or optional, not 'optional\tstring'");
-        assert_eq!(err("k: optional string one-of a| b\n"), "key 'k': unexpected clause 'b' after one-of");
-        assert_eq!(err("k: optional string one-of a |b\n"), "key 'k': one-of value 'a ' cannot contain whitespace");
-        assert_eq!(err("k: optional integer min\n"), "key 'k': min takes an integer, not ''");
-        assert_eq!(err("k: optional integer min 2 max 1\n"), "key 'k': min (2) exceeds max (1)");
-        assert_eq!(err("k: optional string\n  description: \n"), "line 2: empty description line for key 'k'");
-        assert_eq!(err(":x\n"), "line 1: expected <key>: <required|optional> <type> ...");
-        assert_eq!(err("k: optional string\r\r\n"), "line 1 holds a carriage return");
+        assert_eq!(
+            (
+                k[0].one_of.as_slice(),
+                k[0].default.as_deref(),
+                k[0].desc.as_slice()
+            ),
+            (&b"a|b"[..], Some(&b"a"[..]), &b"Picks.\nMore."[..])
+        );
+        assert_eq!(
+            (k[1].min.as_slice(), k[1].max.as_slice()),
+            (&b"-1"[..], &b"10"[..])
+        );
+        assert_eq!(
+            err("k: optional\tstring default x\n"),
+            "key 'k': presence must be required or optional, not 'optional\tstring'"
+        );
+        assert_eq!(
+            err("k: optional string one-of a| b\n"),
+            "key 'k': unexpected clause 'b' after one-of"
+        );
+        assert_eq!(
+            err("k: optional string one-of a |b\n"),
+            "key 'k': one-of value 'a ' cannot contain whitespace"
+        );
+        assert_eq!(
+            err("k: optional integer min\n"),
+            "key 'k': min takes an integer, not ''"
+        );
+        assert_eq!(
+            err("k: optional integer min 2 max 1\n"),
+            "key 'k': min (2) exceeds max (1)"
+        );
+        assert_eq!(
+            err("k: optional string\n  description: \n"),
+            "line 2: empty description line for key 'k'"
+        );
+        assert_eq!(
+            err(":x\n"),
+            "line 1: expected <key>: <required|optional> <type> ..."
+        );
+        assert_eq!(
+            err("k: optional string\r\r\n"),
+            "line 1 holds a carriage return"
+        );
     }
 
     #[test]
@@ -416,11 +552,50 @@ mod tests {
         )
         .unwrap();
         assert_eq!(k.len(), 6);
-        assert_eq!((k[0].key.as_slice(), k[0].presence.as_slice(), k[0].typ.as_slice()), (&b"mode"[..], &b"optional"[..], &b"string"[..]));
-        assert_eq!((k[0].one_of.as_slice(), k[0].default.as_deref(), k[0].desc.as_slice()), (&b"fast|balanced|thorough"[..], Some(&b"balanced"[..]), &b"Selects execution mode."[..]));
-        assert_eq!((k[1].one_of.as_slice(), k[1].default.as_deref(), k[1].desc.as_slice()), (&b"a|b"[..], Some(&b"a"[..]), &b"Tab before default."[..]));
-        assert_eq!((k[2].min.as_slice(), k[2].max.as_slice(), k[2].default.as_deref()), (&b"-1"[..], &b"10"[..], Some(&b"3"[..])));
-        assert_eq!((k[3].presence.as_slice(), k[3].typ.as_slice(), k[3].default.as_deref()), (&b"required"[..], &b"boolean"[..], None));
+        assert_eq!(
+            (
+                k[0].key.as_slice(),
+                k[0].presence.as_slice(),
+                k[0].typ.as_slice()
+            ),
+            (&b"mode"[..], &b"optional"[..], &b"string"[..])
+        );
+        assert_eq!(
+            (
+                k[0].one_of.as_slice(),
+                k[0].default.as_deref(),
+                k[0].desc.as_slice()
+            ),
+            (
+                &b"fast|balanced|thorough"[..],
+                Some(&b"balanced"[..]),
+                &b"Selects execution mode."[..]
+            )
+        );
+        assert_eq!(
+            (
+                k[1].one_of.as_slice(),
+                k[1].default.as_deref(),
+                k[1].desc.as_slice()
+            ),
+            (&b"a|b"[..], Some(&b"a"[..]), &b"Tab before default."[..])
+        );
+        assert_eq!(
+            (
+                k[2].min.as_slice(),
+                k[2].max.as_slice(),
+                k[2].default.as_deref()
+            ),
+            (&b"-1"[..], &b"10"[..], Some(&b"3"[..]))
+        );
+        assert_eq!(
+            (
+                k[3].presence.as_slice(),
+                k[3].typ.as_slice(),
+                k[3].default.as_deref()
+            ),
+            (&b"required"[..], &b"boolean"[..], None)
+        );
         assert_eq!(k[4].default.as_deref(), Some(&b".data/local.db"[..]));
         assert_eq!(k[5].default.as_deref(), Some(&b"hello # world"[..]));
     }
@@ -432,16 +607,34 @@ mod tests {
             ("UpperKey: optional string\n", "invalid key"),
             ("1digit: optional string\n", "invalid key"),
             ("a.b: optional string\n", "invalid key"),
-            ("dup: optional string\ndup: optional integer\n", "declared twice"),
-            ("k: required string default abc\n", "required key cannot declare a default"),
-            ("k: optional string one-of a|b default c\n", "invalid default"),
+            (
+                "dup: optional string\ndup: optional integer\n",
+                "declared twice",
+            ),
+            (
+                "k: required string default abc\n",
+                "required key cannot declare a default",
+            ),
+            (
+                "k: optional string one-of a|b default c\n",
+                "invalid default",
+            ),
             ("k: optional string one-of a||b\n", "empty value"),
             ("k: optional string one-of a\tb|c\n", "control character"),
             ("k: optional string one-of a|b bogus\n", "unexpected clause"),
-            ("k: optional string default foo one-of bar|baz\n", "final clause"),
-            ("k: optional string default \"foo\" one-of bar|baz\n", "malformed quoted default"),
+            (
+                "k: optional string default foo one-of bar|baz\n",
+                "final clause",
+            ),
+            (
+                "k: optional string default \"foo\" one-of bar|baz\n",
+                "malformed quoted default",
+            ),
             ("k: optional integer default 10 min 1\n", "final clause"),
-            ("k: optional string default # only comment\n", "requires a value"),
+            (
+                "k: optional string default # only comment\n",
+                "requires a value",
+            ),
             ("k: optional integer min 10 max 5\n", "exceeds max"),
             ("k: optional integer min abc\n", "integer"),
             ("k: optional integer min 007\n", "integer"),
@@ -452,13 +645,22 @@ mod tests {
             ("k: optional boolean default yes\n", "invalid default"),
             ("k: optional string min 1\n", "unsupported clause"),
             ("k: optional integer one-of 1|2\n", "unsupported clause"),
-            ("  orphaned description\nk: optional string\n", "orphaned description"),
-            ("k: optional string\n\n  orphaned after blank\n", "orphaned description"),
+            (
+                "  orphaned description\nk: optional string\n",
+                "orphaned description",
+            ),
+            (
+                "k: optional string\n\n  orphaned after blank\n",
+                "orphaned description",
+            ),
             (" badindent: optional string\n", "unexpected indentation"),
             ("k: optional string\r\r\n", "holds a carriage return"),
         ] {
             let err = String::from_utf8(parse(body.as_bytes()).err().unwrap()).unwrap();
-            assert!(err.contains(expected), "body {body:?} read {err:?}, not {expected:?}");
+            assert!(
+                err.contains(expected),
+                "body {body:?} read {err:?}, not {expected:?}"
+            );
         }
     }
 
@@ -466,10 +668,15 @@ mod tests {
     fn checks_values_against_type_and_constraints_as_the_shell_did() {
         let k = parse(b"ab: optional string one-of a|b\nr1: optional integer min 1 max 10\nr0: optional integer min 0 max 10\nrn: optional integer min -5 max 10\nrm: optional integer min -10 max 10\nbo: optional boolean\npa: optional path\n").unwrap();
         let key = |name: &str| k.iter().find(|key| key.key == name.as_bytes()).unwrap();
-        let ok = |name: &str, v: &str| assert_eq!(check(key(name), v.as_bytes()), None, "{name}={v}");
+        let ok =
+            |name: &str, v: &str| assert_eq!(check(key(name), v.as_bytes()), None, "{name}={v}");
         let bad = |name: &str, v: &str, why: &str| {
-            let (got, code) = check(key(name), v.as_bytes()).unwrap_or_else(|| panic!("{name}={v} passed"));
-            assert!(String::from_utf8_lossy(&got).contains(why), "{name}={v} read {got:?}");
+            let (got, code) =
+                check(key(name), v.as_bytes()).unwrap_or_else(|| panic!("{name}={v} passed"));
+            assert!(
+                String::from_utf8_lossy(&got).contains(why),
+                "{name}={v} read {got:?}"
+            );
             assert!(code == "ERR_SCHEMA_VIOLATION" || code == "ERR_INVALID_ARGUMENT");
         };
         ok("ab", "a");

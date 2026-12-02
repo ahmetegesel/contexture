@@ -18,7 +18,10 @@ use std::process::Command;
 
 use crate::json::{flatten, lines, listed_keys};
 use crate::keyrule::namespace_ok;
-use crate::sys::{env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, placed, q, readable, searchable, writable};
+use crate::sys::{
+    env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, placed, q, readable, searchable,
+    writable,
+};
 use crate::tool::{self, first_line, locked, relay_parse, run_files, say, slurp};
 
 const BATCH: usize = 200;
@@ -48,7 +51,11 @@ impl Sc {
     }
 
     fn need(&self) -> ! {
-        let m: &[u8] = if self.cmd == b"keys" { b"takes [--driver=<name>] <namespace> <key file>" } else { b"takes [--driver=<name>] <namespace>" };
+        let m: &[u8] = if self.cmd == b"keys" {
+            b"takes [--driver=<name>] <namespace> <key file>"
+        } else {
+            b"takes [--driver=<name>] <namespace>"
+        };
         self.refuse(1, INVALID, m)
     }
 
@@ -64,7 +71,10 @@ impl Sc {
             c.arg(path_of(&q(&[b"--driver=", &self.driver])));
         }
         c.arg(path_of(func)).arg(path_of(&self.ns));
-        c.env_remove("CTX_DIR").env("CTX_ROOT", path_of(&self.ws)).env("PWD", path_of(&self.ws)).env("LC_ALL", "C");
+        c.env_remove("CTX_DIR")
+            .env("CTX_ROOT", path_of(&self.ws))
+            .env("PWD", path_of(&self.ws))
+            .env("LC_ALL", "C");
         c.current_dir(path_of(&self.ws));
         run_files(&mut c, input, out, err)
     }
@@ -86,10 +96,28 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let cmd = a.first().cloned().unwrap_or_default();
     match cmd.as_slice() {
         b"count" | b"namespace" | b"keys" => {}
-        b"" => sc_refuse(b"store-clear", 1, INVALID, b"takes a command: count, namespace, or keys"),
-        _ => sc_refuse(b"store-clear", 1, INVALID, &q(&[b"unknown command '", &cmd, b"' (count, namespace, or keys)"])),
+        b"" => sc_refuse(
+            b"store-clear",
+            1,
+            INVALID,
+            b"takes a command: count, namespace, or keys",
+        ),
+        _ => sc_refuse(
+            b"store-clear",
+            1,
+            INVALID,
+            &q(&[b"unknown command '", &cmd, b"' (count, namespace, or keys)"]),
+        ),
     }
-    let mut sc = Sc { label: q(&[b"store-clear ", &cmd]), cmd, driver: Vec::new(), ns: Vec::new(), ws: Vec::new(), resolver: Vec::new(), scratch: Vec::new() };
+    let mut sc = Sc {
+        label: q(&[b"store-clear ", &cmd]),
+        cmd,
+        driver: Vec::new(),
+        ns: Vec::new(),
+        ws: Vec::new(),
+        resolver: Vec::new(),
+        scratch: Vec::new(),
+    };
     let mut keys: Vec<u8> = Vec::new();
     for x in &a[1..] {
         if let Some(d) = x.strip_prefix(b"--driver=") {
@@ -120,13 +148,27 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         sc.refuse(1, INVALID, b"the key file cannot be read");
     }
 
-    let Some(home) = tool::home(argv0) else { sc.refuse(2, b"ERR_DRIVER_NOT_FOUND", b"the storage core cannot be located") };
+    let Some(home) = tool::home(argv0) else {
+        sc.refuse(
+            2,
+            b"ERR_DRIVER_NOT_FOUND",
+            b"the storage core cannot be located",
+        )
+    };
     sc.resolver = placed(&q(&[&home, b"/driver-resolver"]));
     if !searchable(&sc.resolver) {
-        sc.refuse(2, b"ERR_DRIVER_NOT_FOUND", b"the storage core resolver is not installed");
+        sc.refuse(
+            2,
+            b"ERR_DRIVER_NOT_FOUND",
+            b"the storage core resolver is not installed",
+        );
     }
-    let Some(ws) = tool::workspace() else { sc.refuse(2, READ, b"no workspace drawer above the working folder") };
-    let Some(ws) = tool::enter(&ws) else { sc.refuse(2, READ, b"the workspace root cannot be entered") };
+    let Some(ws) = tool::workspace() else {
+        sc.refuse(2, READ, b"no workspace drawer above the working folder")
+    };
+    let Some(ws) = tool::enter(&ws) else {
+        sc.refuse(2, READ, b"the workspace root cannot be entered")
+    };
     sc.ws = ws;
     tool::arm();
 
@@ -156,12 +198,30 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     // the listing: every key the namespace lists, in the payload escape
     let none = sc.at("none");
     let _ = locked(|| std::fs::File::create(path_of(&none)));
-    let rc = sc.sc_call(&none, &sc.at("list.json"), &sc.at("list.err"), b"store.list");
+    let rc = sc.sc_call(
+        &none,
+        &sc.at("list.json"),
+        &sc.at("list.err"),
+        b"store.list",
+    );
     if rc != 0 {
-        sc.sc_relay(rc, &sc.at("list.err"), READ, &q(&[b"the keys of namespace '", &sc.ns, b"' cannot be listed"]));
+        sc.sc_relay(
+            rc,
+            &sc.at("list.err"),
+            READ,
+            &q(&[b"the keys of namespace '", &sc.ns, b"' cannot be listed"]),
+        );
     }
     let Ok(flat) = flatten(&slurp(&sc.at("list.json"))) else {
-        sc.refuse(2, READ, &q(&[b"the keys of namespace '", &sc.ns, b"' cannot be listed: the listing is malformed"]))
+        sc.refuse(
+            2,
+            READ,
+            &q(&[
+                b"the keys of namespace '",
+                &sc.ns,
+                b"' cannot be listed: the listing is malformed",
+            ]),
+        )
     };
     let live = listed_keys(&flat);
     if sc.cmd == b"count" {
@@ -170,7 +230,9 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     }
 
     let named = if sc.cmd == b"keys" {
-        let Ok(named) = std::fs::read(path_of(&keys)) else { sc.refuse(2, WRITE, b"the keys to delete cannot be staged") };
+        let Ok(named) = std::fs::read(path_of(&keys)) else {
+            sc.refuse(2, WRITE, b"the keys to delete cannot be staged")
+        };
         named
     } else {
         Vec::new()
@@ -178,7 +240,9 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let doomed: Vec<&[u8]> = if sc.cmd == b"keys" {
         let set: HashSet<&[u8]> = live.iter().copied().collect();
         let mut seen: HashSet<&[u8]> = HashSet::new();
-        lines(&named).filter(|k| set.contains(k) && seen.insert(k)).collect()
+        lines(&named)
+            .filter(|k| set.contains(k) && seen.insert(k))
+            .collect()
     } else {
         live.clone()
     };
@@ -191,7 +255,10 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let mut files: Vec<(Vec<u8>, usize)> = Vec::new();
     for (b, chunk) in doomed.chunks(BATCH).enumerate() {
         let f = q(&[&dir, b"/", format!("{b:08}").as_bytes()]);
-        let body: Vec<u8> = chunk.iter().flat_map(|k| q(&[b"action=delete\nkey=", k, b"\n"])).collect();
+        let body: Vec<u8> = chunk
+            .iter()
+            .flat_map(|k| q(&[b"action=delete\nkey=", k, b"\n"]))
+            .collect();
         if locked(|| std::fs::write(path_of(&f), body)).is_err() {
             sc.refuse(2, WRITE, b"the batches cannot be staged");
         }
@@ -202,7 +269,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     for (f, n) in files {
         let rc = sc.sc_call(&f, &sc.at("batch.out"), &sc.at("batch.err"), b"store.batch");
         if rc != 0 {
-            let lead = q(&[b"deleting the keys of namespace '", &sc.ns, format!("' stopped after {done} of {total} keys").as_bytes()]);
+            let lead = q(&[
+                b"deleting the keys of namespace '",
+                &sc.ns,
+                format!("' stopped after {done} of {total} keys").as_bytes(),
+            ]);
             sc.sc_relay(rc, &sc.at("batch.err"), WRITE, &lead);
         }
         done += n;

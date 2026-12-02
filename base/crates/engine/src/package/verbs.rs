@@ -10,7 +10,10 @@
 
 use std::process::Command;
 
-use ctx_storage::sys::{enter, exists, is_dir, is_file, mkdir_p, mktemp, names, path_of, placed, q, readable, searchable, writable};
+use ctx_storage::sys::{
+    enter, exists, is_dir, is_file, mkdir_p, mktemp, names, path_of, placed, q, readable,
+    searchable, writable,
+};
 
 use super::manifest::{parse as manifest, Manifest};
 use super::needs::{self, Answer};
@@ -34,7 +37,10 @@ fn refuse(rc: i32, text: &[u8]) -> i32 {
 /// A package name: letters, digits, dot, underscore, hyphen, not empty and not starting with a
 /// dot.
 fn pkg_name_ok(n: &[u8]) -> bool {
-    !n.is_empty() && n[0] != b'.' && n.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+    !n.is_empty()
+        && n[0] != b'.'
+        && n.iter()
+            .all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
 }
 
 fn base(p: &[u8]) -> &[u8] {
@@ -43,7 +49,11 @@ fn base(p: &[u8]) -> &[u8] {
 
 /// awk '$1 == "<k>" { print $2; exit }' over an install record.
 fn first_value(lines: &[Rec], k: &[u8]) -> Vec<u8> {
-    lines.iter().find(|r| r.f.first().is_some_and(|w| w == k)).and_then(|r| r.f.get(1).cloned()).unwrap_or_default()
+    lines
+        .iter()
+        .find(|r| r.f.first().is_some_and(|w| w == k))
+        .and_then(|r| r.f.get(1).cloned())
+        .unwrap_or_default()
 }
 
 const HELP: &[u8] = b"ctx package: install or remove a package through the core package installer, each only on the human's explicit go at the act, which the verb never checks, or inspect the declared, installed, and catalog packages\n\nusage:\n";
@@ -115,7 +125,10 @@ struct P<'a> {
 
 pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
     crate::children::sweep(&d.tmp());
-    let p = P { d, state: q(&[&d.dir, b"/extensions/.state"]) };
+    let p = P {
+        d,
+        state: q(&[&d.dir, b"/extensions/.state"]),
+    };
     let verb = args.first().map(Vec::as_slice);
     match verb {
         None | Some(b"" | b"help" | b"--help" | b"-h") => {
@@ -123,7 +136,13 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
                 return refuse(1, &q(&[b"package: ", verb.unwrap_or_default(), b" takes no argument; ctx package <sub-verb> --help prints one sub-verb's detail"]));
             }
             let mut o = HELP.to_vec();
-            for l in [crate::help::PACKAGE_INSTALL, crate::help::PACKAGE_UNINSTALL, crate::help::PACKAGE_LIST, crate::help::PACKAGE_CATALOG, crate::help::PACKAGE_INFO] {
+            for l in [
+                crate::help::PACKAGE_INSTALL,
+                crate::help::PACKAGE_UNINSTALL,
+                crate::help::PACKAGE_LIST,
+                crate::help::PACKAGE_CATALOG,
+                crate::help::PACKAGE_INFO,
+            ] {
                 o.extend_from_slice(&q(&[l, b"\n"]));
             }
             o.extend_from_slice(b"  ctx package <sub-verb> --help    one sub-verb's detail\n");
@@ -148,7 +167,10 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         return 0;
     }
     match verb {
-        b"list" if !rest.is_empty() => refuse(1, b"package list: takes no argument (ctx package list --help prints its detail)"),
+        b"list" if !rest.is_empty() => refuse(
+            1,
+            b"package list: takes no argument (ctx package list --help prints its detail)",
+        ),
         b"list" => p.list(),
         b"catalog" => p.catalog(rest),
         b"info" => p.info(rest),
@@ -160,9 +182,16 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
 /// text.
 fn as_ok(flag: &[u8]) -> Result<(), Vec<u8>> {
     let pair = flag.strip_prefix(b"--as=").unwrap_or_default();
-    let shaped = pair.iter().enumerate().any(|(i, &c)| c == b'=' && i >= 1 && i + 1 < pair.len());
+    let shaped = pair
+        .iter()
+        .enumerate()
+        .any(|(i, &c)| c == b'=' && i >= 1 && i + 1 < pair.len());
     if !shaped {
-        return Err(q(&[b"malformed --as '", flag, b"' (--as=<module>=<alias>)"]));
+        return Err(q(&[
+            b"malformed --as '",
+            flag,
+            b"' (--as=<module>=<alias>)",
+        ]));
     }
     let eq = pair.iter().position(|&c| c == b'=').unwrap_or(pair.len());
     let (m, a) = (&pair[..eq], &pair[(eq + 1).min(pair.len())..]);
@@ -223,14 +252,22 @@ struct Probe {
 
 impl P<'_> {
     fn catalog_dir(&self, n: &[u8]) -> Option<Vec<u8>> {
-        [q(&[&self.d.dir, b"/plugins/", n]), q(&[&self.d.root, b"/plugins/", n])].into_iter().find(|p| is_dir(p))
+        [
+            q(&[&self.d.dir, b"/plugins/", n]),
+            q(&[&self.d.root, b"/plugins/", n]),
+        ]
+        .into_iter()
+        .find(|p| is_dir(p))
     }
 
     /// The catalog's package names over both catalogs, each a folder carrying a manifest file,
     /// sorted and unique.
     fn catalog_names(&self) -> Vec<Vec<u8>> {
         let mut v: Vec<Vec<u8>> = Vec::new();
-        for b in [q(&[&self.d.dir, b"/plugins"]), q(&[&self.d.root, b"/plugins"])] {
+        for b in [
+            q(&[&self.d.dir, b"/plugins"]),
+            q(&[&self.d.root, b"/plugins"]),
+        ] {
             if !is_dir(&b) {
                 continue;
             }
@@ -257,20 +294,40 @@ impl P<'_> {
         let mut rows = Vec::new();
         for raw in ctx_storage::datafile::records(&b) {
             let l = raw.strip_suffix(b"\r").unwrap_or(raw);
-            let s = l.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(l.len());
-            let Some(after) = l[s..].strip_prefix(b"package.") else { continue };
-            let n = after.iter().position(|&c| c == b':' || c == b' ' || c == b'\t').unwrap_or(after.len());
+            let s = l
+                .iter()
+                .position(|&c| c != b' ' && c != b'\t')
+                .unwrap_or(l.len());
+            let Some(after) = l[s..].strip_prefix(b"package.") else {
+                continue;
+            };
+            let n = after
+                .iter()
+                .position(|&c| c == b':' || c == b' ' || c == b'\t')
+                .unwrap_or(after.len());
             let tail = &after[n..];
-            let gap = tail.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(tail.len());
+            let gap = tail
+                .iter()
+                .position(|&c| c != b' ' && c != b'\t')
+                .unwrap_or(tail.len());
             if n == 0 || tail.get(gap) != Some(&b':') {
                 continue;
             }
             let c = l.iter().position(|&x| x == b':').unwrap_or(l.len());
             let k = &l[..c];
-            let ks = k.iter().position(|&x| x != b' ' && x != b'\t').unwrap_or(k.len());
-            let ke = k.iter().rposition(|&x| x != b' ' && x != b'\t').map_or(ks, |i| i + 1);
+            let ks = k
+                .iter()
+                .position(|&x| x != b' ' && x != b'\t')
+                .unwrap_or(k.len());
+            let ke = k
+                .iter()
+                .rposition(|&x| x != b' ' && x != b'\t')
+                .map_or(ks, |i| i + 1);
             let mut row = vec![k[ks..ke].get(8..).unwrap_or_default().to_vec()];
-            for t in l[c + 1..].split(|&x| x == b' ' || x == b'\t').filter(|t| !t.is_empty()) {
+            for t in l[c + 1..]
+                .split(|&x| x == b' ' || x == b'\t')
+                .filter(|t| !t.is_empty())
+            {
                 if t[0] == b'#' {
                     break;
                 }
@@ -289,17 +346,32 @@ impl P<'_> {
     fn records_readable(&self, label: &[u8], each: bool) -> Result<(), i32> {
         let s = &self.state;
         if exists(s) && (!is_dir(s) || !readable(s) || !searchable(s)) {
-            return Err(refuse(2, &q(&[label, b": the install record area cannot be read"])));
+            return Err(refuse(
+                2,
+                &q(&[label, b": the install record area cannot be read"]),
+            ));
         }
         if !each {
             return Ok(());
         }
-        let mut recs: Vec<Vec<u8>> = names(s).unwrap_or_default().into_iter().filter(|n| n.first() != Some(&b'.') && n.ends_with(b".files")).collect();
+        let mut recs: Vec<Vec<u8>> = names(s)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|n| n.first() != Some(&b'.') && n.ends_with(b".files"))
+            .collect();
         recs.sort();
         for n in recs {
             let f = q(&[s, b"/", &n]);
             if exists(&f) && (!is_file(&f) || !readable(&f)) {
-                return Err(refuse(2, &q(&[label, b": the install record of '", n.strip_suffix(b".files").unwrap_or(&n), b"' cannot be read"])));
+                return Err(refuse(
+                    2,
+                    &q(&[
+                        label,
+                        b": the install record of '",
+                        n.strip_suffix(b".files").unwrap_or(&n),
+                        b"' cannot be read",
+                    ]),
+                ));
             }
         }
         Ok(())
@@ -314,20 +386,47 @@ impl P<'_> {
     fn kept(&self) -> Vec<u8> {
         let sd = placed(&q(&[&self.d.dir, b"/storage/scripts/store-data"]));
         let sc = placed(&q(&[&self.d.dir, b"/storage/scripts/store-clear"]));
-        if !(is_file(&sd) && searchable(&sd)) || !is_dir(&q(&[&self.state, b"/retained"])) || !is_dir(&self.d.root) || !searchable(&self.d.root) {
+        if !(is_file(&sd) && searchable(&sd))
+            || !is_dir(&q(&[&self.state, b"/retained"]))
+            || !is_dir(&self.d.root)
+            || !searchable(&self.d.root)
+        {
             return Vec::new();
         }
         let mut c = Command::new(path_of(&sd));
-        c.arg("--retained").current_dir(path_of(&self.d.root)).env("PWD", path_of(&self.d.root)).env("CTX_STORE_WORKSPACE", path_of(&self.d.root));
-        let Some((_, listing)) = answer_of(&mut c) else { return Vec::new() };
+        c.arg("--retained")
+            .current_dir(path_of(&self.d.root))
+            .env("PWD", path_of(&self.d.root))
+            .env("CTX_STORE_WORKSPACE", path_of(&self.d.root));
+        let Some((_, listing)) = answer_of(&mut c) else {
+            return Vec::new();
+        };
         let mut o = Vec::new();
-        for line in listing.split(|&c| c == b'\n').collect::<Vec<_>>().split_last().map(|(_, l)| l.to_vec()).unwrap_or_default() {
-            let f: Vec<&[u8]> = line.split(|&c| c == b'\t').filter(|w| !w.is_empty()).collect();
+        for line in listing
+            .split(|&c| c == b'\n')
+            .collect::<Vec<_>>()
+            .split_last()
+            .map(|(_, l)| l.to_vec())
+            .unwrap_or_default()
+        {
+            let f: Vec<&[u8]> = line
+                .split(|&c| c == b'\t')
+                .filter(|w| !w.is_empty())
+                .collect();
             let Some(ns) = f.first() else { continue };
             let pkg = f.get(1).copied().unwrap_or_default();
-            let orig = if f.len() > 2 { f[2..].join(&b'\t') } else { Vec::new() };
+            let orig = if f.len() > 2 {
+                f[2..].join(&b'\t')
+            } else {
+                Vec::new()
+            };
             let mut cc = Command::new(path_of(&sc));
-            cc.arg("count").arg(path_of(ns)).current_dir(path_of(&self.d.root)).env("PWD", path_of(&self.d.root)).env("CTX_ROOT", path_of(&self.d.root)).stderr(std::process::Stdio::null());
+            cc.arg("count")
+                .arg(path_of(ns))
+                .current_dir(path_of(&self.d.root))
+                .env("PWD", path_of(&self.d.root))
+                .env("CTX_ROOT", path_of(&self.d.root))
+                .stderr(std::process::Stdio::null());
             let n = match answer_of(&mut cc) {
                 Some((0, b)) => crate::run::cmdsub(&b),
                 _ => Vec::new(),
@@ -337,8 +436,25 @@ impl P<'_> {
                 b"1" => b"1 key".to_vec(),
                 _ => q(&[&n, b" keys"]),
             };
-            let m = if orig.as_slice() == *ns { Vec::new() } else { q(&[b", module ", &orig]) };
-            o.extend_from_slice(&q(&[b"kept data ", ns, b": kept by ", pkg, &m, b" (", &k, b"); install ", pkg, b" again to use it, or delete it with ctx package uninstall ", pkg, b" --delete-data\n"]));
+            let m = if orig.as_slice() == *ns {
+                Vec::new()
+            } else {
+                q(&[b", module ", &orig])
+            };
+            o.extend_from_slice(&q(&[
+                b"kept data ",
+                ns,
+                b": kept by ",
+                pkg,
+                &m,
+                b" (",
+                &k,
+                b"); install ",
+                pkg,
+                b" again to use it, or delete it with ctx package uninstall ",
+                pkg,
+                b" --delete-data\n",
+            ]));
         }
         o
     }
@@ -350,7 +466,11 @@ impl P<'_> {
         let decl = self.decl().unwrap_or_default();
         let kept = self.kept();
         let mut all: Vec<Vec<u8>> = decl.iter().filter_map(|r| r.first().cloned()).collect();
-        all.extend(super::state_records(&self.state).iter().map(|f| base(f).strip_suffix(b".files").unwrap_or_default().to_vec()));
+        all.extend(
+            super::state_records(&self.state)
+                .iter()
+                .map(|f| base(f).strip_suffix(b".files").unwrap_or_default().to_vec()),
+        );
         all.sort();
         all.dedup();
         if all.is_empty() {
@@ -360,7 +480,8 @@ impl P<'_> {
         }
         let (mut nd, mut ni, mut nx) = (0, 0, 0);
         for n in &all {
-            let src = Self::declared(&decl, n).map(|i| decl[i].get(1).cloned().unwrap_or_else(|| b"-".to_vec()));
+            let src = Self::declared(&decl, n)
+                .map(|i| decl[i].get(1).cloned().unwrap_or_else(|| b"-".to_vec()));
             let rec = self.record(n);
             if src.is_some() {
                 nd += 1;
@@ -391,9 +512,18 @@ impl P<'_> {
                     } else {
                         self.catalog_dir(s)
                     };
-                    let sv = root.map(|r| q(&[&r, b"/manifest"])).filter(|m| is_file(m)).and_then(|m| manifest(&m).ok()).map(|m| m.version).unwrap_or_default();
+                    let sv = root
+                        .map(|r| q(&[&r, b"/manifest"]))
+                        .filter(|m| is_file(m))
+                        .and_then(|m| manifest(&m).ok())
+                        .map(|m| m.version)
+                        .unwrap_or_default();
                     if !sv.is_empty() && !ver.is_empty() && sv != ver {
-                        line.extend_from_slice(&q(&[b", the declared source holds ", &sv, b" (drift)"]));
+                        line.extend_from_slice(&q(&[
+                            b", the declared source holds ",
+                            &sv,
+                            b" (drift)",
+                        ]));
                         nx += 1;
                     }
                 }
@@ -424,8 +554,18 @@ impl P<'_> {
                 o.extend_from_slice(&q(&[b" ", r]));
             }
             match &a.found {
-                Some(f) => o.extend_from_slice(&q(&[b" (found ", f, b", ", if a.met { &b"met"[..] } else { b"unmet" }, b")"])),
-                None => o.extend_from_slice(&q(&[b" (", if a.met { &b"met"[..] } else { b"unmet" }, b")"])),
+                Some(f) => o.extend_from_slice(&q(&[
+                    b" (found ",
+                    f,
+                    b", ",
+                    if a.met { &b"met"[..] } else { b"unmet" },
+                    b")",
+                ])),
+                None => o.extend_from_slice(&q(&[
+                    b" (",
+                    if a.met { &b"met"[..] } else { b"unmet" },
+                    b")",
+                ])),
             }
             o.push(b'\n');
         }
@@ -440,7 +580,12 @@ impl P<'_> {
     /// null device and both streams captured, no bound; a package declaring none reads ready,
     /// and a declared probe reads not run unless the caller opts in.
     fn probe(&self, name: &[u8], pkg: &[u8], m: &Manifest, run: bool) -> Probe {
-        let p = |s: &[u8], c: &[u8], d: &[u8], l: &[u8]| Probe { status: s.to_vec(), code: c.to_vec(), detail: d.to_vec(), lines: l.to_vec() };
+        let p = |s: &[u8], c: &[u8], d: &[u8], l: &[u8]| Probe {
+            status: s.to_vec(),
+            code: c.to_vec(),
+            detail: d.to_vec(),
+            lines: l.to_vec(),
+        };
         if m.probe.is_empty() {
             return p(b"ready", b"0", b"", b"");
         }
@@ -491,8 +636,18 @@ impl P<'_> {
             recs.pop();
         }
         let strip = |r: &[u8]| r.strip_suffix(b"\r").unwrap_or(r).to_vec();
-        let lines = crate::run::cmdsub(&recs.iter().map(|r| strip(r)).collect::<Vec<_>>().join(&b'\n'));
-        let detail = recs.iter().find(|r| r.iter().any(|&c| !crate::discovery::space(c))).map(|r| crate::run::cmdsub(&strip(r))).unwrap_or_default();
+        let lines = crate::run::cmdsub(
+            &recs
+                .iter()
+                .map(|r| strip(r))
+                .collect::<Vec<_>>()
+                .join(&b'\n'),
+        );
+        let detail = recs
+            .iter()
+            .find(|r| r.iter().any(|&c| !crate::discovery::space(c)))
+            .map(|r| crate::run::cmdsub(&strip(r)))
+            .unwrap_or_default();
         let status: &[u8] = match rc {
             0 => b"ready",
             1 => b"unmet",
@@ -511,18 +666,31 @@ impl P<'_> {
                 b"--probe" => run_probe = true,
                 b"--no-probe" => noprobe = true,
                 b"--json" => json = true,
-                x if x.first() == Some(&b'-') => return refuse(1, &q(&[b"package catalog: unknown option '", x, b"'", USE])),
-                x => return refuse(1, &q(&[b"package catalog: unexpected argument '", x, b"'", USE])),
+                x if x.first() == Some(&b'-') => {
+                    return refuse(1, &q(&[b"package catalog: unknown option '", x, b"'", USE]))
+                }
+                x => {
+                    return refuse(
+                        1,
+                        &q(&[b"package catalog: unexpected argument '", x, b"'", USE]),
+                    )
+                }
             }
         }
         if run_probe && noprobe {
             return refuse(1, b"package catalog: --probe and --no-probe cannot be used together; give the one answer the human chose");
         }
         if names_only && json {
-            return refuse(1, b"package catalog: --names and --json cannot be used together");
+            return refuse(
+                1,
+                b"package catalog: --names and --json cannot be used together",
+            );
         }
         if names_only && run_probe {
-            return refuse(1, b"package catalog: --names runs no probe; --probe cannot be used with it");
+            return refuse(
+                1,
+                b"package catalog: --names runs no probe; --probe cannot be used with it",
+            );
         }
         let mut decl = Vec::new();
         if !names_only {
@@ -550,7 +718,8 @@ impl P<'_> {
             }
             return 0;
         }
-        let (mut count, mut inst_count, mut ready, mut partial, mut unmet, mut notrun, mut errs) = (0, 0, 0, 0, 0, 0, 0);
+        let (mut count, mut inst_count, mut ready, mut partial, mut unmet, mut notrun, mut errs) =
+            (0, 0, 0, 0, 0, 0, 0);
         let mut rows: Vec<Vec<u8>> = Vec::new();
         for n in &cand {
             let Some((pkg, m)) = parsed(n) else { continue };
@@ -573,7 +742,11 @@ impl P<'_> {
                 b"error" => errs += 1,
                 _ => {}
             }
-            let pitch = if m.pitch.is_empty() { m.summary.clone() } else { m.pitch.clone() };
+            let pitch = if m.pitch.is_empty() {
+                m.summary.clone()
+            } else {
+                m.pitch.clone()
+            };
             if json {
                 rows.push(q(&[
                     b"{\"name\":",
@@ -607,7 +780,11 @@ impl P<'_> {
                     b",\"probe\":{\"status\":",
                     &jq(&pr.status),
                     b",\"code\":",
-                    if pr.code.is_empty() { &b"null"[..] } else { &pr.code[..] },
+                    if pr.code.is_empty() {
+                        &b"null"[..]
+                    } else {
+                        &pr.code[..]
+                    },
                     b",\"detail\":",
                     &jq(&pr.detail),
                     b"}}",
@@ -625,14 +802,36 @@ impl P<'_> {
             } else {
                 b"not installed".to_vec()
             };
-            let cat = if m.category.is_empty() { Vec::new() } else { q(&[b", ", &m.category]) };
-            let mut o = q(&[n, b" (", &m.version, b", ", &m.kind, &cat, b") [", &st, b"] [probe: ", &pr.status, b"]\n  ", &pitch, b"\n"]);
+            let cat = if m.category.is_empty() {
+                Vec::new()
+            } else {
+                q(&[b", ", &m.category])
+            };
+            let mut o = q(&[
+                n,
+                b" (",
+                &m.version,
+                b", ",
+                &m.kind,
+                &cat,
+                b") [",
+                &st,
+                b"] [probe: ",
+                &pr.status,
+                b"]\n  ",
+                &pitch,
+                b"\n",
+            ]);
             if !m.os.is_empty() {
                 o.extend_from_slice(&q(&[b"  os: ", &m.os.join(&b" "[..]), b"\n"]));
             }
             Self::needs_text(&mut o, &answers);
             if pr.status == b"error" {
-                let d = if pr.detail.is_empty() { Vec::new() } else { q(&[b": ", &pr.detail]) };
+                let d = if pr.detail.is_empty() {
+                    Vec::new()
+                } else {
+                    q(&[b": ", &pr.detail])
+                };
                 o.extend_from_slice(&q(&[b"  probe: rc ", &pr.code, &d, b"\n"]));
             } else if !pr.detail.is_empty() {
                 o.extend_from_slice(&q(&[b"  probe: ", &pr.detail, b"\n"]));
@@ -646,8 +845,16 @@ impl P<'_> {
         if count == 0 {
             out(b"package catalog: no catalog packages found (.contexture/plugins/ and plugins/ hold none)\n");
         } else {
-            let nr = if notrun == 0 { String::new() } else { format!(", {notrun} not run") };
-            let e = if errs == 0 { String::new() } else { format!(", {errs} error") };
+            let nr = if notrun == 0 {
+                String::new()
+            } else {
+                format!(", {notrun} not run")
+            };
+            let e = if errs == 0 {
+                String::new()
+            } else {
+                format!(", {errs} error")
+            };
             out(format!("package catalog: {count} packages ({inst_count} installed, {ready} ready, {partial} partial, {unmet} unmet{nr}{e})\n").as_bytes());
         }
         0
@@ -655,21 +862,34 @@ impl P<'_> {
 
     fn info(&self, args: &[Vec<u8>]) -> i32 {
         const USE: &[u8] = b" (ctx package info <package> [--probe|--no-probe] [--json])";
-        let (mut run_probe, mut noprobe, mut json, mut target): (bool, bool, bool, Option<&[u8]>) = (false, false, false, None);
+        let (mut run_probe, mut noprobe, mut json, mut target): (bool, bool, bool, Option<&[u8]>) =
+            (false, false, false, None);
         for a in args {
             match a.as_slice() {
                 b"--probe" => run_probe = true,
                 b"--no-probe" => noprobe = true,
                 b"--json" => json = true,
-                x if x.first() == Some(&b'-') => return refuse(1, &q(&[b"package info: unknown option '", x, b"'", USE])),
-                x if target.is_some() => return refuse(1, &q(&[b"package info: unexpected argument '", x, b"'", USE])),
+                x if x.first() == Some(&b'-') => {
+                    return refuse(1, &q(&[b"package info: unknown option '", x, b"'", USE]))
+                }
+                x if target.is_some() => {
+                    return refuse(
+                        1,
+                        &q(&[b"package info: unexpected argument '", x, b"'", USE]),
+                    )
+                }
                 x => target = Some(x),
             }
         }
         if run_probe && noprobe {
             return refuse(1, b"package info: --probe and --no-probe cannot be used together; give the one answer the human chose");
         }
-        let Some(t) = target else { return refuse(1, b"package info: usage: ctx package info <package> [--probe|--no-probe] [--json]") };
+        let Some(t) = target else {
+            return refuse(
+                1,
+                b"package info: usage: ctx package info <package> [--probe|--no-probe] [--json]",
+            );
+        };
         if let Err(rc) = self.records_readable(b"package info", false) {
             return rc;
         }
@@ -677,31 +897,69 @@ impl P<'_> {
             if !is_dir(t) {
                 return refuse(1, &q(&[b"package info: no package root at ", t]));
             }
-            let Some(pkg) = enter(t) else { return refuse(2, &q(&[b"package info: cannot resolve ", t])) };
+            let Some(pkg) = enter(t) else {
+                return refuse(2, &q(&[b"package info: cannot resolve ", t]));
+            };
             let name = base(&pkg).to_vec();
             if !pkg_name_ok(&name) {
-                return refuse(1, &q(&[b"package info: malformed package name '", &name, b"' ", PKG_RULE]));
+                return refuse(
+                    1,
+                    &q(&[
+                        b"package info: malformed package name '",
+                        &name,
+                        b"' ",
+                        PKG_RULE,
+                    ]),
+                );
             }
             (name, pkg)
         } else if !pkg_name_ok(t) {
-            return refuse(1, &q(&[b"package info: malformed package name '", t, b"' ", PKG_RULE]));
+            return refuse(
+                1,
+                &q(&[
+                    b"package info: malformed package name '",
+                    t,
+                    b"' ",
+                    PKG_RULE,
+                ]),
+            );
         } else {
             match self.catalog_dir(t) {
                 Some(pkg) => (t.to_vec(), pkg),
                 None => {
-                    return refuse(1, &q(&[b"package info: no package at .contexture/plugins/", t, b" or plugins/", t, b" (name a package root path, a value holding a slash, instead)"]))
+                    return refuse(
+                        1,
+                        &q(&[
+                            b"package info: no package at .contexture/plugins/",
+                            t,
+                            b" or plugins/",
+                            t,
+                            b" (name a package root path, a value holding a slash, instead)",
+                        ]),
+                    )
                 }
             }
         };
         let rec = self.record(&name);
         if exists(&rec) && (!is_file(&rec) || !readable(&rec)) {
-            return refuse(2, &q(&[b"package info: the install record of '", &name, b"' cannot be read"]));
+            return refuse(
+                2,
+                &q(&[
+                    b"package info: the install record of '",
+                    &name,
+                    b"' cannot be read",
+                ]),
+            );
         }
         let m = match manifest(&q(&[&pkg, b"/manifest"])) {
             Ok(m) => m,
             Err(e) => return refuse(1, &q(&[b"package info: malformed package manifest: ", &e])),
         };
-        let (inst, iver) = if is_file(&rec) { (true, first_value(&rec_file(&rec), b"version")) } else { (false, Vec::new()) };
+        let (inst, iver) = if is_file(&rec) {
+            (true, first_value(&rec_file(&rec), b"version"))
+        } else {
+            (false, Vec::new())
+        };
         let is_decl = Self::declared(&self.decl().unwrap_or_default(), &name).is_some();
         let mut hooks: Vec<&[u8]> = Vec::new();
         if !m.probe.is_empty() {
@@ -715,9 +973,29 @@ impl P<'_> {
         let pr = self.probe(&name, &pkg, &m, run_probe);
         let answers = self.needs_answers(&m);
         if json {
-            let parts: Vec<Vec<u8>> = m.parts.iter().map(|(t, p)| q(&[b"{\"type\":", &jq(t), b",\"path\":", &jq(p), b"}"])).collect();
-            let desc = if m.has_description { jq(m.description.strip_suffix(b"\n").unwrap_or(&m.description)) } else { b"null".to_vec() };
-            let lines = if pr.lines.is_empty() { b"[]".to_vec() } else { q(&[b"[", &pr.lines.split(|&c| c == b'\n').map(jq).collect::<Vec<_>>().join(&b","[..]), b"]"]) };
+            let parts: Vec<Vec<u8>> = m
+                .parts
+                .iter()
+                .map(|(t, p)| q(&[b"{\"type\":", &jq(t), b",\"path\":", &jq(p), b"}"]))
+                .collect();
+            let desc = if m.has_description {
+                jq(m.description.strip_suffix(b"\n").unwrap_or(&m.description))
+            } else {
+                b"null".to_vec()
+            };
+            let lines = if pr.lines.is_empty() {
+                b"[]".to_vec()
+            } else {
+                q(&[
+                    b"[",
+                    &pr.lines
+                        .split(|&c| c == b'\n')
+                        .map(jq)
+                        .collect::<Vec<_>>()
+                        .join(&b","[..]),
+                    b"]",
+                ])
+            };
             out(&q(&[
                 b"{\"name\":",
                 &jq(&name),
@@ -728,7 +1006,11 @@ impl P<'_> {
                 b",\"driver\":",
                 &jopt(&m.driver),
                 b",\"format\":",
-                if m.format.is_empty() { &b"null"[..] } else { &m.format[..] },
+                if m.format.is_empty() {
+                    &b"null"[..]
+                } else {
+                    &m.format[..]
+                },
                 b",\"category\":",
                 &jopt(&m.category),
                 b",\"summary\":",
@@ -758,7 +1040,11 @@ impl P<'_> {
                 b",\"probe\":{\"status\":",
                 &jq(&pr.status),
                 b",\"code\":",
-                if pr.code.is_empty() { &b"null"[..] } else { &pr.code[..] },
+                if pr.code.is_empty() {
+                    &b"null"[..]
+                } else {
+                    &pr.code[..]
+                },
                 b",\"lines\":",
                 &lines,
                 b"}}\n",
@@ -766,7 +1052,17 @@ impl P<'_> {
             return 0;
         }
         let root_disp = self.shown(&pkg);
-        let mut o = q(&[b"package: ", &name, b"\nroot: ", &root_disp, b"\nversion: ", &m.version, b"\nkind: ", &m.kind, b"\n"]);
+        let mut o = q(&[
+            b"package: ",
+            &name,
+            b"\nroot: ",
+            &root_disp,
+            b"\nversion: ",
+            &m.version,
+            b"\nkind: ",
+            &m.kind,
+            b"\n",
+        ]);
         let opt = |o: &mut Vec<u8>, k: &[u8], v: &[u8]| {
             if !v.is_empty() {
                 o.extend_from_slice(&q(&[k, b": ", v, b"\n"]));
@@ -783,13 +1079,25 @@ impl P<'_> {
         }
         Self::needs_text(&mut o, &answers);
         if !m.tags.is_empty() {
-            let tags: Vec<&[u8]> = m.tags.split(|&c| crate::discovery::space(c)).filter(|t| !t.is_empty()).collect();
+            let tags: Vec<&[u8]> = m
+                .tags
+                .split(|&c| crate::discovery::space(c))
+                .filter(|t| !t.is_empty())
+                .collect();
             o.extend_from_slice(&q(&[b"tags: ", &tags.join(&b", "[..]), b"\n"]));
         }
         let parts: Vec<Vec<u8>> = m.parts.iter().map(|(t, p)| q(&[t, b": ", p])).collect();
-        o.extend_from_slice(&q(&[b"parts (under .contexture/extensions/): ", &parts.join(&b", "[..]), b"\n"]));
+        o.extend_from_slice(&q(&[
+            b"parts (under .contexture/extensions/): ",
+            &parts.join(&b", "[..]),
+            b"\n",
+        ]));
         let st = if inst {
-            let mut s = if iver.is_empty() { b"installed".to_vec() } else { q(&[b"installed ", &iver]) };
+            let mut s = if iver.is_empty() {
+                b"installed".to_vec()
+            } else {
+                q(&[b"installed ", &iver])
+            };
             if is_decl {
                 s.extend_from_slice(b", declared");
             }
@@ -815,7 +1123,14 @@ impl P<'_> {
         }
         if m.has_description {
             o.extend_from_slice(b"description:\n");
-            for l in m.description.split(|&c| c == b'\n').collect::<Vec<_>>().split_last().map(|(_, l)| l.to_vec()).unwrap_or_default() {
+            for l in m
+                .description
+                .split(|&c| c == b'\n')
+                .collect::<Vec<_>>()
+                .split_last()
+                .map(|(_, l)| l.to_vec())
+                .unwrap_or_default()
+            {
                 o.extend_from_slice(&q(&[b"  ", l, b"\n"]));
             }
         }
@@ -832,7 +1147,11 @@ impl P<'_> {
             return b".".to_vec();
         }
         if let Some(r) = pkg.strip_prefix(dp).and_then(|r| r.strip_prefix(b"/")) {
-            return if dp.is_empty() { pkg.strip_prefix(b"/").unwrap_or(pkg).to_vec() } else { q(&[b".contexture/", r]) };
+            return if dp.is_empty() {
+                pkg.strip_prefix(b"/").unwrap_or(pkg).to_vec()
+            } else {
+                q(&[b".contexture/", r])
+            };
         }
         if let Some(r) = pkg.strip_prefix(rp).and_then(|r| r.strip_prefix(b"/")) {
             return r.to_vec();
@@ -859,7 +1178,13 @@ impl P<'_> {
     fn run_verb(&self, verb: &[u8], args: &[Vec<u8>]) -> i32 {
         let label = q(&[b"package ", verb]);
         let say = |rc: i32, t: &[u8]| refuse(rc, &q(&[&label, b": ", t]));
-        let (mut old, mut data, mut dcfg, mut aliases, mut pos): (Vec<u8>, Vec<u8>, Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>, Vec<&[u8]>) = Default::default();
+        let (mut old, mut data, mut dcfg, mut aliases, mut pos): (
+            Vec<u8>,
+            Vec<u8>,
+            Vec<u8>,
+            Vec<(Vec<u8>, Vec<u8>)>,
+            Vec<&[u8]>,
+        ) = Default::default();
         for a in args {
             match a.as_slice() {
                 b"--backup-old" | b"--delete-old" => {
@@ -876,13 +1201,35 @@ impl P<'_> {
                         return say(1, b"--driver-config sets a driver package's setting at its install; an uninstall takes none");
                     }
                     let pair = &x[16..];
-                    let shaped = pair.first().is_some_and(u8::is_ascii_alphabetic) && pair.iter().enumerate().any(|(i, &c)| c == b'=' && i >= 1 && i + 1 < pair.len());
+                    let shaped = pair.first().is_some_and(u8::is_ascii_alphabetic)
+                        && pair
+                            .iter()
+                            .enumerate()
+                            .any(|(i, &c)| c == b'=' && i >= 1 && i + 1 < pair.len());
                     let key = &pair[..pair.iter().position(|&c| c == b'=').unwrap_or(pair.len())];
-                    if !shaped || !key.iter().all(|&c| c.is_ascii_alphanumeric() || b"_.-".contains(&c)) {
-                        return refuse(1, &q(&[b"package install: malformed ", x, b" (--driver-config=<key>=<value>)"]));
+                    if !shaped
+                        || !key
+                            .iter()
+                            .all(|&c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
+                    {
+                        return refuse(
+                            1,
+                            &q(&[
+                                b"package install: malformed ",
+                                x,
+                                b" (--driver-config=<key>=<value>)",
+                            ]),
+                        );
                     }
                     if pair.contains(&b'\n') {
-                        return refuse(1, &q(&[b"package install: malformed ", x, b" (a value holds no line break)"]));
+                        return refuse(
+                            1,
+                            &q(&[
+                                b"package install: malformed ",
+                                x,
+                                b" (a value holds no line break)",
+                            ]),
+                        );
                     }
                     dcfg.extend_from_slice(&q(&[pair, b"\n"]));
                 }
@@ -909,24 +1256,39 @@ impl P<'_> {
                     let eq = pair.iter().position(|&c| c == b'=').unwrap_or(pair.len());
                     let (m, al) = (pair[..eq].to_vec(), pair[eq + 1..].to_vec());
                     if aliases.iter().any(|(x, _)| *x == m) {
-                        return refuse(1, &q(&[b"package install: --as names the module '", &m, b"' twice"]));
+                        return refuse(
+                            1,
+                            &q(&[b"package install: --as names the module '", &m, b"' twice"]),
+                        );
                     }
                     if aliases.iter().any(|(_, y)| *y == al) {
-                        return refuse(1, &q(&[b"package install: --as names the alias '", &al, b"' twice"]));
+                        return refuse(
+                            1,
+                            &q(&[b"package install: --as names the alias '", &al, b"' twice"]),
+                        );
                     }
                     aliases.push((m, al));
                 }
                 x => pos.push(x),
             }
         }
-        let ans = Answers { old: old.strip_prefix(b"--").and_then(|o| o.strip_suffix(b"-old")).unwrap_or_default().to_vec(), dcfg };
+        let ans = Answers {
+            old: old
+                .strip_prefix(b"--")
+                .and_then(|o| o.strip_suffix(b"-old"))
+                .unwrap_or_default()
+                .to_vec(),
+            dcfg,
+        };
         if verb == b"install" && pos.is_empty() && aliases.is_empty() {
             if !ans.dcfg.is_empty() {
                 return refuse(1, b"package install: --driver-config sets one driver package's setting; name that package");
             }
             return self.bare(&ans);
         }
-        let [arg] = pos.as_slice() else { return say(1, &q(&[b"usage: ctx package ", verb, b" <package>"])) };
+        let [arg] = pos.as_slice() else {
+            return say(1, &q(&[b"usage: ctx package ", verb, b" <package>"]));
+        };
         let target = if arg.contains(&b'/') {
             if !is_dir(arg) {
                 return say(1, &q(&[b"no package root at ", arg]));
@@ -941,14 +1303,30 @@ impl P<'_> {
             match self.catalog_dir(arg) {
                 Some(t) => t,
                 None if verb == b"install" => {
-                    return refuse(1, &q(&[b"package install: no package at .contexture/plugins/", arg, b" or plugins/", arg, b" (name a package root path, a value holding a slash, instead)"]))
+                    return refuse(
+                        1,
+                        &q(&[
+                            b"package install: no package at .contexture/plugins/",
+                            arg,
+                            b" or plugins/",
+                            arg,
+                            b" (name a package root path, a value holding a slash, instead)",
+                        ]),
+                    )
                 }
                 None => arg.to_vec(),
             }
         };
         for (m, _) in &aliases {
             if !is_dir(&q(&[&target, b"/.contexture/extensions/modules/", m])) {
-                return refuse(1, &q(&[b"package install: --as names no module of the package: '", m, b"'"]));
+                return refuse(
+                    1,
+                    &q(&[
+                        b"package install: --as names no module of the package: '",
+                        m,
+                        b"'",
+                    ]),
+                );
             }
         }
         if !is_dir(&self.d.root) {
@@ -957,7 +1335,10 @@ impl P<'_> {
         let name = base(&target).to_vec();
         let was = is_file(&self.record(&name));
         let pairs: Vec<Vec<u8>> = aliases.iter().map(|(m, a)| q(&[m, b"=", a])).collect();
-        let answer = data.strip_prefix(b"--").and_then(|d| d.strip_suffix(b"-data")).unwrap_or_default();
+        let answer = data
+            .strip_prefix(b"--")
+            .and_then(|d| d.strip_suffix(b"-data"))
+            .unwrap_or_default();
         let rc = self.exec(verb, &target, &pairs.join(&b' '), answer, &ans);
         if rc != 0 {
             return rc;
@@ -967,13 +1348,25 @@ impl P<'_> {
             if !was {
                 return 0;
             }
-            if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Unset) != 0 {
-                return refuse(2, &q(&[b"package uninstall: removed, but the workspace configuration's package.", &name, b" line could not be removed"]));
+            if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Unset)
+                != 0
+            {
+                return refuse(
+                    2,
+                    &q(&[
+                        b"package uninstall: removed, but the workspace configuration's package.",
+                        &name,
+                        b" line could not be removed",
+                    ]),
+                );
             }
             return 0;
         }
         let mut src = if arg.contains(&b'/') {
-            match target.strip_prefix(self.d.root.as_slice()).and_then(|r| r.strip_prefix(b"/")) {
+            match target
+                .strip_prefix(self.d.root.as_slice())
+                .and_then(|r| r.strip_prefix(b"/"))
+            {
                 Some(r) => q(&[b"./", r]),
                 None => target.clone(),
             }
@@ -984,8 +1377,17 @@ impl P<'_> {
         if renamed {
             src = line;
         }
-        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Raw(&src)) != 0 {
-            return refuse(2, &q(&[b"package install: installed, but the workspace configuration's package.", &name, b" line could not be written"]));
+        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Raw(&src))
+            != 0
+        {
+            return refuse(
+                2,
+                &q(&[
+                    b"package install: installed, but the workspace configuration's package.",
+                    &name,
+                    b" line could not be written",
+                ]),
+            );
         }
         0
     }
@@ -1015,7 +1417,12 @@ impl P<'_> {
     /// declared flags, after every pending line passed its checks; a driver package left out
     /// with one line each.
     fn bare(&self, ans: &Answers) -> i32 {
-        let Ok(rows) = self.decl() else { return refuse(2, b"package install: cannot read the workspace configuration") };
+        let Ok(rows) = self.decl() else {
+            return refuse(
+                2,
+                b"package install: cannot read the workspace configuration",
+            );
+        };
         if rows.is_empty() {
             out(b"package install: no package is declared (the workspace configuration holds no package.<name> line)\n");
             return 0;
@@ -1027,13 +1434,34 @@ impl P<'_> {
             let name = row.first().cloned().unwrap_or_default();
             let lead = q(&[b"package install: package.", &name]);
             if !pkg_name_ok(&name) {
-                return refuse(1, &q(&[b"package install: malformed declared package name 'package.", &name, b"' ", PKG_RULE]));
+                return refuse(
+                    1,
+                    &q(&[
+                        b"package install: malformed declared package name 'package.",
+                        &name,
+                        b"' ",
+                        PKG_RULE,
+                    ]),
+                );
             }
             if seen.contains(&name) {
-                return refuse(1, &q(&[b"package install: package '", &name, b"' is declared twice in the workspace configuration"]));
+                return refuse(
+                    1,
+                    &q(&[
+                        b"package install: package '",
+                        &name,
+                        b"' is declared twice in the workspace configuration",
+                    ]),
+                );
             }
             seen.push(name.clone());
-            if let Err(Stop::Exit(rc)) = super::settle::settle(&self.d.root, &self.state, &name, b"package install", b"install") {
+            if let Err(Stop::Exit(rc)) = super::settle::settle(
+                &self.d.root,
+                &self.state,
+                &name,
+                b"package install",
+                b"install",
+            ) {
                 return rc;
             }
             if is_file(&self.record(&name)) {
@@ -1057,9 +1485,14 @@ impl P<'_> {
             if !is_dir(&root) {
                 return refuse(1, &q(&[&lead, b": no package at ", &src]));
             }
-            let Some(root) = enter(&root) else { return refuse(2, &q(&[&lead, b": cannot resolve ", &src])) };
+            let Some(root) = enter(&root) else {
+                return refuse(2, &q(&[&lead, b": cannot resolve ", &src]));
+            };
             if base(&root) != name.as_slice() {
-                return refuse(1, &q(&[&lead, b" names the package '", base(&root), b"' at ", &src]));
+                return refuse(
+                    1,
+                    &q(&[&lead, b" names the package '", base(&root), b"' at ", &src]),
+                );
             }
             let mut pairs: Vec<Vec<u8>> = Vec::new();
             for f in &row[2.min(row.len())..] {
@@ -1073,7 +1506,13 @@ impl P<'_> {
                 Err(e) => return refuse(1, &q(&[&lead, b": malformed package manifest: ", &e])),
             };
             if m.kind == b"driver" {
-                out(&q(&[b"package install: skipped the driver package '", &name, b"': a driver package installs only by name (ctx package install ", &name, b"), since its install moves the record\n"]));
+                out(&q(&[
+                    b"package install: skipped the driver package '",
+                    &name,
+                    b"': a driver package installs only by name (ctx package install ",
+                    &name,
+                    b"), since its install moves the record\n",
+                ]));
                 skipped = true;
                 continue;
             }
@@ -1090,11 +1529,33 @@ impl P<'_> {
         for (name, root, pairs, source) in plan {
             let rc = self.exec(b"install", &root, &pairs, b"", ans);
             if rc != 0 {
-                return refuse(rc, &q(&[b"package install: the declared package '", &name, b"' did not install (rc ", rc.to_string().as_bytes(), b"); the packages before it stay installed"]));
+                return refuse(
+                    rc,
+                    &q(&[
+                        b"package install: the declared package '",
+                        &name,
+                        b"' did not install (rc ",
+                        rc.to_string().as_bytes(),
+                        b"); the packages before it stay installed",
+                    ]),
+                );
             }
             let (line, renamed) = self.declared_line(&name, &source);
-            if renamed && crate::config::writer::write(&self.d.dir, &q(&[b"package.", &name]), crate::config::writer::Mode::Raw(&line)) != 0 {
-                return refuse(2, &q(&[b"package install: installed, but the workspace configuration's package.", &name, b" line could not be written"]));
+            if renamed
+                && crate::config::writer::write(
+                    &self.d.dir,
+                    &q(&[b"package.", &name]),
+                    crate::config::writer::Mode::Raw(&line),
+                ) != 0
+            {
+                return refuse(
+                    2,
+                    &q(&[
+                        b"package install: installed, but the workspace configuration's package.",
+                        &name,
+                        b" line could not be written",
+                    ]),
+                );
             }
         }
         0
@@ -1107,15 +1568,32 @@ fn modules_of(lines: &[Rec]) -> Vec<u8> {
     let mods: Vec<Vec<u8>> = lines
         .iter()
         .filter(|r| r.f.len() == 3 && r.f[0] == b"module")
-        .map(|r| if r.f[1] == r.f[2] { r.f[1].clone() } else { q(&[&r.f[1], b" (alias of ", &r.f[2], b")"]) })
+        .map(|r| {
+            if r.f[1] == r.f[2] {
+                r.f[1].clone()
+            } else {
+                q(&[&r.f[1], b" (alias of ", &r.f[2], b")"])
+            }
+        })
         .collect();
     if !mods.is_empty() {
         return mods.join(&b", "[..]);
     }
     let mut seen: Vec<Vec<u8>> = Vec::new();
-    for r in lines.iter().filter(|r| r.f.first().is_some_and(|w| w == b"file")) {
-        let a: Vec<&[u8]> = r.f.get(3).map(|p| p.split(|&c| c == b'/').collect()).unwrap_or_default();
-        if a.len() >= 5 && a[0] == b".contexture" && a[1] == b"extensions" && a[2] == b"modules" && !seen.iter().any(|s| s == a[3]) {
+    for r in lines
+        .iter()
+        .filter(|r| r.f.first().is_some_and(|w| w == b"file"))
+    {
+        let a: Vec<&[u8]> =
+            r.f.get(3)
+                .map(|p| p.split(|&c| c == b'/').collect())
+                .unwrap_or_default();
+        if a.len() >= 5
+            && a[0] == b".contexture"
+            && a[1] == b"extensions"
+            && a[2] == b"modules"
+            && !seen.iter().any(|s| s == a[3])
+        {
             seen.push(a[3].to_vec());
         }
     }
@@ -1129,9 +1607,21 @@ mod tests {
     #[test]
     fn as_flags_and_json_strings_read_as_the_shell_did() {
         assert!(as_ok(b"--as=memos=journal").is_ok());
-        assert_eq!(as_ok(b"--as=memos").err().unwrap_or_default(), b"malformed --as '--as=memos' (--as=<module>=<alias>)");
-        assert_eq!(as_ok(b"--as==x").err().unwrap_or_default(), b"malformed --as '--as==x' (--as=<module>=<alias>)");
-        assert!(as_ok(b"--as=a==b").err().unwrap_or_default().starts_with(b"malformed --as '--as=a==b': a module name"));
-        assert_eq!(jq(b"a\"b\\c\nd\te\x01\x7f\xc3\xa9"), b"\"a\\\"b\\\\c\\nd\\te\\u0001\\u007f\xc3\xa9\"");
+        assert_eq!(
+            as_ok(b"--as=memos").err().unwrap_or_default(),
+            b"malformed --as '--as=memos' (--as=<module>=<alias>)"
+        );
+        assert_eq!(
+            as_ok(b"--as==x").err().unwrap_or_default(),
+            b"malformed --as '--as==x' (--as=<module>=<alias>)"
+        );
+        assert!(as_ok(b"--as=a==b")
+            .err()
+            .unwrap_or_default()
+            .starts_with(b"malformed --as '--as=a==b': a module name"));
+        assert_eq!(
+            jq(b"a\"b\\c\nd\te\x01\x7f\xc3\xa9"),
+            b"\"a\\\"b\\\\c\\nd\\te\\u0001\\u007f\xc3\xa9\""
+        );
     }
 }

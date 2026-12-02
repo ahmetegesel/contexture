@@ -26,7 +26,16 @@ struct State {
     after: bool,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { root: Vec::new(), base: Vec::new(), owned: false, dir: Vec::new(), child: 0, dry: false, del: false, after: false });
+static STATE: Mutex<State> = Mutex::new(State {
+    root: Vec::new(),
+    base: Vec::new(),
+    owned: false,
+    dir: Vec::new(),
+    child: 0,
+    dry: false,
+    del: false,
+    after: false,
+});
 static TRAPS: Once = Once::new();
 /// A handler has taken the run over: the main thread prints nothing more and waits for its exit.
 static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -39,7 +48,11 @@ fn state() -> std::sync::MutexGuard<'static, State> {
 fn mark(root: &[u8]) -> Vec<u8> {
     let base = {
         let s = env_bytes("CTX_STORE_ROOT");
-        if s.is_empty() { root.to_vec() } else { s }
+        if s.is_empty() {
+            root.to_vec()
+        } else {
+            s
+        }
     };
     cat(&[&base, b"/.contexture/tmp/unit-leftovers.stamp"])
 }
@@ -49,14 +62,20 @@ fn mark(root: &[u8]) -> Vec<u8> {
 fn mark_put(root: &[u8], text: &[u8]) {
     let p = mark(root);
     // an entry at the stamp's place that is no regular file is never renamed over
-    if path_of(&p).symlink_metadata().map(|m| !m.file_type().is_file()).unwrap_or(false) {
+    if path_of(&p)
+        .symlink_metadata()
+        .map(|m| !m.file_type().is_file())
+        .unwrap_or(false)
+    {
         return;
     }
     if let Some(d) = path_of(&p).parent().map(|x| x.to_path_buf()) {
         let _ = std::fs::create_dir_all(&d);
     }
     let t = cat(&[&p, b".", std::process::id().to_string().as_bytes()]);
-    if std::fs::write(path_of(&t), cat(&[text, b"\n"])).is_ok() && ctx_storage::sys::replace(&t, &p).is_ok() {
+    if std::fs::write(path_of(&t), cat(&[text, b"\n"])).is_ok()
+        && ctx_storage::sys::replace(&t, &p).is_ok()
+    {
         return;
     }
     let _ = std::fs::remove_file(path_of(&t));
@@ -73,7 +92,16 @@ fn on_signal(code: i32) -> ! {
     STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
     let (root, base, owned, dir, child, dry, del, after) = {
         let s = state();
-        (s.root.clone(), s.base.clone(), s.owned, s.dir.clone(), s.child, s.dry, s.del, s.after)
+        (
+            s.root.clone(),
+            s.base.clone(),
+            s.owned,
+            s.dir.clone(),
+            s.child,
+            s.dry,
+            s.del,
+            s.after,
+        )
     };
     if child > 0 {
         stop_tree(child);
@@ -84,7 +112,10 @@ fn on_signal(code: i32) -> ! {
     let stamp = if after {
         Vec::new()
     } else {
-        std::fs::read(path_of(&cat(&[&dir, b"/run"]))).ok().and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec())).unwrap_or_default()
+        std::fs::read(path_of(&cat(&[&dir, b"/run"])))
+            .ok()
+            .and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec()))
+            .unwrap_or_default()
     };
     if owned {
         // the shell's exit trap removed its own scratch, a stop included
@@ -94,7 +125,8 @@ fn on_signal(code: i32) -> ! {
         let out = if dry {
             b"migrate: stopped by a signal; nothing written\n".to_vec()
         } else if del {
-            b"migrate: stopped by a signal; what the sweep deleted before the stop stays deleted\n".to_vec()
+            b"migrate: stopped by a signal; what the sweep deleted before the stop stays deleted\n"
+                .to_vec()
         } else if !stamp.is_empty() {
             cat(&[b"migrate: stopped by a signal; what the sweep moved before the stop lies in the backup stamped ", &stamp, b"\n"])
         } else {
@@ -192,8 +224,12 @@ fn label(kind: &[u8], name: &[u8], text: &[u8]) -> Vec<u8> {
 /// One sweep answer file's flattened text, or the refusal a malformed answer takes.
 fn flat_of(file: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
     match std::fs::read(path_of(file)) {
-        Ok(b) => ctx_storage::json::flatten(&b).map_err(|_| b"store.sweep: error: the sweep answer is malformed (ERR_STORAGE_READ)".to_vec()),
-        Err(_) => Err(b"store.sweep: error: the sweep answer cannot be read (ERR_STORAGE_READ)".to_vec()),
+        Ok(b) => ctx_storage::json::flatten(&b).map_err(|_| {
+            b"store.sweep: error: the sweep answer is malformed (ERR_STORAGE_READ)".to_vec()
+        }),
+        Err(_) => {
+            Err(b"store.sweep: error: the sweep answer cannot be read (ERR_STORAGE_READ)".to_vec())
+        }
     }
 }
 
@@ -204,7 +240,10 @@ fn partial(dir: &[u8], dry: bool, del: bool) {
     if !is_file(&run) {
         return;
     }
-    let stamp = std::fs::read(path_of(&run)).ok().and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec())).unwrap_or_default();
+    let stamp = std::fs::read(path_of(&run))
+        .ok()
+        .and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec()))
+        .unwrap_or_default();
     let mut n: i64 = 0;
     let tsv = std::fs::read(path_of(&cat(&[dir, b"/sweep.tsv"]))).unwrap_or_default();
     for l in tsv.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
@@ -212,16 +251,25 @@ fn partial(dir: &[u8], dry: bool, del: bool) {
         if f.len() < 3 || f[2].is_empty() {
             continue;
         }
-        let Ok(flat) = flat_of(&cat(&[dir, b"/", f[2]])) else { continue };
+        let Ok(flat) = flat_of(&cat(&[dir, b"/", f[2]])) else {
+            continue;
+        };
         let text = views::sweep_summary(&flat);
         let t = text.strip_suffix(b"\n").unwrap_or(&text).to_vec();
         wire::out(&label(f[0], f[1], &t));
         n += views::sweep_items(&flat);
     }
-    let stop = std::fs::read(path_of(&cat(&[dir, b"/stop"]))).ok().and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec())).unwrap_or_default();
+    let stop = std::fs::read(path_of(&cat(&[dir, b"/stop"])))
+        .ok()
+        .and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec()))
+        .unwrap_or_default();
     let extra: i64 = String::from_utf8_lossy(&stop).trim().parse().unwrap_or(0);
     n += extra;
-    let w = if n == 1 { "1 item".to_string() } else { format!("{n} items") };
+    let w = if n == 1 {
+        "1 item".to_string()
+    } else {
+        format!("{n} items")
+    };
     let out = if dry {
         if n == 0 {
             b"dry run: would stop before sweeping anything; nothing written\n".to_vec()
@@ -233,14 +281,24 @@ fn partial(dir: &[u8], dry: bool, del: bool) {
     } else if del {
         format!("stopped: swept {w} before the stop, deleted with no backup kept\n").into_bytes()
     } else {
-        format!("stopped: swept {w} before the stop, moved into the backup stamped {}\n", String::from_utf8_lossy(&stamp)).into_bytes()
+        format!(
+            "stopped: swept {w} before the stop, moved into the backup stamped {}\n",
+            String::from_utf8_lossy(&stamp)
+        )
+        .into_bytes()
     };
     wire::out(&out);
 }
 
 /// mg_bad_forward: the one refusal line of a forward that cannot run.
 fn bad_forward(value: &[u8], why: &[u8]) -> i32 {
-    line(&cat(&[b"migrate: error: malformed forward '", value, b"': ", why, b" (ERR_INVALID_ARGUMENT)"]));
+    line(&cat(&[
+        b"migrate: error: malformed forward '",
+        value,
+        b"': ",
+        why,
+        b" (ERR_INVALID_ARGUMENT)",
+    ]));
     1
 }
 
@@ -251,13 +309,28 @@ fn prefix_ok(root: &[u8], value: &[u8], side: &[u8]) -> Option<i32> {
         return Some(bad_forward(value, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes"));
     }
     if super::refs_wire::suggest(root, &cat(&[side, b"x"]), b"<unit>").is_some() {
-        return Some(bad_forward(value, &cat(&[b"the prefix '", side, b"' is a retired short form, never a full address"])));
+        return Some(bad_forward(
+            value,
+            &cat(&[
+                b"the prefix '",
+                side,
+                b"' is a retired short form, never a full address",
+            ]),
+        ));
     }
-    if side.iter().any(|c| matches!(c, b'<' | b'>' | b'*')) || side.windows(3).any(|w| w == b"...") {
+    if side.iter().any(|c| matches!(c, b'<' | b'>' | b'*')) || side.windows(3).any(|w| w == b"...")
+    {
         return Some(bad_forward(value, &cat(&[b"the prefix '", side, b"' holds a placeholder character (an angle bracket, a star, or three dots), which the rewrite never forwards"])));
     }
     if side.last() != Some(&b'/') && side.last() != Some(&b'#') {
-        return Some(bad_forward(value, &cat(&[b"the prefix '", side, b"' ends in neither a slash nor a hash, so it cuts inside a name"])));
+        return Some(bad_forward(
+            value,
+            &cat(&[
+                b"the prefix '",
+                side,
+                b"' ends in neither a slash nor a hash, so it cuts inside a name",
+            ]),
+        ));
     }
     None
 }
@@ -269,7 +342,14 @@ fn new_inside(root: &[u8], value: &[u8], side: &[u8]) -> Option<i32> {
     if super::refs_wire::inside(root, p) {
         None
     } else {
-        Some(bad_forward(value, &cat(&[b"the new prefix '", side, b"' names a path outside the workspace, where no forwarded target is checked"])))
+        Some(bad_forward(
+            value,
+            &cat(&[
+                b"the new prefix '",
+                side,
+                b"' names a path outside the workspace, where no forwarded target is checked",
+            ]),
+        ))
     }
 }
 
@@ -326,7 +406,10 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
                     return rc;
                 }
                 if fwd_new.starts_with(&fwd_old[..]) || fwd_old.starts_with(&fwd_new[..]) {
-                    return bad_forward(v, b"one prefix starts with the other, so a second run would forward again");
+                    return bad_forward(
+                        v,
+                        b"one prefix starts with the other, so a second run would forward again",
+                    );
                 }
             }
             _ => break,
@@ -355,7 +438,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
                 return wire::unknown(b"migrate", u);
             }
             if !wire::slug_ok(u) {
-                line(&cat(&[b"migrate: error: malformed unit '", u, b"' (ERR_INVALID_ARGUMENT)"]));
+                line(&cat(&[
+                    b"migrate: error: malformed unit '",
+                    u,
+                    b"' (ERR_INVALID_ARGUMENT)",
+                ]));
                 return 1;
             }
         }
@@ -388,11 +475,20 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     arm();
     if !dry {
-        mark_put(root, &cat(&[&ctx_storage::sys::local_time("%Y-%m-%d"), b" sweeping ", std::process::id().to_string().as_bytes()]));
+        mark_put(
+            root,
+            &cat(&[
+                &ctx_storage::sys::local_time("%Y-%m-%d"),
+                b" sweeping ",
+                std::process::id().to_string().as_bytes(),
+            ]),
+        );
     }
     let data = cat(&[root, b"/.contexture/modules/unit/scripts/data"]);
     if !is_file(&data) {
-        line(b"migrate: error: the unit module data script is not installed (ERR_DRIVER_NOT_FOUND)");
+        line(
+            b"migrate: error: the unit module data script is not installed (ERR_DRIVER_NOT_FOUND)",
+        );
         return 2;
     }
     let mut argv: Vec<Vec<u8>> = vec![b"unit.sweep".to_vec()];
@@ -407,7 +503,13 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     for a in &argv {
         c.arg(path_of(a));
     }
-    c.current_dir(path_of(root)).env("CTX_ROOT", path_of(root)).env("LC_ALL", "C").env("SW_DIR", path_of(&dir)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.current_dir(path_of(root))
+        .env("CTX_ROOT", path_of(root))
+        .env("LC_ALL", "C")
+        .env("SW_DIR", path_of(&dir))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     ctx_storage::entry::child(&mut c);
     new_group(&mut c);
     let child = match c.spawn() {

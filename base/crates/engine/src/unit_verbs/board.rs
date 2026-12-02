@@ -41,13 +41,20 @@ pub fn body(root: &[u8], unit: &[u8]) -> Result<Board, i32> {
     }
     let a = wire::call(root, b"session.board", unit, &[], HashMap::new());
     if a.rc != 0 {
-        if a.rc == 1 && (wire::err_has(&a, b"artifact 'journal' not found") || wire::err_has(&a, b"unit '") && wire::err_has(&a, b"' not found")) {
+        if a.rc == 1
+            && (wire::err_has(&a, b"artifact 'journal' not found")
+                || wire::err_has(&a, b"unit '") && wire::err_has(&a, b"' not found"))
+        {
             line(&wire::cat(&[b"ERROR: missing journal: unit ", unit]));
             return Err(1);
         }
         return Err(wire::through(&a));
     }
-    let inp = Inputs { view: b"board".to_vec(), compress: true, ..Inputs::default() };
+    let inp = Inputs {
+        view: b"board".to_vec(),
+        compress: true,
+        ..Inputs::default()
+    };
     let r = match wire::view(&a.out, &inp) {
         Ok(r) => r,
         Err(rc) => return Err(rc),
@@ -64,5 +71,10 @@ pub fn body(root: &[u8], unit: &[u8]) -> Result<Board, i32> {
         };
         out.extend_from_slice(&line);
     }
-    Ok(Board { out, err: r.err, relay: a.err, rc: r.rc })
+    Ok(Board {
+        out,
+        err: r.err,
+        relay: a.err,
+        rc: r.rc,
+    })
 }

@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 fn workspace(name: &str) -> PathBuf {
-    let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("manifest-declarations").join(name);
+    let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("manifest-declarations")
+        .join(name);
     let _ = fs::remove_dir_all(&w);
     fs::create_dir_all(w.join(".contexture/tmp")).unwrap();
     let ctx = w.join(".contexture/ctx");
@@ -27,7 +29,13 @@ fn put(path: &Path, text: &str, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
 }
 
-fn module(ws: &Path, root: &str, name: &str, manifest: &str, files: &[(&str, &str, u32)]) -> PathBuf {
+fn module(
+    ws: &Path,
+    root: &str,
+    name: &str,
+    manifest: &str,
+    files: &[(&str, &str, u32)],
+) -> PathBuf {
     let dir = ws.join(".contexture").join(root).join(name);
     put(&dir.join("module"), manifest, 0o644);
     for (rel, text, mode) in files {
@@ -38,13 +46,33 @@ fn module(ws: &Path, root: &str, name: &str, manifest: &str, files: &[(&str, &st
 
 fn run(ws: &Path, args: &[&str], path: Option<&Path>, input: &str) -> Output {
     let mut c = Command::new(ws.join(".contexture/ctx"));
-    c.args(args).current_dir(ws).stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(if input.is_empty() { Stdio::null() } else { Stdio::piped() });
+    c.args(args)
+        .current_dir(ws)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .stdin(if input.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        });
     if let Some(p) = path {
-        c.env("PATH", format!("{}:{}", p.display(), std::env::var("PATH").unwrap_or_default()));
+        c.env(
+            "PATH",
+            format!(
+                "{}:{}",
+                p.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        );
     }
     let mut child = c.spawn().unwrap();
     if !input.is_empty() {
-        child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
     }
     child.wait_with_output().unwrap()
 }
@@ -85,8 +113,23 @@ fn the_reader_answers_each_field_and_each_file_refusal() {
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert!(text(&o).is_empty());
 
-    let no_schema = module(&ws, "modules", "noconfig", "# summary: x\n# config: owner\n", &[]);
-    let o = run(&ws, &["_module", no_schema.join("module").to_str().unwrap(), "validate"], None, "");
+    let no_schema = module(
+        &ws,
+        "modules",
+        "noconfig",
+        "# summary: x\n# config: owner\n",
+        &[],
+    );
+    let o = run(
+        &ws,
+        &[
+            "_module",
+            no_schema.join("module").to_str().unwrap(),
+            "validate",
+        ],
+        None,
+        "",
+    );
     assert_eq!(o.status.code(), Some(1));
     assert_eq!(err(&o), "module-file: error: line 2: the config line needs a config schema file beside the manifest\n");
 
@@ -95,13 +138,45 @@ fn the_reader_answers_each_field_and_each_file_refusal() {
         "modules",
         "scriptconfig",
         "# summary: x\n# config: owner\n",
-        &[("config", "mode: optional string\n", 0o644), ("scripts/config", "#!/bin/sh\n# summary: own config\n", 0o755)],
+        &[
+            ("config", "mode: optional string\n", 0o644),
+            (
+                "scripts/config",
+                "#!/bin/sh\n# summary: own config\n",
+                0o755,
+            ),
+        ],
     );
-    let o = run(&ws, &["_module", script.join("module").to_str().unwrap(), "validate"], None, "");
-    assert_eq!(o.status.code(), Some(0), "a script header declares nothing: {}", err(&o));
+    let o = run(
+        &ws,
+        &[
+            "_module",
+            script.join("module").to_str().unwrap(),
+            "validate",
+        ],
+        None,
+        "",
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "a script header declares nothing: {}",
+        err(&o)
+    );
 
-    let crlf = module(&ws, "modules", "crlf", "# summary: crlf\r\n# command: hi ./bin/hi\r\n", &[]);
-    let o = run(&ws, &["_module", crlf.join("module").to_str().unwrap(), "commands"], None, "");
+    let crlf = module(
+        &ws,
+        "modules",
+        "crlf",
+        "# summary: crlf\r\n# command: hi ./bin/hi\r\n",
+        &[],
+    );
+    let o = run(
+        &ws,
+        &["_module", crlf.join("module").to_str().unwrap(), "commands"],
+        None,
+        "",
+    );
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert_eq!(text(&o), "hi ./bin/hi\n");
 }
@@ -109,15 +184,31 @@ fn the_reader_answers_each_field_and_each_file_refusal() {
 #[test]
 fn discovery_lists_a_command_manifest_and_ignores_a_script_header() {
     let ws = workspace("discovery");
-    module(&ws, "modules", "migrated", "# summary: the migrated module\n# command: hi ./bin/hi\n", &[("bin/hi", "#!/bin/sh\necho migrated\n", 0o755)]);
-    module(&ws, "modules", "helponly", "# hook: load-pre ./bin/noop\n", &[]);
+    module(
+        &ws,
+        "modules",
+        "migrated",
+        "# summary: the migrated module\n# command: hi ./bin/hi\n",
+        &[("bin/hi", "#!/bin/sh\necho migrated\n", 0o755)],
+    );
+    module(
+        &ws,
+        "modules",
+        "helponly",
+        "# hook: load-pre ./bin/noop\n",
+        &[],
+    );
     module(&ws, "modules", "filteronly", "# filter: f ./bin/f\n", &[]);
     module(
         &ws,
         "modules",
         "old",
         "# summary: the old module\n",
-        &[("scripts/hi", "#!/bin/sh\n# summary: say hi\n# usage: ctx old hi\necho old\n", 0o755)],
+        &[(
+            "scripts/hi",
+            "#!/bin/sh\n# summary: say hi\n# usage: ctx old hi\necho old\n",
+            0o755,
+        )],
     );
     let o = run(&ws, &["help"], None, "");
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
@@ -168,7 +259,10 @@ fn help_renders_the_help_file_and_the_computed_help() {
     assert!(text(&o).contains("computed greet loud\n"));
     let flag = run(&ws, &["greeter", "greet", "-h"], None, "");
     assert_eq!(flag.status.code(), Some(0), "{}", err(&flag));
-    assert_eq!(text(&flag), text(&run(&ws, &["greeter", "help", "greet"], None, "")));
+    assert_eq!(
+        text(&flag),
+        text(&run(&ws, &["greeter", "help", "greet"], None, ""))
+    );
 }
 
 #[test]
@@ -212,7 +306,11 @@ fn hooks_run_in_manifest_line_order_with_block_mode() {
     );
     let o = run(&ws, &["_hooks", "load-pre"], None, "");
     assert_eq!(o.status.code(), Some(1), "{}", err(&o));
-    assert!(err(&o).contains("hook blocked the point at load-pre: ordered: ./hooks/b-fail (rc=1)"), "{}", err(&o));
+    assert!(
+        err(&o).contains("hook blocked the point at load-pre: ordered: ./hooks/b-fail (rc=1)"),
+        "{}",
+        err(&o)
+    );
     assert_eq!(fs::read_to_string(ws.join("marker")).unwrap(), "ZAB");
 }
 
@@ -237,15 +335,29 @@ fn filters_select_by_command_and_signature_with_rules() {
             ("bin/fallback", "#!/bin/sh\ncat >/dev/null\nprintf 'DEF\\n'\n", 0o755),
         ],
     );
-    put(&ws.join("bin/fc"), "#!/bin/sh\nprintf 'fc %s\\n' \"$(printf '%050d' 0)\"\nexit 7\n", 0o755);
+    put(
+        &ws.join("bin/fc"),
+        "#!/bin/sh\nprintf 'fc %s\\n' \"$(printf '%050d' 0)\"\nexit 7\n",
+        0o755,
+    );
     let bin = ws.join("bin");
     let o = run(&ws, &["run", "fc"], Some(&bin), "");
     assert_eq!(o.status.code(), Some(7), "{}", err(&o));
     assert_eq!(text(&o), "CMD 7\n");
-    let o = run(&ws, &["run"], Some(&bin), "SIG aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n");
+    let o = run(
+        &ws,
+        &["run"],
+        Some(&bin),
+        "SIG aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+    );
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert_eq!(text(&o), "SIG\n");
-    let o = run(&ws, &["run"], Some(&bin), "hello aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n");
+    let o = run(
+        &ws,
+        &["run"],
+        Some(&bin),
+        "hello aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+    );
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert_eq!(text(&o), "DEF\n");
     let o = run(&ws, &["run", "--filter=bycmd", "fc"], Some(&bin), "");

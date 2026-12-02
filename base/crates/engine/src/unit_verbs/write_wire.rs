@@ -20,7 +20,11 @@ pub struct Payload {
 
 impl Payload {
     pub fn new(label: &[u8]) -> Payload {
-        Payload { label: label.to_vec(), map: HashMap::new(), started: false }
+        Payload {
+            label: label.to_vec(),
+            map: HashMap::new(),
+            started: false,
+        }
     }
 
     /// vb_kv: one payload line, the verb's scratch made on the first; a value that is not valid
@@ -33,7 +37,12 @@ impl Payload {
             self.started = true;
         }
         if !wire::utf8_ok(value) {
-            line(&cat(&[&self.label, b": error: ", key, b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)"]));
+            line(&cat(&[
+                &self.label,
+                b": error: ",
+                key,
+                b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
+            ]));
             return Err(1);
         }
         self.map.insert(key.to_vec(), value.to_vec());
@@ -42,7 +51,11 @@ impl Payload {
 
     /// vb_list: a list payload, its count then its elements.
     pub fn list(&mut self, root: &[u8], key: &[u8], values: &[&[u8]]) -> Result<(), i32> {
-        self.kv(root, &cat(&[key, b".count"]), values.len().to_string().as_bytes())?;
+        self.kv(
+            root,
+            &cat(&[key, b".count"]),
+            values.len().to_string().as_bytes(),
+        )?;
         for (i, v) in values.iter().enumerate() {
             self.kv(root, &cat(&[key, b".", (i + 1).to_string().as_bytes()]), v)?;
         }
@@ -83,7 +96,8 @@ pub fn point(root: &[u8], name: &[u8], pairs: &[(&[u8], &[u8])]) -> bool {
     ctx_storage::entry::child(&mut c);
     c.arg("_hooks").arg(String::from_utf8_lossy(name).as_ref());
     for (k, v) in pairs {
-        c.arg(String::from_utf8_lossy(k).as_ref()).arg(String::from_utf8_lossy(v).as_ref());
+        c.arg(String::from_utf8_lossy(k).as_ref())
+            .arg(String::from_utf8_lossy(v).as_ref());
     }
     let status = c.current_dir(path_of(root)).stdin(Stdio::null()).status();
     matches!(status, Ok(s) if s.success())
@@ -127,7 +141,11 @@ pub fn want_objective(v: &[u8]) -> Option<i32> {
 /// vb_refuse_nl: a one-line field takes no newline.
 pub fn no_nl(field: &[u8], v: &[u8]) -> Option<i32> {
     if v.contains(&b'\n') {
-        line(&cat(&[b"ERROR: embedded newline in ", field, b" (one line)"]));
+        line(&cat(&[
+            b"ERROR: embedded newline in ",
+            field,
+            b" (one line)",
+        ]));
         return Some(1);
     }
     None
@@ -136,7 +154,11 @@ pub fn no_nl(field: &[u8], v: &[u8]) -> Option<i32> {
 /// vb_refuse_cr: the dialect is LF, a carriage return refuses before any call.
 pub fn no_cr(v: &[u8], what: &[u8]) -> Option<i32> {
     if v.contains(&b'\r') {
-        line(&cat(&[b"ERROR: embedded carriage return in ", what, b" (the dialect is LF)"]));
+        line(&cat(&[
+            b"ERROR: embedded carriage return in ",
+            what,
+            b" (the dialect is LF)",
+        ]));
         return Some(1);
     }
     None

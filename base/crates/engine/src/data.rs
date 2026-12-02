@@ -82,7 +82,10 @@ impl Call {
     fn call(&self, method: &[u8], args: &[&[u8]], source: Source) -> Result<Vec<u8>, Fail> {
         let some = resolver(&self.root).ok_or_else(|| Fail {
             rc: 2,
-            stderr: q(&[LABEL, b": error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n"]),
+            stderr: q(&[
+                LABEL,
+                b": error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n",
+            ]),
         })?;
         let mut c = Command::new(path_of(&some));
         c.arg(path_of(method)).arg(path_of(&self.ns));
@@ -96,7 +99,10 @@ impl Call {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         ctx_storage::entry::child(&mut c);
-        let mut child = c.spawn().map_err(|e| Fail { rc: spawn_rc(&e), stderr: q(&[LABEL, b": error: ", e.to_string().as_bytes(), b"\n"]) })?;
+        let mut child = c.spawn().map_err(|e| Fail {
+            rc: spawn_rc(&e),
+            stderr: q(&[LABEL, b": error: ", e.to_string().as_bytes(), b"\n"]),
+        })?;
         if let Some(mut si) = child.stdin.take() {
             let handed = match source {
                 Source::Bytes(b) => si.write_all(b).is_ok(),
@@ -105,10 +111,16 @@ impl Call {
             // a child that refuses before reading closes its own end: its line carries the reason
             let _ = handed;
         }
-        let answer = child.wait_with_output().map_err(|e| Fail { rc: 1, stderr: q(&[LABEL, b": error: ", e.to_string().as_bytes(), b"\n"]) })?;
+        let answer = child.wait_with_output().map_err(|e| Fail {
+            rc: 1,
+            stderr: q(&[LABEL, b": error: ", e.to_string().as_bytes(), b"\n"]),
+        })?;
         let rc = status_rc(answer.status);
         if rc != 0 {
-            return Err(Fail { rc, stderr: answer.stderr });
+            return Err(Fail {
+                rc,
+                stderr: answer.stderr,
+            });
         }
         Ok(answer.stdout)
     }
@@ -140,9 +152,15 @@ fn resolver(root: &[u8]) -> Option<Vec<u8>> {
     if !env.is_empty() {
         return Some(env);
     }
-    [placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])), placed(&q(&[root, b"/base/.contexture/storage/scripts/driver-resolver"]))]
-        .into_iter()
-        .find(|p| searchable(p))
+    [
+        placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])),
+        placed(&q(&[
+            root,
+            b"/base/.contexture/storage/scripts/driver-resolver",
+        ])),
+    ]
+    .into_iter()
+    .find(|p| searchable(p))
 }
 
 fn spawn_rc(e: &std::io::Error) -> i32 {
@@ -193,7 +211,11 @@ fn identity() -> Result<(Vec<u8>, Vec<u8>), i32> {
     if base != ns {
         return Err(fail(
             1,
-            &q(&[b"the folder CTX_MODULE_DIR names is not module '", &ns, b"': ctx names the module's own folder"]),
+            &q(&[
+                b"the folder CTX_MODULE_DIR names is not module '",
+                &ns,
+                b"': ctx names the module's own folder",
+            ]),
         ));
     }
     Ok((ns, dir))
@@ -215,7 +237,10 @@ fn declaration(root: &[u8], ns: &[u8]) -> Result<(Declaration, Vec<Vec<u8>>), i3
         let _ = std::io::stderr().write_all(&q(&[LABEL, b": error: ", line, b"\n"]));
         return Err(if rc == 2 { 2 } else { 1 });
     }
-    let mut lines = answer.split(|&c| c == b'\n').map(|l| l.to_vec()).collect::<Vec<_>>();
+    let mut lines = answer
+        .split(|&c| c == b'\n')
+        .map(|l| l.to_vec())
+        .collect::<Vec<_>>();
     if lines.last().is_some_and(|l| l.is_empty()) {
         lines.pop();
     }
@@ -250,8 +275,17 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let c = Call { root: d.root.clone(), dir: d.dir.clone(), ns, decl, fields, driver: driver_name(&d.dir) };
-    let Some((op, rest)) = a.split_first() else { return usage() };
+    let c = Call {
+        root: d.root.clone(),
+        dir: d.dir.clone(),
+        ns,
+        decl,
+        fields,
+        driver: driver_name(&d.dir),
+    };
+    let Some((op, rest)) = a.split_first() else {
+        return usage();
+    };
     match op.as_slice() {
         b"get" => ops::get(&c, rest),
         b"put" => ops::put(&c, rest),

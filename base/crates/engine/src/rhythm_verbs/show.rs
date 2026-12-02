@@ -11,14 +11,24 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return 1;
     };
     if !rhythm::name_ok(name) {
-        line(&wire::cat(&[b"rhythm show: error: malformed rhythm name '", name, b"' (ERR_INVALID_ARGUMENT)"]));
+        line(&wire::cat(&[
+            b"rhythm show: error: malformed rhythm name '",
+            name,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
         return 1;
     }
     let Some((file, _, _)) = rhythm::locate(root, name) else {
-        line(&wire::cat(&[b"rhythm show: error: no such rhythm: ", name, b" (ctx rhythm list names them) (ERR_ENTITY_NOT_FOUND)"]));
+        line(&wire::cat(&[
+            b"rhythm show: error: no such rhythm: ",
+            name,
+            b" (ctx rhythm list names them) (ERR_ENTITY_NOT_FOUND)",
+        ]));
         return 1;
     };
-    let Ok(body) = std::fs::read(String::from_utf8_lossy(&file).into_owned()) else { return 2 };
+    let Ok(body) = std::fs::read(String::from_utf8_lossy(&file).into_owned()) else {
+        return 2;
+    };
     let mut out = body;
     if out.last() != Some(&b'\n') {
         out.push(b'\n');

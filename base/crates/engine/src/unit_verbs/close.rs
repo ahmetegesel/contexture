@@ -21,7 +21,13 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if a.rc != 0 {
         return wire::through(&a);
     }
-    match wire::view(&a.out, &Inputs { view: b"close".to_vec(), ..Inputs::default() }) {
+    match wire::view(
+        &a.out,
+        &Inputs {
+            view: b"close".to_vec(),
+            ..Inputs::default()
+        },
+    ) {
         Ok(r) => {
             wire::out(&r.out);
             let _ = std::io::stderr().write_all(&r.err);

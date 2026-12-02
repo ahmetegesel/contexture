@@ -26,7 +26,10 @@ fn entry(name: &str) -> Command {
     fs::create_dir_all(&dir).unwrap();
     let exe = dir.join(format!("{name}.exe"));
     if !exe.exists() {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
         let tmp = dir.join(format!("{name}.{nanos}.tmp"));
         fs::copy(env!("CARGO_BIN_EXE_ctx"), &tmp).unwrap();
         let _ = fs::rename(&tmp, &exe);
@@ -35,12 +38,21 @@ fn entry(name: &str) -> Command {
 }
 
 fn workspace(name: &str) -> PathBuf {
-    let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("batch-recovery").join(name);
+    let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("batch-recovery")
+        .join(name);
     let _ = fs::remove_dir_all(&w);
-    for (m, roots) in [("m", "root: data\nfallback_root: old"), ("n", "root: other")] {
+    for (m, roots) in [
+        ("m", "root: data\nfallback_root: old"),
+        ("n", "root: other"),
+    ] {
         let d = w.join(".contexture/modules").join(m);
         fs::create_dir_all(&d).unwrap();
-        fs::write(d.join("data"), format!("{roots}\nsuffix: .md\nkey: <a>/<rest...>\n")).unwrap();
+        fs::write(
+            d.join("data"),
+            format!("{roots}\nsuffix: .md\nkey: <a>/<rest...>\n"),
+        )
+        .unwrap();
     }
     fs::create_dir_all(w.join(".contexture/tmp")).unwrap();
     w
@@ -52,9 +64,15 @@ fn driver(w: &Path, args: &[&str], input: &str) -> Output {
 
 fn driver_with(w: &Path, args: &[&str], input: &str, env: &[(&str, &str)]) -> Output {
     let mut c = entry("driver");
-    c.args(args).current_dir(w).env_clear().env("PWD", w).env("TMPDIR", w.join(".contexture/tmp"));
+    c.args(args)
+        .current_dir(w)
+        .env_clear()
+        .env("PWD", w)
+        .env("TMPDIR", w.join(".contexture/tmp"));
     c.envs(env.iter().copied());
-    c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let mut child = c.spawn().unwrap();
     // a refused call may end before it reads its payload, so a closed pipe here is the refusal's,
     // never the test's
@@ -79,8 +97,14 @@ fn dead_pid() -> u32 {
 fn held(name: &str) -> Child {
     let w = workspace(name);
     let mut c = entry("driver");
-    c.args(["store.batch", "m"]).current_dir(&w).env_clear().env("PWD", &w).env("TMPDIR", w.join(".contexture/tmp"));
-    c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+    c.args(["store.batch", "m"])
+        .current_dir(&w)
+        .env_clear()
+        .env("PWD", &w)
+        .env("TMPDIR", w.join(".contexture/tmp"));
+    c.stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     c.spawn().unwrap()
 }
 
@@ -95,7 +119,11 @@ fn refusal(fname: &str, pid: u32) -> String {
 
 /// The batch stages of the drawer's scratch folder, by name.
 fn stage_names(w: &Path) -> Vec<String> {
-    let mut v: Vec<String> = fs::read_dir(w.join(".contexture/tmp")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("store-batch.")).collect();
+    let mut v: Vec<String> = fs::read_dir(w.join(".contexture/tmp"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("store-batch."))
+        .collect();
     v.sort();
     v
 }
@@ -113,7 +141,11 @@ fn tree(w: &Path, rel: &str) -> Vec<(String, Option<String>)> {
         for e in rd {
             let e = e.unwrap();
             let q = e.path();
-            let r = q.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
+            let r = q
+                .strip_prefix(base)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
             if q.is_dir() {
                 out.push((r, None));
                 walk(base, &q, out);
@@ -130,7 +162,9 @@ fn tree(w: &Path, rel: &str) -> Vec<(String, Option<String>)> {
 
 /// A stage as a writer leaves it: its log under the marker, its backups, its staged values.
 fn stage(w: &Path, tail: &str, marker: &str, log: &str, files: &[(&str, &str)]) -> PathBuf {
-    let s = w.join(".contexture/tmp").join(format!("store-batch.{tail}"));
+    let s = w
+        .join(".contexture/tmp")
+        .join(format!("store-batch.{tail}"));
     fs::create_dir_all(&s).unwrap();
     fs::write(s.join(marker), log).unwrap();
     for (n, body) in files {
@@ -140,7 +174,10 @@ fn stage(w: &Path, tail: &str, marker: &str, log: &str, files: &[(&str, &str)]) 
 }
 
 fn head(pid: u32, ns: &str, w: &Path) -> String {
-    format!("posix-batch 1 {pid} {ns} {}\n", String::from_utf8_lossy(&ctx_storage::sys::os_bytes(w.as_os_str())))
+    format!(
+        "posix-batch 1 {pid} {ns} {}\n",
+        String::from_utf8_lossy(&ctx_storage::sys::os_bytes(w.as_os_str()))
+    )
 }
 
 const LOG: &str = "d - data/y\np bak.1 data/x/old.md\np - data/y/new.md\nx bak.2 data/x/gone.md\np - data/x/old.md\n";
@@ -153,19 +190,36 @@ fn crashed(name: &str, pid: u32, log: &str) -> (PathBuf, Vec<(String, Option<Str
     put(&w, "data/x/gone.md", "gone\n");
     put(&w, "data/k/keep.md", "keep\n");
     let before = tree(&w, "data");
-    let s = stage(&w, "AbCd12", "log", &format!("{}{log}", head(pid, "m", &w)), &[("bak.1", "old\n"), ("bak.2", "gone\n")]);
+    let s = stage(
+        &w,
+        "AbCd12",
+        "log",
+        &format!("{}{log}", head(pid, "m", &w)),
+        &[("bak.1", "old\n"), ("bak.2", "gone\n")],
+    );
     put(&w, "data/x/old.md", "new again\n");
     put(&w, "data/y/new.md", "new\n");
     fs::remove_file(w.join("data/x/gone.md")).unwrap();
     // the lock the dead writer held
     fs::create_dir_all(w.join(".contexture/tmp/locks/store-m.lock")).unwrap();
-    fs::write(w.join(".contexture/tmp/locks/store-m.lock/pid"), format!("{pid}\n")).unwrap();
+    fs::write(
+        w.join(".contexture/tmp/locks/store-m.lock/pid"),
+        format!("{pid}\n"),
+    )
+    .unwrap();
     (w, before, s)
 }
 
-fn plus(before: &[(String, Option<String>)], extra: &[(&str, Option<&str>)]) -> Vec<(String, Option<String>)> {
+fn plus(
+    before: &[(String, Option<String>)],
+    extra: &[(&str, Option<&str>)],
+) -> Vec<(String, Option<String>)> {
     let mut v = before.to_vec();
-    v.extend(extra.iter().map(|(p, b)| (p.to_string(), b.map(str::to_string))));
+    v.extend(
+        extra
+            .iter()
+            .map(|(p, b)| (p.to_string(), b.map(str::to_string))),
+    );
     v.sort();
     v
 }
@@ -174,26 +228,54 @@ fn plus(before: &[(String, Option<String>)], extra: &[(&str, Option<&str>)]) -> 
 fn the_next_put_rolls_a_dead_writers_batch_back_then_lands() {
     let (w, before, s) = crashed("dead-put", dead_pid(), LOG);
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert!(o.stderr.is_empty(), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(tree(&w, "data"), plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]));
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        o.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        tree(&w, "data"),
+        plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))])
+    );
     assert!(!s.exists(), "the stage is removed");
-    assert!(!w.join(".contexture/tmp/locks/store-m.lock").exists(), "no lock is left");
+    assert!(
+        !w.join(".contexture/tmp/locks/store-m.lock").exists(),
+        "no lock is left"
+    );
 }
 
 #[test]
 fn every_writer_rolls_it_back_first() {
     for (name, args, input) in [
         ("dead-delete", vec!["store.delete", "m", "k/keep"], ""),
-        ("dead-batch", vec!["store.batch", "m"], "action=put\nkey=k/b\nvalue_b64=Yg==\n"),
+        (
+            "dead-batch",
+            vec!["store.batch", "m"],
+            "action=put\nkey=k/b\nvalue_b64=Yg==\n",
+        ),
         ("dead-sweep", vec!["storage.sweep", "m", "--delete"], ""),
     ] {
         let (w, before, s) = crashed(name, dead_pid(), LOG);
         let o = driver(&w, &args, input);
-        assert_eq!(o.status.code(), Some(0), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{name}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         let after = tree(&w, "data");
         let want = match name {
-            "dead-delete" => before.iter().filter(|(p, _)| p != "data/k/keep.md" && p != "data/k").cloned().collect(),
+            "dead-delete" => before
+                .iter()
+                .filter(|(p, _)| p != "data/k/keep.md" && p != "data/k")
+                .cloned()
+                .collect(),
             "dead-batch" => plus(&before, &[("data/k/b.md", Some("b"))]),
             _ => before.clone(),
         };
@@ -203,22 +285,54 @@ fn every_writer_rolls_it_back_first() {
     let (w, before, s) = crashed("dead-promote", dead_pid(), LOG);
     put(&w, "old/p/a.md", "a\n");
     let o = driver(&w, &["store.promote", "m", "p/"], "");
-    assert_eq!(o.status.code(), Some(0), "promote: {}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(tree(&w, "data"), plus(&before, &[("data/p", None), ("data/p/a.md", Some("a\n"))]));
-    assert!(!s.exists() && !w.join("old").exists(), "promote: the stage is removed, the emptied fallback root too");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "promote: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        tree(&w, "data"),
+        plus(&before, &[("data/p", None), ("data/p/a.md", Some("a\n"))])
+    );
+    assert!(
+        !s.exists() && !w.join("old").exists(),
+        "promote: the stage is removed, the emptied fallback root too"
+    );
 }
 
 #[test]
 fn a_torn_last_record_rolls_back_only_what_the_records_name() {
     let w = workspace("torn");
     put(&w, "data/x/old.md", "old\n");
-    let s = stage(&w, "Torn01", "log", &format!("{}p bak.1 data/x/old.md\np - data/y/n", head(dead_pid(), "m", &w)), &[("bak.1", "old\n")]);
+    let s = stage(
+        &w,
+        "Torn01",
+        "log",
+        &format!(
+            "{}p bak.1 data/x/old.md\np - data/y/n",
+            head(dead_pid(), "m", &w)
+        ),
+        &[("bak.1", "old\n")],
+    );
     put(&w, "data/x/old.md", "new\n");
     put(&w, "data/y/n.md", "kept\n");
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(fs::read_to_string(w.join("data/x/old.md")).unwrap(), "old\n");
-    assert_eq!(fs::read_to_string(w.join("data/y/n.md")).unwrap(), "kept\n", "a torn record names nothing");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(w.join("data/x/old.md")).unwrap(),
+        "old\n"
+    );
+    assert_eq!(
+        fs::read_to_string(w.join("data/y/n.md")).unwrap(),
+        "kept\n",
+        "a torn record names nothing"
+    );
     assert!(!s.exists());
 }
 
@@ -228,11 +342,31 @@ fn a_committed_batch_keeps_its_values_and_finishes_its_prune() {
     put(&w, "data/x/old.md", "new\n");
     put(&w, "data/k/keep.md", "keep\n");
     fs::create_dir_all(w.join("data/e/f")).unwrap();
-    let s = stage(&w, "Done01", "done", &format!("{}p bak.1 data/x/old.md\nx bak.2 data/e/f/gone.md\n", head(dead_pid(), "m", &w)), &[("bak.1", "old\n"), ("bak.2", "gone\n")]);
+    let s = stage(
+        &w,
+        "Done01",
+        "done",
+        &format!(
+            "{}p bak.1 data/x/old.md\nx bak.2 data/e/f/gone.md\n",
+            head(dead_pid(), "m", &w)
+        ),
+        &[("bak.1", "old\n"), ("bak.2", "gone\n")],
+    );
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(fs::read_to_string(w.join("data/x/old.md")).unwrap(), "new\n");
-    assert!(!w.join("data/e").exists(), "the delete's emptied folders are pruned");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(w.join("data/x/old.md")).unwrap(),
+        "new\n"
+    );
+    assert!(
+        !w.join("data/e").exists(),
+        "the delete's emptied folders are pruned"
+    );
     assert!(!s.exists());
 }
 
@@ -243,19 +377,62 @@ fn a_live_writers_stage_another_namespaces_and_a_foreign_folder_stay() {
     put(&w, "data/k/keep.md", "keep\n");
     let before = tree(&w, "data");
     // a live writer still staging, or waiting for the lock: its log holds the header alone
-    let live = stage(&w, "AbCd12", "log", &head(std::process::id(), "m", &w), &[("val.1", "staged\n")]);
+    let live = stage(
+        &w,
+        "AbCd12",
+        "log",
+        &head(std::process::id(), "m", &w),
+        &[("val.1", "staged\n")],
+    );
     let live_stage = tree(&w, ".contexture/tmp/store-batch.AbCd12");
-    let other = stage(&w, "Other1", "log", &format!("{}p - other/a/b.md\n", head(dead_pid(), "n", &w)), &[]);
-    let elsewhere = stage(&w, "Elsew1", "log", &format!("posix-batch 1 {} m /another/workspace\np - data/k/keep.md\n", dead_pid()), &[]);
+    let other = stage(
+        &w,
+        "Other1",
+        "log",
+        &format!("{}p - other/a/b.md\n", head(dead_pid(), "n", &w)),
+        &[],
+    );
+    let elsewhere = stage(
+        &w,
+        "Elsew1",
+        "log",
+        &format!(
+            "posix-batch 1 {} m /another/workspace\np - data/k/keep.md\n",
+            dead_pid()
+        ),
+        &[],
+    );
     let foreign = stage(&w, "Shell1", "undo", "data/k/keep.md\n", &[("man", "1\n")]);
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(tree(&w, "data"), plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]));
-    assert_eq!(tree(&w, ".contexture/tmp/store-batch.AbCd12"), live_stage, "a live writer's stage is never touched");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        tree(&w, "data"),
+        plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))])
+    );
+    assert_eq!(
+        tree(&w, ".contexture/tmp/store-batch.AbCd12"),
+        live_stage,
+        "a live writer's stage is never touched"
+    );
     for s in ["AbCd12", "Other1", "Elsew1", "Shell1"] {
-        assert!(w.join(".contexture/tmp").join(format!("store-batch.{s}")).is_dir(), "{s} stays");
+        assert!(
+            w.join(".contexture/tmp")
+                .join(format!("store-batch.{s}"))
+                .is_dir(),
+            "{s} stays"
+        );
     }
-    assert!(live.join("log").is_file() && other.join("log").is_file() && elsewhere.join("log").is_file() && foreign.join("undo").is_file());
+    assert!(
+        live.join("log").is_file()
+            && other.join("log").is_file()
+            && elsewhere.join("log").is_file()
+            && foreign.join("undo").is_file()
+    );
 }
 
 #[test]
@@ -265,35 +442,109 @@ fn a_stage_holding_records_under_a_live_pid_refuses_the_write_until_that_process
     let pid = live.id();
     let (w, before, s) = crashed("pid-reused", pid, LOG);
     fs::remove_dir_all(w.join(".contexture/tmp/locks")).unwrap();
-    let (partial, staged) = (tree(&w, "data"), tree(&w, ".contexture/tmp/store-batch.AbCd12"));
+    let (partial, staged) = (
+        tree(&w, "data"),
+        tree(&w, ".contexture/tmp/store-batch.AbCd12"),
+    );
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(String::from_utf8_lossy(&o.stderr), refusal("store.put", pid));
-    assert_eq!(tree(&w, "data"), partial, "nothing lands over the batch and nothing of it is rolled back");
-    assert_eq!(tree(&w, ".contexture/tmp/store-batch.AbCd12"), staged, "the stage is left as it is");
-    assert!(!w.join(".contexture/tmp/locks/store-m.lock").exists(), "the refusal gives the lock back");
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&o.stderr),
+        refusal("store.put", pid)
+    );
+    assert_eq!(
+        tree(&w, "data"),
+        partial,
+        "nothing lands over the batch and nothing of it is rolled back"
+    );
+    assert_eq!(
+        tree(&w, ".contexture/tmp/store-batch.AbCd12"),
+        staged,
+        "the stage is left as it is"
+    );
+    assert!(
+        !w.join(".contexture/tmp/locks/store-m.lock").exists(),
+        "the refusal gives the lock back"
+    );
     end(live);
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(tree(&w, "data"), plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]), "the batch settled, then the put landed");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        tree(&w, "data"),
+        plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]),
+        "the batch settled, then the put landed"
+    );
     assert!(!s.exists(), "the stage is removed");
-    assert!(!w.join(".contexture/tmp/locks/store-m.lock").exists(), "no lock is left");
+    assert!(
+        !w.join(".contexture/tmp/locks/store-m.lock").exists(),
+        "no lock is left"
+    );
 }
 
 #[test]
-fn a_done_or_gone_stage_under_a_live_pid_refuses_too_and_a_refused_batch_leaves_no_stage_of_its_own() {
-    for (marker, args, input) in [("done", vec!["store.put", "m", "z/q"], "q\n"), ("gone", vec!["store.batch", "m"], "action=put\nkey=z/q\nvalue_b64=cQ==\n")] {
+fn a_done_or_gone_stage_under_a_live_pid_refuses_too_and_a_refused_batch_leaves_no_stage_of_its_own(
+) {
+    for (marker, args, input) in [
+        ("done", vec!["store.put", "m", "z/q"], "q\n"),
+        (
+            "gone",
+            vec!["store.batch", "m"],
+            "action=put\nkey=z/q\nvalue_b64=cQ==\n",
+        ),
+    ] {
         let w = workspace(&format!("pid-{marker}"));
         put(&w, "data/x/old.md", "new\n");
-        stage(&w, "Mark01", marker, &format!("{}p bak.1 data/x/old.md\n", head(std::process::id(), "m", &w)), &[("bak.1", "old\n")]);
-        let (data, staged) = (tree(&w, "data"), tree(&w, ".contexture/tmp/store-batch.Mark01"));
+        stage(
+            &w,
+            "Mark01",
+            marker,
+            &format!(
+                "{}p bak.1 data/x/old.md\n",
+                head(std::process::id(), "m", &w)
+            ),
+            &[("bak.1", "old\n")],
+        );
+        let (data, staged) = (
+            tree(&w, "data"),
+            tree(&w, ".contexture/tmp/store-batch.Mark01"),
+        );
         let o = driver(&w, &args, input);
-        assert_eq!(o.status.code(), Some(2), "{marker}: {}", String::from_utf8_lossy(&o.stderr));
-        assert_eq!(String::from_utf8_lossy(&o.stderr), refusal(args[0], std::process::id()), "{marker}");
+        assert_eq!(
+            o.status.code(),
+            Some(2),
+            "{marker}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&o.stderr),
+            refusal(args[0], std::process::id()),
+            "{marker}"
+        );
         assert_eq!(tree(&w, "data"), data, "{marker}: nothing lands");
-        assert_eq!(tree(&w, ".contexture/tmp/store-batch.Mark01"), staged, "{marker}: the stage is left as it is");
-        assert_eq!(stage_names(&w), ["store-batch.Mark01"], "{marker}: the call leaves no stage of its own");
-        assert!(!w.join(".contexture/tmp/locks/store-m.lock").exists(), "{marker}: no lock is left");
+        assert_eq!(
+            tree(&w, ".contexture/tmp/store-batch.Mark01"),
+            staged,
+            "{marker}: the stage is left as it is"
+        );
+        assert_eq!(
+            stage_names(&w),
+            ["store-batch.Mark01"],
+            "{marker}: the call leaves no stage of its own"
+        );
+        assert!(
+            !w.join(".contexture/tmp/locks/store-m.lock").exists(),
+            "{marker}: no lock is left"
+        );
     }
 }
 
@@ -307,11 +558,25 @@ fn a_stage_that_cannot_be_rolled_back_stays_and_refuses_the_write() {
     fs::set_permissions(w.join("data/x"), fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(o.status.code(), Some(2));
     assert_eq!(String::from_utf8_lossy(&o.stderr), "store.put: error: the batch a dead writer left in namespace 'm' cannot be rolled back (ERR_STORAGE_WRITE)\n");
-    assert!(s.join("log").is_file(), "the stage keeps its log for the next writer");
-    assert!(!w.join("data/z").exists(), "nothing of the refused write lands");
+    assert!(
+        s.join("log").is_file(),
+        "the stage keeps its log for the next writer"
+    );
+    assert!(
+        !w.join("data/z").exists(),
+        "nothing of the refused write lands"
+    );
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(fs::read_to_string(w.join("data/x/old.md")).unwrap(), "old\n");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(w.join("data/x/old.md")).unwrap(),
+        "old\n"
+    );
     assert!(!s.exists());
 }
 
@@ -321,14 +586,26 @@ fn a_data_read_settles_a_dead_writers_batch_first() {
         ("read-get", vec!["store.get", "m", "x/old"], ""),
         ("read-list", vec!["store.list", "m"], ""),
         ("read-scan", vec!["store.scan", "m"], ""),
-        ("read-search", vec!["store.search", "m", "exact", "10"], "query=old\n"),
+        (
+            "read-search",
+            vec!["store.search", "m", "exact", "10"],
+            "query=old\n",
+        ),
     ] {
         let (w, before, s) = crashed(name, dead_pid(), LOG);
         let o = driver(&w, &args, input);
-        assert_eq!(o.status.code(), Some(0), "{name}: {}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{name}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         assert_eq!(tree(&w, "data"), before, "{name}");
         assert!(!s.exists(), "{name}: the stage is removed");
-        assert!(!w.join(".contexture/tmp/locks/store-m.lock").exists(), "{name}: no lock is left");
+        assert!(
+            !w.join(".contexture/tmp/locks/store-m.lock").exists(),
+            "{name}: no lock is left"
+        );
     }
 }
 
@@ -336,15 +613,37 @@ fn a_data_read_settles_a_dead_writers_batch_first() {
 fn a_read_leaves_the_batch_to_a_live_lock_holder_and_the_probes_write_nothing() {
     let (w, _, s) = crashed("read-held", dead_pid(), LOG);
     let partial = tree(&w, "data");
-    fs::write(w.join(".contexture/tmp/locks/store-m.lock/pid"), format!("{}\n", std::process::id())).unwrap();
+    fs::write(
+        w.join(".contexture/tmp/locks/store-m.lock/pid"),
+        format!("{}\n", std::process::id()),
+    )
+    .unwrap();
     let o = driver(&w, &["store.get", "m", "x/old"], "");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(tree(&w, "data"), partial, "the live holder settles it once it wins");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        tree(&w, "data"),
+        partial,
+        "the live holder settles it once it wins"
+    );
     assert!(s.join("log").is_file());
     fs::remove_dir_all(w.join(".contexture/tmp/locks")).unwrap();
-    for args in [vec!["storage.health", "m"], vec!["storage.leftovers", "m"], vec!["storage.sweep", "m", "--dry-run"]] {
+    for args in [
+        vec!["storage.health", "m"],
+        vec!["storage.leftovers", "m"],
+        vec!["storage.sweep", "m", "--dry-run"],
+    ] {
         let o = driver(&w, &args, "");
-        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         assert_eq!(tree(&w, "data"), partial, "{args:?} writes nothing");
         assert!(s.join("log").is_file(), "{args:?} leaves the stage");
     }
@@ -352,14 +651,26 @@ fn a_read_leaves_the_batch_to_a_live_lock_holder_and_the_probes_write_nothing() 
 
 #[test]
 fn a_data_read_in_help_mode_settles_nothing() {
-    for args in [vec!["store.get", "m", "x/old"], vec!["store.list", "m"], vec!["store.scan", "m"]] {
+    for args in [
+        vec!["store.get", "m", "x/old"],
+        vec!["store.list", "m"],
+        vec!["store.scan", "m"],
+    ] {
         let (w, _, s) = crashed("read-help", dead_pid(), LOG);
         let partial = tree(&w, "data");
         let o = driver_with(&w, &args, "", &[("CTX_HELP", "1")]);
-        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
         assert_eq!(tree(&w, "data"), partial, "{args:?}: help writes nothing");
         assert!(s.join("log").is_file(), "{args:?}: the stage stays");
-        assert!(w.join(".contexture/tmp/locks/store-m.lock/pid").is_file(), "{args:?}: the dead writer's lock stays");
+        assert!(
+            w.join(".contexture/tmp/locks/store-m.lock/pid").is_file(),
+            "{args:?}: the dead writer's lock stays"
+        );
     }
 }
 
@@ -371,12 +682,38 @@ fn a_stage_written_under_another_spelling_of_the_workspace_is_this_workspaces() 
     let _ = fs::remove_file(&link);
     std::os::unix::fs::symlink(&w, &link).unwrap();
     let o = driver(&link, &["store.put", "m", "x/old"], "later\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert!(!s.exists(), "the call under the link's spelling settles the stage");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        !s.exists(),
+        "the call under the link's spelling settles the stage"
+    );
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    let want: Vec<_> = plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]).into_iter().map(|(p, b)| if p == "data/x/old.md" { (p, Some("later\n".into())) } else { (p, b) }).collect();
-    assert_eq!(tree(&w, "data"), want, "no rollback runs over the later write");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let want: Vec<_> = plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))])
+        .into_iter()
+        .map(|(p, b)| {
+            if p == "data/x/old.md" {
+                (p, Some("later\n".into()))
+            } else {
+                (p, b)
+            }
+        })
+        .collect();
+    assert_eq!(
+        tree(&w, "data"),
+        want,
+        "no rollback runs over the later write"
+    );
     fs::remove_file(&link).unwrap();
 }
 
@@ -385,10 +722,22 @@ fn a_data_read_makes_no_scratch_folder_to_look_for_a_stage() {
     let w = workspace("read-no-scratch");
     put(&w, "data/x/old.md", "old\n");
     fs::remove_dir_all(w.join(".contexture/tmp")).unwrap();
-    for args in [vec!["store.get", "m", "x/old"], vec!["store.list", "m"], vec!["store.scan", "m"]] {
+    for args in [
+        vec!["store.get", "m", "x/old"],
+        vec!["store.list", "m"],
+        vec!["store.scan", "m"],
+    ] {
         let o = driver(&w, &args, "");
-        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
-        assert!(!w.join(".contexture/tmp").exists(), "{args:?} made the drawer's scratch folder");
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert!(
+            !w.join(".contexture/tmp").exists(),
+            "{args:?} made the drawer's scratch folder"
+        );
     }
 }
 
@@ -409,14 +758,35 @@ fn a_stage_naming_a_process_created_within_the_slack_is_left_live() {
     restage(&w, &s, live.id());
     let partial = tree(&w, "data");
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(String::from_utf8_lossy(&o.stderr), refusal("store.put", live.id()));
-    assert_eq!(tree(&w, "data"), partial, "nothing lands and nothing rolls back");
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&o.stderr),
+        refusal("store.put", live.id())
+    );
+    assert_eq!(
+        tree(&w, "data"),
+        partial,
+        "nothing lands and nothing rolls back"
+    );
     assert!(s.join("log").is_file(), "the stage stays");
     end(live);
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(tree(&w, "data"), plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]), "the stage settled once the pid was dead");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        tree(&w, "data"),
+        plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]),
+        "the stage settled once the pid was dead"
+    );
     assert!(!s.exists());
 }
 
@@ -429,8 +799,17 @@ fn a_stage_naming_a_process_created_after_its_file_by_the_slack_is_settled() {
     let live = held("stage-reused-live");
     restage(&w, &s, live.id());
     let o = driver(&w, &["store.put", "m", "z/q"], "q\n");
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
-    assert_eq!(tree(&w, "data"), plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]), "the reused pid's stage rolled back");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(
+        tree(&w, "data"),
+        plus(&before, &[("data/z", None), ("data/z/q.md", Some("q\n"))]),
+        "the reused pid's stage rolled back"
+    );
     assert!(!s.exists());
     end(live);
 }

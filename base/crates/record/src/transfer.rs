@@ -10,27 +10,61 @@ impl Engine {
     pub fn f_transfer(&mut self) -> Result<Vec<u8>, Fail> {
         let dry_flag = self.unit == b"--dry-run";
         let (src, tgt, dry, extra) = if dry_flag {
-            (self.arg(0).to_vec(), self.arg(1).to_vec(), true, self.args.get(2..).unwrap_or_default().to_vec())
+            (
+                self.arg(0).to_vec(),
+                self.arg(1).to_vec(),
+                true,
+                self.args.get(2..).unwrap_or_default().to_vec(),
+            )
         } else {
-            (self.unit.clone(), self.arg(0).to_vec(), self.arg(1) == b"dry", self.args.get(2..).unwrap_or_default().to_vec())
+            (
+                self.unit.clone(),
+                self.arg(0).to_vec(),
+                self.arg(1) == b"dry",
+                self.args.get(2..).unwrap_or_default().to_vec(),
+            )
         };
         if !ident_valid(&src) {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed unit '", &src, b"'"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[b"malformed unit '", &src, b"'"]),
+            ));
         }
         if !ident_valid(&tgt) {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed unit '", &tgt, b"'"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[b"malformed unit '", &tgt, b"'"]),
+            ));
         }
         if src == tgt {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"the source and the target are the same unit '", &src, b"'"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[b"the source and the target are the same unit '", &src, b"'"]),
+            ));
         }
         if let Some(x) = extra.first() {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"unexpected argument '", x, b"'"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[b"unexpected argument '", x, b"'"]),
+            ));
         }
         if self.held(&src)? == false {
-            return Err(self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"unit '", &src, b"' not found"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_ENTITY_NOT_FOUND",
+                &q_join(&[b"unit '", &src, b"' not found"]),
+            ));
         }
         if self.held(&tgt)? == false {
-            return Err(self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"unit '", &tgt, b"' not found"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_ENTITY_NOT_FOUND",
+                &q_join(&[b"unit '", &tgt, b"' not found"]),
+            ));
         }
         if !dry {
             let first = if src < tgt { src.clone() } else { tgt.clone() };
@@ -62,7 +96,11 @@ impl Engine {
         let mut ti: Vec<usize> = Vec::new();
         for t in &tasks {
             let i = self.art(&src, b"backlog").find_task(t).ok_or_else(|| {
-                self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"task '", t, b"' not found in unit '", &src, b"'"]))
+                self.refuse(
+                    1,
+                    b"ERR_ENTITY_NOT_FOUND",
+                    &q_join(&[b"task '", t, b"' not found in unit '", &src, b"'"]),
+                )
             })?;
             if self.art(&src, b"backlog").items[i].status() == b"DONE" {
                 return Err(self.refuse(1, b"ERR_INVALID_TRANSITION", &q_join(&[b"task '", t, b"' is DONE; unit.transfer moves only from an open status, every status but DONE"])));
@@ -71,9 +109,16 @@ impl Engine {
         }
         let mut fi: Vec<usize> = Vec::new();
         for f in &findings {
-            let i = self.art(&src, b"knowledge").find_finding(f).ok_or_else(|| {
-                self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"finding '", f, b"' not found in unit '", &src, b"'"]))
-            })?;
+            let i = self
+                .art(&src, b"knowledge")
+                .find_finding(f)
+                .ok_or_else(|| {
+                    self.refuse(
+                        1,
+                        b"ERR_ENTITY_NOT_FOUND",
+                        &q_join(&[b"finding '", f, b"' not found in unit '", &src, b"'"]),
+                    )
+                })?;
             let it = &self.art(&src, b"knowledge").items[i];
             if it.sup_name.is_some() || self.art(&src, b"knowledge").superseded_by.contains_key(f) {
                 return Err(self.refuse(1, b"ERR_INVALID_TRANSITION", &q_join(&[b"finding '", f, b"' is in a supersession chain in unit '", &src, b"'; unit.transfer moves only a finding that neither supersedes nor is superseded"])));
@@ -82,21 +127,51 @@ impl Engine {
         }
         let mut sel_entries: Vec<usize> = Vec::new();
         for e in &entries {
-            let i = self.art(&src, b"journal").last_occurrence(e).ok_or_else(|| {
-                self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"entry '", e, b"' not found in unit '", &src, b"'"]))
-            })?;
+            let i = self
+                .art(&src, b"journal")
+                .last_occurrence(e)
+                .ok_or_else(|| {
+                    self.refuse(
+                        1,
+                        b"ERR_ENTITY_NOT_FOUND",
+                        &q_join(&[b"entry '", e, b"' not found in unit '", &src, b"'"]),
+                    )
+                })?;
             if self.art(&src, b"journal").items[i].closed_by != 0 {
-                return Err(self.refuse(1, b"ERR_INVALID_TRANSITION", &q_join(&[b"entry '", e, b"' is closed in unit '", &src, b"'; unit.transfer moves only open entries"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_INVALID_TRANSITION",
+                    &q_join(&[
+                        b"entry '",
+                        e,
+                        b"' is closed in unit '",
+                        &src,
+                        b"'; unit.transfer moves only open entries",
+                    ]),
+                ));
             }
             if self.art(&src, b"journal").items[i].occurrence > 1 {
-                return Err(self.refuse(1, b"ERR_INVALID_TRANSITION", &q_join(&[b"entry '", e, b"' is a legacy duplicate in unit '", &src, b"'; unit.transfer moves only an entry whose slug the journal holds once"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_INVALID_TRANSITION",
+                    &q_join(&[
+                        b"entry '",
+                        e,
+                        b"' is a legacy duplicate in unit '",
+                        &src,
+                        b"'; unit.transfer moves only an entry whose slug the journal holds once",
+                    ]),
+                ));
             }
             sel_entries.push(i);
         }
         for g in &groups {
             let mut n = 0;
             for (i, it) in self.art(&src, b"journal").items.iter().enumerate() {
-                if it.kind() == Kind::Entry && it.group.as_ref().is_some_and(|x| x == g) && it.closed_by == 0 {
+                if it.kind() == Kind::Entry
+                    && it.group.as_ref().is_some_and(|x| x == g)
+                    && it.closed_by == 0
+                {
                     if it.occurrence > 1 {
                         return Err(self.refuse(1, b"ERR_INVALID_TRANSITION", &q_join(&[b"entry '", it.slug(), b"' is a legacy duplicate in unit '", &src, b"'; unit.transfer moves only an entry whose slug the journal holds once"])));
                     }
@@ -105,7 +180,17 @@ impl Engine {
                 }
             }
             if n == 0 {
-                return Err(self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"group '", g, b"' selects no open entry in unit '", &src, b"'"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_ENTITY_NOT_FOUND",
+                    &q_join(&[
+                        b"group '",
+                        g,
+                        b"' selects no open entry in unit '",
+                        &src,
+                        b"'",
+                    ]),
+                ));
             }
         }
         sel_entries.sort();
@@ -116,7 +201,11 @@ impl Engine {
         for i in &sel_entries {
             let s = self.art(&src, b"journal").items[*i].slug().to_vec();
             if self.art(&tgt, b"journal").held(&s).is_some() {
-                return Err(self.refuse(1, b"ERR_ENTITY_EXISTS", &q_join(&[b"entry '", &s, b"' already exists in unit '", &tgt, b"'"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_ENTITY_EXISTS",
+                    &q_join(&[b"entry '", &s, b"' already exists in unit '", &tgt, b"'"]),
+                ));
             }
             esl.push(s);
         }
@@ -124,7 +213,11 @@ impl Engine {
         for i in &ti {
             let s = self.art(&src, b"backlog").items[*i].slug().to_vec();
             if self.art(&tgt, b"backlog").find_task(&s).is_some() {
-                return Err(self.refuse(1, b"ERR_ENTITY_EXISTS", &q_join(&[b"task '", &s, b"' already exists in unit '", &tgt, b"'"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_ENTITY_EXISTS",
+                    &q_join(&[b"task '", &s, b"' already exists in unit '", &tgt, b"'"]),
+                ));
             }
             tsl.push(s);
         }
@@ -132,7 +225,11 @@ impl Engine {
         for i in &fi {
             let s = self.art(&src, b"knowledge").items[*i].name().to_vec();
             if self.art(&tgt, b"knowledge").find_finding(&s).is_some() {
-                return Err(self.refuse(1, b"ERR_ENTITY_EXISTS", &q_join(&[b"finding '", &s, b"' already exists in unit '", &tgt, b"'"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_ENTITY_EXISTS",
+                    &q_join(&[b"finding '", &s, b"' already exists in unit '", &tgt, b"'"]),
+                ));
             }
             fsl.push(s);
         }
@@ -173,7 +270,8 @@ impl Engine {
             let mut copy = it.clone();
             copy.anchor = Some(tanchor.clone());
             copy.closers.clear();
-            copy.refs.push(q_join(&[b"unit#", &src, b"/entry/", &esl[j]]));
+            copy.refs
+                .push(q_join(&[b"unit#", &src, b"/entry/", &esl[j]]));
             texts.push((b"journal".to_vec(), crate::model::item_text(&copy, None)));
         }
         for (j, i) in ti.iter().enumerate() {
@@ -213,10 +311,16 @@ impl Engine {
         }
         let mut pairs: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
         for s in &tsl {
-            pairs.push((q_join(&[b"unit#", &src, b"/task/", s]), q_join(&[b"unit#", &tgt, b"/task/", s])));
+            pairs.push((
+                q_join(&[b"unit#", &src, b"/task/", s]),
+                q_join(&[b"unit#", &tgt, b"/task/", s]),
+            ));
         }
         for s in &fsl {
-            pairs.push((q_join(&[b"unit#", &src, b"/finding/", s]), q_join(&[b"unit#", &tgt, b"/finding/", s])));
+            pairs.push((
+                q_join(&[b"unit#", &src, b"/finding/", s]),
+                q_join(&[b"unit#", &tgt, b"/finding/", s]),
+            ));
         }
         let mut changed: Vec<Vec<u8>> = Vec::new();
         if !esl.is_empty() {
@@ -230,10 +334,15 @@ impl Engine {
             changed.push(q_join(&[&tgt, b"|knowledge"]));
             changed.push(q_join(&[&src, b"|knowledge"]));
         }
-        let keys: Vec<Vec<u8>> = self.arts.keys().filter(|k| {
-            let bar = k.iter().position(|&c| c == b'|');
-            bar.is_some_and(|b| k[..b] == src || k[..b] == tgt)
-        }).cloned().collect();
+        let keys: Vec<Vec<u8>> = self
+            .arts
+            .keys()
+            .filter(|k| {
+                let bar = k.iter().position(|&c| c == b'|');
+                bar.is_some_and(|b| k[..b] == src || k[..b] == tgt)
+            })
+            .cloned()
+            .collect();
         let mut fwd_total = 0usize;
         for k in &keys {
             let bar = k.iter().position(|&c| c == b'|').unwrap();
@@ -248,7 +357,10 @@ impl Engine {
         let mut pointer_refs: Vec<Vec<u8>> = Vec::new();
         pointer_refs.extend(esl.iter().map(|s| q_join(&[b"unit#", &tgt, b"/entry/", s])));
         pointer_refs.extend(tsl.iter().map(|s| q_join(&[b"unit#", &tgt, b"/task/", s])));
-        pointer_refs.extend(fsl.iter().map(|s| q_join(&[b"unit#", &tgt, b"/finding/", s])));
+        pointer_refs.extend(
+            fsl.iter()
+                .map(|s| q_join(&[b"unit#", &tgt, b"/finding/", s])),
+        );
         let anchor = self.state_of(&src).anchor;
         let slug = self.gen_slug(&src, b"journal", &q_join(&[&d, b"-event-", &ep]));
         let mut parts: Vec<Vec<u8>> = Vec::new();
@@ -261,13 +373,40 @@ impl Engine {
         if !esl.is_empty() {
             parts.push(q_join(&[b"entries ", &crate::model::c_join(&esl, b", ")]));
         }
-        let what = q_join(&[b"moved to unit ", &tgt, b": ", &crate::model::c_join(&parts, b"; ")]);
+        let what = q_join(&[
+            b"moved to unit ",
+            &tgt,
+            b": ",
+            &crate::model::c_join(&parts, b"; "),
+        ]);
         let mut closers = Vec::new();
         if !esl.is_empty() {
-            closers.push(crate::model::Closer { kind: b"CLOSES".to_vec(), targets: esl.clone(), verdict: Some(b"superseded".to_vec()), reason: Some(q_join(&[b"moved to unit ", &tgt])), xt: None, line: 0 });
+            closers.push(crate::model::Closer {
+                kind: b"CLOSES".to_vec(),
+                targets: esl.clone(),
+                verdict: Some(b"superseded".to_vec()),
+                reason: Some(q_join(&[b"moved to unit ", &tgt])),
+                xt: None,
+                line: 0,
+            });
         }
-        let pointer = crate::model::Item { kind: Some(Kind::Entry), slug: Some(slug.clone()), anchor: Some(anchor), what: Some(what), thread: Some(b"none".to_vec()), refs: pointer_refs, closers, ..Default::default() };
-        self.append(&src, b"journal", BlockKind::Journal, &crate::model::item_text(&pointer, None), false);
+        let pointer = crate::model::Item {
+            kind: Some(Kind::Entry),
+            slug: Some(slug.clone()),
+            anchor: Some(anchor),
+            what: Some(what),
+            thread: Some(b"none".to_vec()),
+            refs: pointer_refs,
+            closers,
+            ..Default::default()
+        };
+        self.append(
+            &src,
+            b"journal",
+            BlockKind::Journal,
+            &crate::model::item_text(&pointer, None),
+            false,
+        );
         changed.push(q_join(&[&src, b"|journal"]));
         // the outside rows were read before the write
         if !dry {
@@ -312,16 +451,25 @@ impl Engine {
     }
 
     fn sel_list(&self, k: &[u8], what: &[u8]) -> Result<Vec<Vec<u8>>, Fail> {
-        let Some(v) = self.plist(k)? else { return Ok(Vec::new()) };
+        let Some(v) = self.plist(k)? else {
+            return Ok(Vec::new());
+        };
         let mut out = Vec::new();
         for x in v {
             let ok = if what == b"finding NAME" {
-                !x.is_empty() && (x[0].is_ascii_alphanumeric() || x[0] == b'_') && x.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+                !x.is_empty()
+                    && (x[0].is_ascii_alphanumeric() || x[0] == b'_')
+                    && x.iter()
+                        .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
             } else {
                 ident_valid(&x)
             };
             if !ok {
-                return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed ", what, b" '", &x, b"'"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &q_join(&[b"malformed ", what, b" '", &x, b"'"]),
+                ));
             }
             if !out.iter().any(|y| y == &x) {
                 out.push(x);
@@ -332,20 +480,33 @@ impl Engine {
 
     fn fwd_art(&mut self, unit: &[u8], part: &[u8], pairs: &[(Vec<u8>, Vec<u8>)]) -> usize {
         let k = crate::engine::key(unit, part);
-        let Some(art) = self.arts.get_mut(&k) else { return 0 };
+        let Some(art) = self.arts.get_mut(&k) else {
+            return 0;
+        };
         let block = art.block;
         let is_state = part == b"state";
-        let is_doc = part.starts_with(b"lane/") && (part.ends_with(b"/recipe") || part.ends_with(b"/report"));
+        let is_doc = part.starts_with(b"lane/")
+            && (part.ends_with(b"/recipe") || part.ends_with(b"/report"));
         let mut n = 0;
         for line in &mut art.lines {
             let s = line.body.clone();
             if s.first() == Some(&b'@') || s.first() == Some(&b'#') {
                 continue;
             }
-            if is_state && (s.starts_with(b"ref_sessions") || s.starts_with(b"repos") || s.starts_with(b"status") || s.starts_with(b"current_anchor")) {
+            if is_state
+                && (s.starts_with(b"ref_sessions")
+                    || s.starts_with(b"repos")
+                    || s.starts_with(b"status")
+                    || s.starts_with(b"current_anchor"))
+            {
                 continue;
             }
-            if !is_state && !is_doc && (s.starts_with(b"  NOTE:") || s.starts_with(b"  CLOSES:") || s.starts_with(b"  SUPERSEDES:")) {
+            if !is_state
+                && !is_doc
+                && (s.starts_with(b"  NOTE:")
+                    || s.starts_with(b"  CLOSES:")
+                    || s.starts_with(b"  SUPERSEDES:"))
+            {
                 continue;
             }
             let (t, c) = fwd_line(&s, pairs);
@@ -360,7 +521,6 @@ impl Engine {
         }
         n
     }
-
 }
 
 fn is_slug(c: u8) -> bool {

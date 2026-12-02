@@ -28,13 +28,19 @@ const SIG_BLOCK: i32 = 1;
 /// A workspace whose drawer declares the namespace m, the binary copied to the resolver's, the
 /// data reader's, and the posix driver's paths, as the build places it.
 fn workspace(name: &str) -> PathBuf {
-    let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("entry-state").join(name);
+    let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("entry-state")
+        .join(name);
     let _ = fs::remove_dir_all(&w);
     let c = w.join(".contexture");
     fs::create_dir_all(c.join("modules/m")).unwrap();
     fs::write(c.join("modules/m/data"), "key: <a>/<b>\n").unwrap();
     fs::create_dir_all(c.join("tmp")).unwrap();
-    for p in ["storage/scripts/driver-resolver", "storage/scripts/store-data", "storage/drivers/posix/driver"] {
+    for p in [
+        "storage/scripts/driver-resolver",
+        "storage/scripts/store-data",
+        "storage/drivers/posix/driver",
+    ] {
         let d = c.join(p);
         fs::create_dir_all(d.parent().unwrap()).unwrap();
         fs::copy(env!("CARGO_BIN_EXE_ctx"), &d).unwrap();
@@ -44,7 +50,12 @@ fn workspace(name: &str) -> PathBuf {
 
 fn tool(w: &Path, rel: &str, args: &[&str]) -> Command {
     let mut c = Command::new(w.join(".contexture").join(rel));
-    c.args(args).current_dir(w).env_clear().env("PWD", w).env("CTX_ROOT", w).env("TMPDIR", w.join(".contexture/tmp"));
+    c.args(args)
+        .current_dir(w)
+        .env_clear()
+        .env("PWD", w)
+        .env("CTX_ROOT", w)
+        .env("TMPDIR", w.join(".contexture/tmp"));
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
     c
 }
@@ -53,14 +64,25 @@ const RESOLVER: &str = "storage/scripts/driver-resolver";
 const DRIVER: &str = "storage/drivers/posix/driver";
 
 fn put(w: &Path, key: &str, value: &str) {
-    let mut c = tool(w, RESOLVER, &["store.put", "m", key]).stdin(Stdio::piped()).spawn().unwrap();
+    let mut c = tool(w, RESOLVER, &["store.put", "m", key])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
     c.stdin.take().unwrap().write_all(value.as_bytes()).unwrap();
     let o = c.wait_with_output().unwrap();
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
 }
 
 fn get(w: &Path, key: &str) -> Output {
-    tool(w, RESOLVER, &["store.get", "m", key]).stdin(Stdio::null()).output().unwrap()
+    tool(w, RESOLVER, &["store.get", "m", key])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap()
 }
 
 /// The command started with the descriptor closed, as a shell's `<&-` or `>&-` starts it.
@@ -76,7 +98,13 @@ fn closing(mut c: Command, fd: i32) -> Output {
 }
 
 fn refused(o: &Output, line: &str) {
-    assert_eq!((o.status.code(), String::from_utf8_lossy(&o.stderr).into_owned()), (Some(2), format!("{line}\n")));
+    assert_eq!(
+        (
+            o.status.code(),
+            String::from_utf8_lossy(&o.stderr).into_owned()
+        ),
+        (Some(2), format!("{line}\n"))
+    );
 }
 
 #[test]
@@ -84,18 +112,39 @@ fn a_closed_stdout_refuses_the_answer_rc_2() {
     let w = workspace("closed-stdout");
     put(&w, "a/k", "v\n");
     let read = "store.get: error: cannot read key 'a/k' in namespace 'm' (ERR_STORAGE_READ)";
-    refused(&closing(tool(&w, RESOLVER, &["store.get", "m", "a/k"]), 1), read);
-    refused(&closing(tool(&w, DRIVER, &["store.get", "m", "a/k"]), 1), read);
-    refused(&closing(tool(&w, RESOLVER, &["store.list", "m"]), 1), "store.list: error: the answer cannot be written (ERR_STORAGE_WRITE)");
-    refused(&closing(tool(&w, "storage/scripts/store-data", &["m"]), 1), "store-data: the answer cannot be written");
+    refused(
+        &closing(tool(&w, RESOLVER, &["store.get", "m", "a/k"]), 1),
+        read,
+    );
+    refused(
+        &closing(tool(&w, DRIVER, &["store.get", "m", "a/k"]), 1),
+        read,
+    );
+    refused(
+        &closing(tool(&w, RESOLVER, &["store.list", "m"]), 1),
+        "store.list: error: the answer cannot be written (ERR_STORAGE_WRITE)",
+    );
+    refused(
+        &closing(tool(&w, "storage/scripts/store-data", &["m"]), 1),
+        "store-data: the answer cannot be written",
+    );
 }
 
 #[test]
 fn a_closed_stdin_refuses_a_payload_rc_2_writing_nothing() {
     let w = workspace("closed-stdin");
-    refused(&closing(tool(&w, RESOLVER, &["store.put", "m", "a/k"]), 0), "store.put: error: cannot stage the payload (ERR_STORAGE_WRITE)");
-    refused(&closing(tool(&w, RESOLVER, &["store.batch", "m"]), 0), "store.batch: error: cannot stage the payload (ERR_STORAGE_WRITE)");
-    refused(&closing(tool(&w, DRIVER, &["store.put", "m", "a/x"]), 0), "store.put: error: the storage write of key 'a/x' failed (ERR_STORAGE_WRITE)");
+    refused(
+        &closing(tool(&w, RESOLVER, &["store.put", "m", "a/k"]), 0),
+        "store.put: error: cannot stage the payload (ERR_STORAGE_WRITE)",
+    );
+    refused(
+        &closing(tool(&w, RESOLVER, &["store.batch", "m"]), 0),
+        "store.batch: error: cannot stage the payload (ERR_STORAGE_WRITE)",
+    );
+    refused(
+        &closing(tool(&w, DRIVER, &["store.put", "m", "a/x"]), 0),
+        "store.put: error: the storage write of key 'a/x' failed (ERR_STORAGE_WRITE)",
+    );
     for k in ["a/k", "a/x"] {
         assert_eq!(get(&w, k).status.code(), Some(1), "{k}");
     }
@@ -121,7 +170,10 @@ fn an_ignored_sigpipe_stays_ignored_through_the_exec_of_the_driver() {
         }
         c.output().unwrap()
     };
-    refused(&broken(true), "store.get: error: cannot read key 'a/k' in namespace 'm' (ERR_STORAGE_READ)");
+    refused(
+        &broken(true),
+        "store.get: error: cannot read key 'a/k' in namespace 'm' (ERR_STORAGE_READ)",
+    );
     let o = broken(false);
     assert_eq!(o.status.signal(), Some(13), "{:?}", o.status);
 }
@@ -146,9 +198,17 @@ fn a_signal_blocked_on_entry_stays_blocked_and_untrapped() {
     // SAFETY: the pid is the child this test started and has not reaped
     unsafe { kill(child.id() as i32, 15) };
     std::thread::sleep(Duration::from_millis(300));
-    assert!(child.try_wait().unwrap().is_none(), "a TERM blocked on entry ended the put");
+    assert!(
+        child.try_wait().unwrap().is_none(),
+        "a TERM blocked on entry ended the put"
+    );
     child.stdin.take().unwrap().write_all(b"t\n").unwrap();
     let o = child.wait_with_output().unwrap();
-    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
     assert_eq!(get(&w, "a/t").stdout, b"t\n");
 }

@@ -16,17 +16,33 @@ pub fn absent(f: &Fail) -> bool {
 }
 
 fn own(rc: i32, text: &[u8]) -> Fail {
-    Fail { rc, stderr: q(&[LABEL, b": error: ", text, b"\n"]) }
+    Fail {
+        rc,
+        stderr: q(&[LABEL, b": error: ", text, b"\n"]),
+    }
 }
 
 fn conflict(key: &[u8]) -> Fail {
-    Fail { rc: 1, stderr: q(&[b"store.cond: error: key '", key, b"' changed since the read (ERR_CONFLICT)\n"]) }
+    Fail {
+        rc: 1,
+        stderr: q(&[
+            b"store.cond: error: key '",
+            key,
+            b"' changed since the read (ERR_CONFLICT)\n",
+        ]),
+    }
 }
 
 fn exists(key: &[u8], ns: &[u8]) -> Fail {
     Fail {
         rc: 1,
-        stderr: q(&[b"store.cond: error: key '", key, b"' already exists in namespace '", ns, b"' (ERR_ENTITY_EXISTS)\n"]),
+        stderr: q(&[
+            b"store.cond: error: key '",
+            key,
+            b"' already exists in namespace '",
+            ns,
+            b"' (ERR_ENTITY_EXISTS)\n",
+        ]),
     }
 }
 
@@ -40,16 +56,26 @@ impl Held {
     fn take(c: &Call) -> Result<Held, Fail> {
         let dir = q(&[&c.root, b"/.contexture/tmp/locks/data"]);
         if !ctx_storage::sys::mkdir_p(&dir) {
-            return Err(own(2, b"cannot make the conditional write lock's folder (ERR_STORAGE_WRITE)"));
+            return Err(own(
+                2,
+                b"cannot make the conditional write lock's folder (ERR_STORAGE_WRITE)",
+            ));
         }
         let path = q(&[&dir, b"/", &c.ns, b".lock"]);
         let pid = std::process::id().to_string().into_bytes();
         match ctx_storage::lockdir::take(&path, &pid) {
             Ok(()) => Ok(Held { path }),
-            Err(ctx_storage::lockdir::Fail::HolderPid) => Err(own(2, b"cannot write the conditional write lock's holder pid (ERR_STORAGE_WRITE)")),
+            Err(ctx_storage::lockdir::Fail::HolderPid) => Err(own(
+                2,
+                b"cannot write the conditional write lock's holder pid (ERR_STORAGE_WRITE)",
+            )),
             Err(ctx_storage::lockdir::Fail::Timeout) => Err(own(
                 2,
-                &q(&[b"the conditional write lock of '", &c.ns, b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)"]),
+                &q(&[
+                    b"the conditional write lock of '",
+                    &c.ns,
+                    b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)",
+                ]),
             )),
         }
     }
@@ -82,7 +108,13 @@ fn holds(expect: &[u8], now: Option<&[u8]>) -> bool {
 /// The condition checked and the write made, the driver's answer returned. Under the built in
 /// layout one store.cond call does both under the namespace lock; under an external driver the
 /// core's lock spans its read, its compare, and its write.
-pub fn write(c: &Call, op: &[u8], key: &[u8], expect: &[u8], value: &[u8]) -> Result<Vec<u8>, Fail> {
+pub fn write(
+    c: &Call,
+    op: &[u8],
+    key: &[u8],
+    expect: &[u8],
+    value: &[u8],
+) -> Result<Vec<u8>, Fail> {
     if c.builtin() {
         return c.store(b"store.cond", &[op, key, expect], value);
     }
@@ -94,7 +126,11 @@ pub fn write(c: &Call, op: &[u8], key: &[u8], expect: &[u8], value: &[u8]) -> Re
         }
         return Err(conflict(key));
     }
-    let method: &[u8] = if op == b"put" { b"store.put" } else { b"store.delete" };
+    let method: &[u8] = if op == b"put" {
+        b"store.put"
+    } else {
+        b"store.delete"
+    };
     c.store(method, &[key], value)
 }
 
@@ -152,7 +188,12 @@ fn close(n: &mut usize, op: &[u8], key: &[u8], expect: &[u8], out: &mut Vec<Cond
     }
     *n += 1;
     if !expect.is_empty() && !key.is_empty() {
-        out.push(Condition { n: *n, op: op.to_vec(), key: key.to_vec(), expect: expect.to_vec() });
+        out.push(Condition {
+            n: *n,
+            op: op.to_vec(),
+            key: key.to_vec(),
+            expect: expect.to_vec(),
+        });
     }
 }
 
@@ -186,10 +227,20 @@ pub fn wire_conditions(wire: &[u8]) -> Result<Vec<Condition>, Fail> {
                 return Err(batch_fail(1, b"", b"", b"a payload line outside an action"));
             }
             if !expect.is_empty() {
-                return Err(batch_fail(n + 1, &op, &key, b"duplicate payload line 'if-match='"));
+                return Err(batch_fail(
+                    n + 1,
+                    &op,
+                    &key,
+                    b"duplicate payload line 'if-match='",
+                ));
             }
             if f.is_empty() {
-                return Err(batch_fail(n + 1, &op, &key, b"an empty if-match (name a fingerprint or absent)"));
+                return Err(batch_fail(
+                    n + 1,
+                    &op,
+                    &key,
+                    b"an empty if-match (name a fingerprint or absent)",
+                ));
             }
             expect = f.to_vec();
         }
@@ -265,9 +316,27 @@ pub fn batch_external(c: &Call, wire: &[u8], conditions: &[Condition]) -> i32 {
         };
         if !holds(&x.expect, now.as_deref()) {
             if x.expect == b"absent" && x.op == b"put" {
-                return batch_line(x.n, &x.op, &x.key, &q(&[b"key '", &x.key, b"' already exists in namespace '", &c.ns, b"'"]), b"ERR_ENTITY_EXISTS");
+                return batch_line(
+                    x.n,
+                    &x.op,
+                    &x.key,
+                    &q(&[
+                        b"key '",
+                        &x.key,
+                        b"' already exists in namespace '",
+                        &c.ns,
+                        b"'",
+                    ]),
+                    b"ERR_ENTITY_EXISTS",
+                );
             }
-            return batch_line(x.n, &x.op, &x.key, &q(&[b"key '", &x.key, b"' changed since the read"]), b"ERR_CONFLICT");
+            return batch_line(
+                x.n,
+                &x.op,
+                &x.key,
+                &q(&[b"key '", &x.key, b"' changed since the read"]),
+                b"ERR_CONFLICT",
+            );
         }
     }
     match c.store(b"store.batch", &[], &stripped(wire)) {

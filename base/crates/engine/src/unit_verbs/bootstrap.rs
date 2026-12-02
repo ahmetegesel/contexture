@@ -48,10 +48,18 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
     }
     let mut p = Payload::new(b"bootstrap");
-    let staged = p.kv(root, b"objective", objective).and_then(|_| p.list(root, b"repos", &repos)).and_then(|_| {
-        let att = cat(&[b"fresh unit; objective: ", objective, b"; git: ", &gitstate(root)]);
-        p.kv(root, b"attention", &att)
-    });
+    let staged = p
+        .kv(root, b"objective", objective)
+        .and_then(|_| p.list(root, b"repos", &repos))
+        .and_then(|_| {
+            let att = cat(&[
+                b"fresh unit; objective: ",
+                objective,
+                b"; git: ",
+                &gitstate(root),
+            ]);
+            p.kv(root, b"attention", &att)
+        });
     if let Err(rc) = staged {
         return rc;
     }
@@ -63,7 +71,14 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if a.rc != 0 {
         return wire::through(&a);
     }
-    match wire::view(&a.out, &Inputs { view: b"state".to_vec(), path: b"state".to_vec(), ..Inputs::default() }) {
+    match wire::view(
+        &a.out,
+        &Inputs {
+            view: b"state".to_vec(),
+            path: b"state".to_vec(),
+            ..Inputs::default()
+        },
+    ) {
         Ok(r) => {
             wire::out(&r.out);
             let _ = std::io::stderr().write_all(&r.err);
@@ -79,7 +94,10 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
 }
 
 fn usage() -> i32 {
-    wire::usage(&[b"Usage: ctx unit bootstrap <slug> \"<objective>\" [<repos>]", b"help: ctx unit help"])
+    wire::usage(&[
+        b"Usage: ctx unit bootstrap <slug> \"<objective>\" [<repos>]",
+        b"help: ctx unit help",
+    ])
 }
 
 /// A repository name's blanks, the script's trim of a space and a tab at either end.
@@ -99,9 +117,16 @@ fn trim(v: &[u8]) -> &[u8] {
 /// attention line's git reading, so the verb starts the machine's git as the script did.
 fn gitstate(root: &[u8]) -> Vec<u8> {
     let mut c = Command::new("git");
-    c.args(["-C", "."]).args(["status", "-sb"]).current_dir(ctx_storage::sys::path_of(root)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    c.args(["-C", "."])
+        .args(["status", "-sb"])
+        .current_dir(ctx_storage::sys::path_of(root))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     ctx_storage::entry::child(&mut c);
-    let Ok(o) = c.output() else { return b"none".to_vec() };
+    let Ok(o) = c.output() else {
+        return b"none".to_vec();
+    };
     if !o.status.success() {
         return b"none".to_vec();
     }

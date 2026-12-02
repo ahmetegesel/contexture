@@ -10,19 +10,47 @@ use crate::text::{b64, escape, q_join};
 
 /// The functions that take a unit, u_want_unit's set.
 const NEEDS_UNIT: &[&[u8]] = &[
-    b"session.create", b"session.load", b"session.board", b"session.audit", b"session.stamp", b"session.objective", b"session.close", b"session.reopen",
-    b"task.add", b"task.update", b"task.start", b"task.complete", b"task.reopen", b"task.drop", b"task.get", b"task.list", b"entry.record", b"entry.get", b"entry.closure",
-    b"finding.add", b"finding.update", b"finding.supersede", b"finding.drop", b"finding.get", b"finding.list", b"lane.create", b"lane.record", b"lane.write_report", b"lane.get",
+    b"session.create",
+    b"session.load",
+    b"session.board",
+    b"session.audit",
+    b"session.stamp",
+    b"session.objective",
+    b"session.close",
+    b"session.reopen",
+    b"task.add",
+    b"task.update",
+    b"task.start",
+    b"task.complete",
+    b"task.reopen",
+    b"task.drop",
+    b"task.get",
+    b"task.list",
+    b"entry.record",
+    b"entry.get",
+    b"entry.closure",
+    b"finding.add",
+    b"finding.update",
+    b"finding.supersede",
+    b"finding.drop",
+    b"finding.get",
+    b"finding.list",
+    b"lane.create",
+    b"lane.record",
+    b"lane.write_report",
+    b"lane.get",
     b"search.query",
 ];
-
 
 pub(crate) fn key(unit: &[u8], part: &[u8]) -> Vec<u8> {
     q_join(&[unit, b"|", part])
 }
 
 pub fn ident_valid(s: &[u8]) -> bool {
-    !s.is_empty() && s[0].is_ascii_alphanumeric() && s.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    !s.is_empty()
+        && s[0].is_ascii_alphanumeric()
+        && s.iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
 fn empty() -> &'static Art {
@@ -59,7 +87,10 @@ impl Engine {
     }
 
     pub fn refuse(&self, rc: i32, code: &[u8], msg: &[u8]) -> Fail {
-        Fail { rc, stderr: q_join(&[self.label(), b": error: ", msg, b" (", code, b")\n"]) }
+        Fail {
+            rc,
+            stderr: q_join(&[self.label(), b": error: ", msg, b" (", code, b")\n"]),
+        }
     }
 
     pub fn store_fail(&self, f: Fail, store_fn: &[u8], fallback: &[u8]) -> Fail {
@@ -81,7 +112,10 @@ impl Engine {
         if msg.is_empty() {
             msg = fallback.to_vec();
         }
-        Fail { rc: f.rc, stderr: q_join(&[self.label(), b": error: ", &msg, b"\n"]) }
+        Fail {
+            rc: f.rc,
+            stderr: q_join(&[self.label(), b": error: ", &msg, b"\n"]),
+        }
     }
 
     pub fn arg(&self, i: usize) -> &[u8] {
@@ -97,13 +131,21 @@ impl Engine {
                 return Ok(());
             }
             let off = self.unit.clone();
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"unexpected argument '", &off, b"'"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[b"unexpected argument '", &off, b"'"]),
+            ));
         }
         if 1 + self.args.len() <= total {
             return Ok(());
         }
         let off = self.args[total - 1].clone();
-        Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"unexpected argument '", &off, b"'"])))
+        Err(self.refuse(
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            &q_join(&[b"unexpected argument '", &off, b"'"]),
+        ))
     }
 
     pub fn pv(&self, k: &[u8]) -> Option<Vec<u8>> {
@@ -114,16 +156,33 @@ impl Engine {
     }
 
     pub fn plist(&self, k: &[u8]) -> Result<Option<Vec<Vec<u8>>>, Fail> {
-        let Some(c) = self.pv(&q_join(&[k, b".count"])) else { return Ok(None) };
+        let Some(c) = self.pv(&q_join(&[k, b".count"])) else {
+            return Ok(None);
+        };
         if c.is_empty() || !c.iter().all(u8::is_ascii_digit) {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed list count ", k, b".count"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[b"malformed list count ", k, b".count"]),
+            ));
         }
         let n: usize = String::from_utf8_lossy(&c).parse().unwrap_or(0);
         let mut v = Vec::new();
         for i in 1..=n {
             match self.pv(&q_join(&[k, b".", i.to_string().as_bytes()])) {
                 Some(x) => v.push(x),
-                None => return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"the list ", k, b" lacks element ", i.to_string().as_bytes()]))),
+                None => {
+                    return Err(self.refuse(
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        &q_join(&[
+                            b"the list ",
+                            k,
+                            b" lacks element ",
+                            i.to_string().as_bytes(),
+                        ]),
+                    ))
+                }
             }
         }
         Ok(Some(v))
@@ -139,23 +198,41 @@ impl Engine {
 
     pub(crate) fn oneline(&self, name: &[u8], v: &[u8]) -> Result<(), Fail> {
         if v.contains(&b'\n') {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[name, b" takes one line"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[name, b" takes one line"]),
+            ));
         }
         if v.contains(&b'\r') {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[name, b" holds a carriage return"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[name, b" holds a carriage return"]),
+            ));
         }
         Ok(())
     }
 
     pub(crate) fn nocr(&self, name: &[u8], v: Option<&[u8]>) -> Result<(), Fail> {
         if v.is_some_and(|v| v.contains(&b'\r')) {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[name, b" holds a carriage return"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[name, b" holds a carriage return"]),
+            ));
         }
         Ok(())
     }
 
     pub(crate) fn need(&self, k: &[u8]) -> Result<Vec<u8>, Fail> {
-        self.pv(k).ok_or_else(|| self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"missing payload key ", k])))
+        self.pv(k).ok_or_else(|| {
+            self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[b"missing payload key ", k]),
+            )
+        })
     }
 
     pub fn state_of(&self, u: &[u8]) -> State {
@@ -167,17 +244,30 @@ impl Engine {
     }
 
     pub(crate) fn ensure_art(&mut self, u: &[u8], part: &[u8], block: Option<BlockKind>) {
-        self.arts.entry(key(u, part)).or_insert_with(|| Art::value(true, b"", block));
+        self.arts
+            .entry(key(u, part))
+            .or_insert_with(|| Art::value(true, b"", block));
     }
 
-    pub(crate) fn put_art(&mut self, u: &[u8], part: &[u8], block: Option<BlockKind>, bytes: &[u8]) {
-        self.arts.insert(key(u, part), Art::value(true, bytes, block));
+    pub(crate) fn put_art(
+        &mut self,
+        u: &[u8],
+        part: &[u8],
+        block: Option<BlockKind>,
+        bytes: &[u8],
+    ) {
+        self.arts
+            .insert(key(u, part), Art::value(true, bytes, block));
     }
 
     pub(crate) fn not_closed(&self, u: &[u8]) -> Result<(), Fail> {
         let st = self.state_of(u);
         if st.status == b"CLOSED" {
-            return Err(self.refuse(1, b"ERR_UNIT_CLOSED", &q_join(&[b"unit '", u, b"' is CLOSED; a closed unit takes no writes"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_UNIT_CLOSED",
+                &q_join(&[b"unit '", u, b"' is CLOSED; a closed unit takes no writes"]),
+            ));
         }
         Ok(())
     }
@@ -186,11 +276,21 @@ impl Engine {
     pub(crate) fn get_value(&mut self, skey: &[u8]) -> Result<Option<Vec<u8>>, Fail> {
         match self.store.get(skey) {
             Ok(v) => Ok(v),
-            Err(f) => Err(self.store_fail(f, b"store.get", b"the storage layer read failed (ERR_STORAGE_READ)")),
+            Err(f) => Err(self.store_fail(
+                f,
+                b"store.get",
+                b"the storage layer read failed (ERR_STORAGE_READ)",
+            )),
         }
     }
 
-    pub(crate) fn add_key(&mut self, u: &[u8], part: &[u8], skey: &[u8], block: Option<BlockKind>) -> Result<bool, Fail> {
+    pub(crate) fn add_key(
+        &mut self,
+        u: &[u8],
+        part: &[u8],
+        skey: &[u8],
+        block: Option<BlockKind>,
+    ) -> Result<bool, Fail> {
         match self.get_value(skey)? {
             Some(v) => {
                 self.arts.insert(key(u, part), Art::value(true, &v, block));
@@ -208,7 +308,13 @@ impl Engine {
         let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
         let vals = match self.store.get_many(&refs) {
             Ok(v) => v,
-            Err(f) => return Err(self.store_fail(f, b"store.get", b"the storage layer read failed (ERR_STORAGE_READ)")),
+            Err(f) => {
+                return Err(self.store_fail(
+                    f,
+                    b"store.get",
+                    b"the storage layer read failed (ERR_STORAGE_READ)",
+                ))
+            }
         };
         for (i, v) in vals.into_iter().enumerate() {
             let Some(v) = v else { continue };
@@ -225,22 +331,42 @@ impl Engine {
     }
 
     /// `all` takes every artifact, `lanes` discovers the lane folders alone, `lane:<l>` one lane.
-    pub(crate) fn fetch_unit(&mut self, u: &[u8], parts: &[Vec<u8>], all: bool, lanes: bool, lane: Option<&[u8]>, required: u8) -> Result<(), Fail> {
+    pub(crate) fn fetch_unit(
+        &mut self,
+        u: &[u8],
+        parts: &[Vec<u8>],
+        all: bool,
+        lanes: bool,
+        lane: Option<&[u8]>,
+        required: u8,
+    ) -> Result<(), Fail> {
         if !ident_valid(u) {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed unit '", u, b"'"])));
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[b"malformed unit '", u, b"'"]),
+            ));
         }
         let have;
         if all || lanes || lane.is_some() {
             let keys = match self.store.list(&q_join(&[u, b"/"])) {
                 Ok(k) => k,
-                Err(f) => return Err(self.store_fail(f, b"store.list", b"the storage layer list failed (ERR_STORAGE_READ)")),
+                Err(f) => {
+                    return Err(self.store_fail(
+                        f,
+                        b"store.list",
+                        b"the storage layer list failed (ERR_STORAGE_READ)",
+                    ))
+                }
             };
             let mut found: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
             let mut lane_order: Vec<Vec<u8>> = Vec::new();
             let mut state = false;
             let uprefix = q_join(&[u, b"/"]);
             for sk in &keys {
-                let Some(rel) = sk.strip_prefix(uprefix.as_slice()) else { continue };
+                let Some(rel) = sk.strip_prefix(uprefix.as_slice()) else {
+                    continue;
+                };
                 if rel == b"state" {
                     state = true;
                     found.push((b"state".to_vec(), sk.clone()));
@@ -249,7 +375,9 @@ impl Engine {
                         found.push((rel.to_vec(), sk.clone()));
                     }
                 } else if let Some(rest) = rel.strip_prefix(b"lanes/") {
-                    let Some(sl) = rest.iter().position(|&c| c == b'/') else { continue };
+                    let Some(sl) = rest.iter().position(|&c| c == b'/') else {
+                        continue;
+                    };
                     let (l, art) = (&rest[..sl], &rest[sl + 1..]);
                     if !matches!(art, b"recipe" | b"journal" | b"report") || !ident_valid(l) {
                         continue;
@@ -263,7 +391,11 @@ impl Engine {
                 }
             }
             if !state && required == 2 {
-                return Err(self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"unit '", u, b"' not found"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_ENTITY_NOT_FOUND",
+                    &q_join(&[b"unit '", u, b"' not found"]),
+                ));
             }
             for (p, sk) in found {
                 let block = match p.as_slice() {
@@ -271,13 +403,19 @@ impl Engine {
                     b"knowledge" => Some(BlockKind::Knowledge),
                     b"journal" => Some(BlockKind::Journal),
                     b"state" => None,
-                    p if p.starts_with(b"lane/") && p.ends_with(b"/journal") => Some(BlockKind::LaneJournal),
+                    p if p.starts_with(b"lane/") && p.ends_with(b"/journal") => {
+                        Some(BlockKind::LaneJournal)
+                    }
                     _ => None,
                 };
                 self.add_key(u, &p, &sk, block)?;
             }
             if !state && required == 1 {
-                return Err(self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"unit '", u, b"' not found"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_ENTITY_NOT_FOUND",
+                    &q_join(&[b"unit '", u, b"' not found"]),
+                ));
             }
             have = state;
             for l in lane_order {
@@ -294,13 +432,20 @@ impl Engine {
                 Err(_) => {
                     let state = self.get_value(&keys[0])?;
                     if state.is_none() && required != 0 {
-                        return Err(self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"unit '", u, b"' not found"])));
+                        return Err(self.refuse(
+                            1,
+                            b"ERR_ENTITY_NOT_FOUND",
+                            &q_join(&[b"unit '", u, b"' not found"]),
+                        ));
                     }
                     if let Some(v) = &state {
-                        self.arts.insert(key(u, b"state"), Art::value(true, v, None));
+                        self.arts
+                            .insert(key(u, b"state"), Art::value(true, v, None));
                     }
                     for part in parts {
-                        let Some(v) = self.get_value(&q_join(&[u, b"/", part]))? else { continue };
+                        let Some(v) = self.get_value(&q_join(&[u, b"/", part]))? else {
+                            continue;
+                        };
                         let block = match part.as_slice() {
                             b"backlog" => Some(BlockKind::Backlog),
                             b"knowledge" => Some(BlockKind::Knowledge),
@@ -319,7 +464,8 @@ impl Engine {
             for (i, v) in vals.into_iter().enumerate() {
                 let Some(v) = v else { continue };
                 if i == 0 {
-                    self.arts.insert(key(u, b"state"), Art::value(true, &v, None));
+                    self.arts
+                        .insert(key(u, b"state"), Art::value(true, &v, None));
                 } else {
                     let part = &parts[i - 1];
                     let block = match part.as_slice() {
@@ -332,7 +478,11 @@ impl Engine {
                 }
             }
             if !have && required != 0 {
-                return Err(self.refuse(1, b"ERR_ENTITY_NOT_FOUND", &q_join(&[b"unit '", u, b"' not found"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_ENTITY_NOT_FOUND",
+                    &q_join(&[b"unit '", u, b"' not found"]),
+                ));
             }
         }
         if have {
@@ -344,11 +494,19 @@ impl Engine {
     pub(crate) fn fetch_all(&mut self, with_journal: bool) -> Result<(), Fail> {
         let keys = match self.store.list(b"") {
             Ok(k) => k,
-            Err(f) => return Err(self.store_fail(f, b"store.list", b"the storage layer list failed (ERR_STORAGE_READ)")),
+            Err(f) => {
+                return Err(self.store_fail(
+                    f,
+                    b"store.list",
+                    b"the storage layer list failed (ERR_STORAGE_READ)",
+                ))
+            }
         };
         let mut units: Vec<Vec<u8>> = Vec::new();
         for sk in keys {
-            let Some(u) = sk.strip_suffix(b"/state") else { continue };
+            let Some(u) = sk.strip_suffix(b"/state") else {
+                continue;
+            };
             if u.contains(&b'/') || !ident_valid(u) {
                 continue;
             }
@@ -358,14 +516,18 @@ impl Engine {
         }
         for u in &units {
             if let Some(v) = self.get_value(&q_join(&[u, b"/state"]))? {
-                self.arts.insert(key(u, b"state"), Art::value(true, &v, None));
+                self.arts
+                    .insert(key(u, b"state"), Art::value(true, &v, None));
                 self.units.push(u.clone());
             }
         }
         if with_journal {
             for u in &units {
                 if let Some(v) = self.get_value(&q_join(&[u, b"/journal"]))? {
-                    self.arts.insert(key(u, b"journal"), Art::value(true, &v, Some(BlockKind::Journal)));
+                    self.arts.insert(
+                        key(u, b"journal"),
+                        Art::value(true, &v, Some(BlockKind::Journal)),
+                    );
                 }
             }
         }
@@ -373,7 +535,11 @@ impl Engine {
     }
 
     pub(crate) fn active_units(&self) -> Vec<Vec<u8>> {
-        self.units.iter().filter(|u| self.state_of(u).active()).cloned().collect()
+        self.units
+            .iter()
+            .filter(|u| self.state_of(u).active())
+            .cloned()
+            .collect()
     }
 
     pub(crate) fn held(&mut self, u: &[u8]) -> Result<bool, Fail> {
@@ -407,8 +573,13 @@ impl Engine {
         let n = self.staged.len() + 1;
         let src = q_join(&[&stage, b"/", n.to_string().as_bytes()]);
         let bytes = self.art(u, part).bytes();
-        std::fs::write(ctx_storage::sys::path_of(&src), &bytes).map_err(|_| self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot write the staged value"))?;
-        self.staged.push((n.to_string().into_bytes(), Self::stage_rel(part), u.to_vec()));
+        std::fs::write(ctx_storage::sys::path_of(&src), &bytes)
+            .map_err(|_| self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot write the staged value"))?;
+        self.staged.push((
+            n.to_string().into_bytes(),
+            Self::stage_rel(part),
+            u.to_vec(),
+        ));
         Ok(())
     }
 
@@ -416,8 +587,11 @@ impl Engine {
         self.stage_start()?;
         let stage = self.stage.clone().unwrap();
         let src = q_join(&[&stage, b"/doc"]);
-        std::fs::write(ctx_storage::sys::path_of(&src), doc).map_err(|_| self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot write the staged document"))?;
-        self.staged.push((b"doc".to_vec(), rel.to_vec(), Vec::new()));
+        std::fs::write(ctx_storage::sys::path_of(&src), doc).map_err(|_| {
+            self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot write the staged document")
+        })?;
+        self.staged
+            .push((b"doc".to_vec(), rel.to_vec(), Vec::new()));
         Ok(())
     }
 
@@ -429,8 +603,13 @@ impl Engine {
         let mut batch = Vec::new();
         for (name, rel, u) in &self.staged {
             let src = q_join(&[&stage, b"/", name]);
-            let bytes = std::fs::read(ctx_storage::sys::path_of(&src))
-                .map_err(|_| self.refuse(2, b"ERR_STORAGE_WRITE", &q_join(&[b"the staged write of ", rel, b" is missing"])))?;
+            let bytes = std::fs::read(ctx_storage::sys::path_of(&src)).map_err(|_| {
+                self.refuse(
+                    2,
+                    b"ERR_STORAGE_WRITE",
+                    &q_join(&[b"the staged write of ", rel, b" is missing"]),
+                )
+            })?;
             let unit = if u.is_empty() { &self.unit } else { u };
             let rel_no_md = rel.strip_suffix(b".md").unwrap_or(rel);
             let k = q_join(&[unit, b"/", rel_no_md]);
@@ -439,7 +618,11 @@ impl Engine {
             batch.extend_from_slice(&q_join(&[b"value_b64=", &b64(&bytes), b"\n"]));
         }
         if let Err(f) = self.store.batch(&batch) {
-            return Err(self.store_fail(f, b"store.batch", b"the storage layer batch failed (ERR_STORAGE_WRITE)"));
+            return Err(self.store_fail(
+                f,
+                b"store.batch",
+                b"the storage layer batch failed (ERR_STORAGE_WRITE)",
+            ));
         }
         self.staged.clear();
         Ok(())
@@ -448,7 +631,10 @@ impl Engine {
     // ---- the line edits ----
     pub(crate) fn splice(art: &mut Art, a: usize, b: usize, text: &[u8]) {
         art.present = true;
-        let pieces: Vec<Vec<u8>> = crate::text::split_text(text).into_iter().map(|x| x.to_vec()).collect();
+        let pieces: Vec<Vec<u8>> = crate::text::split_text(text)
+            .into_iter()
+            .map(|x| x.to_vec())
+            .collect();
         let start = a.saturating_sub(1).min(art.lines.len());
         let after = b.min(art.lines.len());
         let mut out: Vec<crate::text::Line> = Vec::with_capacity(art.lines.len() + pieces.len());
@@ -460,7 +646,14 @@ impl Engine {
         art.lines = out;
     }
 
-    pub(crate) fn append(&mut self, u: &[u8], part: &[u8], block: BlockKind, text: &[u8], is_anchor: bool) {
+    pub(crate) fn append(
+        &mut self,
+        u: &[u8],
+        part: &[u8],
+        block: BlockKind,
+        text: &[u8],
+        is_anchor: bool,
+    ) {
         self.ensure_art(u, part, Some(block));
         let k = key(u, part);
         let art = self.arts.get_mut(&k).unwrap();
@@ -468,7 +661,10 @@ impl Engine {
             art.lines.pop();
         }
         if !art.lines.is_empty() && !is_anchor {
-            art.lines.push(crate::text::Line { body: Vec::new(), cr: false });
+            art.lines.push(crate::text::Line {
+                body: Vec::new(),
+                cr: false,
+            });
         }
         let at = art.lines.len() + 1;
         Self::splice(art, at, at - 1, text);
@@ -479,7 +675,9 @@ impl Engine {
 
     pub(crate) fn rewrite_item(&mut self, u: &[u8], part: &[u8], block: BlockKind, i: usize) {
         let k = key(u, part);
-        let Some(art) = self.arts.get_mut(&k) else { return };
+        let Some(art) = self.arts.get_mut(&k) else {
+            return;
+        };
         let text = item_text(&art.items[i], next_kind(art, i));
         let a = art.items[i].head_line;
         let b = art.items[i].end_line;
@@ -494,7 +692,9 @@ impl Engine {
 
     pub(crate) fn drop_item(&mut self, u: &[u8], part: &[u8], block: BlockKind, i: usize) {
         let k = key(u, part);
-        let Some(art) = self.arts.get_mut(&k) else { return };
+        let Some(art) = self.arts.get_mut(&k) else {
+            return;
+        };
         let a = art.items[i].head_line;
         let b = art.items[i].end_line;
         Self::splice(art, a, b, b"");
@@ -509,8 +709,15 @@ impl Engine {
         match self.work.lock(u) {
             Ok(()) => Ok(()),
             Err(f) => {
-                let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr).to_vec();
-                Err(Fail { rc: f.rc, stderr: q_join(&[self.label(), b": error: ", &msg]) })
+                let msg = f
+                    .stderr
+                    .strip_prefix(b"unit: error: ")
+                    .unwrap_or(&f.stderr)
+                    .to_vec();
+                Err(Fail {
+                    rc: f.rc,
+                    stderr: q_join(&[self.label(), b": error: ", &msg]),
+                })
             }
         }
     }
@@ -549,10 +756,26 @@ impl Engine {
 
     fn want_anchor_impl(&self, u: &[u8], named: bool) -> Result<(), Fail> {
         let st = self.state_of(u);
-        let ok = st.anchor.first() == Some(&b'A') && st.anchor.len() > 1 && st.anchor[1..].iter().all(u8::is_ascii_digit) && st.has_anchor_line;
+        let ok = st.anchor.first() == Some(&b'A')
+            && st.anchor.len() > 1
+            && st.anchor[1..].iter().all(u8::is_ascii_digit)
+            && st.has_anchor_line;
         if !ok {
-            let prefix = if named { q_join(&[b"unit '", u, b"': "]) } else { Vec::new() };
-            return Err(self.refuse(2, b"ERR_STORAGE_CORRUPT", &q_join(&[&prefix, b"the state's current_anchor '", &st.anchor, b"' is not A<N>"])));
+            let prefix = if named {
+                q_join(&[b"unit '", u, b"': "])
+            } else {
+                Vec::new()
+            };
+            return Err(self.refuse(
+                2,
+                b"ERR_STORAGE_CORRUPT",
+                &q_join(&[
+                    &prefix,
+                    b"the state's current_anchor '",
+                    &st.anchor,
+                    b"' is not A<N>",
+                ]),
+            ));
         }
         Ok(())
     }
@@ -567,7 +790,14 @@ impl Engine {
         self.want_anchor(u)?;
         let anchor = self.state_of(u).anchor;
         let slug = self.gen_slug(u, b"journal", base);
-        let it = Item { kind: Some(Kind::Entry), slug: Some(slug), anchor: Some(anchor), what: Some(what.to_vec()), thread: Some(b"none".to_vec()), ..Default::default() };
+        let it = Item {
+            kind: Some(Kind::Entry),
+            slug: Some(slug),
+            anchor: Some(anchor),
+            what: Some(what.to_vec()),
+            thread: Some(b"none".to_vec()),
+            ..Default::default()
+        };
         self.add_entry(u, &it)?;
         Ok(self.art(u, b"journal").items.len())
     }
@@ -580,9 +810,28 @@ impl Engine {
     /// lib_ref_ok and the data script's u_refs_check read them.
     pub(crate) fn refs_check(&self, refs: &[Vec<u8>]) -> Result<(), Fail> {
         for r in refs {
-            let short = [&b"journal#"[..], b"knowledge#", b"backlog#", b"lane#", b"task#", b"finding#", b"entry#", b"journal.md#", b"knowledge.md#", b"backlog.md#"];
+            let short = [
+                &b"journal#"[..],
+                b"knowledge#",
+                b"backlog#",
+                b"lane#",
+                b"task#",
+                b"finding#",
+                b"entry#",
+                b"journal.md#",
+                b"knowledge.md#",
+                b"backlog.md#",
+            ];
             if short.iter().any(|p| r.starts_with(p)) {
-                return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed ref '", &escape(r), b"': a reference is a full address <owner>#<path>"])));
+                return Err(self.refuse(
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &q_join(&[
+                        b"malformed ref '",
+                        &escape(r),
+                        b"': a reference is a full address <owner>#<path>",
+                    ]),
+                ));
             }
             if !ref_shape_ok(r) {
                 return Err(self.refuse(
@@ -602,12 +851,19 @@ impl Engine {
         let mut in_refs = false;
         for line in doc.split(|&c| c == b'\n') {
             if line.first().is_some_and(|&c| c != b' ' && c != b'\t') {
-                in_refs = line.starts_with(b"REFS") && line.iter().skip(4).all(|&c| c == b' ' || c == b'\t' || c == b':');
+                in_refs = line.starts_with(b"REFS")
+                    && line
+                        .iter()
+                        .skip(4)
+                        .all(|&c| c == b' ' || c == b'\t' || c == b':');
                 continue;
             }
             if in_refs && line.first().is_some_and(|&c| c == b' ' || c == b'\t') {
                 let w = trimb_start(line);
-                let end = w.iter().position(|&c| c == b' ' || c == b'\t').unwrap_or(w.len());
+                let end = w
+                    .iter()
+                    .position(|&c| c == b' ' || c == b'\t')
+                    .unwrap_or(w.len());
                 if end > 0 {
                     refs.push(w[..end].to_vec());
                 }
@@ -619,10 +875,13 @@ impl Engine {
         let f = self.fn_name.clone();
         let at_most = match f.as_slice() {
             b"session.list" => Some(0),
-            b"session.create" | b"session.active" | b"session.load" | b"session.board" | b"session.audit" | b"session.stamp" | b"session.objective" | b"session.close"
+            b"session.create" | b"session.active" | b"session.load" | b"session.board"
+            | b"session.audit" | b"session.stamp" | b"session.objective" | b"session.close"
             | b"session.reopen" | b"session.units" | b"entry.record" => Some(1),
-            b"task.add" | b"task.update" | b"task.start" | b"task.complete" | b"task.reopen" | b"task.drop" | b"task.get" | b"task.list" | b"entry.get"
-            | b"entry.closure" | b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get" | b"finding.list" | b"lane.record" | b"lane.write_report" => Some(2),
+            b"task.add" | b"task.update" | b"task.start" | b"task.complete" | b"task.reopen"
+            | b"task.drop" | b"task.get" | b"task.list" | b"entry.get" | b"entry.closure"
+            | b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get"
+            | b"finding.list" | b"lane.record" | b"lane.write_report" => Some(2),
             b"finding.supersede" | b"lane.create" | b"lane.get" => Some(3),
             b"session.refs" => Some(99),
             _ => None,
@@ -636,10 +895,14 @@ impl Engine {
             return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"missing the unit"));
         }
         let required: Option<&'static [u8]> = match f.as_slice() {
-            b"task.add" | b"task.update" | b"task.start" | b"task.complete" | b"task.reopen" | b"task.drop" | b"task.get" | b"task.list" => Some(b"missing the task slug"),
+            b"task.add" | b"task.update" | b"task.start" | b"task.complete" | b"task.reopen"
+            | b"task.drop" | b"task.get" | b"task.list" => Some(b"missing the task slug"),
             b"entry.get" | b"entry.closure" => Some(b"missing the entry slug"),
-            b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get" | b"finding.list" => Some(b"missing the finding NAME"),
-            b"lane.create" | b"lane.record" | b"lane.write_report" | b"lane.get" => Some(b"missing the lane"),
+            b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get"
+            | b"finding.list" => Some(b"missing the finding NAME"),
+            b"lane.create" | b"lane.record" | b"lane.write_report" | b"lane.get" => {
+                Some(b"missing the lane")
+            }
             _ => None,
         };
         if let Some(msg) = required {
@@ -647,8 +910,14 @@ impl Engine {
                 return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", msg));
             }
         }
-        if f.as_slice() == b"finding.supersede" && (self.args.len() < 2 || self.args.iter().any(|a| a.is_empty())) {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"finding.supersede takes the unit, OLD, and NEW"));
+        if f.as_slice() == b"finding.supersede"
+            && (self.args.len() < 2 || self.args.iter().any(|a| a.is_empty()))
+        {
+            return Err(self.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                b"finding.supersede takes the unit, OLD, and NEW",
+            ));
         }
         match f.as_slice() {
             b"session.create" => self.f_session_create(),
@@ -690,10 +959,13 @@ impl Engine {
             b"session.refs_to" => self.f_refs_to(),
             b"unit.transfer" => self.f_transfer(),
             b"unit.sweep" => self.f_sweep(),
-            _ => Err(self.refuse(2, b"ERR_CAPABILITY_UNSUPPORTED", &q_join(&[b"unknown function '", &f, b"'"]))),
+            _ => Err(self.refuse(
+                2,
+                b"ERR_CAPABILITY_UNSUPPORTED",
+                &q_join(&[b"unknown function '", &f, b"'"]),
+            )),
         }
     }
-
 }
 
 fn trimb_start(s: &[u8]) -> &[u8] {
@@ -712,28 +984,50 @@ pub fn ref_shape_ok(r: &[u8]) -> bool {
         return false;
     }
     const BLANKS: &[&[u8]] = &[
-        b"\xc2\x85", b"\xc2\xa0", b"\xe1\x9a\x80", b"\xe2\x80\x80", b"\xe2\x80\x81", b"\xe2\x80\x82", b"\xe2\x80\x83", b"\xe2\x80\x84", b"\xe2\x80\x85", b"\xe2\x80\x86",
-        b"\xe2\x80\x87", b"\xe2\x80\x88", b"\xe2\x80\x89", b"\xe2\x80\x8a", b"\xe2\x80\xa8", b"\xe2\x80\xa9", b"\xe2\x80\xaf", b"\xe2\x81\x9f", b"\xe3\x80\x80",
+        b"\xc2\x85",
+        b"\xc2\xa0",
+        b"\xe1\x9a\x80",
+        b"\xe2\x80\x80",
+        b"\xe2\x80\x81",
+        b"\xe2\x80\x82",
+        b"\xe2\x80\x83",
+        b"\xe2\x80\x84",
+        b"\xe2\x80\x85",
+        b"\xe2\x80\x86",
+        b"\xe2\x80\x87",
+        b"\xe2\x80\x88",
+        b"\xe2\x80\x89",
+        b"\xe2\x80\x8a",
+        b"\xe2\x80\xa8",
+        b"\xe2\x80\xa9",
+        b"\xe2\x80\xaf",
+        b"\xe2\x81\x9f",
+        b"\xe3\x80\x80",
     ];
     for b in BLANKS {
         if r.windows(b.len()).any(|w| w == *b) {
             return false;
         }
     }
-    let Some(h) = r.iter().position(|&c| c == b'#') else { return false };
+    let Some(h) = r.iter().position(|&c| c == b'#') else {
+        return false;
+    };
     if h == 0 || h + 1 >= r.len() {
         return false;
     }
     let owner = &r[..h];
-    owner.first().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && owner.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-'))
+    owner
+        .first()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && owner.iter().all(|&c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-')
+        })
 }
 impl Engine {
     pub fn fetch_unit_public(&mut self, u: &[u8], all: bool) -> Result<(), crate::store::Fail> {
         self.fetch_unit(u, &[], all, false, None, 2)
     }
 }
-
 
 pub(crate) fn find_bytes(hay: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || hay.len() < needle.len() {

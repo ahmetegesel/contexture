@@ -13,7 +13,18 @@ use super::wire::{self, cat, line};
 
 /// The resolver's path under the drawer, or in the base mirror.
 fn resolver(root: &[u8]) -> Option<Vec<u8>> {
-    [placed(&cat(&[root, b"/.contexture/storage/scripts/driver-resolver"])), placed(&cat(&[root, b"/base/.contexture/storage/scripts/driver-resolver"]))].into_iter().find(|p| searchable(p))
+    [
+        placed(&cat(&[
+            root,
+            b"/.contexture/storage/scripts/driver-resolver",
+        ])),
+        placed(&cat(&[
+            root,
+            b"/base/.contexture/storage/scripts/driver-resolver",
+        ])),
+    ]
+    .into_iter()
+    .find(|p| searchable(p))
 }
 
 /// One resolver command from the workspace root: its rc, stdout, and stderr.
@@ -22,11 +33,20 @@ fn call(root: &[u8], prog: &[u8], args: &[&[u8]]) -> (i32, Vec<u8>, Vec<u8>) {
     for a in args {
         c.arg(path_of(a));
     }
-    c.current_dir(path_of(root)).env("CTX_ROOT", path_of(root)).env_remove("CTX_DIR").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.current_dir(path_of(root))
+        .env("CTX_ROOT", path_of(root))
+        .env_remove("CTX_DIR")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     ctx_storage::entry::child(&mut c);
     match c.output() {
         Ok(o) => (o.status.code().unwrap_or(2), o.stdout, o.stderr),
-        Err(e) => (2, Vec::new(), cat(&[b"resolve: error: ", e.to_string().as_bytes(), b"\n"])),
+        Err(e) => (
+            2,
+            Vec::new(),
+            cat(&[b"resolve: error: ", e.to_string().as_bytes(), b"\n"]),
+        ),
     }
 }
 
@@ -126,7 +146,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let (drc, desc_out, desc_err) = call(&root, &rsv, &[b"capability"]);
     let driver_ok = drc == 0;
     // the shell read the handshake through $(cat), which strips the trailing newlines
-    let driver_err = if driver_ok { Vec::new() } else { strip_nl(cat(&[&desc_err, &desc_out])) };
+    let driver_err = if driver_ok {
+        Vec::new()
+    } else {
+        strip_nl(cat(&[&desc_err, &desc_out]))
+    };
 
     // 4. Storage health and the ACTIVE count
     let (hrc, hout, herr) = call(&root, &rsv, &[b"storage.health", b"unit"]);
@@ -136,15 +160,34 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         let f = ctx_record::views::Flat::new(&flat);
         (f.field(b"health"), f.field(b"detail"), f.field(b"store"))
     } else {
-        (b"error".to_vec(), b"the storage driver did not report its health".to_vec(), b"absent".to_vec())
+        (
+            b"error".to_vec(),
+            b"the storage driver did not report its health".to_vec(),
+            b"absent".to_vec(),
+        )
     };
     let list = wire::call(&root, b"session.list", b"", &[], HashMap::new());
     let (active_count, active_err): (Option<i64>, Vec<u8>) = if list.rc == 0 {
         held.extend_from_slice(&list.err);
-        (Some(list.out.windows(17).filter(|w| *w == b"\"status\":\"ACTIVE\"").count() as i64), Vec::new())
+        (
+            Some(
+                list.out
+                    .windows(17)
+                    .filter(|w| *w == b"\"status\":\"ACTIVE\"")
+                    .count() as i64,
+            ),
+            Vec::new(),
+        )
     } else {
         let e = first_msg(&list.err);
-        (None, if e.is_empty() { b"the record's listing did not answer".to_vec() } else { e })
+        (
+            None,
+            if e.is_empty() {
+                b"the record's listing did not answer".to_vec()
+            } else {
+                e
+            },
+        )
     };
 
     // 5. --leftovers
@@ -152,23 +195,54 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if leftovers {
         let (lrc, lout, lerr) = call(&root, &rsv, &[b"storage.leftovers", b"unit"]);
         if lrc == 0 {
-            lo_text = views::leftovers_summary(&ctx_storage::json::flatten(&lout).unwrap_or_default());
+            lo_text =
+                views::leftovers_summary(&ctx_storage::json::flatten(&lout).unwrap_or_default());
             // the shell read the probe answer through $(cat), which strips its trailing newlines
             lo_ans = strip_nl(lout);
         } else {
             let e = first_msg(&lerr);
-            lo_err = if e.is_empty() { b"the storage layer did not answer the leftovers probe".to_vec() } else { e };
+            lo_err = if e.is_empty() {
+                b"the storage layer did not answer the leftovers probe".to_vec()
+            } else {
+                e
+            };
         }
     }
 
     if json {
-        let mut o = cat(&[b"{\"workspace_root\":", &jstr(&root), b",\"config\":{\"status\":", &jstr(config_status), b",\"driver\":", &jstr(if config_driver.is_empty() { b"none" } else { &config_driver }), b"},\"driver\":{\"name\":", &jstr(&driver_name), b",\"source\":", &jstr(driver_source), b",\"status\":", &jstr(if driver_ok { b"ok" } else { b"error" }), b",\"descriptor\":"]);
+        let mut o = cat(&[
+            b"{\"workspace_root\":",
+            &jstr(&root),
+            b",\"config\":{\"status\":",
+            &jstr(config_status),
+            b",\"driver\":",
+            &jstr(if config_driver.is_empty() {
+                b"none"
+            } else {
+                &config_driver
+            }),
+            b"},\"driver\":{\"name\":",
+            &jstr(&driver_name),
+            b",\"source\":",
+            &jstr(driver_source),
+            b",\"status\":",
+            &jstr(if driver_ok { b"ok" } else { b"error" }),
+            b",\"descriptor\":",
+        ]);
         if driver_ok {
             o.extend_from_slice(&strip_nl(desc_out));
         } else {
             o.extend_from_slice(b"null");
         }
-        o.extend_from_slice(&cat(&[b"},\"storage\":{\"health\":", &jstr(&health_status), b",\"detail\":", &jstr(&health_detail), b",\"store\":", &jstr(&health_store), b",\"active_units\":"]));
+        o.extend_from_slice(&cat(&[
+            b"},\"storage\":{\"health\":",
+            &jstr(&health_status),
+            b",\"detail\":",
+            &jstr(&health_detail),
+            b",\"store\":",
+            &jstr(&health_store),
+            b",\"active_units\":",
+        ]));
         match active_count {
             Some(n) => o.extend_from_slice(n.to_string().as_bytes()),
             None => o.extend_from_slice(b"null"),
@@ -196,7 +270,13 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     } else {
         o.extend_from_slice(&cat(&[b" (storage.driver = ", &config_driver, b")\n"]));
     }
-    o.extend_from_slice(&cat(&[b"  storage driver:  ", &driver_name, b" (source: ", driver_source, b")\n"]));
+    o.extend_from_slice(&cat(&[
+        b"  storage driver:  ",
+        &driver_name,
+        b" (source: ",
+        driver_source,
+        b")\n",
+    ]));
     if driver_ok {
         o.extend_from_slice(b"  driver status:   ok\n");
         let (mrc, mout, _) = call(&root, &rsv, &[b"modes"]);
@@ -213,17 +293,38 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             Vec::new()
         };
         let flat = ctx_storage::json::flatten(&desc_out).unwrap_or_default();
-        match views::render(&flat, &Inputs { view: b"diagnose".to_vec(), modes, ..Inputs::default() }) {
+        match views::render(
+            &flat,
+            &Inputs {
+                view: b"diagnose".to_vec(),
+                modes,
+                ..Inputs::default()
+            },
+        ) {
             Ok(r) => o.extend_from_slice(&r.out),
             Err(_) => return 1,
         }
     } else {
         o.extend_from_slice(&cat(&[b"  driver status:   error (", &driver_err, b")\n"]));
     }
-    o.extend_from_slice(&cat(&[b"  storage health:  ", &health_status, b" (", &health_detail, b")\n"]));
+    o.extend_from_slice(&cat(&[
+        b"  storage health:  ",
+        &health_status,
+        b" (",
+        &health_detail,
+        b")\n",
+    ]));
     match active_count {
-        Some(n) => o.extend_from_slice(&cat(&[b"  active units:    ", n.to_string().as_bytes(), b"\n"])),
-        None => o.extend_from_slice(&cat(&[b"  active units:    unknown (", &active_err, b")\n"])),
+        Some(n) => o.extend_from_slice(&cat(&[
+            b"  active units:    ",
+            n.to_string().as_bytes(),
+            b"\n",
+        ])),
+        None => o.extend_from_slice(&cat(&[
+            b"  active units:    unknown (",
+            &active_err,
+            b")\n",
+        ])),
     }
     if leftovers {
         if lo_ans.is_empty() {

@@ -45,7 +45,6 @@ pub struct Manifest {
     pub config: Option<usize>,
 }
 
-
 /// A byte of the C locale's [[:space:]] class.
 pub fn space(c: u8) -> bool {
     matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
@@ -61,7 +60,10 @@ pub fn trim(b: &[u8]) -> &[u8] {
 /// The lines a shell's `while IFS= read -r line || [ -n "$line" ]` reads: split at newlines, a
 /// last line without one still read, NUL bytes dropped.
 pub fn sh_lines(bytes: &[u8]) -> Vec<Vec<u8>> {
-    let mut lines: Vec<Vec<u8>> = bytes.split(|&c| c == b'\n').map(|l| l.iter().copied().filter(|&c| c != 0).collect()).collect();
+    let mut lines: Vec<Vec<u8>> = bytes
+        .split(|&c| c == b'\n')
+        .map(|l| l.iter().copied().filter(|&c| c != 0).collect())
+        .collect();
     if lines.last().is_some_and(|l| l.is_empty()) {
         lines.pop();
     }
@@ -70,17 +72,23 @@ pub fn sh_lines(bytes: &[u8]) -> Vec<Vec<u8>> {
 
 /// The blanks separated fields of a declaration line's value.
 fn parts(v: &[u8]) -> Vec<&[u8]> {
-    v.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()).collect()
+    v.split(|&c| c == b' ' || c == b'\t')
+        .filter(|t| !t.is_empty())
+        .collect()
 }
 
 /// A command name: a letter or digit, then letters, digits, underscore, and dash.
 fn command_name_ok(n: &[u8]) -> bool {
-    n.first().is_some_and(u8::is_ascii_alphanumeric) && n.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')
+    n.first().is_some_and(u8::is_ascii_alphanumeric)
+        && n.iter()
+            .all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')
 }
 
 /// A filter name: a letter or digit, then letters, digits, dot, underscore, and dash.
 fn filter_name_ok(n: &[u8]) -> bool {
-    n.first().is_some_and(u8::is_ascii_alphanumeric) && n.iter().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(c))
+    n.first().is_some_and(u8::is_ascii_alphanumeric)
+        && n.iter()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(c))
 }
 
 /// A program token's rule: a path with a slash is relative to the module folder, with no
@@ -95,9 +103,14 @@ fn program_check(p: &[u8]) -> Result<(), Vec<u8>> {
     if p.contains(&b'/') {
         let p = p.strip_prefix(b"./").unwrap_or(p);
         if p.first() == Some(&b'/') {
-            return Err(b"a program holding a slash is relative to the module folder, not absolute".to_vec());
+            return Err(
+                b"a program holding a slash is relative to the module folder, not absolute"
+                    .to_vec(),
+            );
         }
-        if p.split(|&c| c == b'/').any(|s| s.is_empty() || s == b"." || s == b"..") {
+        if p.split(|&c| c == b'/')
+            .any(|s| s.is_empty() || s == b"." || s == b"..")
+        {
             return Err(b"a program path holds no empty, dot, or parent segment".to_vec());
         }
     }
@@ -107,7 +120,11 @@ fn program_check(p: &[u8]) -> Result<(), Vec<u8>> {
 fn command(m: &Manifest, v: &[u8], line: usize) -> Result<Command, Vec<u8>> {
     let t = parts(v);
     if t.len() < 2 {
-        return Err(q(&[b"line ", line.to_string().as_bytes(), b": the command line takes <name> <program> [<arg>...]"]));
+        return Err(q(&[
+            b"line ",
+            line.to_string().as_bytes(),
+            b": the command line takes <name> <program> [<arg>...]",
+        ]));
     }
     let at = |what: &[u8]| q(&[b"line ", line.to_string().as_bytes(), b": ", what]);
     if t[0] == b"help" {
@@ -120,18 +137,36 @@ fn command(m: &Manifest, v: &[u8], line: usize) -> Result<Command, Vec<u8>> {
         return Err(at(&q(&[b"duplicate command '", t[0], b"'"])));
     }
     program_check(t[1]).map_err(|e| at(&e))?;
-    Ok(Command { name: t[0].to_vec(), program: t[1].to_vec(), args: t[2..].iter().map(|a| a.to_vec()).collect(), line })
+    Ok(Command {
+        name: t[0].to_vec(),
+        program: t[1].to_vec(),
+        args: t[2..].iter().map(|a| a.to_vec()).collect(),
+        line,
+    })
 }
 
 fn hook(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
     let t = parts(v);
     let at = |what: &[u8]| q(&[b"line ", line.to_string().as_bytes(), b": ", what]);
     if t.len() < 2 {
-        return Err(at(b"the hook line takes <point> [block] <program> [<arg>...]"));
+        return Err(at(
+            b"the hook line takes <point> [block] <program> [<arg>...]",
+        ));
     }
     let point = t[0];
     let lifecycle = matches!(point, b"install" | b"uninstall" | b"upgrade");
-    if !lifecycle && !matches!(point, b"stamp" | b"task-landing" | b"close" | b"load-pre" | b"load-post" | b"load-end" | b"refresh") {
+    if !lifecycle
+        && !matches!(
+            point,
+            b"stamp"
+                | b"task-landing"
+                | b"close"
+                | b"load-pre"
+                | b"load-post"
+                | b"load-end"
+                | b"refresh"
+        )
+    {
         return Err(at(&q(&[
             b"'",
             point,
@@ -146,9 +181,19 @@ fn hook(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
         }
         i += 1;
     }
-    let Some(program) = t.get(i) else { return Err(at(b"the hook line takes <point> [block] <program> [<arg>...]")) };
+    let Some(program) = t.get(i) else {
+        return Err(at(
+            b"the hook line takes <point> [block] <program> [<arg>...]",
+        ));
+    };
     program_check(program).map_err(|e| at(&e))?;
-    m.hooks.push(Hook { point: point.to_vec(), block, program: program.to_vec(), args: t[i + 1..].iter().map(|a| a.to_vec()).collect(), line });
+    m.hooks.push(Hook {
+        point: point.to_vec(),
+        block,
+        program: program.to_vec(),
+        args: t[i + 1..].iter().map(|a| a.to_vec()).collect(),
+        line,
+    });
     Ok(())
 }
 
@@ -169,7 +214,12 @@ fn filter(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
     if normalized == q(&[b"filter-rules/", t[0]]) {
         return Err(at(b"the filter program and its rules file are one path"));
     }
-    m.filters.push(Filter { name: t[0].to_vec(), program: t[1].to_vec(), args: t[2..].iter().map(|a| a.to_vec()).collect(), line });
+    m.filters.push(Filter {
+        name: t[0].to_vec(),
+        program: t[1].to_vec(),
+        args: t[2..].iter().map(|a| a.to_vec()).collect(),
+        line,
+    });
     Ok(())
 }
 
@@ -185,7 +235,11 @@ fn data_format(m: &mut Manifest, v: &[u8], line: usize, seen: &mut usize) -> Res
     }
     let lead_zero = v[0] == b'0' && v.iter().any(|&c| (b'1'..=b'9').contains(&c));
     if !v.iter().all(u8::is_ascii_digit) || lead_zero {
-        return Err(at(&q(&[b"malformed data-format '", v, b"' (a positive whole number)"])));
+        return Err(at(&q(&[
+            b"malformed data-format '",
+            v,
+            b"' (a positive whole number)",
+        ])));
     }
     if v[0] == b'0' {
         return Err(at(b"the data-format is zero (a positive whole number)"));
@@ -223,7 +277,9 @@ pub fn manifest(file: &[u8]) -> Result<Manifest, Vec<u8>> {
         let at = |what: &[u8]| q(&[b"line ", line.to_string().as_bytes(), b": ", what]);
         let md = dirname(file);
         if !is_file(&q(&[&md, b"/config"])) {
-            return Err(at(b"the config line needs a config schema file beside the manifest"));
+            return Err(at(
+                b"the config line needs a config schema file beside the manifest",
+            ));
         }
     }
     Ok(m)
@@ -243,7 +299,11 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                     m.description.extend_from_slice(&l[2..]);
                     m.description.push(b'\n');
                 }
-                _ => return Err(at(b"the description block takes only # lines to the end of the file")),
+                _ => {
+                    return Err(at(
+                        b"the description block takes only # lines to the end of the file",
+                    ))
+                }
             }
             continue;
         }
@@ -273,8 +333,16 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                 return Err(at(b"duplicate # version:"));
             }
             let v = trim(v);
-            if v.is_empty() || !v.iter().all(|&c| c.is_ascii_alphanumeric() || b"._+-".contains(&c)) {
-                return Err(at(&q(&[b"malformed version '", v, b"' (one token of letters, digits, dot, underscore, plus, or hyphen)"])));
+            if v.is_empty()
+                || !v
+                    .iter()
+                    .all(|&c| c.is_ascii_alphanumeric() || b"._+-".contains(&c))
+            {
+                return Err(at(&q(&[
+                    b"malformed version '",
+                    v,
+                    b"' (one token of letters, digits, dot, underscore, plus, or hyphen)",
+                ])));
             }
             m.version = v.to_vec();
             seen.1 = true;
@@ -296,7 +364,9 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
         } else if let Some(v) = line.strip_prefix(b"# hook: ") {
             hook(&mut m, v, i + 1)?;
         } else if line == b"# hook:" {
-            return Err(at(b"the hook line takes <point> [block] <program> [<arg>...]"));
+            return Err(at(
+                b"the hook line takes <point> [block] <program> [<arg>...]",
+            ));
         } else if let Some(v) = line.strip_prefix(b"# filter: ") {
             filter(&mut m, v, i + 1)?;
         } else if line == b"# filter:" {
@@ -309,13 +379,27 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
             config(&mut m, v, i + 1)?;
         } else if line == b"# config:" {
             return Err(at(b"the config line takes the word owner"));
-        } else if [&b"# summary:"[..], b"# version:", b"# description:", b"# command:", b"# hook:", b"# filter:", b"# data-format:", b"# config:"].iter().any(|p| line.starts_with(p)) {
+        } else if [
+            &b"# summary:"[..],
+            b"# version:",
+            b"# description:",
+            b"# command:",
+            b"# hook:",
+            b"# filter:",
+            b"# data-format:",
+            b"# config:",
+        ]
+        .iter()
+        .any(|p| line.starts_with(p))
+        {
             return Err(at(b"malformed field line (expected '# <field>: <value>')"));
         } else if let Some(key) = line.strip_prefix(b"# ") {
             if key.first().is_some_and(u8::is_ascii_alphabetic) {
                 if let Some(colon) = key.iter().position(|&c| c == b':') {
                     let k = &key[..colon];
-                    if k.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
+                    if k.iter()
+                        .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+                    {
                         return Err(at(&q(&[b"unknown field '", k, b"'"])));
                     }
                 }
@@ -329,7 +413,11 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
     }
     if let Some(line) = m.config {
         if m.commands.iter().any(|c| c.name == b"config") {
-            return Err(q(&[b"line ", line.to_string().as_bytes(), b": a module declaring # config: owner cannot declare a config command"]));
+            return Err(q(&[
+                b"line ",
+                line.to_string().as_bytes(),
+                b": a module declaring # config: owner cannot declare a config command",
+            ]));
         }
     }
     Ok(m)
@@ -378,8 +466,8 @@ impl Reserved {
     /// is_reserved
     pub fn has(&self, name: &[u8]) -> bool {
         const STATIC: &[&[u8]] = &[
-            b"refresh", b"run", b"hooks", b"compose", b"package", b"search", b"config", b"append", b"amend", b"query", b"flip", b"drop", b"next",
-            b"resolve", b"help",
+            b"refresh", b"run", b"hooks", b"compose", b"package", b"search", b"config", b"append",
+            b"amend", b"query", b"flip", b"drop", b"next", b"resolve", b"help",
         ];
         STATIC.contains(&name) || self.has_unit_verb(name)
     }
@@ -400,20 +488,44 @@ mod tests {
 
     #[test]
     fn reads_the_fields_and_refuses_as_the_shell_reader() {
-        let m = parse_manifest(b"# summary:  the s \r\n# version: 1.2.3\r\n#\n# description:\n# One.\n#\n# Two.\n").unwrap();
+        let m = parse_manifest(
+            b"# summary:  the s \r\n# version: 1.2.3\r\n#\n# description:\n# One.\n#\n# Two.\n",
+        )
+        .unwrap();
         assert_eq!(m.summary, b"the s");
         assert_eq!(m.version, b"1.2.3");
         assert_eq!(m.description, b"One.\n\nTwo.\n");
-        assert_eq!(refusal(b"# summary: a\n# requires: x\n"), "line 2: requires is reserved and refused");
-        assert_eq!(refusal(b"# summary: a\n# owner: x\n"), "line 2: unknown field 'owner'");
-        assert_eq!(refusal(b"# summary: a\n# note: two words: ok\n# a b: c\n"), "line 2: unknown field 'note'");
+        assert_eq!(
+            refusal(b"# summary: a\n# requires: x\n"),
+            "line 2: requires is reserved and refused"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# owner: x\n"),
+            "line 2: unknown field 'owner'"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# note: two words: ok\n# a b: c\n"),
+            "line 2: unknown field 'note'"
+        );
         assert!(parse_manifest(b"# summary: a\n# a b: c\n").is_ok());
-        assert_eq!(refusal(b"# summary:x\n"), "line 1: malformed field line (expected '# <field>: <value>')");
+        assert_eq!(
+            refusal(b"# summary:x\n"),
+            "line 1: malformed field line (expected '# <field>: <value>')"
+        );
         assert_eq!(parse_manifest(b"# version: 1\n").unwrap().version, b"1");
         assert_eq!(refusal(b"# summary: a\n# version: 1 2\n"), "line 2: malformed version '1 2' (one token of letters, digits, dot, underscore, plus, or hyphen)");
-        assert_eq!(refusal(b"# summary: a\n  # x\n"), "line 2: not a # header line");
-        assert_eq!(refusal(b"# summary: a\n# description:\n\n"), "line 3: the description block takes only # lines to the end of the file");
-        assert_eq!(refusal(b"# summary: a\n# description: x\n"), "line 2: the description marker carries no value");
+        assert_eq!(
+            refusal(b"# summary: a\n  # x\n"),
+            "line 2: not a # header line"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# description:\n\n"),
+            "line 3: the description block takes only # lines to the end of the file"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# description: x\n"),
+            "line 2: the description marker carries no value"
+        );
         assert_eq!(refusal(b"#!/bin/sh\n"), "line 1: not a # header line");
         assert!(parse_manifest(b"\t \n# summary: a").is_ok());
     }
@@ -427,7 +539,10 @@ mod tests {
         assert_eq!(m.commands.len(), 2);
         assert_eq!(m.commands[0].name, b"hi");
         assert_eq!(m.commands[0].program, b"./bin/hi");
-        assert_eq!(m.commands[0].args, vec![b"--module".to_vec(), b"{module}".to_vec()]);
+        assert_eq!(
+            m.commands[0].args,
+            vec![b"--module".to_vec(), b"{module}".to_vec()]
+        );
         assert_eq!(m.commands[0].line, 2);
         assert_eq!(m.commands[1].program, b"echo");
         assert_eq!(m.hooks.len(), 2);
@@ -437,7 +552,10 @@ mod tests {
         assert_eq!(m.hooks[1].args, vec![b"--x".to_vec()]);
         assert_eq!(m.filters[0].name, b"vitest");
         assert_eq!(m.filters[0].program, b"awk");
-        assert_eq!(m.filters[0].args, vec![b"-f".to_vec(), b"{module}/filters/vitest.awk".to_vec()]);
+        assert_eq!(
+            m.filters[0].args,
+            vec![b"-f".to_vec(), b"{module}/filters/vitest.awk".to_vec()]
+        );
         assert_eq!(m.data_format, b"2");
         assert_eq!(m.config, Some(8));
         assert_eq!(m.description, b"The preamble.\n");
@@ -445,38 +563,98 @@ mod tests {
 
     #[test]
     fn refuses_each_declaration_line() {
-        assert_eq!(refusal(b"# summary: a\n# command:\n"), "line 2: the command line takes <name> <program> [<arg>...]");
-        assert_eq!(refusal(b"# summary: a\n# command: help echo\n"), "line 2: help is engine-owned; a command cannot be named help");
+        assert_eq!(
+            refusal(b"# summary: a\n# command:\n"),
+            "line 2: the command line takes <name> <program> [<arg>...]"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# command: help echo\n"),
+            "line 2: help is engine-owned; a command cannot be named help"
+        );
         assert_eq!(
             refusal(b"# summary: a\n# command: Bad.Name echo\n"),
             "line 2: command 'Bad.Name' breaks the command name rule (letters, digits, underscore, and dash, starting with a letter or digit)"
         );
-        assert_eq!(refusal(b"# summary: a\n# command: hi echo\n# command: hi true\n"), "line 3: duplicate command 'hi'");
-        assert_eq!(refusal(b"# summary: a\n# command: hi /bin/echo\n"), "line 2: a program holding a slash is relative to the module folder, not absolute");
-        assert_eq!(refusal(b"# summary: a\n# command: hi ./a/../b\n"), "line 2: a program path holds no empty, dot, or parent segment");
-        assert_eq!(refusal(b"# summary: a\n# command: hi ./a//b\n"), "line 2: a program path holds no empty, dot, or parent segment");
-        assert_eq!(refusal(b"# summary: a\n# command: hi {module}/bin/hi\n"), "line 2: the program is a path or a bare word; put {module} in an argument");
-        assert_eq!(refusal(b"# summary: a\n# hook:\n"), "line 2: the hook line takes <point> [block] <program> [<arg>...]");
+        assert_eq!(
+            refusal(b"# summary: a\n# command: hi echo\n# command: hi true\n"),
+            "line 3: duplicate command 'hi'"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# command: hi /bin/echo\n"),
+            "line 2: a program holding a slash is relative to the module folder, not absolute"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# command: hi ./a/../b\n"),
+            "line 2: a program path holds no empty, dot, or parent segment"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# command: hi ./a//b\n"),
+            "line 2: a program path holds no empty, dot, or parent segment"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# command: hi {module}/bin/hi\n"),
+            "line 2: the program is a path or a bare word; put {module} in an argument"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# hook:\n"),
+            "line 2: the hook line takes <point> [block] <program> [<arg>...]"
+        );
         assert_eq!(
             refusal(b"# summary: a\n# hook: nowhere ./h\n"),
             "line 2: 'nowhere' is not a hook point (the points: stamp, task-landing, close, load-pre, load-post, load-end, refresh; the lifecycle names: install, uninstall, upgrade)"
         );
-        assert_eq!(refusal(b"# summary: a\n# hook: install block ./h\n"), "line 2: block belongs to a point hook, not a lifecycle name");
-        assert_eq!(refusal(b"# summary: a\n# hook: load-pre block\n"), "line 2: the hook line takes <point> [block] <program> [<arg>...]");
-        assert_eq!(refusal(b"# summary: a\n# filter:\n"), "line 2: the filter line takes <name> <program> [<arg>...]");
+        assert_eq!(
+            refusal(b"# summary: a\n# hook: install block ./h\n"),
+            "line 2: block belongs to a point hook, not a lifecycle name"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# hook: load-pre block\n"),
+            "line 2: the hook line takes <point> [block] <program> [<arg>...]"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# filter:\n"),
+            "line 2: the filter line takes <name> <program> [<arg>...]"
+        );
         assert_eq!(
             refusal(b"# summary: a\n# filter: a/b awk -f {module}/x\n"),
             "line 2: filter 'a/b' breaks the filter name rule (letters, digits, dot, underscore, and dash, starting with a letter or digit)"
         );
-        assert_eq!(refusal(b"# summary: a\n# filter: f awk\n# filter: f true\n"), "line 3: duplicate filter 'f'");
-        assert_eq!(refusal(b"# summary: a\n# filter: f filter-rules/f\n"), "line 2: the filter program and its rules file are one path");
-        assert_eq!(refusal(b"# summary: a\n# filter: f ./filter-rules/f\n"), "line 2: the filter program and its rules file are one path");
-        assert_eq!(refusal(b"# summary: a\n# data-format: 01\n"), "line 2: malformed data-format '01' (a positive whole number)");
-        assert_eq!(refusal(b"# summary: a\n# data-format: 0\n"), "line 2: the data-format is zero (a positive whole number)");
-        assert_eq!(refusal(b"# summary: a\n# data-format: 1\n# data-format: 2\n"), "line 3: duplicate # data-format:");
-        assert_eq!(refusal(b"# summary: a\n# config: other\n"), "line 2: the config line takes the word owner");
-        assert_eq!(refusal(b"# summary: a\n# config: owner\n# config: owner\n"), "line 3: duplicate # config:");
-        assert_eq!(refusal(b"# summary: a\n# config: owner\n# command: config true\n"), "line 2: a module declaring # config: owner cannot declare a config command");
+        assert_eq!(
+            refusal(b"# summary: a\n# filter: f awk\n# filter: f true\n"),
+            "line 3: duplicate filter 'f'"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# filter: f filter-rules/f\n"),
+            "line 2: the filter program and its rules file are one path"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# filter: f ./filter-rules/f\n"),
+            "line 2: the filter program and its rules file are one path"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# data-format: 01\n"),
+            "line 2: malformed data-format '01' (a positive whole number)"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# data-format: 0\n"),
+            "line 2: the data-format is zero (a positive whole number)"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# data-format: 1\n# data-format: 2\n"),
+            "line 3: duplicate # data-format:"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# config: other\n"),
+            "line 2: the config line takes the word owner"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# config: owner\n# config: owner\n"),
+            "line 3: duplicate # config:"
+        );
+        assert_eq!(
+            refusal(b"# summary: a\n# config: owner\n# command: config true\n"),
+            "line 2: a module declaring # config: owner cannot declare a config command"
+        );
     }
 
     #[test]
@@ -485,8 +663,14 @@ mod tests {
         assert!(parse_manifest(b"# filter: f awk\n").is_ok());
         assert!(parse_manifest(b"# data-format: 1\n").is_ok());
         assert!(parse_manifest(b"# config: owner\n").is_ok());
-        assert_eq!(refusal(b"# command: hi true\n"), "a module declaring a command carries no # summary: line");
-        assert_eq!(refusal(b"# summary:\n# command: hi true\n"), "line 1: the summary is empty");
+        assert_eq!(
+            refusal(b"# command: hi true\n"),
+            "a module declaring a command carries no # summary: line"
+        );
+        assert_eq!(
+            refusal(b"# summary:\n# command: hi true\n"),
+            "line 1: the summary is empty"
+        );
     }
 
     #[test]

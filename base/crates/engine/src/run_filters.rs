@@ -55,7 +55,9 @@ pub fn streams() -> &'static [Stream] {
 
 /// A filter by its file name or its bare name, as `--filter` takes both.
 pub fn find(name: &[u8]) -> Option<&'static Stream> {
-    STREAMS.iter().find(|s| s.name == name || s.name.strip_suffix(b".awk") == Some(name))
+    STREAMS
+        .iter()
+        .find(|s| s.name == name || s.name.strip_suffix(b".awk") == Some(name))
 }
 
 pub fn fallback() -> Option<&'static Stream> {

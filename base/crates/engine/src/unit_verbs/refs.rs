@@ -6,7 +6,9 @@ use super::wire::{self, cat, line, out};
 use super::write_wire;
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
-    let Some(unit) = args.first() else { return usage() };
+    let Some(unit) = args.first() else {
+        return usage();
+    };
     if !wire::slug_ok(unit) {
         return usage();
     }
@@ -55,5 +57,8 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
 }
 
 fn usage() -> i32 {
-    wire::usage(&[b"Usage: ctx unit refs <unit> [<unit> ...]", b"help: ctx unit help"])
+    wire::usage(&[
+        b"Usage: ctx unit refs <unit> [<unit> ...]",
+        b"help: ctx unit help",
+    ])
 }

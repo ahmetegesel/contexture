@@ -12,7 +12,9 @@ use crate::sys::is_file;
 /// A file's records as awk's getline reads them: split at newlines (a last line without one
 /// still read), each cut at its first NUL byte; none when the file cannot be read.
 fn records(path: &[u8]) -> Vec<Vec<u8>> {
-    let Ok(b) = std::fs::read(crate::sys::path_of(path)) else { return Vec::new() };
+    let Ok(b) = std::fs::read(crate::sys::path_of(path)) else {
+        return Vec::new();
+    };
     let body = b.strip_suffix(b"\n").unwrap_or(&b);
     if b.is_empty() {
         return Vec::new();
@@ -89,7 +91,12 @@ fn parse_data(file: &[u8]) -> (Vec<u8>, Vec<Rule>) {
         } else if k == b"document" {
             let t: Vec<&[u8]> = v.split(blank).filter(|t| !t.is_empty()).collect();
             let g = |i: usize| t.get(i).map(|x| x.to_vec()).unwrap_or_default();
-            rules.push(Rule { pat: g(0), sec: g(1), ent: g(2), mark: g(3) });
+            rules.push(Rule {
+                pat: g(0),
+                sec: g(1),
+                ent: g(2),
+                mark: g(3),
+            });
         }
     }
     if form.is_empty() && !rules.is_empty() {
@@ -97,7 +104,6 @@ fn parse_data(file: &[u8]) -> (Vec<u8>, Vec<Rule>) {
     }
     (form, rules)
 }
-
 
 struct Hit {
     key: Vec<u8>,
@@ -122,11 +128,17 @@ impl Engine {
         if crate::sys::find(&low, &self.q).is_none() {
             return;
         }
-        if !self.seen.insert((key.to_vec(), sec.to_vec(), typ.to_vec(), id.to_vec())) {
+        if !self
+            .seen
+            .insert((key.to_vec(), sec.to_vec(), typ.to_vec(), id.to_vec()))
+        {
             return;
         }
         let mut snip: &[u8] = trim(line);
-        let label = snip.iter().take_while(|c| c.is_ascii_uppercase() || **c == b'_').count();
+        let label = snip
+            .iter()
+            .take_while(|c| c.is_ascii_uppercase() || **c == b'_')
+            .count();
         if label > 0 && snip.get(label) == Some(&b':') {
             snip = &snip[label + 1..];
             let sp = snip.iter().take_while(|&&c| c == b' ').count();
@@ -144,7 +156,13 @@ impl Engine {
             t = &t[..t.len() - e];
             s = t.to_vec();
         }
-        self.hits.push(Hit { key: key.to_vec(), typ: typ.to_vec(), id: id.to_vec(), sec: sec.to_vec(), snip: s });
+        self.hits.push(Hit {
+            key: key.to_vec(),
+            typ: typ.to_vec(),
+            id: id.to_vec(),
+            sec: sec.to_vec(),
+            snip: s,
+        });
     }
 }
 
@@ -154,7 +172,11 @@ fn sections_refusal(d: &Drv, key: &[u8]) -> ! {
     d.refuse(
         1,
         INVALID,
-        &q(&[b"store.search: error: key '", key, b"' matches document rules with different sections"]),
+        &q(&[
+            b"store.search: error: key '",
+            key,
+            b"' matches document rules with different sections",
+        ]),
     )
 }
 
@@ -195,7 +217,12 @@ fn process(d: &Drv, e: &mut Engine, form: &[u8], rules: &[Rule], key: &[u8], pat
         return;
     }
     let sec = matched[0].sec.clone();
-    let def = matched.iter().find(|r| r.mark == b"-").unwrap_or(&matched[0]).ent.clone();
+    let def = matched
+        .iter()
+        .find(|r| r.mark == b"-")
+        .unwrap_or(&matched[0])
+        .ent
+        .clone();
     // the documents: (type, id); the default document reused by every head of its type
     let mut docs: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     let (mut cur, mut defdoc): (Option<usize>, Option<usize>) = (None, None);
@@ -262,7 +289,11 @@ fn process(d: &Drv, e: &mut Engine, form: &[u8], rules: &[Rule], key: &[u8], pat
 pub(crate) fn search(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     d.fname = b"store.search".to_vec();
     if a.len() < 2 || a.len() > 3 {
-        d.refuse(1, INVALID, b"store.search takes the namespace, the mode, and an optional limit");
+        d.refuse(
+            1,
+            INVALID,
+            b"store.search takes the namespace, the mode, and an optional limit",
+        );
     }
     let (ns, mode) = (&a[0], &a[1]);
     let lim = match a.get(2) {
@@ -270,16 +301,30 @@ pub(crate) fn search(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         _ => b"20".to_vec(),
     };
     let mode_ok = mode.first().is_some_and(u8::is_ascii_lowercase)
-        && mode.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-');
+        && mode
+            .iter()
+            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-');
     if !mode_ok {
         d.refuse(1, INVALID, &q(&[b"malformed mode '", mode, b"'"]));
     }
     if lim.is_empty() || !lim.iter().all(u8::is_ascii_digit) {
-        d.refuse(1, INVALID, &q(&[b"--limit takes a number, 0 for every result: '", &lim, b"'"]));
+        d.refuse(
+            1,
+            INVALID,
+            &q(&[b"--limit takes a number, 0 for every result: '", &lim, b"'"]),
+        );
     }
     d.store_data(b"store.search", ns);
     if mode != b"exact" {
-        d.refuse(1, "ERR_CAPABILITY_UNSUPPORTED", &q(&[b"mode '", mode, b"' is not registered; registered modes: exact"]));
+        d.refuse(
+            1,
+            "ERR_CAPABILITY_UNSUPPORTED",
+            &q(&[
+                b"mode '",
+                mode,
+                b"' is not registered; registered modes: exact",
+            ]),
+        );
     }
     let mut raw: Option<Vec<u8>> = None;
     for mut l in stdin_lines() {
@@ -292,12 +337,21 @@ pub(crate) fn search(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             }
             raw = Some(v.to_vec());
         } else if !l.is_empty() {
-            d.refuse(1, INVALID, &q(&[b"unknown payload line '", &l, b"' (query= only)"]));
+            d.refuse(
+                1,
+                INVALID,
+                &q(&[b"unknown payload line '", &l, b"' (query= only)"]),
+            );
         }
     }
-    let Some(raw) = raw else { d.refuse(1, INVALID, b"missing the query payload") };
+    let Some(raw) = raw else {
+        d.refuse(1, INVALID, b"missing the query payload")
+    };
     let query = unescape(&raw);
-    if query.iter().all(|c| matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')) {
+    if query
+        .iter()
+        .all(|c| matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
+    {
         d.refuse(1, INVALID, b"the search query is empty");
     }
     d.cache_listings();
@@ -309,13 +363,24 @@ pub(crate) fn search(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         }
     }
     let (form, rules) = parse_data(&d.sd.file);
-    let mut e = Engine { q: query.to_ascii_lowercase(), seen: HashSet::new(), hits: Vec::new() };
+    let mut e = Engine {
+        q: query.to_ascii_lowercase(),
+        seen: HashSet::new(),
+        hits: Vec::new(),
+    };
     for (k, p) in &man {
         process(d, &mut e, &form, &rules, k, p);
     }
-    let limit: f64 = std::str::from_utf8(&lim).ok().and_then(|s| s.parse().ok()).unwrap_or(0.0);
+    let limit: f64 = std::str::from_utf8(&lim)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.0);
     let total = e.hits.len();
-    let cap = if limit > 0.0 && (total as f64) > limit { limit as usize } else { total };
+    let cap = if limit > 0.0 && (total as f64) > limit {
+        limit as usize
+    } else {
+        total
+    };
     let mut o = q(&[
         b"{\"namespace\":\"",
         &json(ns),
@@ -355,7 +420,11 @@ mod tests {
     use std::collections::HashSet;
 
     fn snippet(line: &[u8]) -> Option<Vec<u8>> {
-        let mut e = Engine { q: b"needle".to_vec(), seen: HashSet::new(), hits: Vec::new() };
+        let mut e = Engine {
+            q: b"needle".to_vec(),
+            seen: HashSet::new(),
+            hits: Vec::new(),
+        };
         e.match_line(b"k", b"body", b"document", b"k", line);
         e.hits.pop().map(|h| h.snip)
     }
@@ -365,7 +434,10 @@ mod tests {
         assert_eq!(snippet(b"a NEEDLE here"), Some(b"a NEEDLE here".to_vec()));
         assert_eq!(snippet(b"# needle"), None);
         assert_eq!(snippet(b"  # needle"), Some(b"# needle".to_vec()));
-        assert_eq!(snippet(b"  WHAT: \"  a needle  \"  "), Some(b"a needle".to_vec()));
+        assert_eq!(
+            snippet(b"  WHAT: \"  a needle  \"  "),
+            Some(b"a needle".to_vec())
+        );
         assert_eq!(snippet(b"OBJECTIVE:needle"), Some(b"needle".to_vec()));
         assert_eq!(snippet(b"nothing"), None);
     }
@@ -374,7 +446,10 @@ mod tests {
     fn document_patterns() {
         assert!(pat_match(b"<unit>/state", b"u1/state"));
         assert!(!pat_match(b"<unit>/state", b"u1/backlog"));
-        assert!(pat_match(b"<unit>/lanes/<lane>/<rest...>", b"u1/lanes/l1/a/b"));
+        assert!(pat_match(
+            b"<unit>/lanes/<lane>/<rest...>",
+            b"u1/lanes/l1/a/b"
+        ));
         assert!(!pat_match(b"<unit>/lanes/<lane>/<rest...>", b"u1/lanes/l1"));
         assert!(!pat_match(b"", b"a"));
     }

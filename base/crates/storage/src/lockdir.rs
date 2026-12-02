@@ -43,7 +43,11 @@ struct Guard {
 }
 
 fn guard(lock: &[u8]) -> Option<Guard> {
-    let f = fs::OpenOptions::new().create(true).write(true).open(path_of(&guard_file(lock))).ok()?;
+    let f = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .open(path_of(&guard_file(lock)))
+        .ok()?;
     f.try_lock().ok()?;
     Some(Guard { _file: f })
 }
@@ -76,7 +80,9 @@ fn make(lock: &[u8], pid: &[u8]) -> Result<Step, Fail> {
 /// One guarded attempt: with the guard held, a lock that stands with no live holder is removed
 /// and the lock is made; a live holder's lock, or one in its pid-less grace, is left.
 fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
-    let Some(_g) = guard(lock) else { return Ok(Step::Busy) };
+    let Some(_g) = guard(lock) else {
+        return Ok(Step::Busy);
+    };
     for _ in 0..2 {
         if !is_dir(lock) {
             return make(lock, pid);
@@ -143,8 +149,20 @@ mod tests {
 
     fn scratch(name: &str) -> Vec<u8> {
         let base = crate::sys::env_bytes("TMPDIR");
-        let base = if base.is_empty() { b"/tmp".to_vec() } else { base };
-        let dir = q(&[&base, b"/contexture-lockdir-", &crate::sys::env_bytes("USER"), b"/", name.as_bytes(), b"/", std::process::id().to_string().as_bytes()]);
+        let base = if base.is_empty() {
+            b"/tmp".to_vec()
+        } else {
+            base
+        };
+        let dir = q(&[
+            &base,
+            b"/contexture-lockdir-",
+            &crate::sys::env_bytes("USER"),
+            b"/",
+            name.as_bytes(),
+            b"/",
+            std::process::id().to_string().as_bytes(),
+        ]);
         let _ = remove_tree(&dir);
         assert!(mkdir_p(&dir));
         dir
@@ -201,10 +219,16 @@ mod tests {
         assert!(std::fs::create_dir(path_of(&lock)).is_ok());
         let mut miss = 0;
         for _ in 0..GRACE - 1 {
-            assert!(matches!(super::attempt(&lock, &mine, &mut miss), Ok(super::Step::Busy)));
+            assert!(matches!(
+                super::attempt(&lock, &mine, &mut miss),
+                Ok(super::Step::Busy)
+            ));
         }
         assert_eq!(miss, GRACE - 1);
-        assert!(matches!(super::attempt(&lock, &mine, &mut miss), Ok(super::Step::Held)));
+        assert!(matches!(
+            super::attempt(&lock, &mine, &mut miss),
+            Ok(super::Step::Held)
+        ));
         assert_eq!(holder(&lock), mine);
         release(&lock, &mine);
         let _ = remove_tree(&dir);

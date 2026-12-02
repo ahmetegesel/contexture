@@ -8,7 +8,8 @@ use ctx_storage::records;
 
 use super::wire::{self, State};
 
-const USAGE: &[u8] = b"usage: ctx store check <container> | --leftovers [--sweep [--dry-run] [--delete]]";
+const USAGE: &[u8] =
+    b"usage: ctx store check <container> | --leftovers [--sweep [--dry-run] [--delete]]";
 
 fn usage(lbl: &[u8]) -> i32 {
     wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", USAGE)
@@ -16,7 +17,9 @@ fn usage(lbl: &[u8]) -> i32 {
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let lbl = b"store check".to_vec();
-    let Some(first) = args.first() else { return usage(&lbl) };
+    let Some(first) = args.first() else {
+        return usage(&lbl);
+    };
     let store = Store::open(root, wire::NS);
     if first == b"--leftovers" {
         let mut sweep = false;
@@ -32,7 +35,12 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
         if !sweep {
             if dry || del {
-                return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"--dry-run and --delete belong to --sweep, so they take it");
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    b"--dry-run and --delete belong to --sweep, so they take it",
+                );
             }
             let ans = match store.leftovers() {
                 Ok(v) => v,
@@ -40,7 +48,14 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             };
             let flat = match ctx_storage::json::flatten(&ans) {
                 Ok(v) => v,
-                Err(_) => return wire::fail(&lbl, 2, b"ERR_STORAGE_READ", b"the leftovers answer is malformed"),
+                Err(_) => {
+                    return wire::fail(
+                        &lbl,
+                        2,
+                        b"ERR_STORAGE_READ",
+                        b"the leftovers answer is malformed",
+                    )
+                }
             };
             let text = views::leftovers_kinds(&flat);
             wire::out(&text);
@@ -60,7 +75,14 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         };
         let flat = match ctx_storage::json::flatten(&ans) {
             Ok(v) => v,
-            Err(_) => return wire::fail(&lbl, 2, b"ERR_STORAGE_READ", b"the sweep answer is malformed"),
+            Err(_) => {
+                return wire::fail(
+                    &lbl,
+                    2,
+                    b"ERR_STORAGE_READ",
+                    b"the sweep answer is malformed",
+                )
+            }
         };
         wire::out(&views::sweep_kinds(&flat));
         wire::out(&views::sweep_close(&[&flat]));
@@ -83,15 +105,34 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         );
     }
     if pc == wire::CONTAINERS {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"check reads a declared container; the containers container has its fixed schema");
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"check reads a declared container; the containers container has its fixed schema",
+        );
     }
     let l = match wire::decl_load(&store, &pc, &lbl) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
     match l.state {
-        State::Absent => return wire::fail(&lbl, 1, b"ERR_ENTITY_NOT_FOUND", &wire::cat(&[b"container '", &pc, b"' is not declared"])),
-        State::Dropped => return wire::fail(&lbl, 1, b"ERR_ENTITY_NOT_FOUND", &wire::cat(&[b"container '", &pc, b"' is dropped"])),
+        State::Absent => {
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_ENTITY_NOT_FOUND",
+                &wire::cat(&[b"container '", &pc, b"' is not declared"]),
+            )
+        }
+        State::Dropped => {
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_ENTITY_NOT_FOUND",
+                &wire::cat(&[b"container '", &pc, b"' is dropped"]),
+            )
+        }
         State::Live => {}
     }
     let decl = match wire::decl_of(&l, &lbl) {
@@ -117,7 +158,14 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         });
         let core = match core {
             Ok(r) => r.emit(&[]),
-            Err(e) => return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &records::malformed_message(&e)),
+            Err(e) => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &records::malformed_message(&e),
+                )
+            }
         };
         let lines = match fields::conforms(&decl, &core) {
             Ok(v) => v,

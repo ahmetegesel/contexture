@@ -7,7 +7,14 @@ use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
 use super::write_wire::{self, Payload};
 
-const VERDICTS: &[&[u8]] = &[b"done", b"superseded", b"dropped", b"folded", b"harvested", b"discarded"];
+const VERDICTS: &[&[u8]] = &[
+    b"done",
+    b"superseded",
+    b"dropped",
+    b"folded",
+    b"harvested",
+    b"discarded",
+];
 
 struct Closer {
     kind: Vec<u8>,
@@ -166,11 +173,19 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return 1;
     }
     if !group.is_empty() && !wire::slug_ok(&group) {
-        line(&cat(&[b"ERROR: GROUP malformed: ", &group, b" (letters, digits, underscore, dash; starts alphanumeric)"]));
+        line(&cat(&[
+            b"ERROR: GROUP malformed: ",
+            &group,
+            b" (letters, digits, underscore, dash; starts alphanumeric)",
+        ]));
         return 1;
     }
     if thread.is_empty() || thread == b"true" || thread == b"false" {
-        line(&cat(&[b"ERROR: THREAD malformed: [", &thread, b"] (what the unit awaits, or none)"]));
+        line(&cat(&[
+            b"ERROR: THREAD malformed: [",
+            &thread,
+            b"] (what the unit awaits, or none)",
+        ]));
         return 1;
     }
     let mut gate_line: Vec<u8> = Vec::new();
@@ -191,7 +206,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             slug = cat(&[&today, b"-", &slug]);
         }
         if !date_slug_ok(&slug) {
-            line(&cat(&[b"ERROR: malformed entry slug: ", &slug, b" (a date-slug like 2026-09-17-example)"]));
+            line(&cat(&[
+                b"ERROR: malformed entry slug: ",
+                &slug,
+                b" (a date-slug like 2026-09-17-example)",
+            ]));
             return 1;
         }
     }
@@ -215,7 +234,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         staged = p.kv(root, b"rhythm", &rhythm);
     }
     if staged.is_ok() {
-        staged = p.kv(root, b"knowledge", if knowledge { b"true" } else { b"false" });
+        staged = p.kv(
+            root,
+            b"knowledge",
+            if knowledge { b"true" } else { b"false" },
+        );
     }
     if let Err(rc) = staged {
         return rc;
@@ -235,7 +258,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             staged = p.kv(root, &base(b"kind"), &c.kind);
         }
         if staged.is_ok() {
-            staged = p.kv(root, &base(b"targets.count"), c.targets.len().to_string().as_bytes());
+            staged = p.kv(
+                root,
+                &base(b"targets.count"),
+                c.targets.len().to_string().as_bytes(),
+            );
         }
         for (j, t) in c.targets.iter().enumerate() {
             if staged.is_ok() {
@@ -258,7 +285,9 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             return rc;
         }
     }
-    let staged = p.kv(root, b"date", &today).and_then(|_| p.kv(root, b"epoch", &write_wire::epoch()));
+    let staged = p
+        .kv(root, b"date", &today)
+        .and_then(|_| p.kv(root, b"epoch", &write_wire::epoch()));
     if let Err(rc) = staged {
         return rc;
     }
@@ -286,7 +315,11 @@ fn next_value(rest: &[Vec<u8>], i: &mut usize) -> Option<Vec<u8>> {
 }
 
 fn need(flag: &[u8]) -> i32 {
-    line(&cat(&[b"record: error: ", flag, b" needs a value (ERR_INVALID_ARGUMENT)"]));
+    line(&cat(&[
+        b"record: error: ",
+        flag,
+        b" needs a value (ERR_INVALID_ARGUMENT)",
+    ]));
     1
 }
 
@@ -308,13 +341,19 @@ fn date_slug_ok(v: &[u8]) -> bool {
         return false;
     }
     let tail = &v[11..];
-    tail.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')) && tail.last().is_some_and(|c| c.is_ascii_alphanumeric())
+    tail.iter()
+        .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+        && tail.last().is_some_and(|c| c.is_ascii_alphanumeric())
 }
 
 /// The closer form: one or more date-slug targets, then (<verdict>: <reason>).
 fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
     let fail = |why: &[u8]| -> i32 {
-        let lower: &[u8] = if kind == b"CLOSES" { b"closes" } else { b"supersedes" };
+        let lower: &[u8] = if kind == b"CLOSES" {
+            b"closes"
+        } else {
+            b"supersedes"
+        };
         line(&cat(&[
             b"record: error: --",
             lower,
@@ -326,10 +365,14 @@ fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
         ]));
         1
     };
-    let Some(open) = value.iter().position(|&c| c == b'(') else { return Err(fail(b"no (<verdict>: <reason>) given")) };
+    let Some(open) = value.iter().position(|&c| c == b'(') else {
+        return Err(fail(b"no (<verdict>: <reason>) given"));
+    };
     let ts = &value[..open];
     let inner = &value[open + 1..];
-    let Some(close) = inner.iter().position(|&c| c == b')') else { return Err(fail(b"an unclosed reason")) };
+    let Some(close) = inner.iter().position(|&c| c == b')') else {
+        return Err(fail(b"an unclosed reason"));
+    };
     let after = &inner[close + 1..];
     if after.iter().any(|&c| matches!(c, b'(' | b')')) || inner[..close].contains(&b'(') {
         return Err(fail(b"a closer reason holds no parenthesis"));
@@ -338,7 +381,9 @@ fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
         return Err(fail(b"text after the reason"));
     }
     let body = &inner[..close];
-    let Some(colon) = body.iter().position(|&c| c == b':') else { return Err(fail(b"no verdict before the reason")) };
+    let Some(colon) = body.iter().position(|&c| c == b':') else {
+        return Err(fail(b"no verdict before the reason"));
+    };
     let verdict = trim(&body[..colon]);
     let reason = trim(&body[colon + 1..]);
     if !VERDICTS.iter().any(|v| *v == verdict) {
@@ -350,21 +395,35 @@ fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
     if legacy_delimiter(ts) {
         return Err(fail(b"the legacy spaced-hyphen delimiter"));
     }
-    let targets: Vec<Vec<u8>> = ts.split(|&c| matches!(c, b' ' | b'\t' | b'\n')).filter(|t| !t.is_empty()).map(|t| t.to_vec()).collect();
+    let targets: Vec<Vec<u8>> = ts
+        .split(|&c| matches!(c, b' ' | b'\t' | b'\n'))
+        .filter(|t| !t.is_empty())
+        .map(|t| t.to_vec())
+        .collect();
     if targets.is_empty() {
         return Err(fail(b"no target slug"));
     }
     for t in &targets {
         if !date_slug_ok(t) {
-            return Err(fail(&cat(&[b"the target '", t, b"' is not a date-slug like 2026-09-17-example"])));
+            return Err(fail(&cat(&[
+                b"the target '",
+                t,
+                b"' is not a date-slug like 2026-09-17-example",
+            ])));
         }
     }
-    Ok(Closer { kind: kind.to_vec(), targets, verdict: verdict.to_vec(), reason: reason.to_vec() })
+    Ok(Closer {
+        kind: kind.to_vec(),
+        targets,
+        verdict: verdict.to_vec(),
+        reason: reason.to_vec(),
+    })
 }
 
 /// The legacy closer delimiter: a hyphen alone between blanks.
 fn legacy_delimiter(ts: &[u8]) -> bool {
-    ts.windows(3).any(|w| w == b" - " || w == b"\t-\t") || ts.windows(4).any(|w| w == b" -\t" || w == b"\t- ")
+    ts.windows(3).any(|w| w == b" - " || w == b"\t-\t")
+        || ts.windows(4).any(|w| w == b" -\t" || w == b"\t- ")
 }
 
 fn trim(v: &[u8]) -> &[u8] {
@@ -378,5 +437,3 @@ fn trim(v: &[u8]) -> &[u8] {
     }
     &v[a..b]
 }
-
-

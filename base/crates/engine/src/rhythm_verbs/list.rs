@@ -15,12 +15,28 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut out = Vec::new();
     let mut err = Vec::new();
     for name in &names {
-        let Some((file, origin, shadows)) = rhythm::locate(root, name) else { continue };
-        let Some(text) = std::fs::read(String::from_utf8_lossy(&file).into_owned()).ok() else { continue };
+        let Some((file, origin, shadows)) = rhythm::locate(root, name) else {
+            continue;
+        };
+        let Some(text) = std::fs::read(String::from_utf8_lossy(&file).into_owned()).ok() else {
+            continue;
+        };
         let p = rhythm::parse(&text, name);
-        let shown: &[u8] = if shadows { b"workspace, shadows the extension copy" } else { origin.name() };
-        let use_when: &[u8] = if p.use_when.is_empty() { b"(missing)" } else { &p.use_when };
-        let act: &[u8] = if p.activation == b"auto" { b"auto" } else { b"propose" };
+        let shown: &[u8] = if shadows {
+            b"workspace, shadows the extension copy"
+        } else {
+            origin.name()
+        };
+        let use_when: &[u8] = if p.use_when.is_empty() {
+            b"(missing)"
+        } else {
+            &p.use_when
+        };
+        let act: &[u8] = if p.activation == b"auto" {
+            b"auto"
+        } else {
+            b"propose"
+        };
         out.extend_from_slice(&crate::unit_verbs::wire::cat(&[
             name,
             b" | ",
@@ -32,7 +48,15 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             b"\n",
         ]));
         for d in &p.defects {
-            err.extend_from_slice(&crate::unit_verbs::wire::cat(&[b"rhythm list: warning: ", name, b" (", origin.name(), b"): ", d, b"\n"]));
+            err.extend_from_slice(&crate::unit_verbs::wire::cat(&[
+                b"rhythm list: warning: ",
+                name,
+                b" (",
+                origin.name(),
+                b"): ",
+                d,
+                b"\n",
+            ]));
         }
     }
     for (kind, name, origin) in skipped {
@@ -45,7 +69,13 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
                 b"): the file name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash), so it never lists\n",
             ]));
         } else {
-            err.extend_from_slice(&crate::unit_verbs::wire::cat(&[b"rhythm list: warning: ", &name, b" (", origin.name(), b"): no @rhythm line\n"]));
+            err.extend_from_slice(&crate::unit_verbs::wire::cat(&[
+                b"rhythm list: warning: ",
+                &name,
+                b" (",
+                origin.name(),
+                b"): no @rhythm line\n",
+            ]));
         }
     }
     out.extend_from_slice(rhythm::SELECT_LINE);

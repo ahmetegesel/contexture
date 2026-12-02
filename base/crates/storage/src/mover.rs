@@ -23,7 +23,9 @@ use std::process::Command;
 
 use crate::json::{after, flatten, joined, lines, listed_keys};
 use crate::keyrule::{admits, key_ok, multi, segments};
-use crate::sys::{env_bytes, find, is_dir, is_file, mkdir_p, os_bytes, path_of, placed, q, searchable, writable};
+use crate::sys::{
+    env_bytes, find, is_dir, is_file, mkdir_p, os_bytes, path_of, placed, q, searchable, writable,
+};
 use crate::tool::{self, first_line, locked, relay_parse, run_files, say, slurp};
 
 const BATCH: u64 = 200;
@@ -57,7 +59,10 @@ struct Sm {
 
 /// A shell test's integer: digits with an optional sign, nothing else.
 fn int(s: &[u8]) -> Option<i64> {
-    let d = s.strip_prefix(b"-").or_else(|| s.strip_prefix(b"+")).unwrap_or(s);
+    let d = s
+        .strip_prefix(b"-")
+        .or_else(|| s.strip_prefix(b"+"))
+        .unwrap_or(s);
     if d.is_empty() || !d.iter().all(u8::is_ascii_digit) {
         return None;
     }
@@ -66,12 +71,17 @@ fn int(s: &[u8]) -> Option<i64> {
 
 /// A shell arithmetic operand of a count a tool printed: its decimal value, else 0.
 fn num(s: &[u8]) -> u64 {
-    std::str::from_utf8(s).ok().and_then(|t| t.parse().ok()).unwrap_or(0)
+    std::str::from_utf8(s)
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(0)
 }
 
 /// The records of `tr '{' '\n' < <dump>`.
 fn braces(d: &[u8]) -> Vec<u8> {
-    d.iter().map(|&c| if c == b'{' { b'\n' } else { c }).collect()
+    d.iter()
+        .map(|&c| if c == b'{' { b'\n' } else { c })
+        .collect()
 }
 
 const KEY_OPEN: &[u8] = b"\"key\":\"";
@@ -79,7 +89,9 @@ const VALUE_AT: &[u8] = b"\",\"value_b64\":\"";
 
 /// sm_items: the item count of a store.scan answer.
 fn sm_items(dump: &[u8]) -> usize {
-    lines(&braces(dump)).filter(|r| r.starts_with(KEY_OPEN)).count()
+    lines(&braces(dump))
+        .filter(|r| r.starts_with(KEY_OPEN))
+        .count()
 }
 
 /// sm_dump_keys: the keys of a store.scan answer, one per line.
@@ -172,7 +184,10 @@ fn sm_diag(sd: &[u8], td: &[u8]) -> Vec<u8> {
         let s = r.strip_prefix(KEY_OPEN)?;
         let i = find(s, VALUE_AT)?;
         let v = &s[i + VALUE_AT.len()..];
-        let v = v.strip_suffix(b"\"}]}").or_else(|| v.strip_suffix(b"\"},")).unwrap_or(v);
+        let v = v
+            .strip_suffix(b"\"}]}")
+            .or_else(|| v.strip_suffix(b"\"},"))
+            .unwrap_or(v);
         Some((&s[..i], v))
     }
     let (ts, tt) = (braces(sd), braces(td));
@@ -198,7 +213,11 @@ fn sm_diag(sd: &[u8], td: &[u8]) -> Vec<u8> {
 /// A number as awk reads the front of a string (blanks, a sign, digits, a fraction, an
 /// exponent), 0 when none.
 fn awk_num(s: &[u8]) -> f64 {
-    let t = s.iter().skip_while(|c| matches!(c, b' ' | b'\t' | b'\n')).copied().collect::<Vec<u8>>();
+    let t = s
+        .iter()
+        .skip_while(|c| matches!(c, b' ' | b'\t' | b'\n'))
+        .copied()
+        .collect::<Vec<u8>>();
     let mut end = 0;
     let mut best = 0;
     if matches!(t.first(), Some(b'+' | b'-')) {
@@ -229,7 +248,10 @@ fn awk_num(s: &[u8]) -> f64 {
             best = e + x;
         }
     }
-    std::str::from_utf8(&t[..best]).ok().and_then(|x| x.parse().ok()).unwrap_or(0.0)
+    std::str::from_utf8(&t[..best])
+        .ok()
+        .and_then(|x| x.parse().ok())
+        .unwrap_or(0.0)
 }
 
 /// SM_LO_AWK: a posix source's leftovers answer read into the line refusing its refused keys
@@ -265,7 +287,17 @@ fn sm_leftovers(flat: &[u8], ns: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
             b"store" => b"preview the sweep with ctx store check --leftovers --sweep --dry-run",
             _ => b"no sweep serves this namespace, so clearing them is the human's own act",
         };
-        q(&[b"  ", ns, b": refused keys ", &d(refused), b", keys outside the document rules ", &d(outside), b"; ", how, b"\n"])
+        q(&[
+            b"  ",
+            ns,
+            b": refused keys ",
+            &d(refused),
+            b", keys outside the document rules ",
+            &d(outside),
+            b"; ",
+            how,
+            b"\n",
+        ])
     });
     let mut s: Vec<u8> = Vec::new();
     for t in &order {
@@ -275,9 +307,23 @@ fn sm_leftovers(flat: &[u8], ns: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
         if !s.is_empty() {
             s.extend_from_slice(b", ");
         }
-        s.extend_from_slice(&q(&[t, b" ", &d(c(t)), b" (", &d(bytes.get(t).copied().unwrap_or(0.0)), b" bytes)"]));
+        s.extend_from_slice(&q(&[
+            t,
+            b" ",
+            &d(c(t)),
+            b" (",
+            &d(bytes.get(t).copied().unwrap_or(0.0)),
+            b" bytes)",
+        ]));
     }
-    let note = (!s.is_empty()).then(|| q(&[ns, b": the source's posix store also holds ", &s, b" beside its records; the move leaves them in place"]));
+    let note = (!s.is_empty()).then(|| {
+        q(&[
+            ns,
+            b": the source's posix store also holds ",
+            &s,
+            b" beside its records; the move leaves them in place",
+        ])
+    });
     (left, note)
 }
 
@@ -378,7 +424,11 @@ impl Sm {
     /// one), its stderr in the work folder's err file.
     fn sm_call(&self, input: &[u8], out: &[u8], driver: &[u8], func: &[u8], ns: &[u8]) -> i32 {
         let flag = q(&[b"--driver=", driver]);
-        let args: Vec<&[u8]> = if driver.is_empty() { vec![func, ns] } else { vec![&flag, func, ns] };
+        let args: Vec<&[u8]> = if driver.is_empty() {
+            vec![func, ns]
+        } else {
+            vec![&flag, func, ns]
+        };
         self.sm_run(input, out, &self.at(b"err"), &self.resolver, &args)
     }
 
@@ -391,7 +441,10 @@ impl Sm {
         }
         let (rrc, code) = match forced {
             Some(f) => (f, code.to_vec()),
-            None => (if rc == 1 { 1 } else { 2 }, found.unwrap_or_else(|| code.to_vec())),
+            None => (
+                if rc == 1 { 1 } else { 2 },
+                found.unwrap_or_else(|| code.to_vec()),
+            ),
         };
         self.refuse(rrc, &code, &q(&[lead, b": ", &msg]))
     }
@@ -403,30 +456,69 @@ impl Sm {
     /// sm_driver: the driver resolves and passes its handshake; a failing line naming a path
     /// is left out of the refusal.
     fn sm_driver(&self, name: &[u8]) {
-        let rc = self.sm_run(b"/dev/null", &self.at(b"cap"), &self.at(b"err"), &self.resolver, &[b"capability", name]);
+        let rc = self.sm_run(
+            b"/dev/null",
+            &self.at(b"cap"),
+            &self.at(b"err"),
+            &self.resolver,
+            &[b"capability", name],
+        );
         if rc == 0 {
             return;
         }
         let err = slurp(&self.at(b"err"));
         let mut line = first_line(&err).to_vec();
         if line.contains(&b'/') {
-            line = q(&[b"the storage driver '", name, b"' cannot be resolved or fails its handshake"]);
+            line = q(&[
+                b"the storage driver '",
+                name,
+                b"' cannot be resolved or fails its handshake",
+            ]);
         }
-        self.sm_relay(rc, &line, NOT_FOUND, &q(&[b"the storage driver '", name, b"' cannot be used"]), None)
+        self.sm_relay(
+            rc,
+            &line,
+            NOT_FOUND,
+            &q(&[b"the storage driver '", name, b"' cannot be used"]),
+            None,
+        )
     }
 
     /// sm_configured: the configured driver resolves to the named one; the two resolved
     /// executables compared, never printed.
     fn sm_configured(&self, name: &[u8]) -> bool {
-        let rc = self.sm_run(b"/dev/null", &self.at(b"where.c"), &self.at(b"err"), &self.resolver, &[b"resolve"]);
+        let rc = self.sm_run(
+            b"/dev/null",
+            &self.at(b"where.c"),
+            &self.at(b"err"),
+            &self.resolver,
+            &[b"resolve"],
+        );
         if rc != 0 {
-            self.relay_err(rc, NOT_FOUND, b"the configured storage driver cannot be resolved");
+            self.relay_err(
+                rc,
+                NOT_FOUND,
+                b"the configured storage driver cannot be resolved",
+            );
         }
-        let rc = self.sm_run(b"/dev/null", &self.at(b"where.n"), &self.at(b"err"), &self.resolver, &[b"resolve", name]);
+        let rc = self.sm_run(
+            b"/dev/null",
+            &self.at(b"where.n"),
+            &self.at(b"err"),
+            &self.resolver,
+            &[b"resolve", name],
+        );
         if rc != 0 {
-            self.relay_err(rc, NOT_FOUND, &q(&[b"the storage driver '", name, b"' cannot be resolved"]));
+            self.relay_err(
+                rc,
+                NOT_FOUND,
+                &q(&[b"the storage driver '", name, b"' cannot be resolved"]),
+            );
         }
-        match (std::fs::read(path_of(&self.at(b"where.c"))), std::fs::read(path_of(&self.at(b"where.n")))) {
+        match (
+            std::fs::read(path_of(&self.at(b"where.c"))),
+            std::fs::read(path_of(&self.at(b"where.n"))),
+        ) {
             (Ok(a), Ok(b)) => a == b,
             _ => false,
         }
@@ -452,8 +544,21 @@ impl Sm {
     /// sm_namespaces: the first column of the core's declaration listing, and the kept ones
     /// with the package that kept them.
     fn sm_namespaces(&mut self) {
-        for (arg, what) in [(&b"--list"[..], &b"the namespace listing left a module out: "[..]), (b"--retained", b"the kept data listing left a namespace out: ")] {
-            let out = self.at(if arg == b"--list" { b"ns.list" } else { b"ns.kept" });
+        for (arg, what) in [
+            (
+                &b"--list"[..],
+                &b"the namespace listing left a module out: "[..],
+            ),
+            (
+                b"--retained",
+                b"the kept data listing left a namespace out: ",
+            ),
+        ] {
+            let out = self.at(if arg == b"--list" {
+                b"ns.list"
+            } else {
+                b"ns.kept"
+            });
             let rc = self.sm_run(b"/dev/null", &out, &self.at(b"ns.err"), &self.data, &[arg]);
             if rc != 0 {
                 let err = slurp(&self.at(b"ns.err"));
@@ -465,7 +570,10 @@ impl Sm {
             }
         }
         let list = slurp(&self.at(b"ns.list"));
-        self.ns = lines(&list).map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec()).filter(|n| !n.is_empty()).collect();
+        self.ns = lines(&list)
+            .map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec())
+            .filter(|n| !n.is_empty())
+            .collect();
         self.kept = slurp(&self.at(b"ns.kept"));
     }
 
@@ -486,18 +594,34 @@ impl Sm {
         self.sm_driver(&self.src.clone());
         self.sm_driver(&self.dst.clone());
         self.sm_namespaces();
-        let (mut blind, mut keys, mut left, mut target, mut say_lines) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut blind, mut keys, mut left, mut target, mut say_lines) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let mut seen = Seen::new();
         let (mut total, mut m) = (0u64, 0u64);
         for ns in self.ns.clone() {
-            let rc = self.sm_run(b"/dev/null", &self.at(b"decl"), &self.at(b"err"), &self.data, &[&ns, b"--with-unsearched"]);
+            let rc = self.sm_run(
+                b"/dev/null",
+                &self.at(b"decl"),
+                &self.at(b"err"),
+                &self.data,
+                &[&ns, b"--with-unsearched"],
+            );
             if rc != 0 {
                 let err = slurp(&self.at(b"err"));
                 let why = match first_line(&err).strip_prefix(b"store-data: ") {
                     Some(w) if !w.is_empty() => w.to_vec(),
                     _ => b"the reader failed".to_vec(),
                 };
-                self.refuse(2, READ, &q(&[b"the declaration of namespace '", &ns, b"' cannot be read: ", &why]));
+                self.refuse(
+                    2,
+                    READ,
+                    &q(&[
+                        b"the declaration of namespace '",
+                        &ns,
+                        b"' cannot be read: ",
+                        &why,
+                    ]),
+                );
             }
             let decl = slurp(&self.at(b"decl"));
             let dl: Vec<&[u8]> = lines(&decl).collect();
@@ -509,38 +633,100 @@ impl Sm {
                 .filter_map(|l| {
                     let mut f = l.split(|&c| c == b'\t');
                     let f1 = f.next().unwrap_or_default();
-                    let d = if f1 == b"@unsearched" { f.next().unwrap_or_default() } else if !f1.is_empty() && f1[0] != b'@' { f1 } else { return None };
-                    (!d.is_empty()).then(|| {
-                        DocPat { segs: segments(d).into_iter().map(<[u8]>::to_vec).collect() }
+                    let d = if f1 == b"@unsearched" {
+                        f.next().unwrap_or_default()
+                    } else if !f1.is_empty() && f1[0] != b'@' {
+                        f1
+                    } else {
+                        return None;
+                    };
+                    (!d.is_empty()).then(|| DocPat {
+                        segs: segments(d).into_iter().map(<[u8]>::to_vec).collect(),
                     })
                 })
                 .collect();
 
-            let rc = self.sm_call(b"/dev/null", &self.at(b"list"), &self.src, b"store.list", &ns);
+            let rc = self.sm_call(
+                b"/dev/null",
+                &self.at(b"list"),
+                &self.src,
+                b"store.list",
+                &ns,
+            );
             if rc != 0 {
-                self.relay_err(rc, READ, &q(&[b"the source's keys of namespace '", &ns, b"' cannot be listed"]));
+                self.relay_err(
+                    rc,
+                    READ,
+                    &q(&[
+                        b"the source's keys of namespace '",
+                        &ns,
+                        b"' cannot be listed",
+                    ]),
+                );
             }
             let Some(flat) = self.flat(&self.at(b"list")) else {
-                self.refuse(2, READ, &q(&[b"the source's keys of namespace '", &ns, b"' cannot be listed: the listing is malformed"]))
+                self.refuse(
+                    2,
+                    READ,
+                    &q(&[
+                        b"the source's keys of namespace '",
+                        &ns,
+                        b"' cannot be listed: the listing is malformed",
+                    ]),
+                )
             };
             let listed = listed_keys(&flat);
             let n = listed.len() as u64;
             let many = multi(pat);
             for k in listed.iter().filter(|k| !k.is_empty()) {
                 if !key_ok(k, sfx, many) {
-                    keys.extend_from_slice(&q(&[b"  ", &ns, b": '", k, b"' is outside the key rule\n"]));
+                    keys.extend_from_slice(&q(&[
+                        b"  ",
+                        &ns,
+                        b": '",
+                        k,
+                        b"' is outside the key rule\n",
+                    ]));
                 } else if !isdoc(k, &pats) {
-                    keys.extend_from_slice(&q(&[b"  ", &ns, b": '", k, b"' is outside the namespace's document rules\n"]));
+                    keys.extend_from_slice(&q(&[
+                        b"  ",
+                        &ns,
+                        b": '",
+                        k,
+                        b"' is outside the namespace's document rules\n",
+                    ]));
                 }
             }
 
             if self.src == b"posix" {
-                let rc = self.sm_call(b"/dev/null", &self.at(b"lo"), b"posix", b"storage.leftovers", &ns);
+                let rc = self.sm_call(
+                    b"/dev/null",
+                    &self.at(b"lo"),
+                    b"posix",
+                    b"storage.leftovers",
+                    &ns,
+                );
                 if rc != 0 {
-                    self.relay_err(rc, READ, &q(&[b"the source's posix store of namespace '", &ns, b"' cannot be probed"]));
+                    self.relay_err(
+                        rc,
+                        READ,
+                        &q(&[
+                            b"the source's posix store of namespace '",
+                            &ns,
+                            b"' cannot be probed",
+                        ]),
+                    );
                 }
                 let Some(lo) = self.flat(&self.at(b"lo")) else {
-                    self.refuse(2, READ, &q(&[b"the source's posix store of namespace '", &ns, b"' cannot be probed: the answer is malformed"]))
+                    self.refuse(
+                        2,
+                        READ,
+                        &q(&[
+                            b"the source's posix store of namespace '",
+                            &ns,
+                            b"' cannot be probed: the answer is malformed",
+                        ]),
+                    )
                 };
                 let (l, info) = sm_leftovers(&lo, &ns);
                 if let Some(l) = l {
@@ -551,23 +737,67 @@ impl Sm {
                 }
             }
 
-            let rc = self.sm_call(b"/dev/null", &self.at(b"health"), &self.src, b"storage.health", &ns);
+            let rc = self.sm_call(
+                b"/dev/null",
+                &self.at(b"health"),
+                &self.src,
+                b"storage.health",
+                &ns,
+            );
             if rc != 0 {
-                self.relay_err(rc, READ, &q(&[b"the source's storage health of namespace '", &ns, b"' cannot be read"]));
+                self.relay_err(
+                    rc,
+                    READ,
+                    &q(&[
+                        b"the source's storage health of namespace '",
+                        &ns,
+                        b"' cannot be read",
+                    ]),
+                );
             }
             let Some(h) = self.present(&self.at(b"health")) else {
-                self.refuse(2, READ, &q(&[b"the source's storage health of namespace '", &ns, b"' cannot be read: the answer is malformed"]))
+                self.refuse(
+                    2,
+                    READ,
+                    &q(&[
+                        b"the source's storage health of namespace '",
+                        &ns,
+                        b"' cannot be read: the answer is malformed",
+                    ]),
+                )
             };
             if n == 0 && h == b"present" {
                 blind.extend_from_slice(&q(&[b"  ", &ns, b"\n"]));
             }
 
-            let rc = self.sm_call(b"/dev/null", &self.at(b"tlist"), &self.dst, b"store.list", &ns);
+            let rc = self.sm_call(
+                b"/dev/null",
+                &self.at(b"tlist"),
+                &self.dst,
+                b"store.list",
+                &ns,
+            );
             if rc != 0 {
-                self.relay_err(rc, READ, &q(&[b"the target's keys of namespace '", &ns, b"' cannot be listed"]));
+                self.relay_err(
+                    rc,
+                    READ,
+                    &q(&[
+                        b"the target's keys of namespace '",
+                        &ns,
+                        b"' cannot be listed",
+                    ]),
+                );
             }
             let Some(tn) = self.list_n(&self.at(b"tlist")) else {
-                self.refuse(2, READ, &q(&[b"the target's keys of namespace '", &ns, b"' cannot be listed: the listing is malformed"]))
+                self.refuse(
+                    2,
+                    READ,
+                    &q(&[
+                        b"the target's keys of namespace '",
+                        &ns,
+                        b"' cannot be listed: the listing is malformed",
+                    ]),
+                )
             };
             if int(&tn) != Some(0) {
                 target.extend_from_slice(&q(&[b"  ", &ns, b": ", &tn, b" keys\n"]));
@@ -576,10 +806,24 @@ impl Sm {
             // the copy reads back `<n> <h>` with read -r sl sh: the health's first line, its
             // blanks trimmed
             let hl = first_line(&h);
-            let hl: Vec<u8> = hl.iter().copied().skip_while(|c| matches!(c, b' ' | b'\t')).collect();
-            let hl = hl.iter().rposition(|c| !matches!(c, b' ' | b'\t')).map_or(Vec::new(), |e| hl[..=e].to_vec());
+            let hl: Vec<u8> = hl
+                .iter()
+                .copied()
+                .skip_while(|c| matches!(c, b' ' | b'\t'))
+                .collect();
+            let hl = hl
+                .iter()
+                .rposition(|c| !matches!(c, b' ' | b'\t'))
+                .map_or(Vec::new(), |e| hl[..=e].to_vec());
             seen.insert(ns.clone(), (n.to_string().into_bytes(), hl));
-            say_lines.extend_from_slice(&q(&[&ns, b": ", n.to_string().as_bytes(), b" keys to copy", &self.sm_kept(&ns), b"\n"]));
+            say_lines.extend_from_slice(&q(&[
+                &ns,
+                b": ",
+                n.to_string().as_bytes(),
+                b" keys to copy",
+                &self.sm_kept(&ns),
+                b"\n",
+            ]));
             total += n;
             m += 1;
         }
@@ -593,7 +837,12 @@ impl Sm {
             self.refuse_with(1, INVALID, b"the source's posix store holds keys the move cannot carry, counted below; clear them and run again", &left);
         }
         if !target.is_empty() {
-            self.refuse_with(1, b"ERR_ENTITY_EXISTS", b"the target already holds keys and a move never merges, counted below", &target);
+            self.refuse_with(
+                1,
+                b"ERR_ENTITY_EXISTS",
+                b"the target already holds keys and a move never merges, counted below",
+                &target,
+            );
         }
         if print {
             tool::emit(&say_lines);
@@ -605,7 +854,17 @@ impl Sm {
     /// sm_judge: the dump compare, its outcome read alone, and the five counts with the health
     /// presence; a failure refuses rc 2 with the diagnosis from the two dumps.
     #[allow(clippy::too_many_arguments)]
-    fn sm_judge(&self, ns: &[u8], side: &[u8], sd: &[u8], td: &[u8], counts: [&[u8]; 5], sh: &[u8], th: &[u8], lead: &[u8]) {
+    fn sm_judge(
+        &self,
+        ns: &[u8],
+        side: &[u8],
+        sd: &[u8],
+        td: &[u8],
+        counts: [&[u8]; 5],
+        sh: &[u8],
+        th: &[u8],
+        lead: &[u8],
+    ) {
         let (a, b) = (std::fs::read(path_of(sd)), std::fs::read(path_of(td)));
         let cmp = match (&a, &b) {
             (Ok(x), Ok(y)) => i32::from(x != y),
@@ -617,17 +876,53 @@ impl Sm {
         } else if cmp != 0 {
             why.push(b"the dumps cannot be compared".to_vec());
         }
-        let written: &[u8] = if side == b"target" { b"written" } else { b"copied" };
+        let written: &[u8] = if side == b"target" {
+            b"written"
+        } else {
+            b"copied"
+        };
         let [sl, ss, w, ts, tl] = counts;
         if sl != ss || ss != w || w != ts || ts != tl {
-            why.push(q(&[b"the counts differ (source list ", sl, b", source scan ", ss, b", ", written, b" ", w, b", ", side, b" scan ", ts, b", ", side, b" list ", tl, b")"]));
+            why.push(q(&[
+                b"the counts differ (source list ",
+                sl,
+                b", source scan ",
+                ss,
+                b", ",
+                written,
+                b" ",
+                w,
+                b", ",
+                side,
+                b" scan ",
+                ts,
+                b", ",
+                side,
+                b" list ",
+                tl,
+                b")",
+            ]));
         }
         let wrong = |n: &[u8], h: &[u8]| matches!(int(n), Some(x) if (x > 0 && h != b"present") || (x == 0 && h == b"present"));
         if wrong(sl, sh) {
-            why.push(q(&[b"the source's storage health reads the store ", sh, b" with ", sl, b" keys listed"]));
+            why.push(q(&[
+                b"the source's storage health reads the store ",
+                sh,
+                b" with ",
+                sl,
+                b" keys listed",
+            ]));
         }
         if wrong(tl, th) {
-            why.push(q(&[b"the ", side, b"'s storage health reads the store ", th, b" with ", tl, b" keys listed"]));
+            why.push(q(&[
+                b"the ",
+                side,
+                b"'s storage health reads the store ",
+                th,
+                b" with ",
+                tl,
+                b" keys listed",
+            ]));
         }
         if why.is_empty() {
             return;
@@ -636,7 +931,18 @@ impl Sm {
             (Ok(x), Ok(y)) if cmp == 1 => sm_diag(x, y),
             _ => Vec::new(),
         };
-        self.refuse_with(2, WRITE, &q(&[lead, b" of namespace '", ns, b"' fails: ", &why.join(&b"; "[..])]), &diag)
+        self.refuse_with(
+            2,
+            WRITE,
+            &q(&[
+                lead,
+                b" of namespace '",
+                ns,
+                b"' fails: ",
+                &why.join(&b"; "[..]),
+            ]),
+            &diag,
+        )
     }
 
     fn sm_copy(&mut self) {
@@ -648,7 +954,10 @@ impl Sm {
             let _ = std::fs::remove_file(path_of(&self.state_path(b"checked")));
             let _ = std::fs::remove_file(path_of(&self.state_path(b"move")));
         });
-        if !write_file(&self.state_path(b"move"), &q(&[&self.src, b"\t", &self.dst, b"\n"])) {
+        if !write_file(
+            &self.state_path(b"move"),
+            &q(&[&self.src, b"\t", &self.dst, b"\n"]),
+        ) {
             self.refuse(2, WRITE, SCRATCH);
         }
         for ns in &self.ns {
@@ -659,12 +968,24 @@ impl Sm {
         let (mut all, mut m) = (0u64, 0u64);
         for ns in self.ns.clone() {
             let (sl, sh) = seen.get(&ns).cloned().unwrap_or_default();
-            let rc = self.sm_call(b"/dev/null", &self.at(b"src"), &self.src, b"store.scan", &ns);
+            let rc = self.sm_call(
+                b"/dev/null",
+                &self.at(b"src"),
+                &self.src,
+                b"store.scan",
+                &ns,
+            );
             if rc != 0 {
-                self.relay_err(rc, READ, &q(&[b"the source's namespace '", &ns, b"' cannot be scanned"]));
+                self.relay_err(
+                    rc,
+                    READ,
+                    &q(&[b"the source's namespace '", &ns, b"' cannot be scanned"]),
+                );
             }
             let dir = self.at(b"batches");
-            if !locked(|| crate::sys::remove_tree(&dir) && std::fs::create_dir(path_of(&dir)).is_ok()) {
+            if !locked(|| {
+                crate::sys::remove_tree(&dir) && std::fs::create_dir(path_of(&dir)).is_ok()
+            }) {
                 self.refuse(2, WRITE, SCRATCH);
             }
             let staged = sm_build(&slurp(&self.at(b"src")), &ns).and_then(|(n, bs)| {
@@ -677,39 +998,96 @@ impl Sm {
                 Some((n, files))
             });
             let Some((ss, files)) = staged else {
-                self.refuse(2, READ, &q(&[b"the source's scan of namespace '", &ns, b"' is malformed or cannot be staged"]))
+                self.refuse(
+                    2,
+                    READ,
+                    &q(&[
+                        b"the source's scan of namespace '",
+                        &ns,
+                        b"' is malformed or cannot be staged",
+                    ]),
+                )
             };
             let ss = ss.to_string().into_bytes();
             let written = self.state_path(&q(&[b"written.", &ns]));
             let mut w = 0u64;
             for (f, body) in files {
-                let keys: Vec<u8> = lines(&body).filter_map(|l| l.strip_prefix(b"key=")).flat_map(|k| q(&[k, b"\n"])).collect();
-                let ok = locked(|| std::fs::OpenOptions::new().append(true).create(true).open(path_of(&written)).and_then(|mut o| o.write_all(&keys)).is_ok());
+                let keys: Vec<u8> = lines(&body)
+                    .filter_map(|l| l.strip_prefix(b"key="))
+                    .flat_map(|k| q(&[k, b"\n"]))
+                    .collect();
+                let ok = locked(|| {
+                    std::fs::OpenOptions::new()
+                        .append(true)
+                        .create(true)
+                        .open(path_of(&written))
+                        .and_then(|mut o| o.write_all(&keys))
+                        .is_ok()
+                });
                 if !ok {
                     self.refuse(2, WRITE, SCRATCH);
                 }
-                let stopped = q(&[b"copying namespace '", &ns, b"' stopped after ", w.to_string().as_bytes(), b" of ", &ss, b" keys were written"]);
+                let stopped = q(&[
+                    b"copying namespace '",
+                    &ns,
+                    b"' stopped after ",
+                    w.to_string().as_bytes(),
+                    b" of ",
+                    &ss,
+                    b" keys were written",
+                ]);
                 let rc = self.sm_call(&f, &self.at(b"answer"), &self.dst, b"store.batch", &ns);
                 if rc != 0 {
-                    self.sm_relay(rc, first_line(&slurp(&self.at(b"err"))), WRITE, &stopped, Some(2));
+                    self.sm_relay(
+                        rc,
+                        first_line(&slurp(&self.at(b"err"))),
+                        WRITE,
+                        &stopped,
+                        Some(2),
+                    );
                 }
-                let a = self.flat(&self.at(b"answer")).and_then(|fl| joined(after(&fl, b"actions:")));
-                let Some(a) = a.filter(|a| !a.is_empty() && a.iter().all(u8::is_ascii_digit)) else {
-                    self.refuse(2, WRITE, &q(&[&stopped, b": the target's batch answer is malformed"]))
+                let a = self
+                    .flat(&self.at(b"answer"))
+                    .and_then(|fl| joined(after(&fl, b"actions:")));
+                let Some(a) = a.filter(|a| !a.is_empty() && a.iter().all(u8::is_ascii_digit))
+                else {
+                    self.refuse(
+                        2,
+                        WRITE,
+                        &q(&[&stopped, b": the target's batch answer is malformed"]),
+                    )
                 };
                 w += num(&a);
                 let _ = locked(|| std::fs::remove_file(path_of(&f)));
             }
-            if !write_file(&self.state_path(&q(&[b"copied.", &ns])), format!("{w}\n").as_bytes()) {
+            if !write_file(
+                &self.state_path(&q(&[b"copied.", &ns])),
+                format!("{w}\n").as_bytes(),
+            ) {
                 self.refuse(2, WRITE, SCRATCH);
             }
             let (ts, tl, th) = self.verify_reads(&self.dst.clone(), b"the target", &ns);
             let w_b = w.to_string().into_bytes();
-            self.sm_judge(&ns, b"target", &self.at(b"src"), &self.at(b"dst"), [&sl, &ss, &w_b, &ts, &tl], &sh, &th, b"the copy");
+            self.sm_judge(
+                &ns,
+                b"target",
+                &self.at(b"src"),
+                &self.at(b"dst"),
+                [&sl, &ss, &w_b, &ts, &tl],
+                &sh,
+                &th,
+                b"the copy",
+            );
             for x in [&b"src"[..], b"dst"] {
                 let _ = locked(|| std::fs::remove_file(path_of(&self.at(x))));
             }
-            say(&q(&[&ns, b": ", &w_b, b" keys copied, dumps equal", &self.sm_kept(&ns)]));
+            say(&q(&[
+                &ns,
+                b": ",
+                &w_b,
+                b" keys copied, dumps equal",
+                &self.sm_kept(&ns),
+            ]));
             all += w;
             m += 1;
         }
@@ -722,21 +1100,56 @@ impl Sm {
         let named = |what: &[u8]| q(&[who, what, ns, b"'"]);
         let rc = self.sm_call(b"/dev/null", &self.at(b"dst"), driver, b"store.scan", ns);
         if rc != 0 {
-            self.relay_err(rc, READ, &q(&[&named(b"'s namespace '"), b" cannot be scanned"]));
+            self.relay_err(
+                rc,
+                READ,
+                &q(&[&named(b"'s namespace '"), b" cannot be scanned"]),
+            );
         }
         let rc = self.sm_call(b"/dev/null", &self.at(b"tlist"), driver, b"store.list", ns);
         if rc != 0 {
-            self.relay_err(rc, READ, &q(&[&named(b"'s keys of namespace '"), b" cannot be listed"]));
+            self.relay_err(
+                rc,
+                READ,
+                &q(&[&named(b"'s keys of namespace '"), b" cannot be listed"]),
+            );
         }
         let Some(tl) = self.list_n(&self.at(b"tlist")) else {
-            self.refuse(2, READ, &q(&[&named(b"'s keys of namespace '"), b" cannot be listed: the listing is malformed"]))
+            self.refuse(
+                2,
+                READ,
+                &q(&[
+                    &named(b"'s keys of namespace '"),
+                    b" cannot be listed: the listing is malformed",
+                ]),
+            )
         };
-        let rc = self.sm_call(b"/dev/null", &self.at(b"health"), driver, b"storage.health", ns);
+        let rc = self.sm_call(
+            b"/dev/null",
+            &self.at(b"health"),
+            driver,
+            b"storage.health",
+            ns,
+        );
         if rc != 0 {
-            self.relay_err(rc, READ, &q(&[&named(b"'s storage health of namespace '"), b" cannot be read"]));
+            self.relay_err(
+                rc,
+                READ,
+                &q(&[
+                    &named(b"'s storage health of namespace '"),
+                    b" cannot be read",
+                ]),
+            );
         }
         let Some(th) = self.present(&self.at(b"health")) else {
-            self.refuse(2, READ, &q(&[&named(b"'s storage health of namespace '"), b" cannot be read: the answer is malformed"]))
+            self.refuse(
+                2,
+                READ,
+                &q(&[
+                    &named(b"'s storage health of namespace '"),
+                    b" cannot be read: the answer is malformed",
+                ]),
+            )
         };
         let ts = sm_items(&slurp(&self.at(b"dst"))).to_string().into_bytes();
         (ts, tl, th)
@@ -745,10 +1158,26 @@ impl Sm {
     fn sm_check(&mut self) {
         self.sm_driver(&self.src.clone());
         if self.moved_from() != self.src {
-            self.refuse(1, INVALID, &q(&[b"this run holds no copy from '", &self.src, b"'; run store-move copy in the same run first"]));
+            self.refuse(
+                1,
+                INVALID,
+                &q(&[
+                    b"this run holds no copy from '",
+                    &self.src,
+                    b"'; run store-move copy in the same run first",
+                ]),
+            );
         }
         if self.sm_configured(&self.src.clone()) {
-            self.refuse(1, INVALID, &q(&[b"the configured driver is still the source '", &self.src, b"'; switch the storage driver before the check"]));
+            self.refuse(
+                1,
+                INVALID,
+                &q(&[
+                    b"the configured driver is still the source '",
+                    &self.src,
+                    b"'; switch the storage driver before the check",
+                ]),
+            );
         }
         self.sm_namespaces();
         remove_glob(&self.run, b"checked.");
@@ -757,35 +1186,112 @@ impl Sm {
         for ns in self.ns.clone() {
             let w = self.sm_state(&q(&[b"copied.", &ns]));
             if w.is_empty() {
-                self.refuse(1, INVALID, &q(&[b"this run holds no copy of namespace '", &ns, b"'; run store-move copy in the same run first"]));
+                self.refuse(
+                    1,
+                    INVALID,
+                    &q(&[
+                        b"this run holds no copy of namespace '",
+                        &ns,
+                        b"'; run store-move copy in the same run first",
+                    ]),
+                );
             }
-            let rc = self.sm_call(b"/dev/null", &self.at(b"src"), &self.src, b"store.scan", &ns);
+            let rc = self.sm_call(
+                b"/dev/null",
+                &self.at(b"src"),
+                &self.src,
+                b"store.scan",
+                &ns,
+            );
             if rc != 0 {
-                self.relay_err(rc, READ, &q(&[b"the source's namespace '", &ns, b"' cannot be scanned"]));
+                self.relay_err(
+                    rc,
+                    READ,
+                    &q(&[b"the source's namespace '", &ns, b"' cannot be scanned"]),
+                );
             }
-            let rc = self.sm_call(b"/dev/null", &self.at(b"list"), &self.src, b"store.list", &ns);
+            let rc = self.sm_call(
+                b"/dev/null",
+                &self.at(b"list"),
+                &self.src,
+                b"store.list",
+                &ns,
+            );
             if rc != 0 {
-                self.relay_err(rc, READ, &q(&[b"the source's keys of namespace '", &ns, b"' cannot be listed"]));
+                self.relay_err(
+                    rc,
+                    READ,
+                    &q(&[
+                        b"the source's keys of namespace '",
+                        &ns,
+                        b"' cannot be listed",
+                    ]),
+                );
             }
             let Some(sl) = self.list_n(&self.at(b"list")) else {
-                self.refuse(2, READ, &q(&[b"the source's keys of namespace '", &ns, b"' cannot be listed: the listing is malformed"]))
+                self.refuse(
+                    2,
+                    READ,
+                    &q(&[
+                        b"the source's keys of namespace '",
+                        &ns,
+                        b"' cannot be listed: the listing is malformed",
+                    ]),
+                )
             };
-            let rc = self.sm_call(b"/dev/null", &self.at(b"health"), &self.src, b"storage.health", &ns);
+            let rc = self.sm_call(
+                b"/dev/null",
+                &self.at(b"health"),
+                &self.src,
+                b"storage.health",
+                &ns,
+            );
             if rc != 0 {
-                self.relay_err(rc, READ, &q(&[b"the source's storage health of namespace '", &ns, b"' cannot be read"]));
+                self.relay_err(
+                    rc,
+                    READ,
+                    &q(&[
+                        b"the source's storage health of namespace '",
+                        &ns,
+                        b"' cannot be read",
+                    ]),
+                );
             }
             let Some(sh) = self.present(&self.at(b"health")) else {
-                self.refuse(2, READ, &q(&[b"the source's storage health of namespace '", &ns, b"' cannot be read: the answer is malformed"]))
+                self.refuse(
+                    2,
+                    READ,
+                    &q(&[
+                        b"the source's storage health of namespace '",
+                        &ns,
+                        b"' cannot be read: the answer is malformed",
+                    ]),
+                )
             };
             let (ts, tl, th) = self.verify_reads(b"", b"the configured driver", &ns);
             let ss = sm_items(&slurp(&self.at(b"src"))).to_string().into_bytes();
-            self.sm_judge(&ns, b"configured driver", &self.at(b"src"), &self.at(b"dst"), [&sl, &ss, &w, &ts, &tl], &sh, &th, b"the check");
+            self.sm_judge(
+                &ns,
+                b"configured driver",
+                &self.at(b"src"),
+                &self.at(b"dst"),
+                [&sl, &ss, &w, &ts, &tl],
+                &sh,
+                &th,
+                b"the check",
+            );
             let to = self.state_path(&q(&[b"checked.", &ns]));
             if !locked(|| crate::sys::move_entry(&self.at(b"src"), &to)) {
                 self.refuse(2, WRITE, SCRATCH);
             }
             let _ = locked(|| std::fs::remove_file(path_of(&self.at(b"dst"))));
-            say(&q(&[&ns, b": ", &ss, b" keys, dumps equal through the configured driver", &self.sm_kept(&ns)]));
+            say(&q(&[
+                &ns,
+                b": ",
+                &ss,
+                b" keys, dumps equal through the configured driver",
+                &self.sm_kept(&ns),
+            ]));
             all += num(&ss);
             m += 1;
         }
@@ -797,13 +1303,26 @@ impl Sm {
 
     /// sm_clear: one store-clear call, its stdout count, a refusal re-framed with its rc and
     /// code kept.
-    fn sm_clear(&self, cmd: &[u8], driver: &[u8], ns: &[u8], file: Option<&[u8]>, lead: &[u8]) -> Vec<u8> {
+    fn sm_clear(
+        &self,
+        cmd: &[u8],
+        driver: &[u8],
+        ns: &[u8],
+        file: Option<&[u8]>,
+        lead: &[u8],
+    ) -> Vec<u8> {
         let flag = q(&[b"--driver=", driver]);
         let mut args: Vec<&[u8]> = vec![cmd, &flag, ns];
         if let Some(f) = file {
             args.push(f);
         }
-        let rc = self.sm_run(b"/dev/null", &self.at(b"cleared"), &self.at(b"err"), &self.clear, &args);
+        let rc = self.sm_run(
+            b"/dev/null",
+            &self.at(b"cleared"),
+            &self.at(b"err"),
+            &self.clear,
+            &args,
+        );
         if rc != 0 {
             self.relay_err(rc, WRITE, lead);
         }
@@ -812,9 +1331,15 @@ impl Sm {
 
     /// The run's written key files in the glob's order.
     fn written_files(&self) -> Vec<Vec<u8>> {
-        let mut v: Vec<Vec<u8>> = crate::sys::names(&self.run).unwrap_or_default().into_iter().filter(|n| n.starts_with(b"written.")).collect();
+        let mut v: Vec<Vec<u8>> = crate::sys::names(&self.run)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|n| n.starts_with(b"written."))
+            .collect();
         v.sort();
-        v.into_iter().filter(|n| is_file(&self.state_path(n))).collect()
+        v.into_iter()
+            .filter(|n| is_file(&self.state_path(n)))
+            .collect()
     }
 
     fn sm_unwind(&mut self) {
@@ -825,15 +1350,35 @@ impl Sm {
         let m = self.sm_state(b"move");
         let target = m.split(|&c| c == b'\t').nth(1).unwrap_or_default().to_vec();
         if !self.written_files().is_empty() && target != self.dst {
-            let t: &[u8] = if target.is_empty() { b"an unknown driver" } else { &target };
-            self.refuse(1, INVALID, &q(&[b"this run wrote into '", t, b"', not '", &self.dst, b"'; unwind the run's own target"]));
+            let t: &[u8] = if target.is_empty() {
+                b"an unknown driver"
+            } else {
+                &target
+            };
+            self.refuse(
+                1,
+                INVALID,
+                &q(&[
+                    b"this run wrote into '",
+                    t,
+                    b"', not '",
+                    &self.dst,
+                    b"'; unwind the run's own target",
+                ]),
+            );
         }
         self.sm_driver(&self.dst.clone());
         let (mut all, mut n_ns) = (0u64, 0u64);
         for f in self.written_files() {
             let ns = f[b"written.".len()..].to_vec();
             let path = self.state_path(&f);
-            let n = self.sm_clear(b"keys", &self.dst, &ns, Some(&path), &q(&[b"unwinding namespace '", &ns, b"' stopped"]));
+            let n = self.sm_clear(
+                b"keys",
+                &self.dst,
+                &ns,
+                Some(&path),
+                &q(&[b"unwinding namespace '", &ns, b"' stopped"]),
+            );
             let _ = locked(|| std::fs::remove_file(path_of(&path)));
             say(&q(&[&ns, b": ", &n, b" keys unwound"]));
             all += num(&n);
@@ -853,13 +1398,37 @@ impl Sm {
         self.sm_driver(&self.src.clone());
         if self.rescan {
             if self.moved_from() != self.src {
-                self.refuse(1, INVALID, &q(&[b"this run holds no copy from '", &self.src, b"'; run store-move copy in the same run first"]));
+                self.refuse(
+                    1,
+                    INVALID,
+                    &q(&[
+                        b"this run holds no copy from '",
+                        &self.src,
+                        b"'; run store-move copy in the same run first",
+                    ]),
+                );
             }
         } else if self.sm_state(b"checked") != self.src {
-            self.refuse(1, INVALID, &q(&[b"this run holds no passed check of the source '", &self.src, b"'; run store-move check first"]));
+            self.refuse(
+                1,
+                INVALID,
+                &q(&[
+                    b"this run holds no passed check of the source '",
+                    &self.src,
+                    b"'; run store-move check first",
+                ]),
+            );
         }
         if self.sm_configured(&self.src.clone()) {
-            self.refuse(1, INVALID, &q(&[b"the configured driver is still the source '", &self.src, b"', so its records stay"]));
+            self.refuse(
+                1,
+                INVALID,
+                &q(&[
+                    b"the configured driver is still the source '",
+                    &self.src,
+                    b"', so its records stay",
+                ]),
+            );
         }
         self.sm_namespaces();
         let backups = q(&[&self.ws, b"/.contexture/backups"]);
@@ -876,14 +1445,26 @@ impl Sm {
                 } else {
                     let rc = self.sm_call(b"/dev/null", &to, &self.src, b"store.scan", &ns);
                     if rc != 0 {
-                        self.relay_err(rc, READ, &q(&[b"the source's namespace '", &ns, b"' cannot be scanned"]));
+                        self.relay_err(
+                            rc,
+                            READ,
+                            &q(&[b"the source's namespace '", &ns, b"' cannot be scanned"]),
+                        );
                     }
                 }
             }
         }
         for ns in &self.ns {
             if !is_file(&self.state_path(&q(&[b"checked.", ns]))) {
-                self.refuse(1, INVALID, &q(&[b"this run holds no passed check of namespace '", ns, b"'; run store-move check first"]));
+                self.refuse(
+                    1,
+                    INVALID,
+                    &q(&[
+                        b"this run holds no passed check of namespace '",
+                        ns,
+                        b"'; run store-move check first",
+                    ]),
+                );
             }
         }
         remove_glob(&self.run, b"written.");
@@ -895,21 +1476,47 @@ impl Sm {
         let mut stamp: Vec<u8> = Vec::new();
         if self.answer == b"backup" && total > 0 {
             let fresh = self.stamp.is_empty();
-            stamp = if fresh { q(&[&crate::sys::local_time("%Y%m%d-%H%M%S"), b"-", std::process::id().to_string().as_bytes()]) } else { self.stamp.clone() };
+            stamp = if fresh {
+                q(&[
+                    &crate::sys::local_time("%Y%m%d-%H%M%S"),
+                    b"-",
+                    std::process::id().to_string().as_bytes(),
+                ])
+            } else {
+                self.stamp.clone()
+            };
             let bk = q(&[&backups, b"/move-", &stamp]);
-            let made = locked(|| mkdir_p(&backups) && ((!fresh && is_dir(&bk)) || std::fs::create_dir(path_of(&bk)).is_ok()));
+            let made = locked(|| {
+                mkdir_p(&backups)
+                    && ((!fresh && is_dir(&bk)) || std::fs::create_dir(path_of(&bk)).is_ok())
+            });
             if !made {
-                self.refuse(2, WRITE, b"the move's backup folder cannot be made in the drawer");
+                self.refuse(
+                    2,
+                    WRITE,
+                    b"the move's backup folder cannot be made in the drawer",
+                );
             }
             for (ns, n) in self.ns.iter().zip(&counts) {
                 let d = q(&[&bk, b"/", ns]);
                 let ok = locked(|| {
                     ((!fresh && is_dir(&d)) || std::fs::create_dir(path_of(&d)).is_ok())
-                        && cp(&self.state_path(&q(&[b"checked.", ns])), &q(&[&d, b"/scan"]))
+                        && cp(
+                            &self.state_path(&q(&[b"checked.", ns])),
+                            &q(&[&d, b"/scan"]),
+                        )
                         && std::fs::write(path_of(&q(&[&d, b"/count"])), format!("{n}\n")).is_ok()
                 });
                 if !ok {
-                    self.refuse(2, WRITE, &q(&[b"the move's backup of namespace '", ns, b"' cannot be written; nothing was retired"]));
+                    self.refuse(
+                        2,
+                        WRITE,
+                        &q(&[
+                            b"the move's backup of namespace '",
+                            ns,
+                            b"' cannot be written; nothing was retired",
+                        ]),
+                    );
                 }
             }
         }
@@ -924,9 +1531,25 @@ impl Sm {
             let gone = self.sm_clear(b"keys", &self.src, &ns, Some(&doomed), &lead);
             let left = self.sm_clear(b"count", &self.src, &ns, None, &lead);
             if int(&left) != Some(0) {
-                self.refuse(2, WRITE, &q(&[b"namespace '", &ns, b"' of the source still lists ", &left, b" keys the check did not see; they stay"]));
+                self.refuse(
+                    2,
+                    WRITE,
+                    &q(&[
+                        b"namespace '",
+                        &ns,
+                        b"' of the source still lists ",
+                        &left,
+                        b" keys the check did not see; they stay",
+                    ]),
+                );
             }
-            say(&q(&[&ns, b": ", &gone, b" keys retired", &self.sm_kept(&ns)]));
+            say(&q(&[
+                &ns,
+                b": ",
+                &gone,
+                b" keys retired",
+                &self.sm_kept(&ns),
+            ]));
             all += num(&gone);
             m += 1;
         }
@@ -944,22 +1567,35 @@ impl Sm {
         } else {
             b"no backup kept".to_vec()
         };
-        say(&q(&[format!("retired {all} keys in {m} namespaces, ").as_bytes(), &tail]));
+        say(&q(&[
+            format!("retired {all} keys in {m} namespaces, ").as_bytes(),
+            &tail,
+        ]));
     }
 }
 
 /// cp <from> <to>: the bytes copied into a new or truncated file.
 fn cp(from: &[u8], to: &[u8]) -> bool {
-    std::fs::read(path_of(from)).and_then(|b| std::fs::write(path_of(to), b)).is_ok()
+    std::fs::read(path_of(from))
+        .and_then(|b| std::fs::write(path_of(to), b))
+        .is_ok()
 }
 
 /// A stamp the caller gives: YYYYmmdd-HHMMSS-<pid>, the pid opening with 1 to 9.
 fn stamp_ok(s: &[u8]) -> bool {
-    s.len() > 16 && s[..8].iter().all(u8::is_ascii_digit) && s[8] == b'-' && s[9..15].iter().all(u8::is_ascii_digit) && s[15] == b'-' && (b'1'..=b'9').contains(&s[16]) && s[16..].iter().all(u8::is_ascii_digit)
+    s.len() > 16
+        && s[..8].iter().all(u8::is_ascii_digit)
+        && s[8] == b'-'
+        && s[9..15].iter().all(u8::is_ascii_digit)
+        && s[15] == b'-'
+        && (b'1'..=b'9').contains(&s[16])
+        && s[16..].iter().all(u8::is_ascii_digit)
 }
 
 fn name_ok(n: &[u8]) -> bool {
-    n.first().is_some_and(u8::is_ascii_alphanumeric) && n.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+    n.first().is_some_and(u8::is_ascii_alphanumeric)
+        && n.iter()
+            .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
@@ -1007,7 +1643,13 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         }
         b"retire" => {
             let n = rest.len();
-            let probe = q(&[n.to_string().as_bytes(), b":", rest.get(2).map_or(b"", |x| x), b":", rest.get(3).map_or(b"", |x| x)]);
+            let probe = q(&[
+                n.to_string().as_bytes(),
+                b":",
+                rest.get(2).map_or(b"", |x| x),
+                b":",
+                rest.get(3).map_or(b"", |x| x),
+            ]);
             if probe == b"3:--rescan:" {
                 sm.rescan = true;
                 rest.truncate(2);
@@ -1022,19 +1664,50 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             sm.answer = rest[1].clone();
             sm.stamp = rest.get(2).cloned().unwrap_or_default();
             if sm.answer != b"backup" && sm.answer != b"delete" {
-                sm.refuse(1, INVALID, &q(&[b"the answer is backup or delete, not '", &sm.answer, b"'"]));
+                sm.refuse(
+                    1,
+                    INVALID,
+                    &q(&[b"the answer is backup or delete, not '", &sm.answer, b"'"]),
+                );
             }
             if sm.rescan && sm.answer != b"backup" {
                 sm.refuse(1, INVALID, b"--rescan retires a source no passed check covers, so it keeps a backup: the answer is backup");
             }
             if rest.len() == 3 && !stamp_ok(&sm.stamp) {
-                sm.refuse(1, INVALID, &q(&[b"malformed stamp '", &sm.stamp, b"' (YYYYmmdd-HHMMSS-<pid>)"]));
+                sm.refuse(
+                    1,
+                    INVALID,
+                    &q(&[
+                        b"malformed stamp '",
+                        &sm.stamp,
+                        b"' (YYYYmmdd-HHMMSS-<pid>)",
+                    ]),
+                );
             }
         }
-        b"" => refuse_as(b"store-move", 1, INVALID, b"takes a command: preflight, copy, check, unwind, or retire", b""),
-        _ => refuse_as(b"store-move", 1, INVALID, &q(&[b"unknown command '", &cmd, b"' (preflight, copy, check, unwind, or retire)"]), b""),
+        b"" => refuse_as(
+            b"store-move",
+            1,
+            INVALID,
+            b"takes a command: preflight, copy, check, unwind, or retire",
+            b"",
+        ),
+        _ => refuse_as(
+            b"store-move",
+            1,
+            INVALID,
+            &q(&[
+                b"unknown command '",
+                &cmd,
+                b"' (preflight, copy, check, unwind, or retire)",
+            ]),
+            b"",
+        ),
     }
-    let named_src = matches!(cmd.as_slice(), b"preflight" | b"copy" | b"check" | b"retire");
+    let named_src = matches!(
+        cmd.as_slice(),
+        b"preflight" | b"copy" | b"check" | b"retire"
+    );
     let named_dst = matches!(cmd.as_slice(), b"preflight" | b"copy" | b"unwind");
     for (on, n) in [(named_src, &sm.src), (named_dst, &sm.dst)] {
         if on && !name_ok(n) {
@@ -1042,11 +1715,18 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         }
     }
     if named_src && named_dst && sm.src == sm.dst {
-        sm.refuse(1, INVALID, &q(&[b"the source and the target are both '", &sm.src, b"'"]));
+        sm.refuse(
+            1,
+            INVALID,
+            &q(&[b"the source and the target are both '", &sm.src, b"'"]),
+        );
     }
     let mut vars: Vec<Vec<u8>> = std::env::vars_os()
         .map(|(k, _)| os_bytes(&k))
-        .filter(|k| k.strip_prefix(b"CTX_STORAGE_").is_some_and(|t| t.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_')))
+        .filter(|k| {
+            k.strip_prefix(b"CTX_STORAGE_")
+                .is_some_and(|t| t.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_'))
+        })
         .collect();
     vars.sort();
     vars.dedup();
@@ -1055,15 +1735,23 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         sm.refuse(1, INVALID, &q(&[b"the environment sets ", &vars.join(&b", "[..]), b"; a storage variable other than the move's token can point a driver elsewhere, so unset it and run again"]));
     }
 
-    let Some(home) = tool::home(argv0) else { sm.refuse(2, NOT_FOUND, b"the storage core cannot be located") };
+    let Some(home) = tool::home(argv0) else {
+        sm.refuse(2, NOT_FOUND, b"the storage core cannot be located")
+    };
     sm.resolver = placed(&q(&[&home, b"/driver-resolver"]));
     sm.data = placed(&q(&[&home, b"/store-data"]));
     sm.clear = placed(&q(&[&home, b"/store-clear"]));
-    if ![&sm.resolver, &sm.data, &sm.clear].iter().all(|p| searchable(p)) {
+    if ![&sm.resolver, &sm.data, &sm.clear]
+        .iter()
+        .all(|p| searchable(p))
+    {
         sm.refuse(2, NOT_FOUND, b"the storage core resolver is not installed");
     }
-    let Some(ws) = tool::workspace() else { sm.refuse(2, READ, b"no workspace drawer above the working folder") };
-    let Some(ws) = tool::enter(&ws).filter(|w| std::env::set_current_dir(path_of(w)).is_ok()) else {
+    let Some(ws) = tool::workspace() else {
+        sm.refuse(2, READ, b"no workspace drawer above the working folder")
+    };
+    let Some(ws) = tool::enter(&ws).filter(|w| std::env::set_current_dir(path_of(w)).is_ok())
+    else {
         sm.refuse(2, READ, b"the workspace root cannot be entered")
     };
     std::env::set_var("PWD", path_of(&ws));
@@ -1074,7 +1762,10 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if run.is_empty() {
         run = q(&[&sm.ws, b"/.contexture/tmp/store-move"]);
     }
-    let Some(run) = ((is_dir(&run) || mkdir_p(&run)) && writable(&run)).then(|| tool::enter(&run)).flatten() else {
+    let Some(run) = ((is_dir(&run) || mkdir_p(&run)) && writable(&run))
+        .then(|| tool::enter(&run))
+        .flatten()
+    else {
         sm.refuse(2, WRITE, SCRATCH)
     };
     sm.run = run;
@@ -1108,7 +1799,10 @@ mod tests {
     use super::{isdoc, sm_build, sm_diag, sm_dump_keys, sm_items, sm_leftovers, DocPat};
 
     fn scan(items: &[(&str, &str)]) -> Vec<u8> {
-        let body: Vec<String> = items.iter().map(|(k, v)| format!("{{\"key\":\"{k}\",\"value_b64\":\"{v}\"}}")).collect();
+        let body: Vec<String> = items
+            .iter()
+            .map(|(k, v)| format!("{{\"key\":\"{k}\",\"value_b64\":\"{v}\"}}"))
+            .collect();
         format!("{{\"namespace\":\"ns\",\"items\":[{}]}}\n", body.join(",")).into_bytes()
     }
 
@@ -1116,10 +1810,25 @@ mod tests {
     fn builds_the_batches_from_the_scan_line() {
         let (n, b) = sm_build(&scan(&[("a/1", "b25lCg=="), ("a/2", "")]), b"ns").unwrap();
         assert_eq!(n, 2);
-        assert_eq!(b, vec![b"action=put\nkey=a/1\nvalue_b64=b25lCg==\naction=put\nkey=a/2\nvalue_b64=\n".to_vec()]);
-        assert_eq!(sm_build(b"{\"namespace\":\"ns\",\"items\":[]}\n", b"ns"), Some((0, Vec::new())));
-        assert_eq!(sm_build(b"{\"namespace\":\"other\",\"items\":[]}\n", b"ns"), None);
-        assert_eq!(sm_build(b"{\"namespace\":\"ns\",\"items\":[]}\n\n", b"ns"), None);
+        assert_eq!(
+            b,
+            vec![
+                b"action=put\nkey=a/1\nvalue_b64=b25lCg==\naction=put\nkey=a/2\nvalue_b64=\n"
+                    .to_vec()
+            ]
+        );
+        assert_eq!(
+            sm_build(b"{\"namespace\":\"ns\",\"items\":[]}\n", b"ns"),
+            Some((0, Vec::new()))
+        );
+        assert_eq!(
+            sm_build(b"{\"namespace\":\"other\",\"items\":[]}\n", b"ns"),
+            None
+        );
+        assert_eq!(
+            sm_build(b"{\"namespace\":\"ns\",\"items\":[]}\n\n", b"ns"),
+            None
+        );
         assert_eq!(sm_build(b"", b"ns"), None);
         let mut bad = scan(&[("a/1", "eA==")]);
         bad.truncate(bad.len() - 3);
@@ -1133,7 +1842,11 @@ mod tests {
         let (n, b) = sm_build(&scan(&items), b"ns").unwrap();
         assert_eq!((n, b.len()), (401, 3));
         let big = "A".repeat((8 * 1024 * 1024 / 3 + 1) * 4);
-        let (_, b) = sm_build(&scan(&[("a/1", "eA=="), ("a/2", &big), ("a/3", "eA==")]), b"ns").unwrap();
+        let (_, b) = sm_build(
+            &scan(&[("a/1", "eA=="), ("a/2", &big), ("a/3", "eA==")]),
+            b"ns",
+        )
+        .unwrap();
         assert_eq!(b.len(), 3);
     }
 
@@ -1148,14 +1861,23 @@ mod tests {
     fn diagnoses_each_key_sorted() {
         let s = scan(&[("b", "eA=="), ("a", "eQ=="), ("c", "eA==")]);
         let t = scan(&[("a", "eA=="), ("b", "eA=="), ("d", "")]);
-        assert_eq!(sm_diag(&s, &t), b"  a: the value differs\n  c: missing in the target\n  d: extra in the target\n");
+        assert_eq!(
+            sm_diag(&s, &t),
+            b"  a: the value differs\n  c: missing in the target\n  d: extra in the target\n"
+        );
     }
 
     #[test]
     fn holds_keys_to_the_document_patterns() {
-        let p = |s: &str| DocPat { segs: s.split('/').map(|x| x.as_bytes().to_vec()).collect() };
+        let p = |s: &str| DocPat {
+            segs: s.split('/').map(|x| x.as_bytes().to_vec()).collect(),
+        };
         assert!(isdoc(b"any/thing", &[]));
-        let pats = [p("<unit>/state"), p("<unit>/lanes/<lane>/report"), p("docs/<rest...>")];
+        let pats = [
+            p("<unit>/state"),
+            p("<unit>/lanes/<lane>/report"),
+            p("docs/<rest...>"),
+        ];
         assert!(isdoc(b"u1/state", &pats));
         assert!(isdoc(b"u1/lanes/l1/report", &pats));
         assert!(isdoc(b"docs/a/b/c", &pats));
@@ -1170,6 +1892,9 @@ mod tests {
         let (left, note) = sm_leftovers(flat, b"unit");
         assert_eq!(left.unwrap(), b"  unit: refused keys 1, keys outside the document rules 0; preview the sweep with ctx unit migrate --sweep --dry-run --all\n");
         assert_eq!(note.unwrap(), b"unit: the source's posix store also holds stray_files 3 (10 bytes) beside its records; the move leaves them in place");
-        assert_eq!(sm_leftovers(b"root.kinds.temps.count:0\n", b"x"), (None, None));
+        assert_eq!(
+            sm_leftovers(b"root.kinds.temps.count:0\n", b"x"),
+            (None, None)
+        );
     }
 }

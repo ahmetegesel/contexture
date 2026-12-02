@@ -43,26 +43,44 @@ pub struct Parsed {
 }
 
 pub fn name_ok(v: &[u8]) -> bool {
-    !v.is_empty() && v[0].is_ascii_alphanumeric() && v.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    !v.is_empty()
+        && v[0].is_ascii_alphanumeric()
+        && v.iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
 fn trim(v: &[u8]) -> &[u8] {
-    let a = v.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(v.len());
-    let b = v.iter().rposition(|&c| c != b' ' && c != b'\t').map(|i| i + 1).unwrap_or(a);
+    let a = v
+        .iter()
+        .position(|&c| c != b' ' && c != b'\t')
+        .unwrap_or(v.len());
+    let b = v
+        .iter()
+        .rposition(|&c| c != b' ' && c != b'\t')
+        .map(|i| i + 1)
+        .unwrap_or(a);
     &v[a..b]
 }
 
 /// Whether the rhythm module is installed: its manifest in the workspace modules root or the
 /// base mirror. The board and a stamped write read no rhythm line without it.
 pub fn present(root: &[u8]) -> bool {
-    [b"/.contexture/modules/rhythm/module".as_slice(), b"/base/.contexture/modules/rhythm/module"].into_iter().any(|p| ctx_storage::sys::is_file(&q(&[root, p])))
+    [
+        b"/.contexture/modules/rhythm/module".as_slice(),
+        b"/base/.contexture/modules/rhythm/module",
+    ]
+    .into_iter()
+    .any(|p| ctx_storage::sys::is_file(&q(&[root, p])))
 }
 
 /// The rhythm roots of the drawer: the workspace's, then the extensions'.
 pub fn roots(root: &[u8]) -> [(Vec<u8>, Origin); 2] {
     [
         (q(&[root, b"/.contexture/rhythms"]), Origin::Workspace),
-        (q(&[root, b"/.contexture/extensions/rhythms"]), Origin::Extension),
+        (
+            q(&[root, b"/.contexture/extensions/rhythms"]),
+            Origin::Extension,
+        ),
     ]
 }
 
@@ -73,7 +91,10 @@ fn read_file(file: &[u8]) -> Option<Vec<u8>> {
 fn has_rhythm(text: &[u8]) -> bool {
     text.split(|&c| c == b'\n').any(|l| {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
-        l.strip_prefix(b"@rhythm").is_some_and(|r| r.first().is_some_and(|c| *c == b' ' || *c == b'\t') && r.iter().any(|c| !matches!(c, b' ' | b'\t')))
+        l.strip_prefix(b"@rhythm").is_some_and(|r| {
+            r.first().is_some_and(|c| *c == b' ' || *c == b'\t')
+                && r.iter().any(|c| !matches!(c, b' ' | b'\t'))
+        })
     })
 }
 
@@ -103,7 +124,9 @@ pub fn parse(text: &[u8], name: &[u8]) -> Parsed {
         let line = raw.strip_suffix(b"\r").unwrap_or(raw);
         if !seen {
             if let Some(rest) = line.strip_prefix(b"@rhythm") {
-                if rest.first().is_some_and(|c| *c == b' ' || *c == b'\t') && rest.iter().any(|c| !matches!(c, b' ' | b'\t')) {
+                if rest.first().is_some_and(|c| *c == b' ' || *c == b'\t')
+                    && rest.iter().any(|c| !matches!(c, b' ' | b'\t'))
+                {
                     p.declared = trim(&rest[1..]).to_vec();
                     seen = true;
                     continue;
@@ -126,7 +149,10 @@ pub fn parse(text: &[u8], name: &[u8]) -> Parsed {
         }
         let s = trim(line);
         let digits = s.iter().take_while(|c| c.is_ascii_digit()).count();
-        if digits > 0 && s.get(digits) == Some(&b'.') && matches!(s.get(digits + 1), Some(b' ' | b'\t')) {
+        if digits > 0
+            && s.get(digits) == Some(&b'.')
+            && matches!(s.get(digits + 1), Some(b' ' | b'\t'))
+        {
             let k: u64 = String::from_utf8_lossy(&s[..digits]).parse().unwrap_or(0);
             let r = &s[digits + 2..];
             let (g, o) = match r.iter().position(|&c| c == b':') {
@@ -140,17 +166,31 @@ pub fn parse(text: &[u8], name: &[u8]) -> Parsed {
         p.defects.push(b"no use when line".to_vec());
     }
     if p.has_activation && p.activation != b"propose" && p.activation != b"auto" {
-        p.defects.push(q(&[b"activation '", &p.activation, b"' is neither propose nor auto, read as propose"]));
+        p.defects.push(q(&[
+            b"activation '",
+            &p.activation,
+            b"' is neither propose nor auto, read as propose",
+        ]));
     }
     if p.declared != name {
-        p.defects.push(q(&[b"its @rhythm line names '", &p.declared, b"'"]));
+        p.defects
+            .push(q(&[b"its @rhythm line names '", &p.declared, b"'"]));
     }
     let mut want = 1u64;
     for (k, g, _) in &p.steps {
         if !gate_ok(g) {
-            p.defects.push(q(&[b"step ", k.to_string().as_bytes(), b" gate '", g, b"' is outside the stamp grammar"]));
+            p.defects.push(q(&[
+                b"step ",
+                k.to_string().as_bytes(),
+                b" gate '",
+                g,
+                b"' is outside the stamp grammar",
+            ]));
         } else if *k != want {
-            p.defects.push(q(&[b"the steps break their 1 to N order at step ", k.to_string().as_bytes()]));
+            p.defects.push(q(&[
+                b"the steps break their 1 to N order at step ",
+                k.to_string().as_bytes(),
+            ]));
         }
         want = k + 1;
     }
@@ -162,7 +202,9 @@ pub fn parse(text: &[u8], name: &[u8]) -> Parsed {
 
 /// The stamp grammar: an uppercase letter, then uppercase letters, underscores, and plus.
 pub fn gate_ok(g: &[u8]) -> bool {
-    g.first().is_some_and(u8::is_ascii_uppercase) && g.iter().all(|&c| c.is_ascii_uppercase() || c == b'_' || c == b'+')
+    g.first().is_some_and(u8::is_ascii_uppercase)
+        && g.iter()
+            .all(|&c| c.is_ascii_uppercase() || c == b'_' || c == b'+')
 }
 
 pub fn body(root: &[u8], name: &[u8]) -> Option<Vec<u8>> {
@@ -175,17 +217,24 @@ pub fn all(root: &[u8]) -> (Vec<Vec<u8>>, Vec<(&'static [u8], Vec<u8>, Origin)>)
     let mut names = Vec::new();
     let mut skipped = Vec::new();
     for (dir, origin) in roots(root) {
-        let Ok(rd) = std::fs::read_dir(PathBuf::from(String::from_utf8_lossy(&dir).into_owned())) else { continue };
+        let Ok(rd) = std::fs::read_dir(PathBuf::from(String::from_utf8_lossy(&dir).into_owned()))
+        else {
+            continue;
+        };
         let mut files: Vec<OsString> = rd.flatten().map(|e| e.file_name()).collect();
         files.sort();
         for f in files {
             let raw = f.to_string_lossy().into_owned();
-            let Some(n) = raw.strip_suffix(".md") else { continue };
+            let Some(n) = raw.strip_suffix(".md") else {
+                continue;
+            };
             if n.is_empty() {
                 continue;
             }
             let file = q(&[&dir, b"/", raw.as_bytes()]);
-            let Some(text) = read_file(&file) else { continue };
+            let Some(text) = read_file(&file) else {
+                continue;
+            };
             let holds = has_rhythm(&text);
             if !name_ok(n.as_bytes()) {
                 if holds {
@@ -216,9 +265,16 @@ pub fn state(root: &[u8], unit: &[u8], last: Option<(&[u8], &[u8])>) -> Vec<u8> 
         return Vec::new();
     }
     let Some((slug, stamp)) = last else {
-        return q(&[b"rhythm none in force in ", unit, b": the design loop runs until the human confirms a rhythm (ctx rhythm list)\n"]);
+        return q(&[
+            b"rhythm none in force in ",
+            unit,
+            b": the design loop runs until the human confirms a rhythm (ctx rhythm list)\n",
+        ]);
     };
-    let words: Vec<&[u8]> = stamp.split(|&c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).collect();
+    let words: Vec<&[u8]> = stamp
+        .split(|&c| matches!(c, b' ' | b'\t' | b'\n'))
+        .filter(|w| !w.is_empty())
+        .collect();
     let first = words.first().copied().unwrap_or_default();
     if words.len() == 3 && name_ok(words[0]) {
         if let Some((file, _, _)) = locate(root, words[0]) {
@@ -228,7 +284,17 @@ pub fn state(root: &[u8], unit: &[u8], last: Option<(&[u8], &[u8])>) -> Vec<u8> 
                 if let Some(i) = p.steps.iter().position(|(k, _, _)| *k == want) {
                     if p.steps[i].1 == words[2] {
                         if i + 1 == p.steps.len() {
-                            return q(&[b"rhythm completed: ", words[0], b" at its last gate ", words[1], b" ", words[2], b" (entry ", slug, b")\n"]);
+                            return q(&[
+                                b"rhythm completed: ",
+                                words[0],
+                                b" at its last gate ",
+                                words[1],
+                                b" ",
+                                words[2],
+                                b" (entry ",
+                                slug,
+                                b")\n",
+                            ]);
                         }
                         let mut line = q(&[
                             b"rhythm in force: ",
@@ -254,7 +320,15 @@ pub fn state(root: &[u8], unit: &[u8], last: Option<(&[u8], &[u8])>) -> Vec<u8> 
             }
         }
     }
-    q(&[b"rhythm stale: ", stamp, b" (entry ", slug, b") matches no step of the effective rhythm; read it: ctx rhythm show ", first, b"\n"])
+    q(&[
+        b"rhythm stale: ",
+        stamp,
+        b" (entry ",
+        slug,
+        b") matches no step of the effective rhythm; read it: ctx rhythm show ",
+        first,
+        b"\n",
+    ])
 }
 
 /// vb_rhythm_ok: a RHYTHM value is <name> <N> <GATE>, a step and its gate of the named
@@ -264,9 +338,16 @@ pub fn stamp_check(root: &[u8], value: &[u8]) -> Result<Vec<u8>, i32> {
         crate::unit_verbs::wire::line(&text);
         Err(1)
     };
-    let words: Vec<&[u8]> = value.split(|&c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).collect();
+    let words: Vec<&[u8]> = value
+        .split(|&c| matches!(c, b' ' | b'\t' | b'\n'))
+        .filter(|w| !w.is_empty())
+        .collect();
     if words.len() != 3 {
-        return fail(q(&[b"ERROR: RHYTHM malformed: ", value, b" (the shape: <name> <N> <GATE>)"]));
+        return fail(q(&[
+            b"ERROR: RHYTHM malformed: ",
+            value,
+            b" (the shape: <name> <N> <GATE>)",
+        ]));
     }
     let (name, step, gate) = (words[0], words[1], words[2]);
     if !name_ok(name) {
@@ -278,12 +359,24 @@ pub fn stamp_check(root: &[u8], value: &[u8]) -> Result<Vec<u8>, i32> {
     if !gate_ok(gate) {
         return fail(q(&[b"ERROR: RHYTHM gate malformed: ", gate]));
     }
-    let found = if present(root) { locate(root, name) } else { None };
+    let found = if present(root) {
+        locate(root, name)
+    } else {
+        None
+    };
     let Some((file, _, _)) = found else {
-        return fail(q(&[b"ERROR: no such rhythm: ", name, b" (ctx rhythm list names them)"]));
+        return fail(q(&[
+            b"ERROR: no such rhythm: ",
+            name,
+            b" (ctx rhythm list names them)",
+        ]));
     };
     let Some(text) = read_file(&file) else {
-        return fail(q(&[b"ERROR: no such rhythm: ", name, b" (ctx rhythm list names them)"]));
+        return fail(q(&[
+            b"ERROR: no such rhythm: ",
+            name,
+            b" (ctx rhythm list names them)",
+        ]));
     };
     let p = parse(&text, name);
     if p.declared != name {
@@ -300,13 +393,41 @@ pub fn stamp_check(root: &[u8], value: &[u8]) -> Result<Vec<u8>, i32> {
         return fail(q(&[b"ERROR: RHYTHM step ", step, b" not in ", name]));
     };
     if p.steps[i].1 != gate {
-        return fail(q(&[b"ERROR: RHYTHM step ", step, b" of ", name, b" reads ", &p.steps[i].1, b", not ", gate]));
+        return fail(q(&[
+            b"ERROR: RHYTHM step ",
+            step,
+            b" of ",
+            name,
+            b" reads ",
+            &p.steps[i].1,
+            b", not ",
+            gate,
+        ]));
     }
     if i + 1 == p.steps.len() {
-        return Ok(q(&[b"rhythm: ", name, b" at ", step, b" ", gate, b", its last gate"]));
+        return Ok(q(&[
+            b"rhythm: ",
+            name,
+            b" at ",
+            step,
+            b" ",
+            gate,
+            b", its last gate",
+        ]));
     }
     let next = p.steps[i + 1].0.to_string();
-    let mut line = q(&[b"rhythm: ", name, b" at ", step, b" ", gate, b"; next gate: ", next.as_bytes(), b" ", &p.steps[i + 1].1]);
+    let mut line = q(&[
+        b"rhythm: ",
+        name,
+        b" at ",
+        step,
+        b" ",
+        gate,
+        b"; next gate: ",
+        next.as_bytes(),
+        b" ",
+        &p.steps[i + 1].1,
+    ]);
     if !p.steps[i + 1].2.is_empty() {
         line.extend_from_slice(&q(&[b": ", &p.steps[i + 1].2]));
     }
@@ -324,9 +445,15 @@ mod tests {
         assert_eq!(p.steps.len(), 2);
         assert!(p.defects.is_empty());
         let bad = parse(b"@rhythm other\n  1. open: x\n  3. CLOSE: y\n", b"probe");
-        assert!(bad.defects.iter().any(|d| d.windows(7).any(|w| w == b"names '")));
+        assert!(bad
+            .defects
+            .iter()
+            .any(|d| d.windows(7).any(|w| w == b"names '")));
         assert!(bad.defects.iter().any(|d| d.starts_with(b"step 1 gate")));
-        assert!(bad.defects.iter().any(|d| d.starts_with(b"the steps break")));
+        assert!(bad
+            .defects
+            .iter()
+            .any(|d| d.starts_with(b"the steps break")));
     }
 
     #[test]

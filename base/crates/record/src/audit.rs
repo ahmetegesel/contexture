@@ -19,7 +19,8 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
     let mut afs: Vec<Af> = Vec::new();
     let mut dirty = false;
     // group 1: the raw journal lines
-    let mut seen: std::collections::HashMap<Vec<u8>, (usize, usize)> = std::collections::HashMap::new();
+    let mut seen: std::collections::HashMap<Vec<u8>, (usize, usize)> =
+        std::collections::HashMap::new();
     let mut owner: Option<Vec<u8>> = None;
     for (i, l) in kj.lines.iter().enumerate() {
         let head = l.body.as_slice();
@@ -31,23 +32,55 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
             let e = seen.entry(s.clone()).or_insert((line, 0));
             e.1 += 1;
             if e.0 != line {
-                afs.push(Af { code: b"LEGACY_DUPLICATE_SLUG", severity: b"warning", slug: Some(s.clone()), line: Some(line), detail: None, first_line: Some(e.0), occurrence: Some(e.1) });
+                afs.push(Af {
+                    code: b"LEGACY_DUPLICATE_SLUG",
+                    severity: b"warning",
+                    slug: Some(s.clone()),
+                    line: Some(line),
+                    detail: None,
+                    first_line: Some(e.0),
+                    occurrence: Some(e.1),
+                });
             }
             if !is_date_slug(&s) {
-                afs.push(Af { code: b"DATELESS_SLUG", severity: b"error", slug: Some(s.clone()), line: Some(line), detail: None, first_line: None, occurrence: None });
+                afs.push(Af {
+                    code: b"DATELESS_SLUG",
+                    severity: b"error",
+                    slug: Some(s.clone()),
+                    line: Some(line),
+                    detail: None,
+                    first_line: None,
+                    occurrence: None,
+                });
                 dirty = true;
             }
             if head.windows(8).any(|w| w == b"[(THREAD" || false) {
                 // the inline marker check below
             }
             if inline_marker(head) {
-                afs.push(Af { code: b"INLINE_MARKER", severity: b"error", slug: Some(s), line: Some(line), detail: None, first_line: None, occurrence: None });
+                afs.push(Af {
+                    code: b"INLINE_MARKER",
+                    severity: b"error",
+                    slug: Some(s),
+                    line: Some(line),
+                    detail: None,
+                    first_line: None,
+                    occurrence: None,
+                });
                 dirty = true;
             }
             continue;
         }
         if head.starts_with(b"  [") && bracketed_field(head) {
-            afs.push(Af { code: b"BRACKETED_FIELD", severity: b"error", slug: owner.clone(), line: Some(line), detail: Some(head[2..].to_vec()), first_line: None, occurrence: None });
+            afs.push(Af {
+                code: b"BRACKETED_FIELD",
+                severity: b"error",
+                slug: owner.clone(),
+                line: Some(line),
+                detail: Some(head[2..].to_vec()),
+                first_line: None,
+                occurrence: None,
+            });
             dirty = true;
         }
         let mut ws = head.split(|&c| c == b' ' || c == b'\t');
@@ -66,7 +99,15 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
             }
             let val = &val[..end];
             if !val.split(|&c| c == b' ' || c == b'\t').any(is_date_slug) {
-                afs.push(Af { code: b"SLUGLESS_CLOSER", severity: b"error", slug: owner.clone(), line: Some(line), detail: None, first_line: None, occurrence: None });
+                afs.push(Af {
+                    code: b"SLUGLESS_CLOSER",
+                    severity: b"error",
+                    slug: owner.clone(),
+                    line: Some(line),
+                    detail: None,
+                    first_line: None,
+                    occurrence: None,
+                });
                 dirty = true;
             }
         }
@@ -82,7 +123,15 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
             for t in &c.targets {
                 if !prior.contains(t) && !seen2.contains(t) {
                     seen2.insert(t.clone());
-                    afs.push(Af { code: b"DANGLING_CLOSER", severity: b"error", slug: Some(it.slug().to_vec()), line: Some(c.line), detail: Some(t.clone()), first_line: None, occurrence: None });
+                    afs.push(Af {
+                        code: b"DANGLING_CLOSER",
+                        severity: b"error",
+                        slug: Some(it.slug().to_vec()),
+                        line: Some(c.line),
+                        detail: Some(t.clone()),
+                        first_line: None,
+                        occurrence: None,
+                    });
                     dirty = true;
                 }
             }
@@ -91,7 +140,15 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
     }
     for it in &kj.items {
         if it.kind() == Kind::Entry && it.know && it.closed_by == 0 {
-            afs.push(Af { code: b"UNHARVESTED_KNOWLEDGE", severity: b"error", slug: Some(it.slug().to_vec()), line: Some(it.head_line), detail: None, first_line: None, occurrence: None });
+            afs.push(Af {
+                code: b"UNHARVESTED_KNOWLEDGE",
+                severity: b"error",
+                slug: Some(it.slug().to_vec()),
+                line: Some(it.head_line),
+                detail: None,
+                first_line: None,
+                occurrence: None,
+            });
             dirty = true;
         }
     }
@@ -115,7 +172,15 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
         }
         let needle = q_join(&[b"backlog/", it.slug(), b": DONE"]);
         if !donewhats.iter().any(|w| contains(w, &needle)) {
-            afs.push(Af { code: b"DONE_WITHOUT_EVENT", severity: b"error", slug: Some(it.slug().to_vec()), line: None, detail: None, first_line: None, occurrence: None });
+            afs.push(Af {
+                code: b"DONE_WITHOUT_EVENT",
+                severity: b"error",
+                slug: Some(it.slug().to_vec()),
+                line: None,
+                detail: None,
+                first_line: None,
+                occurrence: None,
+            });
             dirty = true;
         }
     }
@@ -125,11 +190,25 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
         }
         let s = it.slug();
         if is_date_slug(s) && s[..10].to_vec().as_slice() >= b"2026-09-18" && it.thread.is_none() {
-            afs.push(Af { code: b"MISSING_THREAD", severity: b"error", slug: Some(s.to_vec()), line: Some(it.head_line), detail: None, first_line: None, occurrence: None });
+            afs.push(Af {
+                code: b"MISSING_THREAD",
+                severity: b"error",
+                slug: Some(s.to_vec()),
+                line: Some(it.head_line),
+                detail: None,
+                first_line: None,
+                occurrence: None,
+            });
             dirty = true;
         }
     }
-    let mut o = q_join(&[b"{\"unit\":", &jstr(u), b",\"clean\":", jbool(!dirty), b",\"findings\":["]);
+    let mut o = q_join(&[
+        b"{\"unit\":",
+        &jstr(u),
+        b",\"clean\":",
+        jbool(!dirty),
+        b",\"findings\":[",
+    ]);
     for (i, a) in afs.iter().enumerate() {
         if i > 0 {
             o.push(b',');
@@ -142,13 +221,22 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
             b",\"slug\":",
             &jstr_opt(a.slug.as_deref()),
             b",\"line\":",
-            a.line.map(|n| n.to_string()).unwrap_or_else(|| "null".into()).as_bytes(),
+            a.line
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "null".into())
+                .as_bytes(),
             b",\"detail\":",
             &jstr_opt(a.detail.as_deref()),
             b",\"first_line\":",
-            a.first_line.map(|n| n.to_string()).unwrap_or_else(|| "null".into()).as_bytes(),
+            a.first_line
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "null".into())
+                .as_bytes(),
             b",\"occurrence\":",
-            a.occurrence.map(|n| n.to_string()).unwrap_or_else(|| "null".into()).as_bytes(),
+            a.occurrence
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "null".into())
+                .as_bytes(),
             b"}",
         ]));
     }
@@ -158,24 +246,47 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
         if it.kind() != Kind::Entry || it.closed_by != 0 {
             continue;
         }
-        let Some(t) = it.thread.as_deref().filter(|t| *t != b"none") else { continue };
+        let Some(t) = it.thread.as_deref().filter(|t| *t != b"none") else {
+            continue;
+        };
         if !first {
             o.push(b',');
         }
         first = false;
-        o.extend_from_slice(&q_join(&[b"{\"slug\":", &jstr(it.slug()), b",\"thread\":", &jstr(t), b",\"line\":", it.tline.to_string().as_bytes(), b"}"]));
+        o.extend_from_slice(&q_join(&[
+            b"{\"slug\":",
+            &jstr(it.slug()),
+            b",\"thread\":",
+            &jstr(t),
+            b",\"line\":",
+            it.tline.to_string().as_bytes(),
+            b"}",
+        ]));
     }
     o.extend_from_slice(b"]}");
     o
 }
 
 fn inline_marker(head: &[u8]) -> bool {
-    [&b"[THREAD:"[..], b"[KNOWLEDGE:", b"[RHYTHM:"].iter().any(|m| head.windows(m.len()).any(|w| w == *m))
+    [&b"[THREAD:"[..], b"[KNOWLEDGE:", b"[RHYTHM:"]
+        .iter()
+        .any(|m| head.windows(m.len()).any(|w| w == *m))
 }
 
 fn bracketed_field(head: &[u8]) -> bool {
-    for k in [&b"THREAD"[..], b"KNOWLEDGE", b"GROUP", b"RHYTHM", b"REF", b"CLOSES", b"SUPERSEDES"] {
-        if head.starts_with(b"  [") && head[3..].starts_with(k) && head.get(3 + k.len()) == Some(&b':') {
+    for k in [
+        &b"THREAD"[..],
+        b"KNOWLEDGE",
+        b"GROUP",
+        b"RHYTHM",
+        b"REF",
+        b"CLOSES",
+        b"SUPERSEDES",
+    ] {
+        if head.starts_with(b"  [")
+            && head[3..].starts_with(k)
+            && head.get(3 + k.len()) == Some(&b':')
+        {
             return true;
         }
     }

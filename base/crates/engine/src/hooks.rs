@@ -42,7 +42,9 @@ fn say(line: &[u8]) {
 
 /// A context name: a letter or underscore, then letters, digits, and underscores.
 fn name_ok(n: &[u8]) -> bool {
-    n.first().is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') && n.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+    n.first()
+        .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
+        && n.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
 }
 
 /// A firing verb's scratch root: a verb.<pid> folder directly under this drawer's tmp, as the
@@ -84,7 +86,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         return 1;
     }
     let inherited = env_bytes("CTX_SCRATCH_ROOT");
-    let own = if fired_root(&d, &inherited) { None } else { crate::children::scratch_root(&d.tmp()) };
+    let own = if fired_root(&d, &inherited) {
+        None
+    } else {
+        crate::children::scratch_root(&d.tmp())
+    };
     let scratch = own.clone().unwrap_or(inherited);
     let rc = run(&d, point, &pairs, &scratch);
     if let Some(o) = own {
@@ -93,7 +99,15 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     rc
 }
 
-fn hook_env(c: &mut Command, d: &Drawer, n: &[u8], nd: &[u8], point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) {
+fn hook_env(
+    c: &mut Command,
+    d: &Drawer,
+    n: &[u8],
+    nd: &[u8],
+    point: &[u8],
+    pairs: &[(&[u8], &[u8])],
+    scratch: &[u8],
+) {
     for v in NOT_A_POINT_HOOKS {
         c.env_remove(v);
     }
@@ -120,7 +134,16 @@ fn failed(point: &[u8], n: &[u8], label: &[u8], rc: i32, block: bool) -> Option<
     if rc == 0 {
         return None;
     }
-    let tail = q(&[point, b": ", n, b": ", label, b" (rc=", rc.to_string().as_bytes(), b")"]);
+    let tail = q(&[
+        point,
+        b": ",
+        n,
+        b": ",
+        label,
+        b" (rc=",
+        rc.to_string().as_bytes(),
+        b")",
+    ]);
     if block {
         say(&q(&[b"hook blocked the point at ", &tail]));
         return Some(1);
@@ -132,12 +155,16 @@ fn failed(point: &[u8], n: &[u8], label: &[u8], rc: i32, block: bool) -> Option<
 fn run(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) -> i32 {
     let r = d.reserved();
     for n in scan(d, &r) {
-        let Some(nd) = module_dir(d, &n) else { continue };
+        let Some(nd) = module_dir(d, &n) else {
+            continue;
+        };
         let mf = q(&[&nd, b"/module"]);
         if !is_file(&mf) {
             continue;
         }
-        let Ok(m) = crate::discovery::manifest(&mf) else { continue };
+        let Ok(m) = crate::discovery::manifest(&mf) else {
+            continue;
+        };
         for h in m.hooks.into_iter().filter(|h| h.point == point) {
             let setup = |c: &mut Command| hook_env(c, d, &n, &nd, point, pairs, scratch);
             let rc = crate::program::run(&nd, &h.program, &h.args, false, &setup);

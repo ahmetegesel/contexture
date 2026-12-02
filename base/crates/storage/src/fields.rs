@@ -4,7 +4,17 @@
 use crate::records::{self, Field, Record, Shape};
 use crate::sys::q;
 
-pub const RESERVED: [&str; 9] = ["json", "limit", "type", "mode", "container", "id", "ref", "unset", "stdin"];
+pub const RESERVED: [&str; 9] = [
+    "json",
+    "limit",
+    "type",
+    "mode",
+    "container",
+    "id",
+    "ref",
+    "unset",
+    "stdin",
+];
 pub const RESERVED_PREFIXES: [&str; 2] = ["add-", "remove-"];
 
 pub const GRAMMAR: &str =
@@ -19,7 +29,10 @@ pub struct Refusal {
 }
 
 pub fn reserved(name: &[u8]) -> bool {
-    RESERVED.iter().any(|r| name == r.as_bytes()) || RESERVED_PREFIXES.iter().any(|p| name.starts_with(p.as_bytes()))
+    RESERVED.iter().any(|r| name == r.as_bytes())
+        || RESERVED_PREFIXES
+            .iter()
+            .any(|p| name.starts_with(p.as_bytes()))
 }
 
 fn reserved_list() -> String {
@@ -64,9 +77,9 @@ fn ltrim(s: &[u8]) -> &[u8] {
 
 fn name_ok(n: &[u8]) -> bool {
     match n.first() {
-        Some(c) if c.is_ascii_lowercase() => {
-            n.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
-        }
+        Some(c) if c.is_ascii_lowercase() => n
+            .iter()
+            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-'),
         _ => false,
     }
 }
@@ -76,7 +89,12 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
     let mut declared: Vec<&[u8]> = Vec::new();
     for (i0, &l) in lines.iter().enumerate() {
         let i = i0 + 1;
-        let fail = |m: Vec<u8>| Err(Refusal { line: i, message: m });
+        let fail = |m: Vec<u8>| {
+            Err(Refusal {
+                line: i,
+                message: m,
+            })
+        };
         let ln = i.to_string();
         let ln = ln.as_bytes();
         if l.contains(&b'\r') {
@@ -102,7 +120,11 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
             return fail(field(&[b"a field name is lowercase letters, digits, underscore, and dash, starting with a letter"]));
         }
         if reserved(name) {
-            return fail(field(&[b"the name is reserved (", reserved_list().as_bytes(), b")"]));
+            return fail(field(&[
+                b"the name is reserved (",
+                reserved_list().as_bytes(),
+                b")",
+            ]));
         }
         if declared.contains(&name) {
             return fail(field(&[b"declared twice"]));
@@ -121,13 +143,21 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
         let w = word(rest);
         rest = ltrim(&rest[w.len()..]);
         if w != b"required" && w != b"optional" {
-            return fail(field(&[b"the presence clause is required or optional, not '", w, b"'"]));
+            return fail(field(&[
+                b"the presence clause is required or optional, not '",
+                w,
+                b"'",
+            ]));
         }
         let required = w == b"required";
         let w = word(rest);
         rest = ltrim(&rest[w.len()..]);
         if w != b"line" && w != b"block" {
-            return fail(field(&[b"the shape clause is line or block, not '", w, b"'"]));
+            return fail(field(&[
+                b"the shape clause is line or block, not '",
+                w,
+                b"'",
+            ]));
         }
         let block = w == b"block";
         let mut list = false;
@@ -156,11 +186,19 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
             }
             for v in set.split(|&c| c == b'|') {
                 if v.is_empty() {
-                    return fail(field(&[b"the one-of set '", &set, b"' holds an empty value"]));
+                    return fail(field(&[
+                        b"the one-of set '",
+                        &set,
+                        b"' holds an empty value",
+                    ]));
                 }
                 for w in v.split(|&c| c == b' ').skip(1) {
                     if w == b"list" || w == b"one-of" {
-                        return fail(field(&[b"a clause after one-of ('", w, b"'): only a default may follow the one-of set"]));
+                        return fail(field(&[
+                            b"a clause after one-of ('",
+                            w,
+                            b"'): only a default may follow the one-of set",
+                        ]));
                     }
                 }
                 oneof.push(v.to_vec());
@@ -182,10 +220,18 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
             leftover = &[];
         }
         if !leftover.is_empty() {
-            return fail(field(&[b"unknown clause '", leftover, b"' (", GRAMMAR.as_bytes(), b")"]));
+            return fail(field(&[
+                b"unknown clause '",
+                leftover,
+                b"' (",
+                GRAMMAR.as_bytes(),
+                b")",
+            ]));
         }
         if block && list {
-            return fail(field(&[b"a block field cannot be a list (no write form adds a block item)"]));
+            return fail(field(&[
+                b"a block field cannot be a list (no write form adds a block item)",
+            ]));
         }
         if block && hasset {
             return fail(field(&[b"a block field takes no one-of set"]));
@@ -197,7 +243,9 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
             return fail(field(&[b"a list field takes no default"]));
         }
         if hasdef && required {
-            return fail(field(&[b"a required field takes no default (a default fills an absent optional field)"]));
+            return fail(field(&[
+                b"a required field takes no default (a default fills an absent optional field)",
+            ]));
         }
         if hasdef && hasset && def == b"today" {
             return fail(field(&[b"a today default cannot satisfy a one-of set"]));
@@ -251,8 +299,16 @@ impl Decl {
 /// The clauses of one line, read without a refusal; a caller checks the lines first.
 fn read_line(l: &[u8]) -> FieldDecl {
     let c = index(l, b":");
-    let name = if c >= 2 { l[..c - 1].to_vec() } else { Vec::new() };
-    let mut rest: Vec<u8> = if c >= 1 { ltrim(&l[c..]).to_vec() } else { Vec::new() };
+    let name = if c >= 2 {
+        l[..c - 1].to_vec()
+    } else {
+        Vec::new()
+    };
+    let mut rest: Vec<u8> = if c >= 1 {
+        ltrim(&l[c..]).to_vec()
+    } else {
+        Vec::new()
+    };
     let w = word(&rest).to_vec();
     rest = ltrim(&rest[w.len()..]).to_vec();
     let required = w == b"required";
@@ -285,7 +341,14 @@ fn read_line(l: &[u8]) -> FieldDecl {
     if word(&rest) == b"default" {
         def = Some(rest.get(8..).unwrap_or_default().to_vec());
     }
-    FieldDecl { name, required, block, list, oneof, default: def }
+    FieldDecl {
+        name,
+        required,
+        block,
+        list,
+        oneof,
+        default: def,
+    }
 }
 
 /// A refused field operation: the code and the message the caller's label frames.
@@ -308,13 +371,20 @@ pub enum Action {
 impl Action {
     pub fn field(&self) -> &[u8] {
         match self {
-            Action::Set(f, _) | Action::Add(f, _) | Action::Remove(f, _) | Action::Unset(f) | Action::Block(f, _) => f,
+            Action::Set(f, _)
+            | Action::Add(f, _)
+            | Action::Remove(f, _)
+            | Action::Unset(f)
+            | Action::Block(f, _) => f,
         }
     }
 }
 
 fn fail(code: &'static str, m: &[&[u8]]) -> FieldFail {
-    FieldFail { code, message: m.concat() }
+    FieldFail {
+        code,
+        message: m.concat(),
+    }
 }
 
 fn field_fail(code: &'static str, f: &[u8], m: &[&[u8]]) -> FieldFail {
@@ -333,14 +403,27 @@ fn bare_fail(code: &'static str, f: &[u8], m: &[&[u8]]) -> FieldFail {
 
 /// Apply a write's actions to the old record (empty means create), returning the canonical
 /// record: store-fields.awk's apply, its checks in the same order.
-pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Result<Vec<u8>, FieldFail> {
+pub fn apply(
+    decl: &Decl,
+    old: &[u8],
+    actions: &[Action],
+    today: &[u8],
+) -> Result<Vec<u8>, FieldFail> {
     let create = old.is_empty();
-    let mut work = records::parse(old).map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
+    let mut work = records::parse(old)
+        .map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
 
     for (i, a) in actions.iter().enumerate() {
         let f = a.field();
         if f.is_empty() {
-            return Err(fail("ERR_INVALID_ARGUMENT", &[b"action line ", (i + 1).to_string().as_bytes(), b" is malformed"]));
+            return Err(fail(
+                "ERR_INVALID_ARGUMENT",
+                &[
+                    b"action line ",
+                    (i + 1).to_string().as_bytes(),
+                    b" is malformed",
+                ],
+            ));
         }
     }
     for a in actions {
@@ -348,21 +431,41 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
             Action::Unset(_) => {}
             Action::Set(_, v) | Action::Add(_, v) | Action::Remove(_, v) => {
                 if !records::utf8_ok(v) {
-                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"the value is not valid UTF-8"]));
+                    return Err(field_fail(
+                        "ERR_INVALID_ARGUMENT",
+                        a.field(),
+                        &[b"the value is not valid UTF-8"],
+                    ));
                 }
                 if v.contains(&b'\n') || v.contains(&b'\r') {
-                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"a line value holds a newline or a carriage return"]));
+                    return Err(field_fail(
+                        "ERR_INVALID_ARGUMENT",
+                        a.field(),
+                        &[b"a line value holds a newline or a carriage return"],
+                    ));
                 }
             }
             Action::Block(_, v) => {
                 if v.contains(&0) {
-                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"the block body holds a NUL byte"]));
+                    return Err(field_fail(
+                        "ERR_INVALID_ARGUMENT",
+                        a.field(),
+                        &[b"the block body holds a NUL byte"],
+                    ));
                 }
                 if !records::utf8_ok(v) {
-                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"the value is not valid UTF-8"]));
+                    return Err(field_fail(
+                        "ERR_INVALID_ARGUMENT",
+                        a.field(),
+                        &[b"the value is not valid UTF-8"],
+                    ));
                 }
                 if v.contains(&b'\r') {
-                    return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"the block body holds a carriage return"]));
+                    return Err(field_fail(
+                        "ERR_INVALID_ARGUMENT",
+                        a.field(),
+                        &[b"the block body holds a carriage return"],
+                    ));
                 }
             }
         }
@@ -373,7 +476,11 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
             Action::Unset(_) => continue,
         };
         if v.is_empty() {
-            return Err(field_fail("ERR_INVALID_ARGUMENT", a.field(), &[b"an empty value (unset removes a field)"]));
+            return Err(field_fail(
+                "ERR_INVALID_ARGUMENT",
+                a.field(),
+                &[b"an empty value (unset removes a field)"],
+            ));
         }
     }
     for a in actions {
@@ -390,7 +497,11 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
         if let (Some(fd), Action::Set(_, v) | Action::Add(_, v)) = (decl.field(a.field()), a) {
             if let Some((set, text)) = &fd.oneof {
                 if !set.iter().any(|x| x == v) {
-                    return Err(field_fail("ERR_SCHEMA_VIOLATION", a.field(), &[b"'", v, b"' is not one of ", text]));
+                    return Err(field_fail(
+                        "ERR_SCHEMA_VIOLATION",
+                        a.field(),
+                        &[b"'", v, b"' is not one of ", text],
+                    ));
                 }
             }
         }
@@ -402,16 +513,32 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
             continue;
         }
         if matches!(a, Action::Block(_, _)) && !fd.block {
-            return Err(bare_fail("ERR_INVALID_ARGUMENT", f, &[b"is a line field, not a block"]));
+            return Err(bare_fail(
+                "ERR_INVALID_ARGUMENT",
+                f,
+                &[b"is a line field, not a block"],
+            ));
         }
         if !matches!(a, Action::Block(_, _)) && fd.block {
-            return Err(bare_fail("ERR_INVALID_ARGUMENT", f, &[b"is a block field: its value comes as a block"]));
+            return Err(bare_fail(
+                "ERR_INVALID_ARGUMENT",
+                f,
+                &[b"is a block field: its value comes as a block"],
+            ));
         }
         if matches!(a, Action::Set(_, _)) && fd.list {
-            return Err(bare_fail("ERR_INVALID_ARGUMENT", f, &[b"is a list: add or remove its items"]));
+            return Err(bare_fail(
+                "ERR_INVALID_ARGUMENT",
+                f,
+                &[b"is a list: add or remove its items"],
+            ));
         }
         if matches!(a, Action::Add(_, _) | Action::Remove(_, _)) && !fd.list {
-            return Err(bare_fail("ERR_INVALID_ARGUMENT", f, &[b"is single: set its value"]));
+            return Err(bare_fail(
+                "ERR_INVALID_ARGUMENT",
+                f,
+                &[b"is single: set its value"],
+            ));
         }
     }
 
@@ -427,23 +554,33 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
                 work.remove(&f);
                 work.fields.push(Field::block(&f, v.clone()));
             }
-            Action::Add(_, v) => {
-                match work.field_mut(&f) {
-                    Some(fd) if fd.shape == Shape::Line => {
-                        if fd.values.iter().any(|x| x == v) {
-                            return Err(bare_fail("ERR_INVALID_ARGUMENT", &f, &[b"already holds '", v, b"'"]));
-                        }
-                        fd.values.push(v.clone());
+            Action::Add(_, v) => match work.field_mut(&f) {
+                Some(fd) if fd.shape == Shape::Line => {
+                    if fd.values.iter().any(|x| x == v) {
+                        return Err(bare_fail(
+                            "ERR_INVALID_ARGUMENT",
+                            &f,
+                            &[b"already holds '", v, b"'"],
+                        ));
                     }
-                    _ => work.fields.push(Field::line(&f, vec![v.clone()])),
+                    fd.values.push(v.clone());
                 }
-            }
+                _ => work.fields.push(Field::line(&f, vec![v.clone()])),
+            },
             Action::Remove(_, v) => {
                 let Some(fd) = work.field_mut(&f).filter(|fd| fd.shape == Shape::Line) else {
-                    return Err(bare_fail("ERR_INVALID_ARGUMENT", &f, &[b"holds no item '", v, b"'"]));
+                    return Err(bare_fail(
+                        "ERR_INVALID_ARGUMENT",
+                        &f,
+                        &[b"holds no item '", v, b"'"],
+                    ));
                 };
                 let Some(j) = fd.values.iter().position(|x| x == v) else {
-                    return Err(bare_fail("ERR_INVALID_ARGUMENT", &f, &[b"holds no item '", v, b"'"]));
+                    return Err(bare_fail(
+                        "ERR_INVALID_ARGUMENT",
+                        &f,
+                        &[b"holds no item '", v, b"'"],
+                    ));
                 };
                 fd.values.remove(j);
                 if fd.values.is_empty() {
@@ -461,8 +598,19 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
     }
     for fd in &decl.fields {
         if fd.required && emptied.contains(&fd.name) && work.field(&fd.name).is_none() {
-            let how = if actions.iter().any(|a| matches!(a, Action::Unset(f) if f == &fd.name)) { "unset" } else { "remove" };
-            return Err(bare_fail("ERR_SCHEMA_VIOLATION", &fd.name, &[b"is required: ", how.as_bytes(), b" would leave it absent"]));
+            let how = if actions
+                .iter()
+                .any(|a| matches!(a, Action::Unset(f) if f == &fd.name))
+            {
+                "unset"
+            } else {
+                "remove"
+            };
+            return Err(bare_fail(
+                "ERR_SCHEMA_VIOLATION",
+                &fd.name,
+                &[b"is required: ", how.as_bytes(), b" would leave it absent"],
+            ));
         }
     }
     if create {
@@ -470,7 +618,11 @@ pub fn apply(decl: &Decl, old: &[u8], actions: &[Action], today: &[u8]) -> Resul
     }
     for fd in &decl.fields {
         if fd.required && work.field(&fd.name).is_none() {
-            return Err(bare_fail("ERR_SCHEMA_VIOLATION", &fd.name, &[b"is required and absent"]));
+            return Err(bare_fail(
+                "ERR_SCHEMA_VIOLATION",
+                &fd.name,
+                &[b"is required and absent"],
+            ));
         }
     }
     Ok(work.emit(&decl.names()))
@@ -486,7 +638,8 @@ fn fill_defaults(decl: &Decl, work: &mut Record, today: &[u8], dynamic: bool) {
             if !dynamic {
                 continue;
             }
-            work.fields.push(Field::line(&fd.name, vec![today.to_vec()]));
+            work.fields
+                .push(Field::line(&fd.name, vec![today.to_vec()]));
         } else {
             work.fields.push(Field::line(&fd.name, vec![def.clone()]));
         }
@@ -495,14 +648,16 @@ fn fill_defaults(decl: &Decl, work: &mut Record, today: &[u8], dynamic: bool) {
 
 /// The record with each absent field's static default filled for a read: never stored.
 pub fn effective(decl: &Decl, rec: &[u8]) -> Result<Vec<u8>, FieldFail> {
-    let mut work = records::parse(rec).map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
+    let mut work = records::parse(rec)
+        .map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
     fill_defaults(decl, &mut work, b"", false);
     Ok(work.emit(&decl.names()))
 }
 
 /// One line per field breaking the declaration, rc 1 when any: store-fields.awk's conforms.
 pub fn conforms(decl: &Decl, rec: &[u8]) -> Result<Vec<u8>, FieldFail> {
-    let work = records::parse(rec).map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
+    let work = records::parse(rec)
+        .map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
     let mut out = Vec::new();
     for fd in &decl.fields {
         let Some(f) = work.field(&fd.name) else {
@@ -512,18 +667,29 @@ pub fn conforms(decl: &Decl, rec: &[u8]) -> Result<Vec<u8>, FieldFail> {
             continue;
         };
         if fd.block && f.shape != Shape::Block {
-            out.extend_from_slice(&q(&[&fd.name, b": stored as a line where a block is declared\n"]));
+            out.extend_from_slice(&q(&[
+                &fd.name,
+                b": stored as a line where a block is declared\n",
+            ]));
             continue;
         }
         if !fd.block && f.shape == Shape::Block {
-            out.extend_from_slice(&q(&[&fd.name, b": stored as a block where a line is declared\n"]));
+            out.extend_from_slice(&q(&[
+                &fd.name,
+                b": stored as a block where a line is declared\n",
+            ]));
             continue;
         }
         if fd.block {
             continue;
         }
         if !fd.list && f.values.len() > 1 {
-            out.extend_from_slice(&q(&[&fd.name, b": holds ", f.values.len().to_string().as_bytes(), b" values where one is declared\n"]));
+            out.extend_from_slice(&q(&[
+                &fd.name,
+                b": holds ",
+                f.values.len().to_string().as_bytes(),
+                b" values where one is declared\n",
+            ]));
             continue;
         }
         if let Some((set, text)) = &fd.oneof {
@@ -571,14 +737,32 @@ mod tests {
 
     #[test]
     fn refuses_the_line_shape() {
-        assert_eq!(check(&["a: required line", "b\r: optional line"]), Err((2, "declaration line 2 holds a carriage return".into())));
-        assert_eq!(refused(&["a: required l\u{e9}ne\u{0}"]).as_str(), "field 'a': the shape clause is line or block, not 'l\u{e9}ne\u{0}'");
+        assert_eq!(
+            check(&["a: required line", "b\r: optional line"]),
+            Err((2, "declaration line 2 holds a carriage return".into()))
+        );
+        assert_eq!(
+            refused(&["a: required l\u{e9}ne\u{0}"]).as_str(),
+            "field 'a': the shape clause is line or block, not 'l\u{e9}ne\u{0}'"
+        );
         assert_eq!(check(&[""]), Err((1, "declaration line 1 is empty".into())));
         assert_eq!(refused(&[":x"]), format!("declaration line 1: {GRAMMAR}"));
-        assert_eq!(refused(&["nocolon"]), format!("declaration line 1: {GRAMMAR}"));
-        assert_eq!(refused(&["a:required line"]), format!("field 'a': {GRAMMAR}"));
-        assert_eq!(refused(&["a: required line "]), "field 'a': the line ends with a blank");
-        assert_eq!(refused(&["a: required  line"]), "field 'a': the line holds a doubled blank");
+        assert_eq!(
+            refused(&["nocolon"]),
+            format!("declaration line 1: {GRAMMAR}")
+        );
+        assert_eq!(
+            refused(&["a:required line"]),
+            format!("field 'a': {GRAMMAR}")
+        );
+        assert_eq!(
+            refused(&["a: required line "]),
+            "field 'a': the line ends with a blank"
+        );
+        assert_eq!(
+            refused(&["a: required  line"]),
+            "field 'a': the line holds a doubled blank"
+        );
         let bad = decl_check(&[&b"a: required \xff"[..]]).unwrap_err();
         assert_eq!(bad.message, b"declaration line 1 is not valid UTF-8");
     }
@@ -592,32 +776,74 @@ mod tests {
             "field 'id': the name is reserved (json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-)"
         );
         assert!(refused(&["add-x: required line"]).contains("the name is reserved"));
-        assert_eq!(check(&["a: required line", "a: optional line"]), Err((2, "field 'a': declared twice".into())));
+        assert_eq!(
+            check(&["a: required line", "a: optional line"]),
+            Err((2, "field 'a': declared twice".into()))
+        );
     }
 
     #[test]
     fn refuses_clauses() {
-        assert_eq!(refused(&["a: maybe line"]), "field 'a': the presence clause is required or optional, not 'maybe'");
-        assert_eq!(refused(&["a: required text"]), "field 'a': the shape clause is line or block, not 'text'");
-        assert_eq!(refused(&["a: required"]), "field 'a': the shape clause is line or block, not ''");
-        assert_eq!(refused(&["a: optional line one-of"]), "field 'a': the one-of clause names no value");
-        assert_eq!(refused(&["a: optional line one-of A||B"]), "field 'a': the one-of set 'A||B' holds an empty value");
+        assert_eq!(
+            refused(&["a: maybe line"]),
+            "field 'a': the presence clause is required or optional, not 'maybe'"
+        );
+        assert_eq!(
+            refused(&["a: required text"]),
+            "field 'a': the shape clause is line or block, not 'text'"
+        );
+        assert_eq!(
+            refused(&["a: required"]),
+            "field 'a': the shape clause is line or block, not ''"
+        );
+        assert_eq!(
+            refused(&["a: optional line one-of"]),
+            "field 'a': the one-of clause names no value"
+        );
+        assert_eq!(
+            refused(&["a: optional line one-of A||B"]),
+            "field 'a': the one-of set 'A||B' holds an empty value"
+        );
         assert_eq!(
             refused(&["a: optional line one-of A list"]),
             "field 'a': a clause after one-of ('list'): only a default may follow the one-of set"
         );
-        assert_eq!(refused(&["a: optional line default"]), "field 'a': the default clause takes a value");
-        assert_eq!(refused(&["a: optional line extra"]), format!("field 'a': unknown clause 'extra' ({GRAMMAR})"));
-        assert_eq!(refused(&["a: optional block list"]), "field 'a': a block field cannot be a list (no write form adds a block item)");
-        assert_eq!(refused(&["a: optional block one-of X"]), "field 'a': a block field takes no one-of set");
-        assert_eq!(refused(&["a: optional block default x"]), "field 'a': a block field takes no default");
-        assert_eq!(refused(&["a: optional line list default x"]), "field 'a': a list field takes no default");
+        assert_eq!(
+            refused(&["a: optional line default"]),
+            "field 'a': the default clause takes a value"
+        );
+        assert_eq!(
+            refused(&["a: optional line extra"]),
+            format!("field 'a': unknown clause 'extra' ({GRAMMAR})")
+        );
+        assert_eq!(
+            refused(&["a: optional block list"]),
+            "field 'a': a block field cannot be a list (no write form adds a block item)"
+        );
+        assert_eq!(
+            refused(&["a: optional block one-of X"]),
+            "field 'a': a block field takes no one-of set"
+        );
+        assert_eq!(
+            refused(&["a: optional block default x"]),
+            "field 'a': a block field takes no default"
+        );
+        assert_eq!(
+            refused(&["a: optional line list default x"]),
+            "field 'a': a list field takes no default"
+        );
         assert_eq!(
             refused(&["a: required line default x"]),
             "field 'a': a required field takes no default (a default fills an absent optional field)"
         );
-        assert_eq!(refused(&["a: optional line one-of X|today default today"]), "field 'a': a today default cannot satisfy a one-of set");
-        assert_eq!(refused(&["a: optional line one-of X|Y default Z"]), "field 'a': the default 'Z' is not one of X|Y");
+        assert_eq!(
+            refused(&["a: optional line one-of X|today default today"]),
+            "field 'a': a today default cannot satisfy a one-of set"
+        );
+        assert_eq!(
+            refused(&["a: optional line one-of X|Y default Z"]),
+            "field 'a': the default 'Z' is not one of X|Y"
+        );
     }
 
     #[test]
@@ -668,27 +894,60 @@ mod tests {
             "ERR_INVALID_ARGUMENT: field 'status': a line value holds a newline or a carriage return"
         );
         assert_eq!(
-            err(apply(&d, b"", &[Action::Set(b"tags".to_vec(), b"a".to_vec())], b"")),
+            err(apply(
+                &d,
+                b"",
+                &[Action::Set(b"tags".to_vec(), b"a".to_vec())],
+                b""
+            )),
             "ERR_INVALID_ARGUMENT: field 'tags' is a list: add or remove its items"
         );
         assert_eq!(
-            err(apply(&d, b"", &[Action::Add(b"tags".to_vec(), b"a".to_vec()), Action::Add(b"tags".to_vec(), b"a".to_vec())], b"")),
+            err(apply(
+                &d,
+                b"",
+                &[
+                    Action::Add(b"tags".to_vec(), b"a".to_vec()),
+                    Action::Add(b"tags".to_vec(), b"a".to_vec())
+                ],
+                b""
+            )),
             "ERR_INVALID_ARGUMENT: field 'tags' already holds 'a'"
         );
         assert_eq!(
-            err(apply(&d, b"", &[Action::Remove(b"tags".to_vec(), b"z".to_vec())], b"")),
+            err(apply(
+                &d,
+                b"",
+                &[Action::Remove(b"tags".to_vec(), b"z".to_vec())],
+                b""
+            )),
             "ERR_INVALID_ARGUMENT: field 'tags' holds no item 'z'"
         );
         assert_eq!(
-            err(apply(&d, b"", &[Action::Set(b"colour".to_vec(), b"red".to_vec())], b"")),
+            err(apply(
+                &d,
+                b"",
+                &[Action::Set(b"colour".to_vec(), b"red".to_vec())],
+                b""
+            )),
             "ERR_SCHEMA_VIOLATION: field 'colour' is not declared"
         );
         assert_eq!(
-            err(apply(&d, b"", &[Action::Set(b"status".to_vec(), b"MAYBE".to_vec())], b"")),
+            err(apply(
+                &d,
+                b"",
+                &[Action::Set(b"status".to_vec(), b"MAYBE".to_vec())],
+                b""
+            )),
             "ERR_SCHEMA_VIOLATION: field 'status': 'MAYBE' is not one of OPEN|PICKED|DROPPED"
         );
         assert_eq!(
-            err(apply(&d, b"", &[Action::Set(b"status".to_vec(), b"OPEN".to_vec())], b"")),
+            err(apply(
+                &d,
+                b"",
+                &[Action::Set(b"status".to_vec(), b"OPEN".to_vec())],
+                b""
+            )),
             "ERR_SCHEMA_VIOLATION: field 'what' is required and absent"
         );
         let old = b"what ::\n  x\nstatus: \"OPEN\"\n";
@@ -702,7 +961,12 @@ mod tests {
     fn a_block_body_holding_a_nul_refuses() {
         let d = decl();
         assert_eq!(
-            err(apply(&d, b"", &[Action::Block(b"what".to_vec(), b"a\0b".to_vec())], b"")),
+            err(apply(
+                &d,
+                b"",
+                &[Action::Block(b"what".to_vec(), b"a\0b".to_vec())],
+                b""
+            )),
             "ERR_INVALID_ARGUMENT: field 'what': the block body holds a NUL byte"
         );
     }
@@ -711,9 +975,18 @@ mod tests {
     fn effective_fills_static_defaults_only_and_conforms_names_the_breaks() {
         let d = decl();
         let old = b"what ::\n  x\ntags: \"a\"\ntags: \"b\"\nowner: \"me\"\n";
-        assert_eq!(effective(&d, old).unwrap(), b"what ::\n  x\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\"\nowner: \"me\"\n");
-        assert_eq!(conforms(&d, b"what ::\n  x\ncolour: \"red\"\n").unwrap(), b"colour: not declared (a leftover field)\n".to_vec());
+        assert_eq!(
+            effective(&d, old).unwrap(),
+            b"what ::\n  x\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\"\nowner: \"me\"\n"
+        );
+        assert_eq!(
+            conforms(&d, b"what ::\n  x\ncolour: \"red\"\n").unwrap(),
+            b"colour: not declared (a leftover field)\n".to_vec()
+        );
         let req = Decl::parse(&["what: required line", "owner: required line"]).unwrap();
-        assert_eq!(conforms(&req, b"what: \"x\"\n").unwrap(), b"owner: required and absent\n".to_vec());
+        assert_eq!(
+            conforms(&req, b"what: \"x\"\n").unwrap(),
+            b"owner: required and absent\n".to_vec()
+        );
     }
 }

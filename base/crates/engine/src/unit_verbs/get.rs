@@ -28,7 +28,9 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return unknown(b"get", path);
     }
     let path = path.clone();
-    let Some(sl) = path.iter().position(|&c| c == b'/') else { return malformed(&path) };
+    let Some(sl) = path.iter().position(|&c| c == b'/') else {
+        return malformed(&path);
+    };
     let unit = path[..sl].to_vec();
     if !wire::slug_ok(&unit) {
         return malformed(&path);
@@ -40,7 +42,9 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let id;
     match rest.split(|&c| c == b'/').next().unwrap_or_default() {
         k @ (b"task" | b"entry" | b"finding") => {
-            let Some(p) = rest.iter().position(|&c| c == b'/') else { return malformed(&path) };
+            let Some(p) = rest.iter().position(|&c| c == b'/') else {
+                return malformed(&path);
+            };
             kind = k;
             id = rest[p + 1..].to_vec();
             if !wire::slug_ok(&id) {
@@ -48,8 +52,12 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             }
         }
         b"lane" => {
-            let Some(r) = rest.strip_prefix(b"lane/") else { return malformed(&path) };
-            let Some(p) = r.iter().position(|&c| c == b'/') else { return malformed(&path) };
+            let Some(r) = rest.strip_prefix(b"lane/") else {
+                return malformed(&path);
+            };
+            let Some(p) = r.iter().position(|&c| c == b'/') else {
+                return malformed(&path);
+            };
             lane = r[..p].to_vec();
             if !wire::slug_ok(&lane) || lane.is_empty() {
                 return malformed(&path);
@@ -104,16 +112,37 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if a.rc != 0 {
         return wire::through(&a);
     }
-    let miss = wire::cat(&[b"get: error: '", &path[..], b"' not found (ERR_ENTITY_NOT_FOUND)"]);
+    let miss = wire::cat(&[
+        b"get: error: '",
+        &path[..],
+        b"' not found (ERR_ENTITY_NOT_FOUND)",
+    ]);
     let body = if json {
         match kind {
             b"claim" => {
-                let inp = Inputs { view: b"resolve".to_vec(), kind: b"claim".to_vec(), claim: id.clone(), miss: miss.clone(), unit: unit.clone(), ..Inputs::default() };
+                let inp = Inputs {
+                    view: b"resolve".to_vec(),
+                    kind: b"claim".to_vec(),
+                    claim: id.clone(),
+                    miss: miss.clone(),
+                    unit: unit.clone(),
+                    ..Inputs::default()
+                };
                 let one = match wire::view(&a.out, &inp) {
                     Ok(r) => r,
                     Err(rc) => return rc,
                 };
-                let mut o = wire::cat(&[b"{\"unit\":\"", &unit[..], b"\",\"lane\":\"", &lane, b"\",\"artifact\":\"", &art, b"\",\"section\":\"", &id, b"\",\"content\":\""]);
+                let mut o = wire::cat(&[
+                    b"{\"unit\":\"",
+                    &unit[..],
+                    b"\",\"lane\":\"",
+                    &lane,
+                    b"\",\"artifact\":\"",
+                    &art,
+                    b"\",\"section\":\"",
+                    &id,
+                    b"\",\"content\":\"",
+                ]);
                 o.extend_from_slice(&wire::jesc(&one.out));
                 o.extend_from_slice(b"\"}\n");
                 o
@@ -123,21 +152,43 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
                     line(&miss);
                     return 1;
                 };
-                wire::cat(&[b"{\"unit\":\"", &unit[..], b"\",\"lane\":\"", &lane, b"\",\"artifact\":\"journal\",\"entry\":", &obj, b"}\n"])
+                wire::cat(&[
+                    b"{\"unit\":\"",
+                    &unit[..],
+                    b"\",\"lane\":\"",
+                    &lane,
+                    b"\",\"artifact\":\"journal\",\"entry\":",
+                    &obj,
+                    b"}\n",
+                ])
             }
             _ => a.out.clone(),
         }
     } else {
         match kind {
             b"lane" => {
-                let inp = Inputs { view: if art == b"journal" { b"lane_journal".to_vec() } else { b"lane_doc".to_vec() }, ..Inputs::default() };
+                let inp = Inputs {
+                    view: if art == b"journal" {
+                        b"lane_journal".to_vec()
+                    } else {
+                        b"lane_doc".to_vec()
+                    },
+                    ..Inputs::default()
+                };
                 match wire::view(&a.out, &inp) {
                     Ok(r) => r.out,
                     Err(rc) => return rc,
                 }
             }
             _ => {
-                let inp = Inputs { view: b"resolve".to_vec(), kind: kind.to_vec(), claim: id.clone(), miss: miss.clone(), unit: unit.clone(), ..Inputs::default() };
+                let inp = Inputs {
+                    view: b"resolve".to_vec(),
+                    kind: kind.to_vec(),
+                    claim: id.clone(),
+                    miss: miss.clone(),
+                    unit: unit.clone(),
+                    ..Inputs::default()
+                };
                 match wire::view(&a.out, &inp) {
                     Ok(r) => r.out,
                     Err(rc) => return rc,
@@ -158,7 +209,11 @@ fn malformed(path: &[u8]) -> i32 {
 }
 
 fn absent(path: &[u8]) -> i32 {
-    line(&wire::cat(&[b"get: error: '", path, b"' not found (ERR_ENTITY_NOT_FOUND)"]));
+    line(&wire::cat(&[
+        b"get: error: '",
+        path,
+        b"' not found (ERR_ENTITY_NOT_FOUND)",
+    ]));
     1
 }
 
@@ -168,10 +223,18 @@ fn item_object(answer: &[u8], slug: &[u8]) -> Option<Vec<u8>> {
     let mut slugs: HashMap<usize, Vec<u8>> = HashMap::new();
     let flat = ctx_storage::json::flatten(answer).ok()?;
     for line in flat.split(|&c| c == b'\n') {
-        let Some(eq) = line.iter().position(|&c| c == b'=') else { continue };
-        let Some(rest) = line[..eq].strip_prefix(b"items.") else { continue };
-        let Some(dot) = rest.iter().position(|&c| c == b'.') else { continue };
-        let Ok(i) = String::from_utf8_lossy(&rest[..dot]).parse::<usize>() else { continue };
+        let Some(eq) = line.iter().position(|&c| c == b'=') else {
+            continue;
+        };
+        let Some(rest) = line[..eq].strip_prefix(b"items.") else {
+            continue;
+        };
+        let Some(dot) = rest.iter().position(|&c| c == b'.') else {
+            continue;
+        };
+        let Ok(i) = String::from_utf8_lossy(&rest[..dot]).parse::<usize>() else {
+            continue;
+        };
         match &rest[dot + 1..] {
             b"kind" => {
                 kind.insert(i, line[eq + 1..].to_vec());
@@ -247,7 +310,10 @@ mod tests {
     #[test]
     fn an_items_object_is_cut_whole() {
         let a = br#"{"items":[{"slug":"a","what":"x"},{"slug":"b","refs":[1,2]}],"next":1}"#;
-        assert_eq!(cut_object(a, 2).unwrap(), br#"{"slug":"b","refs":[1,2]}"#.to_vec());
+        assert_eq!(
+            cut_object(a, 2).unwrap(),
+            br#"{"slug":"b","refs":[1,2]}"#.to_vec()
+        );
         assert_eq!(cut_object(a, 3), None);
     }
 }

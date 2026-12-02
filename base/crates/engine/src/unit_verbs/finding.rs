@@ -12,7 +12,10 @@ use super::write_wire::{self, Payload};
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let Some(sub) = args.first() else {
-        return wire::usage(&[b"usage: ctx unit finding <subcommand> <unit> [args...]", b"subcommands: add, show, update, supersede, drop, list"]);
+        return wire::usage(&[
+            b"usage: ctx unit finding <subcommand> <unit> [args...]",
+            b"subcommands: add, show, update, supersede, drop, list",
+        ]);
     };
     let rest = &args[1..];
     match sub.as_slice() {
@@ -25,7 +28,11 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         // dispatch refuses an unknown word first, so only a dash first argument reaches this
         // arm: it is no subcommand slot, and the shell answered it with this line
         other if other.first() == Some(&b'-') => {
-            line(&cat(&[b"finding: error: unknown subcommand '", other, b"' (add, show, update, supersede, drop, list) (ERR_INVALID_ARGUMENT)"]));
+            line(&cat(&[
+                b"finding: error: unknown subcommand '",
+                other,
+                b"' (add, show, update, supersede, drop, list) (ERR_INVALID_ARGUMENT)",
+            ]));
             1
         }
         _ => 1,
@@ -40,8 +47,16 @@ fn next_value(rest: &[Vec<u8>], i: &mut usize) -> Option<Vec<u8>> {
 
 /// The uppercase NAME a new finding takes.
 fn valid_name(name: &[u8]) -> Option<i32> {
-    if name.is_empty() || !name.iter().all(|&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_') {
-        line(&cat(&[b"finding: error: finding name '", name, b"' must be uppercase alphanumeric and underscores only"]));
+    if name.is_empty()
+        || !name
+            .iter()
+            .all(|&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+    {
+        line(&cat(&[
+            b"finding: error: finding name '",
+            name,
+            b"' must be uppercase alphanumeric and underscores only",
+        ]));
         return Some(1);
     }
     None
@@ -49,8 +64,17 @@ fn valid_name(name: &[u8]) -> Option<i32> {
 
 /// The NAME a read or an update addresses: the legacy lowercase names stay addressable.
 fn read_name(name: &[u8]) -> Option<i32> {
-    if name.is_empty() || !name[0].is_ascii_alphanumeric() || !name.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')) {
-        line(&cat(&[b"finding: error: malformed finding NAME '", name, b"' (ERR_INVALID_ARGUMENT)"]));
+    if name.is_empty()
+        || !name[0].is_ascii_alphanumeric()
+        || !name
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+    {
+        line(&cat(&[
+            b"finding: error: malformed finding NAME '",
+            name,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]));
         return Some(1);
     }
     None
@@ -64,8 +88,18 @@ struct Flags {
     json: bool,
 }
 
-fn parse_flags(label: &[u8], rest: &[Vec<u8>], from: usize, supersedes_ok: bool) -> Result<Flags, i32> {
-    let mut f = Flags { summary: Vec::new(), supersedes: Vec::new(), refs: Vec::new(), json: false };
+fn parse_flags(
+    label: &[u8],
+    rest: &[Vec<u8>],
+    from: usize,
+    supersedes_ok: bool,
+) -> Result<Flags, i32> {
+    let mut f = Flags {
+        summary: Vec::new(),
+        supersedes: Vec::new(),
+        refs: Vec::new(),
+        json: false,
+    };
     let mut i = from;
     while i < rest.len() {
         let a = rest[i].as_slice();
@@ -158,7 +192,9 @@ fn add(root: &[u8], rest: &[Vec<u8>]) -> i32 {
         return rc;
     }
     let mut p = Payload::new(b"finding");
-    let mut staged = p.kv(root, b"summary", &f.summary).and_then(|_| stage_refs(root, &mut p, &f.refs));
+    let mut staged = p
+        .kv(root, b"summary", &f.summary)
+        .and_then(|_| stage_refs(root, &mut p, &f.refs));
     if !f.supersedes.is_empty() && staged.is_ok() {
         staged = p.kv(root, b"supersedes", &f.supersedes);
     }
@@ -210,7 +246,13 @@ fn show(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if json {
         return wire::ok(&a, &a.out);
     }
-    match wire::view(&a.out, &Inputs { view: b"finding_show".to_vec(), ..Inputs::default() }) {
+    match wire::view(
+        &a.out,
+        &Inputs {
+            view: b"finding_show".to_vec(),
+            ..Inputs::default()
+        },
+    ) {
         Ok(r) => wire::ok(&a, &r.out),
         Err(rc) => rc,
     }
@@ -247,7 +289,11 @@ fn update(root: &[u8], rest: &[Vec<u8>]) -> i32 {
         return 1;
     }
     let mut p = Payload::new(b"finding");
-    let mut staged = if f.summary.is_empty() { Ok(()) } else { p.kv(root, b"summary", &f.summary) };
+    let mut staged = if f.summary.is_empty() {
+        Ok(())
+    } else {
+        p.kv(root, b"summary", &f.summary)
+    };
     if !f.refs.is_empty() && staged.is_ok() {
         staged = stage_refs(root, &mut p, &f.refs);
     }
@@ -304,17 +350,32 @@ fn supersede(root: &[u8], rest: &[Vec<u8>]) -> i32 {
         return rc;
     }
     let mut p = Payload::new(b"finding");
-    if let Err(rc) = p.kv(root, b"summary", &f.summary).and_then(|_| stage_refs(root, &mut p, &f.refs)) {
+    if let Err(rc) = p
+        .kv(root, b"summary", &f.summary)
+        .and_then(|_| stage_refs(root, &mut p, &f.refs))
+    {
         return rc;
     }
-    let a = wire::call(root, b"finding.supersede", unit, &[old_name.clone(), new_name.clone()], p.into_map());
+    let a = wire::call(
+        root,
+        b"finding.supersede",
+        unit,
+        &[old_name.clone(), new_name.clone()],
+        p.into_map(),
+    );
     if a.rc != 0 {
         return wire::through(&a);
     }
     if f.json {
         return wire::ok(&a, &a.out);
     }
-    out(&cat(&[b"finding superseded: ", old_name, b" by ", new_name, b"\n"]));
+    out(&cat(&[
+        b"finding superseded: ",
+        old_name,
+        b" by ",
+        new_name,
+        b"\n",
+    ]));
     let _ = std::io::stderr().write_all(&a.err);
     0
 }
@@ -377,14 +438,26 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if let Some(rc) = write_wire::scratch(root) {
         return rc;
     }
-    let a = wire::call(root, b"finding.list", unit, &[which.to_vec()], HashMap::new());
+    let a = wire::call(
+        root,
+        b"finding.list",
+        unit,
+        &[which.to_vec()],
+        HashMap::new(),
+    );
     if a.rc != 0 {
         return wire::through(&a);
     }
     if json {
         return wire::ok(&a, &a.out);
     }
-    match wire::view(&a.out, &Inputs { view: b"finding_list".to_vec(), ..Inputs::default() }) {
+    match wire::view(
+        &a.out,
+        &Inputs {
+            view: b"finding_list".to_vec(),
+            ..Inputs::default()
+        },
+    ) {
         Ok(r) => wire::ok(&a, &r.out),
         Err(rc) => rc,
     }

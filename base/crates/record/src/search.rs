@@ -2,8 +2,8 @@
 //! text, a column-0 comment never matching; one result per matching entity and section, in
 //! record order, its snippet the first matching line, every exact result scoring 0.
 
-use crate::model::next_kind;
 use crate::engine::Engine;
+use crate::model::next_kind;
 use crate::store::Fail;
 use crate::text::q_join;
 
@@ -35,7 +35,10 @@ impl<'a> S<'a> {
     }
 
     fn line(&mut self, t: &[u8]) {
-        if t.first() == Some(&b'@') && t.get(1).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-') {
+        if t.first() == Some(&b'@')
+            && t.get(1)
+                .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')
+        {
             let rest = &t[1..];
             let mut ws = rest.split(|&c| c == b' ' || c == b'\t');
             let ty = ws.next().unwrap_or_default();
@@ -63,7 +66,11 @@ impl<'a> S<'a> {
         if self.entity != b"all" && self.entity != self.cur_type {
             return;
         }
-        let k = (self.cur_type.clone(), self.cur_id.clone(), self.section.clone());
+        let k = (
+            self.cur_type.clone(),
+            self.cur_id.clone(),
+            self.section.clone(),
+        );
         if !self.seen.insert(k) {
             return;
         }
@@ -72,7 +79,12 @@ impl<'a> S<'a> {
             return;
         }
         let sn = snippet(t);
-        self.shown.push((self.cur_type.clone(), self.cur_id.clone(), self.section.clone(), sn));
+        self.shown.push((
+            self.cur_type.clone(),
+            self.cur_id.clone(),
+            self.section.clone(),
+            sn,
+        ));
     }
 
     fn text(&mut self, text: &[u8]) {
@@ -84,10 +96,16 @@ impl<'a> S<'a> {
 
 fn snippet(t: &[u8]) -> Vec<u8> {
     let mut sn = t;
-    while sn.first().is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) {
+    while sn
+        .first()
+        .is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n'))
+    {
         sn = &sn[1..];
     }
-    while sn.last().is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) {
+    while sn
+        .last()
+        .is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n'))
+    {
         sn = &sn[..sn.len() - 1];
     }
     let mut i = 0;
@@ -121,7 +139,12 @@ fn contains_ci(hay: &[u8], needle: &[u8]) -> bool {
     if hay.len() < needle.len() {
         return false;
     }
-    (0..=hay.len() - needle.len()).any(|i| hay[i..i + needle.len()].iter().map(|c| c.to_ascii_lowercase()).eq(needle.iter().copied()))
+    (0..=hay.len() - needle.len()).any(|i| {
+        hay[i..i + needle.len()]
+            .iter()
+            .map(|c| c.to_ascii_lowercase())
+            .eq(needle.iter().copied())
+    })
 }
 
 pub fn run(e: &mut Engine) -> Result<Vec<u8>, Fail> {
@@ -132,33 +155,88 @@ pub fn run(e: &mut Engine) -> Result<Vec<u8>, Fail> {
     for a in &e.args {
         if let Some(v) = a.strip_prefix(b"--limit=") {
             if v.is_empty() || !v.iter().all(u8::is_ascii_digit) {
-                return Err(e.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"--limit takes a number, 0 for every result: '", v, b"'"])));
+                return Err(e.refuse(
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &q_join(&[b"--limit takes a number, 0 for every result: '", v, b"'"]),
+                ));
             }
             limit = String::from_utf8_lossy(v).parse().unwrap_or(0);
         } else if let Some(v) = a.strip_prefix(b"--entity=") {
-            if !matches!(v, b"all" | b"session" | b"task" | b"entry" | b"finding" | b"lane" | b"lane_entry") {
-                return Err(e.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"unknown entity type '", v, b"' (session, task, entry, finding, lane, lane_entry, all)"])));
+            if !matches!(
+                v,
+                b"all" | b"session" | b"task" | b"entry" | b"finding" | b"lane" | b"lane_entry"
+            ) {
+                return Err(e.refuse(
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &q_join(&[
+                        b"unknown entity type '",
+                        v,
+                        b"' (session, task, entry, finding, lane, lane_entry, all)",
+                    ]),
+                ));
             }
             entity = v.to_vec();
         } else if let Some(v) = a.strip_prefix(b"--mode=") {
-            if !v.is_empty() && (!v[0].is_ascii_lowercase() || !v.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))) {
-                return Err(e.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"malformed mode '", v, b"'"])));
+            if !v.is_empty()
+                && (!v[0].is_ascii_lowercase()
+                    || !v.iter().all(|&c| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-')
+                    }))
+            {
+                return Err(e.refuse(
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &q_join(&[b"malformed mode '", v, b"'"]),
+                ));
             }
             mode = v.to_vec();
         } else {
-            return Err(e.refuse(1, b"ERR_INVALID_ARGUMENT", &q_join(&[b"unknown option '", a, b"'"])));
+            return Err(e.refuse(
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &q_join(&[b"unknown option '", a, b"'"]),
+            ));
         }
     }
     if mode != b"exact" {
-        return Err(e.refuse(1, b"ERR_CAPABILITY_UNSUPPORTED", &q_join(&[b"mode '", &mode, b"' is not supported; answerable modes: exact"])));
+        return Err(e.refuse(
+            1,
+            b"ERR_CAPABILITY_UNSUPPORTED",
+            &q_join(&[
+                b"mode '",
+                &mode,
+                b"' is not supported; answerable modes: exact",
+            ]),
+        ));
     }
     e.fetch_unit_public(&u, true)?;
     let query = e.pv(b"query").unwrap_or_default();
-    if !query.iter().any(|&c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n')) {
+    if !query
+        .iter()
+        .any(|&c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n'))
+    {
         return Err(e.refuse(1, b"ERR_INVALID_ARGUMENT", b"the search query is empty"));
     }
-    let mut s = S { e, q: query.iter().map(|c| c.to_ascii_lowercase()).collect(), entity, limit, total: 0, shown: Vec::new(), seen: std::collections::HashSet::new(), cur_type: Vec::new(), cur_id: Vec::new(), section: Vec::new(), lane: Vec::new() };
-    for (part, sec) in [(&b"backlog"[..], &b"backlog"[..]), (b"knowledge", b"knowledge"), (b"journal", b"journal")] {
+    let mut s = S {
+        e,
+        q: query.iter().map(|c| c.to_ascii_lowercase()).collect(),
+        entity,
+        limit,
+        total: 0,
+        shown: Vec::new(),
+        seen: std::collections::HashSet::new(),
+        cur_type: Vec::new(),
+        cur_id: Vec::new(),
+        section: Vec::new(),
+        lane: Vec::new(),
+    };
+    for (part, sec) in [
+        (&b"backlog"[..], &b"backlog"[..]),
+        (b"knowledge", b"knowledge"),
+        (b"journal", b"journal"),
+    ] {
         s.start(sec, b"");
         let art = s.e.art(&u, part);
         if let Some(p) = &art.preamble {
@@ -169,9 +247,18 @@ pub fn run(e: &mut Engine) -> Result<Vec<u8>, Fail> {
             s.text(&text);
         }
     }
-    let lanes: Vec<Vec<u8>> = s.e.lanes.iter().filter(|(x, _)| x == &u).map(|(_, l)| l.clone()).collect();
+    let lanes: Vec<Vec<u8>> =
+        s.e.lanes
+            .iter()
+            .filter(|(x, _)| x == &u)
+            .map(|(_, l)| l.clone())
+            .collect();
     for l in lanes {
-        for (part, sec) in [(b"recipe".as_slice(), b"lane_recipe".as_slice()), (b"journal".as_slice(), b"lane_journal".as_slice()), (b"report".as_slice(), b"lane_report".as_slice())] {
+        for (part, sec) in [
+            (b"recipe".as_slice(), b"lane_recipe".as_slice()),
+            (b"journal".as_slice(), b"lane_journal".as_slice()),
+            (b"report".as_slice(), b"lane_report".as_slice()),
+        ] {
             let sk = q_join(&[b"lane/", &l, b"/", part]);
             s.start(sec, &l);
             let art = s.e.art(&u, &sk);
@@ -191,7 +278,15 @@ pub fn run(e: &mut Engine) -> Result<Vec<u8>, Fail> {
             }
         }
     }
-    let mut o = q_join(&[b"{\"unit\":", &crate::text::jstr(&u), b",\"query\":", &crate::text::jstr(&query), b",\"mode\":\"exact\",\"total_matches\":", s.total.to_string().as_bytes(), b",\"results\":["]);
+    let mut o = q_join(&[
+        b"{\"unit\":",
+        &crate::text::jstr(&u),
+        b",\"query\":",
+        &crate::text::jstr(&query),
+        b",\"mode\":\"exact\",\"total_matches\":",
+        s.total.to_string().as_bytes(),
+        b",\"results\":[",
+    ]);
     for (i, (ty, id, sec, snip)) in s.shown.iter().enumerate() {
         if i > 0 {
             o.push(b',');

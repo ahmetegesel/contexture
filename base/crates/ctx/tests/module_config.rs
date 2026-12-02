@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 fn workspace(name: &str) -> PathBuf {
-    let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("module-config").join(name);
+    let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("module-config")
+        .join(name);
     let _ = fs::remove_dir_all(&w);
     fs::create_dir_all(w.join(".contexture/tmp")).unwrap();
     let ctx = w.join(".contexture/ctx");
@@ -65,11 +67,19 @@ fn a_commandless_module_answers_every_config_verb_and_the_help_forms() {
 
     let top = run(&ws, &["help"]);
     assert_eq!(top.status.code(), Some(0), "{}", err(&top));
-    assert!(!text(&top).contains("knobs"), "a config only module stays unlisted: {}", text(&top));
+    assert!(
+        !text(&top).contains("knobs"),
+        "a config only module stays unlisted: {}",
+        text(&top)
+    );
     for args in [&["knobs"][..], &["knobs", "help"][..]] {
         let o = run(&ws, args);
         assert_eq!(o.status.code(), Some(1), "{args:?}: {}", text(&o));
-        assert!(err(&o).contains("unknown command: knobs"), "{args:?}: {}", err(&o));
+        assert!(
+            err(&o).contains("unknown command: knobs"),
+            "{args:?}: {}",
+            err(&o)
+        );
     }
 
     let table = run(&ws, &["knobs", "config"]);
@@ -87,23 +97,38 @@ fn a_commandless_module_answers_every_config_verb_and_the_help_forms() {
 
     let load = run(&ws, &["knobs", "config", "load"]);
     assert_eq!(load.status.code(), Some(0));
-    assert_eq!(text(&load), "knobs.mode: fast (default)\nknobs.retries: 3 (default)\n");
+    assert_eq!(
+        text(&load),
+        "knobs.mode: fast (default)\nknobs.retries: 3 (default)\n"
+    );
 
-    assert_eq!(text(&run(&ws, &["knobs", "config", "get", "mode"])), "fast\n");
+    assert_eq!(
+        text(&run(&ws, &["knobs", "config", "get", "mode"])),
+        "fast\n"
+    );
     let set = run(&ws, &["knobs", "config", "set", "mode", "slow"]);
     assert_eq!(set.status.code(), Some(0), "{}", err(&set));
     assert_eq!(text(&set), "");
-    assert_eq!(text(&run(&ws, &["knobs", "config", "get", "mode"])), "slow\n");
+    assert_eq!(
+        text(&run(&ws, &["knobs", "config", "get", "mode"])),
+        "slow\n"
+    );
     assert_eq!(text(&run(&ws, &["config", "get", "knobs.mode"])), "slow\n");
 
     let bad = run(&ws, &["knobs", "config", "set", "retries", "10"]);
     assert_eq!(bad.status.code(), Some(1));
     assert!(err(&bad).contains("ERR_SCHEMA_VIOLATION"), "{}", err(&bad));
-    assert_eq!(text(&run(&ws, &["knobs", "config", "get", "retries"])), "3\n");
+    assert_eq!(
+        text(&run(&ws, &["knobs", "config", "get", "retries"])),
+        "3\n"
+    );
     let unset = run(&ws, &["knobs", "config", "unset", "retries"]);
     assert_eq!(unset.status.code(), Some(0), "{}", err(&unset));
     assert_eq!(text(&unset), "");
-    assert_eq!(text(&run(&ws, &["knobs", "config", "get", "retries"])), "3\n");
+    assert_eq!(
+        text(&run(&ws, &["knobs", "config", "get", "retries"])),
+        "3\n"
+    );
 
     let schema = run(&ws, &["knobs", "config", "schema"]);
     assert_eq!(schema.status.code(), Some(0));
@@ -127,12 +152,23 @@ fn a_commandless_module_answers_every_config_verb_and_the_help_forms() {
     let section = run(&ws, &["knobs", "help", "config", "get"]);
     assert_eq!(section.status.code(), Some(0));
     assert_eq!(text(&section), "ctx knobs config get: read one configuration value\n\nusage: ctx knobs config get <key>\nread one configuration value for knobs using its local key name\n");
-    assert_eq!(text(&run(&ws, &["knobs", "config", "get", "-h"])), text(&section));
+    assert_eq!(
+        text(&run(&ws, &["knobs", "config", "get", "-h"])),
+        text(&section)
+    );
 
     let unknown = run(&ws, &["knobs", "config", "bogus"]);
     assert_eq!(unknown.status.code(), Some(1));
-    assert!(err(&unknown).contains("unknown subcommand: bogus"), "{}", err(&unknown));
-    assert!(err(&unknown).contains("usage: ctx knobs config <subcommand>"), "{}", err(&unknown));
+    assert!(
+        err(&unknown).contains("unknown subcommand: bogus"),
+        "{}",
+        err(&unknown)
+    );
+    assert!(
+        err(&unknown).contains("usage: ctx knobs config <subcommand>"),
+        "{}",
+        err(&unknown)
+    );
 }
 
 #[test]
@@ -154,10 +190,19 @@ fn a_listed_module_lists_the_config_verb_and_keeps_its_own_commands() {
 
     let table = run(&ws, &["tuner", "help"]);
     assert_eq!(table.status.code(), Some(0), "{}", err(&table));
-    assert!(text(&table).contains("config     module configuration (load, get, set, unset, schema)"), "{}", text(&table));
+    assert!(
+        text(&table).contains("config     module configuration (load, get, set, unset, schema)"),
+        "{}",
+        text(&table)
+    );
     assert_eq!(text(&run(&ws, &["tuner", "tune"])), "tuned\n");
     assert_eq!(text(&run(&ws, &["tuner", "config", "get", "level"])), "2\n");
-    assert_eq!(run(&ws, &["tuner", "config", "set", "level", "5"]).status.code(), Some(0));
+    assert_eq!(
+        run(&ws, &["tuner", "config", "set", "level", "5"])
+            .status
+            .code(),
+        Some(0)
+    );
     assert_eq!(text(&run(&ws, &["tuner", "config", "get", "level"])), "5\n");
 }
 
@@ -168,13 +213,20 @@ fn the_refusals_are_line_numbered_and_write_nothing() {
         &ws,
         "noschema",
         "# summary: no schema\n# command: hi ./bin/hi\n# config: owner\n",
-        &[("bin/hi", "#!/bin/sh\necho hi\n", 0o755), ("help/hi", "summary: hi\n", 0o644)],
+        &[
+            ("bin/hi", "#!/bin/sh\necho hi\n", 0o755),
+            ("help/hi", "summary: hi\n", 0o644),
+        ],
     );
     module(
         &ws,
         "cfgcmd",
         "# summary: own config\n# command: config ./bin/config\n# config: owner\n",
-        &[("bin/config", "#!/bin/sh\necho own\n", 0o755), ("help/config", "summary: own config\n", 0o644), ("config", "mode: optional string\n", 0o644)],
+        &[
+            ("bin/config", "#!/bin/sh\necho own\n", 0o755),
+            ("help/config", "summary: own config\n", 0o644),
+            ("config", "mode: optional string\n", 0o644),
+        ],
     );
     let top = run(&ws, &["help"]);
     assert_eq!(top.status.code(), Some(0), "{}", err(&top));
@@ -191,9 +243,16 @@ fn the_refusals_are_line_numbered_and_write_nothing() {
     for name in ["noschema", "cfgcmd"] {
         let o = run(&ws, &[name, "config"]);
         assert_eq!(o.status.code(), Some(1), "{name}: {}", text(&o));
-        assert!(err(&o).contains(&format!("unknown command: {name}")), "{name}: {}", err(&o));
+        assert!(
+            err(&o).contains(&format!("unknown command: {name}")),
+            "{name}: {}",
+            err(&o)
+        );
     }
-    assert!(!ws.join(".contexture/config").exists(), "a refused module writes no configuration");
+    assert!(
+        !ws.join(".contexture/config").exists(),
+        "a refused module writes no configuration"
+    );
 }
 
 #[test]
@@ -203,17 +262,27 @@ fn a_module_without_the_line_answers_no_config_verb_and_a_declared_config_comman
         &ws,
         "plain",
         "# summary: the plain module\n# command: go ./bin/go\n",
-        &[("bin/go", "#!/bin/sh\necho gone\n", 0o755), ("help/go", "summary: go\n", 0o644)],
+        &[
+            ("bin/go", "#!/bin/sh\necho gone\n", 0o755),
+            ("help/go", "summary: go\n", 0o644),
+        ],
     );
     module(
         &ws,
         "own",
         "# summary: the own module\n# command: config ./bin/config\n",
-        &[("bin/config", "#!/bin/sh\necho own config\n", 0o755), ("help/config", "summary: own config\n", 0o644)],
+        &[
+            ("bin/config", "#!/bin/sh\necho own config\n", 0o755),
+            ("help/config", "summary: own config\n", 0o644),
+        ],
     );
     let plain = run(&ws, &["plain", "config"]);
     assert_eq!(plain.status.code(), Some(1));
-    assert!(err(&plain).contains("unknown verb: config"), "{}", err(&plain));
+    assert!(
+        err(&plain).contains("unknown verb: config"),
+        "{}",
+        err(&plain)
+    );
     let own = run(&ws, &["own", "config"]);
     assert_eq!(own.status.code(), Some(0), "{}", err(&own));
     assert_eq!(text(&own), "own config\n");

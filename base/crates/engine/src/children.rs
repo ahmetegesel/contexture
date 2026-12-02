@@ -11,7 +11,9 @@ use std::process::{Child, Command, ExitStatus};
 use std::sync::{Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
 
-use ctx_storage::sys::{alive_since, is_dir, kill_group, mkdir_p, names, path_of, q, remove_scratch, remove_tree};
+use ctx_storage::sys::{
+    alive_since, is_dir, kill_group, mkdir_p, names, path_of, q, remove_scratch, remove_tree,
+};
 
 const TERM: i32 = 15;
 const KILL: i32 = 9;
@@ -33,29 +35,60 @@ pub fn status_rc(s: ExitStatus) -> i32 {
 fn leader(pid: i32) -> Option<(i32, Vec<u8>)> {
     use std::os::raw::{c_int, c_void};
     extern "C" {
-        fn proc_pidinfo(pid: c_int, flavor: c_int, arg: u64, buffer: *mut c_void, size: c_int) -> c_int;
+        fn proc_pidinfo(
+            pid: c_int,
+            flavor: c_int,
+            arg: u64,
+            buffer: *mut c_void,
+            size: c_int,
+        ) -> c_int;
     }
     const PROC_PIDTBSDINFO: c_int = 3;
     const SIZE: usize = 136;
     let mut b = [0u8; SIZE];
     // SAFETY: the buffer holds the proc_bsdinfo record the flavor fills, its size given
-    let n = unsafe { proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, b.as_mut_ptr() as *mut c_void, SIZE as c_int) };
+    let n = unsafe {
+        proc_pidinfo(
+            pid,
+            PROC_PIDTBSDINFO,
+            0,
+            b.as_mut_ptr() as *mut c_void,
+            SIZE as c_int,
+        )
+    };
     if n != SIZE as c_int {
         return None;
     }
     let u32_at = |o: usize| u32::from_ne_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
-    let u64_at = |o: usize| u64::from_ne_bytes([b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7]]);
+    let u64_at = |o: usize| {
+        u64::from_ne_bytes([
+            b[o],
+            b[o + 1],
+            b[o + 2],
+            b[o + 3],
+            b[o + 4],
+            b[o + 5],
+            b[o + 6],
+            b[o + 7],
+        ])
+    };
     if u32_at(12) as i32 != pid {
         return None;
     }
-    Some((u32_at(100) as i32, format!("{}.{:06}", u64_at(120), u64_at(128)).into_bytes()))
+    Some((
+        u32_at(100) as i32,
+        format!("{}.{:06}", u64_at(120), u64_at(128)).into_bytes(),
+    ))
 }
 
 #[cfg(target_os = "linux")]
 fn leader(pid: i32) -> Option<(i32, Vec<u8>)> {
     let b = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
     let close = b.iter().rposition(|&c| c == b')')?;
-    let f: Vec<&[u8]> = b[close + 1..].split(|&c| c == b' ').filter(|w| !w.is_empty()).collect();
+    let f: Vec<&[u8]> = b[close + 1..]
+        .split(|&c| c == b' ')
+        .filter(|w| !w.is_empty())
+        .collect();
     let group = std::str::from_utf8(f.get(2)?).ok()?.parse::<i32>().ok()?;
     Some((group, f.get(19)?.to_vec()))
 }
@@ -74,8 +107,14 @@ pub fn start_of(pid: i32) -> Option<Vec<u8>> {
 /// The group's note in the folder: '<group> <leader start>', '-' when the leader's start could
 /// not be read.
 pub fn note(folder: &[u8], group: i32) {
-    let start = leader(group).filter(|(g, _)| *g == group).map(|(_, s)| s).unwrap_or_else(|| b"-".to_vec());
-    let _ = std::fs::write(path_of(&q(&[folder, b"/held"])), q(&[group.to_string().as_bytes(), b" ", &start, b"\n"]));
+    let start = leader(group)
+        .filter(|(g, _)| *g == group)
+        .map(|(_, s)| s)
+        .unwrap_or_else(|| b"-".to_vec());
+    let _ = std::fs::write(
+        path_of(&q(&[folder, b"/held"])),
+        q(&[group.to_string().as_bytes(), b" ", &start, b"\n"]),
+    );
 }
 
 /// A dead run's noted group stopped by KILL only while its leader is still the noted process: a
@@ -84,13 +123,26 @@ pub fn note(folder: &[u8], group: i32) {
 /// name a later group whose own leader exited), so each is left running and said; a group no
 /// process holds any more needs nothing.
 pub fn stop_noted(folder: &[u8]) {
-    let Ok(b) = std::fs::read(path_of(&q(&[folder, b"/held"]))) else { return };
-    let mut w = b.split(|&c| c == b' ' || c == b'\n' || c == b'\r').filter(|w| !w.is_empty());
-    let Some(group) = w.next().and_then(|g| std::str::from_utf8(g).ok()?.parse::<i32>().ok()).filter(|&g| g > 1) else { return };
+    let Ok(b) = std::fs::read(path_of(&q(&[folder, b"/held"]))) else {
+        return;
+    };
+    let mut w = b
+        .split(|&c| c == b' ' || c == b'\n' || c == b'\r')
+        .filter(|w| !w.is_empty());
+    let Some(group) = w
+        .next()
+        .and_then(|g| std::str::from_utf8(g).ok()?.parse::<i32>().ok())
+        .filter(|&g| g > 1)
+    else {
+        return;
+    };
     let noted = w.next().unwrap_or(b"-");
     let left = |why: &str| {
         use std::io::Write;
-        let _ = writeln!(std::io::stderr(), "ctx: left process group {group} running: {why}");
+        let _ = writeln!(
+            std::io::stderr(),
+            "ctx: left process group {group} running: {why}"
+        );
     };
     match leader(group) {
         Some((_, start)) if noted != b"-" && start == noted => kill_group(group, KILL),
@@ -149,7 +201,9 @@ fn kill_pid(pid: i32, sig: i32) {
 /// (verb.<pid>.*) and the package installer's and uninstaller's (pkg-install.<pid>.*,
 /// pkg-uninstall.<pid>.*); the pid of a name, when it is one.
 fn run_pid(name: &[u8]) -> Option<&[u8]> {
-    let rest = [&b"verb."[..], b"pkg-install.", b"pkg-uninstall."].iter().find_map(|p| name.strip_prefix(*p))?;
+    let rest = [&b"verb."[..], b"pkg-install.", b"pkg-uninstall."]
+        .iter()
+        .find_map(|p| name.strip_prefix(*p))?;
     let pid = rest.split(|&c| c == b'.').next().unwrap_or_default();
     (!pid.is_empty() && pid.iter().all(u8::is_ascii_digit)).then_some(pid)
 }
@@ -175,8 +229,17 @@ pub fn scratch_root(tmp: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     sweep(tmp);
-    let epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    Some(q(&[tmp, b"/verb.", std::process::id().to_string().as_bytes(), b".", epoch.to_string().as_bytes()]))
+    let epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    Some(q(&[
+        tmp,
+        b"/verb.",
+        std::process::id().to_string().as_bytes(),
+        b".",
+        epoch.to_string().as_bytes(),
+    ]))
 }
 
 /// What a signal to the engine stops and removes: the running child (its group or job, or the
@@ -188,7 +251,12 @@ struct Current {
     clean: Vec<Vec<u8>>,
 }
 
-static CURRENT: Mutex<Current> = Mutex::new(Current { pid: 0, group: 0, job: 0, clean: Vec::new() });
+static CURRENT: Mutex<Current> = Mutex::new(Current {
+    pid: 0,
+    group: 0,
+    job: 0,
+    clean: Vec::new(),
+});
 static TRAPS: Once = Once::new();
 
 fn current() -> MutexGuard<'static, Current> {
@@ -290,7 +358,12 @@ fn foreground_terminal() -> bool {
     false
 }
 
-fn wait(c: &mut Command, note_dir: &[u8], bound: Option<Duration>, terminal: bool) -> std::io::Result<End> {
+fn wait(
+    c: &mut Command,
+    note_dir: &[u8],
+    bound: Option<Duration>,
+    terminal: bool,
+) -> std::io::Result<End> {
     let solo = terminal && foreground_terminal();
     let mut child = {
         let mut cur = current();
@@ -394,7 +467,8 @@ fn spawn(c: &mut Command, _own_group: bool) -> std::io::Result<(Child, usize)> {
 #[cfg(windows)]
 fn new_job() -> std::io::Result<usize> {
     use windows_sys::Win32::System::JobObjects::{
-        CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
     // SAFETY: the job handle is null-checked; the one information record is sized as its type
     unsafe {
@@ -404,7 +478,12 @@ fn new_job() -> std::io::Result<usize> {
         }
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        let ok = SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const _, std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32);
+        let ok = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const _,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
         if ok == 0 {
             let e = std::io::Error::last_os_error();
             windows_sys::Win32::Foundation::CloseHandle(job);
@@ -460,14 +539,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let helper = dir.join("helper.cmd");
-        std::fs::write(&helper, "@echo off\r\nstart /b ping -n 20 127.0.0.1 >nul\r\nping -n 20 127.0.0.1 >nul\r\n").unwrap();
+        std::fs::write(
+            &helper,
+            "@echo off\r\nstart /b ping -n 20 127.0.0.1 >nul\r\nping -n 20 127.0.0.1 >nul\r\n",
+        )
+        .unwrap();
         let mut c = std::process::Command::new("cmd");
         c.args(["/C", helper.to_str().unwrap()]);
         let note = ctx_storage::sys::os_bytes(dir.as_os_str());
         let t = Instant::now();
-        let end = crate::children::bounded(&mut c, &note, Some(Duration::from_millis(300))).unwrap();
+        let end =
+            crate::children::bounded(&mut c, &note, Some(Duration::from_millis(300))).unwrap();
         assert!(matches!(end, crate::children::End::Over));
-        assert!(t.elapsed() < Duration::from_secs(5), "the child and its grandchild stopped in {:?}", t.elapsed());
+        assert!(
+            t.elapsed() < Duration::from_secs(5),
+            "the child and its grandchild stopped in {:?}",
+            t.elapsed()
+        );
     }
 
     #[test]

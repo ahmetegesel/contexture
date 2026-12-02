@@ -63,7 +63,21 @@ fn token(c: u8) -> bool {
 }
 
 const FIELDS: &[&[u8]] = &[
-    b"summary", b"version", b"kind", b"part", b"driver", b"format", b"category", b"pitch", b"when", b"os", b"needs", b"probe", b"binary", b"tags", b"description",
+    b"summary",
+    b"version",
+    b"kind",
+    b"part",
+    b"driver",
+    b"format",
+    b"category",
+    b"pitch",
+    b"when",
+    b"os",
+    b"needs",
+    b"probe",
+    b"binary",
+    b"tags",
+    b"description",
 ];
 
 /// package_file_parse: the manifest's fields, or the refusal (the text after
@@ -91,7 +105,10 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                 m.description.extend_from_slice(r);
                 m.description.push(b'\n');
             } else {
-                return Err(at(n, b"the description block takes only # lines to the end of the file"));
+                return Err(at(
+                    n,
+                    b"the description block takes only # lines to the end of the file",
+                ));
             }
             continue;
         }
@@ -101,8 +118,12 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
         if line == b"#" {
             continue;
         }
-        let Some(rest) = line.strip_prefix(b"# ") else { return Err(at(n, b"not a # header line")) };
-        let field = FIELDS.iter().find(|f| rest.starts_with(f) && rest.get(f.len()) == Some(&b':'));
+        let Some(rest) = line.strip_prefix(b"# ") else {
+            return Err(at(n, b"not a # header line"));
+        };
+        let field = FIELDS
+            .iter()
+            .find(|f| rest.starts_with(f) && rest.get(f.len()) == Some(&b':'));
         let Some(&field) = field else {
             if rest.starts_with(b"requires:") {
                 return Err(at(n, b"requires is reserved and refused"));
@@ -131,7 +152,10 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
             if after.starts_with(b" ") {
                 return Err(at(n, b"the description marker carries no value"));
             }
-            return Err(at(n, b"malformed field line (expected '# <field>: <value>')"));
+            return Err(at(
+                n,
+                b"malformed field line (expected '# <field>: <value>')",
+            ));
         }
         let Some(value) = after.strip_prefix(b" ") else {
             return Err(at(
@@ -149,7 +173,9 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                     (true, b"os") => b"the os field is empty",
                     (true, b"needs") => b"the needs field is empty",
                     (true, b"probe") => b"the probe field is empty",
-                    (true, b"binary") => b"the binary line takes <installed path> <platform> <file>",
+                    (true, b"binary") => {
+                        b"the binary line takes <installed path> <platform> <file>"
+                    }
                     (true, _) => b"the tags field is empty",
                     (false, _) => b"malformed field line (expected '# <field>: <value>')",
                 },
@@ -167,7 +193,11 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
             binary(&mut m, value, n)?;
             continue;
         }
-        let dup = if field == b"format" { format_line > 0 } else { seen.contains(&field) };
+        let dup = if field == b"format" {
+            format_line > 0
+        } else {
+            seen.contains(&field)
+        };
         if dup {
             return Err(at(n, &q(&[b"duplicate # ", field, b":"])));
         }
@@ -186,11 +216,27 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
             b"os" => os(&mut m, &v, n)?,
             b"probe" => probe(&mut m, &v, n)?,
             b"version" if v.is_empty() || !only(&v, |c| token(c) || c == b'+') => {
-                return Err(at(n, &q(&[b"malformed version '", &v, b"' (one token of letters, digits, dot, underscore, plus, or hyphen)"])))
+                return Err(at(
+                    n,
+                    &q(&[
+                        b"malformed version '",
+                        &v,
+                        b"' (one token of letters, digits, dot, underscore, plus, or hyphen)",
+                    ]),
+                ))
             }
-            b"kind" if v != b"feature" && v != b"driver" => return Err(at(n, &q(&[b"kind '", &v, b"' is not feature or driver"]))),
+            b"kind" if v != b"feature" && v != b"driver" => {
+                return Err(at(n, &q(&[b"kind '", &v, b"' is not feature or driver"])))
+            }
             b"driver" if v.is_empty() || v[0] == b'.' || !only(&v, token) => {
-                return Err(at(n, &q(&[b"malformed driver name '", &v, b"' (letters, digits, dot, underscore, hyphen; not starting with a dot)"])))
+                return Err(at(
+                    n,
+                    &q(&[
+                        b"malformed driver name '",
+                        &v,
+                        b"' (letters, digits, dot, underscore, hyphen; not starting with a dot)",
+                    ]),
+                ))
             }
             b"format" => {
                 if v.is_empty() {
@@ -198,15 +244,31 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                 }
                 let lead_zero = v[0] == b'0' && v.iter().any(|&c| (b'1'..=b'9').contains(&c));
                 if !only(&v, |c| c.is_ascii_digit()) || lead_zero {
-                    return Err(at(n, &q(&[b"malformed format '", &v, b"' (a positive whole number)"])));
+                    return Err(at(
+                        n,
+                        &q(&[b"malformed format '", &v, b"' (a positive whole number)"]),
+                    ));
                 }
                 if v[0] == b'0' {
                     return Err(at(n, b"the format is zero (a positive whole number)"));
                 }
                 format_line = n;
             }
-            b"category" if v.is_empty() || !v[0].is_ascii_lowercase() || !only(&v, |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') => {
-                return Err(at(n, &q(&[b"malformed category '", &v, b"' (lowercase letters, digits, and hyphens, starting with a letter)"])))
+            b"category"
+                if v.is_empty()
+                    || !v[0].is_ascii_lowercase()
+                    || !only(&v, |c| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'
+                    }) =>
+            {
+                return Err(at(
+                    n,
+                    &q(&[
+                        b"malformed category '",
+                        &v,
+                        b"' (lowercase letters, digits, and hyphens, starting with a letter)",
+                    ]),
+                ))
             }
             b"tags" => {
                 m.tags = tags(&v, n)?;
@@ -252,7 +314,12 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
         if count(b"driver") != 1 {
             return Err(b"a driver package declares exactly one driver part".to_vec());
         }
-        let dpath = m.parts.iter().find(|(t, _)| t == b"driver").map(|(_, p)| p.clone()).unwrap_or_default();
+        let dpath = m
+            .parts
+            .iter()
+            .find(|(t, _)| t == b"driver")
+            .map(|(_, p)| p.clone())
+            .unwrap_or_default();
         if dpath != q(&[b"storage/drivers/", &m.driver]) {
             return Err(q(&[b"the driver part is storage/drivers/", &m.driver]));
         }
@@ -264,18 +331,30 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
             return Err(b"a feature package carries no # driver: line".to_vec());
         }
         if format_line != 0 {
-            return Err(at(format_line, b"a feature package carries no # format: line"));
+            return Err(at(
+                format_line,
+                b"a feature package carries no # format: line",
+            ));
         }
         if count(b"driver") != 0 {
             return Err(b"a feature package carries no driver part".to_vec());
         }
     }
     for b in &m.binaries {
-        let inside = m.parts.iter().any(|(t, p)| t == b"module" && b.installed.len() > p.len() && b.installed.starts_with(p) && b.installed[p.len()] == b'/');
+        let inside = m.parts.iter().any(|(t, p)| {
+            t == b"module"
+                && b.installed.len() > p.len()
+                && b.installed.starts_with(p)
+                && b.installed[p.len()] == b'/'
+        });
         if !inside {
             return Err(at(
                 b.line,
-                &q(&[b"the binary installed path '", &b.installed, b"' is inside no declared module part"]),
+                &q(&[
+                    b"the binary installed path '",
+                    &b.installed,
+                    b"' is inside no declared module part",
+                ]),
             ));
         }
     }
@@ -286,18 +365,49 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
 /// approved range, and an optional version flag that needs a range and stands last.
 fn need(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
     let v = trim(rest);
-    let toks: Vec<&[u8]> = v.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()).collect();
-    let Some(program) = toks.first() else { return Err(at(n, b"the needs field is empty")) };
-    if !only(program, |c| c.is_ascii_alphanumeric() || b"._-+".contains(&c)) {
-        return Err(at(n, &q(&[b"malformed need program '", program, b"' (a program on the PATH)"])));
+    let toks: Vec<&[u8]> = v
+        .split(|&c| c == b' ' || c == b'\t')
+        .filter(|t| !t.is_empty())
+        .collect();
+    let Some(program) = toks.first() else {
+        return Err(at(n, b"the needs field is empty"));
+    };
+    if !only(program, |c| {
+        c.is_ascii_alphanumeric() || b"._-+".contains(&c)
+    }) {
+        return Err(at(
+            n,
+            &q(&[
+                b"malformed need program '",
+                program,
+                b"' (a program on the PATH)",
+            ]),
+        ));
     }
     let (mut range, mut flag) = (None, None);
     for (i, t) in toks.iter().enumerate().skip(1) {
         if t.starts_with(b"(") || t.ends_with(b")") {
-            let inner = t.strip_prefix(b"(").and_then(|r| r.strip_suffix(b")")).filter(|r| !r.is_empty() && !r.contains(&b' ') && !r.contains(&b'(') && !r.contains(&b')'));
-            let Some(inner) = inner else { return Err(at(n, &q(&[b"malformed version flag '", t, b"' (one token in parentheses)"]))) };
+            let inner = t
+                .strip_prefix(b"(")
+                .and_then(|r| r.strip_suffix(b")"))
+                .filter(|r| {
+                    !r.is_empty() && !r.contains(&b' ') && !r.contains(&b'(') && !r.contains(&b')')
+                });
+            let Some(inner) = inner else {
+                return Err(at(
+                    n,
+                    &q(&[
+                        b"malformed version flag '",
+                        t,
+                        b"' (one token in parentheses)",
+                    ]),
+                ));
+            };
             if range.is_none() {
-                return Err(at(n, &q(&[b"a version flag '", t, b"' needs a range before it"])));
+                return Err(at(
+                    n,
+                    &q(&[b"a version flag '", t, b"' needs a range before it"]),
+                ));
             }
             if i + 1 != toks.len() {
                 return Err(at(n, b"the version flag stands last on its # needs: line"));
@@ -306,24 +416,44 @@ fn need(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
         } else if range.is_none() && i == 1 {
             range = Some(needs::parse_range(t).map_err(|e| at(n, &e))?);
         } else {
-            return Err(at(n, b"the needs line takes <program> [<range>] [(<version flag>)]"));
+            return Err(at(
+                n,
+                b"the needs line takes <program> [<range>] [(<version flag>)]",
+            ));
         }
     }
     if range.is_some() && flag.is_none() && program != b"ctx" {
         return Err(at(n, b"a range declares its version flag, as (version)"));
     }
     if m.needs.iter().any(|x| x.program == *program) {
-        return Err(at(n, &q(&[b"duplicate # needs: line for '", program, b"'"])));
+        return Err(at(
+            n,
+            &q(&[b"duplicate # needs: line for '", program, b"'"]),
+        ));
     }
-    m.needs.push(Need { program: program.to_vec(), range, flag });
+    m.needs.push(Need {
+        program: program.to_vec(),
+        range,
+        flag,
+    });
     Ok(())
 }
 
 /// '# os: <token>...': the approved platform tokens, each once.
 fn os(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
-    for t in v.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()) {
+    for t in v
+        .split(|&c| c == b' ' || c == b'\t')
+        .filter(|t| !t.is_empty())
+    {
         if !needs::platform_ok(t) {
-            return Err(at(n, &q(&[b"unknown platform token '", t, b"' (macos, linux, or windows)"])));
+            return Err(at(
+                n,
+                &q(&[
+                    b"unknown platform token '",
+                    t,
+                    b"' (macos, linux, or windows)",
+                ]),
+            ));
         }
         if m.os.iter().any(|x| x == t) {
             return Err(at(n, &q(&[b"duplicate platform token '", t, b"'"])));
@@ -344,8 +474,14 @@ fn probe(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
     if !only(v, |c| token(c) || c == b'/') {
         return Err(at(n, &q(&[b"malformed probe program '", v, b"'"])));
     }
-    if v.split(|&c| c == b'/').any(|s| s == b"." || s == b"..") || v.ends_with(b"/") || ctx_storage::sys::find(v, b"//").is_some() {
-        return Err(at(n, b"the probe path is relative to the package root and holds no . or .. segment"));
+    if v.split(|&c| c == b'/').any(|s| s == b"." || s == b"..")
+        || v.ends_with(b"/")
+        || ctx_storage::sys::find(v, b"//").is_some()
+    {
+        return Err(at(
+            n,
+            b"the probe path is relative to the package root and holds no . or .. segment",
+        ));
     }
     m.probe = v.to_vec();
     Ok(())
@@ -356,25 +492,43 @@ fn probe(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
 /// part (checked after the parts are known); the file is relative to the package root and
 /// outside the extension tree.
 fn binary(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
-    let toks: Vec<&[u8]> = rest.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()).collect();
+    let toks: Vec<&[u8]> = rest
+        .split(|&c| c == b' ' || c == b'\t')
+        .filter(|t| !t.is_empty())
+        .collect();
     if toks.len() != 3 {
-        return Err(at(n, b"the binary line takes <installed path> <platform> <file>"));
+        return Err(at(
+            n,
+            b"the binary line takes <installed path> <platform> <file>",
+        ));
     }
     let (installed, platform, file) = (toks[0], toks[1], toks[2]);
     if installed[0] == b'/' {
-        return Err(at(n, b"the binary installed path is relative to .contexture/extensions"));
+        return Err(at(
+            n,
+            b"the binary installed path is relative to .contexture/extensions",
+        ));
     }
     if !only(installed, |c| token(c) || c == b'/') {
-        return Err(at(n, &q(&[b"malformed binary installed path '", installed, b"'"])));
+        return Err(at(
+            n,
+            &q(&[b"malformed binary installed path '", installed, b"'"]),
+        ));
     }
-    if installed.split(|&c| c == b'/').any(|s| s == b"." || s == b"..") {
+    if installed
+        .split(|&c| c == b'/')
+        .any(|s| s == b"." || s == b"..")
+    {
         return Err(at(n, b"the binary installed path holds no . or .. segment"));
     }
     if installed.ends_with(b"/") || ctx_storage::sys::find(installed, b"//").is_some() {
         return Err(at(n, b"the binary installed path holds no empty segment"));
     }
     if installed.split(|&c| c == b'/').any(|s| s == b".state") {
-        return Err(at(n, &q(&[b"the install record area is reserved: ", installed])));
+        return Err(at(
+            n,
+            &q(&[b"the install record area is reserved: ", installed]),
+        ));
     }
     if !needs::triple_ok(platform) {
         return Err(at(
@@ -401,20 +555,41 @@ fn binary(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
     if file == b".contexture/extensions" || file.starts_with(b".contexture/extensions/") {
         return Err(at(n, b"the binary file is outside .contexture/extensions"));
     }
-    if m.binaries.iter().any(|b| b.installed == installed && b.platform == platform) {
-        return Err(at(n, &q(&[b"duplicate binary line for '", installed, b"' on ", platform])));
+    if m.binaries
+        .iter()
+        .any(|b| b.installed == installed && b.platform == platform)
+    {
+        return Err(at(
+            n,
+            &q(&[
+                b"duplicate binary line for '",
+                installed,
+                b"' on ",
+                platform,
+            ]),
+        ));
     }
-    m.binaries.push(Binary { installed: installed.to_vec(), platform: platform.to_vec(), file: file.to_vec(), line: n });
+    m.binaries.push(Binary {
+        installed: installed.to_vec(),
+        platform: platform.to_vec(),
+        file: file.to_vec(),
+        line: n,
+    });
     Ok(())
 }
 
 fn part(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
-    let Some(sp) = rest.iter().position(|&c| c == b' ') else { return Err(at(n, b"a part line takes <type> <path>")) };
+    let Some(sp) = rest.iter().position(|&c| c == b' ') else {
+        return Err(at(n, b"a part line takes <type> <path>"));
+    };
     let (ptype, ppath) = (&rest[..sp], &rest[sp + 1..]);
     if ppath.contains(&b' ') {
         return Err(at(n, b"a part path is one token"));
     }
-    if !matches!(ptype, b"module" | b"driver" | b"laws" | b"rhythms" | b"hooks" | b"filters") {
+    if !matches!(
+        ptype,
+        b"module" | b"driver" | b"laws" | b"rhythms" | b"hooks" | b"filters"
+    ) {
         return Err(at(n, &q(&[b"unknown part type '", ptype, b"'"])));
     }
     if ppath.is_empty() || ppath[0] == b'/' {
@@ -431,11 +606,21 @@ fn part(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
     }
     let segs: Vec<&[u8]> = ppath.split(|&c| c == b'/').collect();
     match ptype {
-        b"module" if segs[0] == b"modules" && segs.len() > 2 => return Err(at(n, b"a module part is one folder under modules/")),
-        b"module" if segs[0] != b"modules" || segs.len() < 2 => return Err(at(n, b"a module part is modules/<name>")),
-        b"driver" if ppath.starts_with(b"storage/drivers/") && segs.len() > 3 => return Err(at(n, b"a driver part is one folder under storage/drivers/")),
-        b"driver" if !ppath.starts_with(b"storage/drivers/") => return Err(at(n, b"a driver part is storage/drivers/<name>")),
-        b"rhythms" if segs[0] != b"rhythms" => return Err(at(n, b"a rhythms part is under rhythms/")),
+        b"module" if segs[0] == b"modules" && segs.len() > 2 => {
+            return Err(at(n, b"a module part is one folder under modules/"))
+        }
+        b"module" if segs[0] != b"modules" || segs.len() < 2 => {
+            return Err(at(n, b"a module part is modules/<name>"))
+        }
+        b"driver" if ppath.starts_with(b"storage/drivers/") && segs.len() > 3 => {
+            return Err(at(n, b"a driver part is one folder under storage/drivers/"))
+        }
+        b"driver" if !ppath.starts_with(b"storage/drivers/") => {
+            return Err(at(n, b"a driver part is storage/drivers/<name>"))
+        }
+        b"rhythms" if segs[0] != b"rhythms" => {
+            return Err(at(n, b"a rhythms part is under rhythms/"))
+        }
         _ => {}
     }
     if m.parts.iter().any(|(_, p)| p == ppath) {
@@ -449,13 +634,28 @@ fn tags(v: &[u8], n: usize) -> Result<Vec<u8>, Vec<u8>> {
     if v.is_empty() {
         return Err(at(n, b"the tags field is empty"));
     }
-    if !only(v, |c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"\t -".contains(&c)) {
-        return Err(at(n, b"malformed tags (lowercase letters, digits, and hyphens, space-separated)"));
+    if !only(v, |c| {
+        c.is_ascii_lowercase() || c.is_ascii_digit() || b"\t -".contains(&c)
+    }) {
+        return Err(at(
+            n,
+            b"malformed tags (lowercase letters, digits, and hyphens, space-separated)",
+        ));
     }
     let mut out: Vec<&[u8]> = Vec::new();
-    for t in v.split(|&c| c == b' ' || c == b'\t').filter(|t| !t.is_empty()) {
+    for t in v
+        .split(|&c| c == b' ' || c == b'\t')
+        .filter(|t| !t.is_empty())
+    {
         if !(t[0].is_ascii_lowercase() || t[0].is_ascii_digit()) {
-            return Err(at(n, &q(&[b"malformed tag '", t, b"' (lowercase letters, digits, and hyphens, starting with a letter or digit)"])));
+            return Err(at(
+                n,
+                &q(&[
+                    b"malformed tag '",
+                    t,
+                    b"' (lowercase letters, digits, and hyphens, starting with a letter or digit)",
+                ]),
+            ));
         }
         if out.contains(&t) {
             return Err(at(n, &q(&[b"duplicate tag '", t, b"'"])));
@@ -492,14 +692,26 @@ pub fn reader(args: &[std::ffi::OsString]) -> i32 {
         b"kind" => line(&m.kind),
         b"driver" => line(&m.driver),
         b"format" => line(&m.format),
-        b"parts" => m.parts.iter().flat_map(|(t, p)| q(&[t, b" ", p, b"\n"])).collect(),
+        b"parts" => m
+            .parts
+            .iter()
+            .flat_map(|(t, p)| q(&[t, b" ", p, b"\n"]))
+            .collect(),
         b"category" => line(&m.category),
         b"pitch" => line(&m.pitch),
         b"when" => line(&m.when),
         b"os" => line(&m.os.join(&b' ')),
-        b"needs" => m.needs.iter().flat_map(|n| q(&[&n.text(), b"\n"])).collect(),
+        b"needs" => m
+            .needs
+            .iter()
+            .flat_map(|n| q(&[&n.text(), b"\n"]))
+            .collect(),
         b"probe" => line(&m.probe),
-        b"binaries" => m.binaries.iter().flat_map(|b| q(&[&b.installed, b" ", &b.platform, b" ", &b.file, b"\n"])).collect(),
+        b"binaries" => m
+            .binaries
+            .iter()
+            .flat_map(|b| q(&[&b.installed, b" ", &b.platform, b" ", &b.file, b"\n"]))
+            .collect(),
         b"tags" => line(&m.tags),
         b"description" => m.description.clone(),
         other => {
@@ -528,15 +740,52 @@ mod tests {
         let ok = parse_bytes(format!("{HEAD}# kind: feature\n# part: module modules/x\n# tags: a  b-c\n# description:\n# one\n#\n# two\n").as_bytes()).ok().unwrap_or_default();
         assert_eq!(ok.tags, b"a b-c");
         assert_eq!(ok.description, b"one\n\ntwo\n");
-        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# format: 01\n")), "line 5: malformed format '01' (a positive whole number)");
-        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# format: 00\n")), "line 5: the format is zero (a positive whole number)");
-        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# format: 1\n")), "line 5: a feature package carries no # format: line");
-        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x/y\n")), "line 4: a module part is one folder under modules/");
-        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module other/x\n")), "line 4: a module part is modules/<name>");
-        assert_eq!(refusal(&format!("{HEAD}# summary:x\n")), "line 3: malformed field line (expected '# <field>: <value>')");
-        assert_eq!(refusal(&format!("{HEAD}# Some Note: free text\n# kind: feature\n# part: rhythms rhythms\n")), "");
-        assert_eq!(refusal(&format!("{HEAD}# other: y\n")), "line 3: unknown field 'other'");
-        assert_eq!(refusal(&format!("{HEAD}#x\n")), "line 3: not a # header line");
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x\n# format: 01\n"
+            )),
+            "line 5: malformed format '01' (a positive whole number)"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x\n# format: 00\n"
+            )),
+            "line 5: the format is zero (a positive whole number)"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x\n# format: 1\n"
+            )),
+            "line 5: a feature package carries no # format: line"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x/y\n"
+            )),
+            "line 4: a module part is one folder under modules/"
+        );
+        assert_eq!(
+            refusal(&format!("{HEAD}# kind: feature\n# part: module other/x\n")),
+            "line 4: a module part is modules/<name>"
+        );
+        assert_eq!(
+            refusal(&format!("{HEAD}# summary:x\n")),
+            "line 3: malformed field line (expected '# <field>: <value>')"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# Some Note: free text\n# kind: feature\n# part: rhythms rhythms\n"
+            )),
+            ""
+        );
+        assert_eq!(
+            refusal(&format!("{HEAD}# other: y\n")),
+            "line 3: unknown field 'other'"
+        );
+        assert_eq!(
+            refusal(&format!("{HEAD}#x\n")),
+            "line 3: not a # header line"
+        );
         assert_eq!(refusal("# summary: x\r\n# version: 1\r\n# kind: feature\r\n# part: hooks modules/m/hooks\r\n"), "");
     }
 
@@ -555,15 +804,53 @@ mod tests {
         let ctx = parse_bytes(b"# summary: x\n# version: 1\n# kind: feature\n# part: module modules/x\n# needs: ctx >=0.87\n").ok().unwrap_or_default();
         assert_eq!(ctx.needs[0].text(), b"ctx >=0.87");
         assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go 1.22\n")), "line 4: malformed range '1.22' (the approved forms are >=1.22, >1.22, <=1.22, <1.22, and =1.22)");
-        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go >=1.22 version\n")), "line 4: the needs line takes <program> [<range>] [(<version flag>)]");
-        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go (version)\n")), "line 4: a version flag '(version)' needs a range before it");
-        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go >=1 (version) extra\n")), "line 4: the version flag stands last on its # needs: line");
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# part: module modules/x\n# needs: go >=1.22 version\n"
+            )),
+            "line 4: the needs line takes <program> [<range>] [(<version flag>)]"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# part: module modules/x\n# needs: go (version)\n"
+            )),
+            "line 4: a version flag '(version)' needs a range before it"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# part: module modules/x\n# needs: go >=1 (version) extra\n"
+            )),
+            "line 4: the version flag stands last on its # needs: line"
+        );
         assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: go >=1 (version)\n# needs: go >=2 (version)\n")), "line 5: duplicate # needs: line for 'go'");
-        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# needs: /bin/sh\n")), "line 4: malformed need program '/bin/sh' (a program on the PATH)");
-        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# os: plan9\n")), "line 4: unknown platform token 'plan9' (macos, linux, or windows)");
-        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# os: macos macos\n")), "line 4: duplicate platform token 'macos'");
-        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# probe: hooks/a hooks/b\n")), "line 4: the probe line takes one program");
-        assert_eq!(refusal(&format!("{HEAD}# part: module modules/x\n# probe: ../probe\n")), "line 4: the probe path is relative to the package root and holds no . or .. segment");
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# part: module modules/x\n# needs: /bin/sh\n"
+            )),
+            "line 4: malformed need program '/bin/sh' (a program on the PATH)"
+        );
+        assert_eq!(
+            refusal(&format!("{HEAD}# part: module modules/x\n# os: plan9\n")),
+            "line 4: unknown platform token 'plan9' (macos, linux, or windows)"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# part: module modules/x\n# os: macos macos\n"
+            )),
+            "line 4: duplicate platform token 'macos'"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# part: module modules/x\n# probe: hooks/a hooks/b\n"
+            )),
+            "line 4: the probe line takes one program"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# part: module modules/x\n# probe: ../probe\n"
+            )),
+            "line 4: the probe path is relative to the package root and holds no . or .. segment"
+        );
     }
 
     #[test]
@@ -579,21 +866,63 @@ mod tests {
         assert_eq!(ok.binaries[0].file, b"dist/tool-apple");
         assert_eq!(ok.binaries[0].line, 5);
         assert_eq!(ok.binaries[1].platform, b"x86_64-unknown-linux-musl");
-        let two = |line: &str| refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# binary: {line}\n"));
-        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin"), "line 5: the binary line takes <installed path> <platform> <file>");
-        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin dist/tool extra"), "line 5: the binary line takes <installed path> <platform> <file>");
-        assert_eq!(two("/modules/x/bin/tool aarch64-apple-darwin dist/tool"), "line 5: the binary installed path is relative to .contexture/extensions");
-        assert_eq!(two("modules/x/../bin/tool aarch64-apple-darwin dist/tool"), "line 5: the binary installed path holds no . or .. segment");
-        assert_eq!(two("modules/x//bin/tool aarch64-apple-darwin dist/tool"), "line 5: the binary installed path holds no empty segment");
-        assert_eq!(two("modules/x/.state/tool aarch64-apple-darwin dist/tool"), "line 5: the install record area is reserved: modules/x/.state/tool");
+        let two = |line: &str| {
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x\n# binary: {line}\n"
+            ))
+        };
+        assert_eq!(
+            two("modules/x/bin/tool aarch64-apple-darwin"),
+            "line 5: the binary line takes <installed path> <platform> <file>"
+        );
+        assert_eq!(
+            two("modules/x/bin/tool aarch64-apple-darwin dist/tool extra"),
+            "line 5: the binary line takes <installed path> <platform> <file>"
+        );
+        assert_eq!(
+            two("/modules/x/bin/tool aarch64-apple-darwin dist/tool"),
+            "line 5: the binary installed path is relative to .contexture/extensions"
+        );
+        assert_eq!(
+            two("modules/x/../bin/tool aarch64-apple-darwin dist/tool"),
+            "line 5: the binary installed path holds no . or .. segment"
+        );
+        assert_eq!(
+            two("modules/x//bin/tool aarch64-apple-darwin dist/tool"),
+            "line 5: the binary installed path holds no empty segment"
+        );
+        assert_eq!(
+            two("modules/x/.state/tool aarch64-apple-darwin dist/tool"),
+            "line 5: the install record area is reserved: modules/x/.state/tool"
+        );
         assert_eq!(two("modules/y/bin/tool aarch64-apple-darwin dist/tool"), "line 5: the binary installed path 'modules/y/bin/tool' is inside no declared module part");
-        assert_eq!(two("modules/x aarch64-apple-darwin dist/tool"), "line 5: the binary installed path 'modules/x' is inside no declared module part");
+        assert_eq!(
+            two("modules/x aarch64-apple-darwin dist/tool"),
+            "line 5: the binary installed path 'modules/x' is inside no declared module part"
+        );
         assert_eq!(two("modules/x/bin/tool plan9 dist/tool"), "line 5: unknown platform 'plan9' (aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, x86_64-pc-windows-msvc, or aarch64-pc-windows-msvc)");
-        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin /dist/tool"), "line 5: the binary file is relative to the package root");
-        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin ../dist/tool"), "line 5: the binary file holds no . or .. segment");
-        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin dist//tool"), "line 5: the binary file holds no empty segment");
-        assert_eq!(two("modules/x/bin/tool aarch64-apple-darwin .contexture/extensions/dist/tool"), "line 5: the binary file is outside .contexture/extensions");
-        assert_eq!(refusal(&format!("{HEAD}# kind: feature\n# part: module modules/x\n# binary:\n")), "line 5: the binary line takes <installed path> <platform> <file>");
+        assert_eq!(
+            two("modules/x/bin/tool aarch64-apple-darwin /dist/tool"),
+            "line 5: the binary file is relative to the package root"
+        );
+        assert_eq!(
+            two("modules/x/bin/tool aarch64-apple-darwin ../dist/tool"),
+            "line 5: the binary file holds no . or .. segment"
+        );
+        assert_eq!(
+            two("modules/x/bin/tool aarch64-apple-darwin dist//tool"),
+            "line 5: the binary file holds no empty segment"
+        );
+        assert_eq!(
+            two("modules/x/bin/tool aarch64-apple-darwin .contexture/extensions/dist/tool"),
+            "line 5: the binary file is outside .contexture/extensions"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x\n# binary:\n"
+            )),
+            "line 5: the binary line takes <installed path> <platform> <file>"
+        );
         assert_eq!(
             refusal(&format!(
                 "{HEAD}# kind: feature\n# part: module modules/x\n# binary: modules/x/bin/tool aarch64-apple-darwin dist/a\n# binary: modules/x/bin/tool aarch64-apple-darwin dist/b\n"

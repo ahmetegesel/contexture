@@ -46,7 +46,14 @@ impl Drawer {
     }
 }
 
-const PRIVATE: &[&[u8]] = &[b"_hooks", b"_data", b"_module", b"_package", b"_reserved", b"_builtin"];
+const PRIVATE: &[&[u8]] = &[
+    b"_hooks",
+    b"_data",
+    b"_module",
+    b"_package",
+    b"_reserved",
+    b"_builtin",
+];
 
 /// The folders a glob `<root>/*/` lists, in byte order: no hidden name, no name holding a
 /// blank, none of the private command names.
@@ -54,7 +61,12 @@ fn folders(root: &[u8]) -> Vec<Vec<u8>> {
     let mut v: Vec<Vec<u8>> = names(root)
         .unwrap_or_default()
         .into_iter()
-        .filter(|n| !n.is_empty() && n[0] != b'.' && !n.iter().any(|&c| space(c)) && !PRIVATE.contains(&n.as_slice()))
+        .filter(|n| {
+            !n.is_empty()
+                && n[0] != b'.'
+                && !n.iter().any(|&c| space(c))
+                && !PRIVATE.contains(&n.as_slice())
+        })
         .filter(|n| is_dir(&q(&[root, b"/", n])))
         .collect();
     v.sort();
@@ -70,8 +82,14 @@ pub fn scan(d: &Drawer, r: &Reserved) -> Vec<Vec<u8>> {
     if !is_dir(&mr) && !is_dir(&er) {
         return Vec::new();
     }
-    let ws: Vec<Vec<u8>> = folders(&mr).into_iter().filter(|n| name_ok(n) && !(r.has(n) && !is_builtin(n))).collect();
-    let ext: Vec<Vec<u8>> = folders(&er).into_iter().filter(|n| name_ok(n) && !ws.contains(n) && !is_builtin(n) && !r.has(n)).collect();
+    let ws: Vec<Vec<u8>> = folders(&mr)
+        .into_iter()
+        .filter(|n| name_ok(n) && !(r.has(n) && !is_builtin(n)))
+        .collect();
+    let ext: Vec<Vec<u8>> = folders(&er)
+        .into_iter()
+        .filter(|n| name_ok(n) && !ws.contains(n) && !is_builtin(n) && !r.has(n))
+        .collect();
     ws.into_iter().chain(ext).collect()
 }
 
@@ -103,7 +121,11 @@ fn shape(folder: &[u8], n: &[u8]) -> Option<Result<(), Vec<u8>>> {
         });
     }
     if is_dir(&q(&[folder, b"/scripts"])) {
-        return Some(Err(q(&[b"skipping module ", n, b": scripts/ without a module file"])));
+        return Some(Err(q(&[
+            b"skipping module ",
+            n,
+            b": scripts/ without a module file",
+        ])));
     }
     None
 }
@@ -142,11 +164,19 @@ pub fn modules(d: &Drawer, r: &Reserved) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
             continue;
         }
         if is_builtin(&n) {
-            warn.push(q(&[b"skipping extension module ", &n, b": collides with a builtin"]));
+            warn.push(q(&[
+                b"skipping extension module ",
+                &n,
+                b": collides with a builtin",
+            ]));
             continue;
         }
         if ws_all.contains(&n) {
-            warn.push(q(&[b"skipping extension module ", &n, b": collides with a workspace module"]));
+            warn.push(q(&[
+                b"skipping extension module ",
+                &n,
+                b": collides with a workspace module",
+            ]));
             continue;
         }
         if r.has(&n) {
@@ -165,7 +195,10 @@ pub fn modules(d: &Drawer, r: &Reserved) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
 
 /// module_dir: a listed module's folder, the workspace root shadowing the extension root.
 pub fn module_dir(d: &Drawer, n: &[u8]) -> Option<Vec<u8>> {
-    [d.modules_root(), d.extension_root()].into_iter().map(|r| q(&[&r, b"/", n])).find(|p| is_dir(p))
+    [d.modules_root(), d.extension_root()]
+        .into_iter()
+        .map(|r| q(&[&r, b"/", n]))
+        .find(|p| is_dir(p))
 }
 
 /// config_declared: the module manifest carries the '# config: owner' line, so the engine
@@ -196,7 +229,9 @@ pub fn verb_names(d: &Drawer, md: &[u8]) -> Vec<Vec<u8>> {
     if let Some(m) = builtin_at(d, md) {
         return m.verbs.iter().map(|v| v.name.to_vec()).collect();
     }
-    let Ok(m) = manifest(&q(&[md, b"/module"])) else { return Vec::new() };
+    let Ok(m) = manifest(&q(&[md, b"/module"])) else {
+        return Vec::new();
+    };
     let config = m.config.is_some();
     let mut v: Vec<Vec<u8>> = m.commands.into_iter().map(|c| c.name).collect();
     if config {
@@ -226,8 +261,14 @@ pub fn filter_modules(d: &Drawer, r: &Reserved) -> Vec<Vec<u8>> {
     if !is_dir(&mr) && !is_dir(&er) {
         return Vec::new();
     }
-    let ws: Vec<Vec<u8>> = folders(&mr).into_iter().filter(|n| n != b"run" && !r.has(n)).collect();
-    let ext: Vec<Vec<u8>> = folders(&er).into_iter().filter(|n| !ws.contains(n) && !is_builtin(n) && !r.has(n)).collect();
+    let ws: Vec<Vec<u8>> = folders(&mr)
+        .into_iter()
+        .filter(|n| n != b"run" && !r.has(n))
+        .collect();
+    let ext: Vec<Vec<u8>> = folders(&er)
+        .into_iter()
+        .filter(|n| !ws.contains(n) && !is_builtin(n) && !r.has(n))
+        .collect();
     ws.into_iter().chain(ext).collect()
 }
 
@@ -239,12 +280,23 @@ pub fn alias_of(d: &Drawer, n: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     if !is_dir(&state) {
         return None;
     }
-    for f in crate::package::state_records(&state).into_iter().filter(|f| readable(f)) {
+    for f in crate::package::state_records(&state)
+        .into_iter()
+        .filter(|f| readable(f))
+    {
         let lines = crate::package::rec_file(&f);
-        let Some(orig) = lines.iter().find(|r| r.f.len() == 3 && r.f[0] == b"module" && r.f[1] == n && r.f[2] != n).map(|r| r.f[2].clone()) else {
+        let Some(orig) = lines
+            .iter()
+            .find(|r| r.f.len() == 3 && r.f[0] == b"module" && r.f[1] == n && r.f[2] != n)
+            .map(|r| r.f[2].clone())
+        else {
             continue;
         };
-        let mut pkg = lines.iter().find(|r| r.f.first().is_some_and(|w| w == b"package")).and_then(|r| r.f.get(1).cloned()).unwrap_or_default();
+        let mut pkg = lines
+            .iter()
+            .find(|r| r.f.first().is_some_and(|w| w == b"package"))
+            .and_then(|r| r.f.get(1).cloned())
+            .unwrap_or_default();
         if pkg.is_empty() {
             let base = f.rsplit(|&c| c == b'/').next().unwrap_or(&f);
             pkg = base.strip_suffix(b".files").unwrap_or(base).to_vec();

@@ -59,7 +59,11 @@ struct Clean {
     keep: bool,
 }
 
-static CLEAN: Mutex<Clean> = Mutex::new(Clean { scratch: Vec::new(), run: Vec::new(), keep: false });
+static CLEAN: Mutex<Clean> = Mutex::new(Clean {
+    scratch: Vec::new(),
+    run: Vec::new(),
+    keep: false,
+});
 
 fn clean() -> std::sync::MutexGuard<'static, Clean> {
     CLEAN.lock().unwrap_or_else(|e| e.into_inner())
@@ -247,7 +251,10 @@ pub(crate) fn part_command(file: &[u8], sh_only: bool, setup: &dyn Fn(&mut Comma
                 _ => Err(b"sh".to_vec()),
             }
         } else {
-            match (ctx_storage::sys::program(file), ctx_storage::sys::program(file)) {
+            match (
+                ctx_storage::sys::program(file),
+                ctx_storage::sys::program(file),
+            ) {
                 (Ok(a), Ok(b)) => Ok((a, b)),
                 (Err(name), _) | (_, Err(name)) => Err(name),
             }
@@ -461,7 +468,10 @@ pub(crate) const NOT_A_PACKAGE_HOOKS: &[&str] = &[
 pub(crate) fn storage_vars() -> Vec<Vec<u8>> {
     let mut v: Vec<Vec<u8>> = std::env::vars_os()
         .map(|(k, _)| os_bytes(&k))
-        .filter(|k| k.strip_prefix(b"CTX_STORAGE_").is_some_and(|r| r.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_')))
+        .filter(|k| {
+            k.strip_prefix(b"CTX_STORAGE_")
+                .is_some_and(|r| r.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_'))
+        })
         .collect();
     v.sort();
     v.dedup();
@@ -496,7 +506,11 @@ pub(crate) fn mode_of(p: &[u8]) -> Option<Vec<u8>> {
     }
     #[cfg(not(unix))]
     {
-        Some(if m.permissions().readonly() { b"r--r--r--".to_vec() } else { b"rw-rw-rw-".to_vec() })
+        Some(if m.permissions().readonly() {
+            b"r--r--r--".to_vec()
+        } else {
+            b"rw-rw-rw-".to_vec()
+        })
     }
 }
 
@@ -519,25 +533,38 @@ pub(crate) fn rec_lines(b: &[u8]) -> Vec<Rec> {
         .into_iter()
         .map(|l| {
             let raw = l.strip_suffix(b"\r").unwrap_or(l).to_vec();
-            let f = ctx_storage::datafile::awk_fields(&raw).into_iter().map(<[u8]>::to_vec).collect();
+            let f = ctx_storage::datafile::awk_fields(&raw)
+                .into_iter()
+                .map(<[u8]>::to_vec)
+                .collect();
             Rec { raw, f }
         })
         .collect()
 }
 
 pub(crate) fn rec_file(p: &[u8]) -> Vec<Rec> {
-    std::fs::read(path_of(p)).map(|b| rec_lines(&b)).unwrap_or_default()
+    std::fs::read(path_of(p))
+        .map(|b| rec_lines(&b))
+        .unwrap_or_default()
 }
 
 /// awk '$1 == "<k>" && NF == 2 { print $2; exit }' over the lines.
 pub(crate) fn first2(lines: &[Rec], k: &[u8]) -> Vec<u8> {
-    lines.iter().find(|r| r.f.len() == 2 && r.f[0] == k).map(|r| r.f[1].clone()).unwrap_or_default()
+    lines
+        .iter()
+        .find(|r| r.f.len() == 2 && r.f[0] == k)
+        .map(|r| r.f[1].clone())
+        .unwrap_or_default()
 }
 
 /// A kept origin's package and its module line's original name for the namespace: the
 /// package's first line and the first module line naming the namespace.
 pub(crate) fn origin(lines: &[Rec], ns: &[u8]) -> (Vec<u8>, Vec<u8>) {
-    let m = lines.iter().find(|r| r.f.len() == 3 && r.f[0] == b"module" && r.f[1] == ns).map(|r| r.f[2].clone()).unwrap_or_default();
+    let m = lines
+        .iter()
+        .find(|r| r.f.len() == 3 && r.f[0] == b"module" && r.f[1] == ns)
+        .map(|r| r.f[2].clone())
+        .unwrap_or_default();
     (first2(lines, b"package"), m)
 }
 
@@ -552,7 +579,11 @@ pub(crate) fn keys_text(n: &[u8]) -> Vec<u8> {
 
 /// The entries a glob `<dir>/*` lists: no hidden name, in byte order.
 pub(crate) fn listed(dir: &[u8]) -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = ctx_storage::sys::names(dir).unwrap_or_default().into_iter().filter(|n| n.first() != Some(&b'.')).collect();
+    let mut v: Vec<Vec<u8>> = ctx_storage::sys::names(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.'))
+        .collect();
     v.sort();
     v
 }
@@ -562,7 +593,9 @@ pub(crate) fn every_entry(dir: &[u8]) -> Vec<Vec<u8>> {
     let mut names = ctx_storage::sys::names(dir).unwrap_or_default();
     names.sort();
     let plain = names.iter().filter(|n| n.first() != Some(&b'.'));
-    let dot = names.iter().filter(|n| n.first() == Some(&b'.') && n.get(1).is_some_and(|&c| c != b'.'));
+    let dot = names
+        .iter()
+        .filter(|n| n.first() == Some(&b'.') && n.get(1).is_some_and(|&c| c != b'.'));
     let dots = names.iter().filter(|n| n.starts_with(b"..") && n.len() > 2);
     plain.chain(dot).chain(dots).cloned().collect()
 }

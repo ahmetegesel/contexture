@@ -47,7 +47,8 @@ impl Reduce {
 }
 
 fn digits(s: &[u8], at: usize, n: usize) -> bool {
-    s.get(at..).is_some_and(|w| w.len() >= n && w[..n].iter().all(u8::is_ascii_digit))
+    s.get(at..)
+        .is_some_and(|w| w.len() >= n && w[..n].iter().all(u8::is_ascii_digit))
 }
 
 fn date(s: &[u8], at: usize) -> bool {
@@ -104,7 +105,12 @@ fn iso(s: &[u8]) -> Option<usize> {
     if !date(s, 0) || !matches!(s.get(10), Some(&b'T') | Some(&b' ')) {
         return None;
     }
-    if !(digits(s, 11, 2) && s.get(13) == Some(&b':') && digits(s, 14, 2) && s.get(16) == Some(&b':') && digits(s, 17, 2)) {
+    if !(digits(s, 11, 2)
+        && s.get(13) == Some(&b':')
+        && digits(s, 14, 2)
+        && s.get(16) == Some(&b':')
+        && digits(s, 17, 2))
+    {
         return None;
     }
     let i = zone(s, fraction(s, 19));
@@ -113,7 +119,12 @@ fn iso(s: &[u8]) -> Option<usize> {
 
 /// `^[0-9][0-9]:[0-9][0-9]:[0-9][0-9](\.[0-9]+)?[ \t]*`.
 fn time_only(s: &[u8]) -> Option<usize> {
-    if !(digits(s, 0, 2) && s.get(2) == Some(&b':') && digits(s, 3, 2) && s.get(5) == Some(&b':') && digits(s, 6, 2)) {
+    if !(digits(s, 0, 2)
+        && s.get(2) == Some(&b':')
+        && digits(s, 3, 2)
+        && s.get(5) == Some(&b':')
+        && digits(s, 6, 2))
+    {
         return None;
     }
     let i = fraction(s, 8);
@@ -132,7 +143,11 @@ fn bracket_date(s: &[u8]) -> Option<usize> {
 /// `^\[[0-9][0-9]:[0-9][0-9]:[0-9][0-9][^]]*\][ \t]*`.
 fn bracket_time(s: &[u8]) -> Option<usize> {
     if s.first() != Some(&b'[')
-        || !(digits(s, 1, 2) && s.get(3) == Some(&b':') && digits(s, 4, 2) && s.get(6) == Some(&b':') && digits(s, 7, 2))
+        || !(digits(s, 1, 2)
+            && s.get(3) == Some(&b':')
+            && digits(s, 4, 2)
+            && s.get(6) == Some(&b':')
+            && digits(s, 7, 2))
     {
         return None;
     }
@@ -160,7 +175,13 @@ pub(super) fn reduce(clean: &[u8]) -> Vec<u8> {
     }
     let raw = lines(clean);
     let raw_bytes: usize = raw.iter().map(|l| l.len() + 1).sum();
-    let mut r = Reduce { prev_raw: Vec::new(), prev_norm: Vec::new(), count: 0, out: Vec::new(), out_bytes: 0 };
+    let mut r = Reduce {
+        prev_raw: Vec::new(),
+        prev_norm: Vec::new(),
+        count: 0,
+        out: Vec::new(),
+        out_bytes: 0,
+    };
     for line in &raw {
         r.process(line);
     }
@@ -182,19 +203,38 @@ mod tests {
     #[test]
     fn a_run_of_timestamps_collapses_to_the_first_raw_line() {
         let stream = b"2026-09-21T10:00:00Z connection reset\n2026-09-21T10:00:01Z connection reset\n2026-09-21T10:00:02Z connection reset\n2026-09-21T10:00:03Z done";
-        assert_eq!(text(&reduce(stream)), "[repeated 3 times] 2026-09-21T10:00:00Z connection reset\n2026-09-21T10:00:03Z done");
+        assert_eq!(
+            text(&reduce(stream)),
+            "[repeated 3 times] 2026-09-21T10:00:00Z connection reset\n2026-09-21T10:00:03Z done"
+        );
     }
 
     #[test]
     fn every_timestamp_form_the_shell_reads_normalizes_alike() {
         for (a, b) in [
-            ("2026-09-21 10:00:00.250+03:00 connection reset, retrying", "2026-09-21 10:00:01+0300 connection reset, retrying"),
-            ("10:00:00 connection reset, retrying", "10:00:01.5 connection reset, retrying"),
-            ("[2026-09-21T10:00:00Z] connection reset, retrying", "[2026-09-21 10:00:01] connection reset, retrying"),
-            ("[10:00:00] connection reset, retrying", "[10:00:01.250] connection reset, retrying"),
+            (
+                "2026-09-21 10:00:00.250+03:00 connection reset, retrying",
+                "2026-09-21 10:00:01+0300 connection reset, retrying",
+            ),
+            (
+                "10:00:00 connection reset, retrying",
+                "10:00:01.5 connection reset, retrying",
+            ),
+            (
+                "[2026-09-21T10:00:00Z] connection reset, retrying",
+                "[2026-09-21 10:00:01] connection reset, retrying",
+            ),
+            (
+                "[10:00:00] connection reset, retrying",
+                "[10:00:01.250] connection reset, retrying",
+            ),
         ] {
             let stream = format!("{a}\n{b}");
-            assert_eq!(text(&reduce(stream.as_bytes())), format!("[repeated 2 times] {a}"), "{a} / {b}");
+            assert_eq!(
+                text(&reduce(stream.as_bytes())),
+                format!("[repeated 2 times] {a}"),
+                "{a} / {b}"
+            );
         }
     }
 
@@ -209,7 +249,10 @@ mod tests {
         let stream = b"x\nx";
         assert_eq!(reduce(stream), stream);
         let longer = b"same line here and there\nsame line here and there";
-        assert_eq!(text(&reduce(longer)), "[repeated 2 times] same line here and there");
+        assert_eq!(
+            text(&reduce(longer)),
+            "[repeated 2 times] same line here and there"
+        );
     }
 
     #[test]
@@ -221,6 +264,9 @@ mod tests {
     #[test]
     fn a_malformed_zone_stays_in_the_value() {
         let stream = b"2026-09-21T10:00:00+1 one\n2026-09-21T10:00:01+1 one";
-        assert_eq!(text(&reduce(stream)), "[repeated 2 times] 2026-09-21T10:00:00+1 one");
+        assert_eq!(
+            text(&reduce(stream)),
+            "[repeated 2 times] 2026-09-21T10:00:00+1 one"
+        );
     }
 }

@@ -20,10 +20,17 @@ fn split_path(label: &[u8], path: &[u8]) -> Result<(Vec<u8>, Vec<u8>), i32> {
             label,
             1,
             b"ERR_INVALID_ARGUMENT",
-            &wire::cat(&[b"malformed path '", &wire::escape(path), b"' (a path is <container>/<id>)"]),
+            &wire::cat(&[
+                b"malformed path '",
+                &wire::escape(path),
+                b"' (a path is <container>/<id>)",
+            ]),
         ))
     };
-    if path.iter().filter(|&&c| c == b'/').count() > 1 || path.starts_with(b"/") || path.ends_with(b"/") {
+    if path.iter().filter(|&&c| c == b'/').count() > 1
+        || path.starts_with(b"/")
+        || path.ends_with(b"/")
+    {
         return malformed();
     }
     let (pc, pi) = match path.iter().position(|&c| c == b'/') {
@@ -73,13 +80,25 @@ fn live_for_write(label: &[u8], store: &Store, pc: &[u8]) -> Result<Loaded, i32>
             label,
             1,
             b"ERR_SCHEMA_VIOLATION",
-            &wire::cat(&[b"container '", pc, b"' is not declared (put containers/", pc, b" declares it)"]),
+            &wire::cat(&[
+                b"container '",
+                pc,
+                b"' is not declared (put containers/",
+                pc,
+                b" declares it)",
+            ]),
         )),
         State::Dropped => Err(wire::fail(
             label,
             1,
             b"ERR_SCHEMA_VIOLATION",
-            &wire::cat(&[b"container '", pc, b"' is dropped (put containers/", pc, b" declares it again)"]),
+            &wire::cat(&[
+                b"container '",
+                pc,
+                b"' is dropped (put containers/",
+                pc,
+                b" declares it again)",
+            ]),
         )),
         State::Live => Ok(l),
     }
@@ -88,8 +107,18 @@ fn live_for_write(label: &[u8], store: &Store, pc: &[u8]) -> Result<Loaded, i32>
 fn live_for_read(label: &[u8], store: &Store, pc: &[u8]) -> Result<Loaded, i32> {
     let l = wire::decl_load(store, pc, label)?;
     match l.state {
-        State::Absent => Err(wire::fail(label, 1, b"ERR_ENTITY_NOT_FOUND", &wire::cat(&[b"container '", pc, b"' is not declared"]))),
-        State::Dropped => Err(wire::fail(label, 1, b"ERR_ENTITY_NOT_FOUND", &wire::cat(&[b"container '", pc, b"' is dropped"]))),
+        State::Absent => Err(wire::fail(
+            label,
+            1,
+            b"ERR_ENTITY_NOT_FOUND",
+            &wire::cat(&[b"container '", pc, b"' is not declared"]),
+        )),
+        State::Dropped => Err(wire::fail(
+            label,
+            1,
+            b"ERR_ENTITY_NOT_FOUND",
+            &wire::cat(&[b"container '", pc, b"' is dropped"]),
+        )),
         State::Live => Ok(l),
     }
 }
@@ -100,13 +129,30 @@ fn record_missing(label: &[u8], l: &Loaded, pc: &[u8], pi: &[u8]) -> i32 {
             label,
             1,
             b"ERR_ENTITY_NOT_FOUND",
-            &wire::cat(&[b"record '", pc, b"/", pi, b"' is retired (a deleted id is never handed out again)"]),
+            &wire::cat(&[
+                b"record '",
+                pc,
+                b"/",
+                pi,
+                b"' is retired (a deleted id is never handed out again)",
+            ]),
         );
     }
-    wire::fail(label, 1, b"ERR_ENTITY_NOT_FOUND", &wire::cat(&[b"record '", pc, b"/", pi, b"' not found"]))
+    wire::fail(
+        label,
+        1,
+        b"ERR_ENTITY_NOT_FOUND",
+        &wire::cat(&[b"record '", pc, b"/", pi, b"' not found"]),
+    )
 }
 
-fn fetch_record(label: &[u8], store: &Store, pc: &[u8], pi: &[u8], l: &Loaded) -> Result<Vec<u8>, i32> {
+fn fetch_record(
+    label: &[u8],
+    store: &Store,
+    pc: &[u8],
+    pi: &[u8],
+    l: &Loaded,
+) -> Result<Vec<u8>, i32> {
     match wire::fetch(store, &wire::cat(&[pc, b"/", pi]), label)? {
         Some(v) => Ok(v),
         None => Err(record_missing(label, l, pc, pi)),
@@ -118,8 +164,20 @@ fn print_record(container: &[u8], id: &[u8], rec: &[u8], json: bool, l: &Loaded)
         return rec.to_vec();
     }
     let parsed = records::parse(rec).unwrap_or_default();
-    let lists = if container == wire::CONTAINERS { vec![b"fields".to_vec(), b"retired".to_vec()] } else { wire::list_names(l) };
-    let mut out = wire::cat(&[b"{\"container\":", &records::jesc(container), b",\"id\":", &records::jesc(id), b",\"address\":", &records::jesc(&wire::cat(&[b"store#", container, b"/", id])), b",\"record\":"]);
+    let lists = if container == wire::CONTAINERS {
+        vec![b"fields".to_vec(), b"retired".to_vec()]
+    } else {
+        wire::list_names(l)
+    };
+    let mut out = wire::cat(&[
+        b"{\"container\":",
+        &records::jesc(container),
+        b",\"id\":",
+        &records::jesc(id),
+        b",\"address\":",
+        &records::jesc(&wire::cat(&[b"store#", container, b"/", id])),
+        b",\"record\":",
+    ]);
     out.extend_from_slice(&parsed.json(&lists));
     out.extend_from_slice(b"}\n");
     out
@@ -133,22 +191,50 @@ pub fn get(root: &[u8], args: &[Vec<u8>]) -> i32 {
         if a == b"--json" {
             json = true;
         } else if a.first() == Some(&b'-') {
-            return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"unknown flag '", &wire::escape(a), b"' (usage: ctx store get <container>/<id> [--json])"]));
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &wire::cat(&[
+                    b"unknown flag '",
+                    &wire::escape(a),
+                    b"' (usage: ctx store get <container>/<id> [--json])",
+                ]),
+            );
         } else if gp.is_some() {
-            return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"get takes one path (usage: ctx store get <container>/<id> [--json])");
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                b"get takes one path (usage: ctx store get <container>/<id> [--json])",
+            );
         } else {
             gp = Some(a);
         }
     }
     let Some(gp) = gp else {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"usage: ctx store get <container>/<id> [--json]");
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"usage: ctx store get <container>/<id> [--json]",
+        );
     };
     let (pc, pi) = match split_path(&lbl, gp) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
     if pi.is_empty() {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"get reads one entity: <container>/<id> (list ", &pc, b" lists the container)"]));
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            &wire::cat(&[
+                b"get reads one entity: <container>/<id> (list ",
+                &pc,
+                b" lists the container)",
+            ]),
+        );
     }
     let store = Store::open(root, wire::NS);
     if pc == wire::CONTAINERS {
@@ -157,7 +243,12 @@ pub fn get(root: &[u8], args: &[Vec<u8>]) -> i32 {
             Err(rc) => return rc,
         };
         if l.state == State::Absent {
-            return wire::fail(&lbl, 1, b"ERR_ENTITY_NOT_FOUND", &wire::cat(&[b"container '", &pi, b"' is not declared"]));
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_ENTITY_NOT_FOUND",
+                &wire::cat(&[b"container '", &pi, b"' is not declared"]),
+            );
         }
         let rec = l.record.emit(&[]);
         wire::out(&print_record(&pc, &pi, &rec, json, &l));
@@ -198,7 +289,16 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
             let p = body.iter().position(|&c| c == b'=').unwrap_or(body.len());
             filters.push((body[..p].to_vec(), body[p + 1..].to_vec()));
         } else if a.first() == Some(&b'-') {
-            return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"unknown flag '", &wire::escape(a), b"' (a filter is --<field>=<value>)"]));
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &wire::cat(&[
+                    b"unknown flag '",
+                    &wire::escape(a),
+                    b"' (a filter is --<field>=<value>)",
+                ]),
+            );
         } else if container.is_some() {
             return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"list takes one container (usage: ctx store list <container> [--<field>=<value>]... [--json])");
         } else {
@@ -206,10 +306,24 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
     }
     let Some(lc) = container else {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"usage: ctx store list <container> [--<field>=<value>]... [--json]");
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"usage: ctx store list <container> [--<field>=<value>]... [--json]",
+        );
     };
     if lc.contains(&b'/') {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"list takes a container, not a path ('", &wire::escape(lc), b"')"]));
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            &wire::cat(&[
+                b"list takes a container, not a path ('",
+                &wire::escape(lc),
+                b"')",
+            ]),
+        );
     }
     let (pc, _) = match split_path(&lbl, lc) {
         Ok(v) => v,
@@ -218,7 +332,12 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let store = Store::open(root, wire::NS);
     if pc != wire::CONTAINERS {
         if dropped {
-            return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"--dropped lists the dropped containers: list containers --dropped");
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                b"--dropped lists the dropped containers: list containers --dropped",
+            );
         }
         let l = match live_for_read(&lbl, &store, &pc) {
             Ok(v) => v,
@@ -228,7 +347,12 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
         for (f, v) in &filters {
             let f = f.clone();
             if v.is_empty() {
-                return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"field '", &f, b"': an empty filter value"]));
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[b"field '", &f, b"': an empty filter value"]),
+                );
             }
             if f == b"ref" {
                 checked.push((f, v.clone()));
@@ -241,19 +365,39 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
                         &lbl,
                         1,
                         b"ERR_INVALID_ARGUMENT",
-                        &wire::cat(&[b"field '", &wire::escape(&f), b"' is not declared in container '", &pc, b"'"]),
+                        &wire::cat(&[
+                            b"field '",
+                            &wire::escape(&f),
+                            b"' is not declared in container '",
+                            &pc,
+                            b"'",
+                        ]),
                     )
                 }
-                FilterCheck::Block => {
+                FilterCheck::Block => return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"field '",
+                        &wire::escape(&f),
+                        b"' is a block field: a filter takes line fields (search finds block text)",
+                    ]),
+                ),
+                FilterCheck::Set(set) => {
                     return wire::fail(
                         &lbl,
                         1,
                         b"ERR_INVALID_ARGUMENT",
-                        &wire::cat(&[b"field '", &wire::escape(&f), b"' is a block field: a filter takes line fields (search finds block text)"]),
+                        &wire::cat(&[
+                            b"field '",
+                            &wire::escape(&f),
+                            b"': '",
+                            &wire::escape(v),
+                            b"' is not one of ",
+                            &set,
+                        ]),
                     )
-                }
-                FilterCheck::Set(set) => {
-                    return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"field '", &wire::escape(&f), b"': '", &wire::escape(v), b"' is not one of ", &set]))
                 }
             }
         }
@@ -269,7 +413,11 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
         let mut shown = 0usize;
         let mut body = Vec::new();
         if json {
-            body.extend_from_slice(&wire::cat(&[b"{\"container\":", &records::jesc(&pc), b",\"records\":["]));
+            body.extend_from_slice(&wire::cat(&[
+                b"{\"container\":",
+                &records::jesc(&pc),
+                b",\"records\":[",
+            ]));
         }
         for (i, k) in keys.iter().enumerate() {
             let raw = values.get(i).cloned().flatten().unwrap_or_default();
@@ -281,12 +429,21 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
             if !parsed.matches(&checked) {
                 continue;
             }
-            let id = k.as_slice().strip_prefix(&wire::cat(&[&pc, b"/"])[..]).unwrap_or(k);
+            let id = k
+                .as_slice()
+                .strip_prefix(&wire::cat(&[&pc, b"/"])[..])
+                .unwrap_or(k);
             if json {
                 if shown > 0 {
                     body.push(b',');
                 }
-                body.extend_from_slice(&wire::cat(&[b"{\"id\":", &records::jesc(id), b",\"address\":", &records::jesc(&wire::cat(&[b"store#", &pc, b"/", id])), b",\"record\":"]));
+                body.extend_from_slice(&wire::cat(&[
+                    b"{\"id\":",
+                    &records::jesc(id),
+                    b",\"address\":",
+                    &records::jesc(&wire::cat(&[b"store#", &pc, b"/", id])),
+                    b",\"record\":",
+                ]));
                 body.extend_from_slice(&parsed.json(&wire::list_names(&l)));
                 body.push(b'}');
             } else {
@@ -295,13 +452,22 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
             shown += 1;
         }
         if json {
-            body.extend_from_slice(&wire::cat(&[b"],\"total\":", shown.to_string().as_bytes(), b"}\n"]));
+            body.extend_from_slice(&wire::cat(&[
+                b"],\"total\":",
+                shown.to_string().as_bytes(),
+                b"}\n",
+            ]));
         }
         wire::out(&body);
         return 0;
     }
     if !filters.is_empty() {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"list containers takes no field filter");
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"list containers takes no field filter",
+        );
     }
     let keys = match wire::keys(&store, b"containers/", &lbl) {
         Ok(v) => v,
@@ -329,17 +495,32 @@ pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
             if shown > 0 {
                 body.push(b',');
             }
-            body.extend_from_slice(&wire::cat(&[b"{\"id\":", &records::jesc(name), b",\"address\":", &records::jesc(&wire::cat(&[b"store#containers/", name])), b",\"record\":"]));
+            body.extend_from_slice(&wire::cat(&[
+                b"{\"id\":",
+                &records::jesc(name),
+                b",\"address\":",
+                &records::jesc(&wire::cat(&[b"store#containers/", name])),
+                b",\"record\":",
+            ]));
             body.extend_from_slice(&parsed.json(&[b"fields".to_vec(), b"retired".to_vec()]));
             body.push(b'}');
         } else {
-            let keep: Vec<records::Field> = parsed.fields.iter().filter(|f| matches!(f.name.as_slice(), b"description" | b"minting")).cloned().collect();
+            let keep: Vec<records::Field> = parsed
+                .fields
+                .iter()
+                .filter(|f| matches!(f.name.as_slice(), b"description" | b"minting"))
+                .cloned()
+                .collect();
             body.extend_from_slice(&Record { fields: keep }.text(name));
         }
         shown += 1;
     }
     if json {
-        body.extend_from_slice(&wire::cat(&[b"],\"total\":", shown.to_string().as_bytes(), b"}\n"]));
+        body.extend_from_slice(&wire::cat(&[
+            b"],\"total\":",
+            shown.to_string().as_bytes(),
+            b"}\n",
+        ]));
     }
     wire::out(&body);
     0
@@ -353,12 +534,21 @@ enum FilterCheck {
 }
 
 fn filter_check(l: &Loaded, f: &[u8], v: &[u8]) -> FilterCheck {
-    let Some(line) = l.field_lines.iter().find(|line| line.split(|&c| c == b':').next() == Some(f)) else { return FilterCheck::Undeclared };
+    let Some(line) = l
+        .field_lines
+        .iter()
+        .find(|line| line.split(|&c| c == b':').next() == Some(f))
+    else {
+        return FilterCheck::Undeclared;
+    };
     let rest = match line.iter().position(|&c| c == b':') {
         Some(p) => &line[p + 1..],
         None => &[],
     };
-    let words: Vec<&[u8]> = rest.split(|&c| c == b' ').filter(|w| !w.is_empty()).collect();
+    let words: Vec<&[u8]> = rest
+        .split(|&c| c == b' ')
+        .filter(|w| !w.is_empty())
+        .collect();
     if words.get(1).is_some_and(|w| *w == b"block") {
         return FilterCheck::Block;
     }
@@ -411,10 +601,24 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
             }
         };
         if f.is_empty() {
-            return Err(wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"argument '", &wire::escape(a), b"' names no field"])));
+            return Err(wire::fail(
+                lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &wire::cat(&[b"argument '", &wire::escape(a), b"' names no field"]),
+            ));
         }
         if f.contains(&b'\n') || f.contains(&b'\t') || f.contains(&b'\r') {
-            return Err(wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"argument '", &wire::escape(a), b"' names a malformed field"])));
+            return Err(wire::fail(
+                lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &wire::cat(&[
+                    b"argument '",
+                    &wire::escape(a),
+                    b"' names a malformed field",
+                ]),
+            ));
         }
         match op {
             b"unset" => actions.push(Action::Unset(f.to_vec())),
@@ -424,13 +628,22 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
                         lbl,
                         1,
                         b"ERR_INVALID_ARGUMENT",
-                        &wire::cat(&[b"one block per call: --stdin names '", &stdin_field, b"' already"]),
+                        &wire::cat(&[
+                            b"one block per call: --stdin names '",
+                            &stdin_field,
+                            b"' already",
+                        ]),
                     ));
                 }
                 stdin_field = f.to_vec();
                 let mut body = Vec::new();
                 if std::io::stdin().read_to_end(&mut body).is_err() {
-                    return Err(wire::fail(lbl, 2, b"ERR_STORAGE_READ", b"cannot read the block on stdin"));
+                    return Err(wire::fail(
+                        lbl,
+                        2,
+                        b"ERR_STORAGE_READ",
+                        b"cannot read the block on stdin",
+                    ));
                 }
                 if body.last() == Some(&b'\n') {
                     body.pop();
@@ -452,13 +665,28 @@ fn is_ref(a: &Action) -> bool {
 fn id_free(lbl: &[u8], store: &Store, pc: &[u8], id: &[u8], l: &Loaded) -> Result<(), i32> {
     if let Some(twin) = wire::twin_of(store, pc, id, lbl)? {
         if twin == id {
-            return Err(wire::fail(lbl, 1, b"ERR_ENTITY_EXISTS", &wire::cat(&[b"record '", pc, b"/", id, b"' already exists"])));
+            return Err(wire::fail(
+                lbl,
+                1,
+                b"ERR_ENTITY_EXISTS",
+                &wire::cat(&[b"record '", pc, b"/", id, b"' already exists"]),
+            ));
         }
         return Err(wire::fail(
             lbl,
             1,
             b"ERR_ENTITY_EXISTS",
-            &wire::cat(&[b"record '", pc, b"/", id, b"' already exists as '", pc, b"/", &twin, b"' (ids are unique whatever their case)"]),
+            &wire::cat(&[
+                b"record '",
+                pc,
+                b"/",
+                id,
+                b"' already exists as '",
+                pc,
+                b"/",
+                &twin,
+                b"' (ids are unique whatever their case)",
+            ]),
         ));
     }
     if wire::retired_has(l, id) {
@@ -466,7 +694,13 @@ fn id_free(lbl: &[u8], store: &Store, pc: &[u8], id: &[u8], l: &Loaded) -> Resul
             lbl,
             1,
             b"ERR_ENTITY_EXISTS",
-            &wire::cat(&[b"id '", id, b"' is retired in container '", pc, b"' (a deleted id is never handed out again)"]),
+            &wire::cat(&[
+                b"id '",
+                id,
+                b"' is retired in container '",
+                pc,
+                b"' (a deleted id is never handed out again)",
+            ]),
         ));
     }
     Ok(())
@@ -477,17 +711,41 @@ fn apply_refs(lbl: &[u8], actions: &[Action], old: &[Vec<u8>]) -> Result<Vec<u8>
     let mut items = old.to_vec();
     for a in actions {
         match a {
-            Action::Set(_, _) => return Err(wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", b"field 'ref' is a list: add or remove its items")),
-            Action::Block(_, _) => return Err(wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", b"field 'ref' is a line field, not a block")),
+            Action::Set(_, _) => {
+                return Err(wire::fail(
+                    lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    b"field 'ref' is a list: add or remove its items",
+                ))
+            }
+            Action::Block(_, _) => {
+                return Err(wire::fail(
+                    lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    b"field 'ref' is a line field, not a block",
+                ))
+            }
             Action::Unset(_) => {
                 items.clear();
             }
             Action::Add(_, v) | Action::Remove(_, v) => {
                 if v.is_empty() {
-                    return Err(wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", b"field 'ref': an empty value (unset removes a field)"));
+                    return Err(wire::fail(
+                        lbl,
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        b"field 'ref': an empty value (unset removes a field)",
+                    ));
                 }
                 if !records::utf8_ok(v) {
-                    return Err(wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", b"field 'ref': the value is not valid UTF-8"));
+                    return Err(wire::fail(
+                        lbl,
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        b"field 'ref': the value is not valid UTF-8",
+                    ));
                 }
                 if matches!(a, Action::Add(_, _)) {
                     if !ref_ok(v) {
@@ -499,7 +757,12 @@ fn apply_refs(lbl: &[u8], actions: &[Action], old: &[Vec<u8>]) -> Result<Vec<u8>
                         ));
                     }
                     if items.iter().any(|x| x == v) {
-                        return Err(wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"field 'ref' already holds '", v, b"'"])));
+                        return Err(wire::fail(
+                            lbl,
+                            1,
+                            b"ERR_INVALID_ARGUMENT",
+                            &wire::cat(&[b"field 'ref' already holds '", v, b"'"]),
+                        ));
                     }
                     items.push(v.clone());
                 } else {
@@ -552,13 +815,17 @@ fn ref_ok(v: &[u8]) -> bool {
     if BAD.iter().any(|b| v.windows(b.len()).any(|w| w == *b)) {
         return false;
     }
-    let Some(h) = v.iter().position(|&c| c == b'#') else { return false };
+    let Some(h) = v.iter().position(|&c| c == b'#') else {
+        return false;
+    };
     if h == 0 || h + 1 == v.len() {
         return false;
     }
     let owner = &v[..h];
     (owner[0].is_ascii_lowercase() || owner[0].is_ascii_digit())
-        && owner.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-'))
+        && owner.iter().all(|&c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-')
+        })
 }
 
 /// The record's action list split into its ref actions and the rest.
@@ -590,10 +857,20 @@ pub fn put(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let store = Store::open(root, wire::NS);
     if pc == wire::CONTAINERS {
         if pi.is_empty() {
-            return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"put containers/<name> declares a container");
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                b"put containers/<name> declares a container",
+            );
         }
         if pi == wire::CONTAINERS {
-            return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"'containers' is the store's reserved container name");
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                b"'containers' is the store's reserved container name",
+            );
         }
         let _lock = match store.lock() {
             Ok(l) => l,
@@ -618,7 +895,18 @@ pub fn put(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let id: Vec<u8>;
     if l.minting == b"generated" {
         if !pi.is_empty() {
-            return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"container '", &pc, b"' mints its ids (generated): put ", &pc, b" takes no id"]));
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &wire::cat(&[
+                    b"container '",
+                    &pc,
+                    b"' mints its ids (generated): put ",
+                    &pc,
+                    b" takes no id",
+                ]),
+            );
         }
         id = match wire::mint(&store, &pc, &l, &lbl) {
             Ok(v) => v,
@@ -626,7 +914,18 @@ pub fn put(root: &[u8], args: &[Vec<u8>]) -> i32 {
         };
     } else {
         if pi.is_empty() {
-            return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &wire::cat(&[b"container '", &pc, b"' takes given ids: put ", &pc, b"/<id>"]));
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                &wire::cat(&[
+                    b"container '",
+                    &pc,
+                    b"' takes given ids: put ",
+                    &pc,
+                    b"/<id>",
+                ]),
+            );
         }
         if let Err(rc) = id_shape(&lbl, &pi) {
             return rc;
@@ -664,21 +963,36 @@ pub fn set(root: &[u8], args: &[Vec<u8>]) -> i32 {
         );
     };
     if sp.first() == Some(&b'-') {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"set takes the path first (usage: ctx store set <container>/<id> [flags])");
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"set takes the path first (usage: ctx store set <container>/<id> [flags])",
+        );
     }
     let actions = match parse_writes(&lbl, &args[1..]) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
     if actions.is_empty() {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"set takes at least one field flag");
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"set takes at least one field flag",
+        );
     }
     let (pc, pi) = match split_path(&lbl, sp) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
     if pi.is_empty() {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"set changes one entity: <container>/<id>");
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"set changes one entity: <container>/<id>",
+        );
     }
     let store = Store::open(root, wire::NS);
     if pc == wire::CONTAINERS {
@@ -710,8 +1024,12 @@ pub fn set(root: &[u8], args: &[Vec<u8>]) -> i32 {
         Err(rc) => return rc,
     };
     let (field_actions, ref_actions) = split(actions);
-    let old_refs = records::parse(&old).map(|r| r.values(b"ref")).unwrap_or_default();
-    let core: Vec<records::Field> = records::parse(&old).map(|r| r.fields.into_iter().filter(|f| f.name != b"ref").collect()).unwrap_or_default();
+    let old_refs = records::parse(&old)
+        .map(|r| r.values(b"ref"))
+        .unwrap_or_default();
+    let core: Vec<records::Field> = records::parse(&old)
+        .map(|r| r.fields.into_iter().filter(|f| f.name != b"ref").collect())
+        .unwrap_or_default();
     let old_core = Record { fields: core }.emit(&[]);
     let new = match wire::apply(&l, &old_core, &field_actions, &wire::today(), &lbl) {
         Ok(v) => v,
@@ -732,14 +1050,24 @@ pub fn set(root: &[u8], args: &[Vec<u8>]) -> i32 {
 pub fn delete(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let lbl = label("delete");
     if args.len() != 1 || args[0].first() == Some(&b'-') {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"usage: ctx store delete <container>/<id>");
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"usage: ctx store delete <container>/<id>",
+        );
     }
     let (pc, pi) = match split_path(&lbl, &args[0]) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
     if pi.is_empty() {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"delete removes one entity: <container>/<id>");
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"delete removes one entity: <container>/<id>",
+        );
     }
     let store = Store::open(root, wire::NS);
     if pc == wire::CONTAINERS {
@@ -782,8 +1110,19 @@ mod tests {
 
     #[test]
     fn a_full_address_is_the_one_ref_shape() {
-        assert!(ref_ok(b"unit#u/task/t") && ref_ok(b"file#./README.md#x") && ref_ok(b"a.b#y") && ref_ok(b"journal#x"));
-        for bad in [b"#x".as_slice(), b"unit#", b"unit#a b", b"Unit#x", b"unit#a\"b"] {
+        assert!(
+            ref_ok(b"unit#u/task/t")
+                && ref_ok(b"file#./README.md#x")
+                && ref_ok(b"a.b#y")
+                && ref_ok(b"journal#x")
+        );
+        for bad in [
+            b"#x".as_slice(),
+            b"unit#",
+            b"unit#a b",
+            b"Unit#x",
+            b"unit#a\"b",
+        ] {
             assert!(!ref_ok(bad), "{}", String::from_utf8_lossy(bad));
         }
     }
