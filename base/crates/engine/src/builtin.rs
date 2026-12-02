@@ -190,4 +190,18 @@ mod tests {
             Some(b"data".as_slice())
         );
     }
+
+    #[test]
+    fn every_builtin_verb_has_its_native_function() {
+        for m in super::modules() {
+            for v in m.verbs {
+                assert!(
+                    crate::native::verb(m.name, v.name).is_some(),
+                    "no native function for {} {}",
+                    String::from_utf8_lossy(m.name),
+                    String::from_utf8_lossy(v.name)
+                );
+            }
+        }
+    }
 }

@@ -389,27 +389,9 @@ pub(crate) enum KeyBad {
     Pattern,
 }
 
-/// A JSON string body as the shell driver's escape_json writes one: the text's lines (a
-/// trailing newline ending the last) joined by \n, each with its backslashes, quotes, carriage
-/// returns, and tabs escaped.
-pub(crate) fn esc(s: &[u8]) -> Vec<u8> {
-    let body = s.strip_suffix(b"\n").unwrap_or(s);
-    let mut o = Vec::with_capacity(body.len());
-    if s.is_empty() {
-        return o;
-    }
-    for &c in body {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'"' => o.extend_from_slice(b"\\\""),
-            b'\r' => o.extend_from_slice(b"\\r"),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            _ => o.push(c),
-        }
-    }
-    o
-}
+/// The driver protocol's JSON string body, the shell driver's escape_json: the shared text
+/// contract in `storage::text::driver_esc`.
+pub(crate) use crate::text::driver_esc as esc;
 
 /// Lines of the standard input as the shell's read -r gives them: split at newlines, a last
 /// line without one still read, NUL bytes dropped.

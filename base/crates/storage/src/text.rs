@@ -1,6 +1,6 @@
 //! The text rules the three crates share, one definition per contract: the C locale's space
-//! classes and the payload, line and JSON escapes. A wire whose shell parser spells a byte
-//! differently names the difference at the one mode here, never a second copy.
+//! classes and the payload, line, JSON and driver escapes. A wire whose shell parser spells a
+//! byte differently names the difference at the one mode here, never a second copy.
 
 /// C locale `[[:space:]]`.
 pub fn is_space(c: u8) -> bool {
@@ -208,11 +208,31 @@ pub fn jesc(s: &[u8], e: JsonEscapes) -> Vec<u8> {
     o
 }
 
+/// The driver protocol's JSON string body, the shell driver's `escape_json`: one trailing
+/// newline is dropped (the last line ends it), a backslash, quote, CR, tab and LF go to two
+/// bytes, and every other byte, controls included, stays raw. The three JSON modes above never
+/// share it; this is the driver wire's one definition.
+pub fn driver_esc(s: &[u8]) -> Vec<u8> {
+    let body = s.strip_suffix(b"\n").unwrap_or(s);
+    let mut o = Vec::with_capacity(body.len());
+    for &c in body {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        escape, jesc, line_escape, line_unescape, trim, trim_blank, trim_line, unescape,
-        unescape_keep, GET_JSON, JSON_STRINGIFY, RECORD_AWK,
+        driver_esc, escape, jesc, line_escape, line_unescape, trim, trim_blank, trim_line,
+        unescape, unescape_keep, GET_JSON, JSON_STRINGIFY, RECORD_AWK,
     };
 
     #[test]
@@ -252,5 +272,19 @@ mod tests {
             jesc(b"a\\\"\n\t\r\x08\x0c\x01\x7f", GET_JSON),
             b"\"a\\\\\\\"\\n\\t\\u000d\\u0008\\u000c\\u0001\x7f\"".to_vec()
         );
+    }
+
+    #[test]
+    fn the_driver_json_body_drops_one_trailing_newline_and_keeps_controls_raw() {
+        assert_eq!(
+            driver_esc(b"a\\b\"c\rd\te\nf\n"),
+            b"a\\\\b\\\"c\\rd\\te\\nf".to_vec()
+        );
+        assert_eq!(
+            driver_esc(b"\x08\x0c\x01\x7f"),
+            b"\x08\x0c\x01\x7f".to_vec()
+        );
+        assert_eq!(driver_esc(b"\n"), b"".to_vec());
+        assert_eq!(driver_esc(b""), b"".to_vec());
     }
 }
