@@ -45,6 +45,7 @@ struct Guard {
 fn guard(lock: &[u8]) -> Option<Guard> {
     let f = fs::OpenOptions::new()
         .create(true)
+        .truncate(false)
         .write(true)
         .open(path_of(&guard_file(lock)))
         .ok()?;

@@ -36,6 +36,7 @@ print_stdout = "deny"
 mem_forget = "deny"
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
+suspicious = "deny"
 
 [profile.release]
 strip = true
