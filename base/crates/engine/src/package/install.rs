@@ -1583,9 +1583,9 @@ impl In {
                             L,
                             1,
                             &q(&[
-                                b"another package's file: ",
-                                &rel_ws,
-                                b" (recorded by ",
+                                b"another package's file '",
+                                rel,
+                                b"' in the extension root (recorded by ",
                                 &o,
                                 b")",
                             ]),
@@ -1595,9 +1595,9 @@ impl In {
                         L,
                         1,
                         &q(&[
-                            b"existing non-recorded file: ",
-                            &rel_ws,
-                            b" (uninstall or remove it first)",
+                            b"existing non-recorded file '",
+                            rel,
+                            b"' in the extension root (uninstall or remove it first)",
                         ]),
                     ));
                 }
@@ -1754,9 +1754,9 @@ impl In {
                             L,
                             1,
                             &q(&[
-                                b"another package's file: ",
-                                &rel_ws,
-                                b" (recorded by ",
+                                b"another package's file '",
+                                &rel,
+                                b"' in the extension root (recorded by ",
                                 &o,
                                 b")",
                             ]),
@@ -1766,9 +1766,9 @@ impl In {
                         L,
                         1,
                         &q(&[
-                            b"existing non-recorded file: ",
-                            &rel_ws,
-                            b" (uninstall or remove it first)",
+                            b"existing non-recorded file '",
+                            &rel,
+                            b"' in the extension root (uninstall or remove it first)",
                         ]),
                     ));
                 }

@@ -38,7 +38,7 @@ const BLOCKS: &[&[u8]] = &[
     b"handoff",
     b"update",
 ];
-const CORE: &[u8] = b"the core law source .contexture/laws/core.md";
+const CORE: &[u8] = b"the core law source";
 const LAYER: &[u8] = b"AGENTS.generated.md";
 const EXT_LAWS: &[u8] = b".contexture/extensions/laws";
 
@@ -179,7 +179,13 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
         return refuse(2, b"unreadable core law source of this workspace; restore it or reinstall the base payload, then run ctx compose");
     };
     let Some(version) = core_version(&core_text) else {
-        return refuse(1, &q(&[CORE, b" carries no version"]));
+        return refuse(
+            1,
+            &q(&[
+                CORE,
+                b" carries no version; restore it or reinstall the base payload, then run ctx compose",
+            ]),
+        );
     };
     if !check {
         scratch(&root, traps)?;
@@ -200,8 +206,26 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                 }
             }
         }
-        Err(Fail::Unexpected(l)) => return refuse(1, &q(&[CORE, b" is malformed: ", field(&l)])),
-        Err(Fail::Replace) => return refuse(1, &q(&[CORE, b" is malformed: "])),
+        Err(Fail::Unexpected(l)) => {
+            return refuse(
+                1,
+                &q(&[
+                    CORE,
+                    b" is malformed: ",
+                    field(&l),
+                    b"; fix the field or reinstall the base payload, then run ctx compose",
+                ]),
+            )
+        }
+        Err(Fail::Replace) => {
+            return refuse(
+                1,
+                &q(&[
+                    CORE,
+                    b" is malformed; reinstall the base payload, then run ctx compose",
+                ]),
+            )
+        }
     }
     if blocks.join(&b' ') != BLOCKS.join(&b' ') {
         return refuse(
@@ -212,7 +236,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                 &BLOCKS.join(&b' '),
                 b"', found '",
                 &blocks.join(&b' '),
-                b"'",
+                b"'; restore the standard sections or reinstall the base payload, then run ctx compose",
             ]),
         );
     }
@@ -243,15 +267,18 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                     &q(&[
                         b"module '",
                         &name,
-                        b"': the laws fragment is not a file: ",
-                        &r,
+                        b"': the laws fragment is not a file; restore it or reinstall the extension that ships it",
                     ]),
                 );
             }
             if !readable(&lawfile) {
                 return refuse(
                     2,
-                    &q(&[b"module '", &name, b"': unreadable laws fragment: ", &r]),
+                    &q(&[
+                        b"module '",
+                        &name,
+                        b"': unreadable laws fragment; check its permissions or reinstall the extension that ships it",
+                    ]),
                 );
             }
             laws.push(Law {
@@ -278,7 +305,11 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
         if !(is_file(&abs) && readable(&abs)) {
             return refuse(
                 2,
-                &q(&[b"missing or unreadable standalone law fragment: ", &r]),
+                &q(&[
+                    b"missing or unreadable standalone law fragment '",
+                    leaf(&r),
+                    b"'; reinstall the extension that ships it",
+                ]),
             );
         }
         laws.push(Law {
@@ -333,21 +364,23 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
     let mut custom: Vec<Vec<u8>> = Vec::new();
     let mut app: HashMap<Vec<u8>, Vec<Vec<u8>>> = HashMap::new();
     for l in &laws {
+        let who = if l.name.is_empty() {
+            q(&[b"standalone law fragment '", leaf(&l.rel), b"'"])
+        } else {
+            q(&[b"module '", &l.name, b"'"])
+        };
         let items = match parse_stream(&l.text, false) {
             Ok(items) => items,
             Err(Fail::Replace) => {
                 return refuse(
                     1,
-                    &q(&[
-                        b"a law fragment may only @append; @replace refuses: ",
-                        &l.rel,
-                    ]),
+                    &q(&[&who, b": a law fragment may only @append; @replace refuses"]),
                 )
             }
             Err(Fail::Unexpected(x)) => {
                 return refuse(
                     1,
-                    &q(&[b"law fragment ", &l.rel, b" is malformed: ", field(&x)]),
+                    &q(&[&who, b": a law fragment is malformed: ", field(&x)]),
                 )
             }
         };
@@ -754,6 +787,11 @@ enum Fail {
 /// the line's text up to its first tab.
 fn field(l: &[u8]) -> &[u8] {
     l.split(|&c| c == b'\t').next().unwrap_or_default()
+}
+
+/// The last segment of a path: the name a fragment is known by, never its layout.
+fn leaf(p: &[u8]) -> &[u8] {
+    p.rsplit(|&c| c == b'/').next().unwrap_or(p)
 }
 
 /// A block keyword: letters, digits, dot, underscore, dash, at least one.

@@ -28,6 +28,7 @@ describe.concurrent('the compose refusals', () => {
     const r = await compose(sb);
     expect(r.code).toBe(rc);
     for (const n of names) expect(r.stderr).toContain(n);
+    expect(r.stderr).not.toContain('.contexture/');
     expect(layerBytes(sb)).toEqual(before);
   };
 

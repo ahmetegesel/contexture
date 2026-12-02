@@ -143,9 +143,9 @@ graph	plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/
 # overlay
 # payload
 payload	install.sh	the installer places the drawer code, the catalog, and the loader	      rmdir "$target_dir/.contexture" 2>/dev/null || :
-payload	install.sh	the installer places the drawer code, the catalog, and the loader	    (umask 022 && cp -Rp "$entry/." "$target_dir/.contexture/$ename/") || die 2 "cannot place .contexture/$ename"
+payload	install.sh	the installer places the drawer code, the catalog, and the loader	    (umask 022 && cp -Rp "$entry/." "$target_dir/.contexture/$ename/") || die 2 "cannot place the $ename entry in the workspace (check the workspace folder's permissions, then retry)"
 payload	install.sh	the installer places the drawer code, the catalog, and the loader	    cp -p "$src_root/base/AGENTS.md" "$target_dir/AGENTS.md" || die 2 "cannot write $target_dir/AGENTS.md"
-payload	install.sh	the installer places the drawer code, the catalog, and the loader	    mv "$entry" "$target_dir/.contexture/$ename" || die 2 "cannot place .contexture/$ename"
+payload	install.sh	the installer places the drawer code, the catalog, and the loader	    mv "$entry" "$target_dir/.contexture/$ename" || die 2 "cannot place the $ename entry in the workspace (check the workspace folder's permissions, then retry)"
 # store
 # tmp-fallback
 tmp-fallback	plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	the docs module's scratch falls back to the system temp when the drawer cannot hold it	  ds_base="${TMPDIR:-/tmp}"

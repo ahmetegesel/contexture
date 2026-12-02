@@ -115,7 +115,8 @@ describe.concurrent('package-install: the collision classes', () => {
     put(extPath(sb, 'rhythms/taken.md'), 'the workspace rhythm\n');
     const r = await installPkg(sb, p);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('existing non-recorded file');
+    expect(r.stderr).toContain("existing non-recorded file 'rhythms/taken.md' in the extension root (uninstall or remove it first)");
+    expect(r.stderr).not.toContain('.contexture/');
     expect(readFileSync(extPath(sb, 'rhythms/taken.md'), 'utf8')).toBe('the workspace rhythm\n');
   });
 
@@ -128,8 +129,8 @@ describe.concurrent('package-install: the collision classes', () => {
     addFile(two, 'rhythms/shared.md', 'from package two');
     const r = await installPkg(sb, two);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("another package's file");
-    expect(r.stderr).toContain('pkgshared1');
+    expect(r.stderr).toContain("another package's file 'rhythms/shared.md' in the extension root (recorded by pkgshared1)");
+    expect(r.stderr).not.toContain('.contexture/');
     expect(readFileSync(extPath(sb, 'rhythms/shared.md'), 'utf8')).toBe('from package one\n');
   });
 
