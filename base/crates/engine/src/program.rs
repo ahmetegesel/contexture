@@ -69,6 +69,10 @@ pub fn run(md: &[u8], program: &[u8], args: &[Vec<u8>], stdin_null: bool, setup:
     if stdin_null {
         c.stdin(Stdio::null());
     }
+    // A declared program starts with the signal state the caller left this process in, as every
+    // other child does: entry::child restores the entry mask and an ignored SIGPIPE that std's
+    // Command would reset.
+    ctx_storage::entry::child(&mut c);
     match c.spawn() {
         Ok(mut ch) => ch.wait().map(crate::children::status_rc).unwrap_or(2),
         Err(e) => {
