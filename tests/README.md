@@ -52,6 +52,19 @@ Three layers, from the smallest proof to the full one:
 - The change's set is every project the change touches: `bun run test:changed` selects them from the changed paths through `support/areas.ts` (a record or verb change runs both unit projects, the hooks, base, integration, and the store driver smoke; a fixture driver change runs the drivers, packages, base, the store driver smoke, and the plugin projects that stage it; a base module change adds `base` and `integration`; a law change runs `laws`; a package overlay or install change runs `packages` and `laws`; a change to the harness itself runs every default project). The named groups do the same by hand: `bun run test:unit`, `bun run test:drivers`, or several projects at once (`./node_modules/.bin/vitest run --project base --project integration`).
 - The whole suite: `bun run test` runs every default project during the work; `bun run test:prerelease` is the release gate (every project, the store driver smoke set included, sqlite3 with FTS5 required), run before a release only, on the staged payload, and a red run holds the ship breath.
 
+### The Rust gates
+
+The native crates carry the standard's gates beside the suite: the adopted lint set lives in `base/Cargo.toml` (the 15-row workspace table) and `base/clippy.toml` (`msrv = "1.93"`), and `.github/workflows/test.yml` runs G1 and G2 on each hosted push beside G3. G5 is G2's unsafe set (the adopted unsafe lints and a review of any new site; 42 production blocks in six files). G8 is the release gate above, and G9 the `base` installer and `packages` cases.
+
+| gate | command | state |
+| --- | --- | --- |
+| G1 format | `cd base && cargo fmt --all --check` | green |
+| G2 lint | `cd base && cargo clippy --all-targets --all-features --locked -- -D warnings` | green at the adopted set |
+| G3 tests | `cd base && cargo test --locked` | green, 173 |
+| G4 docs | `cd base && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked` | red by design until phase three (P3); not a gate yet |
+| G6 toolchain | `cd base && cargo check --locked` | green on rust 1.93 |
+| G7 corpus | `ctx docs audit` and `ctx docs check <range>` | green over the change |
+
 docs-discipline is unit and integration on posix with its git path cases under the fixture driver; ast-doc-graph is unit plus the integration of its own pipeline; the base project is end-to-end-like. A catalog plugin with no tests directory (`starter-rhythms`, `git`) carries its no-suite reason in the governance `projects` check.
 
 ## Writing a test
@@ -106,7 +119,7 @@ Plugin pairs, and `compact-false-green` (a tsc shim emitting a JS TypeError, the
 ## How to maintain
 
 - The ship gate: `bun run test:prerelease` must end green before a release; a red run holds the ship breath. A planted failure exits non-zero and a planted hang fails at its timeout with no process left behind, both proven by the harness project's `runner` and `exec` tests.
-- The hosted test legs: `.github/workflows/test.yml` builds ctx and runs `cargo test` and `bunx vitest run` (every project) on GitHub's macOS and Linux runners for each push to `main` or `unit/portable-runtime` and each pull request; they inform and never replace the ship gate. The governance `workflows` census pins both workflow files, and reads from the index that `base/Cargo.toml`, every workspace package of `base/Cargo.lock`, the loader, and the core law source name one version, the one a tag must carry.
+- The hosted test legs: `.github/workflows/test.yml` builds ctx and runs `cargo fmt --all --check`, `cargo clippy --all-targets --all-features --locked -- -D warnings`, `cargo test` and `bunx vitest run` (every project) on GitHub's macOS and Linux runners for each push to `main` or `unit/portable-runtime` and each pull request, with the same fmt, clippy and test steps on the Windows rows; they inform and never replace the ship gate. The governance `workflows` census pins both workflow files, and reads from the index that `base/Cargo.toml`, every workspace package of `base/Cargo.lock`, the loader, and the core law source name one version, the one a tag must carry.
 - A new test (core or plugin) follows Writing a test above: a sandbox of its own under the run root, never a fixed name or a path outside it. A contract rule no test can prove takes its line in `support/rule-reasons.txt` with its reason, and a reason the coverage report names stale leaves the table. A new project is declared in `vitest.config.mts` with its `test:<project>` script and a line in `support/areas.ts`; a plugin's project is declared by its `tests/` folder alone. A new tracked path that no glob of `support/areas.ts` matches fails the governance `areas` check.
 - A base change (a module script, the resolver, the store, a help surface) runs the base project as well (`bun run test:base`, the shipped base staged alone with no plugin) and the integration project (`bun run test:integration`); a base-only regression that passes the plugin projects must fail there (the BG1 rhythm list tests read red on a planted rhythm line). A change to how module code reaches the store also runs `bun run test:driver-smoke`.
 - A plugin payload change (its `.contexture` tree, or a package-root file its part hooks apply at install) bumps the plugin's manifest version in the first payload commit of the release cycle, a single-module package's module file with it, since the governance `plugin-versions` check reads red at once and its lockstep case reads a module file version that differs from its manifest's as red; a later feature in the same cycle raises a PATCH bump to MINOR by hand, since no check tells the two apart.
