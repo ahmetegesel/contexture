@@ -330,12 +330,21 @@ impl P<'_> {
             let Some(value) = conf::parse_val(rest) else {
                 continue;
             };
+            let quoted = matches!(
+                conf::trim_start(rest).first().copied(),
+                Some(b'"') | Some(b'\'')
+            );
             let mut row = vec![name.to_vec()];
-            for t in value
-                .split(|&c| c == b' ' || c == b'\t')
-                .filter(|t| !t.is_empty())
-            {
-                row.push(t.to_vec());
+            if quoted {
+                // A quoted value is one source token, so a folder holding blanks stays whole.
+                row.push(value);
+            } else {
+                for t in value
+                    .split(|&c| c == b' ' || c == b'\t')
+                    .filter(|t| !t.is_empty())
+                {
+                    row.push(t.to_vec());
+                }
             }
             rows.push(row);
         }

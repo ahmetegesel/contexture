@@ -80,6 +80,18 @@ describe.concurrent('the package declaration in the workspace configuration', ()
     expect(existsSync(extPath(sb, 'modules/sq/module'))).toBe(true);
   });
 
+  it('[the-engine-r22, install/equals-form] a quoted source holding a blank reads whole through the one grammar: a package under a folder with a space lists and installs by its declared source', async () => {
+    const sb = sandbox();
+    pkg(sb, 'space dir/pkg-space', 'spacemod');
+    writeFileSync(conf(sb), 'package.pkg-space = "./catalog/space dir/pkg-space"\n');
+    const listed = await ctx(sb, ['package', 'list']);
+    expect(listed.code).toBe(0);
+    expect(listed.stdout).toContain('pkg-space: declared, not installed (drift)');
+    const bare = await ctx(sb, ['package', 'install']);
+    expect(bare.code, bare.stderr).toBe(0);
+    expect(existsSync(extPath(sb, 'modules/spacemod/module'))).toBe(true);
+  });
+
   it('[install/config-read] an unreadable configuration refuses rc 2 naming it in list, catalog and info, while catalog --names still lists since it reads no configuration', async () => {
     const sb = sandbox();
     put(join(sb, 'plugins/pkg-locked/README.md'), '# locked\n');
