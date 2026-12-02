@@ -55,8 +55,11 @@ The folder is the standard module folder (`docs/modules.md`): `module` carries t
   wrappers over their engine: audit, check, and nudge hand it the corpus paths
   `docs-io.sh` resolved from their arguments, and query drives it with parsed
   options over the helper's paths.
-- `docs-io.sh` is the only file of the module that reaches the corpus or
-  composes a doc's path (the plugin's census, `tests/census.awk` run by `tests/static/census.test.ts`, holds it there). It
+- `docs-io.sh` and its private `scripts/docs-codec.awk` are the only files of the
+  module that reach the corpus or compose a doc's path: the helper hands the codec
+  the key it decodes, and the codec stages `docs/<repo>/<slug>.md` under the
+  helper's mount (the plugin's census, `tests/census.awk` run by
+  `tests/static/census.test.ts`, holds every other script there). The helper
   calls `ctx _data`, the private doorway a module's own programs use: the
   engine exports this module's installed name in `CTX_MODULE` and its folder in
   `CTX_MODULE_DIR`, so the doorway opens this module's own namespace and every
@@ -422,14 +425,14 @@ inside an enclosing repository that ignores it read unlisted, a custom
 product folder the check and the gate share, a nested repository's `<dir>/`
 line, and the gate's default, `--since`, `--stdin`, notice, and `--drift`
 skip, an inherited list reaching neither `--drift` nor the matrix). `fault/` configures a planted driver that declares no store, so
-every read verb refuses rc 2 naming the capability. `integration/corpus-root.test.ts` installs the module plainly, its
+every read verb refuses rc 2 with the doorway's line naming the missing store family. `integration/corpus-root.test.ts` installs the module plainly, its
 corpus in the drawer, and under an alias, its corpus under `kb`, each: a
 tracked corpus's STALE and FRESH, an untracked corpus's process-owned clean,
 the check over a stdin delta naming a doc by its path there and by its logical
 address, an untracked doc beside a tracked claimant, the `--since` untracked
 count, an adopter file at a doc's logical address read as an ordinary file in
-the gate's git halves, and the store roots refusal under the gate and the
-check; a declared folder holding a dollar sign and glob brackets reaching
+the gate's git halves, and a foreign module's unreadable data file not refusing
+the gate or the check; a declared folder holding a dollar sign and glob brackets reaching
 git as its own bytes; and one holding a double quote, which git quotes in the
 paths it lists, keeping the `--since` count and the untracked half true. `integration/root-move.test.ts` proves the drawer root
 beside an adopter's own docs folder (a tracked guide and nested pages never

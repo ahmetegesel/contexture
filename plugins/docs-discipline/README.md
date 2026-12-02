@@ -943,13 +943,16 @@ docs-check: CLEAN: all touched code files are covered and fresh.
 ```sh
 printf '@doc capability broken\n  repo: demo-orders\n' > .contexture/docs/demo-orders/broken.md
 printf 'M\tprojects/demo-orders/src/order/validate.ts\n' | ./.contexture/ctx docs gate --stdin
-rm .contexture/docs/demo-orders/broken.md
 ```
 
 ```text
 docs/demo-orders/broken.md:1: error: missing required 'description:' field in @doc
 docs-audit: FAILED with 1 error(s)
 (exit 1)
+```
+
+```sh
+rm .contexture/docs/demo-orders/broken.md
 ```
 
 In a git workspace, the gate aggregates on its own (workspace root plus each
@@ -999,7 +1002,7 @@ help:
   in the deltas the gate builds from git (the default form, --since, --drift) a doc rides only at its path under the corpus's declared folder, so a tracked file at a doc's logical address elsewhere is an ordinary file; --stdin takes the caller's delta as given, where a doc rides at its logical address docs/<repo>/<slug>.md or at that path
   the check's dead glob test (ctx docs help check) judges a glob source that claimed a deleted path against the working tree in every form, a --stdin delta's too: the workspace root's and each child repository's non-ignored files, the child repositories the default form scans; it runs only when the staged delta holds a D or R line, a repository git lists nothing for (no work tree of its own, even inside an enclosing repository) has its globs named in a [GATE NOTICE] and left unjudged, and --drift, whose incoming tree is not listed, skips it with a [GATE NOTICE]
   the notices and warnings go to stderr with a bracketed prefix; stdout and the exit code stay the check's
-  exit codes: 0 the audit and the check are clean; 1 a violation or a bad argument; 2 unreadable input (an awk engine's own failure) or store roots the storage core cannot list, its one line passed through
+  exit codes: 0 the audit and the check are clean; 1 a violation or a bad argument; 2 unreadable input (an awk engine's own failure) or a storage failure in the corpus read, its one line passed through
   example: ctx docs gate --test-matrix (ends: TEST MATRIX VERDICT: ALL 8 SCENARIOS PASSED)
 ```
 
