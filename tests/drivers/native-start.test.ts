@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { stage } from '../support/stage';
@@ -15,6 +15,7 @@ const RESOLVER = '.contexture/storage/scripts/driver-resolver';
 const NO_STDOUT = ['sh', '-c', 'exec "$@" >&-', 'sh'];
 const NO_STDIN = ['sh', '-c', 'exec "$@" <&-', 'sh'];
 const BLOCKED = ['perl', '-MPOSIX=:signal_h', '-e', 'sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGTERM)) or die; $SIG{PIPE} = "IGNORE"; exec @ARGV or die'];
+const DEFAULTED = ['perl', '-MPOSIX=:signal_h', '-e', '$SIG{PIPE} = "DEFAULT"; sigprocmask(SIG_UNBLOCK, POSIX::SigSet->new(SIGTERM)) or die; exec @ARGV or die'];
 
 // the resolver run by a caller: the caller's wrapper first, when one is named
 const resolver = (sb: string, args: readonly string[], input = '', caller: readonly string[] = []): Promise<Run> => {
@@ -33,6 +34,25 @@ function logged(sb: string): string {
   writeFileSync(join(dir, 'driver'), `#!/bin/sh\nperl -MPOSIX=:signal_h -e '${probe}' "\${1:-none}" >> '${log}'\nexec "\${0%/*}/driver.real" "$@"\n`, { mode: 0o755 });
   return log;
 }
+
+// the resolver wrapped to log the state the storage tool's run_files gave it: its own SIGPIPE
+// action and whether TERM is blocked, then the real resolver
+function loggedResolver(sb: string): string {
+  const path = join(sb, RESOLVER);
+  const log = join(sb, 'resolver-state');
+  const real = join(dirname(path), '.real', 'driver-resolver');
+  mkdirSync(dirname(real), { recursive: true });
+  renameSync(path, real);
+  const probe = `$o = POSIX::SigSet->new; sigprocmask(SIG_BLOCK, undef, $o); printf "run-files pipe=%s term=%d\\n", (defined $SIG{PIPE} ? $SIG{PIPE} : "default"), ($o->ismember(SIGTERM) ? 1 : 0)`;
+  writeFileSync(path, `#!/bin/sh\nperl -MPOSIX=:signal_h -e '${probe}' >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  return log;
+}
+
+// a storage tool run by a caller: the caller's wrapper first, when one is named
+const tool = (sb: string, args: readonly string[], caller: readonly string[] = []): Promise<Run> => {
+  const [cmd, ...rest] = [...caller, join(sb, '.contexture/storage/scripts/store-clear'), ...args];
+  return exec(cmd!, rest, { cwd: sb, input: '', env: { CTX_ROOT: sb } });
+};
 
 describe('the native start keeps the caller state', { concurrent: true }, () => {
   it('a closed stdout refuses the read rc 2 and a closed stdin refuses the payload rc 2 writing nothing, through the fixture driver the resolver starts', async () => {
@@ -53,5 +73,19 @@ describe('the native start keeps the caller state', { concurrent: true }, () => 
     const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
     expect(calls.map((l) => l.split(' ')[0])).toEqual(expect.arrayContaining(['capability', 'store.put', 'store.get']));
     expect(calls.filter((l) => !l.endsWith(' pipe=IGNORE term=1'))).toEqual([]);
+  });
+
+  it("the storage tools start the resolver through run_files with the caller's state: the blocked mask and an ignored SIGPIPE reach it, and a caller that resets them is seen as it is", async () => {
+    const sb = stage('posix', 'start-tool');
+    const log = loggedResolver(sb);
+    expect((await tool(sb, ['count', 'store'], BLOCKED)).code).toBe(0);
+    const blocked = readFileSync(log, 'utf8').split('\n').filter(Boolean);
+    expect(blocked.length).toBeGreaterThan(0);
+    expect(blocked.filter((l) => !l.endsWith(' pipe=IGNORE term=1'))).toEqual([]);
+    renameSync(log, `${log}.blocked`);
+    expect((await tool(sb, ['count', 'store'], DEFAULTED)).code).toBe(0);
+    const reset = readFileSync(log, 'utf8').split('\n').filter(Boolean);
+    expect(reset.length).toBeGreaterThan(0);
+    expect(reset.filter((l) => l.endsWith(' pipe=IGNORE term=1'))).toEqual([]);
   });
 });
