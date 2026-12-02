@@ -139,7 +139,7 @@ fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
         None => b"",
     };
     for k in keys {
-        while !pre.is_empty() && !(k.starts_with(pre) && k.get(pre.len()) == Some(&b'/')) {
+        while !pre.is_empty() && (!k.starts_with(pre) || k.get(pre.len()) != Some(&b'/')) {
             pre = match pre.iter().rposition(|&c| c == b'/') {
                 Some(i) => &pre[..i],
                 None => b"",

@@ -29,7 +29,7 @@ struct Action {
 
 /// The batch wire's value: RFC 4648 base64 with padding, nothing else; none when malformed.
 fn decode(s: &[u8]) -> Option<Vec<u8>> {
-    if s.len() % 4 != 0 {
+    if !s.len().is_multiple_of(4) {
         return None;
     }
     let val = |c: u8| {

@@ -74,6 +74,9 @@ const TOP_TAIL: &[u8] = b"  ctx <module> [args...]           dispatch to a modul
   ctx <module> help [<verb> [<sub>]]  the module's verb table; one verb's detail with <verb>, one subcommand's with <sub>
 ";
 
+/// A kept line group: the section and its 'u' or 'h' marker, with the lines it keeps.
+type LineGroup = ((Vec<u8>, u8), Vec<Vec<u8>>);
+
 /// A verb's header block or a help file read once: its summary, its lines before the first
 /// subcommand section the verb's, the usage and help lines after one that section's until the
 /// next, its computed help marker, and the section defects.
@@ -82,7 +85,7 @@ struct Head {
     /// the declared sections in order, each with its text
     subs: Vec<(Vec<u8>, Vec<u8>)>,
     /// (section, 'u' or 'h') with its kept lines, the verb's under the empty section
-    lines: Vec<((Vec<u8>, u8), Vec<Vec<u8>>)>,
+    lines: Vec<LineGroup>,
     /// the verb's help-from value
     from: Option<Vec<u8>>,
     /// the section defects, each one warning

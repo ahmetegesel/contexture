@@ -7,13 +7,16 @@ use crate::model::next_kind;
 use crate::store::Fail;
 use crate::text::q_join;
 
+/// One shown search result: its kind, id, section, and snippet.
+type Row = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
+
 struct S<'a> {
     e: &'a Engine,
     q: Vec<u8>,
     entity: Vec<u8>,
     limit: usize,
     total: usize,
-    shown: Vec<(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>)>,
+    shown: Vec<Row>,
     seen: std::collections::HashSet<(Vec<u8>, Vec<u8>, Vec<u8>)>,
     cur_type: Vec<u8>,
     cur_id: Vec<u8>,

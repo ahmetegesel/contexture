@@ -242,7 +242,9 @@ fn warn(b: &[u8]) {
 
 /// cfg_list_file: every key's first non empty value in file order, a malformed line warned
 /// and passed over; the refusal line of a file that cannot be read.
-fn entries(file: &[u8]) -> Result<Vec<(Vec<u8>, Vec<u8>)>, &'static [u8]> {
+type Entry = (Vec<u8>, Vec<u8>);
+
+fn entries(file: &[u8]) -> Result<Vec<Entry>, &'static [u8]> {
     let content = match text(file) {
         None => return Ok(Vec::new()),
         Some(r) => r?,

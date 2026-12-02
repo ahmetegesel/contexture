@@ -82,11 +82,11 @@ fn key_driver(ctx: &[u8], key: &[u8]) -> Option<Vec<u8>> {
 /// cfg_storage_driver_pkg: the installed package whose record names the driver, else the
 /// placeholder.
 fn driver_pkg(ctx: &[u8], drv: &[u8]) -> Vec<u8> {
+    type Field<'a> = (Option<&'a [u8]>, Option<&'a [u8]>, Option<&'a [u8]>);
     let dir = q(&[ctx, b"/extensions/.state"]);
     for f in super::state_files(&dir) {
         let b = std::fs::read(path_of(&f)).unwrap_or_default();
-        let (mut p, mut k, mut v): (Option<&[u8]>, Option<&[u8]>, Option<&[u8]>) =
-            (None, None, None);
+        let (mut p, mut k, mut v): Field<'_> = (None, None, None);
         for l in super::record_lines(&b) {
             match awk_fields(l).as_slice() {
                 [b"package", x] => p = p.or(Some(*x)),

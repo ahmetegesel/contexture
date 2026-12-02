@@ -181,6 +181,9 @@ pub(crate) struct Sd {
     pub docs: Vec<u8>,
 }
 
+/// Folder listings a read-only walk reuses within the call.
+type FolderCache = HashMap<Vec<u8>, Option<HashSet<Vec<u8>>>>;
+
 pub(crate) struct Drv {
     pub fname: Vec<u8>,
     pub ws: Vec<u8>,
@@ -189,7 +192,7 @@ pub(crate) struct Drv {
     pub fb_served: bool,
     out: Option<Box<dyn Write>>,
     /// folder listings a read only walk reuses within the call
-    cache: Option<HashMap<Vec<u8>, Option<HashSet<Vec<u8>>>>>,
+    cache: Option<FolderCache>,
 }
 
 impl Drv {

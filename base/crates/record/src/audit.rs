@@ -54,9 +54,6 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
                 });
                 dirty = true;
             }
-            if head.windows(8).any(|w| w == b"[(THREAD" || false) {
-                // the inline marker check below
-            }
             if inline_marker(head) {
                 afs.push(Af {
                     code: b"INLINE_MARKER",

@@ -137,7 +137,7 @@ impl Engine {
                 &q_join(&[b"unexpected argument '", &off, b"'"]),
             ));
         }
-        if 1 + self.args.len() <= total {
+        if self.args.len() < total {
             return Ok(());
         }
         let off = self.args[total - 1].clone();

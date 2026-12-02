@@ -52,14 +52,14 @@ impl Engine {
                 &q_join(&[b"unexpected argument '", x, b"'"]),
             ));
         }
-        if self.held(&src)? == false {
+        if !self.held(&src)? {
             return Err(self.refuse(
                 1,
                 b"ERR_ENTITY_NOT_FOUND",
                 &q_join(&[b"unit '", &src, b"' not found"]),
             ));
         }
-        if self.held(&tgt)? == false {
+        if !self.held(&tgt)? {
             return Err(self.refuse(
                 1,
                 b"ERR_ENTITY_NOT_FOUND",

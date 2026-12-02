@@ -303,11 +303,9 @@ impl Res {
 /// The batch check over the staged lines: the first failing action, its 1 based number, its
 /// operation, its escaped key, and its decoded size when past the cap; none when every action
 /// passes or a line outside the wire's shape ends the check.
-fn batch_check(
-    wire: &[u8],
-    sfx: &[u8],
-    multi: bool,
-) -> Option<(usize, Vec<u8>, Vec<u8>, Option<u64>)> {
+type Found = (usize, Vec<u8>, Vec<u8>, Option<u64>);
+
+fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<Found> {
     struct Act {
         op: Vec<u8>,
         key: Option<Vec<u8>>,
@@ -316,27 +314,26 @@ fn batch_check(
     let mut n = 0usize;
     let mut open: Option<Act> = None;
     // the action that ends: None passes on, Some(Err(())) stops the check passing
-    let shut =
-        |act: Act, n: &mut usize| -> Result<Option<(usize, Vec<u8>, Vec<u8>, Option<u64>)>, ()> {
-            *n += 1;
-            let key = match act.key {
-                Some(k) if !k.is_empty() => k,
-                _ => return Err(()),
-            };
-            if !keyrule::key_ok(&key, sfx, multi) {
-                return Ok(Some((*n, act.op, kr_esc(&key), None)));
-            }
-            if act.op == b"put" {
-                if let Some(v) = act.val {
-                    let l = v.len() - v.iter().rev().take_while(|&&c| c == b'=').count();
-                    let size = (l as u64) * 3 / 4;
-                    if size > CAP {
-                        return Ok(Some((*n, act.op, kr_esc(&key), Some(size))));
-                    }
+    let shut = |act: Act, n: &mut usize| -> Result<Option<Found>, ()> {
+        *n += 1;
+        let key = match act.key {
+            Some(k) if !k.is_empty() => k,
+            _ => return Err(()),
+        };
+        if !keyrule::key_ok(&key, sfx, multi) {
+            return Ok(Some((*n, act.op, kr_esc(&key), None)));
+        }
+        if act.op == b"put" {
+            if let Some(v) = act.val {
+                let l = v.len() - v.iter().rev().take_while(|&&c| c == b'=').count();
+                let size = (l as u64) * 3 / 4;
+                if size > CAP {
+                    return Ok(Some((*n, act.op, kr_esc(&key), Some(size))));
                 }
             }
-            Ok(None)
-        };
+        }
+        Ok(None)
+    };
     let body = wire.strip_suffix(b"\n").unwrap_or(wire);
     if wire.is_empty() {
         return None;

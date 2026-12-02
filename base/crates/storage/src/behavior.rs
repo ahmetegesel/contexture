@@ -1439,14 +1439,16 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let mut n = 0;
     let mut first: Option<Vec<u8>> = None;
     let mut lines: Vec<u8> = Vec::new();
-    let mut k = 0;
-    for st in STEPS.iter().filter(|st| !st.id.starts_with('@')) {
+    for (k, st) in STEPS
+        .iter()
+        .filter(|st| !st.id.starts_with('@'))
+        .enumerate()
+    {
         n += 1;
         let at = q(&[b"step ", st.id.as_bytes(), b" (", st.title.as_bytes(), b")"]);
         let (Some(&xa), Some(&xb)) = (ra.get(k), rb.get(k)) else {
             bh_cannot(&q(&[b"a scratch workspace did not answer ", &at]))
         };
-        k += 1;
         match st.intent {
             Intent::Hold if xa != 0 => bh_cannot(&q(&[
                 b"posix refused ",

@@ -281,7 +281,7 @@ impl Res {
             return false;
         }
         let conf = q(&[&self.ctx, b"/config"]);
-        !(is_file(&conf) && !newer(verdict, &conf))
+        !is_file(&conf) || newer(verdict, &conf)
     }
 
     /// A verdict written through <file>.<pid> and a rename; a drawer that cannot hold it keeps

@@ -34,13 +34,10 @@ fn name_ok(v: &[u8]) -> bool {
 }
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+    type Artifacts = (Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>);
     let (mut src, mut tgt) = (Vec::new(), Vec::new());
-    let (mut tasks, mut findings, mut entries, mut groups): (
-        Vec<Vec<u8>>,
-        Vec<Vec<u8>>,
-        Vec<Vec<u8>>,
-        Vec<Vec<u8>>,
-    ) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut tasks, mut findings, mut entries, mut groups): Artifacts =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut dry = false;
     let mut npos = 0;
     for a in args {

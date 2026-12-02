@@ -84,7 +84,7 @@ pub fn scan(d: &Drawer, r: &Reserved) -> Vec<Vec<u8>> {
     }
     let ws: Vec<Vec<u8>> = folders(&mr)
         .into_iter()
-        .filter(|n| name_ok(n) && !(r.has(n) && !is_builtin(n)))
+        .filter(|n| name_ok(n) && (is_builtin(n) || !r.has(n)))
         .collect();
     let ext: Vec<Vec<u8>> = folders(&er)
         .into_iter()

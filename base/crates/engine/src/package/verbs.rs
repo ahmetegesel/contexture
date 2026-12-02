@@ -386,7 +386,8 @@ impl P<'_> {
     fn kept(&self) -> Vec<u8> {
         let sd = placed(&q(&[&self.d.dir, b"/storage/scripts/store-data"]));
         let sc = placed(&q(&[&self.d.dir, b"/storage/scripts/store-clear"]));
-        if !(is_file(&sd) && searchable(&sd))
+        if !is_file(&sd)
+            || !searchable(&sd)
             || !is_dir(&q(&[&self.state, b"/retained"]))
             || !is_dir(&self.d.root)
             || !searchable(&self.d.root)
@@ -1178,13 +1179,14 @@ impl P<'_> {
     fn run_verb(&self, verb: &[u8], args: &[Vec<u8>]) -> i32 {
         let label = q(&[b"package ", verb]);
         let say = |rc: i32, t: &[u8]| refuse(rc, &q(&[&label, b": ", t]));
-        let (mut old, mut data, mut dcfg, mut aliases, mut pos): (
+        type Flags<'a> = (
             Vec<u8>,
             Vec<u8>,
             Vec<u8>,
             Vec<(Vec<u8>, Vec<u8>)>,
-            Vec<&[u8]>,
-        ) = Default::default();
+            Vec<&'a [u8]>,
+        );
+        let (mut old, mut data, mut dcfg, mut aliases, mut pos): Flags<'_> = Default::default();
         for a in args {
             match a.as_slice() {
                 b"--backup-old" | b"--delete-old" => {
@@ -1427,7 +1429,8 @@ impl P<'_> {
             out(b"package install: no package is declared (the workspace configuration holds no package.<name> line)\n");
             return 0;
         }
-        let mut plan: Vec<(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>)> = Vec::new();
+        type PlanRow = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
+        let mut plan: Vec<PlanRow> = Vec::new();
         let mut seen: Vec<Vec<u8>> = Vec::new();
         let mut skipped = false;
         for row in &rows {

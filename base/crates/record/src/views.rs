@@ -158,6 +158,7 @@ fn replace(hay: &[u8], needle: &[u8], with: &[u8]) -> Vec<u8> {
 }
 
 /// The caller's inputs beyond the answer, as the shell views read the environment.
+#[derive(Default)]
 pub struct Inputs {
     pub view: Vec<u8>,
     pub compress: bool,
@@ -171,24 +172,6 @@ pub struct Inputs {
     pub has_repo: bool,
     /// The storage descriptor's search mode names, comma joined, for the diagnose view.
     pub modes: Vec<u8>,
-}
-
-impl Default for Inputs {
-    fn default() -> Inputs {
-        Inputs {
-            view: Vec::new(),
-            compress: false,
-            unit: Vec::new(),
-            query: Vec::new(),
-            kind: Vec::new(),
-            claim: Vec::new(),
-            miss: Vec::new(),
-            path: Vec::new(),
-            repo: Vec::new(),
-            has_repo: false,
-            modes: Vec::new(),
-        }
-    }
 }
 
 /// The rendered run: its stdout, the warnings it printed, and its exit code.
@@ -1750,7 +1733,7 @@ fn oneline_nl(v: &[u8]) -> Vec<u8> {
 
 fn odd_bs_before(v: &[u8], pos: usize) -> bool {
     let mut n = 0;
-    while pos >= 1 + n && v[pos - 1 - n] == b'\\' {
+    while pos > n && v[pos - 1 - n] == b'\\' {
         n += 1;
     }
     n % 2 == 1
@@ -2112,7 +2095,7 @@ pub fn sweep_items(flat: &[u8]) -> i64 {
             continue;
         }
         for (k, _) in KINDS {
-            n += count(&f.num(&cat!(&kid(&kid(r, b"kinds"), *k), b".count")));
+            n += count(&f.num(&cat!(&kid(&kid(r, b"kinds"), k), b".count")));
         }
     }
     n

@@ -144,7 +144,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if !namespace_ok(&sc.ns) {
         sc.refuse(1, INVALID, &q(&[b"malformed namespace '", &sc.ns, b"'"]));
     }
-    if !keys.is_empty() && !(is_file(&keys) && readable(&keys)) {
+    if !keys.is_empty() && (!is_file(&keys) || !readable(&keys)) {
         sc.refuse(1, INVALID, b"the key file cannot be read");
     }
 

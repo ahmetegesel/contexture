@@ -579,7 +579,9 @@ type Records = Vec<(Vec<u8>, Vec<Vec<Vec<u8>>>)>;
 /// The standalone law parts as (path from the root, absolute path), sorted and unique, with the
 /// install records: the extension root's laws file, or every regular file under its laws
 /// folder, then every law line of the install records, read in the shell composer's order.
-fn standalone(root: &[u8], drawer: &[u8]) -> Run<(Vec<(Vec<u8>, Vec<u8>)>, Records)> {
+type Parts = Vec<(Vec<u8>, Vec<u8>)>;
+
+fn standalone(root: &[u8], drawer: &[u8]) -> Run<(Parts, Records)> {
     let mut cands: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     let el = q(&[root, b"/", EXT_LAWS]);
     if exists(&el) || is_link(&el) {

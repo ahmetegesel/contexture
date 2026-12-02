@@ -5,6 +5,9 @@ use std::path::PathBuf;
 
 use ctx_record::views::{render, Inputs};
 
+type Answer = (Vec<u8>, Vec<u8>, i32);
+type Fail = (Vec<u8>, i32);
+
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/compliance")
 }
@@ -17,7 +20,7 @@ fn expected(name: &str) -> Vec<u8> {
     std::fs::read(dir().join("views").join(name)).unwrap()
 }
 
-fn view(view: &str, inp: Inputs, flat: &[u8]) -> Result<(Vec<u8>, Vec<u8>, i32), (Vec<u8>, i32)> {
+fn view(view: &str, inp: Inputs, flat: &[u8]) -> Result<Answer, Fail> {
     let mut inp = inp;
     inp.view = view.as_bytes().to_vec();
     let flat = ctx_storage::json::flatten(flat)

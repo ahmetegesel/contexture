@@ -13,6 +13,21 @@ use crate::sys::{
     exists, is_dir, is_file, is_link, lstat, mkdir_p, readable, remove_tree, searchable,
 };
 
+/// The shadowed-folder counts: the ancestor folders and their byte totals.
+type Counts<'a> = (HashMap<&'a [u8], u64>, HashMap<&'a [u8], u64>);
+
+/// The eight seen-folder sets of the one walk.
+type Sets<'a> = (
+    HashSet<&'a [u8]>,
+    HashSet<&'a [u8]>,
+    HashSet<&'a [u8]>,
+    HashSet<&'a [u8]>,
+    HashSet<&'a [u8]>,
+    HashSet<&'a [u8]>,
+    HashSet<&'a [u8]>,
+    HashSet<&'a [u8]>,
+);
+
 const SCRATCH_FAILED: &[u8] = b"cannot write the driver's scratch file";
 const SW_BATCH: usize = 1000;
 const SW_WEIGHT: u64 = 4000;
@@ -349,18 +364,9 @@ fn lo_root(d: &Drv, dir: &[u8], o: &Opts) -> Result<Plan, i32> {
         .filter(|c| !c.is_empty())
         .map(|c| c.as_slice())
         .collect();
-    let (mut desc, mut by): (HashMap<&[u8], u64>, HashMap<&[u8], u64>) =
-        (HashMap::new(), HashMap::new());
-    let (mut dp, mut hdp, mut hold, mut rk, mut sh, mut key, mut hd, mut out): (
-        HashSet<&[u8]>,
-        HashSet<&[u8]>,
-        HashSet<&[u8]>,
-        HashSet<&[u8]>,
-        HashSet<&[u8]>,
-        HashSet<&[u8]>,
-        HashSet<&[u8]>,
-        HashSet<&[u8]>,
-    ) = Default::default();
+    let (mut desc, mut by): Counts<'_> = (HashMap::new(), HashMap::new());
+    let (mut dp, mut hdp, mut hold, mut rk, mut sh, mut key, mut hd, mut out): Sets<'_> =
+        Default::default();
     let mut keys_out: Vec<Vec<u8>> = Vec::new();
     let (mut nk, mut nd) = (0u64, 0u64);
     let shadowed = |k: &[u8]| o.shadow.is_some_and(|s| s.contains(k));

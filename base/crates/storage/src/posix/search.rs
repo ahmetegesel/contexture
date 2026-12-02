@@ -6,6 +6,9 @@
 use std::collections::HashSet;
 
 use super::{done, q, stdin_lines, unescape, Drv, INVALID};
+
+/// One entity and section already counted by the walk.
+type Seen = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
 use crate::keyrule::pattern_admits;
 use crate::sys::is_file;
 
@@ -115,7 +118,7 @@ struct Hit {
 
 struct Engine {
     q: Vec<u8>,
-    seen: HashSet<(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>)>,
+    seen: HashSet<Seen>,
     hits: Vec<Hit>,
 }
 

@@ -10,8 +10,9 @@ use ctx_storage::sys::q;
 
 pub const SELECT_LINE: &[u8] = b"select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum Origin {
+    #[default]
     Workspace,
     Extension,
 }
@@ -22,12 +23,6 @@ impl Origin {
             Origin::Workspace => b"workspace",
             Origin::Extension => b"extension",
         }
-    }
-}
-
-impl Default for Origin {
-    fn default() -> Self {
-        Origin::Workspace
     }
 }
 
@@ -213,7 +208,9 @@ pub fn body(root: &[u8], name: &[u8]) -> Option<Vec<u8>> {
 
 /// The effective names in list order, then, in file order, `skipped` for a file holding no
 /// @rhythm line and `badname` for a name the slug rule refuses though the file holds one.
-pub fn all(root: &[u8]) -> (Vec<Vec<u8>>, Vec<(&'static [u8], Vec<u8>, Origin)>) {
+type Skips = Vec<(&'static [u8], Vec<u8>, Origin)>;
+
+pub fn all(root: &[u8]) -> (Vec<Vec<u8>>, Skips) {
     let mut names = Vec::new();
     let mut skipped = Vec::new();
     for (dir, origin) in roots(root) {
