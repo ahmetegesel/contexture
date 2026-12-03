@@ -826,6 +826,19 @@ impl P<'_> {
                     return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
                 }
             };
+            if base(&f.root) != name {
+                return refuse(
+                    1,
+                    &q(&[
+                        b"extension update: extension.",
+                        name,
+                        b" names the extension '",
+                        base(&f.root),
+                        b"' at ",
+                        &src,
+                    ]),
+                );
+            }
             if rpin == f.commit && dpin == f.commit {
                 out(&q(&[
                     b"extension update: ",

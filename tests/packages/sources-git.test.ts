@@ -192,6 +192,36 @@ describe('extension sources: the git URL form', () => {
     expect(confText(sb)).toBe(before);
     expect(existsSync(join(sb, '.contexture', 'extensions', 'modules', 'gitrepo'))).toBe(false);
   });
+
+  it('[the-engine-r22] a malformed ref and a clone that fails each refuse, naming the cause, writing nothing', async () => {
+    const sb = stage('posix', 'git-fetch-refusals');
+    const repo = rootRepo(sb, 'gitrepo');
+    const env = { CTX_CACHE: cache(sb), ...repo.env };
+    for (const bad of ['-main', 'ma in']) {
+      const r = await from(sb, `${repo.url}#${bad}`, env);
+      expect(r.code).toBe(1);
+      expect(r.stderr).toContain(`the git source's ref '${bad}' is malformed`);
+      expect(existsSync(recordPath(sb, 'gitrepo'))).toBe(false);
+    }
+    const failed = await from(sb, `file://${join(sb, 'no-such-repo')}#main`, env);
+    expect(failed.code).toBe(2);
+    expect(failed.stderr).toContain('the git source could not be fetched');
+    expect(failed.stderr).toContain('check the URL and your git credentials');
+    expect(existsSync(recordPath(sb, 'gitrepo'))).toBe(false);
+  });
+
+  it('[the-engine-r22] an inherited GIT_DIR cannot redirect the fetch or its checkout', async () => {
+    const sb = stage('posix', 'git-env');
+    const repo = rootRepo(sb, 'gitrepo');
+    const decoy = makeRepo(sb, 'decoy');
+    writeExt(decoy.src, 'decoy', 'decoy', '9.9.9');
+    decoy.commit('decoy');
+    const env = { CTX_CACHE: cache(sb), ...repo.env, GIT_DIR: join(decoy.src, '.git') };
+    const r = await from(sb, `${repo.url}#v1`, env);
+    expect(r.code, r.stderr).toBe(0);
+    expect(moduleVersion(sb, 'gitrepo')).toBe('1.0.0');
+    expect(recordText(sb, 'gitrepo')).toContain(`\npin ${repo.sha('v1')}\n`);
+  });
 });
 
 describe('extension sources: the GitHub form through a sandbox git configuration', () => {
@@ -293,20 +323,56 @@ describe('extension sources: ctx extension update and the pin', () => {
     expect((await list(sb)).stdout).toMatch(/^extension list: 1 declared, 1 installed, 0 drift$/m);
   });
 
-  it('[the-engine-r22] update refuses a folder or archive source, an undeclared name, and an uninstalled extension, naming the way forward', async () => {
+  it('[the-engine-r22] update refuses a fetched tree whose name differs from the line, naming the found name', async () => {
+    const sb = stage('posix', 'git-update-name');
+    const repo = makeRepo(sb, 'subrepo');
+    put(join(repo.src, 'README.md'), '# a repository holding two extensions under ext\n');
+    writeExt(join(repo.src, 'ext', 'subext'), 'subrepo', 'subext', '1.0.0');
+    writeExt(join(repo.src, 'ext', 'other'), 'subrepo', 'other', '1.0.0');
+    repo.commit('one');
+    repo.tag('v1');
+    repo.makeBare();
+    mapGitHub(repo, 'https://github.com/owner/subrepo');
+    const c1 = repo.sha('v1');
+    const env = { CTX_CACHE: cache(sb), ...repo.env };
+    expect((await from(sb, 'owner/subrepo/ext/subext@v1', env)).code).toBe(0);
+    put(confPath(sb), `extension.subext: owner/subrepo/ext/other@v1 pin=${c1}\n`);
+    const r = await update(sb, ['subext'], env);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("names the extension 'other'");
+    expect(existsSync(recordPath(sb, 'other'))).toBe(false);
+    expect(recordText(sb, 'subext')).toContain(`\npin ${c1}\n`);
+  });
+
+  it('[the-engine-r22] update refuses a folder, archive, or catalog source, an undeclared name, a declared but uninstalled extension, a driver extension, and no name, naming the way forward', async () => {
     const sb = stage('posix', 'git-update-refusals');
     const pkg = join(sb, 'catalog', 'foldersrc');
-    put(join(pkg, 'manifest'), '# summary: folder\n# version: 1.0.0\n# kind: feature\n# part: module modules/foldersrc\n');
-    put(join(pkg, '.contexture', 'extensions', 'modules', 'foldersrc', 'module'), '# summary: f\n# version: 1.0.0\n# command: hello scripts/hello\n# description:\n# f\n');
-    put(join(pkg, '.contexture', 'extensions', 'modules', 'foldersrc', 'help', 'hello'), 'summary: hello\n');
-    put(join(pkg, '.contexture', 'extensions', 'modules', 'foldersrc', 'scripts', 'hello'), '#!/bin/sh\necho hello\n', 0o755);
+    writeExt(pkg, 'foldersrc', 'foldersrc', '1.0.0');
     expect((await from(sb, './catalog/foldersrc')).code).toBe(0);
     const folder = await update(sb, ['foldersrc']);
     expect(folder.code).toBe(1);
     expect(folder.stderr).toContain('a folder source has no ref to follow');
+    put(confPath(sb), `extension.foldersrc: https://example.invalid/x.tar.gz pin=${'a'.repeat(64)}\n`);
+    const archive = await update(sb, ['foldersrc']);
+    expect(archive.code).toBe(1);
+    expect(archive.stderr).toContain('an archive source is pinned to its content');
+    put(confPath(sb), 'extension.foldersrc: somecatalog\n');
+    const catalog = await update(sb, ['foldersrc']);
+    expect(catalog.code).toBe(1);
+    expect(catalog.stderr).toContain('a catalog source has no ref to follow');
     const undeclared = await update(sb, ['ghost']);
     expect(undeclared.code).toBe(1);
     expect(undeclared.stderr).toContain("the extension 'ghost' is not declared");
+    put(confPath(sb), 'extension.uninstalled: ./catalog/foldersrc\n');
+    const uninstalled = await update(sb, ['uninstalled']);
+    expect(uninstalled.code).toBe(1);
+    expect(uninstalled.stderr).toContain("the extension 'uninstalled' is declared but not installed");
+    // a driver install moves the record, so the record is written directly to pin update's refusal
+    put(recordPath(sb, 'drv'), 'kind driver\n');
+    put(confPath(sb), 'extension.drv: ./catalog/foldersrc\n');
+    const driver = await update(sb, ['drv']);
+    expect(driver.code).toBe(1);
+    expect(driver.stderr).toContain("'drv' is a driver extension");
     const none = await update(sb, []);
     expect(none.code).toBe(1);
     expect(none.stderr).toContain('usage: ctx extension update <extension>...');

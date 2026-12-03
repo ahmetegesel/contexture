@@ -106,6 +106,20 @@ fn run(dir: Option<&[u8]>, args: &[&[u8]]) -> Option<(i32, Vec<u8>)> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    // the caller may stand in a git hook, which exports the repository it serves; these steps
+    // act on the clone alone, never the caller's repository
+    for k in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR",
+        "GIT_NAMESPACE",
+        "GIT_PREFIX",
+    ] {
+        c.env_remove(k);
+    }
     match super::spawn(&mut c) {
         Ok(ch) => ch
             .wait_with_output()
