@@ -181,6 +181,36 @@ pub fn change(
     Ok(name.to_vec())
 }
 
+/// The records and the declaration of a live container dropped together: every id retired,
+/// the declaration kept with state dropped.
+fn drop_live(store: &Store, name: &[u8], old: &Loaded, label: &[u8]) -> Result<(), i32> {
+    let listing = wire::keys(store, &wire::cat(&[name, b"/"]), label)?;
+    let mut added = Vec::new();
+    for k in &listing {
+        let id = k
+            .as_slice()
+            .strip_prefix(&wire::cat(&[name, b"/"])[..])
+            .unwrap_or(k);
+        added.extend_from_slice(&wire::cat(&[b"retired: \"", id, b"\"\n"]));
+    }
+    let mut declaration = wire::retire_into(old, &added);
+    declaration.extend_from_slice(b"state: \"dropped\"\n");
+    let mut batch = Vec::new();
+    for k in &listing {
+        batch.extend_from_slice(&wire::cat(&[b"action=delete\nkey=", k, b"\n"]));
+    }
+    batch.extend_from_slice(&wire::cat(&[
+        b"action=put\nkey=",
+        wire::CONTAINERS,
+        b"/",
+        name,
+        b"\nvalue_b64=",
+        &records::b64(&declaration),
+        b"\n",
+    ]));
+    store.batch(&batch).map_err(|f| wire::frame(label, &f))
+}
+
 /// delete containers/<name>: every record removed and the declaration kept dropped, every id
 /// it used retired, in one batch.
 pub fn drop_container(store: &Store, name: &[u8], label: &[u8]) -> Result<Vec<u8>, i32> {
@@ -219,34 +249,91 @@ pub fn drop_container(store: &Store, name: &[u8], label: &[u8]) -> Result<Vec<u8
             ]),
         ));
     }
-    let listing = wire::keys(store, &wire::cat(&[name, b"/"]), label)?;
-    let mut added = Vec::new();
-    for k in &listing {
-        let id = k
-            .as_slice()
-            .strip_prefix(&wire::cat(&[name, b"/"])[..])
-            .unwrap_or(k);
-        added.extend_from_slice(&wire::cat(&[b"retired: \"", id, b"\"\n"]));
-    }
-    let mut declaration = wire::retire_into(&old, &added);
-    declaration.extend_from_slice(b"state: \"dropped\"\n");
-    let mut batch = Vec::new();
-    for k in &listing {
-        batch.extend_from_slice(&wire::cat(&[b"action=delete\nkey=", k, b"\n"]));
-    }
-    batch.extend_from_slice(&wire::cat(&[
-        b"action=put\nkey=",
-        wire::CONTAINERS,
-        b"/",
-        name,
-        b"\nvalue_b64=",
-        &records::b64(&declaration),
-        b"\n",
-    ]));
-    if let Err(f) = store.batch(&batch) {
-        return Err(wire::frame(label, &f));
-    }
+    drop_live(store, name, &old, label)?;
     Ok(name.to_vec())
+}
+
+/// The internal drop the uninstaller calls: a live declaration the named extension owns is
+/// dropped like the user's delete, every record removed and every id retired. A dropped or
+/// absent name is already done, so a settled or repeated run finishes.
+pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Result<(), i32> {
+    let old = wire::decl_load(store, name, label)?;
+    match old.state {
+        State::Absent | State::Dropped => return Ok(()),
+        State::Live => {}
+    }
+    let held = old.record.value(b"owner");
+    if held.as_slice() != owner {
+        let who = if held.is_empty() {
+            b"a workspace container".to_vec()
+        } else {
+            wire::cat(&[b"owned by extension '", &held, b"'"])
+        };
+        return Err(wire::fail(
+            label,
+            1,
+            b"ERR_SCHEMA_VIOLATION",
+            &wire::cat(&[
+                b"container '",
+                name,
+                b"' is ",
+                &who,
+                b" (its owning extension answers for it)",
+            ]),
+        ));
+    }
+    drop_live(store, name, &old, label)
+}
+
+/// The live declarations one extension owns, in name order: the containers an uninstall
+/// answers for beyond the install record's lines.
+pub fn owned_live(store: &Store, owner: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, i32> {
+    let keys = wire::keys(store, &wire::cat(&[wire::CONTAINERS, b"/"]), label)?;
+    let mut out = Vec::new();
+    for k in keys {
+        let name = k
+            .as_slice()
+            .strip_prefix(&wire::cat(&[wire::CONTAINERS, b"/"])[..])
+            .unwrap_or(k.as_slice());
+        let l = wire::decl_load(store, name, label)?;
+        if l.state == State::Live && l.record.value(b"owner").as_slice() == owner {
+            out.push(name.to_vec());
+        }
+    }
+    Ok(out)
+}
+
+/// A live declaration's content as the preview compares it: its description, minting, and
+/// field lines, or None when the declaration is absent or dropped.
+pub fn live_lines(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec<Vec<u8>>>, i32> {
+    let l = wire::decl_load(store, name, label)?;
+    if l.state != State::Live {
+        return Ok(None);
+    }
+    let names: [&[u8]; 3] = [&b"description"[..], &b"minting"[..], &b"fields"[..]];
+    let mut out = Vec::new();
+    for f in &l.record.fields {
+        if names.contains(&f.name.as_slice()) {
+            let one = Record {
+                fields: vec![f.clone()],
+            };
+            for line in one.emit(&[]).split(|&c| c == b'\n') {
+                if !line.is_empty() {
+                    out.push(line.to_vec());
+                }
+            }
+        }
+    }
+    Ok(Some(out))
+}
+
+/// Whether a name is live and owned by this extension, and its owner when owned.
+pub fn live_owner(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec<u8>>, i32> {
+    let l = wire::decl_load(store, name, label)?;
+    if l.state != State::Live {
+        return Ok(None);
+    }
+    Ok(Some(l.record.value(b"owner")))
 }
 
 /// The declaration kept beside a record's deletion: the record's id retired.
@@ -443,11 +530,45 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                 Err(rc) => rc,
             }
         }
+        [verb, name, owner] if verb == b"drop" => {
+            let gate = ctx_storage::sys::env_bytes("CTX_EXTENSION_INSTALL");
+            if gate.is_empty() {
+                return wire::fail(
+                    LABEL,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    b"drop answers the extension uninstaller alone (CTX_EXTENSION_INSTALL names no extension)",
+                );
+            }
+            if gate.as_slice() != owner.as_slice() {
+                return wire::fail(
+                    LABEL,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"drop answers the extension uninstaller alone (CTX_EXTENSION_INSTALL names '",
+                        &gate,
+                        b"', not the owner '",
+                        owner,
+                        b"')",
+                    ]),
+                );
+            }
+            let store = Store::open(&drawer.root, wire::NS);
+            let _lock = match store.lock() {
+                Ok(l) => l,
+                Err(f) => return wire::frame(LABEL, &f),
+            };
+            match drop_owned(&store, name, owner, LABEL) {
+                Ok(()) => 0,
+                Err(rc) => rc,
+            }
+        }
         _ => wire::fail(
             LABEL,
             1,
             b"ERR_INVALID_ARGUMENT",
-            b"usage: ctx _store own <name> <owner> <declaration file> | count <name>",
+            b"usage: ctx _store own <name> <owner> <declaration file> | count <name> | drop <name> <owner>",
         ),
     }
 }

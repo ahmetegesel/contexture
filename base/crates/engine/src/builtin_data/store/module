@@ -1,8 +1,12 @@
 # summary: the store: containers declared as records, their schema-checked records, get, list, put, set, delete, check, and search
-# version: 1.1.0
+# version: 1.2.0
 # description:
 # The store module is the free container module: every workspace has it. A container
 # is declared as one record of the builtin containers container (a one-line
 # description, a minting, and field lines), and its records are written through the
 # store's own verbs, each write checked against the declaration, so a workspace keeps
-# generic data with no module of its own.
+# generic data with no module of its own. An extension may declare a container it owns
+# through its manifest: the installer declares it with the extension as owner, the
+# store keeps the owner line, the extension's uninstall answers for its records and
+# declaration (keep or delete), and ctx store check --declaration names the records a
+# changed declaration breaks before an update applies it.

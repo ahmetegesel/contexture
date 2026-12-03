@@ -6,9 +6,10 @@ use ctx_record::views;
 use ctx_storage::{fields, flags, records};
 
 use super::wire::{self, State};
+use ctx_storage::fields::Decl;
 
 const USAGE: &[u8] =
-    b"usage: ctx store check <container> | --leftovers [--sweep [--dry-run] [--delete]]";
+    b"usage: ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]]";
 
 fn usage(lbl: &[u8]) -> i32 {
     wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", USAGE)
@@ -111,10 +112,21 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         wire::out(&views::sweep_close(&[&flat]));
         return 0;
     }
-    if args.len() != 1 || first.first() == Some(&b'-') || first.contains(&b'/') {
+    if first.first() == Some(&b'-') || first.contains(&b'/') {
         return usage(&lbl);
     }
     let pc = first.clone();
+    let mut decl_file: Vec<u8> = Vec::new();
+    for a in &args[1..] {
+        if let Some(v) = a.strip_prefix(b"--declaration=") {
+            if v.is_empty() || !decl_file.is_empty() {
+                return usage(&lbl);
+            }
+            decl_file = v.to_vec();
+        } else {
+            return usage(&lbl);
+        }
+    }
     if !wire::word_ok(&pc) {
         return wire::fail(
             &lbl,
@@ -139,28 +151,77 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    match l.state {
-        State::Absent => {
-            return wire::fail(
-                &lbl,
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &wire::cat(&[b"container '", &pc, b"' is not declared"]),
-            )
+    let decl = if decl_file.is_empty() {
+        match l.state {
+            State::Absent => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_ENTITY_NOT_FOUND",
+                    &wire::cat(&[b"container '", &pc, b"' is not declared"]),
+                )
+            }
+            State::Dropped => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_ENTITY_NOT_FOUND",
+                    &wire::cat(&[b"container '", &pc, b"' is dropped"]),
+                )
+            }
+            State::Live => {}
         }
-        State::Dropped => {
-            return wire::fail(
-                &lbl,
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &wire::cat(&[b"container '", &pc, b"' is dropped"]),
-            )
+        match wire::decl_of(&l, &lbl) {
+            Ok(d) => d,
+            Err(rc) => return rc,
         }
-        State::Live => {}
-    }
-    let decl = match wire::decl_of(&l, &lbl) {
-        Ok(d) => d,
-        Err(rc) => return rc,
+    } else {
+        let bytes = match std::fs::read(ctx_storage::sys::path_of(&decl_file)) {
+            Ok(v) => v,
+            Err(_) => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"the declaration file '",
+                        &wire::escape(&decl_file),
+                        b"' cannot be read",
+                    ]),
+                )
+            }
+        };
+        let canonical = match super::declaration::declaration(&bytes) {
+            Ok(v) => v,
+            Err(m) => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"the declaration file '",
+                        &wire::escape(&decl_file),
+                        b"': ",
+                        &m,
+                    ]),
+                )
+            }
+        };
+        let rec = match records::parse(&canonical) {
+            Ok(r) => r,
+            Err(e) => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &records::malformed_message(&e),
+                )
+            }
+        };
+        match Decl::parse(&rec.values(b"fields")) {
+            Ok(d) => d,
+            Err(r) => return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &r.message),
+        }
     };
     let keys = match wire::keys(&store, &wire::cat(&[&pc, b"/"]), &lbl) {
         Ok(v) => v,

@@ -125,4 +125,28 @@ describe.concurrent('the store declarations: the containers container', () => {
       expect(r.stdout).toBe((await store(sb, ['help', verb])).stdout);
     }
   });
+
+  it('[CONTAINER_PART, F12] ctx store check --declaration=<file> names the records a changed declaration breaks', async () => {
+    const sb = sandbox();
+    await declare(sb, 'notes', 'given', ['title: required line']);
+    expect((await store(sb, ['put', 'notes/a', '--title=one'])).code).toBe(0);
+    expect((await store(sb, ['put', 'notes/b', '--title=two'])).code).toBe(0);
+    const added = join(sb, 'added-field');
+    writeFileSync(added, 'description: "the notes container"\nminting: "given"\nfields: "title: required line"\nfields: "tags: required line"\n');
+    const r = await store(sb, ['check', 'notes', `--declaration=${added}`]);
+    expect([r.code, r.stderr]).toEqual([1, '']);
+    expect(r.stdout).toBe('notes/a: tags: required and absent\nnotes/b: tags: required and absent\n');
+    expect((await store(sb, ['check', 'notes'])).code).toBe(0);
+    const removed = join(sb, 'removed-field');
+    writeFileSync(removed, 'description: "the notes container"\nminting: "given"\nfields: "body: optional block"\n');
+    const l = await store(sb, ['check', 'notes', `--declaration=${removed}`]);
+    expect([l.code, l.stderr]).toEqual([1, '']);
+    expect(l.stdout).toBe('notes/a: title: not declared (a leftover field)\nnotes/b: title: not declared (a leftover field)\n');
+    const bad = join(sb, 'bad-declaration');
+    writeFileSync(bad, 'description: "x"\nminting: "sometimes"\n');
+    const b = await store(sb, ['check', 'notes', `--declaration=${bad}`]);
+    expect(b.code).toBe(1);
+    expect(b.stderr).toContain("the declaration file '");
+    expect(b.stderr).toContain("field 'minting': 'sometimes' is not one of given|generated");
+  });
 });

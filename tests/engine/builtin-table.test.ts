@@ -5,8 +5,10 @@ import { ctx } from '../support/ctx';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 
-// the module tables v0.86.0 printed, recorded from the engine reading the builtin script headers;
-// the top table's extension rows change with the installable-unit rename, pinned by
+// the module tables the binary carries, recorded from v0.86.0; the store module's help rows move
+// with its own version (1.2.0 added the owner line and check --declaration, refreshed here from
+// the binary at that bump) while every other builtin row stays the v0.86.0 baseline; the top
+// table's extension rows change with the installable-unit rename, pinned by
 // packages/package-verb.test.ts (the five rows) and governance/surface-leaks.test.ts (every
 // form), so the two top-level help cases are left out of this byte comparison
 type Case = { args: string[]; rc: number; out: string; err: string };
