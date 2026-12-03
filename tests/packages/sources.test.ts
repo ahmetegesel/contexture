@@ -103,6 +103,7 @@ async function serveLive(body: Buffer, name = 'pkg.tar.gz'): Promise<{ url: stri
 describe('extension sources: the parser order and the refusals', () => {
   it('[the-engine-r22] a named catalog, a missing folder, and a malformed archive each refuse rc 1 with one line, writing nothing', async () => {
     const sb = stage('posix', 'src-refusals');
+    put(confPath(sb), 'catalog.official: none\n');
     const cases: readonly [string, string][] = [
       ['name@official', "no catalog named 'official' is configured"],
       ['./catalog/absent', 'no extension folder at ./catalog/absent'],

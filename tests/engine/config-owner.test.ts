@@ -7,6 +7,7 @@ import { configLock, leaks, lockPath } from '../support/drawer';
 import { launch } from '../support/exec';
 import { holdLock } from '../support/locks';
 import { chmodPlant, ROOT_USER } from '../support/plants';
+import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
@@ -31,6 +32,9 @@ const LOCK_TIMEOUT = { timeout: (WAIT_S + SLEEP_SLACK_S + 60) * 1000 };
 
 const conf = (sb: string): string => join(sb, '.contexture/config');
 const ctxBin = (sb: string): string => join(sb, '.contexture/ctx');
+// the official catalog's default address is pinned to the build tag, read from the crate version
+const VERSION = /^version = "(.*)"$/m.exec(readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8'))![1]!;
+const OFFICIAL = `ahmetegesel/contexture/extensions@v${VERSION}`;
 
 // The writer through the public search owner verb: search.timeout is the one shipped setting a
 // write may change without the driver extension lifecycle.
@@ -88,6 +92,7 @@ describe.concurrent('the configuration owner: the reader grammar', () => {
     expect(JSON.parse(r.stdout).entries.map((e: { full_key: string; value: string }) => [e.full_key, e.value])).toEqual([
       ['search.timeout', '10'],
       ['storage.driver', 'posix'],
+      ['catalog.official', OFFICIAL],
       ['lst.single', 'keep # hash'],
       ['lst.double', 'keep "q" \\s # h'],
       ['lst.url', 'https://e.com:8443/p=1'],
@@ -122,7 +127,7 @@ describe.concurrent('the configuration owner: the reader grammar', () => {
 
     writeFileSync(conf(sb), 'badline\n: emptykey\nbad.q: "unclosed\nsearch.timeout: 7\n');
     const warned = await run(sb, ['config', 'load']);
-    expect([warned.code, warned.stdout]).toEqual([0, 'search.timeout: 7\nstorage.driver: posix (default)\n']);
+    expect([warned.code, warned.stdout]).toEqual([0, `search.timeout: 7\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\n`]);
     expect(warned.stderr).toBe(
       [
         'config: warning: ignoring malformed line 1 in the workspace configuration',
@@ -373,6 +378,7 @@ describe.concurrent('the configuration owner: schema discovery, driver collision
       'storage.driver',
       'storage.sync_mode',
       'storage.root',
+      'catalog.official',
       'lint-hook.strict',
       'memo2.retention',
       'shadowed.ws_only',
@@ -441,7 +447,7 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     writeFileSync(join(ctxDir, 'storage.conf'), 'storage.driver: posix\n');
 
     const loaded = await run(sb, ['config', 'load']);
-    expect([loaded.code, loaded.stdout]).toEqual([0, 'search.timeout: 25\nstorage.driver: posix (default)\ndemo.flag: true\n']);
+    expect([loaded.code, loaded.stdout]).toEqual([0, `search.timeout: 25\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\ndemo.flag: true\n`]);
     expect(loaded.stderr).toBe(
       [
         'ctx config: warning: legacy storage configuration is deprecated; move settings into the workspace configuration',
@@ -488,8 +494,8 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     const mine = await run(sb, ['config', 'get', 'storage.mine']);
     expect([mine.code, mine.stderr]).toEqual([1, "ctx config: error: unknown configuration key 'storage.mine' (ERR_SCHEMA_VIOLATION)\n"]);
     const all = await run(sb, ['config', 'schema', '--json']);
-    expect(JSON.parse(all.stdout).schemas.map((s: { namespace: string; keys: { key: string }[] }) => `${s.namespace}:${s.keys.map((k) => k.key).join(',')}`)).toEqual(['search:timeout', 'run:filter-prefer', 'storage:driver']);
-    expect((await run(sb, ['config', 'load'])).stdout).toBe('search.timeout: 10 (default)\nstorage.driver: posix (default)\n');
+    expect(JSON.parse(all.stdout).schemas.map((s: { namespace: string; keys: { key: string }[] }) => `${s.namespace}:${s.keys.map((k) => k.key).join(',')}`)).toEqual(['search:timeout', 'run:filter-prefer', 'storage:driver', 'catalog:official']);
+    expect((await run(sb, ['config', 'load'])).stdout).toBe(`search.timeout: 10 (default)\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\n`);
   });
 
   it("derives the reserved set from the binary table, not a planted unit script: a script header reserves nothing, the table's own verb does", async () => {

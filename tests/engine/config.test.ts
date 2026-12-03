@@ -6,12 +6,15 @@ import { exec, type Run } from '../support/exec';
 import { holdLock } from '../support/locks';
 import { verb, writeModule } from '../support/modules';
 import { addModule, newPkg, writeManifest } from '../support/packages';
+import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { run } from '../support/unit';
 
 const conf = (sb: string): string => join(sb, '.contexture/config');
 const confText = (sb: string): string => (existsSync(conf(sb)) ? readFileSync(conf(sb), 'utf8') : '');
+const VERSION = /^version = "(.*)"$/m.exec(readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8'))![1]!;
+const OFFICIAL = `ahmetegesel/contexture/extensions@v${VERSION}`;
 
 function plantPkg(sb: string, name: string, module = name.replace(/^pkg-/, '')): string {
   const p = newPkg(sb, name);
@@ -31,7 +34,7 @@ describe.concurrent('the ctx config builtin', () => {
 
     const r = await run(sb, ['config', 'load']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toBe('search.timeout: 10 (default)\nstorage.driver: posix (default)\nalpha.mode: fast (default)\n');
+    expect(r.stdout).toBe(`search.timeout: 10 (default)\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\nalpha.mode: fast (default)\n`);
   });
 
   it('serves bare ctx config, --help, -h, help [<sub-verb>], and <sub-verb> --help/-h with rc 0, empty stderr, and zero leaks', async () => {
@@ -99,7 +102,7 @@ describe.concurrent('the ctx config builtin', () => {
 
     const r = await run(sb, ['config', 'load']);
     expect(r.code).toBe(0);
-    expect(r.stdout).toBe('search.timeout: 25\nstorage.driver: posix (default)\ndemo.enabled: true\n');
+    expect(r.stdout).toBe(`search.timeout: 25\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\ndemo.enabled: true\n`);
     expect(r.stdout).not.toContain('demo.token');
     expect(r.stdout).not.toContain('extension.');
     expect(r.stderr).toContain('legacy storage configuration is deprecated');
@@ -113,6 +116,7 @@ describe.concurrent('the ctx config builtin', () => {
       entries: [
         { namespace: 'search', key: 'timeout', full_key: 'search.timeout', value: '25', type: 'integer', source: 'config' },
         { namespace: 'storage', key: 'driver', full_key: 'storage.driver', value: 'posix', type: 'string', source: 'default' },
+        { namespace: 'catalog', key: 'official', full_key: 'catalog.official', value: OFFICIAL, type: 'string', source: 'default' },
         { namespace: 'demo', key: 'enabled', full_key: 'demo.enabled', value: 'true', type: 'boolean', source: 'config' },
       ],
     });

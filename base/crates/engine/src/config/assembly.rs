@@ -194,11 +194,16 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
     };
     let run =
         || schema::parse_text(schema::RUN, &q(&[lbl, b" (run)"])).map(|k| rows(b"run", k, &none));
+    let catalog = || {
+        schema::parse_text(&super::catalog_schema(), &q(&[lbl, b" (catalog)"]))
+            .map(|k| rows(b"catalog", k, &none))
+    };
     match ns {
         b"" => {}
         b"search" => return search(),
         b"run" => return run(),
         b"storage" => return storage_keys(ctx, lbl).map(|k| rows(b"storage", k, &none)),
+        b"catalog" => return catalog(),
         _ => {
             let r = Reserved::load();
             if !module_dir_valid(ctx, &r, ns) {
@@ -228,6 +233,7 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
     let mut all = search()?;
     all.extend(run()?);
     all.extend(rows(b"storage", storage_keys(ctx, lbl)?, &none));
+    all.extend(catalog()?);
     let r = Reserved::load();
     for (m, f, ext) in module_configs(ctx, &r) {
         let alias = if ext { alias_of(ctx, &m) } else { none.clone() };
@@ -423,6 +429,9 @@ fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
     }
     if key.starts_with(b"extension.") {
         return Err((1, q(&[lbl, b": error: extension declarations are managed by 'ctx extension list' (ERR_INVALID_ARGUMENT)"])));
+    }
+    if key.starts_with(b"catalog.") && key != b"catalog.official" {
+        return Err((1, q(&[lbl, b": error: catalog declarations are managed by 'ctx extension catalog list' (ERR_INVALID_ARGUMENT)"])));
     }
     let Some(dot) = key.iter().rposition(|&c| c == b'.') else {
         return Err((
@@ -915,8 +924,8 @@ assembles effective workspace configuration from declared schemas and the worksp
 exit codes: 0 assembled (warnings for undeclared or legacy keys print on stderr without failing); 1 bad flag, unknown namespace, or malformed schema; 2 unreadable configuration or schema
 ",
         b"get" => b"usage: ctx config get <namespace>.<key>
-reads one effective configuration value from the workspace configuration or its schema default; extension declarations are managed by ctx extension list
-exit codes: 0 value printed; 1 unknown namespace, unknown key, unset key without default, or package.* or extension.* query; 2 unreadable configuration
+reads one effective configuration value from the workspace configuration or its schema default; extension declarations are managed by ctx extension list, and catalog declarations by ctx extension catalog list
+exit codes: 0 value printed; 1 unknown namespace, unknown key, unset key without default, or package.*, extension.*, or another catalog.* query; 2 unreadable configuration
 ",
         b"schema" => b"usage: ctx config schema [<namespace>] [--json]
 shows declared configuration schemas, types, bounds, defaults, and descriptions across core and discovered modules

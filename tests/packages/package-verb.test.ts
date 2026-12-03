@@ -29,7 +29,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
     }
   });
 
-  it('[the-engine-r22] ctx extension bare, help, --help, and -h each list the six sub-verbs, install, uninstall, and update with the go clause, list, catalog, and info read only, rc 0', async () => {
+  it('[the-engine-r22] ctx extension bare, help, --help, and -h each list the six sub-verbs, install, uninstall, and update with the go clause, list, catalog, and info read only', async () => {
     const sb = sandbox('group');
     for (const args of [[], ['help'], ['--help'], ['-h']]) {
       const r = await verb(sb, args);
@@ -39,7 +39,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
       expect(r.stdout).toMatch(/^ {2}ctx extension uninstall <extension> +\S.*on the human's explicit go at the act$/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension update <extension>\.\.\. +\S.*on the human's explicit go at the act$/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension list +\S.*read only$/m);
-      expect(r.stdout).toMatch(/^ {2}ctx extension catalog .*read only$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension catalog .*manage the configured catalogs \(add, list, remove, update\)/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension info <extension> .*read only$/m);
     }
   });
@@ -59,11 +59,15 @@ describe.concurrent('ctx extension: the group and its help', () => {
       expect(hits).toHaveLength(1);
       expect(hits[0]).toMatch(GO);
     }
-    for (const prefix of ['  ctx extension list ', '  ctx extension catalog ', '  ctx extension info ']) {
+    for (const prefix of ['  ctx extension list ', '  ctx extension info ']) {
       const hits = r.stdout.split('\n').filter((l) => l.startsWith(prefix));
       expect(hits).toHaveLength(1);
       expect(hits[0]).toMatch(/read only$/);
     }
+    const catalog = r.stdout.split('\n').filter((l) => l.startsWith('  ctx extension catalog '));
+    expect(catalog).toHaveLength(1);
+    expect(catalog[0]).toMatch(/manage the configured catalogs \(add, list, remove, update\)/);
+    expect(catalog[0]).toMatch(/read only except add, remove and update$/);
   });
 
   it.each([
@@ -140,6 +144,7 @@ describe.concurrent('ctx extension: the refusals before the exec', () => {
     ['install', ['./catalog/absent'], 1, 'ctx: extension install: no extension folder at ./catalog/absent'],
   ] as const)('[the-engine-r22] ctx extension %s %j refuses rc %i with one line, writing nothing', async (sub, args, rc, line) => {
     const sb = sandbox('refuse');
+    put(join(sb, '.contexture/config'), 'catalog.official: none\n');
     const before = treeState(sb);
     const r = await verb(sb, [sub, ...args]);
     expect(r.code).toBe(rc);
@@ -150,6 +155,7 @@ describe.concurrent('ctx extension: the refusals before the exec', () => {
 
   it('[the-engine-r22] the group answers before discovery: a broken module adds no warning to its refusal or its help, while ctx help on the same sandbox warns', async () => {
     const sb = sandbox('nodiscovery');
+    put(join(sb, '.contexture/config'), 'catalog.official: none\n');
     mkdirSync(join(sb, '.contexture/modules/orphan/scripts'), { recursive: true });
     const refusal = await verb(sb, ['install', 'nosuch']);
     expect(refusal.code).toBe(1);

@@ -4,14 +4,19 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { recordPath, recordText } from '../support/packages';
+import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 
 // Catalog names: the catalog.<name> configuration lines, a catalog repository's catalog file
 // with ./ sources relative to its folder, the local catalog folder searched first, name@catalog
-// on ambiguity, and an install from a catalog name with the declaration preview. Every
+// on ambiguity, an install from a catalog name with the declaration preview, the official
+// default and its off switch, the management verbs, and the no-catalog-file refusal. Every
 // repository reaches a local bare copy through a sandbox git configuration, so no test reaches
 // the network.
+
+const VERSION = /^version = "(.*)"$/m.exec(readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8'))![1]!;
+const OFFICIAL = `ahmetegesel/contexture/extensions@v${VERSION}`;
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
   exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 240_000 });
@@ -33,6 +38,7 @@ type Repo = {
   sha: (rev?: string) => string;
   commit: (msg: string) => void;
   tag: (t: string) => void;
+  push: () => void;
   makeBare: () => void;
 };
 
@@ -68,6 +74,7 @@ function makeRepo(sb: string, name: string): Repo {
       git(['commit', '-qm', msg]);
     },
     tag: (t) => git(['tag', '-a', t, '-m', t]),
+    push: () => git(['push', '-q', '--force', bareRepo, 'HEAD:main']),
     makeBare: () => git(['clone', '--bare', '-q', src, bareRepo]),
   };
 }
@@ -91,17 +98,21 @@ let catalogTwo: Repo;
 let badCatalog: Repo;
 let noCatalog: Repo;
 let outside: Repo;
+let official: Repo;
+let several: Repo;
+let moving: Repo;
 
 beforeAll(() => {
   const base = stage('posix', 'catalog-fixtures');
   catalog = makeRepo(base, 'catalog');
   writeExt(join(catalog.src, 'catpkg'), 'catpkg', 'catpkg', '1.0.0');
+  writeExt(join(catalog.src, 'catpkg2'), 'catpkg2', 'catpkg2', '1.0.0');
   outside = makeRepo(base, 'extsrc');
   writeExt(outside.src, 'extsrc', 'extsrc', '1.0.0');
   outside.commit('one');
   outside.tag('v1');
   outside.makeBare();
-  put(join(catalog.src, 'catalog'), `catpkg ./catpkg A catalog extension\nextsrc ${outside.url}#v1 An outside git source\n`);
+  put(join(catalog.src, 'catalog'), `catpkg ./catpkg A catalog extension\ncatpkg2 ./catpkg2 A second catalog extension\nextsrc ${outside.url}#v1 An outside git source\n`);
   catalog.commit('one');
   catalog.tag('v1');
   catalog.makeBare();
@@ -125,6 +136,27 @@ beforeAll(() => {
   noCatalog.tag('v1');
   noCatalog.makeBare();
   mapGitHub(noCatalog, 'https://github.com/owner/nocat', catalog.env.GIT_CONFIG_GLOBAL!);
+  official = makeRepo(base, 'official');
+  writeExt(join(official.src, 'extensions', 'offpkg'), 'offpkg', 'offpkg', '2.0.0');
+  put(join(official.src, 'extensions', 'catalog'), 'offpkg ./offpkg The official catalog fixture\n');
+  official.commit('one');
+  official.tag(`v${VERSION}`);
+  official.makeBare();
+  mapGitHub(official, 'https://github.com/ahmetegesel/contexture', catalog.env.GIT_CONFIG_GLOBAL!);
+  several = makeRepo(base, 'several');
+  writeExt(join(several.src, 'aaa'), 'aaa', 'aaa', '1.0.0');
+  writeExt(join(several.src, 'bbb'), 'bbb', 'bbb', '1.0.0');
+  several.commit('one');
+  several.tag('v1');
+  several.makeBare();
+  mapGitHub(several, 'https://github.com/owner/several', catalog.env.GIT_CONFIG_GLOBAL!);
+  moving = makeRepo(base, 'moving');
+  writeExt(join(moving.src, 'moved'), 'moved', 'moved', '1.0.0');
+  put(join(moving.src, 'catalog'), 'moved ./moved A moving catalog\n');
+  moving.commit('one');
+  moving.tag('v1');
+  moving.makeBare();
+  mapGitHub(moving, 'https://github.com/owner/moving', catalog.env.GIT_CONFIG_GLOBAL!);
 });
 
 describe('extension sources: the catalog name', () => {
@@ -148,7 +180,7 @@ describe('extension sources: the catalog name', () => {
 
   it('[the-engine-r22] a name in two catalogs refuses naming both and name@catalog; a named catalog installs its own; a missing catalog names the configured ones', async () => {
     const sb = stage('posix', 'catalog-ambiguous');
-    put(confPath(sb), 'catalog.one: owner/catalog@v1\ncatalog.two: owner/catalog2@v1\n');
+    put(confPath(sb), 'catalog.official: none\ncatalog.one: owner/catalog@v1\ncatalog.two: owner/catalog2@v1\n');
     const env = { CTX_CACHE: cache(sb), ...catalog.env };
     const before = confText(sb);
     const ambiguous = await from(sb, 'catpkg', env);
@@ -172,16 +204,26 @@ describe('extension sources: the catalog name', () => {
     expect(moduleVersion(sb, 'catpkg')).toBe('1.0.1');
   });
 
-  it('[the-engine-r22] the local catalog folder is searched first, the line stays a local name with no pin, and config load warns on no catalog key', async () => {
+  it('[the-engine-r22] the local catalog folder is searched first, name@catalog does not read it, the line stays a local name with no pin, and config load warns on no catalog key', async () => {
     const sb = stage('posix', 'catalog-local');
-    put(confPath(sb), 'catalog.one: owner/catalog@v1\n');
+    put(confPath(sb), 'catalog.official: none\ncatalog.one: owner/catalog@v1\n');
+    const local = join(sb, '.contexture', 'catalog', 'catpkg');
     mkdirSync(join(sb, '.contexture', 'catalog'), { recursive: true });
-    cpSync(join(catalog.src, 'catpkg'), join(sb, '.contexture', 'catalog', 'catpkg'), { recursive: true });
-    const r = await from(sb, 'catpkg', { CTX_CACHE: cache(sb), ...catalog.env });
+    cpSync(join(catalog.src, 'catpkg'), local, { recursive: true });
+    for (const f of [join(local, 'manifest'), join(local, '.contexture/extensions/modules/catpkg/module')]) {
+      writeFileSync(f, readFileSync(f, 'utf8').replace('# version: 1.0.0', '# version: 9.9.9'));
+    }
+    const env = { CTX_CACHE: cache(sb), ...catalog.env };
+    const r = await from(sb, 'catpkg', env);
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('extension install: preview of catpkg (catpkg)');
     expect(confText(sb)).toContain('extension.catpkg: catpkg\n');
     expect(recordText(sb, 'catpkg')).not.toContain('\npin ');
+    expect(moduleVersion(sb, 'catpkg')).toBe('9.9.9');
+    const named = await from(sb, 'catpkg@one', env);
+    expect(named.code, named.stderr).toBe(0);
+    expect(moduleVersion(sb, 'catpkg')).toBe('1.0.0');
+    expect(confText(sb)).toContain(`extension.catpkg: owner/catalog/catpkg@v1 pin=${catalog.sha('v1')}\n`);
     const load = await run(sb, ['config', 'load']);
     expect(load.code).toBe(0);
     expect(load.stderr).not.toContain('undeclared configuration key');
@@ -211,5 +253,176 @@ describe('extension sources: the catalog name', () => {
     expect(b.code).toBe(1);
     expect(b.stderr).toContain("the catalog 'owner/badcat@v1' line 1: a line is '<name> <source> [<description>]'");
     expect(existsSync(recordPath(bad, 'catpkg'))).toBe(false);
+  });
+
+  it('[the-engine-r22] a catalog repository installs each of its own extensions and one outside source by name, and a fresh clone bare installs all three from their pins', async () => {
+    const sb = stage('posix', 'catalog-each');
+    put(confPath(sb), 'catalog.official: owner/catalog@v1\n');
+    const env = { CTX_CACHE: cache(sb), ...catalog.env };
+    const c1 = catalog.sha('v1');
+    const oc = outside.sha('v1');
+    for (const n of ['catpkg', 'catpkg2', 'extsrc']) {
+      const r = await from(sb, n, env);
+      expect(r.code, `${n}: ${r.stderr}`).toBe(0);
+    }
+    expect(confText(sb)).toContain(`extension.catpkg: owner/catalog/catpkg@v1 pin=${c1}\n`);
+    expect(confText(sb)).toContain(`extension.catpkg2: owner/catalog/catpkg2@v1 pin=${c1}\n`);
+    expect(confText(sb)).toContain(`extension.extsrc: ${outside.url} pin=${oc} ref=v1\n`);
+    expect(moduleVersion(sb, 'catpkg2')).toBe('1.0.0');
+    const clone = stage('posix', 'catalog-each-clone');
+    cpSync(confPath(sb), confPath(clone));
+    const fresh = await bare(clone, { CTX_CACHE: cache(clone), ...catalog.env });
+    expect(fresh.code, fresh.stderr).toBe(0);
+    expect(recordText(clone, 'catpkg')).toContain(`\npin ${c1}\n`);
+    expect(recordText(clone, 'catpkg2')).toContain(`\npin ${c1}\n`);
+    expect(recordText(clone, 'extsrc')).toContain(`\npin ${oc}\n`);
+  });
+
+  it('[the-engine-r22] a repository holding several extension folders and no catalog file refuses rc 1 listing the folders and the owner/repo/<sub>@<ref> form; the form installs one', async () => {
+    const sb = stage('posix', 'catalog-several');
+    const env = { CTX_CACHE: cache(sb), ...catalog.env };
+    const r = await from(sb, 'owner/several@v1', env);
+    expect([r.code, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain("the repository 'owner/several@v1' holds several extensions and no catalog file: aaa, bbb");
+    expect(r.stderr).toContain('name one as owner/several/<subfolder>@v1');
+    expect(r.stderr).toContain('owner/several/aaa@v1');
+    expect(existsSync(recordPath(sb, 'aaa'))).toBe(false);
+    expect(confText(sb)).toBe('');
+    const one = await from(sb, 'owner/several/aaa@v1', env);
+    expect(one.code, one.stderr).toBe(0);
+    expect(confText(sb)).toContain('extension.aaa: owner/several/aaa@v1 pin=');
+    expect(moduleVersion(sb, 'aaa')).toBe('1.0.0');
+  });
+});
+
+describe('extension catalogs: the official default, the off switch, and the management verbs', () => {
+  it('[the-engine-r22] the official default is the schema default pinned to the build tag, and catalog.official: none turns it off', async () => {
+    const sb = stage('posix', 'catalog-official-default');
+    const list = await run(sb, ['extension', 'catalog', 'list']);
+    expect([list.code, list.stderr]).toEqual([0, '']);
+    expect(list.stdout).toBe(`catalog official: ${OFFICIAL} (default)\ncatalog list: 1 configured\n`);
+    expect((await run(sb, ['config', 'get', 'catalog.official'])).stdout).toBe(`${OFFICIAL}\n`);
+    expect((await run(sb, ['config', 'load'])).stdout).toContain(`catalog.official: ${OFFICIAL} (default)\n`);
+    const off = stage('posix', 'catalog-official-off');
+    put(confPath(off), 'catalog.official: none\n');
+    const offList = await run(off, ['extension', 'catalog', 'list']);
+    expect(offList.stdout).toContain('catalog official: off (catalog.official: none)\n');
+    expect(offList.stdout).toContain('catalog list: 0 configured\n');
+    expect((await run(off, ['config', 'get', 'catalog.official'])).stdout).toBe('none\n');
+    const r = await from(off, 'offpkg', { CTX_CACHE: cache(off), ...catalog.env });
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("no extension named 'offpkg'");
+  });
+
+  it('[the-engine-r22] the official default installs its catalog entry by name, resolves the ./ source at the tag, and update pins the default', async () => {
+    const sb = stage('posix', 'catalog-official-install');
+    const env = { CTX_CACHE: cache(sb), ...catalog.env };
+    const c = official.sha(`v${VERSION}`);
+    const r = await from(sb, 'offpkg', env);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain(`extension install: preview of offpkg (ahmetegesel/contexture/extensions/offpkg@v${VERSION})`);
+    expect(confText(sb)).toContain(`extension.offpkg: ahmetegesel/contexture/extensions/offpkg@v${VERSION} pin=${c}\n`);
+    expect(moduleVersion(sb, 'offpkg')).toBe('2.0.0');
+    const up = await run(sb, ['extension', 'catalog', 'update', 'official'], env);
+    expect(up.code, up.stderr).toBe(0);
+    expect(up.stdout).toBe(`catalog official: pinned to ${c}\n`);
+    expect(confText(sb)).toContain(`catalog.official: ${OFFICIAL} pin=${c}\n`);
+    const again = await run(sb, ['extension', 'catalog', 'update', 'official'], env);
+    expect(again.stdout).toBe(`catalog official: up to date at ${c}\n`);
+  });
+
+  it('[the-engine-r22] catalog add writes a line (a pinned one included), remove deletes it and keeps the installed extension, and a missing name refuses', async () => {
+    const sb = stage('posix', 'catalog-manage');
+    put(confPath(sb), 'catalog.official: owner/catalog@v1\n');
+    const env = { CTX_CACHE: cache(sb), ...catalog.env };
+    expect((await from(sb, 'catpkg', env)).code).toBe(0);
+    const rec = recordText(sb, 'catpkg');
+    const c1 = catalog.sha('v1');
+    const add = await run(sb, ['extension', 'catalog', 'add', 'mine', 'owner/catalog2@v1']);
+    expect([add.code, add.stderr]).toEqual([0, '']);
+    expect(add.stdout).toBe('catalog mine: owner/catalog2@v1\n');
+    expect(confText(sb)).toContain('catalog.mine: owner/catalog2@v1\n');
+    const pinned = await run(sb, ['extension', 'catalog', 'add', 'pin', `owner/catalog@v1 pin=${c1}`]);
+    expect(pinned.code, pinned.stderr).toBe(0);
+    expect(confText(sb)).toContain(`catalog.pin: owner/catalog@v1 pin=${c1}\n`);
+    const list = await run(sb, ['extension', 'catalog', 'list']);
+    expect(list.stdout).toContain('catalog mine: owner/catalog2@v1\n');
+    expect(list.stdout).toContain(`catalog pin: owner/catalog@v1 pin=${c1}\n`);
+    const rem = await run(sb, ['extension', 'catalog', 'remove', 'mine']);
+    expect(rem.code).toBe(0);
+    expect(confText(sb)).not.toContain('catalog.mine');
+    expect(recordText(sb, 'catpkg')).toBe(rec);
+    expect(moduleVersion(sb, 'catpkg')).toBe('1.0.0');
+    const missing = await run(sb, ['extension', 'catalog', 'remove', 'nope']);
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toContain("no catalog named 'nope' is configured");
+    const bad = await run(sb, ['extension', 'catalog', 'add', 'Bad Name', 'owner/x@v1']);
+    expect(bad.code).toBe(1);
+    const badPin = await run(sb, ['extension', 'catalog', 'add', 'bad', 'owner/catalog@v1 pin=xyz']);
+    expect(badPin.code).toBe(1);
+    expect(badPin.stderr).toContain('malformed catalog pin');
+    const arch = await run(sb, ['extension', 'catalog', 'add', 'zip', 'https://e/x.tar.gz']);
+    expect(arch.code).toBe(1);
+    expect(arch.stderr).toContain('not an archive');
+  });
+
+  it('[the-engine-r22] catalog remove official writes catalog.official: none, and a later remove reads already off', async () => {
+    const sb = stage('posix', 'catalog-official-remove');
+    const off = await run(sb, ['extension', 'catalog', 'remove', 'official']);
+    expect([off.code, off.stderr]).toEqual([0, '']);
+    expect(off.stdout).toBe('catalog official: off (catalog.official: none)\n');
+    expect(confText(sb)).toContain('catalog.official: none\n');
+    const again = await run(sb, ['extension', 'catalog', 'remove', 'official']);
+    expect(again.stdout).toBe('catalog official: already off (catalog.official: none)\n');
+    const add = await run(sb, ['extension', 'catalog', 'add', 'official', 'owner/catalog@v1']);
+    expect(add.code, add.stderr).toBe(0);
+    expect(confText(sb)).toContain('catalog.official: owner/catalog@v1\n');
+  });
+
+  it('[the-engine-r22] catalog update pins an unpinned catalog, moves the pin when its ref moved, keeps the installed extension, and the pinned catalog resolves at the pin', async () => {
+    const sb = stage('posix', 'catalog-update');
+    put(confPath(sb), 'catalog.official: none\ncatalog.mine: owner/moving@main\n');
+    const env = { CTX_CACHE: cache(sb), ...catalog.env };
+    const c1 = moving.sha('main');
+    expect((await from(sb, 'moved', env)).code).toBe(0);
+    const rec = recordText(sb, 'moved');
+    expect(rec).toContain(`\npin ${c1}\n`);
+    const up1 = await run(sb, ['extension', 'catalog', 'update', 'mine'], env);
+    expect(up1.code, up1.stderr).toBe(0);
+    expect(up1.stdout).toBe(`catalog mine: pinned to ${c1}\n`);
+    expect(confText(sb)).toContain(`catalog.mine: owner/moving@main pin=${c1}\n`);
+    writeExt(join(moving.src, 'moved'), 'moved', 'moved', '1.0.1');
+    moving.commit('two');
+    moving.push();
+    const c2 = moving.sha('main');
+    expect(c2).not.toBe(c1);
+    const up2 = await run(sb, ['extension', 'catalog', 'update', 'mine'], env);
+    expect(up2.code, up2.stderr).toBe(0);
+    expect(up2.stdout).toBe(`catalog mine: the pin moved to ${c2} (was ${c1})\n`);
+    expect(recordText(sb, 'moved')).toBe(rec);
+    expect(moduleVersion(sb, 'moved')).toBe('1.0.0');
+    expect((await run(sb, ['extension', 'uninstall', 'moved'])).code).toBe(0);
+    const again = await from(sb, 'moved', env);
+    expect(again.code, again.stderr).toBe(0);
+    expect(moduleVersion(sb, 'moved')).toBe('1.0.1');
+    expect(confText(sb)).toContain(`extension.moved: owner/moving/moved@main pin=${c2}\n`);
+    const up3 = await run(sb, ['extension', 'catalog', 'update', 'mine'], env);
+    expect(up3.stdout).toBe(`catalog mine: up to date at ${c2}\n`);
+  });
+
+  it('[the-engine-r22] a local folder catalog has no commit to move, and an unknown or off catalog refuses naming the configured ones', async () => {
+    const sb = stage('posix', 'catalog-update-folder');
+    mkdirSync(join(sb, '.contexture', 'catalog'), { recursive: true });
+    put(confPath(sb), 'catalog.official: none\ncatalog.local: ./.contexture/catalog\n');
+    const r = await run(sb, ['extension', 'catalog', 'update', 'local']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('a local folder; a folder has no commit to move');
+    const nope = await run(sb, ['extension', 'catalog', 'update', 'nope']);
+    expect(nope.code).toBe(1);
+    expect(nope.stderr).toContain("no catalog named 'nope' is configured (the configured catalogs: local)");
+    put(confPath(sb), 'catalog.official: none\n');
+    const off = await run(sb, ['extension', 'catalog', 'update', 'official']);
+    expect(off.code).toBe(1);
+    expect(off.stderr).toContain('the official catalog is off (catalog.official: none)');
   });
 });

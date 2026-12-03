@@ -94,6 +94,25 @@ pub(crate) fn effective_driver(ctx: &[u8]) -> Vec<u8> {
     ctx_storage::conf::driver(ctx).unwrap_or_else(|| b"posix".to_vec())
 }
 
+/// cfg_official_catalog: the official catalog's address, pinned to the release tag this binary
+/// was built from; a workspace turns it off with catalog.official: none.
+pub(crate) fn official_catalog() -> Vec<u8> {
+    q(&[
+        b"ahmetegesel/contexture/extensions@v",
+        env!("CARGO_PKG_VERSION").as_bytes(),
+    ])
+}
+
+/// cfg_catalog_schema: the core catalog schema, the one declared key the official catalog's
+/// address reads as; the other catalog.<name> lines are declarations the extension verbs read.
+pub(crate) fn catalog_schema() -> Vec<u8> {
+    q(&[
+        b"official: optional string default ",
+        &official_catalog(),
+        b"\n  The official extension catalog's address, pinned to the release tag this ctx was built from; set none to turn it off.\n",
+    ])
+}
+
 /// The install records a glob `<state>/*.files` lists, in byte order.
 fn state_files(dir: &[u8]) -> Vec<Vec<u8>> {
     let mut v: Vec<Vec<u8>> = names(dir)

@@ -81,6 +81,74 @@ fn first_value(lines: &[Rec], k: &[u8]) -> Vec<u8> {
         .unwrap_or_default()
 }
 
+/// A fetched repository's extension root: the repository itself when it holds a manifest or a
+/// catalog file, its one child extension folder when it holds exactly one, else the refusal: a
+/// repository holding several extension folders and no catalog file names them and the form one
+/// takes (owner/repo/<subfolder>@<ref>, or a catalog file for a git URL, which has no subfolder).
+fn repo_root(
+    root: Vec<u8>,
+    label: &[u8],
+    shown: &[u8],
+    form: Option<&[u8]>,
+    reference: &[u8],
+) -> Result<Vec<u8>, i32> {
+    if is_file(&q(&[&root, b"/manifest"])) || is_file(&q(&[&root, b"/catalog"])) {
+        return Ok(root);
+    }
+    let mut kids: Vec<Vec<u8>> = names(&root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| {
+            n.first() != Some(&b'.')
+                && is_dir(&q(&[&root, b"/", n]))
+                && is_file(&q(&[&root, b"/", n, b"/manifest"]))
+        })
+        .collect();
+    kids.sort();
+    match kids.len() {
+        0 => Ok(root),
+        1 => Ok(q(&[&root, b"/", &kids[0]])),
+        _ => {
+            let list: Vec<&[u8]> = kids.iter().map(Vec::as_slice).collect();
+            let next = match form {
+                Some(p) => {
+                    let r = if reference.is_empty() {
+                        b"HEAD".as_slice()
+                    } else {
+                        reference
+                    };
+                    q(&[
+                        b"name one as ",
+                        p,
+                        b"/<subfolder>@",
+                        r,
+                        b" (for example ",
+                        p,
+                        b"/",
+                        &kids[0],
+                        b"@",
+                        r,
+                        b")",
+                    ])
+                }
+                None => b"a git URL names no subfolder, so add a catalog file to the repository or install one of its extension folders from a checkout".to_vec(),
+            };
+            Err(refuse(
+                1,
+                &q(&[
+                    label,
+                    b": the repository '",
+                    shown,
+                    b"' holds several extensions and no catalog file: ",
+                    &list.join(&b", "[..]),
+                    b"; ",
+                    &next,
+                ]),
+            ))
+        }
+    }
+}
+
 const HELP: &[u8] = b"ctx extension: install, update, or remove an extension through the core extension installer, each only on the human's explicit go at the act, which the verb never checks, or inspect the declared, installed, and catalog extensions\n\nusage:\n";
 
 const INSTALL_HELP: &[u8] = b"usage: ctx extension install [<extension>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...
@@ -129,14 +197,42 @@ read only: it writes nothing and installs nothing, and needs no go
 exit codes: 0 the listing; 1 an argument; 2 an install record area or record that exists but cannot be read
 ";
 
-const CATALOG_HELP: &[u8] = b"usage: ctx extension catalog [--names] [--probe|--no-probe] [--json]
-lists available catalog extensions from .contexture/catalog/ (falling back to extensions/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; read only by default
+const CATALOG_HELP: &[u8] = b"usage: ctx extension catalog [<sub-verb>] [--names] [--probe|--no-probe] [--json]
+lists available catalog extensions from .contexture/catalog/ (falling back to extensions/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; the bare form is this listing, read only by default
+sub-verbs:
+  add <name> <address>     write a catalog.<name> line: a GitHub owner/repo[/subfolder]@<ref>, a git URL, or a folder path, each with an optional pin=<40 or 64 hex commit>
+  remove <name>            remove a configured catalog; an ordinary one loses its line, the official one turns off with catalog.official: none; installed extensions stay
+  list                     name the configured catalogs in file order, the official default included
+  update <name>...         resolve each catalog's ref to its exact commit, pin the line when it has no pin, move the pin when the ref moved; installed extensions stay
+the official catalog is the schema default ahmetegesel/contexture/extensions@v<version>, pinned to the release tag this ctx was built from; catalog.official: none turns it off, and a workspace line replaces it
 --names: print sorted catalog extension names, one per line, without probing (cannot combine with --json or --probe)
 --probe: run each declared readiness probe, extension code, on the human's explicit go at the act; the verb checks no go
 --no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met (a ranged need runs its version flag)
 --json: emit one compact JSON object on stdout
-read only: with no --probe it runs no extension code, writes nothing, and installs nothing; --probe runs only the declared probe
-exit codes: 0 the catalog listing (even when empty or when probes report partial, unmet, or error); 1 a bad flag or unexpected argument; 2 an install record area or record that exists but cannot be read
+read only by default: the bare listing and list run no extension code, write nothing, and install nothing; --probe runs only the declared probe; add, remove, and update write the workspace configuration alone
+exit codes: 0 the listing or the change (even when the listing is empty or probes report partial, unmet, or error); 1 a bad flag, unexpected argument, malformed name or address, or an unknown catalog; 2 an install record area or record that exists but cannot be read, or the configuration cannot be read or written
+";
+
+const ADD_HELP: &[u8] = b"usage: ctx extension catalog add <name> <address>
+writes the catalog.<name> line in the workspace configuration, replacing a line of that name; no extension installs and nothing is fetched
+<address>: a GitHub owner/repo[/subfolder]@<ref>, a git URL, or a folder path read under the workspace root, each with an optional pin=<40 or 64 hex commit>; an archive or another catalog name is not an address
+<name>: letters, digits, dot, underscore, and hyphen, not starting with a dot
+exit codes: 0 the line written; 1 a malformed name or address, none, or an address that is not a git repository or a folder; 2 the configuration cannot be read or written
+";
+
+const REMOVE_HELP: &[u8] = b"usage: ctx extension catalog remove <name>
+removes a configured catalog: an ordinary name loses its catalog.<name> line; the official catalog turns off with catalog.official: none, since the schema default would return without it; an installed extension stays installed and keeps its own source and pin
+exit codes: 0 removed or already off; 1 a malformed or unknown catalog name; 2 the configuration cannot be read or written
+";
+
+const CATALOG_LIST_HELP: &[u8] = b"usage: ctx extension catalog list
+names the configured catalogs in file order: each one's address, its pin when it holds one, and the official default marked; the official catalog turned off is named so, and the closing line counts the configured ones; read only
+exit codes: 0 the listing; 1 an argument; 2 the configuration cannot be read
+";
+
+const CATALOG_UPDATE_HELP: &[u8] = b"usage: ctx extension catalog update <name>...
+fetches each named catalog's source again, resolves its ref to its exact commit, and moves the catalog.<name> line's pin when the commit moved; a line with no pin is pinned to the resolved commit, an unchanged ref prints up to date, and installed extensions keep their own source and pin; a local folder catalog has no commit to move; it installs nothing
+exit codes: 0 pinned, moved, or up to date; 1 a malformed or unknown catalog, the official catalog off, or a local folder; 2 a fetch, cache, or configuration failure
 ";
 
 const INFO_HELP: &[u8] = b"usage: ctx extension info <extension> [--probe|--no-probe] [--json]
@@ -166,7 +262,9 @@ struct Target {
     reference: Vec<u8>,
 }
 
-/// One configured catalog's address, parsed: a local folder, a GitHub source, or a git URL.
+/// One configured catalog's address, parsed: a local folder, a GitHub source, or a git URL. The
+/// pin, when the line carries one, makes the catalog fetch that commit rather than its ref's
+/// newest one.
 enum Catalog {
     Local(Vec<u8>),
     GitHub {
@@ -174,11 +272,29 @@ enum Catalog {
         sub: Vec<u8>,
         reference: Vec<u8>,
         path: Vec<u8>,
+        pin: Vec<u8>,
     },
     Git {
         url: Vec<u8>,
         reference: Vec<u8>,
+        pin: Vec<u8>,
     },
+}
+
+/// One configured catalog: its name, its source, its pinned commit (empty when none), and
+/// whether it is the official schema default rather than a workspace line.
+struct CatalogRow {
+    name: Vec<u8>,
+    source: Vec<u8>,
+    pin: Vec<u8>,
+    default: bool,
+}
+
+/// The configured catalogs in file order, and whether a catalog.official: none line turned the
+/// official default off.
+struct CatalogSet {
+    rows: Vec<CatalogRow>,
+    official_off: bool,
 }
 
 /// Where a catalog entry's source resolves, for a ./<subfolder> source and the line it writes.
@@ -385,82 +501,153 @@ impl P<'_> {
         v
     }
 
-    /// The configured catalog lines, each its name and address, in file order. A value of none
-    /// turns a catalog off; the extension-catalogs task owns the management verbs and the
-    /// official default, this reads the lines an install needs.
-    fn catalog_rows(&self, label: &[u8]) -> Result<CatalogRows, i32> {
+    /// The configured catalog lines, each its name, source, and pin, in file order, with the
+    /// official schema default in front when no catalog.official line names it; a value of none
+    /// turns a catalog off; a malformed name, address, or pin refuses.
+    fn catalog_rows(&self, label: &[u8]) -> Result<CatalogSet, i32> {
+        let mut rows: Vec<CatalogRow> = Vec::new();
+        let mut seen: Vec<Vec<u8>> = Vec::new();
+        let mut official_line = false;
         let b = match conf::text(&q(&[&self.d.dir, b"/config"])) {
-            None => return Ok(Vec::new()),
+            None => None,
             Some(Err(_)) => {
                 return Err(refuse(
                     2,
                     &q(&[label, b": cannot read the workspace configuration"]),
                 ))
             }
-            Some(Ok(b)) => b,
+            Some(Ok(b)) => Some(b),
         };
-        let mut rows: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-        for raw in conf::records(&b) {
-            let conf::Line::Entry(k, rest) = conf::line(raw) else {
-                continue;
-            };
-            let Some(name) = k.strip_prefix(b"catalog.") else {
-                continue;
-            };
-            if name.is_empty() {
-                continue;
+        if let Some(b) = b {
+            for raw in conf::records(&b) {
+                let conf::Line::Entry(k, rest) = conf::line(raw) else {
+                    continue;
+                };
+                let Some(name) = k.strip_prefix(b"catalog.") else {
+                    continue;
+                };
+                if name.is_empty() {
+                    continue;
+                }
+                if !pkg_name_ok(name) {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": malformed catalog name 'catalog.",
+                            name,
+                            b"' ",
+                            PKG_RULE,
+                        ]),
+                    ));
+                }
+                if seen.iter().any(|n| n == name) {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": catalog '",
+                            name,
+                            b"' is declared twice in the workspace configuration",
+                        ]),
+                    ));
+                }
+                seen.push(name.to_vec());
+                if name == b"official" {
+                    official_line = true;
+                }
+                let Some(addr) = conf::parse_val(rest) else {
+                    continue;
+                };
+                if addr.as_slice() == b"none" {
+                    continue;
+                }
+                if addr.is_empty() {
+                    return Err(refuse(
+                        1,
+                        &q(&[label, b": catalog.", name, b" declares no address"]),
+                    ));
+                }
+                let (source, pin) = Self::address_parts(&addr, label)?;
+                rows.push(CatalogRow {
+                    name: name.to_vec(),
+                    source,
+                    pin,
+                    default: false,
+                });
             }
-            if !pkg_name_ok(name) {
-                return Err(refuse(
-                    1,
-                    &q(&[
-                        label,
-                        b": malformed catalog name 'catalog.",
-                        name,
-                        b"' ",
-                        PKG_RULE,
-                    ]),
-                ));
-            }
-            let Some(addr) = conf::parse_val(rest) else {
-                continue;
-            };
-            if addr.as_slice() == b"none" {
-                continue;
-            }
-            if addr.is_empty() {
-                return Err(refuse(
-                    1,
-                    &q(&[label, b": catalog.", name, b" declares no address"]),
-                ));
-            }
-            if rows.iter().any(|(n, _)| n == name) {
-                return Err(refuse(
-                    1,
-                    &q(&[
-                        label,
-                        b": catalog '",
-                        name,
-                        b"' is declared twice in the workspace configuration",
-                    ]),
-                ));
-            }
-            rows.push((name.to_vec(), addr));
         }
-        Ok(rows)
+        if !official_line {
+            rows.insert(
+                0,
+                CatalogRow {
+                    name: b"official".to_vec(),
+                    source: crate::config::official_catalog(),
+                    pin: Vec::new(),
+                    default: true,
+                },
+            );
+        }
+        let official_off = official_line && !rows.iter().any(|r| r.name == b"official");
+        Ok(CatalogSet { rows, official_off })
     }
 
-    /// A configured catalog's address in the source parser's order: a folder (read from the
-    /// workspace root), a GitHub owner/repo[/subfolder]@<ref>, or a git URL.
-    fn catalog_address(addr: &[u8], label: &[u8]) -> Result<Catalog, i32> {
-        match source::parse(addr) {
-            Ok(Source::Folder(p)) => Ok(Catalog::Local(p)),
+    /// One catalog address split into its source and its optional trailing pin=<40 or 64 hex>
+    /// commit token; any other trailing word stays part of the source.
+    fn address_parts(addr: &[u8], label: &[u8]) -> Result<(Vec<u8>, Vec<u8>), i32> {
+        let at = addr
+            .iter()
+            .rposition(|&c| c == b' ' || c == b'\t')
+            .map(|i| i + 1)
+            .unwrap_or(0);
+        if let Some(pin) = addr[at..].strip_prefix(b"pin=") {
+            if !matches!(pin.len(), 40 | 64) || !pin.iter().all(u8::is_ascii_hexdigit) {
+                return Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": malformed catalog pin '",
+                        &addr[at..],
+                        b"' (pin=<a 40 or 64 hex commit>)",
+                    ]),
+                ));
+            }
+            let source = crate::discovery::trim(&addr[..at]);
+            if source.is_empty() {
+                return Err(refuse(
+                    1,
+                    &q(&[label, b": the catalog pin names no source"]),
+                ));
+            }
+            return Ok((
+                source.to_vec(),
+                pin.iter().map(|c| c.to_ascii_lowercase()).collect(),
+            ));
+        }
+        Ok((addr.to_vec(), Vec::new()))
+    }
+
+    /// A configured catalog's source in the source parser's order: a folder (read from the
+    /// workspace root), a GitHub owner/repo[/subfolder]@<ref>, or a git URL; its pin, when the
+    /// line carries one, is the commit the catalog fetch takes.
+    fn catalog_address(source: &[u8], pin: &[u8], label: &[u8]) -> Result<Catalog, i32> {
+        match source::parse(source) {
+            Ok(Source::Folder(p)) => {
+                if !pin.is_empty() {
+                    return Err(refuse(
+                        1,
+                        &q(&[label, b": a local catalog folder carries no pin"]),
+                    ));
+                }
+                Ok(Catalog::Local(p))
+            }
             Ok(Source::GitHub { path, reference }) => match git::github(&path) {
                 Some((url, sub)) => Ok(Catalog::GitHub {
                     url,
                     sub,
                     reference,
                     path,
+                    pin: pin.to_vec(),
                 }),
                 None => Err(refuse(
                     1,
@@ -470,7 +657,11 @@ impl P<'_> {
                     ]),
                 )),
             },
-            Ok(Source::Git { url, reference }) => Ok(Catalog::Git { url, reference }),
+            Ok(Source::Git { url, reference }) => Ok(Catalog::Git {
+                url,
+                reference,
+                pin: pin.to_vec(),
+            }),
             Ok(Source::Archive { .. }) => Err(refuse(
                 1,
                 &q(&[
@@ -681,8 +872,14 @@ impl P<'_> {
 
     /// One configured catalog entry by name: Some when the catalog holds it, None when it holds
     /// no such name.
-    fn catalog_entry(&self, addr: &[u8], name: &[u8], label: &[u8]) -> Result<Option<Target>, i32> {
-        match Self::catalog_address(addr, label)? {
+    fn catalog_entry(
+        &self,
+        source: &[u8],
+        pin: &[u8],
+        name: &[u8],
+        label: &[u8],
+    ) -> Result<Option<Target>, i32> {
+        match Self::catalog_address(source, pin, label)? {
             Catalog::Local(p) => {
                 let root = if source::is_absolute(&p) {
                     p
@@ -692,23 +889,33 @@ impl P<'_> {
                 if !is_dir(&root) {
                     return Err(refuse(
                         1,
-                        &q(&[label, b": the catalog folder '", addr, b"' cannot be read"]),
+                        &q(&[
+                            label,
+                            b": the catalog folder '",
+                            source,
+                            b"' cannot be read",
+                        ]),
                     ));
                 }
                 let Some(root) = enter(&root) else {
                     return Err(refuse(
                         2,
-                        &q(&[label, b": the catalog folder '", addr, b"' cannot be read"]),
+                        &q(&[
+                            label,
+                            b": the catalog folder '",
+                            source,
+                            b"' cannot be read",
+                        ]),
                     ));
                 };
                 let file = q(&[&root, b"/catalog"]);
                 if is_file(&file) {
-                    let rows = Self::catalog_file(&file, addr, label)?;
+                    let rows = Self::catalog_file(&file, source, label)?;
                     let Some((_, src)) = rows.iter().find(|(n, _)| n == name) else {
                         return Ok(None);
                     };
                     return self
-                        .catalog_source(&root, src, name, addr, Origin::Local, label)
+                        .catalog_source(&root, src, name, source, Origin::Local, label)
                         .map(Some);
                 }
                 let found = q(&[&root, b"/", name]);
@@ -718,7 +925,12 @@ impl P<'_> {
                 let Some(found) = enter(&found) else {
                     return Err(refuse(
                         2,
-                        &q(&[label, b": the catalog folder '", addr, b"' cannot be read"]),
+                        &q(&[
+                            label,
+                            b": the catalog folder '",
+                            source,
+                            b"' cannot be read",
+                        ]),
                     ));
                 };
                 Ok(Some(Target {
@@ -733,8 +945,9 @@ impl P<'_> {
                 sub,
                 reference,
                 path,
+                pin: catalog_pin,
             } => {
-                let f = match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
+                let f = match git::fetch(&url, &sub, &reference, &catalog_pin, &self.d.root) {
                     Ok(f) => f,
                     Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
                 };
@@ -742,10 +955,15 @@ impl P<'_> {
                 if !is_file(&file) {
                     return Err(refuse(
                         1,
-                        &q(&[label, b": the catalog '", addr, b"' holds no catalog file"]),
+                        &q(&[
+                            label,
+                            b": the catalog '",
+                            source,
+                            b"' holds no catalog file",
+                        ]),
                     ));
                 }
-                let rows = Self::catalog_file(&file, addr, label)?;
+                let rows = Self::catalog_file(&file, source, label)?;
                 let Some((_, src)) = rows.iter().find(|(n, _)| n == name) else {
                     return Ok(None);
                 };
@@ -753,7 +971,7 @@ impl P<'_> {
                     &f.root,
                     src,
                     name,
-                    addr,
+                    source,
                     Origin::GitHub {
                         path,
                         reference,
@@ -763,8 +981,12 @@ impl P<'_> {
                 )
                 .map(Some)
             }
-            Catalog::Git { url, reference } => {
-                let f = match git::fetch(&url, b"", &reference, b"", &self.d.root) {
+            Catalog::Git {
+                url,
+                reference,
+                pin: catalog_pin,
+            } => {
+                let f = match git::fetch(&url, b"", &reference, &catalog_pin, &self.d.root) {
                     Ok(f) => f,
                     Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
                 };
@@ -772,14 +994,19 @@ impl P<'_> {
                 if !is_file(&file) {
                     return Err(refuse(
                         1,
-                        &q(&[label, b": the catalog '", addr, b"' holds no catalog file"]),
+                        &q(&[
+                            label,
+                            b": the catalog '",
+                            source,
+                            b"' holds no catalog file",
+                        ]),
                     ));
                 }
-                let rows = Self::catalog_file(&file, addr, label)?;
+                let rows = Self::catalog_file(&file, source, label)?;
                 let Some((_, src)) = rows.iter().find(|(n, _)| n == name) else {
                     return Ok(None);
                 };
-                self.catalog_source(&f.root, src, name, addr, Origin::Git, label)
+                self.catalog_source(&f.root, src, name, source, Origin::Git, label)
                     .map(Some)
             }
         }
@@ -799,17 +1026,18 @@ impl P<'_> {
                 });
             }
         }
-        let rows = self.catalog_rows(label)?;
-        let configured = |rows: &[(Vec<u8>, Vec<u8>)]| -> Vec<u8> {
+        let set = self.catalog_rows(label)?;
+        let rows = &set.rows;
+        let configured = |rows: &[CatalogRow]| -> Vec<u8> {
             if rows.is_empty() {
                 b"no catalog is configured".to_vec()
             } else {
-                let names: Vec<&[u8]> = rows.iter().map(|(n, _)| n.as_slice()).collect();
+                let names: Vec<&[u8]> = rows.iter().map(|r| r.name.as_slice()).collect();
                 q(&[b"the configured catalogs: ", &names.join(&b", "[..])])
             }
         };
         if !catalog.is_empty() {
-            let Some((_, addr)) = rows.iter().find(|(n, _)| n == catalog) else {
+            let Some(row) = rows.iter().find(|r| r.name == catalog) else {
                 return Err(refuse(
                     1,
                     &q(&[
@@ -817,12 +1045,12 @@ impl P<'_> {
                         b": no catalog named '",
                         catalog,
                         b"' is configured (",
-                        &configured(&rows),
+                        &configured(rows),
                         b")",
                     ]),
                 ));
             };
-            return match self.catalog_entry(addr, name, label)? {
+            return match self.catalog_entry(&row.source, &row.pin, name, label)? {
                 Some(t) => Ok(t),
                 None => Err(refuse(
                     1,
@@ -838,9 +1066,9 @@ impl P<'_> {
             };
         }
         let mut hits: Vec<(Vec<u8>, Target)> = Vec::new();
-        for (c, addr) in &rows {
-            if let Some(t) = self.catalog_entry(addr, name, label)? {
-                hits.push((c.clone(), t));
+        for row in rows {
+            if let Some(t) = self.catalog_entry(&row.source, &row.pin, name, label)? {
+                hits.push((row.name.clone(), t));
             }
         }
         if hits.len() == 1 {
@@ -865,7 +1093,7 @@ impl P<'_> {
                 b"' in the catalog (name an extension folder path, a value holding a slash, instead",
             ]);
             if !rows.is_empty() {
-                e.extend_from_slice(&q(&[b"; ", &configured(&rows)]));
+                e.extend_from_slice(&q(&[b"; ", &configured(rows)]));
             }
             e.push(b')');
             return Err(refuse(1, &e));
@@ -1614,7 +1842,325 @@ impl P<'_> {
         p(status, rc.to_string().as_bytes(), &detail, &lines)
     }
 
+    /// ctx extension catalog: the bare form lists the local catalog folder's extensions; the
+    /// sub-verbs manage the configured catalogs (add, remove, list, update).
     fn catalog(&self, args: &[Vec<u8>]) -> i32 {
+        let Some(first) = args.first().map(Vec::as_slice) else {
+            return self.catalog_listing(&[]);
+        };
+        if is_help(first) {
+            if args.len() > 1 {
+                return refuse(
+                    1,
+                    b"extension catalog: --help takes no argument; ctx extension catalog <sub-verb> --help prints one sub-verb's detail",
+                );
+            }
+            out(CATALOG_HELP);
+            return 0;
+        }
+        match first {
+            b"help" => {
+                if args.len() > 1 {
+                    return refuse(
+                        1,
+                        b"extension catalog help: takes no argument (catalog add, list, remove, update)",
+                    );
+                }
+                out(CATALOG_HELP);
+                0
+            }
+            b"add" => self.catalog_add(&args[1..]),
+            b"remove" => self.catalog_remove(&args[1..]),
+            b"list" => {
+                if args.len() == 2 && is_help(&args[1]) {
+                    out(CATALOG_LIST_HELP);
+                    return 0;
+                }
+                if args.len() > 1 {
+                    return refuse(
+                        1,
+                        b"extension catalog list: takes no argument (ctx extension catalog list --help prints its detail)",
+                    );
+                }
+                self.catalog_list()
+            }
+            b"update" => self.catalog_update(&args[1..]),
+            _ => self.catalog_listing(args),
+        }
+    }
+
+    /// ctx extension catalog add <name> <address>: write the catalog.<name> line.
+    fn catalog_add(&self, args: &[Vec<u8>]) -> i32 {
+        const USE: &[u8] = b"usage: ctx extension catalog add <name> <address> (ctx extension catalog add --help prints its detail)";
+        if args.len() == 1 && is_help(&args[0]) {
+            out(ADD_HELP);
+            return 0;
+        }
+        let [name, addr] = args else {
+            return refuse(1, USE);
+        };
+        if !pkg_name_ok(name) {
+            return refuse(
+                1,
+                &q(&[
+                    b"extension catalog add: malformed catalog name '",
+                    name,
+                    b"' ",
+                    PKG_RULE,
+                ]),
+            );
+        }
+        if addr.as_slice() == b"none" {
+            return refuse(
+                1,
+                b"extension catalog add: none turns a catalog off; remove it with ctx extension catalog remove <name>",
+            );
+        }
+        let (source, pin) = match Self::address_parts(addr, b"extension catalog add") {
+            Ok(p) => p,
+            Err(rc) => return rc,
+        };
+        if let Err(rc) = Self::catalog_address(&source, &pin, b"extension catalog add") {
+            return rc;
+        }
+        if crate::config::writer::write(
+            &self.d.dir,
+            &q(&[b"catalog.", name]),
+            crate::config::writer::Mode::Set(addr),
+        ) != 0
+        {
+            return refuse(
+                2,
+                &q(&[
+                    b"extension catalog add: the workspace configuration's catalog.",
+                    name,
+                    b" line could not be written",
+                ]),
+            );
+        }
+        out(&q(&[b"catalog ", name, b": ", addr, b"\n"]));
+        0
+    }
+
+    /// ctx extension catalog remove <name>: unset an ordinary catalog's line; the official
+    /// catalog turns off with catalog.official: none, since the default would return otherwise.
+    fn catalog_remove(&self, args: &[Vec<u8>]) -> i32 {
+        const USE: &[u8] = b"usage: ctx extension catalog remove <name> (ctx extension catalog remove --help prints its detail)";
+        if args.len() == 1 && is_help(&args[0]) {
+            out(REMOVE_HELP);
+            return 0;
+        }
+        let [name] = args else {
+            return refuse(1, USE);
+        };
+        if !pkg_name_ok(name) {
+            return refuse(
+                1,
+                &q(&[
+                    b"extension catalog remove: malformed catalog name '",
+                    name,
+                    b"' ",
+                    PKG_RULE,
+                ]),
+            );
+        }
+        let label = b"extension catalog remove";
+        let set = match self.catalog_rows(label) {
+            Ok(s) => s,
+            Err(rc) => return rc,
+        };
+        let key = q(&[b"catalog.", name]);
+        if name == b"official" {
+            if set.official_off {
+                out(b"catalog official: already off (catalog.official: none)\n");
+                return 0;
+            }
+            if crate::config::writer::write(
+                &self.d.dir,
+                &key,
+                crate::config::writer::Mode::Set(b"none"),
+            ) != 0
+            {
+                return refuse(
+                    2,
+                    b"extension catalog remove: the workspace configuration's catalog.official line could not be written",
+                );
+            }
+            out(b"catalog official: off (catalog.official: none)\n");
+            return 0;
+        }
+        if !set.rows.iter().any(|r| r.name == name.as_slice()) {
+            return refuse(
+                1,
+                &q(&[label, b": no catalog named '", name, b"' is configured"]),
+            );
+        }
+        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Unset) != 0
+        {
+            return refuse(
+                2,
+                &q(&[
+                    b"extension catalog remove: the workspace configuration's catalog.",
+                    name,
+                    b" line could not be removed",
+                ]),
+            );
+        }
+        out(&q(&[
+            b"catalog ",
+            name,
+            b": removed (installed extensions stay installed)\n",
+        ]));
+        0
+    }
+
+    /// ctx extension catalog list: the configured catalogs in file order.
+    fn catalog_list(&self) -> i32 {
+        let set = match self.catalog_rows(b"extension catalog list") {
+            Ok(s) => s,
+            Err(rc) => return rc,
+        };
+        for row in &set.rows {
+            let mut line = q(&[b"catalog ", &row.name, b": ", &row.source]);
+            if !row.pin.is_empty() {
+                line.extend_from_slice(&q(&[b" pin=", &row.pin]));
+            }
+            if row.default {
+                line.extend_from_slice(b" (default)");
+            }
+            line.push(b'\n');
+            out(&line);
+        }
+        if set.official_off {
+            out(b"catalog official: off (catalog.official: none)\n");
+        }
+        out(format!("catalog list: {} configured\n", set.rows.len()).as_bytes());
+        0
+    }
+
+    /// ctx extension catalog update <name>...: resolve each catalog's ref to its commit, pin a
+    /// line that has no pin, and move a pin the ref moved past; installed extensions stay.
+    fn catalog_update(&self, args: &[Vec<u8>]) -> i32 {
+        const USE: &[u8] = b"usage: ctx extension catalog update <name>... (ctx extension catalog update --help prints its detail)";
+        if args.len() == 1 && is_help(&args[0]) {
+            out(CATALOG_UPDATE_HELP);
+            return 0;
+        }
+        if args.is_empty() {
+            return refuse(1, USE);
+        }
+        for arg in args {
+            let name = arg.as_slice();
+            if !pkg_name_ok(name) {
+                return refuse(
+                    1,
+                    &q(&[
+                        b"extension catalog update: malformed catalog name '",
+                        name,
+                        b"' ",
+                        PKG_RULE,
+                    ]),
+                );
+            }
+            let label = b"extension catalog update";
+            let set = match self.catalog_rows(label) {
+                Ok(s) => s,
+                Err(rc) => return rc,
+            };
+            let Some(row) = set.rows.iter().find(|r| r.name == name) else {
+                if name == b"official" && set.official_off {
+                    return refuse(
+                        1,
+                        b"extension catalog update: the official catalog is off (catalog.official: none); add it with ctx extension catalog add official <address>",
+                    );
+                }
+                let names: Vec<&[u8]> = set.rows.iter().map(|r| r.name.as_slice()).collect();
+                let configured = if names.is_empty() {
+                    b"no catalog is configured".to_vec()
+                } else {
+                    q(&[b"the configured catalogs: ", &names.join(&b", "[..])])
+                };
+                return refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": no catalog named '",
+                        name,
+                        b"' is configured (",
+                        &configured,
+                        b")",
+                    ]),
+                );
+            };
+            let (url, sub, reference) = match Self::catalog_address(&row.source, &row.pin, label) {
+                Ok(Catalog::Local(_)) => {
+                    return refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": the catalog '",
+                            name,
+                            b"' is a local folder; a folder has no commit to move",
+                        ]),
+                    )
+                }
+                Ok(Catalog::GitHub {
+                    url,
+                    sub,
+                    reference,
+                    ..
+                }) => (url, sub, reference),
+                Ok(Catalog::Git { url, reference, .. }) => (url, Vec::new(), reference),
+                Err(rc) => return rc,
+            };
+            let f = match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
+                Ok(f) => f,
+                Err((rc, e)) => return refuse(rc, &q(&[label, b": ", &e])),
+            };
+            if row.pin == f.commit {
+                out(&q(&[
+                    b"catalog ",
+                    name,
+                    b": up to date at ",
+                    &f.commit,
+                    b"\n",
+                ]));
+                continue;
+            }
+            let line = q(&[&row.source, b" pin=", &f.commit]);
+            if crate::config::writer::write(
+                &self.d.dir,
+                &q(&[b"catalog.", name]),
+                crate::config::writer::Mode::Set(&line),
+            ) != 0
+            {
+                return refuse(
+                    2,
+                    &q(&[
+                        b"extension catalog update: the workspace configuration's catalog.",
+                        name,
+                        b" line could not be written",
+                    ]),
+                );
+            }
+            if row.pin.is_empty() {
+                out(&q(&[b"catalog ", name, b": pinned to ", &f.commit, b"\n"]));
+            } else {
+                out(&q(&[
+                    b"catalog ",
+                    name,
+                    b": the pin moved to ",
+                    &f.commit,
+                    b" (was ",
+                    &row.pin,
+                    b")\n",
+                ]));
+            }
+        }
+        0
+    }
+
+    fn catalog_listing(&self, args: &[Vec<u8>]) -> i32 {
         const USE: &[u8] = b" (ctx extension catalog [--names] [--probe|--no-probe] [--json])";
         let (mut names_only, mut run_probe, mut noprobe, mut json) = (false, false, false, false);
         const FLAGS: &[flags::Flag] = &[
@@ -2379,7 +2925,8 @@ impl P<'_> {
                     Ok(f) => f,
                     Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
                 };
-                let name = base(&f.root).to_vec();
+                let root = repo_root(f.root, label, arg, None, &r)?;
+                let name = base(&root).to_vec();
                 if !pkg_name_ok(&name) {
                     return Err(refuse(
                         1,
@@ -2393,7 +2940,7 @@ impl P<'_> {
                     ));
                 }
                 Ok(Target {
-                    root: f.root,
+                    root,
                     source: url,
                     pin: f.commit,
                     reference: r,
@@ -2422,7 +2969,12 @@ impl P<'_> {
                     Ok(f) => f,
                     Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
                 };
-                let name = base(&f.root).to_vec();
+                let root = if sub.is_empty() {
+                    repo_root(f.root, label, arg, Some(&path), &from_arg)?
+                } else {
+                    f.root
+                };
+                let name = base(&root).to_vec();
                 if !pkg_name_ok(&name) {
                     return Err(refuse(
                         1,
@@ -2436,7 +2988,7 @@ impl P<'_> {
                     ));
                 }
                 Ok(Target {
-                    root: f.root,
+                    root,
                     source: arg.to_vec(),
                     pin: f.commit,
                     reference: Vec::new(),
