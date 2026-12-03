@@ -5,7 +5,11 @@
 use std::cmp::Ordering;
 use std::process::{Command, Stdio};
 
-use ctx_storage::sys::{env_bytes, is_file, mktemp, q, searchable};
+use ctx_storage::sys::{mktemp, q};
+
+// the unix PATH walk alone reads these; Windows resolves through sys::which
+#[cfg(unix)]
+use ctx_storage::sys::{env_bytes, is_file, searchable};
 
 use crate::children::{bounded, End};
 
