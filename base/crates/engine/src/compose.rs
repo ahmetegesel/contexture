@@ -720,7 +720,7 @@ fn standalone(root: &[u8], drawer: &[u8]) -> Run<(Parts, Records)> {
             cands.push((r.clone(), q(&[root, b"/", &r])));
         }
     }
-    cands.sort_by(|a, b| q(&[&a.0, b"\t", &a.1]).cmp(&q(&[&b.0, b"\t", &b.1])));
+    cands.sort_by_cached_key(|a| q(&[&a.0, b"\t", &a.1]));
     cands.dedup();
     Ok((cands, records))
 }

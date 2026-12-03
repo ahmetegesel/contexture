@@ -331,7 +331,7 @@ impl Grammar<'_> {
     fn primary(&mut self) -> Result<Ast, ()> {
         if self.stray_close() {
             self.advance()?;
-            return self.unary(Ast::Set(set_of([b')'])));
+            return self.unary(Ast::Set(set_of(*b")")));
         }
         let atom = match std::mem::replace(&mut self.tok, Tok::End) {
             Tok::Char(c) => {

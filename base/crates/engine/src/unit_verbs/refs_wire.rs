@@ -405,9 +405,9 @@ fn short_owner(t: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let sl = r.iter().position(|&c| c == b'/');
-    let (l, rest) = match sl {
-        Some(i) => (&r[..i], &r[i + 1..]),
-        None => return None,
+    let (l, rest) = {
+        let i = sl?;
+        (&r[..i], &r[i + 1..])
     };
     if l.is_empty() || rest.is_empty() {
         return None;
