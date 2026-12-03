@@ -187,8 +187,9 @@ impl Un {
     /// Drop one live owned container through the private entry: every record removed, the
     /// declaration kept dropped with its ids retired.
     fn drop_cons(&mut self, name: &[u8]) -> S<()> {
-        let mut cmd = Command::new(path_of(&self.ctx_bin));
-        cmd.arg("_store")
+        let mut drop_cmd = Command::new(path_of(&self.ctx_bin));
+        drop_cmd
+            .arg("_store")
             .arg("drop")
             .arg(path_of(name))
             .arg(path_of(&self.pkg))
@@ -198,7 +199,7 @@ impl Un {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
-        let out = match super::spawn(&mut cmd) {
+        let out = match super::spawn(&mut drop_cmd) {
             Ok(child) => child.wait_with_output(),
             Err(_) => {
                 return Err(die(

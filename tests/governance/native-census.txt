@@ -436,6 +436,7 @@ launch	tool	base/crates/engine/src/package/driver.rs	a storage core tool of the 
 launch	tool	base/crates/engine/src/package/install.rs	the placed store-clear's key count, or the behavior test driver-behavior on the installed driver part, a held child	let mut c = Command::new(path_of(&bin));
 launch	tool	base/crates/engine/src/package/install.rs	the placed store-clear's key count, or the behavior test driver-behavior on the installed driver part, a held child	let mut c = Command::new(path_of(&tool));
 launch	command	base/crates/engine/src/package/install.rs	the store private entry written after the overlay commit: this engine binary, run as `_store own` for each container a manifest declares	let mut cmd = Command::new(path_of(&self.ctx_bin));
+launch	command	base/crates/engine/src/package/install.rs	the container drop an update answer deletes after the record: this engine binary, run as `_store drop` for each live container the new manifest no longer declares	let mut drop_cmd = Command::new(path_of(&self.ctx_bin));
 launch	tool	base/crates/engine/src/package/mod.rs	the package piece's one start of a child: an extension part, a storage core tool, or the behavior test, through entry::child	c.spawn()
 launch	extension	base/crates/engine/src/package/mod.rs	an extension's own part run by sh as the shell ran it: a module part hook always, a package hook, probe, or driver hook that is not executable or has no executable format	let mut c = Command::new("sh");
 launch	extension	base/crates/engine/src/package/mod.rs	an extension's own part run directly when executable: a package hook, the readiness probe, a driver hook	let mut direct = Command::new(path_of(file));
@@ -447,6 +448,7 @@ launch	tool	base/crates/engine/src/package/needs.rs	a declared need's version an
 launch	tool	base/crates/engine/src/package/settle.rs	the placed store-clear's key count and namespace delete, a child through the start's child state	let mut c = Command::new(path_of(&bin));
 launch	tool	base/crates/engine/src/package/settle.rs	the placed store-clear's key count and namespace delete, a child through the start's child state	c.output().ok()
 launch	tool	base/crates/engine/src/package/uninstall.rs	the placed store-clear's key count or delete of a namespace, a held child	let mut c = Command::new(path_of(&bin));
+launch	command	base/crates/engine/src/package/uninstall.rs	the owned container drop the delete answer makes after the record: this engine binary, run as `_store drop` for each live container	let mut drop_cmd = Command::new(path_of(&self.ctx_bin));
 launch	tool	base/crates/engine/src/package/verbs.rs	the placed store-data --retained listing the kept data for ctx package list, from the workspace root	let mut c = Command::new(path_of(&sd));
 launch	tool	base/crates/engine/src/package/verbs.rs	the placed store-clear count of one kept namespace for ctx package list, from the workspace root	let mut cc = Command::new(path_of(&sc));
 launch	extension	base/crates/engine/src/program.rs	a declared program's bare word found through sys::which, the Git for Windows root first on Windows	let mut c = Command::new(path_of(&f.path));

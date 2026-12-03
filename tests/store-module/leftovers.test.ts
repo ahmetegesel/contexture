@@ -48,7 +48,7 @@ describe.concurrent('the store check --leftovers: what the store\'s storage hold
 
   it('[store-r6] check takes a container, or --leftovers with an optional sweep, the usage naming both', async () => {
     const sb = sandbox();
-    const usage = 'usage: ctx store check <container> | --leftovers [--sweep [--dry-run] [--delete]]';
+    const usage = 'usage: ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]]';
     refused(await store(sb, ['check', '--leftovers', 'items']), 'check', INV, usage);
     refused(await store(sb, ['check']), 'check', INV, usage);
     refused(await store(sb, ['check', '--json']), 'check', INV, usage);

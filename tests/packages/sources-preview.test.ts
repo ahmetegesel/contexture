@@ -85,6 +85,6 @@ describe('extension sources: the declaration preview', () => {
     const r = await from(sb, './catalog/pv');
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('  commands: pv: hello, pv: hello2\n');
-    expect(r.stdout).toContain('  changed: added command pv: hello2 (needs, binaries, and containers are shown without a comparison)\n');
+    expect(r.stdout).toContain('  changed: added command pv: hello2 (needs and binaries are shown without a comparison)\n');
   });
 });
