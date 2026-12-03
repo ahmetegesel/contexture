@@ -5,7 +5,7 @@ These three extensions are declarations only. Start from ctx extension new <name
 1. The shared notebook
   What it makes: a shaped place for notes the whole workspace can read and write.
   Container: notes, with title required line, body required block, status optional line one-of OPEN|DONE default OPEN.
-  Rule: every note names its source and its status; a DONE note keeps the body that closed it.
+  Rule: every note carries its source as a ref and its status; a DONE note keeps the body that closed it.
   Rhythm: notes-flow, use when a note is captured or worked, with gates CAPTURE, TRIAGE, WORK, CLOSE, REFRESH. CAPTURE lands the record through ctx store; TRIAGE sets status; WORK adds the body; CLOSE sets DONE and adds the closing ref; REFRESH harvests what the notes taught.
   Install: the none skeleton plus these declarations. Agents use ctx store put, list, set, and search. No code runs.
 

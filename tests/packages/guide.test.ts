@@ -23,11 +23,13 @@ describe.concurrent('ctx extension guide: the built-in authoring text in layers'
     expect(stance.stdout).toContain('read one: ctx extension guide <topic>');
     expect((await guide(sb, 'blocks')).stdout).toContain('Containers and records');
     expect((await guide(sb, 'patterns')).stdout).toContain('The shared notebook');
+    expect((await guide(sb, 'patterns')).stdout).toContain('carries its source as a ref');
     expect((await guide(sb, 'formats')).stdout).toContain('The extension manifest');
     expect((await guide(sb, 'example')).stdout).toContain('ctx extension guide: the Go bookmarks example');
     expect((await guide(sb, 'names')).stdout).toContain('<extension>-<module>');
     expect((await guide(sb, 'names')).stdout).toContain('memo-bookmarks');
     expect((await guide(sb, 'names')).stdout).not.toContain('bookmarks-bookmarks');
+    expect((await guide(sb, 'names')).stdout).toContain("A module's own law lives beside its module");
     expect((await guide(sb, 'names')).stdout).toContain('notes. and con pass the module name rule and can fail on Windows');
     expect((await guide(sb, 'blocks')).stdout).toContain('upgrade is reserved for ctx migrate');
     expect((await guide(sb, 'docs')).stdout).toContain('docs/modules.md');
@@ -40,6 +42,8 @@ describe.concurrent('ctx extension guide: the built-in authoring text in layers'
     expect(formats).toContain('  @append @laws\n    bookmarks-one-home:');
     expect(formats).toContain('  @rhythm bookmarks-flow\n    use when: a link is saved or reviewed');
     expect(formats).toContain('    activation: propose');
+    expect(formats).toContain('# part: rhythms rhythms');
+    expect(formats).toContain('usage: ctx bookmarks add bulk <file>');
     expect(formats).toContain('# part: driver storage/drivers/<name>');
     expect(formats).toContain('writes only inside its scratch');
   });

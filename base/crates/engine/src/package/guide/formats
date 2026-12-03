@@ -8,6 +8,7 @@ The extension manifest
   # kind: feature
   # part: module modules/bookmarks
   # part: laws laws/bookmarks
+  # part: rhythms rhythms
   # os: macos linux
   # needs: go >=1.21 (version)
   # container: bookmarks containers/bookmarks
@@ -24,14 +25,14 @@ The module manifest
   # config: owner
   # description:
   # The module's preamble, running to the end of the file.
-  A command names the verb and its program. A slash path is relative to the module folder; a bare word is on the PATH and must be a declared need. Use {module} in an argument when a program needs the module folder's path.
+  A command names the verb and its program. A slash path is relative to the module folder; a bare word is on the PATH and must be a declared need. Use {module} in an argument when a program needs the module folder's path. A filter's rules live in filter-rules/<name>, and a # config: owner line needs its config schema file beside the manifest.
 
 The help file
   summary: one line the verb table shows
   usage: ctx bookmarks add <url> [<title>]
   help: one detail line; repeat for more
-  subcommand: list
-  usage: ctx bookmarks list
+  subcommand: bulk
+  usage: ctx bookmarks add bulk <file>
   help: one line about the subcommand
   Every command needs a help file; ctx extension check fails a command without one.
 

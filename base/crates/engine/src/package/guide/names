@@ -4,7 +4,7 @@ The installed name
   A module installs under its manifest name. When that name is taken by a builtin, a workspace module, or another installed module, the newcomer installs as <extension>-<module>: when bookmarks is already installed, a second extension memo shipping a module named bookmarks installs it as memo-bookmarks, and the installed bookmarks keeps its name. The install says the chosen name, and ctx extension list names it. Teach that name in the module's help and usage, and have a program call its own verbs through CTX_MODULE or the installed name. Do not hard-code the original name in a help line.
 
 The per-name law fragment
-  Name the extension's law fragment after the extension, and declare it as a laws part. Two extensions that both write a shared laws file collide at install; a fragment per extension never does. The skeleton does this; keep it when you edit.
+  Name a standalone law fragment after the extension, and declare it as a laws part; the none skeleton does this. A module's own law lives beside its module and travels with the module part. Two extensions that both write a shared extension-root laws file collide at install; a fragment per extension never does.
 
 The name edge
   notes. and con pass the module name rule and can fail on Windows. A trailing dot is stripped by Windows path handling, and CON, PRN, AUX, NUL, COM0 to COM9, and LPT0 to LPT9 are device names whatever the folder. ctx extension check warns when a data file would make such a name; this guide warns for the module name itself. Choose a name that ends in a letter or digit, and avoid the device names. This costs nothing on macOS or Linux and keeps the extension portable.
