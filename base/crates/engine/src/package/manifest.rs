@@ -541,7 +541,10 @@ fn binary(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
         ));
     }
     if file[0] == b'/' {
-        return Err(at(n, b"the binary file is relative to the extension folder"));
+        return Err(at(
+            n,
+            b"the binary file is relative to the extension folder",
+        ));
     }
     if !only(file, |c| token(c) || c == b'/') {
         return Err(at(n, &q(&[b"malformed binary file '", file, b"'"])));

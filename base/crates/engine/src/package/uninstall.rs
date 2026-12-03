@@ -115,7 +115,10 @@ impl Un {
 
     fn run(&mut self, root: &[u8], args: &[OsString]) -> S<()> {
         let [arg] = args else {
-            say(L, b"usage: extension-uninstall <extension-root|extension-name>");
+            say(
+                L,
+                b"usage: extension-uninstall <extension-root|extension-name>",
+            );
             return Err(Stop::Exit(1));
         };
         let arg = os_bytes(arg);

@@ -3063,16 +3063,14 @@ impl In {
             let rc = held(self.probe_part(), Out::Both(&out), &self.scratch)?;
             match rc {
                 0 => {}
-                1 | 3 => {
-                    return Err(die(
-                        L,
-                        1,
-                        &q(&[
-                            b"the extension's readiness probe answers that this host cannot run it: ",
-                            &first(&out),
-                        ]),
-                    ))
-                }
+                1 | 3 => return Err(die(
+                    L,
+                    1,
+                    &q(&[
+                        b"the extension's readiness probe answers that this host cannot run it: ",
+                        &first(&out),
+                    ]),
+                )),
                 _ => {
                     return Err(die(
                         L,

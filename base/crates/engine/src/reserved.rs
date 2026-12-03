@@ -38,8 +38,22 @@ impl Reserved {
     /// is_reserved
     pub fn has(&self, name: &[u8]) -> bool {
         const STATIC: &[&[u8]] = &[
-            b"refresh", b"run", b"hooks", b"compose", b"extension", b"package", b"search", b"config",
-            b"append", b"amend", b"query", b"flip", b"drop", b"next", b"resolve", b"help",
+            b"refresh",
+            b"run",
+            b"hooks",
+            b"compose",
+            b"extension",
+            b"package",
+            b"search",
+            b"config",
+            b"append",
+            b"amend",
+            b"query",
+            b"flip",
+            b"drop",
+            b"next",
+            b"resolve",
+            b"help",
         ];
         STATIC.contains(&name) || self.has_unit_verb(name)
     }

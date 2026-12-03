@@ -741,7 +741,10 @@ impl P<'_> {
                     ..
                 }) => json = true,
                 Ok(flags::Item::Short(s)) => {
-                    return refuse(1, &q(&[b"extension catalog: unknown option '", s, b"'", USE]))
+                    return refuse(
+                        1,
+                        &q(&[b"extension catalog: unknown option '", s, b"'", USE]),
+                    )
                 }
                 Ok(flags::Item::Word(w)) => {
                     return refuse(
@@ -983,7 +986,10 @@ impl P<'_> {
                     target = Some(w);
                 }
                 Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
-                    return refuse(1, &q(&[b"extension info: unknown option '", raw, b"'", USE]))
+                    return refuse(
+                        1,
+                        &q(&[b"extension info: unknown option '", raw, b"'", USE]),
+                    )
                 }
             }
         }
@@ -1057,7 +1063,12 @@ impl P<'_> {
         }
         let m = match manifest(&q(&[&pkg, b"/manifest"])) {
             Ok(m) => m,
-            Err(e) => return refuse(1, &q(&[b"extension info: malformed extension manifest: ", &e])),
+            Err(e) => {
+                return refuse(
+                    1,
+                    &q(&[b"extension info: malformed extension manifest: ", &e]),
+                )
+            }
         };
         let (inst, iver) = if is_file(&rec) {
             (true, first_value(&rec_file(&rec), b"version"))
@@ -1404,13 +1415,21 @@ impl P<'_> {
                     if aliases.iter().any(|(x, _)| *x == m) {
                         return refuse(
                             1,
-                            &q(&[b"extension install: --as names the module '", &m, b"' twice"]),
+                            &q(&[
+                                b"extension install: --as names the module '",
+                                &m,
+                                b"' twice",
+                            ]),
                         );
                     }
                     if aliases.iter().any(|(_, y)| *y == al) {
                         return refuse(
                             1,
-                            &q(&[b"extension install: --as names the alias '", &al, b"' twice"]),
+                            &q(&[
+                                b"extension install: --as names the alias '",
+                                &al,
+                                b"' twice",
+                            ]),
                         );
                     }
                     aliases.push((m, al));
@@ -1440,7 +1459,10 @@ impl P<'_> {
                 None => return say(2, &q(&[b"cannot resolve ", arg])),
             }
         } else if !pkg_name_ok(arg) {
-            return say(1, &q(&[b"malformed extension name '", arg, b"' ", PKG_RULE]));
+            return say(
+                1,
+                &q(&[b"malformed extension name '", arg, b"' ", PKG_RULE]),
+            );
         } else {
             match self.catalog_dir(arg) {
                 Some(t) => t,
@@ -1627,7 +1649,13 @@ impl P<'_> {
             if base(&root) != name.as_slice() {
                 return refuse(
                     1,
-                    &q(&[&lead, b" names the extension '", base(&root), b"' at ", &src]),
+                    &q(&[
+                        &lead,
+                        b" names the extension '",
+                        base(&root),
+                        b"' at ",
+                        &src,
+                    ]),
                 );
             }
             let mut pairs: Vec<Vec<u8>> = Vec::new();
