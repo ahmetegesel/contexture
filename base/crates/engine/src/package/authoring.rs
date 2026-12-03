@@ -4,7 +4,7 @@
 
 use ctx_storage::flags::{value, Flag, Item, Reader};
 use ctx_storage::sys::{
-    dirname, exists, is_dir, is_file, logical, mkdir_p, path_of, q, remove_tree, root_len,
+    dirname, exists, is_dir, is_file, logical, lstat, mkdir_p, path_of, q, remove_tree, root_len,
     shell_pwd,
 };
 
@@ -274,7 +274,7 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
         return refuse(2, b"extension new: cannot read the working folder");
     }
     let dest = q(&[&pwd, b"/", &name]);
-    if exists(&dest) {
+    if lstat(&dest).is_some() {
         return refuse(
             1,
             &q(&[
