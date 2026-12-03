@@ -11,8 +11,8 @@ import { walk } from './walk';
 // ctx _data doorway. A file is refused by its extension and by its content: a .sh, .bash, .dash,
 // .ksh, .zsh, or .awk name, or a text file whose first line runs a shell or awk by its shebang.
 // The binaries the build places there are not text and read clean.
-const SHELL_EXT = /\.(?:sh|bash|dash|ksh|zsh|awk)$/;
-const SHEBANG = /^#![^\n]*\b(?:sh|bash|dash|ksh|zsh|awk|gawk|mawk|busybox)\b/;
+const SHELL_EXT = /\.(?:sh|bash|dash|ksh|zsh|ash|awk)$/;
+const SHEBANG = /^#![^\n]*\b(?:sh|bash|dash|ksh|zsh|ash|awk|gawk|mawk|busybox)\b/;
 
 function text(path: string): string | null {
   const bytes = readFileSync(path);
@@ -40,16 +40,18 @@ describe.concurrent('the no-shell payload census: base/.contexture carries no sh
     expect(census(ROOT)).toEqual([]);
   });
 
-  it('[the-engine-r19, store-r4] a planted shell name, an extensionless shebang, and an awk file each read red', () => {
+  it('[the-engine-r19, store-r4] a planted shell name, two extensionless shebangs, and an awk file each read red', () => {
     const root = sandbox('no-shell-plant');
     const planted = [
       'base/.contexture/scripts/plant.sh',
       'base/.contexture/modules/plant/run',
+      'base/.contexture/modules/plant/run-ash',
       'base/.contexture/laws/plant.awk',
     ];
     put(join(root, planted[0]!), '#!/bin/sh\necho x\n');
     put(join(root, planted[1]!), '#!/bin/sh\necho x\n');
-    put(join(root, planted[2]!), 'BEGIN { print "x" }\n');
+    put(join(root, planted[2]!), '#!/bin/ash\necho x\n');
+    put(join(root, planted[3]!), 'BEGIN { print "x" }\n');
     put(join(root, 'base/.contexture/config'), 'storage.driver: posix\n');
     expect(census(root)).toEqual(planted.map((p) => join(root, p)).sort());
   });
