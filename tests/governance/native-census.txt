@@ -517,3 +517,35 @@ write	cache	base/crates/engine/src/package/git.rs	the git source's clone moved i
 launch	tool	base/crates/engine/src/package/git.rs	the machine's git runs one source fetch step	let mut c = Command::new(path_of(&found.path));
 write	overlay	base/crates/engine/src/package/authoring.rs	the extension source tree ctx extension new writes under the caller's working folder	(dir.is_empty() || mkdir_p(&dir)) && std::fs::write(path_of(full), body).is_ok()
 write	overlay	base/crates/engine/src/package/authoring.rs	the extension source tree a failed new removes	let _ = remove_tree(&dest);
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the check's scratch root under the drawer's .contexture/tmp, the tmp drawer made before it	if !mkdir_p(&tmp) {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the check's scratch root extension-check.XXXXXX under the drawer's tmp	let root = mktemp_dir(&q(&[&tmp, b"/extension-check."]))?;
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the check's note folder where a bounded child's group is noted	let _ = mkdir_p(&note);
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's laws folder, made before the core law is copied	if !mkdir_p(&q(&[&dir, b"/laws"])) {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's copy of the drawer's core law source	std::fs::write(path_of(&q(&[&dir, b"/laws/core.md"])), body).ok()?;
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's copy of the builtin module folders	if !copy_tree(&q(&[&d.dir, b"/modules"]), &q(&[&dir, b"/modules"])) {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the scratch workspace's copy of the workspace overlays	std::fs::copy(path_of(&from), path_of(&q(&[&ws, b"/", f]))).ok()?;
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the live run's scratch tmp folder under the check's scratch root	let _ = mkdir_p(&tmp);
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the live run's scratch home folder under the check's scratch root	let _ = mkdir_p(&home);
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured stdout file of a live run in the check's scratch	let (op, of) = mktemp(&q(&[&self.root, b"/out."]))?;
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured stderr file of a live run in the check's scratch	let (ep, ef) = mktemp(&q(&[&self.root, b"/err."]))?;
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured stdout file of a live run removed after it ends	let _ = std::fs::remove_file(path_of(&op));
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured stderr file of a live run removed after it ends	let _ = std::fs::remove_file(path_of(&ep));
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the check's scratch root removed however the check ends	let _ = remove_tree(&self.root);
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the folder of a placed binary in the scratch workspace, made before the binary lands	if !mkdir_p(&dirname(dest)) {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	a placed binary hard linked into the scratch workspace	if std::fs::hard_link(path_of(exe), path_of(dest)).is_ok() {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	a placed binary copied into the scratch workspace when a hard link is refused	if std::fs::copy(path_of(exe), path_of(dest)).is_err() {
+write	helper	base/crates/engine/src/package/authoring/check.rs	the body of copy_tree, a helper whose every call is classed as its caller's scratch write	if !mkdir_p(to) {
+write	helper	base/crates/engine/src/package/authoring/check.rs	the body of copy_tree, a helper whose every call is classed as its caller's scratch write	if !copy_tree(&p, &t) {
+write	helper	base/crates/engine/src/package/authoring/check.rs	the body of copy_tree, a helper whose every call is classed as its caller's scratch write	} else if ft.is_file() && std::fs::copy(path_of(&p), path_of(&t)).is_err() {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the sample stream file a filter check feeds its program	let (sp, _sf) = match mktemp(&q(&[&scratch.root, b"/sample."])) {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the sample stream text a filter check feeds its program	if std::fs::write(path_of(&sp), sample).is_err() {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured stdout file of a filter check in the check's scratch	let (op, of) = match mktemp(&q(&[&scratch.root, b"/fout."])) {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured stderr file of a filter check in the check's scratch	let (ep, ef) = match mktemp(&q(&[&scratch.root, b"/ferr."])) {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the sample stream file of a filter check removed after it ends	let _ = std::fs::remove_file(path_of(&sp));
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured stdout file of a filter check removed after it ends	let _ = std::fs::remove_file(path_of(&op));
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured stderr file of a filter check removed after it ends	let _ = std::fs::remove_file(path_of(&ep));
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the extension tree a kept data check clears of unrecorded leftovers, its .state kept	let _ = remove_tree(&q(&[&ext, b"/", &n]));
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the probe folder a needs version capture runs in, under the check's scratch root	let _ = mkdir_p(&probe);
+literal	owner	base/crates/engine/src/package/authoring/check.rs	the record roots a module command may write without the doorway: the unit tree beside its declared data roots	b".contexture/units/",
+literal	owner	base/crates/engine/src/package/authoring/check.rs	the record roots a module command may write without the doorway: the session tree beside its declared data roots	b".contexture/sessions/",
+launch	tool	base/crates/engine/src/package/authoring/check.rs	the check's live run starts the scratch workspace's ctx (a command) or the shipped driver behavior script (a tool)	let mut c = Command::new(path_of(&tool));

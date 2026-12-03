@@ -284,16 +284,18 @@ exit codes: 0 info printed (even when the probe is partial, unmet, or error); 1 
 const NEW_HELP: &[u8] = b"usage: ctx extension new <name> [--lang=none|sh|python|go]
 writes a working extension skeleton at ./<name> under the caller's working folder, refusing any existing entry there
 none (the default) writes declarations only: a law fragment, a rhythm, and a container; sh, python, and go write a module with one command, its help, its data declaration, and its law fragment; the go skeleton ships its source and declares the go need, and the author's build makes its binaries
+a module whose name is taken installs as <extension>-<module>; the skeleton's help names the installed name, and ctx extension list answers it
 the skeleton passes ctx extension check unchanged; edit it, then install it on the human's explicit go at the act
 --lang: none (the default), sh, python, or go
 exit codes: 0 created; 1 a refusal (a usage error, a malformed name, an unknown language, an existing entry); 2 a write failure
 ";
 
 const CHECK_HELP: &[u8] = b"usage: ctx extension check <folder>
-runs the static conformance checks over an extension source folder (the folder ctx extension install takes) and prints one pass or fail line per check: manifest grammar, declared files, data file grammar, command without help
+runs the conformance checks over an extension source folder (the folder ctx extension install takes) and prints one pass or fail line per check: manifest grammar, declared files (the container declarations included), needs and binaries, data file grammar, command without help, then a live run in a scratch workspace under the drawer's .contexture/tmp: the install, each command's help, the hooks at their points, a filter over a sample stream, data written outside ctx _data, the uninstall leaving no file, and kept data found on reinstall; a driver extension runs the shipped differential behavior test on its driver part
 <folder>: a path read from the working folder
-read only: it writes nothing, installs nothing, and makes no scratch
-exit codes: 0 every check passes; 1 a check fails, or the folder or its manifest is absent
+the extension and the workspace are not written: the live run's scratch is removed, its root and ceiling pinned to it, and no extension cache is made
+a data file root, namespace, or suffix that yields a file name Windows cannot store (a reserved device name, a trailing dot, or a colon) warns rather than refuses, since the reader refuses none and a refusal would lock existing data
+exit codes: 0 every check passes; 1 a check fails, or the folder or its manifest is absent; 2 the scratch or a live run cannot start
 ";
 
 /// One extension run's answers, as the shell exported them to the installer and uninstaller.
@@ -497,7 +499,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
             b"extension list: takes no argument (ctx extension list --help prints its detail)",
         ),
         b"new" => super::authoring::new(rest),
-        b"check" => super::authoring::check(rest),
+        b"check" => super::authoring::check(d, rest),
         b"list" => p.list(),
         b"update" => p.update(rest),
         b"search" => p.search(rest),

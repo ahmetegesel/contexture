@@ -1,3 +1,4 @@
 summary: greet a topic and record the greeting in the module's own store
 usage: ctx @@NAME@@ hello [<topic>]
 help: prints a greeting for <topic> (world by default) and keeps it as the module's own data through ctx _data
+help: the module installs as @@NAME@@ unless that name is taken, when the extension installs it as <extension>-@@NAME@@; ctx extension list names the installed name

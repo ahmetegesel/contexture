@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -13,14 +13,51 @@ const verb = (sb: string, cwd: string, args: string[]): Promise<Run> =>
 const created = (lang: string): string =>
   `extension new: created ./notes (${lang}), ${lang === 'none' ? 4 : 6} files\nextension new: next: ctx extension check ./notes\n`;
 
-const PASS = 'pass manifest grammar\npass declared files\npass data file grammar\npass command without help\n';
+const STATIC_PASS = [
+  'pass manifest grammar',
+  'pass declared files',
+  'pass needs and binaries',
+  'pass data file grammar',
+  'pass command without help',
+].join('\n') + '\n';
+const LIVE_PASS = [
+  'pass live install',
+  'pass command help',
+  'pass hooks at their points',
+  'pass filter sample',
+  'pass data outside ctx _data',
+  'pass uninstall leaves no file',
+  'pass kept data on reinstall',
+].join('\n') + '\n';
+const PASS = `${STATIC_PASS}${LIVE_PASS}`;
+const PASS_LINE = (n: number, name = './notes') => `extension check: ${name}: pass (${n} checks)\n`;
 
-async function make(sb: string, lang = 'sh'): Promise<string> {
+// the host triple a # binary: line matches, and one it does not
+const HOST_TRIPLE = (() => {
+  const arm = process.arch === 'arm64';
+  if (process.platform === 'darwin') return arm ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin';
+  if (process.platform === 'linux') return arm ? 'aarch64-unknown-linux-musl' : 'x86_64-unknown-linux-musl';
+  return arm ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc';
+})();
+const OTHER_TRIPLE = HOST_TRIPLE === 'x86_64-unknown-linux-musl' ? 'aarch64-apple-darwin' : 'x86_64-unknown-linux-musl';
+
+async function make(sb: string, lang = 'sh', name = 'notes'): Promise<string> {
   const work = join(sb, 'work');
   mkdirSync(work, { recursive: true });
-  const r = await verb(sb, work, ['new', 'notes', `--lang=${lang}`]);
+  const r = await verb(sb, work, ['new', name, `--lang=${lang}`]);
   expect(r.code).toBe(0);
-  return join(work, 'notes');
+  return join(work, name);
+}
+
+// a line before the module's # description: block, where the manifest reader still reads it
+function addModuleLine(dir: string, name: string, line: string): void {
+  const file = join(dir, '.contexture/extensions/modules', name, 'module');
+  const body = readFileSync(file, 'utf8');
+  writeFileSync(file, body.replace('# description:', `${line}\n# description:`));
+}
+
+function rows(stdout: string): string[] {
+  return stdout.split('\n').filter((l) => l.startsWith('pass ') || l.startsWith('fail ') || l.startsWith('warning '));
 }
 
 describe.concurrent('ctx extension new: the four skeletons and the existing folder refusal', () => {
@@ -35,7 +72,7 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     expect(existsSync(join(work, 'notes', 'manifest'))).toBe(true);
     const check = await verb(sb, work, ['check', './notes']);
     expect([check.code, check.stderr]).toEqual([0, '']);
-    expect(check.stdout).toBe(`${PASS}extension check: ./notes: pass (4 checks)\n`);
+    expect(check.stdout).toBe(`${PASS}${PASS_LINE(12)}`);
   });
 
   it('[the-engine-r22] the none skeleton is declarations only: a standalone law fragment, a rhythm, and a generated container', async () => {
@@ -54,7 +91,10 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     const sh = await make(sb);
     expect(readFileSync(join(sh, '.contexture/extensions/modules/notes/module'), 'utf8')).toContain('# command: hello scripts/hello');
     expect(readFileSync(join(sh, '.contexture/extensions/modules/notes/data'), 'utf8')).toBe('# the notes module\'s data declaration: one key per topic, no fields\nkey: <topic>\n');
-    expect(readFileSync(join(sh, '.contexture/extensions/modules/notes/help/hello'), 'utf8')).toContain('usage: ctx notes hello [<topic>]');
+    const help = readFileSync(join(sh, '.contexture/extensions/modules/notes/help/hello'), 'utf8');
+    expect(help).toContain('usage: ctx notes hello [<topic>]');
+    expect(help).toContain('installs as notes unless that name is taken');
+    expect(help).toContain('<extension>-notes');
     expect(readFileSync(join(sh, '.contexture/extensions/modules/notes/laws'), 'utf8')).toContain('notes-own-data');
     expect(isExec(join(sh, '.contexture/extensions/modules/notes/scripts/hello'))).toBe(true);
     const py = await make(sandbox('code-python'), 'python');
@@ -113,6 +153,7 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     const help = await verb(sb, work, ['new', '--help']);
     expect([help.code, help.stderr]).toEqual([0, '']);
     expect(help.stdout).toContain('refusing any existing entry there');
+    expect(help.stdout).toContain('<extension>-<module>');
     const locked = join(sb, 'locked');
     mkdirSync(join(locked, '.contexture', 'tmp'), { recursive: true });
     chmodSync(locked, 0o555);
@@ -154,8 +195,8 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
   });
 });
 
-describe.concurrent('ctx extension check: a pass and the four basic failures', () => {
-  it('[the-engine-r22] check reads and writes nothing, and refuses a folder that is absent or an argument it cannot use', async () => {
+describe.concurrent('ctx extension check: a pass, the static failures, and the live failures', () => {
+  it('[the-engine-r22] check reads the workspace and writes nothing there, and refuses a folder that is absent or an argument it cannot use', async () => {
     const sb = sandbox('check-read');
     const dir = await make(sb);
     const before = treeState(sb);
@@ -167,18 +208,18 @@ describe.concurrent('ctx extension check: a pass and the four basic failures', (
     const bare = await verb(sb, join(sb, 'work'), ['check', '../empty']);
     expect([bare.code, bare.stderr]).toEqual([1, '']);
     expect(bare.stdout).toContain('fail manifest grammar: the folder holds no manifest');
-    expect(bare.stdout).toContain('extension check: ../empty: fail (1 of 4 checks)');
+    expect(bare.stdout).toContain('extension check: ../empty: fail (1 of 1 checks)');
     const usage = await verb(sb, join(sb, 'work'), ['check']);
     expect([usage.code, usage.stderr]).toEqual([1, 'ctx: extension check: usage: ctx extension check <folder>\n']);
     expect(existsSync(dir)).toBe(true);
   });
 
   it.each([
-    ['the manifest grammar', 'manifest', '# summary: notes\n# kind: feature\n# part: module modules/notes\n', 'manifest grammar', 'the extension manifest carries no # version: line'],
-    ['a declared file', '.contexture/extensions/modules/notes/scripts/hello', '', 'declared files', "the command 'hello' names 'scripts/hello', which is absent"],
-    ['the data file grammar', '.contexture/extensions/modules/notes/data', 'key: a\n', 'data file grammar', "malformed key pattern 'a' (a <name> placeholder per slash-separated segment, the last optionally <name...>)"],
-    ['a command without help', '.contexture/extensions/modules/notes/help/hello', '', 'command without help', "the command 'hello' has no help file (help/hello)"],
-  ])('[the-engine-r22] a broken %s fails its own row, rc 1', async (_label, rel, body, check, reason) => {
+    ['the manifest grammar', 'manifest', '# summary: notes\n# kind: feature\n# part: module modules/notes\n', 'manifest grammar', 'the extension manifest carries no # version: line', 1],
+    ['a declared file', '.contexture/extensions/modules/notes/scripts/hello', '', 'declared files', "the command 'hello' names 'scripts/hello', which is absent", 5],
+    ['the data file grammar', '.contexture/extensions/modules/notes/data', 'key: a\n', 'data file grammar', "malformed key pattern 'a' (a <name> placeholder per slash-separated segment, the last optionally <name...>)", 5],
+    ['a command without help', '.contexture/extensions/modules/notes/help/hello', '', 'command without help', "the command 'hello' has no help file (help/hello)", 5],
+  ])('[the-engine-r22] a broken %s fails its own row, rc 1', async (_label, rel, body, check, reason, total) => {
     const sb = sandbox(`fail-${check.replace(/ /g, '-')}`);
     const dir = await make(sb);
     if (body === '') rmSync(join(dir, rel));
@@ -186,9 +227,147 @@ describe.concurrent('ctx extension check: a pass and the four basic failures', (
     const r = await verb(sb, join(sb, 'work'), ['check', './notes']);
     expect(r.code).toBe(1);
     expect(r.stderr).toBe('');
-    const rows = r.stdout.split('\n');
-    expect(rows).toContain(`fail ${check}: ${reason}`);
-    expect(rows.at(-2)).toBe('extension check: ./notes: fail (1 of 4 checks)');
-    expect(rows.filter((l) => l.startsWith('pass ')).length).toBe(check === 'manifest grammar' ? 0 : 3);
+    const lines = rows(r.stdout);
+    expect(lines).toContain(`fail ${check}: ${reason}`);
+    expect(r.stdout).toContain(`extension check: ./notes: fail (1 of ${total} checks)`);
+    expect(lines.filter((l) => l.startsWith('pass ')).length).toBe(check === 'manifest grammar' ? 0 : total - 1);
+  });
+
+  it('[the-engine-r22] a missing container declaration fails the declared files row, not the live run', async () => {
+    const sb = sandbox('check-container');
+    const dir = await make(sb, 'none');
+    rmSync(join(dir, 'containers/notes'));
+    const r = await verb(sb, join(sb, 'work'), ['check', './notes']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain("fail declared files: the container declaration file 'containers/notes' is missing from the extension folder");
+    expect(r.stdout).toContain('extension check: ./notes: fail (1 of 5 checks)');
+    expect(r.stdout).not.toContain('pass live install');
+  });
+
+  it('[the-engine-r22] a declared need absent, a binary file missing, and a binary for another platform each fail needs and binaries', async () => {
+    const sb = sandbox('check-needs');
+    const work = join(sb, 'work');
+    mkdirSync(work);
+    for (const [name, line, file] of [
+      ['needs', '# needs: nosuchprog-xyz', null],
+      ['nofile', `# binary: modules/nofile/bin/tool ${HOST_TRIPLE} dist/tool`, null],
+      ['platform', `# binary: modules/platform/bin/tool ${OTHER_TRIPLE} dist/tool`, 'dist/tool'],
+    ] as const) {
+      const dir = await make(sb, 'sh', name);
+      const manifest = readFileSync(join(dir, 'manifest'), 'utf8');
+      put(join(dir, 'manifest'), `${manifest}${line}\n`);
+      if (file !== null) put(join(dir, file), 'tool\n', 0o755);
+      const r = await verb(sb, work, ['check', `./${name}`]);
+      expect(r.code).toBe(1);
+      expect(r.stdout).toContain('fail needs and binaries:');
+      expect(r.stdout).toContain('extension check: ./' + name + ': fail (1 of 5 checks)');
+    }
+  });
+
+  it('[the-engine-r22] a data file name Windows cannot store warns rather than refuses: a root, a namespace, and a suffix', async () => {
+    const sb = sandbox('check-win-warn');
+    const work = join(sb, 'work');
+    mkdirSync(work);
+    for (const [name, data, message] of [
+      ['root', 'root: con\nkey: <topic>\n', "the root 'con' puts 'con' in a file name Windows cannot store"],
+      ['suffix', 'suffix: x.\nkey: <topic>\n', "the suffix 'x.' ends a file name with a dot"],
+      ['colon', 'root: a:b\nkey: <topic>\n', "the root 'a:b' puts 'a:b' in a file name Windows cannot store"],
+    ] as const) {
+      const dir = await make(sb, 'sh', name);
+      put(join(dir, '.contexture/extensions/modules', name, 'data'), data);
+      const r = await verb(sb, work, ['check', `./${name}`]);
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain('warning data file names:');
+      expect(r.stdout).toContain(message);
+      expect(r.stdout).toContain(`extension check: ./${name}: pass (12 checks)`);
+    }
+    const con = await make(sb, 'sh', 'con');
+    expect(con).toContain('/con');
+    const r = await verb(sb, work, ['check', './con']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("the namespace 'con' is a file name Windows cannot store");
+    expect(r.stdout).toContain('extension check: ./con: pass (12 checks)');
+  });
+
+  it('[the-engine-r22] a hook that fails at its point fails the hooks row alone', async () => {
+    const sb = sandbox('check-hook');
+    const dir = await make(sb);
+    addModuleLine(dir, 'notes', '# hook: load-end scripts/bad');
+    put(join(dir, '.contexture/extensions/modules/notes/scripts/bad'), '#!/bin/sh\nexit 7\n', 0o755);
+    const r = await verb(sb, join(sb, 'work'), ['check', './notes']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain('fail hooks at their points:');
+    expect(r.stdout).toContain('hook failed at load-end');
+    expect(r.stdout).toContain('extension check: ./notes: fail (1 of 12 checks)');
+    expect(r.stdout).toContain('pass kept data on reinstall');
+  });
+
+  it('[the-engine-r22] a filter that fails on the sample stream fails the filter row alone', async () => {
+    const sb = sandbox('check-filter');
+    const dir = await make(sb);
+    addModuleLine(dir, 'notes', '# filter: sample scripts/badfilter');
+    put(join(dir, '.contexture/extensions/modules/notes/scripts/badfilter'), '#!/bin/sh\nexit 3\n', 0o755);
+    const r = await verb(sb, join(sb, 'work'), ['check', './notes']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain("fail filter sample: the filter 'sample' failed on the sample stream (rc 3");
+    expect(r.stdout).toContain('extension check: ./notes: fail (1 of 12 checks)');
+    expect(r.stdout).toContain('pass uninstall leaves no file');
+  });
+
+  it('[the-engine-r22] a command writing outside its data roots and scratch fails the data row alone', async () => {
+    const sb = sandbox('check-outside');
+    const dir = await make(sb);
+    put(join(dir, '.contexture/extensions/modules/notes/scripts/hello'), '#!/bin/sh\nprintf rogue > "$CTX_ROOT/rogue.txt"\nexit 0\n', 0o755);
+    const r = await verb(sb, join(sb, 'work'), ['check', './notes']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain("fail data outside ctx _data: the command 'notes hello' writes 'rogue.txt'");
+    expect(r.stdout).toContain('extension check: ./notes: fail (1 of 12 checks)');
+    expect(r.stdout).toContain('pass kept data on reinstall');
+  });
+
+  it('[the-engine-r22] a package hook writing into the extension tree fails the uninstall row alone', async () => {
+    const sb = sandbox('check-leftover');
+    const dir = await make(sb);
+    put(join(dir, 'hooks/uninstall'), '#!/bin/sh\nprintf left > "$CTX_ROOT/.contexture/extensions/modules/notes/leftover"\nexit 0\n', 0o755);
+    const r = await verb(sb, join(sb, 'work'), ['check', './notes']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain("fail uninstall leaves no file: the uninstall left 'modules/notes/leftover' behind");
+    expect(r.stdout).toContain('extension check: ./notes: fail (1 of 12 checks)');
+    expect(r.stdout).toContain('pass kept data on reinstall');
+  });
+
+  it('[the-engine-r22] kept data removed by an uninstall hook is not found on reinstall, and the delete answer leaves none', async () => {
+    const sb = sandbox('check-kept');
+    const dir = await make(sb);
+    put(join(dir, 'hooks/uninstall'), '#!/bin/sh\nrm -rf "$CTX_ROOT/notes"\nexit 0\n', 0o755);
+    const r = await verb(sb, join(sb, 'work'), ['check', './notes']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain("fail kept data on reinstall: the kept data did not come back on reinstall: 'notes/world' is missing");
+    expect(r.stdout).toContain('extension check: ./notes: fail (1 of 12 checks)');
+    expect(r.stdout).toContain('pass uninstall leaves no file');
+  });
+
+  it('[the-engine-r22] a driver kind extension passes the shipped differential behavior test, and a divergent driver fails it alone', async () => {
+    const sb = sandbox('check-driver');
+    const good = join(sb, 'good');
+    const part = join(good, '.contexture/extensions/storage/drivers/plant');
+    mkdirSync(part, { recursive: true });
+    cpSync(join(sb, '.contexture/storage/drivers/posix/driver'), join(part, 'driver'));
+    chmodSync(join(part, 'driver'), 0o755);
+    put(join(good, 'manifest'), '# summary: a driver skeleton\n# version: 0.1.0\n# kind: driver\n# driver: plant\n# format: 1\n# part: driver storage/drivers/plant\n');
+    const pass = await verb(sb, sb, ['check', './good']);
+    expect([pass.code, pass.stderr]).toEqual([0, '']);
+    expect(pass.stdout).toContain('pass driver behavior');
+    expect(pass.stdout).toContain('extension check: ./good: pass (6 checks)');
+
+    const blind = join(sb, 'blind');
+    const blindPart = join(blind, '.contexture/extensions/storage/drivers/plant');
+    mkdirSync(blindPart, { recursive: true });
+    put(join(blindPart, 'driver'), '#!/bin/sh\nexit 0\n', 0o755);
+    put(join(blind, 'manifest'), '# summary: a blind driver\n# version: 0.1.0\n# kind: driver\n# driver: plant\n# format: 1\n# part: driver storage/drivers/plant\n');
+    const fail = await verb(sb, sb, ['check', './blind']);
+    expect(fail.code).toBe(1);
+    expect(fail.stdout).toContain('fail driver behavior: the shipped differential behavior test failed');
+    expect(fail.stdout).toContain('extension check: ./blind: fail (1 of 6 checks)');
   });
 });

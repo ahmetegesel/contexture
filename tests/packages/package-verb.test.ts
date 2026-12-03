@@ -43,7 +43,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
       expect(r.stdout).toMatch(/^ {2}ctx extension catalog .*manage the configured catalogs \(add, list, remove, update\)/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension info <extension> .*read only except --fetch and --probe/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension new <name> .*refusing an existing one/m);
-      expect(r.stdout).toMatch(/^ {2}ctx extension check <folder> .*pass or fail per check.*read only$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension check <folder> .*pass or fail per check.*writes nothing outside that scratch$/m);
     }
   });
 
@@ -108,7 +108,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
     const checked = r.stdout.split('\n').filter((l) => l.startsWith('  ctx extension check '));
     expect(checked).toHaveLength(1);
     expect(checked[0]).toMatch(/pass or fail per check/);
-    expect(checked[0]).toMatch(/read only$/);
+    expect(checked[0]).toMatch(/writes nothing outside that scratch$/);
   });
 
   it.each([
