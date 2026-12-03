@@ -98,24 +98,46 @@ const NEED_DOWNLOAD: &[u8] =
     b"an archive source needs curl or wget to download it; install one and retry";
 const NEED_TAR: &[u8] = b"a .tar.gz or .tgz archive needs tar to extract it; install it and retry";
 const NEED_ZIP: &[u8] = b"a .zip archive needs unzip or tar to extract it; install one and retry";
+const CANNOT_LIST: &[u8] =
+    b"the archive's entries cannot be read for the containment check; the archive is not extracted";
+const CANNOT_MATCH: &[u8] =
+    b"the archive's entries cannot be matched to their kinds; the archive is not extracted";
 
-/// Run one host tool through the start's child state, its exit code.
-fn run(program: &[u8], args: &[&[u8]]) -> i32 {
+/// One host tool's command, its stdin closed; the caller takes its output or its exit code.
+fn command(program: &[u8], args: &[&[u8]]) -> Command {
     let mut c = Command::new(path_of(program));
     for a in args {
         c.arg(path_of(a));
     }
     c.stdin(std::process::Stdio::null());
+    c
+}
+
+/// Run one host tool through the start's child state and take its stdout, its exit code; none
+/// when the tool is not on this host (Windows names it through the PATH, else the name is the
+/// system's to find).
+fn output(program: &[u8], args: &[&[u8]]) -> Option<(i32, Vec<u8>)> {
+    let found = which(program)?;
+    let mut c = command(&found.path, args);
+    c.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
     match super::spawn(&mut c) {
-        Ok(mut ch) => ch.wait().map(status_rc).unwrap_or(2),
-        Err(e) => super::exec_rc(&e),
+        Ok(ch) => ch
+            .wait_with_output()
+            .ok()
+            .map(|o| (status_rc(o.status), o.stdout)),
+        Err(e) => Some((super::exec_rc(&e), Vec::new())),
     }
 }
 
-/// A named host tool found on this host, else the name itself for the system to search.
+/// Run one host tool for its exit code alone.
+fn run(program: &[u8], args: &[&[u8]]) -> i32 {
+    output(program, args).map(|(rc, _)| rc).unwrap_or(127)
+}
+
+/// A host tool named for its exit code, the need named when it is absent.
 fn tool_run(name: &[u8], args: &[&[u8]]) -> i32 {
-    let p = which(name).map(|f| f.path).unwrap_or_else(|| name.to_vec());
-    run(&p, args)
+    run(name, args)
 }
 
 fn sha_of(p: &[u8]) -> Option<Vec<u8>> {
@@ -158,9 +180,104 @@ fn download(url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)> {
     Err((2, NEED_DOWNLOAD.to_vec()))
 }
 
+/// An entry name's escape from its extraction folder, or none: an absolute path (a leading
+/// slash or backslash, or a Windows drive) and a `..` component under either separator.
+fn escape(name: &[u8]) -> Option<&'static str> {
+    if name.first().is_some_and(|c| *c == b'/' || *c == b'\\') {
+        return Some("an absolute path");
+    }
+    if name.len() >= 2 && name[0].is_ascii_alphabetic() && name[1] == b':' {
+        return Some("an absolute path");
+    }
+    if name.split(|&c| c == b'/' || c == b'\\').any(|s| s == b"..") {
+        return Some("a traversal");
+    }
+    None
+}
+
+/// One listing tool's output, the need named when it cannot run.
+fn listed(program: &[u8], args: &[&[u8]], need: &[u8]) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+    match output(program, args) {
+        Some((0, out)) => Ok(out),
+        Some((127, _)) | None => Err((2, need.to_vec())),
+        Some(_) => Err((2, CANNOT_LIST.to_vec())),
+    }
+}
+
+fn lines(out: &[u8]) -> Vec<Vec<u8>> {
+    out.split(|&c| c == b'\n')
+        .filter(|l| !l.is_empty())
+        .map(|l| l.strip_suffix(b"\r").unwrap_or(l).to_vec())
+        .collect()
+}
+
+/// An entry kind line's first byte: the type column of tar's or zipinfo's own listing.
+fn kind(types: &[Vec<u8>]) -> Vec<u8> {
+    let known = b"-dlhcps?";
+    types
+        .iter()
+        .filter_map(|l| l.first().copied().filter(|c| known.contains(c)))
+        .collect()
+}
+
+/// The entry names and their kinds from one listing.
+type Entries = (Vec<Vec<u8>>, Vec<u8>);
+
+/// The archive's entry names and their kinds, from the host's own listing: tar for a tar archive,
+/// unzip (else tar) for a zip; an error when the kinds cannot be paired with the names.
+fn entries(archive: &[u8], zip: bool) -> Result<Entries, (i32, Vec<u8>)> {
+    let (names, verbose) = if zip {
+        match output(b"unzip", &[b"-Z1", archive]) {
+            Some((0, n)) => {
+                let v = listed(b"unzip", &[b"-Z", b"-l", archive], NEED_ZIP)?;
+                (n, v)
+            }
+            Some((127, _)) | None => {
+                let n = listed(b"tar", &[b"-tf", archive], NEED_ZIP)?;
+                let v = listed(b"tar", &[b"-tvf", archive], NEED_ZIP)?;
+                (n, v)
+            }
+            Some(_) => return Err((2, CANNOT_LIST.to_vec())),
+        }
+    } else {
+        let n = listed(b"tar", &[b"-tzf", archive], NEED_TAR)?;
+        let v = listed(b"tar", &[b"-tvzf", archive], NEED_TAR)?;
+        (n, v)
+    };
+    let names = lines(&names);
+    let types = lines(&verbose);
+    let kinds = kind(&types);
+    if kinds.len() != names.len() {
+        return Err((2, CANNOT_MATCH.to_vec()));
+    }
+    Ok((names, kinds))
+}
+
+/// Refuse an archive whose entries would write outside the extraction folder before any of it
+/// is extracted: an absolute path, a traversal, or a link entry, the entry named in the refusal.
+fn contained(archive: &[u8], zip: bool) -> Result<(), (i32, Vec<u8>)> {
+    let (names, kinds) = entries(archive, zip)?;
+    for (name, kind) in names.iter().zip(kinds) {
+        let what = match escape(name) {
+            Some(w) => w,
+            None if kind == b'l' || kind == b'h' => "a link entry",
+            None => continue,
+        };
+        let mut e = b"the archive entry '".to_vec();
+        e.extend_from_slice(name);
+        e.extend_from_slice(b"' is ");
+        e.extend_from_slice(what.as_bytes());
+        e.extend_from_slice(b"; the archive is not extracted");
+        return Err((1, e));
+    }
+    Ok(())
+}
+
 fn extract(archive: &[u8], url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)> {
     let lower: Vec<u8> = url.iter().map(|c| c.to_ascii_lowercase()).collect();
-    let rc = if lower.ends_with(b".zip") {
+    let zip = lower.ends_with(b".zip");
+    contained(archive, zip)?;
+    let rc = if zip {
         let mut rc = tool_run(b"unzip", &[b"-q", archive, b"-d", dest]);
         if rc == 127 {
             rc = tool_run(b"tar", &[b"-xf", archive, b"-C", dest]);

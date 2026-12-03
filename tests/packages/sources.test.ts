@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { basename, dirname, join } from 'node:path';
-import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
@@ -37,13 +38,51 @@ function tgz(dir: string): Buffer {
   return readFileSync(out);
 }
 
-async function serve(body: Buffer): Promise<{ url: string; server: Server }> {
+type Entry = { name: string; type?: '0' | '2'; body?: string; target?: string };
+
+function octal(header: Buffer, at: number, len: number, value: number): void {
+  header.write(value.toString(8).padStart(len - 1, '0'), at, 'ascii');
+  header[at + len - 1] = 0;
+}
+
+// one ustar entry, hand built so a hostile name or a link kind gets past tar's own spelling
+function entry(e: Entry): Buffer {
+  const h = Buffer.alloc(512, 0);
+  Buffer.from(e.name).copy(h, 0, 0, 100);
+  octal(h, 100, 8, 0o644);
+  octal(h, 108, 8, 0);
+  octal(h, 116, 8, 0);
+  const body = Buffer.from(e.body ?? '');
+  octal(h, 124, 12, body.length);
+  octal(h, 136, 12, 0);
+  h[156] = (e.type ?? '0').charCodeAt(0);
+  if (e.target) Buffer.from(e.target).copy(h, 157, 0, 100);
+  h.write('ustar\0', 257, 'binary');
+  h.write('00', 263, 'binary');
+  h.fill(0x20, 148, 156);
+  let sum = 0;
+  for (const b of h) sum += b;
+  h.write(sum.toString(8).padStart(6, '0'), 148, 'ascii');
+  h[154] = 0;
+  h[155] = 0x20;
+  return Buffer.concat([h, body, Buffer.alloc((512 - (body.length % 512)) % 512)]);
+}
+
+// a valid package archive with hostile entries appended where its end marker stood
+function withEntries(archive: Buffer, extra: readonly Entry[]): Buffer {
+  const raw = gunzipSync(archive);
+  let end = raw.length;
+  while (end >= 512 && raw.subarray(end - 512, end).every((b) => b === 0)) end -= 512;
+  return gzipSync(Buffer.concat([raw.subarray(0, end), ...extra.map(entry), Buffer.alloc(1024)]));
+}
+
+async function serve(body: Buffer, name = 'pkg.tar.gz'): Promise<{ url: string; server: Server }> {
   const server = createServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': String(body.length) });
     res.end(body);
   });
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
-  return { url: `http://127.0.0.1:${addressOf(server)}/pkg.tar.gz`, server };
+  return { url: `http://127.0.0.1:${addressOf(server)}/${name}`, server };
 }
 
 async function stop(server: Server): Promise<void> {
@@ -156,5 +195,86 @@ describe('extension sources: the archive form and the cache', () => {
     } finally {
       await stop(server);
     }
+  });
+
+  it('[the-engine-r22] a cache folder named .contexture refuses rc 2 before any download', async () => {
+    const sb = stage('posix', 'src-badcache');
+    const before = treeState(sb);
+    const r = await from(sb, 'https://example.invalid/x.tar.gz', { CTX_CACHE: join(sb, '.contexture') });
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('the extension cache may not be a folder named .contexture');
+    expect(treeState(sb)).toBe(before);
+  });
+
+  it('[the-engine-r22] an archive with no tar, and a .zip with no unzip or tar, each refuse rc 2 naming the need', async () => {
+    const sb = stage('posix', 'src-no-extract');
+    const bin = join(sb, '.contexture', 'tmp', 'curl-bin');
+    mkdirSync(bin, { recursive: true });
+    const curl = execFileSync('sh', ['-c', 'command -v curl'], { encoding: 'utf8' }).trim();
+    symlinkSync(curl, join(bin, 'curl'));
+    const cache = join(sb, '.contexture', 'tmp', 'cache');
+    const pkg = folderPkg(sb, 'extractless', 'extractless');
+    const body = tgz(pkg);
+    for (const [name, line] of [['pkg.tar.gz', 'needs tar to extract it'], ['pkg.zip', 'needs unzip or tar to extract it']] as const) {
+      const { url, server } = await serve(body, name);
+      try {
+        const r = await from(sb, url, { CTX_CACHE: cache, PATH: bin });
+        expect(r.code, name).toBe(2);
+        expect(r.stderr, name).toContain(line);
+        expect(existsSync(recordPath(sb, 'extractless')), name).toBe(false);
+      } finally {
+        await stop(server);
+      }
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('[the-engine-r22] with no CTX_CACHE the OS cache folder holds the tree, the macOS arm or the Linux XDG arm', async () => {
+    const sb = stage('posix', 'src-os-cache');
+    const home = join(sb, '.contexture', 'tmp', 'home');
+    const cache = process.platform === 'darwin' ? join(home, 'Library', 'Caches', 'contexture') : join(home, 'xdg', 'contexture');
+    const pkg = folderPkg(sb, 'ossrc', 'ossrc');
+    const body = tgz(pkg);
+    const pin = sha(body);
+    const { url, server } = await serve(body);
+    try {
+      const r = await from(sb, url, { HOME: home, XDG_CACHE_HOME: join(home, 'xdg') });
+      expect(r.code, r.stderr).toBe(0);
+      expect(existsSync(join(cache, 'archives', sha(Buffer.from(url)), pin, 'tree', 'ossrc', 'manifest'))).toBe(true);
+    } finally {
+      await stop(server);
+    }
+  });
+});
+
+describe('extension sources: the hostile archive', () => {
+  it('[the-engine-r22, install/archive-entry] an absolute path, a traversal, and a link entry each refuse before extraction, the checksum kept and nothing written outside', async () => {
+    const sb = stage('posix', 'src-hostile');
+    const cache = join(sb, '.contexture', 'tmp', 'cache');
+    const absolute = join(sb, 'absolute-escaped.txt');
+    const traversal = join(cache, 'escaped.txt');
+    const linkTarget = join(sb, 'link-escaped.txt');
+    const cases: readonly [string, Entry, string][] = [
+      ['hostilelink', { name: 'hostilelink/leak', type: '2', target: linkTarget }, 'is a link entry'],
+      ['hostileabs', { name: absolute, body: 'x' }, 'is an absolute path'],
+      ['hostiletr', { name: '../../../escaped.txt', body: 'x' }, 'is a traversal'],
+    ];
+    for (const [name, extra, line] of cases) {
+      folderPkg(sb, name, name);
+      const body = withEntries(tgz(join(sb, 'catalog', name)), [extra]);
+      const pin = sha(body);
+      const { url, server } = await serve(body);
+      try {
+        const r = await from(sb, `${url}#sha256=${pin}`, { CTX_CACHE: cache });
+        expect(r.code, name).toBe(1);
+        expect(r.stderr, name).toContain(line);
+        expect(r.stdout, name).toBe('');
+      } finally {
+        await stop(server);
+      }
+      expect(existsSync(recordPath(sb, name)), name).toBe(false);
+    }
+    expect(existsSync(absolute)).toBe(false);
+    expect(existsSync(traversal)).toBe(false);
+    expect(existsSync(linkTarget)).toBe(false);
   });
 });
