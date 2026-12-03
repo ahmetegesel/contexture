@@ -76,7 +76,12 @@ describe.concurrent('ctx extension: the group and its help', () => {
     expect(r.code).toBe(0);
     expect(r.stderr).toBe('');
     expect(r.stdout.split('\n')[0]).toBe(sub === 'install' ? 'usage: ctx extension install [<extension>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...' : 'usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]');
-    expect(r.stdout).toContain('a value holding a slash is an extension folder path');
+    expect(r.stdout).toContain(sub === 'install' ? 'a leading dot or slash (a Windows drive letter too) is a folder path' : "the installed extension's name");
+    if (sub === 'install') {
+      expect(r.stdout).toContain('an http or https URL ending .tar.gz, .tgz, or .zip is an archive');
+      expect(r.stdout).toContain('pin=<sha256>');
+      expect(r.stdout).toContain("the installed name is the subfolder's, else the archive's top folder's");
+    }
     expect(r.stdout).toMatch(sub === 'install' ? /a catalog name .*\.contexture\/catalog\/<name>.*extensions\/<name>/ : /the installed extension's name/);
     expect(r.stdout).toMatch(/^an (un)?install runs only on the human's explicit go at the act; this verb checks no go/m);
     expect(r.stdout).toMatch(/^exit codes: 0 /m);
