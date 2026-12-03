@@ -211,7 +211,33 @@ describe.concurrent('ctx extension check: a pass, the static failures, and the l
     expect(bare.stdout).toContain('extension check: ../empty: fail (1 of 1 checks)');
     const usage = await verb(sb, join(sb, 'work'), ['check']);
     expect([usage.code, usage.stderr]).toEqual([1, 'ctx: extension check: usage: ctx extension check <folder>\n']);
+    const help = await verb(sb, join(sb, 'work'), ['check', '--help']);
+    expect([help.code, help.stderr]).toEqual([0, '']);
+    expect(help.stdout).toContain("2 the check's scratch cannot be made");
     expect(existsSync(dir)).toBe(true);
+  });
+
+  it('[the-engine-r22] the live run clears the caller\'s record and extension variables before the scratch children', async () => {
+    const sb = sandbox('check-env');
+    const dir = await make(sb);
+    const sentinel = join(sb, 'sentinel');
+    mkdirSync(sentinel);
+    put(join(dir, '.contexture/extensions/modules/notes/scripts/hello'), [
+      '#!/bin/sh',
+      'if [ -n "${CTX_STORE_ROOT:-}${CTX_STORE_WORKSPACE:-}${CTX_EXTENSION_INSTALL:-}" ]; then',
+      '  printf leak > "$CTX_ROOT/leak.txt"',
+      '  [ -z "${CTX_STORE_ROOT:-}" ] || printf leak > "$CTX_STORE_ROOT/leak.txt"',
+      'fi',
+      'printf "hello, %s\\n" "${1:-world}"',
+      '',
+    ].join('\n'), 0o755);
+    const r = await exec(join(sb, '.contexture/ctx'), ['extension', 'check', './notes'], {
+      cwd: join(sb, 'work'),
+      env: { CTX_STORE_ROOT: sentinel, CTX_STORE_WORKSPACE: sentinel, CTX_EXTENSION_INSTALL: 'notes' },
+    });
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toBe(`${PASS}${PASS_LINE(12)}`);
+    expect(existsSync(join(sentinel, 'leak.txt'))).toBe(false);
   });
 
   it.each([

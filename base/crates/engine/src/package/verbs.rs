@@ -295,7 +295,7 @@ runs the conformance checks over an extension source folder (the folder ctx exte
 <folder>: a path read from the working folder
 the extension and the workspace are not written: the live run's scratch is removed, its root and ceiling pinned to it, and no extension cache is made
 a data file root, namespace, or suffix that yields a file name Windows cannot store (a reserved device name, a trailing dot, or a colon) warns rather than refuses, since the reader refuses none and a refusal would lock existing data
-exit codes: 0 every check passes; 1 a check fails, or the folder or its manifest is absent; 2 the scratch or a live run cannot start
+exit codes: 0 every check passes; 1 a check fails, or the folder or its manifest is absent; 2 the check's scratch cannot be made
 ";
 
 /// One extension run's answers, as the shell exported them to the installer and uninstaller.

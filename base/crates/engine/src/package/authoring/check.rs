@@ -124,27 +124,14 @@ impl Scratch {
     /// caller's PATH and language, and none of the record or extension variables a caller may
     /// carry.
     fn prepare(&self, c: &mut Command, ws: &[u8]) {
+        // every CTX_ variable a caller may carry goes, record and extension roots, driver and
+        // move state, installer tags and test seams alike: the scratch names its own
+        for (k, _) in std::env::vars_os() {
+            if os_bytes(&k).to_ascii_uppercase().starts_with(b"CTX_") {
+                c.env_remove(&k);
+            }
+        }
         for v in [
-            "CTX_ROOT",
-            "CTX_DIR",
-            "CTX_STORAGE_DRIVER",
-            "CTX_STORE_RESOLVER",
-            "CTX_SCRATCH_ROOT",
-            "CTX_MODULE",
-            "CTX_MODULE_DIR",
-            "CTX_BIN",
-            "CTX_HOOK_POINT",
-            "CTX_EXTENSION_ROOT",
-            "CTX_EXTENSION_NAME",
-            "CTX_EXTENSION_VERSION",
-            "CTX_PACKAGE_AS",
-            "CTX_PACKAGE_DATA",
-            "CTX_PACKAGE_OLD",
-            "CTX_PACKAGE_DRIVER_CONFIG",
-            "CTX_DRIVER",
-            "CTX_DRIVER_DIRECTION",
-            "CTX_DRIVER_OLD_COPY",
-            "CTX_DRIVER_BACKUP",
             "COMPACT_DISABLE",
             "COMPACT_DEBUG",
             "COMPACT_EXIT",
