@@ -3,7 +3,7 @@ import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, statSync } fr
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
-import { extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
+import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { ROOT_USER } from '../support/plants';
 import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
@@ -264,5 +264,38 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
       recordConsistent(sb);
       expect(fileState(join(ext(sb), `modules/${NS}/scripts/put`)), 'the mode rode').toMatch(/^rwx/);
     }
+  });
+
+  it('[the-engine-r-pk1cr, CONTAINER_PART] a dead uninstall note carrying a container drop is settled forward, its records removed and its declaration retired', { timeout: 300_000 }, async () => {
+    const sb = stage('posix', 'settle-dropcons');
+    const p = newPkg(sb, PKG);
+    addModule(p, NS, true);
+    put(join(p, 'containers/notes'), 'description: "the notes container"\nminting: "generated"\nfields: "title: required line"\n');
+    writeManifest(p, '1.0.0', [], [], [['notes', 'containers/notes']]);
+    expect((await install(sb)).code).toBe(0);
+    const one = await ctx(sb, ['store', 'put', 'notes', '--title=one']);
+    const two = await ctx(sb, ['store', 'put', 'notes', '--title=two']);
+    expect([one.code, two.code]).toEqual([0, 0]);
+    const prior = cksum(readFileSync(recordPath(sb, PKG)));
+    rmSync(recordPath(sb, PKG));
+    const dead = deadPid();
+    const note = [
+      `package-stage 1 uninstall ${dead} - ${PKG} ${sb}`,
+      `rec prior ${prior}`,
+      'rec new -',
+      'stash drop no',
+      'dropcons notes',
+    ].join('\n') + '\n';
+    put(join(state(sb), `.stage.${dead}`, 'done'), note);
+    const next = await ctx(sb, ['extension', 'uninstall', PKG, '--delete-data']);
+    expect([0, 1], next.stderr).toContain(next.code);
+    expect(next.stderr).toContain(`settled the dead run of '${PKG}'`);
+    expect(next.stderr).toContain('the record was gone, so the removal was finished');
+    expect(stages(sb)).toEqual([]);
+    const decl = (await ctx(sb, ['store', 'get', 'containers/notes'])).stdout;
+    expect(decl).toContain('state: "dropped"');
+    expect(decl).toMatch(/retired: "[^"]+"/);
+    expect((await ctx(sb, ['store', 'get', `notes/${one.stdout.trim()}`])).code).toBe(1);
+    expect((await ctx(sb, ['store', 'get', `notes/${two.stdout.trim()}`])).code).toBe(1);
   });
 });
