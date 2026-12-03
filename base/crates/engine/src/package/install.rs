@@ -1526,7 +1526,9 @@ impl In {
                         &orig,
                         b"' was not dropped: ",
                         first,
-                        b" (the overlay and its record are in place; run the install again with --delete-data to finish)",
+                        b" (the overlay and its record are in place; the container stays live and owned: run ctx extension uninstall ",
+                        &self.pkg,
+                        b" --delete-data to drop it)",
                     ]),
                 ));
             }
