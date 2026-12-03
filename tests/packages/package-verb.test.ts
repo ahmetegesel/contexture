@@ -21,9 +21,12 @@ const lines = (r: Run) => ({ code: r.code, stdout: r.stdout, stderr: r.stderr })
 const GO = /on the human's explicit go at the act$/;
 
 describe.concurrent('ctx extension: the group and its help', () => {
-  it('[the-engine-r22] the retired ctx package refuses rc 1 naming ctx extension', async () => {
-    const r = await exec('./.contexture/ctx', ['package', 'install'], { cwd: sandbox('retired') });
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'ctx package retired: use ctx extension\n']);
+  it('[the-engine-r22] the retired ctx package refuses rc 1 naming ctx extension in every form', async () => {
+    const sb = sandbox('retired');
+    for (const args of [[], ['--help'], ['-h'], ['install'], ['uninstall', 'x'], ['catalog', '--names'], ['info', 'x']]) {
+      const r = await exec('./.contexture/ctx', ['package', ...args], { cwd: sb });
+      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([1, '', 'ctx package retired: use ctx extension\n']);
+    }
   });
 
   it('[the-engine-r22] ctx extension bare, help, --help, and -h each list the five sub-verbs, install and uninstall with the go clause, list, catalog, and info read only, rc 0', async () => {

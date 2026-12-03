@@ -6,8 +6,9 @@ import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 
 // the module tables v0.86.0 printed, recorded from the engine reading the builtin script headers;
-// the top table's extension rows change with the installable-unit rename and are covered by
-// help.test, so the two top-level help cases are left out of the byte comparison
+// the top table's extension rows change with the installable-unit rename, pinned by
+// packages/package-verb.test.ts (the five rows) and governance/surface-leaks.test.ts (every
+// form), so the two top-level help cases are left out of this byte comparison
 type Case = { args: string[]; rc: number; out: string; err: string };
 const CASES: Case[] = JSON.parse(readFileSync(join(ROOT, 'tests/engine/fixtures/builtin-help-v0.86.0.json'), 'utf8')).filter(
   (c: Case) => c.args.join(' ') !== 'help' && c.args.join(' ') !== 'help --all',
