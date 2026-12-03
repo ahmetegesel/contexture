@@ -227,8 +227,8 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
   it.each([
     [['uninstall', 'pkg-memos', '--keep-data', '--delete-data'], 'ctx: extension uninstall: --keep-data and --delete-data together; give the one answer the human chose'],
     [['uninstall', 'pkg-memos', '--delete-data', '--delete-data'], 'ctx: extension uninstall: --delete-data is given twice'],
-    [['install', '--keep-data', 'catalog/pkg-memos'], "ctx: extension install: --keep-data answers an uninstall's data question; an install takes no data answer"],
-    [['install', 'catalog/pkg-memos', '--delete-data'], "ctx: extension install: --delete-data answers an uninstall's data question; an install takes no data answer"],
+    [['install', '--keep-data', './catalog/pkg-memos'], "ctx: extension install: --keep-data answers an uninstall's data question; an install takes no data answer"],
+    [['install', './catalog/pkg-memos', '--delete-data'], "ctx: extension install: --delete-data answers an uninstall's data question; an install takes no data answer"],
   ])('[the-engine-r22] ctx extension %j refuses rc 1 with one line before the extension script runs, writing nothing', async (args, line) => {
     const sb = sandbox();
     await memos(sb);

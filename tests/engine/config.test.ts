@@ -185,7 +185,7 @@ describe.concurrent('the ctx config builtin', () => {
     const pkg = plantPkg(sb, 'pkg-memo', 'memo');
     put(join(pkg, '.contexture/extensions/modules/memo/config'), 'limit: optional integer min 1 default 20\n  Max memos.\n');
     writeManifest(pkg);
-    expect((await exec('./.contexture/ctx', ['extension', 'install', '--as=memo=memo2', 'catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
+    expect((await exec('./.contexture/ctx', ['extension', 'install', '--as=memo=memo2', './catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
 
     const text = await run(sb, ['config', 'schema']);
     expect([text.code, text.stderr]).toEqual([0, '']);
@@ -237,7 +237,7 @@ describe.concurrent('the ctx config builtin', () => {
     const pkg = plantPkg(sb, 'pkg-memo', 'memo');
     put(join(pkg, '.contexture/extensions/modules/memo/config'), 'limit: optional integer min 1 default 20\n  Max memos.\n');
     writeManifest(pkg);
-    expect((await exec('./.contexture/ctx', ['extension', 'install', '--as=memo=memo2', 'catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
+    expect((await exec('./.contexture/ctx', ['extension', 'install', '--as=memo=memo2', './catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
 
     writeFileSync(conf(sb), 'session.storage.driver: posix\nmemo2.limit: 42\n');
     writeFileSync(join(sb, '.contexture/storage.conf'), 'storage.driver: posix\n');
@@ -289,21 +289,21 @@ describe.concurrent('ctx extension and the configuration owner locked writer int
 
     // Held live lock causes extension install write to refuse rc 2 cleanly after the native writer's 60 s wait
     const release = holdLock(sb, 'config.lock', 'live');
-    const locked = await exec('./.contexture/ctx', ['extension', 'install', 'catalog/pkg-one'], { cwd: sb, timeout: 180_000 });
+    const locked = await exec('./.contexture/ctx', ['extension', 'install', './catalog/pkg-one'], { cwd: sb, timeout: 180_000 });
     release();
     expect(locked.code).toBe(2);
     expect(locked.stderr).toContain('ERR_STORAGE_LOCKED');
 
     // Dead lock is broken immediately and install succeeds
     holdLock(sb, 'config.lock', 'dead');
-    const inst1 = await run(sb, ['extension', 'install', 'catalog/pkg-one']);
+    const inst1 = await run(sb, ['extension', 'install', './catalog/pkg-one']);
     expect(inst1.code).toBe(0);
     expect(confText(sb)).toBe(`${preset}extension.pkg-one: ./catalog/pkg-one\n`);
 
     // Concurrent config mutations (search config + extension install) serialize under config.lock without lost lines
     const [sRes, pRes] = await Promise.all([
       run(sb, ['search', 'config', 'set', 'timeout', '22']),
-      run(sb, ['extension', 'install', 'catalog/pkg-two']),
+      run(sb, ['extension', 'install', './catalog/pkg-two']),
     ]);
     expect([sRes.code, pRes.code]).toEqual([0, 0]);
     const finalConf = confText(sb);

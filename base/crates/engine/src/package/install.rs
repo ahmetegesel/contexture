@@ -2569,6 +2569,10 @@ impl In {
         if !self.m.format.is_empty() {
             b.extend_from_slice(&q(&[b"format ", &self.m.format, b"\n"]));
         }
+        let pin = env_bytes("CTX_PACKAGE_PIN");
+        if !pin.is_empty() {
+            b.extend_from_slice(&q(&[b"pin ", &pin, b"\n"]));
+        }
         for (o, i) in &self.inames {
             b.extend_from_slice(&q(&[b"module ", i, b" ", o, b"\n"]));
         }

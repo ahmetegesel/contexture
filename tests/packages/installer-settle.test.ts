@@ -134,7 +134,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     writeManifest(pb, '1.0.0');
     const config = join(sb, '.contexture/config');
     const lines = existsSync(config) ? readFileSync(config, 'utf8').replace(/\n+$/, '') : '';
-    put(config, `${lines}${lines ? '\n' : ''}extension.${PKG}: catalog/${PKG}\nextension.pkg-b: catalog/pkg-b\n`);
+    put(config, `${lines}${lines ? '\n' : ''}extension.${PKG}: ./catalog/${PKG}\nextension.pkg-b: ./catalog/pkg-b\n`);
     const dead = deadPid();
     put(join(state(sb), `.stage.${dead}`, 'plan'), [`package-stage 1 install ${dead} - ${PKG} ${sb}`, 'rec prior -', 'rec new 9:9', 'stash drop no'].join('\n') + '\n');
     const r = await ctx(sb, ['extension', 'install']);

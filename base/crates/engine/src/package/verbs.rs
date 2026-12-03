@@ -19,7 +19,8 @@ use ctx_storage::sys::{
 
 use super::manifest::{parse as manifest, Manifest};
 use super::needs::{self, Answer};
-use super::{answer_of, captured, rec_file, Rec, Stop};
+use super::source::{self, Source};
+use super::{answer_of, cache, captured, rec_file, Rec, Stop};
 use crate::discovery::name_ok;
 use crate::emit::{err, put, To};
 use crate::listing::Drawer;
@@ -76,9 +77,10 @@ installs or updates the extension into this workspace's extension root through t
 a driver extension moves the record: installed while posix is configured, its driver passes the storage core's behavior test and every namespace is copied from posix into it under the storage moving freeze, verified, and switched to; reinstalled at the same storage format, the files update only when every namespace dumps the same before and after; at another format, the record moves out through posix with the installed version and back in with the new one; any failure through the verify unwinds the whole run, a hangup, interrupt, or termination included, and a crashed move found at the next driver extension run is recovered first; one driver extension is installed at a time
 --backup-old, --delete-old: the answer for the old copy the move leaves (the posix records on an install, the driver's own storage on a format change's move out): backed up into the drawer's backups, named by the run's stamp alone, or deleted; with neither, a terminal is asked once when the old copy holds a record, and a run with no terminal (an agent's, or any run under ctx run) refuses naming both flags, so the agent relays the question and never picks one; either flag changes nothing where no old copy holds a record or on a feature extension
 --driver-config=<key>=<value> (repeatable): a setting the driver's config schema declares, checked against its type and written as storage.<key> before the move; a required setting with no default is asked like the old copy or refused naming this flag; a feature extension, a bare install, an undeclared key, or a bad value refuses before anything is written, and so does a changed setting on a reinstall at the same format
-<extension>: a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/catalog/<name> (falling back to extensions/<name>) at the workspace root; a value holding a slash is an extension folder path, read from the working folder; either way the extension lands in the workspace this engine serves
-bare: ctx extension install with no extension installs every extension the workspace configuration declares (one extension.<name>: <source> [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags; a declared driver extension is left out with one line naming it, since its install moves the record, so it installs only by name (ctx extension install <name>) and ctx extension list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
-an install writes its extension.<name> line (the source as given, a path inside the workspace relative to its root, and every alias the record holds), and an uninstall removes it
+<extension>, in the fixed order the source takes: a leading dot or slash (a Windows drive letter too) is a folder path, read from the working folder; an http or https URL ending .tar.gz, .tgz, or .zip is an archive, downloaded into the per machine cache (CTX_CACHE overrides the OS cache folder), its sha256 checked against the #sha256=<hex> fragment or the computed one, extracted with tar or unzip, and installed from the cache; a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/catalog/<name> (falling back to extensions/<name>) at the workspace root; a git URL, a GitHub owner/repo[/subfolder], and a name@catalog are recognized and are not supported yet; either way the extension lands in the workspace this engine serves
+the installed name is the subfolder's, else the archive's top folder's, refused when it breaks the extension name rule
+bare: ctx extension install with no extension installs every extension the workspace configuration declares (one extension.<name>: <source> [pin=<sha256>] [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags and pin; a declared driver extension is left out with one line naming it, since its install moves the record, so it installs only by name (ctx extension install <name>) and ctx extension list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
+an install writes its extension.<name> line (the source as given: a path inside the workspace relative to its root, a catalog name, or the archive's URL; an archive's exact sha256 as pin=<hex>, and a folder source with no pin; every alias the record holds) and an uninstall removes it
 --as=<module>=<alias> (repeatable, one per module): installs that module of the extension under the alias, its folder, laws, lifecycle scripts, namespace, and storage root taking the alias (a root its data file declares applies only under its own name), recorded so a re-install without the flag keeps it; a module name taken by a builtin, a workspace module, or a reserved name installs the newcomer as <extension>-<module>, the install saying the chosen name and recording it as --as=<original>=<installed> on the extension line, so a fresh clone's bare install reproduces it, and --as still overrides; only an invalid or taken automatic name refuses naming --as, and a storage root another installed module resolves to refuses naming --as
 a run killed outright inside its overlay leaves its note in the install record area, and the next install, uninstall, or bare install of the extension settles it before it starts: back to the recorded state when the record did not land, forward when it did, and a live run's note is never touched
 an install runs only on the human's explicit go at the act; this verb checks no go: the gate binds the act, never the doorway
@@ -129,6 +131,14 @@ exit codes: 0 info printed (even when probe is partial, unmet, or error); 1 a ba
 struct Answers {
     old: Vec<u8>,
     dcfg: Vec<u8>,
+    pin: Vec<u8>,
+}
+
+/// A source resolved to the extension tree the installer reads and the line it writes.
+struct Target {
+    root: Vec<u8>,
+    source: Vec<u8>,
+    pin: Vec<u8>,
 }
 
 struct P<'a> {
@@ -1280,10 +1290,14 @@ impl P<'_> {
         pkg.to_vec()
     }
 
-    /// The extension's configuration line from a source and the record's module lines: every module
-    /// installed under another name rides as --as=<original>=<installed>; whether any did.
-    fn declared_line(&self, name: &[u8], src: &[u8]) -> (Vec<u8>, bool) {
+    /// The extension's configuration line from a source, its pin, and the record's module lines:
+    /// every module installed under another name rides as --as=<original>=<installed>; whether any
+    /// did.
+    fn declared_line(&self, name: &[u8], src: &[u8], pin: &[u8]) -> (Vec<u8>, bool) {
         let mut line = src.to_vec();
+        if !pin.is_empty() {
+            line.extend_from_slice(&q(&[b" pin=", pin]));
+        }
         let mut renamed = false;
         for r in rec_file(&self.record(name)) {
             if r.f.len() == 3 && r.f[0] == b"module" && r.f[1] != r.f[2] {
@@ -1292,6 +1306,136 @@ impl P<'_> {
             }
         }
         (line, renamed)
+    }
+
+    /// The line source a folder shows: a path inside the workspace relative to its root, any other
+    /// path whole.
+    fn folder_source(&self, root: &[u8]) -> Vec<u8> {
+        match root
+            .strip_prefix(self.d.root.as_slice())
+            .and_then(|r| r.strip_prefix(b"/"))
+        {
+            Some(r) => q(&[b"./", r]),
+            None => root.to_vec(),
+        }
+    }
+
+    /// Resolve one install source in the parser's fixed order: a folder (read from the working
+    /// folder, or the workspace root for a declaration), an http(s) archive fetched into the
+    /// cache, or a catalog name; a git URL, a GitHub source, and a named catalog refuse until
+    /// their phase lands.
+    fn resolve(&self, arg: &[u8], pin: &[u8], label: &[u8], bare: bool) -> Result<Target, i32> {
+        let parsed = match source::parse(arg) {
+            Ok(s) => s,
+            Err(e) => return Err(refuse(1, &q(&[label, b": ", &e]))),
+        };
+        match parsed {
+            Source::Folder(p) => {
+                if !pin.is_empty() {
+                    return Err(refuse(1, &q(&[label, b": a folder source carries no pin"])));
+                }
+                let path = if bare && !source::is_absolute(&p) {
+                    q(&[&self.d.root, b"/", &p])
+                } else {
+                    p.clone()
+                };
+                if !is_dir(&path) {
+                    return Err(if bare {
+                        refuse(1, &q(&[label, b": no extension at ", arg]))
+                    } else {
+                        refuse(1, &q(&[label, b": no extension folder at ", arg]))
+                    });
+                }
+                let Some(root) = enter(&path) else {
+                    return Err(refuse(2, &q(&[label, b": cannot resolve ", arg])));
+                };
+                let shown = if bare { arg.to_vec() } else { self.folder_source(&root) };
+                Ok(Target {
+                    root,
+                    source: shown,
+                    pin: Vec::new(),
+                })
+            }
+            Source::Archive { url, sha } => {
+                let given = if sha.is_empty() { pin.to_vec() } else { sha };
+                let f = match cache::archive(&url, &given, &self.d.root) {
+                    Ok(f) => f,
+                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                };
+                let name = base(&f.root).to_vec();
+                if !pkg_name_ok(&name) {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": the archive's top folder '",
+                            &name,
+                            b"' breaks the extension name rule ",
+                            PKG_RULE,
+                        ]),
+                    ));
+                }
+                Ok(Target {
+                    root: f.root,
+                    source: url,
+                    pin: f.pin,
+                })
+            }
+            Source::Catalog { name, catalog } => {
+                if !catalog.is_empty() {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": a named catalog source is not supported yet; install by the extension's name from the local catalog, a folder, or an http(s) archive",
+                        ]),
+                    ));
+                }
+                if !pin.is_empty() {
+                    return Err(refuse(1, &q(&[label, b": a catalog source carries no pin"])));
+                }
+                if !pkg_name_ok(&name) {
+                    return Err(refuse(
+                        1,
+                        &q(&[label, b": malformed extension name '", &name, b"' ", PKG_RULE]),
+                    ));
+                }
+                let Some(root) = self.catalog_dir(&name) else {
+                    return Err(if bare {
+                        refuse(1, &q(&[label, b": no extension at ", arg]))
+                    } else {
+                        refuse(
+                            1,
+                            &q(&[
+                                label,
+                                b": no extension named '",
+                                &name,
+                                b"' in the catalog (name an extension folder path, a value holding a slash, instead)",
+                            ]),
+                        )
+                    });
+                };
+                Ok(Target {
+                    root,
+                    source: arg.to_vec(),
+                    pin: Vec::new(),
+                })
+            }
+            Source::Git { .. } => Err(refuse(
+                1,
+                &q(&[
+                    label,
+                    b": a git URL source is not supported yet; install from a folder or an http(s) archive",
+                ]),
+            )),
+            Source::GitHub { .. } => Err(refuse(
+                1,
+                &q(&[
+                    label,
+                    b": a GitHub source is not supported yet; install from a folder or an http(s) archive",
+                ]),
+            )),
+        }
     }
 
     /// ctx extension install|uninstall with their flags: the extension resolved and refused before
@@ -1442,6 +1586,7 @@ impl P<'_> {
         let ans = Answers {
             old: old.clone(),
             dcfg,
+            pin: Vec::new(),
         };
         if verb == b"install" && pos.is_empty() && aliases.is_empty() {
             if !ans.dcfg.is_empty() {
@@ -1452,34 +1597,33 @@ impl P<'_> {
         let [arg] = pos.as_slice() else {
             return say(1, &q(&[b"usage: ctx extension ", verb, b" <extension>"]));
         };
-        let target = if arg.contains(&b'/') {
-            if !is_dir(arg) {
-                return say(1, &q(&[b"no extension folder at ", arg]));
-            }
-            match enter(arg) {
-                Some(t) => t,
-                None => return say(2, &q(&[b"cannot resolve ", arg])),
-            }
-        } else if !pkg_name_ok(arg) {
-            return say(
-                1,
-                &q(&[b"malformed extension name '", arg, b"' ", PKG_RULE]),
-            );
+        let (target, source, pin) = if verb == b"install" {
+            let t = match self.resolve(arg, b"", b"extension install", false) {
+                Ok(t) => t,
+                Err(rc) => return rc,
+            };
+            (t.root, t.source, t.pin)
         } else {
-            match self.catalog_dir(arg) {
-                Some(t) => t,
-                None if verb == b"install" => {
-                    return refuse(
-                        1,
-                        &q(&[
-                            b"extension install: no extension named '",
-                            arg,
-                            b"' in the catalog (name an extension folder path, a value holding a slash, instead)",
-                        ]),
-                    )
+            let target = if arg.contains(&b'/') {
+                if !is_dir(arg) {
+                    return say(1, &q(&[b"no extension folder at ", arg]));
                 }
-                None => arg.to_vec(),
-            }
+                match enter(arg) {
+                    Some(t) => t,
+                    None => return say(2, &q(&[b"cannot resolve ", arg])),
+                }
+            } else if !pkg_name_ok(arg) {
+                return say(
+                    1,
+                    &q(&[b"malformed extension name '", arg, b"' ", PKG_RULE]),
+                );
+            } else {
+                match self.catalog_dir(arg) {
+                    Some(t) => t,
+                    None => arg.to_vec(),
+                }
+            };
+            (target, Vec::new(), Vec::new())
         };
         for (m, _) in &aliases {
             if !is_dir(&q(&[&target, b"/.contexture/extensions/modules/", m])) {
@@ -1500,7 +1644,12 @@ impl P<'_> {
         let was = is_file(&self.record(&name));
         let pairs: Vec<Vec<u8>> = aliases.iter().map(|(m, a)| q(&[m, b"=", a])).collect();
         let answer = data.as_slice();
-        let rc = self.exec(verb, &target, &pairs.join(&b' '), answer, &ans);
+        let run = Answers {
+            old: ans.old.clone(),
+            dcfg: ans.dcfg.clone(),
+            pin: pin.clone(),
+        };
+        let rc = self.exec(verb, &target, &pairs.join(&b' '), answer, &run);
         if rc != 0 {
             return rc;
         }
@@ -1523,22 +1672,8 @@ impl P<'_> {
             }
             return 0;
         }
-        let mut src = if arg.contains(&b'/') {
-            match target
-                .strip_prefix(self.d.root.as_slice())
-                .and_then(|r| r.strip_prefix(b"/"))
-            {
-                Some(r) => q(&[b"./", r]),
-                None => target.clone(),
-            }
-        } else {
-            arg.to_vec()
-        };
-        let (line, renamed) = self.declared_line(&name, &src);
-        if renamed {
-            src = line;
-        }
-        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Raw(&src))
+        let (line, _) = self.declared_line(&name, &source, &pin);
+        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Raw(&line))
             != 0
         {
             return refuse(
@@ -1566,6 +1701,7 @@ impl P<'_> {
         std::env::set_var("CTX_PACKAGE_DATA", path_of(data));
         std::env::set_var("CTX_PACKAGE_OLD", path_of(&ans.old));
         std::env::set_var("CTX_PACKAGE_DRIVER_CONFIG", path_of(&ans.dcfg));
+        std::env::set_var("CTX_PACKAGE_PIN", path_of(&ans.pin));
         let arg = [path_of(target).into_os_string()];
         if verb == b"install" {
             super::install::main(&self.d.root, &arg)
@@ -1586,7 +1722,7 @@ impl P<'_> {
             out(b"extension install: no extension is declared (the workspace configuration holds no extension.<name> line)\n");
             return 0;
         }
-        type PlanRow = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
+        type PlanRow = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
         let mut plan: Vec<PlanRow> = Vec::new();
         let mut seen: Vec<Vec<u8>> = Vec::new();
         let mut skipped = false;
@@ -1628,26 +1764,32 @@ impl P<'_> {
                 continue;
             }
             let src = row.get(1).cloned().unwrap_or_default();
-            let root = if src.is_empty() {
+            if src.is_empty() {
                 return refuse(1, &q(&[&lead, b" declares no source"]));
-            } else if src[0] == b'/' {
-                src.clone()
-            } else if src.contains(&b'/') {
-                q(&[&self.d.root, b"/", &src])
-            } else if !pkg_name_ok(&src) {
-                return refuse(1, &q(&[&lead, b": malformed source '", &src, b"'"]));
-            } else {
-                match self.catalog_dir(&src) {
-                    Some(r) => r,
-                    None => return refuse(1, &q(&[&lead, b": no extension at ", &src])),
-                }
-            };
-            if !is_dir(&root) {
-                return refuse(1, &q(&[&lead, b": no extension at ", &src]));
             }
-            let Some(root) = enter(&root) else {
-                return refuse(2, &q(&[&lead, b": cannot resolve ", &src]));
+            let mut pin = Vec::new();
+            let mut alias_tokens: Vec<&[u8]> = Vec::new();
+            for f in &row[2.min(row.len())..] {
+                if let Some(v) = f.strip_prefix(b"pin=") {
+                    if !pin.is_empty() {
+                        return refuse(1, &q(&[&lead, b": the pin is given twice"]));
+                    }
+                    if v.len() != 64 || !v.iter().all(u8::is_ascii_hexdigit) {
+                        return refuse(
+                            1,
+                            &q(&[&lead, b": malformed pin '", f, b"' (pin=<64 hex>)"]),
+                        );
+                    }
+                    pin = v.iter().map(|c| c.to_ascii_lowercase()).collect();
+                } else {
+                    alias_tokens.push(f);
+                }
+            }
+            let t = match self.resolve(&src, &pin, &lead, true) {
+                Ok(t) => t,
+                Err(rc) => return rc,
             };
+            let root = t.root;
             if base(&root) != name.as_slice() {
                 return refuse(
                     1,
@@ -1661,7 +1803,7 @@ impl P<'_> {
                 );
             }
             let mut pairs: Vec<Vec<u8>> = Vec::new();
-            for f in &row[2.min(row.len())..] {
+            for f in alias_tokens {
                 if let Err(e) = as_ok(f) {
                     return refuse(1, &q(&[&lead, b": ", &e]));
                 }
@@ -1682,7 +1824,7 @@ impl P<'_> {
                 skipped = true;
                 continue;
             }
-            plan.push((name, root, pairs.join(&b' '), src));
+            plan.push((name, root, pairs.join(&b' '), src, pin, t.pin));
         }
         if plan.is_empty() {
             out(if skipped {
@@ -1692,8 +1834,13 @@ impl P<'_> {
             });
             return 0;
         }
-        for (name, root, pairs, source) in plan {
-            let rc = self.exec(b"install", &root, &pairs, b"", ans);
+        for (name, root, pairs, source, declared_pin, pin) in plan {
+            let run = Answers {
+                old: ans.old.clone(),
+                dcfg: ans.dcfg.clone(),
+                pin: pin.clone(),
+            };
+            let rc = self.exec(b"install", &root, &pairs, b"", &run);
             if rc != 0 {
                 return refuse(
                     rc,
@@ -1706,8 +1853,8 @@ impl P<'_> {
                     ]),
                 );
             }
-            let (line, renamed) = self.declared_line(&name, &source);
-            if renamed
+            let (line, renamed) = self.declared_line(&name, &source, &pin);
+            if (renamed || (declared_pin.is_empty() && !pin.is_empty()))
                 && crate::config::writer::write(
                     &self.d.dir,
                     &q(&[b"extension.", &name]),

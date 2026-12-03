@@ -113,10 +113,10 @@ describe.concurrent('ctx extension: the refusals before the exec', () => {
     ['install', ['--as=m=n'], 1, 'ctx: extension install: usage: ctx extension install <extension>'],
     ['install', ['a', 'b'], 1, 'ctx: extension install: usage: ctx extension install <extension>'],
     ['uninstall', [], 1, 'ctx: extension uninstall: usage: ctx extension uninstall <extension>'],
-    ['install', ['.hidden'], 1, "ctx: extension install: malformed extension name '.hidden' (letters, digits, dot, underscore, hyphen; not starting with a dot)"],
+    ['install', ['.hidden'], 1, 'ctx: extension install: no extension folder at .hidden'],
     ['uninstall', ['bad name'], 1, "ctx: extension uninstall: malformed extension name 'bad name' (letters, digits, dot, underscore, hyphen; not starting with a dot)"],
     ['install', ['nosuch'], 1, "ctx: extension install: no extension named 'nosuch' in the catalog (name an extension folder path, a value holding a slash, instead)"],
-    ['install', ['catalog/absent'], 1, 'ctx: extension install: no extension folder at catalog/absent'],
+    ['install', ['./catalog/absent'], 1, 'ctx: extension install: no extension folder at ./catalog/absent'],
   ] as const)('[the-engine-r22] ctx extension %s %j refuses rc %i with one line, writing nothing', async (sub, args, rc, line) => {
     const sb = sandbox('refuse');
     const before = treeState(sb);

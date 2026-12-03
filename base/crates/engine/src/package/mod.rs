@@ -17,11 +17,13 @@
 //! stops the held child's process group (TERM, then KILL after 10 s), and the run acts on it
 //! where the shell's trap ran, between its steps; an unwind ignores further signals.
 
+mod cache;
 mod driver;
 mod install;
 pub mod manifest;
 pub(crate) mod needs;
 mod settle;
+mod source;
 mod uninstall;
 pub(crate) mod verbs;
 
@@ -448,6 +450,7 @@ pub(crate) const NOT_A_PACKAGE_HOOKS: &[&str] = &[
     "CTX_PACKAGE_DATA",
     "CTX_PACKAGE_OLD",
     "CTX_PACKAGE_DRIVER_CONFIG",
+    "CTX_PACKAGE_PIN",
     "CTX_PLATFORM",
 ];
 

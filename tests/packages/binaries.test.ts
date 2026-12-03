@@ -14,7 +14,7 @@ const INTEL = 'x86_64-apple-darwin';
 const sandbox = (label: string): string => stage('posix', label);
 const ctx = (sb: string, args: string[], env: Record<string, string> = {}): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 600_000 });
 const installAs = (sb: string, pkg: string, platform: string, flags: string[] = []): Promise<Run> =>
-  ctx(sb, ['extension', 'install', ...flags, pkg], { CTX_PLATFORM: platform });
+  ctx(sb, ['extension', 'install', ...flags, pkg.startsWith('catalog/') ? `./${pkg}` : pkg], { CTX_PLATFORM: platform });
 
 function toolPkg(sb: string, name: string, module = 'binmod', platforms: readonly string[] = [APPLE, LINUX]): string {
   const p = newPkg(sb, name);

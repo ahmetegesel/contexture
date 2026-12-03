@@ -27,11 +27,11 @@ describe.concurrent('the extension declaration in the workspace configuration', 
     const sb = sandbox();
     writeFileSync(conf(sb), PRESET);
     pkg(sb, 'pkg-alpha');
-    expect((await ctx(sb, ['extension', 'install', 'catalog/pkg-alpha'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', './catalog/pkg-alpha'])).code).toBe(0);
     expect(confText(sb)).toBe(`${PRESET}extension.pkg-alpha: ./catalog/pkg-alpha\n`);
-    expect((await ctx(sb, ['extension', 'install', '--as=alpha=alpha2', 'catalog/pkg-alpha'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', '--as=alpha=alpha2', './catalog/pkg-alpha'])).code).toBe(0);
     expect(confText(sb)).toBe(`${PRESET}extension.pkg-alpha: ./catalog/pkg-alpha --as=alpha=alpha2\n`);
-    expect((await ctx(sb, ['extension', 'install', 'catalog/pkg-alpha'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', './catalog/pkg-alpha'])).code).toBe(0);
     expect(confText(sb)).toBe(`${PRESET}extension.pkg-alpha: ./catalog/pkg-alpha --as=alpha=alpha2\n`);
     expect(existsSync(extPath(sb, 'modules/alpha2/module'))).toBe(true);
   });
@@ -55,7 +55,7 @@ describe.concurrent('the extension declaration in the workspace configuration', 
     expect((await ctx(sb, ['extension', 'install', 'pkg-gamma'])).code).toBe(0);
     expect(confText(sb)).toBe('extension.pkg-gamma: pkg-gamma\n');
     writeFileSync(conf(sb), `${PRESET}${confText(sb)}`);
-    expect((await ctx(sb, ['extension', 'install', 'catalog/pkg-beta'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', './catalog/pkg-beta'])).code).toBe(0);
     expect((await ctx(sb, ['extension', 'uninstall', 'pkg-gamma'])).code).toBe(0);
     expect(confText(sb)).toBe(`${PRESET}extension.pkg-beta: ./catalog/pkg-beta\n`);
   });
@@ -63,11 +63,11 @@ describe.concurrent('the extension declaration in the workspace configuration', 
   it('[the-engine-r22] an uninstall the configuration holds no line for writes nothing: an absent file stays absent, and a file lacking the line stays byte for byte', async () => {
     const sb = sandbox();
     pkg(sb, 'pkg-delta');
-    expect((await ctx(sb, ['extension', 'install', 'catalog/pkg-delta'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', './catalog/pkg-delta'])).code).toBe(0);
     rmSync(conf(sb));
     expect((await ctx(sb, ['extension', 'uninstall', 'pkg-delta'])).code).toBe(0);
     expect(existsSync(conf(sb))).toBe(false);
-    expect((await ctx(sb, ['extension', 'install', 'catalog/pkg-delta'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', './catalog/pkg-delta'])).code).toBe(0);
     writeFileSync(conf(sb), 'storage.driver: posix');
     expect((await ctx(sb, ['extension', 'uninstall', 'pkg-delta'])).code).toBe(0);
     expect(confText(sb)).toBe('storage.driver: posix');
@@ -129,7 +129,7 @@ describe.concurrent('the extension declaration in the workspace configuration', 
     const sb = sandbox();
     pkg(sb, 'pkg-one');
     pkg(sb, 'pkg-two', 'two');
-    expect((await ctx(sb, ['extension', 'install', 'catalog/pkg-one'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', './catalog/pkg-one'])).code).toBe(0);
     writeFileSync(conf(sb), `${confText(sb)}extension.pkg-two: ./catalog/pkg-two --as=two=second # the second one\n`);
     const bare = await ctx(sb, ['extension', 'install']);
     expect(bare.code).toBe(0);
@@ -252,7 +252,7 @@ describe.concurrent('ctx extension list: the declared packages against the insta
     pkg(sb, 'pkg-stray', 'stray');
     pkg(sb, 'pkg-bumped', 'bumped');
     pkg(sb, 'pkg-old', 'old');
-    for (const args of [['catalog/pkg-ok'], ['--as=memo=memo2', 'catalog/pkg-alias'], ['catalog/pkg-stray'], ['catalog/pkg-bumped'], ['catalog/pkg-old']]) {
+    for (const args of [['./catalog/pkg-ok'], ['--as=memo=memo2', './catalog/pkg-alias'], ['./catalog/pkg-stray'], ['./catalog/pkg-bumped'], ['./catalog/pkg-old']]) {
       expect((await ctx(sb, ['extension', 'install', ...args])).code).toBe(0);
     }
     writeManifest(join(sb, 'catalog/pkg-bumped'), '1.1.0');
@@ -279,7 +279,7 @@ describe.concurrent('ctx extension list: the declared packages against the insta
   it('[the-engine-r22] an install record area or record that exists but cannot be read refuses rc 2 with one line naming no path, never answering that nothing is installed', async () => {
     const sb = sandbox();
     pkg(sb, 'pkg-ok', 'okmod');
-    expect((await ctx(sb, ['extension', 'install', 'catalog/pkg-ok'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', './catalog/pkg-ok'])).code).toBe(0);
     const state = join(sb, '.contexture/extensions/.state');
     chmodSync(state, 0o000);
     try {

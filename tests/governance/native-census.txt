@@ -498,3 +498,14 @@ launch	extension	base/crates/storage/src/sys.rs	an MZ file or a .exe, .com, .cmd
 launch	extension	base/crates/storage/src/sys.rs	a #! line's interpreter found through sys::which (the Git for Windows root first), with its one argument and the script	let mut c = Command::new(path_of(&f.path));
 launch	extension	base/crates/storage/src/sys.rs	the sh fallback for a script with no #! line, found through sys::which at the Git for Windows root first	let mut c = Command::new(path_of(&f.path));
 launch	tool	base/crates/storage/src/tool.rs	a private tool's call from files, started in the caller's entry signal state and marked in flight	let started = c.spawn();
+write	cache	base/crates/engine/src/package/cache.rs	the cache's staging folder under the cache root	if !mkdir_p(&q(&[&cache, b"/tmp"])) {
+write	cache	base/crates/engine/src/package/cache.rs	the cache's per-run staging folder	let stage = mktemp_dir(&q(&[&cache, b"/tmp/src.", pid.as_bytes(), b"."])).ok_or_else(|| {
+write	cache	base/crates/engine/src/package/cache.rs	the staging folder removed after its tree lands	remove_tree(&stage);
+write	cache	base/crates/engine/src/package/cache.rs	the archive's extraction folder	if !mkdir_p(&out) {
+write	cache	base/crates/engine/src/package/cache.rs	the cache's version folder	if !mkdir_p(&version) {
+write	cache	base/crates/engine/src/package/cache.rs	the extracted tree moved into the cache	match std::fs::rename(path_of(&out), path_of(&tree)) {
+launch	tool	base/crates/engine/src/package/cache.rs	the host's curl downloads the archive into the cache	let mut c = Command::new(path_of(&f.path));
+launch	tool	base/crates/engine/src/package/cache.rs	the host's wget downloads the archive into the cache	let mut c = Command::new(path_of(&f.path));
+launch	tool	base/crates/engine/src/package/cache.rs	the host's unzip extracts a .zip archive	let mut c = Command::new(path_of(&f.path));
+launch	tool	base/crates/engine/src/package/cache.rs	the host's tar extracts a .zip archive where unzip is absent	let mut c = Command::new(path_of(&f.path));
+launch	tool	base/crates/engine/src/package/cache.rs	the host's tar extracts a .tar.gz or .tgz archive	let mut c = Command::new(path_of(&f));
