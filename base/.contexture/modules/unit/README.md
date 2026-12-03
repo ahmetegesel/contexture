@@ -72,9 +72,9 @@ The data program answers the record operations: session (`create`, `list`, `acti
 `get`), entry (`record`, `get`, `list`, `closure`), finding (`add`, `update`,
 `supersede`, `drop`, `get`, `list`), and lane (`create`, `record`, `write_report`,
 `get`), plus `search.query`. `capability` and `storage.health` stay the driver's, and so
-do the posix driver's `storage.leftovers`, which `diagnose --leftovers` reads through the
-storage layer's library (`store_leftovers`) for the unit namespace, and `storage.sweep`,
-which `migrate --sweep` runs through `store_sweep`. The data file declares the record's
+do the posix driver's `storage.leftovers`, which `diagnose --leftovers` reads in process
+through the record store for the unit namespace, and `storage.sweep`, which `migrate --sweep`
+runs in process through the record crate's `sweep.rs`. The data file declares the record's
 documents as seven `unsearched` lines and no search schema: the state, the backlog, the
 knowledge, the journal, and each lane's recipe, journal, and report, the documents every
 verb reads (the module's own exact search reads the canonical render, never a schema); so
@@ -98,7 +98,8 @@ comes from one data-script pass; a non-ACTIVE unit answers its state fields alon
 derived fields null. The scan is not the record's read path.
 
 Every read that needs several keys asks them in one batched `store.get` through the
-library's `store_get_into`: one unit's state and parts, a unit's listed artifacts, every
+record store's `get_many`, the multi-key read the `ctx _data` doorway's get also offers a
+module's programs: one unit's state and parts, a unit's listed artifacts, every
 unit's state, the ACTIVE units' backlogs, the listing's journals; a lone key keeps the one
 key read. A refused or short batch replays its keys one key read at a time in the order
 the one key reads took (a unit's state first, so a unit the storage layer does not hold refuses
@@ -172,17 +173,15 @@ rc as before (2 for a list, the storage layer's for a read or the batch), and th
 never reaches the verb; when the storage layer printed neither (nothing, or only a foreign line),
 the record function prints the fixed line of its call instead, `the storage layer read failed
 (ERR_STORAGE_READ)`, `the storage layer list failed (ERR_STORAGE_READ)`, or `the storage layer batch
-failed (ERR_STORAGE_WRITE)`, so the one line always carries a code. The verb library relays the line in one place: `vb_relay` holds a succeeded
-call's stderr in the verb's scratch, and the verb's exit prints it once, after the answer,
-only when the verb ends rc 0; `vb_ok` relays through it in every verb that calls it (list
-before its render), and audit, board, and diagnose call it after their render, so a verb
+failed (ERR_STORAGE_WRITE)`, so the one line always carries a code. The unit module's one helper relays the line in one place: `unit_verbs::wire::call` returns a succeeded
+call's stderr in its answer, and the verb's exit prints it once, after the answer,
+only when the verb ends rc 0; `wire::ok` relays through it in every verb that calls it (list
+before its render), and audit, board, and diagnose print it after their render, so a verb
 level refusal after a read (a load page out of range, a claim the report lacks, a unit no
 other unit references) prints its line alone.
 A verb that runs other verbs as its children holds their relays: refresh runs board and
-audit each with a scratch root of its own and `VB_RELAY_HOLD` naming refresh's own held
-relay, so a child ending rc 0 hands its held warning to that hold instead of printing it,
-and refresh's exit prints the merged relay once, deduplicated, after its answer, only when
-refresh ends rc 0.
+audit, takes each answer's relay, and prints the merged relay once, deduplicated, after its
+answer, only when refresh ends rc 0.
 
 `unit.migrate` is not native, and neither is its pointer rewrite: the root move, the
 rewrite, the census, the residual scan, and the `--forward` pass stay on v0.85.0 (AMEND
@@ -284,7 +283,7 @@ A write's refs are full addresses, `<owner>#<path>` (`unit#<unit>/entry/<slug>`,
 `refs_wire` checks each in two steps before the storage call: `ok` refuses a compressed view
 form, a retired short or legacy form naming its full address (the migration's suggest
 classes, the table `refs_wire` computes it from), and a value off the full
-address shape (`ctx_record::engine::ref_shape_ok`, the storage library's `lib_ref_ok` rule);
+address shape (`ctx_record::engine::ref_shape_ok`, the native ref-shape check);
 then `exist` checks each target, a `file#` path by the core (inside the workspace it must
 exist, outside it the shape alone counts, the symbol never; `inside` places the path, an
 absolute one under the workspace root or a relative one never climbing above it, the one

@@ -2,9 +2,10 @@
 
 The starter-rhythms extension packages two rhythms, `work` and `debug`, with a
 plain-language explanation of each. A rhythm is a named order of gates for a
-kind of work. The convention ships none of its own: your team chooses its
-rhythms, or the agent proposes one on its trigger. These two are the starting
-set: copy them, and edit the copies into your own.
+kind of work. The convention ships one builtin rhythm of its own, `authoring`,
+for writing an extension; the rest are your team's choice, or the agent's
+proposal on its trigger. These two are the starting set: snapshots to copy, and
+edit the copies into your own.
 
 ## What it offers
 
