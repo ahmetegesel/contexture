@@ -74,15 +74,21 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     const before = treeState(extPath(sb));
     const r = await install(sb, second);
     expect(r.code).toBe(1);
-    expect(r.stderr).toBe("extension-install: container name 'Notes' is taken by extension 'pkg-first' (install it under another name: --as=container:Notes=<alias>)\n");
+    expect(r.stderr).toBe("extension-install: container name 'Notes' is taken by extension 'pkg-first'; install it under another name: --as=container:Notes=<alias>\n");
     expect(treeState(extPath(sb))).toBe(before);
+    expect((await store(sb, ['get', 'containers/pkg-second-Notes'])).code).toBe(1);
+    expect((await store(sb, ['get', 'containers/pkg-second-notes'])).code).toBe(1);
     expect(await getText(sb, 'notes')).toBe(`${NOTES}${OWNER('pkg-first')}\n`);
     const plain = await store(sb, ['put', 'containers/taken', '--description=a workspace container', '--minting=given']);
     expect(plain.code).toBe(0);
     const third = notesPkg(sb, 'pkg-third', 'taken');
     const w = await install(sb, third);
-    expect([w.code, w.stderr]).toEqual([1, "extension-install: container name 'taken' is taken (a workspace container) (install it under another name: --as=container:taken=<alias>)\n"]);
+    expect([w.code, w.stderr]).toEqual([1, "extension-install: container name 'taken' is taken as a workspace container; install it under another name: --as=container:taken=<alias>\n"]);
     expect(await getText(sb, 'taken')).toBe('description: "a workspace container"\nminting: "given"\n');
+    const aliased = notesPkg(sb, 'pkg-alias', 'alias-source');
+    const takenAlias = await installAs(sb, aliased, '--as=container:alias-source=taken');
+    expect([takenAlias.code, takenAlias.stderr]).toEqual([1, "extension-install: container name 'taken' is taken as a workspace container; choose another alias: --as=container:alias-source=<alias>\n"]);
+    expect((await store(sb, ['get', 'containers/alias-source'])).code).toBe(1);
   });
 
   it('[CONTAINER_PART] --as=container:<name>=<alias> installs the container under the alias, the extension line records it, and a fresh clone reproduces it', async () => {

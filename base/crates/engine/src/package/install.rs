@@ -1243,27 +1243,34 @@ impl In {
             {
                 if !(n.as_slice() == target.as_slice() && owner.as_slice() == self.pkg.as_slice()) {
                     let who = if owner.is_empty() {
-                        b" (a workspace container)".to_vec()
+                        b"as a workspace container".to_vec()
                     } else {
-                        q(&[b" by extension '", owner, b"'"])
+                        q(&[b"by extension '", owner, b"'"])
                     };
                     let ask = if given.is_some() {
                         q(&[
-                            b" (choose another alias: --as=container:",
+                            b"choose another alias: --as=container:",
                             &c.name,
-                            b"=<alias>)",
+                            b"=<alias>",
                         ])
                     } else {
                         q(&[
-                            b" (install it under another name: --as=container:",
+                            b"install it under another name: --as=container:",
                             &c.name,
-                            b"=<alias>)",
+                            b"=<alias>",
                         ])
                     };
                     return Err(die(
                         L,
                         1,
-                        &q(&[b"container name '", &target, b"' is taken", &who, &ask]),
+                        &q(&[
+                            b"container name '",
+                            &target,
+                            b"' is taken ",
+                            &who,
+                            b"; ",
+                            &ask,
+                        ]),
                     ));
                 }
             }
