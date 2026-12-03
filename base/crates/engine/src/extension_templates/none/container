@@ -1,0 +1,4 @@
+description: "@@NAME@@ records"
+minting: "generated"
+fields: "title: required line"
+fields: "body: optional block"

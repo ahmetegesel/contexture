@@ -1,0 +1,6 @@
+@rhythm @@SLUG@@-flow
+  use when: the @@NAME@@ extension's records are being shaped or changed
+  activation: propose
+  1. DECIDE: the record the @@CONTAINER@@ container holds, and why, is agreed with the human
+  2. WRITE: the record lands through ctx store with the fields the declaration states
+  3. VERIFY: ctx extension check passes and ctx store check names no broken record

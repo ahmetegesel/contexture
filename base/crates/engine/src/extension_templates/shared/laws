@@ -1,0 +1,3 @@
+# the @@NAME@@ module's law fragment: one clause the compose merges into @laws
+@append @laws
+  @@SLUG@@-own-data: a @@NAME@@ record is the module's own data: it reaches the store only through the private ctx _data doorway, and the module never names the driver

@@ -1,0 +1,9 @@
+# summary: @@NAME@@: a Go module skeleton with one command, its help, its data, and its law
+# version: 0.1.0
+# command: hello go run {module}/main.go
+# description:
+# The @@NAME@@ module is a skeleton: the command runs this source through the go toolchain (the
+# extension declares the go need), writes a greeting into the module's own store through
+# ctx _data, and keeps its key declaration and law beside it. The author's build makes a prebuilt
+# binary when the extension ships one (a # binary: line per platform); this skeleton ships source
+# and its declared need.

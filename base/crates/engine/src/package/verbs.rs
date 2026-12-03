@@ -168,7 +168,7 @@ fn repo_root(
     }
 }
 
-const HELP: &[u8] = b"ctx extension: install, update, or remove an extension through the core extension installer, each only on the human's explicit go at the act, which the verb never checks, or search and inspect the declared, installed, and catalog extensions; search and info read the local folders and the cache, and --fetch fetches into the cache on the human's go\n\nusage:\n";
+const HELP: &[u8] = b"ctx extension: install, update, or remove an extension through the core extension installer, each only on the human's explicit go at the act, which the verb never checks, or search and inspect the declared, installed, and catalog extensions; new writes a skeleton and check reads an extension source folder; search and info read the local folders and the cache, and --fetch fetches into the cache on the human's go\n\nusage:\n";
 
 const INSTALL_HELP: &[u8] = b"usage: ctx extension install [<extension>] [--as=<module>=<alias>|--as=container:<name>=<alias>]... [--keep-data|--delete-data] [--backup-old|--delete-old] [--driver-config=<key>=<value>]...
 installs or updates the extension into this workspace's extension root through the core extension installer, records it, runs its lifecycle actions, and recomposes the law layer
@@ -279,6 +279,21 @@ read only by default: it reads the local folder or the cache, installs nothing, 
 --json: emit one compact JSON object on stdout
 a name in more than one configured catalog refuses naming both and the name@<catalog> form
 exit codes: 0 info printed (even when the probe is partial, unmet, or error); 1 a bad flag, a missing or ambiguous extension, a malformed manifest, a tree the cache does not hold without --fetch, or --fetch with a folder; 2 a path, fetch, cache, or install record failure
+";
+
+const NEW_HELP: &[u8] = b"usage: ctx extension new <name> [--lang=none|sh|python|go]
+writes a working extension skeleton at ./<name> under the caller's working folder, refusing an existing folder
+none (the default) writes declarations only: a law fragment, a rhythm, and a container; sh, python, and go write a module with one command, its help, its data declaration, and its law fragment; the go skeleton ships its source and declares the go need, and the author's build makes its binaries
+the skeleton passes ctx extension check unchanged; edit it, then install it on the human's explicit go at the act
+--lang: none (the default), sh, python, or go
+exit codes: 0 created; 1 a refusal (a usage error, a malformed name, an unknown language, an existing folder); 2 a write failure
+";
+
+const CHECK_HELP: &[u8] = b"usage: ctx extension check <folder>
+runs the static conformance checks over an extension source folder (the folder ctx extension install takes) and prints one pass or fail line per check: manifest grammar, declared files, data file grammar, command without help
+<folder>: a path read from the working folder
+read only: it writes nothing, installs nothing, and makes no scratch
+exit codes: 0 every check passes; 1 a check fails, or the folder or its manifest is absent
 ";
 
 /// One extension run's answers, as the shell exported them to the installer and uninstaller.
@@ -441,6 +456,8 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
             crate::help_texts::PACKAGE_SEARCH,
             crate::help_texts::PACKAGE_CATALOG,
             crate::help_texts::PACKAGE_INFO,
+            crate::help_texts::PACKAGE_NEW,
+            crate::help_texts::PACKAGE_CHECK,
         ] {
             o.extend_from_slice(&q(&[l, b"\n"]));
         }
@@ -450,11 +467,12 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
     }
     match verb {
         Some(
-            b"install" | b"uninstall" | b"update" | b"list" | b"search" | b"catalog" | b"info",
+            b"install" | b"uninstall" | b"update" | b"list" | b"search" | b"catalog" | b"info"
+            | b"new" | b"check",
         )
         | None => {}
         Some(other) => {
-            return refuse(1, &q(&[b"extension: unknown sub-verb: ", other, b" (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension search, ctx extension catalog, or ctx extension info)"]));
+            return refuse(1, &q(&[b"extension: unknown sub-verb: ", other, b" (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension search, ctx extension catalog, ctx extension info, ctx extension new, or ctx extension check)"]));
         }
     }
     let verb = verb.unwrap_or_default();
@@ -467,6 +485,8 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
             b"list" => LIST_HELP,
             b"search" => SEARCH_HELP,
             b"catalog" => CATALOG_HELP,
+            b"new" => NEW_HELP,
+            b"check" => CHECK_HELP,
             _ => INFO_HELP,
         });
         return 0;
@@ -476,6 +496,8 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
             1,
             b"extension list: takes no argument (ctx extension list --help prints its detail)",
         ),
+        b"new" => super::authoring::new(rest),
+        b"check" => super::authoring::check(rest),
         b"list" => p.list(),
         b"update" => p.update(rest),
         b"search" => p.search(rest),

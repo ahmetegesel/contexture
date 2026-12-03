@@ -17,6 +17,7 @@
 //! stops the held child's process group (TERM, then KILL after 10 s), and the run acts on it
 //! where the shell's trap ran, between its steps; an unwind ignores further signals.
 
+mod authoring;
 mod cache;
 mod decls;
 mod driver;

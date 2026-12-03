@@ -515,3 +515,5 @@ write	cache	base/crates/engine/src/package/git.rs	the git source's commit folder
 write	cache	base/crates/engine/src/package/git.rs	the stale or partial clone removed before the new one lands	remove_tree(&tree);
 write	cache	base/crates/engine/src/package/git.rs	the git source's clone moved into the extension cache under its commit	match std::fs::rename(path_of(&repo), path_of(&tree)) {
 launch	tool	base/crates/engine/src/package/git.rs	the machine's git runs one source fetch step	let mut c = Command::new(path_of(&found.path));
+write	overlay	base/crates/engine/src/package/authoring.rs	the extension source tree ctx extension new writes under the caller's working folder	(dir.is_empty() || mkdir_p(&dir)) && std::fs::write(path_of(full), body).is_ok()
+write	overlay	base/crates/engine/src/package/authoring.rs	the extension source tree a failed new removes	let _ = remove_tree(&dest);

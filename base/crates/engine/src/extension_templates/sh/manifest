@@ -1,0 +1,5 @@
+# summary: @@NAME@@: a shell extension skeleton
+# version: 0.1.0
+# kind: feature
+# part: module modules/@@NAME@@
+# needs: sh

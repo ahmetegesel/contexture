@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""The @@NAME@@ skeleton command: greet a topic and record the greeting in the module's own
+store through ctx _data, the private doorway. The script names no driver and no storage path."""
+
+import os
+import subprocess
+import sys
+
+
+def refuse(text):
+    print("hello: " + text, file=sys.stderr)
+    sys.exit(2)
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) > 1:
+        refuse("usage: ctx @@NAME@@ hello [<topic>]")
+    topic = args[0] if args else "world"
+    root = os.environ.get("CTX_ROOT")
+    if not root:
+        refuse("run this module through the engine (CTX_ROOT is not set)")
+    ctx = os.environ.get("CTX_BIN") or os.path.join(root, ".contexture", "ctx")
+    greeting = "hello, " + topic + "\n"
+    run = subprocess.run(
+        [ctx, "_data", "put", topic],
+        input=greeting.encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    if run.returncode != 0:
+        refuse("ctx _data put " + topic + " failed: " + run.stdout.decode(errors="replace").strip())
+    print("hello, " + topic)
+
+
+if __name__ == "__main__":
+    main()

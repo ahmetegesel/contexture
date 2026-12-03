@@ -1,0 +1,8 @@
+# summary: @@NAME@@: a shell module skeleton with one command, its help, its data, and its law
+# version: 0.1.0
+# command: hello scripts/hello
+# description:
+# The @@NAME@@ module is a skeleton: one command writes a greeting into the module's own store
+# through ctx _data, the help file describes it, the data file declares its keys, and the laws
+# file carries one clause. Replace the greeting with the extension's work, then run
+# ctx extension check.

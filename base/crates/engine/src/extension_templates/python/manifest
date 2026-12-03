@@ -1,0 +1,5 @@
+# summary: @@NAME@@: a Python extension skeleton
+# version: 0.1.0
+# kind: feature
+# part: module modules/@@NAME@@
+# needs: python3

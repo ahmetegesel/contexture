@@ -45,7 +45,7 @@ fn segs(p: &[u8]) -> Vec<&[u8]> {
 /// A copied binary runs on the host, whatever mode the extension source lost: 0755, or nothing to
 /// do where the platform keeps no mode.
 #[cfg(unix)]
-fn executable(p: &[u8]) {
+pub(crate) fn executable(p: &[u8]) {
     use std::os::unix::fs::PermissionsExt;
     if let Ok(m) = std::fs::metadata(path_of(p)) {
         let mut perm = m.permissions();
@@ -55,7 +55,7 @@ fn executable(p: &[u8]) {
 }
 
 #[cfg(not(unix))]
-fn executable(_: &[u8]) {}
+pub(crate) fn executable(_: &[u8]) {}
 
 /// One container this install declares: the installed name (an alias when a clash asked for
 /// one), the name its manifest line carries, and the declaration file relative to the

@@ -14,8 +14,8 @@ use crate::listing::{
 /// The output streams, the leaf's one definition.
 pub use crate::emit::{err, put, To};
 pub use crate::help_texts::{
-    PACKAGE_CATALOG, PACKAGE_INFO, PACKAGE_INSTALL, PACKAGE_LIST, PACKAGE_SEARCH,
-    PACKAGE_UNINSTALL, PACKAGE_UPDATE,
+    PACKAGE_CATALOG, PACKAGE_CHECK, PACKAGE_INFO, PACKAGE_INSTALL, PACKAGE_LIST, PACKAGE_NEW,
+    PACKAGE_SEARCH, PACKAGE_UNINSTALL, PACKAGE_UPDATE,
 };
 
 /// printf '%-10s': the value padded with blanks to ten bytes.
@@ -333,6 +333,8 @@ impl<'a> Help<'a> {
             PACKAGE_SEARCH,
             PACKAGE_CATALOG,
             PACKAGE_INFO,
+            PACKAGE_NEW,
+            PACKAGE_CHECK,
             SEARCH,
         ] {
             o.extend_from_slice(&q(&[l, b"\n"]));

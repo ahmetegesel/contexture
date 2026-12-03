@@ -1,0 +1,32 @@
+#!/bin/sh
+# The @@NAME@@ skeleton command: greet a topic and record the greeting in the module's own
+# store through ctx _data, the private doorway. The script names no driver and no storage path.
+set -u
+
+case ${1:-} in
+  '') topic=world ;;
+  -*)
+    printf 'hello: usage: ctx @@NAME@@ hello [<topic>]\n' >&2
+    exit 1
+    ;;
+  *)
+    topic=$1
+    shift
+    if [ $# -ne 0 ]; then
+      printf 'hello: usage: ctx @@NAME@@ hello [<topic>]\n' >&2
+      exit 1
+    fi
+    ;;
+esac
+
+if [ -z "${CTX_ROOT:-}" ]; then
+  printf 'hello: run this module through the engine (CTX_ROOT is not set)\n' >&2
+  exit 2
+fi
+ctx=${CTX_BIN:-$CTX_ROOT/.contexture/ctx}
+
+if ! printf 'hello, %s\n' "$topic" | "$ctx" _data put "$topic" >/dev/null; then
+  printf 'hello: ctx _data put %s failed\n' "$topic" >&2
+  exit 2
+fi
+printf 'hello, %s\n' "$topic"

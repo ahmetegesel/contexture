@@ -1,0 +1,3 @@
+# the @@NAME@@ extension's law fragment: one clause the compose merges into @laws
+@append @laws
+  @@SLUG@@-one-home: a @@NAME@@ record lives in the @@CONTAINER@@ container, and its rhythm keeps the record in shape
