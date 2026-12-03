@@ -7,7 +7,9 @@
 
 use std::process::{Command, Stdio};
 
-use ctx_storage::sys::{is_dir, mkdir_p, mktemp_dir, path_of, q, remove_tree, status_rc, which};
+use ctx_storage::sys::{
+    is_dir, mkdir_p, mktemp_dir, names, path_of, q, remove_tree, status_rc, which,
+};
 
 /// One fetched git source's extension tree and its exact commit.
 pub(crate) struct Fetched {
@@ -300,6 +302,60 @@ fn fetch_into(
         }
     }
     at(tree, sub, commit, url)
+}
+
+/// The newest cached clone of a source whose own ref answers its commit, with the subfolder
+/// checked at that commit: search and info read a catalog's list from what the cache holds, with
+/// no git run against the network. None when the cache holds no clone or no clone's ref answers
+/// it (an empty reference accepts the newest clone, whose HEAD is the fetched commit).
+pub(crate) fn cached(url: &[u8], sub: &[u8], reference: &[u8], ws: &[u8]) -> Option<Fetched> {
+    let name = url_name(url)?;
+    let cache = super::cache::root(ws).ok()?;
+    let key = ctx_storage::sha256::hex(url);
+    let keydir = q(&[&cache, b"/git/", &key]);
+    let mut commits: Vec<Vec<u8>> = names(&keydir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.'))
+        .filter(|c| is_dir(&q(&[&keydir, b"/", c, b"/", &name, b"/.git"])))
+        .collect();
+    commits.sort_by(|a, b| {
+        let when = |c: &Vec<u8>| {
+            std::fs::metadata(path_of(&q(&[&keydir, b"/", c, b"/", &name])))
+                .and_then(|m| m.modified())
+                .ok()
+        };
+        when(b).cmp(&when(a)).then(b.cmp(a))
+    });
+    for commit in commits {
+        if !reference.is_empty() && !ref_answers(&keydir, &commit, &name, reference) {
+            continue;
+        }
+        let tree = q(&[&keydir, b"/", &commit, b"/", &name]);
+        if let Ok(f) = at(tree, sub, commit, url) {
+            return Some(f);
+        }
+    }
+    None
+}
+
+/// Whether the cached clone checked out at `commit` carries `reference` pointing at that same
+/// commit: a ref fetched elsewhere and moved past the clone does not answer it.
+fn ref_answers(keydir: &[u8], commit: &[u8], name: &[u8], reference: &[u8]) -> bool {
+    let tree = q(&[keydir, b"/", commit, b"/", name]);
+    let spec = q(&[reference, b"^{commit}"]);
+    match run(
+        Some(&tree),
+        &[
+            b"rev-parse".as_slice(),
+            b"--verify".as_slice(),
+            b"--quiet".as_slice(),
+            &spec,
+        ],
+    ) {
+        Some((0, out)) => commit_of(&out).as_deref() == Some(commit),
+        _ => false,
+    }
 }
 
 /// The cached clone at one commit and subfolder, None when the cache holds none: an update's

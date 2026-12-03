@@ -323,6 +323,7 @@ describe.concurrent('ctx extension info', () => {
     expect(slashR.stdout).toContain('root: extensions/slashpkg');
     for (const line of slashR.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
+    put(join(sb, '.contexture/config'), 'catalog.official: none\n');
     expect((await ctx(sb, 'extension', 'info')).code).toBe(1);
     expect((await ctx(sb, 'extension', 'info', '--bad')).code).toBe(1);
     expect((await ctx(sb, 'extension', 'info', 'drvpkg', 'extra')).code).toBe(1);

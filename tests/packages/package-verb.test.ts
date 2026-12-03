@@ -29,7 +29,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
     }
   });
 
-  it('[the-engine-r22] ctx extension bare, help, --help, and -h each list the six sub-verbs, install, uninstall, and update with the go clause, list, catalog, and info read only', async () => {
+  it('[the-engine-r22] ctx extension bare, help, --help, and -h each list the seven sub-verbs, install, uninstall, and update with the go clause, list, search, catalog, and info read only by default', async () => {
     const sb = sandbox('group');
     for (const args of [[], ['help'], ['--help'], ['-h']]) {
       const r = await verb(sb, args);
@@ -39,19 +39,20 @@ describe.concurrent('ctx extension: the group and its help', () => {
       expect(r.stdout).toMatch(/^ {2}ctx extension uninstall <extension> +\S.*on the human's explicit go at the act$/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension update <extension>\.\.\. +\S.*on the human's explicit go at the act$/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension list +\S.*read only$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension search .*read only except --fetch and --probe/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension catalog .*manage the configured catalogs \(add, list, remove, update\)/m);
-      expect(r.stdout).toMatch(/^ {2}ctx extension info <extension> .*read only$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension info <extension> .*read only except --fetch and --probe/m);
     }
   });
 
-  it('[the-engine-r22] an unknown sub-verb refuses rc 1 with one line naming the six', async () => {
+  it('[the-engine-r22] an unknown sub-verb refuses rc 1 with one line naming the seven', async () => {
     const r = await verb(sandbox('unknown'), ['nosuch']);
     expect(r.code).toBe(1);
     expect(r.stdout).toBe('');
-    expect(r.stderr).toBe('ctx: extension: unknown sub-verb: nosuch (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension catalog, or ctx extension info)\n');
+    expect(r.stderr).toBe('ctx: extension: unknown sub-verb: nosuch (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension search, ctx extension catalog, or ctx extension info)\n');
   });
 
-  it('[the-engine-r22] ctx help prints one usage line per sub-verb, install, uninstall, and update carrying the go clause, list, catalog, and info read only', async () => {
+  it('[the-engine-r22] ctx help prints one usage line per sub-verb, install, uninstall, and update carrying the go clause, list, search, catalog, and info read only by default', async () => {
     const r = await exec('./.contexture/ctx', ['help'], { cwd: sandbox('tophelp') });
     expect(r.code).toBe(0);
     for (const prefix of ['  ctx extension install [<extension>] ', '  ctx extension uninstall <extension> ', '  ctx extension update <extension>... ']) {
@@ -59,10 +60,15 @@ describe.concurrent('ctx extension: the group and its help', () => {
       expect(hits).toHaveLength(1);
       expect(hits[0]).toMatch(GO);
     }
-    for (const prefix of ['  ctx extension list ', '  ctx extension info ']) {
+    for (const prefix of ['  ctx extension list ']) {
       const hits = r.stdout.split('\n').filter((l) => l.startsWith(prefix));
       expect(hits).toHaveLength(1);
       expect(hits[0]).toMatch(/read only$/);
+    }
+    for (const prefix of ['  ctx extension search ', '  ctx extension info ']) {
+      const hits = r.stdout.split('\n').filter((l) => l.startsWith(prefix));
+      expect(hits).toHaveLength(1);
+      expect(hits[0]).toMatch(/read only except --fetch and --probe/);
     }
     const catalog = r.stdout.split('\n').filter((l) => l.startsWith('  ctx extension catalog '));
     expect(catalog).toHaveLength(1);

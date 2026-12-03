@@ -423,6 +423,38 @@ fn fetch_into(
     })
 }
 
+/// The newest cached archive tree at one source, None when the cache holds none: search and info
+/// read an archive's content from what the cache holds, with no download, and name the sha256 it
+/// was cached under. A source carrying its own sha256 reads through `lookup` instead.
+pub(crate) fn cached(url: &[u8], ws: &[u8]) -> Option<Fetched> {
+    let cache = root(ws).ok()?;
+    let key = ctx_storage::sha256::hex(url);
+    let dir = q(&[&cache, b"/archives/", &key]);
+    let mut pins: Vec<Vec<u8>> = names(&dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| p.len() == 64 && p.iter().all(u8::is_ascii_hexdigit))
+        .collect();
+    pins.sort_by(|a, b| {
+        let when = |p: &Vec<u8>| {
+            std::fs::metadata(path_of(&q(&[&dir, b"/", p, b"/tree"])))
+                .and_then(|m| m.modified())
+                .ok()
+        };
+        when(b).cmp(&when(a)).then(b.cmp(a))
+    });
+    for pin in pins {
+        let tree = q(&[&dir, b"/", &pin, b"/tree"]);
+        if let Ok(t) = top(&tree) {
+            return Some(Fetched {
+                root: q(&[&tree, b"/", &t]),
+                pin,
+            });
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::{last_seg, trim_slash};
