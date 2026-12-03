@@ -1350,7 +1350,8 @@ impl P<'_> {
                         &q(&[
                             b"extension update: extension.",
                             name,
-                            b": a catalog source has no ref to follow; install the catalog's extension again",
+                            b": a catalog source has no ref to follow; install it again with ctx extension install ",
+                            name,
                         ]),
                     )
                 }

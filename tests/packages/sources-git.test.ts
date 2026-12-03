@@ -135,6 +135,8 @@ describe('extension sources: the git URL form', () => {
     cpSync(confPath(sb), confPath(clone));
     const cached = await bare(clone, { CTX_CACHE: cache(sb), ...repo.env });
     expect(cached.code, cached.stderr).toBe(0);
+    expect(cached.stdout).toContain('extension install: preview of gitrepo (');
+    expect(cached.stdout).toContain('  commands: gitrepo: hello\n');
     expect(recordText(clone, 'gitrepo')).toContain(`\npin ${c1}\n`);
     const fresh = stage('posix', 'git-tag-pinned');
     cpSync(confPath(sb), confPath(fresh));
@@ -364,6 +366,7 @@ describe('extension sources: ctx extension update and the pin', () => {
     const catalog = await update(sb, ['foldersrc']);
     expect(catalog.code).toBe(1);
     expect(catalog.stderr).toContain('a catalog source has no ref to follow');
+    expect(catalog.stderr).toContain('install it again with ctx extension install foldersrc');
     const undeclared = await update(sb, ['ghost']);
     expect(undeclared.code).toBe(1);
     expect(undeclared.stderr).toContain("the extension 'ghost' is not declared");
