@@ -1,0 +1,26 @@
+ctx extension guide: where the depth lives
+
+The guide gives the shape. The repository's guides give the contract, the edge cases, and the full grammar. Read only what the moment needs.
+
+docs/modules.md
+  The module contract: the standard folder, every manifest field, commands, hooks, filters, the data file, the config schema, the doorway, and the build and prove loop.
+
+docs/extensions.md
+  The extension contract: the manifest, the two kinds, parts, needs, binaries, containers, sources and pins, catalogs, install and uninstall, and the extension test convention.
+
+docs/adoption.md
+  Installing contexture, the payload classes, the extension catalog, and updating a workspace.
+
+docs/the-engine.md
+  The engine's behavior: dispatch, help, compose, the hook runner, the storage layer, ctx run, the drawer layout, and the release pipeline.
+
+docs/the-record.md
+  The unit record: state, backlog, journal, knowledge, lanes, and the query syntax, when an extension contributes to a unit's work.
+
+docs/rhythms.md
+  The rhythm grammar, activation, selection, the builtin authoring rhythm, and the default design loop.
+
+tests/README.md
+  The test harness and the projects an extension's tests join.
+
+If the guide and a repository guide disagree, the repository guide is the contract for the shipped version; report the gap and fix the guide. If a need has no block, that is a finding, not a reason to add an undeclared file.

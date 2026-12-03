@@ -1,7 +1,8 @@
 //! The rhythm rule in process: the grammar of a rhythm file, the effective copy of a name
-//! (the workspace's first, then the extensions'), the list, the body, the line naming the
-//! rhythm in force, and the stamp check the unit and lane writes share. The rhythm module's
-//! verbs, the board's closing line, and a stamped write all read this one rule.
+//! (the workspace's first, then the extensions', then the builtin authoring rhythm), the list,
+//! the body, the line naming the rhythm in force, and the stamp check the unit and lane writes
+//! share. The rhythm module's verbs, the board's closing line, and a stamped write all read this
+//! one rule.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -11,11 +12,23 @@ use ctx_storage::sys::q;
 
 pub const SELECT_LINE: &[u8] = b"select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+const BUILTIN: &[(&[u8], &[u8])] = &[(
+    b"authoring",
+    include_bytes!("builtin_data/rhythm/authoring"),
+)];
+
+/// Where a rhythm's text lives: a file under one of the two roots, or the binary's builtin copy.
+pub enum Source {
+    File(Vec<u8>),
+    Builtin(&'static [u8]),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Origin {
     #[default]
     Workspace,
     Extension,
+    Builtin,
 }
 
 impl Origin {
@@ -23,7 +36,32 @@ impl Origin {
         match self {
             Origin::Workspace => b"workspace",
             Origin::Extension => b"extension",
+            Origin::Builtin => b"builtin",
         }
+    }
+}
+
+fn builtin(name: &[u8]) -> Option<&'static [u8]> {
+    BUILTIN
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, body)| *body)
+}
+
+pub fn builtin_present(name: &[u8]) -> bool {
+    builtin(name).is_some()
+}
+
+/// Whether an extension root copy of the name exists, which a workspace copy may shadow.
+pub fn extension_present(root: &[u8], name: &[u8]) -> bool {
+    let [(_, _), (ext, _)] = roots(root);
+    file_rhythm(&q(&[&ext, b"/", name, b".md"]))
+}
+
+pub fn read(source: &Source) -> Option<Vec<u8>> {
+    match source {
+        Source::File(file) => read_file(file),
+        Source::Builtin(body) => Some(body.to_vec()),
     }
 }
 
@@ -85,19 +123,24 @@ fn file_rhythm(file: &[u8]) -> bool {
     read_file(file).is_some_and(|t| has_rhythm(&t))
 }
 
-/// The effective copy of a name: the workspace's first, else the extensions', and whether it
-/// shadows the other root's copy.
-pub fn locate(root: &[u8], name: &[u8]) -> Option<(Vec<u8>, Origin, bool)> {
+/// The effective copy of a name: the workspace's first, else the extensions', else the builtin,
+/// and whether it shadows a lower copy.
+pub fn locate(root: &[u8], name: &[u8]) -> Option<(Source, Origin, bool)> {
     let [(ws, _), (ext, _)] = roots(root);
     let w = q(&[&ws, b"/", name, b".md"]);
     let e = q(&[&ext, b"/", name, b".md"]);
+    let has_builtin = builtin(name).is_some();
     if file_rhythm(&w) {
-        return Some((w, Origin::Workspace, file_rhythm(&e)));
+        return Some((
+            Source::File(w),
+            Origin::Workspace,
+            file_rhythm(&e) || has_builtin,
+        ));
     }
     if file_rhythm(&e) {
-        return Some((e, Origin::Extension, false));
+        return Some((Source::File(e), Origin::Extension, has_builtin));
     }
-    None
+    builtin(name).map(|body| (Source::Builtin(body), Origin::Builtin, false))
 }
 
 pub fn parse(text: &[u8], name: &[u8]) -> Parsed {
@@ -191,7 +234,7 @@ pub fn gate_ok(g: &[u8]) -> bool {
 }
 
 pub fn body(root: &[u8], name: &[u8]) -> Option<Vec<u8>> {
-    locate(root, name).and_then(|(f, _, _)| read_file(&f))
+    locate(root, name).and_then(|(source, _, _)| read(&source))
 }
 
 /// The effective names in list order, then, in file order, `skipped` for a file holding no
@@ -240,6 +283,14 @@ pub fn all(root: &[u8]) -> (Vec<Vec<u8>>, Skips) {
             }
         }
     }
+    let [(ws, _), (ext, _)] = roots(root);
+    for (name, _) in BUILTIN {
+        let w = q(&[&ws, b"/", name, b".md"]);
+        let e = q(&[&ext, b"/", name, b".md"]);
+        if !file_rhythm(&w) && !file_rhythm(&e) {
+            names.push(name.to_vec());
+        }
+    }
     (names, skipped)
 }
 
@@ -262,8 +313,8 @@ pub fn state(root: &[u8], unit: &[u8], last: Option<(&[u8], &[u8])>) -> Vec<u8> 
         .collect();
     let first = words.first().copied().unwrap_or_default();
     if words.len() == 3 && name_ok(words[0]) {
-        if let Some((file, _, _)) = locate(root, words[0]) {
-            if let Some(text) = read_file(&file) {
+        if let Some((source, _, _)) = locate(root, words[0]) {
+            if let Some(text) = read(&source) {
                 let p = parse(&text, words[0]);
                 let want: u64 = String::from_utf8_lossy(words[1]).parse().unwrap_or(0);
                 if let Some(i) = p.steps.iter().position(|(k, _, _)| *k == want) {
@@ -350,14 +401,14 @@ pub fn stamp_check(root: &[u8], value: &[u8]) -> Result<Vec<u8>, i32> {
     } else {
         None
     };
-    let Some((file, _, _)) = found else {
+    let Some((source, _, _)) = found else {
         return fail(q(&[
             b"ERROR: no such rhythm: ",
             name,
             b" (ctx rhythm list names them)",
         ]));
     };
-    let Some(text) = read_file(&file) else {
+    let Some(text) = read(&source) else {
         return fail(q(&[
             b"ERROR: no such rhythm: ",
             name,
@@ -446,5 +497,17 @@ mod tests {
     fn the_stamp_grammar_reads() {
         assert!(gate_ok(b"OPEN") && gate_ok(b"A_B+") && !gate_ok(b"Open") && !gate_ok(b""));
         assert!(name_ok(b"probe-1") && !name_ok(b"p.b"));
+    }
+
+    #[test]
+    fn the_builtin_authoring_rhythm_reads_and_shadows_nothing() {
+        let (source, origin, shadows) = locate(b"/nonexistent", b"authoring").unwrap();
+        assert_eq!(origin, Origin::Builtin);
+        assert!(!shadows);
+        let text = read(&source).unwrap();
+        let p = parse(&text, b"authoring");
+        assert!(p.defects.is_empty());
+        assert_eq!(p.steps.len(), 8);
+        assert!(locate(b"/nonexistent", b"nosuch").is_none());
     }
 }

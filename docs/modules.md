@@ -2,7 +2,7 @@
 
 `.contexture/ctx` is the engine: discovery, help assembly, dispatch, the run engine, and the hook runner. Modules declare; the engine assembles. A module teaches `ctx` a namespace of verbs, implicit hook points, or stream-compaction filters, and nothing in the engine changes when one is added.
 
-This page is the authoring contract: what to write, where it goes, and how to prove it works. The engine's own behavior (run guards, load paging, audit classes, the named looks) lives in `docs/the-engine.md`; the sections below point there instead of restating it.
+This page is the authoring contract: what to write, where it goes, and how to prove it works. Before you write, run `ctx extension guide [<topic>]` and follow the builtin `authoring` rhythm (`ctx rhythm show authoring`): the guide gives the stance and the no-code patterns, and this page gives the contract's depth. The engine's own behavior (run guards, load paging, audit classes, the named looks) lives in `docs/the-engine.md`; the sections below point there instead of restating it.
 
 ## Anatomy
 

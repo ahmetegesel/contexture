@@ -1,0 +1,73 @@
+ctx extension guide: the formats
+
+The extension source is a folder. Its manifest is the root declaration; the payload tree is what installs; the README, the tests, and the reference material never install. The guide names the shapes; the repository's docs give the full grammar.
+
+The extension manifest
+  # summary: one line naming the extension
+  # version: 0.1.0
+  # kind: feature
+  # part: module modules/bookmarks
+  # part: laws laws/bookmarks
+  # os: macos linux
+  # needs: go >=1.21 (version)
+  # container: bookmarks containers/bookmarks
+  # binary: modules/bookmarks/bin/bookmarks aarch64-apple-darwin dist/bookmarks-aarch64-apple-darwin
+  Every part line declares one installed path. kind is feature or driver; a driver adds # driver: and # format: and carries no module part. A # requires: line is refused.
+
+The module manifest
+  # summary: one line naming the module
+  # version: 0.1.0
+  # command: add scripts/add
+  # hook: load-end scripts/nudge
+  # filter: shrink scripts/shrink
+  # data-format: 1
+  # config: owner
+  # description:
+  # The module's preamble, running to the end of the file.
+  A command names the verb and its program. A slash path is relative to the module folder; a bare word is on the PATH and must be a declared need. Use {module} in an argument when a program needs the module folder's path.
+
+The help file
+  summary: one line the verb table shows
+  usage: ctx bookmarks add <url> [<title>]
+  help: one detail line; repeat for more
+  subcommand: list
+  usage: ctx bookmarks list
+  help: one line about the subcommand
+  Every command needs a help file; ctx extension check fails a command without one.
+
+The data file
+  key: <id>
+  field: url: required line
+  field: title: optional line
+  field: tags: optional line list
+  The data file declares the extension's own records and its key pattern. The namespace is the module's installed name; never declare it. The doorway's typed record verbs check these fields.
+
+The container declaration
+  description: "saved links"
+  minting: "generated"
+  fields: "url: required line"
+  fields: "title: optional line"
+  fields: "tags: optional line list"
+  A container line in the manifest points at this file. The install declares it with the extension as owner; agents write records through ctx store.
+
+The law fragment
+  # the bookmarks extension's law fragment
+  @append @laws
+  bookmarks-one-home: a bookmarks record lives in the bookmarks container, and its rhythm keeps the record in shape
+  Name the fragment after the extension and declare it as a laws part. A fragment may only append; @replace is refused. The compose merges it into the generated layer.
+
+The rhythm file
+  @rhythm bookmarks-flow
+  use when: a link is saved or reviewed
+  activation: propose
+  1. SAVE: the link and its title are agreed
+  2. READ: the link is read and a note is written
+  3. KEEP: the record lands in the bookmarks container
+  4. REFRESH: the harvest runs
+  The file name and the @rhythm name agree; the steps run 1 to N; a gate is uppercase letters, underscores, and plus.
+
+The install record
+  An install writes what it put in place, one record line per file and its mode, one line per installed module and original name, and the extension's name, version, and kind. The uninstall reads that record; a file it never recorded is not removed. Keep the extension tree limited to what the manifest declares.
+
+The check rows
+  ctx extension check reads the manifest, the declared files, the data file, the command help, the needs and binaries, and then a live run in a scratch workspace. The live run installs the candidate, reads each command's help, fires the hooks at their points, runs the filters on a sample, watches for writes outside the declared roots, and runs the uninstall with the keep and delete answers. A failure names its row and writes nothing in the workspace.

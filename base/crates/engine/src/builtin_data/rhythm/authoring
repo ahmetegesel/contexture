@@ -1,0 +1,11 @@
+@rhythm authoring
+  use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships
+  activation: propose
+  1. WHAT: the extension's purpose, the human it serves, and the language the work truly needs are settled in the interview with the human
+  2. DECLARE: the parts and their declarations are agreed with the human: commands, hooks, filters, data, needs, binaries, containers, laws, and rhythms
+  3. SKELETON: ctx extension new <name> --lang=<none|sh|python|go> writes the lightest starting folder, and the human sees it
+  4. BUILD: every declared part is written, and code is added only where the declarations cannot carry the act
+  5. CHECK: ctx extension check <folder> reads pass on every row, or each failing row names its fix and is fixed
+  6. TRY: the extension installs and runs in a scratch workspace on a real sample, before the human's own workspace changes
+  7. INSTALL: on the human's explicit go, ctx extension install <folder> puts the extension in the workspace and its declarations recompose
+  8. REFRESH: the harvest and the docs settle what the work taught, and ctx compose --check reads current

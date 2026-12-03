@@ -76,11 +76,12 @@ describe.concurrent('the bare base: the no-plugin boot and help surface', () => 
 });
 
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>\n";
+const AUTHORING = "authoring | builtin | use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships | activation: propose\n";
 
-describe.concurrent('the bare base: the rhythm list without rhythms (BG1)', () => {
-  it('[modules-r20] both rhythm roots absent print the select line alone rc0 with no stderr', async () => {
+describe.concurrent('the bare base: the rhythm list without own or installed rhythms (BG1)', () => {
+  it('[modules-r20] both rhythm roots absent print the builtin authoring line and the select line rc0 with no stderr', async () => {
     const r = await ctx(bare(), 'rhythm', 'list');
-    expect({ code: r.code, stdout: r.stdout, stderr: r.stderr }).toEqual({ code: 0, stdout: SELECT, stderr: '' });
+    expect({ code: r.code, stdout: r.stdout, stderr: r.stderr }).toEqual({ code: 0, stdout: `${AUTHORING}${SELECT}`, stderr: '' });
   });
 
   it('[modules-r20] empty rhythm roots print the same', async () => {
@@ -88,7 +89,7 @@ describe.concurrent('the bare base: the rhythm list without rhythms (BG1)', () =
     mkdirSync(join(sb, '.contexture/rhythms'));
     mkdirSync(join(sb, '.contexture/extensions/rhythms'), { recursive: true });
     const r = await ctx(sb, 'rhythm', 'list');
-    expect({ code: r.code, stdout: r.stdout, stderr: r.stderr }).toEqual({ code: 0, stdout: SELECT, stderr: '' });
+    expect({ code: r.code, stdout: r.stdout, stderr: r.stderr }).toEqual({ code: 0, stdout: `${AUTHORING}${SELECT}`, stderr: '' });
   });
 
   it('[modules-r20] an argument refuses rc1 with the usage line and the help pointer', async () => {

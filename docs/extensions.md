@@ -1,6 +1,6 @@
 # Extensions: the packaged unit
 
-An extension is a packaged, optional set of parts for a workspace. Modules are the mechanism (the authoring contract lives in `docs/modules.md`); an extension is the packaged unit: the exact extension-root overlay a workspace installs, plus the material that explains and tests it. The core stays zero-dependency: an extension declares its own needs and brings nothing the base must install.
+An extension is a packaged, optional set of parts for a workspace. Modules are the mechanism (the authoring contract lives in `docs/modules.md`); an extension is the packaged unit: the exact extension-root overlay a workspace installs, plus the material that explains and tests it. To author one, run `ctx extension guide [<topic>]` and follow the builtin `authoring` rhythm (`ctx rhythm show authoring`); this page is the packaged unit's contract. The core stays zero-dependency: an extension declares its own needs and brings nothing the base must install.
 
 ## Anatomy
 

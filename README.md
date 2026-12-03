@@ -108,7 +108,7 @@ Five modules ship inside `base/.contexture/modules/` and work out of the box wit
 
 - **`unit`**: Owns the unit record (state, backlog, journal, knowledge, audit, search, and lifecycle operations) over the storage layer.
 - **`lane`**: Manages isolated subagent dispatch lanes (`create`, `record`, `report`, `show`).
-- **`rhythm`**: Lists workspace and installed rhythms, displays a rhythm whole, and reports the rhythm in force with its next gate.
+- **`rhythm`**: Lists workspace, installed, and builtin rhythms, displays a rhythm whole, and reports the rhythm in force with its next gate.
 - **`store`**: Declares and manages schema-checked generic data containers through `ctx store`, and manages `storage.*` settings via `ctx store config` (the storage driver itself changes only through a driver extension's install and uninstall).
 - **`run`**: Provides the baseline diff, directory listing, and log compaction filters for `ctx run`.
 
@@ -124,7 +124,7 @@ Optional extensions live in `.contexture/catalog/` (with `./extensions/` as fall
 | `starter-rhythms` | feature | Starter work and debug rhythms to copy and edit into your team's own | [extensions/starter-rhythms/README.md](extensions/starter-rhythms/README.md) |
 | `git` | feature | Gitignore strategy, branch and worktree mechanics, and boot ground checks as a law-only module (explicit choice, never a default) | [extensions/git/README.md](extensions/git/README.md) |
 
-For full catalog notes, module aliasing, and reproducing declared extensions on a fresh clone, see [docs/adoption.md#the-module-catalog](docs/adoption.md#the-module-catalog) and [docs/extensions.md](docs/extensions.md). To author your own module or extension under the same contract, read [docs/modules.md](docs/modules.md).
+For full catalog notes, module aliasing, and reproducing declared extensions on a fresh clone, see [docs/adoption.md#the-module-catalog](docs/adoption.md#the-module-catalog) and [docs/extensions.md](docs/extensions.md). To author your own module or extension, run `ctx extension guide` and follow the built-in `authoring` rhythm (`ctx rhythm show authoring`); the contract's depth is in [docs/modules.md](docs/modules.md) and [docs/extensions.md](docs/extensions.md).
 
 ## Docs
 

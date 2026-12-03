@@ -12,6 +12,7 @@ const D = '2026-09-27';
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 const PROBE = 'probe | workspace | use when: the suite needs an index line | activation: propose';
 const EXTPROBE = 'extprobe | extension | use when: the suite needs an extension index line | activation: propose';
+const AUTHORING = 'authoring | builtin | use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships | activation: propose';
 const WARNING = 'WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n';
 const NAME_RULE = "ERROR: RHYTHM b declares @rhythm beta; a rhythm's file name and its @rhythm line must agree\n";
 const NONE = (u: string): string => `rhythm none in force in ${u}: the design loop runs until the human confirms a rhythm (ctx rhythm list)`;
@@ -50,7 +51,7 @@ async function loadPages(sb: string, slug: string): Promise<string> {
 describe.concurrent('ctx rhythm list: the rhythms over both roots', () => {
   it('V-d [modules-r20]: list prints the workspace rhythm, then the extension rhythm, then the select line', async () => {
     const r = await rh(rhythmStage('rhythm-list'), 'list');
-    expect([r.code, lines(r.stdout), r.stderr]).toEqual([0, [PROBE, EXTPROBE, SELECT], '']);
+    expect([r.code, lines(r.stdout), r.stderr]).toEqual([0, [PROBE, EXTPROBE, AUTHORING, SELECT], '']);
   });
 
   it('[modules-r20] a workspace work shadows the extension work: stdout is the work line, the debug line, and the select line', async () => {
@@ -61,7 +62,7 @@ describe.concurrent('ctx rhythm list: the rhythms over both roots', () => {
     const r = await rh(sb, 'list');
     expect([r.code, r.stdout, r.stderr]).toEqual([
       0,
-      ['work | workspace, shadows the extension copy | use when: the workspace work | activation: propose', 'debug | extension | use when: a failure needs root-cause | activation: propose', SELECT, ''].join('\n'),
+      ['work | workspace, shadows the extension copy | use when: the workspace work | activation: propose', 'debug | extension | use when: a failure needs root-cause | activation: propose', AUTHORING, SELECT, ''].join('\n'),
       '',
     ]);
   });
@@ -70,12 +71,38 @@ describe.concurrent('ctx rhythm list: the rhythms over both roots', () => {
     const sb = rhythmStage('rhythm-bg1');
     renameSync(join(sb, '.contexture/rhythms'), join(sb, '.contexture/rhythms.bg1'));
     const r = await rh(sb, 'list');
-    expect([r.code, lines(r.stdout), r.stderr]).toEqual([0, [EXTPROBE, SELECT], '']);
+    expect([r.code, lines(r.stdout), r.stderr]).toEqual([0, [EXTPROBE, AUTHORING, SELECT], '']);
   });
 
-  it('V-d BG1 [modules-r20]: both rhythm roots absent print the select line alone rc 0, no stderr', async () => {
+  it('V-d BG1 [modules-r20]: both rhythm roots absent print the builtin authoring line and the select line rc 0, no stderr', async () => {
     const r = await rh(stage('posix', 'rhythm-none'), 'list');
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, `${SELECT}\n`, '']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, `${AUTHORING}\n${SELECT}\n`, '']);
+  });
+
+  it('[modules-r20] the builtin authoring rhythm lists after both roots, shows whole, stamps, and is shadowed by a workspace or extension copy', async () => {
+    const sb = stage('posix', 'rhythm-builtin');
+    const base = await rh(sb, 'list');
+    expect([base.code, lines(base.stdout), base.stderr]).toEqual([0, [AUTHORING, SELECT], '']);
+    const body = await rh(sb, 'show', 'authoring');
+    expect([body.code, body.stderr]).toEqual([0, '']);
+    expect(body.stdout.startsWith('@rhythm authoring\n')).toBe(true);
+    expect(body.stdout).toContain('8. REFRESH:');
+    await seedUnit(sb, 'builtin-u');
+    const stamped = await unit(sb, 'record', 'builtin-u', '--what=a builtin stamp', '--rhythm=authoring 1 WHAT', `--slug=${D}-builtin-1`);
+    expect([stamped.code, stamped.stderr]).toEqual([0, '']);
+    expect(stamped.stdout).toContain('rhythm: authoring at 1 WHAT; next gate: 2 DECLARE');
+    expect((await rh(sb, 'current', 'builtin-u')).stdout).toContain('rhythm in force: authoring at 1 WHAT');
+
+    ws(sb, 'authoring', rhythm('authoring', 'the workspace replaces the builtin flow', [['WHAT', 'the workspace what']]));
+    const shadowed = await rh(sb, 'list');
+    expect(lines(shadowed.stdout)).toContain('authoring | workspace, shadows the builtin copy | use when: the workspace replaces the builtin flow | activation: propose');
+    expect(lines(shadowed.stdout).filter((l) => l.startsWith('authoring | '))).toHaveLength(1);
+    expect(lines(shadowed.stdout)).not.toContain(AUTHORING);
+    expect((await rh(sb, 'show', 'authoring')).stdout).toContain('the workspace replaces the builtin flow');
+
+    ext(sb, 'authoring', rhythm('authoring', 'the installed replaces the builtin flow', [['WHAT', 'the installed what']]));
+    const both = await rh(sb, 'list');
+    expect(lines(both.stdout)).toContain('authoring | workspace, shadows the extension and builtin copies | use when: the workspace replaces the builtin flow | activation: propose');
   });
 
   it('[modules-r20, modules-r-6l2ti] each planted grammar defect warns once on stderr naming the rhythm, its origin, and the defect, rc 0, every rhythm still listed by its file name; a missing activation reads propose with no warning; a shadowed copy is never checked; a file without an @rhythm line is skipped with its warning', async () => {
@@ -101,6 +128,7 @@ describe.concurrent('ctx rhythm list: the rhythms over both roots', () => {
       'nostep | workspace | use when: u | activation: propose',
       'nouse | workspace | use when: (missing) | activation: propose',
       'shady | workspace, shadows the extension copy | use when: u | activation: propose',
+      AUTHORING,
       SELECT,
     ]);
     expect(lines(r.stderr)).toEqual([
@@ -123,7 +151,7 @@ describe.concurrent('ctx rhythm list: the rhythms over both roots', () => {
     const sb = stage('posix', 'rhythm-nested');
     ws(sb, 'nested', '@rhythm nested\n  use when: u\n  1. GO: g\n    1. a numbered prose line\n  2. END: e\n');
     const r = await rh(sb, 'list');
-    expect([r.code, lines(r.stdout)]).toEqual([0, ['nested | workspace | use when: u | activation: propose', SELECT]]);
+    expect([r.code, lines(r.stdout)]).toEqual([0, ['nested | workspace | use when: u | activation: propose', AUTHORING, SELECT]]);
     expect(r.stderr).toBe("rhythm list: warning: nested (workspace): step 1 gate 'a numbered prose line' is outside the stamp grammar\n");
   });
 
@@ -135,7 +163,7 @@ describe.concurrent('ctx rhythm list: the rhythms over both roots', () => {
     ws(sb, 'skipped-flow', '@rhythm skipped-flow\n  use when: u\n  1. GO: the gate\n');
     ws(sb, 'badname-flow', '@rhythm badname-flow\n  use when: u\n  1. GO: the gate\n');
     const r = await rh(sb, 'list');
-    expect([r.code, lines(r.stdout)]).toEqual([0, ['badname-flow | workspace | use when: u | activation: propose', 'skipped-flow | workspace | use when: u | activation: propose', SELECT]]);
+    expect([r.code, lines(r.stdout)]).toEqual([0, ['badname-flow | workspace | use when: u | activation: propose', 'skipped-flow | workspace | use when: u | activation: propose', AUTHORING, SELECT]]);
     expect(lines(r.stderr)).toEqual([
       'rhythm list: warning: dotted.flow (workspace): the file name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash), so it never lists',
       'rhythm list: warning: my flow (extension): the file name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash), so it never lists',

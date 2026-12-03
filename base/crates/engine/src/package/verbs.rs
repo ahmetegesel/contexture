@@ -168,7 +168,7 @@ fn repo_root(
     }
 }
 
-const HELP: &[u8] = b"ctx extension: install, update, or remove an extension through the core extension installer, each only on the human's explicit go at the act, which the verb never checks, or search and inspect the declared, installed, and catalog extensions; new writes a skeleton and check reads an extension source folder; search and info read the local folders and the cache, and --fetch fetches into the cache on the human's go\n\nusage:\n";
+const HELP: &[u8] = b"ctx extension: install, update, or remove an extension through the core extension installer, each only on the human's explicit go at the act, which the verb never checks, or search and inspect the declared, installed, and catalog extensions; new writes a skeleton and check reads an extension source folder; guide reads the built-in authoring guide in layers; search and info read the local folders and the cache, and --fetch fetches into the cache on the human's go\n\nusage:\n";
 
 const INSTALL_HELP: &[u8] = b"usage: ctx extension install [<extension>] [--as=<module>=<alias>|--as=container:<name>=<alias>]... [--keep-data|--delete-data] [--backup-old|--delete-old] [--driver-config=<key>=<value>]...
 installs or updates the extension into this workspace's extension root through the core extension installer, records it, runs its lifecycle actions, and recomposes the law layer
@@ -297,6 +297,8 @@ the extension and the workspace are not written: the live run's scratch is remov
 a data file root, namespace, or suffix that yields a file name Windows cannot store (a reserved device name, a trailing dot, or a colon) warns rather than refuses, since the reader refuses none and a refusal would lock existing data
 exit codes: 0 every check passes; 1 a check fails, or the folder or its manifest is absent; 2 the check's scratch cannot be made
 ";
+
+const GUIDE_HELP: &[u8] = super::guide::HELP;
 
 /// One extension run's answers, as the shell exported them to the installer and uninstaller.
 struct Answers {
@@ -458,6 +460,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
             crate::help_texts::PACKAGE_SEARCH,
             crate::help_texts::PACKAGE_CATALOG,
             crate::help_texts::PACKAGE_INFO,
+            crate::help_texts::PACKAGE_GUIDE,
             crate::help_texts::PACKAGE_NEW,
             crate::help_texts::PACKAGE_CHECK,
         ] {
@@ -470,11 +473,11 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
     match verb {
         Some(
             b"install" | b"uninstall" | b"update" | b"list" | b"search" | b"catalog" | b"info"
-            | b"new" | b"check",
+            | b"guide" | b"new" | b"check",
         )
         | None => {}
         Some(other) => {
-            return refuse(1, &q(&[b"extension: unknown sub-verb: ", other, b" (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension search, ctx extension catalog, ctx extension info, ctx extension new, or ctx extension check)"]));
+            return refuse(1, &q(&[b"extension: unknown sub-verb: ", other, b" (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension search, ctx extension catalog, ctx extension info, ctx extension guide, ctx extension new, or ctx extension check)"]));
         }
     }
     let verb = verb.unwrap_or_default();
@@ -487,6 +490,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
             b"list" => LIST_HELP,
             b"search" => SEARCH_HELP,
             b"catalog" => CATALOG_HELP,
+            b"guide" => GUIDE_HELP,
             b"new" => NEW_HELP,
             b"check" => CHECK_HELP,
             _ => INFO_HELP,
@@ -500,6 +504,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         ),
         b"new" => super::authoring::new(rest),
         b"check" => super::authoring::check(d, rest),
+        b"guide" => super::guide::run(rest),
         b"list" => p.list(),
         b"update" => p.update(rest),
         b"search" => p.search(rest),

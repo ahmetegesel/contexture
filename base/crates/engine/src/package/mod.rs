@@ -22,6 +22,7 @@ mod cache;
 mod decls;
 mod driver;
 mod git;
+mod guide;
 mod install;
 pub mod manifest;
 pub(crate) mod needs;

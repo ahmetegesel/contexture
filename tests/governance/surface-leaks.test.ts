@@ -33,7 +33,11 @@ function surfaceFiles(root: string): string[] {
   // the builtin verbs' help bytes ship inside the binary, so a leak in them is a shipped surface too
   const table = join(root, 'base/crates/engine/src/builtin_data');
   const builtin = existsSync(table) ? walk(table).filter((f) => !f.endsWith('.md')) : [];
-  return [...new Set([...fixed, ...named, ...rhythms, ...work, ...builtin])].sort();
+  // the extension guide's layers ship inside the binary and are read by agents, so their
+  // sources join the same census as the builtin table
+  const guide = join(root, 'base/crates/engine/src/package/guide');
+  const guided = existsSync(guide) ? walk(guide).filter((f) => !f.endsWith('.md')) : [];
+  return [...new Set([...fixed, ...named, ...rhythms, ...work, ...builtin, ...guided])].sort();
 }
 
 const scanText = (key: string, body: string): Hit[] => body.split('\n').filter(leaks).map((line) => ({ key, line }));
@@ -182,7 +186,7 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
   it('the file walk reads the loader, ONBOARDING, the core law source, every laws and module file, and every shipped rhythm, by directory, above its floor', () => {
     const rel = files.files.map((f) => relative(ROOT, f));
     expect(rel.length).toBeGreaterThanOrEqual(FILE_FLOOR);
-    for (const must of ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md', 'base/.contexture/modules/unit/laws', 'base/.contexture/modules/unit/module', 'base/.contexture/modules/lane/laws', 'extensions/docs-discipline/.contexture/extensions/modules/docs/laws', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md', DOCS_WORK]) {
+    for (const must of ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md', 'base/.contexture/modules/unit/laws', 'base/.contexture/modules/unit/module', 'base/.contexture/modules/lane/laws', 'extensions/docs-discipline/.contexture/extensions/modules/docs/laws', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md', 'base/crates/engine/src/package/guide/stance', 'base/crates/engine/src/package/guide/example', 'base/crates/engine/src/builtin_data/rhythm/authoring', DOCS_WORK]) {
       expect(rel).toContain(must);
     }
   });
@@ -242,6 +246,14 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
     const file = join(copy, rel);
     appendFileSync(file, `# help: the planted line names ${FALLBACK_ROOT}/<unit>\n`);
     const line = `# help: the planted line names ${FALLBACK_ROOT}/<unit>`;
+    expect(remainder(scanFiles(copy).hits)).toEqual([{ key: rel, line }]);
+  });
+
+  it('a planted line in the guide sources reads exactly one remainder, since the guide ships agent facing text', () => {
+    const copy = copyFiles('surface-leaks-guide');
+    const rel = 'base/crates/engine/src/package/guide/stance';
+    const line = `planted: the record lives under ${RECORD_ROOT}/<unit>`;
+    appendFileSync(join(copy, rel), `${line}\n`);
     expect(remainder(scanFiles(copy).hits)).toEqual([{ key: rel, line }]);
   });
 });

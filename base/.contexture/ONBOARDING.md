@@ -51,6 +51,7 @@
   extension toolchain-filters: the toolchain filter pack: pytest, vitest and jest, cargo test, go test, and compiler error filters for `ctx run`; install it when the workspace runs those toolchains, and adopt only the filters its streams match.
   extension starter-rhythms: the starter work and debug rhythms, to copy and edit into the workspace's own; install it when no team rhythm emerged from the instruction stack.
   extension git: the git management discipline: the gitignore strategy, the branch and worktree mechanics, and the boot ground check, as a module with its laws and no verbs; a choice with no default, install it when the workspace is a git repository and wants those mechanics; the docs-discipline change-aware checks need git the tool either way.
+  authoring: to add an extension, run `ctx extension guide` and follow the builtin `authoring` rhythm (`ctx rhythm show authoring`): settle what it is and its language, agree the declarations, start from `ctx extension new`, build, check, try in a scratch workspace, then install on the human's go and refresh; the repository's docs/modules.md and docs/extensions.md carry the depth.
 
 @propose
   the flow collapses into ONE confirmation pause before any workspace configuration write or extension install; every verdict journals into the adoption record

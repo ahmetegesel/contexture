@@ -15,17 +15,24 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut out = Vec::new();
     let mut err = Vec::new();
     for name in &names {
-        let Some((file, origin, shadows)) = rhythm::locate(root, name) else {
+        let Some((source, origin, shadows)) = rhythm::locate(root, name) else {
             continue;
         };
-        let Some(text) = std::fs::read(String::from_utf8_lossy(&file).into_owned()).ok() else {
+        let Some(text) = rhythm::read(&source) else {
             continue;
         };
         let p = rhythm::parse(&text, name);
-        let shown: &[u8] = if shadows {
-            b"workspace, shadows the extension copy"
-        } else {
-            origin.name()
+        let shown: &[u8] = match origin {
+            rhythm::Origin::Workspace if shadows && rhythm::builtin_present(name) => {
+                if rhythm::extension_present(root, name) {
+                    b"workspace, shadows the extension and builtin copies"
+                } else {
+                    b"workspace, shadows the builtin copy"
+                }
+            }
+            rhythm::Origin::Workspace if shadows => b"workspace, shadows the extension copy",
+            rhythm::Origin::Extension if shadows => b"extension, shadows the builtin copy",
+            other => other.name(),
         };
         let use_when: &[u8] = if p.use_when.is_empty() {
             b"(missing)"

@@ -1,0 +1,50 @@
+ctx extension guide: the Go bookmarks example
+
+This example adds a bookmarks extension with two commands and a shared container. It is a feature extension with one module, written in Go. It ships source first and prebuilt binaries when the author builds them.
+
+1. Start from the skeleton.
+  ctx extension new bookmarks --lang=go
+  The skeleton writes the manifest, the module, the data file, the law, the help, and main.go. It passes ctx extension check before any edit.
+
+2. Declare the container.
+  containers/bookmarks:
+    description: "saved links"
+    minting: "generated"
+    fields: "url: required line"
+    fields: "title: optional line"
+    fields: "tags: optional line list"
+  Add to the manifest: # container: bookmarks containers/bookmarks
+
+3. Declare the commands.
+  modules/bookmarks/module:
+    # command: add go run {module}/main.go add
+    # command: list go run {module}/main.go list
+  help/add:
+    summary: save a link
+    usage: ctx bookmarks add <url> [<title>]
+    help: records the link in the shared bookmarks container
+  help/list:
+    summary: list saved links
+    usage: ctx bookmarks list
+    help: prints every saved link in the shared container
+
+4. Write the program.
+  main.go reads the subcommand from os.Args[1]. add takes a URL and an optional title, runs the ctx binary named by CTX_BIN with store put bookmarks --url=<url> --title=<title>, and prints the new id. list runs the same binary with store list bookmarks and prints its lines. The program names no storage path, and the store checks every field against the declaration. A refusal prints the store's line and exits 2.
+
+5. Check and try.
+  ctx extension check ./bookmarks
+  The check reads every row, installs the extension in a scratch workspace, reads each command's help, fires the hooks, and runs the commands on a sample. A pass is the contract; a real save and list in the scratch is the proof.
+
+6. Ship it.
+  go build -o dist/bookmarks-aarch64-apple-darwin ./...
+  Repeat for each platform you support and add one # binary: line per platform, replacing the command's go run with the installed binary path:
+    # binary: modules/bookmarks/bin/bookmarks aarch64-apple-darwin dist/bookmarks-aarch64-apple-darwin
+    # command: add bin/bookmarks add
+    # command: list bin/bookmarks list
+  When every platform you support ships a binary, drop the go need; the source stays in the repository for the author's build, not as an install need. When source is the fallback, keep the need. The check still passes and the scratch try still runs.
+
+7. Install on the human's go.
+  ctx extension install ./bookmarks
+  The preview prints the commands, the container, and the needs before any write. The human sees it, says go, and the extension lands. Then run ctx bookmarks add and ctx bookmarks list in the workspace.
+
+The example uses a container because the bookmarks are shared with agents. If the bookmarks were private state, the program would use ctx _data and no container; if the work were a review process, it would be a rhythm and no code.

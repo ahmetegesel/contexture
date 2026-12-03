@@ -1,0 +1,38 @@
+ctx extension guide: the building blocks
+
+Each block is a place a need can land. Choose the one that carries the need, then combine only what the work uses.
+
+Containers and records
+  A container is a declared, shared record type. Declare it once with a description, a minting rule, and its fields, then write records through ctx store. Agents and the extension read and write the same records, and every write is checked against the declaration. A container is shared on purpose; keep private state in the drawer instead. The store keeps each record's ref list, the full addresses its work depends on.
+  A record in a container is the workspace's memory of that kind of thing: a note, a decision, a booking, a reading. Fields give it shape; a law or a rhythm keeps it in shape.
+
+Rules
+  A rule is a law fragment the extension contributes. The compose merges it into the generated layer every agent boots on, so a rule is how a convention binds future work. Write one clause per convention, name the artifact it governs, and keep it short enough to obey. A law that only describes the extension belongs in its module description; a law that must change behavior belongs under @laws or the section it governs.
+
+Rhythms
+  A rhythm is a named order of gates for a kind of work. use when states the trigger, activation says propose or auto, and each numbered step names the gate and its outcome. ctx rhythm list shows the effective rhythms with their origins, ctx rhythm show prints one whole, and ctx rhythm current names the one in force with its next gate. A rhythm replaces task progression only; the record invariants still hold.
+  The builtin authoring rhythm is the extension flow. A workspace or extension rhythm named authoring shadows it, so a team can replace the flow without losing the name.
+
+The loader
+  The loader is the agent's every-turn file. Its first move composes or verifies the generated law layer from the core law and the installed modules, then loads that layer whole. The generated layer is built, never edited. ctx compose --check writes nothing and reads a stale layer as rc 1; a default run rewrites only when the bytes differ. A law fragment and its module manifest are inputs; the layer is the output.
+
+Commands
+  A command is a public verb. Declare it in the module manifest, write its help file, and point it at a program. The program may be a path inside the module or a bare word on the PATH, and any language works. The engine execs it directly; the executable bit is part of the declaration. A command is the interface: agents address it, never a file path. The module installs under its name, or under <extension>-<module> when the name is taken; teach the installed name in usage and help.
+
+Hooks
+  A hook runs at a point in the engine's work: stamp, task-landing, close, load-pre, load-post, load-end, refresh, or the lifecycle points install, uninstall, and upgrade. Declare it with its point and program. Point hooks run in discovery order; a failing hook warns unless it declares itself blocking. A point hook and a module part hook carry their own module identity, and an extension hook carries the extension's name, so each reaches its own data and no other's. A hook is for automatic work at a point, never a second command.
+
+Filters
+  A filter shortens a command's captured output for ctx run. Declare it with a name, a program, and a rules file; the program reads the stream on stdin, gets the wrapped command's exit code in COMPACT_EXIT, and writes the shortened output. Any language works. When two filters claim one command, the first by order serves with a warning, and run.filter-prefer names the winner.
+
+References
+  A reference points at one exact thing by its full address: an owner, a hash sign, and a path. A record entry, a finding, a lane report, a store record, a corpus entity, and a workspace file each have a shape. A vague mention is not a reference. An extension that keeps records should carry refs where its work depends on another artifact, and its own get verb decides what it exposes.
+
+Search
+  ctx search asks every module that carries a search verb, one group per module. An extension's private data stays out of it; expose what the workspace should find through a command or a search verb. The store searches the containers agents share.
+
+Units and lanes
+  A unit is a scope of work with a state, a backlog, a journal, and settled findings. A lane is a subagent dispatch with its own recipe, journal, and report inside the unit. An extension serves work; it does not write the record. If the work needs a durable scope or a repeatable dispatch, contribute a law, a rhythm, or a container, and let the unit and lane modules own the artifacts.
+
+The drawer
+  The drawer is the extension's own data area. A module's programs reach it through ctx _data, a private doorway the engine answers before discovery and names in no help, law, or list. The caller is the module ctx started, known by CTX_MODULE and CTX_MODULE_DIR, so an extension never names its own storage and a program ctx did not start is refused. The doorway offers get, put, list, delete, batch, scan, search, root, and fields, plus typed record verbs checked against the data file's fields; every write is safe on its own, and a conditional write refuses when another run changed the value. Raw durable data belongs in the main store first; a cache or index beside it is the extension's own and must be rebuildable.

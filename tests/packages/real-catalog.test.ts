@@ -12,6 +12,7 @@ import { firstByteDifference } from '../support/tree';
 const sandbox = () => stage('posix', 'pkg-catalog');
 const PLUGINS = ['docs-discipline', 'ast-doc-graph', 'toolchain-filters', 'starter-rhythms', 'git'] as const;
 const manifest = (p: string): string => join(ROOT, 'extensions', p, 'manifest');
+const AUTHORING = 'authoring | builtin | use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships | activation: propose';
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 
 describe.concurrent('the real catalog installs by catalog name through ctx extension', () => {
@@ -61,13 +62,14 @@ describe.concurrent('the real catalog installs by catalog name through ctx exten
 
   it('[plugins-r6, modules-r20] starter-rhythms puts work and debug in the rhythm list with their use-when and activation', async () => {
     const sb = sandbox();
-    expect(out(await ctx(sb, 'rhythm', 'list'))).toBe(SELECT);
+    expect(out(await ctx(sb, 'rhythm', 'list'))).toBe(`${AUTHORING}\n${SELECT}`);
     expect((await install(sb, catalogCopy(sb, 'starter-rhythms'))).code).toBe(0);
     const listed = await ctx(sb, 'rhythm', 'list');
     expect([listed.code, listed.stderr]).toEqual([0, '']);
     expect(out(listed).split('\n')).toEqual([
       'debug | extension | use when: a failure needs root-cause: a bug, a flaky test, an unexpected behavior | activation: propose',
       'work | extension | use when: a work request arrives and no other rhythm matches | activation: auto',
+      AUTHORING,
       SELECT,
     ]);
   });

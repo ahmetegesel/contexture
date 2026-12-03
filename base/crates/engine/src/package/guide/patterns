@@ -1,0 +1,25 @@
+ctx extension guide: patterns that need no code
+
+These three extensions are declarations only. Start from ctx extension new <name> --lang=none, then shape the manifest, the container, the law, and the rhythm. ctx extension check proves the declarations; no program is written.
+
+1. The shared notebook
+  What it makes: a shaped place for notes the whole workspace can read and write.
+  Container: notes, with title required line, body required block, status optional line one-of OPEN|DONE default OPEN.
+  Rule: every note names its source and its status; a DONE note keeps the body that closed it.
+  Rhythm: notes-flow, use when a note is captured or worked, with gates CAPTURE, TRIAGE, WORK, CLOSE, REFRESH. CAPTURE lands the record through ctx store; TRIAGE sets status; WORK adds the body; CLOSE sets DONE and adds the closing ref; REFRESH harvests what the notes taught.
+  Install: the none skeleton plus these declarations. Agents use ctx store put, list, set, and search. No code runs.
+
+2. The weekly review
+  What it makes: a repeatable review that ends in a decision, not a pile of notes.
+  Container: reviews, with week required line, decision required block, owner optional line.
+  Rule: a review record is opened before the review and closed only with a decision and its refs.
+  Rhythm: weekly-review, use when the week turns, with gates PREPARE, GATHER, DECIDE, RECORD, REFRESH. PREPARE names the question; GATHER brings the evidence; DECIDE takes the human's verdict; RECORD lands one reviews record through ctx store; REFRESH harvests the decision.
+  Install: a container, a law, and a rhythm. The agent runs the rhythm and writes the record; no program is written.
+
+3. The convention keeper
+  What it makes: a workspace convention that survives a fresh context.
+  Rule: one clause under @laws states the convention, the artifact it governs, and the check that proves it. Keep it to a sentence the next agent can obey.
+  Rhythm: convention-check, use when a convention is added or questioned, with gates STATE, CHECK, FIX, RECORD, REFRESH. STATE reads the current rule; CHECK runs its proof; FIX lands the smallest change; RECORD journals the verdict; REFRESH harvests it.
+  Install: a law fragment and a rhythm, no container and no code. The proof may be a command the workspace already runs; the rhythm names it, never rewrites it.
+
+A pattern may combine these: a container gives the records, a law keeps them true, and a rhythm makes the work repeat. If a step needs to run something no command provides, that is the moment to add a module and code, not before.
