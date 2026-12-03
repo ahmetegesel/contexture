@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -26,6 +27,7 @@ const bare = (sb: string, env: Record<string, string> = {}): Promise<Run> => run
 const confPath = (sb: string): string => join(sb, '.contexture', 'config');
 const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8') : '');
 const cache = (sb: string): string => join(sb, '.contexture', 'tmp', 'cache');
+const cacheKey = (url: string): string => createHash('sha256').update(url).digest('hex');
 const moduleDir = (sb: string, module: string): string => join(sb, '.contexture', 'extensions', 'modules', module);
 const moduleVersion = (sb: string, module: string): string =>
   /^# version: (.*)$/m.exec(readFileSync(join(moduleDir(sb, module), 'module'), 'utf8'))?.[1] ?? '';
@@ -493,7 +495,7 @@ describe('extension search and info: every catalog, the cache, and the fetch', (
     expect(r.stdout).toContain(`catalog one: owner/catalog@v1 at ${c1} (3 entries)`);
     expect(r.stdout).toContain('catpkg@one (1.0.0, feature) [installed 1.0.0] [probe: ready] ./catpkg');
     expect(r.stdout).toContain('catpkg2@one (1.0.0, feature) [not installed] [probe: ready] ./catpkg2');
-    expect(r.stdout).toContain('extsrc@one [not cached]');
+    expect(r.stdout).toContain('extsrc@one [not installed] [not cached]');
     expect(r.stdout).toContain('the cache holds no \'extsrc\' tree; run ctx extension info extsrc@one --fetch (on the human\'s go) to fetch it');
     expect(r.stdout).toContain('offpkg@official (2.0.0, feature) [installed 2.0.0] [probe: ready]');
     expect(r.stdout).toContain('search: 5 entries (4 held, 1 not cached)');
@@ -553,7 +555,7 @@ describe('extension search and info: every catalog, the cache, and the fetch', (
     expect(wet.stdout).toContain('catpkg@one');
     expect(wet.stdout).toContain('catpkg2@one');
     expect(wet.stdout).toContain('offpkg@official');
-    expect(wet.stdout).toContain('extsrc@one [not cached]');
+    expect(wet.stdout).toContain('extsrc@one [not installed] [not cached]');
     expect(wet.stdout).toContain('search: 4 entries (3 held, 1 not cached)');
     expect(existsSync(join(cache(sb), 'git'))).toBe(true);
   });
@@ -571,14 +573,46 @@ describe('extension search and info: every catalog, the cache, and the fetch', (
     expect(r.stdout).toContain("the extension 'catpkg' is in more than one catalog (one, two); name it catpkg@<catalog>");
     const js = await run(sb, ['extension', 'search', 'catpkg', '--json'], env);
     expect(JSON.parse(js.stdout).ambiguous).toEqual([{ name: 'catpkg', catalogs: ['one', 'two'] }]);
+    const unrelated = await run(sb, ['extension', 'search', 'catpkg2'], env);
+    expect([unrelated.code, unrelated.stderr]).toEqual([0, '']);
+    expect(unrelated.stdout).toContain('catpkg2@one');
+    expect(unrelated.stdout).not.toContain('more than one catalog');
+  });
+
+  it('[the-engine-r22] a configured catalog named local keeps name@local, and a source leaving its folder or a malformed manifest is never read as ready', async () => {
+    const sb = stage('posix', 'catalog-search-edges');
+    writeExt(join(sb, '.contexture', 'catalog', 'localpkg'), 'localpkg', 'localpkg', '9.9.9');
+    const cat = join(sb, 'cat');
+    mkdirSync(cat, { recursive: true });
+    writeExt(join(sb, 'outside', 'pkg'), 'pkg', 'pkg', '1.0.0');
+    mkdirSync(join(cat, 'bad'), { recursive: true });
+    put(join(cat, 'bad', 'manifest'), 'not a manifest\n');
+    put(join(cat, 'catalog'), 'pkg ./../outside/pkg An escaping source\nbad ./bad A malformed manifest\n');
+    put(confPath(sb), `catalog.official: none\ncatalog.local: ${cat}\n`);
+    const env = { CTX_CACHE: cache(sb) };
+    const s = await run(sb, ['extension', 'search'], env);
+    expect([s.code, s.stderr]).toEqual([0, '']);
+    expect(s.stdout).toContain('localpkg [local]');
+    expect(s.stdout).toContain('pkg@local [local]');
+    expect(s.stdout).toContain("the catalog source './../outside/pkg' leaves the catalog folder");
+    expect(s.stdout).toContain('bad@local [local] [not installed] [unreadable manifest] ./bad');
+    expect(s.stdout).toContain('malformed extension manifest: line 1: not a # header line');
+    expect(s.stdout).not.toContain('pkg@local (1.0.0');
+    const esc = await from(sb, 'pkg@local', env);
+    expect(esc.code).toBe(1);
+    expect(esc.stderr).toContain("source './../outside/pkg' leaves the catalog folder");
+    expect(confText(sb)).not.toContain('extension.pkg:');
   });
 
   it('[the-engine-r22] info reads the manifest from the cache with no fetch, names the fetch for an outside tree, and fetches it on --fetch', async () => {
     const sb = stage('posix', 'catalog-info-cache');
-    put(confPath(sb), 'catalog.one: owner/catalog@v1\n');
+    put(confPath(sb), 'catalog.official: none\ncatalog.one: owner/catalog@v1\ncatalog.two: owner/catalog2@v1\n');
     const env = { CTX_CACHE: cache(sb), ...catalog.env };
     const c1 = catalog.sha('v1');
     expect((await from(sb, 'catpkg@one', env)).code).toBe(0);
+    const namedFetch = await run(sb, ['extension', 'info', 'catpkg@one', '--fetch'], env);
+    expect([namedFetch.code, namedFetch.stderr]).toEqual([0, '']);
+    expect(existsSync(join(cache(sb), 'git', cacheKey('https://github.com/owner/catalog2')))).toBe(false);
     const blank = join(sb, '.contexture', 'tmp', 'blank-gitconfig');
     writeFileSync(blank, '');
     const offline = { ...env, GIT_CONFIG_GLOBAL: blank };

@@ -63,6 +63,25 @@ fn base(p: &[u8]) -> &[u8] {
     p.rsplit(|&c| c == b'/').next().unwrap_or(p)
 }
 
+/// The path a catalog's `./<sub>` names, when it stays under the catalog's own root: a catalog
+/// file is fetched from a repository, so an entry source may not step out of its folder with
+/// `..`. The path is logical, as the shell's cd reads it; a symlink inside the folder is the
+/// remaining limit, shared with every other folder source.
+fn catalog_inside(root: &[u8], sub: &[u8]) -> Option<Vec<u8>> {
+    let root = ctx_storage::sys::logical(root);
+    let p = ctx_storage::sys::logical(&q(&[&root, b"/", sub]));
+    if p == root {
+        return None;
+    }
+    let inside = if root.as_slice() == b"/" {
+        p.first() == Some(&b'/')
+    } else {
+        p.strip_prefix(root.as_slice())
+            .is_some_and(|rest| rest.first() == Some(&b'/'))
+    };
+    inside.then_some(p)
+}
+
 /// A pin as a list line words it: 'nothing' when the side carries none.
 fn shown_pin(p: &[u8]) -> &[u8] {
     if p.is_empty() {
@@ -237,7 +256,7 @@ exit codes: 0 pinned, moved, or up to date; 1 a malformed or unknown catalog, th
 
 const SEARCH_HELP: &[u8] = b"usage: ctx extension search [<text>] [--fetch] [--probe|--no-probe] [--json]
 lists every entry of every catalog: the workspace's local catalog folders first, then the configured catalogs in file order, then the official catalog; no text lists all, and <text> filters case-insensitively over the name, name@<catalog>, catalog, description, and source
-readiness prints only for an entry whose tree the cache or the local folder holds: its version, kind, os, needs resolved to found and met, and the declared probe (not run unless --probe); an entry the cache does not hold prints not cached, naming ctx extension info <name>@<catalog> --fetch; a configured catalog the cache does not hold prints its name and the act that caches it
+readiness prints only for an entry whose tree the cache or the local folder holds: its version, kind, os, needs resolved to found and met, and the declared probe (not run unless --probe); an entry the cache does not hold prints not cached, naming ctx extension info <name>@<catalog> --fetch; a held tree whose manifest cannot be read prints unreadable manifest with the parse error; a configured catalog the cache does not hold prints its name and the act that caches it
 a configured entry is addressed name@<catalog>; a name in more than one configured catalog is named with both and the name@<catalog> form; a local entry stays the bare name, since the installer reads the local folder first
 --fetch: fetch each configured catalog's list into the per machine cache, on the human's explicit go at the act; the verb checks no go; it fetches no outside entry's tree, so readiness still shows what the cache already holds
 --probe: run each listed cached entry's declared probe, extension code, on the human's explicit go at the act; the verb checks no go
@@ -345,6 +364,9 @@ struct CatalogView {
     note: Vec<u8>,
     failed: bool,
     default: bool,
+    /// The workspace's own local catalog folders, the pseudo catalog the listing reads first;
+    /// a configured catalog named local is a distinct view and its rows take name@local.
+    workspace_local: bool,
 }
 
 /// One search row before it prints: the resolved entry, its probe answer, its needs answers,
@@ -372,6 +394,9 @@ struct EntryView {
     manifest: Option<Manifest>,
     note: Vec<u8>,
     failed: bool,
+    /// The workspace's local catalog folders (the bare-name address), not a configured catalog
+    /// that happens to be named local.
+    workspace_local: bool,
 }
 
 struct P<'a> {
@@ -853,7 +878,19 @@ impl P<'_> {
         label: &[u8],
     ) -> Result<Target, i32> {
         let t = if let Some(sub) = src.strip_prefix(b"./") {
-            let found = q(&[root, b"/", sub]);
+            let Some(found) = catalog_inside(root, sub) else {
+                return Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": the catalog '",
+                        addr,
+                        b"' source './",
+                        sub,
+                        b"' leaves the catalog folder",
+                    ]),
+                ));
+            };
             if !is_dir(&found) {
                 return Err(refuse(
                     1,
@@ -1248,6 +1285,7 @@ impl P<'_> {
             note: Vec::new(),
             failed: false,
             default: false,
+            workspace_local: true,
         }
     }
 
@@ -1271,6 +1309,7 @@ impl P<'_> {
             note: Vec::new(),
             failed: false,
             default: row.default,
+            workspace_local: false,
         };
         let (root, origin) = match Self::catalog_address(&row.source, &row.pin, label)? {
             Catalog::Local(p) => {
@@ -1427,7 +1466,7 @@ impl P<'_> {
         fetch: bool,
         label: &[u8],
     ) -> EntryView {
-        let address = if view.name == b"local".as_slice() {
+        let address = if view.workspace_local {
             line.name.clone()
         } else {
             q(&[&line.name, b"@", &view.name])
@@ -1446,6 +1485,7 @@ impl P<'_> {
             manifest: None,
             note: Vec::new(),
             failed: false,
+            workspace_local: view.workspace_local,
         };
         let missing = |ev: &mut EntryView| {
             ev.note = q(&[
@@ -1461,7 +1501,15 @@ impl P<'_> {
                 missing(&mut ev);
                 return ev;
             };
-            let folder = q(&[root, b"/", sub]);
+            let Some(folder) = catalog_inside(root, sub) else {
+                ev.note = q(&[
+                    label,
+                    b": the catalog source './",
+                    sub,
+                    b"' leaves the catalog folder",
+                ]);
+                return ev;
+            };
             if !is_dir(&folder) {
                 ev.note = q(&[label, b": the catalog holds no '", sub, b"' folder"]);
                 return ev;
@@ -1634,7 +1682,8 @@ impl P<'_> {
             Ok(m) => ev.manifest = Some(m),
             Err(e) => {
                 ev.note = q(&[b"malformed extension manifest: ", &e]);
-                ev.root = None;
+                // the tree is held; the row says the manifest is unreadable rather than
+                // not cached, and info's own manifest read refuses with the same error
             }
         }
         ev
@@ -1729,10 +1778,11 @@ impl P<'_> {
         let mut unread = 0usize;
         let mut any_failed = false;
         let mut ambiguous: Vec<(Vec<u8>, Vec<Vec<u8>>)> = Vec::new();
+        let mut hit_names: Vec<Vec<u8>> = Vec::new();
         for view in views.iter().skip(1) {
             for line in &view.entries {
                 let held = |v: &CatalogView| {
-                    v.name != b"local" && v.entries.iter().any(|e| e.name == line.name)
+                    !v.workspace_local && v.entries.iter().any(|e| e.name == line.name)
                 };
                 if views.iter().filter(|v| held(v)).count() > 1
                     && !ambiguous.iter().any(|(a, _)| *a == line.name)
@@ -1753,7 +1803,7 @@ impl P<'_> {
             }
             let mut hits: Vec<SearchHit> = Vec::new();
             for line in &view.entries {
-                let address = if view.name == b"local".as_slice() {
+                let address = if view.workspace_local {
                     line.name.clone()
                 } else {
                     q(&[&line.name, b"@", &view.name])
@@ -1786,12 +1836,16 @@ impl P<'_> {
                     _ => (None, Vec::new()),
                 };
                 let declared = Self::declared(&decl, &ev.name).is_some();
+                let hit_name = ev.name.clone();
                 hits.push(SearchHit {
                     ev,
                     probe: pr,
                     answers,
                     declared,
                 });
+                if !hit_names.contains(&hit_name) {
+                    hit_names.push(hit_name);
+                }
             }
             if !needle.is_empty() && hits.is_empty() && view.note.is_empty() {
                 continue;
@@ -1809,7 +1863,7 @@ impl P<'_> {
                     );
                 }
                 header.extend_from_slice(&q(&[b" (", &note, b")"]));
-                if view.name != b"local".as_slice() {
+                if !view.workspace_local {
                     unread += 1;
                 }
             } else {
@@ -1882,6 +1936,12 @@ impl P<'_> {
                         &jopt(&ev.commit),
                         b",\"sha256\":",
                         &jopt(&ev.sha),
+                        b",\"installed\":",
+                        jbool(inst),
+                        b",\"installed_version\":",
+                        &jopt(&iver),
+                        b",\"declared\":",
+                        jbool(is_decl),
                     ]);
                     if let Some(m) = &ev.manifest {
                         j.extend_from_slice(&q(&[
@@ -1895,12 +1955,6 @@ impl P<'_> {
                             &jlist(m.os.iter().map(Vec::as_slice)),
                             b",\"needs\":",
                             &Self::needs_json(&answers),
-                            b",\"installed\":",
-                            jbool(inst),
-                            b",\"installed_version\":",
-                            &jopt(&iver),
-                            b",\"declared\":",
-                            jbool(is_decl),
                             b",\"probe\":",
                         ]));
                         match &pr {
@@ -1930,22 +1984,22 @@ impl P<'_> {
                 if ev.local {
                     o.extend_from_slice(b" [local]");
                 }
+                let status: Vec<u8> = if inst {
+                    if iver.is_empty() {
+                        b"installed".to_vec()
+                    } else {
+                        q(&[b"installed ", &iver])
+                    }
+                } else if is_decl {
+                    b"declared, not installed".to_vec()
+                } else {
+                    b"not installed".to_vec()
+                };
                 if let Some(m) = &ev.manifest {
                     let cat = if m.category.is_empty() {
                         Vec::new()
                     } else {
                         q(&[b", ", &m.category])
-                    };
-                    let status: Vec<u8> = if inst {
-                        if iver.is_empty() {
-                            b"installed".to_vec()
-                        } else {
-                            q(&[b"installed ", &iver])
-                        }
-                    } else if is_decl {
-                        b"declared, not installed".to_vec()
-                    } else {
-                        b"not installed".to_vec()
                     };
                     o.extend_from_slice(&q(&[
                         b" (", &m.version, b", ", &m.kind, &cat, b") [", &status, b"]",
@@ -1954,7 +2008,15 @@ impl P<'_> {
                         o.extend_from_slice(&q(&[b" [probe: ", &p.status, b"]"]));
                     }
                 } else {
-                    o.extend_from_slice(b" [not cached]");
+                    o.extend_from_slice(&q(&[
+                        b" [",
+                        &status,
+                        if ev.root.is_some() {
+                            b"] [unreadable manifest]"
+                        } else {
+                            b"] [not cached]"
+                        },
+                    ]));
                 }
                 o.extend_from_slice(&q(&[b" ", &ev.source, b"\n"]));
                 if !ev.desc.is_empty() {
@@ -1983,6 +2045,7 @@ impl P<'_> {
                 out(&o);
             }
         }
+        ambiguous.retain(|(n, _)| hit_names.iter().any(|h| h == n));
         if json {
             let cats: Vec<Vec<u8>> = ambiguous
                 .iter()
@@ -3648,7 +3711,7 @@ impl P<'_> {
         let root_disp = self.shown(&pkg);
         let mut o = q(&[b"extension: ", &name, b"\n"]);
         if let Some(ev) = &remote {
-            if ev.catalog != b"local" {
+            if !ev.workspace_local {
                 o.extend_from_slice(&q(&[b"catalog: ", &ev.catalog, b"\n"]));
             }
             if ev.local {
@@ -3751,16 +3814,17 @@ impl P<'_> {
     /// when `fetch` names that act. A name in more than one configured catalog refuses naming
     /// both and the name@<catalog> form.
     fn info_remote(&self, name: &[u8], catalog: &[u8], fetch: bool) -> Result<EntryView, i32> {
-        let views = self.catalog_views(b"extension info", fetch)?;
-        let configured: Vec<&CatalogView> = views.iter().skip(1).collect();
-        if !catalog.is_empty() && !configured.iter().any(|v| v.name == catalog) {
+        // A named catalog builds and fetches only its own view; an unqualified name reads every
+        // configured catalog, since uniqueness cannot be proven without reading them.
+        let set = self.catalog_rows(b"extension info")?;
+        let names: Vec<&[u8]> = set.rows.iter().map(|r| r.name.as_slice()).collect();
+        if !catalog.is_empty() && !names.contains(&catalog) {
             if catalog == b"official" {
                 return Err(refuse(
                     1,
                     b"extension info: the official catalog is off (catalog.official: none); ctx extension catalog list names the configured catalogs",
                 ));
             }
-            let names: Vec<&[u8]> = configured.iter().map(|v| v.name.as_slice()).collect();
             return Err(refuse(
                 1,
                 &q(&[
@@ -3772,6 +3836,21 @@ impl P<'_> {
                 ]),
             ));
         }
+        let views = if catalog.is_empty() {
+            self.catalog_views(b"extension info", fetch)?
+        } else {
+            let Some(row) = set.rows.iter().find(|r| r.name == catalog) else {
+                return Err(refuse(
+                    1,
+                    b"extension info: the named catalog is not configured",
+                ));
+            };
+            vec![
+                self.local_view(),
+                self.configured_view(row, fetch, b"extension info")?,
+            ]
+        };
+        let configured: Vec<&CatalogView> = views.iter().skip(1).collect();
         let mut found: Vec<(&CatalogView, &CatalogLine)> = Vec::new();
         let mut unread: Vec<Vec<u8>> = Vec::new();
         for view in &configured {
