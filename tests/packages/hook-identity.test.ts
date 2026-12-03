@@ -12,7 +12,7 @@ import { hookEnv, twinPkg } from '../support/twin';
 
 const sandbox = () => stage('posix', 'pkg-identity');
 // the caller's own tag and folder, which no hook may inherit
-const CALLER = { CTX_MODULE: 'caller', CTX_MODULE_DIR: '/nowhere/caller', CTX_ROOT: '/nowhere', CTX_BIN: '/nowhere/ctx', LC_ALL: 'en_US.UTF-8' };
+const CALLER = { CTX_MODULE: 'caller', CTX_MODULE_DIR: '/nowhere/caller', CTX_ROOT: '/nowhere', CTX_BIN: '/nowhere/ctx', LC_ALL: 'en_US.UTF-8', CTX_EXTENSION_INSTALL: 'caller' };
 const pkg = (sb: string, args: readonly string[]): Promise<Run> =>
   exec('./.contexture/ctx', ['extension', ...args], { cwd: sb, env: CALLER, timeout: 600_000 });
 
@@ -50,6 +50,7 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     expect(r.code, r.stderr).toBe(0);
     for (const m of ['alpha', 'beta']) {
       const env = noted(sb, `part-install-${m}`);
+      expect(env.CTX_EXTENSION_INSTALL).toBeUndefined();
       expect(env).toMatchObject({
         CTX_MODULE: m,
         CTX_MODULE_DIR: join(root, '.contexture/extensions/modules', m),
@@ -88,11 +89,13 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     const inst = noted(sb, 'pkg-install');
     expect(inst.CTX_MODULE).toBeUndefined();
     expect(inst.CTX_MODULE_DIR).toBeUndefined();
+    expect(inst.CTX_EXTENSION_INSTALL).toBeUndefined();
     expect(inst).toMatchObject({ CTX_ROOT: root, CTX_EXTENSION_NAME: 'pkg-plain', LC_ALL: 'C' });
     expect((await pkg(sb, ['uninstall', 'pkg-plain'])).code).toBe(0);
     const uninst = noted(sb, 'pkg-uninstall');
     expect(uninst.CTX_MODULE).toBeUndefined();
     expect(uninst.CTX_MODULE_DIR).toBeUndefined();
+    expect(uninst.CTX_EXTENSION_INSTALL).toBeUndefined();
     expect(uninst).toMatchObject({ CTX_ROOT: root, CTX_EXTENSION_NAME: 'pkg-plain' });
   });
 
@@ -103,11 +106,13 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     expect(r.code, r.stderr).toBe(0);
     expect(noted(sb, 'probe').CTX_MODULE).toBeUndefined();
     expect(noted(sb, 'probe').CTX_MODULE_DIR).toBeUndefined();
+    expect(noted(sb, 'probe').CTX_EXTENSION_INSTALL).toBeUndefined();
     expect(noted(sb, 'probe').CTX_EXTENSION_NAME).toBe('twin-pkg');
     const prepare = hookEnv(sb, 'twin-prepare.env');
     expect(prepare.CTX_DRIVER).toBe('twin');
     expect(prepare.CTX_MODULE).toBeUndefined();
     expect(prepare.CTX_MODULE_DIR).toBeUndefined();
+    expect(prepare.CTX_EXTENSION_INSTALL).toBeUndefined();
     expect(hookEnv(sb, 'twin-finish.env.in').CTX_MODULE).toBeUndefined();
     expect(hookEnv(sb, 'twin-finish.env.in').CTX_MODULE_DIR).toBeUndefined();
     const u = await pkg(sb, ['uninstall', 'twin-pkg', '--delete-old']);
@@ -116,6 +121,7 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     expect(out.CTX_DRIVER_DIRECTION).toBe('out');
     expect(out.CTX_MODULE).toBeUndefined();
     expect(out.CTX_MODULE_DIR).toBeUndefined();
+    expect(out.CTX_EXTENSION_INSTALL).toBeUndefined();
   });
 
   it('[the-engine-r12, modules-r13] the readiness probe ctx extension catalog and info run carries no tag and no module folder, whatever the caller exported', async () => {
@@ -132,6 +138,7 @@ describe.concurrent('hook identity: each part hook its own module, every other h
       const env = noted(sb, 'probe-catalog');
       expect(env.CTX_MODULE).toBeUndefined();
       expect(env.CTX_MODULE_DIR).toBeUndefined();
+      expect(env.CTX_EXTENSION_INSTALL).toBeUndefined();
       expect(env).toMatchObject({ CTX_EXTENSION_NAME: 'pkg-probe', LC_ALL: 'C' });
     }
   });

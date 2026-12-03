@@ -319,6 +319,26 @@ pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
 /// change the declaration of a live one the same extension owns. A live declaration another
 /// extension (or no extension) holds refuses; a dropped name is free and keeps its retired ids.
 pub fn own(store: &Store, name: &[u8], owner: &[u8], decl: &[u8], label: &[u8]) -> Result<(), i32> {
+    if !wire::word_ok(name) {
+        return Err(wire::fail(
+            label,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            &wire::cat(&[
+                b"malformed container name '",
+                &wire::escape(name),
+                b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
+            ]),
+        ));
+    }
+    if name == wire::CONTAINERS {
+        return Err(wire::fail(
+            label,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"the container name 'containers' is the store's reserved name",
+        ));
+    }
     let old = wire::decl_load(store, name, label)?;
     let composed = if old.state == State::Live {
         let held = old.record.value(b"owner");
@@ -368,12 +388,26 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
     match a.as_slice() {
         [verb, name, owner, file] if verb == b"own" => {
             let gate = ctx_storage::sys::env_bytes("CTX_EXTENSION_INSTALL");
-            if gate.is_empty() || gate.as_slice() != owner.as_slice() {
+            if gate.is_empty() {
                 return wire::fail(
                     LABEL,
                     1,
                     b"ERR_INVALID_ARGUMENT",
                     b"own answers the extension installer alone (CTX_EXTENSION_INSTALL names no extension)",
+                );
+            }
+            if gate.as_slice() != owner.as_slice() {
+                return wire::fail(
+                    LABEL,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"own answers the extension installer alone (CTX_EXTENSION_INSTALL names '",
+                        &gate,
+                        b"', not the owner '",
+                        owner,
+                        b"')",
+                    ]),
                 );
             }
             if !ctx_storage::sys::is_file(file) {

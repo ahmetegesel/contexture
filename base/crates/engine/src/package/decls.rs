@@ -2,8 +2,8 @@
 //! module parts' manifests without running any extension code, and the changed set against an
 //! installed copy. The sections are the source's whole surface: commands, hooked events,
 //! filtered commands, needs, binaries, and containers. A container line lists its name and its
-//! declaration file; the old copy's containers are shown without a comparison until the
-//! install record carries them.
+//! declaration file; the old copy's containers are shown without a comparison, and the update
+//! preview's comparison and ctx store check are phase B.
 
 use ctx_storage::sys::{is_file, q};
 

@@ -1358,7 +1358,7 @@ impl In {
                         &c.orig,
                         b"' was not declared: ",
                         first,
-                        b" (the overlay and its record are in place)",
+                        b" (the overlay and its record are in place; fix the declaration and run the install again to declare it)",
                     ]),
                 ));
             }
@@ -2379,11 +2379,11 @@ impl In {
                 b" (changed since install; still recorded)\n",
             ]));
         }
-        self.declare_containers()?;
         check()?;
         if self.m.kind == b"driver" {
             self.driver_past()?;
         }
+        self.declare_containers()?;
         check()?;
         for (_, mname) in self.inames.clone() {
             let md = q(&[&self.ext, b"/modules/", &mname]);

@@ -53,6 +53,10 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     const list = await store(sb, ['list', 'notes']);
     expect([list.code, list.stdout]).toEqual([0, `${id} | title: first\n`]);
     expect(existsSync(join(sb, '.contexture/store/notes', id))).toBe(true);
+    expect((await store(sb, ['delete', `notes/${id}`])).code).toBe(0);
+    const declaration = await getText(sb, 'notes');
+    expect(declaration).toContain(`retired: "${id}"\n`);
+    expect(declaration).toContain(OWNER('pkg-notes'));
   });
 
   it('[CONTAINER_PART] a user set or delete of an owned declaration refuses naming the owner, and the owner is a store kept field on put', async () => {
@@ -65,6 +69,9 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect(await getText(sb, 'notes')).toBe(`${NOTES}${OWNER('pkg-notes')}\n`);
     const kept = await store(sb, ['put', 'containers/mine', '--description=x', '--minting=given', '--owner=me']);
     expect([kept.code, kept.stderr]).toEqual([1, "store put: error: field 'owner' is not declared (the store keeps it) (ERR_SCHEMA_VIOLATION)\n"]);
+    expect((await store(sb, ['put', 'containers/plain', '--description=x', '--minting=given'])).code).toBe(0);
+    const keptSet = await store(sb, ['set', 'containers/plain', '--owner=me']);
+    expect([keptSet.code, keptSet.stderr]).toEqual([1, "store set: error: field 'owner' is not declared (the store keeps it) (ERR_SCHEMA_VIOLATION)\n"]);
   });
 
   it('[AUTO_RENAME_ON_CLASH, CONTAINER_PART] a live name clash folded ASCII case refuses asking for --as=container:, never renaming, and writes nothing', async () => {
@@ -121,9 +128,26 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect((await install(sb, second)).code).toBe(0);
     expect(existsSync(join(sb, '.contexture/store/containers/notes-two'))).toBe(true);
     expect((await store(sb, ['get', 'containers/notes-two'])).stdout).toBe(`${NOTES}${OWNER('pkg-second')}\n`);
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('extension.pkg-second: ./catalog/pkg-second --as=container:notes=notes-two');
     put(join(second, 'containers/notes'), 'description: "the notes container"\nminting: "generated"\nfields: "title: required line"\nfields: "body: optional block"\nfields: "tags: optional line list"\n');
     expect((await install(sb, second)).code).toBe(0);
     expect(await getText(sb, 'notes-two')).toBe('description: "the notes container"\nminting: "generated"\nfields: "title: required line"\nfields: "body: optional block"\nfields: "tags: optional line list"\nowner: "pkg-second"\n');
+  });
+
+  it('[CONTAINER_PART] a re-install keeps the recorded container alias and refuses a different one, naming the recorded name and writing nothing', async () => {
+    const sb = sandbox();
+    expect((await install(sb, notesPkg(sb, 'pkg-first', 'notes'))).code).toBe(0);
+    const second = notesPkg(sb, 'pkg-second', 'notes');
+    expect((await installAs(sb, second, '--as=container:notes=notes-two')).code).toBe(0);
+    expect((await installAs(sb, second, '--as=container:notes=notes-two')).code).toBe(0);
+    const before = treeState(extPath(sb));
+    const r = await installAs(sb, second, '--as=container:notes=notes-three');
+    expect(r.code).toBe(1);
+    expect(r.stderr).toBe("extension-install: container 'notes' is installed as 'notes-two' (a container name is not changed in place: --as=container:notes=notes-two keeps it)\n");
+    expect(treeState(extPath(sb))).toBe(before);
+    expect(await getText(sb, 'notes-two')).toBe(`${NOTES}${OWNER('pkg-second')}\n`);
+    expect((await store(sb, ['get', 'containers/notes-three'])).code).toBe(1);
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('--as=container:notes=notes-two');
   });
 
   it('[store-r8, CONTAINER_PART] a dropped declaration name is free: another extension takes it with its owner', async () => {
@@ -153,6 +177,33 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect([taken.code, taken.stderr]).toEqual([1, "ctx _store: error: container 'notes' is owned by extension 'pkg-notes' (choose another name: --as=container:notes=<alias>) (ERR_SCHEMA_VIOLATION)\n"]);
     const bad = await say(sb, ['_store', 'own', 'direct', 'pkg-direct', 'missing.txt'], { CTX_EXTENSION_INSTALL: 'pkg-direct' });
     expect([bad.code, bad.stderr]).toEqual([1, 'ctx _store: error: no container declaration at missing.txt (ERR_INVALID_ARGUMENT)\n']);
+    const reserved = await say(sb, ['_store', 'own', 'containers', 'pkg-direct', 'decl.txt'], { CTX_EXTENSION_INSTALL: 'pkg-direct' });
+    expect([reserved.code, reserved.stderr]).toEqual([1, "ctx _store: error: the container name 'containers' is the store's reserved name (ERR_INVALID_ARGUMENT)\n"]);
+    const malformed = await say(sb, ['_store', 'own', 'bad/name', 'pkg-direct', 'decl.txt'], { CTX_EXTENSION_INSTALL: 'pkg-direct' });
+    expect([malformed.code, malformed.stderr]).toEqual([1, "ctx _store: error: malformed container name 'bad/name' (letters, digits, underscore, and dash, starting with a letter or digit) (ERR_INVALID_ARGUMENT)\n"]);
+    const mismatch = await say(sb, ['_store', 'own', 'direct', 'pkg-direct', 'decl.txt'], { CTX_EXTENSION_INSTALL: 'pkg-other' });
+    expect([mismatch.code, mismatch.stderr]).toEqual([1, "ctx _store: error: own answers the extension installer alone (CTX_EXTENSION_INSTALL names 'pkg-other', not the owner 'pkg-direct') (ERR_INVALID_ARGUMENT)\n"]);
+  });
+
+  it('[CONTAINER_PART] a container the store refuses after the overlay leaves the overlay and record in place, and the next install declares it', async () => {
+    const sb = sandbox();
+    const p = notesPkg(sb, 'pkg-con', 'con');
+    const r = await install(sb, p);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the container 'con' was not declared");
+    expect(r.stderr).toContain('run the install again');
+    expect(r.stderr).toContain('the overlay and its record are in place');
+    expect(recordText(sb, 'pkg-con')).toMatch(/^container con con$/m);
+    expect(existsSync(join(sb, '.contexture/extensions/modules/pkg-con-tool/module'))).toBe(true);
+    const conf = join(sb, '.contexture/config');
+    expect(existsSync(conf) ? readFileSync(conf, 'utf8') : '').not.toContain('extension.pkg-con');
+    expect((await store(sb, ['get', 'containers/con'])).code).toBe(1);
+    writeManifest(p, '1.0.0', [], [], [['notes', 'containers/notes']]);
+    const again = await install(sb, p);
+    expect(again.code, again.stderr).toBe(0);
+    expect(await getText(sb, 'notes')).toBe(`${NOTES}${OWNER('pkg-con')}\n`);
+    expect(recordText(sb, 'pkg-con')).toMatch(/^container notes notes$/m);
+    expect(readFileSync(conf, 'utf8')).toContain('extension.pkg-con:');
   });
 
   it('[CONTAINER_PART] a malformed declaration file refuses at install before any write, naming the file and the line', async () => {

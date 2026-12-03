@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
-import { extPath, fixtureCopy, isExec, out } from '../support/packages';
+import { extPath, fixtureCopy, isExec, out, recordText, writeManifest } from '../support/packages';
 import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 
@@ -44,6 +44,20 @@ describe('the fixture driver extension moves the record through the driver exten
     expect(existsSync(join(sb, FIXTURE_PLACE))).toBe(false);
     expect(readdirSync(join(sb, `.contexture/backups/move-${stamp}/@fixture`))).toContain(basename(FIXTURE_PLACE));
     expect(conf(sb)).not.toMatch(/storage\.driver/);
+  });
+
+  it('[CONTAINER_PART, the-engine-r17] a driver extension declares its container after the move, owned and readable through the driver', SLOW, async () => {
+    const sb = stage('posix', 'fixture-container');
+    const p = join(sb, 'extensions/storage-fixture');
+    fixtureCopy(sb);
+    put(join(p, 'containers/notes'), 'description: "the fixture notes"\nminting: "generated"\nfields: "text: required line"\n');
+    writeManifest(p, '1.0.0', [], [], [['fixture_notes', 'containers/notes']]);
+    const r = await run(sb, ['extension', 'install', 'storage-fixture']);
+    expect(r.code, r.stderr).toBe(0);
+    const got = await run(sb, ['store', 'get', 'containers/fixture_notes']);
+    expect([got.code, got.stdout]).toEqual([0, 'description: "the fixture notes"\nminting: "generated"\nfields: "text: required line"\nowner: "storage-fixture"\n']);
+    expect(recordText(sb, 'storage-fixture')).toMatch(/^container fixture_notes fixture_notes$/m);
+    expect(conf(sb)).toMatch(/^storage\.driver: fixture$/m);
   });
 
   it('[the-engine-r17] the prepare hook refuses a store already at the place, an absent folder above it, and a place outside the workspace, writing nothing', SLOW, async () => {
