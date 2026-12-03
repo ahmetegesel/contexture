@@ -504,8 +504,4 @@ write	cache	base/crates/engine/src/package/cache.rs	the staging folder removed a
 write	cache	base/crates/engine/src/package/cache.rs	the archive's extraction folder	if !mkdir_p(&out) {
 write	cache	base/crates/engine/src/package/cache.rs	the cache's version folder	if !mkdir_p(&version) {
 write	cache	base/crates/engine/src/package/cache.rs	the extracted tree moved into the cache	match std::fs::rename(path_of(&out), path_of(&tree)) {
-launch	tool	base/crates/engine/src/package/cache.rs	the host's curl downloads the archive into the cache	let mut c = Command::new(path_of(&f.path));
-launch	tool	base/crates/engine/src/package/cache.rs	the host's wget downloads the archive into the cache	let mut c = Command::new(path_of(&f.path));
-launch	tool	base/crates/engine/src/package/cache.rs	the host's unzip extracts a .zip archive	let mut c = Command::new(path_of(&f.path));
-launch	tool	base/crates/engine/src/package/cache.rs	the host's tar extracts a .zip archive where unzip is absent	let mut c = Command::new(path_of(&f.path));
-launch	tool	base/crates/engine/src/package/cache.rs	the host's tar extracts a .tar.gz or .tgz archive	let mut c = Command::new(path_of(&f));
+launch	tool	base/crates/engine/src/package/cache.rs	the host's curl, wget, tar, or unzip runs the archive step it names	let mut c = Command::new(path_of(program));

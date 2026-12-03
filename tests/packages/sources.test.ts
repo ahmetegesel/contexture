@@ -72,6 +72,19 @@ describe('extension sources: the parser order and the refusals', () => {
     }
     expect(treeState(sb)).toBe(before);
   });
+
+  it('[the-engine-r22] an archive with no curl or wget on the PATH refuses rc 2 naming the need', async () => {
+    const sb = stage('posix', 'src-no-tool');
+    const empty = join(sb, '.contexture', 'tmp', 'empty-bin');
+    mkdirSync(empty, { recursive: true });
+    const r = await from(sb, 'https://example.invalid/x.tar.gz', {
+      CTX_CACHE: join(sb, '.contexture', 'tmp', 'cache'),
+      PATH: empty,
+    });
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('an archive source needs curl or wget');
+    expect(existsSync(recordPath(sb, 'x'))).toBe(false);
+  });
 });
 
 describe('extension sources: the folder form', () => {

@@ -94,22 +94,28 @@ fn os_cache() -> Option<Vec<u8>> {
     None
 }
 
-/// The first found tool among the names, or the need's line.
-fn find_tool(name: &[u8], need: &[u8]) -> Result<Vec<u8>, (i32, Vec<u8>)> {
-    which(name).map(|f| f.path).ok_or_else(|| {
-        let mut e = b"an archive source needs ".to_vec();
-        e.extend_from_slice(need);
-        e.extend_from_slice(b"; install it and retry");
-        (2, e)
-    })
-}
+const NEED_DOWNLOAD: &[u8] =
+    b"an archive source needs curl or wget to download it; install one and retry";
+const NEED_TAR: &[u8] = b"a .tar.gz or .tgz archive needs tar to extract it; install it and retry";
+const NEED_ZIP: &[u8] = b"a .zip archive needs unzip or tar to extract it; install one and retry";
 
 /// Run one host tool through the start's child state, its exit code.
-fn run(c: &mut Command) -> i32 {
-    match super::spawn(c) {
+fn run(program: &[u8], args: &[&[u8]]) -> i32 {
+    let mut c = Command::new(path_of(program));
+    for a in args {
+        c.arg(path_of(a));
+    }
+    c.stdin(std::process::Stdio::null());
+    match super::spawn(&mut c) {
         Ok(mut ch) => ch.wait().map(status_rc).unwrap_or(2),
         Err(e) => super::exec_rc(&e),
     }
+}
+
+/// A named host tool found on this host, else the name itself for the system to search.
+fn tool_run(name: &[u8], args: &[&[u8]]) -> i32 {
+    let p = which(name).map(|f| f.path).unwrap_or_else(|| name.to_vec());
+    run(&p, args)
 }
 
 fn sha_of(p: &[u8]) -> Option<Vec<u8>> {
@@ -126,76 +132,52 @@ fn sha_of(p: &[u8]) -> Option<Vec<u8>> {
     Some(h.hex())
 }
 
-/// Download the URL with curl, else wget, refused naming the need when neither is present.
+/// Download the URL with curl, else wget, refused naming the need when neither can start.
 fn download(url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)> {
-    let curl = which(b"curl");
-    let wget = if curl.is_none() { which(b"wget") } else { None };
-    let mut c = if let Some(f) = curl {
-        let mut c = Command::new(path_of(&f.path));
-        c.arg("-fsSL")
-            .arg("-o")
-            .arg(path_of(dest))
-            .arg("--")
-            .arg(path_of(url));
-        c
-    } else if let Some(f) = wget {
-        let mut c = Command::new(path_of(&f.path));
-        c.arg("-q").arg("-O").arg(path_of(dest)).arg(path_of(url));
-        c
-    } else {
-        return Err((
-            2,
-            b"an archive source needs curl or wget to download it; install one and retry".to_vec(),
-        ));
-    };
-    c.stdin(std::process::Stdio::null());
-    let rc = run(&mut c);
-    if rc != 0 {
-        let mut e = b"the download failed (rc ".to_vec();
-        e.extend_from_slice(rc.to_string().as_bytes());
-        e.extend_from_slice(b"): ");
-        e.extend_from_slice(url);
-        return Err((2, e));
+    for tool in [b"curl".as_slice(), b"wget".as_slice()] {
+        if which(tool).is_none() {
+            continue;
+        }
+        let rc = if tool == b"curl" {
+            tool_run(tool, &[b"-fsSL", b"-o", dest, b"--", url])
+        } else {
+            tool_run(tool, &[b"-q", b"-O", dest, url])
+        };
+        if rc == 127 {
+            continue;
+        }
+        if rc != 0 {
+            let mut e = b"the download failed (rc ".to_vec();
+            e.extend_from_slice(rc.to_string().as_bytes());
+            e.extend_from_slice(b"): ");
+            e.extend_from_slice(url);
+            return Err((2, e));
+        }
+        return Ok(());
     }
-    Ok(())
+    Err((2, NEED_DOWNLOAD.to_vec()))
 }
 
 fn extract(archive: &[u8], url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)> {
     let lower: Vec<u8> = url.iter().map(|c| c.to_ascii_lowercase()).collect();
-    let mut c = if lower.ends_with(b".zip") {
-        if let Some(f) = which(b"unzip") {
-            let mut c = Command::new(path_of(&f.path));
-            c.arg("-q")
-                .arg(path_of(archive))
-                .arg("-d")
-                .arg(path_of(dest));
-            c
-        } else if let Some(f) = which(b"tar") {
-            let mut c = Command::new(path_of(&f.path));
-            c.arg("-xf")
-                .arg(path_of(archive))
-                .arg("-C")
-                .arg(path_of(dest));
-            c
-        } else {
-            return Err((
-                2,
-                b"a .zip archive needs unzip or tar to extract it; install one and retry".to_vec(),
-            ));
+    let rc = if lower.ends_with(b".zip") {
+        let mut rc = tool_run(b"unzip", &[b"-q", archive, b"-d", dest]);
+        if rc == 127 {
+            rc = tool_run(b"tar", &[b"-xf", archive, b"-C", dest]);
         }
+        if rc == 127 {
+            return Err((2, NEED_ZIP.to_vec()));
+        }
+        rc
     } else {
-        let f = find_tool(b"tar", b"tar")?;
-        let mut c = Command::new(path_of(&f));
-        c.arg("-xzf")
-            .arg(path_of(archive))
-            .arg("-C")
-            .arg(path_of(dest));
-        c
+        let rc = tool_run(b"tar", &[b"-xzf", archive, b"-C", dest]);
+        if rc == 127 {
+            return Err((2, NEED_TAR.to_vec()));
+        }
+        rc
     };
-    c.stdin(std::process::Stdio::null());
-    let rc = run(&mut c);
     if rc != 0 {
-        let mut e = b"the archive could not be extracted (tar rc ".to_vec();
+        let mut e = b"the archive could not be extracted (rc ".to_vec();
         e.extend_from_slice(rc.to_string().as_bytes());
         e.extend_from_slice(b"): ");
         e.extend_from_slice(url);
