@@ -51,6 +51,14 @@ const REFUSED: [string, string[]][] = [
   ['an empty probe line', [...HEAD, 'kind: feature', 'part: module modules/x', 'probe:']],
   ['a probe with two programs', [...HEAD, 'kind: feature', 'part: module modules/x', 'probe: a b']],
   ['a probe path with a .. segment', [...HEAD, 'kind: feature', 'part: module modules/x', 'probe: ../probe']],
+  ['an empty container line', [...HEAD, 'kind: feature', 'part: module modules/x', 'container:']],
+  ['a container line with one word', [...HEAD, 'kind: feature', 'part: module modules/x', 'container: notes']],
+  ['a container line with three words', [...HEAD, 'kind: feature', 'part: module modules/x', 'container: notes containers/a extra']],
+  ['a malformed container name', [...HEAD, 'kind: feature', 'part: module modules/x', 'container: -notes containers/a']],
+  ['the reserved container name', [...HEAD, 'kind: feature', 'part: module modules/x', 'container: containers containers/a']],
+  ['an absolute container declaration file', [...HEAD, 'kind: feature', 'part: module modules/x', 'container: notes /containers/a']],
+  ['a container declaration file with ..', [...HEAD, 'kind: feature', 'part: module modules/x', 'container: notes containers/../a']],
+  ['a container declaration file under .contexture', [...HEAD, 'kind: feature', 'part: module modules/x', 'container: notes .contexture/a']],
   ['an empty tags line', [...HEAD, 'kind: feature', 'part: module modules/x', 'tags:']],
   ['a malformed uppercase tag', [...HEAD, 'kind: feature', 'part: module modules/x', 'tags: docs Upper']],
   ['a duplicate tag', [...HEAD, 'kind: feature', 'part: module modules/x', 'tags: docs corpus docs']],
@@ -118,6 +126,15 @@ describe.concurrent('ctx _package: the extension manifest grammar', () => {
     const bad = manifest('binary-bad', [...HEAD, 'kind: feature', 'part: module modules/x', 'binary: /modules/x/bin/tool aarch64-apple-darwin dist/tool']);
     const r = await pkgv(bad, 'validate');
     expect([r.code, r.stderr]).toEqual([1, 'package-file: error: line 5: the binary installed path is relative to .contexture/extensions\n']);
+  });
+
+  it('[CONTAINER_PART] reads repeated container lines and refuses bad ones at their line', async () => {
+    const f = manifest('containers', [...HEAD, 'kind: feature', 'part: module modules/x', 'container: notes containers/notes', 'container: logs containers/logs']);
+    expect((await pkgv(f, 'validate')).code).toBe(0);
+    expect(out(await pkgv(f, 'containers'))).toBe('notes containers/notes\nlogs containers/logs');
+    const bad = manifest('container-bad', [...HEAD, 'kind: feature', 'part: module modules/x', 'container: Notes containers/a', 'container: notes containers/b']);
+    const r = await pkgv(bad, 'validate');
+    expect([r.code, r.stderr]).toEqual([1, "package-file: error: line 6: duplicate # container: line for 'notes' (container names fold ASCII case)\n"]);
   });
 
   it('[the-engine-r23, modules-r16] a non-hash line inside the description block refuses rc1, and # key lines after description stay description text', async () => {

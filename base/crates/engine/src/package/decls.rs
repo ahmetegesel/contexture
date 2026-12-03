@@ -50,6 +50,9 @@ pub(crate) fn read(tree: &[u8]) -> Decls {
         d.binaries
             .push(q(&[&b.installed, b" ", &b.platform, b" ", &b.file]));
     }
+    for c in &m.containers {
+        d.containers.push(q(&[&c.name, b" ", &c.file]));
+    }
     for (kind, path) in &m.parts {
         if kind != b"module" {
             continue;

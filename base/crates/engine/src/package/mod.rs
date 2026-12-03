@@ -455,6 +455,7 @@ pub(crate) const NOT_A_PACKAGE_HOOKS: &[&str] = &[
     "CTX_PACKAGE_PIN",
     "CTX_PACKAGE_QUIET",
     "CTX_PLATFORM",
+    "CTX_EXTENSION_INSTALL",
 ];
 
 /// The environment names a pattern `CTX_STORAGE_[A-Za-z0-9_]*` matches, sorted.

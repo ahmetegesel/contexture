@@ -10,6 +10,18 @@ use crate::discovery::{sh_lines, space, trim};
 
 use super::needs::{self, Need};
 
+/// One '# container:' line: a store container the extension owns, its declaration file relative
+/// to the extension folder and outside the extension tree, read at install and update only.
+#[derive(Clone, Debug)]
+pub struct Container {
+    /// the store container name, by the store's word rule
+    pub name: Vec<u8>,
+    /// the declaration file, relative to the extension folder
+    pub file: Vec<u8>,
+    /// the manifest line, for a refusal at the file's own place
+    pub line: usize,
+}
+
 /// One '# binary:' line: a ready made program for one released platform, copied from the
 /// extension folder to the extension tree at install.
 #[derive(Clone, Debug)]
@@ -44,6 +56,8 @@ pub struct Manifest {
     pub probe: Vec<u8>,
     /// the '# binary:' lines, one ready made program per platform
     pub binaries: Vec<Binary>,
+    /// the '# container:' lines, the store containers this extension owns
+    pub containers: Vec<Container>,
     pub tags: Vec<u8>,
     pub description: Vec<u8>,
     /// whether the manifest carries the '# description:' marker, its block empty or not
@@ -76,6 +90,7 @@ const FIELDS: &[&[u8]] = &[
     b"needs",
     b"probe",
     b"binary",
+    b"container",
     b"tags",
     b"description",
 ];
@@ -176,6 +191,7 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
                     (true, b"binary") => {
                         b"the binary line takes <installed path> <platform> <file>"
                     }
+                    (true, b"container") => b"the container line takes <name> <declaration file>",
                     (true, _) => b"the tags field is empty",
                     (false, _) => b"malformed field line (expected '# <field>: <value>')",
                 },
@@ -191,6 +207,10 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
         }
         if field == b"binary" {
             binary(&mut m, value, n)?;
+            continue;
+        }
+        if field == b"container" {
+            container(&mut m, value, n)?;
             continue;
         }
         let dup = if field == b"format" {
@@ -581,6 +601,86 @@ fn binary(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
     Ok(())
 }
 
+/// '# container: <name> <declaration file>': a store container the extension owns. The name
+/// follows the store's word rule; the file is relative to the extension folder and outside
+/// .contexture, read at install and update only.
+fn container(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
+    let toks: Vec<&[u8]> = rest
+        .split(|&c| c == b' ' || c == b'\t')
+        .filter(|t| !t.is_empty())
+        .collect();
+    if toks.len() != 2 {
+        return Err(at(n, b"the container line takes <name> <declaration file>"));
+    }
+    let (name, file) = (toks[0], toks[1]);
+    if !crate::store_verbs::wire::word_ok(name) {
+        return Err(at(
+            n,
+            &q(&[
+                b"malformed container name '",
+                name,
+                b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
+            ]),
+        ));
+    }
+    if name == b"containers" {
+        return Err(at(
+            n,
+            b"the container name 'containers' is the store's reserved name",
+        ));
+    }
+    let folded = crate::store_verbs::wire::lower(name);
+    if m.containers
+        .iter()
+        .any(|c| crate::store_verbs::wire::lower(&c.name) == folded)
+    {
+        return Err(at(
+            n,
+            &q(&[
+                b"duplicate # container: line for '",
+                name,
+                b"' (container names fold ASCII case)",
+            ]),
+        ));
+    }
+    if file[0] == b'/' {
+        return Err(at(
+            n,
+            b"the container declaration file is relative to the extension folder",
+        ));
+    }
+    if !only(file, |c| token(c) || c == b'/') {
+        return Err(at(
+            n,
+            &q(&[b"malformed container declaration file '", file, b"'"]),
+        ));
+    }
+    if file.split(|&c| c == b'/').any(|s| s == b"." || s == b"..") {
+        return Err(at(
+            n,
+            b"the container declaration file holds no . or .. segment",
+        ));
+    }
+    if file.ends_with(b"/") || ctx_storage::sys::find(file, b"//").is_some() {
+        return Err(at(
+            n,
+            b"the container declaration file holds no empty segment",
+        ));
+    }
+    if file == b".contexture" || file.starts_with(b".contexture/") {
+        return Err(at(
+            n,
+            b"the container declaration file is outside .contexture",
+        ));
+    }
+    m.containers.push(Container {
+        name: name.to_vec(),
+        file: file.to_vec(),
+        line: n,
+    });
+    Ok(())
+}
+
 fn part(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
     let Some(sp) = rest.iter().position(|&c| c == b' ') else {
         return Err(at(n, b"a part line takes <type> <path>"));
@@ -671,7 +771,7 @@ fn tags(v: &[u8], n: usize) -> Result<Vec<u8>, Vec<u8>> {
     Ok(out.join(&b' '))
 }
 
-const USAGE: &[u8] = b"ctx: _package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|os|needs|probe|binaries|tags|description\n";
+const USAGE: &[u8] = b"ctx: _package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|os|needs|probe|binaries|containers|tags|description\n";
 
 /// ctx _package <file> <field>: the field's value on stdout, the refusals on stderr rc 1.
 pub fn reader(args: &[std::ffi::OsString]) -> i32 {
@@ -714,6 +814,11 @@ pub fn reader(args: &[std::ffi::OsString]) -> i32 {
             .binaries
             .iter()
             .flat_map(|b| q(&[&b.installed, b" ", &b.platform, b" ", &b.file, b"\n"]))
+            .collect(),
+        b"containers" => m
+            .containers
+            .iter()
+            .flat_map(|c| q(&[&c.name, b" ", &c.file, b"\n"]))
             .collect(),
         b"tags" => line(&m.tags),
         b"description" => m.description.clone(),
@@ -931,6 +1036,68 @@ mod tests {
                 "{HEAD}# kind: feature\n# part: module modules/x\n# binary: modules/x/bin/tool aarch64-apple-darwin dist/a\n# binary: modules/x/bin/tool aarch64-apple-darwin dist/b\n"
             )),
             "line 6: duplicate binary line for 'modules/x/bin/tool' on aarch64-apple-darwin"
+        );
+    }
+
+    #[test]
+    fn reads_the_container_lines_and_refuses_their_shapes_at_the_line() {
+        let ok = parse_bytes(
+            b"# summary: x\n# version: 1\n# kind: feature\n# part: module modules/x\n# container: notes containers/notes\n# container: logs containers/logs\n",
+        )
+        .ok()
+        .unwrap_or_default();
+        assert_eq!(ok.containers.len(), 2);
+        assert_eq!(ok.containers[0].name, b"notes");
+        assert_eq!(ok.containers[0].file, b"containers/notes");
+        assert_eq!(ok.containers[0].line, 5);
+        let one = |line: &str| {
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x\n# container: {line}\n"
+            ))
+        };
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x\n# container:\n"
+            )),
+            "line 5: the container line takes <name> <declaration file>"
+        );
+        assert_eq!(
+            one("notes"),
+            "line 5: the container line takes <name> <declaration file>"
+        );
+        assert_eq!(
+            one("notes containers/notes extra"),
+            "line 5: the container line takes <name> <declaration file>"
+        );
+        assert_eq!(
+            one("-notes containers/notes"),
+            "line 5: malformed container name '-notes' (letters, digits, underscore, and dash, starting with a letter or digit)"
+        );
+        assert_eq!(
+            one("containers containers/notes"),
+            "line 5: the container name 'containers' is the store's reserved name"
+        );
+        assert_eq!(
+            refusal(&format!(
+                "{HEAD}# kind: feature\n# part: module modules/x\n# container: notes containers/notes\n# container: Notes containers/other\n"
+            )),
+            "line 6: duplicate # container: line for 'Notes' (container names fold ASCII case)"
+        );
+        assert_eq!(
+            one("notes /containers/notes"),
+            "line 5: the container declaration file is relative to the extension folder"
+        );
+        assert_eq!(
+            one("notes containers/../notes"),
+            "line 5: the container declaration file holds no . or .. segment"
+        );
+        assert_eq!(
+            one("notes containers//notes"),
+            "line 5: the container declaration file holds no empty segment"
+        );
+        assert_eq!(
+            one("notes .contexture/extensions/notes"),
+            "line 5: the container declaration file is outside .contexture"
         );
     }
 }

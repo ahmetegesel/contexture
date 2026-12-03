@@ -45,7 +45,7 @@ export function addFile(pkg: string, rel: string, text: string, mode = 0o644): v
 
 const entries = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).sort() : []);
 
-export function writeManifest(pkg: string, version = '1.0.0', needs: readonly string[] = [], binaries: readonly string[] = []): void {
+export function writeManifest(pkg: string, version = '1.0.0', needs: readonly string[] = [], binaries: readonly string[] = [], containers: readonly (readonly [string, string])[] = []): void {
   const ext = join(pkg, '.contexture/extensions');
   const parts: string[] = [];
   const driver = entries(join(ext, 'storage/drivers'))[0];
@@ -66,7 +66,7 @@ export function writeManifest(pkg: string, version = '1.0.0', needs: readonly st
   const name = pkg.split('/').pop();
   const head = [`# summary: fixture package ${name}`, `# version: ${version}`, `# kind: ${driver ? 'driver' : 'feature'}`];
   if (driver) head.push(`# driver: ${driver}`, '# format: 1');
-  writeFileSync(join(pkg, 'manifest'), [...head, ...needs.map((n) => `# needs: ${n}`), ...binaries.map((b) => `# binary: ${b}`), ...parts.map((p) => `# part: ${p}`)].join('\n') + '\n');
+  writeFileSync(join(pkg, 'manifest'), [...head, ...needs.map((n) => `# needs: ${n}`), ...binaries.map((b) => `# binary: ${b}`), ...containers.map(([n, f]) => `# container: ${n} ${f}`), ...parts.map((p) => `# part: ${p}`)].join('\n') + '\n');
 }
 
 export function install(sb: string, pkg: string): Promise<Run> {

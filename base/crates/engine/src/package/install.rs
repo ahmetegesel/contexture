@@ -9,10 +9,14 @@
 use std::ffi::OsString;
 use std::process::Command;
 
+use ctx_record::store::Store;
+use ctx_storage::records;
 use ctx_storage::sys::{
     dirname, enter, env_bytes, exists, find, is_dir, is_file, is_root, mkdir_p, os_bytes, path_of,
-    placed, q, searchable, writable,
+    placed, q, searchable, status_rc, writable,
 };
+
+use crate::store_verbs::wire as swire;
 
 use super::driver::{carried, cp_p, first, first_of, first_raw, last_line, slurp, Dl};
 use super::manifest::{parse, Manifest};
@@ -53,6 +57,16 @@ fn executable(p: &[u8]) {
 #[cfg(not(unix))]
 fn executable(_: &[u8]) {}
 
+/// One container this install declares: the installed name (an alias when a clash asked for
+/// one), the name its manifest line carries, and the declaration file relative to the
+/// extension folder.
+#[derive(Clone)]
+struct ConPlan {
+    name: Vec<u8>,
+    orig: Vec<u8>,
+    file: Vec<u8>,
+}
+
 #[derive(Default)]
 struct In {
     ws: Vec<u8>,
@@ -73,6 +87,10 @@ struct In {
     modules: Vec<Vec<u8>>,
     drivers: Vec<Vec<u8>>,
     inames: Vec<(Vec<u8>, Vec<u8>)>,
+    /// the container aliases --as=container:<name>=<alias> gave
+    caliases: Vec<(Vec<u8>, Vec<u8>)>,
+    /// the containers this run declares: installed name, the line's name, declaration file
+    cons: Vec<ConPlan>,
     /// the modules this install renamed automatically: original and installed names
     auto: Vec<(Vec<u8>, Vec<u8>)>,
     map: Vec<(Vec<u8>, Vec<u8>)>,
@@ -749,6 +767,7 @@ impl In {
         self.drivers = drivers;
         self.names()?;
         self.reinstall_data()?;
+        self.containers_plan()?;
         self.map = self
             .files
             .iter()
@@ -858,6 +877,59 @@ impl In {
             .split(|&c| c == b' ' || c == b'\t' || c == b'\n')
             .filter(|t| !t.is_empty())
         {
+            if let Some(rest) = pair.strip_prefix(b"container:") {
+                let shaped = rest
+                    .iter()
+                    .enumerate()
+                    .any(|(i, &c)| c == b'=' && i >= 1 && i + 1 < rest.len());
+                if !shaped {
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[
+                            b"malformed --as '",
+                            pair,
+                            b"' (--as=container:<name>=<alias>)",
+                        ]),
+                    ));
+                }
+                let e = rest.iter().position(|&c| c == b'=').unwrap_or(rest.len());
+                let (cn, ca) = (&rest[..e], &rest[e + 1..]);
+                if !swire::word_ok(cn) || !swire::word_ok(ca) {
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[
+                            b"malformed --as '",
+                            pair,
+                            b"': a container name is letters, digits, underscore, and dash, starting with a letter or digit",
+                        ]),
+                    ));
+                }
+                if cn == b"containers" || ca == b"containers" {
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[
+                            b"malformed --as '",
+                            pair,
+                            b"': 'containers' is the store's reserved name",
+                        ]),
+                    ));
+                }
+                if self.caliases.iter().any(|(o, _)| o == cn) {
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[b"--as names the container '", cn, b"' twice"]),
+                    ));
+                }
+                if self.caliases.iter().any(|(_, a)| a == ca) {
+                    return Err(die(L, 1, &q(&[b"--as names the alias '", ca, b"' twice"])));
+                }
+                self.caliases.push((cn.to_vec(), ca.to_vec()));
+                continue;
+            }
             let ok = pair
                 .iter()
                 .enumerate()
@@ -1035,6 +1107,254 @@ impl In {
                     b") undeclared; uninstall the extension with --keep-data or --delete-data as the human answers, then install it",
                 ]),
             ));
+        }
+        Ok(())
+    }
+
+    /// The containers a '# container:' line declares: its name and declaration file read and
+    /// validated before any write, the installed name its record or --as gives it, and the
+    /// clash a live declaration of another name or owner makes, folded ASCII case; a dropped
+    /// declaration is free and no name is renamed automatically.
+    fn containers_plan(&mut self) -> S<()> {
+        for (orig, _) in &self.caliases {
+            if !self.m.containers.iter().any(|c| c.name == *orig) {
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[
+                        b"--as=container: names no container of the extension: '",
+                        orig,
+                        b"'",
+                    ]),
+                ));
+            }
+        }
+        if self.m.containers.is_empty() {
+            return Ok(());
+        }
+        let store = Store::open(&self.ws, swire::NS);
+        let keys = match swire::keys(&store, b"containers/", L) {
+            Ok(v) => v,
+            Err(rc) => return Err(Stop::Exit(rc)),
+        };
+        let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
+        let values = store
+            .get_many(&refs)
+            .map_err(|f| Stop::Exit(swire::frame(L, &f)))?;
+        let mut existing: Vec<(Vec<u8>, bool, Vec<u8>)> = Vec::new();
+        for (i, k) in keys.iter().enumerate() {
+            let raw = values.get(i).cloned().flatten().unwrap_or_default();
+            let rec = records::parse(&raw).map_err(|e| {
+                die(
+                    L,
+                    1,
+                    &q(&[
+                        b"the container declaration '",
+                        k.strip_prefix(b"containers/").unwrap_or(k),
+                        b"' cannot be read (",
+                        &records::malformed_message(&e),
+                        b")",
+                    ]),
+                )
+            })?;
+            existing.push((
+                k.strip_prefix(b"containers/").unwrap_or(k).to_vec(),
+                rec.value(b"state") != b"dropped",
+                rec.value(b"owner"),
+            ));
+        }
+        let declared = self.m.containers.clone();
+        let mut planned: Vec<Vec<u8>> = Vec::new();
+        for c in &declared {
+            let file = q(&[&self.pkg_root, b"/", &c.file]);
+            if !is_file(&file) {
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[
+                        b"the container declaration file '",
+                        &c.file,
+                        b"' is missing from the extension folder",
+                    ]),
+                ));
+            }
+            let bytes = std::fs::read(path_of(&file)).unwrap_or_default();
+            if let Err(m) = crate::store_verbs::declaration::declaration(&bytes) {
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[b"the container declaration '", &c.file, b"': ", &m]),
+                ));
+            }
+            let recorded = self
+                .record
+                .iter()
+                .rev()
+                .find(|r| r.f.len() == 3 && r.f[0] == b"container" && r.f[2] == c.name)
+                .map(|r| r.f[1].clone());
+            let given = self
+                .caliases
+                .iter()
+                .rev()
+                .find(|(o, _)| *o == c.name)
+                .map(|(_, a)| a.clone());
+            if let (Some(g), Some(r)) = (&given, &recorded) {
+                if g != r {
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[
+                            b"container '",
+                            &c.name,
+                            b"' is installed as '",
+                            r,
+                            b"' (a container name is not changed in place: --as=container:",
+                            &c.name,
+                            b"=",
+                            r,
+                            b" keeps it)",
+                        ]),
+                    ));
+                }
+            }
+            let target = given.clone().or(recorded).unwrap_or_else(|| c.name.clone());
+            if !swire::word_ok(&target) {
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[
+                        b"malformed container name '",
+                        &target,
+                        b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
+                    ]),
+                ));
+            }
+            if target == b"containers" {
+                return Err(die(
+                    L,
+                    1,
+                    b"the container name 'containers' is the store's reserved name",
+                ));
+            }
+            let folded = swire::lower(&target);
+            if let Some((n, _, owner)) = existing
+                .iter()
+                .find(|(n, live, _)| *live && swire::lower(n) == folded)
+            {
+                if !(n.as_slice() == target.as_slice() && owner.as_slice() == self.pkg.as_slice()) {
+                    let who = if owner.is_empty() {
+                        b" (a workspace container)".to_vec()
+                    } else {
+                        q(&[b" by extension '", owner, b"'"])
+                    };
+                    let ask = if given.is_some() {
+                        q(&[
+                            b" (choose another alias: --as=container:",
+                            &c.name,
+                            b"=<alias>)",
+                        ])
+                    } else {
+                        q(&[
+                            b" (install it under another name: --as=container:",
+                            &c.name,
+                            b"=<alias>)",
+                        ])
+                    };
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[b"container name '", &target, b"' is taken", &who, &ask]),
+                    ));
+                }
+            }
+            if planned.iter().any(|p| swire::lower(p) == folded) {
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[
+                        b"two containers of the extension would install as '",
+                        &target,
+                        b"' (give one another name: --as=container:",
+                        &c.name,
+                        b"=<alias>)",
+                    ]),
+                ));
+            }
+            planned.push(target.clone());
+            self.cons.push(ConPlan {
+                name: target,
+                orig: c.name.clone(),
+                file: c.file.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    /// The containers' declarations written with this extension as their owner, through the
+    /// store's internal entry: after the overlay's commit, before the module hooks run.
+    fn declare_containers(&mut self) -> S<()> {
+        let cons = self.cons.clone();
+        for c in cons {
+            let file = q(&[&self.pkg_root, b"/", &c.file]);
+            let mut cmd = Command::new(path_of(&self.ctx_bin));
+            cmd.arg("_store")
+                .arg("own")
+                .arg(path_of(&c.name))
+                .arg(path_of(&self.pkg))
+                .arg(path_of(&file))
+                .current_dir(path_of(&self.ws))
+                .env("CTX_ROOT", path_of(&self.ws))
+                .env("CTX_EXTENSION_INSTALL", path_of(&self.pkg))
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped());
+            let out = match super::spawn(&mut cmd) {
+                Ok(child) => child.wait_with_output(),
+                Err(_) => {
+                    return Err(die(
+                        L,
+                        2,
+                        &q(&[
+                            b"cannot start the container declaration of '",
+                            &c.name,
+                            b"'",
+                        ]),
+                    ))
+                }
+            };
+            let out = match out {
+                Ok(o) => o,
+                Err(_) => {
+                    return Err(die(
+                        L,
+                        2,
+                        &q(&[
+                            b"cannot read the container declaration answer of '",
+                            &c.name,
+                            b"'",
+                        ]),
+                    ))
+                }
+            };
+            if !out.status.success() {
+                let rc = status_rc(out.status);
+                let first = out
+                    .stderr
+                    .split(|&b| b == b'\n')
+                    .find(|l| !l.is_empty())
+                    .unwrap_or(b"refused");
+                return Err(die(
+                    L,
+                    if rc >= 2 { 2 } else { 1 },
+                    &q(&[
+                        b"the container '",
+                        &c.orig,
+                        b"' was not declared: ",
+                        first,
+                        b" (the overlay and its record are in place)",
+                    ]),
+                ));
+            }
         }
         Ok(())
     }
@@ -2052,6 +2372,7 @@ impl In {
                 b" (changed since install; still recorded)\n",
             ]));
         }
+        self.declare_containers()?;
         check()?;
         if self.m.kind == b"driver" {
             self.driver_past()?;
@@ -2578,6 +2899,9 @@ impl In {
         }
         for (o, i) in &self.inames {
             b.extend_from_slice(&q(&[b"module ", i, b" ", o, b"\n"]));
+        }
+        for c in &self.cons {
+            b.extend_from_slice(&q(&[b"container ", &c.name, b" ", &c.orig, b"\n"]));
         }
         for (rel, m, c) in &self.plan {
             b.extend_from_slice(&q(&[

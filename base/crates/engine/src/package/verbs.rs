@@ -170,7 +170,7 @@ fn repo_root(
 
 const HELP: &[u8] = b"ctx extension: install, update, or remove an extension through the core extension installer, each only on the human's explicit go at the act, which the verb never checks, or search and inspect the declared, installed, and catalog extensions; search and info read the local folders and the cache, and --fetch fetches into the cache on the human's go\n\nusage:\n";
 
-const INSTALL_HELP: &[u8] = b"usage: ctx extension install [<extension>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...
+const INSTALL_HELP: &[u8] = b"usage: ctx extension install [<extension>] [--as=<module>=<alias>|--as=container:<name>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...
 installs or updates the extension into this workspace's extension root through the core extension installer, records it, runs its lifecycle actions, and recomposes the law layer
 a driver extension moves the record: installed while posix is configured, its driver passes the storage core's behavior test and every namespace is copied from posix into it under the storage moving freeze, verified, and switched to; reinstalled at the same storage format, the files update only when every namespace dumps the same before and after; at another format, the record moves out through posix with the installed version and back in with the new one; any failure through the verify unwinds the whole run, a hangup, interrupt, or termination included, and a crashed move found at the next driver extension run is recovered first; one driver extension is installed at a time
 --backup-old, --delete-old: the answer for the old copy the move leaves (the posix records on an install, the driver's own storage on a format change's move out): backed up into the drawer's backups, named by the run's stamp alone, or deleted; with neither, a terminal is asked once when the old copy holds a record, and a run with no terminal (an agent's, or any run under ctx run) refuses naming both flags, so the agent relays the question and never picks one; either flag changes nothing where no old copy holds a record or on a feature extension
@@ -178,9 +178,11 @@ a driver extension moves the record: installed while posix is configured, its dr
 <extension>, in the fixed order the source takes: a leading dot or slash (a Windows drive letter too) is a folder path, read from the working folder; an http or https URL ending .tar.gz, .tgz, or .zip is an archive, downloaded into the per machine cache (CTX_CACHE overrides the OS cache folder), its sha256 checked against the #sha256=<hex> fragment or the computed one, extracted with tar or unzip, and installed from the cache; a value holding :// or the scp host:path form is a git URL with its ref after the last #, fetched with the machine's git (no git refuses naming the need) into the per machine cache keyed by the source and the exact commit, its ref resolved to that commit and the tree at the commit and subfolder taken; a GitHub owner/repo[/subfolder] with its ref after the last @ is fetched the same way through https://github.com; a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/catalog/<name> (falling back to extensions/<name>) at the workspace root first, then the configured catalog.<name> lines in the workspace configuration, each a GitHub owner/repo[/subfolder]@<ref>, a git URL, or a folder with a catalog file; a name in more than one catalog refuses and asks for name@catalog, and name@catalog chooses one; a catalog file holds one '<name> <source> [<description>]' line per extension, a ./<subfolder> source relative to the catalog's folder; either way the extension lands in the workspace this engine serves
 the installed name is the subfolder's, else the repository's or the archive's top folder's, refused when it breaks the extension name rule
 before the installer writes, the declarations print: commands, hooked events, filtered commands, needs, binaries, and containers, and on a re-install the changed set against the installed copy
-bare: ctx extension install with no extension installs every extension the workspace configuration declares (one extension.<name>: <source> [pin=<sha256 or commit>] [ref=<git ref>] [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags and pin; a git source's pin is its exact commit, so the fetch takes that commit and never a ref's newer one; a declared driver extension is left out with one line naming it, since its install moves the record, so it installs only by name (ctx extension install <name>) and ctx extension list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
+bare: ctx extension install with no extension installs every extension the workspace configuration declares (one extension.<name>: <source> [pin=<sha256 or commit>] [ref=<git ref>] [--as=<module>=<alias>]... [--as=container:<name>=<alias>]... line each) and the install record lacks, each with its declared flags and pin; a git source's pin is its exact commit, so the fetch takes that commit and never a ref's newer one; a declared driver extension is left out with one line naming it, since its install moves the record, so it installs only by name (ctx extension install <name>) and ctx extension list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
 an install writes its extension.<name> line (the source as given: a path inside the workspace relative to its root, a catalog name, an archive's URL, a GitHub source with its ref after @, or a git URL with its ref as its own ref=<ref> token, since an unquoted configuration value cuts at a #; an archive's exact sha256 as pin=<hex>, a git source's exact commit as pin=<40 or 64 hex>, and a folder source with no pin; every alias the record holds) and an uninstall removes it
 --as=<module>=<alias> (repeatable, one per module): installs that module of the extension under the alias, its folder, laws, lifecycle scripts, namespace, and storage root taking the alias (a root its data file declares applies only under its own name), recorded so a re-install without the flag keeps it; a module name taken by a builtin, a workspace module, or a reserved name installs the newcomer as <extension>-<module>, the install saying the chosen name and recording it as --as=<original>=<installed> on the extension line, so a fresh clone's bare install reproduces it, and --as still overrides; only an invalid or taken automatic name refuses naming --as, and a storage root another installed module resolves to refuses naming --as
+--as=container:<name>=<alias> (repeatable, one per container): installs the extension's container under the alias when its name is taken (a live declaration of the same name folded ASCII case, another extension's or a workspace's, refuses asking for this alias; a name whose declaration was dropped is free), recorded on the extension line so a fresh clone's bare install reproduces it; a container is never renamed automatically
+a '# container: <name> <declaration file>' line declares a store container at install with this extension as its owner: the file is relative to the extension folder and outside .contexture, read at install and update only, and holds the declaration the store keeps (description, minting, and fields lines); the owner is the store's kept line, so ctx store set or delete of the declaration refuses naming the extension, and ctx store get prints the owner line only when set
 a run killed outright inside its overlay leaves its note in the install record area, and the next install, uninstall, or bare install of the extension settles it before it starts: back to the recorded state when the record did not land, forward when it did, and a live run's note is never touched
 an install runs only on the human's explicit go at the act; this verb checks no go: the gate binds the act, never the doorway
 exit codes: 0 installed or updated (for a driver extension the move verified; an old copy step, driver finish, extension install hook, or recompose that then fails only warns, naming how to finish it); 1 a refusal (a usage error, a malformed name, no such extension, a collision, a missing answer); 2 an environment or I/O failure (a read-only extension root, a failed lifecycle action or recompose, a driver run that failed and was unwound); 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver run unwound; a feature run stopped at its next step, nothing changed before its overlay, and once its record lands the extension installed but its extension line unwritten, its hooks and recompose not yet started left unrun, which running the install again finishes
@@ -482,8 +484,8 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
     }
 }
 
-/// package_as_ok: one --as=<module>=<alias> flag, both sides module names; else the refusal's
-/// text.
+/// package_as_ok: one --as=<module>=<alias> or --as=container:<name>=<alias> flag, both sides
+/// by their own name rule; else the refusal's text.
 fn as_ok(flag: &[u8]) -> Result<(), Vec<u8>> {
     let pair = match flags::classify(flag) {
         flags::Kind::Flag {
@@ -492,6 +494,36 @@ fn as_ok(flag: &[u8]) -> Result<(), Vec<u8>> {
         } => v,
         _ => &[],
     };
+    if let Some(rest) = pair.strip_prefix(b"container:") {
+        let shaped = rest
+            .iter()
+            .enumerate()
+            .any(|(i, &c)| c == b'=' && i >= 1 && i + 1 < rest.len());
+        if !shaped {
+            return Err(q(&[
+                b"malformed --as '",
+                flag,
+                b"' (--as=container:<name>=<alias>)",
+            ]));
+        }
+        let eq = rest.iter().position(|&c| c == b'=').unwrap_or(rest.len());
+        let (n, a) = (&rest[..eq], &rest[(eq + 1).min(rest.len())..]);
+        if !crate::store_verbs::wire::word_ok(n) || !crate::store_verbs::wire::word_ok(a) {
+            return Err(q(&[
+                b"malformed --as '",
+                flag,
+                b"': a container name is letters, digits, underscore, and dash, starting with a letter or digit",
+            ]));
+        }
+        if n == b"containers" || a == b"containers" {
+            return Err(q(&[
+                b"malformed --as '",
+                flag,
+                b"': 'containers' is the store's reserved name",
+            ]));
+        }
+        return Ok(());
+    }
     let shaped = pair
         .iter()
         .enumerate()
@@ -4022,6 +4054,10 @@ impl P<'_> {
                 line.extend_from_slice(&q(&[b" --as=", &r.f[2], b"=", &r.f[1]]));
                 renamed = true;
             }
+            if r.f.len() == 3 && r.f[0] == b"container" && r.f[1] != r.f[2] {
+                line.extend_from_slice(&q(&[b" --as=container:", &r.f[2], b"=", &r.f[1]]));
+                renamed = true;
+            }
         }
         (line, renamed)
     }
@@ -4279,6 +4315,7 @@ impl P<'_> {
             Vec<&'a [u8]>,
         );
         let (mut old, mut data, mut dcfg, mut aliases, mut pos): Flags<'_> = Default::default();
+        let mut caliases: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
         for a in args {
             match flags::classify(a) {
                 flags::Kind::Flag {
@@ -4385,6 +4422,32 @@ impl P<'_> {
                         return refuse(1, &q(&[b"extension install: ", &e]));
                     }
                     let eq = pair.iter().position(|&c| c == b'=').unwrap_or(pair.len());
+                    if let Some(rest) = pair.strip_prefix(b"container:") {
+                        let e = rest.iter().position(|&c| c == b'=').unwrap_or(rest.len());
+                        let (cn, ca) = (rest[..e].to_vec(), rest[e + 1..].to_vec());
+                        if caliases.iter().any(|(x, _)| *x == cn) {
+                            return refuse(
+                                1,
+                                &q(&[
+                                    b"extension install: --as names the container '",
+                                    &cn,
+                                    b"' twice",
+                                ]),
+                            );
+                        }
+                        if caliases.iter().any(|(_, y)| *y == ca) {
+                            return refuse(
+                                1,
+                                &q(&[
+                                    b"extension install: --as names the alias '",
+                                    &ca,
+                                    b"' twice",
+                                ]),
+                            );
+                        }
+                        caliases.push((cn, ca));
+                        continue;
+                    }
                     let (m, al) = (pair[..eq].to_vec(), pair[eq + 1..].to_vec());
                     if aliases.iter().any(|(x, _)| *x == m) {
                         return refuse(
@@ -4465,6 +4528,22 @@ impl P<'_> {
                 );
             }
         }
+        if !caliases.is_empty() {
+            if let Ok(m) = manifest(&q(&[&target, b"/manifest"])) {
+                for (cn, _) in &caliases {
+                    if !m.containers.iter().any(|c| c.name == *cn) {
+                        return refuse(
+                            1,
+                            &q(&[
+                                b"extension install: --as=container: names no container of the extension: '",
+                                cn,
+                                b"'",
+                            ]),
+                        );
+                    }
+                }
+            }
+        }
         if !is_dir(&self.d.root) {
             return say(2, &q(&[b"cannot enter workspace root: ", &self.d.root]));
         }
@@ -4481,7 +4560,10 @@ impl P<'_> {
                 old.as_ref().map(|d| (d, false)),
             );
         }
-        let pairs: Vec<Vec<u8>> = aliases.iter().map(|(m, a)| q(&[m, b"=", a])).collect();
+        let mut pairs: Vec<Vec<u8>> = aliases.iter().map(|(m, a)| q(&[m, b"=", a])).collect();
+        for (n, a) in &caliases {
+            pairs.push(q(&[b"container:", n, b"=", a]));
+        }
         let answer = data.as_slice();
         let run = Answers {
             old: ans.old.clone(),

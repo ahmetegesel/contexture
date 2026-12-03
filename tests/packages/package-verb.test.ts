@@ -111,7 +111,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
     const r = await verb(sb, [sub, flag]);
     expect(r.code).toBe(0);
     expect(r.stderr).toBe('');
-    expect(r.stdout.split('\n')[0]).toBe(sub === 'install' ? 'usage: ctx extension install [<extension>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...' : 'usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]');
+    expect(r.stdout.split('\n')[0]).toBe(sub === 'install' ? 'usage: ctx extension install [<extension>] [--as=<module>=<alias>|--as=container:<name>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...' : 'usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]');
     expect(r.stdout).toContain(sub === 'install' ? 'a leading dot or slash (a Windows drive letter too) is a folder path' : "the installed extension's name");
     if (sub === 'install') {
       expect(r.stdout).toContain('an http or https URL ending .tar.gz, .tgz, or .zip is an archive');
