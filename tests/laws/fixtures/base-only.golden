@@ -1,4 +1,4 @@
-# contexture v0.88.0: generated law layer; core cksum 1531522635-17435; sources 1198305329-38007; never edit
+# contexture v0.88.0: generated law layer; core cksum 1531522635-17435; sources 2701933776-38355; never edit
 @laws
   source-of-truth: the record is the work's durable memory, what a fresh context resumes from: the events that happened, the decisions made, and the state they left, across compaction, tool change, and break; because the work's continuity depends on it, it holds whatever else that continuity needs, the reasons, the open threads, and the evidence behind them; the workspace and the commands' results show what is, and the loaded layer and its sequences say what to do.
   load-only-needed: load only what you need: the active unit's live surfaces; closed units untouched unless the task needs them.
@@ -47,7 +47,11 @@
   is declared as one record of the builtin containers container (a one-line
   description, a minting, and field lines), and its records are written through the
   store's own verbs, each write checked against the declaration, so a workspace keeps
-  generic data with no module of its own.
+  generic data with no module of its own. An extension may declare a container it owns
+  through its manifest: the installer declares it with the extension as owner, the
+  store keeps the owner line, the extension's uninstall answers for its records and
+  declaration (keep or delete), and ctx store check --declaration names the records a
+  changed declaration breaks before an update applies it.
   help: ctx store help
 
 @module unit
