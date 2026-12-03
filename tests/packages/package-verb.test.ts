@@ -45,6 +45,31 @@ describe.concurrent('ctx extension: the group and its help', () => {
     }
   });
 
+  it('[the-engine-r22] the detail helps state the verb scratch and the unqualified info fetch, and a held tree with no needs proves the scratch row', async () => {
+    const sb = sandbox('help-truth');
+    const search = await verb(sb, ['search', '--help']);
+    expect([search.code, search.stderr]).toEqual([0, '']);
+    expect(search.stdout).toContain("reading a held tree's needs uses the verb's scratch folder under the workspace's scratch drawer");
+    const info = await verb(sb, ['info', '--help']);
+    expect([info.code, info.stderr]).toEqual([0, '']);
+    expect(info.stdout).toContain("reading a held tree's needs uses the verb's scratch folder under the workspace's scratch drawer");
+    expect(info.stdout).toContain('a named catalog fetches that catalog\'s list alone, while an unqualified name reads every configured list');
+    expect(info.stdout).not.toContain('fetch the catalog list and the extension\'s tree');
+    const catalog = await verb(sb, ['catalog', '--help']);
+    expect([catalog.code, catalog.stderr]).toEqual([0, '']);
+    expect(catalog.stdout).toContain("the bare listing's need check uses the verb's scratch folder under the workspace's scratch drawer");
+    fixture(sb, 'plainpkg', join(sb, '.contexture', 'catalog'));
+    put(join(sb, '.contexture', 'config'), 'catalog.official: none\n');
+    rmSync(join(sb, '.contexture', 'tmp'), { recursive: true, force: true });
+    const read = await verb(sb, ['info', 'plainpkg']);
+    expect([read.code, read.stderr]).toEqual([0, '']);
+    expect(existsSync(join(sb, '.contexture', 'tmp'))).toBe(true);
+    rmSync(join(sb, '.contexture', 'tmp'), { recursive: true, force: true });
+    const list = await verb(sb, ['search']);
+    expect([list.code, list.stderr]).toEqual([0, '']);
+    expect(existsSync(join(sb, '.contexture', 'tmp'))).toBe(true);
+  });
+
   it('[the-engine-r22] an unknown sub-verb refuses rc 1 with one line naming the seven', async () => {
     const r = await verb(sandbox('unknown'), ['nosuch']);
     expect(r.code).toBe(1);

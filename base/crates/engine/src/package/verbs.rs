@@ -228,7 +228,7 @@ the official catalog is the schema default ahmetegesel/contexture/extensions@v<v
 --probe: run each declared readiness probe, extension code, on the human's explicit go at the act; the verb checks no go
 --no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met (a ranged need runs its version flag)
 --json: emit one compact JSON object on stdout
-read only by default: the bare listing and list run no extension code, write nothing, and install nothing; --probe runs only the declared probe; add, remove, and update write the workspace configuration alone
+read only by default: the bare listing and list run no extension code, install nothing, and write no workspace data or configuration; the bare listing's need check uses the verb's scratch folder under the workspace's scratch drawer, a ranged need running its version capture there too; --probe runs only the declared probe; add, remove, and update write the workspace configuration alone
 exit codes: 0 the listing or the change (even when the listing is empty or probes report partial, unmet, or error); 1 a bad flag, unexpected argument, malformed name or address, or an unknown catalog; 2 an install record area or record that exists but cannot be read, or the configuration cannot be read or written
 ";
 
@@ -262,15 +262,15 @@ a configured entry is addressed name@<catalog>; a name in more than one configur
 --probe: run each listed cached entry's declared probe, extension code, on the human's explicit go at the act; the verb checks no go
 --no-probe: skip the declared probe (the default; an explicit skip); each need is still resolved to found and met
 --json: emit one compact JSON object on stdout
-read only by default: it reads the local folders and the cache, writes nothing, and installs nothing; --fetch and --probe are the two acts
+read only by default: it reads the local folders and the cache, installs nothing, and writes no workspace data or configuration; reading a held tree's needs uses the verb's scratch folder under the workspace's scratch drawer, a ranged need running its version capture there too; --fetch and --probe are the two acts
 exit codes: 0 the listing (even when a catalog is not cached, a listed probe reports partial, unmet, or error, or the listing is empty); 1 a bad flag, a malformed catalog line, or an unexpected argument; 2 a fetch or cache read failure while --fetch, or an unreadable workspace configuration
 ";
 
 const INFO_HELP: &[u8] = b"usage: ctx extension info <extension> [--fetch] [--probe|--no-probe] [--json]
 shows one extension's manifest metadata, parts, os and needs resolved to found and met, install status, and the declared probe's readiness, read from the workspace's local catalog folders or the per machine cache
 <extension>: an extension name, a name@<catalog> (a configured catalog), or an extension folder path holding a slash; a name resolves the local catalog folders first, then the configured catalogs in file order, then the official catalog
-read only by default: it reads the local folder or the cache and writes nothing; a tree the cache does not hold refuses naming --fetch
---fetch: fetch the catalog list and the extension's tree into the per machine cache, on the human's explicit go at the act; the verb checks no go; it installs nothing and writes no configuration; a folder is read directly and refuses this flag
+read only by default: it reads the local folder or the cache, installs nothing, and writes no workspace data or configuration; reading a held tree's needs uses the verb's scratch folder under the workspace's scratch drawer, a ranged need running its version capture there too; a tree the cache does not hold refuses naming --fetch
+--fetch: fetch the extension's catalog list and its tree into the per machine cache, on the human's explicit go at the act; a named catalog fetches that catalog's list alone, while an unqualified name reads every configured list, since its owner cannot be proven otherwise; the verb checks no go; it installs nothing and writes no configuration; a folder is read directly and refuses this flag
 --probe: run the declared readiness probe, extension code, on the human's explicit go at the act; the verb checks no go
 --no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met
 --json: emit one compact JSON object on stdout
