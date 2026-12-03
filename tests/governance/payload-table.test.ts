@@ -84,14 +84,14 @@ describe.concurrent('the Updating path', () => {
   it('step 8 deletes the catalog paths the range removed, or refreshes the catalog whole, since catalog meta moves no version', () => {
     const step = updatingStep(8);
     expect(step).toMatch(/^8\. Update the installed packages: /);
-    expect(step).toContain(listing('plugins/'));
-    expect(step).toContain('git archive <tag> plugins/ | tar -x -C <your-repo>');
+    expect(step).toContain(listing('extensions/'));
+    expect(step).toContain('git archive <tag> extensions/ | tar -x -C <your-repo>');
   });
 
   it.each([
     ['Payload classes and syncing', 3, 'base/'],
     ['Updating', 6, 'base/'],
-    ['Updating', 8, 'plugins/'],
+    ['Updating', 8, 'extensions/'],
   ] as const)('%s step %i lists the removed %s paths with rename detection off and removes each folder the deletes empty', (heading, n, tree) => {
     const step = stepOf(heading, n);
     expect(step).toMatch(new RegExp(`^${n}\\. `));
@@ -313,13 +313,13 @@ describe.concurrent('the LF line endings setting', () => {
     const block = guide().match(/```\n\*\n!\.gitignore\n[\s\S]*?```/)?.[0].split('\n') ?? [];
     expect(block).toContain('!.gitattributes');
     expect(topology('parent workspace')).toContain('        !.gitattributes');
-    const law = text(join(ROOT, 'plugins/git/.contexture/extensions/modules/git/laws'));
+    const law = text(join(ROOT, 'extensions/git/.contexture/extensions/modules/git/laws'));
     expect(law.match(/whitelist shared files explicitly \(([^)]*)\)/)?.[1]?.split(', ')).toContain('.gitattributes');
   });
 });
 
 describe.concurrent("the corpus root move's adoption steps against the docs install hook", () => {
-  const hook = (): string => text(join(ROOT, 'plugins/docs-discipline/.contexture/extensions/modules/docs/install'));
+  const hook = (): string => text(join(ROOT, 'extensions/docs-discipline/.contexture/extensions/modules/docs/install'));
   const paragraph = (lead: string): string => guide().split('\n').find((l) => l.startsWith(lead)) ?? '';
 
   it("[plugins-r2] the docs-discipline update step quotes only what the guard prints: each quoted phrase is the hook's own text", () => {
@@ -337,11 +337,11 @@ describe.concurrent("the corpus root move's adoption steps against the docs inst
 });
 
 describe.concurrent('the git package onboarding facts', () => {
-  const readme = (): string => text(join(ROOT, 'plugins/git/README.md'));
-  const needs = (): string => text(join(ROOT, 'plugins/docs-discipline/README.md'));
+  const readme = (): string => text(join(ROOT, 'extensions/git/README.md'));
+  const needs = (): string => text(join(ROOT, 'extensions/docs-discipline/README.md'));
 
   it("[plugins-r6, plugins-o2] the git package is a stated choice, never a default: its README installs it on the human's go at the act and names its uninstall", () => {
-    expect(text(join(ROOT, 'plugins/git/manifest'))).toContain('# part: module modules/git');
+    expect(text(join(ROOT, 'extensions/git/manifest'))).toContain('# part: module modules/git');
     expect(readme()).toContain("on the human's go at the act");
     expect(readme()).toContain('never a default');
     expect(readme()).toContain('.contexture/ctx package install git');

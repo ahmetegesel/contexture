@@ -248,7 +248,7 @@ if [ -n "$from_arg" ]; then
       fi
       die 2 "source directory lacks base/$ctx_rel for this host: $from_path"
     fi
-    [ -d "$from_path/plugins" ] || die 2 "source directory lacks plugins/: $from_path"
+    [ -d "$from_path/extensions" ] || die 2 "source directory lacks extensions/: $from_path"
   elif [ -f "$from_arg" ]; then
     from_kind="archive"
     [ -r "$from_arg" ] || die 2 "archive is not readable: $from_arg"
@@ -262,7 +262,7 @@ fi
 # Dry-run plugin manifest check when --from is a local directory
 if [ "$dry_run" -eq 1 ] && [ "$from_kind" = "dir" ] && [ -n "$selected_plugins" ]; then
   for p in $selected_plugins; do
-    [ -f "$from_path/plugins/$p/manifest" ] || die 1 "unknown catalog plugin '$p' (not found in $from_path/plugins/$p/manifest)"
+    [ -f "$from_path/extensions/$p/manifest" ] || die 1 "unknown catalog plugin '$p' (not found in $from_path/extensions/$p/manifest)"
   done
 fi
 
@@ -716,7 +716,7 @@ else
     done
     [ "$match_count" -eq 1 ] || die 2 "archive lacks valid contexture payload (base/$ctx_rel)"
   fi
-  [ -d "$src_root/plugins" ] || die 2 "archive lacks plugins/ catalog"
+  [ -d "$src_root/extensions" ] || die 2 "archive lacks extensions/ catalog"
 fi
 
 [ -f "$src_root/base/AGENTS.md" ] || die 2 "source lacks base/AGENTS.md"
@@ -726,7 +726,7 @@ installed_version=$(read_version_from_file "$src_root/base/AGENTS.md")
 mkdir -p "$stage_dir/payload/.contexture" || die 2 "cannot create payload stage"
 (umask 022 && cp -Rp "$src_root/base/.contexture/." "$stage_dir/payload/.contexture/") || die 2 "cannot stage base payload"
 rm -rf "$stage_dir/payload/.contexture/tmp" "$stage_dir/payload/.contexture/laws/AGENTS.generated.md"
-(umask 022 && cp -Rp "$src_root/plugins" "$stage_dir/payload/.contexture/plugins") || die 2 "cannot stage plugin catalog"
+(umask 022 && cp -Rp "$src_root/extensions" "$stage_dir/payload/.contexture/plugins") || die 2 "cannot stage plugin catalog"
 for pdir in "$stage_dir/payload/.contexture/plugins"/*; do
   [ -d "$pdir/tests" ] && rm -rf "$pdir/tests"
 done
@@ -964,10 +964,10 @@ if [ "$non_interactive" -eq 0 ] && [ "$plugins_given" -eq 0 ]; then
 fi
 
 # plugin_kind <name>: the package kind its catalog manifest's # kind: line declares, read from
-# .contexture/plugins/<name> first and plugins/<name> after, the order ctx extension resolves a
+# .contexture/plugins/<name> first and extensions/<name> after, the order ctx extension resolves a
 # catalog name in; prints nothing when no manifest is found.
 plugin_kind() {
-  for pk_manifest in "$target_dir/.contexture/plugins/$1/manifest" "$target_dir/plugins/$1/manifest"; do
+  for pk_manifest in "$target_dir/.contexture/plugins/$1/manifest" "$target_dir/extensions/$1/manifest"; do
     [ -f "$pk_manifest" ] || continue
     awk '/^# kind:/ { sub(/^# kind:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }' "$pk_manifest"
     return 0

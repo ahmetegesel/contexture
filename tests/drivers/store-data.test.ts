@@ -198,7 +198,7 @@ describe.concurrent('store-data, the data file reader', () => {
       const r = await exec(STORE_DATA, [ns], { cwd: join(ROOT, cwd), env: { CTX_STORE_WORKSPACE: join(ROOT, cwd) } });
       expect([ns, r.code, r.stderr]).toEqual([ns, 0, '']);
     }
-    for (const [module, file] of [['docs', 'plugins/docs-discipline/.contexture/extensions/modules/docs/data'], ['notes', 'tests/fixtures/worked-package/.contexture/extensions/modules/notes/data']] as const) {
+    for (const [module, file] of [['docs', 'extensions/docs-discipline/.contexture/extensions/modules/docs/data'], ['notes', 'tests/fixtures/worked-package/.contexture/extensions/modules/notes/data']] as const) {
       const sb = workspace();
       dataFile(sb, 'extensions', module, readFileSync(join(ROOT, file), 'utf8'));
       expect([module, (await answerLines(sb, module)).length >= 10]).toEqual([module, true]);

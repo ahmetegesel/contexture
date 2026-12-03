@@ -10,7 +10,7 @@ import { kids, walk } from './walk';
 
 const FILE_FLOOR = 16;
 const HELP_FLOOR = 120;
-const DOCS_WORK = 'plugins/docs-discipline/docs/work.md';
+const DOCS_WORK = 'extensions/docs-discipline/docs/work.md';
 const ONBOARDING = 'base/.contexture/ONBOARDING.md';
 
 interface Hit {
@@ -25,9 +25,9 @@ const ALLOW: readonly Hit[] = [
 
 function surfaceFiles(root: string): string[] {
   const fixed = ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md'].map((rel) => join(root, rel)).filter((f) => existsSync(f));
-  const drawers = [join(root, 'base/.contexture'), ...kids(join(root, 'plugins')).map((p) => join(p, '.contexture'))];
+  const drawers = [join(root, 'base/.contexture'), ...kids(join(root, 'extensions')).map((p) => join(p, '.contexture'))];
   const named = drawers.flatMap((dir) => walk(dir)).filter((f) => /\/(laws|module)$/.test(f));
-  const rhythmRoots = [join(root, 'base/.contexture/extensions/rhythms'), ...kids(join(root, 'plugins')).map((p) => join(p, '.contexture/extensions/rhythms'))];
+  const rhythmRoots = [join(root, 'base/.contexture/extensions/rhythms'), ...kids(join(root, 'extensions')).map((p) => join(p, '.contexture/extensions/rhythms'))];
   const rhythms = rhythmRoots.flatMap((dir) => walk(dir)).filter((f) => f.endsWith('.md'));
   const work = existsSync(join(root, DOCS_WORK)) ? [join(root, DOCS_WORK)] : [];
   // the builtin verbs' help bytes ship inside the binary, so a leak in them is a shipped surface too
@@ -45,7 +45,7 @@ function scanFiles(root: string): { files: string[]; hits: Hit[] } {
 
 function staged(label: string): string {
   const sb = stage('posix', label);
-  for (const p of kids(join(ROOT, 'plugins'))) if (existsSync(join(p, '.contexture'))) cpSync(join(p, '.contexture'), join(sb, '.contexture'), { recursive: true });
+  for (const p of kids(join(ROOT, 'extensions'))) if (existsSync(join(p, '.contexture'))) cpSync(join(p, '.contexture'), join(sb, '.contexture'), { recursive: true });
   return sb;
 }
 
@@ -182,7 +182,7 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
   it('the file walk reads the loader, ONBOARDING, the core law source, every laws and module file, and every shipped rhythm, by directory, above its floor', () => {
     const rel = files.files.map((f) => relative(ROOT, f));
     expect(rel.length).toBeGreaterThanOrEqual(FILE_FLOOR);
-    for (const must of ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md', 'base/.contexture/modules/unit/laws', 'base/.contexture/modules/unit/module', 'base/.contexture/modules/lane/laws', 'plugins/docs-discipline/.contexture/extensions/modules/docs/laws', 'plugins/docs-discipline/.contexture/extensions/rhythms/docs-drift.md', DOCS_WORK]) {
+    for (const must of ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md', 'base/.contexture/modules/unit/laws', 'base/.contexture/modules/unit/module', 'base/.contexture/modules/lane/laws', 'extensions/docs-discipline/.contexture/extensions/modules/docs/laws', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md', DOCS_WORK]) {
       expect(rel).toContain(must);
     }
   });
@@ -191,10 +191,10 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
     const copy = copyFiles('surface-leaks-floor');
     expect(surfaceFiles(copy).length).toBe(files.files.length);
     // the builtin table's bytes ship with the binary, so the plugins' share is what the floor
-    // proves the scan reads: the count drops by exactly the files under plugins/
-    const plugins = files.files.filter((f) => relative(ROOT, f).startsWith('plugins/')).length;
+    // proves the scan reads: the count drops by exactly the files under extensions/
+    const plugins = files.files.filter((f) => relative(ROOT, f).startsWith('extensions/')).length;
     expect(plugins).toBeGreaterThan(0);
-    renameSync(join(copy, 'plugins'), join(copy, 'plugins.away'));
+    renameSync(join(copy, 'extensions'), join(copy, 'extensions.away'));
     expect(surfaceFiles(copy).length).toBe(files.files.length - plugins);
   });
 
@@ -231,7 +231,7 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
 
   it('a planted rhythm step leaves exactly one remainder', () => {
     const copy = copyFiles('surface-leaks-rhythm');
-    const rhythm = 'plugins/docs-discipline/.contexture/extensions/rhythms/docs-drift.md';
+    const rhythm = 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md';
     appendFileSync(join(copy, rhythm), `  9. PLANT: open ${FALLBACK_ROOT} and read the units\n`);
     expect(remainder(scanFiles(copy).hits)).toEqual([{ key: rhythm, line: `  9. PLANT: open ${FALLBACK_ROOT} and read the units` }]);
   });

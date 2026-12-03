@@ -11,7 +11,7 @@ import { firstByteDifference } from '../support/tree';
 
 const sandbox = () => stage('posix', 'pkg-catalog');
 const PLUGINS = ['docs-discipline', 'ast-doc-graph', 'toolchain-filters', 'starter-rhythms', 'git'] as const;
-const manifest = (p: string): string => join(ROOT, 'plugins', p, 'manifest');
+const manifest = (p: string): string => join(ROOT, 'extensions', p, 'manifest');
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 
 describe.concurrent('the real catalog installs by catalog name through ctx extension', () => {
@@ -32,7 +32,7 @@ describe.concurrent('the real catalog installs by catalog name through ctx exten
     expect(sd.slice(0, 4)).toEqual(['docs', '.contexture/docs', '.md', '<repo>/<slug>']);
     expect(sd[4]).toBe(join(realpathSync(sb), '.contexture/extensions/modules/docs/data'));
     expect((await ctx(sb, 'docs', 'query', 'workspace', 'conventions')).code).toBe(1);
-    const written = await ctxIn(sb, readFileSync(join(ROOT, 'plugins/docs-discipline/tests/sample/docs/workspace/conventions.md'), 'utf8'), 'docs', 'write', 'workspace', 'conventions');
+    const written = await ctxIn(sb, readFileSync(join(ROOT, 'extensions/docs-discipline/tests/sample/docs/workspace/conventions.md'), 'utf8'), 'docs', 'write', 'workspace', 'conventions');
     expect(written.code, written.stderr).toBe(0);
     const starter = catalogCopy(sb, 'starter-rhythms');
     expect((await install(sb, starter)).code).toBe(0);
@@ -193,7 +193,7 @@ describe.concurrent('the real package manifests', () => {
   });
 
   it('[plugins-r9, modules-r12] the lane-isolation package is retired into the lane module laws', () => {
-    expect(existsSync(join(ROOT, 'plugins/lane-isolation'))).toBe(false);
+    expect(existsSync(join(ROOT, 'extensions/lane-isolation'))).toBe(false);
     expect(readFileSync(join(ROOT, 'base/.contexture/modules/lane/laws'), 'utf8')).toContain('branch/worktree');
   });
 });

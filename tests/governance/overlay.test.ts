@@ -40,7 +40,7 @@ describe.concurrent('the workspace overlay keeps only what the modules do not ca
   });
 
   it('the docs plugin overlay is retired and its README records it', () => {
-    expect(existsSync(join(ROOT, 'plugins/docs-discipline/AGENTS.workspace.md'))).toBe(false);
-    expect(text(join(ROOT, 'plugins/docs-discipline/README.md'))).toContain('retired: no root overlay fragment ships');
+    expect(existsSync(join(ROOT, 'extensions/docs-discipline/AGENTS.workspace.md'))).toBe(false);
+    expect(text(join(ROOT, 'extensions/docs-discipline/README.md'))).toContain('retired: no root overlay fragment ships');
   });
 });

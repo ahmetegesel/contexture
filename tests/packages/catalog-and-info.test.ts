@@ -55,7 +55,7 @@ describe.concurrent('ctx extension catalog', () => {
     const sb = sandbox('empty');
     const before = treeState(sb);
     const txt = await ctx(sb, 'extension', 'catalog');
-    expect([txt.code, txt.stderr, txt.stdout]).toEqual([0, '', 'extension catalog: no catalog extensions found (.contexture/plugins/ and plugins/ hold none)\n']);
+    expect([txt.code, txt.stderr, txt.stdout]).toEqual([0, '', 'extension catalog: no catalog extensions found (.contexture/plugins/ and extensions/ hold none)\n']);
     const names = await ctx(sb, 'extension', 'catalog', '--names');
     expect([names.code, names.stderr, names.stdout]).toEqual([0, '', '']);
     const js = await ctx(sb, 'extension', 'catalog', '--json');
@@ -66,11 +66,11 @@ describe.concurrent('ctx extension catalog', () => {
 
   it('[the-engine-r22] --names prints LC_ALL=C sorted names without running probes, refuses --json together and rejects extra args', async () => {
     const sb = sandbox('names');
-    makePkg(join(sb, 'plugins'), 'zeta', {
+    makePkg(join(sb, 'extensions'), 'zeta', {
       probe: { body: '#!/bin/sh\ntouch "$CTX_ROOT/probe-ran"\nexit 1\n' },
     });
     makePkg(join(sb, '.contexture/plugins'), 'alpha');
-    makePkg(join(sb, 'plugins'), 'alpha');
+    makePkg(join(sb, 'extensions'), 'alpha');
 
     const r = await ctx(sb, 'extension', 'catalog', '--names');
     expect([r.code, r.stderr, r.stdout]).toEqual([0, '', 'alpha\nzeta\n']);
@@ -91,7 +91,7 @@ describe.concurrent('ctx extension catalog', () => {
 
   it('[the-engine-r22, plugins-r6] renders not run by default and ready, partial, unmet, error with --probe, absent probes, /dev/null stdin, installed/declared states, and shadowing with zero internal leaks', async () => {
     const sb = sandbox('states');
-    const pluginsDir = join(sb, 'plugins');
+    const pluginsDir = join(sb, 'extensions');
     const ctxPluginsDir = join(sb, '.contexture/plugins');
 
     makePkg(pluginsDir, 'p-absent', {
@@ -181,7 +181,7 @@ describe.concurrent('ctx extension catalog', () => {
 
   it.skipIf(ROOT_USER)('[the-engine-r22] unreadable install record area refuses rc 2', async ({ onTestFinished }) => {
     const sb = sandbox('unreadable-state');
-    const p = makePkg(join(sb, 'plugins'), 'p-one');
+    const p = makePkg(join(sb, 'extensions'), 'p-one');
     expect((await install(sb, p)).code).toBe(0);
     chmodPlant(extPath(sb, '.state'), 0o000, 0o755, onTestFinished);
     const r = await ctx(sb, 'extension', 'catalog');
@@ -193,7 +193,7 @@ describe.concurrent('ctx extension catalog', () => {
 describe.concurrent('ctx extension info', () => {
   it('[the-engine-r22, modules-r16] inspects a catalog or path package in text and JSON, flags before or after, with zero internal leaks', async () => {
     const sb = sandbox('info');
-    makePkg(join(sb, 'plugins'), 'feat', {
+    makePkg(join(sb, 'extensions'), 'feat', {
       version: '1.0.0',
       extraManifest: [
         'category: docs',
@@ -216,7 +216,7 @@ describe.concurrent('ctx extension info', () => {
       installHook: '#!/bin/sh\nexit 0\n',
     });
 
-    expect((await install(sb, join(sb, 'plugins/feat'))).code).toBe(0);
+    expect((await install(sb, join(sb, 'extensions/feat'))).code).toBe(0);
     const txt = await ctx(sb, 'extension', 'info', 'feat');
     expect([txt.code, txt.stderr]).toEqual([0, '']);
     expect(txt.stdout).toContain('extension: feat');
@@ -233,13 +233,13 @@ describe.concurrent('ctx extension info', () => {
     expect(live.stdout).toContain('probe: ready\n  shadow line 1\n  shadow line 2');
     for (const line of live.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
-    const pathTxt = await ctx(sb, 'extension', 'info', './plugins/feat', '--no-probe');
+    const pathTxt = await ctx(sb, 'extension', 'info', './extensions/feat', '--no-probe');
     expect([pathTxt.code, pathTxt.stderr]).toEqual([0, '']);
-    expect(pathTxt.stdout).toContain('root: plugins/feat');
+    expect(pathTxt.stdout).toContain('root: extensions/feat');
     expect(pathTxt.stdout).toContain('parts (under .contexture/extensions/): module: modules/m-feat');
     for (const line of pathTxt.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
-    const byPath = await ctx(sb, 'extension', 'info', '--json', '--no-probe', './plugins/feat');
+    const byPath = await ctx(sb, 'extension', 'info', '--json', '--no-probe', './extensions/feat');
     expect([byPath.code, byPath.stderr]).toEqual([0, '']);
     const parsed = JSON.parse(byPath.stdout);
     expect(parsed).toMatchObject({
@@ -265,14 +265,14 @@ describe.concurrent('ctx extension info', () => {
 
   it('[the-engine-r22, the-engine-r23] inspects a driver extension and handles error, missing, malformed, and usage refusals', async () => {
     const sb = sandbox('info-errors');
-    const drv = makePkg(join(sb, 'plugins'), 'drvpkg', {
+    const drv = makePkg(join(sb, 'extensions'), 'drvpkg', {
       kind: 'driver',
       driver: 'customdrv',
       probe: { body: '#!/bin/sh\necho "boom"\nexit 7\n' },
     });
     const r = await ctx(sb, 'extension', 'info', 'drvpkg');
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toContain('root: plugins/drvpkg');
+    expect(r.stdout).toContain('root: extensions/drvpkg');
     expect(r.stdout).toContain('kind: driver');
     expect(r.stdout).toContain('driver: customdrv\nformat: 3\n');
     expect(r.stdout).toContain('parts (under .contexture/extensions/): driver: storage/drivers/customdrv');
@@ -317,17 +317,17 @@ describe.concurrent('ctx extension info', () => {
     expect(sibR.stdout).not.toContain('root: bar/');
     for (const line of sibR.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
-    makePkg(join(wsFoo, 'plugins'), 'slashpkg');
-    const slashR = await ctx(wsFoo, 'extension', 'info', './plugins/slashpkg/', '--no-probe');
+    makePkg(join(wsFoo, 'extensions'), 'slashpkg');
+    const slashR = await ctx(wsFoo, 'extension', 'info', './extensions/slashpkg/', '--no-probe');
     expect([slashR.code, slashR.stderr]).toEqual([0, '']);
-    expect(slashR.stdout).toContain('root: plugins/slashpkg');
+    expect(slashR.stdout).toContain('root: extensions/slashpkg');
     for (const line of slashR.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
     expect((await ctx(sb, 'extension', 'info')).code).toBe(1);
     expect((await ctx(sb, 'extension', 'info', '--bad')).code).toBe(1);
     expect((await ctx(sb, 'extension', 'info', 'drvpkg', 'extra')).code).toBe(1);
     expect((await ctx(sb, 'extension', 'info', 'absent')).code).toBe(1);
-    expect((await ctx(sb, 'extension', 'info', './plugins/absent')).code).toBe(1);
+    expect((await ctx(sb, 'extension', 'info', './extensions/absent')).code).toBe(1);
 
     const bad = newPkg(sb, 'badinfo');
     put(join(bad, 'manifest'), '# summary: s\n# requires: nope\n');
@@ -339,7 +339,7 @@ describe.concurrent('ctx extension info', () => {
 
   it.skipIf(ROOT_USER)('[the-engine-r22] unreadable install record refuses rc 2 on info', async ({ onTestFinished }) => {
     const sb = sandbox('info-unreadable');
-    const p = makePkg(join(sb, 'plugins'), 'p-info');
+    const p = makePkg(join(sb, 'extensions'), 'p-info');
     expect((await install(sb, p)).code).toBe(0);
     chmodPlant(recordPath(sb, 'p-info'), 0o000, 0o644, onTestFinished);
     const r = await ctx(sb, 'extension', 'info', 'p-info');

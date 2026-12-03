@@ -77,7 +77,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
     expect(r.stderr).toBe('');
     expect(r.stdout.split('\n')[0]).toBe(sub === 'install' ? 'usage: ctx extension install [<extension>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...' : 'usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]');
     expect(r.stdout).toContain('a value holding a slash is an extension folder path');
-    expect(r.stdout).toMatch(sub === 'install' ? /a catalog name .*\.contexture\/plugins\/<name>.*plugins\/<name>/ : /the installed extension's name/);
+    expect(r.stdout).toMatch(sub === 'install' ? /a catalog name .*\.contexture\/plugins\/<name>.*extensions\/<name>/ : /the installed extension's name/);
     expect(r.stdout).toMatch(/^an (un)?install runs only on the human's explicit go at the act; this verb checks no go/m);
     expect(r.stdout).toMatch(/^exit codes: 0 /m);
     // a hook or a recompose under way when the signal comes runs to its end; the uninstaller's
@@ -155,9 +155,9 @@ describe.concurrent('ctx extension: the installer and uninstaller runs', () => {
     expect(existsSync(extPath(a, 'modules/mtwin'))).toBe(false);
   });
 
-  it('[the-engine-r22] a catalog name installs plugins/<name> at the workspace root, and uninstalls by that name', async () => {
+  it('[the-engine-r22] a catalog name installs extensions/<name> at the workspace root, and uninstalls by that name', async () => {
     const sb = sandbox('catalog');
-    fixture(sb, 'pkgcat', join(sb, 'plugins'));
+    fixture(sb, 'pkgcat', join(sb, 'extensions'));
     const r = await verb(sb, ['install', 'pkgcat']);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('extension-install: installed pkgcat');
@@ -198,9 +198,9 @@ describe.concurrent('ctx extension: the installer and uninstaller runs', () => {
     expect(existsSync(recordPath(other, 'pkgout'))).toBe(false);
   });
 
-  it('[the-engine-r22] .contexture/plugins/<name> resolves ahead of ./plugins/<name> on install and uninstall', async () => {
+  it('[the-engine-r22] .contexture/plugins/<name> resolves ahead of ./extensions/<name> on install and uninstall', async () => {
     const sb = sandbox('ctxplugins-precedence');
-    fixture(sb, 'pkgprec', join(sb, 'plugins'));
+    fixture(sb, 'pkgprec', join(sb, 'extensions'));
     const shadow = join(sb, '.contexture/plugins/pkgprec');
     mkdirSync(join(shadow, '.contexture/extensions'), { recursive: true });
     addModule(shadow, 'mprec-shadow');

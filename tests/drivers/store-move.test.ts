@@ -18,9 +18,9 @@ import { answer, unb64 } from '../support/wire';
 
 const NAMESPACES = ['docs', 'notebook', 'store', 'unit'] as const;
 type Namespace = (typeof NAMESPACES)[number];
-const DOCS_DATA = readFileSync(join(ROOT, 'plugins/docs-discipline/.contexture/extensions/modules/docs/data'), 'utf8');
+const DOCS_DATA = readFileSync(join(ROOT, 'extensions/docs-discipline/.contexture/extensions/modules/docs/data'), 'utf8');
 const STORE_ROOT = declaredRoot(join(ROOT, 'base/.contexture/modules/store/data'));
-const DOCS_ROOT = declaredRoot(join(ROOT, 'plugins/docs-discipline/.contexture/extensions/modules/docs/data'));
+const DOCS_ROOT = declaredRoot(join(ROOT, 'extensions/docs-discipline/.contexture/extensions/modules/docs/data'));
 const KEPT = ", kept by package 'pkg-a'";
 const MIB = 1024 * 1024;
 

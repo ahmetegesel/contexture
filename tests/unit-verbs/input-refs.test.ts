@@ -62,7 +62,7 @@ describe.concurrent('the full address refs on every write path through the verbs
   let untouched: string;
   beforeAll(async () => {
     sb0 = await seed(async (sb) => {
-      cpSync(join(ROOT, 'plugins/docs-discipline/.contexture'), join(sb, '.contexture'), { recursive: true });
+      cpSync(join(ROOT, 'extensions/docs-discipline/.contexture'), join(sb, '.contexture'), { recursive: true });
       await must(run(sb, ['docs', 'new', 'workspace', 'the-record', '--kind=structural', '--description=the record doc', '--sources=base/x', '--keywords=record']));
       await must(run(sb, ['store', 'put', 'containers/notes', '--description=the notes', '--minting=given', '--add-fields=text: optional line']));
       await must(run(sb, ['store', 'put', 'notes/n1', '--text=one']));

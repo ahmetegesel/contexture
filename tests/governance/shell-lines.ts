@@ -15,7 +15,7 @@ export type Logical = { first: string; at: number; text: string };
 // roots: every shipped file but the guides: the base drawer, each plugin's drawer tree and hooks,
 // and the installer script
 export function roots(root: string): string[] {
-  const plugins = kids(join(root, 'plugins'));
+  const plugins = kids(join(root, 'extensions'));
   const files = [
     ...walk(join(root, 'base/.contexture')),
     ...plugins.flatMap((p) => [...walk(join(p, '.contexture')), ...walk(join(p, 'hooks'))]),

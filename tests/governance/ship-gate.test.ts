@@ -13,7 +13,7 @@ const guides = (): string[] => [
   'AGENTS.workspace.md',
   'tests/README.md',
   ...readdirSync(join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`),
-  ...readdirSync(join(ROOT, 'plugins')).flatMap((p) => ['README.md', 'tests/README.md'].map((f) => `plugins/${p}/${f}`)).filter((f) => existsSync(join(ROOT, f))),
+  ...readdirSync(join(ROOT, 'extensions')).flatMap((p) => ['README.md', 'tests/README.md'].map((f) => `extensions/${p}/${f}`)).filter((f) => existsSync(join(ROOT, f))),
 ];
 
 const naming = (files: readonly string[], body: (f: string) => string): string[] => files.filter((f) => RETIRED.test(body(f)));
@@ -25,7 +25,7 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
   });
 
   it('[plugins-r7] docs/plugins.md carries the plugin project convention and the release command', () => {
-    expect(read('docs/plugins.md')).toContain('plugins/<name>/tests/');
+    expect(read('docs/plugins.md')).toContain('extensions/<name>/tests/');
     expect(read('docs/plugins.md')).toContain(RELEASE);
   });
 
@@ -67,6 +67,6 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
   });
 
   it('[plugins-r9] the lane-isolation package folder is retired into the lane laws', () => {
-    expect(existsSync(join(ROOT, 'plugins/lane-isolation'))).toBe(false);
+    expect(existsSync(join(ROOT, 'extensions/lane-isolation'))).toBe(false);
   });
 });

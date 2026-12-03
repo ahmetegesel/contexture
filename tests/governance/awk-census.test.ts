@@ -16,11 +16,11 @@ const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 const SKIPPED = new RegExp(`/(node_modules|fixtures)(/|$)|/(\\.contexture/tmp|${escaped(RECORD_ROOT)}|${escaped(FALLBACK_ROOT)})(/|$)`);
 
 function censusFiles(root = ROOT): string[] {
-  const plugins = readdirSync(join(root, 'plugins')).sort();
+  const plugins = readdirSync(join(root, 'extensions')).sort();
   const roots = [
     join(root, 'base/.contexture'),
     join(root, '.contexture/modules/ideas'),
-    ...plugins.flatMap((p) => [join(root, 'plugins', p, '.contexture'), join(root, 'plugins', p, 'hooks')]),
+    ...plugins.flatMap((p) => [join(root, 'extensions', p, '.contexture'), join(root, 'extensions', p, 'hooks')]),
     join(root, 'tests'),
   ];
   const skip = (p: string) => SKIPPED.test(`/${relative(root, p)}`) || PROSE.test(p);
@@ -44,11 +44,22 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
 
   it('[modules-r8] the exclusions match paths inside the repository, so a repository under a .contexture/tmp folder still reads its files', () => {
     const root = sandbox('census-root');
-    const kept = ['base/.contexture/modules/m/scripts/v.sh', 'plugins/p/.contexture/x.awk', 'tests/lib.sh'];
+    const kept = ['base/.contexture/modules/m/scripts/v.sh', 'extensions/p/.contexture/x.awk', 'tests/lib.sh'];
     const skipped = ['base/.contexture/tmp/t.awk', join('base', RECORD_ROOT, 'u/s.sh'), join('base', FALLBACK_ROOT, 'u/s.sh'), 'tests/fixtures/f.awk', 'tests/node_modules/n.sh', 'tests/notes.md'];
     for (const f of [...kept, ...skipped]) put(join(root, f), 'x\n');
     expect(root).toContain('/.contexture/tmp/');
     expect(censusFiles(root).map((f) => relative(root, f))).toEqual(kept);
+  });
+
+  it('[modules-r8] an unportable replacement planted in an extension file reads red through the extensions/ walk', async () => {
+    const root = sandbox('awk-extension-plant');
+    const rel = 'extensions/probe/.contexture/extensions/modules/probe/scripts/v.sh';
+    const line = String.raw`  gsub(/"/, "\\\"", s)`;
+    put(join(root, rel), `#!/bin/sh\n${line}\n`);
+    const files = censusFiles(root);
+    expect(files.map((f) => relative(root, f))).toContain(rel);
+    const r = await census(files.filter((f) => text(f).includes('sub(')));
+    expect(r.stdout.split('\n').filter(Boolean).map((l) => l.split(':')[1])).toEqual(['2']);
   });
 
   it('[modules-r8] the census reads the three planted unportable forms and none of the four portable ones', async () => {

@@ -13,7 +13,7 @@ const run = (sb: string, args: readonly string[]): Promise<Run> => exec('./.cont
 const scan = async (sb: string, driver: string, ns: string): Promise<string> =>
   (await exec('./.contexture/storage/scripts/driver-resolver', [`--driver=${driver}`, 'store.scan', ns], { cwd: sb, env: { CTX_ROOT: sb } })).stdout;
 const conf = (sb: string): string => (existsSync(join(sb, '.contexture/config')) ? readFileSync(join(sb, '.contexture/config'), 'utf8') : '');
-const tree = (sb: string): string => treeState(sb).split('\n').filter((l) => !l.startsWith('.contexture/tmp') && !l.startsWith('plugins/')).join('\n');
+const tree = (sb: string): string => treeState(sb).split('\n').filter((l) => !l.startsWith('.contexture/tmp') && !l.startsWith('extensions/')).join('\n');
 const PART = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
 const pkgv = async (field: string): Promise<string> => out(await ctx(stage('posix', 'fixture-manifest'), '_package', join(FIXTURE_PACKAGE, 'manifest'), field));
 

@@ -34,7 +34,7 @@ function staged(label: string): string {
 }
 
 function readPlugins(): string[] {
-  return readdirSync(join(ROOT, 'plugins')).sort().map((n) => join(ROOT, 'plugins', n)).filter((p) => existsSync(join(p, '.contexture')));
+  return readdirSync(join(ROOT, 'extensions')).sort().map((n) => join(ROOT, 'extensions', n)).filter((p) => existsSync(join(p, '.contexture')));
 }
 
 function toFallback(sb: string, slug: string): void {

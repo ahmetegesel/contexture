@@ -1,7 +1,8 @@
-import { appendFileSync, cpSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { appendFileSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
+import { RECORD_ROOT } from '../support/drawer';
 import { sandbox } from '../support/sandbox';
 import { moduleDirs, text, walk } from './walk';
 
@@ -9,7 +10,7 @@ const STORE_REACH = /\.contexture\/(sessions|units)|storage\/drivers\/|drivers\/
 const COMMENT = /^[ \t]*(#|\/\/)/;
 
 const UNIT = 'base/.contexture/modules/unit';
-const GRAPH = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph';
+const GRAPH = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph';
 
 const ALLOW: readonly [file: string, line: string, why: string][] = [
   [`${UNIT}/data`, 'root: .contexture/units', 'the unit namespace declaration the storage core reads'],
@@ -51,6 +52,17 @@ function plantedTree(line: string): string {
   return tree;
 }
 
+// a plant under the extensions folder, so the census's extension walk is the one that reads it
+const EXTENSION_PLANT = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
+
+function plantedExtension(line: string): string {
+  const tree = sandbox('bypass-extension-plant');
+  mkdirSync(dirname(join(tree, EXTENSION_PLANT)), { recursive: true });
+  cpSync(join(ROOT, EXTENSION_PLANT), join(tree, EXTENSION_PLANT));
+  appendFileSync(join(tree, EXTENSION_PLANT), `${line}\n`);
+  return tree;
+}
+
 describe.concurrent('the static store-bypass check: module code reaches the store only through the storage core', () => {
   it('[the-record-r10] every module line naming the store, a driver, the resolver answer, sqlite3, or the lock area is allow-listed by its exact text', () => {
     const r = scan(ROOT);
@@ -66,6 +78,13 @@ describe.concurrent('the static store-bypass check: module code reaches the stor
     ['a name split by quoting', 'cat "$CTX_ROOT/.contexture/"sess"ions/$1/state.md"'],
   ])('[the-record-r10] %s planted in a verb reads red', (_name, line) => {
     const r = scan(plantedTree(line));
+    expect(r.remainder).toHaveLength(1);
+    expect(r.remainder[0]).toContain(line);
+  });
+
+  it('[the-record-r10] a bypass line planted in an extension module reads red through the extensions/ walk', () => {
+    const line = `cat "$CTX_ROOT/${RECORD_ROOT}/$1/state"`;
+    const r = scan(plantedExtension(line));
     expect(r.remainder).toHaveLength(1);
     expect(r.remainder[0]).toContain(line);
   });

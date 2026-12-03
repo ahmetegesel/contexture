@@ -437,7 +437,7 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     const sb = stage('posix', 'cfg-assembly');
     const ctxDir = join(sb, '.contexture');
     put(join(ctxDir, 'modules/demo/config'), 'flag: optional boolean default false\n  Demo flag.\nsecret: optional string\n  Optional secret.\n');
-    writeFileSync(join(ctxDir, 'config'), ['extension.my-pkg: ./plugins/my-pkg --as=x=y', 'search.timeout: 25', 'demo.flag: true', 'session.storage.driver: posix', 'uninstalled.opt: hello', ''].join('\n'));
+    writeFileSync(join(ctxDir, 'config'), ['extension.my-pkg: ./extensions/my-pkg --as=x=y', 'search.timeout: 25', 'demo.flag: true', 'session.storage.driver: posix', 'uninstalled.opt: hello', ''].join('\n'));
     writeFileSync(join(ctxDir, 'storage.conf'), 'storage.driver: posix\n');
 
     const loaded = await run(sb, ['config', 'load']);

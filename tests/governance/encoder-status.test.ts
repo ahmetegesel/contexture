@@ -14,8 +14,8 @@ import { text } from './walk';
 const POSITION = String.raw`(?:^|;|&&|\|\||\||\$\(|${TICK}|(?<!\$)\((?!\()|(?<!\$)\{(?=\s)|!(?=\s)|\b(?:then|do|else|exec|if|while|until)\b)\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;|&()"'${TICK}])*|command|env|sh|dash|bash)\s+)*`;
 const ASSIGNED = /(?:^|;|&&|\|\||(?<!\$)\(|(?<!\$)\{\s|!\s|\b(?:then|do|else|if|while|until)\s)\s*[A-Za-z_][A-Za-z0-9_]*=$/;
 
-const DOCS_IO = 'plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh';
-const PLANT = 'plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
+const DOCS_IO = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh';
+const PLANT = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
 
 const ALLOW: readonly [file: string, line: string, why: string][] = [
   [DOCS_IO, "  di_seed=$(od -An -N4 -tu4 /dev/urandom 2> /dev/null | tr -dc '0-9')", 'random bytes for a seed, never a stored value'],

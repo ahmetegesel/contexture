@@ -34,7 +34,7 @@ export function moduleDirs(root: string): string[] {
   return [
     ...kids(join(root, 'base/.contexture/modules')),
     ...kids(join(root, 'base/.contexture/extensions/modules')),
-    ...kids(join(root, 'plugins')).flatMap((p) => kids(join(p, '.contexture/extensions/modules'))),
+    ...kids(join(root, 'extensions')).flatMap((p) => kids(join(p, '.contexture/extensions/modules'))),
     ...kids(join(root, 'tests/fixtures/worked-package/.contexture/extensions/modules')),
   ];
 }

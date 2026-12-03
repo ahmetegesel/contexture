@@ -13,7 +13,7 @@ type Project = { test?: { name?: string } };
 
 const projects = (): string[] => ((config.test?.projects ?? []) as Project[]).map((p) => p.test?.name ?? '');
 const catalog = (): string[] =>
-  readdirSync(join(ROOT, 'plugins'), { withFileTypes: true })
+  readdirSync(join(ROOT, 'extensions'), { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name)
     .sort();

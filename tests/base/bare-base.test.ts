@@ -22,7 +22,7 @@ const modules = (help: string): string[] => {
 describe.concurrent('the bare base: the no-plugin boot and help surface', () => {
   it('the stage carries no rhythms, docs, or plugins folder, and the storage core sits in it', () => {
     const sb = bare();
-    for (const absent of ['.contexture/rhythms', 'docs', 'plugins']) expect(existsSync(join(sb, absent)), absent).toBe(false);
+    for (const absent of ['.contexture/rhythms', 'docs', 'extensions']) expect(existsSync(join(sb, absent)), absent).toBe(false);
     expect(runnable(join(sb, '.contexture/storage/scripts/driver-resolver'))).toBe(true);
     expect(existsSync(join(sb, '.contexture/storage/scripts/library'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/storage/scripts/store-fields.awk'))).toBe(false);

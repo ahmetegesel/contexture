@@ -36,7 +36,7 @@ function featurePackage(sb: string): string {
   addModule(p, 'probed', true);
   for (const h of ['probe', 'install', 'uninstall']) put(join(p, 'hooks', h), `#!/bin/sh\nprintf '%s\\n' '${h === 'probe' ? 'ready' : `${h} ran`}'\n`, 0o755);
   writeManifest(p);
-  cpSync(p, join(sb, 'plugins/pkg-probe'), { recursive: true });
+  cpSync(p, join(sb, 'extensions/pkg-probe'), { recursive: true });
   return 'pkg-probe';
 }
 
@@ -46,7 +46,7 @@ function driverPackage(sb: string): string {
   const p = newPkg(sb, 'natdrv');
   cpSync(POSIX_PART, join(p, '.contexture/extensions/storage/drivers/natdrv'), { recursive: true });
   writeManifest(p);
-  cpSync(p, join(sb, 'plugins/natdrv'), { recursive: true });
+  cpSync(p, join(sb, 'extensions/natdrv'), { recursive: true });
   return 'natdrv';
 }
 
@@ -127,7 +127,7 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     const feature = featurePackage(sb);
     await has(['extension', 'catalog', '--json'], '"pkg-probe"');
     await has(['extension', 'info', feature], 'pkg-probe');
-    await has(['_package', join(sb, 'plugins', feature, 'manifest'), 'kind'], 'feature\n');
+    await has(['_package', join(sb, 'extensions', feature, 'manifest'), 'kind'], 'feature\n');
     const installed = await c(['extension', 'install', feature]);
     expect(installed.code, installed.stderr).toBe(0);
     expect(installed.stdout).toContain('install ran');

@@ -1,5 +1,5 @@
-import { cpSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { exec } from '../support/exec';
@@ -24,7 +24,7 @@ function censusModules(root = ROOT): string[] {
   return [
     ...kids(join(root, 'base/.contexture/modules')),
     join(root, '.contexture/modules/ideas'),
-    ...kids(join(root, 'plugins')).flatMap((p) => kids(join(p, '.contexture/extensions/modules'))),
+    ...kids(join(root, 'extensions')).flatMap((p) => kids(join(p, '.contexture/extensions/modules'))),
   ];
 }
 
@@ -72,7 +72,7 @@ const plantedHook = verb(
 
 function staged(label: string): string {
   const sb = stage('posix', label);
-  for (const p of kids(join(ROOT, 'plugins'))) if (existsSync(join(p, '.contexture'))) cpSync(join(p, '.contexture'), join(sb, '.contexture'), { recursive: true });
+  for (const p of kids(join(ROOT, 'extensions'))) if (existsSync(join(p, '.contexture'))) cpSync(join(p, '.contexture'), join(sb, '.contexture'), { recursive: true });
   if (existsSync(IDEAS)) cpSync(IDEAS, join(sb, '.contexture/modules/ideas'), { recursive: true });
   writeModule(sb, 'modules', 'hookplant', { manifest: '# summary: the help census plant\n', verbs: [plantedHook] });
   return sb;
@@ -167,6 +167,17 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
     }
     expect(lists.map(([mv]) => mv)).toEqual(['store config', 'unit entry', 'unit finding', 'unit task']);
     expect(lists.filter(([, list, declared]) => list !== declared)).toEqual([]);
+  });
+
+  it('[the-engine-r7] a help arm planted in an extension module reads red under its extensions/ path', async () => {
+    const rel = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
+    const tree = sandbox('help-census-extension');
+    const file = join(tree, rel);
+    mkdirSync(dirname(file), { recursive: true });
+    cpSync(join(ROOT, rel), file);
+    appendFileSync(file, '  --help|-h) x ;;\n');
+    const r = await census([file]);
+    expect(arms(r.stdout, tree)).toEqual([`${rel}:   --help|-h) x ;;`]);
   });
 
   it('[the-engine-r7] the census reads the seven planted help arms, blanks around a bar or before the paren included, and none of the five non help arms', async () => {

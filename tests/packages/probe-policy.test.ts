@@ -14,8 +14,8 @@ function catalogPkg(sb: string, name: string): string {
   addModule(p, `m-${name}`);
   put(join(p, 'manifest'), `# summary: probe package ${name}\n# version: 1.0.0\n# kind: feature\n# probe: hooks/probe\n# part: module modules/m-${name}\n`);
   put(join(p, 'hooks/probe'), `#!/bin/sh\ntouch "$CTX_ROOT/${MARK}"\nprintf 'probe ran\\n'\nexit 0\n`, 0o755);
-  cpSync(p, join(sb, 'plugins', name), { recursive: true });
-  return join(sb, 'plugins', name);
+  cpSync(p, join(sb, 'extensions', name), { recursive: true });
+  return join(sb, 'extensions', name);
 }
 
 const ran = (sb: string) => existsSync(join(sb, MARK));

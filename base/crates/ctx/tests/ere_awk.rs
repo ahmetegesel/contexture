@@ -29,7 +29,7 @@ fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {
 fn shipped_filters() -> Vec<PathBuf> {
     let r = repo();
     let mut v = Vec::new();
-    let plugins = r.join("plugins");
+    let plugins = r.join("extensions");
     let mut ps: Vec<PathBuf> = std::fs::read_dir(&plugins)
         .map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).collect())
         .unwrap_or_default();
@@ -143,8 +143,8 @@ fn shipped_corpus() -> Vec<Vec<u8>> {
     let mut inputs = files(&r.join("tests/filters/pairs"), "in");
     inputs.extend(files(&r.join("tests/filters/mechanics"), "in"));
     for dir in [
-        "plugins/toolchain-filters/tests/pairs",
-        "plugins/toolchain-filters/tests/fixtures",
+        "extensions/toolchain-filters/tests/pairs",
+        "extensions/toolchain-filters/tests/fixtures",
     ] {
         inputs.extend(files(&r.join(dir), "in"));
     }

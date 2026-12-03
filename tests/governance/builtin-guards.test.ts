@@ -110,7 +110,7 @@ function census(root: string) {
 
 const remainder = (redirects: readonly Redirect[]) => redirects.filter((r) => r.verdict === 'guarded').map((r) => `${r.file}:${r.at}: ${r.builtin}: ${r.line.trim()}`);
 
-const PLANT = 'plugins/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
+const PLANT = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
 
 function plantedTree(lines: readonly string[]): string {
   const tree = sandbox('builtin-guard-plant');

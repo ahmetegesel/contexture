@@ -2,6 +2,7 @@ import { appendFileSync, cpSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
+import { RECORD_ROOT } from '../support/drawer';
 import { sandbox } from '../support/sandbox';
 import { kids, moduleDirs, text, walk } from './walk';
 
@@ -25,7 +26,7 @@ const owned = new Set(OWNERS.map(([file, line]) => `${file}\n${line}`));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   ['the storage core', (root) => walk(join(root, 'base/.contexture/storage')), 1],
-  ['the driver packages', (root) => [...kids(join(root, 'plugins')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
+  ['the driver packages', (root) => [...kids(join(root, 'extensions')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
   ['the module roots', (root) => moduleDirs(root).flatMap((d) => walk(d)), 68],
 ];
 
@@ -70,7 +71,7 @@ const patternLines = new Set(TEST_PATTERNS.map(([file, line]) => `${file}\n${lin
 
 const TEST_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   ['the core tests', (root) => walk(join(root, 'tests'), skipped), 100],
-  ['the plugin tests', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'tests'), skipped)), 20],
+  ['the plugin tests', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, 'tests'), skipped)), 20],
 ];
 
 function skipped(path: string): boolean {
@@ -140,6 +141,14 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
     expect(r.remainder[0]).toContain(line);
   });
 
+  it('[the-record-r10] a drawer literal planted in an extension module reads red through the extensions/ walk', () => {
+    const rel = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
+    const line = `ls "$PWD/${RECORD_ROOT}"`;
+    const r = scan(plantedTree(rel, line));
+    expect(r.remainder).toHaveLength(1);
+    expect(r.remainder[0]).toContain(line);
+  });
+
   it('the tests read the record root and the lock layout through tests/support/drawer.ts alone', () => {
     const r = scanTests(ROOT);
     for (const [name, , floor] of TEST_ROOTS) expect(r.counts[name], `${name} scanned too few files`).toBeGreaterThanOrEqual(floor);
@@ -149,9 +158,9 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
 
   it.each([
     ['a record path in a core test', 'tests/drivers/store-posix.test.ts', "const planted = join(sb, '.contexture/sessions/u/state.md');"],
-    ['a join split record root in a plugin test', 'plugins/docs-discipline/tests/unit/io-helpers.test.ts', "const planted = join(sb, '.contexture', 'sessions', 'u');"],
+    ['a join split record root in a plugin test', 'extensions/docs-discipline/tests/unit/io-helpers.test.ts', "const planted = join(sb, '.contexture', 'sessions', 'u');"],
     ['a lock folder split by join in a support helper', 'tests/support/record.ts', "const held = join(sb, '.contexture', 'tmp', 'locks', 'store-unit.lock');"],
-    ['a lock folder in a template literal', 'plugins/docs-discipline/tests/store/store-roundtrip.test.ts', 'const held = `${sb}/.contexture/tmp/locks/store-docs.lock`;'],
+    ['a lock folder in a template literal', 'extensions/docs-discipline/tests/store/store-roundtrip.test.ts', 'const held = `${sb}/.contexture/tmp/locks/store-docs.lock`;'],
     ['a join split new record root in a core test', 'tests/drivers/store-posix.test.ts', "const planted = join(sb, '.contexture', 'units', 'u');"],
   ])('%s reads red with exactly one remainder', (_name, rel, line) => {
     const r = scanTests(plantedTree(rel, line));

@@ -8,10 +8,10 @@ import { stage } from '../support/stage';
 import { kids, walk } from './walk';
 
 const FLOOR = 5;
-const DOCS_WORK = 'plugins/docs-discipline/docs/work.md';
+const DOCS_WORK = 'extensions/docs-discipline/docs/work.md';
 
 function shipped(root: string): string[] {
-  const roots = [join(root, 'base/.contexture/extensions/rhythms'), ...kids(join(root, 'plugins')).map((p) => join(p, '.contexture/extensions/rhythms'))];
+  const roots = [join(root, 'base/.contexture/extensions/rhythms'), ...kids(join(root, 'extensions')).map((p) => join(p, '.contexture/extensions/rhythms'))];
   const files = roots.flatMap((dir) => walk(dir)).filter((f) => f.endsWith('.md'));
   return existsSync(join(root, DOCS_WORK)) ? [...files, join(root, DOCS_WORK)] : files;
 }
@@ -24,7 +24,7 @@ function staged(label: string, name: string, body: string): string {
 }
 
 const lines = (out: string): string[] => out.replace(/\n$/, '').split('\n').filter(Boolean);
-const DEBUG = readFileSync(join(ROOT, 'plugins/starter-rhythms/.contexture/extensions/rhythms/debug.md'), 'utf8');
+const DEBUG = readFileSync(join(ROOT, 'extensions/starter-rhythms/.contexture/extensions/rhythms/debug.md'), 'utf8');
 
 describe.concurrent('the rhythm grammar census over every shipped rhythm, by the one rule ctx rhythm list runs', () => {
   const files = shipped(ROOT);
@@ -42,7 +42,7 @@ describe.concurrent('the rhythm grammar census over every shipped rhythm, by the
       cpSync(file, join(copy, rel));
     }
     expect(shipped(copy).length).toBe(files.length);
-    renameSync(join(copy, 'plugins'), join(copy, 'plugins.away'));
+    renameSync(join(copy, 'extensions'), join(copy, 'extensions.away'));
     expect(shipped(copy).length).toBeLessThan(FLOOR);
   });
 
@@ -67,7 +67,7 @@ describe.concurrent('the rhythm grammar census over every shipped rhythm, by the
   });
 
   it('[modules-r-6l2ti, the-record-r-ep8la] docs-authoring step 10 reads TRACE+ACCUMULATE and a stamp of it records rc 0', async () => {
-    const authoring = readFileSync(join(ROOT, 'plugins/docs-discipline/.contexture/extensions/rhythms/docs-authoring.md'), 'utf8');
+    const authoring = readFileSync(join(ROOT, 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-authoring.md'), 'utf8');
     expect(authoring.split('\n').filter((l) => l.startsWith('  10. '))).toEqual([expect.stringMatching(/^ {2}10\. TRACE\+ACCUMULATE: /)]);
     const sb = staged('rhythm-grammar-stamp', 'docs-authoring.md', authoring);
     expect((await ctx(sb, 'unit', 'bootstrap', 'da-unit', 'the docs authoring stamp')).code).toBe(0);

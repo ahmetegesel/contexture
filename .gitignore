@@ -23,8 +23,8 @@
 # the test run reports (the JSON reporter and the timing summary) stay untracked
 /tests/.reports/
 # the plugins (tracked catalog: overlays installable into an existing setup)
-!plugins/
-!plugins/**
+!extensions/
+!extensions/**
 # the live workspace state stays untracked in the source: the root drawer and AGENTS.md,
 # save the workspace's own ideas module, tracked so its code is never lost (its data stays
 # untracked in the drawer)

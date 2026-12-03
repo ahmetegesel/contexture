@@ -15,6 +15,6 @@
       "vitest": ["./node_modules/vitest"]
     }
   },
-  "include": ["**/*.ts", "**/*.mts", "../plugins/*/tests/**/*.ts"],
+  "include": ["**/*.ts", "**/*.mts", "../extensions/*/tests/**/*.ts"],
   "exclude": ["node_modules"]
 }

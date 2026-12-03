@@ -44,7 +44,7 @@ function buildCleanBaseCopy(dest: string): void {
       return rel !== 'AGENTS.generated.md' && rel !== '.contexture/tmp' && !rel.startsWith('.contexture/tmp/') && rel !== '.contexture/laws/AGENTS.generated.md' && rel !== 'target' && !rel.startsWith('target/');
     },
   });
-  cpSync(join(ROOT, 'plugins'), join(dest, 'plugins'), { recursive: true });
+  cpSync(join(ROOT, 'extensions'), join(dest, 'extensions'), { recursive: true });
 }
 
 // driverSource: a source tree holding the payload, the catalog, and the fixture driver extension
@@ -52,7 +52,7 @@ function buildCleanBaseCopy(dest: string): void {
 function driverSource(label: string): string {
   const src = sandbox(label);
   buildCleanBaseCopy(src);
-  cpSync(FIXTURE_PACKAGE, join(src, 'plugins/storage-fixture'), { recursive: true });
+  cpSync(FIXTURE_PACKAGE, join(src, 'extensions/storage-fixture'), { recursive: true });
   return src;
 }
 
@@ -107,7 +107,9 @@ describe.concurrent('the root installer install.sh', () => {
     expect(execs.length).toBeGreaterThanOrEqual(8);
     for (const rel of execs) expect(executable(join(sb, rel)), rel).toBe(true);
 
-    const installedPlugins = readdirSync(join(sb, '.contexture/plugins')).sort();
+    const installedPlugins = readdirSync(join(sb, '.contexture/plugins'))
+      .filter((n) => statSync(join(sb, '.contexture/plugins', n)).isDirectory())
+      .sort();
     expect(installedPlugins).toEqual(CATALOG);
     for (const p of CATALOG) expect(existsSync(join(sb, '.contexture/plugins', p, 'tests'))).toBe(false);
 
@@ -136,7 +138,7 @@ describe.concurrent('the root installer install.sh', () => {
     const prefixedTar = join(srcRoot, 'prefixed.tar.gz');
     const flatTar = join(srcRoot, 'flat.tar.gz');
     expect((await exec('tar', ['-czf', prefixedTar, 'contexture-0.80.0'], { cwd: prefixedStage })).code).toBe(0);
-    expect((await exec('tar', ['-czf', flatTar, 'base', 'plugins'], { cwd: flatStage })).code).toBe(0);
+    expect((await exec('tar', ['-czf', flatTar, 'base', 'extensions'], { cwd: flatStage })).code).toBe(0);
 
     for (const archive of [prefixedTar, flatTar]) {
       const sb = sandbox('install-tar');
@@ -145,7 +147,7 @@ describe.concurrent('the root installer install.sh', () => {
       expect(r.code, r.stderr).toBe(0);
       expect(executable(join(sb, '.contexture/ctx'))).toBe(true);
       expect(executable(join(sb, '.contexture/storage/drivers/posix/driver'))).toBe(true);
-      expect(readdirSync(join(sb, '.contexture/plugins')).sort()).toEqual(CATALOG);
+      expect(readdirSync(join(sb, '.contexture/plugins')).filter((n) => statSync(join(sb, '.contexture/plugins', n)).isDirectory()).sort()).toEqual(CATALOG);
       expect((await ctx(sb, 'compose', '--check')).code).toBe(0);
     }
   });
@@ -315,7 +317,7 @@ describe.concurrent('the root installer install.sh', () => {
 
     const pluginSrc = sandbox('install-plugin-src');
     buildCleanBaseCopy(pluginSrc);
-    const manifest = join(pluginSrc, 'plugins/git/manifest');
+    const manifest = join(pluginSrc, 'extensions/git/manifest');
     writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(/^# needs: git$/m, '# needs: git\n# needs: ctx-no-such-program-installer-recovery'));
 
     for (const [label, from, args, rc, said] of [
@@ -345,7 +347,7 @@ describe.concurrent('the root installer install.sh', () => {
 
     const pluginSrc = sandbox('install-seeded-plugin-src');
     buildCleanBaseCopy(pluginSrc);
-    const manifest = join(pluginSrc, 'plugins/git/manifest');
+    const manifest = join(pluginSrc, 'extensions/git/manifest');
     writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(/^# needs: git$/m, '# needs: git\n# needs: ctx-no-such-program-installer-recovery'));
 
     const seed = (sb: string): void => {
@@ -770,7 +772,7 @@ const served = (repo: string, env: Record<string, string> = {}): Record<string, 
     const r = await exec('sh', [INSTALL_SH, `--tag=${TAG}`, '--dir', sb, '--non-interactive'], { cwd: caller, env: served(repo) });
     expect(r.code, r.stderr).toBe(0);
     await expectBooted(sb);
-    expect(readdirSync(join(sb, '.contexture/plugins')).sort()).toEqual(CATALOG);
+    expect(readdirSync(join(sb, '.contexture/plugins')).filter((n) => statSync(join(sb, '.contexture/plugins', n)).isDirectory()).sort()).toEqual(CATALOG);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((e) => e.startsWith('install.'))).toEqual([]);
   });
 

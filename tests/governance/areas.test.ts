@@ -8,13 +8,13 @@ type Project = { test?: { name?: string } };
 const projects = ((config.test?.projects ?? []) as Project[]).map((p) => p.test?.name ?? '');
 
 const tracked = (): string[] => {
-  const r = spawnSync('git', ['ls-files', 'base', 'plugins', 'tests'], { cwd: ROOT, encoding: 'utf8' });
+  const r = spawnSync('git', ['ls-files', 'base', 'extensions', 'tests'], { cwd: ROOT, encoding: 'utf8' });
   expect(r.status, r.stderr).toBe(0);
   return r.stdout.split('\n').filter(Boolean);
 };
 
 describe.concurrent('the changed-files map selects a project for every tracked path', () => {
-  it('every tracked path under base/, plugins/, and tests/ selects at least one project', () => {
+  it('every tracked path under base/, extensions/, and tests/ selects at least one project', () => {
     const paths = tracked();
     expect(paths.length).toBeGreaterThan(300);
     expect(paths.filter((p) => projectsOf(p).length === 0)).toEqual([]);
@@ -26,10 +26,11 @@ describe.concurrent('the changed-files map selects a project for every tracked p
   });
 
   it('a plugin manifest or payload change selects governance, which holds the plugin version check; plugin tests do not', () => {
-    expect(projectsOf('plugins/git/manifest')).toContain('governance');
-    expect(projectsOf('plugins/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filters/x')).toContain('governance');
-    expect(projectsOf('plugins/starter-rhythms/.contexture/extensions/rhythms/x.md')).toContain('governance');
-    expect(projectsOf('plugins/toolchain-filters/tests/x.test.ts')).not.toContain('governance');
+    expect(projectsOf('extensions/git/manifest')).toContain('governance');
+    expect(projectsOf('extensions/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filters/x')).toContain('governance');
+    expect(projectsOf('extensions/starter-rhythms/.contexture/extensions/rhythms/x.md')).toContain('governance');
+    expect(projectsOf('extensions/toolchain-filters/tests/x.test.ts')).not.toContain('governance');
+    expect(projectsOf('extensions/zz-unmapped')).toEqual([]);
   });
 
   it('a fixture driver package change selects the drivers project, which runs it as the second driver, and governance, whose drawer literal census reads its owner lines', () => {

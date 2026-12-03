@@ -48,9 +48,9 @@ describe.concurrent('the extension declaration in the workspace configuration', 
   it('[the-engine-r22] a catalog name is declared by its name, the file made when absent; an uninstall removes the line alone', async () => {
     const sb = sandbox();
     pkg(sb, 'pkg-beta');
-    put(join(sb, 'plugins/pkg-gamma/README.md'), '# gamma\n');
-    addModule(join(sb, 'plugins/pkg-gamma'), 'gamma');
-    writeManifest(join(sb, 'plugins/pkg-gamma'));
+    put(join(sb, 'extensions/pkg-gamma/README.md'), '# gamma\n');
+    addModule(join(sb, 'extensions/pkg-gamma'), 'gamma');
+    writeManifest(join(sb, 'extensions/pkg-gamma'));
     expect(existsSync(conf(sb))).toBe(false);
     expect((await ctx(sb, ['extension', 'install', 'pkg-gamma'])).code).toBe(0);
     expect(confText(sb)).toBe('extension.pkg-gamma: pkg-gamma\n');
@@ -103,9 +103,9 @@ describe.concurrent('the extension declaration in the workspace configuration', 
 
   it('[install/config-read] an unreadable configuration refuses rc 2 naming it in list, catalog and info, while catalog --names still lists since it reads no configuration', async () => {
     const sb = sandbox();
-    put(join(sb, 'plugins/pkg-locked/README.md'), '# locked\n');
-    addModule(join(sb, 'plugins/pkg-locked'), 'locked');
-    writeManifest(join(sb, 'plugins/pkg-locked'), '1.0.0');
+    put(join(sb, 'extensions/pkg-locked/README.md'), '# locked\n');
+    addModule(join(sb, 'extensions/pkg-locked'), 'locked');
+    writeManifest(join(sb, 'extensions/pkg-locked'), '1.0.0');
     writeFileSync(conf(sb), 'extension.pkg-locked: pkg-locked\n');
     chmodSync(conf(sb), 0o000);
     try {
@@ -298,11 +298,11 @@ describe.concurrent('ctx extension list: the declared packages against the insta
     expect((await ctx(sb, ['extension', 'list'])).code).toBe(0);
   });
 
-  it('[the-engine-r22] .contexture/plugins/<name> takes precedence over ./plugins/<name> for bare declared install and list drift detection', async () => {
+  it('[the-engine-r22] .contexture/plugins/<name> takes precedence over ./extensions/<name> for bare declared install and list drift detection', async () => {
     const sb = sandbox();
-    put(join(sb, 'plugins/pkg-shadow/README.md'), '# fallback\n');
-    addModule(join(sb, 'plugins/pkg-shadow'), 'fb');
-    writeManifest(join(sb, 'plugins/pkg-shadow'), '1.0.0');
+    put(join(sb, 'extensions/pkg-shadow/README.md'), '# fallback\n');
+    addModule(join(sb, 'extensions/pkg-shadow'), 'fb');
+    writeManifest(join(sb, 'extensions/pkg-shadow'), '1.0.0');
 
     put(join(sb, '.contexture/plugins/pkg-shadow/README.md'), '# primary\n');
     addModule(join(sb, '.contexture/plugins/pkg-shadow'), 'pri');

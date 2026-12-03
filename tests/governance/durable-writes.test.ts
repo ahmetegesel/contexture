@@ -22,8 +22,8 @@ const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], flo
   // the base drawer's shell files all retired (the storage library and its four tools are gone,
   // the native binary serves the rest), and the new no-shell census proves it; the shipped shell
   // writes left live in the plugin drawer trees, the hooks, the installer, and the worked package
-  ['the plugin drawer trees', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, '.contexture'))), 40],
-  ['the plugin hooks', (root) => kids(join(root, 'plugins')).flatMap((p) => walk(join(p, 'hooks'))), 2],
+  ['the plugin drawer trees', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, '.contexture'))), 40],
+  ['the plugin hooks', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, 'hooks'))), 2],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
   ['the worked package', (root) => walk(join(root, 'tests/fixtures/worked-package'), (p) => p.endsWith('/tests')), 5],
 ];
@@ -75,8 +75,8 @@ function planted(rel: string, lines: readonly string[]): { root: string; file: s
 const LIB = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/library';
 const JSON = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/store-fields.awk';
 const FIXTURE_TABLE = join(ROOT, 'tests/governance/durable-writes-fixture.txt');
-const GRAPH_TS = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts';
-const GRAPH_INDEX = 'plugins/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
+const GRAPH_TS = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts';
+const GRAPH_INDEX = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
 const INSTALL = 'install.sh';
 
 async function plantedRemainder(rel: string, lines: readonly string[]): Promise<string[]> {

@@ -76,7 +76,7 @@ installs or updates the extension into this workspace's extension root through t
 a driver extension moves the record: installed while posix is configured, its driver passes the storage core's behavior test and every namespace is copied from posix into it under the storage moving freeze, verified, and switched to; reinstalled at the same storage format, the files update only when every namespace dumps the same before and after; at another format, the record moves out through posix with the installed version and back in with the new one; any failure through the verify unwinds the whole run, a hangup, interrupt, or termination included, and a crashed move found at the next driver extension run is recovered first; one driver extension is installed at a time
 --backup-old, --delete-old: the answer for the old copy the move leaves (the posix records on an install, the driver's own storage on a format change's move out): backed up into the drawer's backups, named by the run's stamp alone, or deleted; with neither, a terminal is asked once when the old copy holds a record, and a run with no terminal (an agent's, or any run under ctx run) refuses naming both flags, so the agent relays the question and never picks one; either flag changes nothing where no old copy holds a record or on a feature extension
 --driver-config=<key>=<value> (repeatable): a setting the driver's config schema declares, checked against its type and written as storage.<key> before the move; a required setting with no default is asked like the old copy or refused naming this flag; a feature extension, a bare install, an undeclared key, or a bad value refuses before anything is written, and so does a changed setting on a reinstall at the same format
-<extension>: a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/plugins/<name> (falling back to plugins/<name>) at the workspace root; a value holding a slash is an extension folder path, read from the working folder; either way the extension lands in the workspace this engine serves
+<extension>: a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/plugins/<name> (falling back to extensions/<name>) at the workspace root; a value holding a slash is an extension folder path, read from the working folder; either way the extension lands in the workspace this engine serves
 bare: ctx extension install with no extension installs every extension the workspace configuration declares (one extension.<name>: <source> [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags; a declared driver extension is left out with one line naming it, since its install moves the record, so it installs only by name (ctx extension install <name>) and ctx extension list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
 an install writes its extension.<name> line (the source as given, a path inside the workspace relative to its root, and every alias the record holds), and an uninstall removes it
 --as=<module>=<alias> (repeatable, one per module): installs that module of the extension under the alias, its folder, laws, lifecycle scripts, namespace, and storage root taking the alias (a root its data file declares applies only under its own name), recorded so a re-install without the flag keeps it; a module name taken by a builtin, a workspace module, or a reserved name installs the newcomer as <extension>-<module>, the install saying the chosen name and recording it as --as=<original>=<installed> on the extension line, so a fresh clone's bare install reproduces it, and --as still overrides; only an invalid or taken automatic name refuses naming --as, and a storage root another installed module resolves to refuses naming --as
@@ -88,7 +88,7 @@ exit codes: 0 installed or updated (for a driver extension the move verified; an
 const UNINSTALL_HELP: &[u8] = b"usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]
 removes an installed extension from this workspace's extension root through the core extension uninstaller, running its uninstall actions first and preserving a file changed after install, then recomposes the law layer and removes the extension's extension.<name> line from the workspace configuration
 a driver extension that is the configured driver first moves the record back into posix under the storage moving freeze, verified, and switched to, then its driver backs up or deletes its own storage, the old copy, as the human answers with --backup-old or --delete-old (asked or refused as at an install), and its settings are unset; any failure through the verify leaves the driver installed and configured; a driver extension installed and not configured moves nothing, its old storage backed up or deleted the same way when it still holds a record
-<extension>: the installed extension's name (its .contexture/plugins/<name> or plugins/<name> folder, when present, passes as the extension folder); a value holding a slash is an extension folder path, read from the working folder; either way the extension leaves the workspace this engine serves
+<extension>: the installed extension's name (its .contexture/plugins/<name> or extensions/<name> folder, when present, passes as the extension folder); a value holding a slash is an extension folder path, read from the working folder; either way the extension leaves the workspace this engine serves
 the data answer: a module of the extension that declares data and holds a key needs the human's answer before anything is removed: keep retains its data declaration, so its data stays reachable, moves with the record, and returns when the same extension is installed again; delete removes every key it holds, which cannot be undone
 --keep-data, --delete-data: the answer given ahead; with neither, a terminal is asked once, and a run with no terminal (an agent's, or any run under ctx run) refuses naming each namespace with its key count and both flags, so the agent relays the question to the human and never picks one; either flag on an extension holding no data changes nothing
 kept data whose extension is not installed: --delete-data deletes it by the extension's name, --keep-data leaves it; ctx extension list names each kept namespace
@@ -106,7 +106,7 @@ exit codes: 0 the listing; 1 an argument; 2 an install record area or record tha
 ";
 
 const CATALOG_HELP: &[u8] = b"usage: ctx extension catalog [--names] [--probe|--no-probe] [--json]
-lists available catalog extensions from .contexture/plugins/ (falling back to plugins/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; read only by default
+lists available catalog extensions from .contexture/plugins/ (falling back to extensions/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; read only by default
 --names: print sorted catalog extension names, one per line, without probing (cannot combine with --json or --probe)
 --probe: run each declared readiness probe, extension code, on the human's explicit go at the act; the verb checks no go
 --no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met (a ranged need runs its version flag)
@@ -117,7 +117,7 @@ exit codes: 0 the catalog listing (even when empty or when probes report partial
 
 const INFO_HELP: &[u8] = b"usage: ctx extension info <extension> [--probe|--no-probe] [--json]
 shows one extension's manifest metadata, parts, os and needs resolved to found and met, install status, and the declared probe's readiness; read only by default
-<extension>: a catalog name (resolving .contexture/plugins/<name> then plugins/<name>) or an extension folder path holding a slash
+<extension>: a catalog name (resolving .contexture/plugins/<name> then extensions/<name>) or an extension folder path holding a slash
 --probe: run the declared readiness probe, extension code, on the human's explicit go at the act; the verb checks no go
 --no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met
 --json: emit one compact JSON object on stdout
@@ -287,7 +287,7 @@ impl P<'_> {
     fn catalog_dir(&self, n: &[u8]) -> Option<Vec<u8>> {
         [
             q(&[&self.d.dir, b"/plugins/", n]),
-            q(&[&self.d.root, b"/plugins/", n]),
+            q(&[&self.d.root, b"/extensions/", n]),
         ]
         .into_iter()
         .find(|p| is_dir(p))
@@ -299,7 +299,7 @@ impl P<'_> {
         let mut v: Vec<Vec<u8>> = Vec::new();
         for b in [
             q(&[&self.d.dir, b"/plugins"]),
-            q(&[&self.d.root, b"/plugins"]),
+            q(&[&self.d.root, b"/extensions"]),
         ] {
             if !is_dir(&b) {
                 continue;
@@ -929,7 +929,7 @@ impl P<'_> {
             return 0;
         }
         if count == 0 {
-            out(b"extension catalog: no catalog extensions found (.contexture/plugins/ and plugins/ hold none)\n");
+            out(b"extension catalog: no catalog extensions found (.contexture/plugins/ and extensions/ hold none)\n");
         } else {
             let nr = if notrun == 0 {
                 String::new()

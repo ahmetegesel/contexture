@@ -15,7 +15,7 @@ export const TRIPLES: readonly string[] = [...UNIX_TRIPLES, ...WINDOWS_TRIPLES];
 export const isWindows = (triple: string): boolean => triple.includes('-pc-windows-');
 // the committed tree an archive carries beside the placed binary: the loader, the drawer, and
 // the catalog, so the Rust sources (base/Cargo.toml, base/crates) and every untracked file stay out
-export const ARCHIVED: readonly string[] = ['base/AGENTS.md', 'base/.contexture', 'plugins'];
+export const ARCHIVED: readonly string[] = ['base/AGENTS.md', 'base/.contexture', 'extensions'];
 export const SUMS = 'SHA256SUMS';
 
 export const archiveName = (triple: string): string => `contexture-${triple}.tar.gz`;
@@ -56,7 +56,7 @@ export function assemble(triple: string, binary: string, out: string): string {
     run('git', ['-c', 'tar.umask=022', 'archive', '--format=tar', '-o', join(stage, 'tree.tar'), 'HEAD', '--', ...ARCHIVED], ROOT);
     run('tar', [...FORCE_LOCAL, '-x', '-p', '-f', tarPath(join(stage, 'tree.tar')), '-C', tarPath(tree)], stage);
     placeNative(tree, bin, isWindows(triple));
-    run('tar', [...FORCE_LOCAL, '--no-xattrs', '--owner=0', '--group=0', '--numeric-owner', '-c', '-z', '-f', tarPath(join(dest, archiveName(triple))), '-C', tarPath(tree), 'base', 'plugins'], stage);
+    run('tar', [...FORCE_LOCAL, '--no-xattrs', '--owner=0', '--group=0', '--numeric-owner', '-c', '-z', '-f', tarPath(join(dest, archiveName(triple))), '-C', tarPath(tree), 'base', 'extensions'], stage);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

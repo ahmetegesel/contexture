@@ -12,14 +12,14 @@ const area = (name: string, include = [`${name}/**/*.test.ts`]) => ({
 const holdsTests = (dir: string): boolean =>
   existsSync(dir) && readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('.test.ts'));
 
-const pluginProjects = readdirSync(here('../plugins'), { withFileTypes: true })
-  .filter((d) => d.isDirectory() && holdsTests(here(`../plugins/${d.name}/tests`)))
+const pluginProjects = readdirSync(here('../extensions'), { withFileTypes: true })
+  .filter((d) => d.isDirectory() && holdsTests(here(`../extensions/${d.name}/tests`)))
   .map((d) => d.name)
   .sort()
   .map((name) => ({
     extends: true,
     resolve: { alias: { '@support': here('./support') } },
-    test: { name, root: here(`../plugins/${name}`), include: ['tests/**/*.test.ts'], maxConcurrency: 16 },
+    test: { name, root: here(`../extensions/${name}`), include: ['tests/**/*.test.ts'], maxConcurrency: 16 },
   }));
 
 const projects = [

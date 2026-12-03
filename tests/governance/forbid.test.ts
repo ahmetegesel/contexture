@@ -5,7 +5,7 @@ import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { kids, text, walk } from './walk';
 
-const FORBID = /session\.sh|compact\.sh|session-[a-z]+\.awk|\.contexture\/scripts\/|laws\/compose(?![\w.-])|\.contexture\/package-(un)?install\b|plugins\/[^\s\/`'"]+\/(un)?install(?![\w.-])/;
+const FORBID = /session\.sh|compact\.sh|session-[a-z]+\.awk|\.contexture\/scripts\/|laws\/compose(?![\w.-])|\.contexture\/package-(un)?install\b|extensions\/[^\s\/`'"]+\/(un)?install(?![\w.-])/;
 
 const SURFACES = [
   'install.sh',
@@ -21,12 +21,12 @@ const SURFACES = [
   'docs/overlays.md',
   'docs/modules.md',
   'docs/plugins.md',
-  'plugins/starter-rhythms/README.md',
-  'plugins/toolchain-filters/README.md',
-  'plugins/toolchain-filters/tests/README.md',
-  'plugins/docs-discipline/README.md',
-  'plugins/ast-doc-graph/README.md',
-  'plugins/git/README.md',
+  'extensions/starter-rhythms/README.md',
+  'extensions/toolchain-filters/README.md',
+  'extensions/toolchain-filters/tests/README.md',
+  'extensions/docs-discipline/README.md',
+  'extensions/ast-doc-graph/README.md',
+  'extensions/git/README.md',
   'tests/README.md',
 ];
 
@@ -35,7 +35,7 @@ const hits = (body: string): string[] => body.split('\n').filter((l) => FORBID.t
 // the law sources, every module manifest and laws file, and every shipped rhythm: the text the
 // composed layer, the listing, and ctx rhythm show the agent
 function lawFiles(root: string): string[] {
-  const drawers = [join(root, 'base/.contexture'), ...kids(join(root, 'plugins')).map((p) => join(p, '.contexture'))];
+  const drawers = [join(root, 'base/.contexture'), ...kids(join(root, 'extensions')).map((p) => join(p, '.contexture'))];
   const named = drawers.flatMap((dir) => walk(dir)).filter((f) => /\/(laws|module)$/.test(f) || /\/rhythms\/[^/]+\.md$/.test(f));
   return [join(root, 'base/.contexture/laws/core.md'), ...named];
 }
@@ -53,13 +53,13 @@ describe.concurrent('the main-surface forbid grep: no invocable raw tool path', 
 
   it('[the-engine-r22] the instrument reads the private installer paths and a plugin install script, and passes ctx package and the payload declaration', () => {
     const body = [
-      'run .contexture/package-install plugins/x',
+      'run .contexture/package-install extensions/x',
       'sh .contexture/package-uninstall x',
-      'sh plugins/docs-discipline/install',
-      '`sh plugins/<name>/uninstall`',
+      'sh extensions/docs-discipline/install',
+      '`sh extensions/<name>/uninstall`',
       '.contexture/ctx package install docs-discipline',
       'base/.contexture/{ctx,package-install,package-uninstall,storage}',
-      'plugins/docs-discipline/installer-notes.md',
+      'extensions/docs-discipline/installer-notes.md',
       'the install part hook at .contexture/extensions/modules/docs/install',
     ].join('\n');
     expect(hits(body)).toEqual(body.split('\n').slice(0, 4));
@@ -67,9 +67,9 @@ describe.concurrent('the main-surface forbid grep: no invocable raw tool path', 
 
   it('[plugins-r1] the plugin tree lists no package root install or uninstall entry', () => {
     const rootScript = /^ {2}(un)?install +/m;
-    const tree = text(join(ROOT, 'docs/plugins.md')).match(/^plugins\/<name>\/\n(?: .*\n)+/m)?.[0] ?? '';
+    const tree = text(join(ROOT, 'docs/plugins.md')).match(/^extensions\/<name>\/\n(?: .*\n)+/m)?.[0] ?? '';
     expect(tree).toMatch(/^ {2}manifest +/m);
-    expect('plugins/<name>/\n  manifest   the declaration\n  install    the installer\n').toMatch(rootScript);
+    expect('extensions/<name>/\n  manifest   the declaration\n  install    the installer\n').toMatch(rootScript);
     expect(tree).not.toMatch(rootScript);
   });
 
@@ -78,7 +78,7 @@ describe.concurrent('the main-surface forbid grep: no invocable raw tool path', 
   });
 
   it('the law walk reads the core law source, the builtin and plugin laws and manifests, and the shipped rhythms, above its floor', () => {
-    for (const must of ['base/.contexture/laws/core.md', 'base/.contexture/modules/store/laws', 'base/.contexture/modules/unit/module', 'plugins/docs-discipline/.contexture/extensions/modules/docs/laws', 'plugins/docs-discipline/.contexture/extensions/rhythms/docs-drift.md']) {
+    for (const must of ['base/.contexture/laws/core.md', 'base/.contexture/modules/store/laws', 'base/.contexture/modules/unit/module', 'extensions/docs-discipline/.contexture/extensions/modules/docs/laws', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md']) {
       expect(LAWS).toContain(must);
     }
     expect(LAWS.length).toBeGreaterThanOrEqual(16);
