@@ -64,7 +64,7 @@ describe.concurrent('the worked example package: notes, from manifest to uninsta
 
   it('[modules-r18, modules-r15] an install under an alias runs the module unchanged: the hook seeds the welcome note through the alias, and the verbs store under the alias\'s namespace', async () => {
     const sb = stage('posix', 'worked-alias');
-    const r = await ctx(sb, 'package', 'install', '--as=notes=memo', catalog(sb));
+    const r = await ctx(sb, 'extension', 'install', '--as=notes=memo', catalog(sb));
     expect(r.code).toBe(0);
     expect(r.stderr).not.toMatch(/error|unknown|fail/);
     expect(r.stdout).toContain('seeded the welcome note');

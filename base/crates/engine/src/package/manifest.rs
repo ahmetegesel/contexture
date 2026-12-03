@@ -1,4 +1,4 @@
-//! The package manifest reader (package_file_parse, the private ctx _package): the package
+//! The extension manifest reader (package_file_parse, the private ctx _package): the extension
 //! root's manifest of '# <field>: <value>' lines, its refusal texts and their order as the shell
 //! reader gave them. A line's carriage return before its newline reads as its LF twin.
 
@@ -11,14 +11,14 @@ use crate::discovery::{sh_lines, space, trim};
 use super::needs::{self, Need};
 
 /// One '# binary:' line: a ready made program for one released platform, copied from the
-/// package root to the extension tree at install.
+/// extension folder to the extension tree at install.
 #[derive(Clone, Debug)]
 pub struct Binary {
     /// relative to the extension tree, inside a declared module part, in the module's own name
     pub installed: Vec<u8>,
     /// the release target triple the install matches against this machine
     pub platform: Vec<u8>,
-    /// relative to the package root, outside the extension tree
+    /// relative to the extension folder, outside the extension tree
     pub file: Vec<u8>,
     /// the manifest line, for a refusal after the parts are known
     pub line: usize,
@@ -40,7 +40,7 @@ pub struct Manifest {
     pub os: Vec<Vec<u8>>,
     /// the '# needs:' lines, each '<program> [<range>] [(<version flag>)]'
     pub needs: Vec<Need>,
-    /// the '# probe:' program, empty when the package declares none
+    /// the '# probe:' program, empty when the extension declares none
     pub probe: Vec<u8>,
     /// the '# binary:' lines, one ready made program per platform
     pub binaries: Vec<Binary>,
@@ -84,7 +84,7 @@ const FIELDS: &[&[u8]] = &[
 /// 'package-file: error: ').
 pub fn parse(file: &[u8]) -> Result<Manifest, Vec<u8>> {
     if !is_file(file) {
-        return Err(q(&[b"no package manifest at ", file]));
+        return Err(q(&[b"no extension manifest at ", file]));
     }
     let bytes = std::fs::read(path_of(file)).unwrap_or_default();
     parse_bytes(&bytes)
@@ -292,27 +292,27 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
     }
     let has = |f: &[u8]| seen.contains(&f);
     if !has(b"summary") {
-        return Err(b"the package manifest carries no # summary: line".to_vec());
+        return Err(b"the extension manifest carries no # summary: line".to_vec());
     }
     if !has(b"version") {
-        return Err(b"the package manifest carries no # version: line".to_vec());
+        return Err(b"the extension manifest carries no # version: line".to_vec());
     }
     if !has(b"kind") {
-        return Err(b"the package manifest carries no # kind: line".to_vec());
+        return Err(b"the extension manifest carries no # kind: line".to_vec());
     }
     if m.parts.is_empty() {
-        return Err(b"the package manifest declares no # part: line".to_vec());
+        return Err(b"the extension manifest declares no # part: line".to_vec());
     }
     let count = |t: &[u8]| m.parts.iter().filter(|(pt, _)| pt == t).count();
     if m.kind == b"driver" {
         if !has(b"driver") {
-            return Err(b"a driver package carries no # driver: line".to_vec());
+            return Err(b"a driver extension carries no # driver: line".to_vec());
         }
         if format_line == 0 {
-            return Err(b"a driver package carries no # format: line".to_vec());
+            return Err(b"a driver extension carries no # format: line".to_vec());
         }
         if count(b"driver") != 1 {
-            return Err(b"a driver package declares exactly one driver part".to_vec());
+            return Err(b"a driver extension declares exactly one driver part".to_vec());
         }
         let dpath = m
             .parts
@@ -324,20 +324,20 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
             return Err(q(&[b"the driver part is storage/drivers/", &m.driver]));
         }
         if count(b"module") != 0 {
-            return Err(b"a driver package carries no module part (its install and uninstall move the record)".to_vec());
+            return Err(b"a driver extension carries no module part (its install and uninstall move the record)".to_vec());
         }
     } else {
         if has(b"driver") {
-            return Err(b"a feature package carries no # driver: line".to_vec());
+            return Err(b"a feature extension carries no # driver: line".to_vec());
         }
         if format_line != 0 {
             return Err(at(
                 format_line,
-                b"a feature package carries no # format: line",
+                b"a feature extension carries no # format: line",
             ));
         }
         if count(b"driver") != 0 {
-            return Err(b"a feature package carries no driver part".to_vec());
+            return Err(b"a feature extension carries no driver part".to_vec());
         }
     }
     for b in &m.binaries {
@@ -463,13 +463,13 @@ fn os(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
     Ok(())
 }
 
-/// '# probe: <program>': one token, a path relative to the package root or a PATH program.
+/// '# probe: <program>': one token, a path relative to the extension folder or a PATH program.
 fn probe(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
     if v.contains(&b' ') || v.contains(&b'\t') {
         return Err(at(n, b"the probe line takes one program"));
     }
     if v.starts_with(b"/") {
-        return Err(at(n, b"the probe path is relative to the package root"));
+        return Err(at(n, b"the probe path is relative to the extension folder"));
     }
     if !only(v, |c| token(c) || c == b'/') {
         return Err(at(n, &q(&[b"malformed probe program '", v, b"'"])));
@@ -480,7 +480,7 @@ fn probe(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
     {
         return Err(at(
             n,
-            b"the probe path is relative to the package root and holds no . or .. segment",
+            b"the probe path is relative to the extension folder and holds no . or .. segment",
         ));
     }
     m.probe = v.to_vec();
@@ -489,7 +489,7 @@ fn probe(m: &mut Manifest, v: &[u8], n: usize) -> Result<(), Vec<u8>> {
 
 /// '# binary: <installed path> <platform> <file>': a ready made program for one released
 /// platform. The installed path is relative to the extension tree and inside a declared module
-/// part (checked after the parts are known); the file is relative to the package root and
+/// part (checked after the parts are known); the file is relative to the extension folder and
 /// outside the extension tree.
 fn binary(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
     let toks: Vec<&[u8]> = rest
@@ -541,7 +541,7 @@ fn binary(m: &mut Manifest, rest: &[u8], n: usize) -> Result<(), Vec<u8>> {
         ));
     }
     if file[0] == b'/' {
-        return Err(at(n, b"the binary file is relative to the package root"));
+        return Err(at(n, b"the binary file is relative to the extension folder"));
     }
     if !only(file, |c| token(c) || c == b'/') {
         return Err(at(n, &q(&[b"malformed binary file '", file, b"'"])));
@@ -756,7 +756,7 @@ mod tests {
             refusal(&format!(
                 "{HEAD}# kind: feature\n# part: module modules/x\n# format: 1\n"
             )),
-            "line 5: a feature package carries no # format: line"
+            "line 5: a feature extension carries no # format: line"
         );
         assert_eq!(
             refusal(&format!(
@@ -849,7 +849,7 @@ mod tests {
             refusal(&format!(
                 "{HEAD}# part: module modules/x\n# probe: ../probe\n"
             )),
-            "line 4: the probe path is relative to the package root and holds no . or .. segment"
+            "line 4: the probe path is relative to the extension folder and holds no . or .. segment"
         );
     }
 
@@ -903,7 +903,7 @@ mod tests {
         assert_eq!(two("modules/x/bin/tool plan9 dist/tool"), "line 5: unknown platform 'plan9' (aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, x86_64-pc-windows-msvc, or aarch64-pc-windows-msvc)");
         assert_eq!(
             two("modules/x/bin/tool aarch64-apple-darwin /dist/tool"),
-            "line 5: the binary file is relative to the package root"
+            "line 5: the binary file is relative to the extension folder"
         );
         assert_eq!(
             two("modules/x/bin/tool aarch64-apple-darwin ../dist/tool"),

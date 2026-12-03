@@ -8,7 +8,7 @@ import { put, treeState } from '../support/tree';
 
 const sandbox = (label: string) => stage('posix', `pkg-verb-${label}`);
 const verb = (sb: string, args: string[], opts: { cwd?: string; env?: Record<string, string> } = {}): Promise<Run> =>
-  exec(join(sb, '.contexture/ctx'), ['package', ...args], { cwd: opts.cwd ?? sb, env: opts.env });
+  exec(join(sb, '.contexture/ctx'), ['extension', ...args], { cwd: opts.cwd ?? sb, env: opts.env });
 const fixture = (sb: string, name: string, root = join(sb, 'catalog')): string => {
   const p = join(root, name);
   mkdirSync(join(p, '.contexture/extensions'), { recursive: true });
@@ -20,18 +20,23 @@ const fixture = (sb: string, name: string, root = join(sb, 'catalog')): string =
 const lines = (r: Run) => ({ code: r.code, stdout: r.stdout, stderr: r.stderr });
 const GO = /on the human's explicit go at the act$/;
 
-describe.concurrent('ctx package: the group and its help', () => {
-  it('[the-engine-r22] ctx package bare, help, --help, and -h each list the five sub-verbs, install and uninstall with the go clause, list, catalog, and info read only, rc 0', async () => {
+describe.concurrent('ctx extension: the group and its help', () => {
+  it('[the-engine-r22] the retired ctx package refuses rc 1 naming ctx extension', async () => {
+    const r = await exec('./.contexture/ctx', ['package', 'install'], { cwd: sandbox('retired') });
+    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'ctx package retired: use ctx extension\n']);
+  });
+
+  it('[the-engine-r22] ctx extension bare, help, --help, and -h each list the five sub-verbs, install and uninstall with the go clause, list, catalog, and info read only, rc 0', async () => {
     const sb = sandbox('group');
     for (const args of [[], ['help'], ['--help'], ['-h']]) {
       const r = await verb(sb, args);
       expect(r.code, args.join(' ')).toBe(0);
       expect(r.stderr).toBe('');
-      expect(r.stdout).toMatch(/^ {2}ctx package install \[<package>\] +\S.*on the human's explicit go at the act$/m);
-      expect(r.stdout).toMatch(/^ {2}ctx package uninstall <package> +\S.*on the human's explicit go at the act$/m);
-      expect(r.stdout).toMatch(/^ {2}ctx package list +\S.*read only$/m);
-      expect(r.stdout).toMatch(/^ {2}ctx package catalog .*read only$/m);
-      expect(r.stdout).toMatch(/^ {2}ctx package info <package> .*read only$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension install \[<extension>\] +\S.*on the human's explicit go at the act$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension uninstall <extension> +\S.*on the human's explicit go at the act$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension list +\S.*read only$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension catalog .*read only$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension info <extension> .*read only$/m);
     }
   });
 
@@ -39,18 +44,18 @@ describe.concurrent('ctx package: the group and its help', () => {
     const r = await verb(sandbox('unknown'), ['nosuch']);
     expect(r.code).toBe(1);
     expect(r.stdout).toBe('');
-    expect(r.stderr).toBe('ctx: package: unknown sub-verb: nosuch (ctx package install, ctx package uninstall, ctx package list, ctx package catalog, or ctx package info)\n');
+    expect(r.stderr).toBe('ctx: extension: unknown sub-verb: nosuch (ctx extension install, ctx extension uninstall, ctx extension list, ctx extension catalog, or ctx extension info)\n');
   });
 
   it('[the-engine-r22] ctx help prints one usage line per sub-verb, install and uninstall carrying the go clause, list, catalog, and info read only', async () => {
     const r = await exec('./.contexture/ctx', ['help'], { cwd: sandbox('tophelp') });
     expect(r.code).toBe(0);
-    for (const prefix of ['  ctx package install [<package>] ', '  ctx package uninstall <package> ']) {
+    for (const prefix of ['  ctx extension install [<extension>] ', '  ctx extension uninstall <extension> ']) {
       const hits = r.stdout.split('\n').filter((l) => l.startsWith(prefix));
       expect(hits).toHaveLength(1);
       expect(hits[0]).toMatch(GO);
     }
-    for (const prefix of ['  ctx package list ', '  ctx package catalog ', '  ctx package info ']) {
+    for (const prefix of ['  ctx extension list ', '  ctx extension catalog ', '  ctx extension info ']) {
       const hits = r.stdout.split('\n').filter((l) => l.startsWith(prefix));
       expect(hits).toHaveLength(1);
       expect(hits[0]).toMatch(/read only$/);
@@ -62,54 +67,54 @@ describe.concurrent('ctx package: the group and its help', () => {
     ['install', '-h'],
     ['uninstall', '--help'],
     ['uninstall', '-h'],
-  ])('[the-engine-r22] ctx package %s %s prints the usage, the naming forms, the go line, and the exit codes rc 0', async (sub, flag) => {
+  ])('[the-engine-r22] ctx extension %s %s prints the usage, the naming forms, the go line, and the exit codes rc 0', async (sub, flag) => {
     const sb = sandbox('subhelp');
     const r = await verb(sb, [sub, flag]);
     expect(r.code).toBe(0);
     expect(r.stderr).toBe('');
-    expect(r.stdout.split('\n')[0]).toBe(sub === 'install' ? 'usage: ctx package install [<package>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...' : 'usage: ctx package uninstall <package> [--keep-data|--delete-data] [--backup-old|--delete-old]');
-    expect(r.stdout).toContain('a value holding a slash is a package root path');
-    expect(r.stdout).toMatch(sub === 'install' ? /a catalog name .*\.contexture\/plugins\/<name>.*plugins\/<name>/ : /the installed package's name/);
+    expect(r.stdout.split('\n')[0]).toBe(sub === 'install' ? 'usage: ctx extension install [<extension>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...' : 'usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]');
+    expect(r.stdout).toContain('a value holding a slash is an extension folder path');
+    expect(r.stdout).toMatch(sub === 'install' ? /a catalog name .*\.contexture\/plugins\/<name>.*plugins\/<name>/ : /the installed extension's name/);
     expect(r.stdout).toMatch(/^an (un)?install runs only on the human's explicit go at the act; this verb checks no go/m);
     expect(r.stdout).toMatch(/^exit codes: 0 /m);
     // a hook or a recompose under way when the signal comes runs to its end; the uninstaller's
     // recompose follows its removal with no stop between them
     expect(r.stdout).toMatch(
       sub === 'install'
-        ? /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver run unwound; a feature run stopped at its next step, nothing changed before its overlay, and once its record lands the package installed but its package line unwritten, its hooks and recompose not yet started left unrun, which running the install again finishes$/m
-        : /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver's move back unwound; a feature run stopped at its next step, and once its files are removed its package line is kept and its data deletes and the recompose wait for the next run, which ctx package list names as drift$/m,
+        ? /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver run unwound; a feature run stopped at its next step, nothing changed before its overlay, and once its record lands the extension installed but its extension line unwritten, its hooks and recompose not yet started left unrun, which running the install again finishes$/m
+        : /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver's move back unwound; a feature run stopped at its next step, and once its files are removed its extension line is kept and its data deletes and the recompose wait for the next run, which ctx extension list names as drift$/m,
     );
   });
 });
 
-describe.concurrent('ctx package list: its help and its argument refusal', () => {
-  it.each(['--help', '-h'])('[the-engine-r22] ctx package list %s prints its usage, the drift classes, and the read only line rc 0 on stdout', async (flag) => {
+describe.concurrent('ctx extension list: its help and its argument refusal', () => {
+  it.each(['--help', '-h'])('[the-engine-r22] ctx extension list %s prints its usage, the drift classes, and the read only line rc 0 on stdout', async (flag) => {
     const r = await verb(sandbox('listhelp'), ['list', flag]);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout.split('\n')[0]).toBe('usage: ctx package list');
-    expect(r.stdout).toMatch(/^drift: a package declared but not installed, installed but not declared, or installed at a version other than its declared source's/m);
+    expect(r.stdout.split('\n')[0]).toBe('usage: ctx extension list');
+    expect(r.stdout).toMatch(/^drift: an extension declared but not installed, installed but not declared, or installed at a version other than its declared source's/m);
     expect(r.stdout).toMatch(/^read only: it writes nothing and installs nothing/m);
   });
 
-  it('[the-engine-r22] ctx package list with an argument refuses rc 1 with one line, writing nothing', async () => {
+  it('[the-engine-r22] ctx extension list with an argument refuses rc 1 with one line, writing nothing', async () => {
     const sb = sandbox('listarg');
     const before = treeState(sb);
     const r = await verb(sb, ['list', 'extra']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'ctx: package list: takes no argument (ctx package list --help prints its detail)\n']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'ctx: extension list: takes no argument (ctx extension list --help prints its detail)\n']);
     expect(treeState(sb)).toBe(before);
   });
 });
 
-describe.concurrent('ctx package: the refusals before the exec', () => {
+describe.concurrent('ctx extension: the refusals before the exec', () => {
   it.each([
-    ['install', ['--as=m=n'], 1, 'ctx: package install: usage: ctx package install <package>'],
-    ['install', ['a', 'b'], 1, 'ctx: package install: usage: ctx package install <package>'],
-    ['uninstall', [], 1, 'ctx: package uninstall: usage: ctx package uninstall <package>'],
-    ['install', ['.hidden'], 1, "ctx: package install: malformed package name '.hidden' (letters, digits, dot, underscore, hyphen; not starting with a dot)"],
-    ['uninstall', ['bad name'], 1, "ctx: package uninstall: malformed package name 'bad name' (letters, digits, dot, underscore, hyphen; not starting with a dot)"],
-    ['install', ['nosuch'], 1, "ctx: package install: no package named 'nosuch' in the catalog (name a package root path, a value holding a slash, instead)"],
-    ['install', ['catalog/absent'], 1, 'ctx: package install: no package root at catalog/absent'],
-  ] as const)('[the-engine-r22] ctx package %s %j refuses rc %i with one line, writing nothing', async (sub, args, rc, line) => {
+    ['install', ['--as=m=n'], 1, 'ctx: extension install: usage: ctx extension install <extension>'],
+    ['install', ['a', 'b'], 1, 'ctx: extension install: usage: ctx extension install <extension>'],
+    ['uninstall', [], 1, 'ctx: extension uninstall: usage: ctx extension uninstall <extension>'],
+    ['install', ['.hidden'], 1, "ctx: extension install: malformed extension name '.hidden' (letters, digits, dot, underscore, hyphen; not starting with a dot)"],
+    ['uninstall', ['bad name'], 1, "ctx: extension uninstall: malformed extension name 'bad name' (letters, digits, dot, underscore, hyphen; not starting with a dot)"],
+    ['install', ['nosuch'], 1, "ctx: extension install: no extension named 'nosuch' in the catalog (name an extension folder path, a value holding a slash, instead)"],
+    ['install', ['catalog/absent'], 1, 'ctx: extension install: no extension folder at catalog/absent'],
+  ] as const)('[the-engine-r22] ctx extension %s %j refuses rc %i with one line, writing nothing', async (sub, args, rc, line) => {
     const sb = sandbox('refuse');
     const before = treeState(sb);
     const r = await verb(sb, [sub, ...args]);
@@ -124,7 +129,7 @@ describe.concurrent('ctx package: the refusals before the exec', () => {
     mkdirSync(join(sb, '.contexture/modules/orphan/scripts'), { recursive: true });
     const refusal = await verb(sb, ['install', 'nosuch']);
     expect(refusal.code).toBe(1);
-    expect(refusal.stderr).toBe("ctx: package install: no package named 'nosuch' in the catalog (name a package root path, a value holding a slash, instead)\n");
+    expect(refusal.stderr).toBe("ctx: extension install: no extension named 'nosuch' in the catalog (name an extension folder path, a value holding a slash, instead)\n");
     const help = await verb(sb, ['--help']);
     expect(help.code).toBe(0);
     expect(help.stderr).toBe('');
@@ -134,15 +139,15 @@ describe.concurrent('ctx package: the refusals before the exec', () => {
   });
 });
 
-describe.concurrent('ctx package: the installer and uninstaller runs', () => {
+describe.concurrent('ctx extension: the installer and uninstaller runs', () => {
   it('[the-engine-r22] install by path and uninstall by name answer the run\'s own lines and exit code, the record landed and then removed', async () => {
     const a = sandbox('twin-verb');
     const viaVerb = await verb(a, ['install', fixture(a, 'pkgtwin')]);
-    expect(lines(viaVerb)).toEqual({ code: 0, stdout: expect.stringMatching(/^package-install: installed pkgtwin /m), stderr: 'compose: composed AGENTS.generated.md\n' });
+    expect(lines(viaVerb)).toEqual({ code: 0, stdout: expect.stringMatching(/^extension-install: installed pkgtwin /m), stderr: 'compose: composed AGENTS.generated.md\n' });
     expect(recordText(a, 'pkgtwin')).toMatch(/^version 1\.0\.0$/m);
     expect(existsSync(extPath(a, 'modules/mtwin/module'))).toBe(true);
     const outVerb = await verb(a, ['uninstall', 'pkgtwin']);
-    expect(lines(outVerb)).toEqual({ code: 0, stdout: expect.stringMatching(/^package-uninstall: removed pkgtwin/m), stderr: 'compose: composed AGENTS.generated.md\n' });
+    expect(lines(outVerb)).toEqual({ code: 0, stdout: expect.stringMatching(/^extension-uninstall: removed pkgtwin/m), stderr: 'compose: composed AGENTS.generated.md\n' });
     expect(existsSync(recordPath(a, 'pkgtwin'))).toBe(false);
     expect(existsSync(extPath(a, 'modules/mtwin'))).toBe(false);
   });
@@ -152,15 +157,15 @@ describe.concurrent('ctx package: the installer and uninstaller runs', () => {
     fixture(sb, 'pkgcat', join(sb, 'plugins'));
     const r = await verb(sb, ['install', 'pkgcat']);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('package-install: installed pkgcat');
+    expect(r.stdout).toContain('extension-install: installed pkgcat');
     expect(existsSync(extPath(sb, 'modules/mcat/module'))).toBe(true);
     const u = await verb(sb, ['uninstall', 'pkgcat']);
     expect(u.code).toBe(0);
-    expect(u.stdout).toContain('package-uninstall: removed pkgcat');
+    expect(u.stdout).toContain('extension-uninstall: removed pkgcat');
     expect(existsSync(recordPath(sb, 'pkgcat'))).toBe(false);
   });
 
-  it('[the-engine-r22] a package root path is read from the working folder, then the package lands in the workspace root', async () => {
+  it('[the-engine-r22] an extension folder path is read from the working folder, then the extension lands in the workspace root', async () => {
     const sb = sandbox('relpath');
     fixture(sb, 'pkgrel');
     mkdirSync(join(sb, 'sub'), { recursive: true });
@@ -170,7 +175,7 @@ describe.concurrent('ctx package: the installer and uninstaller runs', () => {
     expect(existsSync(join(sb, 'sub/.contexture/extensions'))).toBe(false);
   });
 
-  it("[the-engine-r22] an inherited CTX_ROOT is overridden: the package lands in the engine's own workspace", async () => {
+  it("[the-engine-r22] an inherited CTX_ROOT is overridden: the extension lands in the engine's own workspace", async () => {
     const sb = sandbox('ctxroot');
     const other = sandbox('ctxroot-other');
     const before = treeState(other);
@@ -180,7 +185,7 @@ describe.concurrent('ctx package: the installer and uninstaller runs', () => {
     expect(treeState(other)).toBe(before);
   });
 
-  it("[the-engine-r22] a package root outside the workspace installs into the engine's workspace", async () => {
+  it("[the-engine-r22] an extension folder outside the workspace installs into the engine's workspace", async () => {
     const sb = sandbox('outside');
     const other = sandbox('outside-other');
     const p = fixture(other, 'pkgout');

@@ -157,11 +157,11 @@ async function main(): Promise<void> {
   ]);
 
   steps.push([
-    'package',
+    'extension',
     () => {
-      const info = ok(run(ctx, ['package', 'info', 'toolchain-filters'], { cwd: ws }), 'ctx package info toolchain-filters');
+      const info = ok(run(ctx, ['extension', 'info', 'toolchain-filters'], { cwd: ws }), 'ctx extension info toolchain-filters');
       if (!info.stdout.includes('toolchain-filters')) throw new Error(`info said ${JSON.stringify(info.stdout)}`);
-      ok(run(ctx, ['package', 'install', 'toolchain-filters'], { cwd: ws }), 'ctx package install toolchain-filters');
+      ok(run(ctx, ['extension', 'install', 'toolchain-filters'], { cwd: ws }), 'ctx extension install toolchain-filters');
     },
   ]);
 

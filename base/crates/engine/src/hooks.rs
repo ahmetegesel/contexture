@@ -9,7 +9,7 @@
 //! under --as) and CTX_MODULE_DIR (its module's folder); CTX_SCRATCH_ROOT is the firing verb's
 //! (a fired hook inherits its verb root of this drawer), and otherwise the run's own, removed
 //! after. No variable of another hook kind reaches it: the drawer a caller named (CTX_DIR), the
-//! package hooks' identity and ctx package's private answers, the driver hooks' own.
+//! extension hooks' identity and ctx extension's private answers, the driver hooks' own.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -19,13 +19,13 @@ use ctx_storage::sys::{env_bytes, is_file, os_bytes, path_of, q, remove_scratch}
 
 use crate::listing::{module_dir, scan, Drawer};
 
-/// The variables no point hook holds: the drawer a caller named, the package hooks' identity
-/// and ctx package's private answers, the driver hooks' own.
+/// The variables no point hook holds: the drawer a caller named, the extension hooks' identity
+/// and ctx extension's private answers, the driver hooks' own.
 const NOT_A_POINT_HOOKS: &[&str] = &[
     "CTX_DIR",
-    "CTX_PACKAGE_NAME",
-    "CTX_PACKAGE_ROOT",
-    "CTX_PACKAGE_VERSION",
+    "CTX_EXTENSION_NAME",
+    "CTX_EXTENSION_ROOT",
+    "CTX_EXTENSION_VERSION",
     "CTX_PACKAGE_AS",
     "CTX_PACKAGE_DATA",
     "CTX_PACKAGE_OLD",

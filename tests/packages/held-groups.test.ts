@@ -9,7 +9,7 @@ import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { seam, twinPkg } from '../support/twin';
 
-// The held children of a driver package run start in a process group of their own, noted in
+// The held children of a driver extension run start in a process group of their own, noted in
 // the run folder, so the next run stops a stopped run's orphans before it recovers its move;
 // an answer written into a broken pipe ends the run by SIGPIPE once its scratch is gone; and a
 // signal to ctx is the in process run's own, so a feature install leaves nothing running.
@@ -39,12 +39,12 @@ async function gone(pid: number, ms = 5_000): Promise<boolean> {
 }
 
 describe.concurrent('held children in a process group of their own', () => {
-  it('[the-engine-r17] a run killed during a held step leaves that step\'s group running and noted in its run folder; the next driver package run stops the group before it recovers the stopped move', SLOW, async () => {
+  it('[the-engine-r17] a run killed during a held step leaves that step\'s group running and noted in its run folder; the next driver extension run stops the group before it recovers the stopped move', SLOW, async () => {
     const sb = stage('posix', 'held-orphan');
     expect((await ctx(sb, ['unit', 'bootstrap', 'demo', 'a unit to move'])).code).toBe(0);
     const p = twinPkg(sb);
     seam(sb, 'slow-batch');
-    const run = launch('.contexture/ctx', ['package', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
+    const run = launch('.contexture/ctx', ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
     const held = await waitFor(join(sb, '.contexture/tmp/twin-batch.pid'));
     const folder = readdirSync(join(sb, '.contexture/tmp')).find((n) => n.startsWith('driver-run.'));
     expect(folder).toBeDefined();
@@ -55,9 +55,9 @@ describe.concurrent('held children in a process group of their own', () => {
     await run.result;
     expect(alive(held)).toBe(true);
     rmSync(join(sb, '.contexture/twin-seams'), { recursive: true });
-    const again = await ctx(sb, ['package', 'uninstall', 'twin-pkg']);
+    const again = await ctx(sb, ['extension', 'uninstall', 'twin-pkg']);
     expect(again.code, again.stderr).toBe(0);
-    expect(again.stdout).toContain("package-uninstall: recovered a move into 'twin' stopped before its switch");
+    expect(again.stdout).toContain("extension-uninstall: recovered a move into 'twin' stopped before its switch");
     expect(await gone(held)).toBe(true);
   });
 
@@ -66,7 +66,7 @@ describe.concurrent('held children in a process group of their own', () => {
     const p = newPkg(sb, 'pkg-pipe');
     addModule(p, 'pipe');
     writeManifest(p);
-    const child = spawn(join(sb, '.contexture/ctx'), ['package', 'install', p], { cwd: sb, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' }, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn(join(sb, '.contexture/ctx'), ['extension', 'install', p], { cwd: sb, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' }, stdio: ['ignore', 'pipe', 'ignore'] });
     child.stdout.destroy();
     const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((done) => child.on('exit', (c, s) => done([c, s])));
     expect([code, signal]).toEqual([null, 'SIGPIPE']);
@@ -74,14 +74,14 @@ describe.concurrent('held children in a process group of their own', () => {
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.'))).toEqual([]);
   });
 
-  it('[the-engine-r22] a termination sent to ctx alone during a feature install stops the run at its next step: its foreground hook ends first, the overlay and its record stand together, the package line stays unwritten, and a rerun finishes it', async () => {
+  it('[the-engine-r22] a termination sent to ctx alone during a feature install stops the run at its next step: its foreground hook ends first, the overlay and its record stand together, the extension line stays unwritten, and a rerun finishes it', async () => {
     const sb = stage('posix', 'held-feature-term');
     const p = newPkg(sb, 'pkg-term');
     addModule(p, 'term');
     put(join(p, '.contexture/extensions/modules/term/install'), '#!/bin/sh\necho $$ > "$CTX_ROOT/term.pid"\nsleep 2\n', 0o755);
     declareHook(p, 'term', 'install', 'sh {module}/install');
     writeManifest(p, '1.0.0', ['sh']);
-    const run = launch('.contexture/ctx', ['package', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
+    const run = launch('.contexture/ctx', ['extension', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
     let hook = 0;
     const hookAtExit = new Promise<boolean>((done) => run.child.on('exit', () => done(hook > 0 && alive(hook))));
     hook = await waitFor(join(sb, 'term.pid'));
@@ -94,10 +94,10 @@ describe.concurrent('held children in a process group of their own', () => {
     const onDisk = (readdirSync(tree, { recursive: true }) as string[]).filter((f) => statSync(join(tree, f)).isFile()).map((f) => `.contexture/extensions/modules/term/${f}`).sort();
     expect(recorded).toEqual(onDisk);
     const config = (): string => (existsSync(join(sb, '.contexture/config')) ? readFileSync(join(sb, '.contexture/config'), 'utf8') : '');
-    expect(config()).not.toContain('package.pkg-term');
+    expect(config()).not.toContain('extension.pkg-term');
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.'))).toEqual([]);
-    const again = await ctx(sb, ['package', 'install', p]);
+    const again = await ctx(sb, ['extension', 'install', p]);
     expect(again.code, again.stderr).toBe(0);
-    expect(config()).toMatch(/^package\.pkg-term: /m);
+    expect(config()).toMatch(/^extension\.pkg-term: /m);
   });
 });

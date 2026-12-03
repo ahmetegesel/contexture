@@ -9,7 +9,7 @@ import { put } from '../support/tree';
 
 const sandbox = () => stage('posix', 'pkg-hooks');
 
-describe.concurrent('package-install: the module part hooks', () => {
+describe.concurrent('extension-install: the module part hooks', () => {
   it('[modules-r13, the-engine-r22] the install hook runs after the overlay and the record with the roots exported; the uninstall hook runs before the removal', async () => {
     const sb = sandbox();
     const ph = newPkg(sb, 'pkgh');
@@ -22,7 +22,7 @@ describe.concurrent('package-install: the module part hooks', () => {
         '[ -f "$CTX_ROOT/.contexture/extensions/modules/h/module" ] || exit 1',
         '[ -f "$CTX_ROOT/.contexture/extensions/.state/pkgh.files" ] || exit 1',
         '[ "$(pwd)" = "$(cd "$CTX_ROOT" && pwd)" ] || exit 2',
-        'printf "install %s %s\\n" "$CTX_ROOT" "$CTX_PACKAGE_ROOT" >> "$CTX_ROOT/hook.log"',
+        'printf "install %s %s\\n" "$CTX_ROOT" "$CTX_EXTENSION_ROOT" >> "$CTX_ROOT/hook.log"',
         '',
       ].join('\n'),
       0o755,
@@ -54,8 +54,8 @@ describe.concurrent('package-install: the module part hooks', () => {
   });
 });
 
-describe.concurrent('package-install and package-uninstall: package-level lifecycle hooks', () => {
-  it('[modules-r13, the-engine-r22] feature package hooks/install runs after module part hooks with /dev/null stdin and full env; stashed hooks/uninstall runs LIFO even after catalog deletion', async () => {
+describe.concurrent('extension-install and extension-uninstall: package-level lifecycle hooks', () => {
+  it('[modules-r13, the-engine-r22] feature extension hooks/install runs after module part hooks with /dev/null stdin and full env; stashed hooks/uninstall runs LIFO even after catalog deletion', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkglife');
     addModule(p, 'lm');
@@ -69,7 +69,7 @@ describe.concurrent('package-install and package-uninstall: package-level lifecy
       [
         '#!/bin/sh',
         'if [ -t 0 ] || read -r _unused; then echo "stdin-not-null" >&2; exit 9; fi',
-        'printf "pkg-install %s %s %s %s %s\\n" "$CTX_PACKAGE_NAME" "$CTX_PACKAGE_VERSION" "$CTX_ROOT" "$CTX_PACKAGE_ROOT" "$LC_ALL" >> "$CTX_ROOT/order.log"',
+        'printf "pkg-install %s %s %s %s %s\\n" "$CTX_EXTENSION_NAME" "$CTX_EXTENSION_VERSION" "$CTX_ROOT" "$CTX_EXTENSION_ROOT" "$LC_ALL" >> "$CTX_ROOT/order.log"',
         '',
       ].join('\n'),
       0o755,
@@ -80,7 +80,7 @@ describe.concurrent('package-install and package-uninstall: package-level lifecy
         '#!/bin/sh',
         'if [ -t 0 ] || read -r _unused; then echo "stdin-not-null" >&2; exit 9; fi',
         '[ -f "$CTX_ROOT/.contexture/extensions/modules/lm/module" ] || exit 3',
-        'printf "pkg-uninstall %s %s root=%s pkgroot=%s\\n" "$CTX_PACKAGE_NAME" "$CTX_PACKAGE_VERSION" "$CTX_ROOT" "${CTX_PACKAGE_ROOT:-EMPTY}" >> "$CTX_ROOT/order.log"',
+        'printf "pkg-uninstall %s %s root=%s pkgroot=%s\\n" "$CTX_EXTENSION_NAME" "$CTX_EXTENSION_VERSION" "$CTX_ROOT" "${CTX_EXTENSION_ROOT:-EMPTY}" >> "$CTX_ROOT/order.log"',
         '',
       ].join('\n'),
       0o755,
@@ -111,11 +111,11 @@ describe.concurrent('package-install and package-uninstall: package-level lifecy
     ]);
   });
 
-  it('[modules-r13, the-engine-r22] driver package hooks/install and non-executable hooks/uninstall work cleanly', { timeout: 900_000 }, async () => {
+  it('[modules-r13, the-engine-r22] driver extension hooks/install and non-executable hooks/uninstall work cleanly', { timeout: 900_000 }, async () => {
     const sb = sandbox();
     const p = twinPkg(sb, { name: 'pkgdrv', driver: 'drv', version: '2.0.0' });
-    put(join(p, 'hooks/install'), '#!/bin/sh\nprintf "drv-install %s\\n" "$CTX_PACKAGE_NAME" > "$CTX_ROOT/drv.log"\n', 0o644);
-    put(join(p, 'hooks/uninstall'), '#!/bin/sh\nprintf "drv-uninstall %s\\n" "$CTX_PACKAGE_NAME" >> "$CTX_ROOT/drv.log"\n', 0o644);
+    put(join(p, 'hooks/install'), '#!/bin/sh\nprintf "drv-install %s\\n" "$CTX_EXTENSION_NAME" > "$CTX_ROOT/drv.log"\n', 0o644);
+    put(join(p, 'hooks/uninstall'), '#!/bin/sh\nprintf "drv-uninstall %s\\n" "$CTX_EXTENSION_NAME" >> "$CTX_ROOT/drv.log"\n', 0o644);
 
     expect((await install(sb, p)).code).toBe(0);
     expect(existsSync(extPath(sb, '.state/pkgdrv.uninstall'))).toBe(true);
@@ -145,14 +145,14 @@ describe.concurrent('package-install and package-uninstall: package-level lifecy
 
     const ir = await installPkg(sb, p, '1.0.0');
     expect(ir.code).toBe(2);
-    expect(ir.stderr).toContain("the 'pkgbadhook' package's install hook failed (rc 5)");
+    expect(ir.stderr).toContain("the 'pkgbadhook' extension's install hook failed (rc 5)");
     expect(existsSync(extPath(sb, 'modules/bh/module'))).toBe(true);
     expect(existsSync(recordPath(sb, 'pkgbadhook'))).toBe(true);
     expect(existsSync(extPath(sb, '.state/pkgbadhook.uninstall'))).toBe(true);
 
     const ur = await uninstall(sb, 'pkgbadhook');
     expect(ur.code).toBe(2);
-    expect(ur.stderr).toContain("the 'pkgbadhook' package's uninstall hook failed (rc 4); nothing removed");
+    expect(ur.stderr).toContain("the 'pkgbadhook' extension's uninstall hook failed (rc 4); nothing removed");
     expect(existsSync(extPath(sb, 'modules/bh/module'))).toBe(true);
     expect(existsSync(recordPath(sb, 'pkgbadhook'))).toBe(true);
   });

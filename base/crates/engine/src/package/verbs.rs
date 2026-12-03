@@ -1,12 +1,12 @@
-//! ctx package: the builtin group answered before discovery. list, catalog, and info read the
-//! declared, installed, and catalog packages; catalog and info run no declared probe without
+//! ctx extension: the builtin group answered before discovery. list, catalog, and info read the
+//! declared, installed, and catalog extensions; catalog and info run no declared probe without
 //! --probe and write nothing; install and uninstall check
-//! their flags and the package, run the installer or uninstaller in process from the workspace
+//! their flags and the extension, run the installer or uninstaller in process from the workspace
 //! root, handed that root (its answers in the environment it reads: CTX_PACKAGE_AS,
 //! CTX_PACKAGE_DATA, CTX_PACKAGE_OLD, CTX_PACKAGE_DRIVER_CONFIG; CTX_ROOT exported for the
-//! children it starts), and after rc 0 write or remove the package's
-//! package.<name> line in the workspace configuration; the bare install installs every
-//! declared feature package the install record lacks.
+//! children it starts), and after rc 0 write or remove the extension's
+//! extension.<name> line in the workspace configuration; the bare install installs every
+//! declared feature extension the install record lacks.
 
 use std::process::Command;
 
@@ -47,7 +47,7 @@ fn refuse(rc: i32, text: &[u8]) -> i32 {
     rc
 }
 
-/// A package name: letters, digits, dot, underscore, hyphen, not empty and not starting with a
+/// An extension name: letters, digits, dot, underscore, hyphen, not empty and not starting with a
 /// dot.
 fn pkg_name_ok(n: &[u8]) -> bool {
     !n.is_empty()
@@ -69,63 +69,63 @@ fn first_value(lines: &[Rec], k: &[u8]) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-const HELP: &[u8] = b"ctx package: install or remove a package through the core package installer, each only on the human's explicit go at the act, which the verb never checks, or inspect the declared, installed, and catalog packages\n\nusage:\n";
+const HELP: &[u8] = b"ctx extension: install or remove an extension through the core extension installer, each only on the human's explicit go at the act, which the verb never checks, or inspect the declared, installed, and catalog extensions\n\nusage:\n";
 
-const INSTALL_HELP: &[u8] = b"usage: ctx package install [<package>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...
-installs or updates the package into this workspace's extension root through the core package installer, records it, runs its lifecycle actions, and recomposes the law layer
-a driver package moves the record: installed while posix is configured, its driver passes the storage core's behavior test and every namespace is copied from posix into it under the storage moving freeze, verified, and switched to; reinstalled at the same storage format, the files update only when every namespace dumps the same before and after; at another format, the record moves out through posix with the installed version and back in with the new one; any failure through the verify unwinds the whole run, a hangup, interrupt, or termination included, and a crashed move found at the next driver package run is recovered first; one driver package is installed at a time
---backup-old, --delete-old: the answer for the old copy the move leaves (the posix records on an install, the driver's own storage on a format change's move out): backed up into the drawer's backups, named by the run's stamp alone, or deleted; with neither, a terminal is asked once when the old copy holds a record, and a run with no terminal (an agent's, or any run under ctx run) refuses naming both flags, so the agent relays the question and never picks one; either flag changes nothing where no old copy holds a record or on a feature package
---driver-config=<key>=<value> (repeatable): a setting the driver's config schema declares, checked against its type and written as storage.<key> before the move; a required setting with no default is asked like the old copy or refused naming this flag; a feature package, a bare install, an undeclared key, or a bad value refuses before anything is written, and so does a changed setting on a reinstall at the same format
-<package>: a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/plugins/<name> (falling back to plugins/<name>) at the workspace root; a value holding a slash is a package root path, read from the working folder; either way the package lands in the workspace this engine serves
-bare: ctx package install with no package installs every package the workspace configuration declares (one package.<name>: <source> [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags; a declared driver package is left out with one line naming it, since its install moves the record, so it installs only by name (ctx package install <name>) and ctx package list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
-an install writes its package.<name> line (the source as given, a path inside the workspace relative to its root, and every alias the record holds), and an uninstall removes it
---as=<module>=<alias> (repeatable, one per module): installs that module of the package under the alias, its folder, laws, lifecycle scripts, namespace, and storage root taking the alias (a root its data file declares applies only under its own name), recorded so a re-install without the flag keeps it; a module name taken by a builtin, a workspace module, or a reserved name installs the newcomer as <package>-<module>, the install saying the chosen name and recording it as --as=<original>=<installed> on the package line, so a fresh clone's bare install reproduces it, and --as still overrides; only an invalid or taken automatic name refuses naming --as, and a storage root another installed module resolves to refuses naming --as
-a run killed outright inside its overlay leaves its note in the install record area, and the next install, uninstall, or bare install of the package settles it before it starts: back to the recorded state when the record did not land, forward when it did, and a live run's note is never touched
+const INSTALL_HELP: &[u8] = b"usage: ctx extension install [<extension>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...
+installs or updates the extension into this workspace's extension root through the core extension installer, records it, runs its lifecycle actions, and recomposes the law layer
+a driver extension moves the record: installed while posix is configured, its driver passes the storage core's behavior test and every namespace is copied from posix into it under the storage moving freeze, verified, and switched to; reinstalled at the same storage format, the files update only when every namespace dumps the same before and after; at another format, the record moves out through posix with the installed version and back in with the new one; any failure through the verify unwinds the whole run, a hangup, interrupt, or termination included, and a crashed move found at the next driver extension run is recovered first; one driver extension is installed at a time
+--backup-old, --delete-old: the answer for the old copy the move leaves (the posix records on an install, the driver's own storage on a format change's move out): backed up into the drawer's backups, named by the run's stamp alone, or deleted; with neither, a terminal is asked once when the old copy holds a record, and a run with no terminal (an agent's, or any run under ctx run) refuses naming both flags, so the agent relays the question and never picks one; either flag changes nothing where no old copy holds a record or on a feature extension
+--driver-config=<key>=<value> (repeatable): a setting the driver's config schema declares, checked against its type and written as storage.<key> before the move; a required setting with no default is asked like the old copy or refused naming this flag; a feature extension, a bare install, an undeclared key, or a bad value refuses before anything is written, and so does a changed setting on a reinstall at the same format
+<extension>: a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/plugins/<name> (falling back to plugins/<name>) at the workspace root; a value holding a slash is an extension folder path, read from the working folder; either way the extension lands in the workspace this engine serves
+bare: ctx extension install with no extension installs every extension the workspace configuration declares (one extension.<name>: <source> [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags; a declared driver extension is left out with one line naming it, since its install moves the record, so it installs only by name (ctx extension install <name>) and ctx extension list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
+an install writes its extension.<name> line (the source as given, a path inside the workspace relative to its root, and every alias the record holds), and an uninstall removes it
+--as=<module>=<alias> (repeatable, one per module): installs that module of the extension under the alias, its folder, laws, lifecycle scripts, namespace, and storage root taking the alias (a root its data file declares applies only under its own name), recorded so a re-install without the flag keeps it; a module name taken by a builtin, a workspace module, or a reserved name installs the newcomer as <extension>-<module>, the install saying the chosen name and recording it as --as=<original>=<installed> on the extension line, so a fresh clone's bare install reproduces it, and --as still overrides; only an invalid or taken automatic name refuses naming --as, and a storage root another installed module resolves to refuses naming --as
+a run killed outright inside its overlay leaves its note in the install record area, and the next install, uninstall, or bare install of the extension settles it before it starts: back to the recorded state when the record did not land, forward when it did, and a live run's note is never touched
 an install runs only on the human's explicit go at the act; this verb checks no go: the gate binds the act, never the doorway
-exit codes: 0 installed or updated (for a driver package the move verified; an old copy step, driver finish, package install hook, or recompose that then fails only warns, naming how to finish it); 1 a refusal (a usage error, a malformed name, no such package, a collision, a missing answer); 2 an environment or I/O failure (a read-only extension root, a failed lifecycle action or recompose, a driver run that failed and was unwound); 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver run unwound; a feature run stopped at its next step, nothing changed before its overlay, and once its record lands the package installed but its package line unwritten, its hooks and recompose not yet started left unrun, which running the install again finishes
+exit codes: 0 installed or updated (for a driver extension the move verified; an old copy step, driver finish, extension install hook, or recompose that then fails only warns, naming how to finish it); 1 a refusal (a usage error, a malformed name, no such extension, a collision, a missing answer); 2 an environment or I/O failure (a read-only extension root, a failed lifecycle action or recompose, a driver run that failed and was unwound); 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver run unwound; a feature run stopped at its next step, nothing changed before its overlay, and once its record lands the extension installed but its extension line unwritten, its hooks and recompose not yet started left unrun, which running the install again finishes
 ";
 
-const UNINSTALL_HELP: &[u8] = b"usage: ctx package uninstall <package> [--keep-data|--delete-data] [--backup-old|--delete-old]
-removes an installed package from this workspace's extension root through the core package uninstaller, running its uninstall actions first and preserving a file changed after install, then recomposes the law layer and removes the package's package.<name> line from the workspace configuration
-a driver package that is the configured driver first moves the record back into posix under the storage moving freeze, verified, and switched to, then its driver backs up or deletes its own storage, the old copy, as the human answers with --backup-old or --delete-old (asked or refused as at an install), and its settings are unset; any failure through the verify leaves the driver installed and configured; a driver package installed and not configured moves nothing, its old storage backed up or deleted the same way when it still holds a record
-<package>: the installed package's name (its .contexture/plugins/<name> or plugins/<name> folder, when present, passes as the package root); a value holding a slash is a package root path, read from the working folder; either way the package leaves the workspace this engine serves
-the data answer: a module of the package that declares data and holds a key needs the human's answer before anything is removed: keep retains its data declaration, so its data stays reachable, moves with the record, and returns when the same package is installed again; delete removes every key it holds, which cannot be undone
---keep-data, --delete-data: the answer given ahead; with neither, a terminal is asked once, and a run with no terminal (an agent's, or any run under ctx run) refuses naming each namespace with its key count and both flags, so the agent relays the question to the human and never picks one; either flag on a package holding no data changes nothing
-kept data whose package is not installed: --delete-data deletes it by the package's name, --keep-data leaves it; ctx package list names each kept namespace
-a run killed outright inside its overlay leaves its note in the install record area, and the next install, uninstall, or bare install of the package settles it before it starts: back to the recorded state when the record did not land, forward when it did, and a live run's note is never touched
+const UNINSTALL_HELP: &[u8] = b"usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]
+removes an installed extension from this workspace's extension root through the core extension uninstaller, running its uninstall actions first and preserving a file changed after install, then recomposes the law layer and removes the extension's extension.<name> line from the workspace configuration
+a driver extension that is the configured driver first moves the record back into posix under the storage moving freeze, verified, and switched to, then its driver backs up or deletes its own storage, the old copy, as the human answers with --backup-old or --delete-old (asked or refused as at an install), and its settings are unset; any failure through the verify leaves the driver installed and configured; a driver extension installed and not configured moves nothing, its old storage backed up or deleted the same way when it still holds a record
+<extension>: the installed extension's name (its .contexture/plugins/<name> or plugins/<name> folder, when present, passes as the extension folder); a value holding a slash is an extension folder path, read from the working folder; either way the extension leaves the workspace this engine serves
+the data answer: a module of the extension that declares data and holds a key needs the human's answer before anything is removed: keep retains its data declaration, so its data stays reachable, moves with the record, and returns when the same extension is installed again; delete removes every key it holds, which cannot be undone
+--keep-data, --delete-data: the answer given ahead; with neither, a terminal is asked once, and a run with no terminal (an agent's, or any run under ctx run) refuses naming each namespace with its key count and both flags, so the agent relays the question to the human and never picks one; either flag on an extension holding no data changes nothing
+kept data whose extension is not installed: --delete-data deletes it by the extension's name, --keep-data leaves it; ctx extension list names each kept namespace
+a run killed outright inside its overlay leaves its note in the install record area, and the next install, uninstall, or bare install of the extension settles it before it starts: back to the recorded state when the record did not land, forward when it did, and a live run's note is never touched
 an uninstall runs only on the human's explicit go at the act; this verb checks no go: the gate binds the act, never the doorway
-exit codes: 0 removed; 1 a refusal (a usage error, a malformed name, a package not installed, both data flags, both old copy flags, no answer); 2 an environment or I/O failure (a read-only root, a failed lifecycle action, delete, or recompose, a driver's move back that failed and was unwound, or a driver finish that failed after the move, the package then kept installed and not configured); 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver's move back unwound; a feature run stopped at its next step, and once its files are removed its package line is kept and its data deletes and the recompose wait for the next run, which ctx package list names as drift
+exit codes: 0 removed; 1 a refusal (a usage error, a malformed name, an extension not installed, both data flags, both old copy flags, no answer); 2 an environment or I/O failure (a read-only root, a failed lifecycle action, delete, or recompose, a driver's move back that failed and was unwound, or a driver finish that failed after the move, the extension then kept installed and not configured); 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver's move back unwound; a feature run stopped at its next step, and once its files are removed its extension line is kept and its data deletes and the recompose wait for the next run, which ctx extension list names as drift
 ";
 
-const LIST_HELP: &[u8] = b"usage: ctx package list
-prints one line per package the workspace configuration declares or the install records hold, in name order: installed with its version and modules (an alias read as <alias> (alias of <module>)), or declared and not installed; then one closing line counting the declared, the installed, and the drift
-drift: a package declared but not installed, installed but not declared, or installed at a version other than its declared source's; a record without module lines reads as plainly installed, never an error
-kept data: one line per namespace whose data an uninstall kept, before the closing line: the package that kept it, its key count (unknown when the count fails), and the two ways forward, installing that package again or deleting the data with ctx package uninstall <package> --delete-data
+const LIST_HELP: &[u8] = b"usage: ctx extension list
+prints one line per extension the workspace configuration declares or the install records hold, in name order: installed with its version and modules (an alias read as <alias> (alias of <module>)), or declared and not installed; then one closing line counting the declared, the installed, and the drift
+drift: an extension declared but not installed, installed but not declared, or installed at a version other than its declared source's; a record without module lines reads as plainly installed, never an error
+kept data: one line per namespace whose data an uninstall kept, before the closing line: the extension that kept it, its key count (unknown when the count fails), and the two ways forward, installing that extension again or deleting the data with ctx extension uninstall <extension> --delete-data
 read only: it writes nothing and installs nothing, and needs no go
 exit codes: 0 the listing; 1 an argument; 2 an install record area or record that exists but cannot be read
 ";
 
-const CATALOG_HELP: &[u8] = b"usage: ctx package catalog [--names] [--probe|--no-probe] [--json]
-lists available catalog packages from .contexture/plugins/ (falling back to plugins/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; read only by default
---names: print sorted catalog package names, one per line, without probing (cannot combine with --json or --probe)
---probe: run each declared readiness probe, package code, on the human's explicit go at the act; the verb checks no go
+const CATALOG_HELP: &[u8] = b"usage: ctx extension catalog [--names] [--probe|--no-probe] [--json]
+lists available catalog extensions from .contexture/plugins/ (falling back to plugins/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; read only by default
+--names: print sorted catalog extension names, one per line, without probing (cannot combine with --json or --probe)
+--probe: run each declared readiness probe, extension code, on the human's explicit go at the act; the verb checks no go
 --no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met (a ranged need runs its version flag)
 --json: emit one compact JSON object on stdout
-read only: with no --probe it runs no package code, writes nothing, and installs nothing; --probe runs only the declared probe
+read only: with no --probe it runs no extension code, writes nothing, and installs nothing; --probe runs only the declared probe
 exit codes: 0 the catalog listing (even when empty or when probes report partial, unmet, or error); 1 a bad flag or unexpected argument; 2 an install record area or record that exists but cannot be read
 ";
 
-const INFO_HELP: &[u8] = b"usage: ctx package info <package> [--probe|--no-probe] [--json]
-shows one package's manifest metadata, parts, os and needs resolved to found and met, install status, and the declared probe's readiness; read only by default
-<package>: a catalog name (resolving .contexture/plugins/<name> then plugins/<name>) or a package root path holding a slash
---probe: run the declared readiness probe, package code, on the human's explicit go at the act; the verb checks no go
+const INFO_HELP: &[u8] = b"usage: ctx extension info <extension> [--probe|--no-probe] [--json]
+shows one extension's manifest metadata, parts, os and needs resolved to found and met, install status, and the declared probe's readiness; read only by default
+<extension>: a catalog name (resolving .contexture/plugins/<name> then plugins/<name>) or an extension folder path holding a slash
+--probe: run the declared readiness probe, extension code, on the human's explicit go at the act; the verb checks no go
 --no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met
 --json: emit one compact JSON object on stdout
-read only: with no --probe it runs no package code, writes nothing, and installs nothing; --probe runs only the declared probe
-exit codes: 0 info printed (even when probe is partial, unmet, or error); 1 a bad flag, missing package, or malformed manifest; 2 a path failure or an unreadable install record area or record
+read only: with no --probe it runs no extension code, writes nothing, and installs nothing; --probe runs only the declared probe
+exit codes: 0 info printed (even when probe is partial, unmet, or error); 1 a bad flag, missing extension, or malformed manifest; 2 a path failure or an unreadable install record area or record
 ";
 
-/// One package run's answers, as the shell exported them to the installer and uninstaller.
+/// One extension run's answers, as the shell exported them to the installer and uninstaller.
 struct Answers {
     old: Vec<u8>,
     dcfg: Vec<u8>,
@@ -142,6 +142,16 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         d,
         state: q(&[&d.dir, b"/extensions/.state"]),
     };
+    if let Some(k) = p.legacy() {
+        return refuse(
+            1,
+            &q(&[
+                b"extension: the workspace configuration holds the retired line '",
+                &k,
+                b"'; run ctx migrate to rewrite package.<name> lines as extension.<name>",
+            ]),
+        );
+    }
     let verb = args.first().map(Vec::as_slice);
     let help_word = match verb {
         None => true,
@@ -149,7 +159,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
     };
     if help_word {
         if args.len() > 1 {
-            return refuse(1, &q(&[b"package: ", verb.unwrap_or_default(), b" takes no argument; ctx package <sub-verb> --help prints one sub-verb's detail"]));
+            return refuse(1, &q(&[b"extension: ", verb.unwrap_or_default(), b" takes no argument; ctx extension <sub-verb> --help prints one sub-verb's detail"]));
         }
         let mut o = HELP.to_vec();
         for l in [
@@ -161,14 +171,14 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         ] {
             o.extend_from_slice(&q(&[l, b"\n"]));
         }
-        o.extend_from_slice(b"  ctx package <sub-verb> --help    one sub-verb's detail\n");
+        o.extend_from_slice(b"  ctx extension <sub-verb> --help    one sub-verb's detail\n");
         out(&o);
         return 0;
     }
     match verb {
         Some(b"install" | b"uninstall" | b"list" | b"catalog" | b"info") | None => {}
         Some(other) => {
-            return refuse(1, &q(&[b"package: unknown sub-verb: ", other, b" (ctx package install, ctx package uninstall, ctx package list, ctx package catalog, or ctx package info)"]));
+            return refuse(1, &q(&[b"extension: unknown sub-verb: ", other, b" (ctx extension install, ctx extension uninstall, ctx extension list, ctx extension catalog, or ctx extension info)"]));
         }
     }
     let verb = verb.unwrap_or_default();
@@ -186,7 +196,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
     match verb {
         b"list" if !rest.is_empty() => refuse(
             1,
-            b"package list: takes no argument (ctx package list --help prints its detail)",
+            b"extension list: takes no argument (ctx extension list --help prints its detail)",
         ),
         b"list" => p.list(),
         b"catalog" => p.catalog(rest),
@@ -283,7 +293,7 @@ impl P<'_> {
         .find(|p| is_dir(p))
     }
 
-    /// The catalog's package names over both catalogs, each a folder carrying a manifest file,
+    /// The catalog's extension names over both catalogs, each a folder carrying a manifest file,
     /// sorted and unique.
     fn catalog_names(&self) -> Vec<Vec<u8>> {
         let mut v: Vec<Vec<u8>> = Vec::new();
@@ -306,7 +316,20 @@ impl P<'_> {
         v
     }
 
-    /// pkg_decl_lines: every package line of the workspace configuration as its name and its
+    /// The first retired package.<name> line of the workspace configuration, if it holds one.
+    fn legacy(&self) -> Option<Vec<u8>> {
+        let b = conf::text(&q(&[&self.d.dir, b"/config"])).and_then(Result::ok)?;
+        for raw in conf::records(&b) {
+            if let conf::Line::Entry(k, _) = conf::line(raw) {
+                if k.starts_with(b"package.") {
+                    return Some(k.to_vec());
+                }
+            }
+        }
+        None
+    }
+
+    /// pkg_decl_lines: every extension line of the workspace configuration as its name and its
     /// tokens, read through the one configuration grammar (`:` or `=`, the quote forms, an inline
     /// `#` comment); an absent file is no line, an unreadable one an error.
     fn decl(&self) -> Result<Vec<Vec<Vec<u8>>>, ()> {
@@ -321,7 +344,7 @@ impl P<'_> {
             let conf::Line::Entry(k, rest) = conf::line(raw) else {
                 continue;
             };
-            let Some(name) = k.strip_prefix(b"package.") else {
+            let Some(name) = k.strip_prefix(b"extension.") else {
                 continue;
             };
             if name.is_empty() {
@@ -351,7 +374,7 @@ impl P<'_> {
         Ok(rows)
     }
 
-    /// The package declarations, or the verb's one refusal line when the workspace configuration
+    /// The extension declarations, or the verb's one refusal line when the workspace configuration
     /// cannot be read through the one grammar.
     fn decl_or(&self, label: &[u8]) -> Result<Vec<Vec<Vec<u8>>>, i32> {
         self.decl().map_err(|()| {
@@ -476,7 +499,7 @@ impl P<'_> {
                 &k,
                 b"); install ",
                 pkg,
-                b" again to use it, or delete it with ctx package uninstall ",
+                b" again to use it, or delete it with ctx extension uninstall ",
                 pkg,
                 b" --delete-data\n",
             ]));
@@ -485,10 +508,10 @@ impl P<'_> {
     }
 
     fn list(&self) -> i32 {
-        if let Err(rc) = self.records_readable(b"package list", true) {
+        if let Err(rc) = self.records_readable(b"extension list", true) {
             return rc;
         }
-        let decl = match self.decl_or(b"package list") {
+        let decl = match self.decl_or(b"extension list") {
             Ok(d) => d,
             Err(rc) => return rc,
         };
@@ -503,7 +526,7 @@ impl P<'_> {
         all.dedup();
         if all.is_empty() {
             out(&kept);
-            out(b"package list: no package is declared or installed\n");
+            out(b"extension list: no extension is declared or installed\n");
             return 0;
         }
         let (mut nd, mut ni, mut nx) = (0, 0, 0);
@@ -563,7 +586,7 @@ impl P<'_> {
             out(&q(&[&line, b"\n"]));
         }
         out(&kept);
-        out(format!("package list: {nd} declared, {ni} installed, {nx} drift\n").as_bytes());
+        out(format!("extension list: {nd} declared, {ni} installed, {nx} drift\n").as_bytes());
         0
     }
 
@@ -604,8 +627,8 @@ impl P<'_> {
         q(&[b"[", &rows.join(&b","[..]), b"]"])
     }
 
-    /// The package's declared # probe: program run from the workspace root with stdin from the
-    /// null device and both streams captured, no bound; a package declaring none reads ready,
+    /// The extension's declared # probe: program run from the workspace root with stdin from the
+    /// null device and both streams captured, no bound; an extension declaring none reads ready,
     /// and a declared probe reads not run unless the caller opts in.
     fn probe(&self, name: &[u8], pkg: &[u8], m: &Manifest, run: bool) -> Probe {
         let p = |s: &[u8], c: &[u8], d: &[u8], l: &[u8]| Probe {
@@ -647,9 +670,9 @@ impl P<'_> {
                     .env("PWD", path_of(root))
                     .env("CTX_ROOT", path_of(root))
                     .env("CTX_BIN", path_of(&self.d.ctx_bin()))
-                    .env("CTX_PACKAGE_NAME", path_of(name))
-                    .env("CTX_PACKAGE_ROOT", path_of(pkg))
-                    .env("CTX_PACKAGE_VERSION", path_of(&m.version))
+                    .env("CTX_EXTENSION_NAME", path_of(name))
+                    .env("CTX_EXTENSION_ROOT", path_of(pkg))
+                    .env("CTX_EXTENSION_VERSION", path_of(&m.version))
                     .env("LC_ALL", "C");
             };
             captured(super::probe_part(pkg, &m.probe, &setup), &f)
@@ -686,7 +709,7 @@ impl P<'_> {
     }
 
     fn catalog(&self, args: &[Vec<u8>]) -> i32 {
-        const USE: &[u8] = b" (ctx package catalog [--names] [--probe|--no-probe] [--json])";
+        const USE: &[u8] = b" (ctx extension catalog [--names] [--probe|--no-probe] [--json])";
         let (mut names_only, mut run_probe, mut noprobe, mut json) = (false, false, false, false);
         const FLAGS: &[flags::Flag] = &[
             flags::word(b"names"),
@@ -718,43 +741,43 @@ impl P<'_> {
                     ..
                 }) => json = true,
                 Ok(flags::Item::Short(s)) => {
-                    return refuse(1, &q(&[b"package catalog: unknown option '", s, b"'", USE]))
+                    return refuse(1, &q(&[b"extension catalog: unknown option '", s, b"'", USE]))
                 }
                 Ok(flags::Item::Word(w)) => {
                     return refuse(
                         1,
-                        &q(&[b"package catalog: unexpected argument '", w, b"'", USE]),
+                        &q(&[b"extension catalog: unexpected argument '", w, b"'", USE]),
                     )
                 }
                 Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
                     return refuse(
                         1,
-                        &q(&[b"package catalog: unknown option '", raw, b"'", USE]),
+                        &q(&[b"extension catalog: unknown option '", raw, b"'", USE]),
                     )
                 }
             }
         }
         if run_probe && noprobe {
-            return refuse(1, b"package catalog: --probe and --no-probe cannot be used together; give the one answer the human chose");
+            return refuse(1, b"extension catalog: --probe and --no-probe cannot be used together; give the one answer the human chose");
         }
         if names_only && json {
             return refuse(
                 1,
-                b"package catalog: --names and --json cannot be used together",
+                b"extension catalog: --names and --json cannot be used together",
             );
         }
         if names_only && run_probe {
             return refuse(
                 1,
-                b"package catalog: --names runs no probe; --probe cannot be used with it",
+                b"extension catalog: --names runs no probe; --probe cannot be used with it",
             );
         }
         let mut decl = Vec::new();
         if !names_only {
-            if let Err(rc) = self.records_readable(b"package catalog", true) {
+            if let Err(rc) = self.records_readable(b"extension catalog", true) {
                 return rc;
             }
-            decl = match self.decl_or(b"package catalog") {
+            decl = match self.decl_or(b"extension catalog") {
                 Ok(d) => d,
                 Err(rc) => return rc,
             };
@@ -765,7 +788,7 @@ impl P<'_> {
             match manifest(&q(&[&pkg, b"/manifest"])) {
                 Ok(m) => Some((pkg, m)),
                 Err(e) => {
-                    err(&q(&[b"package catalog: skipping '", n, b"': ", &e]));
+                    err(&q(&[b"extension catalog: skipping '", n, b"': ", &e]));
                     None
                 }
             }
@@ -899,11 +922,11 @@ impl P<'_> {
             out(&o);
         }
         if json {
-            out(&q(&[b"{\"packages\":[", &rows.join(&b","[..]), b"]}\n"]));
+            out(&q(&[b"{\"extensions\":[", &rows.join(&b","[..]), b"]}\n"]));
             return 0;
         }
         if count == 0 {
-            out(b"package catalog: no catalog packages found (.contexture/plugins/ and plugins/ hold none)\n");
+            out(b"extension catalog: no catalog extensions found (.contexture/plugins/ and plugins/ hold none)\n");
         } else {
             let nr = if notrun == 0 {
                 String::new()
@@ -915,13 +938,13 @@ impl P<'_> {
             } else {
                 format!(", {errs} error")
             };
-            out(format!("package catalog: {count} packages ({inst_count} installed, {ready} ready, {partial} partial, {unmet} unmet{nr}{e})\n").as_bytes());
+            out(format!("extension catalog: {count} extensions ({inst_count} installed, {ready} ready, {partial} partial, {unmet} unmet{nr}{e})\n").as_bytes());
         }
         0
     }
 
     fn info(&self, args: &[Vec<u8>]) -> i32 {
-        const USE: &[u8] = b" (ctx package info <package> [--probe|--no-probe] [--json])";
+        const USE: &[u8] = b" (ctx extension info <extension> [--probe|--no-probe] [--json])";
         let (mut run_probe, mut noprobe, mut json, mut target): (bool, bool, bool, Option<&[u8]>) =
             (false, false, false, None);
         const FLAGS: &[flags::Flag] = &[
@@ -948,47 +971,47 @@ impl P<'_> {
                     ..
                 }) => json = true,
                 Ok(flags::Item::Short(s)) => {
-                    return refuse(1, &q(&[b"package info: unknown option '", s, b"'", USE]))
+                    return refuse(1, &q(&[b"extension info: unknown option '", s, b"'", USE]))
                 }
                 Ok(flags::Item::Word(w)) => {
                     if target.is_some() {
                         return refuse(
                             1,
-                            &q(&[b"package info: unexpected argument '", w, b"'", USE]),
+                            &q(&[b"extension info: unexpected argument '", w, b"'", USE]),
                         );
                     }
                     target = Some(w);
                 }
                 Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
-                    return refuse(1, &q(&[b"package info: unknown option '", raw, b"'", USE]))
+                    return refuse(1, &q(&[b"extension info: unknown option '", raw, b"'", USE]))
                 }
             }
         }
         if run_probe && noprobe {
-            return refuse(1, b"package info: --probe and --no-probe cannot be used together; give the one answer the human chose");
+            return refuse(1, b"extension info: --probe and --no-probe cannot be used together; give the one answer the human chose");
         }
         let Some(t) = target else {
             return refuse(
                 1,
-                b"package info: usage: ctx package info <package> [--probe|--no-probe] [--json]",
+                b"extension info: usage: ctx extension info <extension> [--probe|--no-probe] [--json]",
             );
         };
-        if let Err(rc) = self.records_readable(b"package info", false) {
+        if let Err(rc) = self.records_readable(b"extension info", false) {
             return rc;
         }
         let (name, pkg) = if t.contains(&b'/') {
             if !is_dir(t) {
-                return refuse(1, &q(&[b"package info: no package root at ", t]));
+                return refuse(1, &q(&[b"extension info: no extension folder at ", t]));
             }
             let Some(pkg) = enter(t) else {
-                return refuse(2, &q(&[b"package info: cannot resolve ", t]));
+                return refuse(2, &q(&[b"extension info: cannot resolve ", t]));
             };
             let name = base(&pkg).to_vec();
             if !pkg_name_ok(&name) {
                 return refuse(
                     1,
                     &q(&[
-                        b"package info: malformed package name '",
+                        b"extension info: malformed extension name '",
                         &name,
                         b"' ",
                         PKG_RULE,
@@ -1000,7 +1023,7 @@ impl P<'_> {
             return refuse(
                 1,
                 &q(&[
-                    b"package info: malformed package name '",
+                    b"extension info: malformed extension name '",
                     t,
                     b"' ",
                     PKG_RULE,
@@ -1013,9 +1036,9 @@ impl P<'_> {
                     return refuse(
                         1,
                         &q(&[
-                            b"package info: no package named '",
+                            b"extension info: no extension named '",
                             t,
-                            b"' in the catalog (name a package root path, a value holding a slash, instead)",
+                            b"' in the catalog (name an extension folder path, a value holding a slash, instead)",
                         ]),
                     )
                 }
@@ -1026,7 +1049,7 @@ impl P<'_> {
             return refuse(
                 2,
                 &q(&[
-                    b"package info: the install record of '",
+                    b"extension info: the install record of '",
                     &name,
                     b"' cannot be read",
                 ]),
@@ -1034,14 +1057,14 @@ impl P<'_> {
         }
         let m = match manifest(&q(&[&pkg, b"/manifest"])) {
             Ok(m) => m,
-            Err(e) => return refuse(1, &q(&[b"package info: malformed package manifest: ", &e])),
+            Err(e) => return refuse(1, &q(&[b"extension info: malformed extension manifest: ", &e])),
         };
         let (inst, iver) = if is_file(&rec) {
             (true, first_value(&rec_file(&rec), b"version"))
         } else {
             (false, Vec::new())
         };
-        let decl = match self.decl_or(b"package info") {
+        let decl = match self.decl_or(b"extension info") {
             Ok(d) => d,
             Err(rc) => return rc,
         };
@@ -1138,7 +1161,7 @@ impl P<'_> {
         }
         let root_disp = self.shown(&pkg);
         let mut o = q(&[
-            b"package: ",
+            b"extension: ",
             &name,
             b"\nroot: ",
             &root_disp,
@@ -1223,7 +1246,7 @@ impl P<'_> {
         0
     }
 
-    /// A package root as info shows it: '.' for the workspace root, a drawer path as
+    /// An extension folder as info shows it: '.' for the workspace root, a drawer path as
     /// .contexture/<rest>, a workspace path relative to the root, any other path whole.
     fn shown(&self, pkg: &[u8]) -> Vec<u8> {
         let rp = self.d.root.strip_suffix(b"/").unwrap_or(&self.d.root);
@@ -1244,7 +1267,7 @@ impl P<'_> {
         pkg.to_vec()
     }
 
-    /// The package's configuration line from a source and the record's module lines: every module
+    /// The extension's configuration line from a source and the record's module lines: every module
     /// installed under another name rides as --as=<original>=<installed>; whether any did.
     fn declared_line(&self, name: &[u8], src: &[u8]) -> (Vec<u8>, bool) {
         let mut line = src.to_vec();
@@ -1258,10 +1281,10 @@ impl P<'_> {
         (line, renamed)
     }
 
-    /// ctx package install|uninstall with their flags: the package resolved and refused before
-    /// the run, the run, then the package line written or removed.
+    /// ctx extension install|uninstall with their flags: the extension resolved and refused before
+    /// the run, the run, then the extension line written or removed.
     fn run_verb(&self, verb: &[u8], args: &[Vec<u8>]) -> i32 {
-        let label = q(&[b"package ", verb]);
+        let label = q(&[b"extension ", verb]);
         let say = |rc: i32, t: &[u8]| refuse(rc, &q(&[&label, b": ", t]));
         type Flags<'a> = (
             Vec<u8>,
@@ -1302,7 +1325,7 @@ impl P<'_> {
                     value: Some(pair),
                 } => {
                     if verb != b"install" {
-                        return say(1, b"--driver-config sets a driver package's setting at its install; an uninstall takes none");
+                        return say(1, b"--driver-config sets a driver extension's setting at its install; an uninstall takes none");
                     }
                     let shaped = pair.first().is_some_and(u8::is_ascii_alphabetic)
                         && pair
@@ -1318,7 +1341,7 @@ impl P<'_> {
                         return refuse(
                             1,
                             &q(&[
-                                b"package install: malformed ",
+                                b"extension install: malformed ",
                                 a,
                                 b" (--driver-config=<key>=<value>)",
                             ]),
@@ -1328,7 +1351,7 @@ impl P<'_> {
                         return refuse(
                             1,
                             &q(&[
-                                b"package install: malformed ",
+                                b"extension install: malformed ",
                                 a,
                                 b" (a value holds no line break)",
                             ]),
@@ -1344,10 +1367,10 @@ impl P<'_> {
                         return say(1, &q(&[a, b" answers an uninstall's data question; an install takes no data answer"]));
                     }
                     if data == b"keep" {
-                        return refuse(1, &q(&[b"package uninstall: ", a, b" is given twice"]));
+                        return refuse(1, &q(&[b"extension uninstall: ", a, b" is given twice"]));
                     }
                     if !data.is_empty() {
-                        return refuse(1, b"package uninstall: --keep-data and --delete-data together; give the one answer the human chose");
+                        return refuse(1, b"extension uninstall: --keep-data and --delete-data together; give the one answer the human chose");
                     }
                     data = b"keep".to_vec();
                 }
@@ -1359,10 +1382,10 @@ impl P<'_> {
                         return say(1, &q(&[a, b" answers an uninstall's data question; an install takes no data answer"]));
                     }
                     if data == b"delete" {
-                        return refuse(1, &q(&[b"package uninstall: ", a, b" is given twice"]));
+                        return refuse(1, &q(&[b"extension uninstall: ", a, b" is given twice"]));
                     }
                     if !data.is_empty() {
-                        return refuse(1, b"package uninstall: --keep-data and --delete-data together; give the one answer the human chose");
+                        return refuse(1, b"extension uninstall: --keep-data and --delete-data together; give the one answer the human chose");
                     }
                     data = b"delete".to_vec();
                 }
@@ -1371,23 +1394,23 @@ impl P<'_> {
                     value: Some(pair),
                 } => {
                     if verb != b"install" {
-                        return say(1, b"--as names an install alias; an uninstall takes the installed package alone");
+                        return say(1, b"--as names an install alias; an uninstall takes the installed extension alone");
                     }
                     if let Err(e) = as_ok(a) {
-                        return refuse(1, &q(&[b"package install: ", &e]));
+                        return refuse(1, &q(&[b"extension install: ", &e]));
                     }
                     let eq = pair.iter().position(|&c| c == b'=').unwrap_or(pair.len());
                     let (m, al) = (pair[..eq].to_vec(), pair[eq + 1..].to_vec());
                     if aliases.iter().any(|(x, _)| *x == m) {
                         return refuse(
                             1,
-                            &q(&[b"package install: --as names the module '", &m, b"' twice"]),
+                            &q(&[b"extension install: --as names the module '", &m, b"' twice"]),
                         );
                     }
                     if aliases.iter().any(|(_, y)| *y == al) {
                         return refuse(
                             1,
-                            &q(&[b"package install: --as names the alias '", &al, b"' twice"]),
+                            &q(&[b"extension install: --as names the alias '", &al, b"' twice"]),
                         );
                     }
                     aliases.push((m, al));
@@ -1401,23 +1424,23 @@ impl P<'_> {
         };
         if verb == b"install" && pos.is_empty() && aliases.is_empty() {
             if !ans.dcfg.is_empty() {
-                return refuse(1, b"package install: --driver-config sets one driver package's setting; name that package");
+                return refuse(1, b"extension install: --driver-config sets one driver extension's setting; name that extension");
             }
             return self.bare(&ans);
         }
         let [arg] = pos.as_slice() else {
-            return say(1, &q(&[b"usage: ctx package ", verb, b" <package>"]));
+            return say(1, &q(&[b"usage: ctx extension ", verb, b" <extension>"]));
         };
         let target = if arg.contains(&b'/') {
             if !is_dir(arg) {
-                return say(1, &q(&[b"no package root at ", arg]));
+                return say(1, &q(&[b"no extension folder at ", arg]));
             }
             match enter(arg) {
                 Some(t) => t,
                 None => return say(2, &q(&[b"cannot resolve ", arg])),
             }
         } else if !pkg_name_ok(arg) {
-            return say(1, &q(&[b"malformed package name '", arg, b"' ", PKG_RULE]));
+            return say(1, &q(&[b"malformed extension name '", arg, b"' ", PKG_RULE]));
         } else {
             match self.catalog_dir(arg) {
                 Some(t) => t,
@@ -1425,9 +1448,9 @@ impl P<'_> {
                     return refuse(
                         1,
                         &q(&[
-                            b"package install: no package named '",
+                            b"extension install: no extension named '",
                             arg,
-                            b"' in the catalog (name a package root path, a value holding a slash, instead)",
+                            b"' in the catalog (name an extension folder path, a value holding a slash, instead)",
                         ]),
                     )
                 }
@@ -1439,7 +1462,7 @@ impl P<'_> {
                 return refuse(
                     1,
                     &q(&[
-                        b"package install: --as names no module of the package: '",
+                        b"extension install: --as names no module of the extension: '",
                         m,
                         b"'",
                     ]),
@@ -1457,7 +1480,7 @@ impl P<'_> {
         if rc != 0 {
             return rc;
         }
-        let key = q(&[b"package.", &name]);
+        let key = q(&[b"extension.", &name]);
         if verb == b"uninstall" {
             if !was {
                 return 0;
@@ -1468,7 +1491,7 @@ impl P<'_> {
                 return refuse(
                     2,
                     &q(&[
-                        b"package uninstall: removed, but the workspace configuration's package.",
+                        b"extension uninstall: removed, but the workspace configuration's extension.",
                         &name,
                         b" line could not be removed",
                     ]),
@@ -1497,7 +1520,7 @@ impl P<'_> {
             return refuse(
                 2,
                 &q(&[
-                    b"package install: installed, but the workspace configuration's package.",
+                    b"extension install: installed, but the workspace configuration's extension.",
                     &name,
                     b" line could not be written",
                 ]),
@@ -1527,16 +1550,16 @@ impl P<'_> {
         }
     }
 
-    /// package_declared_install: every declared package the install record lacks, each with its
-    /// declared flags, after every pending line passed its checks; a driver package left out
+    /// package_declared_install: every declared extension the install record lacks, each with its
+    /// declared flags, after every pending line passed its checks; a driver extension left out
     /// with one line each.
     fn bare(&self, ans: &Answers) -> i32 {
-        let rows = match self.decl_or(b"package install") {
+        let rows = match self.decl_or(b"extension install") {
             Ok(rows) => rows,
             Err(rc) => return rc,
         };
         if rows.is_empty() {
-            out(b"package install: no package is declared (the workspace configuration holds no package.<name> line)\n");
+            out(b"extension install: no extension is declared (the workspace configuration holds no extension.<name> line)\n");
             return 0;
         }
         type PlanRow = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
@@ -1545,12 +1568,12 @@ impl P<'_> {
         let mut skipped = false;
         for row in &rows {
             let name = row.first().cloned().unwrap_or_default();
-            let lead = q(&[b"package install: package.", &name]);
+            let lead = q(&[b"extension install: extension.", &name]);
             if !pkg_name_ok(&name) {
                 return refuse(
                     1,
                     &q(&[
-                        b"package install: malformed declared package name 'package.",
+                        b"extension install: malformed declared extension name 'extension.",
                         &name,
                         b"' ",
                         PKG_RULE,
@@ -1561,7 +1584,7 @@ impl P<'_> {
                 return refuse(
                     1,
                     &q(&[
-                        b"package install: package '",
+                        b"extension install: extension '",
                         &name,
                         b"' is declared twice in the workspace configuration",
                     ]),
@@ -1572,7 +1595,7 @@ impl P<'_> {
                 &self.d.root,
                 &self.state,
                 &name,
-                b"package install",
+                b"extension install",
                 b"install",
             ) {
                 return rc;
@@ -1592,11 +1615,11 @@ impl P<'_> {
             } else {
                 match self.catalog_dir(&src) {
                     Some(r) => r,
-                    None => return refuse(1, &q(&[&lead, b": no package at ", &src])),
+                    None => return refuse(1, &q(&[&lead, b": no extension at ", &src])),
                 }
             };
             if !is_dir(&root) {
-                return refuse(1, &q(&[&lead, b": no package at ", &src]));
+                return refuse(1, &q(&[&lead, b": no extension at ", &src]));
             }
             let Some(root) = enter(&root) else {
                 return refuse(2, &q(&[&lead, b": cannot resolve ", &src]));
@@ -1604,7 +1627,7 @@ impl P<'_> {
             if base(&root) != name.as_slice() {
                 return refuse(
                     1,
-                    &q(&[&lead, b" names the package '", base(&root), b"' at ", &src]),
+                    &q(&[&lead, b" names the extension '", base(&root), b"' at ", &src]),
                 );
             }
             let mut pairs: Vec<Vec<u8>> = Vec::new();
@@ -1616,13 +1639,13 @@ impl P<'_> {
             }
             let m = match manifest(&q(&[&root, b"/manifest"])) {
                 Ok(m) => m,
-                Err(e) => return refuse(1, &q(&[&lead, b": malformed package manifest: ", &e])),
+                Err(e) => return refuse(1, &q(&[&lead, b": malformed extension manifest: ", &e])),
             };
             if m.kind == b"driver" {
                 out(&q(&[
-                    b"package install: skipped the driver package '",
+                    b"extension install: skipped the driver extension '",
                     &name,
-                    b"': a driver package installs only by name (ctx package install ",
+                    b"': a driver extension installs only by name (ctx extension install ",
                     &name,
                     b"), since its install moves the record\n",
                 ]));
@@ -1633,9 +1656,9 @@ impl P<'_> {
         }
         if plan.is_empty() {
             out(if skipped {
-                b"package install: nothing to install: every other declared package is installed\n"
+                b"extension install: nothing to install: every other declared extension is installed\n"
             } else {
-                b"package install: nothing to install: every declared package is installed\n"
+                b"extension install: nothing to install: every declared extension is installed\n"
             });
             return 0;
         }
@@ -1645,11 +1668,11 @@ impl P<'_> {
                 return refuse(
                     rc,
                     &q(&[
-                        b"package install: the declared package '",
+                        b"extension install: the declared extension '",
                         &name,
                         b"' did not install (rc ",
                         rc.to_string().as_bytes(),
-                        b"); the packages before it stay installed",
+                        b"); the extensions before it stay installed",
                     ]),
                 );
             }
@@ -1657,14 +1680,14 @@ impl P<'_> {
             if renamed
                 && crate::config::writer::write(
                     &self.d.dir,
-                    &q(&[b"package.", &name]),
+                    &q(&[b"extension.", &name]),
                     crate::config::writer::Mode::Raw(&line),
                 ) != 0
             {
                 return refuse(
                     2,
                     &q(&[
-                        b"package install: installed, but the workspace configuration's package.",
+                        b"extension install: installed, but the workspace configuration's extension.",
                         &name,
                         b" line could not be written",
                     ]),

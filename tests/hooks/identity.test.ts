@@ -22,9 +22,9 @@ const CALLER = {
   CTX_BIN: '/nowhere/ctx',
   LC_ALL: 'en_US.UTF-8',
   CTX_DIR: '/nowhere/.contexture',
-  CTX_PACKAGE_NAME: 'caller-pkg',
-  CTX_PACKAGE_ROOT: '/nowhere/pkg',
-  CTX_PACKAGE_VERSION: '9.9.9',
+  CTX_EXTENSION_NAME: 'caller-pkg',
+  CTX_EXTENSION_ROOT: '/nowhere/pkg',
+  CTX_EXTENSION_VERSION: '9.9.9',
   CTX_PACKAGE_AS: 'x=y',
   CTX_PACKAGE_DATA: 'keep',
   CTX_PACKAGE_OLD: 'backup',
@@ -45,7 +45,7 @@ function noted(sb: string, name: string): Record<string, string> {
   return Object.fromEntries(readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 }
 
-const GONE = ['CTX_DIR', 'CTX_PACKAGE_NAME', 'CTX_PACKAGE_ROOT', 'CTX_PACKAGE_VERSION', 'CTX_PACKAGE_AS', 'CTX_PACKAGE_DATA', 'CTX_PACKAGE_OLD', 'CTX_PACKAGE_DRIVER_CONFIG', 'CTX_DRIVER', 'CTX_DRIVER_DIRECTION', 'CTX_DRIVER_OLD_COPY', 'CTX_DRIVER_BACKUP'];
+const GONE = ['CTX_DIR', 'CTX_EXTENSION_NAME', 'CTX_EXTENSION_ROOT', 'CTX_EXTENSION_VERSION', 'CTX_PACKAGE_AS', 'CTX_PACKAGE_DATA', 'CTX_PACKAGE_OLD', 'CTX_PACKAGE_DRIVER_CONFIG', 'CTX_DRIVER', 'CTX_DRIVER_DIRECTION', 'CTX_DRIVER_OLD_COPY', 'CTX_DRIVER_BACKUP'];
 
 const ctx = (sb: string, args: readonly string[], env: Record<string, string> = CALLER): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 600_000 });
 
@@ -120,7 +120,7 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
     addFile(p, 'modules/hooked/hooks/10-note.sh', noting('task-landing', 'aliased-landing').files['hooks/aliased-landing.sh']!, 0o755);
     declareHook(p, 'hooked', 'task-landing', 'hooks/10-note.sh');
     writeManifest(p);
-    const inst = await run(sb, ['package', 'install', p, '--as=hooked=renamed']);
+    const inst = await run(sb, ['extension', 'install', p, '--as=hooked=renamed']);
     expect(inst.code, inst.stderr).toBe(0);
     expect((await unit(sb, 'bootstrap', 'demo', 'a unit')).code).toBe(0);
     const r = await ctx(sb, ['unit', 'task', 'add', 'demo', 'one', '--objective=o', '--desc=d', '--criteria=c', '--details=i']);
@@ -130,7 +130,7 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
 });
 
 describe.concurrent('hook identity: the other hook kinds hold no point hook variable', () => {
-  it('[the-engine-r12, modules-r5] a package hook, a module part hook, and the readiness probe run with no CTX_DIR, no point, no scratch root, no driver hook variable, and none of ctx package\'s private answers', async () => {
+  it('[the-engine-r12, modules-r5] an extension hook, a module part hook, and the readiness probe run with no CTX_DIR, no point, no scratch root, no driver hook variable, and none of ctx extension\'s private answers', async () => {
     const sb = stage('posix', 'hook-id-pkg');
     const p = newPkg(sb, 'pkg-kinds');
     addModule(p, 'kinds');
@@ -139,11 +139,11 @@ describe.concurrent('hook identity: the other hook kinds hold no point hook vari
     declareHook(p, 'kinds', 'install', 'sh {module}/install');
     put(join(p, 'hooks/install'), note('pkg'), 0o755);
     writeManifest(p, '1.0.0', ['sh']);
-    const r = await ctx(sb, ['package', 'install', p], { ...CALLER, CTX_HOOK_POINT: 'load-end', CTX_SCRATCH_ROOT: '/nowhere/scratch' });
+    const r = await ctx(sb, ['extension', 'install', p], { ...CALLER, CTX_HOOK_POINT: 'load-end', CTX_SCRATCH_ROOT: '/nowhere/scratch' });
     expect(r.code, r.stderr).toBe(0);
     for (const name of ['part', 'pkg']) {
       const env = noted(sb, name);
-      expect(env.CTX_PACKAGE_NAME).toBe('pkg-kinds');
+      expect(env.CTX_EXTENSION_NAME).toBe('pkg-kinds');
       for (const k of ['CTX_DIR', 'CTX_HOOK_POINT', 'CTX_SCRATCH_ROOT', 'CTX_DRIVER', 'CTX_DRIVER_DIRECTION', 'CTX_DRIVER_OLD_COPY', 'CTX_DRIVER_BACKUP', 'CTX_PACKAGE_AS', 'CTX_PACKAGE_DATA', 'CTX_PACKAGE_OLD', 'CTX_PACKAGE_DRIVER_CONFIG']) expect(env[k], `${name} ${k}`).toBeUndefined();
     }
     expect(noted(sb, 'part').CTX_MODULE).toBe('kinds');

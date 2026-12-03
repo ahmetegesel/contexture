@@ -300,7 +300,7 @@ describe.concurrent('ctx _data: the typed records', () => {
 });
 
 describe.concurrent('ctx _data: the coverage the drawer inherits', () => {
-  it('lets a feature package\'s uninstall count the drawer\'s keys, and deletes them on the delete answer', async () => {
+  it('lets a feature extension\'s uninstall count the drawer\'s keys, and deletes them on the delete answer', async () => {
     const sb = stage('posix', 'data-uninstall');
     const pkg = newPkg(sb, 'pkg-notes');
     addModule(pkg, 'memos', true);
@@ -313,7 +313,7 @@ describe.concurrent('ctx _data: the coverage the drawer inherits', () => {
       expect(r.code, r.stderr).toBe(0);
     }
     const asked = await uninstall(sb, 'pkg-notes');
-    expect([asked.code, asked.stderr.split('\n')[0]]).toEqual([1, "package-uninstall: uninstalling 'pkg-notes' leaves its data: memos (2 keys); this needs the human's answer, keep (--keep-data) or delete (--delete-data): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)"]);
+    expect([asked.code, asked.stderr.split('\n')[0]]).toEqual([1, "extension-uninstall: uninstalling 'pkg-notes' leaves its data: memos (2 keys); this needs the human's answer, keep (--keep-data) or delete (--delete-data): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)"]);
     expect((await run(sb, ['_data', 'list'], { env: { CTX_MODULE: 'memos', CTX_MODULE_DIR: dir } })).stdout).toBe('{"namespace":"memos","keys":["k1","k2"]}\n');
     const kept = await uninstall(sb, 'pkg-notes', '--keep-data');
     expect([kept.code, kept.stdout.includes('kept the data of memos (2 keys); install pkg-notes again to use it')]).toEqual([0, true]);

@@ -23,7 +23,7 @@ const HOOK = [
   '',
 ].join('\n');
 
-describe.concurrent("a package module part hook starts in the caller's signal state", () => {
+describe.concurrent("an extension module part hook starts in the caller's signal state", () => {
   it('[modules-r13] an ignored SIGPIPE reaches the install hook and the blocked mask matches the caller', async () => {
     const sb = stage('posix', 'pkg-child-state');
     const p = newPkg(sb, 'childstate');
@@ -31,7 +31,7 @@ describe.concurrent("a package module part hook starts in the caller's signal st
     put(join(p, '.contexture/extensions/modules/cs/install'), HOOK, 0o755);
     declareHook(p, 'cs', 'install', 'perl {module}/install');
     writeManifest(p, '1.0.0', ['perl']);
-    const r = await exec('perl', ['-MPOSIX=:signal_h', '-e', CALLER, join(sb, '.contexture/ctx'), 'package', 'install', p], { cwd: sb, timeout: 600_000 });
+    const r = await exec('perl', ['-MPOSIX=:signal_h', '-e', CALLER, join(sb, '.contexture/ctx'), 'extension', 'install', p], { cwd: sb, timeout: 600_000 });
     expect(r.code, r.stderr).toBe(0);
     expect(readFileSync(join(sb, 'part-hook-state'), 'utf8')).toBe('pipe=IGNORE term=1\n');
   });

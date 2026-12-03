@@ -7,10 +7,10 @@ import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 
 const sandbox = () => stage('posix', 'pkg-alias');
-const install = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec('./.contexture/ctx', ['package', 'install', ...flags, pkg], { cwd: sb });
+const install = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec('./.contexture/ctx', ['extension', 'install', ...flags, pkg], { cwd: sb });
 
-// memosPkg: a package carrying one module named memos whose verbs write and name the module's
-// own namespace through ctx _data, its law slug the package's own
+// memosPkg: an extension carrying one module named memos whose verbs write and name the module's
+// own namespace through ctx _data, its law slug the extension's own
 function memosPkg(sb: string, name: string): string {
   const p = newPkg(sb, name);
   const dir = join(p, '.contexture/extensions/modules/memos');
@@ -24,7 +24,7 @@ function memosPkg(sb: string, name: string): string {
 
 const say = (sb: string, args: string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input });
 
-// rootedPkg: a package carrying one module whose data file declares the root shared, its put
+// rootedPkg: an extension carrying one module whose data file declares the root shared, its put
 // verb writing through ctx _data and naming the namespace it wrote
 function rootedPkg(sb: string, name: string, module: string): string {
   const p = newPkg(sb, name);
@@ -36,8 +36,8 @@ function rootedPkg(sb: string, name: string, module: string): string {
   return p;
 }
 
-describe.concurrent('package-install: install aliases', () => {
-  it('[modules-r15, the-engine-r22, modules-r19] two packages carrying a module of one name coexist: the second installs as <package>-<module>, the first keeps its name, and the name lands on the package line', async () => {
+describe.concurrent('extension-install: install aliases', () => {
+  it('[modules-r15, the-engine-r22, modules-r19] two packages carrying a module of one name coexist: the second installs as <extension>-<module>, the first keeps its name, and the name lands on the extension line', async () => {
     const sb = sandbox();
     expect((await install(sb, memosPkg(sb, 'pkg-memos'))).code).toBe(0);
     const pro = memosPkg(sb, 'pkg-memos-pro');
@@ -51,7 +51,7 @@ describe.concurrent('package-install: install aliases', () => {
     expect(record).toMatch(/^file \S+ \S+ \.contexture\/extensions\/modules\/pkg-memos-pro-memos\/scripts\/put$/m);
     expect(record).toMatch(/^law \.contexture\/extensions\/modules\/pkg-memos-pro-memos\/laws$/m);
     expect(recordText(sb, 'pkg-memos')).toMatch(/^module memos memos$/m);
-    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('package.pkg-memos-pro: ./catalog/pkg-memos-pro --as=memos=pkg-memos-pro-memos');
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('extension.pkg-memos-pro: ./catalog/pkg-memos-pro --as=memos=pkg-memos-pro-memos');
     const generated = readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8');
     expect(generated).toMatch(/^@module pkg-memos-pro-memos$/m);
     expect(generated).toContain('pkg-memos-pro-law');
@@ -61,7 +61,7 @@ describe.concurrent('package-install: install aliases', () => {
     expect(readFileSync(join(sb, 'pkg-memos-pro-memos/a/b'), 'utf8')).toBe('second\n');
   });
 
-  it('[modules-r15, the-engine-r22] --as overrides the automatic name on a clash, and a fresh clone reproduces the recorded name from the package line', async () => {
+  it('[modules-r15, the-engine-r22] --as overrides the automatic name on a clash, and a fresh clone reproduces the recorded name from the extension line', async () => {
     const sb = sandbox();
     expect((await install(sb, memosPkg(sb, 'pkg-memos'))).code).toBe(0);
     const pro = memosPkg(sb, 'pkg-memos-pro');
@@ -69,12 +69,12 @@ describe.concurrent('package-install: install aliases', () => {
     expect(aliased.code).toBe(0);
     expect(aliased.stderr).not.toMatch(/error|refus/);
     expect(existsSync(extPath(sb, 'modules/memos2/scripts/put'))).toBe(true);
-    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('package.pkg-memos-pro: ./catalog/pkg-memos-pro --as=memos=memos2');
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('extension.pkg-memos-pro: ./catalog/pkg-memos-pro --as=memos=memos2');
     const clone = stage('posix', 'pkg-alias-clone');
     cpSync(pro, join(clone, 'catalog/pkg-memos-pro'), { recursive: true });
-    const declared = readFileSync(join(sb, '.contexture/config'), 'utf8').split('\n').find((l) => l.startsWith('package.pkg-memos-pro:'))!;
+    const declared = readFileSync(join(sb, '.contexture/config'), 'utf8').split('\n').find((l) => l.startsWith('extension.pkg-memos-pro:'))!;
     put(join(clone, '.contexture/config'), `${declared}\n`);
-    const bare = await exec('./.contexture/ctx', ['package', 'install'], { cwd: clone });
+    const bare = await exec('./.contexture/ctx', ['extension', 'install'], { cwd: clone });
     expect(bare.code).toBe(0);
     expect(bare.stderr).not.toMatch(/error|refus/);
     expect(existsSync(extPath(clone, 'modules/memos2/scripts/put'))).toBe(true);
@@ -101,33 +101,33 @@ describe.concurrent('package-install: install aliases', () => {
     expect(existsSync(extPath(sb, '.state/pkg-memos.files'))).toBe(false);
   });
 
-  it('[modules-r15] an alias that collides refuses naming --as, and an alias onto another module of the package refuses, writing nothing', async () => {
+  it('[modules-r15] an alias that collides refuses naming --as, and an alias onto another module of the extension refuses, writing nothing', async () => {
     const sb = sandbox();
     put(join(sb, '.contexture/modules/taken/module'), '# summary: a workspace module\n');
     const p = memosPkg(sb, 'pkg-memos');
     const before = treeState(sb);
     const r = await install(sb, p, '--as=memos=taken');
-    expect([r.code, r.stderr]).toEqual([1, "package-install: module name 'taken' collides with a workspace module (install it under another name: --as=memos=<name>)\n"]);
+    expect([r.code, r.stderr]).toEqual([1, "extension-install: module name 'taken' collides with a workspace module (install it under another name: --as=memos=<name>)\n"]);
     expect(treeState(sb)).toBe(before);
     const two = newPkg(sb, 'pkg-two');
     addModule(two, 'alpha');
     addModule(two, 'beta');
     writeManifest(two);
     const onto = await install(sb, two, '--as=alpha=beta');
-    expect([onto.code, onto.stderr]).toEqual([1, "package-install: two modules of the package would install as 'beta' (name each with its own --as=<module>=<name>)\n"]);
+    expect([onto.code, onto.stderr]).toEqual([1, "extension-install: two modules of the extension would install as 'beta' (name each with its own --as=<module>=<name>)\n"]);
     expect(existsSync(extPath(sb, '.state/pkg-two.files'))).toBe(false);
   });
 
   it.each([
-    [['--as=memos'], "ctx: package install: malformed --as '--as=memos' (--as=<module>=<alias>)"],
-    [['--as==x'], "ctx: package install: malformed --as '--as==x' (--as=<module>=<alias>)"],
-    [['--as=memos=Memos2'], "ctx: package install: malformed --as '--as=memos=Memos2': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit"],
-    [['--as=memos=.hidden'], "ctx: package install: malformed --as '--as=memos=.hidden': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit"],
-    [['--as=memos=_lead'], "ctx: package install: malformed --as '--as=memos=_lead': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit"],
-    [['--as=memos=a', '--as=memos=b'], "ctx: package install: --as names the module 'memos' twice"],
-    [['--as=memos=a', '--as=other=a'], "ctx: package install: --as names the alias 'a' twice"],
-    [['--as=ghost=g'], "ctx: package install: --as names no module of the package: 'ghost'"],
-  ])('[the-engine-r22] ctx package install %j refuses rc 1 with one line before the installer runs, writing nothing', async (flags, line) => {
+    [['--as=memos'], "ctx: extension install: malformed --as '--as=memos' (--as=<module>=<alias>)"],
+    [['--as==x'], "ctx: extension install: malformed --as '--as==x' (--as=<module>=<alias>)"],
+    [['--as=memos=Memos2'], "ctx: extension install: malformed --as '--as=memos=Memos2': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit"],
+    [['--as=memos=.hidden'], "ctx: extension install: malformed --as '--as=memos=.hidden': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit"],
+    [['--as=memos=_lead'], "ctx: extension install: malformed --as '--as=memos=_lead': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit"],
+    [['--as=memos=a', '--as=memos=b'], "ctx: extension install: --as names the module 'memos' twice"],
+    [['--as=memos=a', '--as=other=a'], "ctx: extension install: --as names the alias 'a' twice"],
+    [['--as=ghost=g'], "ctx: extension install: --as names no module of the extension: 'ghost'"],
+  ])('[the-engine-r22] ctx extension install %j refuses rc 1 with one line before the installer runs, writing nothing', async (flags, line) => {
     const sb = sandbox();
     const p = memosPkg(sb, 'pkg-memos');
     const before = treeState(sb);
@@ -155,14 +155,14 @@ describe.concurrent('package-install: install aliases', () => {
     const jots = rootedPkg(sb, 'pkg-c', 'jots');
     const before = treeState(sb);
     const clash = await install(sb, jots);
-    expect([clash.code, clash.stdout, clash.stderr]).toEqual([1, '', "package-install: module 'jots' would store under the root 'shared', which the installed module 'memos' stores under (install it under another name: --as=jots=<name>)\n"]);
+    expect([clash.code, clash.stdout, clash.stderr]).toEqual([1, '', "extension-install: module 'jots' would store under the root 'shared', which the installed module 'memos' stores under (install it under another name: --as=jots=<name>)\n"]);
     expect(treeState(sb)).toBe(before);
     const plain = newPkg(sb, 'pkg-e');
     addModule(plain, 'plain', true);
     writeManifest(plain);
     const withPlain = treeState(sb);
     const onto = await install(sb, plain, '--as=plain=shared');
-    expect([onto.code, onto.stderr]).toEqual([1, "package-install: module 'plain' would store under the root 'shared', which the installed module 'memos' stores under (install it under another name: --as=plain=<name>)\n"]);
+    expect([onto.code, onto.stderr]).toEqual([1, "extension-install: module 'plain' would store under the root 'shared', which the installed module 'memos' stores under (install it under another name: --as=plain=<name>)\n"]);
     expect(treeState(sb)).toBe(withPlain);
     const moved = await install(sb, jots, '--as=jots=jots2');
     expect(moved.stderr).not.toMatch(/error|refus/);
@@ -185,7 +185,7 @@ describe.concurrent('package-install: install aliases', () => {
     writeManifest(two);
     const before = treeState(sb);
     const r = await install(sb, two);
-    expect([r.code, r.stderr]).toEqual([1, "package-install: two modules of the package would store under the root 'dup', 'alpha' and 'beta' (install one under another name: --as=beta=<name>)\n"]);
+    expect([r.code, r.stderr]).toEqual([1, "extension-install: two modules of the extension would store under the root 'dup', 'alpha' and 'beta' (install one under another name: --as=beta=<name>)\n"]);
     expect(treeState(sb)).toBe(before);
     expect((await install(sb, two, '--as=beta=beta2')).code).toBe(0);
   });
@@ -197,14 +197,14 @@ describe.concurrent('package-install: install aliases', () => {
     const jots = rootedPkg(sb, 'pkg-c', 'jots');
     const before = treeState(sb);
     const r = await install(sb, jots);
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', "package-install: a module data file of the workspace cannot be read, so the storage roots cannot be checked (namespace 'broken': unknown field 'bogus' in the data file); fix that module's data file first\n"]);
+    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', "extension-install: a module data file of the workspace cannot be read, so the storage roots cannot be checked (namespace 'broken': unknown field 'bogus' in the data file); fix that module's data file first\n"]);
     expect(treeState(sb)).toBe(before);
     put(broken, 'root: shared\nkey: <a>\n');
     const clash = await install(sb, jots);
-    expect([clash.code, clash.stderr]).toEqual([1, "package-install: module 'jots' would store under the root 'shared', which the installed module 'broken' stores under (install it under another name: --as=jots=<name>)\n"]);
+    expect([clash.code, clash.stderr]).toEqual([1, "extension-install: module 'jots' would store under the root 'shared', which the installed module 'broken' stores under (install it under another name: --as=jots=<name>)\n"]);
   });
 
-  it('[modules-r15, the-engine-r22] a package whose module data file cannot be read beside a good one refuses rc 1 naming it, writing nothing', async () => {
+  it('[modules-r15, the-engine-r22] an extension whose module data file cannot be read beside a good one refuses rc 1 naming it, writing nothing', async () => {
     const sb = sandbox();
     const two = newPkg(sb, 'pkg-half');
     addModule(two, 'alpha', true);
@@ -213,7 +213,7 @@ describe.concurrent('package-install: install aliases', () => {
     writeManifest(two);
     const before = treeState(sb);
     const r = await install(sb, two);
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', "package-install: a module data file of the package cannot be read, so its storage roots cannot be checked (namespace 'beta': unknown field 'bogus' in the data file)\n"]);
+    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', "extension-install: a module data file of the extension cannot be read, so its storage roots cannot be checked (namespace 'beta': unknown field 'bogus' in the data file)\n"]);
     expect(treeState(sb)).toBe(before);
   });
 
@@ -231,8 +231,8 @@ describe.concurrent('package-install: install aliases', () => {
   it('[the-engine-r22] an uninstall given --as refuses rc 1 with one line, writing nothing', async () => {
     const sb = sandbox();
     const before = treeState(sb);
-    const r = await exec('./.contexture/ctx', ['package', 'uninstall', '--as=memos=x', 'pkg-memos'], { cwd: sb });
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'ctx: package uninstall: --as names an install alias; an uninstall takes the installed package alone\n']);
+    const r = await exec('./.contexture/ctx', ['extension', 'uninstall', '--as=memos=x', 'pkg-memos'], { cwd: sb });
+    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'ctx: extension uninstall: --as names an install alias; an uninstall takes the installed extension alone\n']);
     expect(treeState(sb)).toBe(before);
   });
 });

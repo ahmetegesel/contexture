@@ -489,7 +489,7 @@ if [ "$dry_run" -eq 1 ]; then
   elif [ "$non_interactive" -eq 1 ]; then
     printf '  plugins: none (core only; --non-interactive)\n'
   else
-    printf '  plugins: interactive prompt via ctx package catalog (or core only if non-TTY)\n'
+    printf '  plugins: interactive prompt via ctx extension catalog (or core only if non-TTY)\n'
   fi
   exit 0
 fi
@@ -811,8 +811,8 @@ fi
 # Compose generated law layer
 run_ctx compose || exit $?
 
-# Obtain deterministic catalog list from ctx package catalog --names
-catalog_names=$(run_ctx package catalog --names) || exit $?
+# Obtain deterministic catalog list from ctx extension catalog --names
+catalog_names=$(run_ctx extension catalog --names) || exit $?
 
 in_catalog() {
   ic_name=$1
@@ -822,7 +822,7 @@ in_catalog() {
 # Validate explicit --plugins names before installing any plugin
 if [ "$plugins_given" -eq 1 ] && [ -n "$selected_plugins" ]; then
   for p in $selected_plugins; do
-    in_catalog "$p" || die 1 "unknown catalog plugin '$p' (run $ctx_rel package catalog to list available plugins)"
+    in_catalog "$p" || die 1 "unknown catalog plugin '$p' (run $ctx_rel extension catalog to list available plugins)"
   done
 fi
 
@@ -870,7 +870,7 @@ interactive_select_plugins() {
   printf 'Core is ready now: unit memory, subagent lanes, workflow rhythms, key-value store, and command compaction need no install.\n'
   printf 'Optional plugins add project capabilities (docs discipline, TypeScript graph, git rules, test filters, starter rhythms); pick below or press Enter for core only.\n'
   printf '\n'
-  run_ctx package catalog || exit $?
+  run_ctx extension catalog || exit $?
   printf '\n'
   printf '%s\n' "$catalog_names" | awk '{ printf "  %d) %s\n", NR, $0 }'
   printf '\n'
@@ -901,7 +901,7 @@ interactive_select_plugins() {
       fi
       if isp_target=$(resolve_menu_token "$isp_arg"); then
         printf '\n'
-        run_ctx package info "$isp_target" || :
+        run_ctx extension info "$isp_target" || :
         printf '\n'
       else
         printf "Unknown plugin '%s'.\n" "$isp_arg"
@@ -964,7 +964,7 @@ if [ "$non_interactive" -eq 0 ] && [ "$plugins_given" -eq 0 ]; then
 fi
 
 # plugin_kind <name>: the package kind its catalog manifest's # kind: line declares, read from
-# .contexture/plugins/<name> first and plugins/<name> after, the order ctx package resolves a
+# .contexture/plugins/<name> first and plugins/<name> after, the order ctx extension resolves a
 # catalog name in; prints nothing when no manifest is found.
 plugin_kind() {
   for pk_manifest in "$target_dir/.contexture/plugins/$1/manifest" "$target_dir/plugins/$1/manifest"; do
@@ -989,7 +989,7 @@ done
 
 installed_plugins=""
 for p in $driver_plugins $other_plugins; do
-  if run_ctx package install "$p"; then
+  if run_ctx extension install "$p"; then
     installed_plugins="${installed_plugins:+$installed_plugins }$p"
   else
     inst_rc=$?
@@ -1012,10 +1012,10 @@ if [ -n "$installed_plugins" ]; then
   printf '  plugins installed: %s\n' "$installed_plugins"
   if [ -n "$driver_plugins" ]; then
     active_driver=$(run_ctx store config get driver 2>/dev/null) || active_driver=""
-    printf '  storage driver: %s (its package install moved the record into it)\n' "${active_driver:-unknown}"
+    printf '  storage driver: %s (its extension install moved the record into it)\n' "${active_driver:-unknown}"
   fi
 else
-  printf '  plugins installed: none (core only; run %s package catalog to inspect)\n' "$ctx_rel"
+  printf '  plugins installed: none (core only; run %s extension catalog to inspect)\n' "$ctx_rel"
 fi
 
 if [ "$agents_disp" = "preserve" ]; then
@@ -1032,5 +1032,5 @@ printf '       "Read .contexture/ONBOARDING.md and onboard this workspace in gui
 printf '     Fast (already familiar; crisp plan, single confirmation, brief receipt):\n'
 printf '       "Read .contexture/ONBOARDING.md and onboard this workspace in familiar mode."\n'
 printf '  2. Once onboarding closes, start a fresh chat so your agent boots from AGENTS.md on turn 1.\n'
-printf '  3. Inspect or add optional plugins anytime with: %s package catalog\n' "$ctx_rel"
+printf '  3. Inspect or add optional plugins anytime with: %s extension catalog\n' "$ctx_rel"
 exit 0

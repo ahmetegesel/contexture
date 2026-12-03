@@ -21,52 +21,52 @@ function catalogPkg(sb: string, name: string): string {
 const ran = (sb: string) => existsSync(join(sb, MARK));
 const clear = (sb: string) => rmSync(join(sb, MARK), { force: true });
 
-describe.concurrent('ctx package catalog and info: the declared probe policy', () => {
+describe.concurrent('ctx extension catalog and info: the declared probe policy', () => {
   it('[the-engine-r22] no flag runs no declared probe, --probe runs it, and install still runs it', async () => {
     const sb = sandbox('default');
     const pkg = catalogPkg(sb, 'probe-pkg');
 
-    // The read-only default: no package code, no write, and the readiness says so.
+    // The read-only default: no extension code, no write, and the readiness says so.
     const before = treeState(sb);
-    const cat = await ctx(sb, 'package', 'catalog');
+    const cat = await ctx(sb, 'extension', 'catalog');
     expect([cat.code, cat.stderr]).toEqual([0, '']);
     expect(cat.stdout).toContain('probe-pkg (1.0.0, feature) [not installed] [probe: not run]');
     expect(ran(sb)).toBe(false);
     expect(treeState(sb)).toBe(before);
 
-    const info = await ctx(sb, 'package', 'info', 'probe-pkg');
+    const info = await ctx(sb, 'extension', 'info', 'probe-pkg');
     expect([info.code, info.stderr]).toEqual([0, '']);
     expect(info.stdout).toContain('probe: not run');
     expect(ran(sb)).toBe(false);
     expect(treeState(sb)).toBe(before);
 
     // The explicit opt-in: the declared probe runs, on the human's go at the act.
-    const opt = await ctx(sb, 'package', 'catalog', '--probe');
+    const opt = await ctx(sb, 'extension', 'catalog', '--probe');
     expect([opt.code, opt.stderr]).toEqual([0, '']);
     expect(opt.stdout).toContain('[probe: ready]');
     expect(opt.stdout).toContain('probe: probe ran');
     expect(ran(sb)).toBe(true);
     clear(sb);
 
-    const optInfo = await ctx(sb, 'package', 'info', 'probe-pkg', '--probe');
+    const optInfo = await ctx(sb, 'extension', 'info', 'probe-pkg', '--probe');
     expect([optInfo.code, optInfo.stderr]).toEqual([0, '']);
     expect(optInfo.stdout).toContain('probe: ready\n  probe ran');
     expect(ran(sb)).toBe(true);
     clear(sb);
 
     // The explicit skip stays the default's answer.
-    const skip = await ctx(sb, 'package', 'catalog', '--no-probe');
+    const skip = await ctx(sb, 'extension', 'catalog', '--no-probe');
     expect([skip.code, skip.stderr]).toEqual([0, '']);
     expect(skip.stdout).toContain('[probe: not run]');
     expect(ran(sb)).toBe(false);
 
     // One answer per call.
-    const both = await ctx(sb, 'package', 'catalog', '--probe', '--no-probe');
+    const both = await ctx(sb, 'extension', 'catalog', '--probe', '--no-probe');
     expect(both.code).toBe(1);
     expect(both.stdout).toBe('');
     expect(both.stderr).toContain('--probe and --no-probe cannot be used together');
 
-    const names = await ctx(sb, 'package', 'catalog', '--names', '--probe');
+    const names = await ctx(sb, 'extension', 'catalog', '--names', '--probe');
     expect(names.code).toBe(1);
     expect(names.stdout).toBe('');
     expect(names.stderr).toContain('--names runs no probe; --probe cannot be used with it');

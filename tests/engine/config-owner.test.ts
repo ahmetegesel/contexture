@@ -13,7 +13,7 @@ import { put } from '../support/tree';
 import { run } from '../support/unit';
 
 // The configuration owner through the public surfaces (ctx config, ctx search config, ctx store
-// config, ctx package): the reader grammar, the locked writer, the lock's waits and signals, the
+// config, ctx extension): the reader grammar, the locked writer, the lock's waits and signals, the
 // schema discovery, the assembly, and the reserved names. The private engine entry retired with
 // native-builtins (TEST_SPLIT): the forms only its callers reached (schema-parse, setting-check,
 // get-file, the raw and restore writes, the human's answer) retired to the crate tests
@@ -33,7 +33,7 @@ const conf = (sb: string): string => join(sb, '.contexture/config');
 const ctxBin = (sb: string): string => join(sb, '.contexture/ctx');
 
 // The writer through the public search owner verb: search.timeout is the one shipped setting a
-// write may change without the driver package lifecycle.
+// write may change without the driver extension lifecycle.
 const write = (sb: string, form: 'set' | 'unset', key = 'timeout', value = '25', timeout?: number) => run(sb, ['search', 'config', form, key, ...(form === 'set' ? [value] : [])], { timeout });
 
 async function until(test: () => boolean, ms = 30_000): Promise<void> {
@@ -366,7 +366,7 @@ describe.concurrent('the configuration owner: schema discovery, driver collision
 
     const r = await run(sb, ['config', 'schema', '--json']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    const schemas = JSON.parse(r.stdout).schemas as { namespace: string; alias_of?: string; package?: string; keys: { full_key: string }[] }[];
+    const schemas = JSON.parse(r.stdout).schemas as { namespace: string; alias_of?: string; extension?: string; keys: { full_key: string }[] }[];
     expect(schemas.flatMap((s) => s.keys.map((k) => k.full_key))).toEqual([
       'search.timeout',
       'run.filter-prefer',
@@ -378,7 +378,7 @@ describe.concurrent('the configuration owner: schema discovery, driver collision
       'shadowed.ws_only',
     ]);
     const memo = schemas.find((s) => s.namespace === 'memo2');
-    expect([memo?.alias_of, memo?.package]).toEqual(['memo', 'pkg-memo']);
+    expect([memo?.alias_of, memo?.extension]).toEqual(['memo', 'pkg-memo']);
 
     chmodPlant(join(ctxDir, 'extensions/.state'), 0o000, 0o755, onTestFinished);
     const blind = await run(sb, ['config', 'schema', 'memo2', '--json']);
@@ -418,7 +418,7 @@ describe.concurrent('the configuration owner: schema discovery, driver collision
     put(join(ctxDir, 'modules/help/config'), 'opt: optional string default h\n');
     put(join(ctxDir, 'modules/with/config'), 'opt: optional string default ok\n');
     put(join(ctxDir, 'extensions/modules/memo2/config'), 'retention: optional integer default 30\n');
-    // the record's package line names the package, its file name only when it has none
+    // the record's extension line names the extension, its file name only when it has none
     put(join(ctxDir, 'extensions/.state/memo-record.files'), 'package pkg-memo\nmodule memo2 memo\n');
     put(join(ctxDir, 'extensions/modules/notes2/config'), 'keep: optional boolean default true\n');
     put(join(ctxDir, 'extensions/.state/pkg-notes.files'), 'module notes2 notes\n');
@@ -427,17 +427,17 @@ describe.concurrent('the configuration owner: schema discovery, driver collision
     expect([help.code, help.stderr]).toEqual([1, "ctx config: error: unknown configuration namespace 'help' (ERR_ENTITY_NOT_FOUND)\n"]);
     expect((await run(ws, ['config', 'get', 'with.opt'])).stdout).toBe('ok\n');
     const memo = await run(ws, ['config', 'schema', 'memo2']);
-    expect(memo.stdout).toBe('memo2 (alias of memo from package pkg-memo):\n  retention: optional integer default 30\n');
-    expect((await run(ws, ['config', 'schema', 'notes2'])).stdout).toBe('notes2 (alias of notes from package pkg-notes):\n  keep: optional boolean default true\n');
+    expect(memo.stdout).toBe('memo2 (alias of memo from extension pkg-memo):\n  retention: optional integer default 30\n');
+    expect((await run(ws, ['config', 'schema', 'notes2'])).stdout).toBe('notes2 (alias of notes from extension pkg-notes):\n  keep: optional boolean default true\n');
   });
 });
 
 describe.concurrent('the configuration owner: the assembly and the reserved names', () => {
-  it('assembles workspace config (load, get, schema), excludes package.*, and warns on undeclared and legacy keys', async () => {
+  it('assembles workspace config (load, get, schema), excludes extension.*, and warns on undeclared and legacy keys', async () => {
     const sb = stage('posix', 'cfg-assembly');
     const ctxDir = join(sb, '.contexture');
     put(join(ctxDir, 'modules/demo/config'), 'flag: optional boolean default false\n  Demo flag.\nsecret: optional string\n  Optional secret.\n');
-    writeFileSync(join(ctxDir, 'config'), ['package.my-pkg: ./plugins/my-pkg --as=x=y', 'search.timeout: 25', 'demo.flag: true', 'session.storage.driver: posix', 'uninstalled.opt: hello', ''].join('\n'));
+    writeFileSync(join(ctxDir, 'config'), ['extension.my-pkg: ./plugins/my-pkg --as=x=y', 'search.timeout: 25', 'demo.flag: true', 'session.storage.driver: posix', 'uninstalled.opt: hello', ''].join('\n'));
     writeFileSync(join(ctxDir, 'storage.conf'), 'storage.driver: posix\n');
 
     const loaded = await run(sb, ['config', 'load']);
@@ -459,8 +459,8 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     expect((await run(sb, ['config', 'get', 'storage.driver'])).stdout).toBe('posix\n');
     const unset = await run(sb, ['config', 'get', 'demo.secret']);
     expect([unset.code, unset.stderr]).toEqual([1, "ctx config: error: configuration key 'demo.secret' is not set (ERR_ENTITY_NOT_FOUND)\n"]);
-    const pkg = await run(sb, ['config', 'get', 'package.my-pkg']);
-    expect([pkg.code, pkg.stderr]).toEqual([1, "ctx config: error: package declarations are managed by 'ctx package list' (ERR_INVALID_ARGUMENT)\n"]);
+    const pkg = await run(sb, ['config', 'get', 'extension.my-pkg']);
+    expect([pkg.code, pkg.stderr]).toEqual([1, "ctx config: error: extension declarations are managed by 'ctx extension list' (ERR_INVALID_ARGUMENT)\n"]);
 
     const schemaJson = await run(sb, ['config', 'schema', 'demo', '--json']);
     expect([schemaJson.code, schemaJson.stderr]).toEqual([0, '']);
@@ -520,7 +520,7 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     put(join(sb, '.contexture/extensions/modules/memo3/config'), 'r: optional integer default 1\n');
     put(join(sb, '.contexture/extensions/.state/pkg-m3.files'), 'package pkg-m3\r\nmodule memo3 memo\r\n');
     const r = await run(sb, ['config', 'schema', 'memo3', '--json']);
-    expect(JSON.parse(r.stdout).schemas[0]).toMatchObject({ namespace: 'memo3', alias_of: 'memo', package: 'pkg-m3' });
+    expect(JSON.parse(r.stdout).schemas[0]).toMatchObject({ namespace: 'memo3', alias_of: 'memo', extension: 'pkg-m3' });
   });
 });
 

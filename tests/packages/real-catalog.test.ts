@@ -14,7 +14,7 @@ const PLUGINS = ['docs-discipline', 'ast-doc-graph', 'toolchain-filters', 'start
 const manifest = (p: string): string => join(ROOT, 'plugins', p, 'manifest');
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 
-describe.concurrent('the real catalog installs by catalog name through ctx package', () => {
+describe.concurrent('the real catalog installs by catalog name through ctx extension', () => {
   it('[plugins-r1, plugins-r2, plugins-r6, modules-r13, modules-r10] docs-discipline lands its module, grammar, and rhythms under the extension root, writes no conventions doc, and serves its store; starter-rhythms owns work.md', async () => {
     const sb = sandbox();
     const docs = catalogCopy(sb, 'docs-discipline');
@@ -42,11 +42,11 @@ describe.concurrent('the real catalog installs by catalog name through ctx packa
     expect(existsSync(extPath(sb, 'rhythms/work.md'))).toBe(false);
     const asked = await uninstall(sb, docs);
     expect([asked.code, asked.stdout]).toEqual([1, '']);
-    expect(asked.stderr).toBe("package-uninstall: uninstalling 'docs-discipline' leaves its data: docs (1 key); this needs the human's answer, keep (--keep-data) or delete (--delete-data): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)\n");
+    expect(asked.stderr).toBe("extension-uninstall: uninstalling 'docs-discipline' leaves its data: docs (1 key); this needs the human's answer, keep (--keep-data) or delete (--delete-data): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)\n");
     expect(existsSync(extPath(sb, 'modules/docs/module'))).toBe(true);
     const kept = await uninstall(sb, docs, '--keep-data');
     expect(kept.code).toBe(0);
-    expect(kept.stdout).toContain('package-uninstall: kept the data of docs (1 key); install docs-discipline again to use it\n');
+    expect(kept.stdout).toContain('extension-uninstall: kept the data of docs (1 key); install docs-discipline again to use it\n');
     expect(existsSync(extPath(sb, 'modules/docs/module'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/docs/workspace/conventions.md'))).toBe(true);
     const back = await install(sb, docs);
@@ -55,7 +55,7 @@ describe.concurrent('the real catalog installs by catalog name through ctx packa
     expect((await ctx(sb, 'docs', 'query', 'workspace', 'conventions')).stdout).toContain('conventions: conventions');
     const deleted = await uninstall(sb, docs, '--delete-data');
     expect(deleted.code).toBe(0);
-    expect(deleted.stdout).toContain('package-uninstall: deleted 1 key of docs\n');
+    expect(deleted.stdout).toContain('extension-uninstall: deleted 1 key of docs\n');
     expect(existsSync(join(sb, '.contexture/docs/workspace/conventions.md'))).toBe(false);
   });
 
@@ -113,7 +113,7 @@ describe.concurrent('the real package manifests', () => {
   });
   const pkgv = async (p: string, field: string) => out(await ctx(sb, '_package', manifest(p), field));
 
-  it.each(PLUGINS)('[plugins-r9, modules-r16] %s carries a package manifest that validates', async (p) => {
+  it.each(PLUGINS)('[plugins-r9, modules-r16] %s carries an extension manifest that validates', async (p) => {
     expect(existsSync(manifest(p))).toBe(true);
     expect((await ctx(sb, '_package', manifest(p), 'validate')).code).toBe(0);
   });
@@ -137,7 +137,7 @@ describe.concurrent('the real package manifests', () => {
     'starter-rhythms': [],
   };
 
-  it('[plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata and passes ctx package catalog and info', async () => {
+  it('[plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata and passes ctx extension catalog and info', async () => {
     const sb = sandbox();
     for (const p of PLUGINS) {
       catalogCopy(sb, p);
@@ -148,40 +148,40 @@ describe.concurrent('the real package manifests', () => {
       expect(await pkgv(p, 'tags')).not.toBe('');
       expect(await pkgv(p, 'description')).not.toBe('');
     }
-    const names = await ctx(sb, 'package', 'catalog', '--names');
+    const names = await ctx(sb, 'extension', 'catalog', '--names');
     expect([names.code, names.stderr]).toEqual([0, '']);
     expect(out(names).split('\n')).toEqual([...PLUGINS].sort());
 
-    const catNoProbe = await ctx(sb, 'package', 'catalog', '--no-probe', '--json');
+    const catNoProbe = await ctx(sb, 'extension', 'catalog', '--no-probe', '--json');
     expect([catNoProbe.code, catNoProbe.stderr]).toEqual([0, '']);
     const parsedCat = JSON.parse(catNoProbe.stdout);
-    expect(parsedCat.packages.map((p: any) => p.name)).toEqual([...PLUGINS].sort());
+    expect(parsedCat.extensions.map((p: any) => p.name)).toEqual([...PLUGINS].sort());
     expect(
-      parsedCat.packages
+      parsedCat.extensions
         .filter((p: any) => ['docs-discipline', 'ast-doc-graph'].includes(p.name))
         .every((p: any) => p.probe.status === 'not run'),
     ).toBe(true);
     expect(
-      parsedCat.packages
+      parsedCat.extensions
         .filter((p: any) => ['git', 'toolchain-filters', 'starter-rhythms'].includes(p.name))
         .every((p: any) => p.probe.status === 'ready'),
     ).toBe(true);
 
-    const catLive = await ctx(sb, 'package', 'catalog', '--json');
+    const catLive = await ctx(sb, 'extension', 'catalog', '--json');
     expect([catLive.code, catLive.stderr]).toEqual([0, '']);
     const parsedLive = JSON.parse(catLive.stdout);
-    const starter = parsedLive.packages.find((p: any) => p.name === 'starter-rhythms');
+    const starter = parsedLive.extensions.find((p: any) => p.name === 'starter-rhythms');
     expect(starter.version).toBe('1.1.2');
     expect(starter.probe).toEqual({ status: 'ready', code: 0, detail: '' });
     expect(starter.needs).toEqual([]);
-    const ast = parsedLive.packages.find((p: any) => p.name === 'ast-doc-graph');
+    const ast = parsedLive.extensions.find((p: any) => p.name === 'ast-doc-graph');
     expect(ast.needs.map((n: any) => [n.program, n.range, n.met])).toEqual([
       ['bash', null, true],
       ['sqlite3', '>=3.34', true],
     ]);
 
     for (const p of PLUGINS) {
-      const info = await ctx(sb, 'package', 'info', p, '--json');
+      const info = await ctx(sb, 'extension', 'info', p, '--json');
       expect([info.code, info.stderr]).toEqual([0, '']);
       const obj = JSON.parse(info.stdout);
       expect(obj.name).toBe(p);

@@ -9,8 +9,8 @@ import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 
-// a feature package's install, upgrade, kept data take back, and uninstall SIGKILLed through
-// their overlay: the dead run's note in its stage is settled by the next run of the package
+// a feature extension's install, upgrade, kept data take back, and uninstall SIGKILLed through
+// their overlay: the dead run's note in its stage is settled by the next run of the extension
 // before its preflight, back to the recorded state when the record did not land, forward when
 // it did, so the tree and the record end consistent with the module data intact and no stage
 // or scratch left
@@ -26,7 +26,7 @@ const TARGETS = [...MODULE, ...RHYTHMS].sort();
 const UPGRADE_FILES = ['modules/memos/module', ...RHYTHMS.filter((p) => !p.endsWith('r05.md')), 'rhythms/r99.md'].sort();
 
 const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input, timeout: 600_000 });
-const install = (sb: string): Promise<Run> => ctx(sb, ['package', 'install', join(sb, 'catalog', PKG)]);
+const install = (sb: string): Promise<Run> => ctx(sb, ['extension', 'install', join(sb, 'catalog', PKG)]);
 const uninstallPkg = (sb: string, answer: '--keep-data' | '--delete-data'): Promise<Run> => uninstall(sb, PKG, answer);
 
 function writePackage(sb: string, version: string): string {
@@ -40,7 +40,7 @@ function writePackage(sb: string, version: string): string {
   return p;
 }
 
-// the package's rhythms change at v2, one is dropped from the payload and one is added, so an
+// the extension's rhythms change at v2, one is dropped from the payload and one is added, so an
 // upgrade both replaces and removes recorded files
 function upgradePackage(sb: string): string {
   const p = writePackage(sb, '2.0.0');
@@ -55,7 +55,7 @@ const state = (sb: string): string => extPath(sb, '.state');
 const kept = (sb: string, ns = NS): string => extPath(sb, `.state/retained/${ns}`);
 const keyTree = (sb: string): string => treeState(join(sb, NS));
 
-// the world the matrix compares: the package's extension tree (the record area aside), its
+// the world the matrix compares: the extension's extension tree (the record area aside), its
 // install record, and the kept data declarations
 function world(sb: string): string {
   const tree = treeState(ext(sb))
@@ -232,14 +232,14 @@ interface Scenario {
 }
 
 const scenarios: Scenario[] = [
-  { name: 'first', kind: 'install', seed: 'before-first', kill: (sb) => launch('./.contexture/ctx', ['package', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
-  { name: 'upgrade', kind: 'upgrade', seed: 'before-upgrade', kill: (sb) => launch('./.contexture/ctx', ['package', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
-  { name: 'takeback', kind: 'install', seed: 'before-takeback', kill: (sb) => launch('./.contexture/ctx', ['package', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: ['a/one'] },
+  { name: 'first', kind: 'install', seed: 'before-first', kill: (sb) => launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
+  { name: 'upgrade', kind: 'upgrade', seed: 'before-upgrade', kill: (sb) => launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
+  { name: 'takeback', kind: 'install', seed: 'before-takeback', kill: (sb) => launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: ['a/one'] },
   {
     name: 'uninstall-delete',
     kind: 'uninstall',
     seed: 'before-uninstall-delete',
-    kill: (sb) => launch('./.contexture/ctx', ['package', 'uninstall', PKG, '--delete-data'], { cwd: sb, group: true }),
+    kill: (sb) => launch('./.contexture/ctx', ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb, group: true }),
     next: (sb) => uninstallPkg(sb, '--delete-data'),
     keys: [],
   },
@@ -247,13 +247,13 @@ const scenarios: Scenario[] = [
     name: 'uninstall-keep',
     kind: 'uninstall',
     seed: 'before-uninstall-keep',
-    kill: (sb) => launch('./.contexture/ctx', ['package', 'uninstall', PKG, '--keep-data'], { cwd: sb, group: true }),
+    kill: (sb) => launch('./.contexture/ctx', ['extension', 'uninstall', PKG, '--keep-data'], { cwd: sb, group: true }),
     next: (sb) => uninstallPkg(sb, '--keep-data'),
     keys: ['a/one'],
   },
 ];
 
-describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay settles a dead run before its preflight', { concurrent: false }, () => {
+describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overlay settles a dead run before its preflight', { concurrent: false }, () => {
   const steps = seedSteps('installer-crash', [
     { name: 'before-first', build: async (sb) => void writePackage(sb, '1.0.0') },
     {
@@ -328,9 +328,9 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     });
   }
 
-  it('[the-engine-r-pk1cr] a live run\'s note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the package, then completes', { timeout: 300_000 }, async () => {
+  it('[the-engine-r-pk1cr] a live run\'s note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes', { timeout: 300_000 }, async () => {
     const sb = await steps('before-first');
-    const first = launch('./.contexture/ctx', ['package', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true });
+    const first = launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true });
     const dir = join(state(sb), `.stage.${first.child.pid}`);
     const plan = join(dir, 'plan');
     const until = async (): Promise<void> => {
@@ -346,7 +346,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
       expect([0, 1], again.stderr).toContain(again.code);
       const out = await uninstallPkg(sb, '--keep-data');
       expect([0, 1], out.stderr).toContain(out.code);
-      const bare = await ctx(sb, ['package', 'install']);
+      const bare = await ctx(sb, ['extension', 'install']);
       expect([0, 1], bare.stderr).toContain(bare.code);
       expect(readFileSync(plan), 'the live run\'s note changed').toEqual(note);
       expect(stages(sb), 'the live stage was removed').toContain(`.stage.${first.child.pid}`);

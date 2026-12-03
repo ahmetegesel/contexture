@@ -45,7 +45,7 @@ describe.concurrent('the composed framing of a renamed module', () => {
     const p = newPkg(sb, 'pkgnotes');
     renamedModule(p, 'notes');
     writeManifest(p);
-    const r = await exec('./.contexture/ctx', ['package', 'install', p, '--as=notes=notebook'], { cwd: sb });
+    const r = await exec('./.contexture/ctx', ['extension', 'install', p, '--as=notes=notebook'], { cwd: sb });
     expect(r.code).toBe(0);
     expect(r.stderr).not.toMatch(/error|refus/);
     const g = layer(sb);

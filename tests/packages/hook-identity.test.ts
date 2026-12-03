@@ -8,13 +8,13 @@ import { put } from '../support/tree';
 import { hookEnv, twinPkg } from '../support/twin';
 
 // Each module part hook runs with its own module's tag and folder, whatever the caller
-// exported; a package hook, the readiness probe, and a driver hook run with no tag at all.
+// exported; an extension hook, the readiness probe, and a driver hook run with no tag at all.
 
 const sandbox = () => stage('posix', 'pkg-identity');
 // the caller's own tag and folder, which no hook may inherit
 const CALLER = { CTX_MODULE: 'caller', CTX_MODULE_DIR: '/nowhere/caller', CTX_ROOT: '/nowhere', CTX_BIN: '/nowhere/ctx', LC_ALL: 'en_US.UTF-8' };
 const pkg = (sb: string, args: readonly string[]): Promise<Run> =>
-  exec('./.contexture/ctx', ['package', ...args], { cwd: sb, env: CALLER, timeout: 600_000 });
+  exec('./.contexture/ctx', ['extension', ...args], { cwd: sb, env: CALLER, timeout: 600_000 });
 
 // a hook that notes its whole CTX_ and LC_ALL environment under the workspace's scratch
 const noting = (name: string): string =>
@@ -42,7 +42,7 @@ function hooked(sb: string, name: string, modules: readonly string[]): string {
 }
 
 describe.concurrent('hook identity: each part hook its own module, every other hook none', () => {
-  it('[the-engine-r12, modules-r5] each module part hook runs with its own installed name as CTX_MODULE and its own folder as CTX_MODULE_DIR, the roots, the engine, the C locale, and the package variables, overwriting what the caller exported', async () => {
+  it('[the-engine-r12, modules-r5] each module part hook runs with its own installed name as CTX_MODULE and its own folder as CTX_MODULE_DIR, the roots, the engine, the C locale, and the extension variables, overwriting what the caller exported', async () => {
     const sb = sandbox();
     const root = realpathSync(sb);
     const p = hooked(sb, 'pkg-two', ['alpha', 'beta']);
@@ -56,9 +56,9 @@ describe.concurrent('hook identity: each part hook its own module, every other h
         CTX_ROOT: root,
         CTX_BIN: join(root, '.contexture/ctx'),
         LC_ALL: 'C',
-        CTX_PACKAGE_NAME: 'pkg-two',
-        CTX_PACKAGE_ROOT: realpathSync(p),
-        CTX_PACKAGE_VERSION: '1.0.0',
+        CTX_EXTENSION_NAME: 'pkg-two',
+        CTX_EXTENSION_ROOT: realpathSync(p),
+        CTX_EXTENSION_VERSION: '1.0.0',
       });
     }
     const u = await pkg(sb, ['uninstall', 'pkg-two']);
@@ -80,7 +80,7 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     expect(noted(sb, 'part-uninstall-alpha')).toMatchObject({ CTX_MODULE: 'renamed', CTX_MODULE_DIR: join(root, '.contexture/extensions/modules/renamed') });
   });
 
-  it('[the-engine-r12, modules-r13] the package install hook and the stashed package uninstall hook carry no tag and no module folder, whatever the caller exported', async () => {
+  it('[the-engine-r12, modules-r13] the extension install hook and the stashed extension uninstall hook carry no tag and no module folder, whatever the caller exported', async () => {
     const sb = sandbox();
     const root = realpathSync(sb);
     const p = hooked(sb, 'pkg-plain', ['alpha']);
@@ -88,22 +88,22 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     const inst = noted(sb, 'pkg-install');
     expect(inst.CTX_MODULE).toBeUndefined();
     expect(inst.CTX_MODULE_DIR).toBeUndefined();
-    expect(inst).toMatchObject({ CTX_ROOT: root, CTX_PACKAGE_NAME: 'pkg-plain', LC_ALL: 'C' });
+    expect(inst).toMatchObject({ CTX_ROOT: root, CTX_EXTENSION_NAME: 'pkg-plain', LC_ALL: 'C' });
     expect((await pkg(sb, ['uninstall', 'pkg-plain'])).code).toBe(0);
     const uninst = noted(sb, 'pkg-uninstall');
     expect(uninst.CTX_MODULE).toBeUndefined();
     expect(uninst.CTX_MODULE_DIR).toBeUndefined();
-    expect(uninst).toMatchObject({ CTX_ROOT: root, CTX_PACKAGE_NAME: 'pkg-plain' });
+    expect(uninst).toMatchObject({ CTX_ROOT: root, CTX_EXTENSION_NAME: 'pkg-plain' });
   });
 
-  it('[the-engine-r12, the-engine-r22] a driver package\'s readiness probe and its driver hooks carry no tag and no module folder, whatever the caller exported', async () => {
+  it('[the-engine-r12, the-engine-r22] a driver extension\'s readiness probe and its driver hooks carry no tag and no module folder, whatever the caller exported', async () => {
     const sb = sandbox();
     const p = twinPkg(sb, { probe: `env | grep -E '^CTX_' | LC_ALL=C sort > "$(pwd)/.contexture/tmp/probe.env"; exit 0` });
     const r = await pkg(sb, ['install', p, '--delete-old']);
     expect(r.code, r.stderr).toBe(0);
     expect(noted(sb, 'probe').CTX_MODULE).toBeUndefined();
     expect(noted(sb, 'probe').CTX_MODULE_DIR).toBeUndefined();
-    expect(noted(sb, 'probe').CTX_PACKAGE_NAME).toBe('twin-pkg');
+    expect(noted(sb, 'probe').CTX_EXTENSION_NAME).toBe('twin-pkg');
     const prepare = hookEnv(sb, 'twin-prepare.env');
     expect(prepare.CTX_DRIVER).toBe('twin');
     expect(prepare.CTX_MODULE).toBeUndefined();
@@ -118,7 +118,7 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     expect(out.CTX_MODULE_DIR).toBeUndefined();
   });
 
-  it('[the-engine-r12, modules-r13] the readiness probe ctx package catalog and info run carries no tag and no module folder, whatever the caller exported', async () => {
+  it('[the-engine-r12, modules-r13] the readiness probe ctx extension catalog and info run carries no tag and no module folder, whatever the caller exported', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkg-probe');
     addModule(p, 'probed');
@@ -132,7 +132,7 @@ describe.concurrent('hook identity: each part hook its own module, every other h
       const env = noted(sb, 'probe-catalog');
       expect(env.CTX_MODULE).toBeUndefined();
       expect(env.CTX_MODULE_DIR).toBeUndefined();
-      expect(env).toMatchObject({ CTX_PACKAGE_NAME: 'pkg-probe', LC_ALL: 'C' });
+      expect(env).toMatchObject({ CTX_EXTENSION_NAME: 'pkg-probe', LC_ALL: 'C' });
     }
   });
 });

@@ -9,14 +9,14 @@ import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 
-// the package overlay's note edges: a torn note is settled instead of left, a dead note is settled
+// the extension overlay's note edges: a torn note is settled instead of left, a dead note is settled
 // by a bare install of the declared packages, and a wide package at its own kill instants lands
 // the same world it lands when it runs whole
 
 const PKG = 'pkg-settle';
 const NS = 'memos';
 const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input, timeout: 600_000 });
-const install = (sb: string): Promise<Run> => ctx(sb, ['package', 'install', join(sb, 'catalog', PKG)]);
+const install = (sb: string): Promise<Run> => ctx(sb, ['extension', 'install', join(sb, 'catalog', PKG)]);
 const ext = (sb: string): string => extPath(sb);
 const state = (sb: string): string => extPath(sb, '.state');
 const stages = (sb: string): string[] => (existsSync(state(sb)) ? readdirSync(state(sb)).filter((n) => n.startsWith('.stage.')) : []);
@@ -94,7 +94,7 @@ async function installed(sb: string): Promise<void> {
   expect((await install(sb)).code).toBe(0);
 }
 
-describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay note and its edges', { concurrent: false }, () => {
+describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overlay note and its edges', { concurrent: false }, () => {
   it('[the-engine-r-pk1cr] a torn note body is settled, not left behind', async () => {
     const sb = stage('posix', 'settle-torn-body');
     build(sb);
@@ -126,7 +126,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     recordConsistent(sb);
   });
 
-  it('[the-engine-r-pk1cr] a bare install settles a declared package dead note before its preflight', async () => {
+  it('[the-engine-r-pk1cr] a bare install settles a declared extension dead note before its preflight', async () => {
     const sb = stage('posix', 'settle-bare');
     build(sb);
     const pb = newPkg(sb, 'pkg-b');
@@ -134,10 +134,10 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     writeManifest(pb, '1.0.0');
     const config = join(sb, '.contexture/config');
     const lines = existsSync(config) ? readFileSync(config, 'utf8').replace(/\n+$/, '') : '';
-    put(config, `${lines}${lines ? '\n' : ''}package.${PKG}: catalog/${PKG}\npackage.pkg-b: catalog/pkg-b\n`);
+    put(config, `${lines}${lines ? '\n' : ''}extension.${PKG}: catalog/${PKG}\nextension.pkg-b: catalog/pkg-b\n`);
     const dead = deadPid();
     put(join(state(sb), `.stage.${dead}`, 'plan'), [`package-stage 1 install ${dead} - ${PKG} ${sb}`, 'rec prior -', 'rec new 9:9', 'stash drop no'].join('\n') + '\n');
-    const r = await ctx(sb, ['package', 'install']);
+    const r = await ctx(sb, ['extension', 'install']);
     expect(r.code, r.stderr).toBe(0);
     expect(r.stderr).toContain(`settled the dead run of '${PKG}'`);
     expect(existsSync(recordPath(sb, PKG))).toBe(true);
@@ -153,7 +153,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     const data = extPath(sb, `modules/${NS}/data`);
     chmodSync(data, 0o600);
     for (let i = 0; i < 300; i++) put(join(sb, NS, 'a', `k${i}`), 'x\n');
-    const launched = launch('./.contexture/ctx', ['package', 'uninstall', PKG, '--delete-data'], { cwd: sb });
+    const launched = launch('./.contexture/ctx', ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
     const pid = launched.child.pid ?? 0;
     const rec = recordPath(sb, PKG);
     const w: ChildProcess = spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', rec, String(pid)], { stdio: 'ignore' });
@@ -161,7 +161,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     w.kill('SIGKILL');
     expect([0, 137]).toContain(r.code);
     expect(existsSync(rec), 'the record went before the kill').toBe(false);
-    const next = await ctx(sb, ['package', 'uninstall', PKG, '--delete-data']);
+    const next = await ctx(sb, ['extension', 'uninstall', PKG, '--delete-data']);
     expect([0, 1], next.stderr).toContain(next.code);
     expect(stages(sb), 'the settle left the stage').toEqual([]);
     expect(existsSync(data), 'the changed data file is left unrecorded').toBe(false);
@@ -172,7 +172,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     const sb = stage('posix', 'settle-self-stage');
     build(sb);
     const root = join(sb, 'catalog', PKG);
-    const script = `mkdir -p .contexture/extensions/.state/.stage.$$/files && exec ./.contexture/ctx package install '${root}'`;
+    const script = `mkdir -p .contexture/extensions/.state/.stage.$$/files && exec ./.contexture/ctx extension install '${root}'`;
     const r = await exec('/bin/sh', ['-c', script], { cwd: sb, timeout: 600_000 });
     expect(r.code, r.stderr).toBe(0);
     expect(stages(sb), 'the stage named with the run own pid still stands').toEqual([]);
@@ -185,13 +185,13 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     await installed(sb);
     const script = join(ext(sb), `modules/${NS}/scripts/put`);
     put(script, `${readFileSync(script, 'utf8')}# edited after install\n`, 0o755);
-    const launched = launch('./.contexture/ctx', ['package', 'uninstall', PKG, '--delete-data'], { cwd: sb });
+    const launched = launch('./.contexture/ctx', ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
     const pid = launched.child.pid ?? 0;
     const gone = spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', join(ext(sb), `modules/${NS}/module`), String(pid)], { stdio: 'ignore' });
     const r = await launched.result;
     gone.kill('SIGKILL');
     expect([0, 137]).toContain(r.code);
-    const next = await ctx(sb, ['package', 'uninstall', PKG, '--delete-data']);
+    const next = await ctx(sb, ['extension', 'uninstall', PKG, '--delete-data']);
     expect([0, 1], next.stderr).toContain(next.code);
     expect(stages(sb), 'the settle left a stage').toEqual([]);
     expect(existsSync(recordPath(sb, PKG)), 'the record is gone').toBe(false);
@@ -250,7 +250,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the package overlay 
     ];
     for (const point of points) {
       const sb = fresh(up);
-      const launched = launch('./.contexture/ctx', ['package', 'install', join(sb, 'catalog', PKG)], { cwd: sb });
+      const launched = launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb });
       const dir = join(state(sb), `.stage.${launched.child.pid}`);
       const w = point.wait(dir, sb, launched.child.pid ?? 0);
       const r = await launched.result;

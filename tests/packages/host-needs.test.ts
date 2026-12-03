@@ -34,16 +34,16 @@ function run(sb: string, args: readonly string[], path?: string): Promise<Run> {
 const host = process.platform === 'darwin' ? 'macos' : process.platform === 'linux' ? 'linux' : 'windows';
 const other = host === 'macos' ? 'linux' : 'macos';
 
-describe.concurrent('the host needs a package declares', () => {
+describe.concurrent('the host needs an extension declares', () => {
   it('[modules-r16] a declared need met by a version flag installs, and a higher range refuses naming the found version', async () => {
     const sb = sandbox('met');
     const path = tool(sb, 'tool', '#!/bin/sh\necho "tool 1.2.3"\n');
-    const met = await run(sb, ['package', 'install', packageWith(join(sb, 'plugins'), 'metpkg', ['# needs: tool >=1.2 (--version)'])], path);
+    const met = await run(sb, ['extension', 'install', packageWith(join(sb, 'plugins'), 'metpkg', ['# needs: tool >=1.2 (--version)'])], path);
     expect(met.code, met.stderr).toBe(0);
     expect(existsSync(extPath(sb, 'modules/m-metpkg/module'))).toBe(true);
 
     const unmetPkg = packageWith(join(sb, 'plugins'), 'unmetpkg', ['# needs: tool >=2 (--version)']);
-    const unmet = await run(sb, ['package', 'install', unmetPkg], path);
+    const unmet = await run(sb, ['extension', 'install', unmetPkg], path);
     expect(unmet.code).toBe(1);
     expect(unmet.stderr).toContain("unmet need 'tool >=2': the machine has 1.2.3");
     expect(existsSync(extPath(sb, 'modules/m-unmetpkg/module'))).toBe(false);
@@ -52,19 +52,19 @@ describe.concurrent('the host needs a package declares', () => {
   it('[modules-r16] a missing program and an unreadable version refuse naming the need and the reason', async () => {
     const sb = sandbox('missing');
     const absent = packageWith(join(sb, 'plugins'), 'absentpkg', ['# needs: no-such-host-tool']);
-    const a = await run(sb, ['package', 'install', absent]);
+    const a = await run(sb, ['extension', 'install', absent]);
     expect(a.code).toBe(1);
     expect(a.stderr).toContain("unmet need 'no-such-host-tool': not found on the PATH");
 
     const path = tool(sb, 'odd', '#!/bin/sh\necho "no version here"\n');
     const odd = packageWith(join(sb, 'plugins'), 'oddpkg', ['# needs: odd >=1 (--version)']);
-    const o = await run(sb, ['package', 'install', odd], path);
+    const o = await run(sb, ['extension', 'install', odd], path);
     expect(o.code).toBe(1);
     expect(o.stderr).toContain("unmet need 'odd >=1': its version cannot be read (no dotted version in its answer)");
 
     const path2 = tool(sb, 'bad', '#!/bin/sh\nexit 7\n');
     const bad = packageWith(join(sb, 'plugins'), 'badpkg', ['# needs: bad >=1 (--version)']);
-    const b = await run(sb, ['package', 'install', bad], path2);
+    const b = await run(sb, ['extension', 'install', bad], path2);
     expect(b.code).toBe(1);
     expect(b.stderr).toContain("unmet need 'bad >=1': its version cannot be read (exit 7)");
   });
@@ -73,11 +73,11 @@ describe.concurrent('the host needs a package declares', () => {
     const sb = sandbox('flag');
     const path = tool(sb, 'flagged', '#!/bin/sh\n[ "${1:-}" = version ] && { echo "2.0.0"; exit 0; }\necho "1.0.0"\n');
     const p = packageWith(join(sb, 'plugins'), 'flagpkg', ['# needs: flagged >=2 (version)']);
-    const r = await run(sb, ['package', 'install', p], path);
+    const r = await run(sb, ['extension', 'install', p], path);
     expect(r.code, r.stderr).toBe(0);
 
     const noFlag = packageWith(join(sb, 'plugins'), 'noflagpkg', ['# needs: flagged >=2']);
-    const n = await run(sb, ['package', 'install', noFlag], path);
+    const n = await run(sb, ['extension', 'install', noFlag], path);
     expect(n.code).toBe(1);
     expect(n.stderr).toContain('a range declares its version flag, as (version)');
   });
@@ -86,17 +86,17 @@ describe.concurrent('the host needs a package declares', () => {
     const sb = sandbox('ctxos');
     const path = tool(sb, 'ctx', '#!/bin/sh\necho "ctx 99.0.0"\n');
     const ok = packageWith(join(sb, 'plugins'), 'ctxok', ['# needs: ctx >=0.87']);
-    expect((await run(sb, ['package', 'install', ok], path)).code).toBe(0);
+    expect((await run(sb, ['extension', 'install', ok], path)).code).toBe(0);
 
     const tooNew = packageWith(join(sb, 'plugins'), 'ctxnew', ['# needs: ctx >99']);
-    const t = await run(sb, ['package', 'install', tooNew], path);
+    const t = await run(sb, ['extension', 'install', tooNew], path);
     expect(t.code).toBe(1);
     expect(t.stderr).toContain("unmet need 'ctx >99': the running binary is ");
 
     const os = packageWith(join(sb, 'plugins'), 'ospkg', [`# os: ${other}`]);
-    const o = await run(sb, ['package', 'install', os], path);
+    const o = await run(sb, ['extension', 'install', os], path);
     expect(o.code).toBe(1);
-    expect(o.stderr).toContain(`this host runs ${host}, and the package supports ${other} (its # os: line)`);
+    expect(o.stderr).toContain(`this host runs ${host}, and the extension supports ${other} (its # os: line)`);
   });
 });
 
@@ -105,16 +105,16 @@ describe.concurrent('the declared probe at install', () => {
     const sb = sandbox('feature');
     const unmet = packageWith(join(sb, 'plugins'), 'probe1', ['# probe: hooks/probe']);
     put(join(unmet, 'hooks/probe'), '#!/bin/sh\necho "no host library"\nexit 1\n', 0o755);
-    const u = await run(sb, ['package', 'install', unmet]);
+    const u = await run(sb, ['extension', 'install', unmet]);
     expect(u.code).toBe(1);
-    expect(u.stderr).toContain("the package's readiness probe answers that this host cannot run it: no host library");
+    expect(u.stderr).toContain("the extension's readiness probe answers that this host cannot run it: no host library");
     expect(existsSync(extPath(sb, 'modules/m-probe1/module'))).toBe(false);
 
     const partial = packageWith(join(sb, 'plugins'), 'probe3', ['# probe: hooks/probe']);
     put(join(partial, 'hooks/probe'), '#!/bin/sh\necho "optional helper absent"\nexit 3\n', 0o755);
-    const p = await run(sb, ['package', 'install', partial]);
+    const p = await run(sb, ['extension', 'install', partial]);
     expect(p.code, p.stderr).toBe(0);
-    expect(p.stderr).toContain("warning: the package's readiness probe answers partial: optional helper absent (installing)");
+    expect(p.stderr).toContain("warning: the extension's readiness probe answers partial: optional helper absent (installing)");
     expect(existsSync(extPath(sb, 'modules/m-probe3/module'))).toBe(true);
   });
 
@@ -125,9 +125,9 @@ describe.concurrent('the declared probe at install', () => {
     ] as const) {
       const sb = sandbox(`driver-${rc}`);
       const p = twinPkg(sb, { probe: `echo "${line}"; exit ${rc}` });
-      const r = await run(sb, ['package', 'install', p, '--backup-old']);
+      const r = await run(sb, ['extension', 'install', p, '--backup-old']);
       expect(r.code).toBe(1);
-      expect(r.stderr).toContain(`the package's readiness probe answers that this host cannot run it: ${line}`);
+      expect(r.stderr).toContain(`the extension's readiness probe answers that this host cannot run it: ${line}`);
     }
   });
 
@@ -135,13 +135,13 @@ describe.concurrent('the declared probe at install', () => {
     const sb = sandbox('nonshell');
     const node = packageWith(join(sb, 'plugins'), 'nodeprobe', ['# probe: hooks/probe.mjs']);
     put(join(node, 'hooks/probe.mjs'), '#!/usr/bin/env node\nimport { writeFileSync } from "node:fs";\nwriteFileSync("probe-ran", "yes");\n', 0o755);
-    const n = await run(sb, ['package', 'install', node]);
+    const n = await run(sb, ['extension', 'install', node]);
     expect(n.code, n.stderr).toBe(0);
     expect(existsSync(join(sb, 'probe-ran'))).toBe(true);
 
     const retired = packageWith(join(sb, 'plugins'), 'presence', []);
     put(join(retired, 'hooks/probe'), '#!/bin/sh\ntouch presence-ran\nexit 1\n', 0o755);
-    const r = await run(sb, ['package', 'install', retired]);
+    const r = await run(sb, ['extension', 'install', retired]);
     expect(r.code, r.stderr).toBe(0);
     expect(existsSync(join(sb, 'presence-ran'))).toBe(false);
   });
@@ -150,7 +150,7 @@ describe.concurrent('the declared probe at install', () => {
     const sb = sandbox('refused');
     const refused = packageWith(join(sb, 'plugins'), 'refused', ['# part: module modules/absent', '# probe: hooks/probe']);
     put(join(refused, 'hooks/probe'), '#!/bin/sh\ntouch refused-probe-ran\nexit 3\n', 0o755);
-    const r = await run(sb, ['package', 'install', refused]);
+    const r = await run(sb, ['extension', 'install', refused]);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('declared part is missing: module modules/absent');
     expect(existsSync(join(sb, 'refused-probe-ran'))).toBe(false);
@@ -159,7 +159,7 @@ describe.concurrent('the declared probe at install', () => {
   it('[modules-r16] a declared probe absent from the PATH refuses naming it', async () => {
     const sb = sandbox('pathprobe');
     const absent = packageWith(join(sb, 'plugins'), 'pathprobe', ['# probe: nowhere-probe']);
-    const a = await run(sb, ['package', 'install', absent]);
+    const a = await run(sb, ['extension', 'install', absent]);
     expect(a.code).toBe(1);
     expect(a.stderr).toContain('the declared probe is not on the PATH: nowhere-probe');
   });
@@ -169,14 +169,14 @@ describe.concurrent('the declared probe at install', () => {
     const path = tool(sb, 'tool', '#!/bin/sh\necho "tool 1.2.3"\n');
     const p = packageWith(join(sb, 'plugins'), 'noprobe', ['# needs: tool >=1.2 (--version)', '# probe: hooks/probe']);
     put(join(p, 'hooks/probe'), '#!/bin/sh\ntouch noprobe-ran\nexit 0\n', 0o755);
-    const c = await run(sb, ['package', 'catalog', '--no-probe', '--json'], path);
+    const c = await run(sb, ['extension', 'catalog', '--no-probe', '--json'], path);
     expect(c.code, c.stderr).toBe(0);
-    const row = JSON.parse(c.stdout).packages.find((x: any) => x.name === 'noprobe');
+    const row = JSON.parse(c.stdout).extensions.find((x: any) => x.name === 'noprobe');
     expect(row.probe).toEqual({ status: 'not run', code: null, detail: '' });
     expect(row.needs).toEqual([{ program: 'tool', range: '>=1.2', found: '1.2.3', met: true }]);
     expect(existsSync(join(sb, 'noprobe-ran'))).toBe(false);
 
-    const help = await run(sb, ['package', 'catalog', '--help']);
+    const help = await run(sb, ['extension', 'catalog', '--help']);
     expect(help.code, help.stderr).toBe(0);
     expect(help.stdout).toContain('each need is still resolved');
   });
@@ -187,19 +187,19 @@ describe.concurrent('the declared probe at install', () => {
     packageWith(join(sb, 'plugins'), 'answered', ['# os: macos linux', '# needs: tool >=1.2 (--version)', '# probe: hooks/probe']);
     put(join(sb, 'plugins/answered/hooks/probe'), '#!/bin/sh\nexit 0\n', 0o755);
 
-    const js = await run(sb, ['package', 'catalog', '--json'], path);
+    const js = await run(sb, ['extension', 'catalog', '--json'], path);
     expect(js.code, js.stderr).toBe(0);
-    const row = JSON.parse(js.stdout).packages.find((p: any) => p.name === 'answered');
+    const row = JSON.parse(js.stdout).extensions.find((p: any) => p.name === 'answered');
     expect(row.os).toEqual(['macos', 'linux']);
     expect(row.needs).toEqual([{ program: 'tool', range: '>=1.2', found: '1.2.3', met: true }]);
     expect(row.probe).toEqual({ status: 'not run', code: null, detail: '' });
 
-    const txt = await run(sb, ['package', 'catalog'], path);
+    const txt = await run(sb, ['extension', 'catalog'], path);
     expect(txt.code, txt.stderr).toBe(0);
     expect(txt.stdout).toContain('  os: macos linux');
     expect(txt.stdout).toContain('  needs: tool >=1.2 (found 1.2.3, met)');
 
-    const info = await run(sb, ['package', 'info', 'answered', '--json'], path);
+    const info = await run(sb, ['extension', 'info', 'answered', '--json'], path);
     expect(info.code, info.stderr).toBe(0);
     expect(JSON.parse(info.stdout)).toMatchObject({ os: ['macos', 'linux'], needs: [{ program: 'tool', range: '>=1.2', found: '1.2.3', met: true }] });
   });

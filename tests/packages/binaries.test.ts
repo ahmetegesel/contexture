@@ -14,7 +14,7 @@ const INTEL = 'x86_64-apple-darwin';
 const sandbox = (label: string): string => stage('posix', label);
 const ctx = (sb: string, args: string[], env: Record<string, string> = {}): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 600_000 });
 const installAs = (sb: string, pkg: string, platform: string, flags: string[] = []): Promise<Run> =>
-  ctx(sb, ['package', 'install', ...flags, pkg], { CTX_PLATFORM: platform });
+  ctx(sb, ['extension', 'install', ...flags, pkg], { CTX_PLATFORM: platform });
 
 function toolPkg(sb: string, name: string, module = 'binmod', platforms: readonly string[] = [APPLE, LINUX]): string {
   const p = newPkg(sb, name);
@@ -37,8 +37,8 @@ const ignoreText = (sb: string): string => (existsSync(extPath(sb, '.gitignore')
 
 const git = (cwd: string, args: string[]): Promise<Run> => exec('git', ['-c', 'user.name=ctx', '-c', 'user.email=ctx@example.invalid', ...args], { cwd, timeout: 120_000 });
 
-describe.concurrent('the package binary lines', () => {
-  it('[the-engine-r23, modules-r16] a package with one installed path for two platforms installs the matching file, mode 755, records it, and keeps the ignore line', async () => {
+describe.concurrent('the extension binary lines', () => {
+  it('[the-engine-r23, modules-r16] an extension with one installed path for two platforms installs the matching file, mode 755, records it, and keeps the ignore line', async () => {
     const sb = sandbox('pkg-bin-match');
     const p = toolPkg(sb, 'pkg-bin');
     const r = await installAs(sb, 'catalog/pkg-bin', APPLE);
@@ -59,26 +59,26 @@ describe.concurrent('the package binary lines', () => {
     expect(ignoreText(sb).trim().split('\n')).toEqual(['/modules/binmod/bin/tool']);
   });
 
-  it('[the-engine-r23, modules-r16] no matching platform refuses before any write, naming every platform the package ships', async () => {
+  it('[the-engine-r23, modules-r16] no matching platform refuses before any write, naming every platform the extension ships', async () => {
     const sb = sandbox('pkg-bin-nomatch');
     toolPkg(sb, 'pkg-bin');
     const before = treeState(sb);
     const r = await installAs(sb, 'catalog/pkg-bin', INTEL);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain(`the package ships no binary for ${INTEL}`);
+    expect(r.stderr).toContain(`the extension ships no binary for ${INTEL}`);
     expect(r.stderr).toContain(APPLE);
     expect(r.stderr).toContain(LINUX);
     expect(treeState(sb)).toBe(before);
     expect(existsSync(recordPath(sb, 'pkg-bin'))).toBe(false);
   });
 
-  it('[the-engine-r23, modules-r16] a matching platform whose file is absent refuses naming the package-root file', async () => {
+  it('[the-engine-r23, modules-r16] a matching platform whose file is absent refuses naming the extension-root file', async () => {
     const sb = sandbox('pkg-bin-missing');
     const p = toolPkg(sb, 'pkg-bin', 'binmod', [APPLE]);
     writeManifest(p, '1.0.0', [], [`modules/binmod/bin/tool ${APPLE} dist/missing`]);
     const r = await installAs(sb, 'catalog/pkg-bin', APPLE);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("the binary file 'dist/missing' is missing from the package root");
+    expect(r.stderr).toContain("the binary file 'dist/missing' is missing from the extension folder");
     expect(existsSync(recordPath(sb, 'pkg-bin'))).toBe(false);
     expect(existsSync(installed(sb))).toBe(false);
   });
@@ -104,7 +104,7 @@ describe.concurrent('the package binary lines', () => {
     const before = treeState(sb);
     const r = await installAs(sb, 'catalog/pkg-bin', APPLE);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('malformed package manifest: package-file: error: line ');
+    expect(r.stderr).toContain('malformed extension manifest: package-file: error: line ');
     expect(r.stderr).toContain('the binary installed path is relative to .contexture/extensions');
     expect(treeState(sb)).toBe(before);
   });
@@ -209,7 +209,7 @@ describe.concurrent('the package binary lines', () => {
     expect(listed).not.toContain('modules/binmod/bin/tool');
   });
 
-  it('[the-engine-r23, modules-r16] a fresh clone whose extension root is machine state bare-installs the clone machine\'s own file from the package source', async () => {
+  it('[the-engine-r23, modules-r16] a fresh clone whose extension root is machine state bare-installs the clone machine\'s own file from the extension source', async () => {
     const sb = sandbox('pkg-bin-clone');
     toolPkg(sb, 'pkg-bin');
     writeFileSync(join(sb, '.gitignore'), [
@@ -232,10 +232,10 @@ describe.concurrent('the package binary lines', () => {
       '!catalog/**',
       '',
     ].join('\n'));
-    writeFileSync(join(sb, '.contexture/config'), 'package.pkg-bin: ./catalog/pkg-bin\n');
+    writeFileSync(join(sb, '.contexture/config'), 'extension.pkg-bin: ./catalog/pkg-bin\n');
     expect((await git(sb, ['init', '-q'])).code).toBe(0);
     expect((await git(sb, ['add', '-A'])).code).toBe(0);
-    expect((await git(sb, ['commit', '-q', '-m', 'the package source and its declaration'])).code).toBe(0);
+    expect((await git(sb, ['commit', '-q', '-m', 'the extension source and its declaration'])).code).toBe(0);
     expect(existsSync(join(sb, '.contexture/extensions'))).toBe(false);
     for (const [target, platform] of [['clone-linux', LINUX], ['clone-apple', APPLE]] as const) {
       const clone = `${sb}-${target}`;
@@ -245,7 +245,7 @@ describe.concurrent('the package binary lines', () => {
       cpSync(join(sb, '.contexture/ctx'), join(clone, '.contexture/ctx'));
       chmodSync(join(clone, '.contexture/ctx'), 0o755);
       expect(existsSync(recordPath(clone, 'pkg-bin'))).toBe(false);
-      const bare = await ctx(clone, ['package', 'install'], { CTX_PLATFORM: platform });
+      const bare = await ctx(clone, ['extension', 'install'], { CTX_PLATFORM: platform });
       expect(bare.code, bare.stdout + bare.stderr).toBe(0);
       expect(readFileSync(installed(clone), 'utf8')).toContain(platform);
       expect(existsSync(recordPath(clone, 'pkg-bin'))).toBe(true);

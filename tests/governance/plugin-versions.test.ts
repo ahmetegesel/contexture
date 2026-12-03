@@ -25,12 +25,12 @@ const probe = (root: string, ...args: string[]): string | undefined => {
   return r.status === 0 ? r.stdout : undefined;
 };
 
-const READ = /\$(?:\{CTX_PACKAGE_ROOT(?::-)?\}|CTX_PACKAGE_ROOT)\/([\w.-]+(?:\/[\w.-]+)*)(?![\w./$-])/g;
-const GUARD = /\$\{CTX_PACKAGE_ROOT:-\}(?!"?\/)/g;
+const READ = /\$(?:\{CTX_EXTENSION_ROOT(?::-)?\}|CTX_EXTENSION_ROOT)\/([\w.-]+(?:\/[\w.-]+)*)(?![\w./$-])/g;
+const GUARD = /\$\{CTX_EXTENSION_ROOT:-\}(?!"?\/)/g;
 
 function census(body: string): Mention[] {
   return lines(body)
-    .filter((line) => line.includes('CTX_PACKAGE_ROOT'))
+    .filter((line) => line.includes('CTX_EXTENSION_ROOT'))
     .map((line): Mention => {
       if (/^\s*#/.test(line)) return { kind: 'comment', line, reads: [] };
       const reads: string[] = [];
@@ -41,13 +41,13 @@ function census(body: string): Mention[] {
           return '';
         })
         .replace(GUARD, '');
-      const kind = rest.includes('CTX_PACKAGE_ROOT') ? 'unread' : reads.length ? 'read' : 'quiet';
+      const kind = rest.includes('CTX_EXTENSION_ROOT') ? 'unread' : reads.length ? 'read' : 'quiet';
       return { kind, line, reads };
     });
 }
 
 function readers(root: string, plugin = '*'): string[] {
-  const r = git(root, 'grep', '--cached', '-l', '-F', 'CTX_PACKAGE_ROOT', '--', `:(glob)plugins/${plugin}/.contexture/**`, `:(glob)plugins/${plugin}/hooks/**`, ':(exclude,glob)**/*.md');
+  const r = git(root, 'grep', '--cached', '-l', '-F', 'CTX_EXTENSION_ROOT', '--', `:(glob)plugins/${plugin}/.contexture/**`, `:(glob)plugins/${plugin}/hooks/**`, ':(exclude,glob)**/*.md');
   if (r.status === 1) return [];
   if (r.status !== 0) throw new Error(`git grep in ${root}: rc ${r.status}: ${r.stderr}`);
   return lines(r.stdout);
@@ -120,7 +120,7 @@ describe.skipIf(real.need !== undefined && !PRERELEASE)(`the plugin versions on 
     expect(real.verdicts.filter((v) => v.red).map((v) => v.line)).toEqual([]);
   });
 
-  it('[plugins-r11] the payload scripts, which inherit a part hook environment, name the package root only as a guard, a comment, quoted text, or a literal read', () => {
+  it('[plugins-r11] the payload scripts, which inherit a part hook environment, name the extension folder only as a guard, a comment, quoted text, or a literal read', () => {
     const mentions = readers(ROOT).flatMap((f) => census(run(ROOT, 'show', `:${f}`)));
     expect(mentions.length).toBeGreaterThan(0);
     expect(mentions.filter((m) => m.kind === 'unread').map((m) => m.line)).toEqual([]);
@@ -128,22 +128,22 @@ describe.skipIf(real.need !== undefined && !PRERELEASE)(`the plugin versions on 
   });
 });
 
-describe.concurrent('the package root census', () => {
+describe.concurrent('the extension folder census', () => {
   it('[plugins-r11] a planted literal read yields its path, braced, bare, or behind the empty default guard', () => {
-    expect(census('cp "$CTX_PACKAGE_ROOT/docs/extra.md" "$CTX_ROOT/x"').map((m) => [m.kind, m.reads])).toEqual([['read', ['docs/extra.md']]]);
-    expect(census('seed=${CTX_PACKAGE_ROOT}/seed/a.md').map((m) => [m.kind, m.reads])).toEqual([['read', ['seed/a.md']]]);
-    expect(census('seed=${CTX_PACKAGE_ROOT:-}/seed/b.md').map((m) => [m.kind, m.reads])).toEqual([['read', ['seed/b.md']]]);
+    expect(census('cp "$CTX_EXTENSION_ROOT/docs/extra.md" "$CTX_ROOT/x"').map((m) => [m.kind, m.reads])).toEqual([['read', ['docs/extra.md']]]);
+    expect(census('seed=${CTX_EXTENSION_ROOT}/seed/a.md').map((m) => [m.kind, m.reads])).toEqual([['read', ['seed/a.md']]]);
+    expect(census('seed=${CTX_EXTENSION_ROOT:-}/seed/b.md').map((m) => [m.kind, m.reads])).toEqual([['read', ['seed/b.md']]]);
   });
 
   it('[plugins-r11] a guard, a comment, and quoted text read no path', () => {
-    const body = ['# the installer exports CTX_PACKAGE_ROOT', 'if [ -z "${CTX_PACKAGE_ROOT:-}" ]; then', "  echo 'CTX_PACKAGE_ROOT is not set' >&2"].join('\n');
+    const body = ['# the installer exports CTX_EXTENSION_ROOT', 'if [ -z "${CTX_EXTENSION_ROOT:-}" ]; then', "  echo 'CTX_EXTENSION_ROOT is not set' >&2"].join('\n');
     expect(census(body).map((m) => m.kind)).toEqual(['comment', 'quiet', 'quiet']);
   });
 
   it('[plugins-r11] a read the census cannot name reads unread', () => {
-    expect(census('cp "$CTX_PACKAGE_ROOT/$name" .').map((m) => m.kind)).toEqual(['unread']);
-    expect(census('cd "$CTX_PACKAGE_ROOT"').map((m) => m.kind)).toEqual(['unread']);
-    expect(census('cp "${CTX_PACKAGE_ROOT:-}"/docs/seed.md .').map((m) => m.kind)).toEqual(['unread']);
+    expect(census('cp "$CTX_EXTENSION_ROOT/$name" .').map((m) => m.kind)).toEqual(['unread']);
+    expect(census('cd "$CTX_EXTENSION_ROOT"').map((m) => m.kind)).toEqual(['unread']);
+    expect(census('cp "${CTX_EXTENSION_ROOT:-}"/docs/seed.md .').map((m) => m.kind)).toEqual(['unread']);
   });
 });
 
@@ -219,8 +219,8 @@ describe('the ship breath states in a sandbox repository', () => {
     const { dir, env, sh, write } = repository('plugin-versions');
     write('plugins/demo/manifest', manifest('1.0.0'));
     write(MODULE, '# summary: demo\n');
-    write('plugins/demo/.contexture/extensions/modules/demo/install', '#!/bin/sh\nseed=$CTX_PACKAGE_ROOT/docs/seed.md\nsh "$CTX_ROOT/.contexture/extensions/modules/demo/scripts/seed"\n');
-    write('plugins/demo/.contexture/extensions/modules/demo/scripts/seed', '#!/bin/sh\ncp "$CTX_PACKAGE_ROOT/docs/extra.md" "$CTX_ROOT/extra.md"\n');
+    write('plugins/demo/.contexture/extensions/modules/demo/install', '#!/bin/sh\nseed=$CTX_EXTENSION_ROOT/docs/seed.md\nsh "$CTX_ROOT/.contexture/extensions/modules/demo/scripts/seed"\n');
+    write('plugins/demo/.contexture/extensions/modules/demo/scripts/seed', '#!/bin/sh\ncp "$CTX_EXTENSION_ROOT/docs/extra.md" "$CTX_ROOT/extra.md"\n');
     write('plugins/demo/docs/seed.md', 'seed\n');
     write('plugins/demo/docs/extra.md', 'extra\n');
     write('plugins/demo/README.md', 'readme\n');
@@ -238,7 +238,7 @@ describe('the ship breath states in a sandbox repository', () => {
     note('tagged');
     write('plugins/demo/README.md', 'readme, changed\n');
     stage();
-    note('a package-root README change staged');
+    note('an extension-root README change staged');
     write('plugins/demo/docs/seed.md', 'seed, changed\n');
     stage();
     note('a hook-applied seed change staged');
@@ -249,7 +249,7 @@ describe('the ship breath states in a sandbox repository', () => {
     sh('reset', '-q', '--hard');
     write('plugins/demo/hooks/probe', '#!/bin/sh\nexit 0\n');
     stage();
-    note('a package-level hook change staged with the version unchanged');
+    note('an extension-level hook change staged with the version unchanged');
     sh('reset', '-q', '--hard');
     write(MODULE, '# summary: demo, changed\n');
     note('a payload edit left unstaged');
@@ -298,10 +298,10 @@ describe('the ship breath states in a sandbox repository', () => {
 
     expect(states).toEqual([
       ['tagged', 'green'],
-      ['a package-root README change staged', 'green'],
+      ['an extension-root README change staged', 'green'],
       ['a hook-applied seed change staged', 'demo 1.0.0 first shipped in v0.0.1, and its payload changed since: plugins/demo/docs/seed.md; bump plugins/demo/manifest'],
       ['a change staged to a file a script the hook runs applies', 'demo 1.0.0 first shipped in v0.0.1, and its payload changed since: plugins/demo/docs/extra.md; bump plugins/demo/manifest'],
-      ['a package-level hook change staged with the version unchanged', 'demo 1.0.0 first shipped in v0.0.1, and its payload changed since: plugins/demo/hooks/probe; bump plugins/demo/manifest'],
+      ['an extension-level hook change staged with the version unchanged', 'demo 1.0.0 first shipped in v0.0.1, and its payload changed since: plugins/demo/hooks/probe; bump plugins/demo/manifest'],
       ['a payload edit left unstaged', 'green'],
       ['a payload change staged with the version unchanged', `demo 1.0.0 first shipped in v0.0.1, and its payload changed since: ${MODULE}; bump plugins/demo/manifest`],
       ['the bump staged', 'green'],

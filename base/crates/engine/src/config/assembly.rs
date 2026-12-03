@@ -298,6 +298,17 @@ pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i
         Ok(e) => e,
         Err(l) => return say(2, l),
     };
+    if let Some((k, _)) = set.iter().find(|(k, _)| k.starts_with(b"package.")) {
+        return say(
+            1,
+            &q(&[
+                lbl,
+                b": error: '",
+                k,
+                b"' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name> (ERR_INVALID_ARGUMENT)",
+            ]),
+        );
+    }
     if !owner
         && (module.is_empty() || module == b"storage")
         && is_file(&q(&[ctx, b"/storage.conf"]))
@@ -323,7 +334,7 @@ pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i
             b"'",
         ]))
     };
-    for (k, _) in set.iter().filter(|(k, _)| !k.starts_with(b"package.")) {
+    for (k, _) in set.iter().filter(|(k, _)| !k.starts_with(b"extension.")) {
         let is_legacy = k.starts_with(b"session.storage.");
         if owner || !module.is_empty() {
             if !module.is_empty() {
@@ -353,7 +364,7 @@ pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i
         let f = full(r);
         let (val, src): (&[u8], &[u8]) = match (
             set.iter()
-                .find(|(k, _)| *k == f && !k.starts_with(b"package.")),
+                .find(|(k, _)| *k == f && !k.starts_with(b"extension.")),
             &r.k.default,
         ) {
             (Some((_, v)), _) => (v, b"config"),
@@ -404,7 +415,10 @@ fn local_key(k: &[u8]) -> bool {
 /// cfg_assembly_get: one key's effective value, or the refusal line and its exit code.
 fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
     if key.starts_with(b"package.") {
-        return Err((1, q(&[lbl, b": error: package declarations are managed by 'ctx package list' (ERR_INVALID_ARGUMENT)"])));
+        return Err((1, q(&[lbl, b": error: 'package.' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name> (ERR_INVALID_ARGUMENT)"])));
+    }
+    if key.starts_with(b"extension.") {
+        return Err((1, q(&[lbl, b": error: extension declarations are managed by 'ctx extension list' (ERR_INVALID_ARGUMENT)"])));
     }
     let Some(dot) = key.iter().rposition(|&c| c == b'.') else {
         return Err((
@@ -496,7 +510,7 @@ pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
                 out.extend_from_slice(&q(&[b",\"alias_of\":", &jq(&h.alias)]));
             }
             if !h.pkg.is_empty() {
-                out.extend_from_slice(&q(&[b",\"package\":", &jq(&h.pkg)]));
+                out.extend_from_slice(&q(&[b",\"extension\":", &jq(&h.pkg)]));
             }
             out.extend_from_slice(b",\"keys\":[");
             for (j, r) in ks.iter().enumerate() {
@@ -543,7 +557,7 @@ pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
                 &h.ns,
                 b" (alias of ",
                 &h.alias,
-                b" from package ",
+                b" from extension ",
                 &h.pkg,
                 b"):\n",
             ]));
@@ -885,20 +899,20 @@ usage:
 
 notes:
   ctx config is read only; change settings through their owning verbs:
-  ctx store config, ctx search config, ctx run config, ctx package, or ctx <module> config
+  ctx store config, ctx search config, ctx run config, ctx extension, or ctx <module> config
 ";
 
 fn verb_help(v: &[u8]) -> Option<&'static [u8]> {
     Some(match v {
         b"load" => b"usage: ctx config load [--module=<ns>] [--json]
-assembles effective workspace configuration from declared schemas and the workspace configuration; unset keys without defaults are omitted and package declarations are excluded
+assembles effective workspace configuration from declared schemas and the workspace configuration; unset keys without defaults are omitted and extension declarations are excluded
 --module=<ns>: limit output to one configuration namespace
 --json: emit one compact JSON object on stdout
 exit codes: 0 assembled (warnings for undeclared or legacy keys print on stderr without failing); 1 bad flag, unknown namespace, or malformed schema; 2 unreadable configuration or schema
 ",
         b"get" => b"usage: ctx config get <namespace>.<key>
-reads one effective configuration value from the workspace configuration or its schema default; package declarations are managed by ctx package list
-exit codes: 0 value printed; 1 unknown namespace, unknown key, unset key without default, or package.* query; 2 unreadable configuration
+reads one effective configuration value from the workspace configuration or its schema default; extension declarations are managed by ctx extension list
+exit codes: 0 value printed; 1 unknown namespace, unknown key, unset key without default, or package.* or extension.* query; 2 unreadable configuration
 ",
         b"schema" => b"usage: ctx config schema [<namespace>] [--json]
 shows declared configuration schemas, types, bounds, defaults, and descriptions across core and discovered modules
@@ -947,7 +961,7 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
             };
         }
         b"set" | b"unset" => {
-            return ctx_err(&q(&[b"config ", first, b": ctx config is read only; use the owning domain verb: ctx store config, ctx search config, ctx package, or ctx <module> config"]));
+            return ctx_err(&q(&[b"config ", first, b": ctx config is read only; use the owning domain verb: ctx store config, ctx search config, ctx extension, or ctx <module> config"]));
         }
         b"load" | b"get" | b"schema" => {}
         _ => {

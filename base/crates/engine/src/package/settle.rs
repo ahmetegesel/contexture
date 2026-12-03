@@ -1,6 +1,6 @@
-//! The package overlay's note: a feature install, an upgrade, a kept data take back, or an
+//! The extension overlay's note: a feature install, an upgrade, a kept data take back, or an
 //! uninstall writes its plan and stage on stable storage before its first move into the
-//! extension tree, and the next install, uninstall, or bare install of the package settles a
+//! extension tree, and the next install, uninstall, or bare install of the extension settles a
 //! dead run's note before its preflight: back to the recorded state when the record did not
 //! land, forward when it did. A live run's note is never touched; a note whose pid a later
 //! process took is read dead by its recorded start time, and one that cannot be told apart or
@@ -84,7 +84,7 @@ pub(crate) struct Read {
     pub note: Option<Note>,
 }
 
-/// This run's header: its kind, pid, start time, package, and workspace.
+/// This run's header: its kind, pid, start time, extension, and workspace.
 pub(crate) fn head(kind: &[u8], pkg: &[u8], ws: &[u8]) -> Head {
     let pid = std::process::id();
     let start = crate::children::start_of(pid as i32).unwrap_or_else(|| b"-".to_vec());
@@ -420,7 +420,7 @@ fn record(state: &[u8], pkg: &[u8]) -> Vec<u8> {
     q(&[state, b"/", pkg, b".files"])
 }
 
-/// A stage named with this run's pid cannot be a live run of the package: a settle runs before
+/// A stage named with this run's pid cannot be a live run of the extension: a settle runs before
 /// its caller makes its own stage.
 fn mine(pid: &[u8]) -> bool {
     pid == std::process::id().to_string().as_bytes()
@@ -438,13 +438,13 @@ fn swept_before_note(stage: &[u8], pid: &[u8], label: &[u8]) {
     );
 }
 
-/// Settle every dead stage of the package before the caller's preflight; a live stage is left,
+/// Settle every dead stage of the extension before the caller's preflight; a live stage is left,
 /// and a stage that cannot be settled refuses rc 2 naming the state and the rerun.
 pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[u8]) -> S<()> {
     if !is_dir(state) {
         return Ok(());
     }
-    let rerun = q(&[b"ctx package ", verb, b" ", pkg]);
+    let rerun = q(&[b"ctx extension ", verb, b" ", pkg]);
     let mut found: Vec<Vec<u8>> = names(state)
         .unwrap_or_default()
         .into_iter()
@@ -562,7 +562,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
             (b"install", true) => b"the record had landed, so the overlay was kept and its remaining steps finished",
             (b"install", false) => b"the record had not landed, so the overlay was rolled back to the recorded state",
             (_, true) => b"the record was gone, so the removal was finished",
-            _ => b"the record had not landed, so the removal was rolled back and the package stands as before",
+            _ => b"the record had not landed, so the removal was rolled back and the extension stands as before",
         };
         say(
             label,

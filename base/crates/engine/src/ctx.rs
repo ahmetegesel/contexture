@@ -117,7 +117,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         },
         Some(b"run") => crate::run::main(argv0, rest),
         Some(b"compose") => compose(&d, rest),
-        Some(b"package") => crate::package::verbs::main(&d, words),
+        Some(b"extension") => crate::package::verbs::main(&d, words),
+        Some(b"package") => {
+            put(To::Err, b"ctx package retired: use ctx extension\n");
+            1
+        }
         Some(b"search") => crate::search::main(argv0, rest),
         Some(b"config") => crate::config::assembly::verb(&d.dir, words),
         Some(b"_hooks") => crate::hooks::main(argv0, rest),

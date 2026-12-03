@@ -101,7 +101,7 @@ fn driver_pkg(ctx: &[u8], drv: &[u8]) -> Vec<u8> {
             }
         }
     }
-    b"<package>".to_vec()
+    b"<extension>".to_vec()
 }
 
 /// The hook's verdict before a write: Ok with the dangling driver's name when an unset of a
@@ -116,7 +116,7 @@ pub fn hook(unset: bool, key: &[u8], val: &[u8], ctx: &[u8]) -> Result<Option<Ve
                 return Ok(Some(old));
             }
         }
-        return fail(1, b"storage.driver belongs to the driver package lifecycle: install a driver package (ctx package install <package>) or uninstall it (ctx package uninstall <package>) to change it (ERR_INVALID_ARGUMENT)");
+        return fail(1, b"storage.driver belongs to the driver extension lifecycle: install a driver extension (ctx extension install <extension>) or uninstall it (ctx extension uninstall <extension>) to change it (ERR_INVALID_ARGUMENT)");
     }
     let Some(drv) = key_driver(ctx, key) else {
         return Ok(None);
@@ -171,7 +171,7 @@ pub fn hook(unset: bool, key: &[u8], val: &[u8], ctx: &[u8]) -> Result<Option<Ve
         }
         if ctx_storage::sys::find(&keys, br#""keys":[""#).is_some() {
             let pkg = driver_pkg(ctx, &drv);
-            return fail(1, &q(&[b"storage.", key, b" belongs to the driver '", &drv, b"', which holds data; to change it, uninstall its package (ctx package uninstall ", &pkg, b"), then install it again with the new setting (ctx package install ", &pkg, b" --driver-config=", key, b"=<value>) (ERR_INVALID_ARGUMENT)"]));
+            return fail(1, &q(&[b"storage.", key, b" belongs to the driver '", &drv, b"', which holds data; to change it, uninstall its extension (ctx extension uninstall ", &pkg, b"), then install it again with the new setting (ctx extension install ", &pkg, b" --driver-config=", key, b"=<value>) (ERR_INVALID_ARGUMENT)"]));
         }
         return fail(2, &q(&[b"listing the namespace '", ns, b"' through the driver '", &drv, b"' answered no key list, so whether it holds data cannot be read (ERR_STORAGE_READ)"]));
     }

@@ -50,17 +50,17 @@ function makePkg(
   return p;
 }
 
-describe.concurrent('ctx package catalog', () => {
+describe.concurrent('ctx extension catalog', () => {
   it('[the-engine-r22] empty catalog prints plain message rc 0, empty --names, and empty --json array', async () => {
     const sb = sandbox('empty');
     const before = treeState(sb);
-    const txt = await ctx(sb, 'package', 'catalog');
-    expect([txt.code, txt.stderr, txt.stdout]).toEqual([0, '', 'package catalog: no catalog packages found (.contexture/plugins/ and plugins/ hold none)\n']);
-    const names = await ctx(sb, 'package', 'catalog', '--names');
+    const txt = await ctx(sb, 'extension', 'catalog');
+    expect([txt.code, txt.stderr, txt.stdout]).toEqual([0, '', 'extension catalog: no catalog extensions found (.contexture/plugins/ and plugins/ hold none)\n']);
+    const names = await ctx(sb, 'extension', 'catalog', '--names');
     expect([names.code, names.stderr, names.stdout]).toEqual([0, '', '']);
-    const js = await ctx(sb, 'package', 'catalog', '--json');
+    const js = await ctx(sb, 'extension', 'catalog', '--json');
     expect([js.code, js.stderr]).toEqual([0, '']);
-    expect(JSON.parse(js.stdout)).toEqual({ packages: [] });
+    expect(JSON.parse(js.stdout)).toEqual({ extensions: [] });
     expect(treeState(sb)).toBe(before);
   });
 
@@ -72,19 +72,19 @@ describe.concurrent('ctx package catalog', () => {
     makePkg(join(sb, '.contexture/plugins'), 'alpha');
     makePkg(join(sb, 'plugins'), 'alpha');
 
-    const r = await ctx(sb, 'package', 'catalog', '--names');
+    const r = await ctx(sb, 'extension', 'catalog', '--names');
     expect([r.code, r.stderr, r.stdout]).toEqual([0, '', 'alpha\nzeta\n']);
     expect(existsSync(join(sb, 'probe-ran'))).toBe(false);
 
-    const conflict = await ctx(sb, 'package', 'catalog', '--names', '--json');
+    const conflict = await ctx(sb, 'extension', 'catalog', '--names', '--json');
     expect(conflict.code).toBe(1);
     expect(conflict.stderr).toContain('--names and --json cannot be used together');
 
-    const extra = await ctx(sb, 'package', 'catalog', '--names', 'extra');
+    const extra = await ctx(sb, 'extension', 'catalog', '--names', 'extra');
     expect(extra.code).toBe(1);
     expect(extra.stderr).toContain('unexpected argument');
 
-    const badFlag = await ctx(sb, 'package', 'catalog', '--bogus');
+    const badFlag = await ctx(sb, 'extension', 'catalog', '--bogus');
     expect(badFlag.code).toBe(1);
     expect(badFlag.stderr).toContain('unknown option');
   });
@@ -103,7 +103,7 @@ describe.concurrent('ctx package catalog', () => {
         body: [
           '#!/bin/sh',
           'if [ -t 0 ] || read -r _u; then echo "stdin-open" >&2; exit 9; fi',
-          'printf "all good from %s\\n" "$CTX_PACKAGE_NAME"',
+          'printf "all good from %s\\n" "$CTX_EXTENSION_NAME"',
           'exit 0',
           '',
         ].join('\n'),
@@ -128,10 +128,10 @@ describe.concurrent('ctx package catalog', () => {
     put(join(pluginsDir, 'broken/manifest'), '# summary: broken\n# requires: nope\n');
 
     expect((await install(sb, 'p-ready')).code).toBe(0);
-    writeFileSync(join(sb, '.contexture/config'), `${readFileSync(join(sb, '.contexture/config'), 'utf8')}package.p-partial: p-partial\n`);
+    writeFileSync(join(sb, '.contexture/config'), `${readFileSync(join(sb, '.contexture/config'), 'utf8')}extension.p-partial: p-partial\n`);
 
     const before = treeState(sb);
-    const txt = await ctx(sb, 'package', 'catalog');
+    const txt = await ctx(sb, 'extension', 'catalog');
     expect(txt.code).toBe(0);
     expect(txt.stderr).toContain("skipping 'broken'");
     expect(txt.stderr).not.toContain('.hidden');
@@ -145,15 +145,15 @@ describe.concurrent('ctx package catalog', () => {
     expect(txt.stdout).toContain('p-shadow (2.0.0, feature) [not installed] [probe: ready]');
     expect(txt.stdout).toContain('primary pitch');
     expect(txt.stdout).not.toContain('fallback pitch');
-    expect(txt.stdout).toContain('package catalog: 6 packages (1 installed, 2 ready, 0 partial, 0 unmet, 4 not run)');
+    expect(txt.stdout).toContain('extension catalog: 6 extensions (1 installed, 2 ready, 0 partial, 0 unmet, 4 not run)');
     for (const line of txt.stdout.split('\n')) expect(leaks(line)).toBe(false);
     expect(treeState(sb)).toBe(before);
 
-    const jsDefault = await ctx(sb, 'package', 'catalog', '--json');
+    const jsDefault = await ctx(sb, 'extension', 'catalog', '--json');
     expect(jsDefault.code).toBe(0);
-    expect(JSON.parse(jsDefault.stdout).packages.find((p: any) => p.name === 'p-ready').probe).toEqual({ status: 'not run', code: null, detail: '' });
+    expect(JSON.parse(jsDefault.stdout).extensions.find((p: any) => p.name === 'p-ready').probe).toEqual({ status: 'not run', code: null, detail: '' });
 
-    const live = await ctx(sb, 'package', 'catalog', '--probe');
+    const live = await ctx(sb, 'extension', 'catalog', '--probe');
     expect(live.code).toBe(0);
     expect(live.stdout).toContain('p-absent (1.0.0, feature, workflow) [not installed] [probe: ready]');
     expect(live.stdout).toContain('p-ready (1.0.0, feature, tools) [installed 1.0.0] [probe: ready]');
@@ -162,21 +162,21 @@ describe.concurrent('ctx package catalog', () => {
     expect(live.stdout).toContain('p-error (1.0.0, feature) [not installed] [probe: error]');
     expect(live.stdout).toContain('probe: rc 2: unexpected failure');
     expect(live.stdout).toContain('p-shadow (2.0.0, feature) [not installed] [probe: ready]');
-    expect(live.stdout).toContain('package catalog: 6 packages (1 installed, 3 ready, 1 partial, 1 unmet, 1 error)');
+    expect(live.stdout).toContain('extension catalog: 6 extensions (1 installed, 3 ready, 1 partial, 1 unmet, 1 error)');
     expect(treeState(sb)).toBe(before);
 
-    const js = await ctx(sb, 'package', 'catalog', '--probe', '--json');
+    const js = await ctx(sb, 'extension', 'catalog', '--probe', '--json');
     expect(js.code).toBe(0);
     const parsed = JSON.parse(js.stdout);
-    expect(parsed.packages).toHaveLength(6);
-    expect(parsed.packages.find((p: any) => p.name === 'p-shadow').version).toBe('2.0.0');
-    expect(parsed.packages.find((p: any) => p.name === 'p-ready').probe).toEqual({ status: 'ready', code: 0, detail: 'all good from p-ready' });
-    expect(parsed.packages.find((p: any) => p.name === 'p-partial').declared).toBe(true);
-    expect(parsed.packages.find((p: any) => p.name === 'p-error').probe).toEqual({ status: 'error', code: 2, detail: 'unexpected failure' });
+    expect(parsed.extensions).toHaveLength(6);
+    expect(parsed.extensions.find((p: any) => p.name === 'p-shadow').version).toBe('2.0.0');
+    expect(parsed.extensions.find((p: any) => p.name === 'p-ready').probe).toEqual({ status: 'ready', code: 0, detail: 'all good from p-ready' });
+    expect(parsed.extensions.find((p: any) => p.name === 'p-partial').declared).toBe(true);
+    expect(parsed.extensions.find((p: any) => p.name === 'p-error').probe).toEqual({ status: 'error', code: 2, detail: 'unexpected failure' });
 
-    const skipped = await ctx(sb, 'package', 'catalog', '--no-probe');
+    const skipped = await ctx(sb, 'extension', 'catalog', '--no-probe');
     expect(skipped.code).toBe(0);
-    expect(skipped.stdout).toContain('package catalog: 6 packages (1 installed, 2 ready, 0 partial, 0 unmet, 4 not run)');
+    expect(skipped.stdout).toContain('extension catalog: 6 extensions (1 installed, 2 ready, 0 partial, 0 unmet, 4 not run)');
   });
 
   it.skipIf(ROOT_USER)('[the-engine-r22] unreadable install record area refuses rc 2', async ({ onTestFinished }) => {
@@ -184,13 +184,13 @@ describe.concurrent('ctx package catalog', () => {
     const p = makePkg(join(sb, 'plugins'), 'p-one');
     expect((await install(sb, p)).code).toBe(0);
     chmodPlant(extPath(sb, '.state'), 0o000, 0o755, onTestFinished);
-    const r = await ctx(sb, 'package', 'catalog');
+    const r = await ctx(sb, 'extension', 'catalog');
     expect([r.code, r.stdout]).toEqual([2, '']);
     expect(r.stderr).toContain('the install record area cannot be read');
   });
 });
 
-describe.concurrent('ctx package info', () => {
+describe.concurrent('ctx extension info', () => {
   it('[the-engine-r22, modules-r16] inspects a catalog or path package in text and JSON, flags before or after, with zero internal leaks', async () => {
     const sb = sandbox('info');
     makePkg(join(sb, 'plugins'), 'feat', {
@@ -217,9 +217,9 @@ describe.concurrent('ctx package info', () => {
     });
 
     expect((await install(sb, join(sb, 'plugins/feat'))).code).toBe(0);
-    const txt = await ctx(sb, 'package', 'info', 'feat');
+    const txt = await ctx(sb, 'extension', 'info', 'feat');
     expect([txt.code, txt.stderr]).toEqual([0, '']);
-    expect(txt.stdout).toContain('package: feat');
+    expect(txt.stdout).toContain('extension: feat');
     expect(txt.stdout).toContain('root: .contexture/plugins/feat');
     expect(txt.stdout).toContain('version: 1.2.0');
     expect(txt.stdout).toContain('parts (under .contexture/extensions/): module: modules/m-feat');
@@ -228,18 +228,18 @@ describe.concurrent('ctx package info', () => {
     expect(txt.stdout).not.toContain('shadow line 1');
     for (const line of txt.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
-    const live = await ctx(sb, 'package', 'info', 'feat', '--probe');
+    const live = await ctx(sb, 'extension', 'info', 'feat', '--probe');
     expect([live.code, live.stderr]).toEqual([0, '']);
     expect(live.stdout).toContain('probe: ready\n  shadow line 1\n  shadow line 2');
     for (const line of live.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
-    const pathTxt = await ctx(sb, 'package', 'info', './plugins/feat', '--no-probe');
+    const pathTxt = await ctx(sb, 'extension', 'info', './plugins/feat', '--no-probe');
     expect([pathTxt.code, pathTxt.stderr]).toEqual([0, '']);
     expect(pathTxt.stdout).toContain('root: plugins/feat');
     expect(pathTxt.stdout).toContain('parts (under .contexture/extensions/): module: modules/m-feat');
     for (const line of pathTxt.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
-    const byPath = await ctx(sb, 'package', 'info', '--json', '--no-probe', './plugins/feat');
+    const byPath = await ctx(sb, 'extension', 'info', '--json', '--no-probe', './plugins/feat');
     expect([byPath.code, byPath.stderr]).toEqual([0, '']);
     const parsed = JSON.parse(byPath.stdout);
     expect(parsed).toMatchObject({
@@ -263,14 +263,14 @@ describe.concurrent('ctx package info', () => {
     });
   });
 
-  it('[the-engine-r22, the-engine-r23] inspects a driver package and handles error, missing, malformed, and usage refusals', async () => {
+  it('[the-engine-r22, the-engine-r23] inspects a driver extension and handles error, missing, malformed, and usage refusals', async () => {
     const sb = sandbox('info-errors');
     const drv = makePkg(join(sb, 'plugins'), 'drvpkg', {
       kind: 'driver',
       driver: 'customdrv',
       probe: { body: '#!/bin/sh\necho "boom"\nexit 7\n' },
     });
-    const r = await ctx(sb, 'package', 'info', 'drvpkg');
+    const r = await ctx(sb, 'extension', 'info', 'drvpkg');
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).toContain('root: plugins/drvpkg');
     expect(r.stdout).toContain('kind: driver');
@@ -279,11 +279,11 @@ describe.concurrent('ctx package info', () => {
     expect(r.stdout).toContain('probe: not run');
     for (const line of r.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
-    const live = await ctx(sb, 'package', 'info', 'drvpkg', '--probe');
+    const live = await ctx(sb, 'extension', 'info', 'drvpkg', '--probe');
     expect([live.code, live.stderr]).toEqual([0, '']);
     expect(live.stdout).toContain('probe: error (rc 7)\n  boom');
     for (const line of live.stdout.split('\n')) expect(leaks(line)).toBe(false);
-    const drvJson = await ctx(sb, 'package', 'info', 'drvpkg', '--json', '--no-probe');
+    const drvJson = await ctx(sb, 'extension', 'info', 'drvpkg', '--json', '--no-probe');
     expect([drvJson.code, drvJson.stderr]).toEqual([0, '']);
     expect(JSON.parse(drvJson.stdout)).toMatchObject({ kind: 'driver', driver: 'customdrv', format: 3 });
 
@@ -292,13 +292,13 @@ describe.concurrent('ctx package info', () => {
       extraManifest: ['part: rhythms rhythms'],
     });
     addFile(multiPkg, 'rhythms/work.md', '# work\nuse when: always\nactivation: auto\n1. DO: work\n');
-    const multiR = await ctx(sb, 'package', 'info', multiPkg);
+    const multiR = await ctx(sb, 'extension', 'info', multiPkg);
     expect([multiR.code, multiR.stderr]).toEqual([0, '']);
     expect(multiR.stdout).toContain(`root: ${multiPkg}`);
     expect(multiR.stdout).toContain('parts (under .contexture/extensions/): module: modules/m-multi, rhythms: rhythms');
     for (const line of multiR.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
-    const multiJsonR = await ctx(sb, 'package', 'info', '--json', multiPkg);
+    const multiJsonR = await ctx(sb, 'extension', 'info', '--json', multiPkg);
     expect([multiJsonR.code, multiJsonR.stderr]).toEqual([0, '']);
     const multiJson = JSON.parse(multiJsonR.stdout);
     expect(multiJson.parts).toEqual([
@@ -311,29 +311,29 @@ describe.concurrent('ctx package info', () => {
     const wsFoo = join(prefixWrap, 'foo');
     cpSync(sb, wsFoo, { recursive: true });
     const sibPkg = makePkg(join(prefixWrap, 'foobar'), 'sibpkg');
-    const sibR = await ctx(wsFoo, 'package', 'info', sibPkg, '--no-probe');
+    const sibR = await ctx(wsFoo, 'extension', 'info', sibPkg, '--no-probe');
     expect([sibR.code, sibR.stderr]).toEqual([0, '']);
     expect(sibR.stdout).toContain(`root: ${sibPkg}`);
     expect(sibR.stdout).not.toContain('root: bar/');
     for (const line of sibR.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
     makePkg(join(wsFoo, 'plugins'), 'slashpkg');
-    const slashR = await ctx(wsFoo, 'package', 'info', './plugins/slashpkg/', '--no-probe');
+    const slashR = await ctx(wsFoo, 'extension', 'info', './plugins/slashpkg/', '--no-probe');
     expect([slashR.code, slashR.stderr]).toEqual([0, '']);
     expect(slashR.stdout).toContain('root: plugins/slashpkg');
     for (const line of slashR.stdout.split('\n')) expect(leaks(line)).toBe(false);
 
-    expect((await ctx(sb, 'package', 'info')).code).toBe(1);
-    expect((await ctx(sb, 'package', 'info', '--bad')).code).toBe(1);
-    expect((await ctx(sb, 'package', 'info', 'drvpkg', 'extra')).code).toBe(1);
-    expect((await ctx(sb, 'package', 'info', 'absent')).code).toBe(1);
-    expect((await ctx(sb, 'package', 'info', './plugins/absent')).code).toBe(1);
+    expect((await ctx(sb, 'extension', 'info')).code).toBe(1);
+    expect((await ctx(sb, 'extension', 'info', '--bad')).code).toBe(1);
+    expect((await ctx(sb, 'extension', 'info', 'drvpkg', 'extra')).code).toBe(1);
+    expect((await ctx(sb, 'extension', 'info', 'absent')).code).toBe(1);
+    expect((await ctx(sb, 'extension', 'info', './plugins/absent')).code).toBe(1);
 
     const bad = newPkg(sb, 'badinfo');
     put(join(bad, 'manifest'), '# summary: s\n# requires: nope\n');
-    const badR = await ctx(sb, 'package', 'info', bad);
+    const badR = await ctx(sb, 'extension', 'info', bad);
     expect(badR.code).toBe(1);
-    expect(badR.stderr).toContain('malformed package manifest');
+    expect(badR.stderr).toContain('malformed extension manifest');
     expect(drv).toBeTruthy();
   });
 
@@ -342,7 +342,7 @@ describe.concurrent('ctx package info', () => {
     const p = makePkg(join(sb, 'plugins'), 'p-info');
     expect((await install(sb, p)).code).toBe(0);
     chmodPlant(recordPath(sb, 'p-info'), 0o000, 0o644, onTestFinished);
-    const r = await ctx(sb, 'package', 'info', 'p-info');
+    const r = await ctx(sb, 'extension', 'info', 'p-info');
     expect([r.code, r.stdout]).toEqual([2, '']);
     expect(r.stderr).toContain("the install record of 'p-info' cannot be read");
   });

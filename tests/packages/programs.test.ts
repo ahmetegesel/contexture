@@ -18,7 +18,7 @@ function pkgWith(sb: string, name: string, lines: readonly string[], files: Reco
   return p;
 }
 
-const install = (sb: string, pkg: string, path?: string): Promise<Run> => exec('./.contexture/ctx', ['package', 'install', pkg], { cwd: sb, env: path ? { PATH: path } : {}, timeout: 600_000 });
+const install = (sb: string, pkg: string, path?: string): Promise<Run> => exec('./.contexture/ctx', ['extension', 'install', pkg], { cwd: sb, env: path ? { PATH: path } : {}, timeout: 600_000 });
 
 describe.concurrent('the declared program check at install', () => {
   it('[modules-r16] a command line naming a bare word the PATH lacks refuses before any write, naming the word', async () => {
@@ -26,11 +26,11 @@ describe.concurrent('the declared program check at install', () => {
     const p = pkgWith(sb, 'gone', ['# command: run gonebin']);
     const r = await install(sb, p);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("the command 'run' runs 'gonebin', which is not on the PATH and the package's needs do not declare: add '# needs: gonebin'");
+    expect(r.stderr).toContain("the command 'run' runs 'gonebin', which is not on the PATH and the extension's needs do not declare: add '# needs: gonebin'");
     expect(existsSync(extPath(sb, 'modules/gone/module'))).toBe(false);
   });
 
-  it('[modules-r16] a filter line naming a bare word the package does not declare refuses, naming the needs line', async () => {
+  it('[modules-r16] a filter line naming a bare word the extension does not declare refuses, naming the needs line', async () => {
     const sb = sandbox('undeclared');
     const p = pkgWith(sb, 'shaped', ['# filter: shaped awk -f {module}/filters/shaped.awk'], {
       'filters/shaped.awk': '#!/usr/bin/awk -f\n{ print }\n',
@@ -38,7 +38,7 @@ describe.concurrent('the declared program check at install', () => {
     });
     const r = await install(sb, p);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("the filter 'shaped' runs 'awk', which the package's needs do not declare: add '# needs: awk'");
+    expect(r.stderr).toContain("the filter 'shaped' runs 'awk', which the extension's needs do not declare: add '# needs: awk'");
     expect(existsSync(extPath(sb, 'modules/shaped/module'))).toBe(false);
 
     // the green twin: the same line with the need declared installs
@@ -96,7 +96,7 @@ describe.concurrent('the declared program check at install', () => {
       'writeFileSync(process.env.CTX_ROOT + "/module-hook.json", JSON.stringify({',
       '  module: process.env.CTX_MODULE,',
       '  dir: process.env.CTX_MODULE_DIR,',
-      '  name: process.env.CTX_PACKAGE_NAME,',
+      '  name: process.env.CTX_EXTENSION_NAME,',
       '  stdin,',
       '}));',
       '',
@@ -111,7 +111,7 @@ describe.concurrent('the declared program check at install', () => {
     expect(built.stdin).toBe('');
   });
 
-  it('[modules-r16, modules-r13] a package hook in a non shell language is presence found and runs directly', async () => {
+  it('[modules-r16, modules-r13] an extension hook in a non shell language is presence found and runs directly', async () => {
     const sb = sandbox('node-package');
     const p = newPkg(sb, 'nodepkg');
     addModule(p, 'np');
@@ -121,7 +121,7 @@ describe.concurrent('the declared program check at install', () => {
         '#!/usr/bin/env node',
         'import { writeFileSync } from "node:fs";',
         'writeFileSync(process.env.CTX_ROOT + "/package-hook.json", JSON.stringify({',
-        '  name: process.env.CTX_PACKAGE_NAME,',
+        '  name: process.env.CTX_EXTENSION_NAME,',
         '  module: process.env.CTX_MODULE ?? null,',
         '  point: process.env.CTX_HOOK_POINT ?? null,',
         '}));',

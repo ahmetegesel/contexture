@@ -75,7 +75,7 @@ describe.concurrent('discovery over both module roots', () => {
     expect(generated).not.toContain('dash-law');
   });
 
-  it.each(['compose', 'package', 'search', 'config'])('CT-XR1 [the-engine-r2, modules-r6]: a valid module named %s warns in each root and never lists, since the engine builtin holds the name', async (name) => {
+  it.each(['compose', 'extension', 'package', 'search', 'config'])('CT-XR1 [the-engine-r2, modules-r6]: a valid module named %s warns in each root and never lists, since the engine builtin holds the name', async (name) => {
     const sb = engineSandbox(`discovery-${name}`);
     for (const root of ['modules', 'extensions'] as const) {
       writeModule(sb, root, name, { manifest: `# summary: a ${name} fixture module\n`, verbs: [verb('hi', 'say hi', 'echo hi')] });

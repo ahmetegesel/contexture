@@ -10,14 +10,14 @@ import { twinPkg } from '../support/twin';
 const sandbox = () => stage('posix', 'pkg-refuse');
 const manifestText = (lines: readonly string[]): string => lines.map((l) => `# ${l}\n`).join('');
 
-describe.concurrent('package-install: the manifest refusals at install', () => {
-  it('[the-engine-r23, modules-r16] a package without a manifest refuses rc1 naming it', async () => {
+describe.concurrent('extension-install: the manifest refusals at install', () => {
+  it('[the-engine-r23, modules-r16] an extension without a manifest refuses rc1 naming it', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkg-nomanifest');
     addModule(p, 'nomf');
     const r = await install(sb, p);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('no package manifest');
+    expect(r.stderr).toContain('no extension manifest');
   });
 
   it('[the-engine-r23, modules-r16] a manifest with requires refuses rc1 naming the rule', async () => {
@@ -61,18 +61,18 @@ describe.concurrent('package-install: the manifest refusals at install', () => {
     expect(r.stderr).toContain('is not declared as a module part');
   });
 
-  it('[the-engine-r23, modules-r16, modules-r15] a feature package carrying a driver path refuses rc1 naming the mismatch', async () => {
+  it('[the-engine-r23, modules-r16, modules-r15] a feature extension carrying a driver path refuses rc1 naming the mismatch', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkg-featuredriver');
     addFile(p, 'storage/drivers/hidden/driver', '#!/bin/sh\nexit 0', 0o755);
     writeFileSync(join(p, 'manifest'), manifestText(['summary: feature with a driver path', 'version: 1.0.0', 'kind: feature', 'part: laws storage/drivers/hidden/driver']));
     const r = await install(sb, p);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('a feature package carries no driver part');
+    expect(r.stderr).toContain('a feature extension carries no driver part');
   });
 });
 
-describe.concurrent('package-install: the collision classes', () => {
+describe.concurrent('extension-install: the collision classes', () => {
   it('[modules-r15, the-engine-r22] a core path refuses rc1 and writes nothing there', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkgcore');
@@ -87,14 +87,14 @@ describe.concurrent('package-install: the collision classes', () => {
   it.each([
     ['the record root', 'units', 'u/state.md'],
     ['the law sources', 'laws', 'planted.md'],
-  ])('[modules-r15, the-engine-r22] a package carrying %s refuses rc1 as a core path and writes nothing there', async (_, folder, file) => {
+  ])('[modules-r15, the-engine-r22] an extension carrying %s refuses rc1 as a core path and writes nothing there', async (_, folder, file) => {
     const sb = sandbox();
     const p = newPkg(sb, `pkg-${folder}`);
     addFile(p, 'rhythms/core.md', 'the core-path fixture rhythm');
     put(join(p, '.contexture', folder, file), 'x\n');
     const r = await installPkg(sb, p);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain(`core path refused: '${folder}' is part of the workspace (a package overlays the extension root only)`);
+    expect(r.stderr).toContain(`core path refused: '${folder}' is part of the workspace (an extension overlays the extension root only)`);
     expect(existsSync(join(sb, '.contexture', folder, file))).toBe(false);
   });
 
@@ -111,7 +111,7 @@ describe.concurrent('package-install: the collision classes', () => {
   it('[modules-r15, the-engine-r22] an existing non-recorded file refuses rc1 and keeps its bytes', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkgex');
-    addFile(p, 'rhythms/taken.md', 'the package rhythm');
+    addFile(p, 'rhythms/taken.md', 'the extension rhythm');
     put(extPath(sb, 'rhythms/taken.md'), 'the workspace rhythm\n');
     const r = await installPkg(sb, p);
     expect(r.code).toBe(1);
@@ -120,18 +120,18 @@ describe.concurrent('package-install: the collision classes', () => {
     expect(readFileSync(extPath(sb, 'rhythms/taken.md'), 'utf8')).toBe('the workspace rhythm\n');
   });
 
-  it("[modules-r15, the-engine-r22] another package's file refuses rc1 naming the recording package and keeps its bytes", async () => {
+  it("[modules-r15, the-engine-r22] another extension's file refuses rc1 naming the recording package and keeps its bytes", async () => {
     const sb = sandbox();
     const one = newPkg(sb, 'pkgshared1');
-    addFile(one, 'rhythms/shared.md', 'from package one');
+    addFile(one, 'rhythms/shared.md', 'from extension one');
     expect((await installPkg(sb, one)).code).toBe(0);
     const two = newPkg(sb, 'pkgshared2');
-    addFile(two, 'rhythms/shared.md', 'from package two');
+    addFile(two, 'rhythms/shared.md', 'from extension two');
     const r = await installPkg(sb, two);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("another package's file 'rhythms/shared.md' in the extension root (recorded by pkgshared1)");
+    expect(r.stderr).toContain("another extension's file 'rhythms/shared.md' in the extension root (recorded by pkgshared1)");
     expect(r.stderr).not.toContain('.contexture/');
-    expect(readFileSync(extPath(sb, 'rhythms/shared.md'), 'utf8')).toBe('from package one\n');
+    expect(readFileSync(extPath(sb, 'rhythms/shared.md'), 'utf8')).toBe('from extension one\n');
   });
 
   it.each([
@@ -141,8 +141,8 @@ describe.concurrent('package-install: the collision classes', () => {
     ['the store builtin', 'pkgbuiltinstore', 'store'],
     ['a reserved name', 'pkgreserved', 'refresh'],
     ['the compose builtin', 'pkgcompose', 'compose'],
-    ['the package builtin', 'pkgpackage', 'package'],
-  ])('[modules-r15, modules-r14] a module named after %s installs as <package>-<module>, saying the name', async (_label, pkg, module) => {
+    ['the extension builtin', 'pkgpackage', 'extension'],
+  ])('[modules-r15, modules-r14] a module named after %s installs as <extension>-<module>, saying the name', async (_label, pkg, module) => {
     const sb = sandbox();
     const p = newPkg(sb, pkg);
     addModule(p, module, true);
@@ -158,7 +158,7 @@ describe.concurrent('package-install: the collision classes', () => {
     expect(listing.stdout).toMatch(new RegExp(`^${pkg}-${module}\\t${pkg}-${module}$`, 'm'));
   });
 
-  it('[modules-r15] a module name clash with a workspace module installs as <package>-<module>', async () => {
+  it('[modules-r15] a module name clash with a workspace module installs as <extension>-<module>', async () => {
     const sb = sandbox();
     put(join(sb, '.contexture/modules/wsmod/module'), '# summary: a workspace fixture module\n');
     const p = newPkg(sb, 'pkgws');
@@ -171,37 +171,37 @@ describe.concurrent('package-install: the collision classes', () => {
     expect(existsSync(extPath(sb, 'modules/wsmod'))).toBe(false);
   });
 
-  it('[modules-r15] the automatic name lands on the package line, and a fresh clone reproduces it with a bare install', async () => {
+  it('[modules-r15] the automatic name lands on the extension line, and a fresh clone reproduces it with a bare install', async () => {
     const sb = sandbox();
     put(join(sb, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
     const p = newPkg(sb, 'pkgdocs');
     addModule(p, 'docs');
     expect((await installPkg(sb, p)).code).toBe(0);
-    const declared = readFileSync(join(sb, '.contexture/config'), 'utf8').split('\n').find((l) => l.startsWith('package.pkgdocs:'))!;
-    expect(declared).toBe('package.pkgdocs: ./catalog/pkgdocs --as=docs=pkgdocs-docs');
+    const declared = readFileSync(join(sb, '.contexture/config'), 'utf8').split('\n').find((l) => l.startsWith('extension.pkgdocs:'))!;
+    expect(declared).toBe('extension.pkgdocs: ./catalog/pkgdocs --as=docs=pkgdocs-docs');
     const clone = stage('posix', 'pkg-clone');
     put(join(clone, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
     cpSync(p, join(clone, 'catalog/pkgdocs'), { recursive: true });
     put(join(clone, '.contexture/config'), `${declared}\n`);
-    const bare = await exec('./.contexture/ctx', ['package', 'install'], { cwd: clone });
+    const bare = await exec('./.contexture/ctx', ['extension', 'install'], { cwd: clone });
     expect(bare.code).toBe(0);
     expect(bare.stderr).not.toMatch(/error|refus/);
     expect(existsSync(extPath(clone, 'modules/pkgdocs-docs/module'))).toBe(true);
     expect(recordText(clone, 'pkgdocs')).toMatch(/^module pkgdocs-docs docs$/m);
   });
 
-  it('[modules-r15] a bare install takes an automatic clash name onto a package line that lacked --as', async () => {
+  it('[modules-r15] a bare install takes an automatic clash name onto an extension line that lacked --as', async () => {
     const sb = sandbox();
     put(join(sb, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
     const p = newPkg(sb, 'pkgdocs');
     addModule(p, 'docs');
     writeManifest(p);
-    put(join(sb, '.contexture/config'), 'package.pkgdocs: ./catalog/pkgdocs\n');
-    const r = await exec('./.contexture/ctx', ['package', 'install'], { cwd: sb });
+    put(join(sb, '.contexture/config'), 'extension.pkgdocs: ./catalog/pkgdocs\n');
+    const r = await exec('./.contexture/ctx', ['extension', 'install'], { cwd: sb });
     expect(r.code).toBe(0);
     expect(r.stderr).not.toMatch(/error|refus/);
     expect(existsSync(extPath(sb, 'modules/pkgdocs-docs/module'))).toBe(true);
-    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('package.pkgdocs: ./catalog/pkgdocs --as=docs=pkgdocs-docs');
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('extension.pkgdocs: ./catalog/pkgdocs --as=docs=pkgdocs-docs');
   });
 
   it('[modules-r15, container-part] the automatic rename reaches module folders alone, never another part', async () => {
@@ -209,12 +209,12 @@ describe.concurrent('package-install: the collision classes', () => {
     put(join(sb, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
     const p = newPkg(sb, 'pkgparts');
     addModule(p, 'docs');
-    addFile(p, 'rhythms/docs.md', 'the package rhythm');
-    addFile(p, 'rhythms/docs', 'the package rhythm named exactly after the module');
+    addFile(p, 'rhythms/docs.md', 'the extension rhythm');
+    addFile(p, 'rhythms/docs', 'the extension rhythm named exactly after the module');
     expect((await installPkg(sb, p)).code).toBe(0);
     expect(existsSync(extPath(sb, 'modules/pkgparts-docs/module'))).toBe(true);
-    expect(readFileSync(extPath(sb, 'rhythms/docs.md'), 'utf8')).toBe('the package rhythm\n');
-    expect(readFileSync(extPath(sb, 'rhythms/docs'), 'utf8')).toBe('the package rhythm named exactly after the module\n');
+    expect(readFileSync(extPath(sb, 'rhythms/docs.md'), 'utf8')).toBe('the extension rhythm\n');
+    expect(readFileSync(extPath(sb, 'rhythms/docs'), 'utf8')).toBe('the extension rhythm named exactly after the module\n');
   });
 
   it('[modules-r15] a clashing module whose automatic name breaks the module name rule refuses naming --as', async () => {
@@ -277,7 +277,7 @@ describe.concurrent('package-install: the collision classes', () => {
     const p = newPkg(sb, 'pkgupper');
     addModule(p, name);
     const r = await installPkg(sb, p);
-    expect([r.code, r.stderr]).toEqual([1, `package-install: malformed module name '${name}': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit\n`]);
+    expect([r.code, r.stderr]).toEqual([1, `extension-install: malformed module name '${name}': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit\n`]);
     expect(existsSync(join(sb, '.contexture/extensions/.state/pkgupper.files'))).toBe(false);
   });
 
@@ -292,7 +292,7 @@ describe.concurrent('package-install: the collision classes', () => {
   });
 });
 
-describe.concurrent('package-install: the one driver name ahead of the extension root is posix (N16)', () => {
+describe.concurrent('extension-install: the one driver name ahead of the extension root is posix (N16)', () => {
   it('N16 [modules-r15]: a driver named posix refuses rc1 naming the core posix driver and writes nothing', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkgdriver');
@@ -304,7 +304,7 @@ describe.concurrent('package-install: the one driver name ahead of the extension
     expect(treeState(extPath(sb))).toBe(before);
   });
 
-  it('N16 [modules-r15, the-engine-r19]: a driver of the same name in a retired place (the storage core, the workspace drivers, a module) stands ahead of nothing, so the driver package installs', { timeout: 900_000 }, async () => {
+  it('N16 [modules-r15, the-engine-r19]: a driver of the same name in a retired place (the storage core, the workspace drivers, a module) stands ahead of nothing, so the driver extension installs', { timeout: 900_000 }, async () => {
     const sb = sandbox();
     for (const ahead of ['.contexture/storage/drivers/fakedrv/driver', '.contexture/drivers/fakedrv/driver', '.contexture/modules/m/drivers/fakedrv']) put(join(sb, ahead), '#!/bin/sh\nexit 0\n', 0o755);
     const p = twinPkg(sb, { name: 'pkgahead', driver: 'fakedrv' });

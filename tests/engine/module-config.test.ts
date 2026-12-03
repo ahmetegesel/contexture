@@ -94,7 +94,7 @@ describe.concurrent('the module config verb', () => {
     put(join(pkg, '.contexture/extensions/modules/memos/module'), '# config: owner\n# description:\n# A memos module with no code.\n');
     put(join(pkg, '.contexture/extensions/modules/memos/config'), 'retention: optional integer min 1 default 30\n  Days to retain.\n');
     writeManifest(pkg);
-    const install = await run(sb, ['package', 'install', pkg, '--as=memos=notes']);
+    const install = await run(sb, ['extension', 'install', pkg, '--as=memos=notes']);
     expect(install.code).toBe(0);
     expect(install.stderr).not.toContain('error');
 
@@ -102,7 +102,7 @@ describe.concurrent('the module config verb', () => {
     expect((await run(sb, ['notes', 'config', 'set', 'retention', '45'])).code).toBe(0);
     expect((await run(sb, ['config', 'get', 'notes.retention'])).stdout).toBe('45\n');
     expect((await run(sb, ['notes', 'config', 'load'])).stdout).toBe('notes.retention: 45\n');
-    expect((await run(sb, ['config', 'schema', 'notes'])).stdout).toBe('notes (alias of memos from package cfg-pkg):\n  retention: optional integer min 1 default 30\n    Days to retain.\n');
+    expect((await run(sb, ['config', 'schema', 'notes'])).stdout).toBe('notes (alias of memos from extension cfg-pkg):\n  retention: optional integer min 1 default 30\n    Days to retain.\n');
     expect((await run(sb, ['notes', 'help', 'config'])).stdout).toContain('ctx notes config: module configuration');
     const original = await run(sb, ['memos', 'config']);
     expect(original.code).toBe(1);

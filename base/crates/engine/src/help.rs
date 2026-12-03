@@ -304,7 +304,7 @@ impl<'a> Help<'a> {
         self.verbs(md).iter().any(|v| v == verb)
     }
 
-    /// The note an aliased module carries: ' (alias of <original> from package <package>)'.
+    /// The note an aliased module carries: ' (alias of <original> from extension <extension>)'.
     fn alias_note(&self, m: &[u8]) -> Vec<u8> {
         match alias_of(self.d, m) {
             Some((o, p))
@@ -313,7 +313,7 @@ impl<'a> Help<'a> {
                     .chain(&p)
                     .any(|&c| matches!(c, b' ' | b'\t' | b'\n')) =>
             {
-                q(&[b" (alias of ", &o, b" from package ", &p, b")"])
+                q(&[b" (alias of ", &o, b" from extension ", &p, b")"])
             }
             _ => Vec::new(),
         }

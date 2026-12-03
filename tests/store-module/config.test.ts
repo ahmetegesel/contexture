@@ -57,7 +57,7 @@ describe.concurrent('ctx store config', () => {
       expect(section).toMatch(new RegExp(`^ {2}ctx store config ${s}( |$)`, 'm'));
       for (const flag of ['--help', '-h']) expect((await run(sb, ['store', 'config', s, flag])).stdout).toBe(section);
     }
-    expect((await run(sb, ['store', 'help', 'config', 'set'])).stdout).toContain('the driver belongs to the driver package lifecycle');
+    expect((await run(sb, ['store', 'help', 'config', 'set'])).stdout).toContain('the driver belongs to the driver extension lifecycle');
     expect((await run(sb, ['store', 'config'])).stdout).not.toMatch(/^ {2}help /m);
     for (const args of [['store', 'config', 'help'], ['store', 'config', 'help', '--help'], ['store', 'help', 'config', 'help']]) {
       const r = await run(sb, args);
@@ -123,10 +123,10 @@ describe.concurrent('ctx store config', () => {
     expect((await run(sb, ['store', 'config', 'get', 'cache_mb'])).stdout).toBe('64\n');
   });
 
-  it('[store-r-0s40c] refuses set and unset of driver rc 1 before any write, naming the driver package lifecycle, while get, load, and schema still answer driver', async () => {
+  it('[store-r-0s40c] refuses set and unset of driver rc 1 before any write, naming the driver extension lifecycle, while get, load, and schema still answer driver', async () => {
     const sb = stage('posix', 'store-config-driver');
     writeFakeDriver(sb, 'alt', true);
-    const refusal = 'ctx store config: error: storage.driver belongs to the driver package lifecycle: install a driver package (ctx package install <package>) or uninstall it (ctx package uninstall <package>) to change it (ERR_INVALID_ARGUMENT)\n';
+    const refusal = 'ctx store config: error: storage.driver belongs to the driver extension lifecycle: install a driver extension (ctx extension install <extension>) or uninstall it (ctx extension uninstall <extension>) to change it (ERR_INVALID_ARGUMENT)\n';
     const fingerprint = () => treeState(sb).split('\n').filter((l) => !l.startsWith('.contexture/tmp/')).join('\n');
 
     for (const conf of [undefined, 'storage.driver: alt\n', 'storage.driver: posix\n']) {
@@ -153,7 +153,7 @@ describe.concurrent('ctx store config', () => {
     expect((await run(sb, ['store', 'config', 'get', 'driver'])).stdout).toBe('posix\n');
   });
 
-  it('[store-r-0s40c] refuses a change of an installed driver package\'s setting while its driver holds data, rc 2 while the storage is being moved or a listing fails; the value in force, an absent key, and a driver holding nothing land', async () => {
+  it('[store-r-0s40c] refuses a change of an installed driver extension\'s setting while its driver holds data, rc 2 while the storage is being moved or a listing fails; the value in force, an absent key, and a driver holding nothing land', async () => {
     const sb = stage('posix', 'store-config-held');
     const dir = join(sb, '.contexture/extensions/storage/drivers/held');
     const card = '{"version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"exact match"}]}';
@@ -178,7 +178,7 @@ describe.concurrent('ctx store config', () => {
     expect(text()).toBe('storage.location: there\n');
 
     writeFileSync(flag, '');
-    const holds = "ctx store config: error: storage.location belongs to the driver 'held', which holds data; to change it, uninstall its package (ctx package uninstall <package>), then install it again with the new setting (ctx package install <package> --driver-config=location=<value>) (ERR_INVALID_ARGUMENT)\n";
+    const holds = "ctx store config: error: storage.location belongs to the driver 'held', which holds data; to change it, uninstall its extension (ctx extension uninstall <extension>), then install it again with the new setting (ctx extension install <extension> --driver-config=location=<value>) (ERR_INVALID_ARGUMENT)\n";
     for (const args of [['set', 'location', 'elsewhere'], ['unset', 'location']]) {
       const r = await cfg(...args);
       expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([1, '', holds]);
@@ -192,7 +192,7 @@ describe.concurrent('ctx store config', () => {
 
     put(join(sb, '.contexture/extensions/.state/storage-held.files'), 'package storage-held\nversion 1.0.0\nkind driver\ndriver held\n');
     const named = await cfg('set', 'location', 'elsewhere');
-    expect([named.code, named.stdout, named.stderr]).toEqual([1, '', holds.replaceAll('<package>', 'storage-held')]);
+    expect([named.code, named.stdout, named.stderr]).toEqual([1, '', holds.replaceAll('<extension>', 'storage-held')]);
 
     writeFileSync(failing, '');
     const blind = await cfg('set', 'location', 'elsewhere');
@@ -293,12 +293,12 @@ describe.concurrent('ctx store config', () => {
     writeFileSync(join(sb, '.contexture/storage.conf'), 'storage.driver: alt\n');
     const fromConf = await run(sb, ['store', 'config', 'set', 'driver', 'posix']);
     expect([fromConf.code, fromConf.stdout]).toEqual([1, '']);
-    expect(fromConf.stderr).toContain('belongs to the driver package lifecycle');
+    expect(fromConf.stderr).toContain('belongs to the driver extension lifecycle');
 
     writeFileSync(join(sb, '.contexture/config'), 'session.storage.driver: alt\n');
     const fromLegacy = await run(sb, ['store', 'config', 'set', 'driver', 'posix']);
     expect([fromLegacy.code, fromLegacy.stdout]).toEqual([1, '']);
-    expect(fromLegacy.stderr).toContain('belongs to the driver package lifecycle');
+    expect(fromLegacy.stderr).toContain('belongs to the driver extension lifecycle');
     expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toBe('session.storage.driver: alt\n');
   });
 });

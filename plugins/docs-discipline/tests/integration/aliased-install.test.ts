@@ -14,7 +14,7 @@ const conventions = (): string => readFileSync(join(SAMPLE, 'docs/workspace/conv
 let installed: Run;
 beforeAll(async () => {
   ws = stage('posix', 'docs-alias');
-  installed = await ctx(['package', 'install', '--as=docs=corpus', PLUGIN]);
+  installed = await ctx(['extension', 'install', '--as=docs=corpus', PLUGIN]);
 });
 
 describe('the docs module installed under an alias', { concurrent: false }, () => {
@@ -65,7 +65,7 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
     const copy = join(ws, 'catalog/docs-copy');
     cpSync(MODULE, join(copy, '.contexture/extensions/modules/docs'), { recursive: true, filter: (src) => src !== join(MODULE, 'laws') });
     writeFileSync(join(copy, 'manifest'), '# summary: a module only copy of the docs module\n# version: 1.0.0\n# kind: feature\n# needs: sh\n# part: module modules/docs\n');
-    const plain = await ctx(['package', 'install', copy]);
+    const plain = await ctx(['extension', 'install', copy]);
     expect(plain.code, plain.stderr).toBe(0);
     expect((await ctx(['docs', 'query', 'workspace', 'conventions'])).code).toBe(1);
     const w = await ctx(['docs', 'write', 'workspace', 'conventions'], conventions());

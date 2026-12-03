@@ -1,8 +1,8 @@
-//! package-install <package-root>: the package overlay installer behind ctx package install,
-//! run only on the human's go at the act. It overlays the package's .contexture/extensions
-//! tree, records it in .contexture/extensions/.state/<package>.files, takes back the kept data
+//! extension-install <extension-root>: the extension overlay installer behind ctx extension install,
+//! run only on the human's go at the act. It overlays the extension's .contexture/extensions
+//! tree, records it in .contexture/extensions/.state/<extension>.files, takes back the kept data
 //! of a returning module, runs each module part hook (its own module's tag and folder) and the
-//! package install hook, and recomposes the law layer; a driver package moves the record into
+//! extension install hook, and recomposes the law layer; a driver extension moves the record into
 //! its driver. Refusals rc 1, environment and I/O rc 2 with the install rolled back whole,
 //! 129, 130, 143 on a signal (docs/modules.md, docs/the-engine.md).
 
@@ -25,7 +25,7 @@ use super::{
 use crate::config::schema::Key;
 use crate::discovery::{is_builtin, name_ok, Reserved};
 
-const L: &[u8] = b"package-install";
+const L: &[u8] = b"extension-install";
 
 fn pkg_name_ok(n: &[u8]) -> bool {
     !n.is_empty()
@@ -38,7 +38,7 @@ fn segs(p: &[u8]) -> Vec<&[u8]> {
     p.split(|&c| c == b'/').collect()
 }
 
-/// A copied binary runs on the host, whatever mode the package source lost: 0755, or nothing to
+/// A copied binary runs on the host, whatever mode the extension source lost: 0755, or nothing to
 /// do where the platform keeps no mode.
 #[cfg(unix)]
 fn executable(p: &[u8]) {
@@ -79,7 +79,7 @@ struct In {
     kept_return: Vec<(Vec<u8>, Vec<u8>)>,
     newpaths: Vec<Vec<u8>>,
     /// the matching '# binary:' lines: the installed path relative to the extension tree (the
-    /// module's installed name applied) and the package-root file
+    /// module's installed name applied) and the extension-root file
     bins: Vec<(Vec<u8>, Vec<u8>)>,
     /// the extension root's ignore file as it stood before this run wrote it, None when it was
     /// absent; a rollback puts it back
@@ -159,7 +159,7 @@ impl In {
             .unwrap_or_default()
     }
 
-    /// The package another install record names for a recorded path (or path prefix).
+    /// The extension another install record names for a recorded path (or path prefix).
     fn other(&self, p: &[u8], prefix: bool) -> Option<Vec<u8>> {
         if !is_dir(&self.state_root) {
             return None;
@@ -207,7 +207,7 @@ impl In {
                 why,
                 b", so its verbs would not read the kept keys; install the version that kept it (",
                 &v,
-                b"), or delete the kept data first: ctx package uninstall ",
+                b"), or delete the kept data first: ctx extension uninstall ",
                 &self.pkg,
                 b" --delete-data",
             ]),
@@ -239,12 +239,12 @@ impl In {
 
     fn run(&mut self, root: &[u8], args: &[OsString]) -> S<()> {
         let [arg] = args else {
-            say(L, b"usage: package-install <package-root>");
+            say(L, b"usage: extension-install <extension-root>");
             return Err(Stop::Exit(1));
         };
         let arg = os_bytes(arg);
         if !is_dir(&arg) {
-            return Err(die(L, 1, &q(&[b"no package root at ", &arg])));
+            return Err(die(L, 1, &q(&[b"no extension folder at ", &arg])));
         }
         self.pkg_root = enter(&arg).ok_or_else(|| die(L, 2, &q(&[b"cannot resolve ", &arg])))?;
         self.pkg = self
@@ -258,7 +258,7 @@ impl In {
                 L,
                 1,
                 &q(&[
-                    b"malformed package name '",
+                    b"malformed extension name '",
                     &self.pkg,
                     b"' (letters, digits, dot, underscore, hyphen; not starting with a dot)",
                 ]),
@@ -284,7 +284,7 @@ impl In {
             return Err(die(
                 L,
                 1,
-                b"malformed package: .contexture is not a directory",
+                b"malformed extension: .contexture is not a directory",
             ));
         }
         if is_dir(&pc) {
@@ -311,13 +311,13 @@ impl In {
                         q(&[
                             b"core path refused: '",
                             &b,
-                            b"' is part of the workspace (a package overlays the extension root only)",
+                            b"' is part of the workspace (an extension overlays the extension root only)",
                         ])
                     } else {
                         q(&[
                             b"path outside the extension root: '",
                             &b,
-                            b"' (a package overlays the extension root only)",
+                            b"' (an extension overlays the extension root only)",
                         ])
                     },
                 ));
@@ -329,9 +329,9 @@ impl In {
                 L,
                 1,
                 &q(&[
-                    b"no extension payload in package '",
+                    b"no extension payload in extension '",
                     &self.pkg,
-                    b"'; name a package root holding an extension tree",
+                    b"'; name an extension folder holding an extension tree",
                 ]),
             ));
         }
@@ -342,7 +342,7 @@ impl In {
                     L,
                     1,
                     &q(&[
-                        b"malformed package hook: hooks/",
+                        b"malformed extension hook: hooks/",
                         h,
                         b" is not a regular file",
                     ]),
@@ -430,9 +430,9 @@ impl In {
                 L,
                 1,
                 &q(&[
-                    b"no package manifest at ",
+                    b"no extension manifest at ",
                     &mf,
-                    b" (a package declares summary, version, kind, and parts)",
+                    b" (an extension declares summary, version, kind, and parts)",
                 ]),
             ));
         }
@@ -440,11 +440,11 @@ impl In {
             die(
                 L,
                 1,
-                &q(&[b"malformed package manifest: package-file: error: ", &e]),
+                &q(&[b"malformed extension manifest: package-file: error: ", &e]),
             )
         })?;
         if self.m.parts.is_empty() {
-            return Err(die(L, 1, b"the package manifest declares no parts"));
+            return Err(die(L, 1, b"the extension manifest declares no parts"));
         }
         let old = env_bytes("CTX_PACKAGE_OLD");
         if !matches!(old.as_slice(), b"" | b"backup" | b"delete") {
@@ -463,9 +463,9 @@ impl In {
                 L,
                 1,
                 &q(&[
-                    b"--driver-config sets a driver package's setting, and '",
+                    b"--driver-config sets a driver extension's setting, and '",
                     &self.pkg,
-                    b"' is a feature package",
+                    b"' is a feature extension",
                 ]),
             ));
         }
@@ -501,7 +501,7 @@ impl In {
         Ok(())
     }
 
-    /// The host checks before any write: the package's # os: line against this machine and
+    /// The host checks before any write: the extension's # os: line against this machine and
     /// every declared need, refused naming the need and what the machine has.
     fn host_ok(&mut self) -> S<()> {
         let host = needs::platform();
@@ -513,7 +513,7 @@ impl In {
                 &q(&[
                     b"this host runs ",
                     host,
-                    b", and the package supports ",
+                    b", and the extension supports ",
                     &list.join(&b", "[..]),
                     b" (its # os: line)",
                 ]),
@@ -533,7 +533,7 @@ impl In {
     }
 
     /// Every module part's declared command, hook, and filter lines: a bare program word comes
-    /// from the PATH and must be a declared need of its package, so the install refuses an
+    /// from the PATH and must be a declared need of its extension, so the install refuses an
     /// undeclared word and a word the PATH lacks before any write.
     fn programs_ok(&mut self) -> S<()> {
         let payload = q(&[&self.pkg_root, b"/.contexture/extensions"]);
@@ -580,7 +580,7 @@ impl In {
                             b"', which is not on the PATH",
                         ])
                     } else {
-                        q(&[b"the ", kind, b" '", &label, b"' runs '", &program, b"', which is not on the PATH and the package's needs do not declare: add '# needs: ", &program, b"'"])
+                        q(&[b"the ", kind, b" '", &label, b"' runs '", &program, b"', which is not on the PATH and the extension's needs do not declare: add '# needs: ", &program, b"'"])
                     }
                 } else if !declared {
                     q(&[
@@ -590,7 +590,7 @@ impl In {
                         &label,
                         b"' runs '",
                         &program,
-                        b"', which the package's needs do not declare: add '# needs: ",
+                        b"', which the extension's needs do not declare: add '# needs: ",
                         &program,
                         b"'",
                     ])
@@ -603,7 +603,7 @@ impl In {
         Ok(())
     }
 
-    /// A feature package's declared probe at install: 1 refuses, 3 installs with a warning
+    /// A feature extension's declared probe at install: 1 refuses, 3 installs with a warning
     /// naming the partial line, any other failure refuses rc 2.
     fn feature_probe(&mut self) -> S<()> {
         if self.m.probe.is_empty() {
@@ -618,7 +618,7 @@ impl In {
                 L,
                 1,
                 &q(&[
-                    b"the package's readiness probe answers that this host cannot run it: ",
+                    b"the extension's readiness probe answers that this host cannot run it: ",
                     &line,
                 ]),
             )),
@@ -626,7 +626,7 @@ impl In {
                 say(
                     L,
                     &q(&[
-                        b"warning: the package's readiness probe answers partial: ",
+                        b"warning: the extension's readiness probe answers partial: ",
                         &first_raw(&out),
                         b" (installing)",
                     ]),
@@ -637,7 +637,7 @@ impl In {
                 L,
                 2,
                 &q(&[
-                    b"the package's readiness probe failed (rc ",
+                    b"the extension's readiness probe failed (rc ",
                     rc.to_string().as_bytes(),
                     b"): ",
                     &line,
@@ -650,14 +650,14 @@ impl In {
         let mut specials = Vec::new();
         let mut files = Vec::new();
         if !walk(&self.payload, b".", &mut specials, &mut files) {
-            return Err(die(L, 2, b"cannot read the package payload"));
+            return Err(die(L, 2, b"cannot read the extension payload"));
         }
         if let Some(s) = specials.first() {
             return Err(die(
                 L,
                 1,
                 &q(&[
-                    b"the package carries a non-regular file: ",
+                    b"the extension carries a non-regular file: ",
                     s,
                     b" (only files and directories install)",
                 ]),
@@ -669,7 +669,7 @@ impl In {
             return Err(die(
                 L,
                 1,
-                b"the package's extension payload is empty; add an extension tree to the package",
+                b"the extension's extension payload is empty; add an extension tree to the extension",
             ));
         }
         if let Some(p) = self.files.iter().find(|p| {
@@ -698,7 +698,7 @@ impl In {
         }
         for (t, p) in &self.m.parts {
             if p.is_empty() {
-                return Err(die(L, 1, b"the package manifest carries an empty part"));
+                return Err(die(L, 1, b"the extension manifest carries an empty part"));
             }
             let src = q(&[&self.payload, b"/", p]);
             if !exists(&src) {
@@ -776,7 +776,7 @@ impl In {
                 ));
             }
         } else if !self.drivers.is_empty() {
-            return Err(die(L, 1, b"a feature package carries no driver part"));
+            return Err(die(L, 1, b"a feature extension carries no driver part"));
         }
         self.module_checks()?;
         self.roots()?;
@@ -786,7 +786,7 @@ impl In {
     }
 
     /// Whether an installed module name is taken: a builtin, a reserved name, a workspace module,
-    /// another package's module or file, or data another package kept (this package's own kept
+    /// another extension's module or file, or data another extension kept (this extension's own kept
     /// data of the same module aside).
     fn name_taken(&self, n: &[u8], orig: &[u8]) -> bool {
         if is_builtin(n) || Reserved::load().has(n) {
@@ -811,7 +811,7 @@ impl In {
         false
     }
 
-    /// The automatic name of a clashing newcomer: <package>-<module>, when it meets the module
+    /// The automatic name of a clashing newcomer: <extension>-<module>, when it meets the module
     /// name rule and nothing holds it; else the refusal names --as.
     fn auto_name(&mut self, m: &[u8], aliases: &mut Vec<(Vec<u8>, Vec<u8>)>) -> S<()> {
         let cand = q(&[&self.pkg, b"-", m]);
@@ -875,7 +875,7 @@ impl In {
                 return Err(die(
                     L,
                     1,
-                    &q(&[b"--as names no module of the package: '", am, b"'"]),
+                    &q(&[b"--as names no module of the extension: '", am, b"'"]),
                 ));
             }
             if aliases.iter().any(|(o, _)| o == am) {
@@ -925,7 +925,7 @@ impl In {
                             &km,
                             b"=",
                             &kn,
-                            b" (or delete the kept data first: ctx package uninstall ",
+                            b" (or delete the kept data first: ctx extension uninstall ",
                             &self.pkg,
                             b" --delete-data)",
                         ]),
@@ -971,7 +971,7 @@ impl In {
                 L,
                 1,
                 &q(&[
-                    b"two modules of the package would install as '",
+                    b"two modules of the extension would install as '",
                     w[0],
                     b"' (name each with its own --as=<module>=<name>)",
                 ]),
@@ -1032,7 +1032,7 @@ impl In {
                     &dn,
                     b"', ",
                     &super::keys_text(&dc),
-                    b") undeclared; uninstall the package with --keep-data or --delete-data as the human answers, then install it",
+                    b") undeclared; uninstall the extension with --keep-data or --delete-data as the human answers, then install it",
                 ]),
             ));
         }
@@ -1117,7 +1117,7 @@ impl In {
                         &q(&[
                             b"module name '",
                             mname,
-                            b"' holds data that package '",
+                            b"' holds data that extension '",
                             &kp,
                             b"' kept at its uninstall (install it under another name: ",
                             &other,
@@ -1134,7 +1134,7 @@ impl In {
                             L,
                             1,
                             &q(&[
-                                b"another package's module '",
+                                b"another extension's module '",
                                 mname,
                                 b"' (recorded by ",
                                 &o,
@@ -1175,7 +1175,7 @@ impl In {
     }
 
     /// The storage roots: a root another installed module resolves to, kept data holds, or two
-    /// modules of the package share refuses naming --as; an unread root cannot be checked.
+    /// modules of the extension share refuses naming --as; an unread root cannot be checked.
     fn roots(&mut self) -> S<()> {
         let sd = placed(&q(&[&self.ws, b"/.contexture/storage/scripts/store-data"]));
         let has_data = self.files.iter().any(|p| {
@@ -1226,7 +1226,7 @@ impl In {
         let (rc, new_rows, new_err) = ctx_storage::store_data::call(&sw, &[b"--list"]);
         if rc != 0 {
             let rc = if rc == 1 { 1 } else { 2 };
-            return Err(die(L, rc, &q(&[b"a module data file of the package cannot be read, so its storage roots cannot be checked (", &why(&new_err), b")"])));
+            return Err(die(L, rc, &q(&[b"a module data file of the extension cannot be read, so its storage roots cannot be checked (", &why(&new_err), b")"])));
         }
         let mut own: Vec<Vec<u8>> = Vec::new();
         if self.have_record {
@@ -1286,7 +1286,7 @@ impl In {
                     L,
                     2,
                     &q(&[
-                        b"the data package '",
+                        b"the data extension '",
                         &lkp,
                         b"' kept under namespace '",
                         &lns,
@@ -1376,7 +1376,7 @@ impl In {
                     L,
                     1,
                     &q(&[
-                        b"two modules of the package would store under the root '",
+                        b"two modules of the extension would store under the root '",
                         &cr,
                         b"', '",
                         m,
@@ -1400,7 +1400,7 @@ impl In {
                         &cr,
                         b"', which holds the data of namespace '",
                         &co,
-                        b"' that package '",
+                        b"' that extension '",
                         &ckp,
                         b"' kept at its uninstall",
                         &as_,
@@ -1459,11 +1459,11 @@ impl In {
                             L,
                             1,
                             &q(&[
-                                b"another package's driver '",
+                                b"another extension's driver '",
                                 d,
                                 b"' (recorded by ",
                                 &o,
-                                b"); uninstall that package first",
+                                b"); uninstall that extension first",
                             ]),
                         ));
                     }
@@ -1573,7 +1573,7 @@ impl In {
                         &q(&[
                             b"path conflict: ",
                             &rel_ws,
-                            b" is a directory (the package installs a file there)",
+                            b" is a directory (the extension installs a file there)",
                         ]),
                     ));
                 }
@@ -1583,7 +1583,7 @@ impl In {
                             L,
                             1,
                             &q(&[
-                                b"another package's file '",
+                                b"another extension's file '",
                                 rel,
                                 b"' in the extension root (recorded by ",
                                 &o,
@@ -1608,7 +1608,7 @@ impl In {
     }
 
     /// The '# binary:' lines this machine matches: no line the host matches refuses naming every
-    /// platform the package ships, before any write; each matching installed path is moved
+    /// platform the extension ships, before any write; each matching installed path is moved
     /// through the module's installed name, checked against the payload and the tree, and held
     /// for the overlay and the record.
     fn binaries(&mut self) -> S<()> {
@@ -1638,7 +1638,7 @@ impl In {
                 L,
                 1,
                 &q(&[
-                    b"the package ships no binary for ",
+                    b"the extension ships no binary for ",
                     &host,
                     b" (its # binary: lines name ",
                     &platforms.join(&b", "[..]),
@@ -1664,7 +1664,7 @@ impl In {
                     &q(&[
                         b"the binary file '",
                         &b.file,
-                        b"' is missing from the package root",
+                        b"' is missing from the extension folder",
                     ]),
                 ));
             }
@@ -1744,7 +1744,7 @@ impl In {
                         &q(&[
                             b"path conflict: ",
                             &rel_ws,
-                            b" is a directory (the package installs a file there)",
+                            b" is a directory (the extension installs a file there)",
                         ]),
                     ));
                 }
@@ -1754,7 +1754,7 @@ impl In {
                             L,
                             1,
                             &q(&[
-                                b"another package's file '",
+                                b"another extension's file '",
                                 &rel,
                                 b"' in the extension root (recorded by ",
                                 &o,
@@ -1888,7 +1888,7 @@ impl In {
         }
         if !self.stage.is_empty() {
             if feature && !ok {
-                say(L, b"warning: the install's rollback stopped; its stage is kept, and the next run of this package settles it");
+                say(L, b"warning: the install's rollback stopped; its stage is kept, and the next run of this extension settles it");
             } else {
                 ctx_storage::sys::remove_tree(&self.stage);
             }
@@ -1903,7 +1903,7 @@ impl In {
     }
 
     /// The overlay, its record, its stash, and the kept data taken back; then the driver run's
-    /// steps, the part hooks, the package hook, and the compose.
+    /// steps, the part hooks, the extension hook, and the compose.
     fn land(&mut self) -> S<()> {
         let sr = self.state_root.clone();
         if !self.make_dir(&sr) {
@@ -1917,7 +1917,7 @@ impl In {
         if exists(&self.stage) {
             return Err(die(L,
                 2,
-                b"the install stage of an earlier run still stands for this package; no run of it settled the stage, so this one lands nothing over it (remove the stale install stage, then retry)",
+                b"the install stage of an earlier run still stands for this extension; no run of it settled the stage, so this one lands nothing over it (remove the stale install stage, then retry)",
             ));
         }
         let feature = self.m.kind != b"driver";
@@ -2047,7 +2047,7 @@ impl In {
         }
         for p in &self.stale_keep {
             super::answer(&q(&[
-                b"package-install: preserved ",
+                b"extension-install: preserved ",
                 p,
                 b" (changed since install; still recorded)\n",
             ]));
@@ -2095,7 +2095,7 @@ impl In {
                         &q(&[
                             b"the '",
                             &self.pkg,
-                            b"' package's install hook failed (rc ",
+                            b"' extension's install hook failed (rc ",
                             n.as_bytes(),
                             b"); the overlay and its record are in place",
                         ]),
@@ -2106,7 +2106,7 @@ impl In {
                     &q(&[
                         b"warning: the '",
                         &self.pkg,
-                        b"' package's install hook failed (rc ",
+                        b"' extension's install hook failed (rc ",
                         n.as_bytes(),
                         b"); the record already reads from the '",
                         &self.m.driver,
@@ -2130,10 +2130,10 @@ impl In {
         self.filter_clashes();
         for (km, kn) in &self.kept_return {
             let l = if km == kn {
-                q(&[b"package-install: took back the kept data of ", kn, b"\n"])
+                q(&[b"extension-install: took back the kept data of ", kn, b"\n"])
             } else {
                 q(&[
-                    b"package-install: took back the kept data of ",
+                    b"extension-install: took back the kept data of ",
                     kn,
                     b" (module ",
                     km,
@@ -2153,7 +2153,7 @@ impl In {
         };
         let n = |x: usize| x.to_string().into_bytes();
         super::answer(&q(&[
-            b"package-install: installed ",
+            b"extension-install: installed ",
             &self.pkg,
             b" (",
             &self.m.summary,
@@ -2173,11 +2173,11 @@ impl In {
         ]));
         for (orig, inst) in &self.auto {
             super::answer(&q(&[
-                b"package-install: installed module '",
+                b"extension-install: installed module '",
                 orig,
                 b"' as '",
                 inst,
-                b"' (its name is taken; the package's configuration line records this name, and --as=",
+                b"' (its name is taken; the extension's configuration line records this name, and --as=",
                 orig,
                 b"=<name> picks another)\n",
             ]));
@@ -2422,7 +2422,7 @@ impl In {
             .collect()
     }
 
-    /// The driver package's overlay as it was: no note, its stage and backups kept until its
+    /// The driver extension's overlay as it was: no note, its stage and backups kept until its
     /// own move recovery reads them.
     fn driver_overlay(&mut self, laws: &[Vec<u8>]) -> S<()> {
         for (rel, _, _) in self.plan.clone() {
@@ -2607,19 +2607,19 @@ impl In {
         b
     }
 
-    /// A hook's environment from the workspace root: the roots, the engine, the package, the C
+    /// A hook's environment from the workspace root: the roots, the engine, the extension, the C
     /// locale; a module part hook its own module's tag and folder, every other hook neither; no
-    /// variable of another hook kind or of ctx package's private answers.
+    /// variable of another hook kind or of ctx extension's private answers.
     fn hook_env(&self, c: &mut Command, module: Option<&[u8]>) {
         for v in super::NOT_A_PACKAGE_HOOKS {
             c.env_remove(v);
         }
         c.current_dir(path_of(&self.ws))
             .env("CTX_ROOT", path_of(&self.ws))
-            .env("CTX_PACKAGE_ROOT", path_of(&self.pkg_root))
+            .env("CTX_EXTENSION_ROOT", path_of(&self.pkg_root))
             .env("CTX_BIN", path_of(&self.ctx_bin))
-            .env("CTX_PACKAGE_NAME", path_of(&self.pkg))
-            .env("CTX_PACKAGE_VERSION", path_of(&self.m.version))
+            .env("CTX_EXTENSION_NAME", path_of(&self.pkg))
+            .env("CTX_EXTENSION_VERSION", path_of(&self.m.version))
             .env("LC_ALL", "C");
         match module {
             Some(m) => {
@@ -2632,7 +2632,7 @@ impl In {
         }
     }
 
-    // ---- the driver package run ----
+    // ---- the driver extension run ----
 
     fn driver_setting_ok(&self, k: &[u8], v: &[u8], what: &[u8]) -> S<()> {
         if !self.rows.iter().any(|r| r.key == k) {
@@ -2657,7 +2657,7 @@ impl In {
         ]);
         if let Some((_, l)) = crate::config::assembly::setting_problem(&cf, k, v, L) {
             let why = l
-                .strip_prefix(&b"package-install: error: "[..])
+                .strip_prefix(&b"extension-install: error: "[..])
                 .unwrap_or_default()
                 .to_vec();
             return Err(die(L, 1, &q(&[what, b": ", &why])));
@@ -2976,7 +2976,7 @@ impl In {
                 &q(&[
                     b"stopped by a signal after the record landed: '",
                     &self.pkg,
-                    b"' is installed and its package line is not written, and its install hooks and the law layer's recompose may be unfinished; run ctx package install ",
+                    b"' is installed and its extension line is not written, and its install hooks and the law layer's recompose may be unfinished; run ctx extension install ",
                     &self.pkg,
                     b" again to finish",
                 ]),
@@ -3056,7 +3056,7 @@ impl In {
             .into_iter()
             .find(|(p, _, _)| *p != self.pkg)
         {
-            return Err(die(L, 1, &q(&[b"the driver package '", &o, b"' is installed, and one driver package is installed at a time: uninstall it first (ctx package uninstall ", &o, b")"])));
+            return Err(die(L, 1, &q(&[b"the driver extension '", &o, b"' is installed, and one driver extension is installed at a time: uninstall it first (ctx extension uninstall ", &o, b")"])));
         }
         if !self.m.probe.is_empty() {
             let out = q(&[&self.scratch, b"/probe"]);
@@ -3068,7 +3068,7 @@ impl In {
                         L,
                         1,
                         &q(&[
-                            b"the package's readiness probe answers that this host cannot run it: ",
+                            b"the extension's readiness probe answers that this host cannot run it: ",
                             &first(&out),
                         ]),
                     ))
@@ -3078,7 +3078,7 @@ impl In {
                         L,
                         2,
                         &q(&[
-                            b"the package's readiness probe failed (rc ",
+                            b"the extension's readiness probe failed (rc ",
                             rc.to_string().as_bytes(),
                             b"): ",
                             &first(&out),
@@ -3257,7 +3257,7 @@ impl In {
                 }
                 let done = self.dl().done.clone();
                 super::answer(&q(&[
-                    b"package-install: the '",
+                    b"extension-install: the '",
                     &driver,
                     b"' driver's old storage ",
                     &done,

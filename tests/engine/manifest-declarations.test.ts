@@ -82,7 +82,7 @@ describe('the manifest declaration lines outside the binary', () => {
     expect(readFileSync(join(dir, 'module'), 'utf8')).toContain('# command: say ./bin/say --module {module}');
   });
 
-  it('a declared install and uninstall hook runs at the package lifecycle', async () => {
+  it('a declared install and uninstall hook runs at the extension lifecycle', async () => {
     const sb = stage('posix', 'manifest-declarations-install');
     const pkg = newPkg(sb, 'declared-hooks');
     const dir = join(pkg, '.contexture/extensions/modules/declared-hooks');

@@ -1,7 +1,7 @@
 #!/bin/sh
 # notes module install part hook (optional; private: no summary line). The package
 # installer runs it after the overlay and the installed-path record, with CTX_ROOT,
-# CTX_PACKAGE_ROOT, and CTX_BIN exported and cwd at the workspace root. It seeds one
+# CTX_EXTENSION_ROOT, and CTX_BIN exported and cwd at the workspace root. It seeds one
 # welcome note through the module's own verb; a present note is never overwritten. The
 # verb is reached by the module's installed name, its folder's, so an install under an
 # alias runs the same hook unchanged.
@@ -11,8 +11,8 @@ if [ -z "${CTX_ROOT:-}" ]; then
   echo 'notes install: CTX_ROOT is not set (the package installer exports it)' >&2
   exit 2
 fi
-if [ -z "${CTX_PACKAGE_ROOT:-}" ]; then
-  echo 'notes install: CTX_PACKAGE_ROOT is not set (the package installer exports it)' >&2
+if [ -z "${CTX_EXTENSION_ROOT:-}" ]; then
+  echo 'notes install: CTX_EXTENSION_ROOT is not set (the extension installer exports it)' >&2
   exit 2
 fi
 ctx=${CTX_BIN:-$CTX_ROOT/.contexture/ctx}

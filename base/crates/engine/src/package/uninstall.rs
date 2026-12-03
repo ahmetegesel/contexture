@@ -1,9 +1,9 @@
-//! package-uninstall <package-root|package-name>: the package overlay remover behind ctx
-//! package uninstall, run on the human's go at the act. The data answer comes first (keep or
-//! delete, given, asked at a terminal, or refused naming both flags); then the stashed package
+//! extension-uninstall <extension-root|extension-name>: the extension overlay remover behind ctx
+//! extension uninstall, run on the human's go at the act. The data answer comes first (keep or
+//! delete, given, asked at a terminal, or refused naming both flags); then the stashed extension
 //! uninstall hook, each module part hook (its own module's tag and folder), a configured
 //! driver's record moved back into posix, the answer acted on, the recorded files removed (a
-//! changed one preserved), the record, and the compose. A package not installed whose data an
+//! changed one preserved), the record, and the compose. An extension not installed whose data an
 //! uninstall kept takes the same answer (docs/modules.md, docs/the-engine.md).
 
 use std::ffi::OsString;
@@ -22,9 +22,9 @@ use super::{
 };
 use crate::config::writer::{apply, Mode};
 
-const L: &[u8] = b"package-uninstall";
+const L: &[u8] = b"extension-uninstall";
 
-/// One namespace of the package's data: its name, its module's original name, whether an
+/// One namespace of the extension's data: its name, its module's original name, whether an
 /// installed module or kept data holds it, and its key count.
 struct Ns {
     ns: Vec<u8>,
@@ -77,8 +77,8 @@ impl Un {
             .get_or_insert_with(|| Dl::new(b"", L, b"", b"", b"", b"", b""))
     }
 
-    /// The package's kept data: (namespace, original module name) per kept declaration whose
-    /// origin names the package.
+    /// The extension's kept data: (namespace, original module name) per kept declaration whose
+    /// origin names the extension.
     fn own_kept(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
         if !is_dir(&self.kept_root) {
             return Vec::new();
@@ -115,7 +115,7 @@ impl Un {
 
     fn run(&mut self, root: &[u8], args: &[OsString]) -> S<()> {
         let [arg] = args else {
-            say(L, b"usage: package-uninstall <package-root|package-name>");
+            say(L, b"usage: extension-uninstall <extension-root|extension-name>");
             return Err(Stop::Exit(1));
         };
         let arg = os_bytes(arg);
@@ -142,7 +142,7 @@ impl Un {
                 L,
                 1,
                 &q(&[
-                    b"malformed package name '",
+                    b"malformed extension name '",
                     p,
                     b"' (letters, digits, dot, underscore, hyphen; not starting with a dot)",
                 ]),
@@ -179,7 +179,7 @@ impl Un {
                     L,
                     1,
                     &q(&[
-                        b"package '",
+                        b"extension '",
                         &self.pkg,
                         b"' is not installed; check the name or install it first",
                     ]),
@@ -272,7 +272,7 @@ impl Un {
                     &q(&[
                         b"the '",
                         &self.pkg,
-                        b"' package's uninstall hook failed (rc ",
+                        b"' extension's uninstall hook failed (rc ",
                         rc.to_string().as_bytes(),
                         b"); nothing removed",
                     ]),
@@ -332,7 +332,7 @@ impl Un {
     }
 
     /// The data namespaces: each installed module whose data file the record lists and the
-    /// folder holds, then the package's kept data; each with its key count through the
+    /// folder holds, then the extension's kept data; each with its key count through the
     /// configured driver, unknown when the count fails.
     fn data(&mut self) -> S<Vec<Ns>> {
         let mut rows: Vec<(Vec<u8>, Vec<u8>, bool)> = Vec::new();
@@ -415,7 +415,7 @@ impl Un {
             let _ = std::fs::remove_dir(path_of(&self.state_root));
             super::answer(&self.outcome);
             super::answer(&q(&[
-                b"package-uninstall: deleted the kept data of '",
+                b"extension-uninstall: deleted the kept data of '",
                 &self.pkg,
                 b"', which is not installed\n",
             ]));
@@ -423,7 +423,7 @@ impl Un {
         }
         for c in counts {
             super::answer(&q(&[
-                b"package-uninstall: kept the data of ",
+                b"extension-uninstall: kept the data of ",
                 &c.ns,
                 b" (",
                 &keys_text(&c.n),
@@ -433,7 +433,7 @@ impl Un {
             ]));
         }
         super::answer(&q(&[
-            b"package-uninstall: '",
+            b"extension-uninstall: '",
             &self.pkg,
             b"' is not installed; its kept data stays\n",
         ]));
@@ -487,11 +487,11 @@ impl Un {
             if post {
                 return Err(die(L,
                     2,
-                    &q(&[b"the package is removed and its record is gone, but deleting the data of '", ns, b"' stopped (", &why, b"); run the uninstall again to finish"]),
+                    &q(&[b"the extension is removed and its record is gone, but deleting the data of '", ns, b"' stopped (", &why, b"); run the uninstall again to finish"]),
                 ));
             }
             if self.installed {
-                return Err(die(L, 2, &q(&[b"deleting the data of '", ns, b"' stopped (", &why, b"); no file and no record removed, so the package stays installed: run the uninstall again to finish"])));
+                return Err(die(L, 2, &q(&[b"deleting the data of '", ns, b"' stopped (", &why, b"); no file and no record removed, so the extension stays installed: run the uninstall again to finish"])));
             }
             return Err(die(
                 L,
@@ -513,7 +513,7 @@ impl Un {
             }
         }
         self.outcome.extend_from_slice(&q(&[
-            b"package-uninstall: deleted ",
+            b"extension-uninstall: deleted ",
             &keys_text(&dn),
             b" of ",
             ns,
@@ -533,7 +533,7 @@ impl Un {
         if exists(&stage) {
             return Err(die(L,
                 2,
-                b"the uninstall stage of an earlier run still stands for this package; no run of it settled the stage, so this one removes nothing over it (remove the stale uninstall stage, then retry)",
+                b"the uninstall stage of an earlier run still stands for this extension; no run of it settled the stage, so this one removes nothing over it (remove the stale uninstall stage, then retry)",
             ));
         }
         if ctx_storage::sys::mkdir_private(&stage).is_err() || !mkdir_p(&q(&[&stage, b"/backup"])) {
@@ -715,7 +715,7 @@ impl Un {
         if ok {
             settle::discard(&self.stage);
         } else {
-            say(L, b"warning: the uninstall's rollback stopped; its stage is kept, and the next run of this package settles it");
+            say(L, b"warning: the uninstall's rollback stopped; its stage is kept, and the next run of this extension settles it");
         }
         die(L, rc, msg)
     }
@@ -756,7 +756,7 @@ impl Un {
             }
             for c in counts.iter().filter(|c| c.n != b"0") {
                 self.outcome.extend_from_slice(&q(&[
-                    b"package-uninstall: kept the data of ",
+                    b"extension-uninstall: kept the data of ",
                     &c.ns,
                     b" (",
                     &keys_text(&c.n),
@@ -806,7 +806,7 @@ impl Un {
             let (mode, crc, p) = (&f[1], &f[2], &f[3]);
             let say_pre = |why: &[u8]| {
                 super::answer(&q(&[
-                    b"package-uninstall: preserved ",
+                    b"extension-uninstall: preserved ",
                     p,
                     b" (",
                     why,
@@ -814,7 +814,7 @@ impl Un {
                 ]))
             };
             if !p.starts_with(b".contexture/extensions/") {
-                say_pre(b"outside the extension root; never a package file");
+                say_pre(b"outside the extension root; never an extension file");
                 preserved += 1;
                 continue;
             }
@@ -823,12 +823,12 @@ impl Un {
                 .iter()
                 .any(|n| ctx_storage::sys::find(&framed, n).is_some())
             {
-                say_pre(b"a path with an empty or dot segment; never a package file");
+                say_pre(b"a path with an empty or dot segment; never an extension file");
                 preserved += 1;
                 continue;
             }
             if p.starts_with(b".contexture/extensions/.state/") {
-                say_pre(b"the install record area; never a package file");
+                say_pre(b"the install record area; never an extension file");
                 preserved += 1;
                 continue;
             }
@@ -851,7 +851,7 @@ impl Un {
             {
                 if kept_data.contains(p) {
                     super::answer(&q(&[
-                        b"package-uninstall: removed ",
+                        b"extension-uninstall: removed ",
                         p,
                         b" (changed since install; its bytes are the kept data declaration)\n",
                     ]));
@@ -902,7 +902,7 @@ impl Un {
                         L,
                         2,
                         &q(&[
-                            b"the package is removed and its record is gone, but ",
+                            b"the extension is removed and its record is gone, but ",
                             p,
                             b" cannot be removed; run the uninstall again to finish",
                         ]),
@@ -924,7 +924,7 @@ impl Un {
             }
         }
         if crate::compose::embedded(&q(&[&self.ws, b"/.contexture/laws"])) != 0 {
-            return Err(die(L, 2, b"the law layer did not recompose after the removal; run .contexture/ctx compose and fix what it names (the package is removed)"));
+            return Err(die(L, 2, b"the law layer did not recompose after the removal; run .contexture/ctx compose and fix what it names (the extension is removed)"));
         }
         settle::discard(&self.stage);
         let _ = std::fs::remove_dir(path_of(&self.state_root));
@@ -936,7 +936,7 @@ impl Un {
         };
         let n = |x: usize| x.to_string().into_bytes();
         super::answer(&q(&[
-            b"package-uninstall: removed ",
+            b"extension-uninstall: removed ",
             &self.pkg,
             b" from .contexture/extensions (",
             &n(removed),
@@ -952,19 +952,19 @@ impl Un {
         Ok(())
     }
 
-    /// A hook's environment: the roots, the engine, the package, the C locale; a module part
-    /// hook its own module's tag and folder, the package hook neither; no variable of another
-    /// hook kind or of ctx package's private answers.
+    /// A hook's environment: the roots, the engine, the extension, the C locale; a module part
+    /// hook its own module's tag and folder, the extension hook neither; no variable of another
+    /// hook kind or of ctx extension's private answers.
     fn hook_env(&self, c: &mut Command, module: Option<&[u8]>) {
         for v in super::NOT_A_PACKAGE_HOOKS {
             c.env_remove(v);
         }
         c.current_dir(path_of(&self.ws))
             .env("CTX_ROOT", path_of(&self.ws))
-            .env("CTX_PACKAGE_ROOT", path_of(&self.pkg_root))
+            .env("CTX_EXTENSION_ROOT", path_of(&self.pkg_root))
             .env("CTX_BIN", path_of(&self.ctx_bin))
-            .env("CTX_PACKAGE_NAME", path_of(&self.pkg))
-            .env("CTX_PACKAGE_VERSION", path_of(&self.version))
+            .env("CTX_EXTENSION_NAME", path_of(&self.pkg))
+            .env("CTX_EXTENSION_VERSION", path_of(&self.version))
             .env("LC_ALL", "C");
         match module {
             Some(m) => {
@@ -1094,7 +1094,7 @@ impl Un {
     }
 
     /// The driver's own storage, the old copy, backed up or deleted as answered, then every
-    /// setting its config schema declares unset; a failure keeps the package.
+    /// setting its config schema declares unset; a failure keeps the extension.
     fn finish_out(&mut self) -> S<()> {
         let mut ans = self.dl().answer.clone();
         if ans.is_empty() {
@@ -1142,7 +1142,7 @@ impl Un {
         }
         let done = self.dl().done.clone();
         super::answer(&q(&[
-            b"package-uninstall: the '",
+            b"extension-uninstall: the '",
             &driver,
             b"' driver's own storage, the old copy, ",
             &done,
@@ -1191,7 +1191,7 @@ impl Un {
                 say(
                     L,
                     &q(&[
-                        b"stopped by a signal after the package was removed: its files and record are gone, and its package line stays in the workspace configuration, so ctx package list names it as drift; run ctx package install ",
+                        b"stopped by a signal after the extension was removed: its files and record are gone, and its extension line stays in the workspace configuration, so ctx extension list names it as drift; run ctx extension install ",
                         &self.pkg,
                         b" again to make the declaration true, or remove that line to finish the uninstall",
                     ]),

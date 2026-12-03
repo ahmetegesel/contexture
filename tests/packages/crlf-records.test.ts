@@ -6,7 +6,7 @@ import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } fro
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 
-// The installer and the uninstaller read an install record, a package manifest, and a kept
+// The installer and the uninstaller read an install record, an extension manifest, and a kept
 // declaration's origin alike in LF and CRLF; what they write is LF.
 
 const sandbox = () => stage('posix', 'pkg-crlf');
@@ -34,11 +34,11 @@ describe.concurrent('CRLF install records, manifests, and kept origins read as t
     addModule(p, 'alpha');
     addModule(p, 'beta');
     writeManifest(p);
-    expect((await ctx(sb, ['package', 'install', p, '--as=beta=gamma'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', p, '--as=beta=gamma'])).code).toBe(0);
     const lf = recordText(sb, 'pkg-crlf');
     const files = ext(sb);
     toCrlf(recordPath(sb, 'pkg-crlf'));
-    const r = await ctx(sb, ['package', 'install', p]);
+    const r = await ctx(sb, ['extension', 'install', p]);
     quiet(r);
     expect(r.stdout).toMatch(/\(\d+ files: 0 added, \d+ updated; 0 stale removed, 0 preserved\)\n$/);
     expect(recordText(sb, 'pkg-crlf')).toBe(lf);
@@ -50,16 +50,16 @@ describe.concurrent('CRLF install records, manifests, and kept origins read as t
     const p = newPkg(sb, 'pkg-crlf');
     addModule(p, 'alpha');
     writeManifest(p);
-    expect((await ctx(sb, ['package', 'install', p])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', p])).code).toBe(0);
     const n = recordText(sb, 'pkg-crlf').split('\n').filter((l) => l.startsWith('file ')).length;
     toCrlf(recordPath(sb, 'pkg-crlf'));
-    const r = await ctx(sb, ['package', 'uninstall', 'pkg-crlf']);
+    const r = await ctx(sb, ['extension', 'uninstall', 'pkg-crlf']);
     quiet(r);
-    expect(r.stdout).toBe(`package-uninstall: removed pkg-crlf from .contexture/extensions (${n} removed, 0 preserved, 0 already absent)\n`);
+    expect(r.stdout).toBe(`extension-uninstall: removed pkg-crlf from .contexture/extensions (${n} removed, 0 preserved, 0 already absent)\n`);
     expect(existsSync(extPath(sb, 'modules/alpha'))).toBe(false);
   });
 
-  it('[modules-r16] a package manifest of CRLF lines installs as its LF twin: the same files, record, and lines', async () => {
+  it('[modules-r16] an extension manifest of CRLF lines installs as its LF twin: the same files, record, and lines', async () => {
     const lfBox = sandbox();
     const crlfBox = sandbox();
     const run = async (sb: string, crlf: boolean): Promise<[Run, string, string]> => {
@@ -67,7 +67,7 @@ describe.concurrent('CRLF install records, manifests, and kept origins read as t
       addModule(p, 'alpha');
       writeManifest(p);
       if (crlf) toCrlf(join(p, 'manifest'));
-      const r = await ctx(sb, ['package', 'install', p]);
+      const r = await ctx(sb, ['extension', 'install', p]);
       return [r, recordText(sb, 'pkg-mf'), ext(sb)];
     };
     const [lf, crlf] = await Promise.all([run(lfBox, false), run(crlfBox, true)]);
@@ -80,26 +80,26 @@ describe.concurrent('CRLF install records, manifests, and kept origins read as t
   it('[modules-r15] a kept declaration whose origin holds CRLF lines returns with its package, and the record it lands is LF', async () => {
     const sb = sandbox();
     const p = memosPkg(sb);
-    expect((await ctx(sb, ['package', 'install', p])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', p])).code).toBe(0);
     expect((await ctx(sb, ['memos', 'put', 'a/b'], 'one\n')).code).toBe(0);
-    expect((await ctx(sb, ['package', 'uninstall', 'pkg-memos', '--keep-data'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'uninstall', 'pkg-memos', '--keep-data'])).code).toBe(0);
     toCrlf(extPath(sb, '.state/retained/memos/origin'));
-    const r = await ctx(sb, ['package', 'install', p]);
+    const r = await ctx(sb, ['extension', 'install', p]);
     quiet(r);
-    expect(r.stdout).toContain('package-install: took back the kept data of memos\n');
+    expect(r.stdout).toContain('extension-install: took back the kept data of memos\n');
     expect(recordText(sb, 'pkg-memos')).not.toContain('\r');
     expect(existsSync(extPath(sb, '.state/retained/memos'))).toBe(false);
   });
 
-  it('[modules-r15] the kept data of a package no longer installed, its origin holding CRLF lines, is deleted by the package\'s name', async () => {
+  it('[modules-r15] the kept data of an extension no longer installed, its origin holding CRLF lines, is deleted by the extension\'s name', async () => {
     const sb = sandbox();
     const p = memosPkg(sb);
-    expect((await ctx(sb, ['package', 'install', p])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'install', p])).code).toBe(0);
     expect((await ctx(sb, ['memos', 'put', 'a/b'], 'one\n')).code).toBe(0);
-    expect((await ctx(sb, ['package', 'uninstall', 'pkg-memos', '--keep-data'])).code).toBe(0);
+    expect((await ctx(sb, ['extension', 'uninstall', 'pkg-memos', '--keep-data'])).code).toBe(0);
     toCrlf(extPath(sb, '.state/retained/memos/origin'));
-    const r = await ctx(sb, ['package', 'uninstall', 'pkg-memos', '--delete-data']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, "package-uninstall: deleted 1 key of memos\npackage-uninstall: deleted the kept data of 'pkg-memos', which is not installed\n", '']);
+    const r = await ctx(sb, ['extension', 'uninstall', 'pkg-memos', '--delete-data']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, "extension-uninstall: deleted 1 key of memos\nextension-uninstall: deleted the kept data of 'pkg-memos', which is not installed\n", '']);
     expect(existsSync(extPath(sb, '.state/retained/memos'))).toBe(false);
   });
 });

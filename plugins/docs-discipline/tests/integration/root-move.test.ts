@@ -14,7 +14,7 @@ import { git, gitCommit, gitInit } from '../support/git';
 const ctx = (sb: string, args: readonly string[]): Promise<Run> =>
   exec('./.contexture/ctx', args, { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
 
-const install = (sb: string, pkg: string = PLUGIN): Promise<Run> => ctx(sb, ['package', 'install', pkg]);
+const install = (sb: string, pkg: string = PLUGIN): Promise<Run> => ctx(sb, ['extension', 'install', pkg]);
 
 async function must(r: Promise<Run>, what: string): Promise<Run> {
   const run = await r;
@@ -22,7 +22,7 @@ async function must(r: Promise<Run>, what: string): Promise<Run> {
   return run;
 }
 
-// the package as an earlier release shipped it: the same module, its corpus at root docs
+// the extension as an earlier release shipped it: the same module, its corpus at root docs
 function oldPackage(): string {
   const pkg = join(sandbox('docs-old-root'), 'docs-discipline');
   cpSync(PLUGIN, pkg, { recursive: true, filter: (src) => src !== join(PLUGIN, 'tests') });
@@ -112,7 +112,7 @@ describe('the one time root move and the install hook guard', { concurrent: true
     expect(r.code, r.stdout + r.stderr).toBe(2);
     expect(r.stderr).toMatch(HOOK_REFUSAL);
     expect(HOOK_REFUSAL.exec(r.stderr)?.[1]).toBe('workspace');
-    expect(r.stderr).toContain("package-install: the 'docs' module's install hook failed (rc 1); the overlay and its record are in place");
+    expect(r.stderr).toContain("extension-install: the 'docs' module's install hook failed (rc 1); the overlay and its record are in place");
     expect(readFileSync(join(sb, '.contexture/extensions/modules/docs/data'), 'utf8')).toMatch(/^root: \.contexture\/docs$/m);
     expect(files(join(sb, 'docs'))).toEqual(old);
     expect(existsSync(join(sb, CORPUS))).toBe(false);
@@ -143,8 +143,8 @@ describe('the one time root move and the install hook guard', { concurrent: true
     expect(r.stdout + r.stderr).not.toContain('docs install');
     expect(await views(sb)).toEqual(saved);
     expect(files(join(sb, CORPUS, 'workspace'))).toEqual(bytes);
-    const list = await ctx(sb, ['package', 'list']);
-    expect(list.stdout).toContain('package list: 1 declared, 1 installed, 0 drift');
+    const list = await ctx(sb, ['extension', 'list']);
+    expect(list.stdout).toContain('extension list: 1 declared, 1 installed, 0 drift');
   });
 
   it('[plugins-r2] the move onto an existing target refuses before it moves anything', async () => {

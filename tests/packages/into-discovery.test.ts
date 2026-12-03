@@ -17,7 +17,7 @@ const RITUAL = 'fixture-ritual | extension | use when: a fixture needs the rhyth
 const WORKSPACE_RITUAL = 'workspace-ritual | workspace | use when: the workspace half is proven | activation: propose';
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 
-describe.concurrent('package-install into discovery: the engine, the resolver, and the rhythm list see the overlay', () => {
+describe.concurrent('extension-install into discovery: the engine, the resolver, and the rhythm list see the overlay', () => {
   it('[the-engine-r1, modules-r14] the installed module lists beside the base lane module and its verb dispatches', async () => {
     const sb = sandbox();
     const pa = newPkg(sb, 'pkga');
@@ -37,7 +37,7 @@ describe.concurrent('package-install into discovery: the engine, the resolver, a
     expect((await ctx(sb, 'help')).stdout).toContain('the shaped fixture module');
   });
 
-  it('[the-engine-r19, the-engine-r23] a driver package resolves by its name from the extension root and never lists as a module', { timeout: 900_000 }, async () => {
+  it('[the-engine-r19, the-engine-r23] a driver extension resolves by its name from the extension root and never lists as a module', { timeout: 900_000 }, async () => {
     const sb = sandbox();
     const p = twinPkg(sb, { name: 'shape-driver', driver: 'shapedrv' });
     expect((await install(sb, p)).code).toBe(0);
@@ -78,7 +78,7 @@ describe.concurrent('package-install into discovery: the engine, the resolver, a
     expect((await ctx(sb, 'rhythm', 'list')).stdout).toBe(`${SELECT}\n`);
   });
 
-  it('[the-engine-r19, the-engine-r22, the-engine-r23] a driver package lands executable, resolves from the extension root, records its kind and name, stays unlisted, and uninstalls', { timeout: 900_000 }, async () => {
+  it('[the-engine-r19, the-engine-r22, the-engine-r23] a driver extension lands executable, resolves from the extension root, records its kind and name, stays unlisted, and uninstalls', { timeout: 900_000 }, async () => {
     const sb = sandbox();
     const p = twinPkg(sb, { name: 'pkgdrv', driver: 'fakedrv' });
     expect((await install(sb, p)).code).toBe(0);

@@ -10,7 +10,7 @@ import { twinPkg } from '../support/twin';
 const sandbox = () => stage('posix', 'pkg-overlay');
 const files = (state: string): string => state.split('\n').filter((l) => !l.includes('/ ')).join('\n');
 
-describe.concurrent('package-install: the overlay, the record, and the modes', () => {
+describe.concurrent('extension-install: the overlay, the record, and the modes', () => {
   it.skipIf(ROOT_USER)('[the-engine-r22, modules-r15] a read-only extension root refuses rc2 and writes nothing; a writable one installs', async ({ onTestFinished }) => {
     const sb = sandbox();
     const ro = newPkg(sb, 'pkgro');
@@ -50,8 +50,8 @@ describe.concurrent('package-install: the overlay, the record, and the modes', (
   });
 });
 
-describe.concurrent('package-install: the six package shapes', () => {
-  it('[modules-r16, plugins-r9] a module-only feature package installs and records its kind', async () => {
+describe.concurrent('extension-install: the six package shapes', () => {
+  it('[modules-r16, plugins-r9] a module-only feature extension installs and records its kind', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'shape-module');
     addModule(p, 'shaped');
@@ -70,7 +70,7 @@ describe.concurrent('package-install: the six package shapes', () => {
     expect(existsSync(extPath(sb, 'templates'))).toBe(false);
   });
 
-  it('[modules-r16, plugins-r9, the-engine-r23] a driver package records its kind, driver name, and storage format and lands the driver executable', { timeout: 900_000 }, async () => {
+  it('[modules-r16, plugins-r9, the-engine-r23] a driver extension records its kind, driver name, and storage format and lands the driver executable', { timeout: 900_000 }, async () => {
     const sb = sandbox();
     const p = twinPkg(sb, { name: 'shape-driver', driver: 'shapedrv', format: 4 });
     expect((await install(sb, p)).code).toBe(0);
@@ -107,7 +107,7 @@ describe.concurrent('package-install: the six package shapes', () => {
   });
 });
 
-describe.concurrent('package-install: the mid-write rollback and the payload path rules (N14, N15)', () => {
+describe.concurrent('extension-install: the mid-write rollback and the payload path rules (N14, N15)', () => {
   it.skipIf(ROOT_USER)('N14 [the-engine-r22, modules-r15]: an update whose later move fails restores every moved file and the record, rc2', async ({ onTestFinished }) => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
@@ -141,7 +141,7 @@ describe.concurrent('package-install: the mid-write rollback and the payload pat
     expect(files(treeState(extPath(sb)))).toBe(files(before));
   });
 
-  it.skipIf(ROOT_USER)('N14 [the-engine-r22, modules-r15]: a failed fresh install leaves no folder of its own, so the package installs once the fault is gone', async ({ onTestFinished }) => {
+  it.skipIf(ROOT_USER)('N14 [the-engine-r22, modules-r15]: a failed fresh install leaves no folder of its own, so the extension installs once the fault is gone', async ({ onTestFinished }) => {
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
     addModule(p, 'alpha');

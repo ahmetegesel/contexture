@@ -14,7 +14,7 @@ export function newPkg(sb: string, name: string): string {
   const p = join(sb, 'catalog', name);
   mkdirSync(join(p, '.contexture/extensions'), { recursive: true });
   put(join(p, 'README.md'), '# fixture package\n');
-  put(join(p, 'tests/fixture.test.ts'), '// a package test never installs\n');
+  put(join(p, 'tests/fixture.test.ts'), '// an extension test never installs\n');
   put(join(p, 'AGENTS.workspace.md'), '@append @laws\n  fixture-law: a fixture law\n');
   put(join(p, 'docs/workspace/conventions.md'), '# seed\n');
   return p;
@@ -22,7 +22,7 @@ export function newPkg(sb: string, name: string): string {
 
 export function addModule(pkg: string, name: string, withData = false): void {
   const dir = join(pkg, '.contexture/extensions/modules', name);
-  put(join(dir, 'module'), `# summary: the ${name} fixture module\n# version: 1.0.0\n# command: hello scripts/hello\n# description:\n# A fixture module for the package overlay suite.\n`);
+  put(join(dir, 'module'), `# summary: the ${name} fixture module\n# version: 1.0.0\n# command: hello scripts/hello\n# description:\n# A fixture module for the extension overlay suite.\n`);
   put(join(dir, 'help/hello'), `summary: say hello from ${name}\n`);
   put(join(dir, 'scripts/hello'), `#!/bin/sh\necho "hello from ${name}"\n`, 0o755);
   put(join(dir, 'laws'), `@append @laws\n  ${name}-law: a fixture law\n`);
@@ -70,7 +70,7 @@ export function writeManifest(pkg: string, version = '1.0.0', needs: readonly st
 }
 
 export function install(sb: string, pkg: string): Promise<Run> {
-  return exec('./.contexture/ctx', ['package', 'install', pkg], { cwd: sb, timeout: 600_000 });
+  return exec('./.contexture/ctx', ['extension', 'install', pkg], { cwd: sb, timeout: 600_000 });
 }
 
 export function installPkg(sb: string, pkg: string, version = '1.0.0', needs: readonly string[] = []): Promise<Run> {
@@ -78,10 +78,10 @@ export function installPkg(sb: string, pkg: string, version = '1.0.0', needs: re
   return install(sb, pkg);
 }
 
-// uninstall: ctx package uninstall with the data answer given ahead (--keep-data or
-// --delete-data), or none, so a package holding data meets the question
+// uninstall: ctx extension uninstall with the data answer given ahead (--keep-data or
+// --delete-data), or none, so an extension holding data meets the question
 export function uninstall(sb: string, target: string, answer: '' | '--keep-data' | '--delete-data' = '', env: Record<string, string> = {}): Promise<Run> {
-  return exec('./.contexture/ctx', ['package', 'uninstall', target, ...(answer ? [answer] : [])], { cwd: sb, env, timeout: 600_000 });
+  return exec('./.contexture/ctx', ['extension', 'uninstall', target, ...(answer ? [answer] : [])], { cwd: sb, env, timeout: 600_000 });
 }
 
 export function catalogCopy(sb: string, plugin: string): string {
@@ -89,8 +89,8 @@ export function catalogCopy(sb: string, plugin: string): string {
   return plugin;
 }
 
-// fixtureCopy: the fixture driver package placed in the sandbox's catalog fallback under its
-// package name, installed by name as a catalog package is
+// fixtureCopy: the fixture driver extension placed in the sandbox's catalog fallback under its
+// extension name, installed by name as a catalog package is
 export function fixtureCopy(sb: string): string {
   cpSync(join(ROOT, 'tests/fixtures/storage-fixture'), join(sb, 'plugins/storage-fixture'), { recursive: true });
   return 'storage-fixture';

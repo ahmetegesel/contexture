@@ -15,8 +15,8 @@ beforeAll(() => {
 });
 
 describe('the docs module part hooks, in order on one workspace', { concurrent: false }, () => {
-  it('RS3a [plugins-r1, plugins-r2, modules-r13] a package install runs the root move guard alone, silent over an empty corpus, and writes no conventions doc', async () => {
-    const r = await ctx(['package', 'install', PLUGIN]);
+  it('RS3a [plugins-r1, plugins-r2, modules-r13] an extension install runs the root move guard alone, silent over an empty corpus, and writes no conventions doc', async () => {
+    const r = await ctx(['extension', 'install', PLUGIN]);
     expect(r.code, r.stderr).toBe(0);
     expect(existsSync(join(ws, '.contexture/extensions/modules/docs/uninstall'))).toBe(true);
     expect(existsSync(join(ws, '.contexture/extensions/modules/docs/install'))).toBe(true);
@@ -35,14 +35,14 @@ describe('the docs module part hooks, in order on one workspace', { concurrent: 
 
   it('RS3c [plugins-r2, modules-r13] a re-install leaves a present conventions doc byte for byte', async () => {
     const before = stored();
-    const r = await ctx(['package', 'install', PLUGIN]);
+    const r = await ctx(['extension', 'install', PLUGIN]);
     expect(r.code, r.stderr).toBe(0);
     expect(stored()).toBe(before);
   });
 
   it('RS3d [plugins-r2, modules-r13] uninstall on the keep answer leaves the corpus whole, the hook claiming nothing about it', async () => {
     const before = stored();
-    const r = await ctx(['package', 'uninstall', 'docs-discipline', '--keep-data']);
+    const r = await ctx(['extension', 'uninstall', 'docs-discipline', '--keep-data']);
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout + r.stderr).not.toContain('docs uninstall');
     expect(existsSync(join(ws, '.contexture/extensions/modules/docs'))).toBe(false);

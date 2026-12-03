@@ -47,8 +47,8 @@ function buildCleanBaseCopy(dest: string): void {
   cpSync(join(ROOT, 'plugins'), join(dest, 'plugins'), { recursive: true });
 }
 
-// driverSource: a source tree holding the payload, the catalog, and the fixture driver package
-// in it, so the installer's driver first order meets a driver package
+// driverSource: a source tree holding the payload, the catalog, and the fixture driver extension
+// in it, so the installer's driver first order meets a driver extension
 function driverSource(label: string): string {
   const src = sandbox(label);
   buildCleanBaseCopy(src);
@@ -119,7 +119,7 @@ describe.concurrent('the root installer install.sh', () => {
     const help = await ctx(sb, 'help');
     expect(help.code).toBe(0);
     for (const b of ['lane', 'rhythm', 'store', 'unit']) expect(help.stdout).toContain(`  ${b} `);
-    const cat = await ctx(sb, 'package', 'catalog', '--no-probe');
+    const cat = await ctx(sb, 'extension', 'catalog', '--no-probe');
     expect(cat.code).toBe(0);
     for (const p of CATALOG) expect(cat.stdout).toContain(p);
   });
@@ -178,7 +178,7 @@ describe.concurrent('the root installer install.sh', () => {
     expect(r.stdout).toContain('onboard this workspace in guided mode');
     expect(r.stdout).toContain('onboard this workspace in familiar mode');
     expect(r.stdout).toContain('boots from AGENTS.md');
-    expect(r.stdout).toContain('.contexture/ctx package catalog');
+    expect(r.stdout).toContain('.contexture/ctx extension catalog');
   });
 
   it('replaces a pre-existing contexture loader AGENTS.md directly when .contexture/ctx is absent (including single-line without trailing newline)', async () => {
@@ -399,37 +399,37 @@ describe.concurrent('the root installer install.sh', () => {
     expect(r.stdout).not.toContain('storage driver:');
 
     const cfg = readFileSync(join(sb, '.contexture/config'), 'utf8');
-    expect(cfg).toContain('package.starter-rhythms:');
-    expect(cfg).toContain('package.git:');
+    expect(cfg).toContain('extension.starter-rhythms:');
+    expect(cfg).toContain('extension.git:');
     expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).toContain('@git');
 
-    const list = await ctx(sb, 'package', 'list');
+    const list = await ctx(sb, 'extension', 'list');
     expect(list.code).toBe(0);
     expect(list.stdout).toContain('0 drift');
   });
 
-  it('--non-interactive --plugins=storage-fixture (alone or after another plugin) installs the driver package first, moving the empty record into it, and closes naming the active storage driver with no activation step', { timeout: 600_000 }, async () => {
+  it('--non-interactive --plugins=storage-fixture (alone or after another plugin) installs the driver extension first, moving the empty record into it, and closes naming the active storage driver with no activation step', { timeout: 600_000 }, async () => {
     const src = driverSource('install-fixture-src');
     const sbSolo = sandbox('install-fixture-solo');
     const caller = sandbox('install-fixture-caller');
     const rSolo = await exec('sh', [INSTALL_SH, '--from', src, '--dir', sbSolo, '--non-interactive', '--plugins=storage-fixture'], { cwd: caller, timeout: 300_000 });
     expect(rSolo.code, rSolo.stderr).toBe(0);
     expect(rSolo.stdout).toContain('plugins installed: storage-fixture');
-    expect(rSolo.stdout).toContain('storage driver: fixture (its package install moved the record into it)');
+    expect(rSolo.stdout).toContain('storage driver: fixture (its extension install moved the record into it)');
     expect(rSolo.stdout).not.toContain('store config set driver');
     expect(rSolo.stdout).not.toContain('installed: activate');
-    expect(readFileSync(join(sbSolo, '.contexture/config'), 'utf8')).toContain('package.storage-fixture:');
+    expect(readFileSync(join(sbSolo, '.contexture/config'), 'utf8')).toContain('extension.storage-fixture:');
     expect(readFileSync(join(sbSolo, '.contexture/config'), 'utf8')).toMatch(/^storage\.driver: fixture$/m);
 
     const sbMulti = sandbox('install-fixture-multi');
     const rMulti = await exec('sh', [INSTALL_SH, '--from', src, '--dir', sbMulti, '--non-interactive', '--plugins=git,storage-fixture'], { cwd: caller, timeout: 300_000 });
     expect(rMulti.code, rMulti.stderr).toBe(0);
     expect(rMulti.stdout).toContain('plugins installed: storage-fixture git');
-    expect(rMulti.stdout).toContain('storage driver: fixture (its package install moved the record into it)');
+    expect(rMulti.stdout).toContain('storage driver: fixture (its extension install moved the record into it)');
     expect(rMulti.stdout).not.toContain('store config set driver');
     expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toMatch(/^storage\.driver: fixture$/m);
-    expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toContain('package.storage-fixture:');
-    expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toContain('package.git:');
+    expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toContain('extension.storage-fixture:');
+    expect(readFileSync(join(sbMulti, '.contexture/config'), 'utf8')).toContain('extension.git:');
   });
 
   it('--non-interactive --plugins=docs-discipline installs the docs module and seeds no corpus doc, so ctx docs gate refuses the empty corpus until a first doc lands', async () => {
@@ -438,7 +438,7 @@ describe.concurrent('the root installer install.sh', () => {
     const r = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sb, '--non-interactive', '--plugins=docs-discipline'], { cwd: caller });
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('plugins installed: docs-discipline');
-    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('package.docs-discipline:');
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('extension.docs-discipline:');
     expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).toContain('@module docs');
 
     expect((await ctx(sb, 'docs', 'query', 'workspace', 'conventions')).code).toBe(1);
@@ -460,13 +460,13 @@ describe.concurrent('the root installer install.sh', () => {
     const r = await exec('sh', [INSTALL_SH, '--from', src, '--dir', sb, '--non-interactive', '--plugins=docs-discipline,storage-fixture'], { cwd: caller, timeout: 300_000 });
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('plugins installed: storage-fixture docs-discipline');
-    expect(r.stdout).toContain('storage driver: fixture (its package install moved the record into it)');
+    expect(r.stdout).toContain('storage driver: fixture (its extension install moved the record into it)');
     expect(r.stdout).not.toContain('store config set driver');
     expect(r.stdout).not.toContain('installed: activate');
     const cfg = readFileSync(join(sb, '.contexture/config'), 'utf8');
     expect(cfg).toMatch(/^storage\.driver: fixture$/m);
-    expect(cfg).toContain('package.storage-fixture:');
-    expect(cfg).toContain('package.docs-discipline:');
+    expect(cfg).toContain('extension.storage-fixture:');
+    expect(cfg).toContain('extension.docs-discipline:');
 
     expect((await ctx(sb, 'store', 'config', 'get', 'driver')).stdout.trim()).toBe('fixture');
     expect((await ctx(sb, 'docs', 'query', '--index')).stderr).toContain('ctx docs query: the corpus is empty');
@@ -546,8 +546,8 @@ describe.concurrent('the root installer install.sh', () => {
     expect(picked.stdout).toContain('git (');
     expect(picked.stdout).toContain('Selection cancelled.');
     expect(picked.stdout).toContain('plugins installed: starter-rhythms git');
-    expect(readFileSync(join(sbPick, '.contexture/config'), 'utf8')).toContain('package.starter-rhythms:');
-    expect(readFileSync(join(sbPick, '.contexture/config'), 'utf8')).toContain('package.git:');
+    expect(readFileSync(join(sbPick, '.contexture/config'), 'utf8')).toContain('extension.starter-rhythms:');
+    expect(readFileSync(join(sbPick, '.contexture/config'), 'utf8')).toContain('extension.git:');
 
     const sbEnter = sandbox('install-tty-enter');
     const ttyEnter = join(caller, 'tty-enter.txt');
@@ -664,7 +664,7 @@ describe.concurrent('the root installer install.sh', () => {
     expect(rPlugins.code, rPlugins.stderr).toBe(0);
     expect(rPlugins.stdout).not.toContain('Proceed? [Y/n]:');
     expect(rPlugins.stdout).toContain('plugins installed: git');
-    expect(readFileSync(join(sbPlugins, '.contexture/config'), 'utf8')).toContain('package.git:');
+    expect(readFileSync(join(sbPlugins, '.contexture/config'), 'utf8')).toContain('extension.git:');
 
     const sbNonInt = sandbox('install-nonint-skip-tty');
     const rNonInt = await exec('sh', [INSTALL_SH, '--from', ROOT, '--dir', sbNonInt, '--non-interactive'], {

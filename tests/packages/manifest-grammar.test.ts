@@ -18,8 +18,8 @@ const REFUSED: [string, string[]][] = [
   ['a missing kind', [...HEAD, 'part: module modules/x']],
   ['a manifest with no part', [...HEAD, 'kind: feature']],
   ['an unknown kind', [...HEAD, 'kind: other', 'part: module modules/x']],
-  ['a feature package with a driver line', [...HEAD, 'kind: feature', 'driver: fakedrv', 'part: module modules/x']],
-  ['a driver package without a driver line', [...HEAD, 'kind: driver', 'format: 1', 'part: driver storage/drivers/fakedrv']],
+  ['a feature extension with a driver line', [...HEAD, 'kind: feature', 'driver: fakedrv', 'part: module modules/x']],
+  ['a driver extension without a driver line', [...HEAD, 'kind: driver', 'format: 1', 'part: driver storage/drivers/fakedrv']],
   ['a driver part that does not match the name', [...HEAD, 'kind: driver', 'driver: fakedrv', 'format: 1', 'part: driver storage/drivers/other']],
   ['an unknown part type', [...HEAD, 'kind: feature', 'part: other modules/x']],
   ['a duplicate part path', [...HEAD, 'kind: feature', 'part: module modules/x', 'part: module modules/x']],
@@ -62,7 +62,7 @@ beforeAll(() => {
   sb = stage('posix', 'pkg-grammar');
 });
 
-describe.concurrent('ctx _package: the package manifest grammar', () => {
+describe.concurrent('ctx _package: the extension manifest grammar', () => {
   it('[the-engine-r23, modules-r16] a feature manifest validates and reads its summary, version, kind, no driver, and parts, printing empty optional fields when absent', async () => {
     const f = manifest('feature', ['summary: a feature fixture package', 'version: 1.2.3', 'kind: feature', 'part: module modules/alpha', 'part: laws modules/alpha/laws', 'part: rhythms rhythms']);
     expect((await pkgv(f, 'validate')).code).toBe(0);
@@ -152,9 +152,9 @@ describe.concurrent('ctx _package: the package manifest grammar', () => {
     ['a format holding a word', [...DRIVER, 'format: six'], "line 6: malformed format 'six' (a positive whole number)"],
     ['a format with no space after its colon', [...DRIVER, 'format:6'], "line 6: malformed field line (expected '# <field>: <value>')"],
     ['a duplicate format', [...DRIVER, 'format: 6', 'format: 7'], 'line 7: duplicate # format:'],
-    ['a driver package without a format line', DRIVER, 'a driver package carries no # format: line'],
-    ['a feature package with a format line', [...HEAD, 'kind: feature', 'format: 3', 'part: module modules/x'], 'line 4: a feature package carries no # format: line'],
-    ['a driver package with a module part', [...DRIVER, 'format: 6', 'part: module modules/x'], 'a driver package carries no module part (its install and uninstall move the record)'],
+    ['a driver extension without a format line', DRIVER, 'a driver extension carries no # format: line'],
+    ['a feature extension with a format line', [...HEAD, 'kind: feature', 'format: 3', 'part: module modules/x'], 'line 4: a feature extension carries no # format: line'],
+    ['a driver extension with a module part', [...DRIVER, 'format: 6', 'part: module modules/x'], 'a driver extension carries no module part (its install and uninstall move the record)'],
   ])('[the-engine-r23, modules-r16] %s refuses rc1 naming its line', async (label, lines, message) => {
     const f = manifest(`format-${label.replace(/[^a-z]+/g, '-')}`, lines);
     for (const field of ['validate', 'format']) {

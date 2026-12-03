@@ -70,7 +70,7 @@ describe.concurrent('the ctx config builtin', () => {
     expect(top.stdout).toContain('ctx config schema');
   });
 
-  it('[the-engine-r-08d1g] load omits unset keys without defaults, excludes package.* silently, filters by --module, and warns on undeclared and legacy config without failing', async () => {
+  it('[the-engine-r-08d1g] load omits unset keys without defaults, excludes extension.* silently, filters by --module, and warns on undeclared and legacy config without failing', async () => {
     const sb = stage('posix', 'config-load');
     writeModule(sb, 'modules', 'demo', {
       manifest: '# summary: demo module\n',
@@ -87,7 +87,7 @@ describe.concurrent('the ctx config builtin', () => {
     writeFileSync(
       conf(sb),
       [
-        'package.my-pkg: ./catalog/my-pkg --as=x=y',
+        'extension.my-pkg: ./catalog/my-pkg --as=x=y',
         'search.timeout: 25',
         'demo.enabled: true',
         'session.storage.driver: posix',
@@ -101,11 +101,11 @@ describe.concurrent('the ctx config builtin', () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('search.timeout: 25\nstorage.driver: posix (default)\ndemo.enabled: true\n');
     expect(r.stdout).not.toContain('demo.token');
-    expect(r.stdout).not.toContain('package.');
+    expect(r.stdout).not.toContain('extension.');
     expect(r.stderr).toContain('legacy storage configuration is deprecated');
     expect(r.stderr).toContain("legacy key 'session.storage.driver' is deprecated");
     expect(r.stderr).toContain("undeclared configuration key 'uninstalled.setting'");
-    expect(r.stderr).not.toContain('package.my-pkg');
+    expect(r.stderr).not.toContain('extension.my-pkg');
 
     const json = await run(sb, ['config', 'load', '--json']);
     expect(json.code).toBe(0);
@@ -133,7 +133,7 @@ describe.concurrent('the ctx config builtin', () => {
     expect(emptyMod.stderr).toContain('--module=');
   });
 
-  it('[the-engine-r-08d1g] get reads set values and defaults, refuses package.<name> pointing to ctx package list, and refuses unset/unknown keys rc 1', async () => {
+  it('[the-engine-r-08d1g] get reads set values and defaults, refuses extension.<name> pointing to ctx extension list, and refuses unset/unknown keys rc 1', async () => {
     const sb = stage('posix', 'config-get');
     writeModule(sb, 'modules', 'demo', {
       manifest: '# summary: demo module\n',
@@ -141,15 +141,15 @@ describe.concurrent('the ctx config builtin', () => {
         config: 'port: optional integer min 1 default 8080\n  Port number.\nsecret: optional string\n  Optional secret.\n',
       },
     });
-    writeFileSync(conf(sb), 'package.my-pkg: my-pkg\nsearch.timeout: 30\n');
+    writeFileSync(conf(sb), 'extension.my-pkg: my-pkg\nsearch.timeout: 30\n');
 
     expect((await run(sb, ['config', 'get', 'search.timeout'])).stdout).toBe('30\n');
     expect((await run(sb, ['config', 'get', 'storage.driver'])).stdout).toBe('posix\n');
     expect((await run(sb, ['config', 'get', 'demo.port'])).stdout).toBe('8080\n');
 
-    const pkg = await run(sb, ['config', 'get', 'package.my-pkg']);
+    const pkg = await run(sb, ['config', 'get', 'extension.my-pkg']);
     expect([pkg.code, pkg.stdout]).toEqual([1, '']);
-    expect(pkg.stderr).toContain('ctx package list');
+    expect(pkg.stderr).toContain('ctx extension list');
 
     const unset = await run(sb, ['config', 'get', 'demo.secret']);
     expect([unset.code, unset.stdout]).toEqual([1, '']);
@@ -168,18 +168,30 @@ describe.concurrent('the ctx config builtin', () => {
     expect(badArg.stderr).toContain('ERR_INVALID_ARGUMENT');
   });
 
+  it('[the-engine-r22] a leftover package.<name> line refuses config load and get rc 1 naming ctx migrate', async () => {
+    const sb = stage('posix', 'config-legacy-package');
+    writeFileSync(conf(sb), 'package.my-pkg: my-pkg\nsearch.timeout: 30\n');
+    const load = await run(sb, ['config', 'load']);
+    expect([load.code, load.stdout]).toEqual([1, '']);
+    expect(load.stderr).toContain('ctx migrate');
+    expect(load.stderr).toContain('package.<name>');
+    const get = await run(sb, ['config', 'get', 'package.my-pkg']);
+    expect([get.code, get.stdout]).toEqual([1, '']);
+    expect(get.stderr).toContain('ctx migrate');
+  });
+
   it('schema lists core and module schemas (including aliased modules) in text and JSON and filters by namespace', async () => {
     const sb = stage('posix', 'config-schema');
     const pkg = plantPkg(sb, 'pkg-memo', 'memo');
     put(join(pkg, '.contexture/extensions/modules/memo/config'), 'limit: optional integer min 1 default 20\n  Max memos.\n');
     writeManifest(pkg);
-    expect((await exec('./.contexture/ctx', ['package', 'install', '--as=memo=memo2', 'catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
+    expect((await exec('./.contexture/ctx', ['extension', 'install', '--as=memo=memo2', 'catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
 
     const text = await run(sb, ['config', 'schema']);
     expect([text.code, text.stderr]).toEqual([0, '']);
     expect(text.stdout).toContain('search:\n');
     expect(text.stdout).toContain('storage:\n');
-    expect(text.stdout).toContain('memo2 (alias of memo from package pkg-memo):\n');
+    expect(text.stdout).toContain('memo2 (alias of memo from extension pkg-memo):\n');
 
     const json = await run(sb, ['config', 'schema', 'memo2', '--json']);
     expect([json.code, json.stderr]).toEqual([0, '']);
@@ -188,7 +200,7 @@ describe.concurrent('the ctx config builtin', () => {
         {
           namespace: 'memo2',
           alias_of: 'memo',
-          package: 'pkg-memo',
+          extension: 'pkg-memo',
           keys: [{ key: 'limit', full_key: 'memo2.limit', presence: 'optional', type: 'integer', min: 1, default: '20', description: 'Max memos.' }],
         },
       ],
@@ -214,7 +226,7 @@ describe.concurrent('the ctx config builtin', () => {
       expect([r.code, r.stdout]).toEqual([1, '']);
       expect(r.stderr).toContain('ctx store config');
       expect(r.stderr).toContain('ctx search config');
-      expect(r.stderr).toContain('ctx package');
+      expect(r.stderr).toContain('ctx extension');
       expect(r.stderr).toContain('ctx <module> config');
     }
     expect(treeState(sb)).toBe(before);
@@ -225,7 +237,7 @@ describe.concurrent('the ctx config builtin', () => {
     const pkg = plantPkg(sb, 'pkg-memo', 'memo');
     put(join(pkg, '.contexture/extensions/modules/memo/config'), 'limit: optional integer min 1 default 20\n  Max memos.\n');
     writeManifest(pkg);
-    expect((await exec('./.contexture/ctx', ['package', 'install', '--as=memo=memo2', 'catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
+    expect((await exec('./.contexture/ctx', ['extension', 'install', '--as=memo=memo2', 'catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
 
     writeFileSync(conf(sb), 'session.storage.driver: posix\nmemo2.limit: 42\n');
     writeFileSync(join(sb, '.contexture/storage.conf'), 'storage.driver: posix\n');
@@ -267,7 +279,7 @@ describe.concurrent('the ctx config builtin', () => {
   });
 });
 
-describe.concurrent('ctx package and the configuration owner locked writer integration', () => {
+describe.concurrent('ctx extension and the configuration owner locked writer integration', () => {
   it('install/uninstall preserves comments and unrelated keys byte-exact, and waits cleanly on config.lock', async () => {
     const sb = stage('posix', 'config-pkg-lock');
     const preset = '# header comment\nstorage.driver: posix\nsearch.timeout: 15\n\n# trailing comment\n';
@@ -275,38 +287,38 @@ describe.concurrent('ctx package and the configuration owner locked writer integ
     plantPkg(sb, 'pkg-one', 'one');
     plantPkg(sb, 'pkg-two', 'two');
 
-    // Held live lock causes package install write to refuse rc 2 cleanly after the native writer's 60 s wait
+    // Held live lock causes extension install write to refuse rc 2 cleanly after the native writer's 60 s wait
     const release = holdLock(sb, 'config.lock', 'live');
-    const locked = await exec('./.contexture/ctx', ['package', 'install', 'catalog/pkg-one'], { cwd: sb, timeout: 180_000 });
+    const locked = await exec('./.contexture/ctx', ['extension', 'install', 'catalog/pkg-one'], { cwd: sb, timeout: 180_000 });
     release();
     expect(locked.code).toBe(2);
     expect(locked.stderr).toContain('ERR_STORAGE_LOCKED');
 
     // Dead lock is broken immediately and install succeeds
     holdLock(sb, 'config.lock', 'dead');
-    const inst1 = await run(sb, ['package', 'install', 'catalog/pkg-one']);
+    const inst1 = await run(sb, ['extension', 'install', 'catalog/pkg-one']);
     expect(inst1.code).toBe(0);
-    expect(confText(sb)).toBe(`${preset}package.pkg-one: ./catalog/pkg-one\n`);
+    expect(confText(sb)).toBe(`${preset}extension.pkg-one: ./catalog/pkg-one\n`);
 
-    // Concurrent config mutations (search config + package install) serialize under config.lock without lost lines
+    // Concurrent config mutations (search config + extension install) serialize under config.lock without lost lines
     const [sRes, pRes] = await Promise.all([
       run(sb, ['search', 'config', 'set', 'timeout', '22']),
-      run(sb, ['package', 'install', 'catalog/pkg-two']),
+      run(sb, ['extension', 'install', 'catalog/pkg-two']),
     ]);
     expect([sRes.code, pRes.code]).toEqual([0, 0]);
     const finalConf = confText(sb);
     expect(finalConf).toContain('# header comment\n');
     expect(finalConf).toContain('storage.driver: posix\n');
     expect(finalConf).toContain('search.timeout: 22\n');
-    expect(finalConf).toContain('package.pkg-one: ./catalog/pkg-one\n');
-    expect(finalConf).toContain('package.pkg-two: ./catalog/pkg-two\n');
+    expect(finalConf).toContain('extension.pkg-one: ./catalog/pkg-one\n');
+    expect(finalConf).toContain('extension.pkg-two: ./catalog/pkg-two\n');
     expect(finalConf).toContain('# trailing comment\n');
 
-    // Uninstall removes only its package line and keeps everything else intact
-    const un1 = await run(sb, ['package', 'uninstall', 'pkg-one']);
+    // Uninstall removes only its extension line and keeps everything else intact
+    const un1 = await run(sb, ['extension', 'uninstall', 'pkg-one']);
     expect(un1.code).toBe(0);
-    expect(confText(sb)).not.toContain('package.pkg-one');
-    expect(confText(sb)).toContain('package.pkg-two: ./catalog/pkg-two\n');
+    expect(confText(sb)).not.toContain('extension.pkg-one');
+    expect(confText(sb)).toContain('extension.pkg-two: ./catalog/pkg-two\n');
     expect(confText(sb)).toContain('search.timeout: 22\n');
   });
 

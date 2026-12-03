@@ -12,7 +12,7 @@ import { run } from '../support/unit';
 // folder while it runs; a run killed outright leaves the group noted, and the next dispatch's
 // dead root sweep stops it before the folder goes, only while the group's leader is still the
 // noted process, so a reused group id is never killed; the sweep also takes the scratch a killed
-// package install or uninstall leaves.
+// extension install or uninstall leaves.
 
 const tmp = (sb: string): string => join(sb, '.contexture/tmp');
 
@@ -112,7 +112,7 @@ describe.concurrent('bounded children: process groups, notes, and the guarded sw
     }
   });
 
-  it('[the-engine-r20] the next dispatch sweeps the scratch a killed package install or uninstall leaves, by the pid in its name, and keeps a live run\'s and a name without a pid', async () => {
+  it('[the-engine-r20] the next dispatch sweeps the scratch a killed extension install or uninstall leaves, by the pid in its name, and keeps a live run\'s and a name without a pid', async () => {
     const sb = stage('posix', 'bounded-pkg');
     const dead = spawnSync('true').pid!;
     const names = [`pkg-install.${dead}.AbC123`, `pkg-uninstall.${dead}.XyZ789`, `pkg-install.${process.pid}.LiVe12`, 'pkg-install.OldStyle'];

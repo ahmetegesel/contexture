@@ -23,7 +23,7 @@ async function docsVerb(repo: string, args: string[], input = ''): Promise<Run> 
 }
 
 async function installDocs(repo: string): Promise<void> {
-  const install = await docsVerb(repo, ['package', 'install', DOCS_PLUGIN]);
+  const install = await docsVerb(repo, ['extension', 'install', DOCS_PLUGIN]);
   if (install.code !== 0) throw new Error(`docs install: rc ${install.code}: ${install.stdout}${install.stderr}`);
   const write = await docsVerb(repo, ['docs', 'write', 'orders', 'order-flow'], FIXTURE_DOC);
   if (write.code !== 0) throw new Error(`docs write: rc ${write.code}: ${write.stdout}${write.stderr}`);
@@ -149,7 +149,7 @@ describe.skipIf(!sqliteFts5 || !compilerApi())('the docs side through the read v
 
   it('[ast-doc-graph-r2] a docs module installed under an alias is the read source under that installed name', async () => {
     const repo = drawer('read-alias');
-    const install = await docsVerb(repo, ['package', 'install', DOCS_PLUGIN, '--as=docs=mydocs']);
+    const install = await docsVerb(repo, ['extension', 'install', DOCS_PLUGIN, '--as=docs=mydocs']);
     expect(install.code, install.stdout + install.stderr).toBe(0);
     const write = await docsVerb(repo, ['mydocs', 'write', 'orders', 'order-flow'], FIXTURE_DOC);
     expect(write.code, write.stderr).toBe(0);
@@ -216,7 +216,7 @@ function appendTouched(repo: string): void {
 describe.skipIf(!sqliteFts5 || !compilerApi())('the docs read verb under a store driver', () => {
   it('[ast-doc-graph-r2] the corpus in the store materializes through the read verb and indexes at its logical addresses', async () => {
     const repo = drawer('read-store', 'fixture');
-    const install = await docsVerb(repo, ['package', 'install', DOCS_PLUGIN]);
+    const install = await docsVerb(repo, ['extension', 'install', DOCS_PLUGIN]);
     expect(install.code, install.stdout + install.stderr).toBe(0);
     const written = await docsVerb(repo, ['docs', 'write', 'workspace', 'conventions'], readFileSync(join(ROOT, 'plugins/docs-discipline/tests/sample/docs/workspace/conventions.md'), 'utf8'));
     expect(written.code, written.stderr).toBe(0);

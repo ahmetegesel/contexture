@@ -1,5 +1,5 @@
-//! The driver package run (config-lib's driver run section): the steps the installer and the
-//! uninstaller share when a driver package moves the record between posix and its driver, the
+//! The driver extension run (config-lib's driver run section): the steps the installer and the
+//! uninstaller share when a driver extension moves the record between posix and its driver, the
 //! long ones held children in a process group of their own: the storage core's tools and the
 //! driver hooks, the storage moving freeze, the configuration's snapshot and its put back, and
 //! the move state read with crash recovery. The run folder is the drawer's tmp/driver-run.<pid>.
@@ -444,9 +444,9 @@ impl Dl {
             c.env_remove("CTX_MODULE").env_remove("CTX_MODULE_DIR");
             c.env("CTX_ROOT", path_of(&self.ws))
                 .env("CTX_BIN", path_of(&self.bin))
-                .env("CTX_PACKAGE_NAME", path_of(&self.pkg))
-                .env("CTX_PACKAGE_VERSION", path_of(version))
-                .env("CTX_PACKAGE_ROOT", path_of(&self.pkg_root))
+                .env("CTX_EXTENSION_NAME", path_of(&self.pkg))
+                .env("CTX_EXTENSION_VERSION", path_of(version))
+                .env("CTX_EXTENSION_ROOT", path_of(&self.pkg_root))
                 .env("CTX_DRIVER", path_of(&driver))
                 .env("CTX_DRIVER_DIRECTION", path_of(direction))
                 .env("LC_ALL", "C");
@@ -637,7 +637,7 @@ impl Dl {
         0
     }
 
-    /// dl_driver_pkgs: (package, driver, version) per installed driver package.
+    /// dl_driver_pkgs: (extension, driver, version) per installed driver extension.
     pub fn driver_pkgs(&self) -> Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         let mut v = Vec::new();
         for f in super::state_records(&self.state) {
@@ -764,7 +764,7 @@ impl Dl {
                     self.unwound = q(&[
                         b"the unwind of the posix copy stopped (",
                         &first(&self.scr_file(b"move.err")),
-                        b"), so its freeze stays for the next driver package run, which deletes that copy",
+                        b"), so its freeze stays for the next driver extension run, which deletes that copy",
                     ]);
                     rc = 2;
                 }
@@ -779,7 +779,7 @@ impl Dl {
         rc
     }
 
-    /// dl_recover: the move state read first by every driver package run, once every stopped
+    /// dl_recover: the move state read first by every driver extension run, once every stopped
     /// run's held group is stopped: held refuses rc 2, a stale one is recovered, then each stopped
     /// run's kept step finished; the exit code.
     pub fn recover(&mut self) -> S<i32> {
@@ -1116,7 +1116,7 @@ impl Dl {
                 self.err(&q(&[
                     b"a stopped run's old copy step cannot be finished (",
                     &first(&self.scr_file(b"move.err")),
-                    b"); its run state stays for the next driver package run",
+                    b"); its run state stays for the next driver extension run",
                 ]));
                 return Ok(2);
             }

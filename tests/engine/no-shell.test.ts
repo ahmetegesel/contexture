@@ -10,7 +10,7 @@ import { stage } from '../support/stage';
 import { put } from '../support/tree';
 
 // The engine's own work starts no sh or awk: discovery, help, dispatch, the hook runner, the run
-// selection, compose, config, the private readers, the search checks, and package install,
+// selection, compose, config, the private readers, the search checks, and extension install,
 // list, catalog, info, and uninstall answer under a PATH whose sh, bash, and awk fail and log
 // their names. The fixture's own parts are executables with a #!/bin/sh line that use only the
 // shell's builtins, so they reach no PATH shell either; what the engine starts by sh or awk is
@@ -29,7 +29,7 @@ const ANSWER = '{"query":"needle","mode":"exact","total":1,"rows":[{"module":"pr
 
 const ok = (r: Run, what: string): void => expect([r.code, r.stderr], what).toEqual([0, '']);
 
-// a feature package whose module, verb, laws, data, and package hooks are all executables run
+// a feature extension whose module, verb, laws, data, and package hooks are all executables run
 // directly, placed in the workspace catalog so catalog and info read it by name
 function featurePackage(sb: string): string {
   const p = newPkg(sb, 'pkg-probe');
@@ -40,7 +40,7 @@ function featurePackage(sb: string): string {
   return 'pkg-probe';
 }
 
-// a driver package whose driver is the native posix binary under another name, so its move
+// a driver extension whose driver is the native posix binary under another name, so its move
 // runs the storage core's native tools alone
 function driverPackage(sb: string): string {
   const p = newPkg(sb, 'natdrv');
@@ -123,32 +123,32 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     expect(refused.code).toBe(1);
     await has(['search', 'needle', '--module=probe', '--json'], '"status":"ok"');
 
-    // a feature package: catalog, info, install, its verb, list, uninstall
+    // a feature extension: catalog, info, install, its verb, list, uninstall
     const feature = featurePackage(sb);
-    await has(['package', 'catalog', '--json'], '"pkg-probe"');
-    await has(['package', 'info', feature], 'pkg-probe');
+    await has(['extension', 'catalog', '--json'], '"pkg-probe"');
+    await has(['extension', 'info', feature], 'pkg-probe');
     await has(['_package', join(sb, 'plugins', feature, 'manifest'), 'kind'], 'feature\n');
-    const installed = await c(['package', 'install', feature]);
+    const installed = await c(['extension', 'install', feature]);
     expect(installed.code, installed.stderr).toBe(0);
     expect(installed.stdout).toContain('install ran');
     await has(['probed', 'hello'], 'hello from probed');
-    await has(['package', 'list'], 'pkg-probe');
-    const removed = await c(['package', 'uninstall', feature, '--delete-data']);
+    await has(['extension', 'list'], 'pkg-probe');
+    const removed = await c(['extension', 'uninstall', feature, '--delete-data']);
     expect(removed.code, removed.stderr).toBe(0);
     expect(removed.stdout).toContain('uninstall ran');
 
-    // a driver package: the behavior test, the move into it and back, each a native tool
+    // a driver extension: the behavior test, the move into it and back, each a native tool
     const driver = driverPackage(sb);
-    const moved = await c(['package', 'install', driver]);
+    const moved = await c(['extension', 'install', driver]);
     expect(moved.code, moved.stderr).toBe(0);
     await has(['config', 'get', 'storage.driver'], 'natdrv\n');
-    const back = await c(['package', 'uninstall', driver, '--delete-old']);
+    const back = await c(['extension', 'uninstall', driver, '--delete-old']);
     expect(back.code, back.stderr).toBe(0);
 
     expect(ran()).toEqual([]);
   });
 
-  it('the instrument: a declared part runs its program directly, so no sh or awk starts from PATH, and a package part hook still runs directly', { timeout: RUN_MS }, async () => {
+  it('the instrument: a declared part runs its program directly, so no sh or awk starts from PATH, and an extension part hook still runs directly', { timeout: RUN_MS }, async () => {
     const { env, ran } = failingShells();
     const sb = stage('posix', 'engine-no-shell-instrument');
     writeModule(sb, 'modules', 'plain', {
@@ -180,7 +180,7 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     addFile(p, 'modules/parted/install', 'exit 97', 0o755);
     declareHook(p, 'parted', 'install', 'sh {module}/install');
     writeManifest(p, '1.0.0', ['sh']);
-    const r = await c(['package', 'install', p]);
+    const r = await c(['extension', 'install', p]);
     expect([r.code, r.stderr]).toEqual([2, expect.stringContaining("the 'parted' module's install hook failed (rc 97)")]);
     expect(ran()).toEqual(['sh']);
   });
