@@ -354,7 +354,7 @@ fn generated_patterns_match_as_the_system_awk() {
         return;
     }
     let mut r = Rng(0x9e37_79b9_7f4a_7c15);
-    let alphabet = [b'a', b'b', b'c', b'-', b' ', b'.', b'\t', b']'];
+    let alphabet = *b"abc- .\t]";
     let lines: Vec<Vec<u8>> = (0..120)
         .map(|_| {
             (0..r.next(9))
