@@ -282,11 +282,11 @@ exit codes: 0 info printed (even when the probe is partial, unmet, or error); 1 
 ";
 
 const NEW_HELP: &[u8] = b"usage: ctx extension new <name> [--lang=none|sh|python|go]
-writes a working extension skeleton at ./<name> under the caller's working folder, refusing an existing folder
+writes a working extension skeleton at ./<name> under the caller's working folder, refusing any existing entry there
 none (the default) writes declarations only: a law fragment, a rhythm, and a container; sh, python, and go write a module with one command, its help, its data declaration, and its law fragment; the go skeleton ships its source and declares the go need, and the author's build makes its binaries
 the skeleton passes ctx extension check unchanged; edit it, then install it on the human's explicit go at the act
 --lang: none (the default), sh, python, or go
-exit codes: 0 created; 1 a refusal (a usage error, a malformed name, an unknown language, an existing folder); 2 a write failure
+exit codes: 0 created; 1 a refusal (a usage error, a malformed name, an unknown language, an existing entry); 2 a write failure
 ";
 
 const CHECK_HELP: &[u8] = b"usage: ctx extension check <folder>

@@ -33,7 +33,7 @@ const NONE: &[Template] = &[
         exec: false,
     },
     Template {
-        path: ".contexture/extensions/laws",
+        path: ".contexture/extensions/laws/@@NAME@@",
         body: include_str!("../extension_templates/none/laws"),
         exec: false,
     },
@@ -149,11 +149,9 @@ const GO: &[Template] = &[
 ];
 
 fn templates(lang: &[u8]) -> Option<&'static [Template]> {
-    // the shell language name written as bytes, so no shell name stands as a string literal
-    const SH_LANG: &[u8] = &[b's', b'h'];
     if lang == b"none" {
         Some(NONE)
-    } else if lang == SH_LANG {
+    } else if lang == b"sh" {
         Some(SH)
     } else if lang == b"python" {
         Some(PYTHON)
@@ -256,7 +254,13 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
     if !discovery::name_ok(&name) {
         return refuse(
             1,
-            &q(&[b"extension new: malformed name '", &name, b"' (", NAME_RULE, b")"]),
+            &q(&[
+                b"extension new: malformed name '",
+                &name,
+                b"' (",
+                NAME_RULE,
+                b")",
+            ]),
         );
     }
     let Some(files) = templates(&lang) else {
@@ -314,7 +318,11 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
         files.len().to_string().as_bytes(),
         b" files\n",
     ]);
-    o.extend_from_slice(&q(&[b"extension new: next: ctx extension check ./", &name, b"\n"]));
+    o.extend_from_slice(&q(&[
+        b"extension new: next: ctx extension check ./",
+        &name,
+        b"\n",
+    ]));
     super::answer(&o)
 }
 

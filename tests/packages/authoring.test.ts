@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -42,9 +42,9 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     const sb = sandbox('none-shape');
     const dir = await make(sb, 'none');
     expect(readFileSync(join(dir, 'manifest'), 'utf8')).toBe(
-      ['# summary: notes: a declarations-only extension skeleton', '# version: 0.1.0', '# kind: feature', '# part: laws laws', '# part: rhythms rhythms', '# container: notes containers/notes', ''].join('\n'),
+      ['# summary: notes: a declarations-only extension skeleton', '# version: 0.1.0', '# kind: feature', '# part: laws laws/notes', '# part: rhythms rhythms', '# container: notes containers/notes', ''].join('\n'),
     );
-    expect(readFileSync(join(dir, '.contexture/extensions/laws'), 'utf8')).toContain('notes-one-home');
+    expect(readFileSync(join(dir, '.contexture/extensions/laws/notes'), 'utf8')).toContain('notes-one-home');
     expect(existsSync(join(dir, '.contexture/extensions/rhythms/notes-flow.md'))).toBe(true);
     expect(readFileSync(join(dir, 'containers/notes'), 'utf8')).toBe('description: "notes records"\nminting: "generated"\nfields: "title: required line"\nfields: "body: optional block"\n');
   });
@@ -87,6 +87,12 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     const file = await verb(sb, work, ['new', 'notes']);
     expect([file.code, file.stdout, file.stderr]).toEqual([1, '', 'ctx: extension new: ./notes already exists; name a new folder\n']);
     expect(treeState(work)).toBe(beforeFile);
+    rmSync(join(work, 'notes'));
+    symlinkSync('missing-target', join(work, 'notes'));
+    const link = await verb(sb, work, ['new', 'notes']);
+    expect([link.code, link.stdout, link.stderr]).toEqual([1, '', 'ctx: extension new: ./notes already exists; name a new folder\n']);
+    expect(lstatSync(join(work, 'notes')).isSymbolicLink()).toBe(true);
+    expect(existsSync(join(work, 'missing-target'))).toBe(false);
   });
 
   it('[the-engine-r22] new refuses a usage error, a malformed name, an unknown language, and an undeclared flag', async () => {
@@ -104,6 +110,34 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     const flag = await verb(sb, work, ['new', 'notes', '--lang']);
     expect([flag.code, flag.stderr]).toEqual([1, "ctx: extension new: unexpected argument '--lang' (ctx extension new <name> [--lang=none|sh|python|go])\n"]);
     expect(existsSync(join(work, 'notes'))).toBe(false);
+    const help = await verb(sb, work, ['new', '--help']);
+    expect([help.code, help.stderr]).toEqual([0, '']);
+    expect(help.stdout).toContain('refusing any existing entry there');
+    const locked = join(sb, 'locked');
+    mkdirSync(join(locked, '.contexture', 'tmp'), { recursive: true });
+    chmodSync(locked, 0o555);
+    const write = await verb(sb, locked, ['new', 'notes']);
+    expect(write.code).toBe(2);
+    expect(write.stderr).toContain('cannot write ./notes/');
+    expect(existsSync(join(locked, 'notes'))).toBe(false);
+    chmodSync(locked, 0o755);
+  });
+
+  it('[the-engine-r22] two none skeletons install beside each other, each keeping its own law fragment', async () => {
+    const sb = sandbox('none-two');
+    const work = join(sb, 'work');
+    mkdirSync(work);
+    for (const name of ['notes', 'logs']) {
+      expect((await verb(sb, work, ['new', name, '--lang=none'])).code).toBe(0);
+    }
+    for (const name of ['notes', 'logs']) {
+      const install = await verb(sb, sb, ['install', `./work/${name}`]);
+      expect([install.code, install.stderr]).toEqual([0, 'compose: composed AGENTS.generated.md\n']);
+    }
+    expect(readFileSync(join(sb, '.contexture/extensions/laws/notes'), 'utf8')).toContain('notes-one-home');
+    expect(readFileSync(join(sb, '.contexture/extensions/laws/logs'), 'utf8')).toContain('logs-one-home');
+    const compose = await exec(join(sb, '.contexture/ctx'), ['compose', '--check'], { cwd: sb });
+    expect([compose.code, compose.stderr]).toEqual([0, '']);
   });
 
   it.each(['sh', 'python', 'go'])('[the-engine-r22] the %s skeleton installs and its hello command reaches the module store through ctx _data', async (lang) => {
@@ -129,6 +163,11 @@ describe.concurrent('ctx extension check: a pass and the four basic failures', (
     expect(treeState(sb)).toBe(before);
     const absent = await verb(sb, join(sb, 'work'), ['check', './absent']);
     expect([absent.code, absent.stdout, absent.stderr]).toEqual([1, '', 'ctx: extension check: no extension folder at ./absent\n']);
+    mkdirSync(join(sb, 'empty'));
+    const bare = await verb(sb, join(sb, 'work'), ['check', '../empty']);
+    expect([bare.code, bare.stderr]).toEqual([1, '']);
+    expect(bare.stdout).toContain('fail manifest grammar: the folder holds no manifest');
+    expect(bare.stdout).toContain('extension check: ../empty: fail (1 of 4 checks)');
     const usage = await verb(sb, join(sb, 'work'), ['check']);
     expect([usage.code, usage.stderr]).toEqual([1, 'ctx: extension check: usage: ctx extension check <folder>\n']);
     expect(existsSync(dir)).toBe(true);

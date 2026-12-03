@@ -1,6 +1,6 @@
 # summary: @@NAME@@: a declarations-only extension skeleton
 # version: 0.1.0
 # kind: feature
-# part: laws laws
+# part: laws laws/@@NAME@@
 # part: rhythms rhythms
 # container: @@CONTAINER@@ containers/@@CONTAINER@@
