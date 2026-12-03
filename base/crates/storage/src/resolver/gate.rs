@@ -373,13 +373,12 @@ fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<Found> {
                 Some(_) => {}
                 _ => return None,
             }
-        } else if let Some(v) = line.strip_prefix(b"value_b64=") {
+        } else {
+            let v = line.strip_prefix(b"value_b64=")?;
             match open.as_mut() {
                 Some(act) if act.val.is_none() => act.val = Some(v.to_vec()),
                 _ => return None,
             }
-        } else {
-            return None;
         }
     }
     match open.map(|act| shut(act, &mut n)) {

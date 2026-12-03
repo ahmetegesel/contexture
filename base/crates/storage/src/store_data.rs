@@ -464,7 +464,7 @@ fn list(d: &Drawer, out: &mut Out) -> i32 {
             rows.push((ns, path));
         }
     }
-    rows.sort_by(|a, b| q(&[&a.0, b"\t", &a.1]).cmp(&q(&[&b.0, b"\t", &b.1])));
+    rows.sort_by_cached_key(|a| q(&[&a.0, b"\t", &a.1]));
     for (ns, path) in rows {
         match d.parse(&ns, &path) {
             Ok(decl) => {
