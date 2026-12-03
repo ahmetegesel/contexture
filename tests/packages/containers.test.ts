@@ -115,6 +115,8 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect(await getText(sb, 'notes')).toBe(`${NOTES}${OWNER('pkg-first')}\n`);
     expect(recordText(sb, 'pkg-second')).toMatch(/^container notes-two notes$/m);
     expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('extension.pkg-second: ./catalog/pkg-second --as=container:notes=notes-two');
+    const list = await say(sb, ['extension', 'list']);
+    expect(list.stdout).toContain('containers: notes-two (alias of notes)');
     const clone = stage('posix', 'pkg-containers-clone');
     cpSync(second, join(clone, 'catalog/pkg-second'), { recursive: true });
     const line = readFileSync(join(sb, '.contexture/config'), 'utf8').split('\n').find((l) => l.startsWith('extension.pkg-second:'))!;
@@ -363,5 +365,21 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     const drop = await installAs(sb, p, '--keep-data');
     expect(drop.code).toBe(0);
     expect(drop.stdout).toContain('  changed: removed container notes ');
+  });
+
+  it('[F12] an aliased container previews its changed declaration by the manifest name, not the recorded alias', async () => {
+    const sb = sandbox();
+    const first = notesPkg(sb, 'pkg-first', 'notes');
+    expect((await install(sb, first)).code).toBe(0);
+    const second = notesPkg(sb, 'pkg-second', 'notes');
+    expect((await installAs(sb, second, '--as=container:notes=notes-two')).code).toBe(0);
+    put(join(second, 'containers/notes'), `${NOTES}fields: "tags: optional line list"\n`);
+    const r = await install(sb, second);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('  changed: added container notes: fields: "tags: optional line list"');
+    expect(r.stdout).toContain('  the records a changed declaration breaks: ctx store check notes --declaration=<the extension folder>/containers/notes\n');
+    expect(r.stdout).not.toContain('removed container notes-two');
+    expect(recordText(sb, 'pkg-second')).toMatch(/^container notes-two notes$/m);
+    expect(await getText(sb, 'notes-two')).toContain('fields: "tags: optional line list"');
   });
 });

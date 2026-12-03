@@ -4127,8 +4127,11 @@ impl P<'_> {
             if r.f.len() != 3 || r.f[0] != b"container" {
                 continue;
             }
+            // the record line reads 'container <installed> <original>': the row carries the
+            // manifest's original name so the changed set compares like with like, while the
+            // live declaration is read under the installed name
             let mut row = decls::ContainerRow {
-                name: r.f[1].clone(),
+                name: r.f[2].clone(),
                 file: Vec::new(),
                 ..Default::default()
             };
