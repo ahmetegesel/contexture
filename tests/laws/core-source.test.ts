@@ -16,9 +16,20 @@ describe.concurrent('the core law source and the composer', () => {
     const blocks = core.split('\n').filter((l) => /^@[A-Za-z0-9._-]+$/.test(l)).map((l) => l.slice(1));
     expect(blocks.join(' ')).toBe(SKELETON);
     expect(core.split('\n')[0]).toMatch(/^# contexture v\d+\.\d+\.\d+:/);
-    const storage = core.split('\n').slice(0, 25).filter((l) => /^ {2}\.contexture\/storage\/: the storage core/.test(l));
+    const storage = core.split('\n').filter((l) => /^ {2}\.contexture\/storage\/: the storage core/.test(l));
     expect(storage).toHaveLength(1);
     expect(storage[0]).toContain('the driver resolver, the store-data reader, the move engine (store-move, every namespace from one driver to another under the move\'s freeze), the module-facing library, the store contract, and the built-in posix driver;');
     expect(blockClauses(core, 'record')).toEqual([]);
+  });
+
+  it('carries the one extension authoring law line pointing at the guide and the builtin rhythm', () => {
+    const core = readFileSync(CORE_SRC, 'utf8');
+    const laws = blockClauses(core, 'laws');
+    expect(laws).toContain('extension-authoring');
+    const line = core.split('\n').find((l) => l.startsWith('  extension-authoring: '));
+    expect(line).toBeDefined();
+    expect(line).toContain('ctx extension guide');
+    expect(line).toContain('ctx rhythm show authoring');
+    expect(line!.split('\n')).toHaveLength(1);
   });
 });

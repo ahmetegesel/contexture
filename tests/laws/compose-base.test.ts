@@ -47,6 +47,15 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
     expect(count(g, /^ {2}store-no-promise: the store stores and finds data and promises no freshness, accuracy, or injection/)).toBe(1);
   });
 
+  it('[modules-r19] composes the one extension authoring law line into @laws', () => {
+    const g = layer(base);
+    const laws = blockClauses(g, 'laws');
+    expect(laws).toContain('extension-authoring');
+    expect(count(g, /^ {2}extension-authoring: /)).toBe(1);
+    expect(g).toContain('ctx extension guide');
+    expect(g).toContain('ctx rhythm show authoring');
+  });
+
   it('[modules-r12, modules-r19] composes the unit module\'s sweep consent law once into @laws, after the store\'s laws, ahead of every unit record clause', () => {
     const g = layer(base);
     expect(count(g, /^ {2}sweep-consent: the agent never runs a sweep /)).toBe(1);
