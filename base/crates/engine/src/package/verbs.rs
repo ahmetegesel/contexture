@@ -17,6 +17,7 @@ use ctx_storage::sys::{
     searchable, writable,
 };
 
+use super::git;
 use super::manifest::{parse as manifest, Manifest};
 use super::needs::{self, Answer};
 use super::source::{self, Source};
@@ -61,6 +62,15 @@ fn base(p: &[u8]) -> &[u8] {
     p.rsplit(|&c| c == b'/').next().unwrap_or(p)
 }
 
+/// A pin as a list line words it: 'nothing' when the side carries none.
+fn shown_pin(p: &[u8]) -> &[u8] {
+    if p.is_empty() {
+        b"nothing"
+    } else {
+        p
+    }
+}
+
 /// awk '$1 == "<k>" { print $2; exit }' over an install record.
 fn first_value(lines: &[Rec], k: &[u8]) -> Vec<u8> {
     lines
@@ -70,17 +80,17 @@ fn first_value(lines: &[Rec], k: &[u8]) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-const HELP: &[u8] = b"ctx extension: install or remove an extension through the core extension installer, each only on the human's explicit go at the act, which the verb never checks, or inspect the declared, installed, and catalog extensions\n\nusage:\n";
+const HELP: &[u8] = b"ctx extension: install, update, or remove an extension through the core extension installer, each only on the human's explicit go at the act, which the verb never checks, or inspect the declared, installed, and catalog extensions\n\nusage:\n";
 
 const INSTALL_HELP: &[u8] = b"usage: ctx extension install [<extension>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...
 installs or updates the extension into this workspace's extension root through the core extension installer, records it, runs its lifecycle actions, and recomposes the law layer
 a driver extension moves the record: installed while posix is configured, its driver passes the storage core's behavior test and every namespace is copied from posix into it under the storage moving freeze, verified, and switched to; reinstalled at the same storage format, the files update only when every namespace dumps the same before and after; at another format, the record moves out through posix with the installed version and back in with the new one; any failure through the verify unwinds the whole run, a hangup, interrupt, or termination included, and a crashed move found at the next driver extension run is recovered first; one driver extension is installed at a time
 --backup-old, --delete-old: the answer for the old copy the move leaves (the posix records on an install, the driver's own storage on a format change's move out): backed up into the drawer's backups, named by the run's stamp alone, or deleted; with neither, a terminal is asked once when the old copy holds a record, and a run with no terminal (an agent's, or any run under ctx run) refuses naming both flags, so the agent relays the question and never picks one; either flag changes nothing where no old copy holds a record or on a feature extension
 --driver-config=<key>=<value> (repeatable): a setting the driver's config schema declares, checked against its type and written as storage.<key> before the move; a required setting with no default is asked like the old copy or refused naming this flag; a feature extension, a bare install, an undeclared key, or a bad value refuses before anything is written, and so does a changed setting on a reinstall at the same format
-<extension>, in the fixed order the source takes: a leading dot or slash (a Windows drive letter too) is a folder path, read from the working folder; an http or https URL ending .tar.gz, .tgz, or .zip is an archive, downloaded into the per machine cache (CTX_CACHE overrides the OS cache folder), its sha256 checked against the #sha256=<hex> fragment or the computed one, extracted with tar or unzip, and installed from the cache; a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/catalog/<name> (falling back to extensions/<name>) at the workspace root; a git URL, a GitHub owner/repo[/subfolder], and a name@catalog are recognized and are not supported yet; either way the extension lands in the workspace this engine serves
-the installed name is the subfolder's, else the archive's top folder's, refused when it breaks the extension name rule
-bare: ctx extension install with no extension installs every extension the workspace configuration declares (one extension.<name>: <source> [pin=<sha256>] [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags and pin; a declared driver extension is left out with one line naming it, since its install moves the record, so it installs only by name (ctx extension install <name>) and ctx extension list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
-an install writes its extension.<name> line (the source as given: a path inside the workspace relative to its root, a catalog name, or the archive's URL; an archive's exact sha256 as pin=<hex>, and a folder source with no pin; every alias the record holds) and an uninstall removes it
+<extension>, in the fixed order the source takes: a leading dot or slash (a Windows drive letter too) is a folder path, read from the working folder; an http or https URL ending .tar.gz, .tgz, or .zip is an archive, downloaded into the per machine cache (CTX_CACHE overrides the OS cache folder), its sha256 checked against the #sha256=<hex> fragment or the computed one, extracted with tar or unzip, and installed from the cache; a value holding :// or the scp host:path form is a git URL with its ref after the last #, fetched with the machine's git (no git refuses naming the need) into the per machine cache keyed by the source and the exact commit, its ref resolved to that commit and the tree at the commit and subfolder taken; a GitHub owner/repo[/subfolder] with its ref after the last @ is fetched the same way through https://github.com; a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/catalog/<name> (falling back to extensions/<name>) at the workspace root; a name@catalog is recognized and is not supported yet; either way the extension lands in the workspace this engine serves
+the installed name is the subfolder's, else the repository's or the archive's top folder's, refused when it breaks the extension name rule
+bare: ctx extension install with no extension installs every extension the workspace configuration declares (one extension.<name>: <source> [pin=<sha256 or commit>] [ref=<git ref>] [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags and pin; a git source's pin is its exact commit, so the fetch takes that commit and never a ref's newer one; a declared driver extension is left out with one line naming it, since its install moves the record, so it installs only by name (ctx extension install <name>) and ctx extension list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
+an install writes its extension.<name> line (the source as given: a path inside the workspace relative to its root, a catalog name, an archive's URL, a GitHub source with its ref after @, or a git URL with its ref as its own ref=<ref> token, since an unquoted configuration value cuts at a #; an archive's exact sha256 as pin=<hex>, a git source's exact commit as pin=<40 or 64 hex>, and a folder source with no pin; every alias the record holds) and an uninstall removes it
 --as=<module>=<alias> (repeatable, one per module): installs that module of the extension under the alias, its folder, laws, lifecycle scripts, namespace, and storage root taking the alias (a root its data file declares applies only under its own name), recorded so a re-install without the flag keeps it; a module name taken by a builtin, a workspace module, or a reserved name installs the newcomer as <extension>-<module>, the install saying the chosen name and recording it as --as=<original>=<installed> on the extension line, so a fresh clone's bare install reproduces it, and --as still overrides; only an invalid or taken automatic name refuses naming --as, and a storage root another installed module resolves to refuses naming --as
 a run killed outright inside its overlay leaves its note in the install record area, and the next install, uninstall, or bare install of the extension settles it before it starts: back to the recorded state when the record did not land, forward when it did, and a live run's note is never touched
 an install runs only on the human's explicit go at the act; this verb checks no go: the gate binds the act, never the doorway
@@ -99,9 +109,19 @@ an uninstall runs only on the human's explicit go at the act; this verb checks n
 exit codes: 0 removed; 1 a refusal (a usage error, a malformed name, an extension not installed, both data flags, both old copy flags, no answer); 2 an environment or I/O failure (a read-only root, a failed lifecycle action, delete, or recompose, a driver's move back that failed and was unwound, or a driver finish that failed after the move, the extension then kept installed and not configured); 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver's move back unwound; a feature run stopped at its next step, and once its files are removed its extension line is kept and its data deletes and the recompose wait for the next run, which ctx extension list names as drift
 ";
 
+const UPDATE_HELP: &[u8] = b"usage: ctx extension update <extension>...
+fetches each named extension's declared source ref again, resolves it to an exact commit, and installs the tree at that commit and subfolder, moving the extension.<name> line's pin and the install record's pin together; the source and its ref stay as given
+a declared source must be a git URL or a GitHub source: a folder source has no ref to follow and an archive is pinned to its content, so each refuses naming ctx extension install <source>; an extension declared but not installed refuses naming ctx extension install <name>; a driver extension refuses naming ctx extension install <name>, since its install moves the record
+an extension already installed at the resolved commit moves only its configuration line's pin when that pin drifted, printing that the pin moved, and prints up to date at that commit when neither pin moved; nothing else changes
+the preview of what an install or update changes is not printed yet
+update runs only on the human's explicit go at the act; this verb checks no go
+exit codes: 0 updated, the pin moved, or up to date; 1 a refusal (a usage error, an undeclared or uninstalled extension, a source with no ref to follow, a driver extension, a malformed source or pin); 2 an environment or I/O failure (no git, a failed fetch or checkout, a read-only extension root, a failed lifecycle action or recompose)
+";
+
 const LIST_HELP: &[u8] = b"usage: ctx extension list
 prints one line per extension the workspace configuration declares or the install records hold, in name order: installed with its version and modules (an alias read as <alias> (alias of <module>)), or declared and not installed; then one closing line counting the declared, the installed, and the drift
-drift: an extension declared but not installed, installed but not declared, or installed at a version other than its declared source's; a record without module lines reads as plainly installed, never an error
+drift: an extension declared but not installed, installed but not declared, or installed at a version other than its declared source's, or its record's pin other than the configuration's (an archive's sha256 or a git source's exact commit)
+a record without module lines reads as plainly installed, never an error
 kept data: one line per namespace whose data an uninstall kept, before the closing line: the extension that kept it, its key count (unknown when the count fails), and the two ways forward, installing that extension again or deleting the data with ctx extension uninstall <extension> --delete-data
 read only: it writes nothing and installs nothing, and needs no go
 exit codes: 0 the listing; 1 an argument; 2 an install record area or record that exists but cannot be read
@@ -139,6 +159,9 @@ struct Target {
     root: Vec<u8>,
     source: Vec<u8>,
     pin: Vec<u8>,
+    /// a git URL's ref, written to the line as its own ref= token since a configuration value
+    /// cuts at a #; empty for every other form, whose ref rides in the source
+    reference: Vec<u8>,
 }
 
 struct P<'a> {
@@ -175,6 +198,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         for l in [
             crate::help_texts::PACKAGE_INSTALL,
             crate::help_texts::PACKAGE_UNINSTALL,
+            crate::help_texts::PACKAGE_UPDATE,
             crate::help_texts::PACKAGE_LIST,
             crate::help_texts::PACKAGE_CATALOG,
             crate::help_texts::PACKAGE_INFO,
@@ -186,9 +210,9 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         return 0;
     }
     match verb {
-        Some(b"install" | b"uninstall" | b"list" | b"catalog" | b"info") | None => {}
+        Some(b"install" | b"uninstall" | b"update" | b"list" | b"catalog" | b"info") | None => {}
         Some(other) => {
-            return refuse(1, &q(&[b"extension: unknown sub-verb: ", other, b" (ctx extension install, ctx extension uninstall, ctx extension list, ctx extension catalog, or ctx extension info)"]));
+            return refuse(1, &q(&[b"extension: unknown sub-verb: ", other, b" (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension catalog, or ctx extension info)"]));
         }
     }
     let verb = verb.unwrap_or_default();
@@ -197,6 +221,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         out(match verb {
             b"install" => INSTALL_HELP,
             b"uninstall" => UNINSTALL_HELP,
+            b"update" => UPDATE_HELP,
             b"list" => LIST_HELP,
             b"catalog" => CATALOG_HELP,
             _ => INFO_HELP,
@@ -209,6 +234,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
             b"extension list: takes no argument (ctx extension list --help prints its detail)",
         ),
         b"list" => p.list(),
+        b"update" => p.update(rest),
         b"catalog" => p.catalog(rest),
         b"info" => p.info(rest),
         _ => p.run_verb(verb, rest),
@@ -401,6 +427,14 @@ impl P<'_> {
         rows.iter().position(|r| r.first().is_some_and(|x| x == n))
     }
 
+    /// The pin a declared line carries: its pin=<hex> token, empty when none.
+    fn pin_of(row: &[Vec<u8>]) -> Vec<u8> {
+        row.iter()
+            .skip(1)
+            .find_map(|t| t.strip_prefix(b"pin=").map(|v| v.to_vec()))
+            .unwrap_or_default()
+    }
+
     /// The install record area and its records, each readable, else the refusal rc 2.
     fn records_readable(&self, label: &[u8], each: bool) -> Result<(), i32> {
         let s = &self.state;
@@ -543,8 +577,8 @@ impl P<'_> {
         }
         let (mut nd, mut ni, mut nx) = (0, 0, 0);
         for n in &all {
-            let src = Self::declared(&decl, n)
-                .map(|i| decl[i].get(1).cloned().unwrap_or_else(|| b"-".to_vec()));
+            let row = Self::declared(&decl, n).map(|i| &decl[i]);
+            let src = row.map(|r| r.get(1).cloned().unwrap_or_else(|| b"-".to_vec()));
             let rec = self.record(n);
             if src.is_some() {
                 nd += 1;
@@ -561,33 +595,48 @@ impl P<'_> {
             if !ver.is_empty() {
                 line.extend_from_slice(&q(&[b" ", &ver]));
             }
-            match &src {
+            match row {
                 None => {
                     line.extend_from_slice(b", not declared (drift)");
                     nx += 1;
                 }
-                Some(s) => {
+                Some(r) => {
                     line.extend_from_slice(b", declared");
-                    let root = if ctx_storage::sys::root_len(s) > 0 {
-                        Some(s.clone())
-                    } else if s.contains(&b'/') {
-                        Some(q(&[&self.d.root, b"/", s]))
-                    } else {
-                        self.catalog_dir(s)
-                    };
-                    let sv = root
-                        .map(|r| q(&[&r, b"/manifest"]))
-                        .filter(|m| is_file(m))
-                        .and_then(|m| manifest(&m).ok())
-                        .map(|m| m.version)
-                        .unwrap_or_default();
-                    if !sv.is_empty() && !ver.is_empty() && sv != ver {
+                    let dpin = Self::pin_of(r);
+                    let rpin = first_value(&lines, b"pin");
+                    if dpin != rpin {
                         line.extend_from_slice(&q(&[
-                            b", the declared source holds ",
-                            &sv,
+                            b", the configuration pins ",
+                            shown_pin(&dpin),
+                            b", the record pins ",
+                            shown_pin(&rpin),
                             b" (drift)",
                         ]));
                         nx += 1;
+                    }
+                    if dpin.is_empty() {
+                        let s = r.get(1).cloned().unwrap_or_default();
+                        let root = if ctx_storage::sys::root_len(&s) > 0 {
+                            Some(s.clone())
+                        } else if s.contains(&b'/') {
+                            Some(q(&[&self.d.root, b"/", &s]))
+                        } else {
+                            self.catalog_dir(&s)
+                        };
+                        let sv = root
+                            .map(|r| q(&[&r, b"/manifest"]))
+                            .filter(|m| is_file(m))
+                            .and_then(|m| manifest(&m).ok())
+                            .map(|m| m.version)
+                            .unwrap_or_default();
+                        if !sv.is_empty() && !ver.is_empty() && sv != ver {
+                            line.extend_from_slice(&q(&[
+                                b", the declared source holds ",
+                                &sv,
+                                b" (drift)",
+                            ]));
+                            nx += 1;
+                        }
                     }
                 }
             }
@@ -599,6 +648,257 @@ impl P<'_> {
         }
         out(&kept);
         out(format!("extension list: {nd} declared, {ni} installed, {nx} drift\n").as_bytes());
+        0
+    }
+
+    /// ctx extension update: fetch each named extension's declared ref again, resolve its exact
+    /// commit, and install the tree at that commit and subfolder, moving the extension line's pin
+    /// and the install record's pin together. A tree already installed at the commit moves only a
+    /// drifted configuration pin; nothing else changes.
+    fn update(&self, args: &[Vec<u8>]) -> i32 {
+        const USE: &[u8] = b"usage: ctx extension update <extension>... (ctx extension update --help prints its detail)";
+        if args.is_empty() {
+            return refuse(1, USE);
+        }
+        for arg in args {
+            let name = arg.as_slice();
+            if !pkg_name_ok(name) {
+                return refuse(
+                    1,
+                    &q(&[
+                        b"extension update: malformed extension name '",
+                        name,
+                        b"' ",
+                        PKG_RULE,
+                    ]),
+                );
+            }
+            let decl = match self.decl_or(b"extension update") {
+                Ok(d) => d,
+                Err(rc) => return rc,
+            };
+            let Some(i) = Self::declared(&decl, name) else {
+                return refuse(
+                    1,
+                    &q(&[
+                        b"extension update: the extension '",
+                        name,
+                        b"' is not declared; add its extension.<name> line or install it by source",
+                    ]),
+                );
+            };
+            let row = &decl[i];
+            let src = row.get(1).cloned().unwrap_or_default();
+            if src.is_empty() {
+                return refuse(
+                    1,
+                    &q(&[
+                        b"extension update: extension.",
+                        name,
+                        b" declares no source",
+                    ]),
+                );
+            }
+            let dpin = Self::pin_of(row);
+            let mut line_ref = Vec::new();
+            let mut aliases: Vec<Vec<u8>> = Vec::new();
+            for f in &row[2.min(row.len())..] {
+                if f.starts_with(b"pin=") {
+                    continue;
+                }
+                if let Some(v) = f.strip_prefix(b"ref=") {
+                    if !line_ref.is_empty() {
+                        return refuse(
+                            1,
+                            &q(&[
+                                b"extension update: extension.",
+                                name,
+                                b": the ref is given twice",
+                            ]),
+                        );
+                    }
+                    line_ref = v.to_vec();
+                    continue;
+                }
+                if let Err(e) = as_ok(f) {
+                    return refuse(1, &q(&[b"extension update: extension.", name, b": ", &e]));
+                }
+                aliases.push(f[5..].to_vec());
+            }
+            let rec = self.record(name);
+            if !is_file(&rec) {
+                return refuse(
+                    1,
+                    &q(&[
+                        b"extension update: the extension '",
+                        name,
+                        b"' is declared but not installed; run ctx extension install ",
+                        name,
+                    ]),
+                );
+            }
+            let lines = rec_file(&rec);
+            if first_value(&lines, b"kind") == b"driver".as_slice() {
+                return refuse(
+                    1,
+                    &q(&[
+                        b"extension update: '",
+                        name,
+                        b"' is a driver extension; update it with ctx extension install ",
+                        name,
+                        b", since its install moves the record",
+                    ]),
+                );
+            }
+            let rpin = first_value(&lines, b"pin");
+            let parsed = match source::parse(&src) {
+                Ok(s) => s,
+                Err(e) => {
+                    return refuse(1, &q(&[b"extension update: extension.", name, b": ", &e]))
+                }
+            };
+            let (url, sub, reference) = match parsed {
+                Source::Git {
+                    url,
+                    reference: from_arg,
+                } => {
+                    let r = if line_ref.is_empty() { from_arg } else { line_ref };
+                    (url, Vec::new(), r)
+                }
+                Source::GitHub {
+                    path,
+                    reference: from_arg,
+                } => {
+                    if !line_ref.is_empty() {
+                        return refuse(
+                            1,
+                            &q(&[
+                                b"extension update: extension.",
+                                name,
+                                b": a GitHub source carries its ref after @, not as a ref= token",
+                            ]),
+                        );
+                    }
+                    match git::github(&path) {
+                        Some((url, sub)) => (url, sub, from_arg),
+                        None => {
+                            return refuse(
+                                1,
+                                b"extension update: a GitHub source is owner/repo[/subfolder]@<ref>",
+                            )
+                        }
+                    }
+                }
+                Source::Folder(_) => {
+                    return refuse(
+                        1,
+                        &q(&[
+                            b"extension update: extension.",
+                            name,
+                            b": a folder source has no ref to follow; install it again with ctx extension install ./<path>",
+                        ]),
+                    )
+                }
+                Source::Archive { .. } => {
+                    return refuse(
+                        1,
+                        &q(&[
+                            b"extension update: extension.",
+                            name,
+                            b": an archive source is pinned to its content, so no ref follows; install it again with its URL",
+                        ]),
+                    )
+                }
+                Source::Catalog { .. } => {
+                    return refuse(
+                        1,
+                        &q(&[
+                            b"extension update: extension.",
+                            name,
+                            b": a catalog source has no ref to follow; install the catalog's extension again",
+                        ]),
+                    )
+                }
+            };
+            let f = match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
+                Ok(f) => f,
+                Err((rc, e)) => {
+                    return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
+                }
+            };
+            if rpin == f.commit && dpin == f.commit {
+                out(&q(&[
+                    b"extension update: ",
+                    name,
+                    b": up to date at ",
+                    &f.commit,
+                    b"\n",
+                ]));
+                continue;
+            }
+            let (line, _) = self.declared_line(name, &src, &f.commit, &reference);
+            let key = q(&[b"extension.", name]);
+            if rpin == f.commit {
+                if crate::config::writer::write(
+                    &self.d.dir,
+                    &key,
+                    crate::config::writer::Mode::Raw(&line),
+                ) != 0
+                {
+                    return refuse(
+                        2,
+                        &q(&[
+                            b"extension update: ",
+                            name,
+                            b": the pin moved, but the workspace configuration's extension.",
+                            name,
+                            b" line could not be written",
+                        ]),
+                    );
+                }
+                out(&q(&[
+                    b"extension update: ",
+                    name,
+                    b": the pin moved to ",
+                    &f.commit,
+                    b" (the installed tree is at that commit)\n",
+                ]));
+                continue;
+            }
+            let run = Answers {
+                old: Vec::new(),
+                dcfg: Vec::new(),
+                pin: f.commit.clone(),
+            };
+            let rc = self.exec(b"install", &f.root, &aliases.join(&b' '), b"", &run);
+            if rc != 0 {
+                return rc;
+            }
+            if crate::config::writer::write(
+                &self.d.dir,
+                &key,
+                crate::config::writer::Mode::Raw(&line),
+            ) != 0
+            {
+                return refuse(
+                    2,
+                    &q(&[
+                        b"extension update: ",
+                        name,
+                        b": installed, but the workspace configuration's extension.",
+                        name,
+                        b" line could not be written",
+                    ]),
+                );
+            }
+            out(&q(&[
+                b"extension update: ",
+                name,
+                b": updated to ",
+                &f.commit,
+                b"\n",
+            ]));
+        }
         0
     }
 
@@ -1290,13 +1590,22 @@ impl P<'_> {
         pkg.to_vec()
     }
 
-    /// The extension's configuration line from a source, its pin, and the record's module lines:
-    /// every module installed under another name rides as --as=<original>=<installed>; whether any
-    /// did.
-    fn declared_line(&self, name: &[u8], src: &[u8], pin: &[u8]) -> (Vec<u8>, bool) {
+    /// The extension's configuration line from a source, its pin, its git ref, and the record's
+    /// module lines: every module installed under another name rides as --as=<original>=<installed>;
+    /// whether any did.
+    fn declared_line(
+        &self,
+        name: &[u8],
+        src: &[u8],
+        pin: &[u8],
+        reference: &[u8],
+    ) -> (Vec<u8>, bool) {
         let mut line = src.to_vec();
         if !pin.is_empty() {
             line.extend_from_slice(&q(&[b" pin=", pin]));
+        }
+        if !reference.is_empty() {
+            line.extend_from_slice(&q(&[b" ref=", reference]));
         }
         let mut renamed = false;
         for r in rec_file(&self.record(name)) {
@@ -1322,13 +1631,30 @@ impl P<'_> {
 
     /// Resolve one install source in the parser's fixed order: a folder (read from the working
     /// folder, or the workspace root for a declaration), an http(s) archive fetched into the
-    /// cache, or a catalog name; a git URL, a GitHub source, and a named catalog refuse until
-    /// their phase lands.
-    fn resolve(&self, arg: &[u8], pin: &[u8], label: &[u8], bare: bool) -> Result<Target, i32> {
+    /// cache, a git URL or a GitHub source fetched through the machine's git, or a catalog name;
+    /// a named catalog refuses until its phase lands. A configuration line carries a git URL's ref
+    /// as its own ref= token, since an unquoted value cuts at a #.
+    fn resolve(
+        &self,
+        arg: &[u8],
+        pin: &[u8],
+        reference: &[u8],
+        label: &[u8],
+        bare: bool,
+    ) -> Result<Target, i32> {
         let parsed = match source::parse(arg) {
             Ok(s) => s,
             Err(e) => return Err(refuse(1, &q(&[label, b": ", &e]))),
         };
+        if !reference.is_empty() && !matches!(parsed, Source::Git { .. }) {
+            return Err(refuse(
+                1,
+                &q(&[
+                    label,
+                    b": a ref= token belongs to a git URL source; a GitHub source carries its ref after @",
+                ]),
+            ));
+        }
         match parsed {
             Source::Folder(p) => {
                 if !pin.is_empty() {
@@ -1349,15 +1675,26 @@ impl P<'_> {
                 let Some(root) = enter(&path) else {
                     return Err(refuse(2, &q(&[label, b": cannot resolve ", arg])));
                 };
-                let shown = if bare { arg.to_vec() } else { self.folder_source(&root) };
+                let shown = if bare {
+                    arg.to_vec()
+                } else {
+                    self.folder_source(&root)
+                };
                 Ok(Target {
                     root,
                     source: shown,
                     pin: Vec::new(),
+                    reference: Vec::new(),
                 })
             }
             Source::Archive { url, sha } => {
                 let given = if sha.is_empty() { pin.to_vec() } else { sha };
+                if !given.is_empty() && given.len() != 64 {
+                    return Err(refuse(
+                        1,
+                        &q(&[label, b": an archive source's pin is its sha256 (64 hex)"]),
+                    ));
+                }
                 let f = match cache::archive(&url, &given, &self.d.root) {
                     Ok(f) => f,
                     Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
@@ -1379,6 +1716,7 @@ impl P<'_> {
                     root: f.root,
                     source: url,
                     pin: f.pin,
+                    reference: Vec::new(),
                 })
             }
             Source::Catalog { name, catalog } => {
@@ -1392,12 +1730,21 @@ impl P<'_> {
                     ));
                 }
                 if !pin.is_empty() {
-                    return Err(refuse(1, &q(&[label, b": a catalog source carries no pin"])));
+                    return Err(refuse(
+                        1,
+                        &q(&[label, b": a catalog source carries no pin"]),
+                    ));
                 }
                 if !pkg_name_ok(&name) {
                     return Err(refuse(
                         1,
-                        &q(&[label, b": malformed extension name '", &name, b"' ", PKG_RULE]),
+                        &q(&[
+                            label,
+                            b": malformed extension name '",
+                            &name,
+                            b"' ",
+                            PKG_RULE,
+                        ]),
                     ));
                 }
                 let Some(root) = self.catalog_dir(&name) else {
@@ -1419,22 +1766,85 @@ impl P<'_> {
                     root,
                     source: arg.to_vec(),
                     pin: Vec::new(),
+                    reference: Vec::new(),
                 })
             }
-            Source::Git { .. } => Err(refuse(
-                1,
-                &q(&[
-                    label,
-                    b": a git URL source is not supported yet; install from a folder or an http(s) archive",
-                ]),
-            )),
-            Source::GitHub { .. } => Err(refuse(
-                1,
-                &q(&[
-                    label,
-                    b": a GitHub source is not supported yet; install from a folder or an http(s) archive",
-                ]),
-            )),
+            Source::Git {
+                url,
+                reference: from_arg,
+            } => {
+                let r = if reference.is_empty() {
+                    from_arg
+                } else {
+                    reference.to_vec()
+                };
+                let f = match git::fetch(&url, b"", &r, pin, &self.d.root) {
+                    Ok(f) => f,
+                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                };
+                let name = base(&f.root).to_vec();
+                if !pkg_name_ok(&name) {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": the git source's folder '",
+                            &name,
+                            b"' breaks the extension name rule ",
+                            PKG_RULE,
+                        ]),
+                    ));
+                }
+                Ok(Target {
+                    root: f.root,
+                    source: url,
+                    pin: f.commit,
+                    reference: r,
+                })
+            }
+            Source::GitHub {
+                path,
+                reference: from_arg,
+            } => {
+                if !reference.is_empty() {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": a GitHub source carries its ref after @, not as a ref= token",
+                        ]),
+                    ));
+                }
+                let Some((url, sub)) = git::github(&path) else {
+                    return Err(refuse(
+                        1,
+                        b"a GitHub source is owner/repo[/subfolder]@<ref>",
+                    ));
+                };
+                let f = match git::fetch(&url, &sub, &from_arg, pin, &self.d.root) {
+                    Ok(f) => f,
+                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                };
+                let name = base(&f.root).to_vec();
+                if !pkg_name_ok(&name) {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": the GitHub source's folder '",
+                            &name,
+                            b"' breaks the extension name rule ",
+                            PKG_RULE,
+                        ]),
+                    ));
+                }
+                Ok(Target {
+                    root: f.root,
+                    source: arg.to_vec(),
+                    pin: f.commit,
+                    reference: Vec::new(),
+                })
+            }
         }
     }
 
@@ -1597,12 +2007,12 @@ impl P<'_> {
         let [arg] = pos.as_slice() else {
             return say(1, &q(&[b"usage: ctx extension ", verb, b" <extension>"]));
         };
-        let (target, source, pin) = if verb == b"install" {
-            let t = match self.resolve(arg, b"", b"extension install", false) {
+        let (target, source, pin, reference) = if verb == b"install" {
+            let t = match self.resolve(arg, b"", b"", b"extension install", false) {
                 Ok(t) => t,
                 Err(rc) => return rc,
             };
-            (t.root, t.source, t.pin)
+            (t.root, t.source, t.pin, t.reference)
         } else {
             let target = if arg.contains(&b'/') {
                 if !is_dir(arg) {
@@ -1623,7 +2033,7 @@ impl P<'_> {
                     None => arg.to_vec(),
                 }
             };
-            (target, Vec::new(), Vec::new())
+            (target, Vec::new(), Vec::new(), Vec::new())
         };
         for (m, _) in &aliases {
             if !is_dir(&q(&[&target, b"/.contexture/extensions/modules/", m])) {
@@ -1672,7 +2082,7 @@ impl P<'_> {
             }
             return 0;
         }
-        let (line, _) = self.declared_line(&name, &source, &pin);
+        let (line, _) = self.declared_line(&name, &source, &pin, &reference);
         if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Raw(&line))
             != 0
         {
@@ -1722,7 +2132,15 @@ impl P<'_> {
             out(b"extension install: no extension is declared (the workspace configuration holds no extension.<name> line)\n");
             return 0;
         }
-        type PlanRow = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
+        type PlanRow = (
+            Vec<u8>,
+            Vec<u8>,
+            Vec<u8>,
+            Vec<u8>,
+            Vec<u8>,
+            Vec<u8>,
+            Vec<u8>,
+        );
         let mut plan: Vec<PlanRow> = Vec::new();
         let mut seen: Vec<Vec<u8>> = Vec::new();
         let mut skipped = false;
@@ -1768,24 +2186,41 @@ impl P<'_> {
                 return refuse(1, &q(&[&lead, b" declares no source"]));
             }
             let mut pin = Vec::new();
+            let mut reference = Vec::new();
             let mut alias_tokens: Vec<&[u8]> = Vec::new();
             for f in &row[2.min(row.len())..] {
                 if let Some(v) = f.strip_prefix(b"pin=") {
                     if !pin.is_empty() {
                         return refuse(1, &q(&[&lead, b": the pin is given twice"]));
                     }
-                    if v.len() != 64 || !v.iter().all(u8::is_ascii_hexdigit) {
+                    if !matches!(v.len(), 40 | 64) || !v.iter().all(u8::is_ascii_hexdigit) {
                         return refuse(
                             1,
-                            &q(&[&lead, b": malformed pin '", f, b"' (pin=<64 hex>)"]),
+                            &q(&[
+                                &lead,
+                                b": malformed pin '",
+                                f,
+                                b"' (pin=<a 40 or 64 hex commit, or a 64 hex sha256>)",
+                            ]),
                         );
                     }
                     pin = v.iter().map(|c| c.to_ascii_lowercase()).collect();
+                } else if let Some(v) = f.strip_prefix(b"ref=") {
+                    if !reference.is_empty() {
+                        return refuse(1, &q(&[&lead, b": the ref is given twice"]));
+                    }
+                    if v.is_empty() {
+                        return refuse(
+                            1,
+                            &q(&[&lead, b": malformed ref '", f, b"' (ref=<git ref>)"]),
+                        );
+                    }
+                    reference = v.to_vec();
                 } else {
                     alias_tokens.push(f);
                 }
             }
-            let t = match self.resolve(&src, &pin, &lead, true) {
+            let t = match self.resolve(&src, &pin, &reference, &lead, true) {
                 Ok(t) => t,
                 Err(rc) => return rc,
             };
@@ -1824,7 +2259,7 @@ impl P<'_> {
                 skipped = true;
                 continue;
             }
-            plan.push((name, root, pairs.join(&b' '), src, pin, t.pin));
+            plan.push((name, root, pairs.join(&b' '), src, pin, t.pin, t.reference));
         }
         if plan.is_empty() {
             out(if skipped {
@@ -1834,7 +2269,7 @@ impl P<'_> {
             });
             return 0;
         }
-        for (name, root, pairs, source, declared_pin, pin) in plan {
+        for (name, root, pairs, source, declared_pin, pin, reference) in plan {
             let run = Answers {
                 old: ans.old.clone(),
                 dcfg: ans.dcfg.clone(),
@@ -1853,7 +2288,7 @@ impl P<'_> {
                     ]),
                 );
             }
-            let (line, renamed) = self.declared_line(&name, &source, &pin);
+            let (line, renamed) = self.declared_line(&name, &source, &pin, &reference);
             if (renamed || (declared_pin.is_empty() && !pin.is_empty()))
                 && crate::config::writer::write(
                     &self.d.dir,

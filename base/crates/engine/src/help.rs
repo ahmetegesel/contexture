@@ -14,7 +14,7 @@ use crate::listing::{
 /// The output streams, the leaf's one definition.
 pub use crate::emit::{err, put, To};
 pub use crate::help_texts::{
-    PACKAGE_CATALOG, PACKAGE_INFO, PACKAGE_INSTALL, PACKAGE_LIST, PACKAGE_UNINSTALL,
+    PACKAGE_CATALOG, PACKAGE_INFO, PACKAGE_INSTALL, PACKAGE_LIST, PACKAGE_UNINSTALL, PACKAGE_UPDATE,
 };
 
 /// printf '%-10s': the value padded with blanks to ten bytes.
@@ -327,6 +327,7 @@ impl<'a> Help<'a> {
             CONFIG_SCHEMA,
             PACKAGE_INSTALL,
             PACKAGE_UNINSTALL,
+            PACKAGE_UPDATE,
             PACKAGE_LIST,
             PACKAGE_CATALOG,
             PACKAGE_INFO,

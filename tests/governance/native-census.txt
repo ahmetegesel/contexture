@@ -505,3 +505,10 @@ write	cache	base/crates/engine/src/package/cache.rs	the archive's extraction fol
 write	cache	base/crates/engine/src/package/cache.rs	the cache's version folder	if !mkdir_p(&version) {
 write	cache	base/crates/engine/src/package/cache.rs	the extracted tree moved into the cache	match std::fs::rename(path_of(&out), path_of(&tree)) {
 launch	tool	base/crates/engine/src/package/cache.rs	the host's curl, wget, tar, or unzip runs the archive step it names	let mut c = Command::new(path_of(program));
+write	cache	base/crates/engine/src/package/git.rs	the cache's scratch folder under the cache root	if !mkdir_p(&q(&[&cache, b"/tmp"])) {
+write	cache	base/crates/engine/src/package/git.rs	the git source's per-run staging folder	let stage = mktemp_dir(&q(&[&cache, b"/tmp/git.", pid.as_bytes(), b"."])).ok_or_else(|| {
+write	cache	base/crates/engine/src/package/git.rs	the staging folder removed after its clone lands	remove_tree(&stage);
+write	cache	base/crates/engine/src/package/git.rs	the git source's commit folder in the extension cache	if !mkdir_p(&version) {
+write	cache	base/crates/engine/src/package/git.rs	the stale or partial clone removed before the new one lands	remove_tree(&tree);
+write	cache	base/crates/engine/src/package/git.rs	the git source's clone moved into the extension cache under its commit	match std::fs::rename(path_of(&repo), path_of(&tree)) {
+launch	tool	base/crates/engine/src/package/git.rs	the machine's git runs one source fetch step	let mut c = Command::new(path_of(&found.path));

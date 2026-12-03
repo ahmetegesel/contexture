@@ -29,7 +29,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
     }
   });
 
-  it('[the-engine-r22] ctx extension bare, help, --help, and -h each list the five sub-verbs, install and uninstall with the go clause, list, catalog, and info read only, rc 0', async () => {
+  it('[the-engine-r22] ctx extension bare, help, --help, and -h each list the six sub-verbs, install, uninstall, and update with the go clause, list, catalog, and info read only, rc 0', async () => {
     const sb = sandbox('group');
     for (const args of [[], ['help'], ['--help'], ['-h']]) {
       const r = await verb(sb, args);
@@ -37,23 +37,24 @@ describe.concurrent('ctx extension: the group and its help', () => {
       expect(r.stderr).toBe('');
       expect(r.stdout).toMatch(/^ {2}ctx extension install \[<extension>\] +\S.*on the human's explicit go at the act$/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension uninstall <extension> +\S.*on the human's explicit go at the act$/m);
+      expect(r.stdout).toMatch(/^ {2}ctx extension update <extension>\.\.\. +\S.*on the human's explicit go at the act$/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension list +\S.*read only$/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension catalog .*read only$/m);
       expect(r.stdout).toMatch(/^ {2}ctx extension info <extension> .*read only$/m);
     }
   });
 
-  it('[the-engine-r22] an unknown sub-verb refuses rc 1 with one line naming the five', async () => {
+  it('[the-engine-r22] an unknown sub-verb refuses rc 1 with one line naming the six', async () => {
     const r = await verb(sandbox('unknown'), ['nosuch']);
     expect(r.code).toBe(1);
     expect(r.stdout).toBe('');
-    expect(r.stderr).toBe('ctx: extension: unknown sub-verb: nosuch (ctx extension install, ctx extension uninstall, ctx extension list, ctx extension catalog, or ctx extension info)\n');
+    expect(r.stderr).toBe('ctx: extension: unknown sub-verb: nosuch (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension catalog, or ctx extension info)\n');
   });
 
-  it('[the-engine-r22] ctx help prints one usage line per sub-verb, install and uninstall carrying the go clause, list, catalog, and info read only', async () => {
+  it('[the-engine-r22] ctx help prints one usage line per sub-verb, install, uninstall, and update carrying the go clause, list, catalog, and info read only', async () => {
     const r = await exec('./.contexture/ctx', ['help'], { cwd: sandbox('tophelp') });
     expect(r.code).toBe(0);
-    for (const prefix of ['  ctx extension install [<extension>] ', '  ctx extension uninstall <extension> ']) {
+    for (const prefix of ['  ctx extension install [<extension>] ', '  ctx extension uninstall <extension> ', '  ctx extension update <extension>... ']) {
       const hits = r.stdout.split('\n').filter((l) => l.startsWith(prefix));
       expect(hits).toHaveLength(1);
       expect(hits[0]).toMatch(GO);
@@ -79,8 +80,11 @@ describe.concurrent('ctx extension: the group and its help', () => {
     expect(r.stdout).toContain(sub === 'install' ? 'a leading dot or slash (a Windows drive letter too) is a folder path' : "the installed extension's name");
     if (sub === 'install') {
       expect(r.stdout).toContain('an http or https URL ending .tar.gz, .tgz, or .zip is an archive');
-      expect(r.stdout).toContain('pin=<sha256>');
-      expect(r.stdout).toContain("the installed name is the subfolder's, else the archive's top folder's");
+      expect(r.stdout).toContain('pin=<sha256 or commit>');
+      expect(r.stdout).toContain("the installed name is the subfolder's, else the repository's or the archive's top folder's");
+      expect(r.stdout).toContain('a value holding :// or the scp host:path form is a git URL');
+      expect(r.stdout).toContain('no git refuses naming the need');
+      expect(r.stdout).toContain('a GitHub owner/repo[/subfolder] with its ref after the last @');
     }
     expect(r.stdout).toMatch(sub === 'install' ? /a catalog name .*\.contexture\/catalog\/<name>.*extensions\/<name>/ : /the installed extension's name/);
     expect(r.stdout).toMatch(/^an (un)?install runs only on the human's explicit go at the act; this verb checks no go/m);
@@ -92,6 +96,18 @@ describe.concurrent('ctx extension: the group and its help', () => {
         ? /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver run unwound; a feature run stopped at its next step, nothing changed before its overlay, and once its record lands the extension installed but its extension line unwritten, its hooks and recompose not yet started left unrun, which running the install again finishes$/m
         : /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver's move back unwound; a feature run stopped at its next step, and once its files are removed its extension line is kept and its data deletes and the recompose wait for the next run, which ctx extension list names as drift$/m,
     );
+  });
+
+  it.each(['--help', '-h'])('[the-engine-r22] ctx extension update %s prints its usage, what it moves, what it refuses, the missing preview, and the go line rc 0', async (flag) => {
+    const r = await verb(sandbox('updatehelp'), ['update', flag]);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout.split('\n')[0]).toBe('usage: ctx extension update <extension>...');
+    expect(r.stdout).toContain("fetches each named extension's declared source ref again, resolves it to an exact commit");
+    expect(r.stdout).toContain('a folder source has no ref to follow and an archive is pinned to its content');
+    expect(r.stdout).toContain('moves only its configuration line\'s pin when that pin drifted');
+    expect(r.stdout).toContain('the preview of what an install or update changes is not printed yet');
+    expect(r.stdout).toMatch(/^update runs only on the human's explicit go at the act; this verb checks no go$/m);
+    expect(r.stdout).toMatch(/^exit codes: 0 /m);
   });
 });
 

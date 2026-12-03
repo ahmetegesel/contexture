@@ -90,12 +90,9 @@ async function stop(server: Server): Promise<void> {
 }
 
 describe('extension sources: the parser order and the refusals', () => {
-  it('[the-engine-r22] a GitHub, a git URL, a named catalog, a missing folder, and a malformed archive each refuse rc 1 with one line, writing nothing', async () => {
+  it('[the-engine-r22] a named catalog, a missing folder, and a malformed archive each refuse rc 1 with one line, writing nothing', async () => {
     const sb = stage('posix', 'src-refusals');
     const cases: readonly [string, string][] = [
-      ['owner/repo', 'a GitHub source is not supported yet'],
-      ['https://example.invalid/o/r.git#main', 'a git URL source is not supported yet'],
-      ['git@example.invalid:o/r.git#main', 'a git URL source is not supported yet'],
       ['name@official', 'a named catalog source is not supported yet'],
       ['./catalog/absent', 'no extension folder at ./catalog/absent'],
       ['/nowhere/absent', 'no extension folder at /nowhere/absent'],

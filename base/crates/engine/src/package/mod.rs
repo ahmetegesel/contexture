@@ -19,6 +19,7 @@
 
 mod cache;
 mod driver;
+mod git;
 mod install;
 pub mod manifest;
 pub(crate) mod needs;
