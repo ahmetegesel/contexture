@@ -543,7 +543,7 @@ naming the first value it still cannot read, never answering part of a value. Th
 driver encodes each scan value in process, reading every file whole, so no shell encoder
 stands on the shipped path. The governance encoder census
 (`tests/governance/encoder-status.test.ts`) holds the few remaining shell `od` reads (the
-docs plugin's random seed) to their status, an encoding embedded in another command's
+docs extension's random seed) to their status, an encoding embedded in another command's
 argument or in backticks reading red whatever its context, and the one `od` read of random
 bytes by design standing on an exact allow list. No driver keeps a
 change log: a module's delta is its own (the docs module's is git), and `store.changes` is
@@ -554,7 +554,7 @@ stderr goes to `/dev/null`, never with a special builtin such as `:`: a special 
 own redirect cannot open its file ends a dash shell then and there, so the `||` after it never
 prints its refusal line (bash goes on), and a shell reports a failing redirect before a
 trailing `2>/dev/null` applies, so the group carries the silence. The remaining shell scratch
-writes (the docs plugin's and the fixture driver's) take that form; the configuration writer
+writes (the docs extension's and the fixture driver's) take that form; the configuration writer
 and the human's answer are the native configuration owner's, outside the shell. The governance special builtin guard census
 (`tests/governance/builtin-guards.test.ts`) holds the shipped shell to it: a special builtin's
 own file redirect (a device or a descriptor dup left out) read by a `||` or `&&` with nothing
@@ -904,11 +904,11 @@ names a storage, scratch, or driver path.
 The handshake reads a driver's card; `scripts/driver-behavior` holds its behavior to posix.
 It is a private tool (no summary line, so never a verb), the native ctx binary the build
 places there, its 100 steps carried in the binary, so an adopter needs no test harness. Its
-caller is the package installer, which runs it in the foreground on an
-incoming driver part after the package files land and before the driver's prepare hook, rc 0
+caller is the extension installer, which runs it in the foreground on an
+incoming driver part after the extension files land and before the driver's prepare hook, rc 0
 letting the install go on and any other answer unwinding it, its one line relayed. A driver author runs it by
-installing the driver package into a throwaway workspace (`ctx package install <package
-root>`); no guide names the script as a command to run. Until the installer's call lands,
+installing the driver extension into a throwaway workspace (`ctx extension install <extension
+source root>`); no guide names the script as a command to run. Until the installer's call lands,
 the drivers project runs it upstream (`tests/drivers/driver-behavior.test.ts`).
 
 The argument is the driver part as a package ships it, `storage/drivers/<name>`: a folder
@@ -991,12 +991,12 @@ drivers with a fingerprint of a mock live workspace.
 ## Discovery and selection
 
 `storage.driver` in `.contexture/config` selects the driver (declared in
-`base/.contexture/storage/config`; a driver package's install writes it once the record has
+`base/.contexture/storage/config`; a driver extension's install writes it once the record has
 moved into its driver and its uninstall removes it once the record is back in posix, the
 move described above). The setting is the installer's: `ctx store config set driver` and
-`unset driver` refuse naming `ctx package install` and `ctx package uninstall` (an unset
+`unset driver` refuse naming `ctx extension install` and `ctx extension uninstall` (an unset
 lands only while the configured driver resolves nothing, so nothing is reachable through it),
-and an installed driver package's own settings refuse a change while its driver holds data.
+and an installed driver extension's own settings refuse a change while its driver holds data.
 The baseline is `posix`. `driver-resolver` reads the configuration through the native
 configuration reader it shares with the engine's configuration owner (unified `:` / `=`
 grammar, exact key matching, quote unwrapping, inline `#` comment stripping, first non-empty

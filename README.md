@@ -37,7 +37,7 @@ Run in your workspace root:
 curl -fsSL https://raw.githubusercontent.com/ahmetegesel/contexture/main/install.sh | sh
 ```
 
-The interactive installer previews what it will add and asks `Proceed? [Y/n]` before writing any file, frames core vs optional plugins before `ctx package catalog`, installs only what you select, prints next steps at completion, and supports `--tag`, `--plugins`, `--dir`, `--dry-run`, and `--from` for pinned, targeted, or offline installs. For manual extraction, installer flag details, or multi-repo parent workspaces, see [docs/adoption.md](docs/adoption.md).
+The interactive installer previews what it will add and asks `Proceed? [Y/n]` before writing any file, frames core vs optional extensions before `ctx extension catalog`, installs only what you select, prints next steps at completion, and supports `--tag`, `--extensions`, `--dir`, `--dry-run`, and `--from` for pinned, targeted, or offline installs (the old `--plugins` spelling is still accepted). For manual extraction, installer flag details, or multi-repo parent workspaces, see [docs/adoption.md](docs/adoption.md).
 
 From v0.86.0 the engine is one native binary, and the installer downloads the release's archive for your platform, checking it against the release's `SHA256SUMS` before it installs anything: macOS on Apple silicon (verified: the whole suite runs there before each release), macOS on Intel, and Linux x86_64 and arm64 (static builds). From v0.87.0 it also ships for Windows x86_64 and arm64: each Windows archive is built by its own Windows job, which runs `cargo test` and an archive smoke on that runner before it uploads, so the file is hosted tested and unverified on a real Windows machine. On Windows, install from Git Bash in the workspace root, with [Git for Windows](https://gitforwindows.org) installed: it is the one prerequisite (git, Git Bash, sh, bash, gawk, sed, grep, and the core utilities), and every placed binary carries its `.exe` name (`ctx.exe` first). The core runs there with the docs-discipline, git, toolchain-filters, and starter-rhythms extensions; the code graph is untested on Windows, and the PowerShell installer, `ctx init` and `ctx migrate`, console control cleanup, and working folders past `MAX_PATH` wait for v0.91.0. A platform without an archive can still install the last shell release with `--tag=v0.85.0`, which runs wherever a POSIX shell does; the shell release is not supported on Windows. `.contexture/ctx --version` names the version you run, and on Windows `.contexture/ctx.exe --version`.
 
@@ -71,7 +71,7 @@ Run `.contexture/ctx <module> help` for any module's full verb table, or read [T
 Upgrades stay painless because `AGENTS.md` remains a small untouched loader, team rules live in `AGENTS.workspace.md`, personal preferences live in `AGENTS.local.md`, and unit records live in workspace-owned folders that payload updates never touch. `install.sh` handles fresh installs only; to update an existing workspace:
 
 1. Check [CHANGELOG.md](CHANGELOG.md) from your installed version to the target release tag.
-2. Download the target release's archive for your platform and check it against the release's `SHA256SUMS`, remove the payload paths deleted since your version before the copy, apply the archive's `base/.contexture` and `base/AGENTS.md` without touching workspace-owned state (never `base/Cargo.toml` or `base/crates/` from a checkout), and refresh any updated catalog plugins on explicit human confirmation.
+2. Download the target release's archive for your platform and check it against the release's `SHA256SUMS`, remove the payload paths deleted since your version before the copy, apply the archive's `base/.contexture` and `base/AGENTS.md` without touching workspace-owned state (never `base/Cargo.toml` or `base/crates/` from a checkout), and refresh any updated catalog extensions on explicit human confirmation.
 3. Run `.contexture/ctx compose` and follow the full checklist and payload verification steps in [docs/adoption.md#updating](docs/adoption.md#updating).
 
 ## Core model
@@ -84,7 +84,7 @@ Most continuity problems begin at write time through unstructured notes that dri
 
 ### Convention-enforced extensibility and role separation
 
-contexture grows without forks by composing every module, storage driver, workflow rhythm, and stream filter under one shared boot sequence, one generated law layer (`AGENTS.generated.md`), one `ctx` CLI doorway, and one pluggable storage contract. Standing repository policies live in overlays (`AGENTS.workspace.md` and `AGENTS.local.md`), repeatable workflows live in `.contexture/rhythms/`, and optional capabilities live in catalog plugins.
+contexture grows without forks by composing every module, storage driver, workflow rhythm, and stream filter under one shared boot sequence, one generated law layer (`AGENTS.generated.md`), one `ctx` CLI doorway, and one pluggable storage contract. Standing repository policies live in overlays (`AGENTS.workspace.md` and `AGENTS.local.md`), repeatable workflows live in `.contexture/rhythms/`, and optional capabilities live in catalog extensions.
 
 ### Five core pillars
 
@@ -100,7 +100,7 @@ Day-to-day ceremony stays slim: confirm the unit and rhythm at boot, approve pla
 
 For the full `.contexture/` drawer layout and file ownership classes, see [The engine](docs/the-engine.md#the-drawer-layout).
 
-## Builtins and catalog plugins
+## Builtins and catalog extensions
 
 ### Shipped builtins
 
@@ -109,14 +109,14 @@ Five modules ship inside `base/.contexture/modules/` and work out of the box wit
 - **`unit`**: Owns the unit record (state, backlog, journal, knowledge, audit, search, and lifecycle operations) over the storage layer.
 - **`lane`**: Manages isolated subagent dispatch lanes (`create`, `record`, `report`, `show`).
 - **`rhythm`**: Lists workspace and installed rhythms, displays a rhythm whole, and reports the rhythm in force with its next gate.
-- **`store`**: Declares and manages schema-checked generic data containers through `ctx store`, and manages `storage.*` settings via `ctx store config` (the storage driver itself changes only through a driver package's install and uninstall).
+- **`store`**: Declares and manages schema-checked generic data containers through `ctx store`, and manages `storage.*` settings via `ctx store config` (the storage driver itself changes only through a driver extension's install and uninstall).
 - **`run`**: Provides the baseline diff, directory listing, and log compaction filters for `ctx run`.
 
-### Optional catalog plugins
+### Optional catalog extensions
 
-Optional packages live in `.contexture/plugins/` (with `./extensions/` as fallback) and install into `.contexture/extensions/` via `.contexture/ctx package install <name>` (and uninstall via `.contexture/ctx package uninstall <name>`, whose keep or delete answer for a package's module data is the human's: `--keep-data` keeps it reachable for a later install, `--delete-data` removes it). A driver package's install moves the record from posix into its driver and its uninstall moves it back, the old copy backed up or deleted as the human answers (`--backup-old` or `--delete-old`). Inspect available packages, versions, and live host readiness read-only via `.contexture/ctx package catalog`, `.contexture/ctx package info <name>`, and `.contexture/ctx package list`. Package installation runs **only on the human's explicit go at the act** (boot never installs packages, and the verb itself checks no go).
+Optional extensions live in `.contexture/catalog/` (with `./extensions/` as fallback) and install into `.contexture/extensions/` via `.contexture/ctx extension install <name>` (and uninstall via `.contexture/ctx extension uninstall <name>`, whose keep or delete answer for an extension's module data is the human's: `--keep-data` keeps it reachable for a later install, `--delete-data` removes it). A driver extension's install moves the record from posix into its driver and its uninstall moves it back, the old copy backed up or deleted as the human answers (`--backup-old` or `--delete-old`). Inspect available extensions, versions, and live host readiness read-only via `.contexture/ctx extension catalog`, `.contexture/ctx extension info <name>`, and `.contexture/ctx extension list`. Extension installation runs **only on the human's explicit go at the act** (boot never installs extensions, and the verb itself checks no go).
 
-| Plugin | Kind | What it adds | Guide |
+| Extension | Kind | What it adds | Guide |
 | :--- | :--- | :--- | :--- |
 | `docs-discipline` | feature | Corpus-first documentation discipline with read/write verbs, freshness checks, and a close gate (change-aware checks require `git`) | [extensions/docs-discipline/README.md](extensions/docs-discipline/README.md) |
 | `ast-doc-graph` | feature | TypeScript AST and documentation graph for symbol, call-graph, rule, and pitfall queries | [extensions/ast-doc-graph/README.md](extensions/ast-doc-graph/README.md) |
@@ -124,7 +124,7 @@ Optional packages live in `.contexture/plugins/` (with `./extensions/` as fallba
 | `starter-rhythms` | feature | Starter work and debug rhythms to copy and edit into your team's own | [extensions/starter-rhythms/README.md](extensions/starter-rhythms/README.md) |
 | `git` | feature | Gitignore strategy, branch and worktree mechanics, and boot ground checks as a law-only module (explicit choice, never a default) | [extensions/git/README.md](extensions/git/README.md) |
 
-For full catalog notes, module aliasing, and reproducing declared packages on a fresh clone, see [docs/adoption.md#the-module-catalog](docs/adoption.md#the-module-catalog) and [docs/plugins.md](docs/plugins.md). To author your own module or package under the same contract, read [docs/modules.md](docs/modules.md).
+For full catalog notes, module aliasing, and reproducing declared extensions on a fresh clone, see [docs/adoption.md#the-module-catalog](docs/adoption.md#the-module-catalog) and [docs/extensions.md](docs/extensions.md). To author your own module or extension under the same contract, read [docs/modules.md](docs/modules.md).
 
 ## Docs
 
@@ -140,9 +140,9 @@ For full catalog notes, module aliasing, and reproducing declared packages on a 
 
 - [Adoption](docs/adoption.md): Agentic onboarding, installer flags, gitignore topologies, and upgrading
 - [Modules](docs/modules.md): Standard module folder, manifests, laws, verbs, hooks, and stream filters
-- [Plugins](docs/plugins.md): Package manifests, feature and storage-driver kinds, installation, and plugin tests
+- [Extensions](docs/extensions.md): Extension manifests, feature and storage-driver kinds, installation, and extension tests
 - [Tests](tests/README.md): Upstream vitest test suite running the shipped product as child processes
 
 ## Maintaining contexture
 
-This repository builds the convention; the shippable core is tracked under `base/` and catalog packages under `extensions/`, while the live root (`AGENTS.md`, `.contexture/`) and the agent-facing corpus stay untracked working state. Edit `base/` and `extensions/` directly, run targeted tests from `tests/` (`bun run test:changed` or `bun run test:<project>`, plus `bun run test:prerelease` and plugin manifest version bumps before tagging; see [tests/README.md](tests/README.md) and [docs/plugins.md](docs/plugins.md)), and apply `base/` class-aware onto your live drawer following [docs/adoption.md#payload-classes-and-syncing](docs/adoption.md#payload-classes-and-syncing). The engine and the storage core are one native binary built from `base/crates/` (Rust stable, no crate beyond the standard library): a checkout holds it only after `bun run build:native` from `tests/` builds it and places it in `base/`, which the suite's global setup also does before any test, so build first before anything runs from `base/`. A `v*` tag starts the release workflow (`.github/workflows/release.yml`), which builds the binary for each shipped platform and publishes the tag's GitHub Release with each platform's archive and `SHA256SUMS`; `bun run release:archive <triple> <binary> <out>` from `tests/` assembles one archive the same way locally. The hosted test workflow (`.github/workflows/test.yml`) runs `cargo test` and every vitest project on macOS and Linux for each push to `main` and each pull request, informing and never gating a release.
+This repository builds the convention; the shippable core is tracked under `base/` and catalog extensions under `extensions/`, while the live root (`AGENTS.md`, `.contexture/`) and the agent-facing corpus stay untracked working state. Edit `base/` and `extensions/` directly, run targeted tests from `tests/` (`bun run test:changed` or `bun run test:<project>`, plus `bun run test:prerelease` and extension manifest version bumps before tagging; see [tests/README.md](tests/README.md) and [docs/extensions.md](docs/extensions.md)), and apply `base/` class-aware onto your live drawer following [docs/adoption.md#payload-classes-and-syncing](docs/adoption.md#payload-classes-and-syncing). The engine and the storage core are one native binary built from `base/crates/` (Rust stable, no crate beyond the standard library): a checkout holds it only after `bun run build:native` from `tests/` builds it and places it in `base/`, which the suite's global setup also does before any test, so build first before anything runs from `base/`. A `v*` tag starts the release workflow (`.github/workflows/release.yml`), which builds the binary for each shipped platform and publishes the tag's GitHub Release with each platform's archive and `SHA256SUMS`; `bun run release:archive <triple> <binary> <out>` from `tests/` assembles one archive the same way locally. The hosted test workflow (`.github/workflows/test.yml`) runs `cargo test` and every vitest project on macOS and Linux for each push to `main` and each pull request, informing and never gating a release.

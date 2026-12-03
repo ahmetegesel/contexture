@@ -1,5 +1,5 @@
 # docs-codec.awk: the docs module's own answer decoder and encoder for the private data
-# doorway. The plugin carries it so the corpus path needs no storage core decoder: the
+# doorway. The extension carries it so the corpus path needs no storage core decoder: the
 # scan and list answers arrive as JSON, the scan's values as base64, and a conditioned
 # batch is written back with base64 values. Run under LC_ALL=C, so a byte is one character.
 #

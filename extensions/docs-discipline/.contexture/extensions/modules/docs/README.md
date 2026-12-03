@@ -1,6 +1,6 @@
 # docs module: internals
 
-The docs module ships with the docs-discipline plugin. The package install
+The docs module ships with the docs-discipline extension. The package install
 overlays this directory at `<workspace>/.contexture/extensions/modules/docs/`;
 the engine discovers its eighteen verbs. This page is the off-path maintainer
 map: it is not linked from the workspace's boot, laws, or help.
@@ -58,7 +58,7 @@ The folder is the standard module folder (`docs/modules.md`): `module` carries t
 - `docs-io.sh` and its private `scripts/docs-codec.awk` are the only files of the
   module that reach the corpus or compose a doc's path: the helper hands the codec
   the key it decodes, and the codec stages `docs/<repo>/<slug>.md` under the
-  helper's mount (the plugin's census, `tests/census.awk` run by
+  helper's mount (the extension's census, `tests/census.awk` run by
   `tests/static/census.test.ts`, holds every other script there). The helper
   calls `ctx _data`, the private doorway a module's own programs use: the
   engine exports this module's installed name in `CTX_MODULE` and its folder in
@@ -163,7 +163,7 @@ The folder is the standard module folder (`docs/modules.md`): `module` carries t
   (replace: the total must equal `--count`), audit every touched repo in its
   read tree, then commit one batch over every touched repo, retried whole on a
   conflict. The grammar asset resolves beside the module
-   (`$DOCS_DIR/doc.grammar`), never from `CTX_ROOT`; the plugin's module copy
+   (`$DOCS_DIR/doc.grammar`), never from `CTX_ROOT`; the extension's module copy
    carries it in the suite sandbox, so no separate staging exists.
 - `docs-edit.awk` addresses what the schema names: an entry by its key (the
   id of an id-keyed block, the first field's value, `<from>><to>` for
@@ -334,20 +334,20 @@ glob universe alike.
   overlay and its record in place; the same install after the move passes. The
   guard reads the corpus only through `ctx docs query --index`, never runs under
   a store driver, and leaves with the idea `retire-docs-root-move-guard`.
-- The plugin's `tests/sample/` corpus is reference data only: five fictional
+- The extension's `tests/sample/` corpus is reference data only: five fictional
   docs (a workspace conventions doc among them, which the rule cases read)
   plus a demo backlog used by the nudge walk and the tests. It is never copied
   into a workspace.
 
 ## Tests
 
-The plugin's tests are the vitest project `docs-discipline` in
+The extension's tests are the vitest project `docs-discipline` in
 `extensions/docs-discipline/tests/`, run from the repository's `tests/` folder
 (`bun run test:docs-discipline`; `tests/README.md` there describes the
 harness). Every test stages a sandbox under the workspace's `.contexture/tmp/`
 from the shipped copies alone: the runtime, the unit and lane modules, and the
 storage core from `base/`, this module (its grammar asset riding inside it)
-from the plugin, and under a store driver the test suite's fixture driver part
+from the extension, and under a store driver the test suite's fixture driver part
 with `storage.driver: fixture`; the engines run under the system awk. The logic runs
 once, on posix. `unit/` drives each engine alone over files: `docs-edit.awk`
 against the `tests/write/` goldens (every success byte for byte, every

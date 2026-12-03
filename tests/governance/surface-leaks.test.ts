@@ -20,7 +20,7 @@ interface Hit {
 
 const ALLOW: readonly Hit[] = [
   { key: ONBOARDING, line: `      per confirmed plan: ignore or track ${RECORD_ROOT}/ (and the deprecated ${FALLBACK_ROOT}/ while units remain in it) and .contexture/rhythms/ based on team choice` },
-  { key: ONBOARDING, line: '      track .contexture/config (its package lines declare the installs a clone reproduces) and .contexture/plugins/ (the workspace catalog copy) unless the team explicitly chooses not to vendor the catalog' },
+  { key: ONBOARDING, line: '      track .contexture/config (its extension lines declare the installs a clone reproduces) and .contexture/catalog/ (the workspace catalog copy) unless the team explicitly chooses not to vendor the catalog' },
 ];
 
 function surfaceFiles(root: string): string[] {

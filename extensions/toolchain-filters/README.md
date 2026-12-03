@@ -1,12 +1,12 @@
 # toolchain-filters: test runner and compiler filters
 
-The toolchain-filters plugin packages ecosystem-specific output filters for common test runners and compilers.
+The toolchain-filters extension packages ecosystem-specific output filters for common test runners and compilers.
 
-Contexture's core ships with low-risk filters for Git unified diffs (`diff.awk`), directory listings (`list.awk`), and generic logs (`log.awk`), built into the binary and answered in process. This plugin adds a menu of modular filters for developer toolchains, without adding external dependencies or maintenance burden to Contexture core.
+Contexture's core ships with low-risk filters for Git unified diffs (`diff.awk`), directory listings (`list.awk`), and generic logs (`log.awk`), built into the binary and answered in process. This extension adds a menu of modular filters for developer toolchains, without adding external dependencies or maintenance burden to Contexture core.
 
 ## Investigate Before Adopting
 
-This plugin is a menu, not a bundle. A filter earns its place only when the workspace actually emits the stream it matches, so inventory first:
+This extension is a menu, not a bundle. A filter earns its place only when the workspace actually emits the stream it matches, so inventory first:
 
 1. List the commands the workspace really runs: package scripts, CI jobs, Makefiles, and the rhythms or docs that name test and build commands.
 2. Match each command group against the menu below, by the streams it emits and the stack it serves.
@@ -51,7 +51,7 @@ Each filter's `filter-rules/<name>` file carries the exact `match:` and `command
 Install the pack into the extension root, on the human's go at the act:
 
 ```sh
-.contexture/ctx package install toolchain-filters
+.contexture/ctx extension install toolchain-filters
 ```
 
 The install lands the module at
@@ -65,13 +65,13 @@ module and declare the filter line there:
 
 ```sh
 mkdir -p .contexture/modules/my-filters/filters .contexture/modules/my-filters/filter-rules
-cp .contexture/plugins/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filters/vitest.awk .contexture/modules/my-filters/filters/
-cp .contexture/plugins/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filter-rules/vitest .contexture/modules/my-filters/filter-rules/
+cp .contexture/catalog/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filters/vitest.awk .contexture/modules/my-filters/filters/
+cp .contexture/catalog/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filter-rules/vitest .contexture/modules/my-filters/filter-rules/
 printf '# filter: vitest awk -f {module}/filters/vitest.awk\n' > .contexture/modules/my-filters/module
 chmod +x .contexture/modules/my-filters/filters/vitest.awk
 ```
 
-The filters' test material stays upstream, under `extensions/toolchain-filters/tests/`: the upstream harness pins the plugin's filters, and the adopted copies are byte-identical, so they are pinned too. A workspace carries no test material: the `tests/` folder lives with the plugin, is never copied, and the upstream runner may invoke it.
+The filters' test material stays upstream, under `extensions/toolchain-filters/tests/`: the upstream harness pins the extension's filters, and the adopted copies are byte-identical, so they are pinned too. A workspace carries no test material: the `tests/` folder lives with the extension, is never copied, and the upstream runner may invoke it.
 
 ## Tests
 
@@ -79,7 +79,7 @@ Every filter carries input and expected-output pairs upstream, in a `tests/` fol
 
 ```text
 tests/filters/pairs/                     the core filters
-extensions/toolchain-filters/tests/       the plugin filters
+extensions/toolchain-filters/tests/       the extension filters
 ```
 
 A pair is named `<filter>-<case>.in` and `<filter>-<case>.expected`. Run the tests from the repository's `tests/` folder:
@@ -89,7 +89,7 @@ bun run test:filters
 bun run test:toolchain-filters
 ```
 
-Each test pipes an input through the runner (`ctx run --filter=<filter>`) of a sandbox staged from `base/` and byte-compares the output with the expected file, failing at the first differing offset. Plugin cases stage the plugin's own module tree into the sandbox's extension root, its installed layout, rather than installing it into the workspace. The presence check fails when a filter carries no fixture pair, so a new filter is not done until it has one. Mechanics cases pin the runner itself: the ANSI strip, command identity in runner mode, the notice-only false-green output, and the recovery fallback to raw.
+Each test pipes an input through the runner (`ctx run --filter=<filter>`) of a sandbox staged from `base/` and byte-compares the output with the expected file, failing at the first differing offset. Extension cases stage the extension's own module tree into the sandbox's extension root, its installed layout, rather than installing it into the workspace. The presence check fails when a filter carries no fixture pair, so a new filter is not done until it has one. Mechanics cases pin the runner itself: the ANSI strip, command identity in runner mode, the notice-only false-green output, and the recovery fallback to raw.
 
 ## Writing Custom Filters
 
@@ -99,7 +99,7 @@ Each test pipes an input through the runner (`ctx run --filter=<filter>`) of a s
 4. Buffer lines and process them in the `END` block.
 5. Keep the fail-safe fallback: if output would be empty or larger than the input, print the input lines unchanged; the engine treats an output identical to the captured stdout like an empty or grown one and hands back the exact copy.
 6. Emit a notice when truncating: a marker line carrying one of `collapsed`, `elided`, `repeated`, `capped`, or a `COMPACT_DISABLE` recovery pointer; a shrink with no notice falls back to raw.
-7. Add a fixture pair under the matching tests folder (`tests/filters/pairs/` for a core filter, `extensions/toolchain-filters/tests/` for a plugin filter) and run the tests.
+7. Add a fixture pair under the matching tests folder (`tests/filters/pairs/` for a core filter, `extensions/toolchain-filters/tests/` for a extension filter) and run the tests.
 
 ### Authoring Gotchas
 
@@ -112,4 +112,4 @@ None beyond the base: every filter is a plain awk program, and the runner (`ctx 
 
 ## Contributing
 
-A new filter or an adapted one lands upstream with its fixture pair (the presence check fails without one) and a green run of `bun run test:filters` and `bun run test:toolchain-filters`. Keep each filter's `match:` and `command:` rules exact: they are the selection contract. Packaging, naming, and the test convention are in `docs/plugins.md`.
+A new filter or an adapted one lands upstream with its fixture pair (the presence check fails without one) and a green run of `bun run test:filters` and `bun run test:toolchain-filters`. Keep each filter's `match:` and `command:` rules exact: they are the selection contract. Packaging, naming, and the test convention are in `docs/extensions.md`.

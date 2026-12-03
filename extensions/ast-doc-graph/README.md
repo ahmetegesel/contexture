@@ -1,6 +1,6 @@
-# ast-doc-graph: the AST and documentation graph plugin
+# ast-doc-graph: the AST and documentation graph extension
 
-The ast-doc-graph plugin packages an architectural setup connecting code syntax and documentation:
+The ast-doc-graph extension packages an architectural setup connecting code syntax and documentation:
 an automated pipeline extracting abstract syntax tree (AST) symbols and call graphs
 from TypeScript source code, parsing normative rules and pitfalls from docs-discipline
 corpora, and compiling both into a high-performance SQLite database. Retrieval runs
@@ -12,7 +12,7 @@ search across code and prose.
 
 Assess the repository, propose the install to its maintainer, then execute the copy,
 the gitignore rules, and the initial indexing; the Execute section below is the walk.
-The plugin is adoption-gated: nothing is copied before the maintainer's verdict.
+The extension is adoption-gated: nothing is copied before the maintainer's verdict.
 
 ## What it is
 
@@ -45,14 +45,14 @@ Two ctx verbs drive it: `ctx ast-doc-graph index` runs the pipeline, and
 | `.contexture/extensions/modules/ast-doc-graph/schema.sql` | the SQLite relational DDL: table definitions, foreign keys, triggers, FTS5 virtual tables | copy |
 | `.contexture/extensions/modules/ast-doc-graph/spec.md` | the comprehensive data contract specification: JSONL schemas, edge linking rules, CTE patterns | reference |
 | `.contexture/extensions/modules/ast-doc-graph/README.md` | the off-path module map | reference |
-| `tests/` | the plugin's vitest project `ast-doc-graph`: the schema, the query CLI, the extractors and the loader in process, and the full and delta index of `tests/fixtures/mini-repo`; needs sqlite3 with FTS5 and the TypeScript compiler API | reference |
+| `tests/` | the extension's vitest project `ast-doc-graph`: the schema, the query CLI, the extractors and the loader in process, and the full and delta index of `tests/fixtures/mini-repo`; needs sqlite3 with FTS5 and the TypeScript compiler API | reference |
 | `README.md` | this onboarding guide and reference manual | reference |
 
 ## Architecture and invariants
 
 The architecture is built around six non-negotiable invariants:
 
-* Zero dependency in Contexture core: plugin files live strictly under `extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/`. No dependencies or node modules are installed in the Contexture root repository.
+* Zero dependency in Contexture core: extension files live strictly under `extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/`. No dependencies or node modules are installed in the Contexture root repository.
 * Decoupled intermediate streams: Extractors emit standard line-delimited JSON (JSONL). The ingestion loader consumes intermediate JSONL streams without knowing or caring what language extractor produced them.
 * Instant retrieval: Retrieval queries execute directly against system `/usr/bin/sqlite3` using prepared queries and Common Table Expressions (CTEs), eliminating Node.js or Python process startup latency.
 * Cycle safety: Recursive call graph traversals enforce depth boundaries and string path tracking (`INSTR(d.path, e.target) > 0`) to guarantee termination across recursive or mutually recursive functions.
@@ -138,7 +138,7 @@ When proposing `ast-doc-graph` adoption to the repository maintainer:
 Install the package into the extension root, on the maintainer's go at the act:
 
 ```sh
-.contexture/ctx package install ast-doc-graph
+.contexture/ctx extension install ast-doc-graph
 ```
 
 The installer overlays the module part at `.contexture/extensions/modules/ast-doc-graph/`,
@@ -403,15 +403,15 @@ ctx ast-doc-graph query stats
 
 - `bash` on the PATH: the index driver, the query engine, and the three launchers are bash scripts, and only the two verb wrappers are plain `sh`, so a host without bash runs neither verb.
 - A runner for the TypeScript entry points: a project-local `tsx`, else `tsx` or Node 22.6+ (`--experimental-strip-types`) from the caller's PATH; the launchers never edit PATH. A runner runs the extractor; it supplies no compiler API.
-- A TypeScript 5 or 6 compiler API (a `typescript` package carrying `createSourceFile`) when the repository holds TypeScript, whatever TypeScript the repository itself uses: TypeScript 7, the native compiler, exposes none, and a 6.x parser reads its code. The extractor takes the first one reachable, its own Node resolution from the module, then the target repository and its ancestors; `AST_DOC_GRAPH_TYPESCRIPT` names one (its package folder or its entry file) and, when set, is the only candidate. The plugin installs none: the adopter provides it. With none reachable the whole index refuses rc 1 and writes nothing, naming each typescript it found with its version and path, and the variable; a variable naming a package without the compiler API refuses naming the variable and that version. A docs-only repository needs no compiler API.
+- A TypeScript 5 or 6 compiler API (a `typescript` package carrying `createSourceFile`) when the repository holds TypeScript, whatever TypeScript the repository itself uses: TypeScript 7, the native compiler, exposes none, and a 6.x parser reads its code. The extractor takes the first one reachable, its own Node resolution from the module, then the target repository and its ancestors; `AST_DOC_GRAPH_TYPESCRIPT` names one (its package folder or its entry file) and, when set, is the only candidate. The extension installs none: the adopter provides it. With none reachable the whole index refuses rc 1 and writes nothing, naming each typescript it found with its version and path, and the variable; a variable naming a package without the compiler API refuses naming the variable and that version. A docs-only repository needs no compiler API.
 - System `sqlite3` with FTS5 (standard on macOS and modern Linux distributions).
 - A contexture drawer: `ctx ast-doc-graph index` runs inside the workspace; a direct run of `bin/ast-doc-index` needs a repository root holding its `.contexture` folder. The intermediate streams live in a per-run folder inside `CTX_SCRATCH_ROOT`, else the drawer's `.contexture/tmp`; a folder it cannot make refuses rc 2. The query verb needs no drawer: it reads any database it is given.
 - The docs-discipline corpus grammar (private to the docs module) when documentation is extracted; code-only indexing needs TypeScript alone.
-- The plugin's tests live with the plugin (`tests/`) as its vitest project, are never copied into a workspace, and run from the repository's `tests/` folder (`bun run test:ast-doc-graph`): they need sqlite3 with FTS5, and the pipeline tests the TypeScript compiler API (the test tooling's own TypeScript, linked into each sandbox); the TypeScript 7 cases run over a committed stub package (`tests/fixtures/typescript-7-stub`), never an install; a test whose need is absent skips, naming it.
+- The extension's tests live with the extension (`tests/`) as its vitest project, are never copied into a workspace, and run from the repository's `tests/` folder (`bun run test:ast-doc-graph`): they need sqlite3 with FTS5, and the pipeline tests the TypeScript compiler API (the test tooling's own TypeScript, linked into each sandbox); the TypeScript 7 cases run over a committed stub package (`tests/fixtures/typescript-7-stub`), never an install; a test whose need is absent skips, naming it.
 
 ## Contributing
 
-The extractors keep their JSONL contract (see `spec.md`), so a new language extractor lands without touching the loader. Changes land upstream with the plugin's tests run (`bun run test:ast-doc-graph`) and the Try it walk re-derived. Packaging, naming, and the test convention are in `docs/plugins.md`.
+The extractors keep their JSONL contract (see `spec.md`), so a new language extractor lands without touching the loader. Changes land upstream with the extension's tests run (`bun run test:ast-doc-graph`) and the Try it walk re-derived. Packaging, naming, and the test convention are in `docs/extensions.md`.
 
 ## Try it
 
@@ -457,7 +457,7 @@ Output from step 1:
 A docs-only sandbox exercises the same verbs without the TypeScript need (no
 `.ts` files: the pipeline indexes the corpus and `query` reads it back). The
 index runs only inside a contexture drawer, so the staging builds a scratch
-workspace carrying the base runtime, this plugin's module, and the
+workspace carrying the base runtime, this extension's module, and the
 docs-discipline sample corpus, and runs the verbs through that workspace's
 `ctx`; the scratch carries no storage core and declares no docs namespace, so
 the walk reads its `docs/` folder (in a workspace with the docs module it
@@ -500,7 +500,7 @@ cd "$scratch"
 search view lists matching docs, rules, and pitfalls), so a docs-only target
 gets retrieval without the TypeScript toolchain.
 
-## Files in this plugin (provenance)
+## Files in this extension (provenance)
 
 | file | provenance |
 |---|---|

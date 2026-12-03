@@ -1,6 +1,6 @@
-# docs-discipline: the corpus-first documentation plugin
+# docs-discipline: the corpus-first documentation extension
 
-The docs-discipline plugin packages a typed-block documentation corpus that
+The docs-discipline extension packages a typed-block documentation corpus that
 agents read before code, a `docs` module whose read verbs index, project,
 read, check, nudge, and gate it and whose write verbs change it block by block, each write schema-checked and audited
 before it is stored, and a close gate that fails when a code change lands
@@ -63,9 +63,9 @@ What lands where:
 | `.contexture/extensions/modules/docs/` | the standard module folder: the manifest with the eighteen `# command:` lines, the two `# hook:` point lines, and the install and uninstall lifecycle lines; the laws; the data declaration; the install program (the temporary root move guard) and the uninstall program; the two handler programs on the unit module's points; the eighteen verb programs, their private engines, and one `help/<command>` file per verb; and the corpus grammar as the private asset `scripts/doc.grammar` (eight kinds, the block shapes, the block scalar rules, and at its foot the machine-readable schema, section 6, the `#%` lines) | install (module part) |
 | `AGENTS.workspace.md` | retired: no root overlay fragment ships; the laws, layout, boot, and close live in the module's laws file | retired |
 | `.contexture/extensions/rhythms/docs-authoring.md`, `.contexture/extensions/rhythms/docs-drift.md` | the two procedure rhythms | install (rhythms part) |
-| `docs/work.md` | the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW | reference (copy it into the workspace's own `.contexture/rhythms/` to own it; the starter-rhythms plugin owns the installed generic `work`) |
+| `docs/work.md` | the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW | reference (copy it into the workspace's own `.contexture/rhythms/` to own it; the starter-rhythms extension owns the installed generic `work`) |
 | `tests/sample/` | the fictional two-repo demo corpus (a workspace conventions doc among it) plus a demo backlog | reference (never copied) |
-| `tests/` | the plugin's vitest project `docs-discipline`: the engines and helpers alone (`unit/`), the census, the grammar agreement, the flag collision check, the glob rule's one home, and the package shape (`static/`), the verbs end to end on posix (`integration/`), the read refusal on a driver without a store (`fault/`), and the git path cases under a store driver, the test suite's fixture driver package (`store/`) | reference (never copied) |
+| `tests/` | the extension's vitest project `docs-discipline`: the engines and helpers alone (`unit/`), the census, the grammar agreement, the flag collision check, the glob rule's one home, and the package shape (`static/`), the verbs end to end on posix (`integration/`), the read refusal on a driver without a store (`fault/`), and the git path cases under a store driver, the test suite's fixture driver package (`store/`) | reference (never copied) |
 | `tests/write/` | the edit engine's seeds, payloads, and goldens: every write verb's result byte for byte | reference (never copied) |
 | `tests/census.awk`, `tests/census-allow.txt` | the single-door census of the module and its classified allow-list | reference (never copied) |
 | `tests/grammar-agreement.awk` | the grammar agreement check the static tests run: the `#%` schema, the prose shapes, and the audit's kind and block lists agree | reference (never copied) |
@@ -85,7 +85,7 @@ would swallow it after a nested block scalar.
 
 The verbs are the same everywhere; the layout and the docs mapping
 differ. These rows are the common shapes, not prescriptions: the mechanics
-below are the plugin's reference defaults, and the adoption reads the actual
+below are the extension's reference defaults, and the adoption reads the actual
 repo structure and calibrates the copied module on the spot where the
 repo differs (recording the local deltas so a future re-copy re-applies
 them).
@@ -107,7 +107,7 @@ them. The default run warns about drift in these repositories on stderr;
 
 ## Adoption
 
-The plugin is adoption-gated: Assess reads the workspace, Propose renders the
+The extension is adoption-gated: Assess reads the workspace, Propose renders the
 findings and takes the human's go, Execute lands the confirmed plan, and
 Verify proves it. The sections below are the whole flow; nothing is copied
 before the verdict.
@@ -154,7 +154,7 @@ Render the findings to the human and ask for the go. Cover:
   the adopter's own trigger;
 - whether the work rhythm should become the standing default (an
   optional overlay line) or stay an invoked rhythm;
-- what the verify run will prove before any real work depends on the plugin.
+- what the verify run will prove before any real work depends on the extension.
 
 ## Execute
 
@@ -165,7 +165,7 @@ into an existing file; `seed` means it is starting content to adapt; and
 1. Install the package into the extension root, on the human's go at the act:
 
    ```sh
-   .contexture/ctx package install docs-discipline
+   .contexture/ctx extension install docs-discipline
    ```
 
    The installer overlays `.contexture/extensions/modules/docs` (the grammar
@@ -190,7 +190,7 @@ into an existing file; `seed` means it is starting content to adapt; and
    workspace's own `.contexture/rhythms/` to own and edit it, and make it the
    standing default by adding one overlay block, `@append @rhythms` with
    `default: work`. The install lands only the two procedure rhythms under
-   `.contexture/extensions/rhythms/`; the starter-rhythms plugin owns the
+   `.contexture/extensions/rhythms/`; the starter-rhythms extension owns the
    installed generic `work`, so the two packages never collide.
 
 3. Nothing merges into the workspace overlay: the docs laws and the layout,
@@ -213,7 +213,7 @@ into an existing file; `seed` means it is starting content to adapt; and
    files, so the switch is a team decision.
 
    ```gitignore
-   # the plugin drawer: the module (its grammar rides inside it); scratch and the
+   # the extension drawer: the module (its grammar rides inside it); scratch and the
    # agent-facing corpus (posix keeps it in the drawer) re-ignored
    !/.contexture/
    !/.contexture/**
@@ -244,9 +244,9 @@ into an existing file; `seed` means it is starting content to adapt; and
 
 5. Keep `tests/sample/` and this README as references: the sample is
    fictional and never part of the adopted corpus; `tests/` holds the
-   plugin's own vitest project (the engines, the write verbs, the read verbs,
+   extension's own vitest project (the engines, the write verbs, the read verbs,
    the gate matrix over the sample, the census, the grammar agreement check,
-   and the git path cases under a store driver), lives with the plugin, and is never
+   and the git path cases under a store driver), lives with the extension, and is never
    copied.
 
 ## Verify
@@ -327,7 +327,7 @@ it walk below runs every one of these.
 - Harness-free by design: the ctx engine runs the module's two handler files on
   the unit module's points, `task-landing` (a started task) and `load-end` (the
   unit's in-progress tasks); a workspace without the docs module fires the
-  points silently. The close gate stays the close step's, and the plugin ships
+  points silently. The close gate stays the close step's, and the extension'ships
   no harness trigger.
 - The engine read verbs ride the private engines under
   `.contexture/extensions/modules/docs/scripts/`: audit, check, and nudge hand their
@@ -601,12 +601,12 @@ it walk below runs every one of these.
   reconciling; `tests/sample/backlog.md` shows the shape the demo uses. A
   workspace without the base's backlog treats the declaration step as its own
   convention's.
-- The plugin is young. The walk below exercises every verb against the
+- The extension is young. The walk below exercises every verb against the
   sample; adoption itself is the real test.
 
 ## Needs
 
-POSIX awk/sh, the base `ctx` runtime and its unit module (the plugin ships
+POSIX awk/sh, the base `ctx` runtime and its unit module (the extension'ships
 the module, not the engine; the verbs reach the corpus through `ctx _data`,
 the private doorway to a module's own data, and the configured storage driver
 must serve the store contract: the capability `store`, which the base posix driver declares
@@ -616,16 +616,16 @@ probe, and the matrix's planted fixture repository (a non-repository run of
 the check reads claimants untracked and reports the process-owned verdict;
 the audit needs no repository). A store driver package brings its own needs.
 Nothing is installed: no runtime, no network.
-The optional ast-doc-graph plugin pairs with this one: its docs extractor
+The optional ast-doc-graph extension pairs with this one: its docs extractor
 reads the corpus grammar.
 
 ## Contributing
 
 Changes land upstream with the walk re-run: every command in Try it below is
-the plugin's test, and the plugin's vitest project (`bun run
+the extension's test, and the extension's vitest project (`bun run
 test:docs-discipline` from the repository's `tests/` folder) drives the
 engines, the verbs, and the gate matrix, staged from the repository's shipped
-core (`base/`) and this plugin's own copies, never an adopted drawer; the
+core (`base/`) and this extension's own copies, never an adopted drawer; the
 logic runs once on posix, and the git path cases run under a store driver (the
 test suite's fixture driver package configured, a renamed copy of the posix driver
 keeping the store below its own folder of the drawer). The
@@ -645,13 +645,13 @@ difference among the three, and the flag collision check
 (`tests/flag-collision.awk`) fails when a grammar field named like a value
 control (`--kind`, `--id`, `--after`, and the rest) can no longer be set
 through a field verb; the `tests/sample/` corpus is reference data. Packaging,
-naming, and the test convention are in `docs/plugins.md`; the module shape is
+naming, and the test convention are in `docs/extensions.md`; the module shape is
 `docs/modules.md`.
 
 ## Try it
 
-Every command below runs from the plugin root, in the repository that ships
-this plugin beside `base/`, and was run as written; the outputs are verbatim
+Every command below runs from the extension root, in the repository that ships
+this extension beside `base/`, and was run as written; the outputs are verbatim
 from that run (long ones abbreviated with `...` where the full output repeats
 the shown shape; a nonzero exit shows as `(exit N)`). The staging first builds
 the native ctx and places it in the repository's `base/` (`bun run
@@ -660,7 +660,7 @@ bun), then builds a scratch workspace from the shipped copies: the native ctx
 (the engine, carrying the package installer and the composer the second part
 uses when it installs a package), the law sources, the storage core with its
 placed binaries, its unit module (the record and storage driver the verbs
-reach the corpus through), and this plugin's module (its grammar rides
+reach the corpus through), and this extension's module (its grammar rides
 inside), the corpus at the docs namespace's root in the drawer; it commits the
 corpus in a repository of its own, since the check reads a claimant outside
 git as untracked (the process-owned verdict) and never as stale. The commands
@@ -1092,7 +1092,7 @@ leave git in a commit of their own:
 
 ```sh
 git -c user.name=walk -c user.email=walk@example.invalid commit -qam writes
-./.contexture/ctx package install ../../../tests/fixtures/storage-fixture --delete-old
+./.contexture/ctx extension install ../../../tests/fixtures/storage-fixture --delete-old
 git -c user.name=walk -c user.email=walk@example.invalid commit -qam "the corpus moves into the store"
 ```
 
@@ -1174,11 +1174,11 @@ CLEAN: all affected code files have corresponding doc updates.
 docs-check: CLEAN: all touched code files are covered and fresh.
 ```
 
-## Files in this plugin (provenance)
+## Files in this extension (provenance)
 
 | file | provenance |
 |---|---|
-| `README.md` | authored fresh for this plugin (reference only) |
+| `README.md` | authored fresh for this extension (reference only) |
 | `AGENTS.workspace.md` | retired: the module's `laws` file carries the docs laws and the layout, boot, and close clauses the compose reads |
 | `.contexture/extensions/modules/docs/module` | authored fresh: the summary, version, eighteen command lines, two point hook lines, install and uninstall lifecycle lines, and description block |
 | `.contexture/extensions/modules/docs/scripts/audit` | authored fresh from the docs-query precedent: its help in `help/audit` and delegation to `docs-audit.awk` over the corpus the IO helper resolved (a bare call reads the whole corpus) |

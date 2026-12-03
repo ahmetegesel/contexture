@@ -24,9 +24,9 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(read('tests/README.md')).toContain(RELEASE);
   });
 
-  it('[plugins-r7] docs/plugins.md carries the plugin project convention and the release command', () => {
-    expect(read('docs/plugins.md')).toContain('extensions/<name>/tests/');
-    expect(read('docs/plugins.md')).toContain(RELEASE);
+  it('[plugins-r7] docs/extensions.md carries the extension project convention and the release command', () => {
+    expect(read('docs/extensions.md')).toContain('extensions/<name>/tests/');
+    expect(read('docs/extensions.md')).toContain(RELEASE);
   });
 
   it('the AGENTS.workspace.md ship breath names the run green on the release command and onboarding/installer checks', () => {

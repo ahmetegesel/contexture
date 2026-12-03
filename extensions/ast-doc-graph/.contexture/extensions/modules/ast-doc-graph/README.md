@@ -1,6 +1,6 @@
 # ast-doc-graph module: internals
 
-The ast-doc-graph module ships with the ast-doc-graph plugin. The package
+The ast-doc-graph module ships with the ast-doc-graph extension. The package
 installer overlays this directory at
 `<workspace>/.contexture/extensions/modules/ast-doc-graph/`; the engine
 discovers its two verbs. This page is the off-path maintainer map: it is not
@@ -151,7 +151,7 @@ graph database is generated, never shipped.
 
 ## Tests
 
-The plugin's tests are the vitest project `ast-doc-graph` in
+The extension's tests are the vitest project `ast-doc-graph` in
 `extensions/ast-doc-graph/tests/`, run from the repository's `tests/` folder
 (`bun run test:ast-doc-graph`). `unit/` applies `schema.sql` to a fresh
 database seeded from `fixtures/schema-seed.sql` (the tables, the two FTS5

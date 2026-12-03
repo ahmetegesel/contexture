@@ -1,6 +1,6 @@
 # starter-rhythms: the work and debug rhythms to start from
 
-The starter-rhythms plugin packages two rhythms, `work` and `debug`, with a
+The starter-rhythms extension packages two rhythms, `work` and `debug`, with a
 plain-language explanation of each. A rhythm is a named order of gates for a
 kind of work. The convention ships none of its own: your team chooses its
 rhythms, or the agent proposes one on its trigger. These two are the starting
@@ -19,15 +19,15 @@ The package installs its rhythms part into the extension root on the human's
 go at the act:
 
 ```sh
-.contexture/ctx package install starter-rhythms
+.contexture/ctx extension install starter-rhythms
 ```
 
 The install lands `work.md` and `debug.md` under
 `.contexture/extensions/rhythms/`, where `ctx rhythm list` reads them. To own
 and edit a rhythm, copy it into the workspace's own `.contexture/rhythms/`:
 those copies are your team's, and the list labels such a copy as shadowing
-the installed one. Onboarding offers this plugin when a team brings
-no rhythm of its own, and keeps `.contexture/plugins/` as the workspace
+the installed one. Onboarding offers this extension when a team brings
+no rhythm of its own, and keeps `.contexture/catalog/` as the workspace
 catalog copy while `.contexture/ONBOARDING.md` is removed at adoption close.
 The upstream copy stays the distributable one: workspace edits never travel
 back.
@@ -119,7 +119,7 @@ the suite.
 
 ## Needs
 
-None beyond the base: the plugin is plain markdown, with no scripts and no
+None beyond the base: the extension is plain markdown, with no scripts and no
 dependencies. The base's rhythm module (`ctx rhythm list`, `show`, and
 `current`) reads whatever rhythm files land in `.contexture/rhythms/` and
 `.contexture/extensions/rhythms/`, and checks their grammar as it reads them.
@@ -128,7 +128,7 @@ dependencies. The base's rhythm module (`ctx rhythm list`, `show`, and
 
 Change the rhythms here, in the upstream copy, and keep this README's gate
 glosses in step: they are the plain-language view of the files. Packaging,
-naming, and the test convention are in `docs/plugins.md`.
+naming, and the test convention are in `docs/extensions.md`.
 
 ## Notes
 
@@ -136,6 +136,6 @@ naming, and the test convention are in `docs/plugins.md`.
   journal event is a defect the audit prints.
 - The record is the work's durable memory, what a fresh context resumes from;
   it holds the reasons, the open threads, and the evidence.
-- This README is the plugin's explanation; the package lands its rhythms under
+- This README is the extension's explanation; the package lands its rhythms under
   `.contexture/extensions/rhythms/`, and your team's own live rhythms belong in
   `.contexture/rhythms/`.

@@ -20,7 +20,7 @@ const SURFACES = [
   'docs/rhythms.md',
   'docs/overlays.md',
   'docs/modules.md',
-  'docs/plugins.md',
+  'docs/extensions.md',
   'extensions/starter-rhythms/README.md',
   'extensions/toolchain-filters/README.md',
   'extensions/toolchain-filters/tests/README.md',
@@ -51,13 +51,13 @@ describe.concurrent('the main-surface forbid grep: no invocable raw tool path', 
     expect(hits('sh .contexture/laws/compose --check\nthe laws/compose-merge test\n.contexture/ctx compose\n')).toEqual(['sh .contexture/laws/compose --check']);
   });
 
-  it('[the-engine-r22] the instrument reads the private installer paths and a plugin install script, and passes ctx package and the payload declaration', () => {
+  it('[the-engine-r22] the instrument reads the private installer paths and an extension install script, and passes ctx extension and the payload declaration', () => {
     const body = [
       'run .contexture/package-install extensions/x',
       'sh .contexture/package-uninstall x',
       'sh extensions/docs-discipline/install',
       '`sh extensions/<name>/uninstall`',
-      '.contexture/ctx package install docs-discipline',
+      '.contexture/ctx extension install docs-discipline',
       'base/.contexture/{ctx,package-install,package-uninstall,storage}',
       'extensions/docs-discipline/installer-notes.md',
       'the install part hook at .contexture/extensions/modules/docs/install',
@@ -65,9 +65,9 @@ describe.concurrent('the main-surface forbid grep: no invocable raw tool path', 
     expect(hits(body)).toEqual(body.split('\n').slice(0, 4));
   });
 
-  it('[plugins-r1] the plugin tree lists no package root install or uninstall entry', () => {
+  it('[plugins-r1] the extension tree lists no extension root install or uninstall entry', () => {
     const rootScript = /^ {2}(un)?install +/m;
-    const tree = text(join(ROOT, 'docs/plugins.md')).match(/^extensions\/<name>\/\n(?: .*\n)+/m)?.[0] ?? '';
+    const tree = text(join(ROOT, 'docs/extensions.md')).match(/^extensions\/<name>\/\n(?: .*\n)+/m)?.[0] ?? '';
     expect(tree).toMatch(/^ {2}manifest +/m);
     expect('extensions/<name>/\n  manifest   the declaration\n  install    the installer\n').toMatch(rootScript);
     expect(tree).not.toMatch(rootScript);

@@ -83,7 +83,7 @@ const throughFilter = (filter: string, lines: string[]): string[] =>
 describe.concurrent('the Updating path', () => {
   it('step 8 deletes the catalog paths the range removed, or refreshes the catalog whole, since catalog meta moves no version', () => {
     const step = updatingStep(8);
-    expect(step).toMatch(/^8\. Update the installed packages: /);
+    expect(step).toMatch(/^8\. Update the installed extensions: /);
     expect(step).toContain(listing('extensions/'));
     expect(step).toContain('git archive <tag> extensions/ | tar -x -C <your-repo>');
   });
@@ -139,10 +139,10 @@ describe.concurrent('the Updating path', () => {
     expect(deleteListings(planted).filter((c) => !c.includes('--no-renames'))).toHaveLength(1);
   });
 
-  it('the payload compare prints a leftover module folder and the retired templates folder, and drops only the workspace-owned top folders, catalog plugins, and files', () => {
+  it('the payload compare prints a leftover module folder and the retired templates folder, and drops only the workspace-owned top folders, the catalog, and files', () => {
     const leftovers = ['Only in .contexture/modules: session', 'Only in .contexture/modules: lane', 'Only in .contexture: templates'];
     const owned = OWNED_FOLDERS.map((f) => `Only in .contexture: ${f}`);
-    const files = ['plugins', 'config', 'storage.conf', '.DS_Store'].map((f) => `Only in .contexture: ${f}`);
+    const files = ['catalog', 'config', 'storage.conf', '.DS_Store'].map((f) => `Only in .contexture: ${f}`);
     expect(compareFilter()).not.toBe('');
     expect(throughFilter(compareFilter(), [...leftovers, ...owned, ...files])).toEqual(leftovers);
   });
@@ -211,10 +211,10 @@ describe.concurrent('the Updating path', () => {
     expect(diff()).toEqual([`Only in ${live}/extensions/modules: docs`, `Only in ${live}/extensions/modules: lane`]);
   });
 
-  it("the compare's reading tells a missed delete from the workspace's own by the tags: shipped under base/, or a module folder a plugin shipped before v0.60", () => {
+  it("the compare's reading tells a missed delete from the workspace's own by the tags: shipped under base/, or a module folder an extension shipped before v0.60", () => {
     const reading = compareReading();
     expect(reading).toContain('a printed path some tag shipped under `base/` is a missed delete (`git log --tags --format=%h -1 -- base/.contexture/<path>` names a commit');
-    expect(reading).toContain("a folder under `.contexture/modules/` some tag shipped under a plugin's `.contexture`, that plugin's home from before v0.60 (`git log --tags --format=%h -1 -- 'plugins/*/.contexture/modules/<name>/*'` names a commit)");
+    expect(reading).toContain("a folder under `.contexture/modules/` some tag shipped under an extension's `.contexture`, that extension's home from before v0.60 (`git log --tags --format=%h -1 -- 'plugins/*/.contexture/modules/<name>/*'` names a commit)");
     expect(reading).toContain("any other path, where both print nothing, is the workspace's own");
   });
 
@@ -340,12 +340,12 @@ describe.concurrent('the git package onboarding facts', () => {
   const readme = (): string => text(join(ROOT, 'extensions/git/README.md'));
   const needs = (): string => text(join(ROOT, 'extensions/docs-discipline/README.md'));
 
-  it("[plugins-r6, plugins-o2] the git package is a stated choice, never a default: its README installs it on the human's go at the act and names its uninstall", () => {
+  it("[plugins-r6, plugins-o2] the git extension is a stated choice, never a default: its README installs it on the human's go at the act and names its uninstall", () => {
     expect(text(join(ROOT, 'extensions/git/manifest'))).toContain('# part: module modules/git');
     expect(readme()).toContain("on the human's go at the act");
     expect(readme()).toContain('never a default');
-    expect(readme()).toContain('.contexture/ctx package install git');
-    expect(readme()).toContain('.contexture/ctx package uninstall git');
+    expect(readme()).toContain('.contexture/ctx extension install git');
+    expect(readme()).toContain('.contexture/ctx extension uninstall git');
   });
 
   it("[plugins-r6, plugins-o2] the docs dependency is a fact: the docs module's change-aware checks need git the tool, and the git package is independent of that module", () => {
@@ -358,7 +358,7 @@ describe.concurrent('the git package onboarding facts', () => {
     const onboarding = text(join(ROOT, 'base/.contexture/ONBOARDING.md'));
     const adoption = text(join(ROOT, 'docs/adoption.md'));
     expect(onboarding.split('\n').find((l) => /^ {4}git: <.*no default/.test(l))).toBeDefined();
-    expect(adoption.split('\n').find((l) => /^git +the git package: .*no default/.test(l))).toBeDefined();
+    expect(adoption.split('\n').find((l) => /^git +the git extension: .*no default/.test(l))).toBeDefined();
     expect(onboarding + adoption).toContain('change-aware checks need git');
   });
 });
