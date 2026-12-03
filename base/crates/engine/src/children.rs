@@ -468,28 +468,33 @@ fn new_job() -> std::io::Result<usize> {
         CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
-    // SAFETY: the job handle is null-checked; the one information record is sized as its type
-    unsafe {
-        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        if job.is_null() {
-            return Err(std::io::Error::last_os_error());
-        }
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        let info_ptr: *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION = &info;
-        let ok = SetInformationJobObject(
+    // SAFETY: CreateJobObjectW makes a new job handle; null is checked below
+    let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if job.is_null() {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: the limit record is plain old data, so zeroing it is valid
+    let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    let info_ptr: *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION = &info;
+    // SAFETY: the job handle is live; the record and its size match the information class
+    let ok = unsafe {
+        SetInformationJobObject(
             job,
             JobObjectExtendedLimitInformation,
             info_ptr.cast(),
             size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        );
-        if ok == 0 {
-            let e = std::io::Error::last_os_error();
+        )
+    };
+    if ok == 0 {
+        let e = std::io::Error::last_os_error();
+        // SAFETY: the job handle is live and closed once here
+        unsafe {
             windows_sys::Win32::Foundation::CloseHandle(job);
-            return Err(e);
         }
-        Ok(job as usize)
+        return Err(e);
     }
+    Ok(job as usize)
 }
 
 #[cfg(windows)]

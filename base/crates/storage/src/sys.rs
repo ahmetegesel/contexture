@@ -195,17 +195,18 @@ pub fn alive(pid: &[u8]) -> bool {
     else {
         return false;
     };
-    // SAFETY: OpenProcess reads the process table; a null handle is checked before use and a
-    // live handle is closed before the answer
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, n);
-        if h.is_null() {
-            return false;
-        }
-        let live = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
-        CloseHandle(h);
-        live
+    // SAFETY: OpenProcess reads the process table; a null handle is checked before use
+    let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, n) };
+    if h.is_null() {
+        return false;
     }
+    // SAFETY: the handle is live and was checked above
+    let live = unsafe { WaitForSingleObject(h, 0) == WAIT_TIMEOUT };
+    // SAFETY: the handle is live and closed once here
+    unsafe {
+        CloseHandle(h);
+    }
+    live
 }
 
 /// The slack the Windows reuse rule gives a process that started after the file that names it,
@@ -233,37 +234,42 @@ pub fn alive_since(pid: &[u8], file: &[u8]) -> bool {
     else {
         return false;
     };
-    // SAFETY: the handle is checked, four FILETIME records receive times, then the handle closes
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, n);
-        if h.is_null() {
-            let err = windows_sys::Win32::Foundation::GetLastError();
-            return err == windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
-        }
-        let mut created = FILETIME {
-            dwLowDateTime: 0,
-            dwHighDateTime: 0,
-        };
-        let mut exited = created;
-        let mut kernel = created;
-        let mut user = created;
-        let read = GetProcessTimes(h, &mut created, &mut exited, &mut kernel, &mut user) != 0;
-        let live = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
-        CloseHandle(h);
-        if !live {
-            return false;
-        }
-        if !read {
-            return true;
-        }
-        let Some(f) = file_time(file) else {
-            return true;
-        };
-        let Some(p) = filetime_us(created) else {
-            return true;
-        };
-        p <= f + REUSE_SLACK_100NS
+    // SAFETY: OpenProcess reads the process table; a null handle is checked before use
+    let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, n) };
+    if h.is_null() {
+        // SAFETY: GetLastError reads the calling thread's last error, with no preconditions
+        let err = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+        return err == windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
     }
+    let mut created = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let mut exited = created;
+    let mut kernel = created;
+    let mut user = created;
+    // SAFETY: the handle is live and the four records are writable
+    let read =
+        unsafe { GetProcessTimes(h, &mut created, &mut exited, &mut kernel, &mut user) != 0 };
+    // SAFETY: the handle is live and was checked above
+    let live = unsafe { WaitForSingleObject(h, 0) == WAIT_TIMEOUT };
+    // SAFETY: the handle is live and closed once here
+    unsafe {
+        CloseHandle(h);
+    }
+    if !live {
+        return false;
+    }
+    if !read {
+        return true;
+    }
+    let Some(f) = file_time(file) else {
+        return true;
+    };
+    let Some(p) = filetime_us(created) else {
+        return true;
+    };
+    p <= f + REUSE_SLACK_100NS
 }
 
 /// A file's modified time in FILETIME units (100 ns since 1601), none when it cannot be read.
@@ -957,12 +963,12 @@ pub fn stdin_from(f: &fs::File) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, DuplicateHandle, DUPLICATE_SAME_ACCESS};
     use windows_sys::Win32::System::Console::{SetStdHandle, STD_INPUT_HANDLE};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    // SAFETY: the file's handle is open; the duplicate is made inheritable into this process,
-    // recorded as the standard input, and left open for the child to inherit
-    unsafe {
-        let p = GetCurrentProcess();
-        let mut dup = std::ptr::null_mut();
-        if DuplicateHandle(
+    // SAFETY: GetCurrentProcess returns the current process's pseudo handle, with no failure
+    let p = unsafe { GetCurrentProcess() };
+    let mut dup = std::ptr::null_mut();
+    // SAFETY: the file's handle is open; the duplicate is made inheritable into this process
+    let dup_ok = unsafe {
+        DuplicateHandle(
             p,
             f.as_raw_handle() as _,
             p,
@@ -970,16 +976,20 @@ pub fn stdin_from(f: &fs::File) -> bool {
             0,
             1,
             DUPLICATE_SAME_ACCESS,
-        ) == 0
-        {
-            return false;
-        }
-        if SetStdHandle(STD_INPUT_HANDLE, dup) == 0 {
-            CloseHandle(dup);
-            return false;
-        }
-        true
+        )
+    };
+    if dup_ok == 0 {
+        return false;
     }
+    // SAFETY: dup is the duplicate just made and is recorded as the standard input
+    if unsafe { SetStdHandle(STD_INPUT_HANDLE, dup) } == 0 {
+        // SAFETY: dup is live and closed once here
+        unsafe {
+            CloseHandle(dup);
+        }
+        return false;
+    }
+    true
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -1250,7 +1260,7 @@ pub fn base_name(argv0: &OsString) -> Vec<u8> {
         if n.len() > 4 && n[n.len() - 4..].eq_ignore_ascii_case(b".exe") {
             n.truncate(n.len() - 4);
         }
-        return n;
+        n
     }
     #[cfg(not(windows))]
     {
@@ -1622,7 +1632,7 @@ fn run_with(interp: &[u8], extra: &[Vec<u8>], file: &[u8]) -> Result<Command, Ve
     let name = program_name(interp);
     let found = which(&name).or_else(|| {
         let p = interp.to_vec();
-        is_file(&p).then(|| Found {
+        is_file(&p).then_some(Found {
             path: p,
             root: None,
         })
