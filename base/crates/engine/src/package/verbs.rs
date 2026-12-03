@@ -200,7 +200,7 @@ exit codes: 0 the listing; 1 an argument; 2 an install record area or record tha
 const CATALOG_HELP: &[u8] = b"usage: ctx extension catalog [<sub-verb>] [--names] [--probe|--no-probe] [--json]
 lists available catalog extensions from .contexture/catalog/ (falling back to extensions/) with metadata, os and needs resolved to found and met, install status, and the declared probe's readiness, sorted by name; the bare form is this listing, read only by default
 sub-verbs:
-  add <name> <address>     write a catalog.<name> line: a GitHub owner/repo[/subfolder]@<ref>, a git URL, or a folder path, each with an optional pin=<40 or 64 hex commit>
+  add <name> <address>     write a catalog.<name> line: a GitHub owner/repo[/subfolder]@<ref> or a git URL with an optional pin=<40 or 64 hex commit>, or a folder path (a folder carries no pin)
   remove <name>            remove a configured catalog; an ordinary one loses its line, the official one turns off with catalog.official: none; installed extensions stay
   list                     name the configured catalogs in file order, the official default included
   update <name>...         resolve each catalog's ref to its exact commit, pin the line when it has no pin, move the pin when the ref moved; installed extensions stay
@@ -215,7 +215,7 @@ exit codes: 0 the listing or the change (even when the listing is empty or probe
 
 const ADD_HELP: &[u8] = b"usage: ctx extension catalog add <name> <address>
 writes the catalog.<name> line in the workspace configuration, replacing a line of that name; no extension installs and nothing is fetched
-<address>: a GitHub owner/repo[/subfolder]@<ref>, a git URL, or a folder path read under the workspace root, each with an optional pin=<40 or 64 hex commit>; an archive or another catalog name is not an address
+<address>: a GitHub owner/repo[/subfolder]@<ref> or a git URL, each with an optional pin=<40 or 64 hex commit>, or a folder path read under the workspace root (a folder carries no pin); an archive or another catalog name is not an address
 <name>: letters, digits, dot, underscore, and hyphen, not starting with a dot
 exit codes: 0 the line written; 1 a malformed name or address, none, or an address that is not a git repository or a folder; 2 the configuration cannot be read or written
 ";
@@ -557,7 +557,15 @@ impl P<'_> {
                     official_line = true;
                 }
                 let Some(addr) = conf::parse_val(rest) else {
-                    continue;
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": catalog.",
+                            name,
+                            b" is not read as a value; a quoted address takes only blanks or a comment after its closing quote",
+                        ]),
+                    ));
                 };
                 if addr.as_slice() == b"none" {
                     continue;
@@ -1920,8 +1928,26 @@ impl P<'_> {
             Ok(p) => p,
             Err(rc) => return rc,
         };
-        if let Err(rc) = Self::catalog_address(&source, &pin, b"extension catalog add") {
-            return rc;
+        match Self::catalog_address(&source, &pin, b"extension catalog add") {
+            Ok(Catalog::Local(p)) => {
+                let root = if source::is_absolute(&p) {
+                    p
+                } else {
+                    q(&[&self.d.root, b"/", &p])
+                };
+                if !is_dir(&root) {
+                    return refuse(
+                        1,
+                        &q(&[
+                            b"extension catalog add: the catalog folder '",
+                            &source,
+                            b"' cannot be read",
+                        ]),
+                    );
+                }
+            }
+            Ok(_) => {}
+            Err(rc) => return rc,
         }
         if crate::config::writer::write(
             &self.d.dir,

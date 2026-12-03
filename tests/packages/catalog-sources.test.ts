@@ -100,6 +100,7 @@ let noCatalog: Repo;
 let outside: Repo;
 let official: Repo;
 let several: Repo;
+let single: Repo;
 let moving: Repo;
 
 beforeAll(() => {
@@ -150,6 +151,12 @@ beforeAll(() => {
   several.tag('v1');
   several.makeBare();
   mapGitHub(several, 'https://github.com/owner/several', catalog.env.GIT_CONFIG_GLOBAL!);
+  single = makeRepo(base, 'single');
+  writeExt(join(single.src, 'only'), 'only', 'only', '1.0.0');
+  single.commit('one');
+  single.tag('v1');
+  single.makeBare();
+  mapGitHub(single, 'https://github.com/owner/single', catalog.env.GIT_CONFIG_GLOBAL!);
   moving = makeRepo(base, 'moving');
   writeExt(join(moving.src, 'moved'), 'moved', 'moved', '1.0.0');
   put(join(moving.src, 'catalog'), 'moved ./moved A moving catalog\n');
@@ -288,10 +295,18 @@ describe('extension sources: the catalog name', () => {
     expect(r.stderr).toContain('owner/several/aaa@v1');
     expect(existsSync(recordPath(sb, 'aaa'))).toBe(false);
     expect(confText(sb)).toBe('');
+    const gitUrl = await from(sb, `${several.url}#v1`, env);
+    expect(gitUrl.code).toBe(1);
+    expect(gitUrl.stderr).toContain('holds several extensions and no catalog file: aaa, bbb');
+    expect(gitUrl.stderr).toContain('a git URL names no subfolder');
     const one = await from(sb, 'owner/several/aaa@v1', env);
     expect(one.code, one.stderr).toBe(0);
     expect(confText(sb)).toContain('extension.aaa: owner/several/aaa@v1 pin=');
     expect(moduleVersion(sb, 'aaa')).toBe('1.0.0');
+    const single = await from(sb, 'owner/single@v1', env);
+    expect(single.code, single.stderr).toBe(0);
+    expect(confText(sb)).toContain('extension.only: owner/single@v1 pin=');
+    expect(moduleVersion(sb, 'only')).toBe('1.0.0');
   });
 });
 
@@ -364,6 +379,41 @@ describe('extension catalogs: the official default, the off switch, and the mana
     const arch = await run(sb, ['extension', 'catalog', 'add', 'zip', 'https://e/x.tar.gz']);
     expect(arch.code).toBe(1);
     expect(arch.stderr).toContain('not an archive');
+  });
+
+  it('[the-engine-r22] catalog add accepts an existing folder and refuses a missing one; a repeated name, a malformed name, and a value the reader cannot parse each refuse rc 1, and a configured source the parser refuses refuses its name', async () => {
+    const sb = stage('posix', 'catalog-lines');
+    mkdirSync(join(sb, 'mycat'), { recursive: true });
+    const folder = await run(sb, ['extension', 'catalog', 'add', 'loc', './mycat']);
+    expect([folder.code, folder.stderr]).toEqual([0, '']);
+    expect(confText(sb)).toContain('catalog.loc: ./mycat\n');
+    const missing = await run(sb, ['extension', 'catalog', 'add', 'gone', './no/such']);
+    expect([missing.code, missing.stdout]).toEqual([1, '']);
+    expect(missing.stderr).toContain("the catalog folder './no/such' cannot be read");
+    const git = await run(sb, ['extension', 'catalog', 'add', 'url', 'https://example.invalid/r.git#v2']);
+    expect(git.code, git.stderr).toBe(0);
+    expect(confText(sb)).toContain('catalog.url: "https://example.invalid/r.git#v2"\n');
+    expect((await run(sb, ['extension', 'catalog', 'list'])).stdout).toContain('catalog url: https://example.invalid/r.git#v2\n');
+
+    put(confPath(sb), 'catalog.official: none\ncatalog.dup: owner/catalog@v1\ncatalog.dup: owner/catalog2@v1\n');
+    const dup = await run(sb, ['extension', 'catalog', 'list']);
+    expect(dup.code).toBe(1);
+    expect(dup.stderr).toContain("catalog 'dup' is declared twice");
+
+    put(confPath(sb), 'catalog.official: none\ncatalog.Bad Name: owner/catalog@v1\n');
+    const badname = await run(sb, ['extension', 'catalog', 'list']);
+    expect([badname.code, badname.stdout]).toEqual([1, '']);
+    expect(badname.stderr).toContain('malformed catalog name');
+
+    put(confPath(sb), `catalog.official: none\ncatalog.q: "my cat" pin=${catalog.sha('v1')}\n`);
+    const unread = await run(sb, ['extension', 'catalog', 'list']);
+    expect([unread.code, unread.stdout]).toEqual([1, '']);
+    expect(unread.stderr).toContain('catalog.q is not read as a value');
+
+    put(confPath(sb), 'catalog.official: none\ncatalog.bad: nonsense\n');
+    const use = await from(sb, 'whatever@bad', { CTX_CACHE: cache(sb), ...catalog.env });
+    expect(use.code).toBe(1);
+    expect(use.stderr).toContain('a catalog address is a GitHub owner/repo[/subfolder]@<ref>, a git URL, or a folder path');
   });
 
   it('[the-engine-r22] catalog remove official writes catalog.official: none, and a later remove reads already off', async () => {
