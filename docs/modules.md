@@ -373,7 +373,7 @@ The pattern for a set of similar verbs: one private implementation file, one thi
 
 - The private file carries no `# command:` line in the manifest, so discovery ignores it: it is not a verb, and it never appears in help.
 - Every wrapper carries its own declarations and execs the private file with its act name as the first argument; argv and rc pass through.
-- The rhythm module keeps the same shape with one twist: the rhythm rule (the two roots, the grammar) lives in the engine (`base/crates/engine/src/rhythm.rs`), its three verbs read it in process, and so do `ctx unit record`, `ctx lane create`, and the board, so every caller shares the one rule and the unit module never parses a rhythm file. The module ships no script.
+- The rhythm module keeps the same shape with one twist: the rhythm rule (the two drawer roots and the builtin `authoring` body, the grammar) lives in the engine (`base/crates/engine/src/rhythm.rs`), its three verbs read it in process, and so do `ctx unit record`, `ctx lane create`, and the board, so every caller shares the one rule and the unit module never parses a rhythm file. The module ships no script.
 
 ```sh
 #!/bin/sh

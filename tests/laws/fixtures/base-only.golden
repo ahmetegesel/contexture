@@ -1,4 +1,4 @@
-# contexture v0.88.0: generated law layer; core cksum 680482188-17798; sources 1053833062-38718; never edit
+# contexture v0.88.0: generated law layer; core cksum 680482188-17798; sources 1169371332-38732; never edit
 @laws
   source-of-truth: the record is the work's durable memory, what a fresh context resumes from: the events that happened, the decisions made, and the state they left, across compaction, tool change, and break; because the work's continuity depends on it, it holds whatever else that continuity needs, the reasons, the open threads, and the evidence behind them; the workspace and the commands' results show what is, and the loaded layer and its sequences say what to do.
   load-only-needed: load only what you need: the active unit's live surfaces; closed units untouched unless the task needs them.
@@ -36,10 +36,11 @@
 
 @module rhythm
   summary: the rhythms: list them, show one, and name the rhythm in force
-  The rhythm module is the process surface: it lists the workspace's and the
-  installed rhythms with their triggers and activations, prints one rhythm
-  whole, and names the rhythm in force in a unit with its next gate, so an
-  agent selects, reads, and resumes a rhythm through ctx, never by a path.
+  The rhythm module is the process surface: it lists the workspace's, the
+  installed, and the builtin rhythms with their triggers and activations,
+  prints one rhythm whole, and names the rhythm in force in a unit with its
+  next gate, so an agent selects, reads, and resumes a rhythm through ctx,
+  never by a path.
   help: ctx rhythm help
 
 @module store

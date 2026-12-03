@@ -1,5 +1,5 @@
 # summary: the rhythms: list them, show one, and name the rhythm in force
-# version: 1.0.0
+# version: 1.0.1
 # description:
 # The rhythm module is the process surface: it lists the workspace's, the
 # installed, and the builtin rhythms with their triggers and activations,

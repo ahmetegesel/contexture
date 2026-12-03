@@ -40,6 +40,7 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
     expect(moduleBlock(g, 'lane')).toContain('The lane module is the subagent dispatch surface');
     expect(count(g, /^@module rhythm$/)).toBe(1);
     expect(moduleBlock(g, 'rhythm')).toContain('The rhythm module is the process surface');
+    expect(moduleBlock(g, 'rhythm')).toContain('installed, and the builtin rhythms');
     expect(moduleBlock(g, 'rhythm')).toContain('help: ctx rhythm help');
     expect(count(g, /^@module store$/)).toBe(1);
     expect(moduleBlock(g, 'store')).toContain('The store module is the free container module');
