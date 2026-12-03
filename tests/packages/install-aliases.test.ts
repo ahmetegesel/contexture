@@ -155,7 +155,9 @@ describe.concurrent('extension-install: install aliases', () => {
     const jots = rootedPkg(sb, 'pkg-c', 'jots');
     const before = treeState(sb);
     const clash = await install(sb, jots);
-    expect([clash.code, clash.stdout, clash.stderr]).toEqual([1, '', "extension-install: module 'jots' would store under the root 'shared', which the installed module 'memos' stores under (install it under another name: --as=jots=<name>)\n"]);
+    expect(clash.code).toBe(1);
+    expect(clash.stdout).toContain('extension install: preview of pkg-c');
+    expect(clash.stderr).toBe("extension-install: module 'jots' would store under the root 'shared', which the installed module 'memos' stores under (install it under another name: --as=jots=<name>)\n");
     expect(treeState(sb)).toBe(before);
     const plain = newPkg(sb, 'pkg-e');
     addModule(plain, 'plain', true);
@@ -197,7 +199,9 @@ describe.concurrent('extension-install: install aliases', () => {
     const jots = rootedPkg(sb, 'pkg-c', 'jots');
     const before = treeState(sb);
     const r = await install(sb, jots);
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', "extension-install: a module data file of the workspace cannot be read, so the storage roots cannot be checked (namespace 'broken': unknown field 'bogus' in the data file); fix that module's data file first\n"]);
+    expect(r.code).toBe(2);
+    expect(r.stdout).toContain('extension install: preview of pkg-c');
+    expect(r.stderr).toBe("extension-install: a module data file of the workspace cannot be read, so the storage roots cannot be checked (namespace 'broken': unknown field 'bogus' in the data file); fix that module's data file first\n");
     expect(treeState(sb)).toBe(before);
     put(broken, 'root: shared\nkey: <a>\n');
     const clash = await install(sb, jots);
@@ -213,7 +217,9 @@ describe.concurrent('extension-install: install aliases', () => {
     writeManifest(two);
     const before = treeState(sb);
     const r = await install(sb, two);
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', "extension-install: a module data file of the extension cannot be read, so its storage roots cannot be checked (namespace 'beta': unknown field 'bogus' in the data file)\n"]);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain('extension install: preview of pkg-half');
+    expect(r.stderr).toBe("extension-install: a module data file of the extension cannot be read, so its storage roots cannot be checked (namespace 'beta': unknown field 'bogus' in the data file)\n");
     expect(treeState(sb)).toBe(before);
   });
 

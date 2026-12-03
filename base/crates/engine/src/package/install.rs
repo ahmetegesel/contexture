@@ -2152,25 +2152,28 @@ impl In {
             _ => Vec::new(),
         };
         let n = |x: usize| x.to_string().into_bytes();
-        super::answer(&q(&[
-            b"extension-install: installed ",
-            &self.pkg,
-            b" (",
-            &self.m.summary,
-            b") into .contexture/extensions (",
-            &n(added + updated),
-            b" files: ",
-            &n(added),
-            b" added, ",
-            &n(updated),
-            b" updated; ",
-            &n(self.stale_remove.len()),
-            b" stale removed, ",
-            &n(self.stale_keep.len()),
-            b" preserved)",
-            &said,
-            b"\n",
-        ]));
+        // an update prints its own line after the install, so it asks this run to keep quiet
+        if env_bytes("CTX_PACKAGE_QUIET").is_empty() {
+            super::answer(&q(&[
+                b"extension-install: installed ",
+                &self.pkg,
+                b" (",
+                &self.m.summary,
+                b") into .contexture/extensions (",
+                &n(added + updated),
+                b" files: ",
+                &n(added),
+                b" added, ",
+                &n(updated),
+                b" updated; ",
+                &n(self.stale_remove.len()),
+                b" stale removed, ",
+                &n(self.stale_keep.len()),
+                b" preserved)",
+                &said,
+                b"\n",
+            ]));
+        }
         for (orig, inst) in &self.auto {
             super::answer(&q(&[
                 b"extension-install: installed module '",

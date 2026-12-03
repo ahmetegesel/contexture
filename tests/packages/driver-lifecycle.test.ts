@@ -91,7 +91,8 @@ describe.concurrent('a driver extension install: the answers up front', () => {
     const p = twinPkg(sb);
     const before = tree(sb);
     const r = await install(sb, p);
-    expect([r.code, r.stdout]).toEqual([1, '']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain('extension install: preview of twin-pkg');
     expect(r.stderr).toBe(`extension-install: installing 'twin-pkg' moves the record from posix into the 'twin' driver and leaves its old posix copy: unit (4 keys); back it up or delete it; ${ANSWER}\n`);
     await unchanged(sb, before);
   });
@@ -117,7 +118,10 @@ describe.concurrent('a driver extension install: the answers up front', () => {
     ];
     for (const [run, line] of cases) {
       const r = await run;
-      expect([r.code, r.stdout, r.stderr]).toEqual([1, '', line]);
+      expect(r.code).toBe(1);
+      expect(r.stderr).toBe(line);
+      // a flag the verb refuses prints no preview; an installer refusal prints it first
+      expect(r.stdout === '' || r.stdout.startsWith('extension install: preview of')).toBe(true);
     }
     await unchanged(sb, before);
   });
@@ -160,7 +164,9 @@ describe.concurrent('a driver extension install: the answers up front', () => {
     expect(await scan(sb, 'twin', 'unit')).toBe(posixScan);
     const before = tree(sb);
     const second = await install(sb, twinPkg(sb, { name: 'twin2-pkg', driver: 'twin2', root: 'twin2' }), '--delete-old');
-    expect([second.code, second.stdout, second.stderr]).toEqual([1, '', "extension-install: the driver extension 'twin-pkg' is installed, and one driver extension is installed at a time: uninstall it first (ctx extension uninstall twin-pkg)\n"]);
+    expect(second.code).toBe(1);
+    expect(second.stdout).toContain('extension install: preview of twin2-pkg');
+    expect(second.stderr).toBe("extension-install: the driver extension 'twin-pkg' is installed, and one driver extension is installed at a time: uninstall it first (ctx extension uninstall twin-pkg)\n");
     await unchanged(sb, before);
     const empty = sandbox();
     writeFileSync(join(empty, '.contexture/config'), 'storage.driver: twin\n');
@@ -189,7 +195,8 @@ describe.concurrent('a driver extension install: a failure at each step unwinds 
     const p = make(sb);
     const before = tree(sb);
     const r = await install(sb, p, '--backup-old');
-    expect([r.code, r.stdout]).toEqual([rc, '']);
+    expect(r.code).toBe(rc);
+    expect(r.stdout).toContain('extension install: preview of twin-pkg');
     expect(r.stderr.split('\n').filter((l) => !l.startsWith('compose:')).join('\n')).toMatch(line);
     await unchanged(sb, before);
     expect(existsSync(join(sb, '.contexture/extensions/.state/twin-pkg.files'))).toBe(false);
@@ -205,7 +212,8 @@ describe.concurrent('a driver extension install: a failure at each step unwinds 
     chmodSync(locks, 0o555);
     try {
       const r = await install(sb, p, '--backup-old');
-      expect([r.code, r.stdout]).toEqual([2, '']);
+      expect(r.code).toBe(2);
+      expect(r.stdout).toContain('extension install: preview of twin-pkg');
       expect(r.stderr).toMatch(/^extension-install: the install failed at the freeze \(driver-resolver: ERROR: the drawer's lock folder cannot hold the storage moving marker \(ERR_STORAGE_WRITE\)\); the install is undone\n$/);
       expect(hookEnv(sb, 'twin-cleanup.env').CTX_DRIVER_DIRECTION).toBe('in');
     } finally {
@@ -342,7 +350,8 @@ describe.concurrent('a driver extension reinstall', () => {
     expect([changed.code, changed.stderr]).toEqual([1, "extension-install: --driver-config=limit=9 changes a setting of the configured driver 'twin', which holds the record: uninstall twin-pkg, then install it with --driver-config=limit=9\n"]);
     for (const o of [{ root: 'twin2' }, { scanFlip: 'unit' }]) {
       const r = await install(sb, twinPkg(sb, { config: cfg, version: '1.1.0', ...o }));
-      expect([r.code, r.stdout]).toEqual([2, '']);
+      expect(r.code).toBe(2);
+      expect(r.stdout).toContain('extension install: preview of twin-pkg');
       expect(r.stderr).toBe("extension-install: the update failed at the compare (namespace 'unit' reads differently through the new version, so a format change went unmarked or its reads changed); its files are rolled back and the record reads as before\n");
       await unchanged(sb, before);
       expect(recordText(sb, 'twin-pkg')).toContain('version 1.0.1');

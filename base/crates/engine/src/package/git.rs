@@ -302,6 +302,22 @@ fn fetch_into(
     at(tree, sub, commit, url)
 }
 
+/// The cached clone at one commit and subfolder, None when the cache holds none: an update's
+/// preview reads the installed copy's declarations from it with no git run.
+pub(crate) fn lookup(url: &[u8], sub: &[u8], pin: &[u8], ws: &[u8]) -> Option<Fetched> {
+    if pin.is_empty() {
+        return None;
+    }
+    let name = url_name(url)?;
+    let cache = super::cache::root(ws).ok()?;
+    let key = ctx_storage::sha256::hex(url);
+    let tree = q(&[&cache, b"/git/", &key, b"/", pin, b"/", &name]);
+    if !is_dir(&q(&[&tree, b"/.git"])) {
+        return None;
+    }
+    at(tree, sub, pin.to_vec(), url).ok()
+}
+
 /// Fetch one git source: an existing clone at the given pin reads from the cache with no git run;
 /// otherwise the source is cloned to a private cache stage, its ref resolved (or its pin
 /// verified), that commit checked out, and the clone moved under git/<source sha256>/<commit>.

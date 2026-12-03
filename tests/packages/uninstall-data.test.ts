@@ -320,12 +320,16 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
     const line = "extension-install: the re-install would leave the data of module 'memos' (namespace 'notebook', 1 key) undeclared; uninstall the extension with --keep-data or --delete-data as the human answers, then install it\n";
     const before = tree(sb);
     const moved = await install(sb, p, '--as=memos=journal');
-    expect([moved.code, moved.stdout, moved.stderr]).toEqual([1, '', line]);
+    expect(moved.code).toBe(1);
+    expect(moved.stdout).toContain('extension install: preview of pkg-memos');
+    expect(moved.stderr).toBe(line);
     rmSync(join(p, '.contexture/extensions/modules/memos'), { recursive: true });
     addFile(p, 'rhythms/plain.md', 'a plain rhythm');
     writeManifest(p, '2.0.0');
     const dropped = await install(sb, p);
-    expect([dropped.code, dropped.stdout, dropped.stderr]).toEqual([1, '', line]);
+    expect(dropped.code).toBe(1);
+    expect(dropped.stdout).toContain('extension install: preview of pkg-memos');
+    expect(dropped.stderr).toBe(line);
     expect(tree(sb)).toBe(before);
   });
 
@@ -337,7 +341,9 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
     const other = memosPkg(sb, 'pkg-jots', 'jots');
     const before = tree(sb);
     const r = await install(sb, other);
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', "extension-install: the data extension 'pkg-memos' kept under namespace 'memos' has a declaration the storage core cannot read (unknown field 'bogus' in the data file), so the storage roots cannot be checked; install pkg-memos again to take it back, which repairs it\n"]);
+    expect(r.code).toBe(2);
+    expect(r.stdout).toContain('extension install: preview of pkg-jots');
+    expect(r.stderr).toBe("extension-install: the data extension 'pkg-memos' kept under namespace 'memos' has a declaration the storage core cannot read (unknown field 'bogus' in the data file), so the storage roots cannot be checked; install pkg-memos again to take it back, which repairs it\n");
     const del = await uninstall(sb, 'pkg-memos', '--delete-data');
     expect([del.code, del.stdout, del.stderr]).toEqual([2, '', "extension-uninstall: deleting the kept data of 'memos' cannot list its keys, since its kept declaration cannot be read (unknown field 'bogus' in the data file); install pkg-memos again to take it back, which repairs it, then uninstall it with --delete-data\n"]);
     expect(tree(sb)).toBe(before);
@@ -353,10 +359,14 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
     const way = 'so its verbs would not read the kept keys; install the version that kept it (1.0.0), or delete the kept data first: ctx extension uninstall pkg-memos --delete-data';
     memosPkg(sb, 'pkg-memos', 'memos', 'root: memos-v2\nkey: <a>/<b>\n', '2.0.0');
     const moved = await install(sb, p);
-    expect([moved.code, moved.stdout, moved.stderr]).toEqual([1, '', `extension-install: module 'memos' returns over the data kept under 'memos', but this version stores it under 'memos-v2' where the kept data lies under 'memos-v1', ${way}\n`]);
+    expect(moved.code).toBe(1);
+    expect(moved.stdout).toContain('extension install: preview of pkg-memos');
+    expect(moved.stderr).toBe(`extension-install: module 'memos' returns over the data kept under 'memos', but this version stores it under 'memos-v2' where the kept data lies under 'memos-v1', ${way}\n`);
     rmSync(join(p, '.contexture/extensions/modules/memos/data'));
     const bare = await install(sb, p);
-    expect([bare.code, bare.stdout, bare.stderr]).toEqual([1, '', `extension-install: module 'memos' returns over the data kept under 'memos', but this version carries no data file for it, ${way}\n`]);
+    expect(bare.code).toBe(1);
+    expect(bare.stdout).toContain('extension install: preview of pkg-memos');
+    expect(bare.stderr).toBe(`extension-install: module 'memos' returns over the data kept under 'memos', but this version carries no data file for it, ${way}\n`);
     expect(tree(sb)).toBe(before);
     memosPkg(sb, 'pkg-memos', 'memos', 'root: memos-v1\nkey: <a>/<b>\n', '3.0.0');
     expect((await install(sb, p)).code).toBe(0);

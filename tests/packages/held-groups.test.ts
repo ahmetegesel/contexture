@@ -61,7 +61,7 @@ describe.concurrent('held children in a process group of their own', () => {
     expect(await gone(held)).toBe(true);
   });
 
-  it('[the-engine-r22] an install whose stdout reader is gone ends by SIGPIPE at its answer, its scratch removed first, the install landed', async () => {
+  it('[the-engine-r22] an install whose stdout reader is gone ends by SIGPIPE at its preview, before the install starts and before any write', async () => {
     const sb = stage('posix', 'held-pipe');
     const p = newPkg(sb, 'pkg-pipe');
     addModule(p, 'pipe');
@@ -70,7 +70,7 @@ describe.concurrent('held children in a process group of their own', () => {
     child.stdout.destroy();
     const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((done) => child.on('exit', (c, s) => done([c, s])));
     expect([code, signal]).toEqual([null, 'SIGPIPE']);
-    expect(existsSync(recordPath(sb, 'pkg-pipe'))).toBe(true);
+    expect(existsSync(recordPath(sb, 'pkg-pipe'))).toBe(false);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.'))).toEqual([]);
   });
 
@@ -88,7 +88,8 @@ describe.concurrent('held children in a process group of their own', () => {
     run.signal('SIGTERM');
     expect(await hookAtExit).toBe(false);
     const r = await run.result;
-    expect([r.code, r.stdout]).toEqual([143, '']);
+    expect(r.code).toBe(143);
+    expect(r.stdout).toContain('extension install: preview of pkg-term');
     const recorded = recordText(sb, 'pkg-term').split('\n').filter((l) => l.startsWith('file ')).map((l) => l.split(/\s+/)[3]).sort();
     const tree = extPath(sb, 'modules/term');
     const onDisk = (readdirSync(tree, { recursive: true }) as string[]).filter((f) => statSync(join(tree, f)).isFile()).map((f) => `.contexture/extensions/modules/term/${f}`).sort();

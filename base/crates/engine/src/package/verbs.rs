@@ -17,6 +17,7 @@ use ctx_storage::sys::{
     searchable, writable,
 };
 
+use super::decls::{self, Decls};
 use super::git;
 use super::manifest::{parse as manifest, Manifest};
 use super::needs::{self, Answer};
@@ -87,8 +88,9 @@ installs or updates the extension into this workspace's extension root through t
 a driver extension moves the record: installed while posix is configured, its driver passes the storage core's behavior test and every namespace is copied from posix into it under the storage moving freeze, verified, and switched to; reinstalled at the same storage format, the files update only when every namespace dumps the same before and after; at another format, the record moves out through posix with the installed version and back in with the new one; any failure through the verify unwinds the whole run, a hangup, interrupt, or termination included, and a crashed move found at the next driver extension run is recovered first; one driver extension is installed at a time
 --backup-old, --delete-old: the answer for the old copy the move leaves (the posix records on an install, the driver's own storage on a format change's move out): backed up into the drawer's backups, named by the run's stamp alone, or deleted; with neither, a terminal is asked once when the old copy holds a record, and a run with no terminal (an agent's, or any run under ctx run) refuses naming both flags, so the agent relays the question and never picks one; either flag changes nothing where no old copy holds a record or on a feature extension
 --driver-config=<key>=<value> (repeatable): a setting the driver's config schema declares, checked against its type and written as storage.<key> before the move; a required setting with no default is asked like the old copy or refused naming this flag; a feature extension, a bare install, an undeclared key, or a bad value refuses before anything is written, and so does a changed setting on a reinstall at the same format
-<extension>, in the fixed order the source takes: a leading dot or slash (a Windows drive letter too) is a folder path, read from the working folder; an http or https URL ending .tar.gz, .tgz, or .zip is an archive, downloaded into the per machine cache (CTX_CACHE overrides the OS cache folder), its sha256 checked against the #sha256=<hex> fragment or the computed one, extracted with tar or unzip, and installed from the cache; a value holding :// or the scp host:path form is a git URL with its ref after the last #, fetched with the machine's git (no git refuses naming the need) into the per machine cache keyed by the source and the exact commit, its ref resolved to that commit and the tree at the commit and subfolder taken; a GitHub owner/repo[/subfolder] with its ref after the last @ is fetched the same way through https://github.com; a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/catalog/<name> (falling back to extensions/<name>) at the workspace root; a name@catalog is recognized and is not supported yet; either way the extension lands in the workspace this engine serves
+<extension>, in the fixed order the source takes: a leading dot or slash (a Windows drive letter too) is a folder path, read from the working folder; an http or https URL ending .tar.gz, .tgz, or .zip is an archive, downloaded into the per machine cache (CTX_CACHE overrides the OS cache folder), its sha256 checked against the #sha256=<hex> fragment or the computed one, extracted with tar or unzip, and installed from the cache; a value holding :// or the scp host:path form is a git URL with its ref after the last #, fetched with the machine's git (no git refuses naming the need) into the per machine cache keyed by the source and the exact commit, its ref resolved to that commit and the tree at the commit and subfolder taken; a GitHub owner/repo[/subfolder] with its ref after the last @ is fetched the same way through https://github.com; a catalog name (letters, digits, dot, underscore, hyphen; not starting with a dot) resolves .contexture/catalog/<name> (falling back to extensions/<name>) at the workspace root first, then the configured catalog.<name> lines in the workspace configuration, each a GitHub owner/repo[/subfolder]@<ref>, a git URL, or a folder with a catalog file; a name in more than one catalog refuses and asks for name@catalog, and name@catalog chooses one; a catalog file holds one '<name> <source> [<description>]' line per extension, a ./<subfolder> source relative to the catalog's folder; either way the extension lands in the workspace this engine serves
 the installed name is the subfolder's, else the repository's or the archive's top folder's, refused when it breaks the extension name rule
+before the installer writes, the declarations print: commands, hooked events, filtered commands, needs, binaries, and containers, and on a re-install the changed set against the installed copy
 bare: ctx extension install with no extension installs every extension the workspace configuration declares (one extension.<name>: <source> [pin=<sha256 or commit>] [ref=<git ref>] [--as=<module>=<alias>]... line each) and the install record lacks, each with its declared flags and pin; a git source's pin is its exact commit, so the fetch takes that commit and never a ref's newer one; a declared driver extension is left out with one line naming it, since its install moves the record, so it installs only by name (ctx extension install <name>) and ctx extension list keeps it declared and not installed; nothing pending prints one line rc 0; a configuration line is never a go, the bare install is itself the act
 an install writes its extension.<name> line (the source as given: a path inside the workspace relative to its root, a catalog name, an archive's URL, a GitHub source with its ref after @, or a git URL with its ref as its own ref=<ref> token, since an unquoted configuration value cuts at a #; an archive's exact sha256 as pin=<hex>, a git source's exact commit as pin=<40 or 64 hex>, and a folder source with no pin; every alias the record holds) and an uninstall removes it
 --as=<module>=<alias> (repeatable, one per module): installs that module of the extension under the alias, its folder, laws, lifecycle scripts, namespace, and storage root taking the alias (a root its data file declares applies only under its own name), recorded so a re-install without the flag keeps it; a module name taken by a builtin, a workspace module, or a reserved name installs the newcomer as <extension>-<module>, the install saying the chosen name and recording it as --as=<original>=<installed> on the extension line, so a fresh clone's bare install reproduces it, and --as still overrides; only an invalid or taken automatic name refuses naming --as, and a storage root another installed module resolves to refuses naming --as
@@ -110,12 +112,12 @@ exit codes: 0 removed; 1 a refusal (a usage error, a malformed name, an extensio
 ";
 
 const UPDATE_HELP: &[u8] = b"usage: ctx extension update <extension>...
-fetches each named extension's declared source ref again, resolves it to an exact commit, and installs the tree at that commit and subfolder, moving the extension.<name> line's pin and the install record's pin together; the source and its ref stay as given
-a declared source must be a git URL or a GitHub source: a folder source has no ref to follow and an archive is pinned to its content, so each refuses naming ctx extension install <source>; an extension declared but not installed refuses naming ctx extension install <name>; a driver extension refuses naming ctx extension install <name>, since its install moves the record
-an extension already installed at the resolved commit moves only its configuration line's pin when that pin drifted, printing that the pin moved, and prints up to date at that commit when neither pin moved; nothing else changes
-the preview of what an install or update changes is not printed yet
+fetches each named extension's declared source again: a git URL or GitHub source resolves its ref to an exact commit, and an archive URL is re-fetched and its sha256 computed; when the resolved commit or the computed sha256 differs from the install record's pin, the new tree installs and the extension.<name> line's pin and the record's pin move together; the source and its ref stay as given
+a folder source has no ref to follow and refuses naming ctx extension install ./<path>; a catalog source has no ref to follow and refuses naming ctx extension install <name>; an extension declared but not installed refuses naming ctx extension install <name>; a driver extension refuses naming ctx extension install <name>, since its install moves the record
+an extension already installed at the resolved commit or archive content moves only its configuration line's pin when that pin drifted, printing that the pin moved, and prints up to date when neither pin moved; an unchanged archive writes nothing, since only changed content installs
+the preview prints first: commands, hooked events, filtered commands, needs, binaries, and containers, and the changed set against the installed tree
 update runs only on the human's explicit go at the act; this verb checks no go
-exit codes: 0 updated, the pin moved, or up to date; 1 a refusal (a usage error, an undeclared or uninstalled extension, a source with no ref to follow, a driver extension, a malformed source or pin); 2 an environment or I/O failure (no git, a failed fetch or checkout, a read-only extension root, a failed lifecycle action or recompose)
+exit codes: 0 updated, the pin moved, or up to date; 1 a refusal (a usage error, an undeclared or uninstalled extension, a source with no ref to follow, a driver extension, a malformed source or pin); 2 an environment or I/O failure (no git, a failed fetch or checkout or download, a read-only extension root, a failed lifecycle action or recompose)
 ";
 
 const LIST_HELP: &[u8] = b"usage: ctx extension list
@@ -163,6 +165,35 @@ struct Target {
     /// cuts at a #; empty for every other form, whose ref rides in the source
     reference: Vec<u8>,
 }
+
+/// One configured catalog's address, parsed: a local folder, a GitHub source, or a git URL.
+enum Catalog {
+    Local(Vec<u8>),
+    GitHub {
+        url: Vec<u8>,
+        sub: Vec<u8>,
+        reference: Vec<u8>,
+        path: Vec<u8>,
+    },
+    Git {
+        url: Vec<u8>,
+        reference: Vec<u8>,
+    },
+}
+
+/// Where a catalog entry's source resolves, for a ./<subfolder> source and the line it writes.
+enum Origin {
+    Local,
+    GitHub {
+        path: Vec<u8>,
+        reference: Vec<u8>,
+        commit: Vec<u8>,
+    },
+    Git,
+}
+
+/// One catalog or catalog file entry: the extension name and its source.
+type CatalogRows = Vec<(Vec<u8>, Vec<u8>)>;
 
 struct P<'a> {
     d: &'a Drawer,
@@ -352,6 +383,507 @@ impl P<'_> {
         v.sort();
         v.dedup();
         v
+    }
+
+    /// The configured catalog lines, each its name and address, in file order. A value of none
+    /// turns a catalog off; the extension-catalogs task owns the management verbs and the
+    /// official default, this reads the lines an install needs.
+    fn catalog_rows(&self, label: &[u8]) -> Result<CatalogRows, i32> {
+        let b = match conf::text(&q(&[&self.d.dir, b"/config"])) {
+            None => return Ok(Vec::new()),
+            Some(Err(_)) => {
+                return Err(refuse(
+                    2,
+                    &q(&[label, b": cannot read the workspace configuration"]),
+                ))
+            }
+            Some(Ok(b)) => b,
+        };
+        let mut rows: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        for raw in conf::records(&b) {
+            let conf::Line::Entry(k, rest) = conf::line(raw) else {
+                continue;
+            };
+            let Some(name) = k.strip_prefix(b"catalog.") else {
+                continue;
+            };
+            if name.is_empty() {
+                continue;
+            }
+            if !pkg_name_ok(name) {
+                return Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": malformed catalog name 'catalog.",
+                        name,
+                        b"' ",
+                        PKG_RULE,
+                    ]),
+                ));
+            }
+            let Some(addr) = conf::parse_val(rest) else {
+                continue;
+            };
+            if addr.as_slice() == b"none" {
+                continue;
+            }
+            if addr.is_empty() {
+                return Err(refuse(
+                    1,
+                    &q(&[label, b": catalog.", name, b" declares no address"]),
+                ));
+            }
+            if rows.iter().any(|(n, _)| n == name) {
+                return Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": catalog '",
+                        name,
+                        b"' is declared twice in the workspace configuration",
+                    ]),
+                ));
+            }
+            rows.push((name.to_vec(), addr));
+        }
+        Ok(rows)
+    }
+
+    /// A configured catalog's address in the source parser's order: a folder (read from the
+    /// workspace root), a GitHub owner/repo[/subfolder]@<ref>, or a git URL.
+    fn catalog_address(addr: &[u8], label: &[u8]) -> Result<Catalog, i32> {
+        match source::parse(addr) {
+            Ok(Source::Folder(p)) => Ok(Catalog::Local(p)),
+            Ok(Source::GitHub { path, reference }) => match git::github(&path) {
+                Some((url, sub)) => Ok(Catalog::GitHub {
+                    url,
+                    sub,
+                    reference,
+                    path,
+                }),
+                None => Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": a GitHub catalog address is owner/repo[/subfolder]@<ref>",
+                    ]),
+                )),
+            },
+            Ok(Source::Git { url, reference }) => Ok(Catalog::Git { url, reference }),
+            Ok(Source::Archive { .. }) => Err(refuse(
+                1,
+                &q(&[
+                    label,
+                    b": a catalog address is a git repository or a folder, not an archive",
+                ]),
+            )),
+            Ok(Source::Catalog { .. }) => Err(refuse(
+                1,
+                &q(&[
+                    label,
+                    b": a catalog address is a GitHub owner/repo[/subfolder]@<ref>, a git URL, or a folder path",
+                ]),
+            )),
+            Err(e) => Err(refuse(1, &q(&[label, b": ", &e]))),
+        }
+    }
+
+    /// One catalog file's entries, each its extension name and its source, in file order.
+    fn catalog_file(path: &[u8], addr: &[u8], label: &[u8]) -> Result<CatalogRows, i32> {
+        let bytes = std::fs::read(path_of(path)).map_err(|_| {
+            refuse(
+                2,
+                &q(&[label, b": the catalog '", addr, b"' cannot be read"]),
+            )
+        })?;
+        let mut rows: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        for (i, raw) in crate::discovery::sh_lines(&bytes).iter().enumerate() {
+            let line = crate::discovery::trim(raw.strip_suffix(b"\r").unwrap_or(raw));
+            if line.is_empty() || line.first() == Some(&b'#') {
+                continue;
+            }
+            let fields: Vec<&[u8]> = line
+                .split(|&c| c == b' ' || c == b'\t')
+                .filter(|f| !f.is_empty())
+                .collect();
+            let n = i + 1;
+            if fields.len() < 2 {
+                return Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": the catalog '",
+                        addr,
+                        b"' line ",
+                        n.to_string().as_bytes(),
+                        b": a line is '<name> <source> [<description>]'",
+                    ]),
+                ));
+            }
+            let name = fields[0];
+            if !pkg_name_ok(name) {
+                return Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": the catalog '",
+                        addr,
+                        b"' line ",
+                        n.to_string().as_bytes(),
+                        b": malformed extension name '",
+                        name,
+                        b"' ",
+                        PKG_RULE,
+                    ]),
+                ));
+            }
+            if rows.iter().any(|(r, _)| r == name) {
+                return Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": the catalog '",
+                        addr,
+                        b"' names '",
+                        name,
+                        b"' twice",
+                    ]),
+                ));
+            }
+            rows.push((name.to_vec(), fields[1].to_vec()));
+        }
+        Ok(rows)
+    }
+
+    /// One catalog entry's target: its ./<subfolder> source inside the catalog, or an outside
+    /// source the install resolves as a source of its own. A name the catalog does not hold is
+    /// None; a malformed line refuses naming the catalog and its line.
+    fn catalog_source(
+        &self,
+        root: &[u8],
+        src: &[u8],
+        name: &[u8],
+        addr: &[u8],
+        origin: Origin,
+        label: &[u8],
+    ) -> Result<Target, i32> {
+        let t = if let Some(sub) = src.strip_prefix(b"./") {
+            let found = q(&[root, b"/", sub]);
+            if !is_dir(&found) {
+                return Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": the catalog '",
+                        addr,
+                        b"' holds no '",
+                        sub,
+                        b"' folder",
+                    ]),
+                ));
+            }
+            let Some(found) = enter(&found) else {
+                return Err(refuse(
+                    2,
+                    &q(&[label, b": the catalog '", addr, b"' cannot be read"]),
+                ));
+            };
+            match origin {
+                Origin::Local => Target {
+                    source: self.folder_source(&found),
+                    root: found,
+                    pin: Vec::new(),
+                    reference: Vec::new(),
+                },
+                Origin::GitHub {
+                    path,
+                    reference,
+                    commit,
+                } => {
+                    let mut source = q(&[&path, b"/", sub]);
+                    if !reference.is_empty() {
+                        source.extend_from_slice(&q(&[b"@", &reference]));
+                    }
+                    Target {
+                        root: found,
+                        source,
+                        pin: commit,
+                        reference: Vec::new(),
+                    }
+                }
+                Origin::Git => {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": the catalog '",
+                            addr,
+                            b"' source './",
+                            sub,
+                            b"' needs a GitHub catalog address (a git URL has no subfolder in an extension line), or an outside source",
+                        ]),
+                    ))
+                }
+            }
+        } else {
+            match source::parse(src) {
+                Ok(Source::Folder(_)) if matches!(origin, Origin::Local) => {}
+                Ok(Source::Folder(_)) => {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": the catalog '",
+                            addr,
+                            b"' source '",
+                            src,
+                            b"' is a folder; a fetched catalog's source is ./<subfolder> or an outside git, archive, or GitHub source",
+                        ]),
+                    ))
+                }
+                Ok(Source::Catalog { .. }) => {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": the catalog '",
+                            addr,
+                            b"' source '",
+                            src,
+                            b"' names another catalog; a catalog entry is ./<subfolder> or an outside source",
+                        ]),
+                    ))
+                }
+                Ok(_) => {}
+                Err(e) => return Err(refuse(1, &q(&[label, b": ", &e]))),
+            }
+            self.resolve(src, b"", b"", label, true)?
+        };
+        let found = base(&t.root).to_vec();
+        if found != name {
+            return Err(refuse(
+                1,
+                &q(&[
+                    label,
+                    b": the catalog '",
+                    addr,
+                    b"' names '",
+                    name,
+                    b"' but its source holds '",
+                    &found,
+                    b"'",
+                ]),
+            ));
+        }
+        Ok(t)
+    }
+
+    /// One configured catalog entry by name: Some when the catalog holds it, None when it holds
+    /// no such name.
+    fn catalog_entry(&self, addr: &[u8], name: &[u8], label: &[u8]) -> Result<Option<Target>, i32> {
+        match Self::catalog_address(addr, label)? {
+            Catalog::Local(p) => {
+                let root = if source::is_absolute(&p) {
+                    p
+                } else {
+                    q(&[&self.d.root, b"/", &p])
+                };
+                if !is_dir(&root) {
+                    return Err(refuse(
+                        1,
+                        &q(&[label, b": the catalog folder '", addr, b"' cannot be read"]),
+                    ));
+                }
+                let Some(root) = enter(&root) else {
+                    return Err(refuse(
+                        2,
+                        &q(&[label, b": the catalog folder '", addr, b"' cannot be read"]),
+                    ));
+                };
+                let file = q(&[&root, b"/catalog"]);
+                if is_file(&file) {
+                    let rows = Self::catalog_file(&file, addr, label)?;
+                    let Some((_, src)) = rows.iter().find(|(n, _)| n == name) else {
+                        return Ok(None);
+                    };
+                    return self
+                        .catalog_source(&root, src, name, addr, Origin::Local, label)
+                        .map(Some);
+                }
+                let found = q(&[&root, b"/", name]);
+                if !is_dir(&found) {
+                    return Ok(None);
+                }
+                let Some(found) = enter(&found) else {
+                    return Err(refuse(
+                        2,
+                        &q(&[label, b": the catalog folder '", addr, b"' cannot be read"]),
+                    ));
+                };
+                Ok(Some(Target {
+                    source: self.folder_source(&found),
+                    root: found,
+                    pin: Vec::new(),
+                    reference: Vec::new(),
+                }))
+            }
+            Catalog::GitHub {
+                url,
+                sub,
+                reference,
+                path,
+            } => {
+                let f = match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
+                    Ok(f) => f,
+                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                };
+                let file = q(&[&f.root, b"/catalog"]);
+                if !is_file(&file) {
+                    return Err(refuse(
+                        1,
+                        &q(&[label, b": the catalog '", addr, b"' holds no catalog file"]),
+                    ));
+                }
+                let rows = Self::catalog_file(&file, addr, label)?;
+                let Some((_, src)) = rows.iter().find(|(n, _)| n == name) else {
+                    return Ok(None);
+                };
+                self.catalog_source(
+                    &f.root,
+                    src,
+                    name,
+                    addr,
+                    Origin::GitHub {
+                        path,
+                        reference,
+                        commit: f.commit,
+                    },
+                    label,
+                )
+                .map(Some)
+            }
+            Catalog::Git { url, reference } => {
+                let f = match git::fetch(&url, b"", &reference, b"", &self.d.root) {
+                    Ok(f) => f,
+                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                };
+                let file = q(&[&f.root, b"/catalog"]);
+                if !is_file(&file) {
+                    return Err(refuse(
+                        1,
+                        &q(&[label, b": the catalog '", addr, b"' holds no catalog file"]),
+                    ));
+                }
+                let rows = Self::catalog_file(&file, addr, label)?;
+                let Some((_, src)) = rows.iter().find(|(n, _)| n == name) else {
+                    return Ok(None);
+                };
+                self.catalog_source(&f.root, src, name, addr, Origin::Git, label)
+                    .map(Some)
+            }
+        }
+    }
+
+    /// A catalog name resolved to its extension tree: the local folder first, then the
+    /// configured catalogs in file order; a name in more than one refuses naming the
+    /// name@catalog form.
+    fn resolve_catalog(&self, name: &[u8], catalog: &[u8], label: &[u8]) -> Result<Target, i32> {
+        if catalog.is_empty() {
+            if let Some(root) = self.catalog_dir(name) {
+                return Ok(Target {
+                    root,
+                    source: name.to_vec(),
+                    pin: Vec::new(),
+                    reference: Vec::new(),
+                });
+            }
+        }
+        let rows = self.catalog_rows(label)?;
+        let configured = |rows: &[(Vec<u8>, Vec<u8>)]| -> Vec<u8> {
+            if rows.is_empty() {
+                b"no catalog is configured".to_vec()
+            } else {
+                let names: Vec<&[u8]> = rows.iter().map(|(n, _)| n.as_slice()).collect();
+                q(&[b"the configured catalogs: ", &names.join(&b", "[..])])
+            }
+        };
+        if !catalog.is_empty() {
+            let Some((_, addr)) = rows.iter().find(|(n, _)| n == catalog) else {
+                return Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": no catalog named '",
+                        catalog,
+                        b"' is configured (",
+                        &configured(&rows),
+                        b")",
+                    ]),
+                ));
+            };
+            return match self.catalog_entry(addr, name, label)? {
+                Some(t) => Ok(t),
+                None => Err(refuse(
+                    1,
+                    &q(&[
+                        label,
+                        b": the catalog '",
+                        catalog,
+                        b"' holds no extension '",
+                        name,
+                        b"'",
+                    ]),
+                )),
+            };
+        }
+        let mut hits: Vec<(Vec<u8>, Target)> = Vec::new();
+        for (c, addr) in &rows {
+            if let Some(t) = self.catalog_entry(addr, name, label)? {
+                hits.push((c.clone(), t));
+            }
+        }
+        if hits.len() == 1 {
+            if let Some((_, t)) = hits.into_iter().next() {
+                return Ok(t);
+            }
+            return Err(refuse(
+                1,
+                &q(&[
+                    label,
+                    b": no extension named '",
+                    name,
+                    b"' in the catalog (name an extension folder path, a value holding a slash, instead)",
+                ]),
+            ));
+        }
+        if hits.is_empty() {
+            let mut e = q(&[
+                label,
+                b": no extension named '",
+                name,
+                b"' in the catalog (name an extension folder path, a value holding a slash, instead",
+            ]);
+            if !rows.is_empty() {
+                e.extend_from_slice(&q(&[b"; ", &configured(&rows)]));
+            }
+            e.push(b')');
+            return Err(refuse(1, &e));
+        }
+        let names: Vec<&[u8]> = hits.iter().map(|(c, _)| c.as_slice()).collect();
+        Err(refuse(
+            1,
+            &q(&[
+                label,
+                b": the extension '",
+                name,
+                b"' is in more than one catalog (",
+                &names.join(&b", "[..]),
+                b"); name it ",
+                name,
+                b"@<catalog>",
+            ]),
+        ))
     }
 
     /// The first retired package.<name> line of the workspace configuration, if it holds one.
@@ -757,13 +1289,17 @@ impl P<'_> {
                     return refuse(1, &q(&[b"extension update: extension.", name, b": ", &e]))
                 }
             };
-            let (url, sub, reference) = match parsed {
+            let (url, sub, line_reference, archive, line_source) = match &parsed {
                 Source::Git {
                     url,
                     reference: from_arg,
                 } => {
-                    let r = if line_ref.is_empty() { from_arg } else { line_ref };
-                    (url, Vec::new(), r)
+                    let r = if line_ref.is_empty() {
+                        from_arg.clone()
+                    } else {
+                        line_ref.clone()
+                    };
+                    (url.clone(), Vec::new(), r, false, url.clone())
                 }
                 Source::GitHub {
                     path,
@@ -779,8 +1315,14 @@ impl P<'_> {
                             ]),
                         );
                     }
-                    match git::github(&path) {
-                        Some((url, sub)) => (url, sub, from_arg),
+                    match git::github(path) {
+                        Some((url, sub)) => (
+                            url,
+                            sub,
+                            from_arg.clone(),
+                            false,
+                            src.clone(),
+                        ),
                         None => {
                             return refuse(
                                 1,
@@ -799,15 +1341,8 @@ impl P<'_> {
                         ]),
                     )
                 }
-                Source::Archive { .. } => {
-                    return refuse(
-                        1,
-                        &q(&[
-                            b"extension update: extension.",
-                            name,
-                            b": an archive source is pinned to its content, so no ref follows; install it again with its URL",
-                        ]),
-                    )
+                Source::Archive { url, .. } => {
+                    (url.clone(), Vec::new(), Vec::new(), true, url.clone())
                 }
                 Source::Catalog { .. } => {
                     return refuse(
@@ -820,38 +1355,74 @@ impl P<'_> {
                     )
                 }
             };
-            let f = match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
-                Ok(f) => f,
-                Err((rc, e)) => {
-                    return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
+            let (root, newpin) = if archive {
+                match cache::archive(&url, b"", &self.d.root) {
+                    Ok(f) => (f.root, f.pin),
+                    Err((rc, e)) => {
+                        return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
+                    }
+                }
+            } else {
+                match git::fetch(&url, &sub, &line_reference, b"", &self.d.root) {
+                    Ok(f) => (f.root, f.commit),
+                    Err((rc, e)) => {
+                        return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
+                    }
                 }
             };
-            if base(&f.root) != name {
+            let found = base(&root).to_vec();
+            if found != name {
                 return refuse(
                     1,
                     &q(&[
                         b"extension update: extension.",
                         name,
                         b" names the extension '",
-                        base(&f.root),
+                        &found,
                         b"' at ",
                         &src,
                     ]),
                 );
             }
-            if rpin == f.commit && dpin == f.commit {
+            let old_pin = if !rpin.is_empty() {
+                rpin.clone()
+            } else {
+                match &parsed {
+                    Source::Archive { sha, .. } => sha.clone(),
+                    _ => Vec::new(),
+                }
+            };
+            let cached = if archive {
+                cache::lookup(&url, &old_pin, &self.d.root).map(|f| f.root)
+            } else {
+                git::lookup(&url, &sub, &old_pin, &self.d.root).map(|f| f.root)
+            };
+            let cached = cached.map(|root| decls::read(&root));
+            let (old, full) = match cached {
+                Some(d) if d.complete => (Some(d), true),
+                _ => (self.installed_decls(name), false),
+            };
+            let new = decls::read(&root);
+            self.preview(
+                b"extension update",
+                name,
+                &line_source,
+                &new,
+                old.as_ref().map(|d| (d, full)),
+            );
+            if rpin == newpin && dpin == newpin {
                 out(&q(&[
                     b"extension update: ",
                     name,
                     b": up to date at ",
-                    &f.commit,
+                    &newpin,
                     b"\n",
                 ]));
                 continue;
             }
-            let (line, _) = self.declared_line(name, &src, &f.commit, &reference);
+            let (line, _) = self.declared_line(name, &line_source, &newpin, &line_reference);
             let key = q(&[b"extension.", name]);
-            if rpin == f.commit {
+            if rpin == newpin {
                 if crate::config::writer::write(
                     &self.d.dir,
                     &key,
@@ -869,21 +1440,30 @@ impl P<'_> {
                         ]),
                     );
                 }
+                let at = if archive {
+                    b"that content".as_slice()
+                } else {
+                    b"that commit".as_slice()
+                };
                 out(&q(&[
                     b"extension update: ",
                     name,
                     b": the pin moved to ",
-                    &f.commit,
-                    b" (the installed tree is at that commit)\n",
+                    &newpin,
+                    b" (the installed tree is at ",
+                    at,
+                    b")\n",
                 ]));
                 continue;
             }
             let run = Answers {
                 old: Vec::new(),
                 dcfg: Vec::new(),
-                pin: f.commit.clone(),
+                pin: newpin.clone(),
             };
-            let rc = self.exec(b"install", &f.root, &aliases.join(&b' '), b"", &run);
+            std::env::set_var("CTX_PACKAGE_QUIET", "1");
+            let rc = self.exec(b"install", &root, &aliases.join(&b' '), b"", &run);
+            std::env::remove_var("CTX_PACKAGE_QUIET");
             if rc != 0 {
                 return rc;
             }
@@ -908,7 +1488,7 @@ impl P<'_> {
                 b"extension update: ",
                 name,
                 b": updated to ",
-                &f.commit,
+                &newpin,
                 b"\n",
             ]));
         }
@@ -1642,11 +2222,43 @@ impl P<'_> {
         }
     }
 
+    /// The currently installed copy's declarations, read from the install record's module lines
+    /// and each installed module's own manifest; None when no record holds.
+    fn installed_decls(&self, name: &[u8]) -> Option<Decls> {
+        let rec = self.record(name);
+        if !is_file(&rec) {
+            return None;
+        }
+        let mut d = Decls::default();
+        for r in &rec_file(&rec) {
+            if r.f.len() == 3 && r.f[0] == b"module" {
+                let file = q(&[&self.d.dir, b"/extensions/modules/", &r.f[1], b"/module"]);
+                if is_file(&file) {
+                    decls::add_module(&mut d, &r.f[2], &file);
+                }
+            }
+        }
+        Some(d)
+    }
+
+    /// The declaration preview in stdout before any write: the new tree's six sections, and,
+    /// when an installed copy is known, the changed set.
+    fn preview(
+        &self,
+        label: &[u8],
+        name: &[u8],
+        source: &[u8],
+        new: &Decls,
+        old: Option<(&Decls, bool)>,
+    ) {
+        out(&decls::render(label, name, source, new, old));
+    }
+
     /// Resolve one install source in the parser's fixed order: a folder (read from the working
     /// folder, or the workspace root for a declaration), an http(s) archive fetched into the
-    /// cache, a git URL or a GitHub source fetched through the machine's git, or a catalog name;
-    /// a named catalog refuses until its phase lands. A configuration line carries a git URL's ref
-    /// as its own ref= token, since an unquoted value cuts at a #.
+    /// cache, a git URL or a GitHub source fetched through the machine's git, or a catalog name
+    /// resolved through the local catalog folder and the configured catalogs. A configuration
+    /// line carries a git URL's ref as its own ref= token, since an unquoted value cuts at a #.
     fn resolve(
         &self,
         arg: &[u8],
@@ -1733,15 +2345,6 @@ impl P<'_> {
                 })
             }
             Source::Catalog { name, catalog } => {
-                if !catalog.is_empty() {
-                    return Err(refuse(
-                        1,
-                        &q(&[
-                            label,
-                            b": a named catalog source is not supported yet; install by the extension's name from the local catalog, a folder, or an http(s) archive",
-                        ]),
-                    ));
-                }
                 if !pin.is_empty() {
                     return Err(refuse(
                         1,
@@ -1760,27 +2363,7 @@ impl P<'_> {
                         ]),
                     ));
                 }
-                let Some(root) = self.catalog_dir(&name) else {
-                    return Err(if bare {
-                        refuse(1, &q(&[label, b": no extension at ", arg]))
-                    } else {
-                        refuse(
-                            1,
-                            &q(&[
-                                label,
-                                b": no extension named '",
-                                &name,
-                                b"' in the catalog (name an extension folder path, a value holding a slash, instead)",
-                            ]),
-                        )
-                    });
-                };
-                Ok(Target {
-                    root,
-                    source: arg.to_vec(),
-                    pin: Vec::new(),
-                    reference: Vec::new(),
-                })
+                self.resolve_catalog(&name, &catalog, label)
             }
             Source::Git {
                 url,
@@ -2065,6 +2648,17 @@ impl P<'_> {
         }
         let name = base(&target).to_vec();
         let was = is_file(&self.record(&name));
+        if verb == b"install" {
+            let new = decls::read(&target);
+            let old = self.installed_decls(&name);
+            self.preview(
+                b"extension install",
+                &name,
+                &source,
+                &new,
+                old.as_ref().map(|d| (d, false)),
+            );
+        }
         let pairs: Vec<Vec<u8>> = aliases.iter().map(|(m, a)| q(&[m, b"=", a])).collect();
         let answer = data.as_slice();
         let run = Answers {
@@ -2153,6 +2747,7 @@ impl P<'_> {
             Vec<u8>,
             Vec<u8>,
             Vec<u8>,
+            Decls,
         );
         let mut plan: Vec<PlanRow> = Vec::new();
         let mut seen: Vec<Vec<u8>> = Vec::new();
@@ -2272,7 +2867,18 @@ impl P<'_> {
                 skipped = true;
                 continue;
             }
-            plan.push((name, root, pairs.join(&b' '), src, pin, t.pin, t.reference));
+            let shown = t.source;
+            let d = decls::read(&root);
+            plan.push((
+                name,
+                root,
+                pairs.join(&b' '),
+                shown,
+                pin,
+                t.pin,
+                t.reference,
+                d,
+            ));
         }
         if plan.is_empty() {
             out(if skipped {
@@ -2282,7 +2888,8 @@ impl P<'_> {
             });
             return 0;
         }
-        for (name, root, pairs, source, declared_pin, pin, reference) in plan {
+        for (name, root, pairs, source, declared_pin, pin, reference, new) in plan {
+            self.preview(b"extension install", &name, &source, &new, None);
             let run = Answers {
                 old: ans.old.clone(),
                 dcfg: ans.dcfg.clone(),

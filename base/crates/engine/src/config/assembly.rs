@@ -335,6 +335,10 @@ pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i
         ]))
     };
     for (k, _) in set.iter().filter(|(k, _)| !k.starts_with(b"extension.")) {
+        // catalog.<name> lines are declarations the extension verbs read, like extension ones
+        if k.starts_with(b"catalog.") {
+            continue;
+        }
         let is_legacy = k.starts_with(b"session.storage.");
         if owner || !module.is_empty() {
             if !module.is_empty() {
@@ -905,7 +909,7 @@ notes:
 fn verb_help(v: &[u8]) -> Option<&'static [u8]> {
     Some(match v {
         b"load" => b"usage: ctx config load [--module=<ns>] [--json]
-assembles effective workspace configuration from declared schemas and the workspace configuration; unset keys without defaults are omitted and extension declarations are excluded
+assembles effective workspace configuration from declared schemas and the workspace configuration; unset keys without defaults are omitted and extension and catalog declarations are excluded
 --module=<ns>: limit output to one configuration namespace
 --json: emit one compact JSON object on stdout
 exit codes: 0 assembled (warnings for undeclared or legacy keys print on stderr without failing); 1 bad flag, unknown namespace, or malformed schema; 2 unreadable configuration or schema

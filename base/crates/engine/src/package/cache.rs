@@ -320,6 +320,22 @@ fn top(dir: &[u8]) -> Result<Vec<u8>, (i32, Vec<u8>)> {
     Ok(v.remove(0))
 }
 
+/// The cached tree at one pin, None when the cache holds none: an update's preview reads the
+/// installed copy's declarations from it with no download.
+pub(crate) fn lookup(url: &[u8], pin: &[u8], ws: &[u8]) -> Option<Fetched> {
+    if pin.is_empty() {
+        return None;
+    }
+    let cache = root(ws).ok()?;
+    let key = ctx_storage::sha256::hex(url);
+    let tree = q(&[&cache, b"/archives/", &key, b"/", pin, b"/tree"]);
+    let t = top(&tree).ok()?;
+    Some(Fetched {
+        root: q(&[&tree, b"/", &t]),
+        pin: pin.to_vec(),
+    })
+}
+
 /// Fetch an archive into the cache keyed by its exact source and pin: an existing tree at the
 /// given pin is read with no network, and a computed pin is checked against the download.
 pub(crate) fn archive(url: &[u8], given: &[u8], ws: &[u8]) -> Result<Fetched, (i32, Vec<u8>)> {

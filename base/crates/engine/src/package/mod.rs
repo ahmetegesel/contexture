@@ -18,6 +18,7 @@
 //! where the shell's trap ran, between its steps; an unwind ignores further signals.
 
 mod cache;
+mod decls;
 mod driver;
 mod git;
 mod install;
@@ -452,6 +453,7 @@ pub(crate) const NOT_A_PACKAGE_HOOKS: &[&str] = &[
     "CTX_PACKAGE_OLD",
     "CTX_PACKAGE_DRIVER_CONFIG",
     "CTX_PACKAGE_PIN",
+    "CTX_PACKAGE_QUIET",
     "CTX_PLATFORM",
 ];
 

@@ -281,19 +281,26 @@ describe('extension sources: ctx extension update and the pin', () => {
     expect((await from(sb, `${repo.url}#main`, env)).code).toBe(0);
     expect(confText(sb)).toBe(`extension.gitrepo: ${repo.url} pin=${c1} ref=main\n`);
     writeExt(repo.src, 'gitrepo', 'gitrepo', '1.0.1');
+    const mod = join(repo.src, '.contexture/extensions/modules/gitrepo/module');
+    writeFileSync(mod, readFileSync(mod, 'utf8').replace('# description:', '# command: hello2 scripts/hello2\n# description:'));
+    put(join(repo.src, '.contexture/extensions/modules/gitrepo/scripts/hello2'), '#!/bin/sh\necho hello2\n', 0o755);
     repo.commit('two');
     repo.push();
     const c2 = repo.sha('main');
     const r = await update(sb, ['gitrepo'], env);
     expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain(`extension update: preview of gitrepo (${repo.url})`);
+    expect(r.stdout).toContain('  changed: added command gitrepo: hello2\n');
     expect(r.stdout).toContain(`extension update: gitrepo: updated to ${c2}`);
+    expect(r.stdout).not.toContain('extension-install: installed');
     expect(confText(sb)).toBe(`extension.gitrepo: ${repo.url} pin=${c2} ref=main\n`);
     expect(recordText(sb, 'gitrepo')).toContain(`\npin ${c2}\n`);
     expect(moduleVersion(sb, 'gitrepo')).toBe('1.0.1');
     const before = [confText(sb), recordText(sb, 'gitrepo'), treeState(join(sb, '.contexture', 'extensions'))].join('\n');
     const again = await update(sb, ['gitrepo'], env);
     expect(again.code, again.stderr).toBe(0);
-    expect(again.stdout).toBe(`extension update: gitrepo: up to date at ${c2}\n`);
+    expect(again.stdout).toContain('extension update: preview of gitrepo (');
+    expect(again.stdout).toContain(`extension update: gitrepo: up to date at ${c2}`);
     expect([confText(sb), recordText(sb, 'gitrepo'), treeState(join(sb, '.contexture', 'extensions'))].join('\n')).toBe(before);
   });
 
@@ -316,7 +323,8 @@ describe('extension sources: ctx extension update and the pin', () => {
     const before = treeState(join(sb, '.contexture', 'extensions'));
     const moved = await update(sb, ['gitrepo'], env);
     expect(moved.code, moved.stderr).toBe(0);
-    expect(moved.stdout).toBe(`extension update: gitrepo: the pin moved to ${c1} (the installed tree is at that commit)\n`);
+    expect(moved.stdout).toContain('extension update: preview of gitrepo (');
+    expect(moved.stdout).toContain(`extension update: gitrepo: the pin moved to ${c1} (the installed tree is at that commit)`);
     expect(confText(sb)).toBe(`extension.gitrepo: ${repo.url} pin=${c1} ref=main\n`);
     expect(recordText(sb, 'gitrepo')).toContain(`\npin ${c1}\n`);
     expect(treeState(join(sb, '.contexture', 'extensions'))).toBe(before);
@@ -344,7 +352,7 @@ describe('extension sources: ctx extension update and the pin', () => {
     expect(recordText(sb, 'subext')).toContain(`\npin ${c1}\n`);
   });
 
-  it('[the-engine-r22] update refuses a folder, archive, or catalog source, an undeclared name, a declared but uninstalled extension, a driver extension, and no name, naming the way forward', async () => {
+  it('[the-engine-r22] update refuses a folder or catalog source, an undeclared name, a declared but uninstalled extension, a driver extension, and no name, naming the way forward', async () => {
     const sb = stage('posix', 'git-update-refusals');
     const pkg = join(sb, 'catalog', 'foldersrc');
     writeExt(pkg, 'foldersrc', 'foldersrc', '1.0.0');
@@ -352,10 +360,6 @@ describe('extension sources: ctx extension update and the pin', () => {
     const folder = await update(sb, ['foldersrc']);
     expect(folder.code).toBe(1);
     expect(folder.stderr).toContain('a folder source has no ref to follow');
-    put(confPath(sb), `extension.foldersrc: https://example.invalid/x.tar.gz pin=${'a'.repeat(64)}\n`);
-    const archive = await update(sb, ['foldersrc']);
-    expect(archive.code).toBe(1);
-    expect(archive.stderr).toContain('an archive source is pinned to its content');
     put(confPath(sb), 'extension.foldersrc: somecatalog\n');
     const catalog = await update(sb, ['foldersrc']);
     expect(catalog.code).toBe(1);

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { basename, dirname, join } from 'node:path';
-import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -89,11 +89,22 @@ async function stop(server: Server): Promise<void> {
   await new Promise<void>((done) => server.close(() => done()));
 }
 
+// one URL whose body changes between requests, so an update re-fetches the same source
+async function serveLive(body: Buffer, name = 'pkg.tar.gz'): Promise<{ url: string; set: (b: Buffer) => void; server: Server }> {
+  let current = body;
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': String(current.length) });
+    res.end(current);
+  });
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+  return { url: `http://127.0.0.1:${addressOf(server)}/${name}`, set: (b) => { current = b; }, server };
+}
+
 describe('extension sources: the parser order and the refusals', () => {
   it('[the-engine-r22] a named catalog, a missing folder, and a malformed archive each refuse rc 1 with one line, writing nothing', async () => {
     const sb = stage('posix', 'src-refusals');
     const cases: readonly [string, string][] = [
-      ['name@official', 'a named catalog source is not supported yet'],
+      ['name@official', "no catalog named 'official' is configured"],
       ['./catalog/absent', 'no extension folder at ./catalog/absent'],
       ['/nowhere/absent', 'no extension folder at /nowhere/absent'],
       ['https://example.invalid/x.tar.gz#sha256=zz', 'malformed archive source'],
@@ -176,6 +187,51 @@ describe('extension sources: the archive form and the cache', () => {
     expect(existsSync(recordPath(clone, 'archivesrc'))).toBe(true);
     expect(confText(clone)).toContain(`extension.archivesrc: ${url} pin=${pin}`);
     expect(recordText(clone, 'archivesrc')).toContain(`\npin ${pin}\n`);
+  });
+
+  it('[the-engine-r22] an archive update re-fetches its URL, compares the sha256, installs changed content with the preview, and moves its pin only then', async () => {
+    const sb = stage('posix', 'src-archive-update');
+    const cache = join(sb, '.contexture', 'tmp', 'cache');
+    const pkg = folderPkg(sb, 'archivesrc', 'archivesrc');
+    const v1 = tgz(pkg);
+    const live = await serveLive(v1);
+    const pin1 = sha(v1);
+    try {
+      const r = await from(sb, live.url, { CTX_CACHE: cache });
+      expect(r.code, r.stderr).toBe(0);
+      expect(confText(sb)).toBe(`extension.archivesrc: ${live.url} pin=${pin1}\n`);
+      writeManifest(pkg, '1.0.1');
+      const mod = join(pkg, '.contexture/extensions/modules/archivesrc/module');
+      writeFileSync(mod, readFileSync(mod, 'utf8').replace('# description:', '# command: hello2 scripts/hello2\n# description:'));
+      put(join(pkg, '.contexture/extensions/modules/archivesrc/scripts/hello2'), '#!/bin/sh\necho hello2\n', 0o755);
+      const v2 = tgz(pkg);
+      live.set(v2);
+      const pin2 = sha(v2);
+      const up = await run(sb, ['extension', 'update', 'archivesrc'], { CTX_CACHE: cache });
+      expect(up.code, up.stderr).toBe(0);
+      expect(up.stdout).toContain(`extension update: preview of archivesrc (${live.url})`);
+      expect(up.stdout).toContain('  changed: added command archivesrc: hello2\n');
+      expect(up.stdout).toContain(`extension update: archivesrc: updated to ${pin2}`);
+      expect(up.stdout).not.toContain('extension-install: installed');
+      expect(confText(sb)).toBe(`extension.archivesrc: ${live.url} pin=${pin2}\n`);
+      expect(recordText(sb, 'archivesrc')).toContain(`\npin ${pin2}\n`);
+      expect(recordText(sb, 'archivesrc')).toContain('\nversion 1.0.1\n');
+      const before = [confText(sb), recordText(sb, 'archivesrc'), treeState(join(sb, '.contexture', 'extensions'))].join('\n');
+      const again = await run(sb, ['extension', 'update', 'archivesrc'], { CTX_CACHE: cache });
+      expect(again.code, again.stderr).toBe(0);
+      expect(again.stdout).toContain('extension update: preview of archivesrc (');
+      expect(again.stdout).toContain(`extension update: archivesrc: up to date at ${pin2}`);
+      expect([confText(sb), recordText(sb, 'archivesrc'), treeState(join(sb, '.contexture', 'extensions'))].join('\n')).toBe(before);
+      const tree = treeState(join(sb, '.contexture', 'extensions'));
+      put(confPath(sb), `extension.archivesrc: ${live.url} pin=${'f'.repeat(64)}\n`);
+      const moved = await run(sb, ['extension', 'update', 'archivesrc'], { CTX_CACHE: cache });
+      expect(moved.code, moved.stderr).toBe(0);
+      expect(moved.stdout).toContain(`extension update: archivesrc: the pin moved to ${pin2} (the installed tree is at that content)`);
+      expect(confText(sb)).toBe(`extension.archivesrc: ${live.url} pin=${pin2}\n`);
+      expect(treeState(join(sb, '.contexture', 'extensions'))).toBe(tree);
+    } finally {
+      await stop(live.server);
+    }
   });
 
   it('[the-engine-r22] an archive whose top folder breaks the extension name rule refuses rc 1 after the download', async () => {
