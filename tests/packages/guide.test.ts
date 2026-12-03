@@ -26,9 +26,22 @@ describe.concurrent('ctx extension guide: the built-in authoring text in layers'
     expect((await guide(sb, 'formats')).stdout).toContain('The extension manifest');
     expect((await guide(sb, 'example')).stdout).toContain('ctx extension guide: the Go bookmarks example');
     expect((await guide(sb, 'names')).stdout).toContain('<extension>-<module>');
+    expect((await guide(sb, 'names')).stdout).toContain('memo-bookmarks');
+    expect((await guide(sb, 'names')).stdout).not.toContain('bookmarks-bookmarks');
     expect((await guide(sb, 'names')).stdout).toContain('notes. and con pass the module name rule and can fail on Windows');
+    expect((await guide(sb, 'blocks')).stdout).toContain('upgrade is reserved for ctx migrate');
     expect((await guide(sb, 'docs')).stdout).toContain('docs/modules.md');
     expect(treeState(sb)).toBe(before);
+  });
+
+  it('[the-engine-r22] prints formats shaped as the compose and rhythm grammars read them', async () => {
+    const sb = stage('posix', 'guide-formats-shape');
+    const formats = (await guide(sb, 'formats')).stdout;
+    expect(formats).toContain('  @append @laws\n    bookmarks-one-home:');
+    expect(formats).toContain('  @rhythm bookmarks-flow\n    use when: a link is saved or reviewed');
+    expect(formats).toContain('    activation: propose');
+    expect(formats).toContain('# part: driver storage/drivers/<name>');
+    expect(formats).toContain('writes only inside its scratch');
   });
 
   it('[the-engine-r22] an unknown topic and a second argument refuse rc 1, and the help prints the usage', async () => {

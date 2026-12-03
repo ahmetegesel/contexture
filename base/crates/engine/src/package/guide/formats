@@ -12,7 +12,7 @@ The extension manifest
   # needs: go >=1.21 (version)
   # container: bookmarks containers/bookmarks
   # binary: modules/bookmarks/bin/bookmarks aarch64-apple-darwin dist/bookmarks-aarch64-apple-darwin
-  Every part line declares one installed path. kind is feature or driver; a driver adds # driver: and # format: and carries no module part. A # requires: line is refused.
+  Every part line declares one installed path. kind is feature or driver; a driver declares one # part: driver storage/drivers/<name>, its # driver: name, and its # format: number, and carries no module part (its install and uninstall move the record). A # requires: line is refused.
 
 The module manifest
   # summary: one line naming the module
@@ -53,21 +53,21 @@ The container declaration
 The law fragment
   # the bookmarks extension's law fragment
   @append @laws
-  bookmarks-one-home: a bookmarks record lives in the bookmarks container, and its rhythm keeps the record in shape
-  Name the fragment after the extension and declare it as a laws part. A fragment may only append; @replace is refused. The compose merges it into the generated layer.
+    bookmarks-one-home: a bookmarks record lives in the bookmarks container, and its rhythm keeps the record in shape
+  Name the fragment after the extension and declare it as a laws part. A clause line sits two spaces in from @append; a fragment may only append, and @replace is refused. The compose merges it into the generated layer.
 
 The rhythm file
   @rhythm bookmarks-flow
-  use when: a link is saved or reviewed
-  activation: propose
-  1. SAVE: the link and its title are agreed
-  2. READ: the link is read and a note is written
-  3. KEEP: the record lands in the bookmarks container
-  4. REFRESH: the harvest runs
-  The file name and the @rhythm name agree; the steps run 1 to N; a gate is uppercase letters, underscores, and plus.
+    use when: a link is saved or reviewed
+    activation: propose
+    1. SAVE: the link and its title are agreed
+    2. READ: the link is read and a note is written
+    3. KEEP: the record lands in the bookmarks container
+    4. REFRESH: the harvest runs
+  The file name and the @rhythm name agree; use when and activation sit two spaces in from @rhythm and the steps may indent with them; the steps run 1 to N; a gate is uppercase letters, underscores, and plus.
 
 The install record
   An install writes what it put in place, one record line per file and its mode, one line per installed module and original name, and the extension's name, version, and kind. The uninstall reads that record; a file it never recorded is not removed. Keep the extension tree limited to what the manifest declares.
 
 The check rows
-  ctx extension check reads the manifest, the declared files, the data file, the command help, the needs and binaries, and then a live run in a scratch workspace. The live run installs the candidate, reads each command's help, fires the hooks at their points, runs the filters on a sample, watches for writes outside the declared roots, and runs the uninstall with the keep and delete answers. A failure names its row and writes nothing in the workspace.
+  ctx extension check reads the manifest, the declared files, the data file, the command help, the needs and binaries, and then a live run in a scratch workspace. The live run installs the candidate, reads each command's help, fires the hooks at their points, runs the filters on a sample, watches for writes outside the declared roots, and runs the uninstall with the keep and delete answers. A driver kind candidate instead runs the shipped differential behavior test. A failure names its row; the live run writes only inside its scratch.
