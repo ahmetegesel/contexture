@@ -4,6 +4,22 @@ All notable changes to contexture are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a major bump breaks existing artifacts, a minor bump adds sections or features, and a patch bump fixes wording.
 
+## [0.89.1] - 2026-12-04
+
+PATCH: the lint fixes that let the Windows archives build again, and the six platform assets. The release workflow's two Windows rows stopped before any test on three lints in Windows-only code the macOS gate never compiles; the hosted test workflow then met two Rust 1.100 clippy lints in `ctx-storage`, and the runs after them three more in `ctx-engine`, a byte-string lint in a test target, and five Windows-only adopted-lint sites in the unsafe calls. Every fix is a rewrite with identical behavior: a typed pointer in place of a cast chain, the prelude `size_of`, the imports narrowed to the unix arm, `?` in place of an else arm, a cached sort key, the same one-byte array, and one unsafe block with its SAFETY comment per Windows call. No allow attribute was added, no public surface changed, and no record shape, configuration key, or command moved. The upgrade path is no hand step: the archive for the platform, or the usual update.
+
+### Fixed
+
+- The Windows-only code passes the adopted lint set: the job object settings take a typed `*const JOBOBJECT_EXTENDED_LIMIT_INFORMATION` and the prelude `size_of`, and the package reader gates its three unix-only helpers to `cfg(unix)`; both Windows rows compile.
+- The Rust 1.100 clippy sites: `resolver/gate.rs` reads `value_b64` through `?`, `store_data.rs` and `compose.rs` sort by a cached key, `ere.rs` builds its one-byte set from the same byte, `unit_verbs/refs_wire.rs` returns early through `?`, and the `ere_awk` test target names its alphabet as a byte string.
+- The Windows-only adopted lints: every Windows unsafe call in `storage/src/sys.rs` and `engine/src/children.rs` is its own block with its own SAFETY comment, keeping the same handles, order, and early returns, and the duplicated stdin handle stays open on success.
+
+### Changed
+
+- The release carries the six platform archives: `contexture-aarch64-apple-darwin`, `contexture-x86_64-apple-darwin`, `contexture-x86_64-unknown-linux-musl`, `contexture-aarch64-unknown-linux-musl`, `contexture-x86_64-pc-windows-msvc`, and `contexture-aarch64-pc-windows-msvc`, with `SHA256SUMS`. The two Windows assets return, each hosted tested by its cargo test and 12-step archive smoke and unverified on a real machine; macOS arm64 is verified by the gate, and the other three are built by the tag's workflow and unverified. The tag's tree carries `extensions/catalog`, so the official catalog default at `v0.89.1` resolves.
+
+Commits in the range: d2284e53 (fix(engine): pass the Windows-only code under the adopted lints); a18ef2cd (fix(storage): pass the Rust 1.100 clippy lints); c7007e35 (fix(engine): pass the remaining Rust 1.100 clippy lints); 59021641 (fix(ctx): write the ere alphabet as a byte string); c320302b (fix(windows): pass the adopted lints in the Windows-only code); and the release commit.
+
 ## [0.89.0] - 2026-12-03
 
 MINOR: the installable unit is now an extension and the repository's catalog is `extensions/`; `ctx package` is retired and the configuration key and hook names follow.
