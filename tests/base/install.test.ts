@@ -284,6 +284,20 @@ describe.concurrent('the root installer install.sh', () => {
     expect(treeState(sb)).toBe(before);
   });
 
+  it('a --from source predating the extension rename refuses, naming that release\'s own installer', async () => {
+    const src = sandbox('install-old-source');
+    buildCleanBaseCopy(src);
+    rmSync(join(src, 'extensions'), { recursive: true, force: true });
+    mkdirSync(join(src, 'plugins'), { recursive: true });
+    const sb = sandbox('install-old-source-target');
+    const caller = sandbox('install-old-source-caller');
+    const before = treeState(sb);
+    const r = await exec('sh', [INSTALL_SH, '--from', src, '--dir', sb, '--non-interactive', '--dry-run'], { cwd: caller });
+    expect(r.code, r.stderr).toBe(2);
+    expect(r.stderr).toContain('predates the extension rename (v0.89.0)');
+    expect(treeState(sb)).toBe(before);
+  });
+
   it('a --from source missing the posix storage leaves no half-installed drawer, keeps a pre-existing .contexture, and a rerun with a good source installs', async () => {
     const src = sandbox('install-partial-src');
     buildCleanBaseCopy(src);

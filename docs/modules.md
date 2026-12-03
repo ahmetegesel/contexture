@@ -501,7 +501,7 @@ A module written before v0.88.0 declares in script headers and presence files; t
 
 ### the worked example extension: notes, from manifest to test
 
-[`tests/fixtures/worked-extension/`](../tests/fixtures/worked-extension/README.md) is this guide's worked example: a feature extension that carries one module and nothing else. It is authoring material, never a catalog entry, and its test is the proof the checklist describes. Read it beside this page:
+[`tests/fixtures/worked-package/`](../tests/fixtures/worked-package/README.md) is this guide's worked example: a feature extension that carries one module and nothing else. It is authoring material, never a catalog entry, and its test is the proof the checklist describes. Read it beside this page:
 
 - `manifest`: the extension manifest, with the summary, the extension version, `# kind: feature`, the `# needs: sh` line, and one `# part: module modules/notes` line.
 - `.contexture/extensions/modules/notes/module`: the module manifest, with the summary, the version, the `# command: keys`, `# command: put`, and `# command: show` lines, the `# hook: install sh {module}/install` lifecycle line, and the `# description:` block last.

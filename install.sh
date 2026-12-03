@@ -23,16 +23,19 @@ Handles fresh installs only; existing workspaces see docs/adoption.md#updating.
 From v0.86.0 on it downloads the release's archive for this platform (macOS
 arm64 or x86_64, Linux x86_64 or arm64) and checks it against the release's
 SHA256SUMS; from v0.87.0 Windows x86_64 and arm64 under Git Bash, MSYS or
-Cygwin are included; an older tag installs from its source tarball.
+Cygwin are included; a v0.89.0 or later tag with no archive for this platform
+installs from its source tarball. A pre-v0.89.0 tag uses that release's own
+install.sh from its source tarball, never this one.
 
 options:
   --non-interactive       Do not open /dev/tty; install core plus --extensions only
   --extensions=<list>     Comma-separated catalog extension names, or 'none'
   --plugins=<list>        The old name for --extensions, still accepted
-  --tag=<vX.Y.Z>          Pin an exact release tag (mutually exclusive with --from)
+  --tag=<vX.Y.Z>          Pin an exact native release tag (v0.86.0 or later; mutually exclusive with --from)
   --from=<path>           Install offline from a local directory or .tar.gz/.tar archive
                           (a directory must hold the ctx entry for this host,
-                          ctx.exe on Windows, before any write)
+                          ctx.exe on Windows, and the extensions/ catalog; a
+                          pre-v0.89.0 tree uses that release's own installer)
   --dir=<path>            Target workspace directory (default: .)
   --dry-run               Print the resolved installation plan without writing files
   --help, -h              Print this usage message and exit
@@ -266,7 +269,12 @@ if [ -n "$from_arg" ]; then
       fi
       die 2 "source directory lacks base/$ctx_rel for this host: $from_path"
     fi
-    [ -d "$from_path/extensions" ] || die 2 "source directory lacks extensions/: $from_path"
+    if [ ! -d "$from_path/extensions" ]; then
+      if [ -d "$from_path/plugins" ]; then
+        die 2 "source directory predates the extension rename (v0.89.0): $from_path; install it with that release's own install.sh, then update to v0.89.0 or later"
+      fi
+      die 2 "source directory lacks extensions/: $from_path"
+    fi
   elif [ -f "$from_arg" ]; then
     from_kind="archive"
     [ -r "$from_arg" ] || die 2 "archive is not readable: $from_arg"
@@ -734,7 +742,12 @@ else
     done
     [ "$match_count" -eq 1 ] || die 2 "archive lacks valid contexture payload (base/$ctx_rel)"
   fi
-  [ -d "$src_root/extensions" ] || die 2 "archive lacks extensions/ catalog"
+  if [ ! -d "$src_root/extensions" ]; then
+    if [ -d "$src_root/plugins" ]; then
+      die 2 "source predates the extension rename (v0.89.0): a pre-v0.89.0 tag installs with that tag's own install.sh from its source tarball, or its platform archive, never this one"
+    fi
+    die 2 "archive lacks extensions/ catalog"
+  fi
 fi
 
 [ -f "$src_root/base/AGENTS.md" ] || die 2 "source lacks base/AGENTS.md"

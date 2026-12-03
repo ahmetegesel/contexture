@@ -18,7 +18,7 @@ const FORBID: readonly Rule[] = [
   { reason: 'ctx package', re: /\bctx package\b/ },
   { reason: 'a concrete package.<name> key', re: /\bpackage\.[a-z0-9][a-z0-9-]*\s*:/ },
   { reason: 'a plugins/ path', re: /(^|[^\w.-])plugins\// },
-  { reason: 'the word plugin', re: /\bplugins?\b/ },
+  { reason: 'the word plugin', re: /\bplugins?\b/i },
   { reason: 'the retired CTX_PACKAGE_ROOT, NAME, or VERSION variable', re: /\bCTX_PACKAGE_(?:ROOT|NAME|VERSION)\b/ },
 ];
 
@@ -39,6 +39,7 @@ const ALLOW: readonly Allow[] = [
   { key: /^docs\/adoption\.md$/, line: /^\*\*Updating past the extension rename \(v0\.89\.0\)\.\*\*/, reason: 'the Updating pre-v0.89.0 mapping' },
   { key: /^docs\/adoption\.md$/, line: /plugins\/\*\/\.contexture/, reason: 'the pre-v0.60 plugin home' },
   { key: /^docs\/adoption\.md$/, line: /\.contexture\/plugins\/` in earlier workspaces/, reason: 'the earlier in-drawer catalog home' },
+  { key: /^install\.sh$/, line: /(?:from_path|src_root)\/plugins/, reason: 'the pre-v0.89.0 source tree check' },
   { key: /help\/header$/, line: /workspace plugins/, reason: 'the corpus doc slug, moving at the release sweep' },
   { key: /^base\/crates\/engine\/src\/ctx\.rs$/, line: /ctx package retired: use ctx extension/, reason: "the retired command's own message" },
 ];
@@ -60,6 +61,7 @@ const MEANINGS: readonly { name: string; file: string; re: RegExp }[] = [
   { name: 'the plugin-versions check name', file: 'docs/extensions.md', re: /plugin-versions/ },
   { name: 'the corpus doc slug', file: 'extensions/docs-discipline/.contexture/extensions/modules/docs/help/header', re: /workspace plugins/ },
   { name: 'the earlier catalog home', file: 'docs/adoption.md', re: /\.contexture\/plugins\/` in earlier workspaces/ },
+  { name: 'the pre-v0.89.0 source tree check', file: 'install.sh', re: /src_root\/plugins/ },
 ];
 
 interface Hit {
@@ -95,6 +97,7 @@ function surfaceFiles(): string[] {
     'base/.contexture/laws/core.md',
     'CHANGELOG.md',
     'base/crates/engine/src/ctx.rs',
+    'extensions/toolchain-filters/tests/README.md',
   ].map((rel) => join(ROOT, rel));
   const docs = walk(join(ROOT, 'docs')).filter((f) => f.endsWith('.md'));
   const moduleText = walk(join(ROOT, 'base/.contexture/modules')).filter((f) => /\/(laws|module|README\.md)$/.test(f));
@@ -110,7 +113,7 @@ describe.concurrent('the extension vocabulary census: the installable unit is an
       'run ctx package install x',
       'package.pkg: source',
       'see plugins/demo/manifest',
-      'the plugin installs here',
+      'the Plugin installs here',
       'CTX_PACKAGE_ROOT is set',
     ].join('\n');
     expect(hits('plant.md', planted).map((h) => h.reason)).toEqual([
@@ -160,6 +163,7 @@ describe.concurrent('the extension vocabulary census: the installable unit is an
       'base/.contexture/laws/core.md',
       'extensions/docs-discipline/README.md',
       'extensions/docs-discipline/.contexture/extensions/modules/docs/help/header',
+      'extensions/toolchain-filters/tests/README.md',
       'CHANGELOG.md',
     ]) expect(files).toContain(must);
   });
