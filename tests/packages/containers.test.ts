@@ -10,6 +10,12 @@ const sandbox = () => stage('posix', 'pkg-containers');
 const say = (sb: string, args: string[], env: Record<string, string> = {}): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env });
 const store = (sb: string, args: string[], input = ''): Promise<Run> => exec('./.contexture/ctx', ['store', ...args], { cwd: sb, input });
 const installAs = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec('./.contexture/ctx', ['extension', 'install', pkg, ...flags], { cwd: sb, timeout: 600_000 });
+const uninstallPkg = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec('./.contexture/ctx', ['extension', 'uninstall', pkg, ...flags], { cwd: sb, timeout: 600_000 });
+const addNote = async (sb: string, title: string): Promise<string> => {
+  const r = await store(sb, ['put', 'notes', `--title=${title}`]);
+  if (r.code !== 0) throw new Error(`add note: rc ${r.code}: ${r.stderr}`);
+  return r.stdout.trim();
+};
 
 const NOTES = 'description: "the notes container"\nminting: "generated"\nfields: "title: required line"\nfields: "body: optional block"\n';
 const OWNER = (name: string): string => `owner: "${name}"`;
@@ -219,5 +225,143 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     const m = await install(sb, missing);
     expect(m.code).toBe(1);
     expect(m.stderr).toContain("the container declaration file 'containers/gone' is missing from the extension folder");
+  });
+
+  it('[CONTAINER_PART] the uninstall answer keeps the container live and owned, or drops it with every record and id retired', async () => {
+    const sb = sandbox();
+    const p = notesPkg(sb, 'pkg-notes');
+    expect((await install(sb, p)).code).toBe(0);
+    const a = await addNote(sb, 'one');
+    const b = await addNote(sb, 'two');
+    const keep = await uninstallPkg(sb, 'pkg-notes', '--keep-data');
+    expect(keep.code).toBe(0);
+    expect(keep.stderr).not.toMatch(/error|refus/);
+    expect(keep.stdout).toContain("extension-uninstall: kept the container 'notes' (2 records); it stays owned by 'pkg-notes'");
+    expect(await getText(sb, 'notes')).toBe(`${NOTES}${OWNER('pkg-notes')}\n`);
+    expect((await store(sb, ['get', `notes/${a}`])).code).toBe(0);
+    expect(existsSync(extPath(sb, '.state'))).toBe(false);
+    expect((await install(sb, p)).code).toBe(0);
+    const del = await uninstallPkg(sb, 'pkg-notes', '--delete-data');
+    expect(del.code).toBe(0);
+    expect(del.stderr).not.toMatch(/error|refus/);
+    expect(del.stdout).toContain("extension-uninstall: deleted the container 'notes' (2 records)");
+    const dropped = await getText(sb, 'notes');
+    expect(dropped).toContain('state: "dropped"');
+    expect(dropped).toContain(`retired: "${a}"`);
+    expect(dropped).toContain(`retired: "${b}"`);
+    expect((await store(sb, ['get', `notes/${a}`])).code).toBe(1);
+    expect((await store(sb, ['get', `notes/${b}`])).code).toBe(1);
+  });
+
+  it('[CONTAINER_PART] the uninstall question names each live container with its record count and both flags, and a run with no terminal refuses', async () => {
+    const sb = sandbox();
+    const p = notesPkg(sb, 'pkg-notes');
+    expect((await install(sb, p)).code).toBe(0);
+    const a = await addNote(sb, 'one');
+    const r = await uninstallPkg(sb, 'pkg-notes');
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("uninstalling 'pkg-notes' leaves its data: container notes (1 record); this needs the human's answer, keep (--keep-data) or delete (--delete-data)");
+    expect((await store(sb, ['get', `notes/${a}`])).code).toBe(0);
+  });
+
+  it('[F11] a record container line with no live declaration reads absent at the uninstall, not a refusal', async () => {
+    const sb = sandbox();
+    const p = notesPkg(sb, 'pkg-con', 'con');
+    expect((await install(sb, p)).code).toBe(1);
+    expect(recordText(sb, 'pkg-con')).toMatch(/^container con con$/m);
+    expect((await store(sb, ['get', 'containers/con'])).code).toBe(1);
+    const r = await uninstallPkg(sb, 'pkg-con', '--delete-data');
+    expect(r.code).toBe(0);
+    expect(r.stderr).not.toMatch(/error|refus/);
+    expect(r.stdout).toContain("extension-uninstall: container 'con' reads absent (no live declaration); nothing to keep or delete");
+    expect(existsSync(extPath(sb, '.state/pkg-con.files'))).toBe(false);
+    expect((await store(sb, ['get', 'containers/con'])).code).toBe(1);
+  });
+
+  it('[F11] an update dropping a container line takes keep, leaves it live and owned, and the record line goes', async () => {
+    const sb = sandbox();
+    const p = notesPkg(sb, 'pkg-notes');
+    expect((await install(sb, p)).code).toBe(0);
+    await addNote(sb, 'one');
+    await addNote(sb, 'two');
+    writeManifest(p, '1.0.0', [], [], []);
+    const keep = await installAs(sb, p, '--keep-data');
+    expect(keep.code).toBe(0);
+    expect(keep.stderr).not.toMatch(/error|refus/);
+    expect(keep.stdout).toContain("extension-install: kept the container 'notes' (2 records); it stays owned by 'pkg-notes'");
+    expect(recordText(sb, 'pkg-notes')).not.toMatch(/^container /m);
+    expect(await getText(sb, 'notes')).toBe(`${NOTES}${OWNER('pkg-notes')}\n`);
+    const del = await uninstallPkg(sb, 'pkg-notes', '--delete-data');
+    expect(del.code).toBe(0);
+    expect(del.stdout).toContain("extension-uninstall: deleted the container 'notes' (2 records)");
+    expect(await getText(sb, 'notes')).toContain('state: "dropped"');
+  });
+
+  it('[CONTAINER_PART] an update dropping a container line takes delete, removing its records and dropping the declaration with its ids retired', async () => {
+    const sb = sandbox();
+    const p = notesPkg(sb, 'pkg-notes');
+    expect((await install(sb, p)).code).toBe(0);
+    const a = await addNote(sb, 'one');
+    const b = await addNote(sb, 'two');
+    writeManifest(p, '1.0.0', [], [], []);
+    const r = await installAs(sb, p, '--delete-data');
+    expect(r.code).toBe(0);
+    expect(r.stderr).not.toMatch(/error|refus/);
+    expect(r.stdout).toContain("extension-install: deleted the container 'notes' (2 records)");
+    expect(recordText(sb, 'pkg-notes')).not.toMatch(/^container /m);
+    const dropped = await getText(sb, 'notes');
+    expect(dropped).toContain('state: "dropped"');
+    expect(dropped).toContain(`retired: "${a}"`);
+    expect(dropped).toContain(`retired: "${b}"`);
+    expect((await store(sb, ['get', `notes/${a}`])).code).toBe(1);
+  });
+
+  it('[F11] an update dropping a container line refuses without an answer, naming the container and its records', async () => {
+    const sb = sandbox();
+    const p = notesPkg(sb, 'pkg-notes');
+    expect((await install(sb, p)).code).toBe(0);
+    const a = await addNote(sb, 'one');
+    writeManifest(p, '1.0.0', [], [], []);
+    const r = await install(sb, p);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the install no longer declares the extension's container(s): notes (1 record)");
+    expect(r.stderr).toContain('--keep-data');
+    expect(r.stderr).toContain('--delete-data');
+    expect((await getText(sb, 'notes')).startsWith(NOTES)).toBe(true);
+    expect((await store(sb, ['get', `notes/${a}`])).code).toBe(0);
+  });
+
+  it('[F10] a re-declare under a new name after an internal drop does not inherit the recorded alias refusal', async () => {
+    const sb = sandbox();
+    const p = notesPkg(sb, 'pkg-notes');
+    expect((await install(sb, p)).code).toBe(0);
+    await addNote(sb, 'one');
+    const drop = await say(sb, ['_store', 'drop', 'notes', 'pkg-notes'], { CTX_EXTENSION_INSTALL: 'pkg-notes' });
+    expect([drop.code, drop.stderr]).toEqual([0, '']);
+    expect(await getText(sb, 'notes')).toContain('state: "dropped"');
+    expect(recordText(sb, 'pkg-notes')).toMatch(/^container notes notes$/m);
+    const again = await installAs(sb, p, '--as=container:notes=notes-two');
+    expect(again.code).toBe(0);
+    expect(again.stderr).not.toMatch(/error|refus/);
+    expect(await getText(sb, 'notes-two')).toBe(`${NOTES}${OWNER('pkg-notes')}\n`);
+    expect(recordText(sb, 'pkg-notes')).toMatch(/^container notes-two notes$/m);
+  });
+
+  it('[CONTAINER_PART, F12] the update preview prints the container declaration content and the changed set field by field', async () => {
+    const sb = sandbox();
+    const p = notesPkg(sb, 'pkg-notes');
+    expect((await install(sb, p)).code).toBe(0);
+    put(join(p, 'containers/notes'), `${NOTES}fields: "tags: optional line list"\n`);
+    const r = await install(sb, p);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('  containers: notes containers/notes\n');
+    expect(r.stdout).toContain('    notes: description: "the notes container"\n');
+    expect(r.stdout).toContain('    notes: fields: "tags: optional line list"\n');
+    expect(r.stdout).toContain('  changed: added container notes: fields: "tags: optional line list"');
+    expect(r.stdout).toContain('  the records a changed declaration breaks: ctx store check notes --declaration=<the extension folder>/containers/notes\n');
+    writeManifest(p, '1.0.0', [], [], []);
+    const drop = await installAs(sb, p, '--keep-data');
+    expect(drop.code).toBe(0);
+    expect(drop.stdout).toContain('  changed: removed container notes ');
   });
 });

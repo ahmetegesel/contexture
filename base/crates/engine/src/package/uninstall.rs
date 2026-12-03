@@ -21,6 +21,9 @@ use super::{
     rec_file, say, Out, Rec, Stop, S,
 };
 use crate::config::writer::{apply, Mode};
+use crate::store_verbs::declaration;
+use crate::store_verbs::wire as swire;
+use ctx_record::store::Store;
 
 const L: &[u8] = b"extension-uninstall";
 
@@ -31,6 +34,25 @@ struct Ns {
     orig: Vec<u8>,
     kept: bool,
     n: Vec<u8>,
+}
+
+/// One live container the extension owns: its installed name, the name its manifest line gives
+/// it, and the records it holds (unknown when the count fails).
+#[derive(Clone)]
+struct Cons {
+    name: Vec<u8>,
+    orig: Vec<u8>,
+    n: Vec<u8>,
+}
+
+/// The record count's words for a container line: '1 record', 'N records', 'an unknown
+/// number of records'.
+fn records_text(n: &[u8]) -> Vec<u8> {
+    match n {
+        b"unknown" => b"an unknown number of records".to_vec(),
+        b"1" => b"1 record".to_vec(),
+        _ => q(&[n, b" records"]),
+    }
 }
 
 #[derive(Default)]
@@ -47,6 +69,11 @@ struct Un {
     scratch: Vec<u8>,
     installed: bool,
     record: Vec<Rec>,
+    /// the live containers the extension owns, answered for with the data
+    cons: Vec<Cons>,
+    /// the record's container lines with no live declaration: absent, answered for by the
+    /// record's own removal
+    absent: Vec<Vec<u8>>,
     version: Vec<u8>,
     driver: Vec<u8>,
     dl: Option<Dl>,
@@ -107,6 +134,109 @@ impl Un {
             c
         };
         (make(), make())
+    }
+
+    /// The live container declarations the extension owns: the store's owner line is the key,
+    /// so a container whose record line an update dropped is still answered for.
+    fn owned_names(&self) -> S<Vec<Vec<u8>>> {
+        let store = Store::open(&self.ws, swire::NS);
+        declaration::owned_live(&store, &self.pkg, L).map_err(Stop::Exit)
+    }
+
+    /// The live owned containers with their record counts and the original name the record's
+    /// line gives them (the installed name when no line holds).
+    fn cons(&self, owned: &[Vec<u8>]) -> S<Vec<Cons>> {
+        let store = Store::open(&self.ws, swire::NS);
+        let mut v = Vec::new();
+        for name in owned {
+            let orig = self
+                .record
+                .iter()
+                .rev()
+                .find(|r| r.f.len() == 3 && r.f[0] == b"container" && r.f[1] == *name)
+                .map(|r| r.f[2].clone())
+                .unwrap_or_else(|| name.clone());
+            let n = match declaration::count(&store, name, L) {
+                Ok(n) => n.to_string().into_bytes(),
+                Err(_) => b"unknown".to_vec(),
+            };
+            v.push(Cons {
+                name: name.clone(),
+                orig,
+                n,
+            });
+        }
+        Ok(v)
+    }
+
+    /// The record's container lines with no live owned declaration: absent, so no question and
+    /// no act, and the record's own removal answers for the line.
+    fn absent_recorded(&self, owned: &[Vec<u8>]) -> S<Vec<Vec<u8>>> {
+        let mut v = Vec::new();
+        for r in &self.record {
+            if r.f.len() != 3 || r.f[0] != b"container" {
+                continue;
+            }
+            if !owned.iter().any(|n| *n == r.f[1]) {
+                v.push(q(&[&r.f[1], b" ", &r.f[2]]));
+            }
+        }
+        Ok(v)
+    }
+
+    /// Drop one live owned container through the private entry: every record removed, the
+    /// declaration kept dropped with its ids retired.
+    fn drop_cons(&mut self, name: &[u8]) -> S<()> {
+        let mut cmd = Command::new(path_of(&self.ctx_bin));
+        cmd.arg("_store")
+            .arg("drop")
+            .arg(path_of(name))
+            .arg(path_of(&self.pkg))
+            .current_dir(path_of(&self.ws))
+            .env("CTX_ROOT", path_of(&self.ws))
+            .env("CTX_EXTENSION_INSTALL", path_of(&self.pkg))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        let out = match super::spawn(&mut cmd) {
+            Ok(child) => child.wait_with_output(),
+            Err(_) => {
+                return Err(die(
+                    L,
+                    2,
+                    &q(&[b"cannot start dropping the container '", name, b"'"]),
+                ))
+            }
+        };
+        let out = match out {
+            Ok(o) => o,
+            Err(_) => {
+                return Err(die(
+                    L,
+                    2,
+                    &q(&[b"cannot read the container drop answer of '", name, b"'"]),
+                ))
+            }
+        };
+        if !out.status.success() {
+            let first = out
+                .stderr
+                .split(|&b| b == b'\n')
+                .find(|l| !l.is_empty())
+                .unwrap_or(b"refused");
+            return Err(die(
+                L,
+                2,
+                &q(&[
+                    b"the container '",
+                    name,
+                    b"' cannot be dropped: ",
+                    first,
+                    b"; run the uninstall again to finish",
+                ]),
+            ));
+        }
+        Ok(())
     }
 
     fn scr(&self, name: &[u8]) -> Vec<u8> {
@@ -176,8 +306,9 @@ impl Un {
         self.kept_root = q(&[&self.state_root, b"/retained"]);
         settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"uninstall")?;
         self.installed = is_file(&self.state_file);
+        let owned = self.owned_names()?;
         if !self.installed {
-            if self.own_kept().is_empty() {
+            if self.own_kept().is_empty() && owned.is_empty() {
                 return Err(die(
                     L,
                     1,
@@ -213,14 +344,25 @@ impl Un {
                 .and_then(|r| r.f.get(1).cloned())
                 .unwrap_or_default();
         }
+        self.cons = self.cons(&owned)?;
+        self.absent = self.absent_recorded(&owned)?;
         check()?;
         let counts = self.data()?;
-        let held_text = counts
+        let mut held: Vec<Vec<u8>> = counts
             .iter()
             .filter(|c| c.n != b"0")
             .map(|c| q(&[&c.ns, b" (", &keys_text(&c.n), b")"]))
-            .collect::<Vec<_>>()
-            .join(&b", "[..]);
+            .collect();
+        for c in &self.cons {
+            held.push(q(&[
+                b"container ",
+                &c.name,
+                b" (",
+                &records_text(&c.n),
+                b")",
+            ]));
+        }
+        let held_text = held.join(&b", "[..]);
         let mut answer = answer0;
         if answer.is_empty() && !held_text.is_empty() {
             let subject = if self.installed {
@@ -414,6 +556,17 @@ impl Un {
             for c in counts {
                 self.delete_ns(&c.ns, true, false)?;
             }
+            let cons = self.cons.clone();
+            for c in cons {
+                self.drop_cons(&c.name)?;
+                self.outcome.extend_from_slice(&q(&[
+                    b"extension-uninstall: deleted the container '",
+                    &c.orig,
+                    b"' (",
+                    &records_text(&c.n),
+                    b")\n",
+                ]));
+            }
             let _ = std::fs::remove_dir(path_of(&self.kept_root));
             let _ = std::fs::remove_dir(path_of(&self.state_root));
             super::answer(&self.outcome);
@@ -433,6 +586,17 @@ impl Un {
                 b"); install ",
                 &self.pkg,
                 b" again to use it\n",
+            ]));
+        }
+        for c in &self.cons {
+            super::answer(&q(&[
+                b"extension-uninstall: kept the container '",
+                &c.orig,
+                b"' (",
+                &records_text(&c.n),
+                b"); it stays owned by '",
+                &self.pkg,
+                b"'\n",
             ]));
         }
         super::answer(&q(&[
@@ -665,6 +829,11 @@ impl Un {
                     kept: c.kept,
                 });
             }
+            for c in &self.cons {
+                delns.push(Act::DropCons {
+                    name: c.name.clone(),
+                });
+            }
         }
         let Some(prior) = cksum_of(&self.state_file) else {
             return Err(fail(b"cannot read the install record's checksum"));
@@ -728,6 +897,13 @@ impl Un {
     /// record's removal.
     fn act(&mut self, answer: &[u8], counts: &[Ns]) -> S<Vec<Vec<u8>>> {
         let mut kept_data = Vec::new();
+        for a in &self.absent {
+            self.outcome.extend_from_slice(&q(&[
+                b"extension-uninstall: container '",
+                a.split(|&c| c == b' ').next().unwrap_or(a),
+                b"' reads absent (no live declaration); nothing to keep or delete\n",
+            ]));
+        }
         if answer == b"keep" {
             for c in counts.iter().filter(|c| !c.kept && c.n != b"0") {
                 let ns = &c.ns;
@@ -766,6 +942,17 @@ impl Un {
                     b"); install ",
                     &self.pkg,
                     b" again to use it\n",
+                ]));
+            }
+            for c in &self.cons {
+                self.outcome.extend_from_slice(&q(&[
+                    b"extension-uninstall: kept the container '",
+                    &c.orig,
+                    b"' (",
+                    &records_text(&c.n),
+                    b"); it stays owned by '",
+                    &self.pkg,
+                    b"'\n",
                 ]));
             }
         }
@@ -896,6 +1083,39 @@ impl Un {
             .unwrap_or_default();
         for (ns, kept) in delns {
             self.delete_ns(&ns, kept, true)?;
+        }
+        let drops: Vec<Vec<u8>> = self
+            .note
+            .as_ref()
+            .map(|n| {
+                n.acts
+                    .iter()
+                    .filter_map(|a| {
+                        if let Act::DropCons { name } = a {
+                            Some(name.clone())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for name in drops {
+            let found = self
+                .cons
+                .iter()
+                .find(|c| c.name == name)
+                .map(|c| (c.orig.clone(), c.n.clone()))
+                .unwrap_or((name.clone(), b"unknown".to_vec()));
+            self.drop_cons(&name)?;
+            let (orig, n) = found;
+            self.outcome.extend_from_slice(&q(&[
+                b"extension-uninstall: deleted the container '",
+                &orig,
+                b"' (",
+                &records_text(&n),
+                b")\n",
+            ]));
         }
         for p in &hold {
             let t = q(&[&self.ws, b"/", p]);

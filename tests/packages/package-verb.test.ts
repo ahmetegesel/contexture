@@ -111,7 +111,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
     const r = await verb(sb, [sub, flag]);
     expect(r.code).toBe(0);
     expect(r.stderr).toBe('');
-    expect(r.stdout.split('\n')[0]).toBe(sub === 'install' ? 'usage: ctx extension install [<extension>] [--as=<module>=<alias>|--as=container:<name>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...' : 'usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]');
+    expect(r.stdout.split('\n')[0]).toBe(sub === 'install' ? 'usage: ctx extension install [<extension>] [--as=<module>=<alias>|--as=container:<name>=<alias>]... [--keep-data|--delete-data] [--backup-old|--delete-old] [--driver-config=<key>=<value>]...' : 'usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]');
     expect(r.stdout).toContain(sub === 'install' ? 'a leading dot or slash (a Windows drive letter too) is a folder path' : "the installed extension's name");
     if (sub === 'install') {
       expect(r.stdout).toContain('an http or https URL ending .tar.gz, .tgz, or .zip is an archive');
@@ -136,11 +136,11 @@ describe.concurrent('ctx extension: the group and its help', () => {
   it.each(['--help', '-h'])('[the-engine-r22] ctx extension update %s prints its usage, what it moves, what it refuses, the preview, and the go line rc 0', async (flag) => {
     const r = await verb(sandbox('updatehelp'), ['update', flag]);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout.split('\n')[0]).toBe('usage: ctx extension update <extension>...');
+    expect(r.stdout.split('\n')[0]).toBe('usage: ctx extension update <extension>... [--keep-data|--delete-data]');
     expect(r.stdout).toContain("fetches each named extension's declared source again: a git URL or GitHub source resolves its ref to an exact commit, and an archive URL is re-fetched and its sha256 computed");
     expect(r.stdout).toContain('a folder source has no ref to follow and refuses naming ctx extension install ./<path>');
     expect(r.stdout).toContain('an unchanged archive writes nothing, since only changed content installs');
-    expect(r.stdout).toContain('the preview prints first: commands, hooked events, filtered commands, needs, binaries, and containers');
+    expect(r.stdout).toContain('the preview prints first: commands, hooked events, filtered commands, needs, binaries, and containers with each declaration\'s content');
     expect(r.stdout).toMatch(/^update runs only on the human's explicit go at the act; this verb checks no go$/m);
     expect(r.stdout).toMatch(/^exit codes: 0 /m);
   });

@@ -62,6 +62,9 @@ pub(crate) enum Act {
         ns: Vec<u8>,
         kept: bool,
     },
+    DropCons {
+        name: Vec<u8>,
+    },
 }
 
 /// The plan's decision data and its acts.
@@ -217,6 +220,9 @@ pub(crate) fn note_bytes(h: &Head, prior: &[u8], new: &[u8], acts: &[Act]) -> Ve
                 if *kept { &b"yes"[..] } else { &b"no"[..] },
                 b"\n",
             ])),
+            Act::DropCons { name } => {
+                b.extend_from_slice(&q(&[b"dropcons ", &escape(name), b"\n"]))
+            }
         }
     }
     b
@@ -321,6 +327,11 @@ pub(crate) fn read_note(text: &[u8]) -> Option<Read> {
                 }),
                 None => break,
             },
+            Some(b"dropcons") if f.len() == 2 && ns_ok(&unescape(f[1])) => {
+                acts.push(Act::DropCons {
+                    name: unescape(f[1]),
+                })
+            }
             _ => break,
         }
     }
@@ -647,7 +658,7 @@ fn rollback_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], note: &Note)
                     ok &= mkdir_p(&kept_root) && move_entry(&old, &live);
                 }
             }
-            Act::Dir { .. } | Act::DelNs { .. } => {}
+            Act::Dir { .. } | Act::DelNs { .. } | Act::DropCons { .. } => {}
         }
     }
     for a in note.acts.iter().rev() {
@@ -755,6 +766,14 @@ fn forward_note(
                         if let Err(why) = delete_ns(ws, &kept_root, ns, *kept) {
                             return Err(q(&[b"a data delete of '", ns, b"': ", &why]));
                         }
+                    }
+                }
+                Act::DropCons { name } => {
+                    let store = ctx_record::store::Store::open(ws, crate::store_verbs::wire::NS);
+                    if crate::store_verbs::declaration::drop_owned(&store, name, pkg, label)
+                        .is_err()
+                    {
+                        return Err(q(&[b"a container drop of '", name, b"'"]));
                     }
                 }
                 _ => {}

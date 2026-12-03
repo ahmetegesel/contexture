@@ -91,6 +91,11 @@ struct In {
     caliases: Vec<(Vec<u8>, Vec<u8>)>,
     /// the containers this run declares: installed name, the line's name, declaration file
     cons: Vec<ConPlan>,
+    /// the live containers the new manifest no longer declares: installed name, the line's name,
+    /// and the records they hold
+    dropped: Vec<(Vec<u8>, Vec<u8>, usize)>,
+    /// the human's answer for those containers: keep or delete
+    drop_answer: Vec<u8>,
     /// the modules this install renamed automatically: original and installed names
     auto: Vec<(Vec<u8>, Vec<u8>)>,
     map: Vec<(Vec<u8>, Vec<u8>)>,
@@ -768,6 +773,7 @@ impl In {
         self.names()?;
         self.reinstall_data()?;
         self.containers_plan()?;
+        self.dropped_answer()?;
         self.map = self
             .files
             .iter()
@@ -1129,7 +1135,7 @@ impl In {
                 ));
             }
         }
-        if self.m.containers.is_empty() {
+        if self.m.containers.is_empty() && !self.have_record {
             return Ok(());
         }
         let store = Store::open(&self.ws, swire::NS);
@@ -1164,6 +1170,24 @@ impl In {
             ));
         }
         let declared = self.m.containers.clone();
+        for r in &self.record {
+            if r.f.len() != 3 || r.f[0] != b"container" {
+                continue;
+            }
+            if declared.iter().any(|c| c.name == r.f[2]) {
+                continue;
+            }
+            let live = existing.iter().find(|(n, live, owner)| {
+                *live
+                    && n.as_slice() == r.f[1].as_slice()
+                    && owner.as_slice() == self.pkg.as_slice()
+            });
+            if live.is_some() {
+                let n = crate::store_verbs::declaration::count(&store, &r.f[1], L)
+                    .unwrap_or(usize::MAX);
+                self.dropped.push((r.f[1].clone(), r.f[2].clone(), n));
+            }
+        }
         let mut planned: Vec<Vec<u8>> = Vec::new();
         for c in &declared {
             let file = q(&[&self.pkg_root, b"/", &c.file]);
@@ -1192,6 +1216,11 @@ impl In {
                 .rev()
                 .find(|r| r.f.len() == 3 && r.f[0] == b"container" && r.f[2] == c.name)
                 .map(|r| r.f[1].clone());
+            let recorded_live = recorded.as_ref().is_some_and(|r| {
+                existing.iter().any(|(n, live, owner)| {
+                    *live && n.as_slice() == r.as_slice() && owner.as_slice() == self.pkg.as_slice()
+                })
+            });
             let given = self
                 .caliases
                 .iter()
@@ -1199,7 +1228,7 @@ impl In {
                 .find(|(o, _)| *o == c.name)
                 .map(|(_, a)| a.clone());
             if let (Some(g), Some(r)) = (&given, &recorded) {
-                if g != r {
+                if g != r && recorded_live {
                     return Err(die(
                         L,
                         1,
@@ -1217,7 +1246,11 @@ impl In {
                     ));
                 }
             }
-            let target = given.clone().or(recorded).unwrap_or_else(|| c.name.clone());
+            let target = if recorded_live {
+                given.clone().or(recorded).unwrap_or_else(|| c.name.clone())
+            } else {
+                given.clone().unwrap_or_else(|| c.name.clone())
+            };
             if !swire::word_ok(&target) {
                 return Err(die(
                     L,
@@ -1362,6 +1395,147 @@ impl In {
                     ]),
                 ));
             }
+        }
+        Ok(())
+    }
+
+    /// The containers the new manifest no longer declares, when the record held them and the
+    /// store still has them live: the answer is the human's, asked before any write, never
+    /// defaulted. Keep leaves the declaration live and owned; delete removes its records and
+    /// drops it.
+    fn dropped_answer(&mut self) -> S<()> {
+        if self.dropped.is_empty() {
+            return Ok(());
+        }
+        let given = env_bytes("CTX_PACKAGE_DATA");
+        let answer = match given.as_slice() {
+            b"" => {
+                let list = self
+                    .dropped
+                    .iter()
+                    .map(|(n, _, c)| {
+                        let count = if *c == usize::MAX {
+                            b"an unknown number of records".to_vec()
+                        } else if *c == 1 {
+                            b"1 record".to_vec()
+                        } else {
+                            q(&[c.to_string().as_bytes(), b" records"])
+                        };
+                        q(&[n, b" (", &count, b")"])
+                    })
+                    .collect::<Vec<_>>()
+                    .join(&b", "[..]);
+                let subject = q(&[
+                    b"the install no longer declares the extension's container(s): ",
+                    &list,
+                ]);
+                crate::config::answer::choose(
+                    L,
+                    &subject,
+                    b"keep",
+                    b"--keep-data",
+                    b"delete",
+                    b"--delete-data",
+                )
+                .map_err(Stop::Exit)?
+            }
+            b"keep" => b"keep".to_vec(),
+            b"delete" => b"delete".to_vec(),
+            other => {
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[b"malformed data answer '", other, b"' (keep or delete)"]),
+                ))
+            }
+        };
+        self.drop_answer = answer;
+        Ok(())
+    }
+
+    /// The dropped containers the answer deletes: each cleared and dropped through the private
+    /// entry after the overlay's record; keep says so and leaves the declaration live and owned.
+    fn drop_deleted(&mut self) -> S<()> {
+        for (name, orig, n) in self.dropped.clone() {
+            let count = if n == usize::MAX {
+                b"an unknown number of records".to_vec()
+            } else if n == 1 {
+                b"1 record".to_vec()
+            } else {
+                q(&[n.to_string().as_bytes(), b" records"])
+            };
+            if self.drop_answer == b"keep" {
+                super::answer(&q(&[
+                    b"extension-install: kept the container '",
+                    &orig,
+                    b"' (",
+                    &count,
+                    b"); it stays owned by '",
+                    &self.pkg,
+                    b"'\n",
+                ]));
+                continue;
+            }
+            if self.drop_answer != b"delete" {
+                continue;
+            }
+            let mut cmd = Command::new(path_of(&self.ctx_bin));
+            cmd.arg("_store")
+                .arg("drop")
+                .arg(path_of(&name))
+                .arg(path_of(&self.pkg))
+                .current_dir(path_of(&self.ws))
+                .env("CTX_ROOT", path_of(&self.ws))
+                .env("CTX_EXTENSION_INSTALL", path_of(&self.pkg))
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped());
+            let out = match super::spawn(&mut cmd) {
+                Ok(child) => child.wait_with_output(),
+                Err(_) => {
+                    return Err(die(
+                        L,
+                        2,
+                        &q(&[b"cannot start dropping the container '", &orig, b"'"]),
+                    ))
+                }
+            };
+            let out = match out {
+                Ok(o) => o,
+                Err(_) => {
+                    return Err(die(
+                        L,
+                        2,
+                        &q(&[b"cannot read the container drop answer of '", &orig, b"'"]),
+                    ))
+                }
+            };
+            if !out.status.success() {
+                let rc = status_rc(out.status);
+                let first = out
+                    .stderr
+                    .split(|&b| b == b'\n')
+                    .find(|l| !l.is_empty())
+                    .unwrap_or(b"refused");
+                return Err(die(
+                    L,
+                    if rc >= 2 { 2 } else { 1 },
+                    &q(&[
+                        b"the container '",
+                        &orig,
+                        b"' was not dropped: ",
+                        first,
+                        b" (the overlay and its record are in place; run the install again with --delete-data to finish)",
+                    ]),
+                ));
+            }
+            super::answer(&q(&[
+                b"extension-install: deleted the container '",
+                &orig,
+                b"' (",
+                &count,
+                b")\n",
+            ]));
         }
         Ok(())
     }
@@ -2384,6 +2558,7 @@ impl In {
             self.driver_past()?;
         }
         self.declare_containers()?;
+        self.drop_deleted()?;
         check()?;
         for (_, mname) in self.inames.clone() {
             let md = q(&[&self.ext, b"/modules/", &mname]);
