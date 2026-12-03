@@ -31,6 +31,7 @@ describe.concurrent('the changed-files map selects a project for every tracked p
     expect(projectsOf('extensions/starter-rhythms/.contexture/extensions/rhythms/x.md')).toContain('governance');
     expect(projectsOf('extensions/toolchain-filters/tests/x.test.ts')).not.toContain('governance');
     expect(projectsOf('extensions/zz-unmapped')).toEqual([]);
+    expect(projectsOf('extensions/catalog')).toEqual(['governance']);
   });
 
   it('a fixture driver package change selects the drivers project, which runs it as the second driver, and governance, whose drawer literal census reads its owner lines', () => {

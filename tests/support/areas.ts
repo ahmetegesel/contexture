@@ -35,6 +35,7 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   // the workspace's own ideas module, tracked in the live drawer and never shipped: its suite is the engine project's, and the governance split census reads it
   ['.contexture/modules/ideas/**', ['engine', 'governance']],
   ['extensions/*/manifest', ['packages', 'governance']],
+  ['extensions/catalog', ['governance']],
   ['extensions/*/.contexture/**', ['governance']],
   ['extensions/*/hooks/**', ['packages', 'governance']],
   ['extensions/*/README.md', ['governance']],
