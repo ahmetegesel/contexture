@@ -35,7 +35,7 @@
 # names
 scratch	install.sh	df_out	assigned $2
 scratch	install.sh	entry	assigned $stage_dir/payload/.contexture/*
-scratch	install.sh	pdir	assigned $stage_dir/payload/.contexture/plugins/*
+scratch	install.sh	pdir	assigned $stage_dir/payload/.contexture/catalog/*
 scratch	install.sh	scand	assigned $target_dir/.contexture/tmp/install.$$.$si
 scratch	install.sh	stage_dir	assigned $(mktemp -d $target_dir/.contexture/tmp/install.$$.XXXXXX 2>/dev/null)
 scratch	extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	RUN_DIR	assigned $(mktemp -d $SCRATCH_BASE/ast-doc-index.XXXXXX 2>/dev/null)

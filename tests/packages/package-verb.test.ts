@@ -77,7 +77,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
     expect(r.stderr).toBe('');
     expect(r.stdout.split('\n')[0]).toBe(sub === 'install' ? 'usage: ctx extension install [<extension>] [--as=<module>=<alias>]... [--backup-old|--delete-old] [--driver-config=<key>=<value>]...' : 'usage: ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]');
     expect(r.stdout).toContain('a value holding a slash is an extension folder path');
-    expect(r.stdout).toMatch(sub === 'install' ? /a catalog name .*\.contexture\/plugins\/<name>.*extensions\/<name>/ : /the installed extension's name/);
+    expect(r.stdout).toMatch(sub === 'install' ? /a catalog name .*\.contexture\/catalog\/<name>.*extensions\/<name>/ : /the installed extension's name/);
     expect(r.stdout).toMatch(/^an (un)?install runs only on the human's explicit go at the act; this verb checks no go/m);
     expect(r.stdout).toMatch(/^exit codes: 0 /m);
     // a hook or a recompose under way when the signal comes runs to its end; the uninstaller's

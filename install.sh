@@ -26,8 +26,9 @@ SHA256SUMS; from v0.87.0 Windows x86_64 and arm64 under Git Bash, MSYS or
 Cygwin are included; an older tag installs from its source tarball.
 
 options:
-  --non-interactive       Do not open /dev/tty; install core plus --plugins only
-  --plugins=<list>        Comma-separated catalog plugin names, or 'none'
+  --non-interactive       Do not open /dev/tty; install core plus --extensions only
+  --extensions=<list>     Comma-separated catalog extension names, or 'none'
+  --plugins=<list>        The old name for --extensions, still accepted
   --tag=<vX.Y.Z>          Pin an exact release tag (mutually exclusive with --from)
   --from=<path>           Install offline from a local directory or .tar.gz/.tar archive
                           (a directory must hold the ctx entry for this host,
@@ -42,9 +43,10 @@ EOF
 }
 
 non_interactive=0
-plugins_given=0
-plugins_raw=""
-selected_plugins=""
+extensions_given=0
+extensions_raw=""
+extensions_flag="--extensions"
+selected_extensions=""
 tag_given=0
 tag_arg=""
 from_given=0
@@ -66,15 +68,30 @@ while [ $# -gt 0 ]; do
       dry_run=1
       shift
       ;;
+    --extensions=*)
+      extensions_given=1
+      extensions_flag="--extensions"
+      extensions_raw=${1#--extensions=}
+      shift
+      ;;
+    --extensions)
+      [ $# -ge 2 ] || die 1 "--extensions requires a value"
+      extensions_given=1
+      extensions_flag="--extensions"
+      extensions_raw=$2
+      shift 2
+      ;;
     --plugins=*)
-      plugins_given=1
-      plugins_raw=${1#--plugins=}
+      extensions_given=1
+      extensions_flag="--plugins"
+      extensions_raw=${1#--plugins=}
       shift
       ;;
     --plugins)
       [ $# -ge 2 ] || die 1 "--plugins requires a value"
-      plugins_given=1
-      plugins_raw=$2
+      extensions_given=1
+      extensions_flag="--plugins"
+      extensions_raw=$2
       shift 2
       ;;
     --tag=*)
@@ -126,15 +143,16 @@ validate_tag() {
   esac
 }
 
-parse_plugins_arg() {
+parse_extensions_arg() {
   pa_raw=$1
-  [ -n "$pa_raw" ] || die 1 "--plugins requires a non-empty value"
+  pa_flag=$2
+  [ -n "$pa_raw" ] || die 1 "$pa_flag requires a non-empty value"
   if [ "$pa_raw" = "none" ]; then
-    selected_plugins=""
+    selected_extensions=""
     return 0
   fi
   if [ "$pa_raw" = "all" ]; then
-    die 1 "--plugins=all is not supported (git has no default and a driver package changes the storage driver; list plugins explicitly)"
+    die 1 "$pa_flag=all is not supported (git has no default and a driver extension changes the storage driver; list extensions explicitly)"
   fi
   pa_rest=$pa_raw
   pa_out=""
@@ -153,19 +171,19 @@ parse_plugins_arg() {
     esac
     case "$pa_tok" in
       ""|.*|*[!A-Za-z0-9._-]*)
-        die 1 "invalid plugin name '$pa_tok' in --plugins"
+        die 1 "invalid extension name '$pa_tok' in $pa_flag"
         ;;
     esac
     if [ "$pa_tok" = "none" ] || [ "$pa_tok" = "all" ]; then
-      die 1 "invalid plugin name '$pa_tok' in --plugins"
+      die 1 "invalid extension name '$pa_tok' in $pa_flag"
     fi
     case " $pa_out " in
-      *" $pa_tok "*) die 1 "duplicate plugin '$pa_tok' in --plugins" ;;
+      *" $pa_tok "*) die 1 "duplicate extension '$pa_tok' in $pa_flag" ;;
     esac
     pa_out="${pa_out:+$pa_out }$pa_tok"
     [ "$pa_more" -eq 1 ] || break
   done
-  selected_plugins=$pa_out
+  selected_extensions=$pa_out
 }
 
 if [ "$tag_given" -eq 1 ] && [ "$from_given" -eq 1 ]; then
@@ -181,8 +199,8 @@ if [ "$from_given" -eq 1 ]; then
   [ -n "$from_arg" ] || die 1 "--from requires a non-empty path"
 fi
 
-if [ "$plugins_given" -eq 1 ]; then
-  parse_plugins_arg "$plugins_raw"
+if [ "$extensions_given" -eq 1 ]; then
+  parse_extensions_arg "$extensions_raw" "$extensions_flag"
 fi
 
 [ -n "$target_arg" ] || die 1 "--dir requires a non-empty path"
@@ -259,10 +277,10 @@ if [ -n "$from_arg" ]; then
   fi
 fi
 
-# Dry-run plugin manifest check when --from is a local directory
-if [ "$dry_run" -eq 1 ] && [ "$from_kind" = "dir" ] && [ -n "$selected_plugins" ]; then
-  for p in $selected_plugins; do
-    [ -f "$from_path/extensions/$p/manifest" ] || die 1 "unknown catalog plugin '$p' (not found in $from_path/extensions/$p/manifest)"
+# Dry-run extension manifest check when --from is a local directory
+if [ "$dry_run" -eq 1 ] && [ "$from_kind" = "dir" ] && [ -n "$selected_extensions" ]; then
+  for p in $selected_extensions; do
+    [ -f "$from_path/extensions/$p/manifest" ] || die 1 "unknown catalog extension '$p' (not found in $from_path/extensions/$p/manifest)"
   done
 fi
 
@@ -473,23 +491,23 @@ if [ "$dry_run" -eq 1 ]; then
   printf 'dry-run: fresh install plan\n'
   printf '  target: %s\n' "$target_dir"
   printf '  source: %s\n' "$source_desc"
-  printf '  drawer: %s/.contexture/ (base payload + catalog at .contexture/plugins/)\n' "$target_dir"
+  printf '  drawer: %s/.contexture/ (base payload + catalog at .contexture/catalog/)\n' "$target_dir"
   case "$agents_disp" in
     install) printf '  AGENTS.md: create %s/AGENTS.md\n' "$target_dir" ;;
     replace) printf '  AGENTS.md: replace existing contexture loader at %s/AGENTS.md\n' "$target_dir" ;;
     preserve) printf '  AGENTS.md: preserve existing %s/AGENTS.md; stage loader at .contexture/tmp/AGENTS.loader.md\n' "$target_dir" ;;
   esac
   printf '  compose: run %s compose -> %s/AGENTS.generated.md\n' "$ctx_rel" "$target_dir"
-  if [ "$plugins_given" -eq 1 ]; then
-    if [ -n "$selected_plugins" ]; then
-      printf '  plugins: %s\n' "$selected_plugins"
+  if [ "$extensions_given" -eq 1 ]; then
+    if [ -n "$selected_extensions" ]; then
+      printf '  extensions: %s\n' "$selected_extensions"
     else
-      printf '  plugins: none (core only)\n'
+      printf '  extensions: none (core only)\n'
     fi
   elif [ "$non_interactive" -eq 1 ]; then
-    printf '  plugins: none (core only; --non-interactive)\n'
+    printf '  extensions: none (core only; --non-interactive)\n'
   else
-    printf '  plugins: interactive prompt via ctx extension catalog (or core only if non-TTY)\n'
+    printf '  extensions: interactive prompt via ctx extension catalog (or core only if non-TTY)\n'
   fi
   exit 0
 fi
@@ -499,7 +517,7 @@ if [ -n "$asset" ] && ! command -v sha256sum >/dev/null 2>&1 && ! command -v sha
 fi
 
 tty_open=0
-if [ "$non_interactive" -eq 0 ] && [ "$plugins_given" -eq 0 ]; then
+if [ "$non_interactive" -eq 0 ] && [ "$extensions_given" -eq 0 ]; then
   isp_tty=${CTX_INSTALL_TTY:-/dev/tty}
   if ( : < "$isp_tty" ) 2>/dev/null; then
     tty_open=1
@@ -507,16 +525,16 @@ if [ "$non_interactive" -eq 0 ] && [ "$plugins_given" -eq 0 ]; then
     printf 'This will install contexture in %s (%s).\n' "$target_dir" "$source_desc"
     case "$agents_disp" in
       install)
-        printf 'Adds: AGENTS.md (loader), AGENTS.generated.md (composed laws), and .contexture/ (runtime, builtins, plugin catalog).\n'
+        printf 'Adds: AGENTS.md (loader), AGENTS.generated.md (composed laws), and .contexture/ (runtime, builtins, extension catalog).\n'
         ;;
       replace)
-        printf 'Updates: AGENTS.md (existing loader), AGENTS.generated.md (composed laws), and adds .contexture/ (runtime, builtins, plugin catalog).\n'
+        printf 'Updates: AGENTS.md (existing loader), AGENTS.generated.md (composed laws), and adds .contexture/ (runtime, builtins, extension catalog).\n'
         ;;
       preserve)
         printf 'Preserves existing AGENTS.md untouched (stages loader at .contexture/tmp/AGENTS.loader.md); adds .contexture/ and AGENTS.generated.md.\n'
         ;;
     esac
-    printf 'No other project files are modified; optional plugins come next only if you select them.\n'
+    printf 'No other project files are modified; optional extensions come next only if you select them.\n'
     while :; do
       printf 'Proceed? [Y/n]: '
       if ! IFS= read -r proceed_ans <&3; then
@@ -726,8 +744,8 @@ installed_version=$(read_version_from_file "$src_root/base/AGENTS.md")
 mkdir -p "$stage_dir/payload/.contexture" || die 2 "cannot create payload stage"
 (umask 022 && cp -Rp "$src_root/base/.contexture/." "$stage_dir/payload/.contexture/") || die 2 "cannot stage base payload"
 rm -rf "$stage_dir/payload/.contexture/tmp" "$stage_dir/payload/.contexture/laws/AGENTS.generated.md"
-(umask 022 && cp -Rp "$src_root/extensions" "$stage_dir/payload/.contexture/plugins") || die 2 "cannot stage plugin catalog"
-for pdir in "$stage_dir/payload/.contexture/plugins"/*; do
+(umask 022 && cp -Rp "$src_root/extensions" "$stage_dir/payload/.contexture/catalog") || die 2 "cannot stage extension catalog"
+for pdir in "$stage_dir/payload/.contexture/catalog"/*; do
   [ -d "$pdir/tests" ] && rm -rf "$pdir/tests"
 done
 
@@ -738,7 +756,7 @@ mkdir -p "$stage_dir/keep" "$stage_dir/failed" || die 2 "cannot create the insta
 
 # The engine writes two entries the payload does not carry: the configuration and the installed
 # extension tree. A pre-existing one is copied to the stage before the engine runs, so a failed
-# plugin install puts back the exact bytes it found; a fresh target has neither, so nothing is
+# extension install puts back the exact bytes it found; a fresh target has neither, so nothing is
 # copied and the cost stays on the pre-existing case alone.
 save_engine_entry() {
   se_name=$1
@@ -801,7 +819,7 @@ run_ctx() {
   (cd "$target_dir" && ./$ctx_rel "$@" 3<&-)
 }
 
-# The composed law layer is written by compose and by every plugin install: record it as created
+# The composed law layer is written by compose and by every extension install: record it as created
 # when the target had none, so a failure takes it back out.
 if [ ! -e "$target_dir/AGENTS.generated.md" ] && [ ! -L "$target_dir/AGENTS.generated.md" ]; then
   created_root_names="${created_root_names}AGENTS.generated.md
@@ -819,10 +837,10 @@ in_catalog() {
   printf '%s\n' "$catalog_names" | awk -v t="$ic_name" '$0 == t { f = 1; exit } END { exit(f ? 0 : 1) }'
 }
 
-# Validate explicit --plugins names before installing any plugin
-if [ "$plugins_given" -eq 1 ] && [ -n "$selected_plugins" ]; then
-  for p in $selected_plugins; do
-    in_catalog "$p" || die 1 "unknown catalog plugin '$p' (run $ctx_rel extension catalog to list available plugins)"
+# Validate explicit --extensions names before installing any extension
+if [ "$extensions_given" -eq 1 ] && [ -n "$selected_extensions" ]; then
+  for p in $selected_extensions; do
+    in_catalog "$p" || die 1 "unknown catalog extension '$p' (run $ctx_rel extension catalog to list available extensions)"
   done
 fi
 
@@ -847,12 +865,12 @@ resolve_menu_token() {
   esac
 }
 
-interactive_select_plugins() {
+interactive_select_extensions() {
   isp_tty=${CTX_INSTALL_TTY:-/dev/tty}
   if [ "$tty_open" -eq 0 ]; then
     if ! ( : < "$isp_tty" ) 2>/dev/null; then
-      printf 'install.sh: no interactive terminal; installing core only (pass --non-interactive to silence or --plugins=<list> to install plugins)\n' >&2
-      selected_plugins=""
+      printf 'install.sh: no interactive terminal; installing core only (pass --non-interactive to silence or --extensions=<list> to install extensions)\n' >&2
+      selected_extensions=""
       return 0
     fi
   fi
@@ -862,13 +880,13 @@ interactive_select_plugins() {
       exec 3<&-
       tty_open=0
     fi
-    selected_plugins=""
+    selected_extensions=""
     return 0
   fi
 
   printf '\n'
   printf 'Core is ready now: unit memory, subagent lanes, workflow rhythms, key-value store, and command compaction need no install.\n'
-  printf 'Optional plugins add project capabilities (docs discipline, TypeScript graph, git rules, test filters, starter rhythms); pick below or press Enter for core only.\n'
+  printf 'Optional extensions add project capabilities (docs discipline, TypeScript graph, git rules, test filters, starter rhythms); pick below or press Enter for core only.\n'
   printf '\n'
   run_ctx extension catalog || exit $?
   printf '\n'
@@ -880,14 +898,14 @@ interactive_select_plugins() {
     tty_open=1
   fi
   while :; do
-    printf "Select plugins to install (names or numbers separated by commas/spaces, 'info <name>' for details, or Enter for core only): "
+    printf "Select extensions to install (names or numbers separated by commas/spaces, 'info <name>' for details, or Enter for core only): "
     if ! IFS= read -r isp_line <&3; then
-      selected_plugins=""
+      selected_extensions=""
       break
     fi
     isp_trimmed=$(printf '%s' "$isp_line" | awk '{ gsub(/^[ \t]+|[ \t]+$/, ""); print }')
     if [ -z "$isp_trimmed" ] || [ "$isp_trimmed" = "none" ]; then
-      selected_plugins=""
+      selected_extensions=""
       break
     fi
 
@@ -896,7 +914,7 @@ interactive_select_plugins() {
     if [ "$isp_first" = "info" ] || [ "$isp_first" = "?" ]; then
       isp_arg=$(printf '%s' "${isp_trimmed#"$isp_first"}" | awk '{ gsub(/^[ \t]+|[ \t]+$/, ""); print }')
       if [ -z "$isp_arg" ]; then
-        printf 'Usage: info <plugin-name-or-number>\n'
+        printf 'Usage: info <extension-name-or-number>\n'
         continue
       fi
       if isp_target=$(resolve_menu_token "$isp_arg"); then
@@ -904,7 +922,7 @@ interactive_select_plugins() {
         run_ctx extension info "$isp_target" || :
         printf '\n'
       else
-        printf "Unknown plugin '%s'.\n" "$isp_arg"
+        printf "Unknown extension '%s'.\n" "$isp_arg"
       fi
       continue
     fi
@@ -930,24 +948,24 @@ interactive_select_plugins() {
     [ "$isp_had_f" -eq 1 ] || set +f
 
     if [ -n "$isp_bad" ]; then
-      printf "Unknown plugin selection '%s'; enter names or numbers from the list above.\n" "$isp_bad"
+      printf "Unknown extension selection '%s'; enter names or numbers from the list above.\n" "$isp_bad"
       continue
     fi
     if [ -z "$isp_cand" ]; then
-      selected_plugins=""
+      selected_extensions=""
       break
     fi
 
     isp_disp=$(printf '%s' "$isp_cand" | awk '{ gsub(/ /, ", "); print }')
     printf 'Install %s? [y/N]: ' "$isp_disp"
     if ! IFS= read -r isp_conf <&3; then
-      selected_plugins=""
+      selected_extensions=""
       break
     fi
     isp_conf=$(printf '%s' "$isp_conf" | awk '{ gsub(/^[ \t]+|[ \t]+$/, ""); print }')
     case "$isp_conf" in
       y|Y|yes|YES|Yes)
-        selected_plugins=$isp_cand
+        selected_extensions=$isp_cand
         break
         ;;
       *)
@@ -959,63 +977,63 @@ interactive_select_plugins() {
   tty_open=0
 }
 
-if [ "$non_interactive" -eq 0 ] && [ "$plugins_given" -eq 0 ]; then
-  interactive_select_plugins
+if [ "$non_interactive" -eq 0 ] && [ "$extensions_given" -eq 0 ]; then
+  interactive_select_extensions
 fi
 
-# plugin_kind <name>: the package kind its catalog manifest's # kind: line declares, read from
-# .contexture/plugins/<name> first and extensions/<name> after, the order ctx extension resolves a
+# extension_kind <name>: the extension kind its catalog manifest's # kind: line declares, read from
+# .contexture/catalog/<name> first and extensions/<name> after, the order ctx extension resolves a
 # catalog name in; prints nothing when no manifest is found.
-plugin_kind() {
-  for pk_manifest in "$target_dir/.contexture/plugins/$1/manifest" "$target_dir/extensions/$1/manifest"; do
+extension_kind() {
+  for pk_manifest in "$target_dir/.contexture/catalog/$1/manifest" "$target_dir/extensions/$1/manifest"; do
     [ -f "$pk_manifest" ] || continue
     awk '/^# kind:/ { sub(/^# kind:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }' "$pk_manifest"
     return 0
   done
 }
 
-# Driver packages install first, the rest keeping their selection order: a driver package's
+# Driver extensions install first, the rest keeping their selection order: a driver extension's
 # install moves the record into its driver, and a fresh workspace's posix record lists no key
-# until a feature package seeds one, so the move needs no answer for the old copy.
-driver_plugins=""
-other_plugins=""
-for p in $selected_plugins; do
-  if [ "$(plugin_kind "$p")" = driver ]; then
-    driver_plugins="${driver_plugins:+$driver_plugins }$p"
+# until a feature extension seeds one, so the move needs no answer for the old copy.
+driver_extensions=""
+other_extensions=""
+for p in $selected_extensions; do
+  if [ "$(extension_kind "$p")" = driver ]; then
+    driver_extensions="${driver_extensions:+$driver_extensions }$p"
   else
-    other_plugins="${other_plugins:+$other_plugins }$p"
+    other_extensions="${other_extensions:+$other_extensions }$p"
   fi
 done
 
-installed_plugins=""
-for p in $driver_plugins $other_plugins; do
+installed_extensions=""
+for p in $driver_extensions $other_extensions; do
   if run_ctx extension install "$p"; then
-    installed_plugins="${installed_plugins:+$installed_plugins }$p"
+    installed_extensions="${installed_extensions:+$installed_extensions }$p"
   else
     inst_rc=$?
-    if [ -n "$installed_plugins" ]; then
-      printf 'install.sh: failed installing plugin %s (previously installed: %s)\n' "$p" "$installed_plugins" >&2
+    if [ -n "$installed_extensions" ]; then
+      printf 'install.sh: failed installing extension %s (previously installed: %s)\n' "$p" "$installed_extensions" >&2
     else
-      printf 'install.sh: failed installing plugin %s\n' "$p" >&2
+      printf 'install.sh: failed installing extension %s\n' "$p" >&2
     fi
     exit "$inst_rc"
   fi
 done
 
-# Compose and every selected plugin finished: the install stands, so cleanup keeps it.
+# Compose and every selected extension finished: the install stands, so cleanup keeps it.
 installed_committed=1
 
 printf '\nContexture %s installed in %s\n' "$installed_version" "$target_dir"
-printf '  catalog: .contexture/plugins/\n'
+printf '  catalog: .contexture/catalog/\n'
 printf '  law layer: AGENTS.generated.md (composed)\n'
-if [ -n "$installed_plugins" ]; then
-  printf '  plugins installed: %s\n' "$installed_plugins"
-  if [ -n "$driver_plugins" ]; then
+if [ -n "$installed_extensions" ]; then
+  printf '  extensions installed: %s\n' "$installed_extensions"
+  if [ -n "$driver_extensions" ]; then
     active_driver=$(run_ctx store config get driver 2>/dev/null) || active_driver=""
     printf '  storage driver: %s (its extension install moved the record into it)\n' "${active_driver:-unknown}"
   fi
 else
-  printf '  plugins installed: none (core only; run %s extension catalog to inspect)\n' "$ctx_rel"
+  printf '  extensions installed: none (core only; run %s extension catalog to inspect)\n' "$ctx_rel"
 fi
 
 if [ "$agents_disp" = "preserve" ]; then
@@ -1032,5 +1050,5 @@ printf '       "Read .contexture/ONBOARDING.md and onboard this workspace in gui
 printf '     Fast (already familiar; crisp plan, single confirmation, brief receipt):\n'
 printf '       "Read .contexture/ONBOARDING.md and onboard this workspace in familiar mode."\n'
 printf '  2. Once onboarding closes, start a fresh chat so your agent boots from AGENTS.md on turn 1.\n'
-printf '  3. Inspect or add optional plugins anytime with: %s extension catalog\n' "$ctx_rel"
+printf '  3. Inspect or add optional extensions anytime with: %s extension catalog\n' "$ctx_rel"
 exit 0

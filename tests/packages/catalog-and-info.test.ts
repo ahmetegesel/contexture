@@ -55,7 +55,7 @@ describe.concurrent('ctx extension catalog', () => {
     const sb = sandbox('empty');
     const before = treeState(sb);
     const txt = await ctx(sb, 'extension', 'catalog');
-    expect([txt.code, txt.stderr, txt.stdout]).toEqual([0, '', 'extension catalog: no catalog extensions found (.contexture/plugins/ and extensions/ hold none)\n']);
+    expect([txt.code, txt.stderr, txt.stdout]).toEqual([0, '', 'extension catalog: no catalog extensions found (.contexture/catalog/ and extensions/ hold none)\n']);
     const names = await ctx(sb, 'extension', 'catalog', '--names');
     expect([names.code, names.stderr, names.stdout]).toEqual([0, '', '']);
     const js = await ctx(sb, 'extension', 'catalog', '--json');
