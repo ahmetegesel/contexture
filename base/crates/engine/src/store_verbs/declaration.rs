@@ -96,6 +96,7 @@ pub fn declare(
     }
     refuse_system(b"retired", actions, label)?;
     refuse_system(b"state", actions, label)?;
+    refuse_system(b"owner", actions, label)?;
     let new = match fields::apply(&containers_decl(), b"", actions, &wire::today()) {
         Ok(v) => v,
         Err(f) => return Err(wire::fail(label, 1, f.code.as_bytes(), &f.message)),
@@ -142,13 +143,29 @@ pub fn change(
         }
         State::Live => {}
     }
+    let owner = old.record.value(b"owner");
+    if !owner.is_empty() {
+        return Err(wire::fail(
+            label,
+            1,
+            b"ERR_SCHEMA_VIOLATION",
+            &wire::cat(&[
+                b"container '",
+                name,
+                b"' is owned by extension '",
+                &owner,
+                b"' (a user write cannot change it; its extension declares it)",
+            ]),
+        ));
+    }
     refuse_system(b"retired", actions, label)?;
     refuse_system(b"state", actions, label)?;
+    refuse_system(b"owner", actions, label)?;
     let core: Vec<records::Field> = old
         .record
         .fields
         .iter()
-        .filter(|f| !matches!(f.name.as_slice(), b"retired" | b"state"))
+        .filter(|f| !matches!(f.name.as_slice(), b"retired" | b"state" | b"owner"))
         .cloned()
         .collect();
     let old_core = Record { fields: core }.emit(&[]);
@@ -186,6 +203,21 @@ pub fn drop_container(store: &Store, name: &[u8], label: &[u8]) -> Result<Vec<u8
             ))
         }
         State::Live => {}
+    }
+    let owner = old.record.value(b"owner");
+    if !owner.is_empty() {
+        return Err(wire::fail(
+            label,
+            1,
+            b"ERR_SCHEMA_VIOLATION",
+            &wire::cat(&[
+                b"container '",
+                name,
+                b"' is owned by extension '",
+                &owner,
+                b"' (a user write cannot delete it; its extension answers for it)",
+            ]),
+        ));
     }
     let listing = wire::keys(store, &wire::cat(&[name, b"/"]), label)?;
     let mut added = Vec::new();
@@ -241,4 +273,147 @@ pub fn retire_record(store: &Store, container: &[u8], id: &[u8], label: &[u8]) -
         b"\n",
     ]));
     store.batch(&batch).map_err(|f| wire::frame(label, &f))
+}
+
+/// The declaration a '# container:' file holds, validated as `ctx store put containers/<name>`
+/// validates its description, minting, and field lines: the record the store keeps, or the
+/// refusal's message. Read at install and update only.
+pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
+    let rec = records::parse(bytes).map_err(|e| records::malformed_message(&e))?;
+    let mut actions = Vec::new();
+    for f in &rec.fields {
+        match f.name.as_slice() {
+            b"description" | b"minting" => {
+                if f.values.len() != 1 {
+                    return Err(wire::cat(&[
+                        b"field '",
+                        &f.name,
+                        b"': one line (a container declaration holds one ",
+                        &f.name,
+                        b")",
+                    ]));
+                }
+                actions.push(Action::Set(f.name.clone(), f.values[0].clone()));
+            }
+            b"fields" => {
+                for v in &f.values {
+                    actions.push(Action::Add(b"fields".to_vec(), v.clone()));
+                }
+            }
+            other => {
+                return Err(wire::cat(&[
+                    b"field '",
+                    other,
+                    b"' is not declared (a container declaration holds description, minting, and fields)",
+                ]))
+            }
+        }
+    }
+    let new = fields::apply(&containers_decl(), b"", &actions, b"").map_err(|f| f.message)?;
+    let core = records::parse(&new).map_err(|e| records::malformed_message(&e))?;
+    Decl::parse(&core.values(b"fields")).map_err(|r| r.message)?;
+    Ok(new)
+}
+
+/// The internal entry the installer calls: declare a container under its owning extension, or
+/// change the declaration of a live one the same extension owns. A live declaration another
+/// extension (or no extension) holds refuses; a dropped name is free and keeps its retired ids.
+pub fn own(store: &Store, name: &[u8], owner: &[u8], decl: &[u8], label: &[u8]) -> Result<(), i32> {
+    let old = wire::decl_load(store, name, label)?;
+    let composed = if old.state == State::Live {
+        let held = old.record.value(b"owner");
+        if held.as_slice() != owner {
+            let who = if held.is_empty() {
+                b"a workspace container".to_vec()
+            } else {
+                wire::cat(&[b"owned by extension '", &held, b"'"])
+            };
+            return Err(wire::fail(
+                label,
+                1,
+                b"ERR_SCHEMA_VIOLATION",
+                &wire::cat(&[
+                    b"container '",
+                    name,
+                    b"' is ",
+                    &who,
+                    b" (choose another name: --as=container:",
+                    name,
+                    b"=<alias>)",
+                ]),
+            ));
+        }
+        compose(decl, &wire::system_record(&old))
+    } else {
+        let mut kept = wire::retired_record(&old);
+        kept.extend_from_slice(&wire::cat(&[b"owner: \"", &records::esc(owner), b"\"\n"]));
+        compose(decl, &kept)
+    };
+    store
+        .put(&wire::cat(&[wire::CONTAINERS, b"/", name]), &composed)
+        .map_err(|f| wire::frame(label, &f))
+}
+
+/// The records a container holds, for the uninstall answer: the internal entry's count half.
+pub fn count(store: &Store, name: &[u8], label: &[u8]) -> Result<usize, i32> {
+    wire::keys(store, &wire::cat(&[name, b"/"]), label).map(|k| k.len())
+}
+
+/// ctx _store own <name> <owner> <declaration file> | count <name>: the private entry the
+/// installer writes a container's owner through, and the uninstaller counts its records with.
+/// `own` answers the installer alone, known by the tag it sets for the call.
+pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i32 {
+    const LABEL: &[u8] = b"ctx _store";
+    let a: Vec<Vec<u8>> = args.iter().map(|s| ctx_storage::sys::os_bytes(s)).collect();
+    match a.as_slice() {
+        [verb, name, owner, file] if verb == b"own" => {
+            let gate = ctx_storage::sys::env_bytes("CTX_EXTENSION_INSTALL");
+            if gate.is_empty() || gate.as_slice() != owner.as_slice() {
+                return wire::fail(
+                    LABEL,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    b"own answers the extension installer alone (CTX_EXTENSION_INSTALL names no extension)",
+                );
+            }
+            if !ctx_storage::sys::is_file(file) {
+                return wire::fail(
+                    LABEL,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[b"no container declaration at ", file]),
+                );
+            }
+            let bytes = std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default();
+            let decl = match declaration(&bytes) {
+                Ok(d) => d,
+                Err(m) => return wire::fail(LABEL, 1, b"ERR_INVALID_ARGUMENT", &m),
+            };
+            let store = Store::open(&drawer.root, wire::NS);
+            let _lock = match store.lock() {
+                Ok(l) => l,
+                Err(f) => return wire::frame(LABEL, &f),
+            };
+            match own(&store, name, owner, &decl, LABEL) {
+                Ok(()) => 0,
+                Err(rc) => rc,
+            }
+        }
+        [verb, name] if verb == b"count" => {
+            let store = Store::open(&drawer.root, wire::NS);
+            match count(&store, name, LABEL) {
+                Ok(n) => {
+                    wire::out(&wire::cat(&[n.to_string().as_bytes(), b"\n"]));
+                    0
+                }
+                Err(rc) => rc,
+            }
+        }
+        _ => wire::fail(
+            LABEL,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"usage: ctx _store own <name> <owner> <declaration file> | count <name>",
+        ),
+    }
 }

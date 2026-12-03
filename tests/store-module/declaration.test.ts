@@ -86,7 +86,7 @@ describe.concurrent('the store declarations: the containers container', () => {
     ['a missing description', ['--minting=given'], SV, "field 'description' is required and absent"],
     ['a missing minting', ['--description=x'], SV, "field 'minting' is required and absent"],
     ['a minting outside its set', ['--description=x', '--minting=sometimes'], SV, "field 'minting': 'sometimes' is not one of given|generated"],
-    ['an unknown declaration field', ['--description=x', '--minting=given', '--owner=me'], SV, "field 'owner' is not declared"],
+    ['an unknown declaration field', ['--description=x', '--minting=given', '--owner=me'], SV, "field 'owner' is not declared (the store keeps it)"],
     ['the store kept retired list', ['--description=x', '--minting=given', '--add-retired=a'], SV, "field 'retired' is not declared (the store keeps it)"],
     ['the store kept state', ['--description=x', '--minting=given', '--state=dropped'], SV, "field 'state' is not declared (the store keeps it)"],
     ['a newline in the description', ['--description=a\nb', '--minting=given'], INV, "field 'description': a line value holds a newline or a carriage return"],

@@ -238,14 +238,17 @@ pub fn split_refs(rec: &[u8]) -> (Vec<u8>, Vec<Vec<u8>>) {
     (core.emit(&[]), refs)
 }
 
-/// The declaration with the lines added after the ids it already retired, before its state.
+/// The declaration with the lines added after the ids it already retired, its owner beside
+/// them, and its state last.
 pub fn retire_into(l: &Loaded, added: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut retired = Vec::new();
+    let mut owner = Vec::new();
     let mut state = Vec::new();
     for f in &l.record.fields {
         match f.name.as_slice() {
             b"retired" => retired.push(f.clone()),
+            b"owner" => owner.push(f.clone()),
             b"state" => state.push(f.clone()),
             _ => {
                 let one = Record {
@@ -258,6 +261,8 @@ pub fn retire_into(l: &Loaded, added: &[u8]) -> Vec<u8> {
     let one = Record { fields: retired };
     out.extend_from_slice(&one.emit(&[]));
     out.extend_from_slice(added);
+    let one = Record { fields: owner };
+    out.extend_from_slice(&one.emit(&[]));
     let one = Record { fields: state };
     out.extend_from_slice(&one.emit(&[]));
     out
@@ -288,14 +293,14 @@ pub fn twin_of(
     Ok(None)
 }
 
-/// The stored declaration's fields kept when a declaration is composed: its retired ids,
-/// and its state when a live declaration changes.
+/// The stored declaration's fields kept when a declaration is composed: its retired ids, its
+/// owner, and its state when a live declaration changes.
 pub fn system_record(l: &Loaded) -> Vec<u8> {
     let keep: Vec<Field> = l
         .record
         .fields
         .iter()
-        .filter(|f| matches!(f.name.as_slice(), b"retired" | b"state"))
+        .filter(|f| matches!(f.name.as_slice(), b"retired" | b"owner" | b"state"))
         .cloned()
         .collect();
     Record { fields: keep }.emit(&[])

@@ -53,6 +53,7 @@ const PRIVATE: &[&[u8]] = &[
     b"_package",
     b"_reserved",
     b"_builtin",
+    b"_store",
 ];
 
 /// The folders a glob `<root>/*/` lists, in byte order: no hidden name, no name holding a

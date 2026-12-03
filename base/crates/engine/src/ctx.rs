@@ -130,6 +130,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         Some(b"_reserved") => crate::private::reserved(argv0, rest),
         Some(b"_builtin") => crate::private::builtin(rest),
         Some(b"_package") => crate::package::manifest::reader(rest),
+        Some(b"_store") => crate::store_verbs::declaration::reader(&d, rest),
         Some(target) => dispatch(help(), target, words),
     }
 }
