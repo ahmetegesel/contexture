@@ -212,6 +212,11 @@ describe('extension sources: the GitHub form through a sandbox git configuration
     const fresh = await bare(clone, { CTX_CACHE: cache(clone), ...repo.env });
     expect(fresh.code, fresh.stderr).toBe(0);
     expect(recordText(clone, 'subext')).toContain(`\npin ${c1}\n`);
+    const wrong = stage('posix', 'git-github-wrongname');
+    put(confPath(wrong), `extension.other: owner/subrepo/ext/subext@v1 pin=${c1}\n`);
+    const refused = await bare(wrong, { CTX_CACHE: cache(clone), ...repo.env });
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain("names the extension 'subext'");
   });
 
   it('[the-engine-r22] owner/repo@branch installs under the repository name', async () => {
