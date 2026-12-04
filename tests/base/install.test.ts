@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
@@ -185,6 +185,19 @@ describe.concurrent('the machine installer install.sh', () => {
     });
     expect(r.code, r.stderr).toBe(0);
     expect(readFileSync(log, 'utf8')).toBe(`init --non-interactive --dir=${ws}\n`);
+  });
+
+  hostIt('a source asset the checksum tool cannot read refuses rc 2 with the cannot-compute text and no bin folder', async () => {
+    const src = assets('installer-unreadable-assets', [{ triple: HOST!, body: initStub() }]);
+    chmodSync(join(src, assetName(HOST!)), 0o000);
+    const bin = join(sandbox('installer-unreadable-parent'), 'bin');
+    const r = await exec('sh', [INSTALL_SH, `--from=${src}`, `--bin-dir=${bin}`], {
+      cwd: sandbox('installer-unreadable-ws'),
+      env: { HOME: bin },
+    });
+    expect(r.code, r.stderr).toBe(2);
+    expect(r.stderr).toContain('cannot compute the sha256');
+    expect(existsSync(bin)).toBe(false);
   });
 
   hostIt('a source folder whose path holds a backslash still checks the sum through the stdin form', async () => {
