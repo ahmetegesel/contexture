@@ -291,6 +291,13 @@ impl In {
             enter(root).ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root])))?;
         self.ctx_bin = placed(&q(&[&self.ws, b"/.contexture/ctx"]));
         if !searchable(&self.ctx_bin) {
+            // a machine-installed workspace keeps no runtime copy in the drawer: the engine is
+            // the running binary, handed to the install's hooks as CTX_BIN
+            self.ctx_bin = std::env::current_exe()
+                .map(|p| os_bytes(p.as_os_str()))
+                .unwrap_or_default();
+        }
+        if !searchable(&self.ctx_bin) {
             return Err(die(
                 L,
                 2,

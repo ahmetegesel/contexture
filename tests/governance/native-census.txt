@@ -567,3 +567,27 @@ write	cache	base/crates/engine/src/package/git.rs	the picked folder moved into i
 write	cache	base/crates/engine/src/package/git.rs	the picked fetch's per-run staging folder	mktemp_dir(&q(&[&cache, b"/tmp/pick.", pid.as_bytes(), b"."])).ok_or_else(|| {
 write	cache	base/crates/engine/src/package/git.rs	the cache's scratch folder under the cache root for the picked fetch	if !mkdir_p(&q(&[&cache, b"/tmp"])) {
 write	cache	base/crates/engine/src/package/git.rs	the picked fetch's staging folder removed once the worktree is gone	remove_tree(&stage);
+write	scratch	base/crates/engine/src/init.rs	the init stage's payload folder made before a payload file is written	if !is_dir(&parent) && !mkdir_p(&parent) {
+write	scratch	base/crates/engine/src/init.rs	one built-in payload file in the init stage	std::fs::write(path_of(&at), body).is_ok()
+write	scratch	base/crates/engine/src/init.rs	the init stage's scratch folder under the target drawer	if !mkdir_p(&tmp) {
+write	scratch	base/crates/engine/src/init.rs	the init stage's own root folder	if std::fs::create_dir(path_of(&root)).is_ok() {
+write	scratch	base/crates/engine/src/init.rs	the init stage's drawer and its scratch folder	if mkdir_p(&drawer) && mkdir_p(&q(&[&drawer, b"/tmp"])) {
+write	scratch	base/crates/engine/src/init.rs	the init stage removed when its drawer cannot be made	let _ = remove_tree(&root);
+write	scratch	base/crates/engine/src/init.rs	the init stage's storage and unit data links to the machine binary	std::os::unix::fs::symlink(path_of(bin), path_of(at)).is_ok()
+write	scratch	base/crates/engine/src/init.rs	the folder of a stage link made before the link	if !mkdir_p(&parent) && !is_dir(&parent) {
+write	scratch	base/crates/engine/src/init.rs	the workspace's planted catalog copied into the stage so a catalog name resolves	if !copy_tree(&target_catalog, &stage_catalog) {
+write	overlay	base/crates/engine/src/init.rs	a saved root file put back on rollback	if std::fs::write(path_of(path), body).is_ok() {
+write	overlay	base/crates/engine/src/init.rs	a saved root file's mode put back on rollback	let _ = std::fs::set_permissions(path_of(path), perms.clone());
+write	overlay	base/crates/engine/src/init.rs	a root file absent before the run removed on rollback	let _ = std::fs::remove_file(path_of(path));
+write	overlay	base/crates/engine/src/init.rs	a moved drawer entry removed on rollback	let _ = remove_tree(&p);
+write	overlay	base/crates/engine/src/init.rs	a moved drawer file removed on rollback	let _ = std::fs::remove_file(path_of(&p));
+write	overlay	base/crates/engine/src/init.rs	one stage drawer entry landed on the target	if present(&to) || std::fs::rename(path_of(&from), path_of(&to)).is_err() {
+write	overlay	base/crates/engine/src/init.rs	the composed law layer landed at the target root	if std::fs::rename(
+write	overlay	base/crates/engine/src/init.rs	the loader landed at the target root	if std::fs::rename(path_of(&q(&[&stage.root, b"/AGENTS.md"])), path_of(&agents))
+write	overlay	base/crates/engine/src/init.rs	the target's scratch folder made before a preserved loader is staged	let _ = mkdir_p(&tmp);
+write	overlay	base/crates/engine/src/init.rs	the preserved loader staged beside the foreign AGENTS.md	if std::fs::rename(
+write	overlay	base/crates/engine/src/init.rs	the LF block written into the target's .gitattributes	if std::fs::write(path_of(&attrs), body).is_err() {
+write	overlay	base/crates/engine/src/init.rs	the preserved loader removed when the LF write fails	let _ = std::fs::remove_file(path_of(&q(&[&dot, b"/tmp/AGENTS.loader.md"])));
+write	scratch	base/crates/engine/src/init.rs	the init stage removed when the build, compose, or an extension fails	let _ = remove_tree(&stage.root);
+write	overlay	base/crates/engine/src/init.rs	the drawer removed when init created it and the run failed	let _ = remove_tree(&q(&[&target, b"/.contexture"]));
+write	scratch	base/crates/engine/src/init.rs	the landed init stage removed once the workspace stands	let _ = remove_tree(&stage.root); // the landed stage

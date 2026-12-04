@@ -25,6 +25,10 @@ pub const SEARCH: &[u8] = b"timeout: optional integer min 1 default 10\n  Maximu
 /// The core run schema: the filters to prefer when several claim one command.
 pub const RUN: &[u8] = b"filter-prefer: optional string\n  Filters to prefer when several claim one command, as a space separated list of <module>/<filter>, the first listed winning.\n";
 
+/// The core record schema: the format number a drawer's data is written at, 0 for a shell-era
+/// drawer and an absent value reading current.
+pub const RECORD: &[u8] = b"format: optional integer min 0\n  The record format this workspace's data is written at; 0 is a shell-era drawer, and an absent value reads current.\n";
+
 fn blank(c: u8) -> bool {
     c == b' ' || c == b'\t'
 }

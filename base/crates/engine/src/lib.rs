@@ -17,6 +17,18 @@ pub mod help;
 pub mod help_texts;
 pub mod helphook;
 pub mod hooks;
+#[cfg(unix)]
+pub mod init;
+#[cfg(not(unix))]
+pub mod init {
+    //! ctx init's Windows refusal: the machine initializer and ctx migrate land in v0.91.0.
+
+    /// The refusal line Windows answers until the machine initializer lands there.
+    pub fn main(_argv0: &std::ffi::OsString, _args: &[Vec<u8>]) -> i32 {
+        crate::emit::err(b"ctx init: error: ctx init on Windows lands in v0.91.0; use the release archive's in-drawer ctx until then (ERR_CAPABILITY_UNSUPPORTED)\n");
+        1
+    }
+}
 mod install_state;
 pub mod lane_verbs;
 pub mod listing;

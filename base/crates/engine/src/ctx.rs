@@ -65,6 +65,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         }
     }
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
+    // init sets a workspace up before one exists: it answers without a drawer, from its --dir
+    // or the working folder, never from the entry's own location.
+    if a.first().map(Vec::as_slice) == Some(b"init") {
+        return crate::init::main(argv0, a.get(1..).unwrap_or_default());
+    }
     let Some(d) = Drawer::of_entry(argv0) else {
         err(b"cannot enter the drawer");
         return 2;

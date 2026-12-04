@@ -1,0 +1,1092 @@
+//! ctx init: the fresh-workspace initializer. It previews the workspace and pauses before any
+//! write, then writes the machine loader (preserving or replacing an existing AGENTS.md by its
+//! disposition), the drawer's core law source and builtin modules, the storage and unit data
+//! links to the machine binary, the configuration with the record format and the official
+//! catalog, the onboarding text, and the LF block; it composes the law layer and installs the
+//! chosen extensions from the catalogs. A failed run leaves no half workspace: the whole
+//! workspace is built in a stage under the drawer's scratch and lands only after compose and
+//! every selected extension finish.
+
+mod payload;
+
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader};
+
+use ctx_storage::sys::{
+    copy_tree, dirname, enter, env_bytes, is_dir, is_file, is_root, mkdir_p, names, os_bytes,
+    path_of, q, readable, remove_tree, searchable, writable,
+};
+
+use crate::emit::{err, put, To};
+use crate::listing::Drawer;
+use crate::refuse;
+
+/// The record format a workspace initialized by this binary writes.
+pub const RECORD_FORMAT: &[u8] = b"1";
+
+const BEGIN: &[u8] = b"# contexture: begin LF line endings";
+const END: &[u8] = b"# contexture: end LF line endings";
+const ATTRS: [&[u8]; 6] = [
+    b".contexture/** text=auto eol=lf",
+    b"/AGENTS.md text=auto eol=lf",
+    b"/AGENTS.workspace.md text=auto eol=lf",
+    b"/AGENTS.local.md text=auto eol=lf",
+    b"/CLAUDE.md text=auto eol=lf",
+    b"/GEMINI.md text=auto eol=lf",
+];
+
+pub const HELP: &[u8] = b"usage: ctx init [options]
+
+Sets up a fresh contexture workspace: the loader, the composed law layer, the drawer with
+its law source and builtin modules, the configuration with the record format and the official
+catalog, the onboarding text, the LF block, and the extensions you choose from the catalogs.
+
+options:
+  --dir=<path>           Target workspace directory (default: .)
+  --extensions=<list>    Catalog extension names, comma separated, or none
+  --plugins=<list>       The old name for --extensions
+  --non-interactive      Never prompt; install core plus --extensions only
+  --dry-run              Print the plan and write nothing
+  --help, -h             Print this usage message and exit
+
+exit codes: 0 initialized or cancelled; 1 a refusal; 2 a write or read failure
+";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Disp {
+    Install,
+    Replace,
+    Preserve,
+}
+
+struct Opts {
+    dir: Vec<u8>,
+    extensions: Option<Vec<Vec<u8>>>,
+    non_interactive: bool,
+    dry_run: bool,
+    help: bool,
+}
+
+fn line(rc: i32, code: &[u8], message: &[u8]) -> i32 {
+    err(&refuse::line(b"ctx init", Some(code), message));
+    rc
+}
+
+fn invalid(message: &[u8]) -> i32 {
+    line(1, b"ERR_INVALID_ARGUMENT", message)
+}
+
+fn write_fail(message: &[u8]) -> i32 {
+    line(2, b"ERR_STORAGE_WRITE", message)
+}
+
+/// A workspace-relative path's parent made, then the bytes written.
+fn write_at(root: &[u8], rel: &[u8], body: &[u8]) -> bool {
+    let at = q(&[root, b"/", rel]);
+    let Some(cut) = at.iter().rposition(|&c| c == b'/') else {
+        return false;
+    };
+    let parent = at[..cut].to_vec();
+    if !is_dir(&parent) && !mkdir_p(&parent) {
+        return false;
+    }
+    std::fs::write(path_of(&at), body).is_ok()
+}
+
+fn present(p: &[u8]) -> bool {
+    std::fs::symlink_metadata(path_of(p)).is_ok()
+}
+
+fn is_symlink(p: &[u8]) -> bool {
+    std::fs::symlink_metadata(path_of(p)).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+fn integer(v: &[u8]) -> Option<u32> {
+    std::str::from_utf8(v).ok().and_then(|s| s.parse().ok())
+}
+
+/// An extension name as the catalog grammar reads it: letters, digits, dot, underscore, dash,
+/// never opening with a dot.
+fn name_ok(n: &[u8]) -> bool {
+    !n.is_empty()
+        && n[0] != b'.'
+        && n.iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'.' || c == b'_' || c == b'-')
+}
+
+fn parse_list(raw: &[u8], flag: &[u8]) -> Result<Vec<Vec<u8>>, (i32, Vec<u8>)> {
+    if raw.is_empty() {
+        return Err((1, q(&[flag, b" requires a non-empty value"])));
+    }
+    if raw == b"none" {
+        return Ok(Vec::new());
+    }
+    if raw == b"all" {
+        return Err((
+            1,
+            q(&[
+                flag,
+                b"=all is not supported; list the extensions explicitly",
+            ]),
+        ));
+    }
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for piece in raw.split(|&c| c == b',' || c == b' ' || c == b'\t') {
+        if piece.is_empty() {
+            continue;
+        }
+        if !name_ok(piece) {
+            return Err((1, q(&[b"invalid extension name '", piece, b"' in ", flag])));
+        }
+        if !out.iter().any(|n| n == piece) {
+            out.push(piece.to_vec());
+        }
+    }
+    if out.is_empty() {
+        return Err((1, q(&[flag, b" requires a non-empty value"])));
+    }
+    Ok(out)
+}
+
+fn parse(args: &[Vec<u8>]) -> Result<Opts, (i32, Vec<u8>)> {
+    let mut o = Opts {
+        dir: b".".to_vec(),
+        extensions: None,
+        non_interactive: false,
+        dry_run: false,
+        help: false,
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_slice();
+        let value = |i: &mut usize, flag: &[u8]| -> Result<Vec<u8>, (i32, Vec<u8>)> {
+            *i += 1;
+            args.get(*i)
+                .cloned()
+                .filter(|v| !v.is_empty())
+                .ok_or_else(|| (1, q(&[flag, b" requires a value"])))
+        };
+        match a {
+            b"--help" | b"-h" => o.help = true,
+            b"--non-interactive" => o.non_interactive = true,
+            b"--dry-run" => o.dry_run = true,
+            b"--dir" => o.dir = value(&mut i, b"--dir")?,
+            b"--extensions" => {
+                o.extensions = Some(parse_list(
+                    &value(&mut i, b"--extensions")?,
+                    b"--extensions",
+                )?)
+            }
+            b"--plugins" => {
+                o.extensions = Some(parse_list(&value(&mut i, b"--plugins")?, b"--plugins")?)
+            }
+            other if other.starts_with(b"--dir=") => o.dir = other[6..].to_vec(),
+            other if other.starts_with(b"--extensions=") => {
+                o.extensions = Some(parse_list(&other[13..], b"--extensions")?)
+            }
+            other if other.starts_with(b"--plugins=") => {
+                o.extensions = Some(parse_list(&other[10..], b"--plugins")?)
+            }
+            other if other.starts_with(b"-") && other != b"-" => {
+                return Err((
+                    1,
+                    q(&[
+                        b"unknown option: ",
+                        other,
+                        b" (ctx init --help prints the usage)",
+                    ]),
+                ));
+            }
+            other => {
+                return Err((
+                    1,
+                    q(&[
+                        b"unexpected argument: ",
+                        other,
+                        b" (ctx init --help prints the usage)",
+                    ]),
+                ))
+            }
+        }
+        i += 1;
+    }
+    if o.dir.is_empty() {
+        return Err((1, b"--dir requires a non-empty path".to_vec()));
+    }
+    Ok(o)
+}
+
+fn shell_era(target: &[u8]) -> i32 {
+    line(
+        1,
+        b"ERR_INVALID_TRANSITION",
+        &q(&[
+            b"this workspace is a shell-era contexture drawer at ",
+            target,
+            b"; run ctx migrate to move it to the machine install",
+        ]),
+    )
+}
+
+fn already(target: &[u8], format: &[u8]) -> i32 {
+    line(
+        1,
+        b"ERR_ENTITY_EXISTS",
+        &q(&[
+            b"this workspace is already initialized (record format ",
+            format,
+            b") at ",
+            target,
+            b"; run ctx migrate when a newer format is needed",
+        ]),
+    )
+}
+
+fn ceilings() -> Vec<Vec<u8>> {
+    let raw = env_bytes("CTX_CEILING_DIRECTORIES");
+    raw.split(|&c| c == b':')
+        .filter(|p| !p.is_empty())
+        .map(|p| enter(p).unwrap_or_else(|| p.to_vec()))
+        .collect()
+}
+
+/// The nearest ancestor (never the target) holding the drawer's configuration file, below the
+/// ceiling.
+fn enclosing(target: &[u8]) -> Option<Vec<u8>> {
+    let ceil = ceilings();
+    let mut cur = dirname(target);
+    loop {
+        if cur.is_empty() || ceil.iter().any(|c| c == &cur) {
+            return None;
+        }
+        if is_file(&q(&[&cur, b"/.contexture/config"])) {
+            return Some(cur);
+        }
+        if is_root(&cur) {
+            return None;
+        }
+        let up = dirname(&cur);
+        if up == cur {
+            return None;
+        }
+        cur = up;
+    }
+}
+
+/// The target's own state: a fresh folder, an initialized drawer, or a shell-era one whose fix is
+/// ctx migrate. Only the harness scratch and a planted catalog may sit under .contexture.
+fn own_state(target: &[u8]) -> Option<i32> {
+    let dot = q(&[target, b"/.contexture"]);
+    if is_symlink(&dot) {
+        return Some(invalid(&q(&[
+            b"the .contexture entry at ",
+            target,
+            b" is a symbolic link; initialize a folder without one",
+        ])));
+    }
+    if present(&dot) && !is_dir(&dot) {
+        return Some(invalid(&q(&[
+            b"the .contexture entry at ",
+            target,
+            b" is not a folder; initialize a fresh workspace",
+        ])));
+    }
+    for placed in [&b"/ctx"[..], &b"/ctx.exe"[..]] {
+        if present(&q(&[&dot, placed])) {
+            return Some(shell_era(target));
+        }
+    }
+    let conf = q(&[&dot, b"/config"]);
+    if is_file(&conf) {
+        let format = ctx_storage::conf::get_file(&conf, b"record.format")
+            .ok()
+            .flatten();
+        return Some(match format {
+            Some(v) => match integer(&v) {
+                Some(0) | None => shell_era(target),
+                Some(_) => already(target, &v),
+            },
+            None => shell_era(target),
+        });
+    }
+    for entry in [&b"laws"[..], &b"storage"[..], &b"extensions"[..]] {
+        if present(&q(&[&dot, b"/", entry])) {
+            return Some(shell_era(target));
+        }
+    }
+    if is_dir(&dot) {
+        for n in names(&dot).unwrap_or_default() {
+            if n.first() == Some(&b'.') || n == b"tmp" || n == b"catalog" {
+                continue;
+            }
+            return Some(invalid(&q(&[
+                b"not a fresh workspace: .contexture holds '",
+                &n,
+                b"' at ",
+                target,
+            ])));
+        }
+    }
+    if is_dir(&q(&[target, b"/AGENTS.md"])) {
+        return Some(invalid(&q(&[
+            b"AGENTS.md is a directory in ",
+            target,
+            b"; remove it or initialize another folder",
+        ])));
+    }
+    for shared in [&b".gitattributes"[..], &b"AGENTS.generated.md"[..]] {
+        if is_symlink(&q(&[target, b"/", shared])) {
+            return Some(invalid(&q(&[
+                b"the ",
+                target,
+                b"/",
+                shared,
+                b" is a symbolic link; replace it with a regular file, then retry",
+            ])));
+        }
+    }
+    None
+}
+
+fn disposition(target: &[u8]) -> Result<Disp, Vec<u8>> {
+    let at = q(&[target, b"/AGENTS.md"]);
+    if is_symlink(&at) {
+        return Ok(Disp::Preserve);
+    }
+    if !present(&at) {
+        return Ok(Disp::Install);
+    }
+    if !is_file(&at) {
+        return Err(q(&[
+            b"AGENTS.md exists in ",
+            target,
+            b" and is not a regular file",
+        ]));
+    }
+    let body = std::fs::read(path_of(&at)).unwrap_or_default();
+    let first = body.split(|&c| c == b'\n').next().unwrap_or_default();
+    let first = first.strip_suffix(b"\r").unwrap_or(first);
+    Ok(if first.starts_with(b"# contexture v") {
+        Disp::Replace
+    } else {
+        Disp::Preserve
+    })
+}
+
+fn lf_block(eol: &[u8]) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(BEGIN);
+    b.extend_from_slice(eol);
+    for a in ATTRS {
+        b.extend_from_slice(a);
+        b.extend_from_slice(eol);
+    }
+    b.extend_from_slice(END);
+    b.extend_from_slice(eol);
+    b
+}
+
+/// The .gitattributes bytes to write, or none when the block is already whole. A half block is a
+/// refusal; the other lines stay byte for byte, and the block is appended in the file's own line
+/// ending, last, with a separating newline when the file lacks a trailing one.
+fn seed_lf(file: &[u8]) -> Result<Option<Vec<u8>>, u8> {
+    if !present(file) {
+        return Ok(Some(lf_block(b"\n")));
+    }
+    if !is_file(file) {
+        return Err(2);
+    }
+    let Some(content) = readable(file)
+        .then(|| std::fs::read(path_of(file)).ok())
+        .flatten()
+    else {
+        return Err(2);
+    };
+    let mut begin = false;
+    let mut end = false;
+    for raw in content.split(|&c| c == b'\n') {
+        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if raw == BEGIN {
+            begin = true;
+        } else if raw == END {
+            end = true;
+        }
+    }
+    if begin {
+        return if end { Ok(None) } else { Err(1) };
+    }
+    let eol: &[u8] = if content.windows(2).any(|w| w == b"\r\n") {
+        b"\r\n"
+    } else {
+        b"\n"
+    };
+    let mut out = content;
+    if !out.is_empty() && out.last() != Some(&b'\n') {
+        out.extend_from_slice(eol);
+    }
+    out.extend_from_slice(&lf_block(eol));
+    Ok(Some(out))
+}
+
+fn disp_line(disp: Disp, target: &[u8]) -> Vec<u8> {
+    match disp {
+        Disp::Install => q(&[b"AGENTS.md: create ", target, b"/AGENTS.md\n"]),
+        Disp::Replace => q(&[
+            b"AGENTS.md: replace the contexture loader at ",
+            target,
+            b"/AGENTS.md\n",
+        ]),
+        Disp::Preserve => q(&[
+            b"AGENTS.md: preserve ",
+            target,
+            b"/AGENTS.md; stage the loader at .contexture/tmp/AGENTS.loader.md\n",
+        ]),
+    }
+}
+
+fn ext_line(opts: &Opts) -> Vec<u8> {
+    match &opts.extensions {
+        Some(v) if v.is_empty() => b"extensions: none\n".to_vec(),
+        Some(v) => {
+            let mut l = b"extensions: ".to_vec();
+            for (i, n) in v.iter().enumerate() {
+                if i > 0 {
+                    l.extend_from_slice(b", ");
+                }
+                l.extend_from_slice(n);
+            }
+            l.push(b'\n');
+            l
+        }
+        None if opts.non_interactive => b"extensions: none (--non-interactive)\n".to_vec(),
+        None => b"extensions: interactive prompt (core only without a terminal)\n".to_vec(),
+    }
+}
+
+fn print_plan(target: &[u8], disp: Disp, lf: &Result<Option<Vec<u8>>, u8>, opts: &Opts) {
+    let mut b = b"ctx init: dry-run plan\n".to_vec();
+    b.extend_from_slice(&q(&[b"  target: ", target, b"\n"]));
+    b.extend_from_slice(&q(&[b"  record.format: ", RECORD_FORMAT, b"\n"]));
+    b.extend_from_slice(&q(&[
+        b"  official catalog: ",
+        &crate::config::official_catalog(),
+        b"\n",
+    ]));
+    b.extend_from_slice(b"  ");
+    b.extend_from_slice(&disp_line(disp, target));
+    b.extend_from_slice(b"  drawer: .contexture/ (law source, builtin modules, storage links, configuration, onboarding)\n");
+    b.extend_from_slice(b"  compose: AGENTS.generated.md\n");
+    b.extend_from_slice(match lf {
+        Ok(None) => &b"  LF block: .gitattributes already holds it\n"[..],
+        Ok(Some(_)) => &b"  LF block: .gitattributes seed once, last\n"[..],
+        Err(_) => &b"  LF block: .gitattributes is refused (see the error)\n"[..],
+    });
+    b.extend_from_slice(b"  ");
+    b.extend_from_slice(&ext_line(opts));
+    put(To::Out, &b);
+}
+
+struct Tty {
+    reader: BufReader<std::fs::File>,
+}
+
+fn open_tty() -> Option<Tty> {
+    let p = env_bytes("CTX_INSTALL_TTY");
+    let p = if p.is_empty() {
+        b"/dev/tty".to_vec()
+    } else {
+        p
+    };
+    std::fs::File::open(path_of(&p)).ok().map(|f| Tty {
+        reader: BufReader::new(f),
+    })
+}
+
+fn read_answer(tty: &mut Tty) -> Option<Vec<u8>> {
+    let mut raw = String::new();
+    match tty.reader.read_line(&mut raw) {
+        Ok(0) | Err(_) => None,
+        Ok(_) => Some(
+            raw.trim_matches(|c: char| c == ' ' || c == '\t' || c == '\r' || c == '\n')
+                .as_bytes()
+                .to_vec(),
+        ),
+    }
+}
+
+fn yes(v: &[u8]) -> Option<bool> {
+    match v {
+        b"" | b"y" | b"Y" | b"yes" | b"Yes" | b"YES" => Some(true),
+        b"n" | b"N" | b"no" | b"No" | b"NO" => Some(false),
+        _ => None,
+    }
+}
+
+fn pause(tty: &mut Tty, target: &[u8], disp: Disp) -> Option<bool> {
+    let mut b = q(&[b"This will set up contexture in ", target, b".\n"]);
+    b.extend_from_slice(&q(&[b"  ", &disp_line(disp, target)]));
+    b.extend_from_slice(b"It writes the loader, AGENTS.generated.md, and .contexture/ (law source, builtins, configuration, onboarding, storage links), plus the LF block in .gitattributes; no other project file changes.\n");
+    put(To::Out, &b);
+    loop {
+        put(To::Out, b"Proceed? [Y/n]: ");
+        let v = read_answer(tty)?;
+        match yes(&v) {
+            Some(y) => return Some(y),
+            None => put(To::Out, b"Please enter y or n.\n"),
+        }
+    }
+}
+
+fn catalog_names(drawer: &[u8]) -> Vec<Vec<u8>> {
+    let root = q(&[drawer, b"/catalog"]);
+    let mut v: Vec<Vec<u8>> = names(&root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.') && is_file(&q(&[&root, b"/", n, b"/manifest"])))
+        .collect();
+    v.sort();
+    v
+}
+
+fn kind_of(drawer: &[u8], name: &[u8]) -> Vec<u8> {
+    let m = q(&[drawer, b"/catalog/", name, b"/manifest"]);
+    let body = std::fs::read(path_of(&m)).unwrap_or_default();
+    for raw in body.split(|&c| c == b'\n') {
+        if let Some(rest) = raw.strip_prefix(b"# kind:") {
+            return ctx_storage::conf::trim(rest).to_vec();
+        }
+    }
+    Vec::new()
+}
+
+fn menu(tty: &mut Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
+    let names = catalog_names(drawer);
+    if names.is_empty() {
+        put(To::Out, b"\nNo local catalog extensions are staged; after init, ctx extension search lists the catalogs and ctx extension install installs a name.\n");
+        return Vec::new();
+    }
+    put(To::Out, b"\nCore is ready now: unit memory, subagent lanes, workflow rhythms, the store, and command compaction need no install.\nOptional extensions add project capabilities; pick below or press Enter for core only.\n\n");
+    for (i, n) in names.iter().enumerate() {
+        put(
+            To::Out,
+            &q(&[b"  ", (i + 1).to_string().as_bytes(), b") ", n, b"\n"]),
+        );
+    }
+    put(To::Out, b"\n");
+    loop {
+        put(To::Out, b"Select extensions to install (names or numbers separated by commas/spaces, or Enter for core only): ");
+        let Some(v) = read_answer(tty) else {
+            return Vec::new();
+        };
+        if v.is_empty() || v == b"none" {
+            return Vec::new();
+        }
+        let mut picked: Vec<Vec<u8>> = Vec::new();
+        let mut bad: Option<Vec<u8>> = None;
+        for tok in v
+            .split(|&c| c == b',' || c == b' ' || c == b'\t')
+            .filter(|t| !t.is_empty())
+        {
+            let by_number = std::str::from_utf8(tok)
+                .ok()
+                .and_then(|s| s.parse::<usize>().ok());
+            let name = match by_number {
+                Some(n) if n >= 1 && n <= names.len() => names[n - 1].clone(),
+                _ if names.iter().any(|n| n == tok) => tok.to_vec(),
+                _ => {
+                    bad = Some(tok.to_vec());
+                    break;
+                }
+            };
+            if !picked.iter().any(|n| n == &name) {
+                picked.push(name);
+            }
+        }
+        if let Some(b) = bad {
+            put(
+                To::Out,
+                &q(&[
+                    b"Unknown extension selection '",
+                    &b,
+                    b"'; enter names or numbers from the list above.\n",
+                ]),
+            );
+            continue;
+        }
+        let mut list = Vec::new();
+        for (i, n) in picked.iter().enumerate() {
+            if i > 0 {
+                list.extend_from_slice(b", ");
+            }
+            list.extend_from_slice(n);
+        }
+        put(To::Out, &q(&[b"Install ", &list, b"? [y/N]: "]));
+        let Some(a) = read_answer(tty) else {
+            return Vec::new();
+        };
+        match yes(&a) {
+            Some(true) => return picked,
+            _ => put(To::Out, b"Selection cancelled.\n"),
+        }
+    }
+}
+
+struct Stage {
+    root: Vec<u8>,
+    drawer: Vec<u8>,
+}
+
+fn new_stage(target: &[u8]) -> Option<Stage> {
+    let tmp = q(&[target, b"/.contexture/tmp"]);
+    if !mkdir_p(&tmp) {
+        return None;
+    }
+    let pid = std::process::id();
+    for n in 0..100 {
+        let root = q(&[
+            &tmp,
+            b"/init.",
+            pid.to_string().as_bytes(),
+            b".",
+            n.to_string().as_bytes(),
+        ]);
+        if std::fs::create_dir(path_of(&root)).is_ok() {
+            let drawer = q(&[&root, b"/.contexture"]);
+            if mkdir_p(&drawer) && mkdir_p(&q(&[&drawer, b"/tmp"])) {
+                return Some(Stage { root, drawer });
+            }
+            let _ = remove_tree(&root);
+            return None;
+        }
+    }
+    None
+}
+
+#[cfg(unix)]
+fn link_bin(at: &[u8], bin: &[u8]) -> bool {
+    std::os::unix::fs::symlink(path_of(bin), path_of(at)).is_ok()
+}
+
+#[cfg(not(unix))]
+fn link_bin(_at: &[u8], _bin: &[u8]) -> bool {
+    false
+}
+
+fn machine_bin() -> Option<Vec<u8>> {
+    let p = std::env::current_exe().ok()?;
+    let b = os_bytes(p.as_os_str());
+    searchable(&b).then_some(b)
+}
+
+fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32> {
+    for &(rel, body) in payload::DRAWER {
+        if !write_at(&stage.drawer, rel, &payload::machine_text(body)) {
+            return Err(2);
+        }
+    }
+    if !write_at(
+        &stage.drawer,
+        b"ONBOARDING.md",
+        &payload::machine_text(payload::ONBOARDING),
+    ) {
+        return Err(2);
+    }
+    let conf = q(&[
+        b"record.format: ",
+        RECORD_FORMAT,
+        b"\ncatalog.official: ",
+        &crate::config::official_catalog(),
+        b"\n",
+    ]);
+    if !write_at(&stage.drawer, b"config", &conf) {
+        return Err(2);
+    }
+    for &(rel, _) in payload::LINKS {
+        let at = q(&[&stage.drawer, b"/", rel]);
+        let Some(parent) = at
+            .iter()
+            .rposition(|&c| c == b'/')
+            .map(|i| at[..i].to_vec())
+        else {
+            return Err(2);
+        };
+        if !mkdir_p(&parent) && !is_dir(&parent) {
+            return Err(2);
+        }
+        if std::fs::symlink_metadata(path_of(&at)).is_ok() || !link_bin(&at, bin) {
+            return Err(2);
+        }
+    }
+    let stage_ctx = q(&[&stage.drawer, b"/ctx"]);
+    if !link_bin(&stage_ctx, bin) {
+        return Err(2);
+    }
+    let target_catalog = q(&[target, b"/.contexture/catalog"]);
+    if is_dir(&target_catalog) {
+        let stage_catalog = q(&[&stage.drawer, b"/catalog"]);
+        if !copy_tree(&target_catalog, &stage_catalog) {
+            return Err(2);
+        }
+    }
+    let loader = payload::machine_text(payload::LOADER);
+    let (rel, body): (&[u8], &[u8]) = match disp {
+        Disp::Install | Disp::Replace => (b"AGENTS.md", &loader),
+        Disp::Preserve => (b".contexture/tmp/AGENTS.loader.md", &loader),
+    };
+    if !write_at(&stage.root, rel, body) {
+        return Err(2);
+    }
+    Ok(())
+}
+
+fn install_extensions(stage: &Stage, names: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, i32> {
+    let mut drivers = Vec::new();
+    let mut features = Vec::new();
+    for n in names {
+        if kind_of(&stage.drawer, n).as_slice() == b"driver" {
+            drivers.push(n.clone());
+        } else {
+            features.push(n.clone());
+        }
+    }
+    drivers.extend(features);
+    let d = Drawer {
+        dir: stage.drawer.clone(),
+        root: stage.root.clone(),
+    };
+    let mut done = Vec::new();
+    for n in drivers {
+        let rc = crate::package::verbs::main(&d, &[b"install".to_vec(), n.clone()]);
+        if rc != 0 {
+            err(&q(&[
+                b"ctx init: error: extension install failed for '",
+                &n,
+                b"'; the workspace was not written (rc ",
+                rc.to_string().as_bytes(),
+                b")\n",
+            ]));
+            return Err(rc);
+        }
+        done.push(n);
+    }
+    Ok(done)
+}
+
+fn save(path: &[u8]) -> Option<(Vec<u8>, std::fs::Permissions)> {
+    let meta = std::fs::metadata(path_of(path)).ok()?;
+    let body = std::fs::read(path_of(path)).ok()?;
+    Some((body, meta.permissions()))
+}
+
+fn restore(path: &[u8], saved: &Option<(Vec<u8>, std::fs::Permissions)>) {
+    match saved {
+        Some((body, perms)) => {
+            if std::fs::write(path_of(path), body).is_ok() {
+                let _ = std::fs::set_permissions(path_of(path), perms.clone());
+            }
+        }
+        None => {
+            let _ = std::fs::remove_file(path_of(path));
+        }
+    }
+}
+
+/// Lands the stage on the target. Every moved entry is tracked so a failure puts the target back.
+fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Result<(), i32> {
+    let agents = q(&[target, b"/AGENTS.md"]);
+    let generated = q(&[target, b"/AGENTS.generated.md"]);
+    let attrs = q(&[target, b"/.gitattributes"]);
+    let saved_agents = save(&agents);
+    let saved_generated = save(&generated);
+    let saved_attrs = save(&attrs);
+    let dot = q(&[target, b"/.contexture"]);
+    let mut moved: Vec<Vec<u8>> = Vec::new();
+
+    let roll = |moved: &Vec<Vec<u8>>| {
+        for m in moved {
+            let p = q(&[&dot, b"/", m]);
+            if is_dir(&p) {
+                let _ = remove_tree(&p);
+            } else {
+                let _ = std::fs::remove_file(path_of(&p));
+            }
+        }
+        restore(&agents, &saved_agents);
+        restore(&generated, &saved_generated);
+        restore(&attrs, &saved_attrs);
+    };
+
+    for n in names(&stage.drawer).unwrap_or_default() {
+        if n.first() == Some(&b'.') || n == b"tmp" || n == b"ctx" || n == b"catalog" {
+            continue;
+        }
+        let from = q(&[&stage.drawer, b"/", &n]);
+        let to = q(&[&dot, b"/", &n]);
+        if present(&to) || std::fs::rename(path_of(&from), path_of(&to)).is_err() {
+            roll(&moved);
+            return Err(2);
+        }
+        moved.push(n);
+    }
+    if std::fs::rename(
+        path_of(&q(&[&stage.root, b"/AGENTS.generated.md"])),
+        path_of(&generated),
+    )
+    .is_err()
+    {
+        roll(&moved);
+        return Err(2);
+    }
+    match disp {
+        Disp::Install | Disp::Replace => {
+            if std::fs::rename(path_of(&q(&[&stage.root, b"/AGENTS.md"])), path_of(&agents))
+                .is_err()
+            {
+                roll(&moved);
+                return Err(2);
+            }
+        }
+        Disp::Preserve => {
+            let tmp = q(&[&dot, b"/tmp"]);
+            let _ = mkdir_p(&tmp);
+            if std::fs::rename(
+                path_of(&q(&[&stage.root, b"/.contexture/tmp/AGENTS.loader.md"])),
+                path_of(&q(&[&tmp, b"/AGENTS.loader.md"])),
+            )
+            .is_err()
+            {
+                roll(&moved);
+                return Err(2);
+            }
+        }
+    }
+    if let Some(body) = lf {
+        if std::fs::write(path_of(&attrs), body).is_err() {
+            let _ = std::fs::remove_file(path_of(&q(&[&dot, b"/tmp/AGENTS.loader.md"])));
+            roll(&moved);
+            return Err(2);
+        }
+    }
+    Ok(())
+}
+
+fn summary(target: &[u8], disp: Disp, installed: &[Vec<u8>], driver: &[u8]) {
+    let mut b = q(&[
+        b"\nContexture ",
+        env!("CARGO_PKG_VERSION").as_bytes(),
+        b" installed in ",
+        target,
+        b"\n",
+    ]);
+    b.extend_from_slice(&q(&[
+        b"  catalog: ",
+        &crate::config::official_catalog(),
+        b" (the default; ctx extension search lists it)\n",
+    ]));
+    b.extend_from_slice(b"  law layer: AGENTS.generated.md (composed)\n");
+    if installed.is_empty() {
+        b.extend_from_slice(
+            b"  extensions installed: none (core only; ctx extension search lists the catalogs)\n",
+        );
+    } else {
+        b.extend_from_slice(b"  extensions installed: ");
+        for (i, n) in installed.iter().enumerate() {
+            if i > 0 {
+                b.extend_from_slice(b", ");
+            }
+            b.extend_from_slice(n);
+        }
+        b.push(b'\n');
+    }
+    if !driver.is_empty() {
+        b.extend_from_slice(&q(&[
+            b"  storage driver: ",
+            driver,
+            b" (its extension install moved the record)\n",
+        ]));
+    }
+    if disp == Disp::Preserve {
+        b.extend_from_slice(b"\nNOTICE: existing AGENTS.md was preserved untouched.\n  Contexture loader was staged at .contexture/tmp/AGENTS.loader.md.\n  Onboarding will migrate your existing rules into AGENTS.workspace.md and swap the loader into AGENTS.md;\n  start a fresh agent session once onboarding closes so the new loader boots on turn 1.\n");
+    }
+    b.extend_from_slice(b"\nNext steps:\n  1. Prompt your AI agent to finish workspace setup:\n     Guided (new to contexture; plain-English walkthrough, one confirmation, closing orientation):\n       \"Read .contexture/ONBOARDING.md and onboard this workspace in guided mode.\"\n     Fast (already familiar; crisp plan, single confirmation, brief receipt):\n       \"Read .contexture/ONBOARDING.md and onboard this workspace in familiar mode.\"\n  2. Once onboarding closes, start a fresh chat so your agent boots from AGENTS.md on turn 1.\n  3. Inspect or add optional extensions anytime with: ctx extension search\n");
+    put(To::Out, &b);
+}
+
+pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
+    #[cfg(not(unix))]
+    {
+        return line(
+            1,
+            b"ERR_CAPABILITY_UNSUPPORTED",
+            b"ctx init on Windows lands in v0.91.0; on Windows, use the release archive's in-drawer ctx until then",
+        );
+    }
+    #[cfg(unix)]
+    {
+        let opts = match parse(args) {
+            Ok(o) => o,
+            Err((rc, msg)) => return line(rc, b"ERR_INVALID_ARGUMENT", &msg),
+        };
+        if opts.help {
+            put(To::Out, HELP);
+            return 0;
+        }
+        let Some(target) = enter(&opts.dir) else {
+            return invalid(&q(&[b"target directory does not exist: ", &opts.dir]));
+        };
+        if !writable(&target) {
+            return write_fail(&q(&[b"target directory is not writable: ", &target]));
+        }
+        if let Some(rc) = own_state(&target) {
+            return rc;
+        }
+        if let Some(root) = enclosing(&target) {
+            return invalid(&q(&[
+                b"cannot initialize ",
+                &target,
+                b": it is inside the contexture drawer at ",
+                &root,
+                b"; initialize a workspace outside it, or the drawer's own root",
+            ]));
+        }
+        let disp = match disposition(&target) {
+            Ok(d) => d,
+            Err(e) => return invalid(&e),
+        };
+        let attrs = q(&[&target, b"/.gitattributes"]);
+        let lf = match seed_lf(&attrs) {
+            Ok(v) => v,
+            Err(1) => {
+                return invalid(&q(&[
+                    b"the ",
+                    &attrs,
+                    b" holds the LF block's begin line without its end line; add the end line or remove the begin line, then retry",
+                ]))
+            }
+            Err(_) => {
+                return write_fail(&q(&[b"cannot read or write the ", &attrs]))
+            }
+        };
+        if opts.dry_run {
+            print_plan(&target, disp, &Ok(lf.clone()), &opts);
+            return 0;
+        }
+
+        let mut tty = None;
+        if !opts.non_interactive && opts.extensions.is_none() {
+            match open_tty() {
+                Some(mut t) => {
+                    match pause(&mut t, &target, disp) {
+                        Some(true) => tty = Some(t),
+                        Some(false) | None => {
+                            put(To::Out, b"Installation cancelled.\n");
+                            return 0;
+                        }
+                    }
+                }
+                None => err(b"ctx init: no interactive terminal; installing core only (pass --non-interactive to silence or --extensions=<list> to install extensions)\n"),
+            }
+        }
+
+        let Some(bin) = machine_bin() else {
+            return write_fail(b"cannot find the running ctx binary to link the storage core");
+        };
+        let dot_existed = present(&q(&[&target, b"/.contexture"]));
+        let Some(stage) = new_stage(&target) else {
+            return write_fail(&q(&[
+                b"cannot create the init stage under ",
+                &target,
+                b"/.contexture/tmp",
+            ]));
+        };
+        let cleanup = |stage: &Stage| {
+            let _ = remove_tree(&stage.root);
+            if !dot_existed {
+                let _ = remove_tree(&q(&[&target, b"/.contexture"]));
+            }
+        };
+        let outcome = (|| -> Result<Vec<Vec<u8>>, i32> {
+            build(&stage, &target, disp, &bin)?;
+            if crate::compose::main(&q(&[&stage.drawer, b"/laws"]), &[]) != 0 {
+                return Err(1);
+            }
+            let chosen = match &opts.extensions {
+                Some(list) => list.clone(),
+                None => match tty.as_mut() {
+                    Some(t) => menu(t, &stage.drawer),
+                    None => Vec::new(),
+                },
+            };
+            install_extensions(&stage, &chosen)
+        })();
+        let installed = match outcome {
+            Ok(v) => v,
+            Err(rc) => {
+                cleanup(&stage);
+                return if rc == 0 { 1 } else { rc };
+            }
+        };
+        if let Err(rc) = commit(&stage, &target, disp, &lf) {
+            cleanup(&stage);
+            return rc;
+        }
+        let _ = remove_tree(&stage.root); // the landed stage
+        let dot = q(&[&target, b"/.contexture"]);
+        let driver = if installed
+            .iter()
+            .any(|n| kind_of(&dot, n).as_slice() == b"driver")
+        {
+            crate::config::effective_driver(&dot)
+        } else {
+            Vec::new()
+        };
+        summary(&target, disp, &installed, &driver);
+        0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{lf_block, seed_lf};
+    use ctx_storage::sys::{os_bytes, path_of};
+    use std::fs;
+
+    fn at(label: &str) -> Vec<u8> {
+        let root =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/init-tests");
+        let dir = root.join(format!("{}-{label}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).ok();
+        os_bytes(dir.join("gitattributes").as_os_str())
+    }
+
+    #[test]
+    fn an_absent_file_gets_the_block_lf() {
+        let p = at("absent");
+        assert_eq!(seed_lf(&p).ok().flatten(), Some(lf_block(b"\n")));
+    }
+
+    #[test]
+    fn a_whole_block_is_untouched() {
+        let p = at("whole");
+        fs::write(path_of(&p), lf_block(b"\n")).ok();
+        assert_eq!(seed_lf(&p), Ok(None));
+    }
+
+    #[test]
+    fn a_half_block_refuses() {
+        let p = at("half");
+        fs::write(path_of(&p), b"x\n# contexture: begin LF line endings\n").ok();
+        assert_eq!(seed_lf(&p), Err(1));
+    }
+
+    #[test]
+    fn a_crlf_file_gets_the_block_crlf_after_a_separating_newline() {
+        let p = at("crlf");
+        fs::write(path_of(&p), b"*.txt text\r\n*.bin binary\r\n").ok();
+        let got = seed_lf(&p).ok().flatten().unwrap_or_default();
+        let mut want = b"*.txt text\r\n*.bin binary\r\n".to_vec();
+        want.extend_from_slice(&lf_block(b"\r\n"));
+        assert_eq!(got, want);
+    }
+}

@@ -42,6 +42,7 @@ usage:
   ctx run <cmd> [args...]          run a command through stream compaction; the command's exit code is preserved
   cmd | ctx run                    pipe form: compact a stream
   ctx compose [--check]            compose the generated law layer, or verify it current; --check writes nothing
+  ctx init [--dir=<path>] [--extensions=<list|none>] [--non-interactive] [--dry-run]  set up a fresh workspace: the loader, the drawer, the law layer, the LF block, the onboarding, and the chosen extensions
 ";
 
 const TOP_TAIL: &[u8] = b"  ctx <module> [args...]           dispatch to a module: arguments, streams, and exit code pass through

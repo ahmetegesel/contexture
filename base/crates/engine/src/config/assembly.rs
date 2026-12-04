@@ -198,6 +198,10 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
     };
     let run =
         || schema::parse_text(schema::RUN, &q(&[lbl, b" (run)"])).map(|k| rows(b"run", k, &none));
+    let record = || {
+        schema::parse_text(schema::RECORD, &q(&[lbl, b" (record)"]))
+            .map(|k| rows(b"record", k, &none))
+    };
     let catalog = || {
         schema::parse_text(&super::catalog_schema(), &q(&[lbl, b" (catalog)"]))
             .map(|k| rows(b"catalog", k, &none))
@@ -206,6 +210,7 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
         b"" => {}
         b"search" => return search(),
         b"run" => return run(),
+        b"record" => return record(),
         b"storage" => return storage_keys(ctx, lbl).map(|k| rows(b"storage", k, &none)),
         b"catalog" => return catalog(),
         _ => {
@@ -236,6 +241,7 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
     }
     let mut all = search()?;
     all.extend(run()?);
+    all.extend(record()?);
     all.extend(rows(b"storage", storage_keys(ctx, lbl)?, &none));
     all.extend(catalog()?);
     let r = Reserved::load();
