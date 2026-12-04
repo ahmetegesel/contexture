@@ -61,6 +61,8 @@ pub enum LookupError {
     Newer {
         /// the number the file holds
         format: u64,
+        /// the ctx version that stamped it, when the drawer records one
+        written_by: Option<Vec<u8>>,
     },
 }
 
@@ -131,13 +133,22 @@ impl LookupError {
                 value,
                 b"'; set it to 1 or run ctx init in a fresh workspace",
             ]),
-            LookupError::Newer { format } => {
+            LookupError::Newer { format, written_by } => {
                 let n = format.to_string();
-                q(&[
-                    b"this drawer's record.format is ",
-                    n.as_bytes(),
-                    b", newer than this ctx reads (1); update ctx to a version that reads it",
-                ])
+                match written_by {
+                    Some(ctx) => q(&[
+                        b"this drawer's record.format is ",
+                        n.as_bytes(),
+                        b", written by ctx ",
+                        ctx,
+                        b", newer than this ctx reads (1); update ctx to a version that reads it",
+                    ]),
+                    None => q(&[
+                        b"this drawer's record.format is ",
+                        n.as_bytes(),
+                        b", newer than this ctx reads (1); update ctx to a version that reads it",
+                    ]),
+                }
             }
         }
     }
@@ -219,7 +230,11 @@ pub fn lookup(start: &[u8]) -> Result<Found, LookupError> {
     let dir = find(start)?;
     let format = format(&dir)?;
     if format > 1 {
-        return Err(LookupError::Newer { format });
+        let written_by = conf::get_file(&q(&[&dir, b"/config"]), b"record.written-by")
+            .ok()
+            .flatten()
+            .filter(|v| !v.is_empty());
+        return Err(LookupError::Newer { format, written_by });
     }
     Ok(Found { dir, format })
 }
@@ -486,7 +501,13 @@ mod tests {
         );
         std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 2\n")
             .expect("the configuration is writable");
-        assert_eq!(lookup(&s.0), Err(LookupError::Newer { format: 2 }));
+        assert_eq!(
+            lookup(&s.0),
+            Err(LookupError::Newer {
+                format: 2,
+                written_by: None
+            })
+        );
     }
 
     #[test]

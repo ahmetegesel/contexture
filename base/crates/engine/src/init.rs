@@ -24,6 +24,9 @@ use crate::refuse;
 /// The record format a workspace initialized by this binary writes.
 pub const RECORD_FORMAT: &[u8] = b"1";
 
+/// The ctx version the configuration's record stamps name as their writer.
+pub const RECORD_WRITTEN_BY: &str = env!("CARGO_PKG_VERSION");
+
 const BEGIN: &[u8] = b"# contexture: begin LF line endings";
 const END: &[u8] = b"# contexture: end LF line endings";
 const ATTRS: [&[u8]; 6] = [
@@ -462,7 +465,13 @@ fn ext_line(opts: &Opts) -> Vec<u8> {
 fn print_plan(target: &[u8], disp: Disp, lf: &Result<Option<Vec<u8>>, u8>, opts: &Opts) {
     let mut b = b"ctx init: dry-run plan\n".to_vec();
     b.extend_from_slice(&q(&[b"  target: ", target, b"\n"]));
-    b.extend_from_slice(&q(&[b"  record.format: ", RECORD_FORMAT, b"\n"]));
+    b.extend_from_slice(&q(&[
+        b"  record.format: ",
+        RECORD_FORMAT,
+        b"\n  record.written-by: ",
+        RECORD_WRITTEN_BY.as_bytes(),
+        b"\n",
+    ]));
     b.extend_from_slice(&q(&[
         b"  official catalog: ",
         &crate::config::official_catalog(),
@@ -693,6 +702,8 @@ fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32
     let conf = q(&[
         b"record.format: ",
         RECORD_FORMAT,
+        b"\nrecord.written-by: ",
+        RECORD_WRITTEN_BY.as_bytes(),
         b"\ncatalog.official: ",
         &crate::config::official_catalog(),
         b"\n",

@@ -136,7 +136,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             put(To::Err, b"ctx package retired: use ctx extension\n");
             1
         }
-        Some(b"migrate") => crate::migrate::main(rest),
+        Some(b"migrate") => crate::migrate::main(&d, format, rest),
         Some(b"search") => crate::search::main(&d, rest),
         Some(b"config") => crate::config::assembly::verb(&d.dir, words),
         Some(b"_hooks") => crate::hooks::main(&d, rest),
