@@ -239,7 +239,7 @@ pub fn view(answer: &[u8], inp: &Inputs) -> Result<views::Rendered, i32> {
     match views::render(&flat, inp) {
         Ok(r) => Ok(r),
         Err(f) => {
-            let _ = std::io::stderr().write_all(&f.err);
+            let _ = std::io::stderr().write_all(&f.stderr);
             Err(f.rc)
         }
     }

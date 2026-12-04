@@ -11,7 +11,8 @@ use ctx_storage::sys::{
     searchable, self_path, shell_pwd, status_rc,
 };
 
-/// A refused call: the exit code and the one stderr line the caller's refusal carries.
+/// The record layer's one refusal carrier: the exit code and the one stderr line every caller
+/// prints. The operation refusals and the text views' refusals are this one type.
 #[derive(Clone, Debug)]
 pub struct Fail {
     pub rc: i32,
@@ -27,6 +28,25 @@ impl Fail {
         }
     }
 }
+
+/// The refusal line's body, `<message> (<code>)`, without its function prefix or newline.
+/// [`Fail::stderr`] stays the byte path; Display is the lossy form for error reporting.
+impl std::fmt::Display for Fail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let line = self
+            .stderr
+            .strip_suffix(b"\n")
+            .unwrap_or(self.stderr.as_slice());
+        let body = line
+            .windows(9)
+            .position(|w| w == b": error: ")
+            .map(|p| &line[p + 9..])
+            .unwrap_or(line);
+        f.write_str(&String::from_utf8_lossy(body))
+    }
+}
+
+impl std::error::Error for Fail {}
 
 pub struct Store {
     pub ns: Vec<u8>,

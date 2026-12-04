@@ -183,11 +183,8 @@ pub struct Rendered {
     pub repos: Vec<u8>,
 }
 
-/// A run's refusal: the one stderr line and its code.
-pub struct Refusal {
-    pub err: Vec<u8>,
-    pub rc: i32,
-}
+/// A run's refusal: the crate's one carrier, the exit code and the one stderr line.
+pub use crate::store::Fail as Refusal;
 
 /// The view named by the inputs, rendered over the flattened answer.
 pub fn render(flat: &[u8], inp: &Inputs) -> Result<Rendered, Refusal> {
@@ -267,7 +264,7 @@ impl Renderer<'_> {
             }
             other => {
                 return Err(Refusal {
-                    err: cat!(b"views: error: unknown view '", other, b"'\n"),
+                    stderr: cat!(b"views: error: unknown view '", other, b"'\n"),
                     rc: 1,
                 })
             }
@@ -327,7 +324,7 @@ impl Renderer<'_> {
 
     fn fail(&mut self, s: &[u8]) -> Refusal {
         Refusal {
-            err: cat!(s, b"\n"),
+            stderr: cat!(s, b"\n"),
             rc: 1,
         }
     }
@@ -1121,7 +1118,7 @@ impl Renderer<'_> {
             return;
         }
         if let Err(f) = self.list_miss() {
-            self.err = f.err;
+            self.err = f.stderr;
             self.rc = f.rc;
             return;
         }
@@ -1175,7 +1172,7 @@ impl Renderer<'_> {
             return;
         }
         if let Err(f) = self.list_miss() {
-            self.err = f.err;
+            self.err = f.stderr;
             self.rc = f.rc;
             return;
         }
@@ -1205,7 +1202,7 @@ impl Renderer<'_> {
         let m = self.f.nn(b"rows");
         if n + m == 0 {
             let f = self.fail(&cat!(b"ERROR: no unit references ", &self.f.sv(b"unit")));
-            self.err = f.err;
+            self.err = f.stderr;
             self.rc = f.rc;
             return;
         }

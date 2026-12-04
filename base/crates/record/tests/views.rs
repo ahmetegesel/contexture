@@ -27,7 +27,7 @@ fn view(view: &str, inp: Inputs, flat: &[u8]) -> Result<Answer, Fail> {
         .unwrap_or_else(|e| panic!("the answer flattens: {}", String::from_utf8_lossy(&e)));
     match render(&flat, &inp) {
         Ok(r) => Ok((r.out, r.err, r.rc)),
-        Err(f) => Err((f.err, f.rc)),
+        Err(f) => Err((f.stderr, f.rc)),
     }
 }
 
