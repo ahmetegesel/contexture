@@ -187,6 +187,48 @@ function legs(w: Workflow): string[] {
   return out;
 }
 
+// the root toolchain pin and the workflows that carry it: the standard's 1.93 toolchain with
+// rustfmt, clippy, and the Windows target, installed and defaulted in every job that runs cargo
+const TOOLCHAIN = 'rust-toolchain.toml';
+const X86_WINDOWS = 'x86_64-pc-windows-msvc';
+
+function toolchainPin(body: string): string[] {
+  const out: string[] = [];
+  const list = (key: string): string[] => {
+    const m = new RegExp(`^${key}\\s*=\\s*\\[([^\\]]*)\\]$`, 'm').exec(body)?.[1] ?? '';
+    return [...m.matchAll(/"([^"]+)"/g)].map((x) => x[1]!);
+  };
+  const channel = /^channel\s*=\s*"([^"]+)"$/m.exec(body)?.[1];
+  if (channel !== '1.93') out.push(`the root ${TOOLCHAIN} pins ${channel ?? 'no channel'}, not 1.93`);
+  for (const c of ['rustfmt', 'clippy']) if (!list('components').includes(c)) out.push(`the root ${TOOLCHAIN} names no ${c} component`);
+  if (!list('targets').includes(X86_WINDOWS)) out.push(`the root ${TOOLCHAIN} names no ${X86_WINDOWS} target`);
+  return out;
+}
+
+function toolchainChannels(w: Workflow): string[] {
+  const out: string[] = [];
+  let cargo = 0;
+  for (const [name, job] of Object.entries(w.jobs ?? {})) {
+    if (!steps(job).some((s) => s.run?.includes('cargo '))) continue;
+    cargo += 1;
+    const body = runs(job).filter((s) => s.includes('rustup')).join('\n');
+    if (!body.includes('rustup toolchain install 1.93')) out.push(`the ${name} job installs no 1.93 toolchain`);
+    if (!body.includes('rustup default 1.93')) out.push(`the ${name} job defaults to no 1.93 toolchain`);
+    if (/\b(stable|beta|nightly)\b/.test(body)) out.push(`the ${name} job names a channel other than 1.93`);
+  }
+  if (cargo === 0) out.push('no job runs cargo');
+  return out;
+}
+
+function releaseToolchainTargets(w: Workflow): string[] {
+  return ['build', 'windows'].flatMap((name) => {
+    const body = runs(w.jobs?.[name]).filter((s) => s.includes('rustup')).join('\n');
+    return body.includes('rustup toolchain install 1.93 --profile minimal --target ${{ matrix.triple }}')
+      ? []
+      : [`the ${name} job installs its matrix triple onto no 1.93 toolchain`];
+  });
+}
+
 // the version a tag must name, read from the index the ship breath stages: base/Cargo.toml's
 // workspace version against each workspace package base/Cargo.lock pins (the workflows build
 // --locked, so a bump the staged lock lacks fails every leg) and the loader's and the core law
@@ -333,6 +375,63 @@ describe.concurrent('the hosted test workflow', () => {
     expect(legs(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('smoke:archive')))))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.steps = steps(c.jobs!.suite).filter((s) => !s.run?.includes('vitest')))))).not.toEqual([]);
+  });
+});
+
+describe.concurrent('the toolchain pin', () => {
+  const pin = text(join(ROOT, TOOLCHAIN));
+  const release = read(RELEASE);
+  const test = read(TEST);
+
+  it('the root rust-toolchain.toml pins 1.93 with rustfmt, clippy, and the x86_64-pc-windows-msvc target', () => {
+    expect(toolchainPin(pin)).toEqual([]);
+  });
+
+  it('null check: a changed channel, a missing component, and a missing target read red', () => {
+    expect(toolchainPin(pin.replace('channel = "1.93"', 'channel = "1.92"'))).not.toEqual([]);
+    expect(toolchainPin(pin.replace('"rustfmt", ', ''))).not.toEqual([]);
+    expect(toolchainPin(pin.replace('targets = ["x86_64-pc-windows-msvc"]', 'targets = []'))).not.toEqual([]);
+  });
+
+  it.each([
+    ['release', release],
+    ['test', test],
+  ])('the %s workflow installs and defaults to the 1.93 toolchain in every cargo job', (_name, w) => {
+    expect(toolchainChannels(w)).toEqual([]);
+  });
+
+  it('null check: a workflow left on stable, and a workflow that drops the 1.93 default, read red', () => {
+    expect(
+      toolchainChannels(
+        plant(release, (c) => {
+          const step = c.jobs!.build!.steps!.find((s) => s.run?.includes('rustup toolchain install'))!;
+          step.run = step.run!.replace('rustup toolchain install 1.93', 'rustup toolchain install stable');
+        }),
+      ),
+    ).not.toEqual([]);
+    expect(
+      toolchainChannels(
+        plant(test, (c) => {
+          const step = c.jobs!.suite!.steps!.find((s) => s.run?.includes('rustup default'))!;
+          step.run = step.run!.replace('rustup default 1.93', 'rustup default stable');
+        }),
+      ),
+    ).not.toEqual([]);
+  });
+
+  it('the release workflow installs each matrix triple onto the 1.93 toolchain', () => {
+    expect(releaseToolchainTargets(release)).toEqual([]);
+  });
+
+  it('null check: a release leg without its target on the toolchain reads red', () => {
+    expect(
+      releaseToolchainTargets(
+        plant(release, (c) => {
+          const step = c.jobs!.build!.steps!.find((s) => s.run?.includes('rustup toolchain install'))!;
+          step.run = step.run!.replace(' --target ${{ matrix.triple }}', '');
+        }),
+      ),
+    ).not.toEqual([]);
   });
 });
 
