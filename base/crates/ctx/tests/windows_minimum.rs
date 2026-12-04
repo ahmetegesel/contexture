@@ -4,6 +4,8 @@
 //! a reused pid taken at once, and a pid created within the five second slack still live), the
 //! storage freeze, the rename retries and the refusal past the budget, liveness with a reused
 //! pid, an upward walk ending at a drive root under a timeout, and local time.
+// clippy reads the file as test code, so the test allowances cover its helper functions
+#![cfg(test)]
 #![cfg(windows)]
 
 use std::ffi::OsString;

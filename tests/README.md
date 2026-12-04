@@ -54,13 +54,13 @@ Three layers, from the smallest proof to the full one:
 
 ### The Rust gates
 
-The native crates carry the standard's gates beside the suite: the adopted lint set lives in `base/Cargo.toml` (the 31-row workspace table, 9 rust and 22 clippy rows, every row at deny, the seven panic lints `unwrap_used`, `expect_used`, `panic`, `unreachable`, `todo`, `unimplemented` and `panic_in_result_fn` among them) and `base/clippy.toml` (`msrv = "1.93"`, with `allow-unwrap-in-tests`, `allow-expect-in-tests` and `allow-panic-in-tests`, so test code may panic while production may not), and `.github/workflows/test.yml` runs G1 and G2 on each hosted push beside G3. The root `rust-toolchain.toml` pins 1.93 with `rustfmt`, `clippy`, and the `x86_64-pc-windows-msvc` target, both workflows install that toolchain, and G10 compiles and lints the Windows target so the `cfg(windows)` code the macOS build skips is checked before a tag. G5 is G2's unsafe set (the adopted unsafe lints and a review of any new site; 72 production blocks in six files, one operation each). G8 is the release gate above, and G9 the `base` installer and `packages` cases.
+The native crates carry the standard's gates beside the suite: the adopted lint set lives in `base/Cargo.toml` (the 31-row workspace table, 9 rust and 22 clippy rows, every row at deny, the seven panic lints `unwrap_used`, `expect_used`, `panic`, `unreachable`, `todo`, `unimplemented` and `panic_in_result_fn` among them) and `base/clippy.toml` (`msrv = "1.93"`, with `allow-unwrap-in-tests`, `allow-expect-in-tests` and `allow-panic-in-tests`, so test code may panic while production may not; an integration test file whose helpers panic outside `#[test]` carries `#![cfg(test)]` so the allowances reach them), and `.github/workflows/test.yml` runs G1 and G2 on each hosted push beside G3. The root `rust-toolchain.toml` pins 1.93 with `rustfmt`, `clippy`, and the `x86_64-pc-windows-msvc` target, both workflows install that toolchain, and G10 compiles and lints the Windows target so the `cfg(windows)` code the macOS build skips is checked before a tag. G5 is G2's unsafe set (the adopted unsafe lints and a review of any new site; 72 production blocks in six files, one operation each). G8 is the release gate above, and G9 the `base` installer and `packages` cases.
 
 | gate | command | state |
 | --- | --- | --- |
 | G1 format | `cd base && cargo fmt --all --check` | green |
 | G2 lint | `cd base && cargo clippy --all-targets --all-features --locked -- -D warnings` | green at the adopted set |
-| G3 tests | `cd base && cargo test --locked` | green, 197 |
+| G3 tests | `cd base && cargo test --locked` | green, 207 |
 | G4 docs | `cd base && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked` | red by design until phase three (P3); not a gate yet |
 | G6 toolchain | `cd base && cargo check --locked` | green on rust 1.93 |
 | G7 corpus | `ctx docs audit` and `ctx docs check <range>` | green over the change |
