@@ -495,9 +495,9 @@ describe('extension search and info: every catalog, the cache, and the fetch', (
     expect(r.stdout).toContain(`catalog one: owner/catalog@v1 at ${c1} (3 entries)`);
     expect(r.stdout).toContain('catpkg@one (1.0.0, feature) [installed 1.0.0] [probe: ready] ./catpkg');
     expect(r.stdout).toContain('catpkg2@one [not installed] [not cached]');
-    expect(r.stdout).toContain('the cache holds no \'catpkg2\' tree; run ctx extension info catpkg2@one --fetch (on the human\'s go) to fetch it');
+    expect(r.stdout).toContain('the cache holds no \'catpkg2\' tree; install it with ctx extension install catpkg2@one (on the human\'s go) to fetch its tree, or read its manifest with ctx extension info catpkg2@one --fetch');
     expect(r.stdout).toContain('extsrc@one [not installed] [not cached]');
-    expect(r.stdout).toContain('the cache holds no \'extsrc\' tree; run ctx extension info extsrc@one --fetch (on the human\'s go) to fetch it');
+    expect(r.stdout).toContain('the cache holds no \'extsrc\' tree; install it with ctx extension install extsrc@one (on the human\'s go) to fetch its tree, or read its manifest with ctx extension info extsrc@one --fetch');
     expect(r.stdout).toContain('offpkg@official (2.0.0, feature) [installed 2.0.0] [probe: ready]');
     expect(r.stdout).toContain('search: 5 entries (3 held, 2 not cached)');
     expect(r.stdout).not.toContain('more than one catalog');

@@ -94,6 +94,28 @@ async function stop(server: Server): Promise<void> {
   await new Promise<void>((done) => server.close(() => done()));
 }
 
+// one URL that answers a redirect before the archive, so a HEAD that does not follow reads the
+// redirect's own declared length instead of the archive's
+async function serveRedirect(body: Buffer, methods?: string[]): Promise<{ url: string; server: Server }> {
+  const server = createServer((req, res) => {
+    methods?.push(`${req.method} ${req.url}`);
+    if (req.url === '/redir.tar.gz') {
+      res.writeHead(302, { location: '/pkg.tar.gz', 'content-length': '0' });
+      res.end();
+      return;
+    }
+    if (req.url === '/pkg.tar.gz') {
+      res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': String(body.length) });
+      res.end(body);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+  return { url: `http://127.0.0.1:${addressOf(server)}/redir.tar.gz`, server };
+}
+
 // one URL whose body changes between requests, so an update re-fetches the same source
 async function serveLive(body: Buffer, name = 'pkg.tar.gz'): Promise<{ url: string; set: (b: Buffer) => void; server: Server }> {
   let current = body;
@@ -211,6 +233,28 @@ describe('extension sources: the archive form and the cache', () => {
       expect(r.stdout).toContain(
         `  archive: ${body.length} bytes (its length read before the download)\n`,
       );
+    } finally {
+      await stop(server);
+    }
+  });
+
+  it('[the-engine-r22] an archive behind a redirect reads the final response length before the download', async () => {
+    const sb = stage('posix', 'src-archive-redirect');
+    const cache = join(sb, '.contexture', 'tmp', 'cache');
+    const pkg = folderPkg(sb, 'redirsrc', 'redirsrc');
+    const body = tgz(pkg);
+    const methods: string[] = [];
+    const { url, server } = await serveRedirect(body, methods);
+    try {
+      const r = await from(sb, url, { CTX_CACHE: cache });
+      expect(r.code, r.stderr).toBe(0);
+      expect(r.stdout).not.toContain('  archive: 0 bytes');
+      expect(r.stdout).toContain(`  archive: ${body.length} bytes (its length read before the download)\n`);
+      const head = methods.indexOf('HEAD /redir.tar.gz');
+      const get = methods.indexOf('GET /redir.tar.gz');
+      expect(head).toBeGreaterThanOrEqual(0);
+      expect(get).toBeGreaterThan(head);
+      expect(methods).toContain('HEAD /pkg.tar.gz');
     } finally {
       await stop(server);
     }

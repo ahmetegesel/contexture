@@ -33,7 +33,9 @@ const NEED_GIT: &[u8] = b"a git source needs git on the machine; install git and
 /// and a folder over it refuses naming the count and the entry.
 const MAX_PICKED_FILES: u64 = 10_000;
 
-/// A manifest file's own cap, read from the tree before its content: a manifest is one small file.
+/// A manifest file's own cap: its size is read first and the bytes are refused over it, so the
+/// parse and the cached read stay bounded. A partial clone's cat-file -s fetches the blob, so the
+/// cap never bounds the transfer, only the read.
 const MAX_MANIFEST: u64 = 1_048_576;
 
 /// One manifest read's bytes and the exact commit they came from.
@@ -125,6 +127,9 @@ fn run(dir: Option<&[u8]>, args: &[&[u8]]) -> Option<(i32, Vec<u8>)> {
         c.arg(path_of(a));
     }
     c.env("GIT_TERMINAL_PROMPT", "0")
+        // a picked folder is a literal path, never a glob: a path holding [ ] * or ? is checked
+        // out and counted by its own bytes
+        .env("GIT_LITERAL_PATHSPECS", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -813,13 +818,33 @@ fn folder_ok(f: &[u8]) -> bool {
     !f.is_empty()
         && f.first() != Some(&b'/')
         && !f.contains(&b'\\')
+        && !f.iter().any(|&c| c < 0x20 || c == 0x7f)
         && f.split(|&c| c == b'/')
             .all(|s| !s.is_empty() && s != b"." && s != b"..")
 }
 
 /// A picked tree's leaf, the extension's own name.
 fn leaf_ok(n: &[u8]) -> bool {
-    !n.is_empty() && n != b"." && n != b".." && !n.contains(&b'/') && !n.contains(&b'\\')
+    !n.is_empty()
+        && n != b"."
+        && n != b".."
+        && !n.contains(&b'/')
+        && !n.contains(&b'\\')
+        && !n.iter().any(|&c| c < 0x20 || c == 0x7f)
+}
+
+/// One folder as a literal sparse-checkout pattern: git's no-cone patterns are gitignore rules,
+/// so * ? [ ] and ! # are escaped, and the pattern can neither glob nor negate or comment. The
+/// backslash itself is refused by folder_ok.
+fn sparse_pattern(folder: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(folder.len() + 4);
+    for &c in folder {
+        if matches!(c, b'*' | b'?' | b'[' | b']' | b'!' | b'#') {
+            out.push(b'\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// The shared metadata clone at one repository and exact commit: a pin answers from the cache,
@@ -1108,13 +1133,14 @@ fn pick_into(
             ]),
         ));
     }
+    let pattern = sparse_pattern(folder);
     let (rc, _) = git(
         Some(wt),
         &[
             b"sparse-checkout".as_slice(),
             b"set".as_slice(),
             b"--no-cone".as_slice(),
-            folder,
+            &pattern,
         ],
     )?;
     if rc != 0 {
@@ -1339,7 +1365,7 @@ pub(crate) fn fetch(
 
 #[cfg(test)]
 mod tests {
-    use super::{commit_of, github, url_name};
+    use super::{commit_of, github, sparse_pattern, url_name};
 
     #[test]
     fn a_repository_name_reads_from_its_url() {
@@ -1365,6 +1391,14 @@ mod tests {
         );
         assert_eq!(github(b"owner/repo/../x"), None);
         assert_eq!(github(b"owner"), None);
+    }
+
+    #[test]
+    fn a_sparse_pattern_reads_its_folder_literally() {
+        assert_eq!(sparse_pattern(b"plain/pkg"), b"plain/pkg".to_vec());
+        assert_eq!(sparse_pattern(b"v[1]/pkg"), b"v\\[1\\]/pkg".to_vec());
+        assert_eq!(sparse_pattern(b"a*b?c"), b"a\\*b\\?c".to_vec());
+        assert_eq!(sparse_pattern(b"!a/#b"), b"\\!a/\\#b".to_vec());
     }
 
     #[test]

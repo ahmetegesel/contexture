@@ -297,7 +297,7 @@ exit codes: 0 pinned, moved, or up to date; 1 a malformed or unknown catalog, th
 
 const SEARCH_HELP: &[u8] = b"usage: ctx extension search [<text>] [--fetch] [--probe|--no-probe] [--json]
 lists every entry of every catalog: the workspace's local catalog folders first, then the configured catalogs in file order, then the official catalog; no text lists all, and <text> filters case-insensitively over the name, name@<catalog>, catalog, description, and source
-readiness prints only for an entry whose tree the cache or the local folder holds: its version, kind, os, needs resolved to found and met, and the declared probe (not run unless --probe); an entry the cache does not hold prints not cached, naming ctx extension info <name>@<catalog> --fetch; a held tree whose manifest cannot be read prints unreadable manifest with the parse error; a configured catalog the cache does not hold prints its name and the act that caches it
+readiness prints only for an entry whose tree the cache or the local folder holds: its version, kind, os, needs resolved to found and met, and the declared probe (not run unless --probe); an entry the cache does not hold prints not cached, naming the install that fetches its tree and the info --fetch that reads its manifest; a held tree whose manifest cannot be read prints unreadable manifest with the parse error; a configured catalog the cache does not hold prints its name and the act that caches it
 a configured entry is addressed name@<catalog>; a name in more than one configured catalog is named with both and the name@<catalog> form; a local entry stays the bare name, since the installer reads the local folder first
 --fetch: fetch each configured catalog's list into the per machine cache, on the human's explicit go at the act; the verb checks no go; it fetches no outside entry's tree, so readiness still shows what the cache already holds
 --probe: run each listed cached entry's declared probe, extension code, on the human's explicit go at the act; the verb checks no go
@@ -310,13 +310,13 @@ exit codes: 0 the listing (even when a catalog is not cached, a listed probe rep
 const INFO_HELP: &[u8] = b"usage: ctx extension info <extension> [--fetch] [--probe|--no-probe] [--json]
 shows one extension's manifest metadata, parts, os and needs resolved to found and met, install status, and the declared probe's readiness, read from the workspace's local catalog folders or the per machine cache
 <extension>: an extension name, a name@<catalog> (a configured catalog), or an extension folder path holding a slash; a name resolves the local catalog folders first, then the configured catalogs in file order, then the official catalog
-read only by default: it reads the local folder or the cache, installs nothing, and writes no workspace data or configuration; reading a held tree's needs uses the verb's scratch folder under the workspace's scratch drawer, a ranged need running its version capture there too; a tree the cache does not hold refuses naming --fetch
---fetch: fetch the extension's catalog list and its tree into the per machine cache, on the human's explicit go at the act; a named catalog fetches that catalog's list alone, while an unqualified name reads every configured list, since its owner cannot be proven otherwise; the verb checks no go; it installs nothing and writes no configuration; a folder is read directly and refuses this flag
---probe: run the declared readiness probe, extension code, on the human's explicit go at the act; the verb checks no go
+read only by default: it reads the local folder or the cache, installs nothing, and writes no workspace data or configuration; reading a held tree's needs uses the verb's scratch folder under the workspace's scratch drawer, a ranged need running its version capture there too; a manifest the cache does not hold refuses naming --fetch
+--fetch: fetch the extension's catalog list and its manifest file into the per machine cache, on the human's explicit go at the act; the picked tree arrives at install, never here; a named catalog fetches that catalog's list alone, while an unqualified name reads every configured list, since its owner cannot be proven otherwise; the verb checks no go; it installs nothing and writes no configuration; a folder is read directly and refuses this flag
+--probe: run the declared readiness probe, extension code, on the human's explicit go at the act; when --fetch holds only the manifest, it refuses, since the probe program lives in the tree, naming the install that fetches it; the verb checks no go
 --no-probe: skip the declared readiness probe (the default; an explicit skip); each need is still resolved to found and met
 --json: emit one compact JSON object on stdout
 a name in more than one configured catalog refuses naming both and the name@<catalog> form
-exit codes: 0 info printed (even when the probe is partial, unmet, or error); 1 a bad flag, a missing or ambiguous extension, a malformed manifest, a tree the cache does not hold without --fetch, or --fetch with a folder; 2 a path, fetch, cache, or install record failure
+exit codes: 0 info printed (even when the probe is partial, unmet, or error); 1 a bad flag, a missing or ambiguous extension, a malformed manifest, a manifest the cache does not hold without --fetch, a probe over a manifest-only fetch, or --fetch with a folder; 2 a path, fetch, cache, or install record failure
 ";
 
 const NEW_HELP: &[u8] = b"usage: ctx extension new <name> [--lang=none|sh|python|go]
@@ -1714,9 +1714,11 @@ impl P<'_> {
             ev.note = q(&[
                 b"the cache holds no '",
                 &ev.name,
-                b"' tree; run ctx extension info ",
+                b"' tree; install it with ctx extension install ",
                 &ev.address,
-                b" --fetch (on the human's go) to fetch it",
+                b" (on the human's go) to fetch its tree, or read its manifest with ctx extension info ",
+                &ev.address,
+                b" --fetch",
             ]);
         };
         if let Some(sub) = line.source.strip_prefix(b"./") {

@@ -57,6 +57,7 @@ type Repo = {
   commit: (msg: string) => void;
   tag: (t: string) => void;
   makeBare: (filter?: boolean) => void;
+  push: () => void;
 };
 
 function makeRepo(sb: string, name: string): Repo {
@@ -95,6 +96,9 @@ function makeRepo(sb: string, name: string): Repo {
     makeBare: (filter = true) => {
       git(['clone', '--bare', '-q', src, bare]);
       if (filter) git(['-C', bare, 'config', 'uploadpack.allowFilter', 'true']);
+    },
+    push: () => {
+      git(['push', '-q', bare, 'main', '--tags']);
     },
   };
 }
@@ -416,15 +420,19 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     expect(cached.stderr).toContain("the catalog 'owner/nocat@v1' holds no catalog file at its addressed folder");
   });
 
-  it('a picked folder over 10,000 files refuses naming the count and the entry before any content', async () => {
+  it('a picked folder of exactly 10,000 files installs and 10,001 refuses, its glob path read literally', async () => {
     const base = stage('posix', 'catalog-meta-many');
     const many = makeRepo(base, 'manycat');
-    writeExt(join(many.src, 'manypkg'), 'manypkg');
-    mkdirSync(join(many.src, 'manypkg', 'data'), { recursive: true });
-    for (let i = 0; i < 9_998; i += 1) {
-      writeFileSync(join(many.src, 'manypkg', 'data', `f${i}.txt`), 'x');
+    // the folder path holds a gitignore metacharacter: the tree count and the sparse checkout
+    // must read it as the literal folder, not the pattern v1/manypkg
+    const folder = 'v[1]/manypkg';
+    const source = `owner/manycat/${folder}@v1`;
+    writeExt(join(many.src, folder), 'manypkg');
+    mkdirSync(join(many.src, folder, 'data'), { recursive: true });
+    for (let i = 0; i < 9_997; i += 1) {
+      writeFileSync(join(many.src, folder, 'data', `f${i}.txt`), 'x');
     }
-    put(join(many.src, 'catalog'), 'manypkg ./manypkg A large entry\n');
+    put(join(many.src, 'catalog'), 'manypkg ./v[1]/manypkg A boundary entry\n');
     many.commit('one');
     many.tag('v1');
     many.makeBare();
@@ -433,13 +441,81 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     put(confPath(sb), 'catalog.official: none\ncatalog.many: owner/manycat@v1\n');
     const env = { CTX_CACHE: cache(sb), ...many.env };
     const c1 = many.sha('v1');
-    const r = await run(sb, ['extension', 'install', 'manypkg@many'], env);
-    expect([r.code, r.stdout]).toEqual([1, '']);
-    expect(r.stderr).toContain("the entry 'manypkg' holds 10001 files, over the 10,000 file limit");
-    expect(existsSync(pickedTree(sb, 'owner/manycat/manypkg@v1', c1, 'manypkg'))).toBe(false);
+    const exact = await run(sb, ['extension', 'install', 'manypkg@many'], env);
+    expect(exact.code, exact.stderr).toBe(0);
+    expect(exact.stdout).toContain('  fetch: 10000 files, ');
+    expect(existsSync(join(pickedTree(sb, source, c1, 'manypkg'), 'manifest'))).toBe(true);
     const clone = join(metaRoot(sb, 'https://github.com/owner/manycat'), c1, 'manycat');
     expect(existsSync(join(clone, '.git'))).toBe(true);
     expect(readdirSync(clone).filter((n) => n !== '.git')).toEqual([]);
-    expect(objects(clone, 'names')).not.toContain(many.raw('v1:manypkg/data/f0.txt'));
+    expect(objects(clone, 'names')).toContain(many.raw('v1:v[1]/manypkg/data/f0.txt'));
+    // one more file makes 10,001; the next tag's install must refuse before fetching its content
+    writeFileSync(join(many.src, folder, 'data', 'f9998.txt'), 'x');
+    many.commit('two');
+    many.tag('v2');
+    many.push();
+    const c2 = many.sha('v2');
+    put(confPath(sb), 'catalog.official: none\ncatalog.many: owner/manycat@v2\n');
+    const over = await run(sb, ['extension', 'install', 'manypkg@many'], env);
+    expect([over.code, over.stdout]).toEqual([1, '']);
+    expect(over.stderr).toContain("the entry 'manypkg' holds 10001 files, over the 10,000 file limit");
+    expect(existsSync(pickedTree(sb, `owner/manycat/${folder}@v2`, c2, 'manypkg'))).toBe(false);
+    const clone2 = join(metaRoot(sb, 'https://github.com/owner/manycat'), c2, 'manycat');
+    expect(existsSync(join(clone2, '.git'))).toBe(true);
+    expect(readdirSync(clone2).filter((n) => n !== '.git')).toEqual([]);
+    expect(objects(clone2, 'names')).not.toContain(many.raw('v2:v[1]/manypkg/data/f0.txt'));
+  });
+
+  it('a manifest of exactly 1 MiB reads and one byte over refuses naming the size', async () => {
+    const base = stage('posix', 'catalog-meta-manifest-cap');
+    const cap = makeRepo(base, 'capcat');
+    const manifest = (size: number, name: string): string => {
+      const tail = `# part: module modules/${name}\n# version: 1.0.0\n# kind: feature\n`;
+      const head = '# summary: ';
+      return head + 'x'.repeat(size - tail.length - head.length - 1) + '\n' + tail;
+    };
+    writeExt(join(cap.src, 'edgepkg'), 'edgepkg');
+    writeFileSync(join(cap.src, 'edgepkg', 'manifest'), manifest(1_048_576, 'edgepkg'));
+    writeExt(join(cap.src, 'overpkg'), 'overpkg');
+    writeFileSync(join(cap.src, 'overpkg', 'manifest'), manifest(1_048_577, 'overpkg'));
+    put(join(cap.src, 'catalog'), 'edgepkg ./edgepkg exactly one MiB\noverpkg ./overpkg one byte over\n');
+    cap.commit('one');
+    cap.tag('v1');
+    cap.makeBare();
+    mapGitHub(cap, 'https://github.com/owner/capcat');
+    const sb = stage('posix', 'catalog-meta-manifest-cap-sb');
+    put(confPath(sb), 'catalog.official: none\ncatalog.cap: owner/capcat@v1\n');
+    const env = { CTX_CACHE: cache(sb), ...cap.env };
+    const c1 = cap.sha('v1');
+    const exact = await run(sb, ['extension', 'info', 'edgepkg@cap', '--fetch'], env);
+    expect(exact.code, exact.stderr).toBe(0);
+    expect(exact.stdout).toContain('version: 1.0.0');
+    expect(exact.stdout).toContain(`cached: ${c1}`);
+    const over = await run(sb, ['extension', 'info', 'overpkg@cap', '--fetch'], env);
+    expect([over.code, over.stdout]).toEqual([1, '']);
+    expect(over.stderr).toContain("the extension 'overpkg' manifest file is 1048577 bytes, over the 1 MiB limit");
+  });
+
+  it('a manifest-only info refuses --probe with a declared probe and names the install that fetches the tree', async () => {
+    const base = stage('posix', 'catalog-meta-probe-refusal');
+    const probe = makeRepo(base, 'probecat');
+    writeExt(join(probe.src, 'probepkg'), 'probepkg');
+    put(join(probe.src, 'probepkg', 'manifest'), '# summary: probepkg fixture\n# version: 1.0.0\n# kind: feature\n# part: module modules/probepkg\n# probe: scripts/probe\n');
+    put(join(probe.src, 'catalog'), 'probepkg ./probepkg A declared probe\n');
+    probe.commit('one');
+    probe.tag('v1');
+    probe.makeBare();
+    mapGitHub(probe, 'https://github.com/owner/probecat');
+    const sb = stage('posix', 'catalog-meta-probe-refusal-sb');
+    put(confPath(sb), 'catalog.official: none\ncatalog.p: owner/probecat@v1\n');
+    const env = { CTX_CACHE: cache(sb), ...probe.env };
+    const r = await run(sb, ['extension', 'info', 'probepkg@p', '--fetch', '--probe'], env);
+    expect([r.code, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain('--probe runs the declared probe from the extension tree; info --fetch reads only the manifest');
+    expect(r.stderr).toContain('install the extension first and probe the installed copy');
+    const read = await run(sb, ['extension', 'info', 'probepkg@p', '--fetch'], env);
+    expect(read.code, read.stderr).toBe(0);
+    expect(read.stdout).toContain('version: 1.0.0');
+    expect(read.stdout).toContain('probe: not run');
   });
 });

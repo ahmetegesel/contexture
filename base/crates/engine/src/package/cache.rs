@@ -201,11 +201,12 @@ fn length_of(headers: &[u8]) -> Option<u64> {
 }
 
 /// The archive's declared length, read with one HEAD request before its download: curl's headers
-/// on stdout, else wget's server response on stderr. None when neither tool can answer or the
-/// server names no length; the download still runs.
+/// on stdout, else wget's server response on stderr; a redirect is followed, so the final
+/// response's length is read, not the redirect's. None when neither tool can answer or the server
+/// names no length; the download still runs.
 fn head_length(url: &[u8]) -> Option<u64> {
     if let Some(found) = which(b"curl") {
-        let mut c = command(&found.path, &[b"-fsSI", b"--", url]);
+        let mut c = command(&found.path, &[b"-fsSIL", b"--", url]);
         c.stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null());
         if let Ok(ch) = super::spawn(&mut c) {
