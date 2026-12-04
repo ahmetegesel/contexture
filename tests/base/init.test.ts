@@ -1,0 +1,306 @@
+import { existsSync, lstatSync, readFileSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, inject, it } from 'vitest';
+import { exec } from '../support/exec';
+import { NATIVE_BINARY } from '../support/native';
+import { ROOT } from '../support/root';
+import { sandbox } from '../support/sandbox';
+import { put, treeState } from '../support/tree';
+
+const VERSION = readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(/^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m)?.[1] ?? '';
+
+// ctx init on Windows lands in v0.91.0; the hosted Windows runs are cargo only until then, and a
+// local Windows vitest run skips these cases by this suite gate
+const suite = process.platform === 'win32' ? describe.skip : describe.concurrent;
+
+const BLOCK_LF = [
+  '# contexture: begin LF line endings',
+  '.contexture/** text=auto eol=lf',
+  '/AGENTS.md text=auto eol=lf',
+  '/AGENTS.workspace.md text=auto eol=lf',
+  '/AGENTS.local.md text=auto eol=lf',
+  '/CLAUDE.md text=auto eol=lf',
+  '/GEMINI.md text=auto eol=lf',
+  '# contexture: end LF line endings',
+].join('\n') + '\n';
+
+// the test harness and every child it starts see the sandbox root as the drawer ceiling, so the
+// enclosing-drawer walk stops below the live workspace's own drawer
+const ceiling = (): string => inject('sandboxRoot');
+
+const init = (sb: string, args: readonly string[] = [], env: Record<string, string> = {}) =>
+  exec(NATIVE_BINARY, ['init', ...args], { cwd: sb, env: { CTX_CEILING_DIRECTORIES: ceiling(), ...env } });
+
+const boot = (sb: string, args: readonly string[]) =>
+  exec('./.contexture/ctx', args, { cwd: sb, env: { CTX_CEILING_DIRECTORIES: ceiling() } });
+
+// the drawer entry the phase C lookup will serve from PATH: the boot proof places it itself
+const drawerEntry = (sb: string): void => {
+  const entry = join(sb, '.contexture/ctx');
+  if (!existsSync(entry)) symlinkSync(NATIVE_BINARY, entry);
+};
+
+function catalogExt(sb: string, name: string, extraManifest = ''): string {
+  const root = join(sb, '.contexture/catalog', name);
+  put(join(root, 'manifest'), `# summary: the ${name} test extension\n# version: 1.0.0\n# kind: feature\n# part: module modules/${name}\n${extraManifest}`);
+  put(
+    join(root, '.contexture/extensions/modules', name, 'module'),
+    `# summary: the ${name} test module\n# version: 1.0.0\n# command: hello scripts/hello\n# description:\n# A test module.\n`,
+  );
+  put(join(root, '.contexture/extensions/modules', name, 'help/hello'), 'summary: say hello\n');
+  put(join(root, '.contexture/extensions/modules', name, 'scripts/hello'), '#!/bin/sh\necho hello\n', 0o755);
+  return root;
+}
+
+const configText = (sb: string): string => readFileSync(join(sb, '.contexture/config'), 'utf8');
+const loaderText = (sb: string): string => readFileSync(join(sb, 'AGENTS.md'), 'utf8');
+
+suite('ctx init: the fresh workspace', () => {
+  it('writes the loader, the drawer, the configuration, the onboarding and the LF block, composes, installs the chosen extension, and boots', async () => {
+    const sb = sandbox('init-fresh');
+    catalogExt(sb, 'testext');
+
+    const r = await init(sb, ['--extensions=testext']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain(`Contexture ${VERSION} installed`);
+    expect(r.stdout).toContain('extensions installed: testext');
+
+    const loader = loaderText(sb);
+    expect(loader.startsWith(`# contexture v${VERSION}`)).toBe(true);
+    expect(loader).toContain('ctx compose');
+    expect(loader).not.toContain('.contexture/ctx');
+
+    expect(configText(sb).split('\n').slice(0, 2)).toEqual([
+      'record.format: 1',
+      `catalog.official: ahmetegesel/contexture/extensions@v${VERSION}`,
+    ]);
+    for (const rel of [
+      '.contexture/laws/core.md',
+      '.contexture/modules/unit/module',
+      '.contexture/modules/unit/laws',
+      '.contexture/modules/unit/data',
+      '.contexture/modules/store/module',
+      '.contexture/modules/store/laws',
+      '.contexture/modules/store/data',
+      '.contexture/modules/lane/module',
+      '.contexture/modules/lane/laws',
+      '.contexture/modules/rhythm/module',
+      '.contexture/storage/config',
+      '.contexture/ONBOARDING.md',
+      '.contexture/extensions/modules/testext/module',
+      'AGENTS.generated.md',
+    ]) {
+      expect(existsSync(join(sb, rel)), rel).toBe(true);
+    }
+    expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).toContain('@module unit');
+    expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).not.toContain('.contexture/ctx');
+    expect(configText(sb)).toContain('extension.testext:');
+    expect(readFileSync(join(sb, '.gitattributes'), 'utf8')).toBe(BLOCK_LF);
+
+    // the storage and unit data entries are links to the running binary, never copies
+    for (const rel of [
+      '.contexture/storage/scripts/driver-resolver',
+      '.contexture/storage/scripts/store-data',
+      '.contexture/storage/scripts/store-clear',
+      '.contexture/storage/scripts/store-move',
+      '.contexture/storage/scripts/driver-behavior',
+      '.contexture/storage/drivers/posix/driver',
+      '.contexture/modules/unit/scripts/data',
+    ]) {
+      expect(lstatSync(join(sb, rel)).isSymbolicLink(), rel).toBe(true);
+    }
+    expect(existsSync(join(sb, '.contexture/ctx')), 'the drawer carries no ctx entry').toBe(false);
+
+    drawerEntry(sb);
+    expect((await boot(sb, ['compose', '--check'])).code).toBe(0);
+    const help = await boot(sb, ['help']);
+    expect(help.stdout).toContain('unit');
+    expect((await boot(sb, ['unit', 'bootstrap', 'boot', 'the boot probe unit'])).code).toBe(0);
+    expect((await boot(sb, ['unit', 'record', 'boot', '--what="hello"'])).code).toBe(0);
+    let load = '';
+    for (let page = 1; page <= 4; page++) {
+      const r = await boot(sb, ['unit', 'load', 'boot', ...(page === 1 ? [] : [String(page)])]);
+      expect(r.code, r.stderr).toBe(0);
+      load += r.stdout;
+      if (load.includes('LOAD COMPLETE')) break;
+    }
+    expect(load).toContain('LOAD COMPLETE');
+    const hello = await boot(sb, ['testext', 'hello']);
+    expect(hello.code, hello.stderr).toBe(0);
+    expect(hello.stdout).toBe('hello\n');
+  });
+
+  it('seeds the LF block into a planted .gitattributes with other lines and one already holding the block, keeping the other bytes', async () => {
+    const sb = sandbox('init-lf-present');
+    const original = `*.txt text\n# a comment\n${BLOCK_LF}*.bin binary\n`;
+    put(join(sb, '.gitattributes'), original);
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(readFileSync(join(sb, '.gitattributes'), 'utf8')).toBe(original);
+  });
+
+  it('creates an absent .gitattributes holding the block', async () => {
+    const sb = sandbox('init-lf-absent');
+    expect(existsSync(join(sb, '.gitattributes'))).toBe(false);
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(readFileSync(join(sb, '.gitattributes'), 'utf8')).toBe(BLOCK_LF);
+  });
+
+  it('refuses a half block naming the .gitattributes and writes no workspace', async () => {
+    const sb = sandbox('init-lf-half');
+    put(join(sb, '.gitattributes'), '*.txt text\n# contexture: begin LF line endings\n');
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('.gitattributes');
+    expect(r.stderr).toContain('end line');
+    expect(existsSync(join(sb, 'AGENTS.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/config'))).toBe(false);
+  });
+
+  it('appends the block in a CRLF file own line ending and keeps the other bytes', async () => {
+    const sb = sandbox('init-lf-crlf');
+    const original = '*.txt text\r\n*.bin binary\r\n';
+    put(join(sb, '.gitattributes'), original);
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code, r.stderr).toBe(0);
+    const got = readFileSync(join(sb, '.gitattributes'), 'latin1');
+    expect(got.startsWith(original)).toBe(true);
+    expect(got.slice(original.length)).toBe(BLOCK_LF.replace(/\n/g, '\r\n'));
+  });
+});
+
+suite('ctx init: the guards', () => {
+  it('refuses inside an enclosing drawer naming it', async () => {
+    const root = sandbox('init-enclosing');
+    const drawer = join(root, 'drawer');
+    put(join(drawer, '.contexture/config'), 'record.format: 1\n');
+    const target = join(drawer, 'sub');
+    put(join(target, 'keep.txt'), 'x\n');
+    const r = await init(target, ['--extensions=none']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain(drawer);
+    expect(r.stderr).toContain('inside');
+    expect(existsSync(join(target, 'AGENTS.md'))).toBe(false);
+  });
+
+  it('points a shell-era drawer at ctx migrate', async () => {
+    const sb = sandbox('init-shell-era');
+    put(join(sb, '.contexture/config'), 'storage.driver: posix\n');
+    put(join(sb, '.contexture/ctx'), '#!/bin/sh\n', 0o755);
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('ctx migrate');
+    expect(r.stderr).toContain('shell-era');
+  });
+
+  it('refuses a second init on an initialized workspace naming its record format', async () => {
+    const sb = sandbox('init-second');
+    expect((await init(sb, ['--extensions=none'])).code).toBe(0);
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('already');
+    expect(r.stderr).toContain('record format 1');
+  });
+
+  it('preserves a non-contexture AGENTS.md and stages the loader beside it', async () => {
+    const sb = sandbox('init-preserve');
+    const mine = '# my rules\n\nkeep this.\n';
+    put(join(sb, 'AGENTS.md'), mine);
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(readFileSync(join(sb, 'AGENTS.md'), 'utf8')).toBe(mine);
+    const staged = readFileSync(join(sb, '.contexture/tmp/AGENTS.loader.md'), 'utf8');
+    expect(staged.startsWith(`# contexture v${VERSION}`)).toBe(true);
+    expect(staged).toContain('ctx compose');
+    expect(r.stdout).toContain('staged at .contexture/tmp/AGENTS.loader.md');
+  });
+
+  it('replaces an existing contexture loader', async () => {
+    const sb = sandbox('init-replace');
+    put(join(sb, 'AGENTS.md'), '# contexture v0.0.1: the base loader; old\n');
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(loaderText(sb).startsWith(`# contexture v${VERSION}`)).toBe(true);
+    expect(existsSync(join(sb, '.contexture/tmp/AGENTS.loader.md'))).toBe(false);
+  });
+
+  it('preserves an AGENTS.md symlink and stages the loader', async () => {
+    const outside = sandbox('init-symlink-outside');
+    const target = join(outside, 'rules.md');
+    const mine = '# linked rules\n';
+    put(target, mine);
+    const sb = sandbox('init-symlink');
+    symlinkSync(target, join(sb, 'AGENTS.md'));
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(lstatSync(join(sb, 'AGENTS.md')).isSymbolicLink()).toBe(true);
+    expect(readFileSync(target, 'utf8')).toBe(mine);
+    expect(existsSync(join(sb, '.contexture/tmp/AGENTS.loader.md'))).toBe(true);
+  });
+});
+
+suite('ctx init: the flags and the pause', () => {
+  it('--dry-run prints the plan and writes nothing', async () => {
+    const sb = sandbox('init-dry');
+    await exec(NATIVE_BINARY, ['--version'], { cwd: sb });
+    const before = treeState(sb);
+    const r = await init(sb, ['--dry-run', '--extensions=none']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('dry-run');
+    expect(r.stdout).toContain('record.format: 1');
+    expect(treeState(sb)).toBe(before);
+  });
+
+  it('a declined Proceed writes nothing and exits 0', async () => {
+    const sb = sandbox('init-decline');
+    const tty = sandbox('init-decline-tty');
+    put(join(tty, 'answer'), 'n\n');
+    await exec(NATIVE_BINARY, ['--version'], { cwd: sb });
+    const before = treeState(sb);
+    const r = await init(sb, [], { CTX_INSTALL_TTY: join(tty, 'answer') });
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('Proceed?');
+    expect(r.stdout).toContain('Installation cancelled.');
+    expect(treeState(sb)).toBe(before);
+  });
+
+  it('--non-interactive skips the pause and never opens the tty seam', async () => {
+    const sb = sandbox('init-noninteractive');
+    const r = await init(sb, ['--non-interactive'], { CTX_INSTALL_TTY: join(sb, 'no-such-tty') });
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).not.toContain('Proceed?');
+    expect(r.stderr).not.toContain('no interactive terminal');
+    expect(existsSync(join(sb, 'AGENTS.md'))).toBe(true);
+    expect(configText(sb)).not.toContain('extension.');
+  });
+
+  it('falls back to core only with its notice on a headless run', async () => {
+    const sb = sandbox('init-headless');
+    const r = await init(sb, [], { CTX_INSTALL_TTY: join(sb, 'no-such-tty') });
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stderr).toContain('no interactive terminal; installing core only');
+    expect(existsSync(join(sb, 'AGENTS.md'))).toBe(true);
+    expect(configText(sb)).not.toContain('extension.');
+  });
+
+  it('accepts the old --plugins spelling and the separated --dir form', async () => {
+    const sb = sandbox('init-flags');
+    catalogExt(sb, 'testext');
+    const r = await init(sb, ['--plugins', 'testext', '--dir', sb]);
+    expect(r.code, r.stderr).toBe(0);
+    expect(configText(sb)).toContain('extension.testext:');
+  });
+
+  it('a failing extension install leaves no half workspace', async () => {
+    const sb = sandbox('init-failing-ext');
+    catalogExt(sb, 'bad', '# needs: definitely-not-a-program\n');
+    const r = await init(sb, ['--extensions=bad']);
+    expect(r.code).not.toBe(0);
+    expect(r.stderr).toContain('bad');
+    expect(existsSync(join(sb, 'AGENTS.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/config'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/catalog/bad/manifest'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/extensions'))).toBe(false);
+  });
+});
