@@ -44,7 +44,7 @@ DOCS_RETRIES=5
 # install under an alias names itself), the workspace root as the verbs resolve it
 # (DOCS_WORKSPACE_ROOT, then CTX_ROOT, then the walk up to the .contexture drawer's
 # parent), and the ctx runtime the private data doorway runs through (CTX_BIN when the
-# engine exported it, else the runtime at the workspace root).
+# engine exported it, else ctx on the PATH).
 docs_io_init() {
   DOCS_MODULE=${1%/*}
   DOCS_MODULE=${DOCS_MODULE##*/}

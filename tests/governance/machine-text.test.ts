@@ -22,7 +22,20 @@ const FILE_ALLOW: readonly [file: string, why: string][] = [
 ];
 
 // workspace-migrate's shell-era refusal lines join this list as exact rows, each with its reason.
-const ROW_ALLOW: readonly [file: string, line: string, why: string][] = [];
+// The repository test guide's dev placement is the same exactness: it names the build output the
+// suite stages, which is not shipped text, and the line must change only through a review.
+const ROW_ALLOW: readonly [file: string, line: string, why: string][] = [
+  [
+    'tests/README.md',
+    "The product is a native binary (the engine and the storage core) under the modules' POSIX sh and system awk scripts, and its failures are quiet: one edited filter branch, record rule, or lock path silently changes what every unit sees, and nothing errors when it does. This folder is the regression net: vitest projects written in TypeScript that run the shipped product as child processes, staged from `base/` and `extensions/` exactly as shipped, one area per project, so a change runs the tests of its own area in seconds and the whole suite before a release. The subject under test is the shipped core: every project stages the base runtime (`base/.contexture/ctx`) and its modules, never the live drawer; the extension projects exercise each extension's own copy under `extensions/<name>/`, never the adopted copy in the live drawer, because the two drift. Every test stages its sandbox under the workspace's gitignored `.contexture/tmp/` (one run root per project run, a fresh folder per sandbox, never a fixed name) and keeps its locks, stores, and scratch inside it, because the files of a run execute in parallel and two runs may share the host.",
+    'the repository test guide names the dev build placement the suite stages, outside the machine shape',
+  ],
+  [
+    'tests/README.md',
+    "- A law change (the core source, a module's laws or description, the composer, the loader) runs `bun run test:laws`; a loader or core-source change also runs `bun run test:governance` (the loader section census), and a composer change also `bun run test:engine`, whose `ctx compose` builtin cases pin the composer's usage refusal and its help; a change to a law source, and the release's own version stamp (line 1 of `base/AGENTS.md` and of the core source), regenerates `tests/laws/fixtures/base-only.golden` with the compose, never by hand: from the repository root, after `bun run build:native` from `tests/`, `base/.contexture/ctx compose && cp base/AGENTS.generated.md tests/laws/fixtures/base-only.golden` (`base/` composes the same inputs as the staged sandbox, and `base/AGENTS.generated.md` is gitignored; the project's base-only byte comparison and its golden-version check both read the golden), while an extension version bump moves no golden.",
+    'the golden regeneration names the dev build placement; the command must run as written',
+  ],
+];
 
 const EXTENSIONS = kids(join(ROOT, 'extensions'))
   .filter((p) => statSync(p).isDirectory())
@@ -215,8 +228,12 @@ describe.concurrent('the machine text census: no shipped agent-facing surface na
     expect(short.files).toBeLessThan(FLOOR_FILES);
   });
 
-  it('the future shell-era row seam is exact and empty today', () => {
-    expect(ROW_ALLOW).toEqual([]);
+  it('the exact rows are exact: the test guide dev placement is allowed, a changed line and a shell era line read red', () => {
+    expect(ROW_ALLOW.map(([file]) => file)).toEqual(['tests/README.md', 'tests/README.md']);
+    for (const [file, line] of ROW_ALLOW) {
+      expect(fileHits(file, line)).toEqual({ flagged: 1, remainder: [] });
+      expect(fileHits(file, `${line} changed`).remainder).toHaveLength(1);
+    }
     expect(fileHits('docs/modules.md', 'a shell era line at .contexture/ctx').remainder).toHaveLength(1);
   });
 
