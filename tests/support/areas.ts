@@ -51,6 +51,8 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   // the root LF setting and the deny-by-default ignore file: the governance LF line endings cases pin the one and read the other's whitelist
   ['.gitattributes', ['governance']],
   ['.gitignore', ['governance']],
+  // the Rust toolchain pin: the governance workflow census reads it and the gate's Windows check runs under it
+  ['rust-toolchain.toml', ['governance']],
   // the hosted workflows: the governance workflow census reads them
   ['.github/workflows/*', ['governance']],
 ];

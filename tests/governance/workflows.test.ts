@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { projectsOf } from '../support/areas';
 import { versionOf } from '../support/laws';
 import { TRIPLES, UNIX_TRIPLES, WINDOWS_TRIPLES } from '../support/release';
 import { ROOT } from '../support/root';
@@ -385,6 +386,19 @@ describe.concurrent('the toolchain pin', () => {
 
   it('the root rust-toolchain.toml pins 1.93 with rustfmt, clippy, and the x86_64-pc-windows-msvc target', () => {
     expect(toolchainPin(pin)).toEqual([]);
+  });
+
+  it.skipIf(!atTop())('the pin is a tracked, whitelisted root file, and a pin-only change selects the governance project that reads it', () => {
+    expect(git(ROOT, 'ls-files', TOOLCHAIN).stdout.trim()).toBe(TOOLCHAIN);
+    expect(git(ROOT, 'check-ignore', '-q', '--no-index', TOOLCHAIN).status).toBe(1);
+    expect(projectsOf(TOOLCHAIN)).toContain('governance');
+    const planted = sandbox('toolchain-ignored');
+    expect(git(planted, 'init', '-q').status).toBe(0);
+    writeFileSync(join(planted, TOOLCHAIN), pin);
+    writeFileSync(join(planted, '.gitignore'), text(join(ROOT, '.gitignore')).replace(/^!rust-toolchain\.toml\n/m, ''));
+    expect(git(planted, 'check-ignore', '-q', '--no-index', TOOLCHAIN).status).toBe(0);
+    writeFileSync(join(planted, '.gitignore'), text(join(ROOT, '.gitignore')));
+    expect(git(planted, 'check-ignore', '-q', '--no-index', TOOLCHAIN).status).toBe(1);
   });
 
   it('null check: a changed channel, a missing component, and a missing target read red', () => {
