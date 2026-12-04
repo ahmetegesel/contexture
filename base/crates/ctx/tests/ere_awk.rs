@@ -4,6 +4,8 @@
 //! generated lines, each line's verdict read from `$0 ~ ENVIRON["P"]` as the shell engine's
 //! selection read it.
 
+// clippy reads the file as test code, so the test allowances cover its helper functions
+#![cfg(test)]
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};

@@ -1,6 +1,8 @@
 //! The store-data entry when its answer cannot reach the reader: an output that refuses the
 //! write answers rc 2 with one refusal line, never rc 0 with the answer lost, and a broken pipe
 //! ends the process by SIGPIPE, as both ended the shell reader's awk.
+// clippy reads the file as test code, so the test allowances cover its helper functions
+#![cfg(test)]
 #![cfg(unix)]
 
 use std::fs;

@@ -14,7 +14,8 @@ license = "MIT"
 publish = false
 
 # the adopted lint set: every group and single lint at deny, the end state of phase one's
-# ratchet; the record's P1 lane report carries the reasons and the measured baseline
+# ratchet and phase two's panic promotion; the P1 and P2 lane reports carry the reasons and
+# the measured zeros
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 unused_imports = "deny"
@@ -35,6 +36,11 @@ missing_safety_doc = "deny"
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+panic_in_result_fn = "deny"
 print_stdout = "deny"
 mem_forget = "deny"
 allow_attributes = "deny"

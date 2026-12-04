@@ -1,5 +1,7 @@
 //! The binary's dispatch: an invoked name no placed entry carries refuses with one line naming
 //! the entries and rc 2, before any drawer or argument is read.
+// clippy reads the file as test code, so the test allowances cover its helper functions
+#![cfg(test)]
 #![cfg(unix)]
 
 use std::fs;

@@ -3,6 +3,8 @@
 //! dispatch of a declared program with its fixed arguments and {module}, point hooks in
 //! manifest line order with block mode, and filters selected through their rules file. A
 //! script's header declares nothing.
+// clippy reads the file as test code, so the test allowances cover its helper functions
+#![cfg(test)]
 #![cfg(unix)]
 
 use std::fs;

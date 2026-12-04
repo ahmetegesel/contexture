@@ -2,6 +2,8 @@
 //! the native configuration owner, for a module with no code and a module that carries a
 //! command, with its help table and sections, and the two manifest refusals. A module without
 //! the line answers no config verb, and a declared config command without the line still runs.
+// clippy reads the file as test code, so the test allowances cover its helper functions
+#![cfg(test)]
 #![cfg(unix)]
 
 use std::fs;

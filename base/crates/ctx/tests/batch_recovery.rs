@@ -2,6 +2,8 @@
 //! namespace rolls the stage back from its undo log under the namespace lock, then goes on;
 //! a live writer's stage holding its header alone, another namespace's, and a stage holding no
 //! native log stay; a stage holding records under a live pid refuses the write and stays.
+// clippy reads the file as test code, so the test allowances cover its helper functions
+#![cfg(test)]
 #![cfg(any(unix, windows))]
 
 use std::fs;

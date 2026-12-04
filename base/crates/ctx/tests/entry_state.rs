@@ -2,6 +2,8 @@
 //! they replace: a closed stdout refuses the answer rc 2, a closed stdin refuses a payload rc 2,
 //! an ignored SIGPIPE stays ignored through the exec of the driver, and a signal blocked on entry
 //! stays blocked, never trapped.
+// clippy reads the file as test code, so the test allowances cover its helper functions
+#![cfg(test)]
 #![cfg(unix)]
 
 use std::fs;

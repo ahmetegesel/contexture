@@ -1,6 +1,9 @@
 //! The text views over the compliance answers: every view the shell renderer printed the same
 //! bytes in process, the load's write scope trailer included.
 
+// clippy reads the file as test code, so the test allowances cover its helper functions
+#![cfg(test)]
+
 use std::path::PathBuf;
 
 use ctx_record::views::{render, Inputs};
@@ -23,8 +26,7 @@ fn expected(name: &str) -> Vec<u8> {
 fn view(view: &str, inp: Inputs, flat: &[u8]) -> Result<Answer, Fail> {
     let mut inp = inp;
     inp.view = view.as_bytes().to_vec();
-    let flat = ctx_storage::json::flatten(flat)
-        .unwrap_or_else(|e| panic!("the answer flattens: {}", String::from_utf8_lossy(&e)));
+    let flat = ctx_storage::json::flatten(flat).map_err(|e| (e, 2))?;
     match render(&flat, &inp) {
         Ok(r) => Ok((r.out, r.err, r.rc)),
         Err(f) => Err((f.stderr, f.rc)),
