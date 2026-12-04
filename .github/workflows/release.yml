@@ -1,7 +1,8 @@
 # the release: on a v* tag, the native ctx built for each shipped platform, its archive
-# assembled by bun run release:archive, then one Release on the tag, made a draft with every
-# archive and SHA256SUMS attached and published once all are there; dispatched with build_only
-# (the default), it builds the archives as run artifacts and publishes nothing
+# assembled by bun run release:archive and its bare asset beside it, then one Release on the
+# tag, made a draft with every archive, bare asset, and SHA256SUMS attached and published once
+# all are there; dispatched with build_only (the default), it builds the archives as run
+# artifacts and publishes nothing
 name: release
 
 on:
@@ -26,14 +27,17 @@ jobs:
         include:
           - triple: aarch64-apple-darwin
             runner: macos-latest
+            smoke: true
           # cross built on the arm64 runner by Xcode's linker
           - triple: x86_64-apple-darwin
             runner: macos-latest
           # static, linked by the rust-lld the toolchain bundles
           - triple: x86_64-unknown-linux-musl
             runner: ubuntu-latest
+            smoke: true
           - triple: aarch64-unknown-linux-musl
             runner: ubuntu-24.04-arm
+            smoke: true
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
@@ -77,6 +81,10 @@ jobs:
           else
             shasum -a 256 "contexture-${{ matrix.triple }}" >> SHA256SUMS
           fi
+      - name: smoke the machine install
+        if: matrix.smoke
+        working-directory: tests
+        run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}
       - uses: actions/upload-artifact@v7
         with:
           name: contexture-${{ matrix.triple }}
@@ -148,9 +156,9 @@ jobs:
           else
             shasum -a 256 "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS
           fi
-      - name: smoke the archive
+      - name: smoke the machine installer
         working-directory: tests
-        run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.tar.gz
+        run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.exe
       - uses: actions/upload-artifact@v7
         with:
           name: contexture-${{ matrix.triple }}
@@ -168,16 +176,16 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NOTES: |
-        The native ctx for each platform: run install.sh (see the README), or download the archive for your platform with SHA256SUMS, check the sum, and follow the Updating guide in docs/adoption.md. What changed is in CHANGELOG.md.
+        The native ctx for each platform: run install.sh (see the README) to place ctx on the PATH and run ctx init in a workspace, or download the archive for a pinned tag (manual extraction). A drawer built before v0.90.0 is format 0 and runs ctx migrate to move. What changed is in CHANGELOG.md.
 
-        Each platform also carries its bare ctx binary beside the archive (contexture-<triple>, contexture-<triple>.exe on Windows); install.sh downloads that asset from releases/latest/download, checks it against SHA256SUMS, and places it on the PATH.
+        Each platform also carries its bare ctx binary beside the archive (contexture-<triple>, contexture-<triple>.exe on Windows); install.sh downloads that asset from releases/latest/download, checks it against SHA256SUMS, and places it on the PATH. The archive is the manual extraction artifact, never the workspace setup path.
 
         - macOS arm64 (aarch64-apple-darwin): verified, the whole suite on this platform
         - macOS x86_64 (x86_64-apple-darwin): unverified, built but never run by a test
         - Linux x86_64 (x86_64-unknown-linux-musl, static): unverified, built but never run by a test
         - Linux arm64 (aarch64-unknown-linux-musl, static): unverified, built but never run by a test
 
-        On Windows, install from the per platform archive under Git Bash, with Git for Windows installed.
+        On Windows, install the bare asset under Git Bash with Git for Windows installed; ctx init and ctx migrate on Windows land in v0.91.0, so a new Windows workspace waits for it.
     steps:
       - uses: actions/download-artifact@v8
         with:

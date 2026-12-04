@@ -178,9 +178,10 @@ describe.concurrent('an inner vitest run reports the coverage per corpus doc and
     const empty = sandbox('rules-no-drawer');
     const none = await inner('rules-skip-drawer', empty);
     expect(none.r.code, none.r.stdout + none.r.stderr).toBe(0);
-    expect(none.r.stdout).toContain(`rules: skipped, needs the live drawer's ctx at ${empty}/.contexture/ctx, absent in a worktree and a fresh clone (VITEST_CORPUS_ROOT names a workspace root that holds one)\n`);
+    const need = `a ctx for the corpus at ${empty}: set CTX_BIN, put the machine ctx on the PATH, or hold a pre-v0.90.0 engine entry (VITEST_CORPUS_ROOT names a workspace root whose drawer it reads)`;
+    expect(none.r.stdout).toContain(`rules: skipped, needs ${need}\n`);
     expect(none.r.stdout).not.toContain('covered');
-    expect(none.json).toEqual({ status: 'skipped', need: `the live drawer's ctx at ${empty}/.contexture/ctx, absent in a worktree and a fresh clone (VITEST_CORPUS_ROOT names a workspace root that holds one)` });
+    expect(none.json).toEqual({ status: 'skipped', need });
     const unmarked = await inner('rules-skip-marker', drawer('rules-unmarked', { index: INDEX.replace('index complete: 3 entries\n', ''), alpha: ALPHA, beta: BETA, gamma: GAMMA }));
     expect(unmarked.r.code).toBe(0);
     expect(unmarked.r.stdout).toContain('rules: skipped, needs ctx docs query --index to end with its index complete marker\n');

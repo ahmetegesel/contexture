@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { accessSync, constants, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import type { Reporter, TestModule, TestRunEndReason, Vitest } from 'vitest/node';
 import { ROOT } from './root';
 
@@ -110,27 +110,55 @@ export function reasonsTable(text: string): Reasons {
   return { reasons, malformed };
 }
 
-function ctx(root: string, args: readonly string[]): Promise<{ code: number; stdout: string }> {
+function ctx(bin: string, root: string, args: readonly string[]): Promise<{ code: number; stdout: string }> {
   const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', LC_ALL: 'C' };
   return new Promise((done) => {
-    execFile(join(root, '.contexture/ctx'), args, { cwd: root, env, timeout: 60_000, maxBuffer: 1 << 26 }, (error, stdout) => {
+    execFile(bin, args, { cwd: root, env, timeout: 60_000, maxBuffer: 1 << 26 }, (error, stdout) => {
       done({ code: error ? (typeof error.code === 'number' ? error.code : -1) : 0, stdout });
     });
   });
 }
 
-export async function readCorpus(root: string): Promise<Corpus | Need> {
-  const bin = join(root, '.contexture/ctx');
-  try {
-    accessSync(bin, constants.X_OK);
-  } catch {
-    return { need: `the live drawer's ctx at ${bin}, absent in a worktree and a fresh clone (${CORPUS_ROOT_ENV} names a workspace root that holds one)` };
+function onPath(): string | undefined {
+  const name = process.platform === 'win32' ? 'ctx.exe' : 'ctx';
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    const p = join(dir, name);
+    try {
+      accessSync(p, constants.X_OK);
+      return p;
+    } catch {
+      // the next folder
+    }
   }
-  const index = await ctx(root, ['docs', 'query', '--index']);
+  return undefined;
+}
+
+// the corpus reader's ctx: CTX_BIN when set, else a pre-v0.90.0 drawer's engine entry when it
+// holds one (the live drawer is still v0.89.1 at the release gate), else ctx on the PATH
+function corpusBin(root: string): string | Need {
+  if (process.env.CTX_BIN) return process.env.CTX_BIN;
+  const entry = join(root, '.contexture/ctx');
+  if (existsSync(entry)) {
+    try {
+      accessSync(entry, constants.X_OK);
+      return entry;
+    } catch {
+      // an entry that cannot run; fall through to the PATH
+    }
+  }
+  const found = onPath();
+  if (found) return found;
+  return { need: `a ctx for the corpus at ${root}: set CTX_BIN, put the machine ctx on the PATH, or hold a pre-v0.90.0 engine entry (${CORPUS_ROOT_ENV} names a workspace root whose drawer it reads)` };
+}
+
+export async function readCorpus(root: string): Promise<Corpus | Need> {
+  const bin = corpusBin(root);
+  if (typeof bin !== 'string') return bin;
+  const index = await ctx(bin, root, ['docs', 'query', '--index']);
   if (index.code !== 0) return { need: `the live corpus: ctx docs query --index answered rc ${index.code}` };
   const listed = indexEntries(index.stdout);
   if ('need' in listed) return listed;
-  const runs = await Promise.all(listed.entries.map(async (e) => ({ ...e, run: await ctx(root, ['docs', 'query', e.repo, e.slug]) })));
+  const runs = await Promise.all(listed.entries.map(async (e) => ({ ...e, run: await ctx(bin, root, ['docs', 'query', e.repo, e.slug]) })));
   const failed = runs.find((r) => r.run.code !== 0);
   if (failed) return { need: `the live corpus: ctx docs query ${failed.repo} ${failed.slug} answered rc ${failed.run.code}` };
   return { root, docs: runs.map((r) => projectionIds(r.repo, r.slug, r.run.stdout)) };

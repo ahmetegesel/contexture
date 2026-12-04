@@ -25,9 +25,9 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['base/.contexture/modules/store/**', ['store-module', 'base', 'engine', 'laws', 'governance']],
   ['base/.contexture/modules/rhythm/**', ['unit-verbs', 'base', 'packages', 'laws', 'engine', 'integration', 'governance']],
   ['base/.contexture/storage/**', ['drivers', 'unit-record', 'unit-verbs', 'engine', 'base', 'store-module', 'integration', 'driver-smoke', 'docs-discipline', 'packages', 'governance']],
-  // the native ctx's Rust sources: the binary they build is the engine at .contexture/ctx, its
-  // composer included, and is placed at the storage core's paths; the clippy configuration beside
-  // the manifest holds the same build's lint levels
+  // the native ctx's Rust sources: the binary they build is the machine ctx, its composer
+  // included, and the dev tree places it at the engine entry and the seven storage and data
+  // paths; the clippy configuration beside the manifest holds the same build's lint levels
   ['base/Cargo.toml', NATIVE],
   ['base/Cargo.lock', NATIVE],
   ['base/crates/**', NATIVE],
