@@ -507,6 +507,7 @@ write	cache	base/crates/engine/src/package/cache.rs	the staging folder removed a
 write	cache	base/crates/engine/src/package/cache.rs	the archive's extraction folder	if !mkdir_p(&out) {
 write	cache	base/crates/engine/src/package/cache.rs	the cache's version folder	if !mkdir_p(&version) {
 write	cache	base/crates/engine/src/package/cache.rs	the extracted tree moved into the cache	match std::fs::rename(path_of(&out), path_of(&tree)) {
+write	cache	base/crates/engine/src/package/cache.rs	the catalog list file under its source and exact commit, written once its folder stands	mkdir_p(dir) && std::fs::write(path_of(&p), bytes).is_ok()
 launch	tool	base/crates/engine/src/package/cache.rs	the host's curl, wget, tar, or unzip runs the archive step it names	let mut c = Command::new(path_of(program));
 write	cache	base/crates/engine/src/package/git.rs	the cache's scratch folder under the cache root	if !mkdir_p(&q(&[&cache, b"/tmp"])) {
 write	cache	base/crates/engine/src/package/git.rs	the git source's per-run staging folder	let stage = mktemp_dir(&q(&[&cache, b"/tmp/git.", pid.as_bytes(), b"."])).ok_or_else(|| {
@@ -514,6 +515,17 @@ write	cache	base/crates/engine/src/package/git.rs	the staging folder removed aft
 write	cache	base/crates/engine/src/package/git.rs	the git source's commit folder in the extension cache	if !mkdir_p(&version) {
 write	cache	base/crates/engine/src/package/git.rs	the stale or partial clone removed before the new one lands	remove_tree(&tree);
 write	cache	base/crates/engine/src/package/git.rs	the git source's clone moved into the extension cache under its commit	match std::fs::rename(path_of(&repo), path_of(&tree)) {
+write	cache	base/crates/engine/src/package/git.rs	the metadata fetch's staging folder under the cache root	if !mkdir_p(&q(&[cache, b"/tmp"])) {
+write	cache	base/crates/engine/src/package/git.rs	the metadata fetch's per-run staging folder	let stage = mktemp_dir(&q(&[cache, b"/tmp/git.", pid.as_bytes(), b"."])).ok_or_else(|| {
+write	cache	base/crates/engine/src/package/git.rs	the staging folder removed when the clone fails	remove_tree(stage);
+write	cache	base/crates/engine/src/package/git.rs	the staging folder removed when the ref fetch finds nothing	remove_tree(&stage);
+write	cache	base/crates/engine/src/package/git.rs	the staging folder removed when the fetched commit is not the pin	remove_tree(&stage);
+write	cache	base/crates/engine/src/package/git.rs	the metadata clone's key folder under the repository and commit	if !mkdir_p(&q(&[keydir, b"/", &commit])) {
+write	cache	base/crates/engine/src/package/git.rs	the staging folder removed when the key folder cannot be made	remove_tree(&stage);
+write	cache	base/crates/engine/src/package/git.rs	the metadata clone moved into its key under the repository and commit	match std::fs::rename(path_of(&repo), path_of(&tree)) {
+write	cache	base/crates/engine/src/package/git.rs	the staging folder removed when the clone move fails	remove_tree(&stage);
+write	cache	base/crates/engine/src/package/git.rs	the staging folder removed once the metadata clone lands	remove_tree(&stage);
+write	cache	base/crates/engine/src/package/git.rs	the staging folder removed after the source fetch into its key returns	remove_tree(&stage);
 launch	tool	base/crates/engine/src/package/git.rs	the machine's git runs one source fetch step	let mut c = Command::new(path_of(&found.path));
 write	overlay	base/crates/engine/src/package/authoring.rs	the extension source tree ctx extension new writes under the caller's working folder	(dir.is_empty() || mkdir_p(&dir)) && std::fs::write(path_of(full), body).is_ok()
 write	overlay	base/crates/engine/src/package/authoring.rs	the extension source tree a failed new removes	let _ = remove_tree(&dest);
