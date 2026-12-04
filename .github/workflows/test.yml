@@ -32,8 +32,8 @@ jobs:
           bun-version-file: tests/package.json
       - name: the Rust toolchain
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+          rustup toolchain install 1.93 --profile minimal
+          rustup default 1.93
           rustup component add rustfmt clippy
       - name: cargo fmt
         run: cargo fmt --all --check --manifest-path base/Cargo.toml
@@ -89,8 +89,8 @@ jobs:
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
             PATH="$HOME/.cargo/bin:$PATH"
           fi
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+          rustup toolchain install 1.93 --profile minimal
+          rustup default 1.93
           rustup component add rustfmt clippy
       - name: cargo fmt
         run: cargo fmt --all --check --manifest-path base/Cargo.toml

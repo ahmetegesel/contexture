@@ -59,8 +59,8 @@ jobs:
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
             PATH="$HOME/.cargo/bin:$PATH"
           fi
-          rustup toolchain install stable --profile minimal --target ${{ matrix.triple }}
-          rustup default stable
+          rustup toolchain install 1.93 --profile minimal --target ${{ matrix.triple }}
+          rustup default 1.93
       - name: build ctx
         run: cargo build --release --locked --manifest-path base/Cargo.toml --target ${{ matrix.triple }}
         env:
@@ -117,8 +117,8 @@ jobs:
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
             PATH="$HOME/.cargo/bin:$PATH"
           fi
-          rustup toolchain install stable --profile minimal --target ${{ matrix.triple }}
-          rustup default stable
+          rustup toolchain install 1.93 --profile minimal --target ${{ matrix.triple }}
+          rustup default 1.93
       - name: cargo test
         run: cargo test --locked --manifest-path base/Cargo.toml
         env:
