@@ -26,11 +26,11 @@ ships no code.
 Install it on the human's go at the act. The package is a choice, never a default,
 and the onboarding asks for it with no default:
 
-    .contexture/ctx extension install git
+    ctx extension install git
 
 The install recomposes the law layer. Uninstall it on the same go at the act:
 
-    .contexture/ctx extension uninstall git
+    ctx extension uninstall git
 
 The layer returns to its pre-install bytes.
 

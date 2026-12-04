@@ -3,7 +3,7 @@
 contexture is an AI workspace convention that lives inside your repository so coding agents keep exact working continuity across context compactions, session resets, and harness or model switches.
 
 - **Never repeat yourself**: Context windows compact into lossy summaries and fresh chats start cold. contexture preserves the decisions, constraints, open work, and verification proof from earlier turns so your agent picks up right where you left off, even across different harnesses or models.
-- **Built for agents, zero friction for you**: You talk to your coding agent naturally in plain English while the agent drives `.contexture/ctx` under the hood. You never have to memorize CLI flags or maintain notes by hand, though power users can inspect, query, or script the record anytime.
+- **Built for agents, zero friction for you**: You talk to your coding agent naturally in plain English while the agent drives `ctx` under the hood. You never have to memorize CLI flags or maintain notes by hand, though power users can inspect, query, or script the record anytime.
 - **Pluggable by design, lightweight out of the box**: Bring your own storage drivers (each shipped as a driver package whose install moves your record into it), workflow rhythms, command output filters, or modules under one shared convention, or start immediately with the simple zero-dependency POSIX driver shipped by default. No background servers, no API keys, no harness lock-in.
 
 **How a session feels**
@@ -55,18 +55,18 @@ Once adoption closes, prompt your AI agent:
 
 ### Under the hood: what your agent runs
 
-You do not need to memorize commands to use contexture. Your agent drives `.contexture/ctx` automatically on every turn, while power users can run, inspect, or script the same commands directly anytime:
+You do not need to memorize commands to use contexture. Your agent drives `ctx` automatically on every turn, while power users can run, inspect, or script the same commands directly anytime:
 
 ```sh
-.contexture/ctx help --all            # Discover core commands and every installed module's contract
-.contexture/ctx config load           # Assemble effective workspace configuration (read only)
-.contexture/ctx config schema         # Show declared configuration schemas across core and modules
-.contexture/ctx unit list             # List active units and each unit's derived next task
-.contexture/ctx unit load <unit>      # Cold-boot a fresh session onto the unit's live working record
-.contexture/ctx run <command>         # Run a shell command through stream compaction, preserving exit code
+ctx help --all            # Discover core commands and every installed module's contract
+ctx config load           # Assemble effective workspace configuration (read only)
+ctx config schema         # Show declared configuration schemas across core and modules
+ctx unit list             # List active units and each unit's derived next task
+ctx unit load <unit>      # Cold-boot a fresh session onto the unit's live working record
+ctx run <command>         # Run a shell command through stream compaction, preserving exit code
 ```
 
-Run `.contexture/ctx <module> help` for any module's full verb table, or read [The engine](docs/the-engine.md) and [The record](docs/the-record.md) for complete CLI documentation.
+Run `ctx <module> help` for any module's full verb table, or read [The engine](docs/the-engine.md) and [The record](docs/the-record.md) for complete CLI documentation.
 
 ## Updating
 
@@ -74,7 +74,7 @@ Upgrades stay painless because `AGENTS.md` remains a small untouched loader, tea
 
 1. Check [CHANGELOG.md](CHANGELOG.md) from your installed version to the target release tag.
 2. Download the target release's archive for your platform and check it against the release's `SHA256SUMS`, remove the payload paths deleted since your version before the copy, apply the archive's `base/.contexture` and `base/AGENTS.md` without touching workspace-owned state (never `base/Cargo.toml` or `base/crates/` from a checkout), and refresh any updated catalog extensions on explicit human confirmation.
-3. Run `.contexture/ctx compose` and follow the full checklist and payload verification steps in [docs/adoption.md#updating](docs/adoption.md#updating).
+3. Run `ctx compose` and follow the full checklist and payload verification steps in [docs/adoption.md#updating](docs/adoption.md#updating).
 
 ## Core model
 
@@ -94,7 +94,7 @@ contexture grows without forks by composing every module, storage driver, workfl
 - **Rhythms**: Plain-text workflow checklists that govern outcomes and verification gates without imposing rigid bureaucracy. See [Rhythms](docs/rhythms.md).
 - **Subagent lanes**: Isolated dispatch sandboxes managed through `ctx lane` that keep subagent traces out of the main journal and return self-sufficient reports. See [Units and subagents](docs/units-and-lanes.md).
 - **Overlays**: Team-shared rules (`AGENTS.workspace.md`) and personal machine preferences (`AGENTS.local.md`) that amend the composed law layer without editing or forking the base convention. See [Overlays](docs/overlays.md).
-- **Stream compaction (`ctx run`)**: Shell commands run through `.contexture/ctx run <cmd>` (or pipe into it), collapsing verbose diffs, listings, and logs while preserving exact exit codes and full diagnostic detail on failure; binary output and anything it does not shorten pass through byte for byte. See [The engine](docs/the-engine.md).
+- **Stream compaction (`ctx run`)**: Shell commands run through `ctx run <cmd>` (or pipe into it), collapsing verbose diffs, listings, and logs while preserving exact exit codes and full diagnostic detail on failure; binary output and anything it does not shorten pass through byte for byte. See [The engine](docs/the-engine.md).
 
 ### Human habits and non-AI teammates
 
@@ -116,7 +116,7 @@ Five modules ship inside `base/.contexture/modules/` and work out of the box wit
 
 ### Optional catalog extensions
 
-Optional extensions live in `.contexture/catalog/` (with `./extensions/` as fallback) and install into `.contexture/extensions/` via `.contexture/ctx extension install <name>` (and uninstall via `.contexture/ctx extension uninstall <name>`, whose keep or delete answer for an extension's module data is the human's: `--keep-data` keeps it reachable for a later install, `--delete-data` removes it). A driver extension's install moves the record from posix into its driver and its uninstall moves it back, the old copy backed up or deleted as the human answers (`--backup-old` or `--delete-old`). Inspect available extensions, versions, and live host readiness read-only via `.contexture/ctx extension search` (every entry of the local folder, the configured catalogs, and the official; `--fetch` fetches the remote catalog lists on the human's go), `.contexture/ctx extension info <name>` (cache-first; `--fetch` fetches the catalog list and tree on the same go), `.contexture/ctx extension catalog` (the local folder's compatibility listing), and `.contexture/ctx extension list`. A workspace configures more with `catalog.<name>: <address>` lines, and `.contexture/ctx extension catalog add|remove|list|update` manages them; the official catalog is the default `ahmetegesel/contexture/extensions@v<version>`, turned off by `catalog.official: none` ([docs/adoption.md#the-module-catalog](docs/adoption.md#the-module-catalog)). Extension installation runs **only on the human's explicit go at the act** (boot never installs extensions, and the verb itself checks no go).
+Optional extensions live in `.contexture/catalog/` (with `./extensions/` as fallback) and install into `.contexture/extensions/` via `ctx extension install <name>` (and uninstall via `ctx extension uninstall <name>`, whose keep or delete answer for an extension's module data is the human's: `--keep-data` keeps it reachable for a later install, `--delete-data` removes it). A driver extension's install moves the record from posix into its driver and its uninstall moves it back, the old copy backed up or deleted as the human answers (`--backup-old` or `--delete-old`). Inspect available extensions, versions, and live host readiness read-only via `ctx extension search` (every entry of the local folder, the configured catalogs, and the official; `--fetch` fetches the remote catalog lists on the human's go), `ctx extension info <name>` (cache-first; `--fetch` fetches the catalog list and tree on the same go), `ctx extension catalog` (the local folder's compatibility listing), and `ctx extension list`. A workspace configures more with `catalog.<name>: <address>` lines, and `ctx extension catalog add|remove|list|update` manages them; the official catalog is the default `ahmetegesel/contexture/extensions@v<version>`, turned off by `catalog.official: none` ([docs/adoption.md#the-module-catalog](docs/adoption.md#the-module-catalog)). Extension installation runs **only on the human's explicit go at the act** (boot never installs extensions, and the verb itself checks no go).
 
 | Extension | Kind | What it adds | Guide |
 | :--- | :--- | :--- | :--- |

@@ -138,7 +138,7 @@ When proposing `ast-doc-graph` adoption to the repository maintainer:
 Install the package into the extension root, on the maintainer's go at the act:
 
 ```sh
-.contexture/ctx extension install ast-doc-graph
+ctx extension install ast-doc-graph
 ```
 
 The installer overlays the module part at `.contexture/extensions/modules/ast-doc-graph/`,
@@ -147,7 +147,7 @@ preserving the executable bits of `bin/ast-doc-index`, `bin/graph-query`,
 `.contexture/extensions/.state/ast-doc-graph.files`.
 
 The verbs run through the workspace's `ctx` (the base runtime ships at
-`.contexture/ctx`): `ctx ast-doc-graph index` and `ctx ast-doc-graph query`
+`ctx`): `ctx ast-doc-graph index` and `ctx ast-doc-graph query`
 dispatch to the module, and `ctx help` lists it.
 
 ### Step 2: Update Git Ignore Rules
@@ -464,16 +464,18 @@ the walk reads its `docs/` folder (in a workspace with the docs module it
 reads the declared root instead); the outputs below are verbatim from that run:
 
 ```sh
+(cd ../../tests && bun run build:native)
 scratch="../../.contexture/tmp/ast-doc-graph-walk"
 rm -rf "$scratch"
 mkdir -p "$scratch/.contexture/extensions/modules" "$scratch/docs"
-cp ../../.contexture/ctx "$scratch/.contexture/ctx"
+printf 'record.format: 1\n' > "$scratch/.contexture/config"
+cp ../../target/release/ctx "$scratch/ctx"
 cp -R .contexture/extensions/modules/ast-doc-graph "$scratch/.contexture/extensions/modules/"
 cp -R ../docs-discipline/tests/sample/docs/. "$scratch/docs/"
 cd "$scratch"
 
-./.contexture/ctx ast-doc-graph index --repo-root . --clean
-./.contexture/ctx ast-doc-graph query stats --db ./graph.db
+./ctx ast-doc-graph index --repo-root . --clean
+./ctx ast-doc-graph query stats --db ./graph.db
 ```
 
 ```text

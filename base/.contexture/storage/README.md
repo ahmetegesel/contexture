@@ -40,15 +40,15 @@ payload in the repository, `base/Cargo.toml` (the Cargo workspace) and `base/cra
 (`storage`, the storage core's code and unit tests; `engine`, the engine: discovery, help,
 dispatch, the run engine, the hook runner, the search, the configuration owner, the package
 verbs and installer, and the composer; `ctx`, the binary dispatching on its name), and never ship: the test stage and the payload censuses leave them out, and
-`install.sh` copies only `base/.contexture/` and `base/AGENTS.md`. The build writes its
+a workspace receives only `.contexture/` and `AGENTS.md` from `ctx init`. The build writes its
 output to `target/` at the repository root, outside `base/` (cargo run inside `base/` without
 `CARGO_TARGET_DIR` writes `base/target/`, which git ignores and the stage leaves out too),
 and the build step places a
 copy of the binary at each replaced path, where git ignores it. Today those paths are
 `scripts/store-data`, `scripts/driver-resolver`, `scripts/store-clear`, `scripts/store-move`,
 `scripts/driver-behavior`, and `drivers/posix/driver`, and outside the storage core the engine
-itself at `.contexture/ctx` (the composer and the package installer run inside it); on Windows
-every one of those paths carries `.exe` (`.contexture/ctx.exe`, `scripts/driver-resolver.exe`,
+itself at the drawer's engine entry (the composer and the package installer run inside it); on Windows
+every one of those paths carries `.exe` (the engine entry, `scripts/driver-resolver.exe`,
 `drivers/posix/driver.exe`, and the rest), every lookup builds the name with the suffix, and an
 invoked name is matched past it, so `ctx.exe` answers `ctx` and `driver-resolver.exe` answers
 `driver-resolver`. The binary

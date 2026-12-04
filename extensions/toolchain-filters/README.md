@@ -26,10 +26,10 @@ The investigation that produced this menu is the worked example: a multi-project
 - `COMPACT_DISABLE=1` bypasses compaction and passes the stream through byte for byte; `COMPACT_DEBUG=1` reports the selection, the filter name and the match line, on stderr.
 
 ```sh
-cargo test | .contexture/ctx run
-pytest | .contexture/ctx run
-npx vitest run | .contexture/ctx run
-go test ./... | .contexture/ctx run
+cargo test | ctx run
+pytest | ctx run
+npx vitest run | ctx run
+go test ./... | ctx run
 ```
 
 When no specialized filter matches, `ctx run` falls back to the builtin `log` filter or passes the command's exact output through unaltered.
@@ -51,7 +51,7 @@ Each filter's `filter-rules/<name>` file carries the exact `match:` and `command
 Install the pack into the extension root, on the human's go at the act:
 
 ```sh
-.contexture/ctx extension install toolchain-filters
+ctx extension install toolchain-filters
 ```
 
 The install lands the module at

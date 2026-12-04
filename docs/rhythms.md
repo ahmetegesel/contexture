@@ -37,7 +37,7 @@ The rhythm module checks the grammar each time it reads a rhythm: a step line is
 The rhythm module makes a workspace's rhythms discoverable through ctx. At boot the agent runs, beside the unit listing:
 
 ```
-.contexture/ctx rhythm list
+ctx rhythm list
 ```
 
 One line per rhythm comes back, carrying what selection needs, then the select line that says what to do with them:

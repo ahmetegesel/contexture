@@ -52,8 +52,8 @@ The first thing the agent does in a fresh context, mechanically:
 3. Get the field and match. Two commands list the candidates, the units and the rhythms, and the message is read against them:
 
    ```
-   .contexture/ctx unit list
-   .contexture/ctx rhythm list
+   ctx unit list
+   ctx rhythm list
    ```
 
    A close unit match proposes continuing that unit; no match proposes a new one. The request read against each rhythm's `use when` names the rhythm that serves it, or none.
@@ -61,21 +61,21 @@ The first thing the agent does in a fresh context, mechanically:
 5. Run the load and keep calling until a page reads complete (read every page the map reports):
 
    ```bash
-   .contexture/ctx unit load <unit>
-   .contexture/ctx unit load refs <ref_1> ... <ref_N> [<page>]
+   ctx unit load <unit>
+   ctx unit load refs <ref_1> ... <ref_N> [<page>]
    ```
 
    The map names each section and its pages: state, backlog, knowledge, the live journal, and any declared `ref_sessions` under read-only banners. The backlog section renders its DONE task blocks compactly (the task line, status, objective, description); open and statusless blocks render whole, and the file itself is never edited. The load is one subtraction: live means not closed; anchors order periods, never liveness. Knowledge loads fully; it is small, and every line is a settled decision. Reference units are consulted on demand with `load refs <ref_1> ... <ref_N>`: they stream read-only under their own banner, map, and tail, apart from the unit load.
-6. Read the rhythm in force: `.contexture/ctx rhythm current <unit>` prints one line, the rhythm in force with its next gate, completed, stale, or none in force, from the unit's last stamp; `ctx rhythm show <name>` prints a confirmed rhythm's body.
+6. Read the rhythm in force: `ctx rhythm current <unit>` prints one line, the rhythm in force with its next gate, completed, stale, or none in force, from the unit's last stamp; `ctx rhythm show <name>` prints a confirmed rhythm's body.
 7. Ground check: the workspace's changes and the record's account are machine-derived facts; the unit files are claims. The evidence wins over the record, and a mismatch journals as work, never as a note. When the git package is installed, its boot clause adds the git specifics: `git status -sb`, the upstream delta, and git wins.
-8. Stamp the new period: the stamp moves `current_anchor` to the next anchor and appends the anchor line with the period's number and today's date (`@anchor A<N> <date>`), no receipt text: the anchor orders periods, and the git state and anything else worth keeping land as journal entries. A boot is a fresh context load, never a turn boundary; turns inside one working context journal under the standing anchor. `.contexture/ctx unit entry list <unit> --anchor=A<N>` lists the entries written in one period:
+8. Stamp the new period: the stamp moves `current_anchor` to the next anchor and appends the anchor line with the period's number and today's date (`@anchor A<N> <date>`), no receipt text: the anchor orders periods, and the git state and anything else worth keeping land as journal entries. A boot is a fresh context load, never a turn boundary; turns inside one working context journal under the standing anchor. `ctx unit entry list <unit> --anchor=A<N>` lists the entries written in one period:
 
    ```bash
-   .contexture/ctx unit stamp <unit>
+   ctx unit stamp <unit>
    ```
 9. Continue from the backlog's derived move (the first `IN_PROGRESS` task, else the first open task, every status but `DONE`; `ctx unit list` prints it) in the confirmed rhythm: at the next gate `ctx rhythm current` names when that rhythm is the one in force, else at its first step (`ctx rhythm show <name>`); or in the default design loop when no rhythm is confirmed. The first entry after a rhythm is confirmed carries its first stamp (`ctx unit record --rhythm`), and every stamped write prints the next gate.
 
-New work bootstraps a unit instead of joining one: run `.contexture/ctx unit bootstrap <slug> "<objective>" [<repos>]`; the unit module creates the unit whole over the storage layer (the state at A1 with its folded first anchor, an empty backlog and knowledge), and the verb prints the state and the first-task reminder; then continue at step 6.
+New work bootstraps a unit instead of joining one: run `ctx unit bootstrap <slug> "<objective>" [<repos>]`; the unit module creates the unit whole over the storage layer (the state at A1 with its folded first anchor, an empty backlog and knowledge), and the verb prints the state and the first-task reminder; then continue at step 6.
 
 ### Refresh
 

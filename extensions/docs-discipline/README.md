@@ -165,7 +165,7 @@ into an existing file; `seed` means it is starting content to adapt; and
 1. Install the package into the extension root, on the human's go at the act:
 
    ```sh
-   .contexture/ctx extension install docs-discipline
+   ctx extension install docs-discipline
    ```
 
    The installer overlays `.contexture/extensions/modules/docs` (the grammar
@@ -181,7 +181,7 @@ into an existing file; `seed` means it is starting content to adapt; and
    overlay and its record in place, and the same install after the move passes
    (a temporary guard, retired in a later release). The docs-shaped work rhythm
    stays reference material at `docs/work.md`.
-   The verbs run through the workspace's `ctx` (the base runtime ships at `.contexture/ctx`).
+   The verbs run through `ctx` on the PATH (or `CTX_BIN` when the running binary is elsewhere).
    The module resolves the workspace root from the engine's `CTX_ROOT`
    (override with `DOCS_WORKSPACE_ROOT`), so an adopted copy always reads the
    workspace it is invoked in.
@@ -673,7 +673,8 @@ driver.
 scratch="../../.contexture/tmp/docs-walk"
 rm -rf "$scratch"
 mkdir -p "$scratch/.contexture/modules" "$scratch/.contexture/extensions/modules" "$scratch/.contexture/docs"
-cp ../../base/.contexture/ctx "$scratch/.contexture/ctx"
+printf 'record.format: 1\n' > "$scratch/.contexture/config"
+cp ../../target/release/ctx "$scratch/ctx"
 cp -R ../../base/.contexture/storage ../../base/.contexture/laws "$scratch/.contexture/"
 cp -R ../../base/.contexture/modules/unit "$scratch/.contexture/modules/"
 cp -R .contexture/extensions/modules/docs "$scratch/.contexture/extensions/modules/"
@@ -687,7 +688,7 @@ The audit over the whole corpus (a bare call; `ctx docs audit <repo>` audits
 one repo):
 
 ```sh
-./.contexture/ctx docs audit
+./ctx docs audit
 ```
 
 ```text
@@ -697,7 +698,7 @@ one repo):
 The index:
 
 ```sh
-./.contexture/ctx docs query --index
+./ctx docs query --index
 ```
 
 ```text
@@ -712,7 +713,7 @@ index complete: 5 entries
 A projection and a section slice:
 
 ```sh
-./.contexture/ctx docs query demo-orders order-flow
+./ctx docs query demo-orders order-flow
 ```
 
 ```text
@@ -735,7 +736,7 @@ CONTRACT:
 ```
 
 ```sh
-./.contexture/ctx docs query demo-orders order-flow --section contract
+./ctx docs query demo-orders order-flow --section contract
 ```
 
 ```text
@@ -751,7 +752,7 @@ CONTRACT:
 The owner lookup, a rule view, and the pitfall view:
 
 ```sh
-./.contexture/ctx docs query demo-orders --file src/order/validate.ts
+./ctx docs query demo-orders --file src/order/validate.ts
 ```
 
 ```text
@@ -761,7 +762,7 @@ DOC: docs/demo-orders/order-flow.md
 ```
 
 ```sh
-./.contexture/ctx docs query workspace --rules docs/drift
+./ctx docs query workspace --rules docs/drift
 ```
 
 ```text
@@ -773,7 +774,7 @@ MUST docs/drift (universal, workspace)
 ```
 
 ```sh
-./.contexture/ctx docs query demo-orders --pitfalls
+./ctx docs query demo-orders --pitfalls
 ```
 
 ```text
@@ -789,7 +790,7 @@ MUST docs/drift (universal, workspace)
 The edge view:
 
 ```sh
-./.contexture/ctx docs query --edge http
+./ctx docs query --edge http
 ```
 
 ```text
@@ -804,7 +805,7 @@ workspace with a record, `ctx docs nudge <unit>` reads the in-progress tasks
 through `ctx unit` instead):
 
 ```sh
-./.contexture/ctx docs nudge backlog.md demo-orders demo-web workspace
+./ctx docs nudge backlog.md demo-orders demo-web workspace
 ```
 
 ```text
@@ -832,7 +833,7 @@ glob form `docs/*/*.md` is an address pattern the verb expands through the
 store's list, so quote it when the shell would expand it first):
 
 ```sh
-printf 'M\tprojects/demo-orders/src/order/validate.ts\ndocs/demo-orders/order-flow.md\n' | ./.contexture/ctx docs check demo-orders demo-web workspace
+printf 'M\tprojects/demo-orders/src/order/validate.ts\ndocs/demo-orders/order-flow.md\n' | ./ctx docs check demo-orders demo-web workspace
 ```
 
 ```text
@@ -851,7 +852,7 @@ docs-check: CLEAN: all touched code files are covered and fresh.
 ```
 
 ```sh
-printf 'M\tprojects/demo-orders/src/order/validate.ts\n' | ./.contexture/ctx docs check demo-orders demo-web workspace
+printf 'M\tprojects/demo-orders/src/order/validate.ts\n' | ./ctx docs check demo-orders demo-web workspace
 ```
 
 ```text
@@ -865,7 +866,7 @@ STALE DOC: demo-orders/order-flow (code modified without doc update)
 ```
 
 ```sh
-printf 'A\tprojects/demo-orders/src/tools/report.ts\n' | ./.contexture/ctx docs check demo-orders demo-web workspace
+printf 'A\tprojects/demo-orders/src/tools/report.ts\n' | ./ctx docs check demo-orders demo-web workspace
 ```
 
 ```text
@@ -885,7 +886,7 @@ into the clean verdict, and counts the files that no riding claimant covered
 (under every driver, a riding doc of a store driver's corpus included).
 
 ```sh
-printf 'M\tprojects/demo-orders/src/order/validate.ts\ndocs/workspace/system-map.md\n' | ./.contexture/ctx docs check demo-orders demo-web workspace
+printf 'M\tprojects/demo-orders/src/order/validate.ts\ndocs/workspace/system-map.md\n' | ./ctx docs check demo-orders demo-web workspace
 ```
 
 ```text
@@ -931,7 +932,7 @@ direct file edit, which only posix allows and which the write
 verbs would refuse):
 
 ```sh
-printf 'M\tprojects/demo-orders/src/order/validate.ts\ndocs/demo-orders/order-flow.md\n' | ./.contexture/ctx docs gate --stdin
+printf 'M\tprojects/demo-orders/src/order/validate.ts\ndocs/demo-orders/order-flow.md\n' | ./ctx docs gate --stdin
 ```
 
 ```text
@@ -942,7 +943,7 @@ docs-check: CLEAN: all touched code files are covered and fresh.
 
 ```sh
 printf '@doc capability broken\n  repo: demo-orders\n' > .contexture/docs/demo-orders/broken.md
-printf 'M\tprojects/demo-orders/src/order/validate.ts\n' | ./.contexture/ctx docs gate --stdin
+printf 'M\tprojects/demo-orders/src/order/validate.ts\n' | ./ctx docs gate --stdin
 ```
 
 ```text
@@ -962,7 +963,7 @@ clean once the doc rides it, and red without the doc update.
 The self-planted matrix:
 
 ```sh
-./.contexture/ctx docs gate --test-matrix
+./ctx docs gate --test-matrix
 ```
 
 ```text
@@ -982,7 +983,7 @@ counted extension (an uncovered Python file).
 The help surface; `ctx docs help gate` renders the gate's declarations:
 
 ```sh
-./.contexture/ctx docs help gate
+./ctx docs help gate
 ```
 
 ```text
@@ -1015,7 +1016,7 @@ writes nothing. A new id is drawn at random, so the walk fixes the draw with
 
 ```sh
 export DOCS_ID_SEED=20261107
-./.contexture/ctx docs ids
+./ctx docs ids
 ```
 
 ```text
@@ -1025,7 +1026,7 @@ docs ids: 8 entries keyed
 ```
 
 ```sh
-./.contexture/ctx docs query demo-orders order-flow --entry contract/order-flow-r-07m9y
+./ctx docs query demo-orders order-flow --entry contract/order-flow-r-07m9y
 ```
 
 ```text
@@ -1037,9 +1038,9 @@ docs ids: 8 entries keyed
 ```
 
 ```sh
-./.contexture/ctx docs entry demo-orders order-flow contract order-flow-r-07m9y --detail="Unknown ids never reach persistence; the caller receives the offending id list and the cart stays unchanged."
-./.contexture/ctx docs entry demo-orders order-flow contract --rule="An accepted order publishes exactly one order-accepted event" --evidence=publishOrderAccepted --after=order-flow-r-t5sws
-./.contexture/ctx docs header demo-orders order-flow --add-source='src/events/**'
+./ctx docs entry demo-orders order-flow contract order-flow-r-07m9y --detail="Unknown ids never reach persistence; the caller receives the offending id list and the cart stays unchanged."
+./ctx docs entry demo-orders order-flow contract --rule="An accepted order publishes exactly one order-accepted event" --evidence=publishOrderAccepted --after=order-flow-r-t5sws
+./ctx docs header demo-orders order-flow --add-source='src/events/**'
 ```
 
 ```text
@@ -1049,7 +1050,7 @@ docs header: demo-orders/order-flow header updated (sources)
 ```
 
 ```sh
-./.contexture/ctx docs pitfall demo-orders order-flow order-flow-p2 --severity=urgent
+./ctx docs pitfall demo-orders order-flow order-flow-p2 --severity=urgent
 ```
 
 ```text
@@ -1061,8 +1062,8 @@ The audit stays silent and the section shows the three writes (the detail
 kept a block scalar, the new rule placed after its neighbor):
 
 ```sh
-./.contexture/ctx docs audit
-./.contexture/ctx docs query demo-orders order-flow --section contract
+./ctx docs audit
+./ctx docs query demo-orders order-flow --section contract
 ```
 
 ```text
@@ -1092,7 +1093,7 @@ leave git in a commit of their own:
 
 ```sh
 git -c user.name=walk -c user.email=walk@example.invalid commit -qam writes
-./.contexture/ctx extension install ../../../tests/fixtures/storage-fixture --delete-old
+./ctx extension install ../../../tests/fixtures/storage-fixture --delete-old
 git -c user.name=walk -c user.email=walk@example.invalid commit -qam "the corpus moves into the store"
 ```
 
@@ -1112,8 +1113,8 @@ With no corpus document left at the docs namespace's root, the verbs read the
 store and print what posix printed:
 
 ```sh
-./.contexture/ctx docs audit
-./.contexture/ctx docs query --index
+./ctx docs audit
+./ctx docs query --index
 ```
 
 ```text
@@ -1129,7 +1130,7 @@ A write lands in the store, never in git, so it rides no delta git builds; the
 docs-drift flow names the docs it updated itself:
 
 ```sh
-./.contexture/ctx docs entry demo-orders order-flow contract order-flow-r-t5sws --detail="The price table is read once per checkout, at validation."
+./ctx docs entry demo-orders order-flow contract order-flow-r-t5sws --detail="The price table is read once per checkout, at validation."
 ```
 
 ```text
@@ -1142,7 +1143,7 @@ it at its logical address (the flow's own list, which `--stdin` takes as
 given), fresh:
 
 ```sh
-printf 'M\tprojects/demo-orders/src/order/validate.ts\n' | ./.contexture/ctx docs gate --stdin
+printf 'M\tprojects/demo-orders/src/order/validate.ts\n' | ./ctx docs gate --stdin
 ```
 
 ```text
@@ -1160,7 +1161,7 @@ docs-check: CLEAN (PROCESS-OWNED): 1 governed file(s) carry untracked claimants;
 ```
 
 ```sh
-printf 'M\tprojects/demo-orders/src/order/validate.ts\nM\tdocs/demo-orders/order-flow.md\n' | ./.contexture/ctx docs gate --stdin
+printf 'M\tprojects/demo-orders/src/order/validate.ts\nM\tdocs/demo-orders/order-flow.md\n' | ./ctx docs gate --stdin
 ```
 
 ```text

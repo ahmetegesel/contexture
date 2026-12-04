@@ -128,7 +128,7 @@ Fields on journal entries, in the canonical order every read prints and the reco
 Agents record events via `ctx unit record`:
 
 ```bash
-.contexture/ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes=...]... [--supersedes=...]... [--knowledge] [--slug=...]
+ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes=...]... [--supersedes=...]... [--knowledge] [--slug=...]
 ```
 
 The command sends the current local date and time, the unit module takes the active anchor from the state and composes the slug (`<date>-event-<epoch>`, a held slug taking `-1`), and `THREAD` defaults to `none` if omitted. `--rhythm` takes `<name> <N> <GATE>`, a step and gate of the named rhythm as the rhythm module resolves it (the workspace copy first, then the installed one), and the rhythm's `@rhythm` line must name its file: a mismatch refuses rc 1 (`ERROR: RHYTHM <name> declares @rhythm <declared>; a rhythm's file name and its @rhythm line must agree`), as do a missing rhythm (`ERROR: no such rhythm: <name> (ctx rhythm list names them)`), a missing step (`ERROR: RHYTHM step <N> not in <name>`), and a gate the step does not read, nothing written. A stamped write prints the next gate after its receipt, `rhythm: <name> at <N> <GATE>; next gate: <N+1> <GATE>: <outcome>`, or `rhythm: <name> at <N> <GATE>, its last gate` at the rhythm's last step; a write without `--rhythm` prints `recorded entry: <slug>` alone. `--ref`, `--closes`, and `--supersedes` repeat, one line each. `--closes` and `--supersedes` take only the explicit form `<slug> (<verdict>: <reason>)` (one or more target slugs before the parenthesis, each naming an entry the journal already holds, as in `--closes="<slug> <slug> (dropped: reason)"`), the verdict one of `done`, `superseded`, `dropped`, `folded`, `harvested`, `discarded` and the reason non-empty; a bare target list refuses rc 1 naming the form, since the closer carries the resolution itself, and a reason holding a parenthesis refuses naming the rule. A closer naming a target whose live occurrence carries `KNOWLEDGE: true` takes only `harvested` or `discarded`, any other verdict refusing rc 1 `ERR_INVALID_ARGUMENT` naming the target (`closer target <slug> carries KNOWLEDGE: true; close it harvested (with a --ref to the finding it landed) or discarded, not <verdict>`), and a `harvested` closer needs a `--ref` naming the finding it landed, `unit#<unit>/finding/<NAME>`, else rc 1 `ERR_INVALID_ARGUMENT` (`a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME>`); both are checked at the write, nothing written on a refusal, so they bind only new closers. Every flag value lands as one line of the entry block, so a value carrying a newline (or a carriage return) is refused rc 1 before any write; the same holds for every one-line field of the typed verbs (`task` objective, refs, evidence, reason; `finding` ref and supersedes; `lane record` what, thread, slug), while the block scalars (`--desc`, `--criteria`, `--details`, `--summary`) keep their newlines as body lines. An entry already in the journal reads in the canonical layout, every value kept, and its file bytes stay as they are. One quote rule holds for every one-line quoted field (`WHAT`, a task `OBJECTIVE`, the state `objective`) on every write path: an embedded double quote is text (the typed verbs and `bootstrap` store it), and every reader returns it verbatim.
@@ -180,7 +180,7 @@ A REF names its target exactly by its full address (@record references; the REF 
 - Another owner's entities: `store#<container>/<id>` (`ctx store get`), `docs#<repo>/<slug>/<id>` (`ctx docs get`, the key percent encoded so an entry keyed by several words is one token too, `docs#workspace/system-map/components/store%20module`), and a workspace file `file#<path>[#<symbol>]`
 
 ```bash
-.contexture/ctx unit get <unit>/<kind>/<id>
+ctx unit get <unit>/<kind>/<id>
 ```
 
 `ctx unit get` takes `<unit>/task/<slug>`, `<unit>/entry/<slug>`, `<unit>/finding/<NAME>`, `<unit>/lane/<lane>/<recipe|report>` (whole, or one section with `/<SECTION>`), `<unit>/lane/<lane>/journal` (the whole lane journal), and `<unit>/lane/<lane>/journal/<slug>`; it prints exactly one entity whole in its canonical layout (a task with its `REFS`), never a container listing or the unit state, takes no lock, and refuses a missing entity rc 1 with a named not found, so a dangling reference reads gone.
@@ -192,7 +192,7 @@ A REF names its target exactly by its full address (@record references; the REF 
 A topic that outgrows its unit moves out in one write, never by replaying entries by hand:
 
 ```bash
-.contexture/ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]
+ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]
 ```
 
 A split is `ctx unit bootstrap <new unit> "<objective>"`, then `ctx unit transfer <unit> <new unit>` with the selection. Both units are ACTIVE. `--task` names an open task (any status but DONE, a legacy status as stored), `--finding` a finding outside every supersession chain, `--entry` an open journal entry, and `--group` every open entry of that GROUP; a value given twice, or an entry named by `--entry` and by a `--group`, is selected once, at least one selector is required, and every `--group` must select an open entry.
@@ -212,7 +212,7 @@ The write takes both unit locks in bytewise name order, so two crossing transfer
 The record's search speaks the shared search syntax: the query first (a query cannot begin with a dash, which reads as a flag, a stated limit), the active units by default, `--all` every unit, `--unit=<unit>` any one (closed ones included, their rows labelled `closed`), and `--mode` defaulting to `exact`:
 
 ```bash
-.contexture/ctx unit search "<query>" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]
+ctx unit search "<query>" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]
 ```
 
 Every row carries the same keys on every driver (`module`, `container`, `type`, `id`, `address`, `snippet`, `read`, and `label` on a closed unit's rows), so a caller never branches on the backend; `--type` keeps one entity type, `--limit` caps the rows merged across the units once (default 20), `--json` answers `{query, mode, total, rows}` with `total` counting every merged row, and zero hits is an answer, rc 0. A row's `read` is always `ctx unit get <path>`, the path being the address after `unit#`. `exact`, the one mode every driver implements, means one thing on every driver: a line matches when it carries the query as a substring, ASCII letters compared without case and a column-0 comment never matching; the answer is one row per matching entity and section, in record order, its snippet the first matching line. Any other mode refuses rc 1 naming `exact` as the answerable one, on every driver: the storage contract registers `exact` alone. The unit state is never searched.
@@ -254,7 +254,7 @@ Closers must resolve: every `CLOSES` or `SUPERSEDES` slug must name a real entry
 A record written before the consolidation fold retired may hold its traces: a fold start receipt (`FOLD START v4 <unit> scope=<n> ...`, group `fold`, its plan JSON in the `WHAT`), the consolidated entries the fold lanes wrote (ordinary entries whose `REF` lines name their constituents and whose `CLOSES` lines carry the `folded` verdict), and the finish receipt (`FOLD FINISH v4 <fold-start> ...`) that closed the fold start `done`. They stay ordinary entries: the board and the load leave out every entry a closer names, `ctx unit entry list` names every one of them, `ctx unit entry show` reads each as written (its `--json` view carrying a folded receipt's closer and its `folded` reason), `ctx unit entry closure` names each closer with its verdict, and the audit reads them as any entry. A consolidated entry is an entry point, never the whole story: its refs and closers name the originals, each still read through `ctx unit entry show <unit> <slug>`. The verdict `folded` stays in the closer grammar, so a new closer may still take it. A fold left unfinished leaves its fold start live, a receipt nothing finishes now; it closes like any entry:
 
 ```bash
-.contexture/ctx unit record <unit> --what="the unfinished fold start closes" --closes="<fold-start slug> (dropped: the fold verb retired)"
+ctx unit record <unit> --what="the unfinished fold start closes" --closes="<fold-start slug> (dropped: the fold verb retired)"
 ```
 
 ## Anchors
