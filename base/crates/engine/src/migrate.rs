@@ -798,6 +798,16 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
     } else {
         None
     };
+    if freeze.is_some() {
+        put(
+            To::Out,
+            &q(&[
+                b"ctx migrate: storage freeze taken with driver '",
+                &configured,
+                b"'\n",
+            ]),
+        );
+    }
     if p.steps.is_empty() {
         if resuming {
             state.clear();
