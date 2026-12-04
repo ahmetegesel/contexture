@@ -182,7 +182,7 @@ describe.concurrent('ctx unit migrate --sweep', () => {
     expect(existsSync(join(sb, BACKUPS))).toBe(false);
   });
 
-  it('[the-record-r-4gj4k] the native verb refuses every non sweep form naming --sweep alone, and every --forward form refuses as its script did before any read or write', async () => {
+  it('[the-record-r-4gj4k] the native verb refuses every non sweep form naming ctx migrate, and every --forward form refuses as its script did before any read or write', async () => {
     const sb = fresh(snap);
     const refusal = async (args: string[], line: string | RegExp) => {
       const r = await unit(sb, 'migrate', ...args);
@@ -190,7 +190,7 @@ describe.concurrent('ctx unit migrate --sweep', () => {
       if (typeof line === 'string') expect(r.stderr, args.join(' ')).toBe(`${line}\n`);
       else expect(r.stderr, args.join(' ')).toMatch(line);
     };
-    const unported = 'migrate: error: the root move and the pointer rewrite stay on v0.85.0; the native ctx serves ctx unit migrate --sweep alone (ERR_INVALID_ARGUMENT)';
+    const unported = "migrate: error: the root move and the pointer rewrite are ctx migrate's steps; ctx unit migrate keeps --sweep (ERR_INVALID_ARGUMENT)";
     for (const args of [['--all'], ['--dry-run', '--all'], ['sw-a'], ['--dry-run', 'sw-a']]) await refusal(args, unported);
     await refusal(['--forward'], "migrate: error: malformed forward '': the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)");
     await refusal(['--forward=store#memos=store#notes'], "migrate: error: malformed forward 'store#memos=store#notes': the prefix 'store#memos' ends in neither a slash nor a hash, so it cuts inside a name (ERR_INVALID_ARGUMENT)");
@@ -338,9 +338,9 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
       expect(tree(join(sb, FALLBACK_ROOT)), 'the deprecated root\'s copy untouched').toEqual(fallback);
       expect(existsSync(join(sb, RECORD_ROOT, 'g-b/notes.txt')), 'nothing of the unit swept').toBe(true);
     }
-    // the root move and the pointer rewrite stay on v0.85.0; the native verb names --sweep alone
+    // the root move and the pointer rewrite are ctx migrate's steps; the native verb keeps the sweep
     const m = await unit(sb, 'migrate', 'g-b');
-    expect([m.code, m.stderr]).toEqual([1, 'migrate: error: the root move and the pointer rewrite stay on v0.85.0; the native ctx serves ctx unit migrate --sweep alone (ERR_INVALID_ARGUMENT)\n']);
+    expect([m.code, m.stderr]).toEqual([1, "migrate: error: the root move and the pointer rewrite are ctx migrate's steps; ctx unit migrate keeps --sweep (ERR_INVALID_ARGUMENT)\n"]);
     const all = await unit(sb, 'migrate', '--sweep', '--all');
     expect([all.code, all.stderr]).toEqual([1, line]);
     const stamp = new RegExp(`^unit g-a: stray files 1 \\(5 bytes\\); 0 folders emptied\\nstopped: swept 1 item before the stop, moved into the backup stamped ${STAMP}\\n$`).exec(all.stdout)?.[1];
@@ -430,7 +430,7 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
       'a unit or key prefix whose keys the storage layer holds in both roots',
       'stopped: swept <n> items before the stop, moved into the backup stamped <stamp>',
       'a hangup, an interrupt, or a termination stops the sweep',
-      'for the migration a unit the storage layer holds in both roots, and for the sweep a unit or key prefix whose keys the storage layer holds in both roots',
+      "the root move (a unit still in the storage layer's deprecated root moves whole to its current root) and the pointer rewrite (every REF and REFS value in an old form becomes its full address) are ctx migrate's steps now",
     ]) expect(r.stdout).toContain(part);
     expect(r.stdout).not.toContain('and the folders it empties removed');
     expect(r.stdout).not.toMatch(/special files, unreadable folders, lock/);

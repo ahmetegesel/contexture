@@ -1,6 +1,7 @@
 //! ctx unit migrate: the sweep the native ctx still serves, its storage layer call run as a held
 //! child so a hangup, interrupt, or termination stops it at its next step and names the stop. The
-//! root move and the pointer rewrite stay on v0.85.0 and are refused here.
+//! root move and the pointer rewrite are ctx migrate's steps, and every non sweep form refuses
+//! naming it.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -12,7 +13,8 @@ use ctx_storage::sys::{env_bytes, is_file, path_of, writable};
 
 use super::wire::{self, cat, line};
 
-const USAGE: &[u8] = b"Usage: ctx unit migrate [--dry-run] [--forward=<old prefix>=<new prefix>] <unit> [<unit>...] | ctx unit migrate [--dry-run] [--forward=<old prefix>=<new prefix>] --all | ctx unit migrate --sweep [--dry-run] [--delete] (<unit> [<unit>...] | --all)";
+const USAGE: &[u8] =
+    b"Usage: ctx unit migrate --sweep [--dry-run] [--delete] (<unit> [<unit>...] | --all)";
 
 /// What the signal handler acts on: the child in flight, the sweep's scratch folder, the mark's
 /// root, and the phase (the stop line before the call ended, a silent exit after).
@@ -468,7 +470,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
     }
     if !sweep {
-        line(b"migrate: error: the root move and the pointer rewrite stay on v0.85.0; the native ctx serves ctx unit migrate --sweep alone (ERR_INVALID_ARGUMENT)");
+        line(b"migrate: error: the root move and the pointer rewrite are ctx migrate's steps; ctx unit migrate keeps --sweep (ERR_INVALID_ARGUMENT)");
         return 1;
     }
 
