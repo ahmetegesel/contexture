@@ -246,9 +246,18 @@ fn plan(store: &Store, d: &Drawer) -> Result<Plan, i32> {
     let mut rewrites: Vec<Held> = Vec::new();
     for unit in &keys.units {
         store.notice.borrow_mut().clear();
-        if let Ok(Some(_)) = store.get(&q(&[unit, b"/state"])) {
-            if from_fallback(store) && !root_units.iter().any(|u| u == unit) {
-                root_units.push(unit.clone());
+        match store.get(&q(&[unit, b"/state"])) {
+            Ok(Some(_)) => {
+                if from_fallback(store) && !root_units.iter().any(|u| u == unit) {
+                    root_units.push(unit.clone());
+                }
+            }
+            Ok(None) => {}
+            Err(f) => {
+                return Err(relay(
+                    &q(&[b"cannot read the state of unit '", unit, b"'"]),
+                    &f,
+                ))
             }
         }
         for key in keys.by_unit.get(unit).into_iter().flatten() {
@@ -259,8 +268,10 @@ fn plan(store: &Store, d: &Drawer) -> Result<Plan, i32> {
                 continue;
             }
             store.notice.borrow_mut().clear();
-            let Ok(Some(bytes)) = store.get(key) else {
-                continue;
+            let bytes = match store.get(key) {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => continue,
+                Err(f) => return Err(relay(&q(&[b"cannot read '", key, b"'"]), &f)),
             };
             if from_fallback(store) && !root_units.iter().any(|u| u == unit) {
                 root_units.push(unit.clone());
