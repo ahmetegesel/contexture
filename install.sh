@@ -195,25 +195,6 @@ case "$triple" in
 esac
 asset="contexture-$triple$placed_exe"
 
-if [ "$bin_given" -eq 1 ]; then
-  [ -n "$bin_value" ] || die 1 "--bin-dir requires a non-empty path"
-  bin_dir=$bin_value
-else
-  [ -n "${HOME:-}" ] || die 2 "HOME is not set; pass --bin-dir <folder>"
-  bin_dir=$HOME/.local/bin
-fi
-case "$bin_dir" in
-  "~/"*)
-    [ -n "${HOME:-}" ] || die 2 "HOME is not set; pass --bin-dir with an absolute path"
-    bin_dir=$HOME/${bin_dir#~/}
-    ;;
-esac
-[ -n "$bin_dir" ] || die 1 "--bin-dir requires a non-empty path"
-
-mkdir -p "$bin_dir" || die 2 "cannot create the bin folder $bin_dir (check its permissions, then retry)"
-bin_dir=$(CDPATH= cd -- "$bin_dir" 2>/dev/null && pwd) || die 2 "cannot enter the bin folder: $bin_dir"
-[ -w "$bin_dir" ] || die 2 "the bin folder is not writable: $bin_dir"
-
 if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
   die 2 "neither sha256sum nor shasum is available to check $asset; install one, then retry"
 fi
@@ -232,6 +213,47 @@ sha256_of() {
   fi
   printf '%s\n' "$so_out" | awk '{ print $1 }'
 }
+
+check_sum() {
+  cs_file=$1
+  cs_sums=$2
+  cs_name=$3
+  cs_want=$(awk -v n="$cs_name" '$2 == n || $2 == "*" n { print $1; exit }' "$cs_sums")
+  [ -n "$cs_want" ] || die 2 "SHA256SUMS names no $cs_name"
+  cs_got=$(sha256_of "$cs_file") || die 2 "cannot compute the sha256 of $cs_name"
+  [ "$cs_got" = "$cs_want" ] || die 2 "checksum mismatch for $cs_name: SHA256SUMS says $cs_want, the download is $cs_got"
+}
+
+# the --from source is read before the bin folder is created: a missing asset, a missing
+# SHA256SUMS, a missing checksum tool, or a bad sum refuses before any write, as the
+# unsupported platform check above does; the URL path stages into the bin folder it creates
+if [ "$from_given" -eq 1 ]; then
+  from_dir=$(CDPATH= cd -- "$from_value" 2>/dev/null && pwd) || die 2 "cannot enter the --from folder: $from_value"
+  sums_file="$from_dir/SHA256SUMS"
+  [ -f "$sums_file" ] || die 2 "the local assets folder has no SHA256SUMS: $from_dir"
+  src_asset="$from_dir/$asset"
+  [ -f "$src_asset" ] || die 2 "the local assets folder has no $asset for $triple: $from_dir (it must hold the platform's bare ctx asset and SHA256SUMS)"
+  check_sum "$src_asset" "$sums_file" "$asset"
+fi
+
+if [ "$bin_given" -eq 1 ]; then
+  [ -n "$bin_value" ] || die 1 "--bin-dir requires a non-empty path"
+  bin_dir=$bin_value
+else
+  [ -n "${HOME:-}" ] || die 2 "HOME is not set; pass --bin-dir <folder>"
+  bin_dir=$HOME/.local/bin
+fi
+case "$bin_dir" in
+  "~/"*)
+    [ -n "${HOME:-}" ] || die 2 "HOME is not set; pass --bin-dir with an absolute path"
+    bin_dir=$HOME/${bin_dir#~/}
+    ;;
+esac
+[ -n "$bin_dir" ] || die 1 "--bin-dir requires a non-empty path"
+
+mkdir -p "$bin_dir" || die 2 "cannot create the bin folder $bin_dir (check its permissions, then retry)"
+bin_dir=$(CDPATH= cd -- "$bin_dir" 2>/dev/null && pwd) || die 2 "cannot enter the bin folder: $bin_dir"
+[ -w "$bin_dir" ] || die 2 "the bin folder is not writable: $bin_dir"
 
 dl_tool=""
 detect_downloader() {
@@ -258,16 +280,6 @@ download_file() {
   fi
 }
 
-check_sum() {
-  cs_file=$1
-  cs_sums=$2
-  cs_name=$3
-  cs_want=$(awk -v n="$cs_name" '$2 == n || $2 == "*" n { print $1; exit }' "$cs_sums")
-  [ -n "$cs_want" ] || die 2 "SHA256SUMS names no $cs_name"
-  cs_got=$(sha256_of "$cs_file") || die 2 "cannot compute the sha256 of $cs_name"
-  [ "$cs_got" = "$cs_want" ] || die 2 "checksum mismatch for $cs_name: SHA256SUMS says $cs_want, the download is $cs_got"
-}
-
 dest="$bin_dir/ctx$placed_exe"
 tmp_asset=""
 tmp_sum=""
@@ -290,12 +302,6 @@ trap 'cleanup; exit 143' TERM
 # filesystem and a reader never meets a half written ctx.
 tmp_asset="$bin_dir/.ctx.install.$$"
 if [ "$from_given" -eq 1 ]; then
-  from_dir=$(CDPATH= cd -- "$from_value" 2>/dev/null && pwd) || die 2 "cannot enter the --from folder: $from_value"
-  sums_file="$from_dir/SHA256SUMS"
-  [ -f "$sums_file" ] || die 2 "the local assets folder has no SHA256SUMS: $from_dir"
-  src_asset="$from_dir/$asset"
-  [ -f "$src_asset" ] || die 2 "the local assets folder has no $asset for $triple: $from_dir (it must hold the platform's bare ctx asset and SHA256SUMS)"
-  check_sum "$src_asset" "$sums_file" "$asset"
   cp "$src_asset" "$tmp_asset" || die 2 "cannot stage $asset in $bin_dir (check its permissions and free space, then retry)"
 else
   asset_url="$REPO_URL/releases/latest/download/$asset"

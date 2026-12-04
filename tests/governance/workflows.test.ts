@@ -144,6 +144,26 @@ function draftThenPublish(w: Workflow): string[] {
   return out;
 }
 
+// the bare binary each leg places beside its archive, the asset install.sh downloads by name:
+// the build and windows jobs copy it under the version free name and append its sum, the
+// publish job collects bare/ and attaches it, and install.sh names the same family
+function bareAssets(w: Workflow): string[] {
+  const out: string[] = [];
+  const build = runs(w.jobs?.build).join('\n');
+  if (!build.includes('cp "target/${{ matrix.triple }}/release/ctx" "dist/contexture-${{ matrix.triple }}"')) out.push('the build job places no bare unix binary');
+  if (!build.includes('sha256sum "contexture-${{ matrix.triple }}" >> SHA256SUMS') && !build.includes('shasum -a 256 "contexture-${{ matrix.triple }}" >> SHA256SUMS')) out.push('the build job writes no bare unix sum');
+  const windows = runs(w.jobs?.windows).join('\n');
+  if (!windows.includes('cp "target/${{ matrix.triple }}/release/ctx.exe" "dist/contexture-${{ matrix.triple }}.exe"')) out.push('the windows job places no bare .exe');
+  if (!windows.includes('sha256sum "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS') && !windows.includes('shasum -a 256 "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS')) out.push('the windows job writes no bare .exe sum');
+  const publish = runs(w.jobs?.publish).join('\n');
+  if (!publish.includes('cp "$f" bare/')) out.push('the publish job collects no bare binary');
+  if (!publish.includes('bare/*')) out.push('the Release attaches no bare binary');
+  const installer = text(join(ROOT, 'install.sh'));
+  if (!installer.includes('asset="contexture-$triple$placed_exe"')) out.push('install.sh names no bare asset');
+  if (!installer.includes('placed_exe=".exe"')) out.push('install.sh names no Windows suffix');
+  return out;
+}
+
 function actions(w: Workflow): string[] {
   return Object.values(w.jobs ?? {})
     .flatMap((j) => steps(j).map((s) => s.uses))
@@ -360,6 +380,18 @@ describe.concurrent('the release workflow', () => {
     const shipped = body.match(/^SHIPPED_TRIPLES="([^"]*)"$/m)?.[1]?.split(', ') ?? [];
     expect([...shipped].sort()).toEqual([...TRIPLES].sort());
     for (const t of TRIPLES) expect(body).toContain(`printf '${t}\\n'`);
+  });
+
+  it('places and publishes the bare binary install.sh downloads, under the same names', () => {
+    expect(bareAssets(w)).toEqual([]);
+  });
+
+  it('null check: a dropped bare copy, sum, or attach reads red', () => {
+    expect(bareAssets(plant(w, (c) => (c.jobs!.build!.steps = steps(c.jobs!.build).filter((s) => !s.run?.includes('cp "target/')))))).not.toEqual([]);
+    expect(bareAssets(plant(w, (c) => (c.jobs!.build!.steps = steps(c.jobs!.build).filter((s) => !s.run?.includes('sha256sum "contexture-')))))).not.toEqual([]);
+    expect(bareAssets(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('ctx.exe')))))).not.toEqual([]);
+    expect(bareAssets(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('bare/')))))).not.toEqual([]);
+    expect(bareAssets(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('bare/*')))))).not.toEqual([]);
   });
 });
 

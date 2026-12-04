@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
-import { NATIVE_BINARY } from '../support/native';
+import { NATIVE_BINARY, PLACED } from '../support/native';
+import { archiveName, assemble } from '../support/release';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put, treeState } from '../support/tree';
@@ -82,6 +84,42 @@ function unameShim(os: string, arch: string, translated?: string | null): Record
   return { PATH: `${bin}:${process.env.PATH ?? ''}` };
 }
 
+// a PATH holding every /bin and /usr/bin command but sha256sum, so the installer takes its
+// shasum fallback: that tool escapes a path holding a backslash in its output line as GNU
+// sha256sum does, while the stdin form reads the hash alone and cannot
+function pathWithoutSha256sum(label: string): string {
+  const bin = sandbox(label);
+  for (const dir of ['/bin', '/usr/bin']) {
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir)) {
+      if (name === 'sha256sum') continue;
+      const dst = join(bin, name);
+      if (!existsSync(dst)) symlinkSync(join(dir, name), dst);
+    }
+  }
+  return bin;
+}
+
+// the tar entries whose owner is not uid 0, gid 0, and an empty account name, read from the
+// gzip stream without extracting, pax extended headers included
+function ownedEntries(tgz: string): string[] {
+  const t = gunzipSync(readFileSync(tgz));
+  const field = (h: Buffer, at: number, n: number): string => h.subarray(at, at + n).toString('latin1').replace(/\0[\s\S]*$/, '');
+  const octal = (h: Buffer, at: number, n: number): number => parseInt(field(h, at, n).trim() || '0', 8);
+  const out: string[] = [];
+  for (let at = 0; at + 512 <= t.length; ) {
+    const h = t.subarray(at, at + 512);
+    if (h.every((b) => b === 0)) break;
+    const size = octal(h, 124, 12);
+    const owner = [octal(h, 108, 8), octal(h, 116, 8), field(h, 265, 32), field(h, 297, 32)].join(':');
+    const type = field(h, 156, 1);
+    const pax = type === 'x' || type === 'g' ? (t.subarray(at + 512, at + 512 + size).toString('latin1').match(/ (uid|gid|uname|gname)=[^\n]*/g) ?? []) : [];
+    if (owner !== '0:0::' || pax.some((r) => !/^ (uid=0|gid=0|uname=|gname=)$/.test(r))) out.push(`${field(h, 0, 100)} ${owner} ${pax.join('')}`);
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+
 const hostIt = HOST ? it : it.skip;
 
 describe.concurrent('the machine installer install.sh', () => {
@@ -92,6 +130,11 @@ describe.concurrent('the machine installer install.sh', () => {
     const caller = sandbox('installer-native-caller');
     const home = sandbox('installer-native-home');
     const before = treeState(ws);
+    // the harness gives every child a .contexture/tmp scratch in its cwd; a no-op call warms
+    // that, so the baseline below holds the harness's own scratch and the installer must add
+    // nothing beside it
+    await exec('sh', ['-c', ':'], { cwd: caller, env: { HOME: home } });
+    const callerBefore = treeState(caller);
 
     const r = await exec('sh', [INSTALL_SH, `--from=${src}`, `--bin-dir=${bin}`], { cwd: caller, env: { HOME: home } });
     expect(r.code, r.stderr).toBe(0);
@@ -104,6 +147,9 @@ describe.concurrent('the machine installer install.sh', () => {
     expect(version.code, version.stderr).toBe(0);
     expect(version.stdout).toBe(`ctx ${cargoVersion()}\n`);
     expect(treeState(ws)).toBe(before);
+    // the caller is the folder a bare install runs from: it must hold no workspace file, so
+    // the check reads the caller itself, never only a separate workspace the installer never saw
+    expect(treeState(caller)).toBe(callerBefore);
   });
 
   it('defaults to $HOME/.local/bin, creates it, and names it in the PATH hint, while --bin-dir overrides it', async () => {
@@ -141,43 +187,60 @@ describe.concurrent('the machine installer install.sh', () => {
     expect(readFileSync(log, 'utf8')).toBe(`init --non-interactive --dir=${ws}\n`);
   });
 
-  it('a bad checksum refuses rc 2 naming the asset, places no ctx, and leaves no staged file', async () => {
+  hostIt('a source folder whose path holds a backslash still checks the sum through the stdin form', async () => {
+    const parent = sandbox('installer-backslash-parent');
+    const src = join(parent, 'assets\\with\\backslash');
+    mkdirSync(src, { recursive: true });
+    const name = assetName(HOST!);
+    put(join(src, name), initStub());
+    const digest = createHash('sha256').update(readFileSync(join(src, name))).digest('hex');
+    writeFileSync(join(src, 'SHA256SUMS'), `${digest}  ${name}\n`);
+    const bin = join(parent, 'bin');
+    const hasShasum = ['/usr/bin/shasum', '/bin/shasum'].some((p) => existsSync(p));
+    const r = await exec('sh', [INSTALL_SH, `--from=${src}`, `--bin-dir=${bin}`], {
+      cwd: sandbox('installer-backslash-ws'),
+      env: { HOME: parent, ...(hasShasum ? { PATH: pathWithoutSha256sum('installer-backslash-path') } : {}) },
+    });
+    expect(r.code, r.stderr).toBe(0);
+    expect(existsSync(join(bin, 'ctx'))).toBe(true);
+  });
+
+  it('a bad checksum refuses rc 2 naming the asset, creates no bin folder, and places no ctx', async () => {
     const src = assets('installer-bad-sum-assets', [{ triple: 'x86_64-unknown-linux-musl', body: initStub() }]);
     const sums = join(src, 'SHA256SUMS');
     writeFileSync(sums, readFileSync(sums, 'utf8').replace(/^[0-9a-f]{64}/m, '0'.repeat(64)));
-    const bin = sandbox('installer-bad-sum-bin');
+    const bin = join(sandbox('installer-bad-sum-parent'), 'bin');
     const r = await exec('sh', [INSTALL_SH, `--from=${src}`, `--bin-dir=${bin}`], { cwd: sandbox('installer-bad-sum-ws'), env: { HOME: bin, ...unameShim('Linux', 'x86_64') } });
     expect(r.code, r.stderr).toBe(2);
     expect(r.stderr).toContain('checksum mismatch for contexture-x86_64-unknown-linux-musl');
-    expect(existsSync(join(bin, 'ctx'))).toBe(false);
-    expect(readdirSync(bin)).toEqual([]);
+    expect(existsSync(bin)).toBe(false);
   });
 
-  it('a missing asset and a missing SHA256SUMS each refuse rc 2 before any write, naming the file', async () => {
+  it('a missing asset and a missing SHA256SUMS each refuse rc 2 before any write, creating no bin folder', async () => {
     const bare = sandbox('installer-missing-asset');
     writeFileSync(join(bare, 'SHA256SUMS'), `${'1'.repeat(64)}  contexture-other.tar.gz\n`);
-    const bin = sandbox('installer-missing-bin');
+    const bin = join(sandbox('installer-missing-parent'), 'bin');
     const missing = await exec('sh', [INSTALL_SH, `--from=${bare}`, `--bin-dir=${bin}`], { cwd: sandbox('installer-missing-ws'), env: { HOME: bin, ...unameShim('Linux', 'x86_64') } });
     expect(missing.code, missing.stderr).toBe(2);
     expect(missing.stderr).toContain('has no contexture-x86_64-unknown-linux-musl for x86_64-unknown-linux-musl');
-    expect(readdirSync(bin)).toEqual([]);
+    expect(existsSync(bin)).toBe(false);
 
     const noSums = sandbox('installer-no-sums');
     put(join(noSums, 'contexture-x86_64-unknown-linux-musl'), '#!/bin/sh\n');
-    const noSumsBin = sandbox('installer-no-sums-bin');
+    const noSumsBin = join(sandbox('installer-no-sums-parent'), 'bin');
     const r = await exec('sh', [INSTALL_SH, `--from=${noSums}`, `--bin-dir=${noSumsBin}`], { cwd: sandbox('installer-no-sums-ws'), env: { HOME: noSumsBin, ...unameShim('Linux', 'x86_64') } });
     expect(r.code, r.stderr).toBe(2);
     expect(r.stderr).toContain('has no SHA256SUMS');
-    expect(readdirSync(noSumsBin)).toEqual([]);
+    expect(existsSync(noSumsBin)).toBe(false);
   });
 
   it('an unsupported platform refuses rc 1 naming the machine, every shipped triple, and the build path, before any write', async () => {
-    const bin = sandbox('installer-unsupported-bin');
+    const bin = join(sandbox('installer-unsupported-parent'), 'bin');
     const r = await exec('sh', [INSTALL_SH, `--bin-dir=${bin}`], { cwd: sandbox('installer-unsupported-ws'), env: { HOME: bin, ...unameShim('FreeBSD', 'amd64') } });
     expect(r.code, r.stderr).toBe(1);
     expect(r.stderr).toContain('FreeBSD amd64');
     for (const t of TRIPLES) expect(r.stderr).toContain(t);
-    expect(existsSync(join(bin, 'ctx'))).toBe(false);
+    expect(existsSync(bin)).toBe(false);
   });
 
   it('picks each of the six triples from uname and copies exactly that asset, with .exe on Windows', async () => {
@@ -331,5 +394,33 @@ describe.concurrent('the machine installer install.sh', () => {
     const unknown = await exec('sh', [INSTALL_SH, '--no-such-flag'], { cwd: sandbox('installer-unknown') });
     expect(unknown.code).toBe(1);
     expect(unknown.stderr).toContain('unknown option');
+  });
+});
+
+// the release archive is still the manual extraction path beside the machine install: its
+// ownership and Windows layout stay product behavior after the in-drawer install retires
+describe.concurrent('the release archive beside the machine install', () => {
+  hostIt('assembles every entry owned by uid and gid 0 with no account name', async () => {
+    const out = sandbox('installer-archive-owner');
+    assemble(HOST!, NATIVE_BINARY, out);
+    expect(ownedEntries(join(out, archiveName(HOST!)))).toEqual([]);
+
+    const planted = sandbox('installer-archive-owner-plant');
+    put(join(planted, 't/f'), 'x\n');
+    const t = await exec('tar', ['--owner=4242', '--group=4242', '-c', '-z', '-f', join(planted, 'o.tgz'), '-C', planted, 't'], { cwd: planted });
+    expect(t.code, t.stderr).toBe(0);
+    expect(ownedEntries(join(planted, 'o.tgz'))).not.toEqual([]);
+  });
+
+  it('places ctx.exe at every placed path in the Windows archive and no bare placed name', async () => {
+    const out = sandbox('installer-archive-windows');
+    assemble('x86_64-pc-windows-msvc', NATIVE_BINARY, out);
+    const ext = sandbox('installer-archive-windows-extract');
+    const r = await exec('tar', ['-xzf', join(out, archiveName('x86_64-pc-windows-msvc')), '-C', ext], { cwd: ext });
+    expect(r.code, r.stderr).toBe(0);
+    for (const rel of PLACED) {
+      expect(existsSync(join(ext, `${rel}.exe`)), rel).toBe(true);
+      expect(existsSync(join(ext, rel)), rel).toBe(false);
+    }
   });
 });

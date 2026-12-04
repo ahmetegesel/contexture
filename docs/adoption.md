@@ -4,7 +4,7 @@ contexture is a convention, not a tool: one commit, any harness, no dependencies
 
 ## Adoption in one breath
 
-What lands in a workspace is a small set of files: `AGENTS.md` at the root and the `.contexture/` drawer beside it, plain text with the native `ctx` installed once per machine on the PATH. Nothing else is installed: no dependency, no service, no runtime beside it. The files are the system. `AGENTS.md` is the loader: its first instruction composes the generated law layer, `AGENTS.generated.md` at the root beside it, from the core law source and the installed modules, then reads it whole; the laws live there, not in the loader. `ctx init` is git-agnostic, preserves any pre-existing non-contexture `AGENTS.md` (staging contexture's loader at `.contexture/tmp/AGENTS.loader.md`), and lands the optional extension catalog at `.contexture/catalog/` (with `./extensions/` as fallback in existing setups) so `ctx extension` can inspect host readiness and install overlays when a workspace wants them.
+What lands in a workspace is a small set of files: `AGENTS.md` at the root and the `.contexture/` drawer beside it, plain text with the native `ctx` installed once per machine in `~/.local/bin` (`--bin-dir` overrides it), its PATH hint followed when the folder is not already there. Nothing else is installed: no dependency, no service, no runtime beside it. The files are the system. `AGENTS.md` is the loader: its first instruction composes the generated law layer, `AGENTS.generated.md` at the root beside it, from the core law source and the installed modules, then reads it whole; the laws live there, not in the loader. `ctx init` is git-agnostic, preserves any pre-existing non-contexture `AGENTS.md` (staging contexture's loader at `.contexture/tmp/AGENTS.loader.md`), and lands the optional extension catalog at `.contexture/catalog/` (with `./extensions/` as fallback in existing setups) so `ctx extension` can inspect host readiness and install overlays when a workspace wants them.
 
 Adoption is a procedure, not the convention. `.contexture/ONBOARDING.md` carries it, an agent runs it, and it is deleted when the adoption closes. What remains is the convention itself: the record and the process.
 
@@ -28,6 +28,7 @@ For a fresh workspace (with or without git), place the machine ctx once, then in
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ahmetegesel/contexture/main/install.sh | sh
+# if the installer printed a PATH hint, add that folder to PATH and open a new terminal first
 ctx init
 ```
 
