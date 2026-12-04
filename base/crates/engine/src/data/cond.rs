@@ -18,8 +18,8 @@ pub fn absent(f: &Fail) -> bool {
 ///
 /// # Errors
 ///
-/// The driver's refusal line and exit code: a stale fingerprint, an absent key, or a driver that
-/// serves no condition.
+/// The driver's refusal line and exit code: a stale fingerprint, an absent key, a stored key the
+/// driver cannot read, or a driver that serves no condition.
 pub fn write(
     c: &Call,
     op: &[u8],
@@ -35,8 +35,8 @@ pub fn write(
 ///
 /// # Errors
 ///
-/// The driver's refusal line and exit code: a stale fingerprint, an absent key, or a driver that
-/// serves no condition.
+/// The driver's refusal line and exit code: a stale fingerprint, an absent key, a stored key the
+/// driver cannot read, or a driver that serves no condition.
 pub fn write_stdin(c: &Call, op: &[u8], key: &[u8], expect: &[u8]) -> Result<Vec<u8>, Fail> {
     c.store_stdin(b"store.cond", &[op, key, expect])
 }

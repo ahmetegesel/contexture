@@ -220,8 +220,9 @@ fn fail(rc: i32, l: &[u8]) -> Done {
 ///
 /// # Errors
 ///
-/// The refusal carrier for a malformed key or value, an unwritable stage, a lock that cannot be
-/// taken, or a restore whose configuration changed; the restore's silent 3 carries no line.
+/// The refusal carrier for a malformed key or value, an unreadable existing configuration, an
+/// unwritable stage, a lock that cannot be taken, or a restore whose configuration changed; the
+/// restore's silent 3 carries no line.
 pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
     if !matches!(mode, Mode::Restore(_)) {
         key_ok(key)?;

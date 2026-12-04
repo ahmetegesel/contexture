@@ -120,8 +120,8 @@ pub fn keys(store: &Store, prefix: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, 
 ///
 /// # Errors
 ///
-/// The refusal's exit code, its line framed with the caller's label: the container is
-/// undeclared or its declaration cannot be read.
+/// The refusal's exit code, its line framed with the caller's label: the stored declaration
+/// cannot be read or is malformed. An undeclared container is Ok with the Absent state.
 pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32> {
     let Some(raw) = fetch(store, &cat(&[CONTAINERS, b"/", name]), label)? else {
         return Ok(Loaded {

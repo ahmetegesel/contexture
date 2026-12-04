@@ -33,8 +33,10 @@ impl Fail {
     }
 }
 
-/// The refusal's message body: its line without a function prefix or a trailing newline. The
-/// bytes stay the contract through [`Fail::stderr`]; Display is the lossy reporting form.
+/// The refusal's message body: one trailing newline removed, an optional `ctx: ` prefix
+/// removed, then the text after the first `: error: ` segment where the line carries one. The
+/// bytes stay the contract through [`Fail::stderr`]; Display is the lossy reporting form,
+/// non-UTF-8 bytes reading as U+FFFD.
 impl std::fmt::Display for Fail {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let line = self
@@ -76,5 +78,16 @@ mod tests {
         assert_eq!(bare.to_string(), "a message");
         let relayed = Fail::new(1, b"ctx: a body\n".to_vec());
         assert_eq!(relayed.to_string(), "a body");
+    }
+
+    #[test]
+    fn a_failure_keeps_its_bytes_and_displays_them_lossily() {
+        let raw = Fail::new(2, b"bad \xff byte".to_vec());
+        assert_eq!(raw.stderr, b"bad \xff byte");
+        assert_eq!(raw.to_string(), "bad \u{fffd} byte");
+        let twice = Fail::new(1, b"a body\n\n".to_vec());
+        assert_eq!(twice.to_string(), "a body\n");
+        let framed = Fail::new(1, b"ctx: store: error: a body (ERR_X)\n".to_vec());
+        assert_eq!(framed.to_string(), "a body (ERR_X)");
     }
 }

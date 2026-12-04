@@ -76,8 +76,8 @@ fn check_fields(new: &[u8], label: &[u8]) -> Result<(), i32> {
 ///
 /// # Errors
 ///
-/// The refusal's exit code, its line printed: the container is live, its fields are malformed, or
-/// the declaration write fails.
+/// The refusal's exit code, its line printed: the container is live, its stored declaration
+/// cannot be read, its fields are malformed, or the declaration write fails.
 pub fn declare(
     store: &Store,
     name: &[u8],
@@ -119,8 +119,9 @@ pub fn declare(
 ///
 /// # Errors
 ///
-/// The refusal's exit code, its line printed: the container is absent or dropped, its fields are
-/// malformed, or the declaration write fails.
+/// The refusal's exit code, its line printed: the container is absent, dropped, or owned by an
+/// extension, its stored declaration cannot be read, its fields are malformed, or the
+/// declaration write fails.
 pub fn change(
     store: &Store,
     name: &[u8],
@@ -226,8 +227,8 @@ fn drop_live(store: &Store, name: &[u8], old: &Loaded, label: &[u8]) -> Result<(
 ///
 /// # Errors
 ///
-/// The refusal's exit code, its line printed: an undeclared or owned container, or a failed
-/// batch.
+/// The refusal's exit code, its line printed: an absent, already dropped, or owned container,
+/// its stored declaration cannot be read, or a failed batch.
 pub fn drop_container(store: &Store, name: &[u8], label: &[u8]) -> Result<Vec<u8>, i32> {
     let old = wire::decl_load(store, name, label)?;
     match old.state {
@@ -274,8 +275,8 @@ pub fn drop_container(store: &Store, name: &[u8], label: &[u8]) -> Result<Vec<u8
 ///
 /// # Errors
 ///
-/// The refusal's exit code, its line printed: a live declaration another owner holds, or a
-/// failed drop batch.
+/// The refusal's exit code, its line printed: a live declaration another owner holds, its stored
+/// declaration cannot be read, or a failed drop batch.
 pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Result<(), i32> {
     let old = wire::decl_load(store, name, label)?;
     match old.state {
@@ -372,7 +373,8 @@ pub fn live_owner(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec
 ///
 /// # Errors
 ///
-/// The refusal's exit code, its line printed: the retirement write fails.
+/// The refusal's exit code, its line printed: the declaration cannot be read, or the retirement
+/// write fails.
 pub fn retire_record(store: &Store, container: &[u8], id: &[u8], label: &[u8]) -> Result<(), i32> {
     let old: Loaded = wire::decl_load(store, container, label)?;
     let mut added = Vec::new();
@@ -449,8 +451,8 @@ pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
 ///
 /// # Errors
 ///
-/// The refusal's exit code, its line printed: the name is owned elsewhere, the declaration
-/// changed shape, or the write fails.
+/// The refusal's exit code, its line printed: a malformed or reserved name, the name is owned
+/// elsewhere, the declaration changed shape, or the write fails.
 pub fn own(store: &Store, name: &[u8], owner: &[u8], decl: &[u8], label: &[u8]) -> Result<(), i32> {
     if !wire::word_ok(name) {
         return Err(wire::fail(
