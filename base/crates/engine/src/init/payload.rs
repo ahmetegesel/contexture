@@ -77,5 +77,3 @@ pub const LINKS: &[(&[u8], &[u8])] = &[
     (b"storage/drivers/posix/driver", b"driver"),
     (b"modules/unit/scripts/data", b"data"),
 ];
-
-
