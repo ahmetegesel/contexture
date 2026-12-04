@@ -1615,7 +1615,32 @@ impl P<'_> {
             ]);
         };
         if let Some(sub) = line.source.strip_prefix(b"./") {
-            let Some(root) = &view.root else {
+            // a git URL catalog keeps no subfolder in an extension line, held tree or not
+            if matches!(view.origin, Origin::Git) {
+                ev.note = b"a git URL catalog holds no subfolder in an extension line; add the folder as an outside source".to_vec();
+                return ev;
+            }
+            let mut catalog_root = view.root.clone();
+            // info --fetch fetches the selected entry's tree at the exact commit the list was
+            // read at; search passes fetch false, so a listing still reads no extension file
+            if catalog_root.is_none() && fetch {
+                if let Origin::GitHub {
+                    path, reference, ..
+                } = &view.origin
+                {
+                    if let Some((url, cat_sub)) = git::github(path) {
+                        match git::fetch(&url, &cat_sub, reference, &view.commit, &self.d.root) {
+                            Ok(f) => catalog_root = Some(f.root),
+                            Err((rc, e)) => {
+                                ev.note = e;
+                                ev.failed = rc == 2;
+                                return ev;
+                            }
+                        }
+                    }
+                }
+            }
+            let Some(root) = catalog_root.as_ref() else {
                 missing(&mut ev);
                 return ev;
             };
@@ -1645,11 +1670,8 @@ impl P<'_> {
                     }
                     ev.resolved = resolved;
                 }
-                Origin::Git => {
-                    ev.note = b"a git URL catalog holds no subfolder in an extension line; add the folder as an outside source".to_vec();
-                    ev.root = None;
-                    return ev;
-                }
+                // a git URL catalog's ./ source returned above
+                Origin::Git => {}
             }
         } else {
             let parsed = match source::parse(&line.source) {

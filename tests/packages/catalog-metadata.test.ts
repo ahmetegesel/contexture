@@ -10,11 +10,14 @@ import { stage } from '../support/stage';
 // The selection side reads one catalog file: a shallow, blobless partial clone at the catalog's
 // ref or pin, the exact commit resolved, the catalog file read at the addressed folder, the list
 // cache keyed by the catalog source and exact commit, the shared clone keyed by the repository
-// source, and the 1 MiB cap read before the contents. A planted large extension proves its bytes
-// stay unfetched; a host that ignores the filter falls back to the repository's files while the
-// list still reads the one catalog file; a repository's two catalogs share one clone and keep two
-// list keys. Every repository reaches a local bare copy through a sandbox git configuration, so no
-// test reaches the network.
+// source, and the 1 MiB cap read from the file's size before the process reads its contents. A
+// planted large extension proves its bytes stay unfetched; a host that ignores the filter falls
+// back to the repository's files while the list still reads the one catalog file; a repository's
+// two catalogs share one clone and keep two list keys, and an unpinned catalog never reads a
+// pinned sibling's commit; info --fetch fetches the selected entry's tree at the list commit, an
+// unpinned ref reads fresh on every --fetch, the cap reads exactly 1 MiB, and a remote catalog
+// with no catalog file refuses. Every repository reaches a local bare copy through a sandbox git
+// configuration, so no test reaches the network.
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
   exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 240_000 });
@@ -222,5 +225,135 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     expect(cached.stdout).toContain('apkg@one [not installed] [not cached]');
     expect(cached.stdout).toContain('bpkg@two [not installed] [not cached]');
     expect(existsSync(join(cache(sb), 'git'))).toBe(false);
+  });
+
+  it('info --fetch fetches the selected entry tree at the list commit, and the next search reads it ready', async () => {
+    const sb = stage('posix', 'catalog-meta-info');
+    put(confPath(sb), 'catalog.official: none\ncatalog.big: owner/bigcat@v1\n');
+    const env = { CTX_CACHE: cache(sb), ...big.env };
+    const c1 = big.sha('v1');
+    const list = await run(sb, ['extension', 'search', '--fetch'], env);
+    expect(list.code, list.stderr).toBe(0);
+    expect(list.stdout).toContain('bigpkg@big [not installed] [not cached]');
+    const info = await run(sb, ['extension', 'info', 'bigpkg@big', '--fetch'], env);
+    expect(info.code, info.stderr).toBe(0);
+    expect(info.stdout).toContain('version: 1.0.0');
+    expect(info.stdout).toContain(`cached: ${c1}`);
+    expect(info.stdout).toContain('status: not installed');
+    const held = await run(sb, ['extension', 'search'], env);
+    expect(held.code, held.stderr).toBe(0);
+    expect(held.stdout).toContain('bigpkg@big (1.0.0, feature) [not installed] [probe: ready]');
+    expect(held.stdout).toContain('search: 1 entries (1 held, 0 not cached)');
+  });
+
+  it('a catalog at exactly 1 MiB reads and caches, one byte over refuses', async () => {
+    const base = stage('posix', 'catalog-meta-exact');
+    const exact = makeRepo(base, 'exactcat');
+    writeExt(join(exact.src, 'edgepkg'), 'edgepkg');
+    const line = 'edgepkg ./edgepkg An edge package\n';
+    const pad = 1024 * 1024 - line.length - 1;
+    writeFileSync(join(exact.src, 'catalog'), line + '#'.repeat(pad) + '\n');
+    expect(readFileSync(join(exact.src, 'catalog')).length).toBe(1024 * 1024);
+    exact.commit('one');
+    exact.tag('v1');
+    exact.makeBare();
+    mapGitHub(exact, 'https://github.com/owner/exactcat');
+    const sb = stage('posix', 'catalog-meta-exact-sb');
+    put(confPath(sb), 'catalog.official: none\ncatalog.exact: owner/exactcat@v1\n');
+    const c1 = exact.sha('v1');
+    const r = await run(sb, ['extension', 'search', '--fetch'], { CTX_CACHE: cache(sb), ...exact.env });
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('edgepkg@exact');
+    const cached = listFile(sb, 'owner/exactcat@v1', c1);
+    expect(readFileSync(cached).length).toBe(1024 * 1024);
+    expect(readFileSync(cached)).toEqual(readFileSync(join(exact.src, 'catalog')));
+  });
+
+  it('an unpinned catalog ref reads fresh on --fetch after the ref moves', async () => {
+    const base = stage('posix', 'catalog-meta-refresh');
+    const moved = makeRepo(base, 'refreshcat');
+    writeExt(join(moved.src, 'apkg'), 'apkg');
+    put(join(moved.src, 'catalog'), 'apkg ./apkg The a package\n');
+    moved.commit('one');
+    moved.makeBare();
+    mapGitHub(moved, 'https://github.com/owner/refreshcat');
+    const sb = stage('posix', 'catalog-meta-refresh-sb');
+    put(confPath(sb), 'catalog.official: none\ncatalog.ref: owner/refreshcat@main\n');
+    const env = { CTX_CACHE: cache(sb), ...moved.env };
+    const c1 = moved.sha('main');
+    const first = await run(sb, ['extension', 'search', '--fetch'], env);
+    expect(first.code, first.stderr).toBe(0);
+    expect(first.stdout).toContain(`catalog ref: owner/refreshcat@main at ${c1} (1 entries)`);
+    writeExt(join(moved.src, 'bpkg'), 'bpkg');
+    put(join(moved.src, 'catalog'), 'apkg ./apkg The a package\nbpkg ./bpkg The b package\n');
+    moved.commit('two');
+    execFileSync('git', ['-C', moved.bare, 'fetch', '-q', moved.src, 'main:main'], {
+      env: { ...process.env, ...moved.env },
+    });
+    const c2 = moved.sha('main');
+    expect(c2).not.toBe(c1);
+    const second = await run(sb, ['extension', 'search', '--fetch'], env);
+    expect(second.code, second.stderr).toBe(0);
+    expect(second.stdout).toContain(`catalog ref: owner/refreshcat@main at ${c2} (2 entries)`);
+    expect(second.stdout).toContain('bpkg@ref');
+  });
+
+  it('an unpinned catalog does not read a pinned sibling clone at another commit', async () => {
+    const base = stage('posix', 'catalog-meta-cross');
+    const cross = makeRepo(base, 'crosscat');
+    writeExt(join(cross.src, 'apkg'), 'apkg');
+    put(join(cross.src, 'catalog'), 'apkg ./apkg The a package\n');
+    cross.commit('one');
+    const c1 = cross.sha('main');
+    writeExt(join(cross.src, 'bpkg'), 'bpkg');
+    put(join(cross.src, 'catalog'), 'apkg ./apkg The a package\nbpkg ./bpkg The b package\n');
+    cross.commit('two');
+    const c2 = cross.sha('main');
+    expect(c2).not.toBe(c1);
+    cross.makeBare();
+    mapGitHub(cross, 'https://github.com/owner/crosscat');
+    const sb = stage('posix', 'catalog-meta-cross-sb');
+    const env = { CTX_CACHE: cache(sb), ...cross.env };
+    put(confPath(sb), 'catalog.official: none\ncatalog.u: owner/crosscat\n');
+    const first = await run(sb, ['extension', 'search', '--fetch'], env);
+    expect(first.code, first.stderr).toBe(0);
+    expect(first.stdout).toContain(`catalog u: owner/crosscat at ${c2} (2 entries)`);
+    put(confPath(sb), `catalog.official: none\ncatalog.u: owner/crosscat\ncatalog.p: owner/crosscat pin=${c1}\n`);
+    const second = await run(sb, ['extension', 'search', '--fetch'], env);
+    expect(second.code, second.stderr).toBe(0);
+    expect(second.stdout).toContain(`catalog p: owner/crosscat at ${c1} (1 entries)`);
+    const cached = await run(sb, ['extension', 'search'], env);
+    expect(cached.code, cached.stderr).toBe(0);
+    expect(cached.stdout).toContain(`catalog u: owner/crosscat at ${c2} (2 entries)`);
+    expect(cached.stdout).toContain(`catalog p: owner/crosscat at ${c1} (1 entries)`);
+    // a held full checkout at the pinned commit does not answer the unpinned catalog either
+    const installed = await run(sb, ['extension', 'install', 'apkg@p'], env);
+    expect(installed.code, installed.stderr).toBe(0);
+    rmSync(join(cache(sb), 'lists'), { recursive: true, force: true });
+    rmSync(join(cache(sb), 'git', 'meta'), { recursive: true, force: true });
+    const held = await run(sb, ['extension', 'search'], env);
+    expect(held.code, held.stderr).toBe(0);
+    expect(held.stdout).toContain('catalog u: owner/crosscat (not cached;');
+    expect(held.stdout).toContain(`catalog p: owner/crosscat at ${c1} (1 entries)`);
+  });
+
+  it('a configured remote catalog with no catalog file refuses rc 1, with or without --fetch', async () => {
+    const base = stage('posix', 'catalog-meta-nofile');
+    const none = makeRepo(base, 'nocat');
+    writeExt(join(none.src, 'onlypkg'), 'onlypkg');
+    none.commit('one');
+    none.tag('v1');
+    none.makeBare();
+    mapGitHub(none, 'https://github.com/owner/nocat');
+    const sb = stage('posix', 'catalog-meta-nofile-sb');
+    put(confPath(sb), 'catalog.official: none\ncatalog.none: owner/nocat@v1\n');
+    const env = { CTX_CACHE: cache(sb), ...none.env };
+    const fetched = await run(sb, ['extension', 'search', '--fetch'], env);
+    expect([fetched.code, fetched.stdout]).toEqual([1, '']);
+    expect(fetched.stderr).toContain("the catalog 'owner/nocat@v1' holds no catalog file at its addressed folder");
+    expect(existsSync(join(cache(sb), 'lists', key('owner/nocat@v1')))).toBe(false);
+    const cached = await run(sb, ['extension', 'search'], env);
+    expect([cached.code, cached.stdout]).toEqual([1, '']);
+    expect(cached.stderr).toContain("the catalog 'owner/nocat@v1' holds no catalog file at its addressed folder");
   });
 });

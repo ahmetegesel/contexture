@@ -307,7 +307,8 @@ fn fetch_into(
 /// The newest cached clone of a source whose own ref answers its commit, with the subfolder
 /// checked at that commit: search and info read a catalog's list from what the cache holds, with
 /// no git run against the network. None when the cache holds no clone or no clone's ref answers
-/// it (an empty reference accepts the newest clone, whose HEAD is the fetched commit).
+/// it (an empty reference means the repository's default branch, which the clone's remote HEAD
+/// names).
 pub(crate) fn cached(url: &[u8], sub: &[u8], reference: &[u8], ws: &[u8]) -> Option<Fetched> {
     let name = url_name(url)?;
     let cache = super::cache::root(ws).ok()?;
@@ -328,10 +329,15 @@ pub(crate) fn cached(url: &[u8], sub: &[u8], reference: &[u8], ws: &[u8]) -> Opt
         when(b).cmp(&when(a)).then(b.cmp(a))
     });
     for commit in commits {
-        if !reference.is_empty() && !ref_answers(&keydir, &commit, &name, reference) {
+        let tree = q(&[&keydir, b"/", &commit, b"/", &name]);
+        let answers = if reference.is_empty() {
+            default_answers(&tree, &commit)
+        } else {
+            ref_answers(&keydir, &commit, &name, reference)
+        };
+        if !answers {
             continue;
         }
-        let tree = q(&[&keydir, b"/", &commit, b"/", &name]);
         if let Ok(f) = at(tree, sub, commit, url) {
             return Some(f);
         }
@@ -404,7 +410,8 @@ fn meta_clone(cache: &[u8], url: &[u8], commit: &[u8], name: &[u8]) -> Vec<u8> {
 }
 
 /// The newest metadata clone of a repository whose own ref answers its commit; an empty reference
-/// accepts the newest clone. None when the cache holds no such clone.
+/// means the repository's default branch, which the clone's remote HEAD names. None when the cache
+/// holds no such clone.
 fn meta_commit(cache: &[u8], url: &[u8], reference: &[u8], name: &[u8]) -> Option<Vec<u8>> {
     let keydir = q(&[cache, b"/git/meta/", &ctx_storage::sha256::hex(url)]);
     let mut commits: Vec<Vec<u8>> = names(&keydir)
@@ -422,12 +429,35 @@ fn meta_commit(cache: &[u8], url: &[u8], reference: &[u8], name: &[u8]) -> Optio
         when(b).cmp(&when(a)).then(b.cmp(a))
     });
     for commit in commits {
-        if !reference.is_empty() && !ref_answers(&keydir, &commit, name, reference) {
+        let answers = if reference.is_empty() {
+            default_answers(&q(&[&keydir, b"/", commit.as_slice(), b"/", name]), &commit)
+        } else {
+            ref_answers(&keydir, &commit, name, reference)
+        };
+        if !answers {
             continue;
         }
         return Some(commit);
     }
     None
+}
+
+/// Whether the cached clone's remote default branch is the commit its folder names: an empty
+/// reference means that branch, and a clone fetched at a tag, another branch, or a pin keeps the
+/// remote HEAD on the default branch's own commit.
+fn default_answers(tree: &[u8], commit: &[u8]) -> bool {
+    match run(
+        Some(tree),
+        &[
+            b"rev-parse".as_slice(),
+            b"--verify".as_slice(),
+            b"--quiet".as_slice(),
+            b"refs/remotes/origin/HEAD^{commit}".as_slice(),
+        ],
+    ) {
+        Some((0, out)) => commit_of(&out).as_deref() == Some(commit),
+        _ => false,
+    }
 }
 
 /// The one catalog file at the addressed folder and exact commit: its size first, refused over the
@@ -678,6 +708,8 @@ pub(crate) fn catalog_fetch(
         return Err((1, q(&[b"the catalog source names no repository: ", url])));
     };
     let cache = super::cache::root(ws)?;
+    // a pin names one immutable commit, so the whole cache answers it; a ref can move, so every
+    // fetch resolves it against the repository instead of taking the cached clone's answer
     if !pin.is_empty() {
         if let Some(bytes) = super::cache::list_read(source, pin, ws) {
             return Ok(CatalogList {
@@ -694,14 +726,6 @@ pub(crate) fn catalog_fetch(
                 commit: pin.to_vec(),
             });
         }
-    } else if let Some(commit) = meta_commit(&cache, url, reference, &name) {
-        if let Some(bytes) = super::cache::list_read(source, &commit, ws) {
-            return Ok(CatalogList { bytes, commit });
-        }
-        let repo = meta_clone(&cache, url, &commit, &name);
-        let bytes = read_catalog(&repo, &commit, sub, source)?;
-        super::cache::list_write(source, &commit, &bytes, ws);
-        return Ok(CatalogList { bytes, commit });
     }
     let keydir = q(&[&cache, b"/git/meta/", &ctx_storage::sha256::hex(url)]);
     let f = clone_meta(&cache, &keydir, url, reference, pin, &name)?;
