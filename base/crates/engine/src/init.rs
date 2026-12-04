@@ -1089,4 +1089,21 @@ mod tests {
         want.extend_from_slice(&lf_block(b"\r\n"));
         assert_eq!(got, want);
     }
+
+    #[test]
+    fn a_crlf_block_is_recognized_whole() {
+        let p = at("crlf-whole");
+        fs::write(path_of(&p), lf_block(b"\r\n")).ok();
+        assert_eq!(seed_lf(&p), Ok(None));
+    }
+
+    #[test]
+    fn a_file_without_a_trailing_newline_gets_a_separator() {
+        let p = at("no-newline");
+        fs::write(path_of(&p), b"*.txt text").ok();
+        let got = seed_lf(&p).ok().flatten().unwrap_or_default();
+        let mut want = b"*.txt text\n".to_vec();
+        want.extend_from_slice(&lf_block(b"\n"));
+        assert_eq!(got, want);
+    }
 }
