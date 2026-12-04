@@ -211,6 +211,11 @@ fn odd_tail(s: &[u8]) -> bool {
 }
 
 /// The answer flattened into path lines, or the reason it is malformed.
+///
+/// # Errors
+///
+/// Returns the message of the first malformed token or structure in the answer, byte for byte
+/// as json.awk's jfail names it; the bytes are data, not a refusal line.
 pub fn flatten(input: &[u8]) -> Result<Vec<u8>, Bad> {
     if input.is_empty() {
         return Err("an empty answer".into());

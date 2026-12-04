@@ -127,6 +127,12 @@ fn name_token(s: &[u8]) -> bool {
 
 /// Parses one data file of the namespace; `aliased` drops the declared roots (the install
 /// record names the module under an alias). The refusal is the message after `store-data: `.
+///
+/// # Errors
+///
+/// Returns the refusal message bytes, already shaped for the `store-data: ` prefix: a line
+/// that is not a `field: value`, a duplicate field, an unknown field, or a root, key, or
+/// format the reader refuses.
 pub fn parse(
     content: &[u8],
     fname: &[u8],
@@ -450,6 +456,11 @@ pub fn parse(
 
 /// The field lines checked by the field declaration check; a refusal names the data file
 /// line, its message reworded as the shell reader rewords the validator's.
+///
+/// # Errors
+///
+/// Returns the line-numbered refusal message when a field line is malformed; the bytes are
+/// the contract, exactly as the shell reader prints them after `store-data: `.
 pub fn check_field_lines(d: &Declaration) -> Result<(), Vec<u8>> {
     if d.field_lines.is_empty() {
         return Ok(());

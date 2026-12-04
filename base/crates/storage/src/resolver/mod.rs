@@ -72,7 +72,7 @@ static HELD: Mutex<Held> = Mutex::new(Held {
 static TRAPS: Once = Once::new();
 
 fn held() -> MutexGuard<'static, Held> {
-    HELD.lock().unwrap_or_else(|e| e.into_inner())
+    crate::lock::held(&HELD)
 }
 
 fn release_held(h: &mut Held) {

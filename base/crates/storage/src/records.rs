@@ -3,12 +3,11 @@
 //! library's store-fields.awk reads a record this way before it checks a declaration against
 //! it, and the store module's record.awk renders one.
 
-/// A refused record: the 1 based line and the validator's message.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Malformed {
-    pub line: usize,
-    pub message: Vec<u8>,
-}
+use crate::fail::Refusal;
+
+/// A refused record is the storage carrier with its `line` set and its message the validator's
+/// text.
+pub type Malformed = Refusal;
 
 /// A field's shape in a stored record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +121,12 @@ fn block_header(line: &[u8]) -> Option<&[u8]> {
 
 /// A record read as store-fields.awk's rec_parse reads it: a malformed line refuses with its
 /// number, a field met twice under a different shape refuses.
+///
+/// # Errors
+///
+/// Returns the first malformed line as the storage carrier: its `line` set, its code
+/// `ERR_INVALID_ARGUMENT`, and either no message or the duplicate-field text;
+/// [`malformed_message`] renders the validator's full text.
 pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
     let mut rec = Record::default();
     let mut cur: Option<usize> = None;
@@ -150,10 +155,7 @@ pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
         cur = None;
         if let Some(name) = block_header(line) {
             if rec.fields.iter().any(|f| f.name == name) {
-                return Err(Malformed {
-                    line: n,
-                    message: twice(name),
-                });
+                return Err(Refusal::new(1, "ERR_INVALID_ARGUMENT", &twice(name)).at_line(n));
             }
             rec.fields.push(Field::block(name, Vec::new()));
             body_lines.push(0);
@@ -174,10 +176,7 @@ pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
         match rec.fields.iter().position(|f| f.name == name) {
             Some(k) => {
                 if rec.fields[k].shape != Shape::Line {
-                    return Err(Malformed {
-                        line: n,
-                        message: twice(name),
-                    });
+                    return Err(Refusal::new(1, "ERR_INVALID_ARGUMENT", &twice(name)).at_line(n));
                 }
                 rec.fields[k].values.push(value);
             }
@@ -202,10 +201,7 @@ fn twice(name: &[u8]) -> Vec<u8> {
 }
 
 fn plain(n: usize) -> Malformed {
-    Malformed {
-        line: n,
-        message: Vec::new(),
-    }
+    Refusal::new(1, "ERR_INVALID_ARGUMENT", b"").at_line(n)
 }
 
 /// The validator's malformed line message, its own prefix aside.

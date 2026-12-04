@@ -97,6 +97,11 @@ pub fn line(raw: &[u8]) -> Line<'_> {
 
 /// The text a reader takes: none for no regular file, else its bytes, or the refusal line of an
 /// unreadable file, a NUL byte, or bytes that are not UTF-8.
+///
+/// # Errors
+///
+/// `Some(Err(..))` carries the refusal line bytes: the file is unreadable, holds a NUL byte, or
+/// is not UTF-8; `None` means there is no regular file to read.
 pub fn text(file: &[u8]) -> Option<Result<Vec<u8>, &'static [u8]>> {
     if !is_file(file) {
         return None;
@@ -119,6 +124,11 @@ pub fn text(file: &[u8]) -> Option<Result<Vec<u8>, &'static [u8]>> {
 /// cfg_get_file <file> <key>: the first non empty value of the exact key, none when the file is
 /// no regular file or holds no such value; the refusal line of an unreadable file, a NUL byte,
 /// bytes that are not UTF-8, or a malformed quoted value on a line of the key.
+///
+/// # Errors
+///
+/// Returns the refusal line bytes when the file cannot be read as text or the key's quoted
+/// value is malformed; absence answers `Ok(None)`.
 pub fn get_file(file: &[u8], key: &[u8]) -> Result<Option<Vec<u8>>, Vec<u8>> {
     let content = match text(file) {
         None => return Ok(None),

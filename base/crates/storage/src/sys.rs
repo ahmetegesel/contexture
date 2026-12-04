@@ -294,6 +294,10 @@ pub fn alive(_pid: &[u8]) -> bool {
 
 /// The file mode bits a new file takes under the process umask (0666 less the umask), as a
 /// shell's chmod "$(umask -S | tr -d x)" sets them.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the file exists or cannot be created.
 #[cfg(unix)]
 pub fn create_new(p: &[u8]) -> std::io::Result<fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
@@ -304,6 +308,11 @@ pub fn create_new(p: &[u8]) -> std::io::Result<fs::File> {
         .open(path_of(p))
 }
 
+/// A new file that must not exist yet.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the file exists or cannot be created.
 #[cfg(not(unix))]
 pub fn create_new(p: &[u8]) -> std::io::Result<fs::File> {
     fs::OpenOptions::new()
@@ -354,12 +363,21 @@ pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
 }
 
 /// A folder only this user reaches, as mktemp -d makes one.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the folder exists or cannot be made.
 #[cfg(unix)]
 pub fn mkdir_private(p: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new().mode(0o700).create(path_of(p))
 }
 
+/// A private folder beside the caller's files.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the folder exists or cannot be made.
 #[cfg(not(unix))]
 pub fn mkdir_private(p: &[u8]) -> std::io::Result<()> {
     fs::create_dir(path_of(p))
@@ -391,6 +409,11 @@ pub fn temp_tail() -> Vec<u8> {
 /// A rename, or off unix a rename whose destination a sharing process holds retried with a
 /// doubling wait from 1 ms within 2 s (errors 5, 32, and 33); the error answers as it stands
 /// once the budget is spent, so a refusal never leaves a torn file.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the rename cannot be made, off unix after the
+/// sharing-violation retries are spent.
 pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
     #[cfg(unix)]
     {
@@ -1119,6 +1142,10 @@ pub fn glob_names(dir: &[u8], leaf: &[u8]) -> Vec<Vec<u8>> {
 
 /// The standard output as a writer reporting every refused write: the std handle counts a
 /// write refused as a bad descriptor as done, which would lose an answer at rc 0.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the standard output's descriptor cannot be taken.
 #[cfg(unix)]
 pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
     use std::os::fd::AsFd;
@@ -1127,6 +1154,11 @@ pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
     )))
 }
 
+/// The standard output as a writer.
+///
+/// # Errors
+///
+/// This arm builds the handle and never fails.
 #[cfg(not(unix))]
 pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
     Ok(Box::new(std::io::stdout()))
@@ -1134,6 +1166,10 @@ pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
 
 /// The standard input as a reader reporting every refused read: the std handle reads a bad
 /// descriptor as an empty input, which would stage a closed input as an empty value.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the standard input's descriptor cannot be taken.
 #[cfg(unix)]
 pub fn stdin_reader() -> std::io::Result<Box<dyn std::io::Read>> {
     use std::os::fd::AsFd;
@@ -1142,6 +1178,11 @@ pub fn stdin_reader() -> std::io::Result<Box<dyn std::io::Read>> {
     )))
 }
 
+/// The standard input as a reader.
+///
+/// # Errors
+///
+/// This arm builds the handle and never fails.
 #[cfg(not(unix))]
 pub fn stdin_reader() -> std::io::Result<Box<dyn std::io::Read>> {
     Ok(Box::new(std::io::stdin()))
@@ -1582,6 +1623,11 @@ fn first_line(file: &[u8]) -> Vec<u8> {
 /// ENOEXEC sh fallback stays); on Windows by the file's own rules: an MZ file and a .exe, .com,
 /// .cmd or .bat directly, a '#!' line through its interpreter (env's program taken, one CR
 /// stripped), and no '#!' through sh. An interpreter found nowhere answers its name.
+///
+/// # Errors
+///
+/// Off unix, returns the missing interpreter's name bytes when a shebang names a program that
+/// is nowhere; on unix the command is always built and the error is never returned.
 pub fn program(file: &[u8]) -> Result<Command, Vec<u8>> {
     #[cfg(unix)]
     {

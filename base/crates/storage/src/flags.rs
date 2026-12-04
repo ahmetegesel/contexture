@@ -51,6 +51,11 @@ impl<'a> Reader<'a> {
     }
 
     /// The next item, or `Err` with the token whole when it is not a form the verb declared.
+    ///
+    /// # Errors
+    ///
+    /// Returns the offending token's bytes when it matches none of the verb's declared flags
+    /// or takes a value it did not declare.
     pub fn next_item(&mut self) -> Option<Result<Item<'a>, &'a [u8]>> {
         let raw = self.args.get(self.at)?.as_slice();
         self.at += 1;

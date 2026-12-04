@@ -31,7 +31,7 @@ static HELD: Mutex<Held> = Mutex::new(Held {
 static TRAPS: Once = Once::new();
 
 pub(crate) fn held() -> MutexGuard<'static, Held> {
-    HELD.lock().unwrap_or_else(|e| e.into_inner())
+    crate::lock::held(&HELD)
 }
 
 impl Held {
@@ -222,7 +222,7 @@ pub(crate) fn warn(b: &[u8]) {
 
 /// One storage refusal at the tool layer: the line printed under the scratch hold, then rc.
 pub(crate) fn refuse(label: &[u8], r: crate::fail::Refusal) -> ! {
-    warn(&r.line(label));
+    warn(&r.render(label));
     exit(r.rc)
 }
 

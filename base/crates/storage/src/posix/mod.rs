@@ -63,7 +63,7 @@ static STATE: Mutex<State> = Mutex::new(State {
 static TRAPS: Once = Once::new();
 
 fn state() -> MutexGuard<'static, State> {
-    STATE.lock().unwrap_or_else(|e| e.into_inner())
+    crate::lock::held(&STATE)
 }
 
 /// The system temp's contexture folder for this user.
@@ -210,7 +210,7 @@ impl Drv {
 
     /// The one fixed stderr line of a refusal, then the call ends.
     pub fn refuse(&self, rc: i32, code: &str, msg: &[u8]) -> ! {
-        let line = crate::fail::Refusal::new(rc, code.as_bytes(), msg).line(&self.fname);
+        let line = crate::fail::Refusal::new(rc, code, msg).render(&self.fname);
         let _ = std::io::stderr().write_all(&line);
         finish(rc)
     }

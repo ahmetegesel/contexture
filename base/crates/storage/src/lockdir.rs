@@ -108,6 +108,11 @@ fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
 
 /// The lock taken as its writer takes it: a wait of [`POLLS`] polls 0.1 s apart, a dead holder
 /// taken over at once, a pid-less lock given [`GRACE`] polls.
+///
+/// # Errors
+///
+/// Returns [`Fail::HolderPid`] when the lock folder was made but its holder pid could not be
+/// written, and [`Fail::Timeout`] when a live holder kept the lock for the whole wait.
 pub fn take(lock: &[u8], pid: &[u8]) -> Result<(), Fail> {
     let mut miss = 0;
     for _ in 0..POLLS {

@@ -1,6 +1,7 @@
 //! The field declaration check: every line of a container's field declaration, as the
 //! module library's fields_decl_check answers it.
 
+use crate::fail::Refusal;
 use crate::records::{self, Field, Record, Shape};
 use crate::sys::q;
 
@@ -19,14 +20,6 @@ pub const RESERVED_PREFIXES: [&str; 2] = ["add-", "remove-"];
 
 pub const GRAMMAR: &str =
     "a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]";
-
-/// A refused declaration: the 1 based line it stopped at and the validator's message, its
-/// label and code aside.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Refusal {
-    pub line: usize,
-    pub message: Vec<u8>,
-}
 
 pub fn reserved(name: &[u8]) -> bool {
     RESERVED.iter().any(|r| name == r.as_bytes())
@@ -84,17 +77,17 @@ fn name_ok(n: &[u8]) -> bool {
     }
 }
 
-/// Every field line checked in order: rc 0 as Ok, or the first refusal.
+/// Every field line checked in order: `Ok(())`, or the first malformed line.
+///
+/// # Errors
+///
+/// Returns the first refused line as the storage carrier: its `line` set, its code
+/// `ERR_INVALID_ARGUMENT`, and the validator's message in the declaration grammar.
 pub fn decl_check(lines: &[&[u8]]) -> Result<(), Refusal> {
     let mut declared: Vec<&[u8]> = Vec::new();
     for (i0, &l) in lines.iter().enumerate() {
         let i = i0 + 1;
-        let fail = |m: Vec<u8>| {
-            Err(Refusal {
-                line: i,
-                message: m,
-            })
-        };
+        let fail = |m: Vec<u8>| Err(Refusal::new(1, "ERR_INVALID_ARGUMENT", &m).at_line(i));
         let ln = i.to_string();
         let ln = ln.as_bytes();
         if l.contains(&b'\r') {
@@ -279,6 +272,11 @@ pub struct Decl {
 impl Decl {
     /// The declaration read after its every line is checked; the checks and their messages are
     /// `decl_check`'s, so a malformed line refuses before the clauses are read.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first malformed declaration line as the storage carrier, exactly as
+    /// [`decl_check`] does.
     pub fn parse<S: AsRef<[u8]>>(lines: &[S]) -> Result<Decl, Refusal> {
         let refs: Vec<&[u8]> = lines.iter().map(|l| l.as_ref()).collect();
         decl_check(&refs)?;
@@ -351,12 +349,9 @@ fn read_line(l: &[u8]) -> FieldDecl {
     }
 }
 
-/// A refused field operation: the code and the message the caller's label frames.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FieldFail {
-    pub code: &'static str,
-    pub message: Vec<u8>,
-}
+/// A refused field operation is the storage carrier: the code and the message the caller's
+/// label frames, so a field refusal and a storage refusal are one type.
+pub type FieldFail = Refusal;
 
 /// One write form, its value decoded (a block's body with one trailing newline removed).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -381,16 +376,13 @@ impl Action {
 }
 
 fn fail(code: &'static str, m: &[&[u8]]) -> FieldFail {
-    FieldFail {
-        code,
-        message: m.concat(),
-    }
+    Refusal::new(1, code, &m.concat())
 }
 
 fn field_fail(code: &'static str, f: &[u8], m: &[&[u8]]) -> FieldFail {
     let mut msg = q(&[b"field '", f, b"': "]);
     msg.extend_from_slice(&m.concat());
-    FieldFail { code, message: msg }
+    Refusal::new(1, code, &msg)
 }
 
 /// A field refusal whose message continues the field name without a colon, as the shape and
@@ -398,11 +390,17 @@ fn field_fail(code: &'static str, f: &[u8], m: &[&[u8]]) -> FieldFail {
 fn bare_fail(code: &'static str, f: &[u8], m: &[&[u8]]) -> FieldFail {
     let mut msg = q(&[b"field '", f, b"' "]);
     msg.extend_from_slice(&m.concat());
-    FieldFail { code, message: msg }
+    Refusal::new(1, code, &msg)
 }
 
 /// Apply a write's actions to the old record (empty means create), returning the canonical
 /// record: store-fields.awk's apply, its checks in the same order.
+///
+/// # Errors
+///
+/// Returns `ERR_INVALID_ARGUMENT` for a malformed old record, action, or value, and
+/// `ERR_ENTITY_EXISTS`, `ERR_INVALID_ARGUMENT` or the field rule's code for an action the
+/// declaration refuses; the carrier's message is the validator's text.
 pub fn apply(
     decl: &Decl,
     old: &[u8],
@@ -647,6 +645,11 @@ fn fill_defaults(decl: &Decl, work: &mut Record, today: &[u8], dynamic: bool) {
 }
 
 /// The record with each absent field's static default filled for a read: never stored.
+///
+/// # Errors
+///
+/// Returns `ERR_INVALID_ARGUMENT` when the record bytes are malformed, the message naming the
+/// record's line.
 pub fn effective(decl: &Decl, rec: &[u8]) -> Result<Vec<u8>, FieldFail> {
     let mut work = records::parse(rec)
         .map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
@@ -655,6 +658,11 @@ pub fn effective(decl: &Decl, rec: &[u8]) -> Result<Vec<u8>, FieldFail> {
 }
 
 /// One line per field breaking the declaration, rc 1 when any: store-fields.awk's conforms.
+///
+/// # Errors
+///
+/// Returns `ERR_INVALID_ARGUMENT` when the record bytes are malformed; a record that simply
+/// breaks the declaration answers `Ok` with the breaking lines, as the shell validator does.
 pub fn conforms(decl: &Decl, rec: &[u8]) -> Result<Vec<u8>, FieldFail> {
     let work = records::parse(rec)
         .map_err(|e| fail("ERR_INVALID_ARGUMENT", &[&records::malformed_message(&e)]))?;
