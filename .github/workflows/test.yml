@@ -1,6 +1,7 @@
 # the hosted test legs: on macOS and Linux, ctx built and the whole suite run (fmt, clippy, cargo
 # test, then every vitest project) on each push to main or unit/portable-runtime and on each pull
-# request; on Windows, fmt, clippy, cargo test, the archive assembled, and the archive smoke run,
+# request; on Windows, fmt, clippy, cargo test, the archive assembled, the bare asset placed, and
+# the machine smoke run,
 # the same legs the release workflow gates its Windows upload on; they inform and never gate a
 # release, the release gate staying bun run test:prerelease on the staged payload
 name: test
@@ -109,6 +110,8 @@ jobs:
       - name: assemble the archive
         working-directory: tests
         run: bun run release:archive ${{ matrix.triple }} ../target/release/ctx.exe ../dist
-      - name: smoke the archive
+      - name: place the bare binary beside the archive
+        run: cp target/release/ctx.exe "dist/contexture-${{ matrix.triple }}.exe"
+      - name: smoke the machine installer
         working-directory: tests
-        run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.tar.gz
+        run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.exe
