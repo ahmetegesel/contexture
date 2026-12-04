@@ -7,7 +7,7 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, kids, text } from './walk';
 
-const SHIPPED = 'base/.contexture/{ctx,storage,laws,modules/lane,modules/rhythm,modules/store,modules/unit,ONBOARDING.md}';
+const SHIPPED = 'base/.contexture/{storage,laws,modules/lane,modules/rhythm,modules/store,modules/unit,ONBOARDING.md}';
 
 // the build's own configuration beside the manifest: cargo and clippy read it, and the payload
 // ships none of it
@@ -397,6 +397,7 @@ describe('the payload path tables', () => {
     it('the instrument flags a path outside the declared roots', () => {
       expect(['base/.contexture/stray', 'base/.contexture/ctx', 'base/Cargo.toml', 'base/clippy.toml', 'base/crates/ctx/src/main.rs', 'base/cratesx'].filter(outside)).toEqual([
         'base/.contexture/stray',
+        'base/.contexture/ctx',
         'base/cratesx',
       ]);
     });
