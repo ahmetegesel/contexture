@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ctx } from '../support/ctx';
+import { CTX, ctx } from '../support/ctx';
 import { driverPath } from '../support/driver';
 import { exec } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
@@ -162,6 +162,7 @@ describe('the resolver', { concurrent: true }, () => {
   it('[the-engine-r8] takes the dispatch verdict again when the workspace configuration changes', async () => {
     const sb = fresh(posix);
     utimesSync(resolver(sb), PAST, PAST);
+    utimesSync(join(sb, '.contexture/config'), PAST, PAST);
     const w = plant(sb, 'conf', driverPath(sb, 'posix'));
     answer(await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']), 'store.list');
     const file = join(sb, '.contexture/tmp/driver-verdicts', verdicts(sb)[0]);
@@ -515,9 +516,9 @@ describe('the resolver', { concurrent: true }, () => {
     it('[the-engine-r25] a ctx unit write and a ctx store put under CTX_STORAGE_DRIVER naming a driver that is not the configured one refuse rc 1 under their own labels with the override line', async () => {
       const { sb, log } = await workspace();
       const env = { CTX_STORAGE_DRIVER: 'rec' };
-      const unit = await exec('./.contexture/ctx', ['unit', 'bootstrap', 'ov-unit', 'the override unit'], { cwd: sb, env });
+      const unit = await exec(CTX, ['unit', 'bootstrap', 'ov-unit', 'the override unit'], { cwd: sb, env });
       overridden(unit, 'session.create', 'rec', 'posix');
-      const store = await exec('./.contexture/ctx', ['store', 'put', 'containers/ov', '--description=the override container', '--minting=given'], { cwd: sb, env });
+      const store = await exec(CTX, ['store', 'put', 'containers/ov', '--description=the override container', '--minting=given'], { cwd: sb, env });
       overridden(store, 'store put', 'rec', 'posix');
       expect(log().filter((fn) => fn !== 'store.list' && fn !== 'store.get' && fn !== 'store.scan')).toEqual([]);
     });

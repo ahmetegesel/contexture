@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
 import { stage } from '../support/stage';
 import { treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const TOPICS = ['blocks', 'patterns', 'formats', 'example', 'names', 'docs'] as const;
 
-const guide = (sb: string, ...args: string[]) => exec('./.contexture/ctx', ['extension', 'guide', ...args], { cwd: sb });
+const guide = (sb: string, ...args: string[]) => exec(CTX, ['extension', 'guide', ...args], { cwd: sb });
 
 describe.concurrent('ctx extension guide: the built-in authoring text in layers', () => {
   it('[the-engine-r22] no topic prints the stance and the topic list, and every topic prints its own layer, read only', async () => {

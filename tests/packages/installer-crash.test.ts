@@ -8,6 +8,7 @@ import { ROOT_USER } from '../support/plants';
 import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // a feature extension's install, upgrade, kept data take back, and uninstall SIGKILLed through
 // their overlay: the dead run's note in its stage is settled by the next run of the extension
@@ -25,7 +26,7 @@ const TARGETS = [...MODULE, ...RHYTHMS].sort();
 // plus the added one
 const UPGRADE_FILES = ['modules/memos/module', ...RHYTHMS.filter((p) => !p.endsWith('r05.md')), 'rhythms/r99.md'].sort();
 
-const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input, timeout: 600_000 });
+const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec(CTX, args, { cwd: sb, input, timeout: 600_000 });
 const install = (sb: string): Promise<Run> => ctx(sb, ['extension', 'install', join(sb, 'catalog', PKG)]);
 const uninstallPkg = (sb: string, answer: '--keep-data' | '--delete-data'): Promise<Run> => uninstall(sb, PKG, answer);
 
@@ -232,14 +233,14 @@ interface Scenario {
 }
 
 const scenarios: Scenario[] = [
-  { name: 'first', kind: 'install', seed: 'before-first', kill: (sb) => launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
-  { name: 'upgrade', kind: 'upgrade', seed: 'before-upgrade', kill: (sb) => launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
-  { name: 'takeback', kind: 'install', seed: 'before-takeback', kill: (sb) => launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: ['a/one'] },
+  { name: 'first', kind: 'install', seed: 'before-first', kill: (sb) => launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
+  { name: 'upgrade', kind: 'upgrade', seed: 'before-upgrade', kill: (sb) => launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
+  { name: 'takeback', kind: 'install', seed: 'before-takeback', kill: (sb) => launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: ['a/one'] },
   {
     name: 'uninstall-delete',
     kind: 'uninstall',
     seed: 'before-uninstall-delete',
-    kill: (sb) => launch('./.contexture/ctx', ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb, group: true }),
+    kill: (sb) => launch(CTX, ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb, group: true }),
     next: (sb) => uninstallPkg(sb, '--delete-data'),
     keys: [],
   },
@@ -247,7 +248,7 @@ const scenarios: Scenario[] = [
     name: 'uninstall-keep',
     kind: 'uninstall',
     seed: 'before-uninstall-keep',
-    kill: (sb) => launch('./.contexture/ctx', ['extension', 'uninstall', PKG, '--keep-data'], { cwd: sb, group: true }),
+    kill: (sb) => launch(CTX, ['extension', 'uninstall', PKG, '--keep-data'], { cwd: sb, group: true }),
     next: (sb) => uninstallPkg(sb, '--keep-data'),
     keys: ['a/one'],
   },
@@ -330,7 +331,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
 
   it('[the-engine-r-pk1cr] a live run\'s note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes', { timeout: 300_000 }, async () => {
     const sb = await steps('before-first');
-    const first = launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true });
+    const first = launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true });
     const dir = join(state(sb), `.stage.${first.child.pid}`);
     const plan = join(dir, 'plan');
     const until = async (): Promise<void> => {

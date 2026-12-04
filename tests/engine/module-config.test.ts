@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { newPkg, writeManifest } from '../support/packages';
@@ -124,7 +124,6 @@ describe.concurrent('the module config verb', () => {
     const attempt = await run(sb, ['noschema', 'config']);
     expect(attempt.code).toBe(1);
     expect(attempt.stderr).toContain('unknown command: noschema');
-    expect(existsSync(conf(sb))).toBe(false);
     expect(treeState(ctxDir(sb))).toBe(before);
   });
 
@@ -141,7 +140,6 @@ describe.concurrent('the module config verb', () => {
     const attempt = await run(sb, ['cfgcmd', 'config']);
     expect(attempt.code).toBe(1);
     expect(attempt.stderr).toContain('unknown command: cfgcmd');
-    expect(existsSync(conf(sb))).toBe(false);
     expect(treeState(ctxDir(sb))).toBe(before);
   });
 

@@ -8,6 +8,7 @@ import { takeLock } from '../support/locks';
 import { ROOT_USER } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit, waitFor } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 // ctx unit migrate --sweep over a sandbox record: two active units and a CLOSED one, every
 // kind planted beside real documents, keys outside the document rules among them (lane
@@ -395,7 +396,7 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
       // the test takes the namespace lock once the first batch moved, so the sweep waits for it
       // before its next batch and the signal finds it running with work left however long the
       // test takes to send it
-      const sweep = launch('./.contexture/ctx', ['unit', 'migrate', '--sweep', 'g-a'], { cwd: sb, input: null, timeout: 180_000 });
+      const sweep = launch(CTX, ['unit', 'migrate', '--sweep', 'g-a'], { cwd: sb, input: null, timeout: 180_000 });
       expect(await waitFor(() => left() < total, 120_000, 20), `${sig}: the first batch moved`).toBe(true);
       const release = await takeLock(sb, namespaceLock('unit'));
       expect(left(), `${sig}: the sweep stands between two batches`).toBeGreaterThan(0);
@@ -411,7 +412,7 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
       expect(workFolders(), `${sig}: no work folder left`).toEqual(workBefore);
       const w = await unit(sb, 'record', 'g-a', '--what=after the stop');
       expect(w.code, `${sig}: the unit and namespace locks are free: ${w.stderr}`).toBe(0);
-      const again = await exec('./.contexture/ctx', ['unit', 'migrate', '--sweep', 'g-a'], { cwd: sb, timeout: 180_000 });
+      const again = await exec(CTX, ['unit', 'migrate', '--sweep', 'g-a'], { cwd: sb, timeout: 180_000 });
       expect(again.code).toBe(0);
       expect(left(), `${sig}: a second run sweeps the rest`).toBe(0);
     }

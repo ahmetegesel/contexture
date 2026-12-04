@@ -1,7 +1,9 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ctx } from '../support/ctx';
+import { CTX, ctx } from '../support/ctx';
+import { exec } from '../support/exec';
+import { NATIVE_BINARY } from '../support/native';
 import { configLock, FALLBACK_ROOT, leaks, lockPath, namespaceLock, RECORD_ROOT, unitLock } from '../support/drawer';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -119,10 +121,10 @@ interface HelpScan {
   hits: Hit[];
 }
 
-async function scanHelp(sb: string): Promise<HelpScan> {
+async function scanHelp(sb: string, bin = CTX): Promise<HelpScan> {
   const { checked, own } = await helpForms(sb);
   const forms = [...checked, ...own];
-  const runs = await Promise.all(forms.map((f) => ctx(sb, ...f)));
+  const runs = await Promise.all(forms.map((f) => exec(bin, f, { cwd: sb })));
   const empty = forms.filter((_f, i) => (runs[i]!.stdout + runs[i]!.stderr).trim() === '').map((f) => f.join(' '));
   const errors = checked.flatMap((f, i) => (runs[i]!.code !== 0 || runs[i]!.stderr !== '' ? [`ctx ${f.join(' ')}: rc ${runs[i]!.code}: ${runs[i]!.stderr.split('\n')[0]}`] : []));
   return { forms, empty, errors, hits: runs.flatMap((r, i) => scanText(`ctx ${forms[i]!.join(' ')}`, r.stdout + r.stderr)) };
@@ -220,11 +222,9 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
 
   it('a builtin the dispatch no longer answers while its usage line stays reads in the error list', async () => {
     const sb = staged('surface-leaks-builtin');
-    const engine = join(sb, '.contexture/ctx');
-    renameSync(engine, `${engine}.real`);
-    // the binary answers by the name it is invoked under, so the wrapper keeps argument zero
-    writeFileSync(engine, '#!/bin/sh\nif [ "$1" = compose ]; then echo "ctx: unknown command: compose" >&2; exit 1; fi\nexec perl -e \'exec { shift } @ARGV\' "$0.real" "$0" "$@"\n', { mode: 0o755 });
-    expect((await scanHelp(sb)).errors).toEqual(['ctx compose --help: rc 1: ctx: unknown command: compose']);
+    const wrapper = join(sb, 'wrapped-ctx');
+    writeFileSync(wrapper, `#!/bin/sh\nif [ "$1" = compose ]; then echo "ctx: unknown command: compose" >&2; exit 1; fi\nexec '${NATIVE_BINARY}' "$@"\n`, { mode: 0o755 });
+    expect((await scanHelp(sb, wrapper)).errors).toEqual(['ctx compose --help: rc 1: ctx: unknown command: compose']);
   });
 
   it('a planted laws line leaves exactly one remainder', () => {

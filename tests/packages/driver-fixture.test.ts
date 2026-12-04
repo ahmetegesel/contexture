@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ctx } from '../support/ctx';
+import { CTX, ctx } from '../support/ctx';
 import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { extPath, fixtureCopy, isExec, out, recordText, writeManifest } from '../support/packages';
@@ -9,10 +9,10 @@ import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 
 const SLOW = { timeout: 1_200_000 };
-const run = (sb: string, args: readonly string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, timeout: 600_000 });
+const run = (sb: string, args: readonly string[]): Promise<Run> => exec(CTX, args, { cwd: sb, timeout: 600_000 });
 const scan = async (sb: string, driver: string, ns: string): Promise<string> =>
   (await exec('./.contexture/storage/scripts/driver-resolver', [`--driver=${driver}`, 'store.scan', ns], { cwd: sb, env: { CTX_ROOT: sb } })).stdout;
-const conf = (sb: string): string => (existsSync(join(sb, '.contexture/config')) ? readFileSync(join(sb, '.contexture/config'), 'utf8') : '');
+const conf = (sb: string): string => (existsSync(join(sb, '.contexture/config')) ? readFileSync(join(sb, '.contexture/config'), 'utf8').replace(/^record\.format: 1\n/, '') : '');
 const tree = (sb: string): string => treeState(sb).split('\n').filter((l) => !l.startsWith('.contexture/tmp') && !l.startsWith('extensions/')).join('\n');
 const PART = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
 const pkgv = async (field: string): Promise<string> => out(await ctx(stage('posix', 'fixture-manifest'), '_package', join(FIXTURE_PACKAGE, 'manifest'), field));
@@ -82,14 +82,14 @@ describe('the fixture driver extension moves the record through the driver exten
     expect(conf(sb)).toBe('');
   });
 
-  it('[the-engine-r17] a failure after the copy runs the cleanup hook, which removes the place the move made', SLOW, async () => {
-    const sb = await seeded('fixture-cleanup');
+  it('[the-engine-r17] an unreadable configuration refuses at the drawer gate before the preview, writing nothing', SLOW, async () => {
+    const sb = await seeded('fixture-gate');
     writeFileSync(join(sb, '.contexture/config'), Buffer.from('# \xff a note\n', 'latin1'));
     const before = tree(sb);
     const r = await run(sb, ['extension', 'install', 'storage-fixture', '--backup-old']);
     expect(r.code).toBe(2);
-    expect(r.stdout).toContain('extension install: preview of storage-fixture');
-    expect(r.stderr).toMatch(/^extension-install: the install failed at the switch \(.*\); unwound: unit 4 written, 4 deleted; the install is undone\n$/);
+    expect(r.stdout).toBe('');
+    expect(r.stderr).toBe(`ctx: cannot read the workspace configuration at ${join(sb, '.contexture/config')}; fix its permissions or contents (ERR_STORAGE_READ)\n`);
     expect(existsSync(join(sb, FIXTURE_PLACE))).toBe(false);
     expect(tree(sb)).toBe(before);
   });

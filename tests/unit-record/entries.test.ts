@@ -176,7 +176,7 @@ describe.concurrent('the journal entries through the unit data script', () => {
     const cases: Payload[] = [
       closersOf('CLOSES', 'harvested', 'landed', F),
       closersOf('CLOSES', 'harvested', 'landed', P),
-      closersOf('SUPERSEDES', 'harvested', 'landed', F).kl('refs', `unit#tc84-u/entry/${P}`, 'file#.contexture/ctx'),
+      closersOf('SUPERSEDES', 'harvested', 'landed', F).kl('refs', `unit#tc84-u/entry/${P}`, 'file#.contexture/config'),
       closersOf('CLOSES', 'harvested', 'landed', F).kl('refs', 'file#docs/finding/NAME.md', 'unit#tc84-u/finding/NAME/extra'),
     ];
     for (const [i, closers] of cases.entries()) {

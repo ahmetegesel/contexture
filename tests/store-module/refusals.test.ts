@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CTX } from '../support/ctx';
 import { execBytes } from '../support/unit';
 import { BAD_REFS, GOOD_REFS, latin1 } from '../unit-verbs/inputs';
 import { declare, EXISTS, INV, MISSING, refused, snapshot, store, storeState, SV } from './support';
@@ -87,7 +88,7 @@ describe.concurrent('the store write refusals: rc 1, one line, nothing written',
     const before = storeState(sb);
     const bad = Buffer.concat([Buffer.from(`--${flag}=`), flag === 'add-ref' ? Buffer.from('unit#') : Buffer.alloc(0), latin1('bad \xff byte')]);
     const argv = flag === 'add-ref' ? ['put', 'items/new', '--what=w', bad] : ['put', 'items/new', bad];
-    const r = await execBytes(sb, ['./.contexture/ctx', 'store', ...argv]);
+    const r = await execBytes(sb, [CTX, 'store', ...argv]);
     const field = flag === 'add-ref' ? 'ref' : 'what';
     expect([r.code, r.stdout, r.stderr]).toEqual([1, '', `store put: error: field '${field}': the value is not valid UTF-8 (${INV})\n`]);
     expect(storeState(sb)).toBe(before);

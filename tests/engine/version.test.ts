@@ -6,6 +6,7 @@ import { NATIVE_BINARY } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
+import { CTX } from '../support/ctx';
 
 // the version the Cargo workspace declares for every crate, the one ctx --version answers
 const cargoVersion = (): string => readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(/^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m)?.[1] ?? '';
@@ -25,7 +26,7 @@ describe.concurrent('ctx --version', () => {
   });
 
   it('answers one line naming the Cargo version, rc 0, in a workspace', async () => {
-    const r = await exec('./.contexture/ctx', ['--version'], { cwd: sb });
+    const r = await exec(CTX, ['--version'], { cwd: sb });
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toBe(`ctx ${cargoVersion()}\n`);
     expect(r.stderr).toBe('');

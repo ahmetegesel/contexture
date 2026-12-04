@@ -8,6 +8,7 @@ import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
 import { engineSandbox } from './fixture';
+import { CTX } from '../support/ctx';
 
 // the engine sandbox warns its broken fixture shapes on every dispatch; a row reads its own lines
 const own = (stderr: string): string =>
@@ -199,7 +200,7 @@ describe.concurrent('the help hook: a verb declaring # help-from: code appends i
   });
 
   it('[the-engine-r7]: a hook past its 5 s wall clock bound is stopped with its process group well before its own 60 s sleep, the table stands with one warning, and no folder is left', async () => {
-    const { result } = launch('./.contexture/ctx', ['hk', 'slow1', '-h'], { cwd: sb, timeout: 60_000 });
+    const { result } = launch(CTX, ['hk', 'slow1', '-h'], { cwd: sb, timeout: 60_000 });
     const started = Date.now();
     while (traced('slow1').length < 3 && Date.now() - started < 30_000) await new Promise((done) => setTimeout(done, 20));
     const hooked = Date.now();
@@ -217,7 +218,7 @@ describe.concurrent('the help hook: a verb declaring # help-from: code appends i
   });
 
   it('[the-engine-r7]: a TERM to the engine mid hook stops the hook with its descendants and removes its folders, rc 143', async () => {
-    const { result, signal } = launch('./.contexture/ctx', ['hk', 'term1', '-h'], { cwd: sb, timeout: 90_000 });
+    const { result, signal } = launch(CTX, ['hk', 'term1', '-h'], { cwd: sb, timeout: 90_000 });
     const started = Date.now();
     while (traced('term1').length < 3 && Date.now() - started < 30_000) await new Promise((done) => setTimeout(done, 50));
     const [bg, sh, scratch] = traced('term1');

@@ -8,6 +8,7 @@ import { alive } from '../support/procs';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { seam, twinPkg } from '../support/twin';
+import { CTX } from '../support/ctx';
 
 // The held children of a driver extension run start in a process group of their own, noted in
 // the run folder, so the next run stops a stopped run's orphans before it recovers its move;
@@ -15,7 +16,7 @@ import { seam, twinPkg } from '../support/twin';
 // signal to ctx is the in process run's own, so a feature install leaves nothing running.
 
 const SLOW = { timeout: 1_200_000 };
-const ctx = (sb: string, args: readonly string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, timeout: 600_000 });
+const ctx = (sb: string, args: readonly string[]): Promise<Run> => exec(CTX, args, { cwd: sb, timeout: 600_000 });
 
 async function waitFor(path: string, ms = 240_000): Promise<number> {
   const until = Date.now() + ms;
@@ -44,7 +45,7 @@ describe.concurrent('held children in a process group of their own', () => {
     expect((await ctx(sb, ['unit', 'bootstrap', 'demo', 'a unit to move'])).code).toBe(0);
     const p = twinPkg(sb);
     seam(sb, 'slow-batch');
-    const run = launch('.contexture/ctx', ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
+    const run = launch(CTX, ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
     const held = await waitFor(join(sb, '.contexture/tmp/twin-batch.pid'));
     const folder = readdirSync(join(sb, '.contexture/tmp')).find((n) => n.startsWith('driver-run.'));
     expect(folder).toBeDefined();
@@ -66,7 +67,7 @@ describe.concurrent('held children in a process group of their own', () => {
     const p = newPkg(sb, 'pkg-pipe');
     addModule(p, 'pipe');
     writeManifest(p);
-    const child = spawn(join(sb, '.contexture/ctx'), ['extension', 'install', p], { cwd: sb, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' }, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn(CTX, ['extension', 'install', p], { cwd: sb, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' }, stdio: ['ignore', 'pipe', 'ignore'] });
     child.stdout.destroy();
     const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((done) => child.on('exit', (c, s) => done([c, s])));
     expect([code, signal]).toEqual([null, 'SIGPIPE']);
@@ -81,7 +82,7 @@ describe.concurrent('held children in a process group of their own', () => {
     put(join(p, '.contexture/extensions/modules/term/install'), '#!/bin/sh\necho $$ > "$CTX_ROOT/term.pid"\nsleep 2\n', 0o755);
     declareHook(p, 'term', 'install', 'sh {module}/install');
     writeManifest(p, '1.0.0', ['sh']);
-    const run = launch('.contexture/ctx', ['extension', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
+    const run = launch(CTX, ['extension', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
     let hook = 0;
     const hookAtExit = new Promise<boolean>((done) => run.child.on('exit', () => done(hook > 0 && alive(hook))));
     hook = await waitFor(join(sb, 'term.pid'));

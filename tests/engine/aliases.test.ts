@@ -5,8 +5,9 @@ import { exec, type Run } from '../support/exec';
 import { newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { CTX } from '../support/ctx';
 
-const ctx = (sb: string, args: string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb });
+const ctx = (sb: string, args: string[]): Promise<Run> => exec(CTX, args, { cwd: sb });
 
 // memoPkg: an extension carrying a module named memo whose search verb answers one row naming
 // the module by its installed folder, so an aliased install answers under its alias

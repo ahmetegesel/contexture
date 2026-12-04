@@ -8,6 +8,7 @@ import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { must, seedUnit, unit } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 describe.concurrent('ctx unit diagnose', () => {
   let sb0: string;
@@ -187,7 +188,7 @@ describe.concurrent('ctx unit diagnose', () => {
     writeFileSync(join(sb, '.contexture/config'), 'storage.driver: posix\n');
     const sub = join(sb, 'sub/folder');
     mkdirSync(sub, { recursive: true });
-    const nested = await exec('sh', ['-c', 'cd sub/folder && exec "$0" unit diagnose --json', join(sb, '.contexture/ctx')], { cwd: sb });
+    const nested = await exec('sh', ['-c', 'cd sub/folder && exec "$0" unit diagnose --json', CTX], { cwd: sb });
     expect([nested.code, nested.stderr]).toEqual([0, '']);
     expect(JSON.parse(nested.stdout)).toMatchObject({
       workspace_root: sb,

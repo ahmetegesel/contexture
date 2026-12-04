@@ -8,6 +8,7 @@ import { pathPlant } from '../support/plants';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { firstByteDifference } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const PAIRS = join(ROOT, 'tests/filters/pairs');
 const MECHANICS = join(ROOT, 'tests/filters/mechanics');
@@ -31,7 +32,7 @@ describe.concurrent('the run mechanics through the staged ctx run', () => {
   it('[the-engine-r10] a git shim selects diff.awk by command identity', async () => {
     const input = join(PAIRS, 'diff-show-trimmed.in');
     const env = { ...pathPlant('git', 'cat "$FILTER_TESTS_IN"'), FILTER_TESTS_IN: input, COMPACT_DEBUG: '1' };
-    const r = await exec('./.contexture/ctx', ['run', '--stats', 'git', 'show', 'HEAD'], { cwd: stage('posix', 'identity'), env });
+    const r = await exec(CTX, ['run', '--stats', 'git', 'show', 'HEAD'], { cwd: stage('posix', 'identity'), env });
     expect(r.code).toBe(0);
     expect(r.stderr).toContain('selected diff.awk (command match: git show HEAD)');
     expect(firstByteDifference(r.bytes, readFileSync(join(PAIRS, 'diff-show-trimmed.expected')))).toBe(-1);
@@ -40,7 +41,7 @@ describe.concurrent('the run mechanics through the staged ctx run', () => {
   it('[the-engine-r11] a filter shrinking the stream without a notice falls back to raw', async () => {
     const sb = stage('posix', 'recovery');
     recovery(sb);
-    const r = await exec('./.contexture/ctx', ['run', '--stats', '--filter=compact-recovery'], { cwd: sb, input: readFileSync(join(MECHANICS, 'compact-recovery.in')) });
+    const r = await exec(CTX, ['run', '--stats', '--filter=compact-recovery'], { cwd: sb, input: readFileSync(join(MECHANICS, 'compact-recovery.in')) });
     expect(r.code).toBe(0);
     expect(r.stderr).toContain('recovery fallback');
     expect(firstByteDifference(r.bytes, readFileSync(join(MECHANICS, 'compact-recovery.expected')))).toBe(-1);

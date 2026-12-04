@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { CTX } from '@support/ctx';
 import { exec, type Run } from '@support/exec';
 import { ROOT } from '@support/root';
 import { sandbox } from '@support/sandbox';
@@ -72,5 +73,5 @@ export interface IndexOptions {
 }
 
 export function astDocIndex(repo: string, args: readonly string[] = [], { cwd = repo, env = {}, module = MODULE }: IndexOptions = {}): Promise<Run> {
-  return exec(join(module, 'bin/ast-doc-index'), ['--repo-root', repo, '--db', join(repo, 'graph.db'), ...args], { cwd, env });
+  return exec(join(module, 'bin/ast-doc-index'), ['--repo-root', repo, '--db', join(repo, 'graph.db'), ...args], { cwd, env: { CTX_BIN: CTX, ...env } });
 }

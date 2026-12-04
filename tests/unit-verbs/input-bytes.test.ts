@@ -5,6 +5,7 @@ import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, execBytes, lane, laneFlags, must, run, seedUnit, unit, unitChecksum } from '../support/unit';
 import { latin1, UTF8_OK } from './inputs';
+import { CTX } from '../support/ctx';
 
 const D = '2026-09-27';
 const BAD = latin1('bad \xff byte');
@@ -12,7 +13,7 @@ const NL = 'first line\nsecond line';
 const CR = 'carriage\rreturn';
 const lanes = ['in-lane'];
 const picture = (sb: string) => unitChecksum(sb, 'in-unit', lanes);
-const ctxArgs = (...a: (string | Buffer)[]) => ['./.contexture/ctx', ...a];
+const ctxArgs = (...a: (string | Buffer)[]) => [CTX, ...a];
 const flag = (name: string, v: string | Buffer): Buffer => Buffer.concat([Buffer.from(`--${name}=`), Buffer.from(v)]);
 const bodyLines = (out: string): number => out.split('\n').filter((l) => l === '    first body line' || l === '    second body line').length;
 

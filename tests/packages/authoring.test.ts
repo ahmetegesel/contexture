@@ -5,10 +5,11 @@ import { exec, type Run } from '../support/exec';
 import { isExec } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const sandbox = (label: string) => stage('posix', `authoring-${label}`);
 const verb = (sb: string, cwd: string, args: string[]): Promise<Run> =>
-  exec(join(sb, '.contexture/ctx'), ['extension', ...args], { cwd });
+  exec(CTX, ['extension', ...args], { cwd });
 
 const created = (lang: string): string =>
   `extension new: created ./notes (${lang}), ${lang === 'none' ? 4 : 6} files\nextension new: next: ctx extension check ./notes\n`;
@@ -177,7 +178,7 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     }
     expect(readFileSync(join(sb, '.contexture/extensions/laws/notes'), 'utf8')).toContain('notes-one-home');
     expect(readFileSync(join(sb, '.contexture/extensions/laws/logs'), 'utf8')).toContain('logs-one-home');
-    const compose = await exec(join(sb, '.contexture/ctx'), ['compose', '--check'], { cwd: sb });
+    const compose = await exec(CTX, ['compose', '--check'], { cwd: sb });
     expect([compose.code, compose.stderr]).toEqual([0, '']);
   });
 
@@ -188,7 +189,7 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     expect((await verb(sb, work, ['new', 'notes', `--lang=${lang}`])).code).toBe(0);
     const install = await verb(sb, sb, ['install', './work/notes']);
     expect([install.code, install.stderr]).toEqual([0, 'compose: composed AGENTS.generated.md\n']);
-    const run = await exec(join(sb, '.contexture/ctx'), ['notes', 'hello', 'world'], { cwd: sb });
+    const run = await exec(CTX, ['notes', 'hello', 'world'], { cwd: sb });
     expect([run.code, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toBe('hello, world\n');
     expect(readFileSync(join(sb, 'notes/world'), 'utf8')).toBe('hello, world\n');
@@ -231,7 +232,7 @@ describe.concurrent('ctx extension check: a pass, the static failures, and the l
       'printf "hello, %s\\n" "${1:-world}"',
       '',
     ].join('\n'), 0o755);
-    const r = await exec(join(sb, '.contexture/ctx'), ['extension', 'check', './notes'], {
+    const r = await exec(CTX, ['extension', 'check', './notes'], {
       cwd: join(sb, 'work'),
       env: { CTX_STORE_ROOT: sentinel, CTX_STORE_WORKSPACE: sentinel, CTX_EXTENSION_INSTALL: 'notes' },
     });

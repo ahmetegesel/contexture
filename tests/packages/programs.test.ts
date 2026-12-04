@@ -5,6 +5,7 @@ import { exec, type Run } from '../support/exec';
 import { addModule, extPath, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const sandbox = (label: string) => stage('posix', `programs-${label}`);
 
@@ -18,7 +19,7 @@ function pkgWith(sb: string, name: string, lines: readonly string[], files: Reco
   return p;
 }
 
-const install = (sb: string, pkg: string, path?: string): Promise<Run> => exec('./.contexture/ctx', ['extension', 'install', pkg], { cwd: sb, env: path ? { PATH: path } : {}, timeout: 600_000 });
+const install = (sb: string, pkg: string, path?: string): Promise<Run> => exec(CTX, ['extension', 'install', pkg], { cwd: sb, env: path ? { PATH: path } : {}, timeout: 600_000 });
 
 describe.concurrent('the declared program check at install', () => {
   it('[modules-r16] a command line naming a bare word the PATH lacks refuses before any write, naming the word', async () => {

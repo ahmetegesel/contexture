@@ -7,6 +7,7 @@ import { pathPlant } from '@support/plants';
 import { ROOT } from '@support/root';
 import { firstByteDifference } from '@support/tree';
 import { staged } from './staged';
+import { CTX } from '@support/ctx';
 
 const TESTS = join(ROOT, 'extensions/toolchain-filters/tests');
 const ESC = 0x1b;
@@ -23,7 +24,7 @@ describe.concurrent('the run mechanics over the plugin filters', () => {
 
   it('[the-engine-r11] a notice-only output passes through with the command exit code, so a false green is never hidden', async () => {
     const env = { ...pathPlant('tsc', 'cat "$FILTER_TESTS_IN" >&2\nexit 2'), FILTER_TESTS_IN: join(TESTS, 'mechanics/compact-false-green.in') };
-    const r = await exec('./.contexture/ctx', ['run', '--stats', 'tsc', '--noEmit'], { cwd: staged('false-green'), env });
+    const r = await exec(CTX, ['run', '--stats', 'tsc', '--noEmit'], { cwd: staged('false-green'), env });
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('notice-only output passed through');
     expect(firstByteDifference(r.bytes, readFileSync(join(TESTS, 'mechanics/compact-false-green.expected')))).toBe(-1);

@@ -5,9 +5,10 @@ import { exec, type Run } from '../support/exec';
 import { addModule, extPath, newPkg, recordText, uninstall, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const sandbox = () => stage('posix', 'pkg-alias');
-const install = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec('./.contexture/ctx', ['extension', 'install', ...flags, pkg], { cwd: sb });
+const install = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec(CTX, ['extension', 'install', ...flags, pkg], { cwd: sb });
 
 // memosPkg: an extension carrying one module named memos whose verbs write and name the module's
 // own namespace through ctx _data, its law slug the extension's own
@@ -22,7 +23,7 @@ function memosPkg(sb: string, name: string): string {
   return p;
 }
 
-const say = (sb: string, args: string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input });
+const say = (sb: string, args: string[], input = ''): Promise<Run> => exec(CTX, args, { cwd: sb, input });
 
 // rootedPkg: an extension carrying one module whose data file declares the root shared, its put
 // verb writing through ctx _data and naming the namespace it wrote
@@ -74,7 +75,7 @@ describe.concurrent('extension-install: install aliases', () => {
     cpSync(pro, join(clone, 'catalog/pkg-memos-pro'), { recursive: true });
     const declared = readFileSync(join(sb, '.contexture/config'), 'utf8').split('\n').find((l) => l.startsWith('extension.pkg-memos-pro:'))!;
     put(join(clone, '.contexture/config'), `${declared}\n`);
-    const bare = await exec('./.contexture/ctx', ['extension', 'install'], { cwd: clone });
+    const bare = await exec(CTX, ['extension', 'install'], { cwd: clone });
     expect(bare.code).toBe(0);
     expect(bare.stderr).not.toMatch(/error|refus/);
     expect(existsSync(extPath(clone, 'modules/memos2/scripts/put'))).toBe(true);
@@ -237,7 +238,7 @@ describe.concurrent('extension-install: install aliases', () => {
   it('[the-engine-r22] an uninstall given --as refuses rc 1 with one line, writing nothing', async () => {
     const sb = sandbox();
     const before = treeState(sb);
-    const r = await exec('./.contexture/ctx', ['extension', 'uninstall', '--as=memos=x', 'pkg-memos'], { cwd: sb });
+    const r = await exec(CTX, ['extension', 'uninstall', '--as=memos=x', 'pkg-memos'], { cwd: sb });
     expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'ctx: extension uninstall: --as names an install alias; an uninstall takes the installed extension alone\n']);
     expect(treeState(sb)).toBe(before);
   });

@@ -5,6 +5,7 @@ import { exec, type Run } from '../support/exec';
 import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // The installer and the uninstaller read an install record, an extension manifest, and a kept
 // declaration's origin alike in LF and CRLF; what they write is LF.
@@ -12,7 +13,7 @@ import { put, treeState } from '../support/tree';
 const sandbox = () => stage('posix', 'pkg-crlf');
 const CRLF = (lf: string): string => lf.replace(/\r?\n/g, '\r\n');
 const toCrlf = (file: string): void => writeFileSync(file, CRLF(readFileSync(file, 'utf8')));
-const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input, timeout: 600_000 });
+const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec(CTX, args, { cwd: sb, input, timeout: 600_000 });
 // a run's stderr: nothing, or the composer's note that the law layer changed
 const quiet = (r: Run): void => expect([r.code, r.stderr.replace(/^compose: composed AGENTS\.generated\.md\n$/, '')]).toEqual([0, '']);
 const ext = (sb: string): string => treeState(extPath(sb)).split('\n').filter((l) => !l.startsWith('.state')).join('\n');

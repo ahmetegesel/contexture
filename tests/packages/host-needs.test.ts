@@ -6,6 +6,7 @@ import { addModule, extPath } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { twinPkg } from '../support/twin';
+import { CTX } from '../support/ctx';
 
 const sandbox = (label: string) => stage('posix', `host-needs-${label}`);
 
@@ -28,7 +29,7 @@ function tool(sb: string, name: string, body: string): string {
 }
 
 function run(sb: string, args: readonly string[], path?: string): Promise<Run> {
-  return exec('./.contexture/ctx', args, { cwd: sb, env: path ? { PATH: path } : {}, timeout: 600_000 });
+  return exec(CTX, args, { cwd: sb, env: path ? { PATH: path } : {}, timeout: 600_000 });
 }
 
 const host = process.platform === 'darwin' ? 'macos' : process.platform === 'linux' ? 'linux' : 'windows';

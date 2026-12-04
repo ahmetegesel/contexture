@@ -6,6 +6,7 @@ import { NATIVE_BINARY } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const VERSION = readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(/^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m)?.[1] ?? '';
 
@@ -32,13 +33,7 @@ const init = (sb: string, args: readonly string[] = [], env: Record<string, stri
   exec(NATIVE_BINARY, ['init', ...args], { cwd: sb, env: { CTX_CEILING_DIRECTORIES: ceiling(), ...env } });
 
 const boot = (sb: string, args: readonly string[]) =>
-  exec('./.contexture/ctx', args, { cwd: sb, env: { CTX_CEILING_DIRECTORIES: ceiling() } });
-
-// the drawer entry the phase C lookup will serve from PATH: the boot proof places it itself
-const drawerEntry = (sb: string): void => {
-  const entry = join(sb, '.contexture/ctx');
-  if (!existsSync(entry)) symlinkSync(NATIVE_BINARY, entry);
-};
+  exec(CTX, args, { cwd: sb, env: { CTX_CEILING_DIRECTORIES: ceiling() } });
 
 function catalogExt(sb: string, name: string, extraManifest = ''): string {
   const root = join(sb, '.contexture/catalog', name);
@@ -111,7 +106,6 @@ suite('ctx init: the fresh workspace', () => {
     }
     expect(existsSync(join(sb, '.contexture/ctx')), 'the drawer carries no ctx entry').toBe(false);
 
-    drawerEntry(sb);
     expect((await boot(sb, ['compose', '--check'])).code).toBe(0);
     const help = await boot(sb, ['help']);
     expect(help.stdout).toContain('unit');
@@ -197,8 +191,8 @@ suite('ctx init: the guards', () => {
   it('refuses a second init on an initialized workspace naming its record format', async () => {
     const sb = sandbox('init-second');
     expect((await init(sb, ['--extensions=none'])).code).toBe(0);
-    // the boot's convenience entry must not read the machine drawer as shell-era
-    drawerEntry(sb);
+    // a boot's convenience entry must not read the machine drawer as shell-era
+    put(join(sb, '.contexture/ctx'), '#!/bin/sh\n', 0o755);
     const r = await init(sb, ['--extensions=none']);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('already');

@@ -5,6 +5,7 @@ import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, must, run, unit } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 const D = '2026-09-27';
 const WARNING = 'WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n';
@@ -83,7 +84,7 @@ describe.concurrent('the refusal order over a unit in the deprecated root: a ref
     const r = await run(sb, argv);
     expect([r.code, r.stderr]).toEqual([0, WARNING]);
     expect(r.stdout.length).toBeGreaterThan(0);
-    const merged = await exec('sh', ['-c', './.contexture/ctx "$@" 2>&1', 'sh', ...argv], { cwd: sb });
+    const merged = await exec('sh', ['-c', `${CTX} "$@" 2>&1`, 'sh', ...argv], { cwd: sb });
     expect(merged.stdout).toBe(r.stdout + WARNING);
   });
 });

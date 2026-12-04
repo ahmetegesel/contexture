@@ -5,18 +5,19 @@ import { exec, type Run } from '../support/exec';
 import { addModule, declareHook, newPkg, recordPath, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // The declaration preview: every install prints what the extension declares before the installer
 // writes, a re-install adds the changed set, and an installer refusal after the preview leaves
 // the tree as it found it.
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
-  exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 240_000 });
+  exec(CTX, args, { cwd: sb, env, timeout: 240_000 });
 const from = (sb: string, source: string, env: Record<string, string> = {}): Promise<Run> =>
   run(sb, ['extension', 'install', source], env);
 const confText = (sb: string): string => {
   const p = join(sb, '.contexture', 'config');
-  return existsSync(p) ? readFileSync(p, 'utf8') : '';
+  return existsSync(p) ? readFileSync(p, 'utf8').replace(/^record\.format: 1\n/, '') : '';
 };
 
 function addLine(pkg: string, module: string, line: string): void {

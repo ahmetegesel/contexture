@@ -30,6 +30,7 @@ describe('stage', () => {
       })
       .filter((s) => !isCargoFile(s.path))
       .concat(PLACED.map((p) => ({ path: p, exec: true })))
+      .concat([{ path: join('base', '.contexture', 'config'), exec: false }])
       .map((s) => ({ path: relative('base', s.path), exec: s.exec }))
       .sort((a, b) => (a.path < b.path ? -1 : 1));
     expect(CARGO_FILES.filter((c) => existsSync(join(sb, relative('base', c))))).toEqual([]);

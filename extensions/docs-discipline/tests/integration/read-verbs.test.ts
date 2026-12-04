@@ -6,6 +6,7 @@ import { sandbox } from '@support/sandbox';
 import { fresh } from '@support/snapshot';
 import { unit } from '@support/unit';
 import { CONVENTIONS_LINE, docs, ENGINE_FIXTURES, putDocs, SAMPLE, stageSeed, TESTS } from '../support/corpus';
+import { CTX } from '@support/ctx';
 
 const fixtureDocs = (): Record<string, string> => {
   const out: Record<string, string> = {};
@@ -129,7 +130,7 @@ describe('the check verb governs a shebang script by its first line, read under 
     mkdirSync(away, { recursive: true });
     writeFileSync(join(sb, 'tools/run'), '#!/bin/sh\necho run\n');
     writeFileSync(join(sb, 'tools/notes'), 'plain notes\n');
-    const r = await exec(join(sb, '.contexture/ctx'), ['docs', 'check', 'workspace'], {
+    const r = await exec(CTX, ['docs', 'check', 'workspace'], {
       cwd: away,
       input: 'A\ttools/run\nA\ttools/notes\nA\ttools/sub/\nM\ttools/sub\n',
       env: { GIT_CEILING_DIRECTORIES: dirname(sb) },

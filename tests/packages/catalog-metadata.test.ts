@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { put } from '../support/tree';
 import { exec, type Run } from '../support/exec';
 import { stage } from '../support/stage';
+import { CTX } from '../support/ctx';
 
 // The selection side reads one catalog file: a shallow, blobless partial clone at the catalog's
 // ref or pin, the exact commit resolved, the catalog file read at the addressed folder, the list
@@ -20,7 +21,7 @@ import { stage } from '../support/stage';
 // configuration, so no test reaches the network.
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
-  exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 240_000 });
+  exec(CTX, args, { cwd: sb, env, timeout: 240_000 });
 const cache = (sb: string): string => join(sb, '.contexture', 'tmp', 'cache');
 const key = (s: string): string => createHash('sha256').update(s).digest('hex');
 const confPath = (sb: string): string => join(sb, '.contexture', 'config');

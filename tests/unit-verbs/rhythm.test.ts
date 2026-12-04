@@ -7,6 +7,7 @@ import { appendArtifact } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { must, plantRhythms, rhythm, run, seedUnit, unit } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 const D = '2026-09-27';
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
@@ -279,9 +280,9 @@ describe.concurrent('ctx rhythm current, the board line, and the stamped record'
     mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
     renameSync(join(sb, RECORD_ROOT, 'force-u'), join(sb, FALLBACK_ROOT, 'force-u'));
     expect(await rh(sb, 'current', 'force-u')).toMatchObject({ code: 0, stdout: `${IN_FORCE}\n`, stderr: WARNING });
-    const merged = await exec('sh', ['-c', './.contexture/ctx rhythm current force-u 2>&1'], { cwd: sb });
+    const merged = await exec('sh', ['-c', `${CTX} rhythm current force-u 2>&1`], { cwd: sb });
     expect(merged.stdout).toBe(`${IN_FORCE}\n${WARNING}`);
-    const missing = await exec('sh', ['-c', './.contexture/ctx rhythm current no-such-u 2>&1'], { cwd: sb });
+    const missing = await exec('sh', ['-c', `${CTX} rhythm current no-such-u 2>&1`], { cwd: sb });
     expect([missing.code, missing.stdout]).toEqual([1, "entry.list: error: unit 'no-such-u' not found (ERR_ENTITY_NOT_FOUND)\n"]);
     const board = await unit(sb, 'board', 'force-u');
     expect([board.code, last(board.stdout), board.stderr]).toEqual([0, IN_FORCE, WARNING]);

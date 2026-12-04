@@ -19,9 +19,7 @@ fn workspace(name: &str) -> PathBuf {
         .join(name);
     let _ = fs::remove_dir_all(&w);
     fs::create_dir_all(w.join(".contexture/tmp")).unwrap();
-    let ctx = w.join(".contexture/ctx");
-    fs::copy(env!("CARGO_BIN_EXE_ctx"), &ctx).unwrap();
-    fs::set_permissions(&ctx, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(w.join(".contexture/config"), "record.format: 1\n").unwrap();
     w
 }
 
@@ -47,7 +45,7 @@ fn module(
 }
 
 fn run(ws: &Path, args: &[&str], path: Option<&Path>, input: &str) -> Output {
-    let mut c = Command::new(ws.join(".contexture/ctx"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
     c.args(args)
         .current_dir(ws)
         .stdout(Stdio::piped())

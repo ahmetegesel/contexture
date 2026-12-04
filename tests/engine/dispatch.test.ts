@@ -1,7 +1,9 @@
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
+import { NATIVE_BINARY } from '../support/native';
 import { scriptText, verb, writeModule } from '../support/modules';
 import { run } from '../support/unit';
 import { engineSandbox } from './fixture';
@@ -53,7 +55,7 @@ describe.concurrent('dispatch', () => {
     expect(v.pwd).toBe(real);
     expect(v.CTX_ROOT).toBe(real);
     expect(v.CTX_MODULE_DIR).toBe(`${real}/.contexture/modules/good`);
-    expect(v.CTX_BIN).toBe(`${real}/.contexture/ctx`);
+    expect(v.CTX_BIN).toBe(realpathSync(NATIVE_BINARY));
     expect(v.LC_ALL).toBe('C');
     expect(v.CTX_SCRATCH_ROOT).toMatch(new RegExp(`^${real}/\\.contexture/tmp/verb\\.[0-9]+\\.[0-9]+$`));
   });
@@ -67,9 +69,8 @@ describe.concurrent('dispatch', () => {
   it('CT-X [the-engine-r6]: a dispatch from a nested folder chdirs to the workspace root', async () => {
     const nested = join(sb, 'nested/deeper');
     mkdirSync(nested, { recursive: true });
-    const ctxBin = join(sb, '.contexture/ctx');
-    expect((await exec(ctxBin, ['good', 'hi'], { cwd: nested })).stdout).toBe('hi world\n');
-    expect(vars((await exec(ctxBin, ['good', 'env'], { cwd: nested })).stdout).pwd).toBe(real);
+    expect((await exec(CTX, ['good', 'hi'], { cwd: nested })).stdout).toBe('hi world\n');
+    expect(vars((await exec(CTX, ['good', 'env'], { cwd: nested })).stdout).pwd).toBe(real);
   });
 
   it('[the-engine-r6]: stdin, stderr, and the verb exit code pass through', async () => {

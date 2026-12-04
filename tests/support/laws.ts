@@ -1,8 +1,9 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { exec, type Run } from './exec';
 import { ROOT } from './root';
 import { sandbox } from './sandbox';
+import { CTX } from './ctx';
 
 export const LAW_FIXTURES = join(ROOT, 'tests/laws/fixtures');
 export const SYNTH = join(LAW_FIXTURES, 'synthetic');
@@ -15,7 +16,7 @@ export function synth(overlay?: string): string {
   const sb = sandbox('synth');
   mkdirSync(join(sb, '.contexture/laws'), { recursive: true });
   mkdirSync(join(sb, '.contexture/tmp'), { recursive: true });
-  copyFileSync(join(ROOT, 'base/.contexture/ctx'), join(sb, '.contexture/ctx'));
+  writeFileSync(join(sb, '.contexture/config'), 'record.format: 1\n');
   copyFileSync(join(SYNTH, 'core.md'), join(sb, '.contexture/laws/core.md'));
   cpSync(join(SYNTH, 'modules'), join(sb, '.contexture/modules'), { recursive: true });
   cpSync(join(SYNTH, 'extensions'), join(sb, '.contexture/extensions'), { recursive: true });
@@ -24,7 +25,7 @@ export function synth(overlay?: string): string {
 }
 
 export function compose(sb: string, ...args: string[]): Promise<Run> {
-  return exec('./.contexture/ctx', ['compose', ...args], { cwd: sb });
+  return exec(CTX, ['compose', ...args], { cwd: sb });
 }
 
 export function layerPath(sb: string): string {

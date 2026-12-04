@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { stage } from '../support/stage';
@@ -26,7 +27,7 @@ describe.concurrent("a point hook starts in the caller's signal state", () => {
   it('[the-engine-r12] an ignored SIGPIPE reaches the hook and the blocked mask matches the caller', async () => {
     const sb = stage('posix', 'hooks-child-state');
     writeModule(sb, 'modules', 'cs', { hooks: [{ line: '# hook: load-end perl {module}/hooks/state.pl', files: { 'hooks/state.pl': HOOK } }] });
-    const r = await exec('perl', ['-MPOSIX=:signal_h', '-e', CALLER, join(sb, '.contexture/ctx'), '_hooks', 'load-end'], { cwd: sb });
+    const r = await exec('perl', ['-MPOSIX=:signal_h', '-e', CALLER, CTX, '_hooks', 'load-end'], { cwd: sb });
     expect([r.code, r.stdout, r.stderr]).toEqual([0, '', '']);
     expect(readFileSync(join(sb, 'hook-state'), 'utf8')).toBe('pipe=IGNORE term=1\n');
   });

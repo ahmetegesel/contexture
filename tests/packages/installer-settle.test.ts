@@ -8,6 +8,7 @@ import { ROOT_USER } from '../support/plants';
 import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // the extension overlay's note edges: a torn note is settled instead of left, a dead note is settled
 // by a bare install of the declared packages, and a wide package at its own kill instants lands
@@ -15,7 +16,7 @@ import { put, treeState } from '../support/tree';
 
 const PKG = 'pkg-settle';
 const NS = 'memos';
-const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input, timeout: 600_000 });
+const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec(CTX, args, { cwd: sb, input, timeout: 600_000 });
 const install = (sb: string): Promise<Run> => ctx(sb, ['extension', 'install', join(sb, 'catalog', PKG)]);
 const ext = (sb: string): string => extPath(sb);
 const state = (sb: string): string => extPath(sb, '.state');
@@ -153,7 +154,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     const data = extPath(sb, `modules/${NS}/data`);
     chmodSync(data, 0o600);
     for (let i = 0; i < 300; i++) put(join(sb, NS, 'a', `k${i}`), 'x\n');
-    const launched = launch('./.contexture/ctx', ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
+    const launched = launch(CTX, ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
     const pid = launched.child.pid ?? 0;
     const rec = recordPath(sb, PKG);
     const w: ChildProcess = spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', rec, String(pid)], { stdio: 'ignore' });
@@ -172,7 +173,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     const sb = stage('posix', 'settle-self-stage');
     build(sb);
     const root = join(sb, 'catalog', PKG);
-    const script = `mkdir -p .contexture/extensions/.state/.stage.$$/files && exec ./.contexture/ctx extension install '${root}'`;
+    const script = `mkdir -p .contexture/extensions/.state/.stage.$$/files && exec '${CTX}' extension install '${root}'`;
     const r = await exec('/bin/sh', ['-c', script], { cwd: sb, timeout: 600_000 });
     expect(r.code, r.stderr).toBe(0);
     expect(stages(sb), 'the stage named with the run own pid still stands').toEqual([]);
@@ -185,7 +186,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     await installed(sb);
     const script = join(ext(sb), `modules/${NS}/scripts/put`);
     put(script, `${readFileSync(script, 'utf8')}# edited after install\n`, 0o755);
-    const launched = launch('./.contexture/ctx', ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
+    const launched = launch(CTX, ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
     const pid = launched.child.pid ?? 0;
     const gone = spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', join(ext(sb), `modules/${NS}/module`), String(pid)], { stdio: 'ignore' });
     const r = await launched.result;
@@ -250,7 +251,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     ];
     for (const point of points) {
       const sb = fresh(up);
-      const launched = launch('./.contexture/ctx', ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb });
+      const launched = launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb });
       const dir = join(state(sb), `.stage.${launched.child.pid}`);
       const w = point.wait(dir, sb, launched.child.pid ?? 0);
       const r = await launched.result;

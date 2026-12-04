@@ -6,11 +6,12 @@ import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } fro
 import { stage } from '../support/stage';
 import { twinPkg } from '../support/twin';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const sandbox = () => stage('posix', 'pkg-decl');
-const ctx = (sb: string, args: string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb });
+const ctx = (sb: string, args: string[]): Promise<Run> => exec(CTX, args, { cwd: sb });
 const conf = (sb: string): string => join(sb, '.contexture/config');
-const confText = (sb: string): string => (existsSync(conf(sb)) ? readFileSync(conf(sb), 'utf8') : '');
+const confText = (sb: string): string => (existsSync(conf(sb)) ? readFileSync(conf(sb), 'utf8').replace(/^record\.format: 1\n/, '') : '');
 
 function pkg(sb: string, name: string, module = name.replace(/^pkg-/, '')): string {
   const p = newPkg(sb, name);
@@ -51,7 +52,7 @@ describe.concurrent('the extension declaration in the workspace configuration', 
     put(join(sb, 'extensions/pkg-gamma/README.md'), '# gamma\n');
     addModule(join(sb, 'extensions/pkg-gamma'), 'gamma');
     writeManifest(join(sb, 'extensions/pkg-gamma'));
-    expect(existsSync(conf(sb))).toBe(false);
+    expect(existsSync(conf(sb))).toBe(true);
     expect((await ctx(sb, ['extension', 'install', 'pkg-gamma'])).code).toBe(0);
     expect(confText(sb)).toBe('extension.pkg-gamma: pkg-gamma\n');
     writeFileSync(conf(sb), `${PRESET}${confText(sb)}`);
@@ -64,9 +65,10 @@ describe.concurrent('the extension declaration in the workspace configuration', 
     const sb = sandbox();
     pkg(sb, 'pkg-delta');
     expect((await ctx(sb, ['extension', 'install', './catalog/pkg-delta'])).code).toBe(0);
-    rmSync(conf(sb));
+    writeFileSync(conf(sb), '');
     expect((await ctx(sb, ['extension', 'uninstall', 'pkg-delta'])).code).toBe(0);
-    expect(existsSync(conf(sb))).toBe(false);
+    expect(existsSync(conf(sb))).toBe(true);
+    expect(confText(sb)).toBe('');
     expect((await ctx(sb, ['extension', 'install', './catalog/pkg-delta'])).code).toBe(0);
     writeFileSync(conf(sb), 'storage.driver: posix');
     expect((await ctx(sb, ['extension', 'uninstall', 'pkg-delta'])).code).toBe(0);
@@ -101,7 +103,7 @@ describe.concurrent('the extension declaration in the workspace configuration', 
     expect(existsSync(extPath(sb, 'modules/spacemod/module'))).toBe(true);
   });
 
-  it('[install/config-read] an unreadable configuration refuses rc 2 naming it in list, catalog and info, while catalog --names still lists since it reads no configuration', async () => {
+  it('[install/config-read] an unreadable configuration refuses rc 2 naming it in every verb, the drawer gate reading the format first', async () => {
     const sb = sandbox();
     put(join(sb, 'extensions/pkg-locked/README.md'), '# locked\n');
     addModule(join(sb, 'extensions/pkg-locked'), 'locked');
@@ -115,11 +117,10 @@ describe.concurrent('the extension declaration in the workspace configuration', 
         ['extension', 'info', 'pkg-locked'],
       ]) {
         const r = await ctx(sb, args);
-        expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `ctx: extension ${args[1]}: cannot read the workspace configuration\n`]);
+        expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `ctx: cannot read the workspace configuration at ${conf(sb)}; fix its permissions or contents (ERR_STORAGE_READ)\n`]);
       }
       const names = await ctx(sb, ['extension', 'catalog', '--names']);
-      expect([names.code, names.stderr]).toEqual([0, '']);
-      expect(names.stdout).toContain('pkg-locked\n');
+      expect([names.code, names.stdout, names.stderr]).toEqual([2, '', `ctx: cannot read the workspace configuration at ${conf(sb)}; fix its permissions or contents (ERR_STORAGE_READ)\n`]);
     } finally {
       chmodSync(conf(sb), 0o644);
     }

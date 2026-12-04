@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { launch } from '../support/exec';
 import { compose, layerBytes, synth } from '../support/laws';
 import { fresh } from '../support/snapshot';
+import { CTX } from '../support/ctx';
 
 const BETA = '.contexture/modules/beta/laws';
 const ALPHA_EXTRA = '.contexture/extensions/laws/alpha-extra';
@@ -12,7 +13,7 @@ const ALPHA_EXTRA = '.contexture/extensions/laws/alpha-extra';
 // stdin line, so this swap lands between the check and the read rather than racing them
 async function swap(sb: string, rel: string, act: () => void) {
   const marker = `compose: seam: ${rel}\n`;
-  const run = launch('./.contexture/ctx', ['compose'], {
+  const run = launch(CTX, ['compose'], {
     cwd: sb,
     env: { CTX_COMPOSE_LAW_SEAM: '1', CTX_COMPOSE_LAW_SEAM_AT: rel },
     input: null,

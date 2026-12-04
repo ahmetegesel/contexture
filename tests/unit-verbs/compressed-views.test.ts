@@ -12,7 +12,7 @@ describe.concurrent('the compressed load and board views', () => {
     sb0 = await seed(async (sb) => {
       await seedUnit(sb, U, 'the compressed views unit');
       await must(unit(sb, 'record', U, '--what=the target', `--slug=${D}-a1`));
-      await must(unit(sb, 'task', 'add', U, 't1', '--objective=a task naming the target', `--refs=unit#${U}/entry/${D}-a1, file#.contexture/ctx`));
+      await must(unit(sb, 'task', 'add', U, 't1', '--objective=a task naming the target', `--refs=unit#${U}/entry/${D}-a1, file#.contexture/config`));
       await must(unit(sb, 'record', U, `--what=names unit#${U}/entry/${D}-a1 in its text`, `--slug=${D}-a2`, `--ref=unit#${U}/task/t1`, '--thread=the human'));
       await must(createLane(sb, U, 'l1'));
       await seedUnit(sb, 'cv-other', 'another unit');
@@ -42,14 +42,14 @@ describe.concurrent('the compressed load and board views', () => {
     expect(first[at - 1]).toMatch(/^WRITE SCOPE: /);
     expect(first[at + 2]).toMatch(/^\[load cv-unit \| /);
     expect(pages.split('\n').filter((l) => l === LEGEND).length).toBeGreaterThan(0);
-    expect(pages).toContain(`  REFS: [~/entry/${D}-a1, file#.contexture/ctx]`);
+    expect(pages).toContain(`  REFS: [~/entry/${D}-a1, file#.contexture/config]`);
     expect(pages).toContain('  REF: "~/task/t1"');
     expect(pages.replaceAll(LEGEND, '')).not.toContain(`unit#${U}/`);
   });
 
   it('[the-record-r20] the item reads print the full canonical form: task show, entry show, and get never compress', async () => {
     const sb = fresh(sb0);
-    expect((await must(unit(sb, 'get', `${U}/task/t1`))).stdout).toContain(`  REFS: [unit#${U}/entry/${D}-a1, file#.contexture/ctx]`);
+    expect((await must(unit(sb, 'get', `${U}/task/t1`))).stdout).toContain(`  REFS: [unit#${U}/entry/${D}-a1, file#.contexture/config]`);
     expect((await must(unit(sb, 'entry', 'show', U, `${D}-a2`))).stdout).toContain(`  REF: "unit#${U}/task/t1"`);
     expect((await must(unit(sb, 'get', `${U}/entry/${D}-a2`))).stdout).toContain(`  WHAT: "names unit#${U}/entry/${D}-a1 in its text"`);
     expect((await must(run(sb, ['lane', 'show', U, 'l1', 'recipe']))).stdout).not.toContain('~/');

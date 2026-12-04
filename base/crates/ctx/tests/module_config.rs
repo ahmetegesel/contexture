@@ -17,9 +17,7 @@ fn workspace(name: &str) -> PathBuf {
         .join(name);
     let _ = fs::remove_dir_all(&w);
     fs::create_dir_all(w.join(".contexture/tmp")).unwrap();
-    let ctx = w.join(".contexture/ctx");
-    fs::copy(env!("CARGO_BIN_EXE_ctx"), &ctx).unwrap();
-    fs::set_permissions(&ctx, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(w.join(".contexture/config"), "record.format: 1\n").unwrap();
     w
 }
 
@@ -39,7 +37,7 @@ fn module(ws: &Path, name: &str, manifest: &str, files: &[(&str, &str, u32)]) ->
 }
 
 fn run(ws: &Path, args: &[&str]) -> Output {
-    Command::new(ws.join(".contexture/ctx"))
+    Command::new(env!("CARGO_BIN_EXE_ctx"))
         .args(args)
         .current_dir(ws)
         .stdout(Stdio::piped())
@@ -251,8 +249,9 @@ fn the_refusals_are_line_numbered_and_write_nothing() {
             err(&o)
         );
     }
-    assert!(
-        !ws.join(".contexture/config").exists(),
+    assert_eq!(
+        fs::read_to_string(ws.join(".contexture/config")).unwrap(),
+        "record.format: 1\n",
         "a refused module writes no configuration"
     );
 }

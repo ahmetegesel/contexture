@@ -7,6 +7,7 @@ import { exec, type Run } from '../support/exec';
 import { recordPath, recordText, uninstall } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // A git source's fetch through the machine's git: a file:// bare repository stands in for a
 // private repository, and an owner/repo source reaches a local bare repository through a
@@ -14,7 +15,7 @@ import { put, treeState } from '../support/tree';
 // network. Every repository carries a tag, a branch and commits, and the second one a subfolder.
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
-  exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 240_000 });
+  exec(CTX, args, { cwd: sb, env, timeout: 240_000 });
 const from = (sb: string, source: string, env: Record<string, string> = {}): Promise<Run> =>
   run(sb, ['extension', 'install', source], env);
 const bare = (sb: string, env: Record<string, string> = {}): Promise<Run> => run(sb, ['extension', 'install'], env);
@@ -22,7 +23,7 @@ const update = (sb: string, names: readonly string[], env: Record<string, string
   run(sb, ['extension', 'update', ...names], env);
 const list = (sb: string): Promise<Run> => run(sb, ['extension', 'list']);
 const confPath = (sb: string): string => join(sb, '.contexture', 'config');
-const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8') : '');
+const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8').replace(/^record\.format: 1\n/, '') : '');
 const cache = (sb: string): string => join(sb, '.contexture', 'tmp', 'cache');
 const moduleDir = (sb: string, module: string): string => join(sb, '.contexture', 'extensions', 'modules', module);
 const moduleVersion = (sb: string, module: string): string =>

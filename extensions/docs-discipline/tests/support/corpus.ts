@@ -8,6 +8,7 @@ import type { Driver } from '@support/stage';
 import { store } from '@support/store';
 import { answer } from '@support/wire';
 import { git, gitCommit, gitInit } from './git';
+import { CTX } from '@support/ctx';
 
 export const PLUGIN = join(ROOT, 'extensions/docs-discipline');
 export const MODULE = join(PLUGIN, '.contexture/extensions/modules/docs');
@@ -40,7 +41,7 @@ export interface DocsOptions {
 }
 
 export function docs(sb: string, args: readonly string[], { input = '', env = {}, timeout }: DocsOptions = {}): Promise<Run> {
-  return exec('./.contexture/ctx', ['docs', ...args], { cwd: sb, input, env: { GIT_CEILING_DIRECTORIES: dirname(sb), ...env }, timeout });
+  return exec(CTX, ['docs', ...args], { cwd: sb, input, env: { GIT_CEILING_DIRECTORIES: dirname(sb), ...env }, timeout });
 }
 
 export async function putDocs(sb: string, driver: Driver, docsByKey: Record<string, string | Buffer>): Promise<void> {

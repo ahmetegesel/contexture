@@ -7,6 +7,7 @@ import { verb, writeModule } from '../support/modules';
 import { alive } from '../support/procs';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 // A bounded child starts in a process group of its own, its group noted in the run's scratch
 // folder while it runs; a run killed outright leaves the group noted, and the next dispatch's
@@ -30,7 +31,7 @@ describe.concurrent('bounded children: process groups, notes, and the guarded sw
       manifest: '# summary: the orphan fixture\n',
       verbs: [verb('search', 'search the fixture', 'sleep 120 & printf "%s\\n%s\\n" "$!" "$$" > "$CTX_ROOT/omod.pids"; sleep 120')],
     });
-    const { result, signal } = launch('./.contexture/ctx', ['search', 'needle', '--module=omod'], { cwd: sb, timeout: 90_000 });
+    const { result, signal } = launch(CTX, ['search', 'needle', '--module=omod'], { cwd: sb, timeout: 90_000 });
     const pidFile = join(sb, 'omod.pids');
     await until(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8').split('\n').filter(Boolean).length === 2);
     const pids = readFileSync(pidFile, 'utf8').split('\n').filter(Boolean).map(Number);

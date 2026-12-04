@@ -21,6 +21,8 @@ const FIXTURE_DRIVER = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/dri
 // cleanup; the native ctx's Rust sources never ship, its placed binary does
 const UNSHIPPED = [
   join('.contexture', 'tmp'),
+  join('.contexture', 'ctx'),
+  join('.contexture', 'ctx.exe'),
   'AGENTS.generated.md',
   join('.contexture', 'laws', 'AGENTS.generated.md'),
   ...CARGO_FILES.map((c) => relative('base', c)),
@@ -35,9 +37,12 @@ export function stage(driver: Driver = 'posix', label = 'stage'): string {
   const sb = sandbox(`${label}-${driver}`);
   cpSync(BASE, sb, { recursive: true, filter: shipped });
   mkdirSync(join(sb, '.contexture', 'tmp'), { recursive: true });
+  // the machine drawer: a current record format and no engine entry, the seven placed paths
+  // being the runtime's storage and data tools
+  const config = driver === 'fixture' ? 'record.format: 1\nstorage.driver: fixture\n' : 'record.format: 1\n';
+  writeFileSync(join(sb, '.contexture', 'config'), config);
   if (driver === 'fixture') {
     cpSync(FIXTURE_DRIVER, join(sb, '.contexture/extensions/storage/drivers/fixture'), { recursive: true });
-    writeFileSync(join(sb, '.contexture', 'config'), 'storage.driver: fixture\n');
   }
   return sb;
 }

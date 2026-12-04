@@ -6,6 +6,7 @@ import { scriptText, verb, writeModule } from '../support/modules';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 const MANIFEST = (name: string) => `# summary: the ${name} search fixture\n# version: 1.0.0\n`;
 const row = (m: string, id: string) =>
@@ -119,7 +120,7 @@ describe.concurrent('the ctx search builtin', () => {
     // the kill ceiling sits well above any loaded run; the elapsed time sits at least the bound
     // (the engine sleeps it out in ticks) and below the fixture's own 30 s sleep, so a stop that
     // never fires still fails here
-    const r = await exec('./.contexture/ctx', ['search', 'needle', '--module=smod', '--json'], { cwd: sb, timeout: 60_000 });
+    const r = await exec(CTX, ['search', 'needle', '--module=smod', '--json'], { cwd: sb, timeout: 60_000 });
     const elapsed = Date.now() - started;
     expect(elapsed).toBeGreaterThanOrEqual(bound * 1000);
     expect(elapsed).toBeLessThan(25_000);
@@ -137,7 +138,7 @@ describe.concurrent('the ctx search builtin', () => {
     const written = (): string[] => (existsSync(pidFile) ? readFileSync(pidFile, 'utf8').split('\n').filter(Boolean) : []);
     writeFileSync(join(sb, '.contexture/config'), 'search.timeout: 120\n');
     plant(sb, 'imod', `sleep 120 & printf '%s\\n%s\\n' "$!" "$$" > "$CTX_ROOT/imod.pids"; sleep 120`);
-    const { result, signal } = launch('./.contexture/ctx', ['search', 'needle', '--module=imod'], { cwd: sb, timeout: 90_000 });
+    const { result, signal } = launch(CTX, ['search', 'needle', '--module=imod'], { cwd: sb, timeout: 90_000 });
     const started = Date.now();
     while (written().length < 2 && Date.now() - started < 60_000) await new Promise((done) => setTimeout(done, 50));
     const pids = written();
@@ -331,7 +332,7 @@ describe('the ctx search answer into a stdout whose reader is gone', () => {
   it('[the-engine-r-ha7uc] ends by SIGPIPE when the caller leaves the signal default, and fails the write rc 0 when the caller blocks it, which stays blocked', async () => {
     const sb = stage('posix', 'search-broken-pipe');
     plant(sb, 'pmod', `printf '%s\\n' '${answer('pmod', 1, ['a'])}'`);
-    const into = (pipe: 'DEFAULT' | 'BLOCK') => exec('perl', ['-e', broken(pipe), './.contexture/ctx', 'search', 'needle', '--module=pmod'], { cwd: sb });
+    const into = (pipe: 'DEFAULT' | 'BLOCK') => exec('perl', ['-e', broken(pipe), CTX, 'search', 'needle', '--module=pmod'], { cwd: sb });
     expect((await into('DEFAULT')).code).toBe(141);
     const blocked = await into('BLOCK');
     expect([blocked.code, blocked.stderr]).toEqual([0, '']);

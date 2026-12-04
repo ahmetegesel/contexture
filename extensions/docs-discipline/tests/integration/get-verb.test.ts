@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CTX } from '@support/ctx';
 import { exec } from '@support/exec';
 import { fresh } from '@support/snapshot';
 import { must, unit } from '@support/unit';
@@ -36,7 +37,7 @@ describe('ctx docs get', { concurrent: true }, () => {
     const sb = fresh(staged);
     const rows = JSON.parse((await docs(sb, ['search', 'Install dependencies', '--json'])).stdout).rows as { id: string; read: string }[];
     expect(rows.map((r) => r.id)).toEqual(['run/Install%20dependencies']);
-    const pasted = await exec('sh', ['-c', `./.contexture/${rows[0].read}`], { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
+    const pasted = await exec('sh', ['-c', rows[0].read], { cwd: sb, env: { PATH: `${dirname(CTX)}:${process.env.PATH ?? ''}`, GIT_CEILING_DIRECTORIES: dirname(sb) } });
     const argv = await docs(sb, ['get', 'demo-orders/operational/run/Install%20dependencies']);
     expect([pasted.code, pasted.stdout, pasted.stderr]).toEqual([0, argv.stdout, '']);
   });

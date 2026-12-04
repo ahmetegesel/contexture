@@ -7,6 +7,7 @@ import { ROOT } from '@support/root';
 import { sqlite } from '@support/sqlite';
 import { stage, type Driver } from '@support/stage';
 import { astDocIndex, compilerApi, count, FIXTURES, graphQuery, MODULE, miniRepo, NO_NODE_SQLITE, fallbackReachable, sqliteFts5, TYPESCRIPT } from '../support/graph';
+import { CTX } from '@support/ctx';
 
 // The docs side through the docs module's read verb: the installed docs module's logical
 // addresses docs/<repo>/<slug>.md and sha256 are the source, the bytes materialize into the
@@ -19,7 +20,7 @@ const FIXTURE_DOC = readFileSync(join(FIXTURES, 'mini-repo/docs/orders/order-flo
 const FIXTURE_HASH = createHash('sha256').update(FIXTURE_DOC).digest('hex');
 
 async function docsVerb(repo: string, args: string[], input = ''): Promise<Run> {
-  return exec('./.contexture/ctx', args, { cwd: repo, input });
+  return exec(CTX, args, { cwd: repo, input });
 }
 
 async function installDocs(repo: string): Promise<void> {
@@ -52,7 +53,7 @@ async function indexed(repo: string, ...args: string[]): Promise<string> {
 
 // the query under ctx dispatch: the docs freshness runs only with CTX_ROOT set
 function queryCtx(repo: string, ...args: string[]): Promise<Run> {
-  return exec(join(MODULE, 'bin/graph-query'), [...args, '--db', DB(repo)], { cwd: repo, env: { CTX_ROOT: repo, CTX_BIN: join(repo, '.contexture/ctx') } });
+  return exec(join(MODULE, 'bin/graph-query'), [...args, '--db', DB(repo)], { cwd: repo, env: { CTX_ROOT: repo, CTX_BIN: CTX } });
 }
 
 const rows = (repo: string, sql: string): string[] => sqlite(DB(repo), sql).trim().split('\n').filter(Boolean);

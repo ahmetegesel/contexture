@@ -23,8 +23,8 @@ const GOOD = [
   `unit#${U}/lane/e3-lane/recipe`,
   `unit#${U}/lane/e3-lane/recipe/GOAL`,
   `unit#${U}/lane/e3-lane/journal`,
-  'file#.contexture/ctx',
-  'file#./.contexture/ctx#dispatch',
+  'file#.contexture/config',
+  'file#./.contexture/config#dispatch',
   'file#/no/such/path/outside/the/workspace',
   'store#notes/n1',
   'docs#workspace/the-record/header',
@@ -127,8 +127,8 @@ describe.concurrent('the full address refs on every write path through the verbs
     const sb = fresh(sb0);
     await must(unit(sb, 'task', 'add', U, 'e7-good', '--objective=e7 good refs', `--refs=${GOOD.join(' ')}`));
     expect((await unit(sb, 'get', `${U}/task/e7-good`)).stdout).toContain(`  REFS: [${GOOD.join(', ')}]\n`);
-    await must(unit(sb, 'task', 'update', U, 'e3-task', `--refs=unit#${U}/entry/${D}-e3-t, file#.contexture/ctx`));
-    expect((await unit(sb, 'get', `${U}/task/e3-task`)).stdout).toContain(`  REFS: [unit#${U}/entry/${D}-e3-t, file#.contexture/ctx]\n`);
+    await must(unit(sb, 'task', 'update', U, 'e3-task', `--refs=unit#${U}/entry/${D}-e3-t, file#.contexture/config`));
+    expect((await unit(sb, 'get', `${U}/task/e3-task`)).stdout).toContain(`  REFS: [unit#${U}/entry/${D}-e3-t, file#.contexture/config]\n`);
   });
 
   it('E3-b [the-record-r14, the-record-r18]: finding add, update, and supersede, lane record, and lane create land the full addresses', async () => {
@@ -172,7 +172,7 @@ describe.concurrent('the full address refs on every write path through the verbs
 
   it('E3-d [the-record-r9]: the checks run before the unit lock: a write of eight refs, one dangling, refuses while a live writer holds the lock, and a write of eight good refs lands once it is released', async () => {
     const sb = fresh(sb0);
-    const eight = [`unit#${U}/entry/${D}-e3-t`, `unit#${U}/task/e3-task`, `unit#${U}/finding/E3_ONE`, `unit#${U}/lane/e3-lane/recipe`, 'store#notes/n1', 'docs#workspace/the-record/header', 'file#.contexture/ctx', 'file#./.contexture/ctx#dispatch'];
+    const eight = [`unit#${U}/entry/${D}-e3-t`, `unit#${U}/task/e3-task`, `unit#${U}/finding/E3_ONE`, `unit#${U}/lane/e3-lane/recipe`, 'store#notes/n1', 'docs#workspace/the-record/header', 'file#.contexture/config', 'file#./.contexture/config#dispatch'];
     const release = holdLock(sb, unitLock(U), 'live');
     try {
       const t0 = Date.now();
@@ -196,7 +196,7 @@ describe.concurrent('the full address refs on every write path through the verbs
     const sb = fresh(sb0);
     writeModule(sb, 'modules', 'probe', { manifest: '# summary: a probe owner\n', verbs: [verb('get', 'read one probe', 'printf \'%s\\n\' "$1" >> "$CTX_ROOT/probe-gets"')] });
     writeModule(sb, 'modules', 'quiet', { manifest: '# summary: an owner with no get verb\n', verbs: [verb('hi', 'say hi', 'echo hi')] });
-    await must(unit(sb, 'record', U, '--what=twice', ...refs('probe#a', 'probe#a', 'probe#b', 'probe#a', 'file#.contexture/ctx', 'file#.contexture/ctx')));
+    await must(unit(sb, 'record', U, '--what=twice', ...refs('probe#a', 'probe#a', 'probe#b', 'probe#a', 'file#.contexture/config', 'file#.contexture/config')));
     expect(readFileSync(join(sb, 'probe-gets'), 'utf8')).toBe('a\nb\n');
     const before = await unitChecksum(sb, U, ['e3-lane']);
     const q = await unit(sb, 'record', U, '--what=quiet', ...refs('quiet#x'));

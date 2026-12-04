@@ -5,10 +5,11 @@ import { exec, type Run } from '../support/exec';
 import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const sandbox = (label: string) => stage('posix', `pkg-verb-${label}`);
 const verb = (sb: string, args: string[], opts: { cwd?: string; env?: Record<string, string> } = {}): Promise<Run> =>
-  exec(join(sb, '.contexture/ctx'), ['extension', ...args], { cwd: opts.cwd ?? sb, env: opts.env });
+  exec(CTX, ['extension', ...args], { cwd: opts.cwd ?? sb, env: opts.env });
 const fixture = (sb: string, name: string, root = join(sb, 'catalog')): string => {
   const p = join(root, name);
   mkdirSync(join(p, '.contexture/extensions'), { recursive: true });
@@ -24,7 +25,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
   it('[the-engine-r22] the retired ctx package refuses rc 1 naming ctx extension in every form', async () => {
     const sb = sandbox('retired');
     for (const args of [[], ['--help'], ['-h'], ['install'], ['uninstall', 'x'], ['catalog', '--names'], ['info', 'x']]) {
-      const r = await exec('./.contexture/ctx', ['package', ...args], { cwd: sb });
+      const r = await exec(CTX, ['package', ...args], { cwd: sb });
       expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([1, '', 'ctx package retired: use ctx extension\n']);
     }
   });
@@ -81,7 +82,7 @@ describe.concurrent('ctx extension: the group and its help', () => {
   });
 
   it('[the-engine-r22] ctx help prints one usage line per sub-verb, install, uninstall, and update carrying the go clause, list, search, catalog, info, guide, new, and check as they read', async () => {
-    const r = await exec('./.contexture/ctx', ['help'], { cwd: sandbox('tophelp') });
+    const r = await exec(CTX, ['help'], { cwd: sandbox('tophelp') });
     expect(r.code).toBe(0);
     for (const prefix of ['  ctx extension install [<extension>] ', '  ctx extension uninstall <extension> ', '  ctx extension update <extension>... ']) {
       const hits = r.stdout.split('\n').filter((l) => l.startsWith(prefix));
@@ -209,7 +210,7 @@ describe.concurrent('ctx extension: the refusals before the exec', () => {
     const help = await verb(sb, ['--help']);
     expect(help.code).toBe(0);
     expect(help.stderr).toBe('');
-    const top = await exec('./.contexture/ctx', ['help'], { cwd: sb });
+    const top = await exec(CTX, ['help'], { cwd: sb });
     expect(top.code).toBe(0);
     expect(top.stderr).toContain('skipping module orphan: scripts/ without a module file');
   });

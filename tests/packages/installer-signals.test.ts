@@ -7,6 +7,7 @@ import { addFile, extPath, newPkg, recordPath, recordText, writeManifest } from 
 import { ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // a feature install stopped by HUP, INT, or TERM after its record lands, and a feature uninstall
 // stopped after its removal: each exits 129, 130, or 143 with one line naming the state and the
@@ -14,7 +15,7 @@ import { put, treeState } from '../support/tree';
 
 const PKG = 'pkg-signal';
 const NS = 'memos';
-const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, input, timeout: 600_000 });
+const ctx = (sb: string, args: readonly string[], input = ''): Promise<Run> => exec(CTX, args, { cwd: sb, input, timeout: 600_000 });
 const state = (sb: string): string => extPath(sb, '.state');
 const stages = (sb: string): string[] => (existsSync(state(sb)) ? readdirSync(state(sb)).filter((n) => n.startsWith('.stage.')) : []);
 const scratch = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.') || n.startsWith('pkg-uninstall.'));
@@ -86,7 +87,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('a feature extension 
     it(`[the-engine-r-pk2sg] an install stopped by ${sig} after its record lands exits ${code} with the extension installed and undeclared, its remaining hooks and compose unrun, and the install again finishes`, { timeout: 300_000 }, async () => {
       const sb = stage('posix', `installer-signal-${sig}`);
       const root = pkg(sb);
-      const launched = launch('./.contexture/ctx', ['extension', 'install', root], { cwd: sb });
+      const launched = launch(CTX, ['extension', 'install', root], { cwd: sb });
       expect(await waitFor(() => existsSync(join(sb, 'hook-ran')))).toBe(true);
       launched.signal(`SIG${sig}`);
       const r = await launched.result;
@@ -117,7 +118,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('a feature extension 
       expect((await ctx(sb, ['extension', 'install', root])).code).toBe(0);
       for (let i = 0; i < 300; i++) put(join(sb, NS, 'a', `k${i}`), 'x\n');
       rmSync(join(sb, 'hook-ran'));
-      const launched = launch('./.contexture/ctx', ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
+      const launched = launch(CTX, ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
       const watcher = whenGone(recordPath(sb, PKG), launched.child.pid ?? 0, sig);
       const r = await launched.result;
       watcher.kill('SIGKILL');

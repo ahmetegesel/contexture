@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
 import { sandbox as tmp } from '../support/sandbox';
 import { run } from '../support/unit';
@@ -56,7 +57,7 @@ describe.concurrent('the store relays the storage layer refusals under its own n
     // EOF by design, so the read failure is pinned over a descriptor that refuses reads (a folder)
     const sb = sandbox();
     const before = storeState(sb);
-    const unreadable = await exec('sh', ['-c', 'exec "$@" 0<.', 'sh', './.contexture/ctx', 'store', 'put', 'items/newstdin', '--what=held', '--stdin=note'], { cwd: sb });
+    const unreadable = await exec('sh', ['-c', 'exec "$@" 0<.', 'sh', CTX, 'store', 'put', 'items/newstdin', '--what=held', '--stdin=note'], { cwd: sb });
     expect(storeState(sb)).toBe(before);
     expect([unreadable.code, unreadable.stdout, unreadable.stderr]).toEqual([2, '', 'store put: error: cannot read the block on stdin (ERR_STORAGE_READ)\n']);
     expect((await store(sb, ['put', 'items/newstdin', '--what=held', '--stdin=note'], 'a body\n')).code).toBe(0);

@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { constants } from 'node:os';
 import { join } from 'node:path';
+import { inject } from 'vitest';
 
 export interface Run {
   code: number;
@@ -31,7 +32,18 @@ function cleanEnv(cwd: string, extra: Record<string, string>): Record<string, st
   }
   const tmp = join(cwd, '.contexture', 'tmp');
   mkdirSync(tmp, { recursive: true });
-  return { ...env, LC_ALL: 'C', TMPDIR: tmp, ...extra };
+  // the sandbox root is the drawer ceiling, so a walk from any fixture stops below the live
+  // workspace's own drawer; a case may name its own ceiling through extra
+  const ceiling = sandboxRoot();
+  return { ...env, LC_ALL: 'C', TMPDIR: tmp, ...(ceiling === undefined ? {} : { CTX_CEILING_DIRECTORIES: ceiling }), ...extra };
+}
+
+function sandboxRoot(): string | undefined {
+  try {
+    return inject('sandboxRoot');
+  } catch {
+    return undefined;
+  }
 }
 
 const groups = new Set<number>();

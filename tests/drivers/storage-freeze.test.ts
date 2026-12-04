@@ -103,6 +103,24 @@ describe('the storage moving freeze at the dispatch, over a recording driver', {
     expect(staged(r.sb)).toEqual([]);
   });
 
+  it('[the-engine-r-mvf01, the-record-r10] a CTX_DIR naming another drawer refuses naming both, and the walked drawer\'s own freeze still refuses the write', async () => {
+    const a = await seeded('posix', 'freeze-ctx-a');
+    const b = await seeded('posix', 'freeze-ctx-b');
+    const release = holdMove(a, 'fixture', 'live', 'posix');
+    try {
+      const stale = await rsv(a, ['store.put', 'mv', 'a/two'], 'two\n', { CTX_DIR: join(b, '.contexture') });
+      expect(stale.code).toBe(1);
+      expect(stale.stderr).toContain('CTX_DIR names');
+      expect(stale.stderr).toContain(join(a, '.contexture'));
+      expect(stale.stderr).toContain(join(b, '.contexture'));
+      const refusedWrite = await rsv(a, ['store.put', 'mv', 'a/two'], 'two\n', { CTX_DIR: join(a, '.contexture') });
+      frozen(refusedWrite, 'store.put');
+      await unchanged(a);
+    } finally {
+      release();
+    }
+  });
+
   it('[the-engine-r-mvf01] under a live holder every read reaches the driver, the sweep\'s dry run among them', async () => {
     const r = recorder();
     holdMove(r.sb, 'posix', 'live', 'rec');

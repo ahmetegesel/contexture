@@ -10,6 +10,7 @@ import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { run } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 const conf = (sb: string): string => join(sb, '.contexture/config');
 const confText = (sb: string): string => (existsSync(conf(sb)) ? readFileSync(conf(sb), 'utf8') : '');
@@ -34,7 +35,7 @@ describe.concurrent('the ctx config builtin', () => {
 
     const r = await run(sb, ['config', 'load']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toBe(`search.timeout: 10 (default)\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\nalpha.mode: fast (default)\n`);
+    expect(r.stdout).toBe(`search.timeout: 10 (default)\nrecord.format: 1\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\nalpha.mode: fast (default)\n`);
   });
 
   it('serves bare ctx config, --help, -h, help [<sub-verb>], and <sub-verb> --help/-h with rc 0, empty stderr, and zero leaks', async () => {
@@ -189,7 +190,7 @@ describe.concurrent('the ctx config builtin', () => {
     const pkg = plantPkg(sb, 'pkg-memo', 'memo');
     put(join(pkg, '.contexture/extensions/modules/memo/config'), 'limit: optional integer min 1 default 20\n  Max memos.\n');
     writeManifest(pkg);
-    expect((await exec('./.contexture/ctx', ['extension', 'install', '--as=memo=memo2', './catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
+    expect((await exec(CTX, ['extension', 'install', '--as=memo=memo2', './catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
 
     const text = await run(sb, ['config', 'schema']);
     expect([text.code, text.stderr]).toEqual([0, '']);
@@ -241,7 +242,7 @@ describe.concurrent('the ctx config builtin', () => {
     const pkg = plantPkg(sb, 'pkg-memo', 'memo');
     put(join(pkg, '.contexture/extensions/modules/memo/config'), 'limit: optional integer min 1 default 20\n  Max memos.\n');
     writeManifest(pkg);
-    expect((await exec('./.contexture/ctx', ['extension', 'install', '--as=memo=memo2', './catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
+    expect((await exec(CTX, ['extension', 'install', '--as=memo=memo2', './catalog/pkg-memo'], { cwd: sb })).code).toBe(0);
 
     writeFileSync(conf(sb), 'session.storage.driver: posix\nmemo2.limit: 42\n');
     writeFileSync(join(sb, '.contexture/storage.conf'), 'storage.driver: posix\n');
@@ -293,7 +294,7 @@ describe.concurrent('ctx extension and the configuration owner locked writer int
 
     // Held live lock causes extension install write to refuse rc 2 cleanly after the native writer's 60 s wait
     const release = holdLock(sb, 'config.lock', 'live');
-    const locked = await exec('./.contexture/ctx', ['extension', 'install', './catalog/pkg-one'], { cwd: sb, timeout: 180_000 });
+    const locked = await exec(CTX, ['extension', 'install', './catalog/pkg-one'], { cwd: sb, timeout: 180_000 });
     release();
     expect(locked.code).toBe(2);
     expect(locked.stderr).toContain('ERR_STORAGE_LOCKED');

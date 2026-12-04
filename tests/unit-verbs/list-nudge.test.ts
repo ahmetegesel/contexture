@@ -7,6 +7,7 @@ import { launch } from '../support/exec';
 import { takeLock } from '../support/locks';
 import { fresh, seed } from '../support/snapshot';
 import { must, run, seedUnit, unit, waitFor } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 // the leftovers nudge of ctx unit list: the storage layer's read only probe at
 // most once a day through the day's mark in the drawer's scratch, its one line after the
@@ -197,7 +198,7 @@ describe.concurrent('ctx unit list: the leftovers nudge', () => {
     // the test takes the namespace lock once the first batch moved, so the sweep waits for it
     // before its next batch and the signal finds it running with work left however long the
     // test takes to send it
-    const sweep = launch('./.contexture/ctx', ['unit', 'migrate', '--sweep', 'ln-a'], { cwd: sb, input: null, timeout: 180_000 });
+    const sweep = launch(CTX, ['unit', 'migrate', '--sweep', 'ln-a'], { cwd: sb, input: null, timeout: 180_000 });
     expect(await waitFor(() => left() < total, 120_000, 20), 'the first batch moved').toBe(true);
     const release = await takeLock(sb, namespaceLock('unit'));
     expect(left(), 'the sweep stands between two batches').toBeGreaterThan(0);

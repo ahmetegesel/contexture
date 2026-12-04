@@ -1,6 +1,7 @@
 import { accessSync, appendFileSync, constants, copyFileSync, cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
 import { compose, DOCS_MOD, GOLDEN, layer, layerBytes, synth, SYNTH } from '../support/laws';
 import { chmodPlant, ROOT_USER } from '../support/plants';
@@ -136,7 +137,7 @@ describe.concurrent('the compose refusals', () => {
   it("[modules-r19] ends by SIGPIPE when its stderr is a broken pipe, the layer written and its scratch already removed, as the shell composer's exit trap removed it", async () => {
     const sb = stage('posix', 'compose-broken-stderr');
     const brokenStderr = 'pipe(R, W) or die; close R; open(STDERR, ">&", \\*W) or die; close W; $SIG{PIPE} = "DEFAULT"; exec @ARGV or die';
-    const r = await exec('perl', ['-e', brokenStderr, './.contexture/ctx', 'compose'], { cwd: sb });
+    const r = await exec('perl', ['-e', brokenStderr, CTX, 'compose'], { cwd: sb });
     expect(r.code).toBe(141);
     expect(layerBytes(sb)?.equals(readFileSync(GOLDEN))).toBe(true);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('law-compose.'))).toEqual([]);

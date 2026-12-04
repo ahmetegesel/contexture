@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ctx } from '../support/ctx';
+import { CTX, ctx } from '../support/ctx';
 import { exec } from '../support/exec';
 import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, out, recordText, uninstall } from '../support/packages';
 import { twinPkg } from '../support/twin';
@@ -53,7 +53,7 @@ describe.concurrent('extension-install into discovery: the engine, the resolver,
     addFile(p, 'modules/shapefilters/filter-rules/shape', 'command: ^shapefilters$\nformat-only: shape');
     addFile(p, 'modules/shapefilters/filters/shape.awk', '#!/usr/bin/awk -f\n{ print "SHAPED" }', 0o755);
     expect((await installPkg(sb, p, '1.0.0', ['awk'])).code).toBe(0);
-    const run = await exec('./.contexture/ctx', ['run', '--filter=shape'], { cwd: sb, input: 'shapefilters fixture\n' });
+    const run = await exec(CTX, ['run', '--filter=shape'], { cwd: sb, input: 'shapefilters fixture\n' });
     expect(out(run)).toBe('SHAPED');
     expect((await ctx(sb, 'help')).stdout).not.toContain('shapefilters');
   });

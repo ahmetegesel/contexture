@@ -175,7 +175,7 @@ describe.concurrent('ctx store config', () => {
 
     const free = await cfg('set', 'location', 'there');
     expect([free.code, free.stdout, free.stderr]).toEqual([0, '', '']);
-    expect(text()).toBe('storage.location: there\n');
+    expect(text()).toBe('record.format: 1\nstorage.location: there\n');
 
     writeFileSync(flag, '');
     const holds = "ctx store config: error: storage.location belongs to the driver 'held', which holds data; to change it, uninstall its extension (ctx extension uninstall <extension>), then install it again with the new setting (ctx extension install <extension> --driver-config=location=<value>) (ERR_INVALID_ARGUMENT)\n";
@@ -185,10 +185,10 @@ describe.concurrent('ctx store config', () => {
     }
     const elsewhere = await run(sb, ['store', 'config', 'set', 'location', 'elsewhere'], { env: { CTX_STORAGE_HELD_ELSEWHERE: 'empty' } });
     expect([elsewhere.code, elsewhere.stdout, elsewhere.stderr], 'a storage variable in the environment points no listing away from the configured place').toEqual([1, '', holds]);
-    expect(text()).toBe('storage.location: there\n');
+    expect(text()).toBe('record.format: 1\nstorage.location: there\n');
     const same = await cfg('set', 'location', 'there');
     expect([same.code, same.stdout, same.stderr]).toEqual([0, '', '']);
-    expect(text()).toBe('storage.location: there\n');
+    expect(text()).toBe('record.format: 1\nstorage.location: there\n');
 
     put(join(sb, '.contexture/extensions/.state/storage-held.files'), 'package storage-held\nversion 1.0.0\nkind driver\ndriver held\n');
     const named = await cfg('set', 'location', 'elsewhere');
@@ -203,7 +203,7 @@ describe.concurrent('ctx store config', () => {
     holdMove(sb, 'held', 'live', 'posix');
     const moving = await cfg('set', 'location', 'elsewhere');
     expect([moving.code, moving.stdout, moving.stderr]).toEqual([2, '', 'ctx store config: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n']);
-    expect(text()).toBe('storage.location: there\n');
+    expect(text()).toBe('record.format: 1\nstorage.location: there\n');
 
     writeFileSync(conf, '');
     const absent = await cfg('unset', 'location');
@@ -220,7 +220,7 @@ describe.concurrent('ctx store config', () => {
     expect([seeded.code, seeded.stderr]).toEqual([0, '']);
     const r = await run(sb, ['store', 'config', 'set', 'sync', 'fast']);
     expect([r.code, r.stdout, r.stderr]).toEqual([0, '', '']);
-    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toBe('storage.sync: fast\n');
+    expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toBe('record.format: 1\nstorage.sync: fast\n');
   });
 
   it('[store-r-0s40c] refuses unsetting a required driver key and, for a driver holding nothing, a setting change updates config mtime so resolver verdict cache invalidates', async () => {

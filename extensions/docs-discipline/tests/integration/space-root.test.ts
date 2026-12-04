@@ -5,6 +5,7 @@ import { exec, type Run } from '@support/exec';
 import { sandbox } from '@support/sandbox';
 import { unit } from '@support/unit';
 import { docs, stageSeed } from '../support/corpus';
+import { CTX } from '@support/ctx';
 
 const UNIT = 'space-demo';
 const TASK = 'space-task';
@@ -12,7 +13,7 @@ const TASK = 'space-task';
 let ws: string;
 
 const handler = (name: string, env: Record<string, string>): Promise<Run> =>
-  exec(join(ws, '.contexture/extensions/modules/docs/hooks', name), [], { cwd: ws, env: { CTX_ROOT: ws, CTX_BIN: join(ws, '.contexture/ctx'), ...env } });
+  exec(join(ws, '.contexture/extensions/modules/docs/hooks', name), [], { cwd: ws, env: { CTX_ROOT: ws, CTX_BIN: CTX, ...env } });
 
 beforeAll(async () => {
   const staged = await stageSeed('posix', 'space-root', async (sb) => {

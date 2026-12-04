@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { blockClauses, compose, count, DOCS_MOD, layer, layerBytes, lineOf, moduleBlock, synth } from '../support/laws';
 import { seed } from '../support/snapshot';
+import { CTX } from '../support/ctx';
 
 describe.concurrent('the synthetic merge', () => {
   let sb: string;
@@ -107,7 +108,7 @@ describe.concurrent('the discovery filters and the docs composition', () => {
     expect(r.code).toBe(0);
     expect(r.stderr).toBe('');
     expect(layerBytes(sb)).toEqual(before);
-    const help = await exec('./.contexture/ctx', ['help'], { cwd: sb });
+    const help = await exec(CTX, ['help'], { cwd: sb });
     expect(help.stderr).toContain('skipping module wsorphan: scripts/ without a module file');
     expect(help.stderr).toContain('skipping module extorphan: scripts/ without a module file');
     expect(help.stderr).toContain('reserved name refused (shadow): refresh');

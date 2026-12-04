@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { performance } from 'node:perf_hooks';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CTX } from '../support/ctx';
 import { dataFile, moduleDir } from '../support/data-file';
 import { RECORD_ROOT } from '../support/drawer';
 import { driverOp } from '../support/driver';
@@ -171,7 +172,7 @@ describe('the key and value gate at the resolver\'s dispatch', { concurrent: tru
       exec('sh', [script, ...args], {
         cwd: r.sb,
         input,
-        env: { CTX_ROOT: r.sb, CTX_MODULE: 'deep', CTX_MODULE_DIR: moduleDir(r.sb, 'modules', 'deep'), CTX_BIN: join(r.sb, '.contexture/ctx') },
+        env: { CTX_ROOT: r.sb, CTX_MODULE: 'deep', CTX_MODULE_DIR: moduleDir(r.sb, 'modules', 'deep'), CTX_BIN: CTX },
       });
     refused(await call(['put', 'a/.b']), 'store.put', 1, 'ERR_INVALID_ARGUMENT', "malformed key 'a/.b'");
     refused(await call(['list', 'Bad prefix']), 'store.list', 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix 'Bad prefix'");

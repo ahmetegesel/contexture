@@ -4,6 +4,7 @@ import { hookFile, writeModule } from '../support/modules';
 import { fresh } from '../support/snapshot';
 import { unit } from '../support/unit';
 import { clearMarker, ctxLine, hookSandbox, marker } from './fixture';
+import { CTX } from '../support/ctx';
 
 const FAIL = { env: { FORCE_FAIL: '1' } };
 
@@ -53,7 +54,7 @@ describe.concurrent('the hook points around the unit verbs', () => {
 
   it('HK-S2 [the-engine-r13]: at stamp a failing hook warns and the rest still run, the verb rc 0', async () => {
     const sb = copy();
-    const r = await exec('./.contexture/ctx', ['unit', 'stamp', 'zz-unit'], { cwd: sb, ...FAIL });
+    const r = await exec(CTX, ['unit', 'stamp', 'zz-unit'], { cwd: sb, ...FAIL });
     expect(r.code).toBe(0);
     expect(r.stderr).toContain('hook failed at stamp: zc-warn-test: hooks/10-stamp-fail.sh (rc=3); continuing');
     const lines = marker(sb);
@@ -142,7 +143,7 @@ describe.concurrent('the hook points around the unit verbs', () => {
 
   it('HK-S5b [the-engine-r13]: a failing block hook at refresh fails the verb rc 1 though the audit was clean', async () => {
     const sb = copy();
-    const r = await exec('./.contexture/ctx', ['unit', 'refresh', 'zz-unit'], { cwd: sb, ...FAIL });
+    const r = await exec(CTX, ['unit', 'refresh', 'zz-unit'], { cwd: sb, ...FAIL });
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('hook blocked the point at refresh: zzz-block-refresh: hooks/10-fail.sh (rc=3)');
     const lines = marker(sb);
@@ -197,7 +198,7 @@ describe.concurrent('the hook points around the unit verbs', () => {
 
   it('HK-S8 [the-engine-r13]: a failing block hook at load-pre stops the point rc 1: no banner, no later hook', async () => {
     const sb = copy();
-    const r = await exec('./.contexture/ctx', ['unit', 'load', 'zz-unit'], { cwd: sb, ...FAIL });
+    const r = await exec(CTX, ['unit', 'load', 'zz-unit'], { cwd: sb, ...FAIL });
     expect(r.code).toBe(1);
     expect(r.stdout).not.toContain('LOAD COMPLETE');
     expect(r.stderr).toContain('hook blocked the point at load-pre: zb-block-test: hooks/10-fail.sh (rc=3)');

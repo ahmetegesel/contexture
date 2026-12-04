@@ -4,6 +4,7 @@ import { data } from './data';
 import { RECORD_ROOT } from './drawer';
 import { exec, type Run } from './exec';
 import { artifactPath } from './record';
+import { CTX } from './ctx';
 
 export interface CtxOptions {
   input?: string | Buffer | null;
@@ -13,7 +14,7 @@ export interface CtxOptions {
 }
 
 export function run(sb: string, args: readonly string[], { input = '', env, timeout }: CtxOptions = {}): Promise<Run> {
-  return exec('./.contexture/ctx', args, { cwd: sb, input, env, timeout });
+  return exec(CTX, args, { cwd: sb, input, env, timeout });
 }
 
 export function printfFormat(value: string | Buffer): string {

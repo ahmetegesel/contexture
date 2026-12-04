@@ -7,6 +7,7 @@ import { fresh } from '@support/snapshot';
 import { store } from '@support/store';
 import { docs, putDocs, stageSeed, STAGED_SCRIPTS } from '../support/corpus';
 import { fixture, golden, ID_SEED } from '../support/edit';
+import { CTX } from '@support/ctx';
 
 const read = (name: string): string => readFileSync(fixture(name), 'utf8');
 const WTEST = () => ({ 'wtest/unit': read('unit.md'), 'wtest/conv': read('conv.md'), 'wtest/map': read('map.md') });
@@ -95,7 +96,7 @@ describe('a dispatched docs verb stages its scratch inside the per-verb root the
 
   it('[docs-module-r25, the-engine-r20] a verb killed while it holds its scratch leaves nothing the next dispatch does not remove', async () => {
     const sb = fresh(wtest);
-    const verb = launch('./.contexture/ctx', ['docs', 'write', 'wtest', 'killed'], { cwd: sb, input: null, group: true, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
+    const verb = launch(CTX, ['docs', 'write', 'wtest', 'killed'], { cwd: sb, input: null, group: true, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
     let held: string[] = [];
     for (let i = 0; i < 200 && !held.length; i++) {
       await new Promise((done) => setTimeout(done, 50));

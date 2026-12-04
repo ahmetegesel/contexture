@@ -64,6 +64,7 @@ fn workspace(name: &str) -> PathBuf {
     fs::create_dir_all(c.join("modules/m")).unwrap();
     fs::write(c.join("modules/m/data"), "key: <a>/<b>\n").unwrap();
     fs::create_dir_all(c.join("tmp")).unwrap();
+    fs::write(c.join("config"), "record.format: 1\n").unwrap();
     for p in [
         "storage/scripts/driver-resolver",
         "storage/scripts/store-data",

@@ -5,6 +5,7 @@ import { exec, type Run } from '../support/exec';
 import { extPath, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // the release triples a '# binary:' line names, the same words the release assets use
 const APPLE = 'aarch64-apple-darwin';
@@ -12,7 +13,7 @@ const LINUX = 'x86_64-unknown-linux-musl';
 const INTEL = 'x86_64-apple-darwin';
 
 const sandbox = (label: string): string => stage('posix', label);
-const ctx = (sb: string, args: string[], env: Record<string, string> = {}): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 600_000 });
+const ctx = (sb: string, args: string[], env: Record<string, string> = {}): Promise<Run> => exec(CTX, args, { cwd: sb, env, timeout: 600_000 });
 const installAs = (sb: string, pkg: string, platform: string, flags: string[] = []): Promise<Run> =>
   ctx(sb, ['extension', 'install', ...flags, pkg.startsWith('catalog/') ? `./${pkg}` : pkg], { CTX_PLATFORM: platform });
 
@@ -241,9 +242,6 @@ describe.concurrent('the extension binary lines', () => {
       const clone = `${sb}-${target}`;
       expect((await git(dirname(sb), ['clone', '-q', sb, clone])).code).toBe(0);
       expect(existsSync(join(clone, '.contexture/extensions'))).toBe(false);
-      mkdirSync(join(clone, '.contexture'), { recursive: true });
-      cpSync(join(sb, '.contexture/ctx'), join(clone, '.contexture/ctx'));
-      chmodSync(join(clone, '.contexture/ctx'), 0o755);
       expect(existsSync(recordPath(clone, 'pkg-bin'))).toBe(false);
       const bare = await ctx(clone, ['extension', 'install'], { CTX_PLATFORM: platform });
       expect(bare.code, bare.stdout + bare.stderr).toBe(0);

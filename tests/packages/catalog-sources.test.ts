@@ -8,6 +8,7 @@ import { recordPath, recordText } from '../support/packages';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // Catalog names: the catalog.<name> configuration lines, a catalog repository's catalog file
 // with ./ sources relative to its folder, the local catalog folder searched first, name@catalog
@@ -20,12 +21,12 @@ const VERSION = /^version = "(.*)"$/m.exec(readFileSync(join(ROOT, 'base/Cargo.t
 const OFFICIAL = `ahmetegesel/contexture/extensions@v${VERSION}`;
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
-  exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 240_000 });
+  exec(CTX, args, { cwd: sb, env, timeout: 240_000 });
 const from = (sb: string, source: string, env: Record<string, string> = {}): Promise<Run> =>
   run(sb, ['extension', 'install', source], env);
 const bare = (sb: string, env: Record<string, string> = {}): Promise<Run> => run(sb, ['extension', 'install'], env);
 const confPath = (sb: string): string => join(sb, '.contexture', 'config');
-const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8') : '');
+const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8').replace(/^record\.format: 1\n/, '') : '');
 const cache = (sb: string): string => join(sb, '.contexture', 'tmp', 'cache');
 const cacheKey = (url: string): string => createHash('sha256').update(url).digest('hex');
 const moduleDir = (sb: string, module: string): string => join(sb, '.contexture', 'extensions', 'modules', module);

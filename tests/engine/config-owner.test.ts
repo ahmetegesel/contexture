@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
+import { CTX } from '../support/ctx';
 import { configLock, leaks, lockPath } from '../support/drawer';
 import { launch } from '../support/exec';
 import { holdLock } from '../support/locks';
@@ -31,7 +32,7 @@ const SLEEP_SLACK_S = 240;
 const LOCK_TIMEOUT = { timeout: (WAIT_S + SLEEP_SLACK_S + 60) * 1000 };
 
 const conf = (sb: string): string => join(sb, '.contexture/config');
-const ctxBin = (sb: string): string => join(sb, '.contexture/ctx');
+const ctxBin = (_sb: string): string => CTX;
 // the official catalog's default address is pinned to the build tag, read from the crate version
 const VERSION = /^version = "(.*)"$/m.exec(readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8'))![1]!;
 const OFFICIAL = `ahmetegesel/contexture/extensions@v${VERSION}`;
@@ -104,14 +105,15 @@ describe.concurrent('the configuration owner: the reader grammar', () => {
   it('refuses unreadable, NUL-containing, invalid UTF-8, or malformed quoted config files, and warns on malformed lines in the assembly', async ({ onTestFinished }) => {
     const sb = stage('posix', 'cfg-reader-refuse');
     writeFileSync(conf(sb), Buffer.from('storage.driver: posix\0\n'));
+    const unreadableLine = `ctx: cannot read the workspace configuration at ${conf(sb)}; fix its permissions or contents (ERR_STORAGE_READ)\n`;
     const nul = await run(sb, ['config', 'get', 'storage.driver']);
-    expect([nul.code, nul.stderr]).toEqual([2, 'config: error: the workspace configuration contains a NUL byte (ERR_STORAGE_READ)\n']);
+    expect([nul.code, nul.stderr]).toEqual([2, unreadableLine]);
 
     writeFileSync(conf(sb), Buffer.concat([Buffer.from('storage.driver: '), Buffer.from([0xff, 0x0a])]));
     const badUtfGet = await run(sb, ['config', 'get', 'storage.driver']);
-    expect([badUtfGet.code, badUtfGet.stderr]).toEqual([2, 'config: error: the workspace configuration is not valid UTF-8 (ERR_STORAGE_READ)\n']);
+    expect([badUtfGet.code, badUtfGet.stderr]).toEqual([2, unreadableLine]);
     const badUtfLoad = await run(sb, ['config', 'load']);
-    expect([badUtfLoad.code, badUtfLoad.stdout, badUtfLoad.stderr]).toEqual([2, '', 'config: error: the workspace configuration is not valid UTF-8 (ERR_STORAGE_READ)\n']);
+    expect([badUtfLoad.code, badUtfLoad.stdout, badUtfLoad.stderr]).toEqual([2, '', unreadableLine]);
 
     writeFileSync(conf(sb), 'storage.driver: "unclosed\n');
     const bad = await run(sb, ['config', 'get', 'storage.driver']);
@@ -121,7 +123,7 @@ describe.concurrent('the configuration owner: the reader grammar', () => {
       writeFileSync(conf(sb), 'storage.driver: posix\n');
       chmodPlant(conf(sb), 0o200, 0o644, onTestFinished);
       const unreadable = await run(sb, ['config', 'get', 'storage.driver']);
-      expect([unreadable.code, unreadable.stderr]).toEqual([2, 'config: error: cannot read the workspace configuration (ERR_STORAGE_READ)\n']);
+      expect([unreadable.code, unreadable.stderr]).toEqual([2, unreadableLine]);
       chmodSync(conf(sb), 0o644);
     }
 
@@ -173,10 +175,10 @@ describe.concurrent('the configuration owner: the locked writer and preservation
 
   it('keeps unset a true no-op on a missing key and a zero-byte file', async () => {
     const sb = stage('posix', 'cfg-preserve');
-    rmSync(conf(sb), { force: true });
+    writeFileSync(conf(sb), '');
     expect((await write(sb, 'unset')).code).toBe(0);
-    expect(existsSync(conf(sb))).toBe(false);
-    expect(existsSync(dirname(lockPath(sb, configLock())))).toBe(false);
+    expect(existsSync(conf(sb))).toBe(true);
+    expect(existsSync(lockPath(sb, configLock()))).toBe(false);
 
     writeFileSync(conf(sb), '');
     const t0 = new Date(1_700_000_000_000);
@@ -212,12 +214,15 @@ describe.concurrent('the configuration owner: the locked writer and preservation
     expect(existsSync(lockPath(sb, configLock()))).toBe(false);
   });
 
-  it('refuses a write over a configuration that is a folder rc 2, the folder untouched and no stage or lock left', async () => {
+  it('reads a configuration that is a folder as no drawer, the folder untouched and no stage or lock left', async () => {
     const sb = stage('posix', 'cfg-write-folder');
     rmSync(conf(sb), { force: true });
     mkdirSync(conf(sb));
     const r = await write(sb, 'set');
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'config: error: cannot write the workspace configuration (ERR_STORAGE_WRITE)\n']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toBe('');
+    expect(r.stderr).toContain(`no drawer found from ${sb}`);
+    expect(r.stderr).toContain('ctx init');
     expect(readdirSync(conf(sb))).toEqual([]);
     expect(readdirSync(join(sb, '.contexture')).filter((n) => n.startsWith('config.tmp.'))).toEqual([]);
     expect(existsSync(lockPath(sb, configLock()))).toBe(false);
@@ -277,7 +282,7 @@ describe.concurrent('the configuration owner: the lock, its waits, and its signa
 
   it('a waiter stopped while a live holder holds the lock removes nothing, the holder keeping its lock', async () => {
     const sb = stage('posix', 'cfg-sig-waiter');
-    rmSync(conf(sb), { force: true });
+    writeFileSync(conf(sb), '');
     const release = holdLock(sb, configLock(), 'live');
     const w = launch(ctxBin(sb), ['search', 'config', 'set', 'timeout', '25'], { cwd: sb });
     await new Promise((r) => setTimeout(r, 400));
@@ -285,13 +290,13 @@ describe.concurrent('the configuration owner: the lock, its waits, and its signa
     const r = await w.result;
     expect([r.code, r.stderr]).toEqual([143, '']);
     expect(readFileSync(join(lockPath(sb, configLock()), 'pid'), 'utf8')).toBe(`${process.pid}\n`);
-    expect(existsSync(conf(sb))).toBe(false);
+    expect(existsSync(conf(sb))).toBe(true);
     release();
   });
 
   it('a second writer waits while a live holder holds the lock and lands once it is released', async () => {
     const sb = stage('posix', 'cfg-lock-wait');
-    rmSync(conf(sb), { force: true });
+    writeFileSync(conf(sb), '');
     const release = holdLock(sb, configLock(), 'live');
     let done = false;
     const writer = write(sb, 'set').finally(() => {
@@ -299,7 +304,7 @@ describe.concurrent('the configuration owner: the lock, its waits, and its signa
     });
     await new Promise((r) => setTimeout(r, 1500));
     expect(done).toBe(false);
-    expect(existsSync(conf(sb))).toBe(false);
+    expect(existsSync(conf(sb))).toBe(true);
     release();
     const w = await writer;
     expect([w.code, w.stderr]).toEqual([0, '']);
@@ -320,7 +325,7 @@ describe.concurrent('the configuration owner: the lock, its waits, and its signa
 
   it('breaks a dead-pid lock at once and a pidless lock after its grace', async () => {
     const sb = stage('posix', 'cfg-lock-stale');
-    rmSync(conf(sb), { force: true });
+    writeFileSync(conf(sb), '');
     holdLock(sb, configLock(), 'dead');
     const t0 = performance.now();
     const r1 = await write(sb, 'set');
@@ -496,7 +501,7 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     expect([mine.code, mine.stderr]).toEqual([1, "ctx config: error: unknown configuration key 'storage.mine' (ERR_SCHEMA_VIOLATION)\n"]);
     const all = await run(sb, ['config', 'schema', '--json']);
     expect(JSON.parse(all.stdout).schemas.map((s: { namespace: string; keys: { key: string }[] }) => `${s.namespace}:${s.keys.map((k) => k.key).join(',')}`)).toEqual(['search:timeout', 'run:filter-prefer', 'record:format', 'storage:driver', 'catalog:official']);
-    expect((await run(sb, ['config', 'load'])).stdout).toBe(`search.timeout: 10 (default)\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\n`);
+    expect((await run(sb, ['config', 'load'])).stdout).toBe(`search.timeout: 10 (default)\nrecord.format: 1\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\n`);
   });
 
   it("derives the reserved set from the binary table, not a planted unit script: a script header reserves nothing, the table's own verb does", async () => {

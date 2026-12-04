@@ -9,6 +9,7 @@ import { exec, type Run } from '../support/exec';
 import { addModule, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 function addressOf(server: Server): number {
   const a = server.address();
@@ -17,12 +18,12 @@ function addressOf(server: Server): number {
 }
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
-  exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 180_000 });
+  exec(CTX, args, { cwd: sb, env, timeout: 180_000 });
 const from = (sb: string, source: string, env: Record<string, string> = {}): Promise<Run> =>
   run(sb, ['extension', 'install', source], env);
 const bare = (sb: string, env: Record<string, string> = {}): Promise<Run> => run(sb, ['extension', 'install'], env);
 const confPath = (sb: string): string => join(sb, '.contexture', 'config');
-const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8') : '');
+const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8').replace(/^record\.format: 1\n/, '') : '');
 const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
 
 function folderPkg(sb: string, name: string, module: string): string {

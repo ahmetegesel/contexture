@@ -57,6 +57,7 @@ fn workspace(name: &str) -> PathBuf {
         .unwrap();
     }
     fs::create_dir_all(w.join(".contexture/tmp")).unwrap();
+    fs::write(w.join(".contexture/config"), "record.format: 1\n").unwrap();
     w
 }
 

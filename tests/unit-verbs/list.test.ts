@@ -8,6 +8,7 @@ import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { activeBlocks, must, plantArtifact, run, seedUnit, unit } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 const STATE = (objective: string, extra = ''): string => `status: ACTIVE\ncurrent_anchor: A1\n${extra}objective: "${objective}"\nrepos: []\nref_sessions: []\n`;
 const USAGE = 'Usage: ctx unit list [--active|--all] [--repo=<repo>]\nhelp: ctx unit help\n';
@@ -188,7 +189,7 @@ describe.concurrent('ctx unit list: the forms, the repo filter, the refusals, an
       const r = await unit(sb, 'list', ...args);
       expect([r.code, r.stderr], args.join(' ')).toEqual([0, WARNING]);
       expect(r.stdout).toMatch(/^l-b/m);
-      const merged = await exec('sh', ['-c', `./.contexture/ctx unit list ${args.join(' ')} 2>&1`], { cwd: sb });
+      const merged = await exec('sh', ['-c', `${CTX} unit list ${args.join(' ')} 2>&1`], { cwd: sb });
       expect(merged.stdout, args.join(' ')).toBe(r.stdout + WARNING);
     }
   });

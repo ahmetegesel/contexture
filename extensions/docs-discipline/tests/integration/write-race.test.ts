@@ -10,6 +10,7 @@ import { fresh } from '@support/snapshot';
 import { store } from '@support/store';
 import { docs, putDocs, stageSeed } from '../support/corpus';
 import { fixture } from '../support/edit';
+import { CTX } from '@support/ctx';
 
 // the batch barrier: a wrapper at the sandbox's resolver path holds the first store.batch
 // until the test writes the release file, so writer one has read and waits at its commit;
@@ -55,9 +56,9 @@ describe('the docs write pipeline commits one conditioned batch and retries it',
     const sb = fresh(seed);
     const gate = barrier(sb);
     const env = { GIT_CEILING_DIRECTORIES: dirname(sb) };
-    const one = launch('./.contexture/ctx', ['docs', 'header', 'wtest', 'unit', '--add-keyword=race-alpha'], { cwd: sb, env }).result;
+    const one = launch(CTX, ['docs', 'header', 'wtest', 'unit', '--add-keyword=race-alpha'], { cwd: sb, env }).result;
     await waitFor(gate.hold);
-    const two = launch('./.contexture/ctx', ['docs', 'header', 'wtest', 'unit', '--add-keyword=race-beta'], { cwd: sb, env }).result;
+    const two = launch(CTX, ['docs', 'header', 'wtest', 'unit', '--add-keyword=race-beta'], { cwd: sb, env }).result;
     const b = await two;
     gate.release();
     const a = await one;
@@ -73,7 +74,7 @@ describe('the docs write pipeline commits one conditioned batch and retries it',
     const gate = barrier(sb);
     const env = { GIT_CEILING_DIRECTORIES: dirname(sb) };
     const create = (who: string) =>
-      launch('./.contexture/ctx', ['docs', 'new', 'wtest', 'racer', '--kind=structural', `--description=written by ${who}`, '--sources=src/racer/**', '--keywords=racer'], { cwd: sb, env }).result;
+      launch(CTX, ['docs', 'new', 'wtest', 'racer', '--kind=structural', `--description=written by ${who}`, '--sources=src/racer/**', '--keywords=racer'], { cwd: sb, env }).result;
     const one = create('one');
     await waitFor(gate.hold);
     const two = create('two');

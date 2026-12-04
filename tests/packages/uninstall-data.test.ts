@@ -7,10 +7,11 @@ import { addFile, extPath, newPkg, recordPath, uninstall, writeManifest } from '
 import { sandbox as scratch } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const sandbox = () => stage('posix', 'pkg-data');
 const ctx = (sb: string, args: readonly string[], input = '', env: Record<string, string> = {}): Promise<Run> =>
-  exec('./.contexture/ctx', args, { cwd: sb, input, env });
+  exec(CTX, args, { cwd: sb, input, env });
 const install = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => ctx(sb, ['extension', 'install', ...flags, pkg]);
 const keptDir = (sb: string, ns: string): string => extPath(sb, `.state/retained/${ns}`);
 const config = (sb: string): string => (existsSync(join(sb, '.contexture/config')) ? readFileSync(join(sb, '.contexture/config'), 'utf8') : '');

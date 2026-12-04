@@ -57,9 +57,9 @@ describe.concurrent('ctx unit refs-to over REF values', () => {
       await must(createLane(sb, 'rt-a', 'la'));
       await seedUnit(sb, 'rt-b', 'the referring unit');
       await must(unit(sb, 'task', 'add', 'rt-b', 't1', '--objective=refs a', `--refs=unit#rt-a/entry/${D}-a1`));
-      await must(unit(sb, 'record', 'rt-b', '--what=refs a', `--slug=${D}-b1`, `--ref=unit#rt-a/entry/${D}-a1`, '--ref=unit#rt-a/task/ta', '--ref=file#.contexture/ctx'));
+      await must(unit(sb, 'record', 'rt-b', '--what=refs a', `--slug=${D}-b1`, `--ref=unit#rt-a/entry/${D}-a1`, '--ref=unit#rt-a/task/ta', '--ref=file#.contexture/config'));
       await must(unit(sb, 'finding', 'add', 'rt-b', 'F1', '--summary=refs a', '--ref=unit#rt-a/lane/la/recipe'));
-      await must(createLane(sb, 'rt-b', 'lb', ['--ref=unit#rt-a/task/ta', '--ref=unit#rt-a/lane/la/recipe/GOAL', '--ref=file#.contexture/ctx#dispatch']));
+      await must(createLane(sb, 'rt-b', 'lb', ['--ref=unit#rt-a/task/ta', '--ref=unit#rt-a/lane/la/recipe/GOAL', '--ref=file#.contexture/config#dispatch']));
       await must(run(sb, ['lane', 'record', 'rt-b', 'lb', '--what=refs a', `--slug=${D}-lb1`, `--ref=unit#rt-a/entry/${D}-a1`]));
       await seedUnit(sb, 'rt-c', 'the closed referrer');
       await must(unit(sb, 'record', 'rt-c', '--what=refs a', `--slug=${D}-c1`, `--ref=unit#rt-a/entry/${D}-a1`));
@@ -98,9 +98,9 @@ describe.concurrent('ctx unit refs-to over REF values', () => {
 
   it('[the-record-r14] a file# target matches the refs carrying a symbol below it, never another path it prefixes', async () => {
     const sb = fresh(sb0);
-    const r = await unit(sb, 'refs-to', 'file#.contexture/ctx');
+    const r = await unit(sb, 'refs-to', 'file#.contexture/config');
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toBe(`refs-to file#.contexture/ctx: 2 referrers\n\n  rt-b entry ${D}-b1 file#.contexture/ctx\n  rt-b lane_recipe lb file#.contexture/ctx#dispatch\n`);
+    expect(r.stdout).toBe(`refs-to file#.contexture/config: 2 referrers\n\n  rt-b entry ${D}-b1 file#.contexture/config\n  rt-b lane_recipe lb file#.contexture/config#dispatch\n`);
     const prefix = await unit(sb, 'refs-to', 'file#.contexture/ct');
     expect([prefix.code, prefix.stderr]).toEqual([1, 'ERROR: no unit references file#.contexture/ct\n']);
   });

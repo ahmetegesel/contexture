@@ -8,6 +8,7 @@ import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
 import { ctxLine, hookSandbox, marker } from './fixture';
+import { CTX } from '../support/ctx';
 
 const record = (label: string) => `echo "${label} point=$CTX_HOOK_POINT x=\${X:-none} pwd=$PWD" >> marker.log`;
 
@@ -30,7 +31,7 @@ describe.concurrent('the hook runner, called directly through ctx _hooks', () =>
     put(join(sb, '.contexture/modules/ma/hooks/50-undeclared.sh'), `#!/bin/sh\n${record('ma-undeclared')}\n`, 0o755);
     const nested = join(sb, 'deep/er');
     mkdirSync(nested, { recursive: true });
-    const r = await exec(join(sb, '.contexture/ctx'), ['_hooks', 'load-pre', 'X', 'val'], { cwd: nested });
+    const r = await exec(CTX, ['_hooks', 'load-pre', 'X', 'val'], { cwd: nested });
     expect(r.code).toBe(0);
     const root = realpathSync(sb);
     expect(marker(sb)).toEqual(['ma-b', 'ma-a', 'mb-c'].map((l) => `${l} point=load-pre x=val pwd=${root}`));

@@ -224,7 +224,8 @@ describe('declarations and configuration read LF and CRLF alike, and the native 
   ])('a workspace configuration (%s) of CRLF lines names the driver its LF form names: %j', async (name, lf) => {
     const sb = stage('fixture', 'crlf-config');
     const conf = join(sb, '.contexture', name);
-    if (name !== 'config') renameSync(join(sb, '.contexture/config'), join(sb, '.contexture/config.off'));
+    // a drawer keeps its configuration file; the storage.conf case names the driver there alone
+    if (name !== 'config') writeFileSync(join(sb, '.contexture/config'), 'record.format: 1\n');
     const resolve = async () => [await tool(sb, 'driver-resolver', ['resolve']), await tool(sb, 'driver-resolver', ['store.list', 'store'])];
     writeFileSync(conf, lf);
     const asLf = await resolve();

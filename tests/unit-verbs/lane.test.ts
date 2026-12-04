@@ -7,6 +7,7 @@ import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, execBytes, LANE_BRIEF, lane, laneFlags, must, plantArtifact, plantRhythms, rhythm, run, seedUnit, unit } from '../support/unit';
 import { latin1, SHAPES } from './inputs';
+import { CTX } from '../support/ctx';
 
 const D = '2026-09-27';
 const FIDELITY = '# fidelity\n\nA1 :: printf \'@task x\\n  STATUS: TODO\\n\' | ctx x\ncols\tsplit by a tab\n"a", "b" quote-comma\nends in a backslash \\\nlast line\n';
@@ -216,7 +217,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
 
   it('[the-record-r15] every short and long lane form a user can type answers: record -w -s -t -r, report -b, show --json and each artifact prefix', async () => {
     const sb = fresh(sb0);
-    const rec = await run(sb, ['lane', 'record', 'sem-unit', 'sub-lane', '-w', 'a short flag entry', '-s', `${D}-short-1`, '-t', 'the report', '-r', 'file#.contexture/ctx', '--json']);
+    const rec = await run(sb, ['lane', 'record', 'sem-unit', 'sub-lane', '-w', 'a short flag entry', '-s', `${D}-short-1`, '-t', 'the report', '-r', 'file#.contexture/config', '--json']);
     expect([rec.code, rec.stderr]).toEqual([0, '']);
     expect(JSON.parse(rec.stdout).entry.slug).toBe(`${D}-short-1`);
     const rep = await run(sb, ['lane', 'report', 'sem-unit', 'sub-lane', '-b', 'VERDICT :: done by -b']);
@@ -346,7 +347,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
   it('[the-record-r-xbt3g]: lane create --replace refuses a value that is not UTF-8 naming its flag, the recipe byte equal', async () => {
     const sb = fresh(sb0);
     const before = files(sb, 'sem-unit', 'sub-lane');
-    const r = await execBytes(sb, ['./.contexture/ctx', 'lane', 'create', 'sem-unit', 'sub-lane', '--replace', Buffer.concat([Buffer.from('--goal='), latin1('bad \xff byte')]), ...laneFlags(['--goal=']).slice(0, -1)]);
+    const r = await execBytes(sb, [CTX, 'lane', 'create', 'sem-unit', 'sub-lane', '--replace', Buffer.concat([Buffer.from('--goal='), latin1('bad \xff byte')]), ...laneFlags(['--goal=']).slice(0, -1)]);
     expect([r.code, r.stdout, r.stderr]).toEqual([1, '', refusal('goal is not valid UTF-8')]);
     expect(files(sb, 'sem-unit', 'sub-lane')).toEqual(before);
   });
@@ -408,7 +409,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
 
   it('[the-record-r15, the-record-r17]: lane create never reads stdin: a full flag set returns rc 0 under a stdin held open, and beside a recipe on stdin it stores the composed recipe', async () => {
     const sb = fresh(sb0);
-    const held = launch('./.contexture/ctx', ['lane', 'create', 'sem-unit', 'held-lane', ...laneFlags()], { cwd: sb, input: null });
+    const held = launch(CTX, ['lane', 'create', 'sem-unit', 'held-lane', ...laneFlags()], { cwd: sb, input: null });
     const done = await Promise.race([held.result, new Promise<null>((r) => setTimeout(() => r(null), 60_000))]);
     held.child.stdin?.end();
     expect(done?.code).toBe(0);
@@ -505,10 +506,10 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
   it('[the-record-r17] lane show exits under a stdin held open, while lane report without --body waits on it', async () => {
     const sb = fresh(sb0);
     await must(lane(sb, 'report', 'sem-unit', 'sub-lane', '--body=held stdin report'));
-    const shown = launch('./.contexture/ctx', ['lane', 'show', 'sem-unit', 'sub-lane', 'report'], { cwd: sb, input: null });
+    const shown = launch(CTX, ['lane', 'show', 'sem-unit', 'sub-lane', 'report'], { cwd: sb, input: null });
     const done = await Promise.race([shown.result, new Promise<null>((r) => setTimeout(() => r(null), 60_000))]);
     expect(done?.stdout).toBe('held stdin report\n');
-    const waiting = launch('./.contexture/ctx', ['lane', 'report', 'sem-unit', 'sub-lane'], { cwd: sb, input: null });
+    const waiting = launch(CTX, ['lane', 'report', 'sem-unit', 'sub-lane'], { cwd: sb, input: null });
     const early = await Promise.race([waiting.result, new Promise<null>((r) => setTimeout(() => r(null), 3_000))]);
     expect(early).toBeNull();
     waiting.child.stdin?.end();

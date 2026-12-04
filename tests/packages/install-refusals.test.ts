@@ -6,6 +6,7 @@ import { addFile, addModule, extPath, install, installPkg, newPkg, recordPath, r
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
+import { CTX } from '../support/ctx';
 
 const sandbox = () => stage('posix', 'pkg-refuse');
 const manifestText = (lines: readonly string[]): string => lines.map((l) => `# ${l}\n`).join('');
@@ -152,7 +153,7 @@ describe.concurrent('extension-install: the collision classes', () => {
     expect(r.stdout).toContain(`installed module '${module}' as '${pkg}-${module}'`);
     expect(existsSync(extPath(sb, `modules/${pkg}-${module}/scripts/hello`))).toBe(true);
     expect(recordText(sb, pkg)).toMatch(new RegExp(`^module ${pkg}-${module} ${module}$`, 'm'));
-    const alias = await exec('./.contexture/ctx', [`${pkg}-${module}`, 'hello'], { cwd: sb });
+    const alias = await exec(CTX, [`${pkg}-${module}`, 'hello'], { cwd: sb });
     expect(alias.stdout).toBe(`hello from ${module}\n`);
     const listing = await exec('.contexture/storage/scripts/store-data', ['--list'], { cwd: sb, env: { CTX_STORE_WORKSPACE: sb } });
     expect(listing.stdout).toMatch(new RegExp(`^${pkg}-${module}\\t${pkg}-${module}$`, 'm'));
@@ -183,7 +184,7 @@ describe.concurrent('extension-install: the collision classes', () => {
     put(join(clone, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
     cpSync(p, join(clone, 'catalog/pkgdocs'), { recursive: true });
     put(join(clone, '.contexture/config'), `${declared}\n`);
-    const bare = await exec('./.contexture/ctx', ['extension', 'install'], { cwd: clone });
+    const bare = await exec(CTX, ['extension', 'install'], { cwd: clone });
     expect(bare.code).toBe(0);
     expect(bare.stderr).not.toMatch(/error|refus/);
     expect(existsSync(extPath(clone, 'modules/pkgdocs-docs/module'))).toBe(true);
@@ -197,7 +198,7 @@ describe.concurrent('extension-install: the collision classes', () => {
     addModule(p, 'docs');
     writeManifest(p);
     put(join(sb, '.contexture/config'), 'extension.pkgdocs: ./catalog/pkgdocs\n');
-    const r = await exec('./.contexture/ctx', ['extension', 'install'], { cwd: sb });
+    const r = await exec(CTX, ['extension', 'install'], { cwd: sb });
     expect(r.code).toBe(0);
     expect(r.stderr).not.toMatch(/error|refus/);
     expect(existsSync(extPath(sb, 'modules/pkgdocs-docs/module'))).toBe(true);

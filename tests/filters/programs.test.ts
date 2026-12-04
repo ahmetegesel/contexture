@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { stage } from '../support/stage';
+import { CTX } from '../support/ctx';
 
 // A filter in a non shell language: node is the program, the .mjs file its fixed argument. It
 // records the exit code, the module tag, and the stream it read, so the declared filter contract
@@ -38,7 +39,7 @@ describe.concurrent('a declared filter in a non shell language', () => {
     const sb = stage('posix', 'filters-node');
     module(sb, 'command: ^sh( |$)\nstream: merged\n');
     const body = "printf '\\033[31mred line\\033[0m\\nout line\\n'; printf 'errline\\n' >&2; exit 3";
-    const r = await exec('./.contexture/ctx', ['run', 'sh', '-c', body], { cwd: sb });
+    const r = await exec(CTX, ['run', 'sh', '-c', body], { cwd: sb });
     expect(r.code).toBe(3);
     expect(r.stdout).toBe('R\n... (short)\n');
     expect(r.stderr).toBe('');
@@ -48,7 +49,7 @@ describe.concurrent('a declared filter in a non shell language', () => {
   it('[the-engine-r10] a node filter named explicitly over stdin gets the same contract, its stderr discarded', async () => {
     const sb = stage('posix', 'filters-node-explicit');
     module(sb, '');
-    const r = await exec('./.contexture/ctx', ['run', '--filter=nodepass'], { cwd: sb, input: '\u001b[32mgreen line one\u001b[0m\nsecond line\nthird line\n' });
+    const r = await exec(CTX, ['run', '--filter=nodepass'], { cwd: sb, input: '\u001b[32mgreen line one\u001b[0m\nsecond line\nthird line\n' });
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('R\n... (short)\n');
     expect(r.stderr).toBe('');

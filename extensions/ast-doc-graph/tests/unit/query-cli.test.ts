@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '@support/exec';
 import { stage } from '@support/stage';
 import { graphQuery, PLUGIN, seededDb, sqliteFts5 } from '../support/graph';
+import { CTX } from '@support/ctx';
 
 const ranks = (out: string): string[] => out.split('\n').filter((l) => /^ {2}\[\d+\] /.test(l)).map((l) => l.trim().replace(/ \(.*\)$/, ''));
 
@@ -103,7 +104,7 @@ describe.skipIf(!sqliteFts5)('graph-query over the seeded database', { concurren
 describe.skipIf(!sqliteFts5)('ctx ast-doc-graph query: the subcommand sections the engine reads', { concurrent: true }, () => {
   let ws: string;
   let db: string;
-  const ctx = (...args: string[]) => exec('./.contexture/ctx', args, { cwd: ws, input: '' });
+  const ctx = (...args: string[]) => exec(CTX, args, { cwd: ws, input: '' });
   beforeAll(() => {
     ws = stage('posix', 'query-sections');
     cpSync(join(PLUGIN, '.contexture'), join(ws, '.contexture'), { recursive: true });

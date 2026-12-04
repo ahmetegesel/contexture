@@ -4,11 +4,11 @@ import { basename, dirname, join } from 'node:path';
 import { ROOT } from './root';
 
 // the native ctx: one multi call binary built from base/Cargo.toml into target/ at the
-// repository root, then placed as the engine .contexture/ctx and at each shell file it replaces
-// (gitignored there)
+// repository root. The dev source tree places it as the engine entry; a staged drawer is the
+// machine shape, its seven storage and data paths only, and the tests run this binary.
 export const NATIVE_BINARY = join(ROOT, 'target', 'release', 'ctx');
+export const NATIVE_REL = 'base/.contexture/ctx';
 export const PLACED: readonly string[] = [
-  'base/.contexture/ctx',
   'base/.contexture/storage/scripts/store-data',
   'base/.contexture/storage/drivers/posix/driver',
   'base/.contexture/storage/scripts/driver-resolver',
@@ -23,7 +23,7 @@ export const PLACED: readonly string[] = [
 export const CARGO_FILES: readonly string[] = ['base/Cargo.toml', 'base/Cargo.lock', 'base/crates', 'base/target'];
 export const BUILD_COMMAND = 'CARGO_TARGET_DIR=target cargo build --release --manifest-path base/Cargo.toml';
 
-export const isPlaced = (rel: string): boolean => PLACED.includes(rel);
+export const isPlaced = (rel: string): boolean => PLACED.includes(rel) || rel === NATIVE_REL;
 export const isCargoFile = (rel: string): boolean => CARGO_FILES.some((c) => rel === c || rel.startsWith(`${c}/`));
 
 // builds the binary (a no-op when it is current) and places it; a missing cargo or a failed
@@ -65,7 +65,7 @@ function sweepPlacing(dest: string): void {
 // path with .exe, the suffix Windows runs
 export function placeNative(root: string = ROOT, binary: string = NATIVE_BINARY, exe = false): void {
   const bin = readFileSync(binary);
-  for (const rel of PLACED) {
+  for (const rel of [NATIVE_REL, ...PLACED]) {
     const dest = join(root, exe ? `${rel}.exe` : rel);
     sweepPlacing(dest);
     if (existsSync(dest) && readFileSync(dest).equals(bin)) continue;

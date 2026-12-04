@@ -8,6 +8,7 @@ import { alive } from '../support/procs';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 const until = async (test: () => boolean, ms = 30_000): Promise<void> => {
   const end = Date.now() + ms;
@@ -66,19 +67,19 @@ describe.concurrent('a reader that stops early', () => {
 
   it('[the-engine-r14] a raw passthrough stops writing and the run keeps the command\'s exit code and stderr, as the shell runner\'s cat did', async () => {
     const sb = stage('posix', 'run-early');
-    const raw = await early(sb, `./.contexture/ctx run sh -c 'seq 1 200000; ${tail12}; exit 3'`);
+    const raw = await early(sb, `${CTX} run sh -c 'seq 1 200000; ${tail12}; exit 3'`);
     expect(raw.stdout).toBe('1\n');
     expect(raw.stderr).toBe(`${Array.from({ length: 12 }, (_, i) => `e${i}`).join('\n')}\nrc=3\n`);
-    const piped = await early(sb, 'seq 1 200000 | ./.contexture/ctx run');
+    const piped = await early(sb, `seq 1 200000 | ${CTX} run`);
     expect([piped.stdout, piped.stderr]).toEqual(['1\n', 'rc=0\n']);
-    const binary = await early(sb, `./.contexture/ctx run sh -c 'head -c 300000 /dev/zero; echo e >&2; exit 4'`, 'head -c 2');
+    const binary = await early(sb, `${CTX} run sh -c 'head -c 300000 /dev/zero; echo e >&2; exit 4'`, 'head -c 2');
     expect([binary.stdout, binary.stderr]).toEqual(['\0\0', 'e\nrc=4\n']);
   });
 
   it('[the-engine-r14] null check: a filtered output into the closed pipe ends the run by SIGPIPE, as the shell runner\'s printf did', async () => {
     const sb = stage('posix', 'run-early');
     writeModule(sb, 'modules', 'half', { filters: [filterFile('half', { command: '^halfme' }, '{ if (NR % 2) print }\nEND { print "... (halved)" }')] });
-    const r = await early(sb, './.contexture/ctx run --filter=half seq 1 400000');
+    const r = await early(sb, `${CTX} run --filter=half seq 1 400000`);
     expect([r.stdout, r.stderr]).toEqual(['1\n', 'rc=141\n']);
   });
 });
@@ -102,7 +103,7 @@ describe.concurrent('the runner signalled alone', () => {
   it('CT-RS [the-engine-r14]: SIGTERM to the ctx run pid alone exits 143 and leaves no wrapped child', async () => {
     const sb = stage('posix', 'run-signal');
     const pidFile = join(sb, 'wrapped.pid');
-    const launched = launch('./.contexture/ctx', ['run', 'sh', '-c', 'printf "%s\\n" "$$" > wrapped.pid; exec sleep 60'], { cwd: sb });
+    const launched = launch(CTX, ['run', 'sh', '-c', 'printf "%s\\n" "$$" > wrapped.pid; exec sleep 60'], { cwd: sb });
     try {
       await until(() => existsSync(pidFile));
       const pid = Number(readFileSync(pidFile, 'utf8'));
@@ -129,7 +130,7 @@ describe.concurrent('the runner signalled alone', () => {
       ],
     });
     const pidFile = join(sb, 'holder.pid');
-    const launched = launch('./.contexture/ctx', ['run', '--filter=holder', 'sh', '-c', 'printf "hello\\n"'], { cwd: sb });
+    const launched = launch(CTX, ['run', '--filter=holder', 'sh', '-c', 'printf "hello\\n"'], { cwd: sb });
     try {
       await until(() => existsSync(pidFile));
       const pid = Number(readFileSync(pidFile, 'utf8'));
@@ -167,7 +168,7 @@ describe('a run holding the terminal', () => {
     { timeout: 15_000 },
     async () => {
       const sb = stage('posix', 'run-terminal');
-      const line = `{ printf 'hello\\n'; sleep 1; } | script -q /dev/null ./.contexture/ctx run sh -c 'read x; printf "got:%s\\n" "$x"'`;
+      const line = `{ printf 'hello\\n'; sleep 1; } | script -q /dev/null ${CTX} run sh -c 'read x; printf "got:%s\\n" "$x"'`;
       const r = await exec('sh', ['-c', line], { cwd: sb, timeout: 12_000 });
       expect([r.code, r.stdout.includes('got:hello')]).toEqual([0, true]);
     },

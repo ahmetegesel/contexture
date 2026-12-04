@@ -5,12 +5,13 @@ import { exec, type Run } from '../support/exec';
 import { addModule, extPath, install, newPkg, recordText, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 const sandbox = () => stage('posix', 'pkg-containers');
-const say = (sb: string, args: string[], env: Record<string, string> = {}): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env });
-const store = (sb: string, args: string[], input = ''): Promise<Run> => exec('./.contexture/ctx', ['store', ...args], { cwd: sb, input });
-const installAs = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec('./.contexture/ctx', ['extension', 'install', pkg, ...flags], { cwd: sb, timeout: 600_000 });
-const uninstallPkg = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec('./.contexture/ctx', ['extension', 'uninstall', pkg, ...flags], { cwd: sb, timeout: 600_000 });
+const say = (sb: string, args: string[], env: Record<string, string> = {}): Promise<Run> => exec(CTX, args, { cwd: sb, env });
+const store = (sb: string, args: string[], input = ''): Promise<Run> => exec(CTX, ['store', ...args], { cwd: sb, input });
+const installAs = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec(CTX, ['extension', 'install', pkg, ...flags], { cwd: sb, timeout: 600_000 });
+const uninstallPkg = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec(CTX, ['extension', 'uninstall', pkg, ...flags], { cwd: sb, timeout: 600_000 });
 const addNote = async (sb: string, title: string): Promise<string> => {
   const r = await store(sb, ['put', 'notes', `--title=${title}`]);
   if (r.code !== 0) throw new Error(`add note: rc ${r.code}: ${r.stderr}`);
@@ -121,7 +122,7 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     cpSync(second, join(clone, 'catalog/pkg-second'), { recursive: true });
     const line = readFileSync(join(sb, '.contexture/config'), 'utf8').split('\n').find((l) => l.startsWith('extension.pkg-second:'))!;
     put(join(clone, '.contexture/config'), `${line}\n`);
-    const bare = await exec('./.contexture/ctx', ['extension', 'install'], { cwd: clone });
+    const bare = await exec(CTX, ['extension', 'install'], { cwd: clone });
     expect(bare.code).toBe(0);
     expect(bare.stderr).not.toMatch(/error|refus/);
     expect(recordText(clone, 'pkg-second')).toMatch(/^container notes-two notes$/m);

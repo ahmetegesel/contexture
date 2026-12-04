@@ -6,6 +6,7 @@ import { sandbox } from '@support/sandbox';
 import { fresh, seed } from '@support/snapshot';
 import { CORPUS, PLUGIN } from '../support/corpus';
 import { git, gitCommit, gitInit } from '../support/git';
+import { CTX } from '@support/ctx';
 
 // the corpus's declared folder, never docs: the plain install keeps it in the drawer, and an
 // install under the alias kb keeps it under kb, so every git path the check and the gate
@@ -49,11 +50,11 @@ const head = async (sb: string): Promise<string> => (await git(sb, 'rev-parse', 
 for (const install of INSTALLS) {
   const root = install.root;
   const verb = (sb: string, args: readonly string[], input = ''): Promise<Run> =>
-    exec('./.contexture/ctx', [install.verb, ...args], { cwd: sb, input, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
+    exec(CTX, [install.verb, ...args], { cwd: sb, input, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
 
   const workspace = (label: string, ignoreCorpus: boolean): Promise<string> =>
     seed(async (sb) => {
-      await must(exec('./.contexture/ctx', ['extension', 'install', ...install.as, PLUGIN], { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } }), 'install');
+      await must(exec(CTX, ['extension', 'install', ...install.as, PLUGIN], { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } }), 'install');
       mkdirSync(join(sb, 'src'));
       writeFileSync(join(sb, 'src/gw.sh'), 'echo gw\n');
       writeFileSync(join(sb, 'src/notes.sh'), 'echo notes\n');
@@ -164,14 +165,14 @@ for (const install of INSTALLS) {
 describe('a declared folder holding a dollar sign and glob brackets', () => {
   const root = '.contexture/do$c[s]';
   const docs = (sb: string, args: readonly string[]): Promise<Run> =>
-    exec('./.contexture/ctx', ['docs', ...args], { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
+    exec(CTX, ['docs', ...args], { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
 
   it('[docs-module-r12, docs-module-r14, docs-module-r17] reaches git as its own bytes: the tracked claimant reads STALE DOC, then FRESH, and --since counts no untracked doc', async () => {
     const sb = await seed(async (s) => {
       const pkg = join(sandbox('docs-literal-root'), 'docs-discipline');
       cpSync(PLUGIN, pkg, { recursive: true, filter: (src) => src !== join(PLUGIN, 'tests') });
       writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), `root: ${root}\nsuffix: .md\nkey: <repo>/<slug>\n`);
-      await must(exec('./.contexture/ctx', ['extension', 'install', pkg], { cwd: s, env: { GIT_CEILING_DIRECTORIES: dirname(s) } }), 'install');
+      await must(exec(CTX, ['extension', 'install', pkg], { cwd: s, env: { GIT_CEILING_DIRECTORIES: dirname(s) } }), 'install');
       mkdirSync(join(s, 'src'));
       writeFileSync(join(s, 'src/gw.sh'), 'echo gw\n');
       writeFileSync(join(s, '.gitignore'), '.contexture/*\n!/.contexture/do$c\\[s\\]/\n');
@@ -198,14 +199,14 @@ describe('a declared folder holding a dollar sign and glob brackets', () => {
 describe('a declared folder holding a double quote, which git quotes in every path it lists', () => {
   const root = '.contexture/q"x';
   const docs = (sb: string, args: readonly string[]): Promise<Run> =>
-    exec('./.contexture/ctx', ['docs', ...args], { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
+    exec(CTX, ['docs', ...args], { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
 
   it('[docs-module-r12, docs-module-r16, docs-module-r17] reads the corpus paths git lists as their bytes: --since counts no untracked doc, and an untracked doc beside a tracked claimant never rides', async () => {
     const sb = await seed(async (s) => {
       const pkg = join(sandbox('docs-quote-root'), 'docs-discipline');
       cpSync(PLUGIN, pkg, { recursive: true, filter: (src) => src !== join(PLUGIN, 'tests') });
       writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), `root: ${root}\nsuffix: .md\nkey: <repo>/<slug>\n`);
-      await must(exec('./.contexture/ctx', ['extension', 'install', pkg], { cwd: s, env: { GIT_CEILING_DIRECTORIES: dirname(s) } }), 'install');
+      await must(exec(CTX, ['extension', 'install', pkg], { cwd: s, env: { GIT_CEILING_DIRECTORIES: dirname(s) } }), 'install');
       mkdirSync(join(s, 'src'));
       writeFileSync(join(s, 'src/notes.sh'), 'echo notes\n');
       writeFileSync(join(s, '.gitignore'), `.contexture/*\n!/${root}/\n`);

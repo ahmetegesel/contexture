@@ -7,6 +7,8 @@ import { addFile, addModule, declareHook, newPkg, writeManifest } from '../suppo
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run, unit } from '../support/unit';
+import { CTX } from '../support/ctx';
+import { NATIVE_BINARY } from '../support/native';
 
 // Each point hook runs with its own identity, overwriting what the caller exported: its
 // module's installed name as CTX_MODULE (the alias under --as) and its module's folder as
@@ -47,7 +49,8 @@ function noted(sb: string, name: string): Record<string, string> {
 
 const GONE = ['CTX_DIR', 'CTX_EXTENSION_NAME', 'CTX_EXTENSION_ROOT', 'CTX_EXTENSION_VERSION', 'CTX_PACKAGE_AS', 'CTX_PACKAGE_DATA', 'CTX_PACKAGE_OLD', 'CTX_PACKAGE_DRIVER_CONFIG', 'CTX_DRIVER', 'CTX_DRIVER_DIRECTION', 'CTX_DRIVER_OLD_COPY', 'CTX_DRIVER_BACKUP'];
 
-const ctx = (sb: string, args: readonly string[], env: Record<string, string> = CALLER): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env, timeout: 600_000 });
+const caller = (sb: string): Record<string, string> => ({ ...CALLER, CTX_DIR: join(sb, '.contexture') });
+const ctx = (sb: string, args: readonly string[], env: Record<string, string> = caller(sb)): Promise<Run> => exec(CTX, args, { cwd: sb, env, timeout: 600_000 });
 
 describe.concurrent('hook identity: each point hook its own module, never the caller\'s', () => {
   it('[the-engine-r12, modules-r5] a second module\'s load-end hook fired by ctx unit load sees its own tag and folder, the root, the engine, the C locale, and the load verb\'s scratch root, whatever the caller exported', async () => {
@@ -65,7 +68,7 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
       CTX_MODULE: 'second',
       CTX_MODULE_DIR: join(root, '.contexture/modules/second'),
       CTX_ROOT: root,
-      CTX_BIN: join(root, '.contexture/ctx'),
+      CTX_BIN: realpathSync(NATIVE_BINARY),
       LC_ALL: 'C',
       CTX_HOOK_POINT: 'load-end',
       CTX_UNIT: 'demo',
@@ -78,10 +81,10 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
     const sb = stage('posix', 'hook-id-direct');
     const root = realpathSync(sb);
     writeModule(sb, 'modules', 'direct', { hooks: [noting('load-pre', 'direct-pt')] });
-    const r = await ctx(sb, ['_hooks', 'load-pre', 'CTX_UNIT', 'u'], { ...CALLER, CTX_SCRATCH_ROOT: '' });
+    const r = await ctx(sb, ['_hooks', 'load-pre', 'CTX_UNIT', 'u'], { ...caller(sb), CTX_SCRATCH_ROOT: '' });
     expect([r.code, r.stderr]).toEqual([0, '']);
     const env = noted(sb, 'direct-pt');
-    expect(env).toMatchObject({ CTX_MODULE: 'direct', CTX_MODULE_DIR: join(root, '.contexture/modules/direct'), CTX_ROOT: root, CTX_BIN: join(root, '.contexture/ctx'), LC_ALL: 'C', CTX_HOOK_POINT: 'load-pre', CTX_UNIT: 'u' });
+    expect(env).toMatchObject({ CTX_MODULE: 'direct', CTX_MODULE_DIR: join(root, '.contexture/modules/direct'), CTX_ROOT: root, CTX_BIN: realpathSync(NATIVE_BINARY), LC_ALL: 'C', CTX_HOOK_POINT: 'load-pre', CTX_UNIT: 'u' });
     expect(env.CTX_SCRATCH_ROOT).toMatch(/\/\.contexture\/tmp\/verb\.\d+\.\d+$/);
     expect(existsSync(env.CTX_SCRATCH_ROOT!)).toBe(false);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('verb.'))).toEqual([]);
@@ -93,7 +96,7 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
     const root = realpathSync(sb);
     writeModule(sb, 'modules', 'lied', { hooks: [noting('load-pre', 'lied-pt')] });
     for (const lie of ['/nowhere/scratch', join(root, '.contexture/tmp/not-a-verb'), join(root, 'verb.1.1')]) {
-      const r = await ctx(sb, ['_hooks', 'load-pre'], { ...CALLER, CTX_SCRATCH_ROOT: lie });
+      const r = await ctx(sb, ['_hooks', 'load-pre'], { ...caller(sb), CTX_SCRATCH_ROOT: lie });
       expect([r.code, r.stderr]).toEqual([0, '']);
       const own = noted(sb, 'lied-pt').CTX_SCRATCH_ROOT!;
       expect(own, lie).toMatch(new RegExp(`^${root.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/\\.contexture/tmp/verb\\.\\d+\\.\\d+$`));
@@ -106,7 +109,7 @@ describe.concurrent('hook identity: each point hook its own module, never the ca
     const sb = stage('posix', 'hook-id-fired');
     writeModule(sb, 'modules', 'fired', { hooks: [noting('load-pre', 'fired-pt')] });
     const scratch = join(realpathSync(sb), '.contexture/tmp/verb.1.1');
-    const r = await ctx(sb, ['_hooks', 'load-pre'], { ...CALLER, CTX_SCRATCH_ROOT: scratch });
+    const r = await ctx(sb, ['_hooks', 'load-pre'], { ...caller(sb), CTX_SCRATCH_ROOT: scratch });
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(noted(sb, 'fired-pt').CTX_SCRATCH_ROOT).toBe(scratch);
     expect(existsSync(join(scratch, 'fired-pt.mark'))).toBe(true);
@@ -139,7 +142,7 @@ describe.concurrent('hook identity: the other hook kinds hold no point hook vari
     declareHook(p, 'kinds', 'install', 'sh {module}/install');
     put(join(p, 'hooks/install'), note('pkg'), 0o755);
     writeManifest(p, '1.0.0', ['sh']);
-    const r = await ctx(sb, ['extension', 'install', p], { ...CALLER, CTX_HOOK_POINT: 'load-end', CTX_SCRATCH_ROOT: '/nowhere/scratch' });
+    const r = await ctx(sb, ['extension', 'install', p], { ...caller(sb), CTX_HOOK_POINT: 'load-end', CTX_SCRATCH_ROOT: '/nowhere/scratch' });
     expect(r.code, r.stderr).toBe(0);
     for (const name of ['part', 'pkg']) {
       const env = noted(sb, name);
@@ -155,7 +158,7 @@ describe.concurrent('hook identity: the other hook kinds hold no point hook vari
     writeModule(sb, 'modules', 'tagged', {
       filters: [filterFile('tag', { command: '^printf( |$)', 'format-only': 'the environment' }, '{ next }\nEND { print "... (MODULE=" ENVIRON["CTX_MODULE"] " DIR=" ENVIRON["CTX_MODULE_DIR"] ")" }')],
     });
-    const r = await ctx(sb, ['run', 'printf', 'a\\nb\\n'], { ...CALLER });
+    const r = await ctx(sb, ['run', 'printf', 'a\\nb\\n'], caller(sb));
     expect([r.code, r.stdout]).toEqual([0, '... (MODULE= DIR=)\n']);
   });
 });

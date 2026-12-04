@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { exec, type Run } from './exec';
 import { ROOT } from './root';
 import { put } from './tree';
+import { CTX } from './ctx';
 
 export const extPath = (sb: string, rel = ''): string => join(sb, '.contexture/extensions', rel);
 export const recordPath = (sb: string, name: string): string => extPath(sb, `.state/${name}.files`);
@@ -70,7 +71,7 @@ export function writeManifest(pkg: string, version = '1.0.0', needs: readonly st
 }
 
 export function install(sb: string, pkg: string): Promise<Run> {
-  return exec('./.contexture/ctx', ['extension', 'install', pkg], { cwd: sb, timeout: 600_000 });
+  return exec(CTX, ['extension', 'install', pkg], { cwd: sb, timeout: 600_000 });
 }
 
 export function installPkg(sb: string, pkg: string, version = '1.0.0', needs: readonly string[] = []): Promise<Run> {
@@ -81,7 +82,7 @@ export function installPkg(sb: string, pkg: string, version = '1.0.0', needs: re
 // uninstall: ctx extension uninstall with the data answer given ahead (--keep-data or
 // --delete-data), or none, so an extension holding data meets the question
 export function uninstall(sb: string, target: string, answer: '' | '--keep-data' | '--delete-data' = '', env: Record<string, string> = {}): Promise<Run> {
-  return exec('./.contexture/ctx', ['extension', 'uninstall', target, ...(answer ? [answer] : [])], { cwd: sb, env, timeout: 600_000 });
+  return exec(CTX, ['extension', 'uninstall', target, ...(answer ? [answer] : [])], { cwd: sb, env, timeout: 600_000 });
 }
 
 export function catalogCopy(sb: string, plugin: string): string {

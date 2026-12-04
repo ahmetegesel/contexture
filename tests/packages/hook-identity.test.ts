@@ -6,6 +6,7 @@ import { addModule, declareHook, extPath, newPkg, writeManifest } from '../suppo
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { hookEnv, twinPkg } from '../support/twin';
+import { CTX } from '../support/ctx';
 
 // Each module part hook runs with its own module's tag and folder, whatever the caller
 // exported; an extension hook, the readiness probe, and a driver hook run with no tag at all.
@@ -14,7 +15,7 @@ const sandbox = () => stage('posix', 'pkg-identity');
 // the caller's own tag and folder, which no hook may inherit
 const CALLER = { CTX_MODULE: 'caller', CTX_MODULE_DIR: '/nowhere/caller', CTX_ROOT: '/nowhere', CTX_BIN: '/nowhere/ctx', LC_ALL: 'en_US.UTF-8', CTX_EXTENSION_INSTALL: 'caller' };
 const pkg = (sb: string, args: readonly string[]): Promise<Run> =>
-  exec('./.contexture/ctx', ['extension', ...args], { cwd: sb, env: CALLER, timeout: 600_000 });
+  exec(CTX, ['extension', ...args], { cwd: sb, env: CALLER, timeout: 600_000 });
 
 // a hook that notes its whole CTX_ and LC_ALL environment under the workspace's scratch
 const noting = (name: string): string =>
@@ -55,7 +56,7 @@ describe.concurrent('hook identity: each part hook its own module, every other h
         CTX_MODULE: m,
         CTX_MODULE_DIR: join(root, '.contexture/extensions/modules', m),
         CTX_ROOT: root,
-        CTX_BIN: join(root, '.contexture/ctx'),
+        CTX_BIN: realpathSync(CTX),
         LC_ALL: 'C',
         CTX_EXTENSION_NAME: 'pkg-two',
         CTX_EXTENSION_ROOT: realpathSync(p),

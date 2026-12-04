@@ -9,6 +9,7 @@ import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit, unitChecksum, waitFor } from '../support/unit';
 import { refused } from '../support/wire';
+import { CTX } from '../support/ctx';
 
 const scratch = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp')).filter((f) => f !== 'locks').sort();
 const added = (sb: string, before: readonly string[]): string[] => scratch(sb).filter((f) => !before.includes(f));
@@ -78,7 +79,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     const sb = fresh(sb0);
     const release = holdLock(sb, unitLock('w-unit'), 'live');
     const before = scratch(sb);
-    const method = launch('./.contexture/ctx', ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true });
+    const method = launch(CTX, ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true });
     await new Promise((done) => setTimeout(done, 1500));
     method.signal('SIGTERM');
     const r = await method.result;
@@ -125,7 +126,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     const sb = fresh(sb0);
     const release = holdLock(sb, unitLock('w-unit'), 'live');
     const before = scratch(sb);
-    const writer = launch('./.contexture/ctx', ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true });
+    const writer = launch(CTX, ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true });
     await new Promise((done) => setTimeout(done, 1500));
     writer.signal('SIGKILL');
     await writer.result;
@@ -140,7 +141,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     const sb = fresh(sb0);
     const go = join(sb, '.contexture/tmp/resolver.go');
     const lock = lockPath(sb, unitLock('w-unit'));
-    const writer = launch('./.contexture/ctx', ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true, env: holdResolver(sb, 'store.get', go) });
+    const writer = launch(CTX, ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, group: true, env: holdResolver(sb, 'store.get', go) });
     expect(await waitFor(() => existsSync(join(lock, 'pid')) && /^\d+$/.test(readFileSync(join(lock, 'pid'), 'utf8').trim()), CEILING_MS)).toBe(true);
     const holder = Number(readFileSync(join(lock, 'pid'), 'utf8').trim());
     expect(holder).not.toBe(process.pid);

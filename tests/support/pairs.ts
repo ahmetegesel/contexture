@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { exec, type Run } from './exec';
+import { CTX } from './ctx';
 
 export interface Pair {
   name: string;
@@ -32,5 +33,5 @@ export function pairsOf(filters: readonly string[], fixturesDir: string): Pair[]
 }
 
 export function viaFilter(sb: string, filter: string, input: string, env: Record<string, string> = {}): Promise<Run> {
-  return exec('./.contexture/ctx', ['run', `--filter=${filter}`], { cwd: sb, input: readFileSync(input), env });
+  return exec(CTX, ['run', `--filter=${filter}`], { cwd: sb, input: readFileSync(input), env });
 }

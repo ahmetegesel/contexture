@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
 import { addModule, declareHook, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
@@ -31,7 +32,7 @@ describe.concurrent("an extension module part hook starts in the caller's signal
     put(join(p, '.contexture/extensions/modules/cs/install'), HOOK, 0o755);
     declareHook(p, 'cs', 'install', 'perl {module}/install');
     writeManifest(p, '1.0.0', ['perl']);
-    const r = await exec('perl', ['-MPOSIX=:signal_h', '-e', CALLER, join(sb, '.contexture/ctx'), 'extension', 'install', p], { cwd: sb, timeout: 600_000 });
+    const r = await exec('perl', ['-MPOSIX=:signal_h', '-e', CALLER, CTX, 'extension', 'install', p], { cwd: sb, timeout: 600_000 });
     expect(r.code, r.stderr).toBe(0);
     expect(readFileSync(join(sb, 'part-hook-state'), 'utf8')).toBe('pipe=IGNORE term=1\n');
   });

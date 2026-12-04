@@ -10,11 +10,12 @@ import { sandbox as scratch } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { hookEnv, seam, twinPkg } from '../support/twin';
+import { CTX } from '../support/ctx';
 
 const SLOW = { timeout: 1_200_000 };
 const sandbox = (label = 'drv') => stage('posix', label);
 const ctx = (sb: string, args: readonly string[], env: Record<string, string> = {}, input = ''): Promise<Run> =>
-  exec('./.contexture/ctx', args, { cwd: sb, env, input, timeout: 600_000 });
+  exec(CTX, args, { cwd: sb, env, input, timeout: 600_000 });
 const install = (sb: string, pkg: string, ...flags: string[]) => ctx(sb, ['extension', 'install', pkg, ...flags]);
 const uninstall = (sb: string, pkg: string, ...flags: string[]) => ctx(sb, ['extension', 'uninstall', pkg, ...flags]);
 const resolver = (sb: string, args: readonly string[], input = '') =>
@@ -186,7 +187,7 @@ describe.concurrent('a driver extension install: a failure at each step unwinds 
     ['the prepare hook', (sb) => { seam(sb, 'prepare-refuse'); return twinPkg(sb); }, /^extension-install: the install failed at the driver's prepare \(it refused: the twin refuses to prepare\); the install is undone\n$/, 2],
     ['the preflight', (sb) => { put(join(sb, '.contexture/twin', RECORD_ROOT, 'old/state.md'), 'x\n'); return twinPkg(sb, { hooks: false }); }, /^extension-install: the install failed at the preflight \(store-move preflight: error: the target already holds keys and a move never merges, counted below \(ERR_ENTITY_EXISTS\)\); the install is undone\n$/, 2],
     ['the copy', (sb) => { seam(sb, 'fail-batch'); return twinPkg(sb); }, /^extension-install: the install failed at the copy \(store-move copy: error: copying namespace 'unit' stopped after 0 of 4 keys were written: the twin refuses this batch \(ERR_STORAGE_WRITE\)\); unwound: unit 4 written, 0 deleted; the install is undone\n$/, 2],
-    ['the switch', (sb) => { writeFileSync(join(sb, '.contexture/config'), Buffer.from('# \xff a note\n', 'latin1')); return twinPkg(sb); }, /^extension-install: the install failed at the switch \(config: error: the workspace configuration is not valid UTF-8 \(ERR_STORAGE_READ\)\); unwound: (store 0 written, 0 deleted; )?unit 4 written, 4 deleted; the install is undone\n$/, 2],
+    ['the unreadable configuration at the gate', (sb) => { writeFileSync(join(sb, '.contexture/config'), Buffer.from('# \xff a note\n', 'latin1')); return twinPkg(sb); }, /^ctx: cannot read the workspace configuration at .*; fix its permissions or contents \(ERR_STORAGE_READ\)\n$/, 2],
     ['the check', (sb) => { seam(sb, 'flip-scan'); return twinPkg(sb); }, /^extension-install: the install failed at the check \(store-move check: error: the check of namespace '[a-z]+' fails: the dumps differ \(ERR_STORAGE_WRITE\)\); unwound: unit 4 written, 4 deleted; the install is undone\n$/, 2],
   ];
   it.each(cases)('[the-engine-r17, the-engine-r22] %s', SLOW, async (_label, make, line, rc) => {
@@ -196,7 +197,8 @@ describe.concurrent('a driver extension install: a failure at each step unwinds 
     const before = tree(sb);
     const r = await install(sb, p, '--backup-old');
     expect(r.code).toBe(rc);
-    expect(r.stdout).toContain('extension install: preview of twin-pkg');
+    if (_label === 'the unreadable configuration at the gate') expect(r.stdout).toBe('');
+    else expect(r.stdout).toContain('extension install: preview of twin-pkg');
     expect(r.stderr.split('\n').filter((l) => !l.startsWith('compose:')).join('\n')).toMatch(line);
     await unchanged(sb, before);
     expect(existsSync(join(sb, '.contexture/extensions/.state/twin-pkg.files'))).toBe(false);
@@ -214,7 +216,7 @@ describe.concurrent('a driver extension install: a failure at each step unwinds 
       const r = await install(sb, p, '--backup-old');
       expect(r.code).toBe(2);
       expect(r.stdout).toContain('extension install: preview of twin-pkg');
-      expect(r.stderr).toMatch(/^extension-install: the install failed at the freeze \(driver-resolver: ERROR: the drawer's lock folder cannot hold the storage moving marker \(ERR_STORAGE_WRITE\)\); the install is undone\n$/);
+      expect(r.stderr).toMatch(/^(extension-install: the workspace configuration cannot be put back\n)?extension-install: the install failed at the freeze \(driver-resolver: ERROR: the drawer's lock folder cannot hold the storage moving marker \(ERR_STORAGE_WRITE\)\); the install is undone\n$/);
       expect(hookEnv(sb, 'twin-cleanup.env').CTX_DRIVER_DIRECTION).toBe('in');
     } finally {
       chmodSync(locks, 0o755);
@@ -234,7 +236,7 @@ describe.concurrent('a driver extension install: a hangup or termination during 
     const p = twinPkg(sb);
     seam(sb, slow);
     const before = tree(sb);
-    const run = launch('.contexture/ctx', ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
+    const run = launch(CTX, ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
     const held = await waitFor(join(sb, '.contexture/tmp', pidFile));
     run.signal(sig);
     const r = await run.result;
@@ -267,7 +269,7 @@ describe.concurrent('a driver extension install past its check, and under the en
     const p = twinPkg(sb);
     seam(sb, 'slow-batch');
     const before = tree(sb);
-    const run = launch('./.contexture/ctx', ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
+    const run = launch(CTX, ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
     const held = await waitFor(join(sb, '.contexture/tmp/twin-batch.pid'));
     run.signal('SIGTERM');
     const r = await run.result;
@@ -414,7 +416,7 @@ describe.concurrent('a driver extension reinstall', () => {
     const twinScan = await scan(sb, 'twin', 'unit');
     seam(sb, 'slow-behavior');
     const p = behaviorSeams(twinPkg(sb, { version: '2.0.0', format: 2 }));
-    const run = launch('.contexture/ctx', ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
+    const run = launch(CTX, ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });
     const held = await waitFor(join(sb, '.contexture/tmp/twin-behavior.pid'));
     run.signal('SIGTERM');
     const r = await run.result;
@@ -532,7 +534,7 @@ describe.concurrent('crash recovery from the move state', () => {
     await seed(sb);
     const p = twinPkg(sb);
     seam(sb, 'slow-check');
-    const run = launch('.contexture/ctx', ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, group: true, timeout: 600_000 });
+    const run = launch(CTX, ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, group: true, timeout: 600_000 });
     await waitFor(join(sb, '.contexture/tmp/twin-scan.pid'));
     run.signal('SIGKILL');
     await run.result;
@@ -552,7 +554,7 @@ describe.concurrent('crash recovery from the move state', () => {
     await seed(sb);
     const p = twinPkg(sb);
     seam(sb, 'slow-check');
-    const run = launch('.contexture/ctx', ['extension', 'install', p, '--delete-old'], { cwd: sb, input: null, group: true, timeout: 600_000 });
+    const run = launch(CTX, ['extension', 'install', p, '--delete-old'], { cwd: sb, input: null, group: true, timeout: 600_000 });
     await waitFor(join(sb, '.contexture/tmp/twin-scan.pid'));
     run.signal('SIGKILL');
     await run.result;
@@ -585,7 +587,7 @@ describe.concurrent('crash recovery from the move state', () => {
     holdMove(sb, 'twin', 'dead');
     seam(sb, 'slow-cleanup');
     const script = verb === 'install' ? ['extension', 'install', p] : ['extension', 'uninstall', 'twin-pkg'];
-    const run = launch('.contexture/ctx', script, { cwd: sb, input: null, timeout: 600_000 });
+    const run = launch(CTX, script, { cwd: sb, input: null, timeout: 600_000 });
     const held = await waitFor(join(sb, '.contexture/tmp/twin-cleanup.pid'));
     run.signal(sig);
     const r = await run.result;

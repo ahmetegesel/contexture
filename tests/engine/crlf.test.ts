@@ -5,6 +5,7 @@ import { exec, type Run } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // A module's files read alike in LF and CRLF (LINE_ENDINGS_BOTH): its manifest (the listing,
 // its help, the private manifest reader), its commands' help files (the summary, usage, help,
@@ -67,7 +68,7 @@ function twin(crlf: boolean): string {
   return sb;
 }
 
-const ctx = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env });
+const ctx = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> => exec(CTX, args, { cwd: sb, env });
 const view = (r: Run) => [r.code, r.stdout, r.stderr];
 
 describe.concurrent('a module\'s manifest, help files, hook lines, and rules files read alike in LF and CRLF', () => {

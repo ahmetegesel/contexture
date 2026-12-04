@@ -61,12 +61,12 @@ describe.concurrent('ctx unit record and the entry reads', () => {
   it('S1-f [the-record-r2]: record takes its short flags -w, -g, -t, -r, and -k as the long ones', async () => {
     const sb = fresh(sb0);
     const slug = `${D}-sf`;
-    const r = await unit(sb, 'record', 'x-unit', '-w', 'the entry the short flags write', '-g', 'grp', '-t', 'none', '-r', 'file#.contexture/ctx', '-k', `--slug=${slug}`);
+    const r = await unit(sb, 'record', 'x-unit', '-w', 'the entry the short flags write', '-g', 'grp', '-t', 'none', '-r', 'file#.contexture/config', '-k', `--slug=${slug}`);
     expect([r.code, r.stderr]).toEqual([0, '']);
     const shown = (await unit(sb, 'entry', 'show', 'x-unit', slug)).stdout;
     expect(shown).toContain('GROUP: grp');
     expect(shown).toContain('KNOWLEDGE: true');
-    expect(shown).toContain('REF: "file#.contexture/ctx"');
+    expect(shown).toContain('REF: "file#.contexture/config"');
   });
 
   it('S1-g [the-record-r2]: a plain ref starts no docs index child, a docs path starts one', async () => {
@@ -269,13 +269,13 @@ describe.concurrent('ctx unit record and the entry reads', () => {
 
   it('RF2 [the-record-r14]: entry show --json carries the refs list after thread (empty when none); the text view prints the REF line', async () => {
     const sb = fresh(sb0);
-    await must(unit(sb, 'record', 'x-unit', '--what=entry with a ref', `--slug=${D}-f-e1`, '--ref=file#.contexture/ctx'));
+    await must(unit(sb, 'record', 'x-unit', '--what=entry with a ref', `--slug=${D}-f-e1`, '--ref=file#.contexture/config'));
     const withRef = (await unit(sb, 'entry', 'show', 'x-unit', `${D}-f-e1`, '--json')).stdout;
-    expect(withRef).toContain('"thread":"none","legacy_status":null,"refs":["file#.contexture/ctx"]');
+    expect(withRef).toContain('"thread":"none","legacy_status":null,"refs":["file#.contexture/config"]');
     expect((await unit(sb, 'entry', 'show', 'x-unit', `${D}-x-e1`, '--json')).stdout).toContain('"refs":[]');
     const text = (await unit(sb, 'entry', 'show', 'x-unit', `${D}-f-e1`)).stdout.split('\n');
     expect([text[0], text[2], text[3]]).toEqual([`@entry ${D}-f-e1`, '  WHAT: "entry with a ref"', '  THREAD: none']);
-    expect(text).toContain('  REF: "file#.contexture/ctx"');
+    expect(text).toContain('  REF: "file#.contexture/config"');
   });
 
   it('N-a [the-record-r4]: entry closure prints the verdict and the closer, for a closed, an open, and an absent entry, and as --json', async () => {

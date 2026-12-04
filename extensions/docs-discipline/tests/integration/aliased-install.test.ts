@@ -4,11 +4,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
 import { stage } from '@support/stage';
 import { CORPUS, MODULE, PLUGIN, SAMPLE } from '../support/corpus';
+import { CTX } from '@support/ctx';
 
 // the docs module installed under the alias corpus: its writes, its unit hooks, and its
 // search rows reach the module by its installed name, so the alias needs no change in its code
 let ws: string;
-const ctx = (args: readonly string[], input = ''): Promise<Run> => exec('./.contexture/ctx', args, { cwd: ws, input, env: { GIT_CEILING_DIRECTORIES: dirname(ws) } });
+const ctx = (args: readonly string[], input = ''): Promise<Run> => exec(CTX, args, { cwd: ws, input, env: { GIT_CEILING_DIRECTORIES: dirname(ws) } });
 const conventions = (): string => readFileSync(join(SAMPLE, 'docs/workspace/conventions.md'), 'utf8');
 
 let installed: Run;

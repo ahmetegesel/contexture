@@ -5,9 +5,10 @@ import { exec, type Run } from '@support/exec';
 import { stage } from '@support/stage';
 import { unit } from '@support/unit';
 import { CONVENTIONS_LINE, CORPUS, docs, MODULE, PLUGIN, SAMPLE, stageSeed } from '../support/corpus';
+import { CTX } from '@support/ctx';
 
 let ws: string;
-const ctx = (args: readonly string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: ws, env: { GIT_CEILING_DIRECTORIES: dirname(ws) } });
+const ctx = (args: readonly string[]): Promise<Run> => exec(CTX, args, { cwd: ws, env: { GIT_CEILING_DIRECTORIES: dirname(ws) } });
 const stored = (): string => readFileSync(join(ws, CORPUS, 'workspace/conventions.md'), 'utf8');
 
 beforeAll(() => {

@@ -8,6 +8,7 @@ import { addFile, addModule, declareHook, newPkg, writeManifest } from '../suppo
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { CTX } from '../support/ctx';
 
 // The engine's own work starts no sh or awk: discovery, help, dispatch, the hook runner, the run
 // selection, compose, config, the private readers, the search checks, and extension install,
@@ -64,7 +65,7 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
       hooks: [hookFile('load-end', 'hooks/on-load', 'printf "hook %s %s\\n" "$CTX_MODULE" "$UNIT"')],
       files: { laws: '@append @laws\n  probe-law: the probe module\'s law\n' },
     });
-    const c = (args: readonly string[], extra: Record<string, string> = {}): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env: { ...env, ...extra }, timeout: RUN_MS });
+    const c = (args: readonly string[], extra: Record<string, string> = {}): Promise<Run> => exec(CTX, args, { cwd: sb, env: { ...env, ...extra }, timeout: RUN_MS });
     const has = async (args: readonly string[], text: string): Promise<void> => {
       const r = await c(args);
       ok(r, args.join(' '));
@@ -156,7 +157,7 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
       verbs: [verb('search', 'search the plain probe', 'printf x')],
       hooks: [hookFile('load-pre', 'hooks/on-point', 'printf x')],
     });
-    const c = (args: readonly string[]): Promise<Run> => exec('./.contexture/ctx', args, { cwd: sb, env, timeout: RUN_MS });
+    const c = (args: readonly string[]): Promise<Run> => exec(CTX, args, { cwd: sb, env, timeout: RUN_MS });
 
     // a filter selected by its command answers in process, so the failing awk never starts
     const listing = await c(['run', 'ls', join(ROOT, 'base')]);
@@ -189,11 +190,11 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     const sb = stage('posix', 'engine-no-shell-execvp');
     writeModule(sb, 'modules', 'bare', { manifest: '# summary: the bare probe\n', verbs: [verb('hi', 'a verb of no #! line', 'printf "hi %s\\n" "$CTX_MODULE"')] });
     put(join(sb, '.contexture/modules/bare/scripts/hi'), 'printf "hi %s\\n" "$CTX_MODULE"\n');
-    const r = await exec('./.contexture/ctx', ['bare', 'hi'], { cwd: sb, env });
+    const r = await exec(CTX, ['bare', 'hi'], { cwd: sb, env });
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'hi bare\n', '']);
     expect(ran()).toEqual([]);
     writeFileSync(join(sb, '.contexture/modules/bare/scripts/hi'), '#!/bin/sh\nexec sh -c true\n', { mode: 0o755 });
-    expect((await exec('./.contexture/ctx', ['bare', 'hi'], { cwd: sb, env })).code).toBe(97);
+    expect((await exec(CTX, ['bare', 'hi'], { cwd: sb, env })).code).toBe(97);
     expect(ran()).toEqual(['sh']);
   });
 });

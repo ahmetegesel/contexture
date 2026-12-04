@@ -6,13 +6,14 @@ import { sandbox } from '@support/sandbox';
 import { fresh, seed } from '@support/snapshot';
 import { CORPUS, docs, PLUGIN, SAMPLE } from '../support/corpus';
 import { git, gitCommit, gitInit } from '../support/git';
+import { CTX } from '@support/ctx';
 
 // the docs namespace rooted in the drawer: an adopter's own docs folder is never the corpus,
 // and the one time move of a corpus written at the old root docs, guarded by the install hook
 // until the move is done
 
 const ctx = (sb: string, args: readonly string[]): Promise<Run> =>
-  exec('./.contexture/ctx', args, { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
+  exec(CTX, args, { cwd: sb, env: { GIT_CEILING_DIRECTORIES: dirname(sb) } });
 
 const install = (sb: string, pkg: string = PLUGIN): Promise<Run> => ctx(sb, ['extension', 'install', pkg]);
 

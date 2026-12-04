@@ -7,6 +7,7 @@ import { holdLock } from '../support/locks';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
+import { CTX } from '../support/ctx';
 
 // The two locks the doorway's conditional writes build on, at the counts the record measured the
 // window with: the configuration writer, the read-modify-write the shell writer lost 47 of 1000
@@ -31,7 +32,7 @@ function cfg(sb: string): string[] {
 
 // write: one distinct key per worker, the round number in the value, so a lost update shows as a
 // missing or stale line
-const write = (sb: string, key: string, value: string) => exec('./.contexture/ctx', ['cfg', 'config', 'set', key, value], { cwd: sb, timeout: 300_000 });
+const write = (sb: string, key: string, value: string) => exec(CTX, ['cfg', 'config', 'set', key, value], { cwd: sb, timeout: 300_000 });
 
 function values(sb: string): Map<string, string> {
   const text = readFileSync(join(sb, '.contexture/config'), 'utf8');

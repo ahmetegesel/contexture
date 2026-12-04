@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { stage } from '../support/stage';
+import { CTX } from '../support/ctx';
 
 // A point hook in a non shell language: node is the declared program, the .mjs file its fixed
 // argument, and the hook writes what it sees so the environment and stream contract is read
@@ -30,7 +31,7 @@ describe.concurrent('a point hook in a non shell language', () => {
   it('[the-engine-r12] a node hook runs directly with the point, its own module identity, and the caller\'s streams', async () => {
     const sb = stage('posix', 'hooks-node');
     writeModule(sb, 'modules', 'np', { hooks: [{ line: '# hook: load-end node {module}/hooks/end.mjs', files: { 'hooks/end.mjs': NODE_HOOK } }] });
-    const r = await exec('./.contexture/ctx', ['_hooks', 'load-end'], { cwd: sb, input: '' });
+    const r = await exec(CTX, ['_hooks', 'load-end'], { cwd: sb, input: '' });
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'node-hook-out\n', 'node-hook-err\n']);
     const seen = JSON.parse(readFileSync(join(sb, 'node-hook.json'), 'utf8')) as Record<string, string>;
     expect(seen.point).toBe('load-end');
@@ -49,7 +50,7 @@ describe.concurrent('a point hook in a non shell language', () => {
         { line: '# hook: load-pre hooks/after.mjs', files: { 'hooks/after.mjs': after } },
       ],
     });
-    const r = await exec('./.contexture/ctx', ['_hooks', 'load-pre'], { cwd: sb, input: '', env: { NODE_HOOK_RC: '3' } });
+    const r = await exec(CTX, ['_hooks', 'load-pre'], { cwd: sb, input: '', env: { NODE_HOOK_RC: '3' } });
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('hook blocked the point at load-pre: np: node (rc=3)');
     expect(existsSync(join(sb, 'after-ran'))).toBe(false);
