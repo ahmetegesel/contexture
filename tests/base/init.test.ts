@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 import { exec } from '../support/exec';
@@ -197,10 +197,21 @@ suite('ctx init: the guards', () => {
   it('refuses a second init on an initialized workspace naming its record format', async () => {
     const sb = sandbox('init-second');
     expect((await init(sb, ['--extensions=none'])).code).toBe(0);
+    // the boot's convenience entry must not read the machine drawer as shell-era
+    drawerEntry(sb);
     const r = await init(sb, ['--extensions=none']);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('already');
     expect(r.stderr).toContain('record format 1');
+  });
+
+  it('points a shell-era drawer marked only by its executable ctx at ctx migrate', async () => {
+    const sb = sandbox('init-shell-era-ctx');
+    put(join(sb, '.contexture/ctx'), '#!/bin/sh\n', 0o755);
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('ctx migrate');
+    expect(r.stderr).toContain('shell-era');
   });
 
   it('preserves a non-contexture AGENTS.md and stages the loader beside it', async () => {
@@ -237,6 +248,18 @@ suite('ctx init: the guards', () => {
     expect(lstatSync(join(sb, 'AGENTS.md')).isSymbolicLink()).toBe(true);
     expect(readFileSync(target, 'utf8')).toBe(mine);
     expect(existsSync(join(sb, '.contexture/tmp/AGENTS.loader.md'))).toBe(true);
+  });
+
+  it('refuses a .contexture/tmp symlink before writing outside the workspace', async () => {
+    const outside = sandbox('init-tmp-link-outside');
+    const sb = sandbox('init-tmp-link');
+    mkdirSync(join(sb, '.contexture'), { recursive: true });
+    symlinkSync(outside, join(sb, '.contexture/tmp'));
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('.contexture/tmp');
+    expect(r.stderr).toContain('symbolic link');
+    expect(existsSync(join(sb, 'AGENTS.md'))).toBe(false);
   });
 });
 
@@ -302,5 +325,16 @@ suite('ctx init: the flags and the pause', () => {
     expect(existsSync(join(sb, '.contexture/config'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/catalog/bad/manifest'))).toBe(true);
     expect(existsSync(join(sb, '.contexture/extensions'))).toBe(false);
+  });
+
+  it('a bare Enter at the install confirmation cancels the selection', async () => {
+    const sb = sandbox('init-menu-default');
+    const tty = sandbox('init-menu-default-tty');
+    catalogExt(sb, 'testext');
+    put(join(tty, 'answer'), 'y\n1\n\n');
+    const r = await init(sb, [], { CTX_INSTALL_TTY: join(tty, 'answer') });
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('Selection cancelled.');
+    expect(configText(sb)).not.toContain('extension.');
   });
 });

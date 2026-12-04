@@ -237,7 +237,7 @@ fn already(target: &[u8], format: &[u8]) -> i32 {
             format,
             b") at ",
             target,
-            b"; run ctx migrate when a newer format is needed",
+            b"; nothing for ctx init to set up",
         ]),
     )
 }
@@ -291,16 +291,22 @@ fn own_state(target: &[u8]) -> Option<i32> {
             b" is not a folder; initialize a fresh workspace",
         ])));
     }
-    for placed in [&b"/ctx"[..], &b"/ctx.exe"[..]] {
-        if present(&q(&[&dot, placed])) {
-            return Some(shell_era(target));
-        }
-    }
     let conf = q(&[&dot, b"/config"]);
     if is_file(&conf) {
-        let format = ctx_storage::conf::get_file(&conf, b"record.format")
-            .ok()
-            .flatten();
+        let format = match ctx_storage::conf::get_file(&conf, b"record.format") {
+            Ok(v) => v,
+            Err(_) => {
+                return Some(line(
+                    2,
+                    b"ERR_STORAGE_READ",
+                    &q(&[
+                        b"cannot read the workspace configuration at ",
+                        &conf,
+                        b"; fix its permissions or contents, then retry",
+                    ]),
+                ))
+            }
+        };
         return Some(match format {
             Some(v) => match integer(&v) {
                 Some(0) | None => shell_era(target),
@@ -309,10 +315,23 @@ fn own_state(target: &[u8]) -> Option<i32> {
             None => shell_era(target),
         });
     }
+    for placed in [&b"/ctx"[..], &b"/ctx.exe"[..]] {
+        if present(&q(&[&dot, placed])) {
+            return Some(shell_era(target));
+        }
+    }
     for entry in [&b"laws"[..], &b"storage"[..], &b"extensions"[..]] {
         if present(&q(&[&dot, b"/", entry])) {
             return Some(shell_era(target));
         }
+    }
+    let tmp = q(&[&dot, b"/tmp"]);
+    if present(&tmp) && (is_symlink(&tmp) || !is_dir(&tmp)) {
+        return Some(invalid(&q(&[
+            b"the .contexture/tmp entry at ",
+            target,
+            b" is not a directory (a symbolic link or a file); replace it with a directory, then retry",
+        ])));
     }
     if is_dir(&dot) {
         for n in names(&dot).unwrap_or_default() {
@@ -324,6 +343,7 @@ fn own_state(target: &[u8]) -> Option<i32> {
                 &n,
                 b"' at ",
                 target,
+                b"; move it out or choose another folder, then retry",
             ])));
         }
     }
@@ -522,6 +542,12 @@ fn yes(v: &[u8]) -> Option<bool> {
     }
 }
 
+/// The menu's confirmation default: only an explicit yes installs, so the [y/N] prompt's blank
+/// answer cancels rather than installs.
+fn affirmed(v: &[u8]) -> bool {
+    matches!(v, b"y" | b"Y" | b"yes" | b"Yes" | b"YES")
+}
+
 fn pause(tty: &mut Tty, target: &[u8], disp: Disp) -> Option<bool> {
     let mut b = q(&[b"This will set up contexture in ", target, b".\n"]);
     b.extend_from_slice(&q(&[b"  ", &disp_line(disp, target)]));
@@ -553,6 +579,7 @@ fn kind_of(drawer: &[u8], name: &[u8]) -> Vec<u8> {
     let body = std::fs::read(path_of(&m)).unwrap_or_default();
     for raw in body.split(|&c| c == b'\n') {
         if let Some(rest) = raw.strip_prefix(b"# kind:") {
+            let rest = rest.strip_suffix(b"\r").unwrap_or(rest);
             return ctx_storage::conf::trim(rest).to_vec();
         }
     }
@@ -624,10 +651,10 @@ fn menu(tty: &mut Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
         let Some(a) = read_answer(tty) else {
             return Vec::new();
         };
-        match yes(&a) {
-            Some(true) => return picked,
-            _ => put(To::Out, b"Selection cancelled.\n"),
+        if affirmed(&a) {
+            return picked;
         }
+        put(To::Out, b"Selection cancelled.\n");
     }
 }
 
@@ -1047,17 +1074,21 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{lf_block, seed_lf};
+    use super::{kind_of, lf_block, own_state, seed_lf};
     use ctx_storage::sys::{os_bytes, path_of};
     use std::fs;
 
-    fn at(label: &str) -> Vec<u8> {
+    fn dir_at(label: &str) -> std::path::PathBuf {
         let root =
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/init-tests");
         let dir = root.join(format!("{}-{label}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).ok();
-        os_bytes(dir.join("gitattributes").as_os_str())
+        dir
+    }
+
+    fn at(label: &str) -> Vec<u8> {
+        os_bytes(dir_at(label).join("gitattributes").as_os_str())
     }
 
     #[test]
@@ -1105,5 +1136,26 @@ mod tests {
         let mut want = b"*.txt text\n".to_vec();
         want.extend_from_slice(&lf_block(b"\n"));
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn a_crlf_manifest_reads_its_kind() {
+        let dir = dir_at("kind");
+        let ext = dir.join("catalog/x");
+        fs::create_dir_all(&ext).ok();
+        fs::write(ext.join("manifest"), b"# kind: driver\r\n").ok();
+        assert_eq!(
+            kind_of(&os_bytes(dir.as_os_str()), b"x"),
+            b"driver".to_vec()
+        );
+    }
+
+    #[test]
+    fn an_unreadable_configuration_refuses_a_read_failure() {
+        let dir = dir_at("unreadable");
+        let dot = dir.join(".contexture");
+        fs::create_dir_all(&dot).ok();
+        fs::write(dot.join("config"), b"record.format: 1\0\n").ok();
+        assert_eq!(own_state(&os_bytes(dir.as_os_str())), Some(2));
     }
 }
