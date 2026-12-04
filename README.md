@@ -27,7 +27,7 @@ Paste the prompt that fits your familiarity at your repository root:
 
 > "Install contexture in this workspace by running `curl -fsSL https://raw.githubusercontent.com/ahmetegesel/contexture/main/install.sh | sh -s -- --non-interactive`, then read `.contexture/ONBOARDING.md` and onboard this workspace in familiar mode."
 
-`install.sh` requires no git: it places the native `ctx` for your platform in `~/.local/bin` (or `--bin-dir`), printing a PATH hint when that folder is not on your PATH, and, given `--non-interactive`, runs `ctx init` to set up the workspace. `ctx init` preserves any existing `AGENTS.md` untouched (staging contexture's loader at `.contexture/tmp/AGENTS.loader.md`). Both paths pause once for your confirmation before changing workspace configuration and remove `.contexture/ONBOARDING.md` once adoption closes; start a fresh session afterwards so the loader boots on turn 1.
+`install.sh` requires no git: it places the native `ctx` for your platform in `~/.local/bin` (or `--bin-dir`), printing a PATH hint when that folder is not on your PATH, and, given `--non-interactive`, runs `ctx init` to set up the workspace. `ctx init` preserves a pre-existing non-contexture `AGENTS.md` untouched (staging contexture's loader at `.contexture/tmp/AGENTS.loader.md`). Both paths pause once for your confirmation before changing workspace configuration and remove `.contexture/ONBOARDING.md` once adoption closes; start a fresh session afterwards so the loader boots on turn 1.
 
 ### Manual terminal install (one line)
 

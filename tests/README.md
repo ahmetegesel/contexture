@@ -60,7 +60,7 @@ The native crates carry the standard's gates beside the suite: the adopted lint 
 | --- | --- | --- |
 | G1 format | `cd base && cargo fmt --all --check` | green |
 | G2 lint | `cd base && cargo clippy --all-targets --all-features --locked -- -D warnings` | green at the adopted set |
-| G3 tests | `cd base && cargo test --locked` | green, 207 |
+| G3 tests | `cd base && cargo test --locked` | green, 224 |
 | G4 docs | `cd base && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked` | red by design until phase three (P3); not a gate yet |
 | G6 toolchain | `cd base && cargo check --locked` | green on rust 1.93 |
 | G7 corpus | `ctx docs audit` and `ctx docs check <range>` | green over the change |

@@ -3,9 +3,9 @@
 // runs install.sh --from into a scratch bin, runs ctx init, then boots the loader, a unit's
 // bootstrap, record and audit, a store container with a put and a get, a batch through the
 // placed driver, two concurrent writers of 25 records each into one unit, an extension install,
-// and ctx run of a shebang script (and of a .cmd on Windows); every exit code is read. On
-// Windows the workspace half waits for v0.91.0's ctx init, so the smoke proves the installer and
-// --version there and names the rest. --plant=<step> breaks that step's input and expects the
+// and ctx run of a shebang script; every exit code is read. On Windows the workspace half
+// waits for v0.91.0's ctx init, so the smoke proves the installer and --version there and names
+// the rest. --plant=<step> breaks that step's input and expects the
 // smoke to read red there, so the checker itself is proven to discriminate.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
