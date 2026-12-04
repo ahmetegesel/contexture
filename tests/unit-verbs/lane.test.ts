@@ -32,8 +32,8 @@ const refusal = (message: string): string => `lane create: error: ${message} (ER
 const fed = { input: '# a recipe on stdin\nMISSION\n  GOAL: "never read"\n' };
 
 const prompt = (u: string, l: string): string[] => [
-  `You are a dispatched subagent working lane ${l} of unit ${u}. Your full brief is the lane recipe: read it first and follow it exactly: .contexture/ctx lane show ${u} ${l} recipe`,
-  `Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/${l}/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through .contexture/ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.`,
+  `You are a dispatched subagent working lane ${l} of unit ${u}. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show ${u} ${l} recipe`,
+  `Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/${l}/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.`,
   'Return a short summary only; the report carries the substance.',
 ];
 const replaced = (u: string, l: string): string => [`lane replaced: ${l} in ${u}`, '', "dispatch prompt (the subagent's launch message; never stored):", ...prompt(u, l), ''].join('\n');
@@ -95,7 +95,7 @@ const FULL_RECIPE = [
   '',
   'BOUNDARY (hard rules) ::',
   '  1. never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/full-lane/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach',
-  '  2. every shell command runs through the runner: .contexture/ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned',
+  '  2. every shell command runs through the runner: ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned',
   '  3. the record only through ctx: your record writes are your lane journal (ctx lane record sem-unit full-lane) and your report (ctx lane report sem-unit full-lane), plus only what the write scope adds',
   '  4. write scope: read only',
   '  5. a decision within this recipe is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it',
@@ -198,7 +198,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     const recipe = await recipeOf(sb, 'clean-lane');
     expect(bounded(recipe)).toBe(true);
     expect(bounded(recipe.split('\n').filter((l) => !l.includes(S_TMP)).join('\n'))).toBe(false);
-    expect(recipe.split('\n').filter((l) => l.includes(S_BACKGROUND))).toEqual([`  2. every shell command runs through the runner: .contexture/ctx run <cmd>, or piped through it; ${S_BACKGROUND}`]);
+    expect(recipe.split('\n').filter((l) => l.includes(S_BACKGROUND))).toEqual([`  2. every shell command runs through the runner: ctx run <cmd>, or piped through it; ${S_BACKGROUND}`]);
     expect(recipe).not.toMatch(LEAK);
     expect(created.stdout).not.toMatch(LEAK);
     await must(createLane(sb, 'sem-unit', 'leak-lane', [`--fact=the record sits in ${RECORD_ROOT}/x`]));

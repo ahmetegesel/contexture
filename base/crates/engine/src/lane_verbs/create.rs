@@ -314,13 +314,13 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         &lane,
         b" of unit ",
         &unit,
-        b". Your full brief is the lane recipe: read it first and follow it exactly: .contexture/ctx lane show ",
+        b". Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show ",
         &unit,
         b" ",
         &lane,
         b" recipe\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
         &lane,
-        b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through .contexture/ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
+        b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
     ]);
     if prompt.last() != Some(&b'\n') {
         prompt.push(b'\n');
@@ -460,7 +460,7 @@ fn recipe(b: &Brief, unit: &[u8], lane: &[u8]) -> Vec<u8> {
         lane,
         b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach\n",
     ]));
-    o.extend_from_slice(b"  2. every shell command runs through the runner: .contexture/ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n");
+    o.extend_from_slice(b"  2. every shell command runs through the runner: ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n");
     o.extend_from_slice(&cat(&[
         b"  3. the record only through ctx: your record writes are your lane journal (ctx lane record ",
         unit,

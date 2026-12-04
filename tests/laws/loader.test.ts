@@ -8,7 +8,7 @@ const LOADER = join(ROOT, 'base/AGENTS.md');
 
 function loaderOk(text: string): boolean {
   return [
-    /FIRST: run \.contexture\/ctx compose/,
+    /FIRST: run ctx compose/,
     /composes the generated law layer AGENTS\.generated\.md/,
     /read AGENTS\.generated\.md WHOLE: the composed law layer\./,
     /Its generic sections are @laws, @layout, @module, @boot, @interact, @rhythms, @subagents, @refresh, @close, @handoff, @update;/,
@@ -16,7 +16,7 @@ function loaderOk(text: string): boolean {
     /follow each duty as steps in the framed order, gates included/,
     /Laws bind\./,
     /read AGENTS\.workspace\.md then AGENTS\.local\.md/,
-    /When \.contexture\/ctx is absent or not executable, or the compose exits non-zero/,
+    /When ctx is not on the PATH, or the compose exits non-zero/,
     /missing or refused payload path/,
     /never edit this file/,
   ].every((re) => re.test(text));
@@ -27,11 +27,11 @@ describe.concurrent('the loader (base/AGENTS.md)', () => {
     expect(existsSync(LOADER)).toBe(true);
     expect(statSync(LOADER).size).toBeLessThan(2048);
     const text = readFileSync(LOADER, 'utf8');
-    expect(text).toMatch(/^ {2}1\. FIRST: run \.contexture\/ctx compose from the workspace root/m);
+    expect(text).toMatch(/^ {2}1\. FIRST: run ctx compose from the workspace root/m);
     expect(text).toMatch(/composes the generated law layer AGENTS\.generated\.md or verifies it current/);
     expect(text).toMatch(/read AGENTS\.generated\.md WHOLE/);
     expect(text).toMatch(/read AGENTS\.workspace\.md then AGENTS\.local\.md/);
-    expect(text).toMatch(/When \.contexture\/ctx is absent or not executable, or the compose exits non-zero/);
+    expect(text).toMatch(/When ctx is not on the PATH, or the compose exits non-zero/);
     expect(text).toMatch(/stop and report its error line/);
     expect(text).not.toMatch(/laws\/compose/);
     expect(text).not.toContain('source-of-truth:');

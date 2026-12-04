@@ -683,15 +683,11 @@ fn machine_bin() -> Option<Vec<u8>> {
 
 fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32> {
     for &(rel, body) in payload::DRAWER {
-        if !write_at(&stage.drawer, rel, &payload::machine_text(body)) {
+        if !write_at(&stage.drawer, rel, body) {
             return Err(2);
         }
     }
-    if !write_at(
-        &stage.drawer,
-        b"ONBOARDING.md",
-        &payload::machine_text(payload::ONBOARDING),
-    ) {
+    if !write_at(&stage.drawer, b"ONBOARDING.md", payload::ONBOARDING) {
         return Err(2);
     }
     let conf = q(&[
@@ -731,10 +727,10 @@ fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32
             return Err(2);
         }
     }
-    let loader = payload::machine_text(payload::LOADER);
+    let loader = payload::LOADER;
     let (rel, body): (&[u8], &[u8]) = match disp {
-        Disp::Install | Disp::Replace => (b"AGENTS.md", &loader),
-        Disp::Preserve => (b".contexture/tmp/AGENTS.loader.md", &loader),
+        Disp::Install | Disp::Replace => (b"AGENTS.md", loader),
+        Disp::Preserve => (b".contexture/tmp/AGENTS.loader.md", loader),
     };
     if !write_at(&stage.root, rel, body) {
         return Err(2);

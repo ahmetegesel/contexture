@@ -15,7 +15,7 @@ if [ -z "${CTX_ROOT:-}" ]; then
   echo "notes: run this module through the engine (CTX_ROOT is not set)" >&2
   exit 2
 fi
-ctx=${CTX_BIN:-$CTX_ROOT/.contexture/ctx}
+ctx=${CTX_BIN:-ctx}
 
 notes_refuse() {
   printf 'notes %s: %s (ERR_INVALID_ARGUMENT)\n' "$verb" "$1" >&2

@@ -60,8 +60,8 @@ docs_io_init() {
   DOCS_CTX=""
   if [ -n "${CTX_BIN:-}" ] && [ -x "$CTX_BIN" ]; then
     DOCS_CTX=$CTX_BIN
-  elif [ -x "$DOCS_ROOT/.contexture/ctx" ]; then
-    DOCS_CTX=$DOCS_ROOT/.contexture/ctx
+  else
+    DOCS_CTX=$(command -v ctx 2>/dev/null || true)
   fi
   return 0
 }
@@ -71,7 +71,7 @@ docs_io_init() {
 # resolver's own, so a driver without the store contract reads exactly as it does there.
 docs_require() {
   if [ -z "$DOCS_CTX" ]; then
-    printf '%s: no ctx runtime serves the module (need: ctx at the workspace root) (ERR_DRIVER_NOT_FOUND)\n' "$DOCS_VERB" >&2
+    printf '%s: no ctx runtime serves the module (need: ctx on the PATH) (ERR_DRIVER_NOT_FOUND)\n' "$DOCS_VERB" >&2
     return 2
   fi
   if [ -z "$DOCS_ROOT_P" ]; then
@@ -401,13 +401,13 @@ docs_no_display() {
 docs_task_files() {
   DOCS_TASKS=""
   tf_ctx=""
-  if [ -x "$DOCS_ROOT/.contexture/ctx" ]; then
-    tf_ctx="$DOCS_ROOT/.contexture/ctx"
-  elif [ -n "${CTX_BIN:-}" ] && [ -x "$CTX_BIN" ]; then
+  if [ -n "${CTX_BIN:-}" ] && [ -x "$CTX_BIN" ]; then
     tf_ctx=$CTX_BIN
+  else
+    tf_ctx=$(command -v ctx 2>/dev/null || true)
   fi
   if [ -z "$tf_ctx" ]; then
-    printf '%s: no ctx runtime at the workspace root (need: .contexture/ctx) (ERR_DRIVER_NOT_FOUND)\n' "$DOCS_VERB" >&2
+    printf '%s: no ctx runtime serves the module (need: ctx on the PATH) (ERR_DRIVER_NOT_FOUND)\n' "$DOCS_VERB" >&2
     return 2
   fi
   docs_scratch || return 2

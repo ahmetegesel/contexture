@@ -23,11 +23,7 @@ TAB=$'\t'
 
 CTX_CMD="${CTX_BIN:-}"
 if [[ -z "$CTX_CMD" || ! -x "$CTX_CMD" ]]; then
-  if [[ -n "${CTX_ROOT:-}" && -x "$CTX_ROOT/.contexture/ctx" ]]; then
-    CTX_CMD="$CTX_ROOT/.contexture/ctx"
-  else
-    CTX_CMD="$(command -v ctx || true)"
-  fi
+  CTX_CMD="$(command -v ctx || true)"
 fi
 
 # --- HELP DISPLAY ---

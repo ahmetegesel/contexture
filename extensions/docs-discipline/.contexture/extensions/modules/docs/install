@@ -14,7 +14,7 @@ if [ -z "${CTX_ROOT:-}" ]; then
   echo 'docs install: CTX_ROOT is not set (the package installer exports it)' >&2
   exit 2
 fi
-ctx=${CTX_BIN:-$CTX_ROOT/.contexture/ctx}
+ctx=${CTX_BIN:-ctx}
 module=${0%/*}
 module=${module##*/}
 

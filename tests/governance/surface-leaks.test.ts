@@ -182,7 +182,7 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
       `"${RECORD_ROOT}"`,
     ];
     expect(planted.filter((l) => !leaks(l))).toEqual([]);
-    expect(['ctx unit load u', 'ctx lane show u l report', 'lane#l/report#VERDICT', '.contexture/ctx compose', '.contexture/ctx config load', 'ctx config schema', 'ctx config help load', 'ctx search config --help', 'ctx search config load --help', 'ctx store config get driver', '.contexture/tmp/lane/', 'ctx docs help check', 'the lanes/x/ folder', 'units/x', 'sessions/x', 'the session', '.contexture/modulesx'].filter(leaks)).toEqual([]);
+    expect(['ctx unit load u', 'ctx lane show u l report', 'lane#l/report#VERDICT', 'ctx compose', 'ctx config load', 'ctx config schema', 'ctx config help load', 'ctx search config --help', 'ctx search config load --help', 'ctx store config get driver', '.contexture/tmp/lane/', 'ctx docs help check', 'the lanes/x/ folder', 'units/x', 'sessions/x', 'the session', '.contexture/modulesx'].filter(leaks)).toEqual([]);
   });
 
   it('the file walk reads the loader, ONBOARDING, the core law source, every laws and module file, and every shipped rhythm, by directory, above its floor', () => {

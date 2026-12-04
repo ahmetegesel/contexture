@@ -23,7 +23,7 @@ if [ -z "${CTX_ROOT:-}" ]; then
   printf 'hello: run this module through the engine (CTX_ROOT is not set)\n' >&2
   exit 2
 fi
-ctx=${CTX_BIN:-$CTX_ROOT/.contexture/ctx}
+ctx=${CTX_BIN:-ctx}
 
 if ! printf 'hello, %s\n' "$topic" | "$ctx" _data put "$topic" >/dev/null; then
   printf 'hello: ctx _data put %s failed\n' "$topic" >&2

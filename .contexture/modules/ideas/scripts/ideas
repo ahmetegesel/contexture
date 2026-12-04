@@ -28,7 +28,7 @@ fi
 MOD=${0%/scripts/*}
 ME=${MOD##*/}
 FN="$ME $verb"
-CTXB=${CTX_BIN:-$CTX_ROOT/.contexture/ctx}
+CTXB=${CTX_BIN:-ctx}
 
 REC_AWK=$MOD/lib/idea.awk
 

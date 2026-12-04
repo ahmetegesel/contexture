@@ -15,7 +15,7 @@ if [ -z "${CTX_EXTENSION_ROOT:-}" ]; then
   echo 'notes install: CTX_EXTENSION_ROOT is not set (the extension installer exports it)' >&2
   exit 2
 fi
-ctx=${CTX_BIN:-$CTX_ROOT/.contexture/ctx}
+ctx=${CTX_BIN:-ctx}
 module=${0%/*}
 module=${module##*/}
 

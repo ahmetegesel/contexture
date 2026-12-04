@@ -344,8 +344,8 @@ describe.concurrent('the git package onboarding facts', () => {
     expect(text(join(ROOT, 'extensions/git/manifest'))).toContain('# part: module modules/git');
     expect(readme()).toContain("on the human's go at the act");
     expect(readme()).toContain('never a default');
-    expect(readme()).toContain('.contexture/ctx extension install git');
-    expect(readme()).toContain('.contexture/ctx extension uninstall git');
+    expect(readme()).toContain('ctx extension install git');
+    expect(readme()).toContain('ctx extension uninstall git');
   });
 
   it("[plugins-r6, plugins-o2] the docs dependency is a fact: the docs module's change-aware checks need git the tool, and the git package is independent of that module", () => {

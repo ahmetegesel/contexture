@@ -48,7 +48,7 @@ describe.concurrent('the main-surface forbid grep: no invocable raw tool path', 
   });
 
   it('[modules-r19] the instrument reads the composer path and passes ctx compose and a test file name that only starts with it', () => {
-    expect(hits('sh .contexture/laws/compose --check\nthe laws/compose-merge test\n.contexture/ctx compose\n')).toEqual(['sh .contexture/laws/compose --check']);
+    expect(hits('sh .contexture/laws/compose --check\nthe laws/compose-merge test\nctx compose\n')).toEqual(['sh .contexture/laws/compose --check']);
   });
 
   it('[the-engine-r22] the instrument reads the private installer paths and an extension install script, and passes ctx extension and the payload declaration', () => {
@@ -57,7 +57,7 @@ describe.concurrent('the main-surface forbid grep: no invocable raw tool path', 
       'sh .contexture/package-uninstall x',
       'sh extensions/docs-discipline/install',
       '`sh extensions/<name>/uninstall`',
-      '.contexture/ctx extension install docs-discipline',
+      'ctx extension install docs-discipline',
       'base/.contexture/{ctx,package-install,package-uninstall,storage}',
       'extensions/docs-discipline/installer-notes.md',
       'the install part hook at .contexture/extensions/modules/docs/install',
