@@ -391,6 +391,14 @@ struct CatalogView {
     workspace_local: bool,
 }
 
+/// One catalog read for the selection side: the exact commit, its entries, and the full checkout
+/// root an install left for readiness, when one exists.
+struct CatalogRead {
+    commit: Vec<u8>,
+    entries: Vec<CatalogLine>,
+    root: Option<Vec<u8>>,
+}
+
 /// One search row before it prints: the resolved entry, its probe answer, its needs answers,
 /// and whether the workspace configuration declares it.
 struct SearchHit {
@@ -864,8 +872,13 @@ impl P<'_> {
                 &q(&[label, b": the catalog '", addr, b"' cannot be read"]),
             )
         })?;
+        Self::catalog_lines(&bytes, addr, label)
+    }
+
+    /// One catalog file's bytes parsed as its entries, in file order.
+    fn catalog_lines(bytes: &[u8], addr: &[u8], label: &[u8]) -> Result<Vec<CatalogLine>, i32> {
         let mut rows: Vec<CatalogLine> = Vec::new();
-        for (i, raw) in crate::discovery::sh_lines(&bytes).iter().enumerate() {
+        for (i, raw) in crate::discovery::sh_lines(bytes).iter().enumerate() {
             let line = crate::discovery::trim(raw.strip_suffix(b"\r").unwrap_or(raw));
             if line.is_empty() || line.first() == Some(&b'#') {
                 continue;
@@ -1351,10 +1364,11 @@ impl P<'_> {
         }
     }
 
-    /// One configured catalog as search reads it: its folder, or its cached repository at the
-    /// line's pin or the cached clone whose own ref answers its commit. A fetched catalog fetches
-    /// its list only (the whole repository at that commit, which holds its ./ entries too); a
-    /// catalog the cache does not hold carries the reason and the act that fetches it.
+    /// One configured catalog as search reads it: the catalog file at the exact commit of its ref
+    /// or pin, from the list cache keyed by the catalog source and commit, else the shared
+    /// shallow blobless clone keyed by the repository source. A full checkout an install left is
+    /// read too, so a held tree's readiness stays as it ships. A catalog the cache does not hold
+    /// carries the reason and the act that fetches it.
     fn configured_view(
         &self,
         row: &CatalogRow,
@@ -1373,134 +1387,176 @@ impl P<'_> {
             default: row.default,
             workspace_local: false,
         };
-        let (root, origin) = match Self::catalog_address(&row.source, &row.pin, label)? {
+        let address = Self::catalog_address(&row.source, &row.pin, label)?;
+        match &address {
             Catalog::Local(p) => {
-                let root = if source::is_absolute(&p) {
-                    p
+                let root = if source::is_absolute(p) {
+                    p.clone()
                 } else {
-                    q(&[&self.d.root, b"/", &p])
+                    q(&[&self.d.root, b"/", p])
                 };
                 if !is_dir(&root) {
                     view.note = q(&[b"the catalog folder cannot be read: ", &row.source]);
                     return Ok(view);
                 }
-                (root, Origin::Local)
+                view.root = Some(root.clone());
+                view.origin = Origin::Local;
+                let file = q(&[&root, b"/catalog"]);
+                if is_file(&file) {
+                    match Self::catalog_file(&file, &row.source, label) {
+                        Ok(entries) => view.entries = entries,
+                        Err(_) => {
+                            view.note = q(&[b"its catalog file cannot be read: ", &row.source]);
+                            view.failed = true;
+                            view.root = None;
+                            return Ok(view);
+                        }
+                    }
+                } else {
+                    let mut entries: Vec<CatalogLine> = Vec::new();
+                    for n in names(&root).unwrap_or_default() {
+                        if n.first() == Some(&b'.') {
+                            continue;
+                        }
+                        let folder = q(&[&root, b"/", &n]);
+                        if is_dir(&folder) && is_file(&q(&[&folder, b"/manifest"])) {
+                            let source = q(&[b"./", &n]);
+                            entries.push(CatalogLine {
+                                name: n,
+                                source,
+                                desc: Vec::new(),
+                            });
+                        }
+                    }
+                    entries.sort_by(|a, b| a.name.cmp(&b.name));
+                    view.entries = entries;
+                }
+                Ok(view)
             }
+            Catalog::GitHub {
+                path,
+                reference,
+                pin,
+                ..
+            } => {
+                let Some(read) = self.catalog_list_view(&address, &row.source, label, fetch)?
+                else {
+                    view.note = Self::not_cached(pin);
+                    return Ok(view);
+                };
+                view.origin = Origin::GitHub {
+                    path: path.clone(),
+                    reference: reference.clone(),
+                    commit: read.commit.clone(),
+                };
+                view.commit = read.commit;
+                view.entries = read.entries;
+                view.root = read.root;
+                Ok(view)
+            }
+            Catalog::Git { pin, .. } => {
+                let Some(read) = self.catalog_list_view(&address, &row.source, label, fetch)?
+                else {
+                    view.note = Self::not_cached(pin);
+                    return Ok(view);
+                };
+                view.commit = read.commit;
+                view.entries = read.entries;
+                view.root = read.root;
+                view.origin = Origin::Git;
+                Ok(view)
+            }
+        }
+    }
+
+    fn not_cached(pin: &[u8]) -> Vec<u8> {
+        if pin.is_empty() {
+            b"not cached".to_vec()
+        } else {
+            q(&[b"not cached at its pin ", pin])
+        }
+    }
+
+    /// A fetched catalog's one catalog file at its exact commit, or the cache's copy of it; the
+    /// full checkout root an install left for readiness, when one exists. Err is the refusal.
+    fn catalog_list_view(
+        &self,
+        address: &Catalog,
+        source: &[u8],
+        label: &[u8],
+        fetch: bool,
+    ) -> Result<Option<CatalogRead>, i32> {
+        let (url, sub, reference, pin) = match address {
             Catalog::GitHub {
                 url,
                 sub,
                 reference,
-                path,
                 pin,
-            } => {
-                let f = if fetch {
-                    match git::fetch(&url, &sub, &reference, &pin, &self.d.root) {
-                        Ok(f) => f,
-                        Err((_, e)) => {
-                            view.note = e;
-                            view.failed = true;
-                            return Ok(view);
-                        }
-                    }
-                } else if !pin.is_empty() {
-                    match git::lookup(&url, &sub, &pin, &self.d.root) {
-                        Some(f) => f,
-                        None => {
-                            view.note = q(&[b"not cached at its pin ", &pin]);
-                            return Ok(view);
-                        }
-                    }
-                } else {
-                    match git::cached(&url, &sub, &reference, &self.d.root) {
-                        Some(f) => f,
-                        None => {
-                            view.note = b"not cached".to_vec();
-                            return Ok(view);
-                        }
-                    }
-                };
-                let commit = f.commit.clone();
-                view.commit = commit.clone();
-                (
-                    f.root,
-                    Origin::GitHub {
-                        path,
-                        reference,
-                        commit,
-                    },
-                )
-            }
+                ..
+            } => (
+                url.as_slice(),
+                sub.as_slice(),
+                reference.as_slice(),
+                pin.as_slice(),
+            ),
             Catalog::Git {
                 url,
                 reference,
                 pin,
-            } => {
-                let f = if fetch {
-                    match git::fetch(&url, b"", &reference, &pin, &self.d.root) {
-                        Ok(f) => f,
-                        Err((_, e)) => {
-                            view.note = e;
-                            view.failed = true;
-                            return Ok(view);
-                        }
-                    }
-                } else if !pin.is_empty() {
-                    match git::lookup(&url, b"", &pin, &self.d.root) {
-                        Some(f) => f,
-                        None => {
-                            view.note = q(&[b"not cached at its pin ", &pin]);
-                            return Ok(view);
-                        }
-                    }
-                } else {
-                    match git::cached(&url, b"", &reference, &self.d.root) {
-                        Some(f) => f,
-                        None => {
-                            view.note = b"not cached".to_vec();
-                            return Ok(view);
-                        }
-                    }
-                };
-                view.commit = f.commit.clone();
-                (f.root, Origin::Git)
+            } => (
+                url.as_slice(),
+                b"".as_slice(),
+                reference.as_slice(),
+                pin.as_slice(),
+            ),
+            Catalog::Local(_) => return Ok(None),
+        };
+        let list = if fetch {
+            match git::catalog_fetch(url, sub, reference, pin, source, &self.d.root) {
+                Ok(l) => Some(l),
+                Err((rc, e)) => return Err(refuse(rc, &e)),
+            }
+        } else {
+            match git::catalog_cached(url, sub, reference, pin, source, &self.d.root) {
+                Ok(l) => l,
+                Err((rc, e)) => return Err(refuse(rc, &e)),
             }
         };
-        view.root = Some(root.clone());
-        view.origin = origin;
-        let file = q(&[&root, b"/catalog"]);
-        if is_file(&file) {
-            match Self::catalog_file(&file, &row.source, label) {
-                Ok(entries) => view.entries = entries,
-                Err(_) => {
-                    view.note = q(&[b"its catalog file cannot be read: ", &row.source]);
-                    view.failed = true;
-                    view.root = None;
-                    return Ok(view);
-                }
-            }
-        } else if matches!(view.origin, Origin::Local) {
-            let mut entries: Vec<CatalogLine> = Vec::new();
-            for n in names(&root).unwrap_or_default() {
-                if n.first() == Some(&b'.') {
-                    continue;
-                }
-                let folder = q(&[&root, b"/", &n]);
-                if is_dir(&folder) && is_file(&q(&[&folder, b"/manifest"])) {
-                    let source = q(&[b"./", &n]);
-                    entries.push(CatalogLine {
-                        name: n,
-                        source,
-                        desc: Vec::new(),
-                    });
-                }
-            }
-            entries.sort_by(|a, b| a.name.cmp(&b.name));
-            view.entries = entries;
-        } else {
-            view.note = q(&[b"it holds no catalog file: ", &row.source]);
-            view.root = None;
+        if let Some(l) = list {
+            let entries = Self::catalog_lines(&l.bytes, source, label)?;
+            let root = git::lookup(url, sub, &l.commit, &self.d.root).map(|f| f.root);
+            return Ok(Some(CatalogRead {
+                commit: l.commit,
+                entries,
+                root,
+            }));
         }
-        Ok(view)
+        let full = if !pin.is_empty() {
+            git::lookup(url, sub, pin, &self.d.root)
+        } else {
+            git::cached(url, sub, reference, &self.d.root)
+        };
+        let Some(f) = full else {
+            return Ok(None);
+        };
+        let file = q(&[&f.root, b"/catalog"]);
+        if !is_file(&file) {
+            return Err(refuse(
+                1,
+                &q(&[
+                    label,
+                    b": the catalog '",
+                    source,
+                    b"' holds no catalog file",
+                ]),
+            ));
+        }
+        let entries = Self::catalog_file(&file, source, label)?;
+        Ok(Some(CatalogRead {
+            commit: f.commit,
+            entries,
+            root: Some(f.root),
+        }))
     }
 
     /// The local catalog first, the configured catalogs in file order, then the official: the

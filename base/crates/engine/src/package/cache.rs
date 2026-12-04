@@ -423,6 +423,51 @@ fn fetch_into(
     })
 }
 
+/// A catalog file's size cap: the list is one small text file, read before its contents and
+/// refused over this bound, so a catalog cannot make the selection side hold a large payload.
+pub(crate) const MAX_CATALOG: u64 = 1_048_576;
+
+/// A catalog list's cache file, keyed by the catalog source and its exact commit, apart from the
+/// shared partial clone (keyed by the repository source) and the picked tree (its own key).
+pub(crate) fn list_path(
+    source: &[u8],
+    commit: &[u8],
+    ws: &[u8],
+) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+    let cache = root(ws)?;
+    Ok(q(&[
+        &cache,
+        b"/lists/",
+        &ctx_storage::sha256::hex(source),
+        b"/",
+        commit,
+        b"/catalog",
+    ]))
+}
+
+/// The cached catalog file at one source and exact commit, None when the cache holds none or the
+/// file is over the cap (a write never stores one, a tampered file is not read).
+pub(crate) fn list_read(source: &[u8], commit: &[u8], ws: &[u8]) -> Option<Vec<u8>> {
+    let p = list_path(source, commit, ws).ok()?;
+    let m = std::fs::metadata(path_of(&p)).ok()?;
+    if !m.is_file() || m.len() > MAX_CATALOG {
+        return None;
+    }
+    std::fs::read(path_of(&p)).ok()
+}
+
+/// Store one catalog file under its source and exact commit; a file over the cap is never written.
+pub(crate) fn list_write(source: &[u8], commit: &[u8], bytes: &[u8], ws: &[u8]) -> bool {
+    if bytes.len() as u64 > MAX_CATALOG {
+        return false;
+    }
+    let Ok(p) = list_path(source, commit, ws) else {
+        return false;
+    };
+    let dir = &p[..p.len() - b"/catalog".len()];
+    mkdir_p(dir) && std::fs::write(path_of(&p), bytes).is_ok()
+}
+
 /// The newest cached archive tree at one source, None when the cache holds none: search and info
 /// read an archive's content from what the cache holds, with no download, and name the sha256 it
 /// was cached under. A source carrying its own sha256 reads through `lookup` instead.

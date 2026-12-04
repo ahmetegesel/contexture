@@ -374,6 +374,395 @@ pub(crate) fn lookup(url: &[u8], sub: &[u8], pin: &[u8], ws: &[u8]) -> Option<Fe
     at(tree, sub, pin.to_vec(), url).ok()
 }
 
+/// One catalog list read: the catalog file's bytes and the exact commit they were read at.
+pub(crate) struct CatalogList {
+    pub bytes: Vec<u8>,
+    pub commit: Vec<u8>,
+}
+
+fn commit_hex(c: &[u8]) -> bool {
+    matches!(c.len(), 40 | 64) && c.iter().all(u8::is_ascii_hexdigit)
+}
+
+fn trimmed(b: &[u8]) -> &[u8] {
+    let b = b.strip_suffix(b"\n").unwrap_or(b);
+    b.strip_suffix(b"\r").unwrap_or(b)
+}
+
+/// The shared metadata clone's folder: keyed by the repository source and the exact commit, one
+/// clone per repository and commit serving every catalog and every picked folder under it.
+fn meta_clone(cache: &[u8], url: &[u8], commit: &[u8], name: &[u8]) -> Vec<u8> {
+    q(&[
+        cache,
+        b"/git/meta/",
+        &ctx_storage::sha256::hex(url),
+        b"/",
+        commit,
+        b"/",
+        name,
+    ])
+}
+
+/// The newest metadata clone of a repository whose own ref answers its commit; an empty reference
+/// accepts the newest clone. None when the cache holds no such clone.
+fn meta_commit(cache: &[u8], url: &[u8], reference: &[u8], name: &[u8]) -> Option<Vec<u8>> {
+    let keydir = q(&[cache, b"/git/meta/", &ctx_storage::sha256::hex(url)]);
+    let mut commits: Vec<Vec<u8>> = names(&keydir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.'))
+        .filter(|c| is_dir(&q(&[&keydir, b"/", c, b"/", name, b"/.git"])))
+        .collect();
+    commits.sort_by(|a, b| {
+        let when = |c: &Vec<u8>| {
+            std::fs::metadata(path_of(&q(&[&keydir, b"/", c, b"/", name])))
+                .and_then(|m| m.modified())
+                .ok()
+        };
+        when(b).cmp(&when(a)).then(b.cmp(a))
+    });
+    for commit in commits {
+        if !reference.is_empty() && !ref_answers(&keydir, &commit, name, reference) {
+            continue;
+        }
+        return Some(commit);
+    }
+    None
+}
+
+/// The one catalog file at the addressed folder and exact commit: its size first, refused over the
+/// cap naming the size and the catalog, its bytes only after; no extension file is read.
+fn read_catalog(
+    repo: &[u8],
+    commit: &[u8],
+    sub: &[u8],
+    source: &[u8],
+) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+    let rel = if sub.is_empty() {
+        b"catalog".to_vec()
+    } else {
+        q(&[sub, b"/catalog"])
+    };
+    let spec = q(&[commit, b":", &rel]);
+    let (rc, out) = git(
+        Some(repo),
+        &[b"cat-file".as_slice(), b"-s".as_slice(), &spec],
+    )?;
+    if rc != 0 {
+        return Err((
+            1,
+            q(&[
+                b"the catalog '",
+                source,
+                b"' holds no catalog file at its addressed folder",
+            ]),
+        ));
+    }
+    let size = std::str::from_utf8(trimmed(&out))
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok());
+    let Some(size) = size else {
+        return Err((
+            2,
+            q(&[b"the catalog '", source, b"' file size cannot be read"]),
+        ));
+    };
+    if size > super::cache::MAX_CATALOG {
+        return Err((
+            1,
+            q(&[
+                b"the catalog '",
+                source,
+                b"' file is ",
+                size.to_string().as_bytes(),
+                b" bytes, over the 1 MiB limit; a catalog file is capped at 1 MiB",
+            ]),
+        ));
+    }
+    let (rc, out) = git(
+        Some(repo),
+        &[b"cat-file".as_slice(), b"blob".as_slice(), &spec],
+    )?;
+    if rc != 0 {
+        return Err((2, q(&[b"the catalog '", source, b"' file cannot be read"])));
+    }
+    Ok(out)
+}
+
+/// Clone a catalog's repository shallow and blobless into the shared metadata cache, no checkout,
+/// at the reference or the pin. The exact commit is resolved and a pin verified; a host that
+/// ignores the filter still gives a shallow clone whose tree holds that repository's files.
+fn clone_meta(
+    cache: &[u8],
+    keydir: &[u8],
+    url: &[u8],
+    reference: &[u8],
+    pin: &[u8],
+    name: &[u8],
+) -> Result<Fetched, (i32, Vec<u8>)> {
+    if !mkdir_p(&q(&[cache, b"/tmp"])) {
+        return Err((
+            2,
+            b"the extension cache's scratch folder cannot be written".to_vec(),
+        ));
+    }
+    let pid = std::process::id().to_string();
+    let stage = mktemp_dir(&q(&[cache, b"/tmp/git.", pid.as_bytes(), b"."])).ok_or_else(|| {
+        (
+            2,
+            b"cannot make a scratch folder in the extension cache".to_vec(),
+        )
+    })?;
+    let repo = q(&[&stage, b"/repo"]);
+    let at_commit = commit_hex(reference);
+    let mut args: Vec<&[u8]> = vec![
+        b"clone",
+        b"--quiet",
+        b"--filter=blob:none",
+        b"--depth",
+        b"1",
+        b"--no-checkout",
+    ];
+    if !reference.is_empty() && !at_commit {
+        args.push(b"--branch");
+        args.push(reference);
+    }
+    args.push(b"--");
+    args.push(url);
+    args.push(&repo);
+    let fail = |stage: &[u8], rc: i32| {
+        remove_tree(stage);
+        (
+            2,
+            q(&[
+                b"the catalog source could not be fetched (git exit ",
+                rc.to_string().as_bytes(),
+                b"): ",
+                url,
+                b"; check the URL and your git credentials",
+            ]),
+        )
+    };
+    let (rc, _) = match git(None, &args) {
+        Ok(a) => a,
+        Err(e) => {
+            remove_tree(&stage);
+            return Err(e);
+        }
+    };
+    if rc != 0 {
+        return Err(fail(&stage, rc));
+    }
+    let rev = |spec: &[u8]| -> Result<Option<Vec<u8>>, (i32, Vec<u8>)> {
+        match git(
+            Some(&repo),
+            &[
+                b"rev-parse".as_slice(),
+                b"--verify".as_slice(),
+                b"--quiet".as_slice(),
+                spec,
+            ],
+        ) {
+            Ok((0, out)) => Ok(commit_of(&out)),
+            Ok(_) => Ok(None),
+            Err(e) => Err(e),
+        }
+    };
+    let fetch_one = |spec: &[u8]| -> Result<Option<Vec<u8>>, (i32, Vec<u8>)> {
+        let (rc, _) = git(
+            Some(&repo),
+            &[
+                b"fetch".as_slice(),
+                b"--quiet".as_slice(),
+                b"--depth".as_slice(),
+                b"1".as_slice(),
+                b"--filter=blob:none".as_slice(),
+                b"origin".as_slice(),
+                spec,
+            ],
+        )?;
+        if rc != 0 {
+            return Ok(None);
+        }
+        rev(b"FETCH_HEAD^{commit}")
+    };
+    let local = if !reference.is_empty() && !at_commit {
+        rev(&q(&[reference, b"^{commit}"]))?
+    } else if reference.is_empty() {
+        rev(b"HEAD^{commit}")?
+    } else {
+        None
+    };
+    let commit = match local {
+        Some(c) if pin.is_empty() || c.as_slice() == pin => c,
+        _ => {
+            let spec = if !pin.is_empty() {
+                pin
+            } else if !reference.is_empty() {
+                reference
+            } else {
+                b"HEAD".as_slice()
+            };
+            let Some(c) = fetch_one(spec)? else {
+                remove_tree(&stage);
+                let e = if pin.is_empty() {
+                    q(&[b"the catalog source holds no ref '", reference, b"': ", url])
+                } else {
+                    q(&[
+                        b"the catalog source no longer holds the pinned commit ",
+                        pin,
+                        b": ",
+                        url,
+                    ])
+                };
+                return Err((1, e));
+            };
+            if !pin.is_empty() && c.as_slice() != pin {
+                remove_tree(&stage);
+                return Err((
+                    1,
+                    q(&[
+                        b"the catalog source no longer holds the pinned commit ",
+                        pin,
+                        b": ",
+                        url,
+                    ]),
+                ));
+            }
+            c
+        }
+    };
+    let tree = meta_clone(cache, url, &commit, name);
+    if !is_dir(&tree) {
+        if !mkdir_p(&q(&[keydir, b"/", &commit])) {
+            remove_tree(&stage);
+            return Err((
+                2,
+                b"the extension cache's git folder cannot be written".to_vec(),
+            ));
+        }
+        match std::fs::rename(path_of(&repo), path_of(&tree)) {
+            Ok(()) => {}
+            Err(_) if is_dir(&tree) => {}
+            Err(_) => {
+                remove_tree(&stage);
+                return Err((
+                    2,
+                    b"cannot move the catalog's clone into the extension cache".to_vec(),
+                ));
+            }
+        }
+    }
+    remove_tree(&stage);
+    Ok(Fetched { root: tree, commit })
+}
+
+/// Read a catalog's list for the selection side: the exact commit at the ref or pin, the one
+/// catalog file, the list cache under the catalog source and commit, the shared shallow blobless
+/// clone under the repository source. No extension tree and no history is fetched.
+pub(crate) fn catalog_fetch(
+    url: &[u8],
+    sub: &[u8],
+    reference: &[u8],
+    pin: &[u8],
+    source: &[u8],
+    ws: &[u8],
+) -> Result<CatalogList, (i32, Vec<u8>)> {
+    if !reference.is_empty() && !ref_ok(reference) {
+        return Err((
+            1,
+            q(&[b"the catalog source's ref '", reference, b"' is malformed"]),
+        ));
+    }
+    let Some(name) = url_name(url) else {
+        return Err((1, q(&[b"the catalog source names no repository: ", url])));
+    };
+    let cache = super::cache::root(ws)?;
+    if !pin.is_empty() {
+        if let Some(bytes) = super::cache::list_read(source, pin, ws) {
+            return Ok(CatalogList {
+                bytes,
+                commit: pin.to_vec(),
+            });
+        }
+        let repo = meta_clone(&cache, url, pin, &name);
+        if is_dir(&q(&[&repo, b"/.git"])) {
+            let bytes = read_catalog(&repo, pin, sub, source)?;
+            super::cache::list_write(source, pin, &bytes, ws);
+            return Ok(CatalogList {
+                bytes,
+                commit: pin.to_vec(),
+            });
+        }
+    } else if let Some(commit) = meta_commit(&cache, url, reference, &name) {
+        if let Some(bytes) = super::cache::list_read(source, &commit, ws) {
+            return Ok(CatalogList { bytes, commit });
+        }
+        let repo = meta_clone(&cache, url, &commit, &name);
+        let bytes = read_catalog(&repo, &commit, sub, source)?;
+        super::cache::list_write(source, &commit, &bytes, ws);
+        return Ok(CatalogList { bytes, commit });
+    }
+    let keydir = q(&[&cache, b"/git/meta/", &ctx_storage::sha256::hex(url)]);
+    let f = clone_meta(&cache, &keydir, url, reference, pin, &name)?;
+    let bytes = read_catalog(&f.root, &f.commit, sub, source)?;
+    super::cache::list_write(source, &f.commit, &bytes, ws);
+    Ok(CatalogList {
+        bytes,
+        commit: f.commit,
+    })
+}
+
+/// Read a catalog's list from the cache alone, None when the cache holds neither the list nor a
+/// metadata clone at the ref or pin. No git run reaches the network.
+pub(crate) fn catalog_cached(
+    url: &[u8],
+    sub: &[u8],
+    reference: &[u8],
+    pin: &[u8],
+    source: &[u8],
+    ws: &[u8],
+) -> Result<Option<CatalogList>, (i32, Vec<u8>)> {
+    if !reference.is_empty() && !ref_ok(reference) {
+        return Err((
+            1,
+            q(&[b"the catalog source's ref '", reference, b"' is malformed"]),
+        ));
+    }
+    let Some(name) = url_name(url) else {
+        return Err((1, q(&[b"the catalog source names no repository: ", url])));
+    };
+    let cache = super::cache::root(ws)?;
+    if !pin.is_empty() {
+        if let Some(bytes) = super::cache::list_read(source, pin, ws) {
+            return Ok(Some(CatalogList {
+                bytes,
+                commit: pin.to_vec(),
+            }));
+        }
+        let repo = meta_clone(&cache, url, pin, &name);
+        if is_dir(&q(&[&repo, b"/.git"])) {
+            let bytes = read_catalog(&repo, pin, sub, source)?;
+            super::cache::list_write(source, pin, &bytes, ws);
+            return Ok(Some(CatalogList {
+                bytes,
+                commit: pin.to_vec(),
+            }));
+        }
+        return Ok(None);
+    }
+    let Some(commit) = meta_commit(&cache, url, reference, &name) else {
+        return Ok(None);
+    };
+    if let Some(bytes) = super::cache::list_read(source, &commit, ws) {
+        return Ok(Some(CatalogList { bytes, commit }));
+    }
+    let repo = meta_clone(&cache, url, &commit, &name);
+    let bytes = read_catalog(&repo, &commit, sub, source)?;
+    super::cache::list_write(source, &commit, &bytes, ws);
+    Ok(Some(CatalogList { bytes, commit }))
+}
+
 /// Fetch one git source: an existing clone at the given pin reads from the cache with no git run;
 /// otherwise the source is cloned to a private cache stage, its ref resolved (or its pin
 /// verified), that commit checked out, and the clone moved under git/<source sha256>/<commit>.

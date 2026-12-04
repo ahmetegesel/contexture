@@ -556,7 +556,7 @@ describe('extension search and info: every catalog, the cache, and the fetch', (
     expect(wet.stdout).toContain('catpkg2@one');
     expect(wet.stdout).toContain('offpkg@official');
     expect(wet.stdout).toContain('extsrc@one [not installed] [not cached]');
-    expect(wet.stdout).toContain('search: 4 entries (3 held, 1 not cached)');
+    expect(wet.stdout).toContain('search: 4 entries (0 held, 4 not cached)');
     expect(existsSync(join(cache(sb), 'git'))).toBe(true);
   });
 
