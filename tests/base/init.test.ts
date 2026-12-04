@@ -65,8 +65,9 @@ suite('ctx init: the fresh workspace', () => {
     expect(loader).toContain('ctx compose');
     expect(loader).not.toContain('.contexture/ctx');
 
-    expect(configText(sb).split('\n').slice(0, 2)).toEqual([
+    expect(configText(sb).split('\n').slice(0, 3)).toEqual([
       'record.format: 1',
+      `record.written-by: ${VERSION}`,
       `catalog.official: ahmetegesel/contexture/extensions@v${VERSION}`,
     ]);
     for (const rel of [
@@ -266,6 +267,7 @@ suite('ctx init: the flags and the pause', () => {
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('dry-run');
     expect(r.stdout).toContain('record.format: 1');
+    expect(r.stdout).toContain(`record.written-by: ${VERSION}`);
     expect(treeState(sb)).toBe(before);
   });
 

@@ -381,6 +381,7 @@ describe.concurrent('the configuration owner: schema discovery, driver collision
       'search.timeout',
       'run.filter-prefer',
       'record.format',
+      'record.written-by',
       'storage.driver',
       'storage.sync_mode',
       'storage.root',
@@ -500,7 +501,7 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     const mine = await run(sb, ['config', 'get', 'storage.mine']);
     expect([mine.code, mine.stderr]).toEqual([1, "ctx config: error: unknown configuration key 'storage.mine' (ERR_SCHEMA_VIOLATION)\n"]);
     const all = await run(sb, ['config', 'schema', '--json']);
-    expect(JSON.parse(all.stdout).schemas.map((s: { namespace: string; keys: { key: string }[] }) => `${s.namespace}:${s.keys.map((k) => k.key).join(',')}`)).toEqual(['search:timeout', 'run:filter-prefer', 'record:format', 'storage:driver', 'catalog:official']);
+    expect(JSON.parse(all.stdout).schemas.map((s: { namespace: string; keys: { key: string }[] }) => `${s.namespace}:${s.keys.map((k) => k.key).join(',')}`)).toEqual(['search:timeout', 'run:filter-prefer', 'record:format,written-by', 'storage:driver', 'catalog:official']);
     expect((await run(sb, ['config', 'load'])).stdout).toBe(`search.timeout: 10 (default)\nrecord.format: 1\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\n`);
   });
 

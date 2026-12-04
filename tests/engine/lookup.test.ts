@@ -62,16 +62,19 @@ describe('the shared drawer lookup', () => {
 });
 
 describe('the format gate', () => {
-  it('serves a format 0 drawer to ctx migrate alone, the stub answering rc 2', async () => {
+  it('serves a format 0 drawer to ctx migrate alone, its format 0 step planned and refused', async () => {
     const sb = stage('posix', 'lookup-format-zero');
     put(join(sb, '.contexture/ctx'), '#!/bin/sh\n', 0o755);
     const help = await run(sb, ['help']);
     expect(help.code).toBe(1);
     expect(help.stderr).toContain('shell-era drawer (record format 0)');
     expect(help.stderr).toContain('ctx migrate');
+    const plan = await run(sb, ['migrate', '--dry-run']);
+    expect([plan.code, plan.stderr]).toEqual([0, '']);
+    expect(plan.stdout).toContain('step format-0: [not built in this ctx yet]');
     const migrate = await run(sb, ['migrate']);
     expect(migrate.code).toBe(2);
-    expect(migrate.stderr).toContain('not built into this ctx yet');
+    expect(migrate.stderr).toContain('format 0 step is not built into this ctx yet');
     const version = await run(sb, ['--version']);
     expect(version.code).toBe(0);
   });
@@ -84,12 +87,12 @@ describe('the format gate', () => {
     expect(r.stderr).toContain('ctx migrate');
   });
 
-  it('refuses a format newer than this ctx reads, naming it', async () => {
+  it('refuses a format newer than this ctx reads, naming it and the ctx that wrote it', async () => {
     const sb = stage('posix', 'lookup-format-newer');
-    writeFileSync(join(sb, '.contexture/config'), 'record.format: 2\n');
+    writeFileSync(join(sb, '.contexture/config'), 'record.format: 2\nrecord.written-by: 0.99.0\n');
     const r = await run(sb, ['help']);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("record.format is 2");
+    expect(r.stderr).toContain("record.format is 2, written by ctx 0.99.0");
     expect(r.stderr).toContain('update ctx');
     expect(r.stderr).toContain('ERR_INVALID_TRANSITION');
   });

@@ -405,6 +405,16 @@ write	scratch	base/crates/storage/src/tool.rs	a tool's held scratch trees remove
 write	scratch	base/crates/storage/src/tool.rs	a tool's held scratch trees removed (remove_scratch), then the drawer's scratch folder it made when empty	let _ = std::fs::remove_dir(path_of(&d));
 write	helper	base/crates/storage/src/tool.rs	the body of run_files, a helper whose every call is listed as its caller's write	File::create(path_of(out)),
 write	helper	base/crates/storage/src/tool.rs	the body of run_files, a helper whose every call is listed as its caller's write	File::create(path_of(err)),
+write	scratch	base/crates/engine/src/migrate.rs	the migration's resume state folder .contexture/tmp/migrate/state and its steps folder, kept by a failure and cleared by a success	if !mkdir_p(&steps) {
+write	scratch	base/crates/engine/src/migrate.rs	one completed step's stamp under the migration's resume state, naming the ctx version and the run time	std::fs::write(path_of(&q(&[&steps, b"/", step.id()])), body).is_ok()
+write	scratch	base/crates/engine/src/migrate.rs	the migration's resume state folder made when the backup path is recorded	if mkdir_p(&self.dir) {
+write	scratch	base/crates/engine/src/migrate.rs	the backup path a resume reuses, recorded in the migration's resume state	let _ = std::fs::write(path_of(&q(&[&self.dir, b"/backup"])), q(&[path, b"\n"]));
+write	scratch	base/crates/engine/src/migrate.rs	the migration's resume state removed once every step stamped	let _ = remove_tree(&self.dir);
+write	backups	base/crates/engine/src/migrate.rs	the migration's backup folder .contexture/backups/migrate-<stamp>, holding the configuration and every artifact the plan rewrites	if !mkdir_p(&dir) {
+write	backups	base/crates/engine/src/migrate.rs	the migration backup's MANIFEST naming the ctx, the format, the steps, and the writer of the drawer's configuration, written before any step	if std::fs::write(path_of(&q(&[&dir, b"/MANIFEST"])), manifest).is_err() {
+write	backups	base/crates/engine/src/migrate.rs	the pre-migration workspace configuration copied beside the backup	if std::fs::write(path_of(&q(&[&dir, b"/config.before"])), bytes).is_err() {
+write	backups	base/crates/engine/src/migrate.rs	the parent folder of one artifact copy inside the migration backup	if !mkdir_p(&parent) {
+write	backups	base/crates/engine/src/migrate.rs	one artifact's pre-rewrite bytes copied into the migration backup	if std::fs::write(path_of(&at), &bytes).is_err() {
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's folder, the drawer's lock folder (writer::locked)	let dir = q(&[ctx, b"/tmp/locks"]);
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)",
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock config.lock, its one name (writer::locked)	let lock = q(&[&dir, b"/config.lock"]);
@@ -592,3 +602,5 @@ write	overlay	base/crates/engine/src/init.rs	the preserved loader removed when t
 write	scratch	base/crates/engine/src/init.rs	the init stage removed when the build, compose, or an extension fails	let _ = remove_tree(&stage.root);
 write	overlay	base/crates/engine/src/init.rs	the drawer removed when init created it and the run failed	let _ = remove_tree(&q(&[&target, b"/.contexture"]));
 write	scratch	base/crates/engine/src/init.rs	the landed init stage removed once the workspace stands	let _ = remove_tree(&stage.root); // the landed stage
+launch	resolver	base/crates/engine/src/migrate.rs	the migration's storage freeze: move-state read, move-freeze taken with the configured driver as its target, and move-release, through the placed resolver in the caller entry signal state	let mut c = Command::new(path_of(resolver));
+launch	resolver	base/crates/engine/src/migrate.rs	the resolver's answer read for the migration freeze state, take, and release	c.output()
