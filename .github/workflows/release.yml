@@ -68,6 +68,15 @@ jobs:
       - name: assemble the archive
         working-directory: tests
         run: bun run release:archive ${{ matrix.triple }} ../target/${{ matrix.triple }}/release/ctx ../dist
+      - name: place the bare binary beside the archive
+        run: |
+          cp "target/${{ matrix.triple }}/release/ctx" "dist/contexture-${{ matrix.triple }}"
+          cd dist
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "contexture-${{ matrix.triple }}" >> SHA256SUMS
+          else
+            shasum -a 256 "contexture-${{ matrix.triple }}" >> SHA256SUMS
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: contexture-${{ matrix.triple }}
@@ -130,6 +139,15 @@ jobs:
       - name: assemble the archive
         working-directory: tests
         run: bun run release:archive ${{ matrix.triple }} ../target/${{ matrix.triple }}/release/ctx.exe ../dist
+      - name: place the bare binary beside the archive
+        run: |
+          cp "target/${{ matrix.triple }}/release/ctx.exe" "dist/contexture-${{ matrix.triple }}.exe"
+          cd dist
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS
+          else
+            shasum -a 256 "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS
+          fi
       - name: smoke the archive
         working-directory: tests
         run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.tar.gz
@@ -152,6 +170,8 @@ jobs:
       NOTES: |
         The native ctx for each platform: run install.sh (see the README), or download the archive for your platform with SHA256SUMS, check the sum, and follow the Updating guide in docs/adoption.md. What changed is in CHANGELOG.md.
 
+        Each platform also carries its bare ctx binary beside the archive (contexture-<triple>, contexture-<triple>.exe on Windows); install.sh downloads that asset from releases/latest/download, checks it against SHA256SUMS, and places it on the PATH.
+
         - macOS arm64 (aarch64-apple-darwin): verified, the whole suite on this platform
         - macOS x86_64 (x86_64-apple-darwin): unverified, built but never run by a test
         - Linux x86_64 (x86_64-unknown-linux-musl, static): unverified, built but never run by a test
@@ -168,6 +188,16 @@ jobs:
           for d in dist/*/; do (cd "$d" && sha256sum -c SHA256SUMS); done
           cat dist/*/SHA256SUMS | sort -k 2 > SHA256SUMS
           cat SHA256SUMS
+      - name: collect the bare binaries beside the archives
+        run: |
+          mkdir -p bare
+          for d in dist/*/; do
+            for f in "$d"contexture-*; do
+              case "$f" in *.tar.gz) continue ;; esac
+              cp "$f" bare/
+            done
+          done
+          ls -l bare
       - name: the notes name each Windows asset present or its absence and run
         run: |
           {
@@ -181,7 +211,7 @@ jobs:
             done
           } > NOTES.md
           cat NOTES.md
-      - name: a draft Release with every archive and SHA256SUMS attached
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file NOTES.md dist/*/contexture-*.tar.gz SHA256SUMS
+      - name: a draft Release with every archive, its bare binary, and SHA256SUMS attached
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file NOTES.md dist/*/contexture-*.tar.gz bare/* SHA256SUMS
       - name: the Release published once every asset is attached
         run: gh release edit "$GITHUB_REF_NAME" --draft=false

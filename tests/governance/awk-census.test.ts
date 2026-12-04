@@ -36,7 +36,9 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
     const files = censusFiles();
     const withSub = files.filter((f) => text(f).includes('sub('));
     expect(files.length).toBeGreaterThan(97);
-    expect(withSub.length).toBeGreaterThanOrEqual(14);
+    // the floor drops with the machine installer's tag parsing: it reads the release's sums
+    // directly and keeps no substitution-heavy resolver
+    expect(withSub.length).toBeGreaterThanOrEqual(12);
     const r = await census(withSub);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');

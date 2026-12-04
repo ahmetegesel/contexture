@@ -34,10 +34,6 @@
 # listed line or a removed writer updates this table in the same change.
 # names
 scratch	install.sh	df_out	assigned $2
-scratch	install.sh	entry	assigned $stage_dir/payload/.contexture/*
-scratch	install.sh	pdir	assigned $stage_dir/payload/.contexture/catalog/*
-scratch	install.sh	scand	assigned $target_dir/.contexture/tmp/install.$$.$si
-scratch	install.sh	stage_dir	assigned $(mktemp -d $target_dir/.contexture/tmp/install.$$.XXXXXX 2>/dev/null)
 scratch	extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	RUN_DIR	assigned $(mktemp -d $SCRATCH_BASE/ast-doc-index.XXXXXX 2>/dev/null)
 scratch	extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	SCRATCH_BASE	assigned ${CTX_SCRATCH_ROOT:-$DRAWER/.contexture/tmp}
 scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_MOUNT	assigned $DOCS_SCRATCH/corpus
@@ -58,11 +54,10 @@ scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/d
 scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	ds_base	assigned ${TMPDIR:-/tmp}
 scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	FIXTURE_DIR	assigned $DOCS_SCRATCH/matrix
 from	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	DOCS_SCRATCH	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh
-operand	install.sh	download_file:2	download_file writes the download into the file its caller names, the release archive in the install stage
+operand	install.sh	download_file:2	download_file writes the download into the file its caller names, the machine installer's staged asset and SHA256SUMS in the bin folder
 operand	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_delta_decode:2	docs_delta_decode writes the left-out spellings into the docs scratch list its caller names, the docs scratch unread list by default
 operand	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_engine:5	docs_engine writes the edit engine's answer into the docs scratch file its caller names
 operand	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_read_doc:3	docs_read_doc writes the document into the docs scratch file its caller names
-bound	install.sh	archive	the release archive: the download into the install stage, or the --from archive the installer only reads
 # backups
 # config
 # graph
@@ -133,10 +128,15 @@ graph	extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/
 # laws
 # overlay
 # payload
-payload	install.sh	the installer places the drawer code, the catalog, and the loader	      rmdir "$target_dir/.contexture" 2>/dev/null || :
-payload	install.sh	the installer places the drawer code, the catalog, and the loader	    (umask 022 && cp -Rp "$entry/." "$target_dir/.contexture/$ename/") || die 2 "cannot place the $ename entry in the workspace (check the workspace folder's permissions, then retry)"
-payload	install.sh	the installer places the drawer code, the catalog, and the loader	    cp -p "$src_root/base/AGENTS.md" "$target_dir/AGENTS.md" || die 2 "cannot write $target_dir/AGENTS.md"
-payload	install.sh	the installer places the drawer code, the catalog, and the loader	    mv "$entry" "$target_dir/.contexture/$ename" || die 2 "cannot place the $ename entry in the workspace (check the workspace folder's permissions, then retry)"
+payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	mkdir -p "$bin_dir" || die 2 "cannot create the bin folder $bin_dir (check its permissions, then retry)"
+payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	    rm -f "$tmp_asset" 2>/dev/null || :
+payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	    rm -f "$tmp_sum" 2>/dev/null || :
+payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	  cp "$src_asset" "$tmp_asset" || die 2 "cannot stage $asset in $bin_dir (check its permissions and free space, then retry)"
+payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	  download_file "$asset_url" "$tmp_asset" || die 2 "failed to download $asset for $triple from $asset_url; the release has no such asset or the network failed, so pass --from <folder> with a local asset"
+payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	  download_file "$sums_url" "$tmp_sum" || die 2 "failed to download SHA256SUMS from $sums_url"
+payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	  rm -f "$tmp_sum" 2>/dev/null || :
+payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	chmod 0755 "$tmp_asset" || die 2 "cannot make the staged ctx executable in $bin_dir"
+payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	mv -f "$tmp_asset" "$dest" || die 2 "cannot place ctx at $dest (check the bin folder's permissions, then retry)"
 # store
 # tmp-fallback
 tmp-fallback	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	the docs module's scratch falls back to the system temp when the drawer cannot hold it	  ds_base="${TMPDIR:-/tmp}"

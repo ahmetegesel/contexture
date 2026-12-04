@@ -99,8 +99,9 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
     // the floor drops with the storage library's five files (their scratch writes, the fields
-    // engine's and the codec's among them) and the record's native layers before them
-    expect(scratch).toBeGreaterThan(160);
+    // engine's and the codec's among them), the record's native layers before them, and the
+    // machine installer's staging scratch, which left when the old drawer install retired
+    expect(scratch).toBeGreaterThan(120);
     // the store class (a driver's own writes into its namespace roots), the config class (the
     // configuration's locked writer), the laws class (the generated law layer), the overlay class
     // (the package overlay), and the backups class (the sweep, the move, and a driver hook's
@@ -128,8 +129,8 @@ describe.concurrent('the durable write census: every write outside the store lan
     const s = scope(ROOT);
     const table = join(sandbox('durable-twice'), 'table.txt');
     cpSync(TABLE, table);
-    const line = '    cp -p "$src_root/base/AGENTS.md" "$target_dir/AGENTS.md" || die 2 "cannot write $target_dir/AGENTS.md"';
-    const entry = `payload\tinstall.sh\tthe installer places the drawer code, the catalog, and the loader\t${line}`;
+    const line = `mv -f "$tmp_asset" "$dest" || die 2 "cannot place ctx at $dest (check the bin folder's permissions, then retry)"`;
+    const entry = `payload\tinstall.sh\tthe machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename\t${line}`;
     expect(readFileSync(table, 'utf8').split('\n')).toContain(entry);
     appendFileSync(table, `${entry}\n`);
     const r = await census(ROOT, s.files, table);
