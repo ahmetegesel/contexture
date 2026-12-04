@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { put } from '../support/tree';
@@ -27,6 +27,25 @@ const confPath = (sb: string): string => join(sb, '.contexture', 'config');
 const metaRoot = (sb: string, url: string): string => join(cache(sb), 'git', 'meta', key(url));
 const listFile = (sb: string, source: string, commit: string): string =>
   join(cache(sb), 'lists', key(source), commit, 'catalog');
+const pickedTree = (sb: string, source: string, commit: string, name: string): string =>
+  join(cache(sb), 'git', key(source), commit, name);
+
+function dirSize(dir: string): { files: number; bytes: number } {
+  let files = 0;
+  let bytes = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      const s = dirSize(p);
+      files += s.files;
+      bytes += s.bytes;
+    } else {
+      files += 1;
+      if (e.isFile()) bytes += statSync(p).size;
+    }
+  }
+  return { files, bytes };
+}
 
 type Repo = {
   src: string;
@@ -166,11 +185,13 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     expect(existsSync(join(cache(sb), 'lists', key('owner/capcat@v1')))).toBe(false);
   });
 
-  it('a host that ignores the filter falls back to the repository files, and the list still reads only the catalog file', async () => {
+  it('a host that ignores the filter falls back to the repository files, and the install still copies only the picked folder', async () => {
     const base = stage('posix', 'catalog-meta-fallback');
     const fb = makeRepo(base, 'fbcat');
     writeExt(join(fb.src, 'fbpkg'), 'fbpkg');
     writeFileSync(join(fb.src, 'fbpkg', 'payload.bin'), randomBytes(2 * 1024 * 1024));
+    writeExt(join(fb.src, 'otherpkg'), 'otherpkg');
+    writeFileSync(join(fb.src, 'otherpkg', 'payload.bin'), randomBytes(2 * 1024 * 1024));
     put(join(fb.src, 'catalog'), 'fbpkg ./fbpkg A fallback extension\n');
     fb.commit('one');
     fb.tag('v1');
@@ -179,7 +200,8 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     const sb = stage('posix', 'catalog-meta-fallback-sb');
     put(confPath(sb), 'catalog.official: none\ncatalog.fb: owner/fbcat@v1\n');
     const c1 = fb.sha('v1');
-    const r = await run(sb, ['extension', 'search', '--fetch'], { CTX_CACHE: cache(sb), ...fb.env });
+    const env = { CTX_CACHE: cache(sb), ...fb.env };
+    const r = await run(sb, ['extension', 'search', '--fetch'], env);
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain(`catalog fb: owner/fbcat@v1 at ${c1}`);
     expect(r.stdout).toContain('fbpkg@fb [not installed] [not cached]');
@@ -187,6 +209,16 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     expect(readdirSync(clone).filter((n) => n !== '.git')).toEqual([]);
     expect(objects(clone, 'names')).toContain(fb.raw('v1:fbpkg/payload.bin'));
     expect(readFileSync(listFile(sb, 'owner/fbcat@v1', c1))).toEqual(readFileSync(join(fb.src, 'catalog')));
+
+    const source = 'owner/fbcat/fbpkg@v1';
+    const size = dirSize(join(fb.src, 'fbpkg'));
+    const installed = await run(sb, ['extension', 'install', 'fbpkg@fb'], env);
+    expect(installed.code, installed.stderr).toBe(0);
+    expect(installed.stdout).toContain(`  fetch: ${size.files} files, ${size.bytes} bytes\n`);
+    const picked = pickedTree(sb, source, c1, 'fbpkg');
+    expect(existsSync(join(picked, 'manifest'))).toBe(true);
+    expect(existsSync(join(pickedTree(sb, source, c1, 'otherpkg')))).toBe(false);
+    expect(objects(clone, 'names')).toContain(fb.raw('v1:otherpkg/payload.bin'));
   });
 
   it('two catalogs in one repository share the repository clone and keep a list key each, read from the list cache with no clone', async () => {
@@ -227,22 +259,43 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     expect(existsSync(join(cache(sb), 'git'))).toBe(false);
   });
 
-  it('info --fetch fetches the selected entry tree at the list commit, and the next search reads it ready', async () => {
+  it('info --fetch reads only the entry manifest at the list commit, and the install fetches only the picked folder', async () => {
     const sb = stage('posix', 'catalog-meta-info');
     put(confPath(sb), 'catalog.official: none\ncatalog.big: owner/bigcat@v1\n');
     const env = { CTX_CACHE: cache(sb), ...big.env };
     const c1 = big.sha('v1');
+    const source = 'owner/bigcat/bigpkg@v1';
     const list = await run(sb, ['extension', 'search', '--fetch'], env);
     expect(list.code, list.stderr).toBe(0);
     expect(list.stdout).toContain('bigpkg@big [not installed] [not cached]');
+
     const info = await run(sb, ['extension', 'info', 'bigpkg@big', '--fetch'], env);
     expect(info.code, info.stderr).toBe(0);
     expect(info.stdout).toContain('version: 1.0.0');
     expect(info.stdout).toContain(`cached: ${c1}`);
     expect(info.stdout).toContain('status: not installed');
+    const clone = join(metaRoot(sb, 'https://github.com/owner/bigcat'), c1, 'bigcat');
+    expect(readdirSync(clone).filter((n) => n !== '.git')).toEqual([]);
+    const heldNames = objects(clone, 'names');
+    expect(heldNames).toContain(big.raw('v1:bigpkg/manifest'));
+    expect(heldNames).not.toContain(big.raw('v1:bigpkg/payload.bin'));
+    expect(heldNames).not.toContain(big.raw('v1:bigpkg/.contexture/extensions/modules/bigpkg/module'));
+    expect(existsSync(pickedTree(sb, source, c1, 'bigpkg'))).toBe(false);
+    const before = await run(sb, ['extension', 'search'], env);
+    expect(before.code, before.stderr).toBe(0);
+    expect(before.stdout).toContain('bigpkg@big [not installed] [not cached]');
+
+    const size = dirSize(join(big.src, 'bigpkg'));
+    const installed = await run(sb, ['extension', 'install', 'bigpkg@big'], env);
+    expect(installed.code, installed.stderr).toBe(0);
+    expect(installed.stdout).toContain(`  fetch: ${size.files} files, ${size.bytes} bytes\n`);
+    const picked = pickedTree(sb, source, c1, 'bigpkg');
+    expect(readdirSync(picked).sort()).toEqual(['.contexture', 'manifest', 'payload.bin']);
+    expect(readdirSync(clone).filter((n) => n !== '.git')).toEqual([]);
+
     const held = await run(sb, ['extension', 'search'], env);
     expect(held.code, held.stderr).toBe(0);
-    expect(held.stdout).toContain('bigpkg@big (1.0.0, feature) [not installed] [probe: ready]');
+    expect(held.stdout).toContain('bigpkg@big (1.0.0, feature) [installed 1.0.0] [probe: ready]');
     expect(held.stdout).toContain('search: 1 entries (1 held, 0 not cached)');
   });
 
@@ -326,15 +379,21 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     expect(cached.code, cached.stderr).toBe(0);
     expect(cached.stdout).toContain(`catalog u: owner/crosscat at ${c2} (2 entries)`);
     expect(cached.stdout).toContain(`catalog p: owner/crosscat at ${c1} (1 entries)`);
-    // a held full checkout at the pinned commit does not answer the unpinned catalog either
+    // the install leaves a picked tree, not the full checkout of the catalog repository
     const installed = await run(sb, ['extension', 'install', 'apkg@p'], env);
     expect(installed.code, installed.stderr).toBe(0);
+    expect(existsSync(join(pickedTree(sb, 'owner/crosscat/apkg', c1, 'apkg'), 'manifest'))).toBe(
+      true,
+    );
+    expect(
+      existsSync(join(cache(sb), 'git', key('https://github.com/owner/crosscat'), c1, 'crosscat')),
+    ).toBe(false);
     rmSync(join(cache(sb), 'lists'), { recursive: true, force: true });
     rmSync(join(cache(sb), 'git', 'meta'), { recursive: true, force: true });
     const held = await run(sb, ['extension', 'search'], env);
     expect(held.code, held.stderr).toBe(0);
     expect(held.stdout).toContain('catalog u: owner/crosscat (not cached;');
-    expect(held.stdout).toContain(`catalog p: owner/crosscat at ${c1} (1 entries)`);
+    expect(held.stdout).toContain(`catalog p: owner/crosscat (not cached at its pin ${c1}`);
   });
 
   it('a configured remote catalog with no catalog file refuses rc 1, with or without --fetch', async () => {
@@ -355,5 +414,32 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     const cached = await run(sb, ['extension', 'search'], env);
     expect([cached.code, cached.stdout]).toEqual([1, '']);
     expect(cached.stderr).toContain("the catalog 'owner/nocat@v1' holds no catalog file at its addressed folder");
+  });
+
+  it('a picked folder over 10,000 files refuses naming the count and the entry before any content', async () => {
+    const base = stage('posix', 'catalog-meta-many');
+    const many = makeRepo(base, 'manycat');
+    writeExt(join(many.src, 'manypkg'), 'manypkg');
+    mkdirSync(join(many.src, 'manypkg', 'data'), { recursive: true });
+    for (let i = 0; i < 9_998; i += 1) {
+      writeFileSync(join(many.src, 'manypkg', 'data', `f${i}.txt`), 'x');
+    }
+    put(join(many.src, 'catalog'), 'manypkg ./manypkg A large entry\n');
+    many.commit('one');
+    many.tag('v1');
+    many.makeBare();
+    mapGitHub(many, 'https://github.com/owner/manycat');
+    const sb = stage('posix', 'catalog-meta-many-sb');
+    put(confPath(sb), 'catalog.official: none\ncatalog.many: owner/manycat@v1\n');
+    const env = { CTX_CACHE: cache(sb), ...many.env };
+    const c1 = many.sha('v1');
+    const r = await run(sb, ['extension', 'install', 'manypkg@many'], env);
+    expect([r.code, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain("the entry 'manypkg' holds 10001 files, over the 10,000 file limit");
+    expect(existsSync(pickedTree(sb, 'owner/manycat/manypkg@v1', c1, 'manypkg'))).toBe(false);
+    const clone = join(metaRoot(sb, 'https://github.com/owner/manycat'), c1, 'manycat');
+    expect(existsSync(join(clone, '.git'))).toBe(true);
+    expect(readdirSync(clone).filter((n) => n !== '.git')).toEqual([]);
+    expect(objects(clone, 'names')).not.toContain(many.raw('v1:manypkg/data/f0.txt'));
   });
 });

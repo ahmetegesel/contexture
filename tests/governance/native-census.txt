@@ -561,3 +561,9 @@ write	scratch	base/crates/engine/src/package/authoring/check.rs	the probe folder
 literal	owner	base/crates/engine/src/package/authoring/check.rs	the record roots a module command may write without the doorway: the unit tree beside its declared data roots	b".contexture/units/",
 literal	owner	base/crates/engine/src/package/authoring/check.rs	the record roots a module command may write without the doorway: the session tree beside its declared data roots	b".contexture/sessions/",
 launch	tool	base/crates/engine/src/package/authoring/check.rs	the check's live run starts the scratch workspace's ctx (a command) or the shipped driver behavior script (a tool)	let mut c = Command::new(path_of(&tool));
+write	cache	base/crates/engine/src/package/git.rs	the picked tree's commit folder under the extension source	if !mkdir_p(version) {
+write	cache	base/crates/engine/src/package/git.rs	a stale picked tree at its key removed before the new one lands	remove_tree(tree);
+write	cache	base/crates/engine/src/package/git.rs	the picked folder moved into its tree key	match std::fs::rename(path_of(&src), path_of(tree)) {
+write	cache	base/crates/engine/src/package/git.rs	the picked fetch's per-run staging folder	mktemp_dir(&q(&[&cache, b"/tmp/pick.", pid.as_bytes(), b"."])).ok_or_else(|| {
+write	cache	base/crates/engine/src/package/git.rs	the cache's scratch folder under the cache root for the picked fetch	if !mkdir_p(&q(&[&cache, b"/tmp"])) {
+write	cache	base/crates/engine/src/package/git.rs	the picked fetch's staging folder removed once the worktree is gone	remove_tree(&stage);

@@ -8,7 +8,8 @@
 use std::process::{Command, Stdio};
 
 use ctx_storage::sys::{
-    is_dir, mkdir_p, mktemp_dir, names, path_of, q, remove_tree, status_rc, which,
+    is_dir, is_file, mkdir_p, mktemp_dir, names, os_bytes, path_of, q, remove_tree, status_rc,
+    which,
 };
 
 /// One fetched git source's extension tree and its exact commit.
@@ -17,7 +18,26 @@ pub(crate) struct Fetched {
     pub commit: Vec<u8>,
 }
 
+/// One picked folder's tree, its exact commit, and the files and bytes it holds, the size the
+/// install's preview prints. A picked tree is a plain folder, never a checkout with its own .git.
+pub(crate) struct Picked {
+    pub root: Vec<u8>,
+    pub commit: Vec<u8>,
+    pub files: u64,
+    pub bytes: u64,
+}
+
 const NEED_GIT: &[u8] = b"a git source needs git on the machine; install git and retry";
+
+/// The picked folder's file bound: the count is read from the tree before any content is fetched,
+/// and a folder over it refuses naming the count and the entry.
+const MAX_PICKED_FILES: u64 = 10_000;
+
+/// A manifest file's own cap, read from the tree before its content: a manifest is one small file.
+const MAX_MANIFEST: u64 = 1_048_576;
+
+/// One manifest read's bytes and the exact commit they came from.
+type ManifestRead = Result<(Vec<u8>, Vec<u8>), (i32, Vec<u8>)>;
 
 fn lower(c: u8) -> u8 {
     c.to_ascii_lowercase()
@@ -785,6 +805,490 @@ pub(crate) fn catalog_cached(
     let bytes = read_catalog(&repo, &commit, sub, source)?;
     super::cache::list_write(source, &commit, &bytes, ws);
     Ok(Some(CatalogList { bytes, commit }))
+}
+
+/// A repository folder as one relative path: no leading slash, no empty or dot segment, no
+/// backslash, so a catalog line or a GitHub subfolder cannot leave the repository's tree.
+fn folder_ok(f: &[u8]) -> bool {
+    !f.is_empty()
+        && f.first() != Some(&b'/')
+        && !f.contains(&b'\\')
+        && f.split(|&c| c == b'/')
+            .all(|s| !s.is_empty() && s != b"." && s != b"..")
+}
+
+/// A picked tree's leaf, the extension's own name.
+fn leaf_ok(n: &[u8]) -> bool {
+    !n.is_empty() && n != b"." && n != b".." && !n.contains(&b'/') && !n.contains(&b'\\')
+}
+
+/// The shared metadata clone at one repository and exact commit: a pin answers from the cache,
+/// a ref resolves against the repository on every fetch, as the list read does.
+fn meta_at(
+    cache: &[u8],
+    url: &[u8],
+    reference: &[u8],
+    pin: &[u8],
+    name: &[u8],
+) -> Result<Fetched, (i32, Vec<u8>)> {
+    if !pin.is_empty() {
+        let repo = meta_clone(cache, url, pin, name);
+        if is_dir(&q(&[&repo, b"/.git"])) {
+            return Ok(Fetched {
+                root: repo,
+                commit: pin.to_vec(),
+            });
+        }
+    }
+    let keydir = q(&[cache, b"/git/meta/", &ctx_storage::sha256::hex(url)]);
+    clone_meta(cache, &keydir, url, reference, pin, name)
+}
+
+/// One file at one commit, its size read first and refused over its cap naming the size: the
+/// manifest read of a pick, no checkout and no other file read.
+fn read_manifest(
+    repo: &[u8],
+    commit: &[u8],
+    rel: &[u8],
+    name: &[u8],
+    source: &[u8],
+) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+    let spec = q(&[commit, b":", rel]);
+    let (rc, out) = git(
+        Some(repo),
+        &[b"cat-file".as_slice(), b"-s".as_slice(), &spec],
+    )?;
+    if rc != 0 {
+        return Err((
+            1,
+            q(&[
+                b"the extension '",
+                name,
+                b"' holds no manifest file at its folder: ",
+                source,
+            ]),
+        ));
+    }
+    let size = std::str::from_utf8(trimmed(&out))
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok());
+    let Some(size) = size else {
+        return Err((
+            2,
+            q(&[
+                b"the extension '",
+                name,
+                b"' manifest file size cannot be read",
+            ]),
+        ));
+    };
+    if size > MAX_MANIFEST {
+        return Err((
+            1,
+            q(&[
+                b"the extension '",
+                name,
+                b"' manifest file is ",
+                size.to_string().as_bytes(),
+                b" bytes, over the 1 MiB limit: ",
+                source,
+            ]),
+        ));
+    }
+    let (rc, out) = git(
+        Some(repo),
+        &[b"cat-file".as_slice(), b"blob".as_slice(), &spec],
+    )?;
+    if rc != 0 {
+        return Err((
+            2,
+            q(&[
+                b"the extension '",
+                name,
+                b"' manifest file cannot be read: ",
+                source,
+            ]),
+        ));
+    }
+    Ok(out)
+}
+
+/// Read only one extension's manifest file at the addressed folder and exact commit, from the
+/// shared metadata clone: the picked side's info read, no checkout and no other file.
+pub(crate) fn manifest_at(
+    url: &[u8],
+    folder: &[u8],
+    reference: &[u8],
+    pin: &[u8],
+    name: &[u8],
+    source: &[u8],
+    ws: &[u8],
+) -> ManifestRead {
+    if !folder_ok(folder) {
+        return Err((
+            1,
+            q(&[
+                b"the picked folder '",
+                folder,
+                b"' leaves the repository: ",
+                source,
+            ]),
+        ));
+    }
+    if !reference.is_empty() && !ref_ok(reference) {
+        return Err((
+            1,
+            q(&[b"the git source's ref '", reference, b"' is malformed"]),
+        ));
+    }
+    let Some(name_of_repo) = url_name(url) else {
+        return Err((1, q(&[b"the git source names no repository: ", url])));
+    };
+    let cache = super::cache::root(ws)?;
+    let f = meta_at(&cache, url, reference, pin, &name_of_repo)?;
+    let rel = q(&[folder, b"/manifest"]);
+    let bytes = read_manifest(&f.root, &f.commit, &rel, name, source)?;
+    Ok((bytes, f.commit))
+}
+
+/// The folder's file count and total bytes at one commit and folder: the count first from the
+/// tree alone, so the bound refuses before any content is fetched.
+fn tree_count(repo: &[u8], commit: &[u8], folder: &[u8]) -> Result<u64, (i32, Vec<u8>)> {
+    let spec = q(&[commit, b":", folder]);
+    let (rc, _) = git(
+        Some(repo),
+        &[
+            b"rev-parse".as_slice(),
+            b"--verify".as_slice(),
+            b"--quiet".as_slice(),
+            &spec,
+        ],
+    )?;
+    if rc != 0 {
+        return Ok(0);
+    }
+    let (rc, out) = git(
+        Some(repo),
+        &[
+            b"ls-tree".as_slice(),
+            b"-r".as_slice(),
+            b"--name-only".as_slice(),
+            commit,
+            b"--".as_slice(),
+            folder,
+        ],
+    )?;
+    if rc != 0 {
+        return Err((2, b"the picked folder's tree cannot be read".to_vec()));
+    }
+    Ok(out.split(|&c| c == b'\n').filter(|l| !l.is_empty()).count() as u64)
+}
+
+/// One checked-out folder's files and bytes: every non-directory entry counts, a symlink by its
+/// link itself and no bytes, and a directory's entries recurse.
+fn dir_size(dir: &[u8]) -> (u64, u64) {
+    let mut files = 0u64;
+    let mut bytes = 0u64;
+    fn walk(dir: &[u8], files: &mut u64, bytes: &mut u64) {
+        let Ok(entries) = std::fs::read_dir(path_of(dir)) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let Ok(kind) = e.file_type() else {
+                continue;
+            };
+            let name = os_bytes(e.file_name().as_os_str());
+            let p = q(&[dir, b"/", &name]);
+            if kind.is_dir() {
+                walk(&p, files, bytes);
+            } else {
+                *files += 1;
+                if kind.is_file() {
+                    if let Ok(m) = e.metadata() {
+                        *bytes += m.len();
+                    }
+                }
+            }
+        }
+    }
+    walk(dir, &mut files, &mut bytes);
+    (files, bytes)
+}
+
+/// The picked folder's tree path: keyed by the extension source and its exact commit, apart from
+/// the list (catalog source) and the shared clone (repository source).
+fn picked_tree(cache: &[u8], source_key: &[u8], commit: &[u8], name: &[u8]) -> Vec<u8> {
+    q(&[
+        cache,
+        b"/git/",
+        &ctx_storage::sha256::hex(source_key),
+        b"/",
+        commit,
+        b"/",
+        name,
+    ])
+}
+
+/// A picked tree the cache already holds at one source and exact commit.
+pub(crate) fn picked_lookup(
+    source_key: &[u8],
+    commit: &[u8],
+    name: &[u8],
+    ws: &[u8],
+) -> Option<Fetched> {
+    if commit.is_empty() || !leaf_ok(name) {
+        return None;
+    }
+    let cache = super::cache::root(ws).ok()?;
+    let tree = picked_tree(&cache, source_key, commit, name);
+    is_dir(&tree).then(|| Fetched {
+        root: tree,
+        commit: commit.to_vec(),
+    })
+}
+
+/// The newest picked tree the cache holds at one source, for a search or info read that has no
+/// exact commit to hand. None when the cache holds none.
+pub(crate) fn picked_cached(source_key: &[u8], name: &[u8], ws: &[u8]) -> Option<Fetched> {
+    if !leaf_ok(name) {
+        return None;
+    }
+    let cache = super::cache::root(ws).ok()?;
+    let keydir = q(&[&cache, b"/git/", &ctx_storage::sha256::hex(source_key)]);
+    let mut commits: Vec<Vec<u8>> = names(&keydir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.'))
+        .filter(|c| commit_hex(c) && is_dir(&q(&[&keydir, b"/", c, b"/", name])))
+        .collect();
+    commits.sort_by(|a, b| {
+        let when = |c: &Vec<u8>| {
+            std::fs::metadata(path_of(&q(&[&keydir, b"/", c, b"/", name])))
+                .and_then(|m| m.modified())
+                .ok()
+        };
+        when(b).cmp(&when(a)).then(b.cmp(a))
+    });
+    commits.into_iter().next().map(|commit| Fetched {
+        root: q(&[&keydir, b"/", &commit, b"/", name]),
+        commit,
+    })
+}
+
+/// Sparse-check-out one folder at one commit from the shared metadata clone into the picked
+/// tree, the count read first: the clone itself keeps its empty worktree, the picked tree is a
+/// plain folder with only that folder's files.
+fn pick_into(
+    repo: &[u8],
+    wt: &[u8],
+    folder: &[u8],
+    commit: &[u8],
+    version: &[u8],
+    tree: &[u8],
+    source: &[u8],
+) -> Result<(u64, u64), (i32, Vec<u8>)> {
+    let (rc, _) = git(
+        Some(repo),
+        &[
+            b"worktree".as_slice(),
+            b"add".as_slice(),
+            b"--quiet".as_slice(),
+            b"--detach".as_slice(),
+            b"--no-checkout".as_slice(),
+            wt,
+            commit,
+        ],
+    )?;
+    if rc != 0 {
+        return Err((
+            2,
+            q(&[
+                b"cannot check out the picked folder from its clone: ",
+                source,
+            ]),
+        ));
+    }
+    let (rc, _) = git(
+        Some(wt),
+        &[
+            b"sparse-checkout".as_slice(),
+            b"set".as_slice(),
+            b"--no-cone".as_slice(),
+            folder,
+        ],
+    )?;
+    if rc != 0 {
+        return Err((
+            2,
+            q(&[
+                b"cannot sparse-check-out the picked folder from its clone: ",
+                source,
+            ]),
+        ));
+    }
+    let (rc, _) = git(
+        Some(wt),
+        &[b"checkout".as_slice(), b"--quiet".as_slice(), commit],
+    )?;
+    if rc != 0 {
+        return Err((
+            2,
+            q(&[
+                b"cannot check out the picked folder at its commit: ",
+                source,
+            ]),
+        ));
+    }
+    let src = q(&[wt, b"/", folder]);
+    if !is_dir(&src) {
+        return Err((
+            1,
+            q(&[
+                b"the git source holds no subfolder '",
+                folder,
+                b"' at commit ",
+                commit,
+                b": ",
+                source,
+            ]),
+        ));
+    }
+    let (files, bytes) = dir_size(&src);
+    if !mkdir_p(version) {
+        return Err((
+            2,
+            b"the extension cache's picked tree folder cannot be written".to_vec(),
+        ));
+    }
+    if is_dir(tree) {
+        remove_tree(tree);
+    }
+    match std::fs::rename(path_of(&src), path_of(tree)) {
+        Ok(()) => {}
+        Err(_) if is_dir(tree) => {}
+        Err(_) => {
+            return Err((
+                2,
+                b"cannot move the picked folder into the extension cache".to_vec(),
+            ));
+        }
+    }
+    Ok((files, bytes))
+}
+
+/// Fetch only one picked folder at the exact commit, from the shared shallow blobless clone: the
+/// folder's file count is read from the tree before any content, over the bound refusing naming
+/// the count and the entry, and the folder lands under its own source and commit. A host that
+/// ignores the filter still gives the repository's objects, but only the folder is checked out
+/// and only the folder enters the cache.
+pub(crate) fn pick(
+    url: &[u8],
+    folder: &[u8],
+    reference: &[u8],
+    pin: &[u8],
+    source_key: &[u8],
+    leaf: &[u8],
+    ws: &[u8],
+) -> Result<Picked, (i32, Vec<u8>)> {
+    if !folder_ok(folder) {
+        return Err((
+            1,
+            q(&[b"the picked folder '", folder, b"' leaves the repository"]),
+        ));
+    }
+    if !leaf_ok(leaf) {
+        return Err((
+            1,
+            q(&[
+                b"the picked folder's extension name '",
+                leaf,
+                b"' is malformed",
+            ]),
+        ));
+    }
+    if !reference.is_empty() && !ref_ok(reference) {
+        return Err((
+            1,
+            q(&[b"the git source's ref '", reference, b"' is malformed"]),
+        ));
+    }
+    let Some(name_of_repo) = url_name(url) else {
+        return Err((1, q(&[b"the git source names no repository: ", url])));
+    };
+    let cache = super::cache::root(ws)?;
+    let f = meta_at(&cache, url, reference, pin, &name_of_repo)?;
+    let count = tree_count(&f.root, &f.commit, folder)?;
+    if count > MAX_PICKED_FILES {
+        return Err((
+            1,
+            q(&[
+                b"the entry '",
+                leaf,
+                b"' holds ",
+                count.to_string().as_bytes(),
+                b" files, over the 10,000 file limit; the folder is not fetched",
+            ]),
+        ));
+    }
+    let version = q(&[
+        &cache,
+        b"/git/",
+        &ctx_storage::sha256::hex(source_key),
+        b"/",
+        &f.commit,
+    ]);
+    let tree = q(&[&version, b"/", leaf]);
+    if is_dir(&tree) && is_file(&q(&[&tree, b"/manifest"])) {
+        let (files, bytes) = dir_size(&tree);
+        return Ok(Picked {
+            root: tree,
+            commit: f.commit,
+            files,
+            bytes,
+        });
+    }
+    if !mkdir_p(&q(&[&cache, b"/tmp"])) {
+        return Err((
+            2,
+            b"the extension cache's scratch folder cannot be written".to_vec(),
+        ));
+    }
+    let pid = std::process::id().to_string();
+    let stage =
+        mktemp_dir(&q(&[&cache, b"/tmp/pick.", pid.as_bytes(), b"."])).ok_or_else(|| {
+            (
+                2,
+                b"cannot make a scratch folder in the extension cache".to_vec(),
+            )
+        })?;
+    let wt = q(&[&stage, b"/wt"]);
+    let source = if reference.is_empty() {
+        url.to_vec()
+    } else {
+        q(&[url, b"@", reference])
+    };
+    let done = pick_into(&f.root, &wt, folder, &f.commit, &version, &tree, &source);
+    let _ = git(
+        Some(&f.root),
+        &[
+            b"worktree".as_slice(),
+            b"remove".as_slice(),
+            b"--force".as_slice(),
+            &wt,
+        ],
+    );
+    remove_tree(&stage);
+    let _ = git(
+        Some(&f.root),
+        &[b"worktree".as_slice(), b"prune".as_slice()],
+    );
+    let (files, bytes) = done?;
+    Ok(Picked {
+        root: tree,
+        commit: f.commit,
+        files,
+        bytes,
+    })
 }
 
 /// Fetch one git source: an existing clone at the given pin reads from the cache with no git run;

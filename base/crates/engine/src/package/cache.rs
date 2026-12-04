@@ -12,10 +12,12 @@ use ctx_storage::sys::{
     env_bytes, is_dir, mkdir_p, mktemp_dir, names, path_of, q, remove_tree, status_rc, which,
 };
 
-/// One fetched archive's extension tree and its exact pin.
+/// One fetched archive's extension tree and its exact pin, and the length the server declared
+/// before a download (None when the tree was already cached or the server named none).
 pub(crate) struct Fetched {
     pub root: Vec<u8>,
     pub pin: Vec<u8>,
+    pub length: Option<u64>,
 }
 
 fn trim_slash(p: &[u8]) -> Vec<u8> {
@@ -180,6 +182,57 @@ fn download(url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)> {
     Err((2, NEED_DOWNLOAD.to_vec()))
 }
 
+/// The last content-length header of one header block, case-insensitive.
+fn length_of(headers: &[u8]) -> Option<u64> {
+    let mut last = None;
+    for raw in headers.split(|&c| c == b'\n') {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if line.len() > 15 && line[..15].eq_ignore_ascii_case(b"content-length:") {
+            let value = crate::discovery::trim(&line[15..]);
+            if let Some(n) = std::str::from_utf8(value)
+                .ok()
+                .and_then(|s| s.parse::<u64>().ok())
+            {
+                last = Some(n);
+            }
+        }
+    }
+    last
+}
+
+/// The archive's declared length, read with one HEAD request before its download: curl's headers
+/// on stdout, else wget's server response on stderr. None when neither tool can answer or the
+/// server names no length; the download still runs.
+fn head_length(url: &[u8]) -> Option<u64> {
+    if let Some(found) = which(b"curl") {
+        let mut c = command(&found.path, &[b"-fsSI", b"--", url]);
+        c.stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        if let Ok(ch) = super::spawn(&mut c) {
+            if let Ok(o) = ch.wait_with_output() {
+                if o.status.success() {
+                    if let Some(n) = length_of(&o.stdout) {
+                        return Some(n);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(found) = which(b"wget") {
+        let mut c = command(&found.path, &[b"--spider", b"--server-response", url]);
+        c.stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        if let Ok(ch) = super::spawn(&mut c) {
+            if let Ok(o) = ch.wait_with_output() {
+                if o.status.success() {
+                    return length_of(&o.stderr);
+                }
+            }
+        }
+    }
+    None
+}
+
 /// An entry name's escape from its extraction folder, or none: an absolute path (a leading
 /// slash or backslash, or a Windows drive) and a `..` component under either separator.
 fn escape(name: &[u8]) -> Option<&'static str> {
@@ -333,6 +386,7 @@ pub(crate) fn lookup(url: &[u8], pin: &[u8], ws: &[u8]) -> Option<Fetched> {
     Some(Fetched {
         root: q(&[&tree, b"/", &t]),
         pin: pin.to_vec(),
+        length: None,
     })
 }
 
@@ -348,9 +402,11 @@ pub(crate) fn archive(url: &[u8], given: &[u8], ws: &[u8]) -> Result<Fetched, (i
             return Ok(Fetched {
                 root: q(&[&tree, b"/", &t]),
                 pin: given.to_vec(),
+                length: None,
             });
         }
     }
+    let length = head_length(url);
     if !mkdir_p(&q(&[&cache, b"/tmp"])) {
         let mut e = b"the cache folder cannot be written: ".to_vec();
         e.extend_from_slice(&cache);
@@ -363,7 +419,7 @@ pub(crate) fn archive(url: &[u8], given: &[u8], ws: &[u8]) -> Result<Fetched, (i
             b"cannot make a scratch folder in the extension cache".to_vec(),
         )
     })?;
-    let done = fetch_into(&cache, &key, url, given, &stage);
+    let done = fetch_into(&cache, &key, url, given, length, &stage);
     remove_tree(&stage);
     done
 }
@@ -373,6 +429,7 @@ fn fetch_into(
     key: &[u8],
     url: &[u8],
     given: &[u8],
+    length: Option<u64>,
     stage: &[u8],
 ) -> Result<Fetched, (i32, Vec<u8>)> {
     let downloaded = q(&[stage, b"/archive"]);
@@ -399,6 +456,7 @@ fn fetch_into(
         return Ok(Fetched {
             root: q(&[&tree, b"/", &t]),
             pin,
+            length,
         });
     }
     let out = q(&[stage, b"/tree"]);
@@ -420,6 +478,7 @@ fn fetch_into(
     Ok(Fetched {
         root: q(&[&tree, b"/", &t]),
         pin,
+        length,
     })
 }
 
@@ -494,6 +553,7 @@ pub(crate) fn cached(url: &[u8], ws: &[u8]) -> Option<Fetched> {
             return Some(Fetched {
                 root: q(&[&tree, b"/", &t]),
                 pin,
+                length: None,
             });
         }
     }

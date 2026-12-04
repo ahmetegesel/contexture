@@ -19,7 +19,7 @@ use ctx_storage::sys::{
 
 use super::decls::{self, Decls};
 use super::git;
-use super::manifest::{parse as manifest, Manifest};
+use super::manifest::{parse as manifest, parse_bytes as manifest_bytes, Manifest};
 use super::needs::{self, Answer};
 use super::source::{self, Source};
 use super::{answer_of, cache, captured, rec_file, Rec, Stop};
@@ -63,6 +63,26 @@ fn base(p: &[u8]) -> &[u8] {
     p.rsplit(|&c| c == b'/').next().unwrap_or(p)
 }
 
+/// The preview's fetch size line for a picked folder: its files and bytes.
+fn fetch_size(files: u64, bytes: u64) -> Vec<u8> {
+    q(&[
+        b"  fetch: ",
+        files.to_string().as_bytes(),
+        b" files, ",
+        bytes.to_string().as_bytes(),
+        b" bytes\n",
+    ])
+}
+
+/// The preview's archive size line: the length the server declared before the download.
+fn archive_size(bytes: u64) -> Vec<u8> {
+    q(&[
+        b"  archive: ",
+        bytes.to_string().as_bytes(),
+        b" bytes (its length read before the download)\n",
+    ])
+}
+
 /// The path a catalog's `./<sub>` names, when it stays under the catalog's own root: a catalog
 /// file is fetched from a repository, so an entry source may not step out of its folder with
 /// `..`. The path is logical, as the shell's cd reads it; a symlink inside the folder is the
@@ -80,6 +100,24 @@ fn catalog_inside(root: &[u8], sub: &[u8]) -> Option<Vec<u8>> {
             .is_some_and(|rest| rest.first() == Some(&b'/'))
     };
     inside.then_some(p)
+}
+
+/// A repository-relative folder from the catalog's own subfolder and an entry's `./<sub>`: no
+/// empty, dot, or traversal segment, so a catalog line cannot name a folder outside the tree.
+fn repo_folder(cat: &[u8], sub: &[u8]) -> Option<Vec<u8>> {
+    let mut parts: Vec<&[u8]> = Vec::new();
+    for p in [cat, sub] {
+        for s in p.split(|&c| c == b'/') {
+            if s.is_empty() {
+                continue;
+            }
+            if s == b"." || s == b".." || s.contains(&b'\\') {
+                return None;
+            }
+            parts.push(s);
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join(&b'/'))
 }
 
 /// A pin as a list line words it: 'nothing' when the side carries none.
@@ -315,6 +353,9 @@ struct Target {
     /// a git URL's ref, written to the line as its own ref= token since a configuration value
     /// cuts at a #; empty for every other form, whose ref rides in the source
     reference: Vec<u8>,
+    /// the preview's fetch size line, when the source carries one: the picked folder's files and
+    /// bytes, or the archive's declared length read before its download
+    size: Vec<u8>,
 }
 
 /// One configured catalog's address, parsed: a local folder, a GitHub source, or a git URL. The
@@ -991,6 +1032,7 @@ impl P<'_> {
                     root: found,
                     pin: Vec::new(),
                     reference: Vec::new(),
+                    size: Vec::new(),
                 },
                 Origin::GitHub {
                     path,
@@ -1006,6 +1048,7 @@ impl P<'_> {
                         source,
                         pin: commit,
                         reference: Vec::new(),
+                        size: Vec::new(),
                     }
                 }
                 Origin::Git => {
@@ -1143,6 +1186,7 @@ impl P<'_> {
                     root: found,
                     pin: Vec::new(),
                     reference: Vec::new(),
+                    size: Vec::new(),
                 }))
             }
             Catalog::GitHub {
@@ -1152,67 +1196,127 @@ impl P<'_> {
                 path,
                 pin: catalog_pin,
             } => {
-                let f = match git::fetch(&url, &sub, &reference, &catalog_pin, &self.d.root) {
-                    Ok(f) => f,
+                // the list is read alone at its exact commit; no tree of the repository is
+                // checked out, and only the picked entry's folder is fetched below
+                let list = match git::catalog_fetch(
+                    &url,
+                    &sub,
+                    &reference,
+                    &catalog_pin,
+                    source,
+                    &self.d.root,
+                ) {
+                    Ok(l) => l,
                     Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
                 };
-                let file = q(&[&f.root, b"/catalog"]);
-                if !is_file(&file) {
+                let rows = Self::catalog_lines(&list.bytes, source, label)?;
+                let Some(line) = rows.iter().find(|l| l.name == name) else {
+                    return Ok(None);
+                };
+                let t = if let Some(entry_sub) = line.source.strip_prefix(b"./") {
+                    let Some(folder) = repo_folder(&sub, entry_sub) else {
+                        return Err(refuse(
+                            1,
+                            &q(&[
+                                label,
+                                b": the catalog '",
+                                source,
+                                b"' source '",
+                                &line.source,
+                                b"' leaves the catalog folder",
+                            ]),
+                        ));
+                    };
+                    if folder.is_empty() {
+                        return Err(refuse(
+                            1,
+                            &q(&[
+                                label,
+                                b": the catalog '",
+                                source,
+                                b"' source '",
+                                &line.source,
+                                b"' names no folder",
+                            ]),
+                        ));
+                    }
+                    let mut arg = q(&[&path, b"/", entry_sub]);
+                    if !reference.is_empty() {
+                        arg.extend_from_slice(&q(&[b"@", &reference]));
+                    }
+                    self.resolve(&arg, &list.commit, b"", label, true)?
+                } else {
+                    self.resolve(&line.source, b"", b"", label, true)?
+                };
+                let found = base(&t.root).to_vec();
+                if found != name {
                     return Err(refuse(
                         1,
                         &q(&[
                             label,
                             b": the catalog '",
                             source,
-                            b"' holds no catalog file",
+                            b"' names '",
+                            name,
+                            b"' but its source holds '",
+                            &found,
+                            b"'",
                         ]),
                     ));
                 }
-                let rows = Self::catalog_file(&file, source, label)?;
-                let Some(line) = rows.iter().find(|l| l.name == name) else {
-                    return Ok(None);
-                };
-                self.catalog_source(
-                    &f.root,
-                    &line.source,
-                    name,
-                    source,
-                    Origin::GitHub {
-                        path,
-                        reference,
-                        commit: f.commit,
-                    },
-                    label,
-                )
-                .map(Some)
+                Ok(Some(t))
             }
             Catalog::Git {
                 url,
                 reference,
                 pin: catalog_pin,
             } => {
-                let f = match git::fetch(&url, b"", &reference, &catalog_pin, &self.d.root) {
-                    Ok(f) => f,
+                let list = match git::catalog_fetch(
+                    &url,
+                    b"",
+                    &reference,
+                    &catalog_pin,
+                    source,
+                    &self.d.root,
+                ) {
+                    Ok(l) => l,
                     Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
                 };
-                let file = q(&[&f.root, b"/catalog"]);
-                if !is_file(&file) {
+                let rows = Self::catalog_lines(&list.bytes, source, label)?;
+                let Some(line) = rows.iter().find(|l| l.name == name) else {
+                    return Ok(None);
+                };
+                if line.source.starts_with(b"./") {
                     return Err(refuse(
                         1,
                         &q(&[
                             label,
                             b": the catalog '",
                             source,
-                            b"' holds no catalog file",
+                            b"' source '",
+                            &line.source,
+                            b"' needs a GitHub catalog address (a git URL has no subfolder in an extension line), or an outside source",
                         ]),
                     ));
                 }
-                let rows = Self::catalog_file(&file, source, label)?;
-                let Some(line) = rows.iter().find(|l| l.name == name) else {
-                    return Ok(None);
-                };
-                self.catalog_source(&f.root, &line.source, name, source, Origin::Git, label)
-                    .map(Some)
+                let t = self.resolve(&line.source, b"", b"", label, true)?;
+                let found = base(&t.root).to_vec();
+                if found != name {
+                    return Err(refuse(
+                        1,
+                        &q(&[
+                            label,
+                            b": the catalog '",
+                            source,
+                            b"' names '",
+                            name,
+                            b"' but its source holds '",
+                            &found,
+                            b"'",
+                        ]),
+                    ));
+                }
+                Ok(Some(t))
             }
         }
     }
@@ -1228,6 +1332,7 @@ impl P<'_> {
                     source: name.to_vec(),
                     pin: Vec::new(),
                     reference: Vec::new(),
+                    size: Vec::new(),
                 });
             }
         }
@@ -1620,58 +1725,102 @@ impl P<'_> {
                 ev.note = b"a git URL catalog holds no subfolder in an extension line; add the folder as an outside source".to_vec();
                 return ev;
             }
-            let mut catalog_root = view.root.clone();
-            // info --fetch fetches the selected entry's tree at the exact commit the list was
-            // read at; search passes fetch false, so a listing still reads no extension file
-            if catalog_root.is_none() && fetch {
-                if let Origin::GitHub {
+            match &view.origin {
+                Origin::GitHub {
                     path, reference, ..
-                } = &view.origin
-                {
-                    if let Some((url, cat_sub)) = git::github(path) {
-                        match git::fetch(&url, &cat_sub, reference, &view.commit, &self.d.root) {
-                            Ok(f) => catalog_root = Some(f.root),
+                } => {
+                    let Some((url, cat_sub)) = git::github(path) else {
+                        ev.note =
+                            b"a GitHub catalog address is owner/repo[/subfolder]@<ref>".to_vec();
+                        return ev;
+                    };
+                    let mut source_key = q(&[path, b"/", sub]);
+                    if !reference.is_empty() {
+                        source_key.extend_from_slice(&q(&[b"@", reference]));
+                    }
+                    ev.commit = view.commit.clone();
+                    ev.resolved = source_key.clone();
+                    if let Some(root) = view.root.as_ref() {
+                        // a full checkout an older install left is read for readiness
+                        let Some(folder) = catalog_inside(root, sub) else {
+                            ev.note = q(&[
+                                label,
+                                b": the catalog source './",
+                                sub,
+                                b"' leaves the catalog folder",
+                            ]);
+                            return ev;
+                        };
+                        if !is_dir(&folder) {
+                            ev.note = q(&[label, b": the catalog holds no '", sub, b"' folder"]);
+                            return ev;
+                        }
+                        ev.root = Some(folder);
+                    } else if let Some(f) =
+                        git::picked_lookup(&source_key, &view.commit, base(sub), &self.d.root)
+                    {
+                        ev.root = Some(f.root);
+                    } else if fetch {
+                        // info --fetch reads only the entry's manifest at the exact list
+                        // commit, from the shared clone: no tree and no other file
+                        let Some(folder) = repo_folder(&cat_sub, sub) else {
+                            ev.note = q(&[
+                                label,
+                                b": the catalog source './",
+                                sub,
+                                b"' leaves the catalog folder",
+                            ]);
+                            return ev;
+                        };
+                        match git::manifest_at(
+                            &url,
+                            &folder,
+                            b"",
+                            &view.commit,
+                            &line.name,
+                            &source_key,
+                            &self.d.root,
+                        ) {
+                            Ok((bytes, commit)) => {
+                                ev.commit = commit;
+                                match manifest_bytes(&bytes) {
+                                    Ok(m) => ev.manifest = Some(m),
+                                    Err(e) => ev.note = q(&[b"malformed extension manifest: ", &e]),
+                                }
+                                return ev;
+                            }
                             Err((rc, e)) => {
                                 ev.note = e;
                                 ev.failed = rc == 2;
                                 return ev;
                             }
                         }
+                    } else {
+                        missing(&mut ev);
+                        return ev;
                     }
                 }
-            }
-            let Some(root) = catalog_root.as_ref() else {
-                missing(&mut ev);
-                return ev;
-            };
-            let Some(folder) = catalog_inside(root, sub) else {
-                ev.note = q(&[
-                    label,
-                    b": the catalog source './",
-                    sub,
-                    b"' leaves the catalog folder",
-                ]);
-                return ev;
-            };
-            if !is_dir(&folder) {
-                ev.note = q(&[label, b": the catalog holds no '", sub, b"' folder"]);
-                return ev;
-            }
-            ev.root = Some(folder);
-            match &view.origin {
-                Origin::Local => {}
-                Origin::GitHub {
-                    path, reference, ..
-                } => {
-                    ev.commit = view.commit.clone();
-                    let mut resolved = q(&[path, b"/", sub]);
-                    if !reference.is_empty() {
-                        resolved.extend_from_slice(&q(&[b"@", reference]));
+                _ => {
+                    // the workspace's local catalog folder is read directly
+                    let Some(root) = view.root.as_ref() else {
+                        missing(&mut ev);
+                        return ev;
+                    };
+                    let Some(folder) = catalog_inside(root, sub) else {
+                        ev.note = q(&[
+                            label,
+                            b": the catalog source './",
+                            sub,
+                            b"' leaves the catalog folder",
+                        ]);
+                        return ev;
+                    };
+                    if !is_dir(&folder) {
+                        ev.note = q(&[label, b": the catalog holds no '", sub, b"' folder"]);
+                        return ev;
                     }
-                    ev.resolved = resolved;
+                    ev.root = Some(folder);
                 }
-                // a git URL catalog's ./ source returned above
-                Origin::Git => {}
             }
         } else {
             let parsed = match source::parse(&line.source) {
@@ -1763,30 +1912,81 @@ impl P<'_> {
                     let at_commit = !reference.is_empty()
                         && matches!(reference.len(), 40 | 64)
                         && reference.iter().all(u8::is_ascii_hexdigit);
-                    let found = if at_commit {
-                        git::lookup(&url, &sub, &reference, &self.d.root)
-                    } else {
-                        git::cached(&url, &sub, &reference, &self.d.root)
-                    };
-                    let found = match found {
-                        Some(f) => Some(f),
-                        None if fetch => {
-                            match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
-                                Ok(f) => Some(f),
-                                Err((rc, e)) => {
-                                    ev.note = e;
-                                    ev.failed = rc == 2;
-                                    return ev;
+                    if !sub.is_empty() {
+                        let source_key = line.source.clone();
+                        let leaf = base(&sub);
+                        let found = if at_commit {
+                            git::picked_lookup(&source_key, &reference, leaf, &self.d.root)
+                        } else {
+                            git::picked_cached(&source_key, leaf, &self.d.root)
+                        };
+                        let found = match found {
+                            Some(f) => Some(f),
+                            None if fetch => {
+                                // info --fetch reads the manifest alone at the ref or exact
+                                // commit; the picked tree arrives only at install
+                                match git::manifest_at(
+                                    &url,
+                                    &sub,
+                                    &reference,
+                                    b"",
+                                    &line.name,
+                                    &source_key,
+                                    &self.d.root,
+                                ) {
+                                    Ok((bytes, commit)) => {
+                                        ev.commit = commit;
+                                        match manifest_bytes(&bytes) {
+                                            Ok(m) => ev.manifest = Some(m),
+                                            Err(e) => {
+                                                ev.note =
+                                                    q(&[b"malformed extension manifest: ", &e])
+                                            }
+                                        }
+                                        return ev;
+                                    }
+                                    Err((rc, e)) => {
+                                        ev.note = e;
+                                        ev.failed = rc == 2;
+                                        return ev;
+                                    }
                                 }
                             }
+                            None => None,
+                        };
+                        match found {
+                            Some(f) => (f.root, f.commit, Vec::new(), line.source.clone()),
+                            None => {
+                                missing(&mut ev);
+                                return ev;
+                            }
                         }
-                        None => None,
-                    };
-                    match found {
-                        Some(f) => (f.root, f.commit, Vec::new(), line.source.clone()),
-                        None => {
-                            missing(&mut ev);
-                            return ev;
+                    } else {
+                        let found = if at_commit {
+                            git::lookup(&url, &sub, &reference, &self.d.root)
+                        } else {
+                            git::cached(&url, &sub, &reference, &self.d.root)
+                        };
+                        let found = match found {
+                            Some(f) => Some(f),
+                            None if fetch => {
+                                match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
+                                    Ok(f) => Some(f),
+                                    Err((rc, e)) => {
+                                        ev.note = e;
+                                        ev.failed = rc == 2;
+                                        return ev;
+                                    }
+                                }
+                            }
+                            None => None,
+                        };
+                        match found {
+                            Some(f) => (f.root, f.commit, Vec::new(), line.source.clone()),
+                            None => {
+                                missing(&mut ev);
+                                return ev;
+                            }
                         }
                     }
                 }
@@ -2755,16 +2955,35 @@ impl P<'_> {
                     )
                 }
             };
-            let (root, newpin) = if archive {
+            let (root, newpin, size) = if archive {
                 match cache::archive(&url, b"", &self.d.root) {
-                    Ok(f) => (f.root, f.pin),
+                    Ok(f) => (
+                        f.root,
+                        f.pin,
+                        f.length.map(archive_size).unwrap_or_default(),
+                    ),
+                    Err((rc, e)) => {
+                        return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
+                    }
+                }
+            } else if !sub.is_empty() {
+                match git::pick(
+                    &url,
+                    &sub,
+                    &line_reference,
+                    b"",
+                    &line_source,
+                    base(&sub),
+                    &self.d.root,
+                ) {
+                    Ok(f) => (f.root, f.commit, fetch_size(f.files, f.bytes)),
                     Err((rc, e)) => {
                         return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
                     }
                 }
             } else {
                 match git::fetch(&url, &sub, &line_reference, b"", &self.d.root) {
-                    Ok(f) => (f.root, f.commit),
+                    Ok(f) => (f.root, f.commit, Vec::new()),
                     Err((rc, e)) => {
                         return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
                     }
@@ -2794,6 +3013,13 @@ impl P<'_> {
             };
             let cached = if archive {
                 cache::lookup(&url, &old_pin, &self.d.root).map(|f| f.root)
+            } else if !sub.is_empty() {
+                if old_pin.is_empty() {
+                    git::picked_cached(&line_source, base(&sub), &self.d.root).map(|f| f.root)
+                } else {
+                    git::picked_lookup(&line_source, &old_pin, base(&sub), &self.d.root)
+                        .map(|f| f.root)
+                }
             } else {
                 git::lookup(&url, &sub, &old_pin, &self.d.root).map(|f| f.root)
             };
@@ -2809,6 +3035,7 @@ impl P<'_> {
                 &line_source,
                 &new,
                 old.as_ref().map(|d| (d, full)),
+                &size,
             );
             if rpin == newpin && dpin == newpin {
                 out(&q(&[
@@ -3747,15 +3974,29 @@ impl P<'_> {
                 ]),
             );
         }
-        let m = match manifest(&q(&[&pkg, b"/manifest"])) {
-            Ok(m) => m,
-            Err(e) => {
-                return refuse(
-                    1,
-                    &q(&[b"extension info: malformed extension manifest: ", &e]),
-                )
+        let local_m;
+        let m = if let Some(m) = remote.as_ref().and_then(|e| e.manifest.as_ref()) {
+            m
+        } else {
+            match manifest(&q(&[&pkg, b"/manifest"])) {
+                Ok(m) => {
+                    local_m = m;
+                    &local_m
+                }
+                Err(e) => {
+                    return refuse(
+                        1,
+                        &q(&[b"extension info: malformed extension manifest: ", &e]),
+                    )
+                }
             }
         };
+        if run_probe && pkg.is_empty() && !m.probe.is_empty() {
+            return refuse(
+                1,
+                b"extension info: --probe runs the declared probe from the extension tree; info --fetch reads only the manifest, so install the extension first and probe the installed copy",
+            );
+        }
         let (inst, iver) = if is_file(&rec) {
             (true, first_value(&rec_file(&rec), b"version"))
         } else {
@@ -3770,13 +4011,15 @@ impl P<'_> {
         if !m.probe.is_empty() {
             hooks.push(b"probe");
         }
-        for h in [&b"install"[..], b"uninstall"] {
-            if is_file(&q(&[&pkg, b"/hooks/", h])) {
-                hooks.push(h);
+        if !pkg.is_empty() {
+            for h in [&b"install"[..], b"uninstall"] {
+                if is_file(&q(&[&pkg, b"/hooks/", h])) {
+                    hooks.push(h);
+                }
             }
         }
-        let pr = self.probe(&name, &pkg, &m, run_probe);
-        let answers = self.needs_answers(&m);
+        let pr = self.probe(&name, &pkg, m, run_probe);
+        let answers = self.needs_answers(m);
         if json {
             let parts: Vec<Vec<u8>> = m
                 .parts
@@ -4140,7 +4383,7 @@ impl P<'_> {
                 b"extension info: a local catalog folder is read directly; --fetch fetches a catalog source into the cache",
             ));
         }
-        if ev.root.is_none() {
+        if ev.root.is_none() && ev.manifest.is_none() {
             let rc = if ev.failed { 2 } else { 1 };
             return Err(refuse(rc, &q(&[b"extension info: ", &ev.note])));
         }
@@ -4262,8 +4505,9 @@ impl P<'_> {
         source: &[u8],
         new: &Decls,
         old: Option<(&Decls, bool)>,
+        size: &[u8],
     ) {
-        out(&decls::render(label, name, source, new, old));
+        out(&decls::render(label, name, source, new, old, size));
     }
 
     /// Resolve one install source in the parser's fixed order: a folder (read from the working
@@ -4322,6 +4566,7 @@ impl P<'_> {
                     source: shown,
                     pin: Vec::new(),
                     reference: Vec::new(),
+                    size: Vec::new(),
                 })
             }
             Source::Archive { url, sha } => {
@@ -4354,6 +4599,7 @@ impl P<'_> {
                     source: url,
                     pin: f.pin,
                     reference: Vec::new(),
+                    size: f.length.map(archive_size).unwrap_or_default(),
                 })
             }
             Source::Catalog { name, catalog } => {
@@ -4409,6 +4655,7 @@ impl P<'_> {
                     source: url,
                     pin: f.commit,
                     reference: r,
+                    size: Vec::new(),
                 })
             }
             Source::GitHub {
@@ -4430,16 +4677,36 @@ impl P<'_> {
                         b"a GitHub source is owner/repo[/subfolder]@<ref>",
                     ));
                 };
-                let f = match git::fetch(&url, &sub, &from_arg, pin, &self.d.root) {
-                    Ok(f) => f,
-                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
-                };
-                let root = if sub.is_empty() {
-                    repo_root(f.root, label, arg, Some(&path), &from_arg)?
-                } else {
-                    f.root
-                };
-                let name = base(&root).to_vec();
+                if sub.is_empty() {
+                    // a repository with no subfolder is read whole: the extension is its root,
+                    // or its one child, which the repository's own shape names
+                    let f = match git::fetch(&url, b"", &from_arg, pin, &self.d.root) {
+                        Ok(f) => f,
+                        Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                    };
+                    let root = repo_root(f.root, label, arg, Some(&path), &from_arg)?;
+                    let name = base(&root).to_vec();
+                    if !pkg_name_ok(&name) {
+                        return Err(refuse(
+                            1,
+                            &q(&[
+                                label,
+                                b": the GitHub source's folder '",
+                                &name,
+                                b"' breaks the extension name rule ",
+                                PKG_RULE,
+                            ]),
+                        ));
+                    }
+                    return Ok(Target {
+                        root,
+                        source: arg.to_vec(),
+                        pin: f.commit,
+                        reference: Vec::new(),
+                        size: Vec::new(),
+                    });
+                }
+                let name = base(&sub).to_vec();
                 if !pkg_name_ok(&name) {
                     return Err(refuse(
                         1,
@@ -4452,11 +4719,16 @@ impl P<'_> {
                         ]),
                     ));
                 }
+                let f = match git::pick(&url, &sub, &from_arg, pin, arg, &name, &self.d.root) {
+                    Ok(f) => f,
+                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                };
                 Ok(Target {
-                    root,
+                    root: f.root,
                     source: arg.to_vec(),
                     pin: f.commit,
                     reference: Vec::new(),
+                    size: fetch_size(f.files, f.bytes),
                 })
             }
         }
@@ -4642,12 +4914,12 @@ impl P<'_> {
         let [arg] = pos.as_slice() else {
             return say(1, &q(&[b"usage: ctx extension ", verb, b" <extension>"]));
         };
-        let (target, source, pin, reference) = if verb == b"install" {
+        let (target, source, pin, reference, size) = if verb == b"install" {
             let t = match self.resolve(arg, b"", b"", b"extension install", false) {
                 Ok(t) => t,
                 Err(rc) => return rc,
             };
-            (t.root, t.source, t.pin, t.reference)
+            (t.root, t.source, t.pin, t.reference, t.size)
         } else {
             let target = if arg.contains(&b'/') {
                 if !is_dir(arg) {
@@ -4668,7 +4940,7 @@ impl P<'_> {
                     None => arg.to_vec(),
                 }
             };
-            (target, Vec::new(), Vec::new(), Vec::new())
+            (target, Vec::new(), Vec::new(), Vec::new(), Vec::new())
         };
         for (m, _) in &aliases {
             if !is_dir(&q(&[&target, b"/.contexture/extensions/modules/", m])) {
@@ -4712,6 +4984,7 @@ impl P<'_> {
                 &source,
                 &new,
                 old.as_ref().map(|d| (d, false)),
+                &size,
             );
         }
         let mut pairs: Vec<Vec<u8>> = aliases.iter().map(|(m, a)| q(&[m, b"=", a])).collect();
@@ -4806,6 +5079,7 @@ impl P<'_> {
             Vec<u8>,
             Vec<u8>,
             Decls,
+            Vec<u8>,
         );
         let mut plan: Vec<PlanRow> = Vec::new();
         let mut seen: Vec<Vec<u8>> = Vec::new();
@@ -4936,6 +5210,7 @@ impl P<'_> {
                 t.pin,
                 t.reference,
                 d,
+                t.size,
             ));
         }
         if plan.is_empty() {
@@ -4946,8 +5221,8 @@ impl P<'_> {
             });
             return 0;
         }
-        for (name, root, pairs, source, declared_pin, pin, reference, new) in plan {
-            self.preview(b"extension install", &name, &source, &new, None);
+        for (name, root, pairs, source, declared_pin, pin, reference, new, size) in plan {
+            self.preview(b"extension install", &name, &source, &new, None, &size);
             let run = Answers {
                 old: ans.old.clone(),
                 dcfg: ans.dcfg.clone(),

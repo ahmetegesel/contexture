@@ -211,8 +211,10 @@ pub(crate) fn render(
     source: &[u8],
     new: &Decls,
     old: Option<(&Decls, bool)>,
+    size: &[u8],
 ) -> Vec<u8> {
     let mut o = q(&[label, b": preview of ", name, b" (", source, b")\n"]);
+    o.extend_from_slice(size);
     row(&mut o, b"commands", &new.commands);
     row(&mut o, b"hooked events", &new.hooks);
     row(&mut o, b"filtered commands", &new.filters);
@@ -322,7 +324,14 @@ mod tests {
             containers: new.containers.clone(),
             ..Default::default()
         };
-        let text = render(b"extension update", b"x", b"./x", &new, Some((&old, true)));
+        let text = render(
+            b"extension update",
+            b"x",
+            b"./x",
+            &new,
+            Some((&old, true)),
+            b"",
+        );
         let text = String::from_utf8_lossy(&text);
         assert!(text.starts_with("extension update: preview of x (./x)\n"));
         assert!(text.contains("  commands: m: hello, m: hello2\n"));
@@ -351,6 +360,7 @@ mod tests {
             b"./x",
             &new,
             Some((&old, false)),
+            b"",
         );
         let text = String::from_utf8_lossy(&text);
         assert!(
@@ -385,7 +395,14 @@ mod tests {
             )],
             ..Default::default()
         };
-        let text = render(b"extension update", b"x", b"./x", &new, Some((&old, true)));
+        let text = render(
+            b"extension update",
+            b"x",
+            b"./x",
+            &new,
+            Some((&old, true)),
+            b"",
+        );
         let text = String::from_utf8_lossy(&text);
         assert!(
             text.contains("  containers: notes containers/x\n"),

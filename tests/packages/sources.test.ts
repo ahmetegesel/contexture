@@ -76,8 +76,13 @@ function withEntries(archive: Buffer, extra: readonly Entry[]): Buffer {
   return gzipSync(Buffer.concat([raw.subarray(0, end), ...extra.map(entry), Buffer.alloc(1024)]));
 }
 
-async function serve(body: Buffer, name = 'pkg.tar.gz'): Promise<{ url: string; server: Server }> {
-  const server = createServer((_req, res) => {
+async function serve(
+  body: Buffer,
+  name = 'pkg.tar.gz',
+  methods?: string[],
+): Promise<{ url: string; server: Server }> {
+  const server = createServer((req, res) => {
+    methods?.push(req.method ?? '');
     res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': String(body.length) });
     res.end(body);
   });
@@ -188,6 +193,27 @@ describe('extension sources: the archive form and the cache', () => {
     expect(existsSync(recordPath(clone, 'archivesrc'))).toBe(true);
     expect(confText(clone)).toContain(`extension.archivesrc: ${url} pin=${pin}`);
     expect(recordText(clone, 'archivesrc')).toContain(`\npin ${pin}\n`);
+  });
+
+  it('[the-engine-r22] an archive reads its declared length with a HEAD before the download and prints it at the preview', async () => {
+    const sb = stage('posix', 'src-archive-length');
+    const cache = join(sb, '.contexture', 'tmp', 'cache');
+    const pkg = folderPkg(sb, 'lengthsrc', 'lengthsrc');
+    const body = tgz(pkg);
+    const methods: string[] = [];
+    const { url, server } = await serve(body, 'pkg.tar.gz', methods);
+    try {
+      const r = await from(sb, url, { CTX_CACHE: cache });
+      expect(r.code, r.stderr).toBe(0);
+      expect(methods[0]).toBe('HEAD');
+      expect(methods).toContain('GET');
+      expect(methods.indexOf('HEAD')).toBeLessThan(methods.indexOf('GET'));
+      expect(r.stdout).toContain(
+        `  archive: ${body.length} bytes (its length read before the download)\n`,
+      );
+    } finally {
+      await stop(server);
+    }
   });
 
   it('[the-engine-r22] an archive update re-fetches its URL, compares the sha256, installs changed content with the preview, and moves its pin only then', async () => {
