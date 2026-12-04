@@ -1,9 +1,10 @@
 //! The drawer lookup: one answer for the record, the configuration, the modules, the storage
 //! freeze, the driver, and every child. A drawer is a folder named `.contexture` holding the
 //! workspace configuration file, found by walking up from the process's logical working folder
-//! (the shell's `pwd`) and testing each ancestor, including a folder named by
-//! `CTX_CEILING_DIRECTORIES`, where the walk stops. An inherited `CTX_ROOT` is never read for
-//! the lookup, and a `CTX_DIR` that names another drawer refuses rather than answers.
+//! (the shell's `pwd`) and testing each ancestor, the filesystem root included as the last one;
+//! a folder named by `CTX_CEILING_DIRECTORIES` is itself tested and the walk stops there. An
+//! inherited `CTX_ROOT` is never read for the lookup, and a `CTX_DIR` that names another drawer
+//! refuses rather than answers.
 //!
 //! The format gate reads the drawer's shape: a `.contexture/ctx` or `.contexture/ctx.exe`
 //! entry marks format 0 whatever `record.format` says, an absent or 1 `record.format` reads

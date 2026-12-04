@@ -172,8 +172,8 @@ pub(crate) struct Res {
     me: Vec<u8>,
     /// the shell's working folder at the start
     pwd: Vec<u8>,
-    /// variables a started driver sees with a value of the resolver's (CTX_DIR when inherited,
-    /// the take's workspace and folder)
+    /// variables a started driver sees with a value of the resolver's (CTX_DIR always, the
+    /// walked drawer the resolver validated; the take's workspace and folder)
     env: Vec<(Vec<u8>, Vec<u8>)>,
     cli: Vec<u8>,
     target: Vec<u8>,

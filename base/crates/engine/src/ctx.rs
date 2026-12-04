@@ -1,14 +1,15 @@
-//! The native ctx, the binary placed at .contexture/ctx: a sole --version answered first, before
-//! any drawer read, with the Cargo workspace version; then the top level case in the shell
-//! engine's order (no argument or a sole --help or -h, help [--all], the builtins run, compose,
-//! package, search, and config, the private commands, every other first word a module target),
-//! then a module target's dispatch: discovery with its warnings on every attempt, the retired
-//! session target, the workspace root entered, the module's help forms, --diagnose, the retired
-//! unit verbs, the verb checked engine side with its sole help flags and its declared
+//! The native ctx, one binary per machine: a sole --version answered first, before any drawer
+//! read, with the Cargo workspace version; then the format gate and the top level case in the
+//! shell engine's order (no argument or a sole --help or -h, help [--all], the builtins run,
+//! compose, package, search, and config, the private commands, every other first word a module
+//! target), then a module target's dispatch: discovery with its warnings on every attempt, the
+//! retired session target, the workspace root entered, the module's help forms, --diagnose, the
+//! retired unit verbs, the verb checked engine side with its sole help flags and its declared
 //! subcommand slot, and the verb run in process when the binary carries its implementation,
 //! else its script exec'd from the workspace root with the dispatch exports (CTX_ROOT,
 //! CTX_MODULE_DIR, CTX_MODULE the installed name, CTX_BIN, LC_ALL=C) and its own scratch root,
-//! a dead run's root swept first. The workspace root is the parent of the folder holding ctx.
+//! a dead run's root swept first. The drawer is the shared lookup's answer above the logical
+//! working folder; its workspace root is that drawer's parent, never the binary's folder.
 
 use std::ffi::OsString;
 use std::process::Command;

@@ -8,6 +8,6 @@ use crate::emit::err;
 
 /// The stub's one line: the migration is not built into this binary yet.
 pub fn main(_args: &[OsString]) -> i32 {
-    err(b"ctx migrate: the workspace migration is not built into this ctx yet; this drawer is read only (ERR_CAPABILITY_UNSUPPORTED)");
+    err(b"ctx migrate: the workspace migration is not built into this ctx yet (ERR_CAPABILITY_UNSUPPORTED)");
     2
 }
