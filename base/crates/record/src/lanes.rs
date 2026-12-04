@@ -183,7 +183,7 @@ impl Engine {
             BlockKind::LaneJournal,
             &item_text(&it, None),
             false,
-        );
+        )?;
         self.stage_art(&u, &part)?;
         self.commit()?;
         let i = self.art(&u, &part).items.len() - 1;

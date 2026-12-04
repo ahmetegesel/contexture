@@ -415,7 +415,7 @@ impl Engine {
             BlockKind::Journal,
             &item_text(&anchor, None),
             true,
-        );
+        )?;
         self.stage_art(&u, b"state")?;
         self.stage_art(&u, b"journal")?;
         self.commit()?;

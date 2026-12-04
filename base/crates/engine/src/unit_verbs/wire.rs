@@ -52,7 +52,6 @@ fn answer(
         arts: HashMap::new(),
         units: Vec::new(),
         lanes: Vec::new(),
-        stage: None,
         staged: Vec::new(),
         notice: Vec::new(),
         doc_size,

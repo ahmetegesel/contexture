@@ -27,7 +27,7 @@ impl Engine {
                 &q_join(&[b"malformed finding NAME '", &n, b"'"]),
             ));
         }
-        if self.art(&u, b"knowledge").find_finding(&n).is_some() {
+        if self.art(&u, b"knowledge").find_finding(&n).is_ok() {
             return Err(self.refuse(
                 1,
                 b"ERR_ENTITY_EXISTS",
@@ -44,7 +44,7 @@ impl Engine {
                     &q_join(&[b"supersedes takes a finding NAME: '", sp, b"'"]),
                 ));
             }
-            if self.art(&u, b"knowledge").find_finding(sp).is_none() {
+            if self.art(&u, b"knowledge").find_finding(sp).is_err() {
                 return Err(self.refuse(
                     1,
                     b"ERR_ENTITY_NOT_FOUND",
@@ -73,10 +73,13 @@ impl Engine {
             refs,
             ..Default::default()
         };
-        self.add_finding(&u, &it);
+        self.add_finding(&u, &it)?;
         self.stage_art(&u, b"knowledge")?;
         self.commit()?;
-        let i = self.art(&u, b"knowledge").find_finding(&n).unwrap();
+        let i = self
+            .art(&u, b"knowledge")
+            .find_finding(&n)
+            .map_err(|_| self.missing(b"finding", &n, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),
@@ -92,13 +95,10 @@ impl Engine {
         self.lock_unit(&u)?;
         self.fetch_unit(&u, &[b"knowledge".to_vec()], false, false, None, 1)?;
         self.not_closed(&u)?;
-        let i = self.art(&u, b"knowledge").find_finding(&n).ok_or_else(|| {
-            self.refuse(
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &q_join(&[b"finding '", &n, b"' not found in unit '", &u, b"'"]),
-            )
-        })?;
+        let i = self
+            .art(&u, b"knowledge")
+            .find_finding(&n)
+            .map_err(|_| self.missing(b"finding", &n, &u))?;
         self.nocr(
             b"summary",
             self.payload
@@ -114,7 +114,13 @@ impl Engine {
         {
             let k = crate::engine::key(&u, b"knowledge");
             let summary = self.pv(b"summary");
-            let art = self.arts.get_mut(&k).unwrap();
+            let Some(art) = self.arts.get_mut(&k) else {
+                return Err(self.refuse(
+                    2,
+                    b"ERR_STORAGE_WRITE",
+                    b"the finding's knowledge artifact is not loaded",
+                ));
+            };
             if let Some(v) = summary {
                 art.items[i].summary = Some(crate::text::nb(&v));
             }
@@ -125,7 +131,10 @@ impl Engine {
         self.rewrite_item(&u, b"knowledge", BlockKind::Knowledge, i);
         self.stage_art(&u, b"knowledge")?;
         self.commit()?;
-        let i = self.art(&u, b"knowledge").find_finding(&n).unwrap();
+        let i = self
+            .art(&u, b"knowledge")
+            .find_finding(&n)
+            .map_err(|_| self.missing(b"finding", &n, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),
@@ -142,14 +151,14 @@ impl Engine {
         self.lock_unit(&u)?;
         self.fetch_unit(&u, &[b"knowledge".to_vec()], false, false, None, 1)?;
         self.not_closed(&u)?;
-        if self.art(&u, b"knowledge").find_finding(&old).is_none() {
+        if self.art(&u, b"knowledge").find_finding(&old).is_err() {
             return Err(self.refuse(
                 1,
                 b"ERR_ENTITY_NOT_FOUND",
                 &q_join(&[b"finding '", &old, b"' not found in unit '", &u, b"'"]),
             ));
         }
-        if self.art(&u, b"knowledge").find_finding(&nw).is_some() {
+        if self.art(&u, b"knowledge").find_finding(&nw).is_ok() {
             return Err(self.refuse(
                 1,
                 b"ERR_ENTITY_EXISTS",
@@ -171,10 +180,13 @@ impl Engine {
             refs,
             ..Default::default()
         };
-        self.add_finding(&u, &it);
+        self.add_finding(&u, &it)?;
         self.stage_art(&u, b"knowledge")?;
         self.commit()?;
-        let i = self.art(&u, b"knowledge").find_finding(&nw).unwrap();
+        let i = self
+            .art(&u, b"knowledge")
+            .find_finding(&nw)
+            .map_err(|_| self.missing(b"finding", &nw, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),
@@ -192,13 +204,10 @@ impl Engine {
         self.lock_unit(&u)?;
         self.fetch_unit(&u, &[b"knowledge".to_vec()], false, false, None, 1)?;
         self.not_closed(&u)?;
-        let i = self.art(&u, b"knowledge").find_finding(&n).ok_or_else(|| {
-            self.refuse(
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &q_join(&[b"finding '", &n, b"' not found in unit '", &u, b"'"]),
-            )
-        })?;
+        let i = self
+            .art(&u, b"knowledge")
+            .find_finding(&n)
+            .map_err(|_| self.missing(b"finding", &n, &u))?;
         self.drop_item(&u, b"knowledge", BlockKind::Knowledge, i);
         self.stage_art(&u, b"knowledge")?;
         self.commit()?;
@@ -222,13 +231,10 @@ impl Engine {
             ));
         }
         self.fetch_unit(&u, &[b"knowledge".to_vec()], false, false, None, 1)?;
-        let i = self.art(&u, b"knowledge").find_finding(&n).ok_or_else(|| {
-            self.refuse(
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &q_join(&[b"finding '", &n, b"' not found in unit '", &u, b"'"]),
-            )
-        })?;
+        let i = self
+            .art(&u, b"knowledge")
+            .find_finding(&n)
+            .map_err(|_| self.missing(b"finding", &n, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),
@@ -276,13 +282,13 @@ impl Engine {
         ]))
     }
 
-    pub(crate) fn add_finding(&mut self, u: &[u8], it: &Item) {
+    pub(crate) fn add_finding(&mut self, u: &[u8], it: &Item) -> Result<(), Fail> {
         self.append(
             u,
             b"knowledge",
             BlockKind::Knowledge,
             &item_text(it, None),
             false,
-        );
+        )
     }
 }

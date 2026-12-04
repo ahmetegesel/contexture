@@ -104,7 +104,6 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         arts: std::collections::HashMap::new(),
         units: Vec::new(),
         lanes: Vec::new(),
-        stage: None,
         staged: Vec::new(),
         notice: Vec::new(),
         doc_size,

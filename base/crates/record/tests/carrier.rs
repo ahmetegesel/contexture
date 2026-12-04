@@ -5,7 +5,12 @@ use ctx_record::store::Fail;
 
 #[test]
 fn a_refusal_displays_its_message_and_code_without_the_function_prefix() {
-    let f = Fail::refuse(b"task.get", 1, b"ERR_ENTITY_NOT_FOUND", b"task 'x' not found");
+    let f = Fail::refuse(
+        b"task.get",
+        1,
+        b"ERR_ENTITY_NOT_FOUND",
+        b"task 'x' not found",
+    );
     assert_eq!(f.to_string(), "task 'x' not found (ERR_ENTITY_NOT_FOUND)");
     assert_eq!(
         f.stderr,

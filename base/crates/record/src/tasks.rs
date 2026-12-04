@@ -14,7 +14,7 @@ impl Engine {
         self.lock_unit(&u)?;
         self.fetch_unit(&u, &[b"backlog".to_vec()], false, false, None, 1)?;
         self.not_closed(&u)?;
-        if self.art(&u, b"backlog").find_task(&s).is_some() {
+        if self.art(&u, b"backlog").find_task(&s).is_ok() {
             return Err(self.refuse(
                 1,
                 b"ERR_ENTITY_EXISTS",
@@ -48,10 +48,13 @@ impl Engine {
             BlockKind::Backlog,
             &item_text(&it, None),
             false,
-        );
+        )?;
         self.stage_art(&u, b"backlog")?;
         self.commit()?;
-        let i = self.art(&u, b"backlog").find_task(&s).unwrap();
+        let i = self
+            .art(&u, b"backlog")
+            .find_task(&s)
+            .map_err(|_| self.missing(b"task", &s, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),
@@ -67,13 +70,10 @@ impl Engine {
         self.lock_unit(&u)?;
         self.fetch_unit(&u, &[b"backlog".to_vec()], false, false, None, 1)?;
         self.not_closed(&u)?;
-        let i = self.art(&u, b"backlog").find_task(&s).ok_or_else(|| {
-            self.refuse(
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &q_join(&[b"task '", &s, b"' not found in unit '", &u, b"'"]),
-            )
-        })?;
+        let i = self
+            .art(&u, b"backlog")
+            .find_task(&s)
+            .map_err(|_| self.missing(b"task", &s, &u))?;
         if let Some(ob) = self.pv(b"objective") {
             self.oneline(b"objective", &ob)?;
         }
@@ -105,7 +105,13 @@ impl Engine {
             let desc = self.pv(b"desc");
             let crit = self.pv(b"criteria");
             let det = self.pv(b"details");
-            let art = self.arts.get_mut(&k).unwrap();
+            let Some(art) = self.arts.get_mut(&k) else {
+                return Err(self.refuse(
+                    2,
+                    b"ERR_STORAGE_WRITE",
+                    b"the task's backlog artifact is not loaded",
+                ));
+            };
             if let Some(ob) = ob {
                 art.items[i].objective = Some(ob);
             }
@@ -125,7 +131,10 @@ impl Engine {
         self.rewrite_item(&u, b"backlog", BlockKind::Backlog, i);
         self.stage_art(&u, b"backlog")?;
         self.commit()?;
-        let i = self.art(&u, b"backlog").find_task(&s).unwrap();
+        let i = self
+            .art(&u, b"backlog")
+            .find_task(&s)
+            .map_err(|_| self.missing(b"task", &s, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),
@@ -145,13 +154,10 @@ impl Engine {
     ) -> Result<usize, Fail> {
         self.fetch_unit(u, &[b"backlog".to_vec()], false, false, None, 1)?;
         self.not_closed(u)?;
-        let i = self.art(u, b"backlog").find_task(s).ok_or_else(|| {
-            self.refuse(
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &q_join(&[b"task '", s, b"' not found in unit '", u, b"'"]),
-            )
-        })?;
+        let i = self
+            .art(u, b"backlog")
+            .find_task(s)
+            .map_err(|_| self.missing(b"task", s, u))?;
         let cur = self.art(u, b"backlog").items[i].status().to_vec();
         if !allow.contains(&cur.as_slice()) {
             let allowed = allow
@@ -176,7 +182,14 @@ impl Engine {
         }
         {
             let k = crate::engine::key(u, b"backlog");
-            self.arts.get_mut(&k).unwrap().items[i].status = Some(new.to_vec());
+            let Some(art) = self.arts.get_mut(&k) else {
+                return Err(self.refuse(
+                    2,
+                    b"ERR_STORAGE_WRITE",
+                    b"the task's backlog artifact is not loaded",
+                ));
+            };
+            art.items[i].status = Some(new.to_vec());
         }
         self.rewrite_item(u, b"backlog", BlockKind::Backlog, i);
         Ok(i)
@@ -189,7 +202,10 @@ impl Engine {
         self.task_status(&u, &s, b"IN_PROGRESS", &[b"TODO"], b"task.start")?;
         self.stage_art(&u, b"backlog")?;
         self.commit()?;
-        let i = self.art(&u, b"backlog").find_task(&s).unwrap();
+        let i = self
+            .art(&u, b"backlog")
+            .find_task(&s)
+            .map_err(|_| self.missing(b"task", &s, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),
@@ -212,13 +228,10 @@ impl Engine {
             1,
         )?;
         self.not_closed(&u)?;
-        let i = self.art(&u, b"backlog").find_task(&s).ok_or_else(|| {
-            self.refuse(
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &q_join(&[b"task '", &s, b"' not found in unit '", &u, b"'"]),
-            )
-        })?;
+        let i = self
+            .art(&u, b"backlog")
+            .find_task(&s)
+            .map_err(|_| self.missing(b"task", &s, &u))?;
         let cur = self.art(&u, b"backlog").items[i].status().to_vec();
         if cur != b"TODO" && cur != b"IN_PROGRESS" {
             return Err(self.refuse(
@@ -241,7 +254,14 @@ impl Engine {
         }
         {
             let k = crate::engine::key(&u, b"backlog");
-            self.arts.get_mut(&k).unwrap().items[i].status = Some(b"DONE".to_vec());
+            let Some(art) = self.arts.get_mut(&k) else {
+                return Err(self.refuse(
+                    2,
+                    b"ERR_STORAGE_WRITE",
+                    b"the task's backlog artifact is not loaded",
+                ));
+            };
+            art.items[i].status = Some(b"DONE".to_vec());
         }
         self.rewrite_item(&u, b"backlog", BlockKind::Backlog, i);
         let what = q_join(&[b"backlog/", &s, b": DONE (", &ev, b")"]);
@@ -249,7 +269,10 @@ impl Engine {
         self.stage_art(&u, b"backlog")?;
         self.stage_art(&u, b"journal")?;
         self.commit()?;
-        let i = self.art(&u, b"backlog").find_task(&s).unwrap();
+        let i = self
+            .art(&u, b"backlog")
+            .find_task(&s)
+            .map_err(|_| self.missing(b"task", &s, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),
@@ -268,7 +291,10 @@ impl Engine {
         self.task_status(&u, &s, b"TODO", &[b"IN_PROGRESS", b"DONE"], b"task.reopen")?;
         self.stage_art(&u, b"backlog")?;
         self.commit()?;
-        let i = self.art(&u, b"backlog").find_task(&s).unwrap();
+        let i = self
+            .art(&u, b"backlog")
+            .find_task(&s)
+            .map_err(|_| self.missing(b"task", &s, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),
@@ -291,13 +317,10 @@ impl Engine {
             1,
         )?;
         self.not_closed(&u)?;
-        let i = self.art(&u, b"backlog").find_task(&s).ok_or_else(|| {
-            self.refuse(
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &q_join(&[b"task '", &s, b"' not found in unit '", &u, b"'"]),
-            )
-        })?;
+        let i = self
+            .art(&u, b"backlog")
+            .find_task(&s)
+            .map_err(|_| self.missing(b"task", &s, &u))?;
         if self.art(&u, b"backlog").items[i].status() == b"IN_PROGRESS" {
             return Err(self.refuse(1, b"ERR_INVALID_TRANSITION", &q_join(&[b"task '", &s, b"' is IN_PROGRESS; task.drop moves only from TODO or DONE; reopen an IN_PROGRESS task before dropping it"])));
         }
@@ -375,13 +398,10 @@ impl Engine {
             ));
         }
         self.fetch_unit(&u, &[b"backlog".to_vec()], false, false, None, 1)?;
-        let i = self.art(&u, b"backlog").find_task(&s).ok_or_else(|| {
-            self.refuse(
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &q_join(&[b"task '", &s, b"' not found in unit '", &u, b"'"]),
-            )
-        })?;
+        let i = self
+            .art(&u, b"backlog")
+            .find_task(&s)
+            .map_err(|_| self.missing(b"task", &s, &u))?;
         Ok(q_join(&[
             b"{\"unit\":",
             &jstr(&u),

@@ -102,10 +102,10 @@ impl Flat {
 
     /// sv: a string path's text, empty when absent or null.
     fn sv(&self, p: &[u8]) -> Vec<u8> {
-        if self.nul(p) {
-            return Vec::new();
+        match self.raw(p) {
+            Some((Val::Null, _)) | None => Vec::new(),
+            Some((_, t)) => unesc(t),
         }
-        unesc(&self.raw(p).unwrap().1)
     }
 }
 

@@ -103,13 +103,10 @@ impl Engine {
         }
         let mut ti: Vec<usize> = Vec::new();
         for t in &tasks {
-            let i = self.art(&src, b"backlog").find_task(t).ok_or_else(|| {
-                self.refuse(
-                    1,
-                    b"ERR_ENTITY_NOT_FOUND",
-                    &q_join(&[b"task '", t, b"' not found in unit '", &src, b"'"]),
-                )
-            })?;
+            let i = self
+                .art(&src, b"backlog")
+                .find_task(t)
+                .map_err(|_| self.missing(b"task", t, &src))?;
             if self.art(&src, b"backlog").items[i].status() == b"DONE" {
                 return Err(self.refuse(1, b"ERR_INVALID_TRANSITION", &q_join(&[b"task '", t, b"' is DONE; unit.transfer moves only from an open status, every status but DONE"])));
             }
@@ -120,13 +117,7 @@ impl Engine {
             let i = self
                 .art(&src, b"knowledge")
                 .find_finding(f)
-                .ok_or_else(|| {
-                    self.refuse(
-                        1,
-                        b"ERR_ENTITY_NOT_FOUND",
-                        &q_join(&[b"finding '", f, b"' not found in unit '", &src, b"'"]),
-                    )
-                })?;
+                .map_err(|_| self.missing(b"finding", f, &src))?;
             let it = &self.art(&src, b"knowledge").items[i];
             if it.sup_name.is_some() || self.art(&src, b"knowledge").superseded_by.contains_key(f) {
                 return Err(self.refuse(1, b"ERR_INVALID_TRANSITION", &q_join(&[b"finding '", f, b"' is in a supersession chain in unit '", &src, b"'; unit.transfer moves only a finding that neither supersedes nor is superseded"])));
@@ -220,7 +211,7 @@ impl Engine {
         let mut tsl: Vec<Vec<u8>> = Vec::new();
         for i in &ti {
             let s = self.art(&src, b"backlog").items[*i].slug().to_vec();
-            if self.art(&tgt, b"backlog").find_task(&s).is_some() {
+            if self.art(&tgt, b"backlog").find_task(&s).is_ok() {
                 return Err(self.refuse(
                     1,
                     b"ERR_ENTITY_EXISTS",
@@ -232,7 +223,7 @@ impl Engine {
         let mut fsl: Vec<Vec<u8>> = Vec::new();
         for i in &fi {
             let s = self.art(&src, b"knowledge").items[*i].name().to_vec();
-            if self.art(&tgt, b"knowledge").find_finding(&s).is_some() {
+            if self.art(&tgt, b"knowledge").find_finding(&s).is_ok() {
                 return Err(self.refuse(
                     1,
                     b"ERR_ENTITY_EXISTS",
@@ -294,25 +285,25 @@ impl Engine {
         }
         if !esl.is_empty() {
             for (part, text) in texts.iter().filter(|(p, _)| p == b"journal") {
-                self.append(&tgt, part, BlockKind::Journal, text, false);
+                self.append(&tgt, part, BlockKind::Journal, text, false)?;
             }
         }
         if !tsl.is_empty() {
             for (_, text) in texts.iter().filter(|(p, _)| p == b"backlog") {
-                self.append(&tgt, b"backlog", BlockKind::Backlog, text, false);
+                self.append(&tgt, b"backlog", BlockKind::Backlog, text, false)?;
             }
             for s in &tsl {
-                if let Some(i) = self.art(&src, b"backlog").find_task(s) {
+                if let Ok(i) = self.art(&src, b"backlog").find_task(s) {
                     self.drop_item(&src, b"backlog", BlockKind::Backlog, i);
                 }
             }
         }
         if !fsl.is_empty() {
             for (_, text) in texts.iter().filter(|(p, _)| p == b"knowledge") {
-                self.append(&tgt, b"knowledge", BlockKind::Knowledge, text, false);
+                self.append(&tgt, b"knowledge", BlockKind::Knowledge, text, false)?;
             }
             for s in &fsl {
-                if let Some(i) = self.art(&src, b"knowledge").find_finding(s) {
+                if let Ok(i) = self.art(&src, b"knowledge").find_finding(s) {
                     self.drop_item(&src, b"knowledge", BlockKind::Knowledge, i);
                 }
             }
@@ -353,7 +344,13 @@ impl Engine {
             .collect();
         let mut fwd_total = 0usize;
         for k in &keys {
-            let bar = k.iter().position(|&c| c == b'|').unwrap();
+            let Some(bar) = k.iter().position(|&c| c == b'|') else {
+                return Err(self.refuse(
+                    2,
+                    b"ERR_STORAGE_CORRUPT",
+                    b"a changed artifact key carries no unit separator",
+                ));
+            };
             let unit = k[..bar].to_vec();
             let part = k[bar + 1..].to_vec();
             let c = self.fwd_art(&unit, &part, &pairs);
@@ -414,13 +411,19 @@ impl Engine {
             BlockKind::Journal,
             &crate::model::item_text(&pointer, None),
             false,
-        );
+        )?;
         changed.push(q_join(&[&src, b"|journal"]));
         // the outside rows were read before the write
         if !dry {
             let mut staged: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
             for k in &changed {
-                let bar = k.iter().position(|&c| c == b'|').unwrap();
+                let Some(bar) = k.iter().position(|&c| c == b'|') else {
+                    return Err(self.refuse(
+                        2,
+                        b"ERR_STORAGE_CORRUPT",
+                        b"a changed artifact key carries no unit separator",
+                    ));
+                };
                 let (unit, part) = (k[..bar].to_vec(), k[bar + 1..].to_vec());
                 if !staged.iter().any(|(a, b)| a == &unit && b == &part) {
                     staged.push((unit, part));

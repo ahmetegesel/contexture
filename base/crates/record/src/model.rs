@@ -89,6 +89,10 @@ pub enum BlockKind {
     LaneJournal,
 }
 
+/// A lookup's miss: the model reports absence, the caller names the refusal it prints.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Absent;
+
 /// One artifact's value and, for a block artifact, its parsed items.
 #[derive(Clone, Debug)]
 pub struct Art {
@@ -127,8 +131,8 @@ impl Art {
             items: Vec::new(),
             superseded_by: HashMap::new(),
         };
-        if block.is_some() {
-            a.parse_art();
+        if let Some(kind) = block {
+            a.parse_art(kind);
         } else {
             a.preamble = Some(bytes.to_vec());
         }
@@ -144,8 +148,7 @@ impl Art {
             .unwrap_or_default()
     }
 
-    fn parse_art(&mut self) {
-        let kind = self.block.unwrap();
+    fn parse_art(&mut self, kind: BlockKind) {
         let mut heads: Vec<usize> = Vec::new();
         for (i, l) in self.lines.iter().enumerate() {
             let t = l.body.as_slice();
@@ -235,15 +238,23 @@ impl Art {
         }
     }
 
-    pub fn find_task(&self, slug: &[u8]) -> Option<usize> {
+    /// # Errors
+    ///
+    /// Returns [`Absent`] when no task with this slug is present.
+    pub fn find_task(&self, slug: &[u8]) -> Result<usize, Absent> {
         self.items
             .iter()
             .position(|it| it.kind() == Kind::Task && it.slug() == slug)
+            .ok_or(Absent)
     }
-    pub fn find_finding(&self, name: &[u8]) -> Option<usize> {
+    /// # Errors
+    ///
+    /// Returns [`Absent`] when no finding with this name is present.
+    pub fn find_finding(&self, name: &[u8]) -> Result<usize, Absent> {
         self.items
             .iter()
             .position(|it| it.kind() == Kind::Finding && it.name() == name)
+            .ok_or(Absent)
     }
     pub fn held(&self, slug: &[u8]) -> Option<usize> {
         self.items

@@ -68,7 +68,6 @@ pub struct Engine {
     pub arts: HashMap<Vec<u8>, Art>,
     pub units: Vec<Vec<u8>>,
     pub lanes: Vec<(Vec<u8>, Vec<u8>)>,
-    pub stage: Option<Vec<u8>>,
     pub staged: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>,
     pub notice: Vec<u8>,
     pub doc_size: usize,
@@ -88,6 +87,16 @@ impl Engine {
 
     pub fn refuse(&self, rc: i32, code: &[u8], msg: &[u8]) -> Fail {
         Fail::refuse(self.label(), rc, code, msg)
+    }
+
+    /// The caller's refusal for a lookup that found no item: the kind, the name and the unit
+    /// read exactly as every task and finding refusal prints them.
+    pub(crate) fn missing(&self, kind: &[u8], name: &[u8], unit: &[u8]) -> Fail {
+        self.refuse(
+            1,
+            b"ERR_ENTITY_NOT_FOUND",
+            &q_join(&[kind, b" '", name, b"' not found in unit '", unit, b"'"]),
+        )
     }
 
     pub fn store_fail(&self, f: Fail, store_fn: &[u8], fallback: &[u8]) -> Fail {
@@ -544,17 +553,15 @@ impl Engine {
     }
 
     // ---- stage and commit ----
-    pub(crate) fn stage_start(&mut self) -> Result<(), Fail> {
-        if self.stage.is_some() {
-            return Ok(());
-        }
+    /// The run's stage folder, made when absent: the scratch root is fixed for the run, so the
+    /// stage path is the function's answer, never a field the caller reopens and unwraps.
+    pub(crate) fn stage_start(&mut self) -> Result<Vec<u8>, Fail> {
         let d = self.work.scratch()?;
         let s = q_join(&[&d, b"/stage"]);
         if !ctx_storage::sys::mkdir_p(&s) {
             return Err(self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot stage the write"));
         }
-        self.stage = Some(s);
-        Ok(())
+        Ok(s)
     }
 
     pub(crate) fn stage_rel(part: &[u8]) -> Vec<u8> {
@@ -565,9 +572,8 @@ impl Engine {
     }
 
     pub(crate) fn stage_art(&mut self, u: &[u8], part: &[u8]) -> Result<(), Fail> {
-        self.stage_start()?;
-        let stage = self.stage.clone().unwrap();
         let n = self.staged.len() + 1;
+        let stage = self.stage_start()?;
         let src = q_join(&[&stage, b"/", n.to_string().as_bytes()]);
         let bytes = self.art(u, part).bytes();
         std::fs::write(ctx_storage::sys::path_of(&src), &bytes)
@@ -581,8 +587,7 @@ impl Engine {
     }
 
     pub(crate) fn stage_doc(&mut self, rel: &[u8], doc: &[u8]) -> Result<(), Fail> {
-        self.stage_start()?;
-        let stage = self.stage.clone().unwrap();
+        let stage = self.stage_start()?;
         let src = q_join(&[&stage, b"/doc"]);
         std::fs::write(ctx_storage::sys::path_of(&src), doc).map_err(|_| {
             self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot write the staged document")
@@ -596,7 +601,7 @@ impl Engine {
         if self.staged.is_empty() {
             return Ok(());
         }
-        let stage = self.stage.clone().unwrap();
+        let stage = self.stage_start()?;
         let mut batch = Vec::new();
         for (name, rel, u) in &self.staged {
             let src = q_join(&[&stage, b"/", name]);
@@ -650,10 +655,16 @@ impl Engine {
         block: BlockKind,
         text: &[u8],
         is_anchor: bool,
-    ) {
+    ) -> Result<(), Fail> {
         self.ensure_art(u, part, Some(block));
         let k = key(u, part);
-        let art = self.arts.get_mut(&k).unwrap();
+        let Some(art) = self.arts.get_mut(&k) else {
+            return Err(self.refuse(
+                2,
+                b"ERR_STORAGE_WRITE",
+                &q_join(&[b"the ", part, b" artifact is not loaded"]),
+            ));
+        };
         while art.lines.last().is_some_and(|l| l.body.is_empty()) {
             art.lines.pop();
         }
@@ -668,6 +679,7 @@ impl Engine {
         art.eofnl = true;
         let bytes = art.bytes();
         self.put_art(u, part, Some(block), &bytes);
+        Ok(())
     }
 
     pub(crate) fn rewrite_item(&mut self, u: &[u8], part: &[u8], block: BlockKind, i: usize) {
@@ -779,8 +791,7 @@ impl Engine {
 
     pub(crate) fn add_entry(&mut self, u: &[u8], it: &Item) -> Result<(), Fail> {
         let text = item_text(it, None);
-        self.append(u, b"journal", BlockKind::Journal, &text, false);
-        Ok(())
+        self.append(u, b"journal", BlockKind::Journal, &text, false)
     }
 
     pub(crate) fn receipt(&mut self, u: &[u8], what: &[u8], base: &[u8]) -> Result<usize, Fail> {
