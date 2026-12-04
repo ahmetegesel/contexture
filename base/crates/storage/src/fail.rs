@@ -151,4 +151,21 @@ mod tests {
         assert!(e.source().is_none());
         assert_eq!(Refusal::new(1, "ERR_X", b"").at_line(7).line, 7);
     }
+
+    #[test]
+    fn a_refusal_keeps_non_utf8_message_bytes_in_render_and_is_lossy_in_display() {
+        let r = Refusal::new(2, "ERR_STORAGE_READ", b"bad \xff byte");
+        assert_eq!(
+            r.render(b"store.get"),
+            b"store.get: error: bad \xff byte (ERR_STORAGE_READ)\n".to_vec()
+        );
+        assert_eq!(r.to_string(), "bad \u{fffd} byte (ERR_STORAGE_READ)");
+    }
+
+    #[test]
+    fn a_refusal_carries_a_relayed_code_as_the_same_token() {
+        let r = Refusal::new(1, &b"ERR_X"[..], b"m");
+        assert_eq!(r.code.as_bytes(), b"ERR_X");
+        assert_eq!(r.render(b"l"), b"l: error: m (ERR_X)\n".to_vec());
+    }
 }
