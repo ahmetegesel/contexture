@@ -369,6 +369,10 @@ pub fn state(root: &[u8], unit: &[u8], last: Option<(&[u8], &[u8])>) -> Vec<u8> 
 
 /// vb_rhythm_ok: a RHYTHM value is <name> <N> <GATE>, a step and its gate of the named
 /// rhythm; its next gate line, or the refusal printed rc 1.
+///
+/// # Errors
+///
+/// The refusal's rc 1, its line printed: a malformed stamp or a step the rhythm does not hold.
 pub fn stamp_check(root: &[u8], value: &[u8]) -> Result<Vec<u8>, i32> {
     let fail = |text: Vec<u8>| -> Result<Vec<u8>, i32> {
         crate::emit::put(crate::emit::To::Err, &text);

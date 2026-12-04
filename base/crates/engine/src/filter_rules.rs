@@ -17,10 +17,20 @@ fn at(n: usize, what: &[u8]) -> Vec<u8> {
     q(&[b"line ", n.to_string().as_bytes(), b": ", what])
 }
 
+/// The rules file's directives, read from disk (an unreadable file reads as empty).
+///
+/// # Errors
+///
+/// The refusal's message bytes from [`parse`].
 pub fn read(file: &[u8]) -> Result<Rules, Vec<u8>> {
     parse(&std::fs::read(path_of(file)).unwrap_or_default())
 }
 
+/// The rules file's directives, or the refusal's message.
+///
+/// # Errors
+///
+/// The refusal's message bytes: a malformed directive or a duplicate.
 pub fn parse(bytes: &[u8]) -> Result<Rules, Vec<u8>> {
     let mut r = Rules::default();
     let mut seen: Vec<&[u8]> = Vec::new();

@@ -1207,7 +1207,7 @@ impl P<'_> {
                     &self.d.root,
                 ) {
                     Ok(l) => l,
-                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
                 };
                 let rows = Self::catalog_lines(&list.bytes, source, label)?;
                 let Some(line) = rows.iter().find(|l| l.name == name) else {
@@ -1280,7 +1280,7 @@ impl P<'_> {
                     &self.d.root,
                 ) {
                     Ok(l) => l,
-                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
                 };
                 let rows = Self::catalog_lines(&list.bytes, source, label)?;
                 let Some(line) = rows.iter().find(|l| l.name == name) else {
@@ -1619,12 +1619,12 @@ impl P<'_> {
         let list = if fetch {
             match git::catalog_fetch(url, sub, reference, pin, source, &self.d.root) {
                 Ok(l) => Some(l),
-                Err((rc, e)) => return Err(refuse(rc, &e)),
+                Err(f) => return Err(refuse(f.rc, &f.stderr)),
             }
         } else {
             match git::catalog_cached(url, sub, reference, pin, source, &self.d.root) {
                 Ok(l) => l,
-                Err((rc, e)) => return Err(refuse(rc, &e)),
+                Err(f) => return Err(refuse(f.rc, &f.stderr)),
             }
         };
         if let Some(l) = list {
@@ -1791,9 +1791,9 @@ impl P<'_> {
                                 }
                                 return ev;
                             }
-                            Err((rc, e)) => {
-                                ev.note = e;
-                                ev.failed = rc == 2;
+                            Err(f) => {
+                                ev.note = f.stderr;
+                                ev.failed = f.rc == 2;
                                 return ev;
                             }
                         }
@@ -1859,9 +1859,9 @@ impl P<'_> {
                         Some(f) => Some(f),
                         None if fetch => match cache::archive(&url, &sha, &self.d.root) {
                             Ok(f) => Some(f),
-                            Err((rc, e)) => {
-                                ev.note = e;
-                                ev.failed = rc == 2;
+                            Err(f) => {
+                                ev.note = f.stderr;
+                                ev.failed = f.rc == 2;
                                 return ev;
                             }
                         },
@@ -1889,9 +1889,9 @@ impl P<'_> {
                         None if fetch => {
                             match git::fetch(&url, b"", &reference, b"", &self.d.root) {
                                 Ok(f) => Some(f),
-                                Err((rc, e)) => {
-                                    ev.note = e;
-                                    ev.failed = rc == 2;
+                                Err(f) => {
+                                    ev.note = f.stderr;
+                                    ev.failed = f.rc == 2;
                                     return ev;
                                 }
                             }
@@ -1947,9 +1947,9 @@ impl P<'_> {
                                         }
                                         return ev;
                                     }
-                                    Err((rc, e)) => {
-                                        ev.note = e;
-                                        ev.failed = rc == 2;
+                                    Err(f) => {
+                                        ev.note = f.stderr;
+                                        ev.failed = f.rc == 2;
                                         return ev;
                                     }
                                 }
@@ -1974,9 +1974,9 @@ impl P<'_> {
                             None if fetch => {
                                 match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
                                     Ok(f) => Some(f),
-                                    Err((rc, e)) => {
-                                        ev.note = e;
-                                        ev.failed = rc == 2;
+                                    Err(f) => {
+                                        ev.note = f.stderr;
+                                        ev.failed = f.rc == 2;
                                         return ev;
                                     }
                                 }
@@ -2964,8 +2964,11 @@ impl P<'_> {
                         f.pin,
                         f.length.map(archive_size).unwrap_or_default(),
                     ),
-                    Err((rc, e)) => {
-                        return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
+                    Err(f) => {
+                        return refuse(
+                            f.rc,
+                            &q(&[b"extension update: extension.", name, b": ", &f.stderr]),
+                        )
                     }
                 }
             } else if !sub.is_empty() {
@@ -2979,15 +2982,21 @@ impl P<'_> {
                     &self.d.root,
                 ) {
                     Ok(f) => (f.root, f.commit, fetch_size(f.files, f.bytes)),
-                    Err((rc, e)) => {
-                        return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
+                    Err(f) => {
+                        return refuse(
+                            f.rc,
+                            &q(&[b"extension update: extension.", name, b": ", &f.stderr]),
+                        )
                     }
                 }
             } else {
                 match git::fetch(&url, &sub, &line_reference, b"", &self.d.root) {
                     Ok(f) => (f.root, f.commit, Vec::new()),
-                    Err((rc, e)) => {
-                        return refuse(rc, &q(&[b"extension update: extension.", name, b": ", &e]))
+                    Err(f) => {
+                        return refuse(
+                            f.rc,
+                            &q(&[b"extension update: extension.", name, b": ", &f.stderr]),
+                        )
                     }
                 }
             };
@@ -3533,7 +3542,7 @@ impl P<'_> {
             };
             let f = match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
                 Ok(f) => f,
-                Err((rc, e)) => return refuse(rc, &q(&[label, b": ", &e])),
+                Err(f) => return refuse(f.rc, &q(&[label, b": ", &f.stderr])),
             };
             if row.pin == f.commit {
                 out(&q(&[
@@ -4581,7 +4590,7 @@ impl P<'_> {
                 }
                 let f = match cache::archive(&url, &given, &self.d.root) {
                     Ok(f) => f,
-                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
                 };
                 let name = base(&f.root).to_vec();
                 if !pkg_name_ok(&name) {
@@ -4636,7 +4645,7 @@ impl P<'_> {
                 };
                 let f = match git::fetch(&url, b"", &r, pin, &self.d.root) {
                     Ok(f) => f,
-                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
                 };
                 let root = repo_root(f.root, label, arg, None, &r)?;
                 let name = base(&root).to_vec();
@@ -4684,7 +4693,7 @@ impl P<'_> {
                     // or its one child, which the repository's own shape names
                     let f = match git::fetch(&url, b"", &from_arg, pin, &self.d.root) {
                         Ok(f) => f,
-                        Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                        Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
                     };
                     let root = repo_root(f.root, label, arg, Some(&path), &from_arg)?;
                     let name = base(&root).to_vec();
@@ -4723,7 +4732,7 @@ impl P<'_> {
                 }
                 let f = match git::pick(&url, &sub, &from_arg, pin, arg, &name, &self.d.root) {
                     Ok(f) => f,
-                    Err((rc, e)) => return Err(refuse(rc, &q(&[label, b": ", &e]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
                 };
                 Ok(Target {
                     root: f.root,

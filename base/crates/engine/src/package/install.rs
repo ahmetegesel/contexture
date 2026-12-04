@@ -3171,7 +3171,8 @@ impl In {
             &self.m.driver,
             b"/config",
         ]);
-        if let Some((_, l)) = crate::config::assembly::setting_problem(&cf, k, v, L) {
+        if let Some(f) = crate::config::assembly::setting_problem(&cf, k, v, L) {
+            let l = f.stderr.strip_suffix(b"\n").unwrap_or(&f.stderr);
             let why = l
                 .strip_prefix(&b"extension-install: error: "[..])
                 .unwrap_or_default()
@@ -3189,7 +3190,7 @@ impl In {
             b"/config",
         ]);
         if is_file(&cf) {
-            self.rows = crate::config::schema::parse_file(&cf, L).map_err(|(_, l)| {
+            self.rows = crate::config::schema::parse_file(&cf, L).map_err(|f| {
                 die(
                     L,
                     1,
@@ -3197,7 +3198,7 @@ impl In {
                         b"the '",
                         &self.m.driver,
                         b"' driver's config schema cannot be read: ",
-                        &first_of(&l),
+                        &first_of(&f.stderr),
                     ]),
                 )
             })?;

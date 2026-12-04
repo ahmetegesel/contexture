@@ -317,6 +317,10 @@ pub enum End {
 /// job of its own on Windows), its group noted in the note folder while it runs, waited for up
 /// to the bound, and past it stopped with its group (its job); a signal meanwhile stops it
 /// through the traps.
+///
+/// # Errors
+///
+/// The child cannot be started, its group cannot be noted, or its exit cannot be read.
 pub fn bounded(c: &mut Command, note_dir: &[u8], bound: Option<Duration>) -> std::io::Result<End> {
     wait(c, note_dir, bound, false)
 }
@@ -326,6 +330,10 @@ pub fn bounded(c: &mut Command, note_dir: &[u8], bound: Option<Duration>) -> std
 /// foreground group, so a command reading the terminal would stop on SIGTTIN; there the child is
 /// noted only by its pid and stopped alone, the run keeping the terminal's signals as it had
 /// them.
+///
+/// # Errors
+///
+/// The child cannot be started, its pid cannot be noted, or its exit cannot be read.
 pub fn bounded_foreground(c: &mut Command, note_dir: &[u8]) -> std::io::Result<End> {
     wait(c, note_dir, None, true)
 }
@@ -409,6 +417,10 @@ fn wait(
 /// A child of its own group (or job) whose streams the caller drives: started through the
 /// start's child state, its group noted while it runs, and stopped from the traps like a
 /// bounded one; the caller waits it, then calls piped_end to remove the note and clear it.
+///
+/// # Errors
+///
+/// The child cannot be started or its group cannot be noted.
 pub fn piped(c: &mut Command, note_dir: &[u8]) -> std::io::Result<Child> {
     let child = {
         let mut cur = current();

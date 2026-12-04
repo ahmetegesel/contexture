@@ -12,6 +12,8 @@ use ctx_storage::sys::{
     env_bytes, is_dir, mkdir_p, mktemp_dir, names, path_of, q, remove_tree, status_rc, which,
 };
 
+use crate::fail::Fail;
+
 /// One fetched archive's extension tree and its exact pin, and the length the server declared
 /// before a download (None when the tree was already cached or the server named none).
 pub(crate) struct Fetched {
@@ -48,7 +50,7 @@ fn nonempty(k: &str) -> Option<Vec<u8>> {
 /// The OS cache folder: macOS ~/Library/Caches/contexture, Linux $XDG_CACHE_HOME/contexture else
 /// ~/.cache/contexture, Windows %LOCALAPPDATA%\contexture; CTX_CACHE overrides it, a relative
 /// value read under the workspace root, and the folder may never be named .contexture.
-pub(crate) fn root(ws: &[u8]) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+pub(crate) fn root(ws: &[u8]) -> Result<Vec<u8>, Fail> {
     let p = match nonempty("CTX_CACHE") {
         Some(v) => {
             let v = trim_slash(&v);
@@ -59,14 +61,14 @@ pub(crate) fn root(ws: &[u8]) -> Result<Vec<u8>, (i32, Vec<u8>)> {
             }
         }
         None => os_cache().ok_or_else(|| {
-            (
+            Fail::new(
                 2,
                 b"cannot find the machine cache folder; set CTX_CACHE to a folder".to_vec(),
             )
         })?,
     };
     if last_seg(&p) == b".contexture".as_slice() {
-        return Err((
+        return Err(Fail::new(
             2,
             b"the extension cache may not be a folder named .contexture; set CTX_CACHE to another folder".to_vec(),
         ));
@@ -157,7 +159,7 @@ fn sha_of(p: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Download the URL with curl, else wget, refused naming the need when neither can start.
-fn download(url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)> {
+fn download(url: &[u8], dest: &[u8]) -> Result<(), Fail> {
     for tool in [b"curl".as_slice(), b"wget".as_slice()] {
         if which(tool).is_none() {
             continue;
@@ -175,11 +177,11 @@ fn download(url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)> {
             e.extend_from_slice(rc.to_string().as_bytes());
             e.extend_from_slice(b"): ");
             e.extend_from_slice(url);
-            return Err((2, e));
+            return Err(Fail::new(2, e));
         }
         return Ok(());
     }
-    Err((2, NEED_DOWNLOAD.to_vec()))
+    Err(Fail::new(2, NEED_DOWNLOAD.to_vec()))
 }
 
 /// The last content-length header of one header block, case-insensitive.
@@ -250,11 +252,11 @@ fn escape(name: &[u8]) -> Option<&'static str> {
 }
 
 /// One listing tool's output, the need named when it cannot run.
-fn listed(program: &[u8], args: &[&[u8]], need: &[u8]) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+fn listed(program: &[u8], args: &[&[u8]], need: &[u8]) -> Result<Vec<u8>, Fail> {
     match output(program, args) {
         Some((0, out)) => Ok(out),
-        Some((127, _)) | None => Err((2, need.to_vec())),
-        Some(_) => Err((2, CANNOT_LIST.to_vec())),
+        Some((127, _)) | None => Err(Fail::new(2, need.to_vec())),
+        Some(_) => Err(Fail::new(2, CANNOT_LIST.to_vec())),
     }
 }
 
@@ -279,7 +281,7 @@ type Entries = (Vec<Vec<u8>>, Vec<u8>);
 
 /// The archive's entry names and their kinds, from the host's own listing: tar for a tar archive,
 /// unzip (else tar) for a zip; an error when the kinds cannot be paired with the names.
-fn entries(archive: &[u8], zip: bool) -> Result<Entries, (i32, Vec<u8>)> {
+fn entries(archive: &[u8], zip: bool) -> Result<Entries, Fail> {
     let (names, verbose) = if zip {
         match output(b"unzip", &[b"-Z1", archive]) {
             Some((0, n)) => {
@@ -291,7 +293,7 @@ fn entries(archive: &[u8], zip: bool) -> Result<Entries, (i32, Vec<u8>)> {
                 let v = listed(b"tar", &[b"-tvf", archive], NEED_ZIP)?;
                 (n, v)
             }
-            Some(_) => return Err((2, CANNOT_LIST.to_vec())),
+            Some(_) => return Err(Fail::new(2, CANNOT_LIST.to_vec())),
         }
     } else {
         let n = listed(b"tar", &[b"-tzf", archive], NEED_TAR)?;
@@ -302,14 +304,14 @@ fn entries(archive: &[u8], zip: bool) -> Result<Entries, (i32, Vec<u8>)> {
     let types = lines(&verbose);
     let kinds = kind(&types);
     if kinds.len() != names.len() {
-        return Err((2, CANNOT_MATCH.to_vec()));
+        return Err(Fail::new(2, CANNOT_MATCH.to_vec()));
     }
     Ok((names, kinds))
 }
 
 /// Refuse an archive whose entries would write outside the extraction folder before any of it
 /// is extracted: an absolute path, a traversal, or a link entry, the entry named in the refusal.
-fn contained(archive: &[u8], zip: bool) -> Result<(), (i32, Vec<u8>)> {
+fn contained(archive: &[u8], zip: bool) -> Result<(), Fail> {
     let (names, kinds) = entries(archive, zip)?;
     for (name, kind) in names.iter().zip(kinds) {
         let what = match escape(name) {
@@ -322,12 +324,12 @@ fn contained(archive: &[u8], zip: bool) -> Result<(), (i32, Vec<u8>)> {
         e.extend_from_slice(b"' is ");
         e.extend_from_slice(what.as_bytes());
         e.extend_from_slice(b"; the archive is not extracted");
-        return Err((1, e));
+        return Err(Fail::new(1, e));
     }
     Ok(())
 }
 
-fn extract(archive: &[u8], url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)> {
+fn extract(archive: &[u8], url: &[u8], dest: &[u8]) -> Result<(), Fail> {
     let lower: Vec<u8> = url.iter().map(|c| c.to_ascii_lowercase()).collect();
     let zip = lower.ends_with(b".zip");
     contained(archive, zip)?;
@@ -337,13 +339,13 @@ fn extract(archive: &[u8], url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)
             rc = tool_run(b"tar", &[b"-xf", archive, b"-C", dest]);
         }
         if rc == 127 {
-            return Err((2, NEED_ZIP.to_vec()));
+            return Err(Fail::new(2, NEED_ZIP.to_vec()));
         }
         rc
     } else {
         let rc = tool_run(b"tar", &[b"-xzf", archive, b"-C", dest]);
         if rc == 127 {
-            return Err((2, NEED_TAR.to_vec()));
+            return Err(Fail::new(2, NEED_TAR.to_vec()));
         }
         rc
     };
@@ -352,13 +354,13 @@ fn extract(archive: &[u8], url: &[u8], dest: &[u8]) -> Result<(), (i32, Vec<u8>)
         e.extend_from_slice(rc.to_string().as_bytes());
         e.extend_from_slice(b"): ");
         e.extend_from_slice(url);
-        return Err((2, e));
+        return Err(Fail::new(2, e));
     }
     Ok(())
 }
 
 /// The archive's single top folder, dot entries and __MACOSX left out.
-fn top(dir: &[u8]) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+fn top(dir: &[u8]) -> Result<Vec<u8>, Fail> {
     let mut v: Vec<Vec<u8>> = names(dir)
         .unwrap_or_default()
         .into_iter()
@@ -366,7 +368,7 @@ fn top(dir: &[u8]) -> Result<Vec<u8>, (i32, Vec<u8>)> {
         .collect();
     v.sort();
     if v.len() != 1 || !is_dir(&q(&[dir, b"/", &v[0]])) {
-        return Err((
+        return Err(Fail::new(
             1,
             b"the archive holds no single top folder; pack the extension under one folder named for it".to_vec(),
         ));
@@ -393,7 +395,7 @@ pub(crate) fn lookup(url: &[u8], pin: &[u8], ws: &[u8]) -> Option<Fetched> {
 
 /// Fetch an archive into the cache keyed by its exact source and pin: an existing tree at the
 /// given pin is read with no network, and a computed pin is checked against the download.
-pub(crate) fn archive(url: &[u8], given: &[u8], ws: &[u8]) -> Result<Fetched, (i32, Vec<u8>)> {
+pub(crate) fn archive(url: &[u8], given: &[u8], ws: &[u8]) -> Result<Fetched, Fail> {
     let cache = root(ws)?;
     let key = ctx_storage::sha256::hex(url);
     let version_root = |pin: &[u8]| q(&[&cache, b"/archives/", &key, b"/", pin]);
@@ -411,11 +413,11 @@ pub(crate) fn archive(url: &[u8], given: &[u8], ws: &[u8]) -> Result<Fetched, (i
     if !mkdir_p(&q(&[&cache, b"/tmp"])) {
         let mut e = b"the cache folder cannot be written: ".to_vec();
         e.extend_from_slice(&cache);
-        return Err((2, e));
+        return Err(Fail::new(2, e));
     }
     let pid = std::process::id().to_string();
     let stage = mktemp_dir(&q(&[&cache, b"/tmp/src.", pid.as_bytes(), b"."])).ok_or_else(|| {
-        (
+        Fail::new(
             2,
             b"cannot make a scratch folder in the extension cache".to_vec(),
         )
@@ -432,11 +434,11 @@ fn fetch_into(
     given: &[u8],
     length: Option<u64>,
     stage: &[u8],
-) -> Result<Fetched, (i32, Vec<u8>)> {
+) -> Result<Fetched, Fail> {
     let downloaded = q(&[stage, b"/archive"]);
     download(url, &downloaded)?;
-    let computed =
-        sha_of(&downloaded).ok_or_else(|| (2, b"cannot compute the archive's sha256".to_vec()))?;
+    let computed = sha_of(&downloaded)
+        .ok_or_else(|| Fail::new(2, b"cannot compute the archive's sha256".to_vec()))?;
     if !given.is_empty() && computed != given {
         let mut e = b"checksum mismatch for ".to_vec();
         e.extend_from_slice(url);
@@ -444,7 +446,7 @@ fn fetch_into(
         e.extend_from_slice(given);
         e.extend_from_slice(b", the download is ");
         e.extend_from_slice(&computed);
-        return Err((2, e));
+        return Err(Fail::new(2, e));
     }
     let pin = if given.is_empty() {
         computed
@@ -462,19 +464,27 @@ fn fetch_into(
     }
     let out = q(&[stage, b"/tree"]);
     if !mkdir_p(&out) {
-        return Err((2, b"cannot make the archive's extraction folder".to_vec()));
+        return Err(Fail::new(
+            2,
+            b"cannot make the archive's extraction folder".to_vec(),
+        ));
     }
     extract(&downloaded, url, &out)?;
     let t = top(&out)?;
     if !mkdir_p(&version) {
         let mut e = b"the cache folder cannot be written: ".to_vec();
         e.extend_from_slice(&version);
-        return Err((2, e));
+        return Err(Fail::new(2, e));
     }
     match std::fs::rename(path_of(&out), path_of(&tree)) {
         Ok(()) => {}
         Err(_) if is_dir(&tree) => {}
-        Err(_) => return Err((2, b"cannot move the archive's tree into the cache".to_vec())),
+        Err(_) => {
+            return Err(Fail::new(
+                2,
+                b"cannot move the archive's tree into the cache".to_vec(),
+            ))
+        }
     }
     Ok(Fetched {
         root: q(&[&tree, b"/", &t]),
@@ -489,11 +499,7 @@ pub(crate) const MAX_CATALOG: u64 = 1_048_576;
 
 /// A catalog list's cache file, keyed by the catalog source and its exact commit, apart from the
 /// shared partial clone (keyed by the repository source) and the picked tree (its own key).
-pub(crate) fn list_path(
-    source: &[u8],
-    commit: &[u8],
-    ws: &[u8],
-) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+pub(crate) fn list_path(source: &[u8], commit: &[u8], ws: &[u8]) -> Result<Vec<u8>, Fail> {
     let cache = root(ws)?;
     Ok(q(&[
         &cache,

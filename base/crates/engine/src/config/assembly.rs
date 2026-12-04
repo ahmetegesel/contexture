@@ -12,6 +12,7 @@ use ctx_storage::sys::{glob_names, is_dir, is_file, names, path_of, q, readable}
 use super::schema::{self, jq, schema_value, Key};
 use super::{ctx_dir, emit, root_dir, say, state_files, writer};
 use crate::discovery::{is_builtin, name_ok, space, Reserved};
+use crate::fail::Fail;
 
 /// One declared key of one namespace, with the alias the namespace's module was installed under.
 pub struct Row {
@@ -20,8 +21,6 @@ pub struct Row {
     pub alias: Vec<u8>,
     pub pkg: Vec<u8>,
 }
-
-type Fail = (i32, Vec<u8>);
 
 fn rows(ns: &[u8], keys: Vec<Key>, alias: &(Vec<u8>, Vec<u8>)) -> Vec<Row> {
     keys.into_iter()
@@ -166,7 +165,7 @@ fn storage_keys(ctx: &[u8], lbl: &[u8]) -> Result<Vec<Key>, Fail> {
         seen.push(drv.clone());
         for k in schema::parse_file(&f, &q(&[lbl, b" (", &drv, b")"]))? {
             if keys.iter().any(|x| x.key == k.key) {
-                return Err((
+                return Err(Fail::line(
                     1,
                     q(&[
                         lbl,
@@ -186,6 +185,11 @@ fn storage_keys(ctx: &[u8], lbl: &[u8]) -> Result<Vec<Key>, Fail> {
 
 /// cfg_discover_schemas: every declared key of the namespace, or of all of them when ns is
 /// empty (search, storage, then the modules by name).
+///
+/// # Errors
+///
+/// The refusal line and its exit code: an unknown namespace, an unreadable schema, or a driver
+/// key colliding with one already declared.
 pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
     let none = (Vec::new(), Vec::new());
     let search = || {
@@ -207,7 +211,7 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
         _ => {
             let r = Reserved::load();
             if !module_dir_valid(ctx, &r, ns) {
-                return Err((
+                return Err(Fail::line(
                     1,
                     q(&[
                         lbl,
@@ -251,10 +255,11 @@ fn warn(b: &[u8]) {
 /// and passed over; the refusal line of a file that cannot be read.
 type Entry = (Vec<u8>, Vec<u8>);
 
-fn entries(file: &[u8]) -> Result<Vec<Entry>, &'static [u8]> {
+fn entries(file: &[u8]) -> Result<Vec<Entry>, Fail> {
     let content = match text(file) {
         None => return Ok(Vec::new()),
-        Some(r) => r?,
+        Some(Ok(c)) => c,
+        Some(Err(l)) => return Err(Fail::line(2, l.to_vec())),
     };
     let mut out: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     for (i, raw) in records(&content).into_iter().enumerate() {
@@ -298,11 +303,11 @@ fn full(r: &Row) -> Vec<u8> {
 pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i32 {
     let rows = match discover(ctx, module, lbl) {
         Ok(r) => r,
-        Err((rc, l)) => return say(rc, &l),
+        Err(f) => return f.print(),
     };
     let set = match entries(&q(&[ctx, b"/config"])) {
         Ok(e) => e,
-        Err(l) => return say(2, l),
+        Err(f) => return f.print(),
     };
     if let Some((k, _)) = set.iter().find(|(k, _)| k.starts_with(b"package.")) {
         return say(
@@ -425,16 +430,16 @@ fn local_key(k: &[u8]) -> bool {
 /// cfg_assembly_get: one key's effective value, or the refusal line and its exit code.
 fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
     if key.starts_with(b"package.") {
-        return Err((1, q(&[lbl, b": error: 'package.' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name> (ERR_INVALID_ARGUMENT)"])));
+        return Err(Fail::line(1, q(&[lbl, b": error: 'package.' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name> (ERR_INVALID_ARGUMENT)"])));
     }
     if key.starts_with(b"extension.") {
-        return Err((1, q(&[lbl, b": error: extension declarations are managed by 'ctx extension list' (ERR_INVALID_ARGUMENT)"])));
+        return Err(Fail::line(1, q(&[lbl, b": error: extension declarations are managed by 'ctx extension list' (ERR_INVALID_ARGUMENT)"])));
     }
     if key.starts_with(b"catalog.") && key != b"catalog.official" {
-        return Err((1, q(&[lbl, b": error: catalog declarations are managed by 'ctx extension catalog list' (ERR_INVALID_ARGUMENT)"])));
+        return Err(Fail::line(1, q(&[lbl, b": error: catalog declarations are managed by 'ctx extension catalog list' (ERR_INVALID_ARGUMENT)"])));
     }
     let Some(dot) = key.iter().rposition(|&c| c == b'.') else {
-        return Err((
+        return Err(Fail::line(
             1,
             q(&[
                 lbl,
@@ -446,7 +451,7 @@ fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
     };
     let (ns, k) = (&key[..dot], &key[dot + 1..]);
     if ns.is_empty() || !local_key(k) {
-        return Err((
+        return Err(Fail::line(
             1,
             q(&[
                 lbl,
@@ -458,7 +463,7 @@ fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
     }
     let rows = discover(ctx, ns, lbl)?;
     let Some(row) = rows.into_iter().find(|r| r.k.key == k) else {
-        return Err((
+        return Err(Fail::line(
             1,
             q(&[
                 lbl,
@@ -470,9 +475,9 @@ fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
     };
     match get_file(&q(&[ctx, b"/config"]), key) {
         Ok(Some(v)) => Ok(v),
-        Err(l) => Err((2, l)),
+        Err(l) => Err(Fail::line(2, l)),
         Ok(None) => row.k.default.ok_or_else(|| {
-            (
+            Fail::line(
                 1,
                 q(&[
                     lbl,
@@ -493,7 +498,7 @@ pub fn get_value(ctx: &[u8], key: &[u8]) -> Option<Vec<u8>> {
 fn print_get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> i32 {
     match get(lbl, ctx, key) {
         Ok(v) => emit(&q(&[&v, b"\n"])),
-        Err((rc, l)) => say(rc, &l),
+        Err(f) => f.print(),
     }
 }
 
@@ -501,7 +506,7 @@ fn print_get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> i32 {
 pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
     let rows = match discover(ctx, ns, lbl) {
         Ok(r) => r,
-        Err((rc, l)) => return say(rc, &l),
+        Err(f) => return f.print(),
     };
     let mut groups: Vec<(&Row, Vec<&Row>)> = Vec::new();
     for r in &rows {
@@ -680,7 +685,7 @@ pub fn module_section(ns: &[u8], lbl: &[u8], sub: &[u8]) -> Option<Vec<u8>> {
 
 /// The local key a get, set, or unset names: its refusal line when it is an option, names its
 /// namespace, or breaks the key shape.
-fn local(lbl: &[u8], k: &[u8]) -> Result<(), Vec<u8>> {
+fn local(lbl: &[u8], k: &[u8]) -> Result<(), Fail> {
     let why: &[&[u8]] = if k.starts_with(b"-") {
         &[b"unknown option '", k, b"'"]
     } else if k.contains(&b'.') {
@@ -690,12 +695,10 @@ fn local(lbl: &[u8], k: &[u8]) -> Result<(), Vec<u8>> {
     } else {
         return Ok(());
     };
-    Err(q(&[
-        lbl,
-        b": error: ",
-        &why.concat(),
-        b" (ERR_INVALID_ARGUMENT)",
-    ]))
+    Err(Fail::line(
+        1,
+        q(&[lbl, b": error: ", &why.concat(), b" (ERR_INVALID_ARGUMENT)"]),
+    ))
 }
 
 /// `--help` or `-h`, the layer's one help form.
@@ -799,8 +802,8 @@ pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
             let [k] = rest else {
                 return refuse(b"get takes one local key name");
             };
-            if let Err(l) = local(lbl, k) {
-                return say(1, &l);
+            if let Err(f) = local(lbl, k) {
+                return f.print();
             }
             print_get(lbl, &ctx, &q(&[ns, b".", k]))
         }
@@ -812,12 +815,12 @@ pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
                 (false, _) => return refuse(b"set takes <key> and <value>"),
                 (true, _) => return refuse(b"unset takes one local key name"),
             };
-            if let Err(l) = local(lbl, k) {
-                return say(1, &l);
+            if let Err(f) = local(lbl, k) {
+                return f.print();
             }
             let rows = match discover(&ctx, ns, lbl) {
                 Ok(r) => r,
-                Err((rc, l)) => return say(rc, &l),
+                Err(f) => return f.print(),
             };
             let Some(row) = rows.into_iter().find(|r| r.k.key == k) else {
                 return say(
@@ -1105,17 +1108,22 @@ fn schema_args(lbl: &[u8], ctx: &[u8], args: &[Vec<u8>]) -> i32 {
     schema(lbl, ctx, ns, json)
 }
 
-/// The setting check's refusal, its exit code and line unprinted; none when the value passes.
-pub fn setting_problem(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> Option<(i32, Vec<u8>)> {
-    if let Err(l) = writer::plain(lbl, &q(&[b"the value of '", key, b"'"]), val) {
-        return Some((1, l));
+/// The setting check's refusal, its line unprinted; none when the value passes.
+///
+/// # Errors
+///
+/// `Some` carries the refusal: a malformed value, an unreadable schema, an unknown key, or a
+/// value that breaks its declared type and constraints.
+pub fn setting_problem(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> Option<Fail> {
+    if let Err(f) = writer::plain(lbl, &q(&[b"the value of '", key, b"'"]), val) {
+        return Some(f);
     }
     let keys = match schema::parse_file(file, lbl) {
         Ok(k) => k,
-        Err(e) => return Some(e),
+        Err(f) => return Some(f),
     };
     let Some(k) = keys.iter().find(|k| k.key == key) else {
-        return Some((
+        return Some(Fail::line(
             1,
             q(&[
                 lbl,
@@ -1126,7 +1134,7 @@ pub fn setting_problem(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> Optio
         ));
     };
     schema::check(k, val).map(|(why, code)| {
-        (
+        Fail::line(
             1,
             q(&[
                 lbl,

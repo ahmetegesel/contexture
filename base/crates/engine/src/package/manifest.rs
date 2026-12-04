@@ -97,6 +97,10 @@ const FIELDS: &[&[u8]] = &[
 
 /// package_file_parse: the manifest's fields, or the refusal (the text after
 /// 'package-file: error: ').
+///
+/// # Errors
+///
+/// The refusal's message bytes: the file is absent, or a line is malformed.
 pub fn parse(file: &[u8]) -> Result<Manifest, Vec<u8>> {
     if !is_file(file) {
         return Err(q(&[b"no extension manifest at ", file]));
@@ -105,6 +109,11 @@ pub fn parse(file: &[u8]) -> Result<Manifest, Vec<u8>> {
     parse_bytes(&bytes)
 }
 
+/// The manifest's fields from its bytes, or the refusal's message.
+///
+/// # Errors
+///
+/// The refusal's message bytes: a malformed line, an unknown field, or a duplicate.
 pub fn parse_bytes(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
     let mut m = Manifest::default();
     let mut seen: Vec<&[u8]> = Vec::new();

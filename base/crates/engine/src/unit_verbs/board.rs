@@ -35,6 +35,11 @@ pub fn usage() -> i32 {
     wire::usage(&[b"Usage: ctx unit board <unit>", b"help: ctx unit help"])
 }
 
+/// The live board's answer, or its refusal.
+///
+/// # Errors
+///
+/// The refusal's exit code: a malformed unit slug, or the record layer's own board refusal.
 pub fn body(root: &[u8], unit: &[u8]) -> Result<Board, i32> {
     if !wire::slug_ok(unit) {
         return Err(usage());

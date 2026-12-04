@@ -15,6 +15,11 @@ pub fn absent(f: &Fail) -> bool {
 }
 
 /// The condition and the write made as one driver call under the namespace lock.
+///
+/// # Errors
+///
+/// The driver's refusal line and exit code: a stale fingerprint, an absent key, or a driver that
+/// serves no condition.
 pub fn write(
     c: &Call,
     op: &[u8],
@@ -26,7 +31,12 @@ pub fn write(
 }
 
 /// The same condition with this program's own stdin as the value, so a put flows through the
-/// doorway without being held.
+/// doorway without being held. The stdin form of [`write`].
+///
+/// # Errors
+///
+/// The driver's refusal line and exit code: a stale fingerprint, an absent key, or a driver that
+/// serves no condition.
 pub fn write_stdin(c: &Call, op: &[u8], key: &[u8], expect: &[u8]) -> Result<Vec<u8>, Fail> {
     c.store_stdin(b"store.cond", &[op, key, expect])
 }
@@ -56,6 +66,10 @@ fn batch_fail(n: usize, op: &[u8], key: &[u8], text: &[u8]) -> Fail {
 /// the built in driver's parser does, so one line answers on every driver. The wire itself passes
 /// on unchanged: the condition is the driver's to check under its namespace lock, and a driver
 /// that serves no condition refuses the line rather than landing the batch without it.
+///
+/// # Errors
+///
+/// The refusal line naming the malformed condition line, with `ERR_INVALID_ARGUMENT`.
 pub fn wire_conditions(wire: &[u8]) -> Result<(), Fail> {
     let (mut n, mut op, mut key) = (0usize, Vec::new(), Vec::new());
     let (mut open, mut seen) = (false, false);

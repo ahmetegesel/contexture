@@ -92,6 +92,11 @@ pub struct Loaded {
     pub field_lines: Vec<Vec<u8>>,
 }
 
+/// One key's value, or None when it is absent.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: the store cannot be read.
 pub fn fetch(store: &Store, key: &[u8], label: &[u8]) -> Result<Option<Vec<u8>>, i32> {
     match store.get(key) {
         Ok(v) => Ok(v),
@@ -99,6 +104,11 @@ pub fn fetch(store: &Store, key: &[u8], label: &[u8]) -> Result<Option<Vec<u8>>,
     }
 }
 
+/// The keys under a prefix, in the driver's order.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: the store cannot be read.
 pub fn keys(store: &Store, prefix: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, i32> {
     match store.list_checked(prefix) {
         Ok(v) => Ok(v),
@@ -107,6 +117,11 @@ pub fn keys(store: &Store, prefix: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, 
 }
 
 /// The declaration of `name`, its state, its minting, and its field lines.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: the container is
+/// undeclared or its declaration cannot be read.
 pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32> {
     let Some(raw) = fetch(store, &cat(&[CONTAINERS, b"/", name]), label)? else {
         return Ok(Loaded {
@@ -143,6 +158,10 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
 }
 
 /// The declaration the container's field lines name.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: a field line is malformed.
 pub fn decl_of(l: &Loaded, label: &[u8]) -> Result<Decl, i32> {
     match Decl::parse(&l.field_lines) {
         Ok(d) => Ok(d),
@@ -150,15 +169,32 @@ pub fn decl_of(l: &Loaded, label: &[u8]) -> Result<Decl, i32> {
     }
 }
 
+/// Whether the container's field lines parse.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: a field line is malformed.
 pub fn decl_fields_check(l: &Loaded, label: &[u8]) -> Result<(), i32> {
     decl_of(l, label).map(|_| ())
 }
 
+/// The record's write forms with its declared fields applied.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: a field is missing, unknown,
+/// or breaks its declared name.
 pub fn effective(l: &Loaded, rec: &[u8], label: &[u8]) -> Result<Vec<u8>, i32> {
     let d = decl_of(l, label)?;
     fields::effective(&d, rec).map_err(|f| fail(label, 1, f.code.as_bytes(), &f.message))
 }
 
+/// The record's write form with a set of checked field actions applied.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: a field is malformed, a
+/// required field is missing, or the write form is invalid.
 pub fn apply(
     l: &Loaded,
     old: &[u8],
@@ -273,6 +309,13 @@ pub fn retired_has(l: &Loaded, id: &[u8]) -> bool {
     l.record.values(b"retired").iter().any(|v| lower(v) == want)
 }
 
+/// A case twin of a record id in its container: the key holding the same id in another case, or
+/// None.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: the container's keys cannot
+/// be listed.
 pub fn twin_of(
     store: &Store,
     container: &[u8],
@@ -324,6 +367,11 @@ pub fn today() -> Vec<u8> {
 
 /// A generated id: the date then five random lowercase letters or digits, drawn until no
 /// record holds it and the declaration never retired it.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: no free id is found or the
+/// store cannot be read.
 pub fn mint(store: &Store, container: &[u8], l: &Loaded, label: &[u8]) -> Result<Vec<u8>, i32> {
     let listing = keys(store, &cat(&[container, b"/"]), label)?;
     let mut held: Vec<Vec<u8>> = Vec::new();

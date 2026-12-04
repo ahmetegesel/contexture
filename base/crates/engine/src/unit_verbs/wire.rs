@@ -227,6 +227,11 @@ pub fn ok(a: &Answer, body: &[u8]) -> i32 {
 }
 
 /// The rendered view over an answer, its refusal already written when the view refuses.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line already written: the answer is not valid JSON, or the view
+/// refuses the flattened answer.
 pub fn view(answer: &[u8], inp: &Inputs) -> Result<views::Rendered, i32> {
     let flat = match ctx_storage::json::flatten(answer) {
         Ok(v) => v,

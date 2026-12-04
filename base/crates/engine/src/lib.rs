@@ -10,6 +10,8 @@ pub mod data;
 pub mod discovery;
 pub mod emit;
 pub mod ere;
+pub mod fail;
+pub use fail::Fail;
 pub mod filter_rules;
 pub mod help;
 pub mod help_texts;

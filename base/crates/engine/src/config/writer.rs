@@ -11,8 +11,8 @@ use std::sync::{Mutex, Once};
 use ctx_storage::conf::{line, records, text, Line};
 use ctx_storage::sys::{is_file, mkdir_p, path_of, q};
 
-use super::say;
 use super::schema::line_value;
+use crate::fail::Fail;
 
 /// What a signal's cleanup removes while the writer runs.
 struct Hold {
@@ -59,7 +59,12 @@ pub enum Mode<'a> {
 }
 
 /// cfg_validate_str: no carriage return, no newline, valid UTF-8.
-pub fn plain(label: &[u8], what: &[u8], v: &[u8]) -> Result<(), Vec<u8>> {
+///
+/// # Errors
+///
+/// The refusal line naming the carriage return, the newline, or the invalid UTF-8, with
+/// `ERR_INVALID_ARGUMENT`.
+pub fn plain(label: &[u8], what: &[u8], v: &[u8]) -> Result<(), Fail> {
     let why: &[u8] = if v.contains(&b'\r') {
         b"holds a carriage return"
     } else if v.contains(&b'\n') {
@@ -69,30 +74,37 @@ pub fn plain(label: &[u8], what: &[u8], v: &[u8]) -> Result<(), Vec<u8>> {
     } else {
         return Ok(());
     };
-    Err(q(&[
-        label,
-        b": error: ",
-        what,
-        b" ",
-        why,
-        b" (ERR_INVALID_ARGUMENT)",
-    ]))
+    Err(Fail::line(
+        1,
+        q(&[
+            label,
+            b": error: ",
+            what,
+            b" ",
+            why,
+            b" (ERR_INVALID_ARGUMENT)",
+        ]),
+    ))
 }
 
 /// cfg_write_key_ok
-fn key_ok(key: &[u8]) -> Result<(), Vec<u8>> {
+fn key_ok(key: &[u8]) -> Result<(), Fail> {
     if key.is_empty() {
-        return Err(
+        return Err(Fail::line(
+            1,
             b"config: error: configuration key cannot be empty (ERR_INVALID_ARGUMENT)".to_vec(),
-        );
+        ));
     }
     plain(b"config", &q(&[b"key '", key, b"'"]), key)?;
     if key.iter().any(|c| b" \t\x0b\x0c:=#".contains(c)) {
-        return Err(q(&[
-            b"config: error: malformed configuration key '",
-            key,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        return Err(Fail::line(
+            1,
+            q(&[
+                b"config: error: malformed configuration key '",
+                key,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+        ));
     }
     Ok(())
 }
@@ -188,21 +200,31 @@ pub fn embed() {
 pub fn write(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> i32 {
     match apply(ctx, key, mode) {
         Ok(()) => 0,
-        Err((rc, l)) if l.is_empty() => rc,
-        Err((rc, l)) => say(rc, &l),
+        Err(f) if f.stderr.is_empty() => f.rc,
+        Err(f) => f.print(),
     }
 }
 
-type Done = Result<(), (i32, Vec<u8>)>;
+type Done = Result<(), Fail>;
 
 fn fail(rc: i32, l: &[u8]) -> Done {
-    Err((rc, l.to_vec()))
+    let f = if l.is_empty() {
+        Fail::new(rc, Vec::new())
+    } else {
+        Fail::line(rc, l.to_vec())
+    };
+    Err(f)
 }
 
-/// The write, its refusal's exit code and line returned unprinted (a restore's 3 with none).
+/// The write, its refusal's line returned unprinted (a restore's 3 with none).
+///
+/// # Errors
+///
+/// The refusal carrier for a malformed key or value, an unwritable stage, a lock that cannot be
+/// taken, or a restore whose configuration changed; the restore's silent 3 carries no line.
 pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
     if !matches!(mode, Mode::Restore(_)) {
-        key_ok(key).map_err(|e| (1, e))?;
+        key_ok(key)?;
     }
     if let Mode::Set(v) | Mode::Raw(v) = mode {
         if v.is_empty() {
@@ -215,7 +237,7 @@ pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
                 ]),
             );
         }
-        plain(b"config", &q(&[b"value for '", key, b"'"]), v).map_err(|e| (1, e))?;
+        plain(b"config", &q(&[b"value for '", key, b"'"]), v)?;
     }
     let conf = q(&[ctx, b"/config"]);
     if matches!(mode, Mode::Unset) && !is_file(&conf) {

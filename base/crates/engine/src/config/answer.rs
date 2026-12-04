@@ -52,6 +52,11 @@ fn line(r: &mut dyn Read) -> Option<Vec<u8>> {
 }
 
 /// The chosen word, or the exit code of a question no one answered (its line printed).
+///
+/// # Errors
+///
+/// The exit code of a question the human left unanswered or answered outside the two words; its
+/// line is printed before the return.
 pub fn choose(
     label: &[u8],
     subject: &[u8],
@@ -99,6 +104,11 @@ pub fn choose(
 }
 
 /// The value, or the exit code of a question no one answered (its line printed).
+///
+/// # Errors
+///
+/// The exit code of a question the human left unanswered or whose answer was refused; its line
+/// is printed before the return.
 pub fn value_of(label: &[u8], subject: &[u8], flag: &[u8]) -> Result<Vec<u8>, i32> {
     let relay = q(&[subject, b"; this needs the human's answer, a value given as ", flag, b": relay the question and run it again with the value the human chooses (the answer is the human's, never a default)"]);
     let mut r = input(label, &relay)?;

@@ -24,6 +24,11 @@ pub fn expand(md: &[u8], arg: &[u8]) -> Vec<u8> {
 }
 
 /// The command a declaration names, its fixed arguments expanded and before the caller's.
+///
+/// # Errors
+///
+/// The refusal's message bytes: the program is absent from the PATH, or its interpreter cannot be
+/// resolved.
 pub fn command(md: &[u8], program: &[u8], args: &[Vec<u8>]) -> Result<Command, Vec<u8>> {
     let mut c = if program.contains(&b'/') {
         let file = q(&[md, b"/", program]);

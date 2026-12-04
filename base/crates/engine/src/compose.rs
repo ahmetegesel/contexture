@@ -21,6 +21,7 @@ use ctx_storage::sys::{
 };
 
 use crate::discovery::{is_builtin, manifest, name_ok, space, Manifest, Reserved};
+use crate::fail::Fail;
 
 const BLOCKS: &[&[u8]] = &[
     b"laws",
@@ -47,12 +48,15 @@ const SEAM_AT: &str = "CTX_COMPOSE_LAW_SEAM_AT";
 /// The scratch folder of a composing run, removed however the run ends.
 static WORK: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
-struct Refusal(i32, Vec<u8>);
-
-type Run<T> = Result<T, Refusal>;
+type Run<T> = Result<T, Fail>;
 
 fn refuse<T>(rc: i32, msg: &[u8]) -> Run<T> {
-    Err(Refusal(rc, msg.to_vec()))
+    let stderr = if msg.is_empty() {
+        Vec::new()
+    } else {
+        q(&[b"compose: error: ", msg, b"\n"])
+    };
+    Err(Fail::new(rc, stderr))
 }
 
 fn say(b: &[u8]) {
@@ -105,12 +109,8 @@ fn compose(dir: &[u8], check: bool, traps: bool) -> i32 {
     }
     match r {
         Ok(()) => 0,
-        Err(Refusal(rc, msg)) => {
-            if !msg.is_empty() {
-                say(&q(&[b"compose: error: ", &msg, b"\n"]));
-            }
-            rc
-        }
+        Err(f) if f.stderr.is_empty() => f.rc,
+        Err(f) => f.print(),
     }
 }
 
@@ -265,7 +265,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                 }
             }
         }
-        Err(Fail::Unexpected(l)) => {
+        Err(ParseFail::Unexpected(l)) => {
             return refuse(
                 1,
                 &q(&[
@@ -276,7 +276,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                 ]),
             )
         }
-        Err(Fail::Replace) => {
+        Err(ParseFail::Replace) => {
             return refuse(
                 1,
                 &q(&[
@@ -430,13 +430,13 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
         };
         let items = match parse_stream(&l.text, false) {
             Ok(items) => items,
-            Err(Fail::Replace) => {
+            Err(ParseFail::Replace) => {
                 return refuse(
                     1,
                     &q(&[&who, b": a law fragment may only @append; @replace refuses"]),
                 )
             }
-            Err(Fail::Unexpected(x)) => {
+            Err(ParseFail::Unexpected(x)) => {
                 return refuse(
                     1,
                     &q(&[&who, b": a law fragment is malformed: ", field(&x)]),
@@ -518,7 +518,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
             return Ok(());
         }
         notes.push(b"compose: stale: AGENTS.generated.md\n");
-        return Err(Refusal(1, Vec::new()));
+        return Err(Fail::new(1, Vec::new()));
     }
     if is_link(&out) || !is_file(&out) || std::fs::read(path_of(&out)).map_or(true, |b| b != g) {
         if is_link(&out) && std::fs::remove_file(path_of(&out)).is_err() {
@@ -836,7 +836,7 @@ enum Item {
     Clause(Vec<u8>, Vec<u8>),
 }
 
-enum Fail {
+enum ParseFail {
     Unexpected(Vec<u8>),
     Replace,
 }
@@ -862,7 +862,7 @@ fn keyword(b: &[u8]) -> bool {
 /// parse_stream: a law source's lines as the shell composer's awk reads them. The core opens
 /// blocks with @<block>; a fragment appends with @append @<block>; a clause is a line indented
 /// two spaces; blank and # lines are skipped; @replace and any other line refuse.
-fn parse_stream(text: &[u8], core: bool) -> Result<Vec<Item>, Fail> {
+fn parse_stream(text: &[u8], core: bool) -> Result<Vec<Item>, ParseFail> {
     let mut items = Vec::new();
     let mut cur: Option<Vec<u8>> = None;
     for raw in records(text) {
@@ -873,28 +873,28 @@ fn parse_stream(text: &[u8], core: bool) -> Result<Vec<Item>, Fail> {
         if l.first() == Some(&b'@') {
             if let Some(kw) = l.strip_prefix(b"@append @").filter(|k| keyword(k)) {
                 if core {
-                    return Err(Fail::Unexpected(l.to_vec()));
+                    return Err(ParseFail::Unexpected(l.to_vec()));
                 }
                 cur = Some(kw.to_vec());
                 items.push(Item::Append(kw.to_vec()));
                 continue;
             }
             if l.starts_with(b"@replace") {
-                return Err(Fail::Replace);
+                return Err(ParseFail::Replace);
             }
             if keyword(&l[1..]) {
                 if !core {
-                    return Err(Fail::Unexpected(l.to_vec()));
+                    return Err(ParseFail::Unexpected(l.to_vec()));
                 }
                 cur = Some(l[1..].to_vec());
                 items.push(Item::Block(l[1..].to_vec()));
                 continue;
             }
-            return Err(Fail::Unexpected(l.to_vec()));
+            return Err(ParseFail::Unexpected(l.to_vec()));
         }
         match (&cur, l.starts_with(b"  ")) {
             (Some(kw), true) => items.push(Item::Clause(kw.clone(), l.to_vec())),
-            _ => return Err(Fail::Unexpected(l.to_vec())),
+            _ => return Err(ParseFail::Unexpected(l.to_vec())),
         }
     }
     Ok(items)
@@ -966,7 +966,7 @@ fn cksum(b: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cksum, core_version, lf, parse_stream, Fail, Item};
+    use super::{cksum, core_version, lf, parse_stream, Item, ParseFail};
 
     #[test]
     fn checksums_as_posix_cksum() {
@@ -994,23 +994,23 @@ mod tests {
         assert!(matches!(&items[1], Item::Clause(k, c) if k == b"laws" && c == b"  a: x"));
         assert!(matches!(
             parse_stream(b"@append @laws\n", true),
-            Err(Fail::Unexpected(_))
+            Err(ParseFail::Unexpected(_))
         ));
         assert!(matches!(
             parse_stream(b"@laws\n", false),
-            Err(Fail::Unexpected(_))
+            Err(ParseFail::Unexpected(_))
         ));
         assert!(matches!(
             parse_stream(b"@replace @laws\n", false),
-            Err(Fail::Replace)
+            Err(ParseFail::Replace)
         ));
         assert!(matches!(
             parse_stream(b"  x: before any block\n", false),
-            Err(Fail::Unexpected(_))
+            Err(ParseFail::Unexpected(_))
         ));
         assert!(matches!(
             parse_stream(b"@append @laws\n\tx\n", false),
-            Err(Fail::Unexpected(_))
+            Err(ParseFail::Unexpected(_))
         ));
     }
 }

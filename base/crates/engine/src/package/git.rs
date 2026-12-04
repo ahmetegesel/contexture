@@ -12,6 +12,8 @@ use ctx_storage::sys::{
     which,
 };
 
+use crate::fail::Fail;
+
 /// One fetched git source's extension tree and its exact commit.
 pub(crate) struct Fetched {
     pub root: Vec<u8>,
@@ -39,7 +41,7 @@ const MAX_PICKED_FILES: u64 = 10_000;
 const MAX_MANIFEST: u64 = 1_048_576;
 
 /// One manifest read's bytes and the exact commit they came from.
-type ManifestRead = Result<(Vec<u8>, Vec<u8>), (i32, Vec<u8>)>;
+type ManifestRead = Result<(Vec<u8>, Vec<u8>), Fail>;
 
 fn lower(c: u8) -> u8 {
     c.to_ascii_lowercase()
@@ -157,21 +159,21 @@ fn run(dir: Option<&[u8]>, args: &[&[u8]]) -> Option<(i32, Vec<u8>)> {
 }
 
 /// One git command's answer, a run with no git refusing naming the need.
-fn git(dir: Option<&[u8]>, args: &[&[u8]]) -> Result<(i32, Vec<u8>), (i32, Vec<u8>)> {
+fn git(dir: Option<&[u8]>, args: &[&[u8]]) -> Result<(i32, Vec<u8>), Fail> {
     match run(dir, args) {
-        Some((127, _)) | None => Err((2, NEED_GIT.to_vec())),
+        Some((127, _)) | None => Err(Fail::new(2, NEED_GIT.to_vec())),
         Some(answer) => Ok(answer),
     }
 }
 
 /// The fetched tree's extension root, the subfolder checked at the commit.
-fn at(tree: Vec<u8>, sub: &[u8], commit: Vec<u8>, url: &[u8]) -> Result<Fetched, (i32, Vec<u8>)> {
+fn at(tree: Vec<u8>, sub: &[u8], commit: Vec<u8>, url: &[u8]) -> Result<Fetched, Fail> {
     if sub.is_empty() {
         return Ok(Fetched { root: tree, commit });
     }
     let root = q(&[&tree, b"/", sub]);
     if !is_dir(&root) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[
                 b"the git source holds no subfolder '",
@@ -197,7 +199,7 @@ fn fetch_into(
     reference: &[u8],
     pin: &[u8],
     name: &[u8],
-) -> Result<Fetched, (i32, Vec<u8>)> {
+) -> Result<Fetched, Fail> {
     let repo = q(&[stage, b"/repo"]);
     let (rc, _) = git(
         None,
@@ -211,7 +213,7 @@ fn fetch_into(
         ],
     )?;
     if rc != 0 {
-        return Err((
+        return Err(Fail::new(
             2,
             q(&[
                 b"the git source could not be fetched (git exit ",
@@ -234,7 +236,7 @@ fn fetch_into(
             ],
         )?;
         if rc != 0 || commit_of(&out).as_deref() != Some(pin) {
-            return Err((
+            return Err(Fail::new(
                 1,
                 q(&[
                     b"the git source no longer holds the pinned commit ",
@@ -266,7 +268,7 @@ fn fetch_into(
             } else {
                 reference.to_vec()
             };
-            return Err((
+            return Err(Fail::new(
                 1,
                 q(&[
                     b"the git source holds no ref '",
@@ -290,7 +292,7 @@ fn fetch_into(
         ],
     )?;
     if rc != 0 {
-        return Err((
+        return Err(Fail::new(
             2,
             q(&[
                 b"the git source's commit ",
@@ -308,7 +310,7 @@ fn fetch_into(
         return at(tree, sub, commit, url);
     }
     if !mkdir_p(&version) {
-        return Err((
+        return Err(Fail::new(
             2,
             b"the extension cache's git folder cannot be written".to_vec(),
         ));
@@ -320,7 +322,7 @@ fn fetch_into(
         Ok(()) => {}
         Err(_) if is_dir(&q(&[&tree, b"/.git"])) => {}
         Err(_) => {
-            return Err((
+            return Err(Fail::new(
                 2,
                 b"cannot move the git source's tree into the extension cache".to_vec(),
             ))
@@ -487,12 +489,7 @@ fn default_answers(tree: &[u8], commit: &[u8]) -> bool {
 
 /// The one catalog file at the addressed folder and exact commit: its size first, refused over the
 /// cap naming the size and the catalog, its bytes only after; no extension file is read.
-fn read_catalog(
-    repo: &[u8],
-    commit: &[u8],
-    sub: &[u8],
-    source: &[u8],
-) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+fn read_catalog(repo: &[u8], commit: &[u8], sub: &[u8], source: &[u8]) -> Result<Vec<u8>, Fail> {
     let rel = if sub.is_empty() {
         b"catalog".to_vec()
     } else {
@@ -504,7 +501,7 @@ fn read_catalog(
         &[b"cat-file".as_slice(), b"-s".as_slice(), &spec],
     )?;
     if rc != 0 {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[
                 b"the catalog '",
@@ -517,13 +514,13 @@ fn read_catalog(
         .ok()
         .and_then(|s| s.parse::<u64>().ok());
     let Some(size) = size else {
-        return Err((
+        return Err(Fail::new(
             2,
             q(&[b"the catalog '", source, b"' file size cannot be read"]),
         ));
     };
     if size > super::cache::MAX_CATALOG {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[
                 b"the catalog '",
@@ -539,7 +536,10 @@ fn read_catalog(
         &[b"cat-file".as_slice(), b"blob".as_slice(), &spec],
     )?;
     if rc != 0 {
-        return Err((2, q(&[b"the catalog '", source, b"' file cannot be read"])));
+        return Err(Fail::new(
+            2,
+            q(&[b"the catalog '", source, b"' file cannot be read"]),
+        ));
     }
     Ok(out)
 }
@@ -554,16 +554,16 @@ fn clone_meta(
     reference: &[u8],
     pin: &[u8],
     name: &[u8],
-) -> Result<Fetched, (i32, Vec<u8>)> {
+) -> Result<Fetched, Fail> {
     if !mkdir_p(&q(&[cache, b"/tmp"])) {
-        return Err((
+        return Err(Fail::new(
             2,
             b"the extension cache's scratch folder cannot be written".to_vec(),
         ));
     }
     let pid = std::process::id().to_string();
     let stage = mktemp_dir(&q(&[cache, b"/tmp/git.", pid.as_bytes(), b"."])).ok_or_else(|| {
-        (
+        Fail::new(
             2,
             b"cannot make a scratch folder in the extension cache".to_vec(),
         )
@@ -587,7 +587,7 @@ fn clone_meta(
     args.push(&repo);
     let fail = |stage: &[u8], rc: i32| {
         remove_tree(stage);
-        (
+        Fail::new(
             2,
             q(&[
                 b"the catalog source could not be fetched (git exit ",
@@ -608,7 +608,7 @@ fn clone_meta(
     if rc != 0 {
         return Err(fail(&stage, rc));
     }
-    let rev = |spec: &[u8]| -> Result<Option<Vec<u8>>, (i32, Vec<u8>)> {
+    let rev = |spec: &[u8]| -> Result<Option<Vec<u8>>, Fail> {
         match git(
             Some(&repo),
             &[
@@ -623,7 +623,7 @@ fn clone_meta(
             Err(e) => Err(e),
         }
     };
-    let fetch_one = |spec: &[u8]| -> Result<Option<Vec<u8>>, (i32, Vec<u8>)> {
+    let fetch_one = |spec: &[u8]| -> Result<Option<Vec<u8>>, Fail> {
         let (rc, _) = git(
             Some(&repo),
             &[
@@ -670,11 +670,11 @@ fn clone_meta(
                         url,
                     ])
                 };
-                return Err((1, e));
+                return Err(Fail::new(1, e));
             };
             if !pin.is_empty() && c.as_slice() != pin {
                 remove_tree(&stage);
-                return Err((
+                return Err(Fail::new(
                     1,
                     q(&[
                         b"the catalog source no longer holds the pinned commit ",
@@ -691,7 +691,7 @@ fn clone_meta(
     if !is_dir(&tree) {
         if !mkdir_p(&q(&[keydir, b"/", &commit])) {
             remove_tree(&stage);
-            return Err((
+            return Err(Fail::new(
                 2,
                 b"the extension cache's git folder cannot be written".to_vec(),
             ));
@@ -701,7 +701,7 @@ fn clone_meta(
             Err(_) if is_dir(&tree) => {}
             Err(_) => {
                 remove_tree(&stage);
-                return Err((
+                return Err(Fail::new(
                     2,
                     b"cannot move the catalog's clone into the extension cache".to_vec(),
                 ));
@@ -722,15 +722,18 @@ pub(crate) fn catalog_fetch(
     pin: &[u8],
     source: &[u8],
     ws: &[u8],
-) -> Result<CatalogList, (i32, Vec<u8>)> {
+) -> Result<CatalogList, Fail> {
     if !reference.is_empty() && !ref_ok(reference) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[b"the catalog source's ref '", reference, b"' is malformed"]),
         ));
     }
     let Some(name) = url_name(url) else {
-        return Err((1, q(&[b"the catalog source names no repository: ", url])));
+        return Err(Fail::new(
+            1,
+            q(&[b"the catalog source names no repository: ", url]),
+        ));
     };
     let cache = super::cache::root(ws)?;
     // a pin names one immutable commit, so the whole cache answers it; a ref can move, so every
@@ -771,15 +774,18 @@ pub(crate) fn catalog_cached(
     pin: &[u8],
     source: &[u8],
     ws: &[u8],
-) -> Result<Option<CatalogList>, (i32, Vec<u8>)> {
+) -> Result<Option<CatalogList>, Fail> {
     if !reference.is_empty() && !ref_ok(reference) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[b"the catalog source's ref '", reference, b"' is malformed"]),
         ));
     }
     let Some(name) = url_name(url) else {
-        return Err((1, q(&[b"the catalog source names no repository: ", url])));
+        return Err(Fail::new(
+            1,
+            q(&[b"the catalog source names no repository: ", url]),
+        ));
     };
     let cache = super::cache::root(ws)?;
     if !pin.is_empty() {
@@ -855,7 +861,7 @@ fn meta_at(
     reference: &[u8],
     pin: &[u8],
     name: &[u8],
-) -> Result<Fetched, (i32, Vec<u8>)> {
+) -> Result<Fetched, Fail> {
     if !pin.is_empty() {
         let repo = meta_clone(cache, url, pin, name);
         if is_dir(&q(&[&repo, b"/.git"])) {
@@ -877,14 +883,14 @@ fn read_manifest(
     rel: &[u8],
     name: &[u8],
     source: &[u8],
-) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+) -> Result<Vec<u8>, Fail> {
     let spec = q(&[commit, b":", rel]);
     let (rc, out) = git(
         Some(repo),
         &[b"cat-file".as_slice(), b"-s".as_slice(), &spec],
     )?;
     if rc != 0 {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[
                 b"the extension '",
@@ -898,7 +904,7 @@ fn read_manifest(
         .ok()
         .and_then(|s| s.parse::<u64>().ok());
     let Some(size) = size else {
-        return Err((
+        return Err(Fail::new(
             2,
             q(&[
                 b"the extension '",
@@ -908,7 +914,7 @@ fn read_manifest(
         ));
     };
     if size > MAX_MANIFEST {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[
                 b"the extension '",
@@ -925,7 +931,7 @@ fn read_manifest(
         &[b"cat-file".as_slice(), b"blob".as_slice(), &spec],
     )?;
     if rc != 0 {
-        return Err((
+        return Err(Fail::new(
             2,
             q(&[
                 b"the extension '",
@@ -950,7 +956,7 @@ pub(crate) fn manifest_at(
     ws: &[u8],
 ) -> ManifestRead {
     if !folder_ok(folder) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[
                 b"the picked folder '",
@@ -961,13 +967,16 @@ pub(crate) fn manifest_at(
         ));
     }
     if !reference.is_empty() && !ref_ok(reference) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[b"the git source's ref '", reference, b"' is malformed"]),
         ));
     }
     let Some(name_of_repo) = url_name(url) else {
-        return Err((1, q(&[b"the git source names no repository: ", url])));
+        return Err(Fail::new(
+            1,
+            q(&[b"the git source names no repository: ", url]),
+        ));
     };
     let cache = super::cache::root(ws)?;
     let f = meta_at(&cache, url, reference, pin, &name_of_repo)?;
@@ -978,7 +987,7 @@ pub(crate) fn manifest_at(
 
 /// The folder's file count and total bytes at one commit and folder: the count first from the
 /// tree alone, so the bound refuses before any content is fetched.
-fn tree_count(repo: &[u8], commit: &[u8], folder: &[u8]) -> Result<u64, (i32, Vec<u8>)> {
+fn tree_count(repo: &[u8], commit: &[u8], folder: &[u8]) -> Result<u64, Fail> {
     let spec = q(&[commit, b":", folder]);
     let (rc, _) = git(
         Some(repo),
@@ -1004,7 +1013,10 @@ fn tree_count(repo: &[u8], commit: &[u8], folder: &[u8]) -> Result<u64, (i32, Ve
         ],
     )?;
     if rc != 0 {
-        return Err((2, b"the picked folder's tree cannot be read".to_vec()));
+        return Err(Fail::new(
+            2,
+            b"the picked folder's tree cannot be read".to_vec(),
+        ));
     }
     Ok(out.split(|&c| c == b'\n').filter(|l| !l.is_empty()).count() as u64)
 }
@@ -1111,7 +1123,7 @@ fn pick_into(
     version: &[u8],
     tree: &[u8],
     source: &[u8],
-) -> Result<(u64, u64), (i32, Vec<u8>)> {
+) -> Result<(u64, u64), Fail> {
     let (rc, _) = git(
         Some(repo),
         &[
@@ -1125,7 +1137,7 @@ fn pick_into(
         ],
     )?;
     if rc != 0 {
-        return Err((
+        return Err(Fail::new(
             2,
             q(&[
                 b"cannot check out the picked folder from its clone: ",
@@ -1144,7 +1156,7 @@ fn pick_into(
         ],
     )?;
     if rc != 0 {
-        return Err((
+        return Err(Fail::new(
             2,
             q(&[
                 b"cannot sparse-check-out the picked folder from its clone: ",
@@ -1157,7 +1169,7 @@ fn pick_into(
         &[b"checkout".as_slice(), b"--quiet".as_slice(), commit],
     )?;
     if rc != 0 {
-        return Err((
+        return Err(Fail::new(
             2,
             q(&[
                 b"cannot check out the picked folder at its commit: ",
@@ -1167,7 +1179,7 @@ fn pick_into(
     }
     let src = q(&[wt, b"/", folder]);
     if !is_dir(&src) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[
                 b"the git source holds no subfolder '",
@@ -1181,7 +1193,7 @@ fn pick_into(
     }
     let (files, bytes) = dir_size(&src);
     if !mkdir_p(version) {
-        return Err((
+        return Err(Fail::new(
             2,
             b"the extension cache's picked tree folder cannot be written".to_vec(),
         ));
@@ -1193,7 +1205,7 @@ fn pick_into(
         Ok(()) => {}
         Err(_) if is_dir(tree) => {}
         Err(_) => {
-            return Err((
+            return Err(Fail::new(
                 2,
                 b"cannot move the picked folder into the extension cache".to_vec(),
             ));
@@ -1215,15 +1227,15 @@ pub(crate) fn pick(
     source_key: &[u8],
     leaf: &[u8],
     ws: &[u8],
-) -> Result<Picked, (i32, Vec<u8>)> {
+) -> Result<Picked, Fail> {
     if !folder_ok(folder) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[b"the picked folder '", folder, b"' leaves the repository"]),
         ));
     }
     if !leaf_ok(leaf) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[
                 b"the picked folder's extension name '",
@@ -1233,19 +1245,22 @@ pub(crate) fn pick(
         ));
     }
     if !reference.is_empty() && !ref_ok(reference) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[b"the git source's ref '", reference, b"' is malformed"]),
         ));
     }
     let Some(name_of_repo) = url_name(url) else {
-        return Err((1, q(&[b"the git source names no repository: ", url])));
+        return Err(Fail::new(
+            1,
+            q(&[b"the git source names no repository: ", url]),
+        ));
     };
     let cache = super::cache::root(ws)?;
     let f = meta_at(&cache, url, reference, pin, &name_of_repo)?;
     let count = tree_count(&f.root, &f.commit, folder)?;
     if count > MAX_PICKED_FILES {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[
                 b"the entry '",
@@ -1274,7 +1289,7 @@ pub(crate) fn pick(
         });
     }
     if !mkdir_p(&q(&[&cache, b"/tmp"])) {
-        return Err((
+        return Err(Fail::new(
             2,
             b"the extension cache's scratch folder cannot be written".to_vec(),
         ));
@@ -1282,7 +1297,7 @@ pub(crate) fn pick(
     let pid = std::process::id().to_string();
     let stage =
         mktemp_dir(&q(&[&cache, b"/tmp/pick.", pid.as_bytes(), b"."])).ok_or_else(|| {
-            (
+            Fail::new(
                 2,
                 b"cannot make a scratch folder in the extension cache".to_vec(),
             )
@@ -1326,15 +1341,18 @@ pub(crate) fn fetch(
     reference: &[u8],
     pin: &[u8],
     ws: &[u8],
-) -> Result<Fetched, (i32, Vec<u8>)> {
+) -> Result<Fetched, Fail> {
     if !reference.is_empty() && !ref_ok(reference) {
-        return Err((
+        return Err(Fail::new(
             1,
             q(&[b"the git source's ref '", reference, b"' is malformed"]),
         ));
     }
     let Some(name) = url_name(url) else {
-        return Err((1, q(&[b"the git source names no repository: ", url])));
+        return Err(Fail::new(
+            1,
+            q(&[b"the git source names no repository: ", url]),
+        ));
     };
     let cache = super::cache::root(ws)?;
     let key = ctx_storage::sha256::hex(url);
@@ -1346,14 +1364,14 @@ pub(crate) fn fetch(
         }
     }
     if !mkdir_p(&q(&[&cache, b"/tmp"])) {
-        return Err((
+        return Err(Fail::new(
             2,
             b"the extension cache's scratch folder cannot be written".to_vec(),
         ));
     }
     let pid = std::process::id().to_string();
     let stage = mktemp_dir(&q(&[&cache, b"/tmp/git.", pid.as_bytes(), b"."])).ok_or_else(|| {
-        (
+        Fail::new(
             2,
             b"cannot make a scratch folder in the extension cache".to_vec(),
         )

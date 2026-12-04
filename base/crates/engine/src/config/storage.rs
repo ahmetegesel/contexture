@@ -107,6 +107,11 @@ fn driver_pkg(ctx: &[u8], drv: &[u8]) -> Vec<u8> {
 /// The hook's verdict before a write: Ok with the dangling driver's name when an unset of a
 /// driver that resolves nothing lands (its notice follows the write), Ok(None) when the write
 /// lands plainly, else the refusal's rc, its line printed.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: the driver key is managed by the extension verbs,
+/// or the storage is being moved and the write must wait.
 pub fn hook(unset: bool, key: &[u8], val: &[u8], ctx: &[u8]) -> Result<Option<Vec<u8>>, i32> {
     let fail = |rc: i32, m: &[u8]| Err(super::say(rc, &q(&[LABEL, b": error: ", m])));
     if key == b"driver" {

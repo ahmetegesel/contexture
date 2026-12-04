@@ -255,6 +255,10 @@ fn config(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
 
 /// module_file_parse: the manifest's fields, or the reader's refusal (the text after
 /// 'module-file: error: '). A line's carriage return before its newline reads as its LF twin.
+///
+/// # Errors
+///
+/// The refusal's message bytes: the file is absent or unreadable, or a line is malformed.
 pub fn manifest(file: &[u8]) -> Result<Manifest, Vec<u8>> {
     if !is_file(file) {
         return Err(q(&[b"no module file at ", file]));

@@ -4,6 +4,8 @@
 use ctx_storage::conf::{parse_val, records, trim, trim_end, trim_start};
 use ctx_storage::sys::{is_file, path_of, q, readable};
 
+use crate::fail::Fail;
+
 /// One declared key, as the nine column row carried it.
 #[derive(Clone)]
 pub struct Key {
@@ -151,6 +153,11 @@ pub fn check(k: &Key, val: &[u8]) -> Option<(Vec<u8>, &'static str)> {
 }
 
 /// cfg_schema_parse_stream: the declared keys in order, or the refusal's message.
+///
+/// # Errors
+///
+/// The refusal's message bytes, without the caller's label or code: a malformed line, an invalid
+/// key, a duplicated clause, or a default that breaks its type.
 pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
     let mut keys: Vec<Key> = Vec::new();
     let mut last: Option<usize> = None;
@@ -385,7 +392,11 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, Vec<u8>> {
 }
 
 /// cfg_schema_parse <file> <label>: the declared keys, or the refusal line and its exit code.
-pub fn parse_file(file: &[u8], label: &[u8]) -> Result<Vec<Key>, (i32, Vec<u8>)> {
+///
+/// # Errors
+///
+/// The refusal carrier: the file is unreadable or holds a NUL byte, or its body is malformed.
+pub fn parse_file(file: &[u8], label: &[u8]) -> Result<Vec<Key>, Fail> {
     let read = || {
         if is_file(file) && readable(file) {
             std::fs::read(path_of(file)).ok()
@@ -394,7 +405,7 @@ pub fn parse_file(file: &[u8], label: &[u8]) -> Result<Vec<Key>, (i32, Vec<u8>)>
         }
     };
     let Some(b) = read() else {
-        return Err((
+        return Err(Fail::line(
             2,
             q(&[
                 label,
@@ -403,7 +414,7 @@ pub fn parse_file(file: &[u8], label: &[u8]) -> Result<Vec<Key>, (i32, Vec<u8>)>
         ));
     };
     if b.contains(&0) {
-        return Err((
+        return Err(Fail::line(
             1,
             q(&[
                 label,
@@ -414,8 +425,13 @@ pub fn parse_file(file: &[u8], label: &[u8]) -> Result<Vec<Key>, (i32, Vec<u8>)>
     parse_text(&b, label)
 }
 
-pub fn parse_text(b: &[u8], label: &[u8]) -> Result<Vec<Key>, (i32, Vec<u8>)> {
-    parse(b).map_err(|m| (1, q(&[label, b": error: ", &m, b" (ERR_INVALID_ARGUMENT)"])))
+/// The declared keys of a schema body, framed with the caller's label.
+///
+/// # Errors
+///
+/// The refusal line naming the malformed line, with `ERR_INVALID_ARGUMENT`.
+pub fn parse_text(b: &[u8], label: &[u8]) -> Result<Vec<Key>, Fail> {
+    parse(b).map_err(|m| Fail::line(1, q(&[label, b": error: ", &m, b" (ERR_INVALID_ARGUMENT)"])))
 }
 
 /// cfg_jq: a JSON string, control characters escaped, other bytes as they are.

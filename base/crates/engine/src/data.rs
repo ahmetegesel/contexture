@@ -24,11 +24,7 @@ pub const LABEL: &[u8] = b"ctx _data";
 pub const USAGE: &[u8] = b"usage: ctx _data get <key>... [--fingerprint | --raw] | put <key> [--if-match=<fingerprint>|absent] | list [<prefix>] | delete <key> [--if-match=<fingerprint>] | batch | scan | search <text> | root | fields | record-get <key> [--json] | record-put <key> [write forms] | record-set <key> [--if-match=<fingerprint>] [write forms] | record-check <key> [write forms]";
 
 /// The refusal a call ends with, its exit code and the one line already worded.
-#[derive(Clone, Debug)]
-pub struct Fail {
-    pub rc: i32,
-    pub stderr: Vec<u8>,
-}
+pub use crate::fail::Fail;
 
 pub fn out(b: &[u8]) {
     if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
@@ -69,12 +65,21 @@ impl Call {
 
     /// One call at the storage core's resolver with the caller's namespace as its subject; the
     /// answer's bytes, or the refusal the resolver or driver printed with its own exit code.
+    ///
+    /// # Errors
+    ///
+    /// The resolver's or driver's refusal: its exit code and the line it printed, or this
+    /// doorway's own line when the resolver is absent or cannot start.
     pub fn store(&self, method: &[u8], args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, Fail> {
         self.call(method, args, Source::Bytes(input))
     }
 
     /// The same call with this program's own stdin handed on, so a value or an action list flows
     /// without the doorway holding it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Call::store`]: the resolver's or driver's refusal line and exit code.
     pub fn store_stdin(&self, method: &[u8], args: &[&[u8]]) -> Result<Vec<u8>, Fail> {
         self.call(method, args, Source::Stdin)
     }
@@ -126,10 +131,19 @@ impl Call {
     }
 
     /// A call whose refusal ends the command: the resolver's own line and exit code printed.
+    ///
+    /// # Errors
+    ///
+    /// The refusal's exit code, its line already printed.
     pub fn must(&self, method: &[u8], args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, i32> {
         self.store(method, args, input).map_err(printed)
     }
 
+    /// The stdin form of [`Call::must`].
+    ///
+    /// # Errors
+    ///
+    /// The refusal's exit code, its line already printed.
     pub fn must_stdin(&self, method: &[u8], args: &[&[u8]]) -> Result<Vec<u8>, i32> {
         self.store_stdin(method, args).map_err(printed)
     }
@@ -137,8 +151,7 @@ impl Call {
 
 /// The refusal printed as the driver worded it, its exit code the command's.
 fn printed(f: Fail) -> i32 {
-    let _ = std::io::stderr().write_all(&f.stderr);
-    f.rc
+    f.print()
 }
 
 /// What a call hands its driver as stdin.

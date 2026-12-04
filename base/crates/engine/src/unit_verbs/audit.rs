@@ -35,6 +35,11 @@ pub fn usage() -> i32 {
     wire::usage(&[b"Usage: ctx unit audit <unit>", b"help: ctx unit help"])
 }
 
+/// The unit audit's answer, or its refusal.
+///
+/// # Errors
+///
+/// The refusal's exit code: a malformed unit slug, or the record layer's own audit refusal.
 pub fn body(root: &[u8], unit: &[u8]) -> Result<Audit, i32> {
     if !wire::slug_ok(unit) {
         return Err(usage());

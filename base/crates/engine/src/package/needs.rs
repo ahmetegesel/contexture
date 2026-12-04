@@ -168,6 +168,10 @@ fn segments(v: &[u8]) -> Option<Vec<Vec<u8>>> {
 }
 
 /// The approved range forms: >=, >, <=, <, = and a dotted numeric version.
+///
+/// # Errors
+///
+/// The refusal's message bytes: an unapproved operator or a non-numeric version segment.
 pub fn parse_range(tok: &[u8]) -> Result<Range, Vec<u8>> {
     let forms = b"the approved forms are >=1.22, >1.22, <=1.22, <1.22, and =1.22";
     let (op, rest) = if let Some(r) = tok.strip_prefix(b">=") {

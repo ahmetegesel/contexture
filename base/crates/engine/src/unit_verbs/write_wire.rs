@@ -29,6 +29,11 @@ impl Payload {
 
     /// vb_kv: one payload line, the verb's scratch made on the first; a value that is not valid
     /// UTF-8 refuses rc 1 naming its field.
+    ///
+    /// # Errors
+    ///
+    /// The refusal's exit code, its line printed: the scratch cannot be made, or the value is not
+    /// valid UTF-8.
     pub fn kv(&mut self, root: &[u8], key: &[u8], value: &[u8]) -> Result<(), i32> {
         if !self.started {
             if let Some(rc) = scratch(root) {
@@ -50,6 +55,11 @@ impl Payload {
     }
 
     /// vb_list: a list payload, its count then its elements.
+    ///
+    /// # Errors
+    ///
+    /// The refusal's exit code, its line printed, from [`Payload::kv`] over the count or one
+    /// element.
     pub fn list(&mut self, root: &[u8], key: &[u8], values: &[&[u8]]) -> Result<(), i32> {
         self.kv(
             root,

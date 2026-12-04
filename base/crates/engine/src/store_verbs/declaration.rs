@@ -73,6 +73,11 @@ fn check_fields(new: &[u8], label: &[u8]) -> Result<(), i32> {
 }
 
 /// put containers/<name>: declare a container, inheriting the retired ids of a dropped name.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: the container is live, its fields are malformed, or
+/// the declaration write fails.
 pub fn declare(
     store: &Store,
     name: &[u8],
@@ -111,6 +116,11 @@ pub fn declare(
 }
 
 /// set containers/<name>: change a declaration forward only, its retired ids and state kept.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: the container is absent or dropped, its fields are
+/// malformed, or the declaration write fails.
 pub fn change(
     store: &Store,
     name: &[u8],
@@ -213,6 +223,11 @@ fn drop_live(store: &Store, name: &[u8], old: &Loaded, label: &[u8]) -> Result<(
 
 /// delete containers/<name>: every record removed and the declaration kept dropped, every id
 /// it used retired, in one batch.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: an undeclared or owned container, or a failed
+/// batch.
 pub fn drop_container(store: &Store, name: &[u8], label: &[u8]) -> Result<Vec<u8>, i32> {
     let old = wire::decl_load(store, name, label)?;
     match old.state {
@@ -256,6 +271,11 @@ pub fn drop_container(store: &Store, name: &[u8], label: &[u8]) -> Result<Vec<u8
 /// The internal drop the uninstaller calls: a live declaration the named extension owns is
 /// dropped like the user's delete, every record removed and every id retired. A dropped or
 /// absent name is already done, so a settled or repeated run finishes.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: a live declaration another owner holds, or a
+/// failed drop batch.
 pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Result<(), i32> {
     let old = wire::decl_load(store, name, label)?;
     match old.state {
@@ -287,6 +307,10 @@ pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Res
 
 /// The live declarations one extension owns, in name order: the containers an uninstall
 /// answers for beyond the install record's lines.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: the container listing cannot be read.
 pub fn owned_live(store: &Store, owner: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, i32> {
     let keys = wire::keys(store, &wire::cat(&[wire::CONTAINERS, b"/"]), label)?;
     let mut out = Vec::new();
@@ -305,6 +329,10 @@ pub fn owned_live(store: &Store, owner: &[u8], label: &[u8]) -> Result<Vec<Vec<u
 
 /// A live declaration's content as the preview compares it: its description, minting, and
 /// field lines, or None when the declaration is absent or dropped.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: the declaration cannot be read.
 pub fn live_lines(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec<Vec<u8>>>, i32> {
     let l = wire::decl_load(store, name, label)?;
     if l.state != State::Live {
@@ -328,6 +356,10 @@ pub fn live_lines(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec
 }
 
 /// Whether a name is live and owned by this extension, and its owner when owned.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: the declaration cannot be read.
 pub fn live_owner(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec<u8>>, i32> {
     let l = wire::decl_load(store, name, label)?;
     if l.state != State::Live {
@@ -337,6 +369,10 @@ pub fn live_owner(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec
 }
 
 /// The declaration kept beside a record's deletion: the record's id retired.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: the retirement write fails.
 pub fn retire_record(store: &Store, container: &[u8], id: &[u8], label: &[u8]) -> Result<(), i32> {
     let old: Loaded = wire::decl_load(store, container, label)?;
     let mut added = Vec::new();
@@ -365,6 +401,11 @@ pub fn retire_record(store: &Store, container: &[u8], id: &[u8], label: &[u8]) -
 /// The declaration a '# container:' file holds, validated as `ctx store put containers/<name>`
 /// validates its description, minting, and field lines: the record the store keeps, or the
 /// refusal's message. Read at install and update only.
+///
+/// # Errors
+///
+/// The refusal's message bytes: a malformed line, a duplicate field, or a bad description or
+/// minting.
 pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
     let rec = records::parse(bytes).map_err(|e| records::malformed_message(&e))?;
     let mut actions = Vec::new();
@@ -405,6 +446,11 @@ pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
 /// The internal entry the installer calls: declare a container under its owning extension, or
 /// change the declaration of a live one the same extension owns. A live declaration another
 /// extension (or no extension) holds refuses; a dropped name is free and keeps its retired ids.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: the name is owned elsewhere, the declaration
+/// changed shape, or the write fails.
 pub fn own(store: &Store, name: &[u8], owner: &[u8], decl: &[u8], label: &[u8]) -> Result<(), i32> {
     if !wire::word_ok(name) {
         return Err(wire::fail(
@@ -462,6 +508,10 @@ pub fn own(store: &Store, name: &[u8], owner: &[u8], decl: &[u8], label: &[u8]) 
 }
 
 /// The records a container holds, for the uninstall answer: the internal entry's count half.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: the container cannot be read.
 pub fn count(store: &Store, name: &[u8], label: &[u8]) -> Result<usize, i32> {
     wire::keys(store, &wire::cat(&[name, b"/"]), label).map(|k| k.len())
 }

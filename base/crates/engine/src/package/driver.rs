@@ -553,9 +553,9 @@ impl Dl {
                 self.conf_mark();
                 0
             }
-            Err((rc, l)) => {
-                self.conf_err = if l.is_empty() { l } else { q(&[&l, b"\n"]) };
-                rc
+            Err(f) => {
+                self.conf_err = f.stderr;
+                f.rc
             }
         }
     }
@@ -600,7 +600,7 @@ impl Dl {
         let rc = if is_file(&expect) {
             match apply(&self.drawer, &s, Mode::Restore(&expect)) {
                 Ok(()) => 0,
-                Err((rc, _)) => rc,
+                Err(f) => f.rc,
             }
         } else if is_file(&self.conf()) {
             3
