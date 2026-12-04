@@ -3,25 +3,37 @@
 //! listed modules with discovery's warnings, a module's folder and verbs, the filter modules,
 //! and an installed name's alias origin.
 
-use std::ffi::OsString;
-
-use ctx_storage::sys::{dirname, enter, is_dir, is_file, names, placed, q, readable, self_path};
+use ctx_storage::drawer;
+use ctx_storage::sys::{is_dir, is_file, names, q, readable};
 
 use crate::builtin;
 use crate::discovery::{is_builtin, manifest, name_ok, space, Reserved};
 
 /// The drawer the entry sits in and its workspace root, each as a logical cd reads it.
+#[derive(Clone)]
 pub struct Drawer {
     pub dir: Vec<u8>,
     pub root: Vec<u8>,
 }
 
 impl Drawer {
-    /// dir=$(cd "$(dirname "$0")" && pwd); root=$(cd "$dir/.." && pwd), the entry's own path.
-    pub fn of_entry(argv0: &OsString) -> Option<Drawer> {
-        let dir = enter(&dirname(&self_path(argv0)))?;
-        let root = enter(&q(&[&dir, b"/.."]))?;
-        Some(Drawer { dir, root })
+    /// The drawer the shared lookup finds above the logical working folder, and its record
+    /// format; a format newer than this binary reads refuses in the lookup.
+    ///
+    /// # Errors
+    ///
+    /// [`drawer::LookupError`] when no drawer is found, a CTX_DIR names another one, the
+    /// configuration cannot be read, or the format is newer than this binary reads.
+    pub fn locate() -> Result<(Drawer, u64), drawer::LookupError> {
+        let found = drawer::lookup(&ctx_storage::sys::shell_pwd())?;
+        let root = drawer::workspace_root(&found.dir);
+        Ok((
+            Drawer {
+                dir: found.dir,
+                root,
+            },
+            found.format,
+        ))
     }
 
     pub fn modules_root(&self) -> Vec<u8> {
@@ -32,9 +44,10 @@ impl Drawer {
         q(&[&self.dir, b"/extensions/modules"])
     }
 
-    /// The engine's own path as the dispatch exports it, CTX_BIN.
+    /// The engine's own path as the dispatch exports it, CTX_BIN: the drawer entry when the
+    /// drawer carries one, else the running binary.
     pub fn ctx_bin(&self) -> Vec<u8> {
-        placed(&q(&[&self.dir, b"/ctx"]))
+        drawer::engine_bin(&self.dir)
     }
 
     pub fn tmp(&self) -> Vec<u8> {

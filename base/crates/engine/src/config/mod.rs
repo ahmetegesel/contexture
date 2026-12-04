@@ -1,7 +1,7 @@
 //! The configuration owner: one function serving ctx config and the owner config verbs (ctx
 //! search config, ctx store config), over the reader grammar the storage core's resolver shares.
-//! A drawer argument left out is the one the environment names: CTX_DIR, else CTX_ROOT's, else
-//! the nearest above the working folder.
+//! A drawer argument left out is the one the shared drawer lookup finds above the logical
+//! working folder, with a CTX_DIR that names another drawer refused at the engine's gate.
 
 pub(crate) mod answer;
 pub(crate) mod assembly;
@@ -11,7 +11,7 @@ pub(crate) mod writer;
 
 use std::io::Write;
 
-use ctx_storage::sys::{dirname, enter, env_bytes, is_dir, is_root, names, q, shell_pwd};
+use ctx_storage::sys::{names, q, shell_pwd};
 
 /// The line on stderr, then the exit code.
 pub(crate) fn say(rc: i32, line: &[u8]) -> i32 {
@@ -33,55 +33,22 @@ pub(crate) fn emit(b: &[u8]) -> i32 {
     }
 }
 
-/// cfg_ctx_dir: the drawer given, else CTX_DIR, else CTX_ROOT's, else the nearest .contexture
-/// folder walking up from the working folder (the root never tested), else the working
-/// folder's.
+/// cfg_ctx_dir: the drawer given, else the shared drawer lookup from the logical working
+/// folder; a no-drawer call keeps the working folder's path for the refusal that follows.
 fn ctx_dir(given: &[u8]) -> Vec<u8> {
     if !given.is_empty() {
         return given.to_vec();
     }
-    let d = env_bytes("CTX_DIR");
-    if !d.is_empty() {
-        return d;
-    }
-    let r = env_bytes("CTX_ROOT");
-    if !r.is_empty() {
-        return q(&[&r, b"/.contexture"]);
-    }
     let pwd = shell_pwd();
-    let mut cur = pwd.clone();
-    while !cur.is_empty() && !is_root(&cur) {
-        let c = q(&[&cur, b"/.contexture"]);
-        if is_dir(&c) {
-            return c;
-        }
-        cur = dirname(&cur);
+    match ctx_storage::drawer::find(&pwd) {
+        Ok(dir) => dir,
+        Err(_) => q(&[&pwd, b"/.contexture"]),
     }
-    q(&[&pwd, b"/.contexture"])
 }
 
 /// cfg_root_dir: the workspace root of a drawer.
 fn root_dir(ctx: &[u8]) -> Vec<u8> {
-    if let Some(r) = ctx.strip_suffix(b"/.contexture") {
-        if r.is_empty() {
-            return b"/".to_vec();
-        }
-        if r.len() == 2 && r[1] == b':' {
-            return q(&[r, b"/"]);
-        }
-        if is_root(r) && r.last() != Some(&b'/') {
-            return q(&[r, b"/"]);
-        }
-        return r.to_vec();
-    }
-    enter(&q(&[ctx, b"/.."])).unwrap_or_else(|| {
-        let r = env_bytes("CTX_ROOT");
-        if r.is_empty() {
-            shell_pwd()
-        } else {
-            r
-        }
-    })
+    ctx_storage::drawer::workspace_root(ctx)
 }
 
 /// The configuration owner embedded in a run that takes the signals itself.

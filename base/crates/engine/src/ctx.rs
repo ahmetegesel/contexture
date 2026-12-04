@@ -70,10 +70,18 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if a.first().map(Vec::as_slice) == Some(b"init") {
         return crate::init::main(argv0, a.get(1..).unwrap_or_default());
     }
-    let Some(d) = Drawer::of_entry(argv0) else {
-        err(b"cannot enter the drawer");
-        return 2;
+    let (d, format) = match Drawer::locate() {
+        Ok(found) => found,
+        Err(ctx_storage::drawer::LookupError::NoDrawer { .. }) => return no_drawer(args, &a),
+        Err(e) => {
+            err(&e.line());
+            return e.rc();
+        }
     };
+    if format == 0 && a.first().map(Vec::as_slice) != Some(b"migrate") {
+        err(b"this workspace is a shell-era drawer (record format 0); run ctx migrate to move it to the machine install (ERR_INVALID_TRANSITION)");
+        return 1;
+    }
     let r = std::cell::OnceCell::new();
     let help = || Help::new(&d, r.get_or_init(|| d.reserved()));
     let rest = args.get(1..).unwrap_or_default();
@@ -120,23 +128,94 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 1
             }
         },
-        Some(b"run") => crate::run::main(argv0, rest),
+        Some(b"run") => crate::run::main(Some(&d), rest),
         Some(b"compose") => compose(&d, rest),
         Some(b"extension") => crate::package::verbs::main(&d, words),
         Some(b"package") => {
             put(To::Err, b"ctx package retired: use ctx extension\n");
             1
         }
-        Some(b"search") => crate::search::main(argv0, rest),
+        Some(b"migrate") => crate::migrate::main(rest),
+        Some(b"search") => crate::search::main(&d, rest),
         Some(b"config") => crate::config::assembly::verb(&d.dir, words),
-        Some(b"_hooks") => crate::hooks::main(argv0, rest),
+        Some(b"_hooks") => crate::hooks::main(&d, rest),
         Some(b"_data") => crate::data::main(&d, rest),
         Some(b"_module") => crate::private::module(rest),
-        Some(b"_reserved") => crate::private::reserved(argv0, rest),
+        Some(b"_reserved") => crate::private::reserved(rest),
         Some(b"_builtin") => crate::private::builtin(rest),
         Some(b"_package") => crate::package::manifest::reader(rest),
         Some(b"_store") => crate::store_verbs::declaration::reader(&d, rest),
         Some(target) => dispatch(help(), target, words),
+    }
+}
+
+/// The verbs that answer without a drawer: --version and init above, then help, bare ctx,
+/// help --all, run, and the private readers that take their input as an argument. Every other
+/// public verb and the private _hooks, _data, and _store entries refuse one line naming the
+/// working folder, the ceiling, and ctx init.
+fn no_drawer(args: &[OsString], a: &[Vec<u8>]) -> i32 {
+    let no = ctx_storage::drawer::LookupError::NoDrawer {
+        cwd: ctx_storage::sys::shell_pwd(),
+        ceilings: ctx_storage::drawer::ceilings(),
+    };
+    let line = no.line();
+    let words = a.get(1..).unwrap_or_default();
+    match a.first().map(Vec::as_slice) {
+        None => {
+            crate::help::top_none(To::Out);
+            0
+        }
+        Some(f) if is_help(f) => {
+            if let Some(extra) = a.get(1) {
+                err(&q(&[
+                    b"unexpected argument '",
+                    extra,
+                    b"' after ",
+                    f,
+                    b" (ctx --help prints the summary)",
+                ]));
+                return 1;
+            }
+            crate::help::top_none(To::Out);
+            0
+        }
+        Some(b"help") => match words {
+            [] => {
+                crate::help::top_none(To::Out);
+                0
+            }
+            [all]
+                if matches!(
+                    flags::classify(all),
+                    flags::Kind::Flag {
+                        name: b"all",
+                        value: None
+                    }
+                ) =>
+            {
+                crate::help::top_none(To::Out);
+                0
+            }
+            _ => {
+                err(b"help accepts only --all as an extra argument");
+                1
+            }
+        },
+        Some(b"run") => {
+            if words.first().is_some_and(|f| f == b"config") {
+                err(&line);
+                return 1;
+            }
+            crate::run::main(None, args.get(1..).unwrap_or_default())
+        }
+        Some(b"_module") => crate::private::module(args.get(1..).unwrap_or_default()),
+        Some(b"_package") => crate::package::manifest::reader(args.get(1..).unwrap_or_default()),
+        Some(b"_reserved") => crate::private::reserved(args.get(1..).unwrap_or_default()),
+        Some(b"_builtin") => crate::private::builtin(args.get(1..).unwrap_or_default()),
+        _ => {
+            err(&line);
+            1
+        }
     }
 }
 

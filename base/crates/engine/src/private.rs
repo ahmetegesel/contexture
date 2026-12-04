@@ -7,8 +7,7 @@ use std::io::Write;
 
 use ctx_storage::sys::{os_bytes, q};
 
-use crate::discovery::{is_builtin, manifest};
-use crate::listing::Drawer;
+use crate::discovery::{is_builtin, manifest, Reserved};
 
 fn say(rc: i32, line: &[u8]) -> i32 {
     let _ = std::io::stderr().write_all(&q(&[line, b"\n"]));
@@ -86,15 +85,13 @@ pub fn module(args: &[OsString]) -> i32 {
     0
 }
 
-/// ctx _reserved <name>: rc 0 for a name of the engine's reserved set, 1 otherwise.
-pub fn reserved(argv0: &OsString, args: &[OsString]) -> i32 {
+/// ctx _reserved <name>: rc 0 for a name of the engine's reserved set, 1 otherwise; the set is
+/// built in, so the reader answers without a drawer.
+pub fn reserved(args: &[OsString]) -> i32 {
     let [name] = args else {
         return say(1, b"ctx: _reserved: usage: ctx _reserved <name>");
     };
-    let Some(d) = Drawer::of_entry(argv0) else {
-        return say(2, b"ctx: _reserved: cannot enter the drawer");
-    };
-    i32::from(!d.reserved().has(&os_bytes(name)))
+    i32::from(!Reserved::load().has(&os_bytes(name)))
 }
 
 /// ctx _builtin <name>: rc 0 for a builtin module, 1 otherwise.

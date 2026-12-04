@@ -13,8 +13,8 @@ use std::ffi::OsString;
 use std::io::{BufRead, BufReader};
 
 use ctx_storage::sys::{
-    copy_tree, dirname, enter, env_bytes, is_dir, is_file, is_root, mkdir_p, names, os_bytes,
-    path_of, q, readable, remove_tree, searchable, writable,
+    copy_tree, dirname, enter, env_bytes, is_dir, is_file, mkdir_p, names, os_bytes, path_of, q,
+    readable, remove_tree, searchable, writable,
 };
 
 use crate::emit::{err, put, To};
@@ -242,35 +242,11 @@ fn already(target: &[u8], format: &[u8]) -> i32 {
     )
 }
 
-fn ceilings() -> Vec<Vec<u8>> {
-    let raw = env_bytes("CTX_CEILING_DIRECTORIES");
-    raw.split(|&c| c == b':')
-        .filter(|p| !p.is_empty())
-        .map(|p| enter(p).unwrap_or_else(|| p.to_vec()))
-        .collect()
-}
-
 /// The nearest ancestor (never the target) holding the drawer's configuration file, below the
-/// ceiling.
+/// ceiling, through the shared drawer walk.
 fn enclosing(target: &[u8]) -> Option<Vec<u8>> {
-    let ceil = ceilings();
-    let mut cur = dirname(target);
-    loop {
-        if cur.is_empty() || ceil.iter().any(|c| c == &cur) {
-            return None;
-        }
-        if is_file(&q(&[&cur, b"/.contexture/config"])) {
-            return Some(cur);
-        }
-        if is_root(&cur) {
-            return None;
-        }
-        let up = dirname(&cur);
-        if up == cur {
-            return None;
-        }
-        cur = up;
-    }
+    let dir = ctx_storage::drawer::locate(&dirname(target))?;
+    Some(ctx_storage::drawer::workspace_root(&dir))
 }
 
 /// The target's own state: a fresh folder, an initialized drawer, or a shell-era one whose fix is

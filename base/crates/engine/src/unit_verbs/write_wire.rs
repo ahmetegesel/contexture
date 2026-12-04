@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::process::{Command, Stdio};
 
 use ctx_record::views::Flat;
-use ctx_storage::sys::{path_of, placed};
+use ctx_storage::sys::path_of;
 
 use super::wire::{self, cat, line};
 
@@ -98,10 +98,7 @@ pub fn field(answer: &[u8], path: &[u8]) -> Vec<u8> {
 /// vb_hook: the point's hooks through the drawer's own ctx, when it is at hand; false on a failing
 /// block hook.
 pub fn point(root: &[u8], name: &[u8], pairs: &[(&[u8], &[u8])]) -> bool {
-    let bin = placed(&cat(&[root, b"/.contexture/ctx"]));
-    if !ctx_storage::sys::is_file(&bin) {
-        return true;
-    }
+    let bin = ctx_storage::drawer::engine_bin(&cat(&[root, b"/.contexture"]));
     let mut c = Command::new(path_of(&bin));
     ctx_storage::entry::child(&mut c);
     c.arg("_hooks").arg(String::from_utf8_lossy(name).as_ref());

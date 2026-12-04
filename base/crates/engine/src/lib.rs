@@ -32,6 +32,7 @@ pub mod init {
 mod install_state;
 pub mod lane_verbs;
 pub mod listing;
+mod migrate;
 pub mod native;
 pub mod package;
 pub mod private;

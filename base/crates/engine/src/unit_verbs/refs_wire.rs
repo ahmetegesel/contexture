@@ -6,7 +6,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 use ctx_record::engine::ref_shape_ok;
-use ctx_storage::sys::{path_of, placed};
+use ctx_storage::sys::path_of;
 
 use crate::discovery::is_builtin;
 use crate::listing::{module_dir, modules, Drawer};
@@ -113,10 +113,7 @@ fn general(t: &[u8], unit: &[u8]) -> Option<Vec<u8>> {
 /// The drawer's own ctx answering a program this wire names: a ref owner's get, and the docs
 /// module's index read for a retired docs path's suggestion, the two starts the shell made.
 fn ctx_run(root: &[u8], args: &[&[u8]]) -> Option<std::process::Output> {
-    let bin = placed(&cat(&[root, b"/.contexture/ctx"]));
-    if !ctx_storage::sys::is_file(&bin) {
-        return None;
-    }
+    let bin = ctx_storage::drawer::engine_bin(&cat(&[root, b"/.contexture"]));
     let mut c = Command::new(path_of(&bin));
     for a in args {
         c.arg(path_of(a));

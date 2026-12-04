@@ -292,14 +292,9 @@ impl Un {
         }
         self.ws =
             enter(root).ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root])))?;
-        self.ctx_bin = placed(&q(&[&self.ws, b"/.contexture/ctx"]));
-        if !searchable(&self.ctx_bin) {
-            return Err(die(
-                L,
-                2,
-                &q(&[b"no engine at ", &self.ctx_bin, b" (adopt the base first)"]),
-            ));
-        }
+        // the drawer entry when present, else the running binary: a machine workspace keeps no
+        // runtime copy in the drawer
+        self.ctx_bin = ctx_storage::drawer::engine_bin(&q(&[&self.ws, b"/.contexture"]));
         self.ext = q(&[&self.ws, b"/.contexture/extensions"]);
         self.state_root = q(&[&self.ext, b"/.state"]);
         self.state_file = q(&[&self.state_root, b"/", &self.pkg, b".files"]);
@@ -1148,7 +1143,7 @@ impl Un {
             }
         }
         if crate::compose::embedded(&q(&[&self.ws, b"/.contexture/laws"])) != 0 {
-            return Err(die(L, 2, b"the law layer did not recompose after the removal; run .contexture/ctx compose and fix what it names (the extension is removed)"));
+            return Err(die(L, 2, b"the law layer did not recompose after the removal; run ctx compose and fix what it names (the extension is removed)"));
         }
         settle::discard(&self.stage);
         let _ = std::fs::remove_dir(path_of(&self.state_root));

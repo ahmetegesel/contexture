@@ -419,7 +419,7 @@ fn timeout(d: &Drawer) -> Result<Duration, i32> {
     ))
 }
 
-pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     if let [h] = a.as_slice() {
         if matches!(
@@ -433,10 +433,6 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             return 0;
         }
     }
-    let Some(d) = Drawer::of_entry(argv0) else {
-        line(b"ctx search: cannot enter the drawer");
-        return 2;
-    };
     if a.first().is_some_and(|f| f == b"config") {
         std::env::set_var("CTX_DIR", path_of(&d.dir));
         std::env::set_var("CTX_ROOT", path_of(&d.root));
@@ -539,7 +535,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         if qset || flags {
             return refuse(b"--modes takes no query and no flag but --json");
         }
-        return match modes_list(&d) {
+        return match modes_list(d) {
             Ok(reg) => {
                 out(&modes_answer(&reg, json));
                 0
@@ -580,7 +576,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         return refuse(&q(&[b"malformed type '", &ty, b"'"]));
     }
     if mode != b"exact" {
-        let reg = match modes_list(&d) {
+        let reg = match modes_list(d) {
             Ok(r) => r,
             Err(rc) => return rc,
         };
@@ -594,12 +590,12 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             ]));
         }
     }
-    let bound = match timeout(&d) {
+    let bound = match timeout(d) {
         Ok(b) => b,
         Err(rc) => return rc,
     };
     let r = d.reserved();
-    let mut mods = modules(&d, &r).0;
+    let mut mods = modules(d, &r).0;
     if modset {
         if module.is_empty() {
             return refuse(b"--module= names no module");
@@ -607,7 +603,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         if !mods.contains(&module) {
             let by: Vec<Vec<u8>> = mods
                 .iter()
-                .filter(|c| alias_of(&d, c).is_some_and(|(o, _)| o == module))
+                .filter(|c| alias_of(d, c).is_some_and(|(o, _)| o == module))
                 .cloned()
                 .collect();
             match by.as_slice() {
@@ -624,7 +620,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 }
             }
         }
-        if !module_dir(&d, &module).is_some_and(|md| verb_exists(&d, &r, &md, b"search")) {
+        if !module_dir(d, &module).is_some_and(|md| verb_exists(d, &r, &md, b"search")) {
             return refuse(&q(&[b"module ", &module, b" carries no search verb"]));
         }
         mods = vec![module];
@@ -650,16 +646,16 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let (mut groups, mut text, mut errs) = (Vec::<Vec<u8>>::new(), Vec::new(), Vec::new());
     let (mut searched, mut failed, mut none) = (0, Vec::<Vec<u8>>::new(), Vec::<Vec<u8>>::new());
     for m in &mods {
-        let Some(md) = module_dir(&d, m) else {
+        let Some(md) = module_dir(d, m) else {
             continue;
         };
-        let alias = alias_of(&d, m).map(|(o, _)| o).unwrap_or_default();
+        let alias = alias_of(d, m).map(|(o, _)| o).unwrap_or_default();
         let akey = if alias.is_empty() {
             Vec::new()
         } else {
             q(&[b"\"alias\":\"", &alias, b"\","])
         };
-        if !verb_exists(&d, &r, &md, b"search") {
+        if !verb_exists(d, &r, &md, b"search") {
             none.push(m.clone());
             groups.push(q(&[
                 b"{\"module\":\"",
@@ -688,7 +684,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         ]);
         crate::children::hold(&io);
         crate::children::hold(&scratch);
-        let (rc, outb, errb) = child(&d, m, &md, &child_args, &io, &scratch, bound);
+        let (rc, outb, errb) = child(d, m, &md, &child_args, &io, &scratch, bound);
         let reason = match rc {
             None => q(&[
                 b"no answer within the bound of ",

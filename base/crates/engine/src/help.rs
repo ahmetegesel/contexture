@@ -18,6 +18,40 @@ pub use crate::help_texts::{
     PACKAGE_NEW, PACKAGE_SEARCH, PACKAGE_UNINSTALL, PACKAGE_UPDATE,
 };
 
+/// The top table's head, the base command lines, and the modules heading; a caller adds the
+/// discovered modules or the none line.
+fn top_head(to: To) {
+    let mut o = TOP_HEAD.to_vec();
+    for l in [
+        CONFIG_LOAD,
+        CONFIG_GET,
+        CONFIG_SCHEMA,
+        PACKAGE_INSTALL,
+        PACKAGE_UNINSTALL,
+        PACKAGE_UPDATE,
+        PACKAGE_LIST,
+        PACKAGE_SEARCH,
+        PACKAGE_CATALOG,
+        PACKAGE_INFO,
+        PACKAGE_GUIDE,
+        PACKAGE_NEW,
+        PACKAGE_CHECK,
+        SEARCH,
+    ] {
+        o.extend_from_slice(&q(&[l, b"\n"]));
+    }
+    o.extend_from_slice(TOP_TAIL);
+    o.extend_from_slice(b"\nmodules:\n");
+    put(to, &o);
+}
+
+/// The top table without a drawer: the base commands and `(none discovered)`, as a drawer that
+/// lists no module prints it.
+pub fn top_none(to: To) {
+    top_head(to);
+    put(to, b"  (none discovered)\n");
+}
+
 /// printf '%-10s': the value padded with blanks to ten bytes.
 pub fn pad10(v: &[u8]) -> Vec<u8> {
     let mut o = v.to_vec();
@@ -322,28 +356,7 @@ impl<'a> Help<'a> {
     }
 
     pub fn top(&self, to: To) {
-        let mut o = TOP_HEAD.to_vec();
-        for l in [
-            CONFIG_LOAD,
-            CONFIG_GET,
-            CONFIG_SCHEMA,
-            PACKAGE_INSTALL,
-            PACKAGE_UNINSTALL,
-            PACKAGE_UPDATE,
-            PACKAGE_LIST,
-            PACKAGE_SEARCH,
-            PACKAGE_CATALOG,
-            PACKAGE_INFO,
-            PACKAGE_GUIDE,
-            PACKAGE_NEW,
-            PACKAGE_CHECK,
-            SEARCH,
-        ] {
-            o.extend_from_slice(&q(&[l, b"\n"]));
-        }
-        o.extend_from_slice(TOP_TAIL);
-        o.extend_from_slice(b"\nmodules:\n");
-        put(to, &o);
+        top_head(to);
         let mods = self.listed();
         if mods.is_empty() {
             put(to, b"  (none discovered)\n");

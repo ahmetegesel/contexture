@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use ctx_storage::sys::{path_of, placed};
+use ctx_storage::sys::path_of;
 
 use super::audit;
 use super::board;
@@ -35,23 +35,21 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
         Err(rc) => rrc = rc,
     }
-    let bin = placed(&[root, b"/.contexture/ctx"].concat());
-    if ctx_storage::sys::is_file(&bin) {
-        let mut c = Command::new(path_of(&bin));
-        ctx_storage::entry::child(&mut c);
-        let ok = c
-            .arg("_hooks")
-            .arg("refresh")
-            .arg("CTX_UNIT")
-            .arg(String::from_utf8_lossy(slug).as_ref())
-            .current_dir(path_of(root))
-            .stdin(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if !ok && rrc == 0 {
-            rrc = 1;
-        }
+    let bin = ctx_storage::drawer::engine_bin(&[root, b"/.contexture"].concat());
+    let mut c = Command::new(path_of(&bin));
+    ctx_storage::entry::child(&mut c);
+    let ok = c
+        .arg("_hooks")
+        .arg("refresh")
+        .arg("CTX_UNIT")
+        .arg(String::from_utf8_lossy(slug).as_ref())
+        .current_dir(path_of(root))
+        .stdin(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !ok && rrc == 0 {
+        rrc = 1;
     }
     if rrc == 0 {
         let _ = std::io::stderr().write_all(&dedupe(&relay));

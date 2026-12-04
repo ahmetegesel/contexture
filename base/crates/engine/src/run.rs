@@ -21,7 +21,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::process::{Command, Stdio};
 
 use ctx_storage::sys::{
-    env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, remove_scratch, writable,
+    env_bytes, is_dir, is_file, mkdir_p, os_bytes, path_of, q, remove_scratch, shell_pwd, writable,
 };
 
 use crate::discovery;
@@ -174,7 +174,7 @@ impl Pick {
 }
 
 struct Run {
-    d: Drawer,
+    d: Option<Drawer>,
     tmpdir: Vec<u8>,
     stats: bool,
     debug: bool,
@@ -201,23 +201,30 @@ impl Run {
     fn filter_modules(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
         self.modules
             .get_or_init(|| {
-                let r = self.d.reserved();
-                filter_modules(&self.d, &r)
+                let Some(d) = self.d.as_ref() else {
+                    return Vec::new();
+                };
+                let r = d.reserved();
+                filter_modules(d, &r)
                     .into_iter()
-                    .filter_map(|n| module_dir(&self.d, &n).map(|fd| (n, fd)))
+                    .filter_map(|n| module_dir(d, &n).map(|fd| (n, fd)))
                     .collect()
             })
             .clone()
     }
 
     fn modules_present(&self) -> bool {
-        is_dir(&self.d.modules_root()) || is_dir(&self.d.extension_root())
+        self.d
+            .as_ref()
+            .is_some_and(|d| is_dir(&d.modules_root()) || is_dir(&d.extension_root()))
     }
 
     fn diagnose(&self) {
         let mut o = q(&[
             b"ctx run: runner compaction diagnostics\n  workspace root:  ",
-            &self.d.root,
+            self.d
+                .as_ref()
+                .map_or(b"(none)".as_slice(), |d| d.root.as_slice()),
             b"\n",
         ]);
         let w: &[u8] = if writable(&self.tmpdir) {
@@ -669,35 +676,49 @@ fn preferred(d: &Drawer) -> Result<Vec<Vec<u8>>, i32> {
     Ok(out)
 }
 
-pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+/// The runner's scratch when the drawer cannot hold one: the caller's TMPDIR, else the system's.
+fn tmpdir_env() -> Vec<u8> {
+    let t = env_bytes("TMPDIR");
+    if t.is_empty() {
+        b"/tmp".to_vec()
+    } else {
+        t
+    }
+}
+
+pub fn main(d: Option<&Drawer>, args: &[OsString]) -> i32 {
     ctx_storage::sys::ignore_sigpipe();
-    let Some(d) = Drawer::of_entry(argv0) else {
-        err(b"ctx run: cannot enter the drawer\n");
-        return 2;
-    };
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     if a.first().is_some_and(|f| f == b"config") {
+        let Some(d) = d else {
+            let no = ctx_storage::drawer::LookupError::NoDrawer {
+                cwd: shell_pwd(),
+                ceilings: ctx_storage::drawer::ceilings(),
+            };
+            err(&q(&[&no.line(), b"\n"]));
+            return 1;
+        };
         std::env::set_var("CTX_DIR", path_of(&d.dir));
         std::env::set_var("CTX_ROOT", path_of(&d.root));
         return crate::config::assembly::owner(b"run", b"ctx run config", b"", &a[1..]);
     }
-    let tmp = d.tmp();
-    let tmpdir = if is_dir(&q(&[&d.root, b"/.contexture"]))
-        && mkdir_p(&tmp)
-        && is_dir(&tmp)
-        && writable(&tmp)
-    {
-        tmp
-    } else {
-        let t = env_bytes("TMPDIR");
-        if t.is_empty() {
-            b"/tmp".to_vec()
-        } else {
-            t
+    let tmpdir = match d {
+        Some(d) => {
+            let tmp = d.tmp();
+            if is_dir(&q(&[&d.root, b"/.contexture"]))
+                && mkdir_p(&tmp)
+                && is_dir(&tmp)
+                && writable(&tmp)
+            {
+                tmp
+            } else {
+                tmpdir_env()
+            }
         }
+        None => tmpdir_env(),
     };
     let mut run = Run {
-        d,
+        d: d.cloned(),
         tmpdir,
         stats: false,
         debug: env_bytes("COMPACT_DEBUG") == b"1",
@@ -776,7 +797,7 @@ fn execute(run: &mut Run, cmd: &[OsString], explicit: &[u8]) -> i32 {
             &mut |l| err(l),
         );
     }
-    run.prefer = match preferred(&run.d) {
+    run.prefer = match run.d.as_ref().map_or(Ok(Vec::new()), preferred) {
         Ok(p) => p,
         Err(rc) => return rc,
     };

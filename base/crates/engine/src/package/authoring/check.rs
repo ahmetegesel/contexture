@@ -87,12 +87,12 @@ impl Scratch {
         if !mkdir_p(&q(&[&dir, b"/laws"])) {
             return None;
         }
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 1\n").ok()?;
         let exe = std::env::current_exe()
             .ok()
             .map(|p| os_bytes(p.as_os_str()))?;
         for rel in [
-            &b"ctx"[..],
-            b"storage/scripts/driver-resolver",
+            &b"storage/scripts/driver-resolver"[..],
             b"storage/scripts/store-data",
             b"storage/scripts/store-clear",
             b"storage/scripts/store-move",
@@ -163,12 +163,17 @@ impl Scratch {
     /// bounded and noted under the scratch's note folder.
     fn run_tool(&self, ws: &[u8], rel: &[u8], args: &[&[u8]], secs: u64) -> Option<Run> {
         let tool = q(&[ws, b"/", rel]);
-        if !searchable(&tool) {
+        self.run_bin(&tool, ws, args, secs)
+    }
+
+    /// One program with the scratch's streams files and stream bound.
+    fn run_bin(&self, tool: &[u8], ws: &[u8], args: &[&[u8]], secs: u64) -> Option<Run> {
+        if !searchable(tool) {
             return None;
         }
         let (op, of) = mktemp(&q(&[&self.root, b"/out."]))?;
         let (ep, ef) = mktemp(&q(&[&self.root, b"/err."]))?;
-        let mut c = Command::new(path_of(&tool));
+        let mut c = Command::new(path_of(tool));
         for a in args {
             c.arg(path_of(a));
         }
@@ -190,7 +195,10 @@ impl Scratch {
     }
 
     fn ctx(&self, ws: &[u8], args: &[&[u8]], secs: u64) -> Option<Run> {
-        self.run_tool(ws, b".contexture/ctx", args, secs)
+        let exe = std::env::current_exe()
+            .ok()
+            .map(|p| os_bytes(p.as_os_str()))?;
+        self.run_bin(&exe, ws, args, secs)
     }
 }
 

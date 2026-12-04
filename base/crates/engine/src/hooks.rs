@@ -58,7 +58,7 @@ fn fired_root(d: &Drawer, v: &[u8]) -> bool {
     })
 }
 
-pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let Some((point, mut rest)) = a.split_first() else {
         say(b"_hooks: missing point");
@@ -77,22 +77,18 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         pairs.push((name, value));
         rest = more;
     }
-    let Some(d) = Drawer::of_entry(argv0) else {
-        say(b"_hooks: cannot enter the drawer");
-        return 2;
-    };
     if ctx_storage::sys::enter(&d.root).is_none() {
         say(&q(&[b"cannot enter workspace root: ", &d.root]));
         return 1;
     }
     let inherited = env_bytes("CTX_SCRATCH_ROOT");
-    let own = if fired_root(&d, &inherited) {
+    let own = if fired_root(d, &inherited) {
         None
     } else {
         crate::children::scratch_root(&d.tmp())
     };
     let scratch = own.clone().unwrap_or(inherited);
-    let rc = run(&d, point, &pairs, &scratch);
+    let rc = run(d, point, &pairs, &scratch);
     if let Some(o) = own {
         remove_scratch(&o);
     }

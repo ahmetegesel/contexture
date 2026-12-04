@@ -289,21 +289,9 @@ impl In {
         }
         self.ws =
             enter(root).ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root])))?;
-        self.ctx_bin = placed(&q(&[&self.ws, b"/.contexture/ctx"]));
-        if !searchable(&self.ctx_bin) {
-            // a machine-installed workspace keeps no runtime copy in the drawer: the engine is
-            // the running binary, handed to the install's hooks as CTX_BIN
-            self.ctx_bin = std::env::current_exe()
-                .map(|p| os_bytes(p.as_os_str()))
-                .unwrap_or_default();
-        }
-        if !searchable(&self.ctx_bin) {
-            return Err(die(
-                L,
-                2,
-                &q(&[b"no engine at ", &self.ctx_bin, b" (adopt the base first)"]),
-            ));
-        }
+        // a machine-installed workspace keeps no runtime copy in the drawer: the drawer entry
+        // when present, else the running binary, handed to the install's hooks as CTX_BIN
+        self.ctx_bin = ctx_storage::drawer::engine_bin(&q(&[&self.ws, b"/.contexture"]));
         self.ext = q(&[&self.ws, b"/.contexture/extensions"]);
         self.state_root = q(&[&self.ext, b"/.state"]);
         self.state_file = q(&[&self.state_root, b"/", &self.pkg, b".files"]);
@@ -2632,11 +2620,11 @@ impl In {
         }
         if crate::compose::embedded(&q(&[&self.ws, b"/.contexture/laws"])) != 0 {
             if self.m.kind != b"driver" {
-                return Err(die(L, 2, b"the law layer did not recompose; run .contexture/ctx compose and fix what it names (the overlay and its record are in place)"));
+                return Err(die(L, 2, b"the law layer did not recompose; run ctx compose and fix what it names (the overlay and its record are in place)"));
             }
             say(
                 L,
-                &q(&[b"warning: the law layer did not recompose; the record already reads from the '", &self.m.driver, b"' driver, so the install stands: run .contexture/ctx compose and fix what it names"]),
+                &q(&[b"warning: the law layer did not recompose; the record already reads from the '", &self.m.driver, b"' driver, so the install stands: run ctx compose and fix what it names"]),
             );
         }
         check()?;
