@@ -544,11 +544,12 @@ pub fn store_root() -> Vec<u8> {
     if !r.is_empty() {
         return r;
     }
-    let r = env_bytes("CTX_ROOT");
-    if !r.is_empty() {
-        return r;
+    match ctx_storage::drawer::find(&shell_pwd()) {
+        Ok(dir) => ctx_storage::drawer::workspace_root(&dir),
+        Err(_) => ctx_storage::drawer::locate(&shell_pwd())
+            .map(|dir| ctx_storage::drawer::workspace_root(&dir))
+            .unwrap_or_else(shell_pwd),
     }
-    shell_pwd()
 }
 
 fn spawn_rc(e: &std::io::Error) -> i32 {

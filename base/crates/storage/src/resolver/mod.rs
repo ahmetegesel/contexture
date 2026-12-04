@@ -21,8 +21,8 @@ use std::sync::{Mutex, MutexGuard, Once};
 
 use crate::flags;
 use crate::sys::{
-    cat, dirname, env_bytes, is_dir, is_file, is_root, os_bytes, path_of, placed, q, searchable,
-    shell_pwd, status_rc, stdout_writer,
+    cat, env_bytes, is_dir, is_file, os_bytes, path_of, placed, q, searchable, shell_pwd,
+    status_rc, stdout_writer,
 };
 pub(crate) use crate::sys::{logical, self_path};
 
@@ -482,66 +482,25 @@ impl Res {
     }
 }
 
-/// The script's folder as `cd "$(dirname "$0")" && pwd` answers it: logical, else physical.
-fn script_dir(me: &[u8], pwd: &[u8]) -> Option<Vec<u8>> {
-    let d = dirname(me);
-    let base = if crate::sys::root_len(&d) > 0 {
-        d.clone()
-    } else {
-        q(&[pwd, b"/", &d])
-    };
-    let l = logical(&base);
-    if is_dir(&l) {
-        return Some(l);
-    }
-    std::fs::canonicalize(path_of(&d))
-        .ok()
-        .map(|p| os_bytes(p.as_os_str()))
-}
-
-/// find_ctx_dir: CTX_DIR when a folder, else $CTX_ROOT/.contexture, else the walk up from the
-/// working folder, else the walk up from the script's own folder, else ./.contexture.
-fn find_ctx_dir(me: &[u8], pwd: &[u8]) -> Option<Vec<u8>> {
-    let ctx = env_bytes("CTX_DIR");
-    if !ctx.is_empty() && is_dir(&ctx) {
-        return Some(ctx);
-    }
-    let root = env_bytes("CTX_ROOT");
-    if !root.is_empty() && is_dir(&q(&[&root, b"/.contexture"])) {
-        return Some(q(&[&root, b"/.contexture"]));
-    }
-    let mut curr = pwd.to_vec();
-    while !curr.is_empty() && !is_root(&curr) {
-        if is_dir(&q(&[&curr, b"/.contexture"])) {
-            return Some(q(&[&curr, b"/.contexture"]));
-        }
-        curr = dirname(&curr);
-    }
-    let mut curr = script_dir(me, pwd).unwrap_or_default();
-    while !curr.is_empty() && !is_root(&curr) {
-        if is_dir(&q(&[&curr, b"/.contexture"])) {
-            return Some(q(&[&curr, b"/.contexture"]));
-        }
-        if curr.rsplit(|&c| c == b'/').next() == Some(b".contexture") {
-            return Some(curr);
-        }
-        curr = dirname(&curr);
-    }
-    is_dir(b".contexture").then(|| q(&[pwd, b"/.contexture"]))
+/// find_ctx_dir: the shared drawer lookup from the logical working folder, with `CTX_DIR`
+/// naming another drawer refused.
+fn find_ctx_dir(pwd: &[u8]) -> Result<Vec<u8>, crate::drawer::LookupError> {
+    crate::drawer::find(pwd)
 }
 
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let me = self_path(argv0);
     let pwd = shell_pwd();
-    let Some(ctx) = find_ctx_dir(&me, &pwd).map(card::strip_nl) else {
-        err_line(b"driver-resolver: ERROR: could not locate .contexture root directory");
-        return 2;
+    let ctx = match find_ctx_dir(&pwd).map(card::strip_nl) {
+        Ok(ctx) => ctx,
+        Err(e) => {
+            err_line(&q(&[b"driver-resolver: error: ", &e.line()]));
+            return e.rc();
+        }
     };
-    let mut env = Vec::new();
-    if std::env::var_os("CTX_DIR").is_some() {
-        env.push((b"CTX_DIR".to_vec(), ctx.clone()));
-    }
+    // the driver reads the validated drawer from CTX_DIR, never a walk of its own
+    let env = vec![(b"CTX_DIR".to_vec(), ctx.clone())];
     let mut r = Res {
         mark: q(&[&ctx, b"/tmp/locks/storage-moving"]),
         ctx,

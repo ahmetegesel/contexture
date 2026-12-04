@@ -11,9 +11,7 @@ use std::process::{Child, Command, Stdio};
 use crate::sys::status_rc;
 use std::sync::{Mutex, MutexGuard, Once};
 
-use crate::sys::{
-    dirname, env_bytes, find, find_from, is_dir, is_root, path_of, q, rfind, self_path, shell_pwd,
-};
+use crate::sys::{find, find_from, path_of, rfind, self_path, shell_pwd};
 
 /// What a hangup, interrupt, or termination stops and removes: the calls in flight, the
 /// scratch trees, and a folder the run made to hold them.
@@ -238,25 +236,11 @@ pub(crate) fn home(argv0: &OsString) -> Option<Vec<u8>> {
     enter(&dir)
 }
 
-/// The workspace root: CTX_ROOT when it holds a drawer, else the nearest folder above the
-/// working folder holding one (the root itself never tested); not yet entered.
+/// The workspace root: the shared drawer lookup from the logical working folder, its parent
+/// when the drawer is found; not yet entered.
 pub(crate) fn workspace() -> Option<Vec<u8>> {
-    let root = env_bytes("CTX_ROOT");
-    if !root.is_empty() && is_dir(&q(&[&root, b"/.contexture"])) {
-        return Some(root);
-    }
-    let mut d = shell_pwd();
-    while !d.is_empty() && !is_root(&d) {
-        if is_dir(&q(&[&d, b"/.contexture"])) {
-            return Some(d);
-        }
-        let up = dirname(&d);
-        if up == d {
-            break;
-        }
-        d = up;
-    }
-    None
+    let dir = crate::drawer::find(&shell_pwd()).ok()?;
+    Some(crate::drawer::workspace_root(&dir))
 }
 
 /// The glob `*<a>*<b>*)`: a, then b after it, and a closing parenthesis ending the text after

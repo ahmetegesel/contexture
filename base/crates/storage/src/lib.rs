@@ -10,6 +10,7 @@ pub mod behavior;
 pub mod clear;
 pub mod conf;
 pub mod datafile;
+pub mod drawer;
 pub mod entry;
 pub mod fail;
 pub mod fields;

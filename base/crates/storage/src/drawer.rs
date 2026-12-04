@@ -1,0 +1,540 @@
+//! The drawer lookup: one answer for the record, the configuration, the modules, the storage
+//! freeze, the driver, and every child. A drawer is a folder named `.contexture` holding the
+//! workspace configuration file, found by walking up from the process's logical working folder
+//! (the shell's `pwd`) and testing each ancestor, including a folder named by
+//! `CTX_CEILING_DIRECTORIES`, where the walk stops. An inherited `CTX_ROOT` is never read for
+//! the lookup, and a `CTX_DIR` that names another drawer refuses rather than answers.
+//!
+//! The format gate reads the drawer's shape: a `.contexture/ctx` or `.contexture/ctx.exe`
+//! entry marks format 0 whatever `record.format` says, an absent or 1 `record.format` reads
+//! current, and a number above 1 is newer than this binary. The engine serves format 0 to
+//! `ctx migrate` alone; the storage tools read the same drawer and answer format 0.
+
+use crate::conf;
+use crate::sys::{dirname, enter, env_bytes, is_file, is_root, os_bytes, q, shell_pwd};
+
+/// The entry names a drawer may carry: the in-drawer shell era runtime and its Windows copy.
+const ENTRIES: [&[u8]; 2] = [b"/ctx", b"/ctx.exe"];
+
+/// The drawer a lookup found and the record format it reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    /// the drawer folder, `<workspace>/.contexture`
+    pub dir: Vec<u8>,
+    /// `record.format`, with an engine entry reading 0 and an absent value reading 1
+    pub format: u64,
+}
+
+/// Why a lookup found no usable drawer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LookupError {
+    /// no ancestor below the ceiling holds a configuration file
+    NoDrawer {
+        /// the logical working folder the walk started from
+        cwd: Vec<u8>,
+        /// the ceilings in force, empty when the variable is unset
+        ceilings: Vec<Vec<u8>>,
+    },
+    /// `CTX_DIR` names a folder other than the walked drawer
+    CtxDirMismatch {
+        /// the logical working folder the walk started from
+        cwd: Vec<u8>,
+        /// the drawer the walk found
+        walked: Vec<u8>,
+        /// the drawer `CTX_DIR` named
+        ctx_dir: Vec<u8>,
+    },
+    /// the configuration file cannot be read as text
+    Unreadable {
+        /// the configuration file's path
+        config: Vec<u8>,
+    },
+    /// `record.format` holds a value that is not a non negative integer
+    BadFormat {
+        /// the configuration file's path
+        config: Vec<u8>,
+        /// the value as the file holds it
+        value: Vec<u8>,
+    },
+    /// `record.format` is newer than this binary reads
+    Newer {
+        /// the number the file holds
+        format: u64,
+    },
+}
+
+impl LookupError {
+    /// The exit code the refusal ends a call with: 2 for a configuration read, else 1.
+    pub fn rc(&self) -> i32 {
+        match self {
+            LookupError::Unreadable { .. } => 2,
+            _ => 1,
+        }
+    }
+
+    /// The contract code the refusal names.
+    pub fn code(&self) -> &'static str {
+        match self {
+            LookupError::NoDrawer { .. } => "ERR_ENTITY_NOT_FOUND",
+            LookupError::CtxDirMismatch { .. } | LookupError::BadFormat { .. } => {
+                "ERR_INVALID_ARGUMENT"
+            }
+            LookupError::Unreadable { .. } => "ERR_STORAGE_READ",
+            LookupError::Newer { .. } => "ERR_INVALID_TRANSITION",
+        }
+    }
+
+    /// The refusal's message, without its label, code, or newline.
+    pub fn message(&self) -> Vec<u8> {
+        match self {
+            LookupError::NoDrawer { cwd, ceilings } => {
+                let mut o = q(&[b"no drawer found from ", cwd, b" "]);
+                if ceilings.is_empty() {
+                    o.extend_from_slice(
+                        b"to the filesystem root (CTX_CEILING_DIRECTORIES is unset)",
+                    );
+                } else {
+                    o.extend_from_slice(b"up to ");
+                    for (i, c) in ceilings.iter().enumerate() {
+                        if i > 0 {
+                            o.push(b':');
+                        }
+                        o.extend_from_slice(c);
+                    }
+                }
+                o.extend_from_slice(b"; run ctx init to set up a workspace");
+                o
+            }
+            LookupError::CtxDirMismatch {
+                cwd,
+                walked,
+                ctx_dir,
+            } => q(&[
+                b"CTX_DIR names ",
+                ctx_dir,
+                b" but the drawer found from ",
+                cwd,
+                b" is ",
+                walked,
+                b"; unset CTX_DIR or point it at the walked drawer",
+            ]),
+            LookupError::Unreadable { config } => q(&[
+                b"cannot read the workspace configuration at ",
+                config,
+                b"; fix its permissions or contents",
+            ]),
+            LookupError::BadFormat { config, value } => q(&[
+                b"the workspace configuration at ",
+                config,
+                b" holds a malformed record.format '",
+                value,
+                b"'; set it to 1 or run ctx init in a fresh workspace",
+            ]),
+            LookupError::Newer { format } => {
+                let n = format.to_string();
+                q(&[
+                    b"this drawer's record.format is ",
+                    n.as_bytes(),
+                    b", newer than this ctx reads (1); update ctx to a version that reads it",
+                ])
+            }
+        }
+    }
+
+    /// The refusal line without its `ctx: ` label or its newline: the message and its code.
+    pub fn line(&self) -> Vec<u8> {
+        q(&[&self.message(), b" (", self.code().as_bytes(), b")"])
+    }
+}
+
+impl std::fmt::Display for LookupError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&String::from_utf8_lossy(&self.line()))
+    }
+}
+
+impl std::error::Error for LookupError {}
+
+/// `CTX_CEILING_DIRECTORIES`, split on `:`, each folder entered when it can be; a ceiling is
+/// inclusive. The Windows delimiter and drive root are windows-support's open, named there.
+pub fn ceilings() -> Vec<Vec<u8>> {
+    let raw = env_bytes("CTX_CEILING_DIRECTORIES");
+    raw.split(|&c| c == b':')
+        .filter(|p| !p.is_empty())
+        .map(|p| enter(p).unwrap_or_else(|| p.to_vec()))
+        .collect()
+}
+
+/// The drawer's engine entry: `.contexture/ctx` or `.contexture/ctx.exe`, when present.
+pub fn runtime_entry(dir: &[u8]) -> Option<Vec<u8>> {
+    ENTRIES
+        .iter()
+        .map(|name| q(&[dir, name]))
+        .find(|p| is_file(p))
+}
+
+/// The walk from `start`, testing each ancestor and stopping after a ceiling or at the root:
+/// the nearest ancestor holding `.contexture/config`, never a `.contexture` without it.
+pub fn locate(start: &[u8]) -> Option<Vec<u8>> {
+    let base = start_dir(start);
+    let dir = walk(&base, &ceilings())?;
+    Some(dir)
+}
+
+/// The shared draw answer without the format gate: the walked drawer, with a `CTX_DIR` that
+/// names another drawer refused.
+///
+/// # Errors
+///
+/// [`LookupError::NoDrawer`] when the walk finds none, and [`LookupError::CtxDirMismatch`] when
+/// `CTX_DIR` is set to a folder other than the walked drawer; the error carries the cwd, the
+/// ceilings, and both drawings for its line.
+pub fn find(start: &[u8]) -> Result<Vec<u8>, LookupError> {
+    let cwd = start_dir(start);
+    let ceilings = ceilings();
+    let Some(dir) = walk(&cwd, &ceilings) else {
+        return Err(LookupError::NoDrawer { cwd, ceilings });
+    };
+    let raw = env_bytes("CTX_DIR");
+    if !raw.is_empty() {
+        let named = enter(&raw).unwrap_or(raw);
+        if named != dir {
+            return Err(LookupError::CtxDirMismatch {
+                cwd,
+                walked: dir,
+                ctx_dir: named,
+            });
+        }
+    }
+    Ok(dir)
+}
+
+/// The drawer and its record format, refusing a format newer than this binary reads.
+///
+/// # Errors
+///
+/// [`LookupError`] from [`find`] and [`format`].
+pub fn lookup(start: &[u8]) -> Result<Found, LookupError> {
+    let dir = find(start)?;
+    let format = format(&dir)?;
+    if format > 1 {
+        return Err(LookupError::Newer { format });
+    }
+    Ok(Found { dir, format })
+}
+
+/// The drawer's record format: an engine entry reads 0, an absent `record.format` reads 1, and
+/// a stored number reads itself.
+///
+/// # Errors
+///
+/// [`LookupError::Unreadable`] when the configuration file cannot be read as text and
+/// [`LookupError::BadFormat`] when `record.format` is no non negative integer.
+pub fn format(dir: &[u8]) -> Result<u64, LookupError> {
+    if runtime_entry(dir).is_some() {
+        return Ok(0);
+    }
+    let config = q(&[dir, b"/config"]);
+    match conf::get_file(&config, b"record.format") {
+        Ok(None) => Ok(1),
+        Ok(Some(value)) => {
+            let Ok(text) = std::str::from_utf8(&value) else {
+                return Err(LookupError::BadFormat { config, value });
+            };
+            match text.trim().parse::<u64>() {
+                Ok(n) => Ok(n),
+                Err(_) => Err(LookupError::BadFormat { config, value }),
+            }
+        }
+        Err(_) => Err(LookupError::Unreadable { config }),
+    }
+}
+
+/// The program a drawer's child starts: its engine entry when present, else the running binary.
+pub fn engine_bin(dir: &[u8]) -> Vec<u8> {
+    if let Some(entry) = runtime_entry(dir) {
+        return entry;
+    }
+    std::env::current_exe()
+        .map(|p| os_bytes(p.as_os_str()))
+        .unwrap_or_else(|_| b"ctx".to_vec())
+}
+
+/// The workspace root a drawer folder belongs to: the parent of `.contexture`, with the root
+/// and a Windows drive root spelled as a logical cd reads them.
+pub fn workspace_root(dir: &[u8]) -> Vec<u8> {
+    if let Some(r) = dir.strip_suffix(b"/.contexture") {
+        if r.is_empty() {
+            return b"/".to_vec();
+        }
+        if r.len() == 2 && r[1] == b':' {
+            return q(&[r, b"/"]);
+        }
+        if is_root(r) && r.last() != Some(&b'/') {
+            return q(&[r, b"/"]);
+        }
+        return r.to_vec();
+    }
+    enter(&q(&[dir, b"/.."])).unwrap_or_else(|| {
+        let r = env_bytes("CTX_ROOT");
+        if r.is_empty() {
+            shell_pwd()
+        } else {
+            r
+        }
+    })
+}
+
+fn start_dir(start: &[u8]) -> Vec<u8> {
+    let base = if start.is_empty() {
+        shell_pwd()
+    } else {
+        start.to_vec()
+    };
+    enter(&base).unwrap_or(base)
+}
+
+fn walk(start: &[u8], ceilings: &[Vec<u8>]) -> Option<Vec<u8>> {
+    let mut cur = start.to_vec();
+    loop {
+        let dir = q(&[&cur, b"/.contexture"]);
+        if is_file(&q(&[&dir, b"/config"])) {
+            return Some(dir);
+        }
+        if ceilings.iter().any(|c| c == &cur) || is_root(&cur) {
+            return None;
+        }
+        let up = dirname(&cur);
+        if up == cur || up.is_empty() {
+            return None;
+        }
+        cur = up;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sys::path_of;
+    use std::sync::{Mutex, MutexGuard};
+
+    static ENV: Mutex<()> = Mutex::new(());
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    struct Env {
+        _lock: MutexGuard<'static, ()>,
+    }
+
+    impl Env {
+        fn take() -> Env {
+            let lock = ENV.lock().unwrap_or_else(|e| e.into_inner());
+            for key in ["CTX_DIR", "CTX_ROOT", "CTX_CEILING_DIRECTORIES"] {
+                std::env::remove_var(key);
+            }
+            Env { _lock: lock }
+        }
+    }
+
+    impl Drop for Env {
+        fn drop(&mut self) {
+            for key in ["CTX_DIR", "CTX_ROOT", "CTX_CEILING_DIRECTORIES"] {
+                std::env::remove_var(key);
+            }
+        }
+    }
+
+    struct Scratch(Vec<u8>);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(path_of(&self.0));
+        }
+    }
+
+    fn scratch(label: &str) -> Scratch {
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let root =
+            std::env::temp_dir().join(format!("ctx-drawer-{}-{label}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("the test scratch is creatable");
+        Scratch(os_bytes(root.as_os_str()))
+    }
+
+    fn make(root: &[u8], rel: &[u8]) -> Vec<u8> {
+        let dir = if rel.is_empty() {
+            root.to_vec()
+        } else if rel.first() == Some(&b'/') {
+            q(&[root, rel])
+        } else {
+            q(&[root, b"/", rel])
+        };
+        std::fs::create_dir_all(path_of(&dir)).expect("the test folder is creatable");
+        dir
+    }
+
+    fn drawer(root: &[u8], rel: &[u8], format: Option<&[u8]>) -> Vec<u8> {
+        let base = make(root, rel);
+        let dir = q(&[&base, b"/.contexture"]);
+        std::fs::create_dir_all(path_of(&dir)).expect("the drawer is creatable");
+        if let Some(body) = format {
+            std::fs::write(path_of(&q(&[&dir, b"/config"])), body)
+                .expect("the configuration is writable");
+        }
+        dir
+    }
+
+    fn sub(root: &[u8], rel: &[u8]) -> Vec<u8> {
+        make(root, rel)
+    }
+
+    fn text(bytes: &[u8]) -> String {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    #[test]
+    fn the_walk_finds_the_nearest_drawer_and_stops_after_the_ceiling() {
+        let _env = Env::take();
+        let s = scratch("walk");
+        let dir = drawer(&s.0, b"", Some(b"record.format: 1\n"));
+        let deep = sub(&s.0, b"a/b/c");
+        assert_eq!(locate(&deep), Some(dir.clone()));
+
+        std::env::set_var("CTX_CEILING_DIRECTORIES", path_of(&q(&[&s.0, b"/a"])));
+        assert_eq!(locate(&deep), None);
+        assert_eq!(locate(&q(&[&s.0, b"/a"])), None);
+
+        let nested = drawer(&s.0, b"a", Some(b"record.format: 1\n"));
+        assert_eq!(locate(&deep), Some(nested.clone()));
+        assert_eq!(locate(&q(&[&s.0, b"/a"])), Some(nested));
+        assert_eq!(locate(&s.0), Some(dir));
+    }
+
+    #[test]
+    fn a_dot_contexture_without_the_configuration_is_no_drawer() {
+        let _env = Env::take();
+        let s = scratch("config");
+        let dir = drawer(&s.0, b"", Some(b"record.format: 1\n"));
+        let deep = sub(&s.0, b"a/b");
+        let _ = make(&deep, b"/.contexture");
+        assert_eq!(locate(&deep), Some(dir));
+    }
+
+    #[test]
+    fn an_inherited_ctx_root_is_ignored() {
+        let _env = Env::take();
+        let s = scratch("root");
+        let walked = drawer(&s.0, b"one", Some(b"record.format: 1\n"));
+        let other = drawer(&s.0, b"two", Some(b"record.format: 1\n"));
+        let deep = sub(&q(&[&s.0, b"/one"]), b"deep");
+        std::env::set_var("CTX_ROOT", path_of(&q(&[&s.0, b"/two"])));
+        assert_eq!(find(&deep), Ok(walked));
+        assert_ne!(find(&deep), Ok(other));
+    }
+
+    #[test]
+    fn ctx_dir_must_equal_the_walked_drawer() {
+        let _env = Env::take();
+        let s = scratch("ctxdir");
+        let walked = drawer(&s.0, b"one", Some(b"record.format: 1\n"));
+        let other = drawer(&s.0, b"two", Some(b"record.format: 1\n"));
+        let deep = sub(&q(&[&s.0, b"/one"]), b"deep");
+        std::env::set_var("CTX_DIR", path_of(&walked));
+        assert_eq!(find(&deep), Ok(walked.clone()));
+
+        std::env::set_var("CTX_DIR", path_of(&other));
+        let err = find(&deep).expect_err("a mismatched CTX_DIR refuses");
+        let line = text(&err.line());
+        assert!(line.contains(&text(&walked)));
+        assert!(line.contains(&text(&other)));
+        assert!(line.contains("CTX_DIR"));
+    }
+
+    #[test]
+    fn the_format_reads_the_entry_then_the_number() {
+        let _env = Env::take();
+        let s = scratch("format");
+        let dir = drawer(&s.0, b"", Some(b"record.format: 1\n"));
+        assert_eq!(format(&dir), Ok(1));
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 0\n")
+            .expect("the configuration is writable");
+        assert_eq!(format(&dir), Ok(0));
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 2\n")
+            .expect("the configuration is writable");
+        assert_eq!(format(&dir), Ok(2));
+        let engine = q(&[&dir, b"/ctx"]);
+        std::fs::write(path_of(&engine), b"shell era\n").expect("the entry is writable");
+        assert_eq!(format(&dir), Ok(0));
+        std::fs::remove_file(path_of(&engine)).expect("the entry is removable");
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 1\n")
+            .expect("the configuration is writable");
+        assert_eq!(find(&s.0), Ok(dir));
+    }
+
+    #[test]
+    fn an_absent_format_reads_current_and_a_newer_one_refuses() {
+        let _env = Env::take();
+        let s = scratch("newer");
+        let dir = drawer(&s.0, b"", Some(b""));
+        assert_eq!(format(&dir), Ok(1));
+        assert_eq!(
+            lookup(&s.0),
+            Ok(Found {
+                dir: dir.clone(),
+                format: 1
+            })
+        );
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 2\n")
+            .expect("the configuration is writable");
+        assert_eq!(lookup(&s.0), Err(LookupError::Newer { format: 2 }));
+    }
+
+    #[test]
+    fn a_malformed_or_unreadable_configuration_is_named() {
+        let _env = Env::take();
+        let s = scratch("bad");
+        let dir = drawer(&s.0, b"", Some(b"record.format: two\n"));
+        assert_eq!(
+            format(&dir),
+            Err(LookupError::BadFormat {
+                config: q(&[&dir, b"/config"]),
+                value: b"two".to_vec(),
+            })
+        );
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 1\0\n")
+            .expect("the configuration is writable");
+        assert_eq!(
+            format(&dir),
+            Err(LookupError::Unreadable {
+                config: q(&[&dir, b"/config"]),
+            })
+        );
+    }
+
+    #[test]
+    fn the_engine_entry_or_the_running_binary_is_the_child() {
+        let _env = Env::take();
+        let s = scratch("bin");
+        let dir = drawer(&s.0, b"", Some(b"record.format: 1\n"));
+        let running = std::env::current_exe()
+            .map(|p| os_bytes(p.as_os_str()))
+            .unwrap_or_default();
+        assert_eq!(engine_bin(&dir), running);
+        let entry = q(&[&dir, b"/ctx"]);
+        std::fs::write(path_of(&entry), b"entry\n").expect("the entry is writable");
+        assert_eq!(engine_bin(&dir), entry);
+    }
+
+    #[test]
+    fn no_drawer_names_the_cwd_the_ceiling_and_init() {
+        let _env = Env::take();
+        let s = scratch("none");
+        let deep = sub(&s.0, b"a/b");
+        std::env::set_var("CTX_CEILING_DIRECTORIES", path_of(&q(&[&s.0, b"/a"])));
+        let err = find(&deep).expect_err("no drawer is found");
+        let line = text(&err.line());
+        assert!(line.contains(&text(&deep)));
+        assert!(line.contains(&text(&q(&[&s.0, b"/a"]))));
+        assert!(line.contains("ctx init"));
+        assert!(line.contains("ERR_ENTITY_NOT_FOUND"));
+    }
+}

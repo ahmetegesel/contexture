@@ -1128,6 +1128,14 @@ impl Bh {
         {
             return false;
         }
+        let config = if candidate {
+            q(&[b"record.format: 1\nstorage.driver: ", &self.name, b"\n"])
+        } else {
+            b"record.format: 1\n".to_vec()
+        };
+        if std::fs::write(path_of(&d(b"/.contexture/config")), config).is_err() {
+            return false;
+        }
         if !candidate {
             return true;
         }
@@ -1139,11 +1147,6 @@ impl Bh {
                     &self.name,
                 ])),
             )
-            && std::fs::write(
-                path_of(&d(b"/.contexture/config")),
-                q(&[b"storage.driver: ", &self.name, b"\n"]),
-            )
-            .is_ok()
     }
 
     /// bh_call: the root's own resolver from the root, with only PATH, HOME, USER, TZ, the C

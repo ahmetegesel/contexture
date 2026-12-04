@@ -151,22 +151,11 @@ pub(crate) fn finish(code: i32) -> ! {
     std::process::exit(code)
 }
 
-/// The workspace root: the nearest folder holding .contexture walking up from the working
-/// folder (the root folder itself never tested), else the working folder.
-fn find_workspace_root() -> Vec<u8> {
-    let pwd = shell_pwd();
-    let mut curr = pwd.clone();
-    while !curr.is_empty() && !is_root(&curr) {
-        if is_dir(&q(&[&curr, b"/.contexture"])) {
-            return curr;
-        }
-        let up = dirname(&curr);
-        if up == curr {
-            break;
-        }
-        curr = up;
-    }
-    pwd
+/// The workspace root: the shared drawer lookup from the logical working folder, which the
+/// resolver's validated CTX_DIR and the walk make one.
+fn find_workspace_root() -> Result<Vec<u8>, crate::drawer::LookupError> {
+    let dir = crate::drawer::find(&shell_pwd())?;
+    Ok(crate::drawer::workspace_root(&dir))
 }
 
 /// The namespace's declaration as the data reader answers it.
@@ -273,7 +262,10 @@ impl Drv {
     /// up and exits 129, 130, or 143. A data read first settles a batch a dead writer left.
     pub fn store_data(&mut self, fname: &[u8], ns: &[u8]) {
         self.fname = fname.to_vec();
-        let ws = find_workspace_root();
+        let ws = match find_workspace_root() {
+            Ok(ws) => ws,
+            Err(e) => self.refuse(e.rc(), e.code(), &e.message()),
+        };
         state().ws = ws.clone();
         TRAPS.call_once(|| crate::sys::on_signals(on_signal));
         let mut args: Vec<&[u8]> = vec![ns, b"--with-fallback"];
