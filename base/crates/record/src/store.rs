@@ -72,6 +72,11 @@ fn resolver(root: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl Store {
+    /// The store of the caller's argv0 path: its unit namespace and workspace root.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the caller path names no module namespace.
     pub fn new(argv0: &std::ffi::OsString) -> Result<Store, Fail> {
         let root = store_root();
         let ns = namespace_of(&self_path(argv0))?;
@@ -105,6 +110,10 @@ impl Store {
 
     /// The configured driver's read only probe of what the namespace's storage holds beyond
     /// its documents.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the probe.
     pub fn leftovers(&self) -> Result<Vec<u8>, Fail> {
         self.call(b"storage.leftovers", &[], b"")
     }
@@ -164,6 +173,10 @@ impl Store {
     }
 
     /// One key's raw value; None when the store does not hold it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the read fails for any reason but absence.
     pub fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, Fail> {
         match self.call(b"store.get", &[key], b"") {
             Ok(v) => Ok(Some(v)),
@@ -173,6 +186,10 @@ impl Store {
     }
 
     /// Several keys' raw values in the asked order; None when the store does not hold one.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when a read fails or the get answer is malformed.
     pub fn get_many(&self, keys: &[&[u8]]) -> Result<Vec<Option<Vec<u8>>>, Fail> {
         if keys.is_empty() {
             return Ok(Vec::new());
@@ -246,6 +263,12 @@ impl Store {
         Ok(out)
     }
 
+    /// The keys under a prefix, read from the driver's answer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the listing call fails; an answer the flattener refuses reads as
+    /// no keys here, where [`Store::list_checked`] refuses it.
     pub fn list(&self, prefix: &[u8]) -> Result<Vec<Vec<u8>>, Fail> {
         let ans = self.call(b"store.list", &[prefix], b"")?;
         Ok(parse_keys(&ans))
@@ -253,6 +276,10 @@ impl Store {
 
     /// The listing read whole: an answer the flattener refuses is malformed, never a short
     /// list.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the call fails or the answer is not a whole listing.
     pub fn list_checked(&self, prefix: &[u8]) -> Result<Vec<Vec<u8>>, Fail> {
         let ans = self.call(b"store.list", &[prefix], b"")?;
         if ctx_storage::json::flatten(&ans).is_err() {
@@ -266,17 +293,30 @@ impl Store {
         Ok(parse_keys(&ans))
     }
 
+    /// One all or nothing batch, the driver's own input grammar.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the batch.
     pub fn batch(&self, input: &[u8]) -> Result<(), Fail> {
         self.call(b"store.batch", &[], input).map(|_| ())
     }
 
     /// One value written raw under its key.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the write.
     pub fn put(&self, key: &[u8], value: &[u8]) -> Result<(), Fail> {
         self.call(b"store.put", &[key], value).map(|_| ())
     }
 
     /// The exact search over the namespace, every matching row: the mode and limit in argv,
     /// the query on stdin in the payload escape.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the search.
     pub fn search(&self, query: &[u8]) -> Result<Vec<u8>, Fail> {
         let input = q(&[b"query=", &ctx_storage::records::esc(query), b"\n"]);
         self.call(b"store.search", &[b"exact", b"0"], &input)
@@ -284,6 +324,10 @@ impl Store {
 
     /// The driver's search mode registry, one name TAB description line per mode; the
     /// resolver's `modes` takes no namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or its `modes` call fails.
     pub fn modes(&self) -> Result<Vec<u8>, Fail> {
         let Some(r) = &self.resolver else {
             return Err(Fail { rc: 2, stderr: b"store.modes: error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
@@ -312,6 +356,11 @@ impl Store {
 
     /// The library lock of the namespace: the folder its holder's pid names while a read and
     /// its write belong together, in its own family, released on drop.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the lock folder cannot be made, its holder pid cannot be written,
+    /// or the lock stays held past the timeout.
     pub fn lock(&self) -> Result<LibLock, Fail> {
         let dir = q(&[&self.root, b"/.contexture/tmp/locks/lib"]);
         if !mkdir_p(&dir) {
@@ -375,6 +424,11 @@ impl Store {
         })
     }
 
+    /// Whether the driver declares a capability.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the capability probe fails.
     pub fn has(&self, cap: &[u8]) -> Result<bool, Fail> {
         let Some(r) = &self.resolver else {
             return Err(Fail { rc: 2, stderr: b"store.has: error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n".to_vec() });
@@ -409,16 +463,30 @@ impl Store {
         }
     }
 
+    /// The driver's promotion of a retired prefix.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the promotion.
     pub fn promote(&self, prefix: &[u8]) -> Result<Vec<u8>, Fail> {
         self.call(b"store.promote", &[prefix], b"")
     }
 
+    /// The storage core's leftovers sweep.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the sweep refuses.
     pub fn sweep(&self, args: &[&[u8]]) -> Result<Vec<u8>, Fail> {
         self.call(b"storage.sweep", args, b"")
     }
 
     /// The storage core's data reader, found beside the resolver, under the drawer, or in the
     /// mirror: its answer, or the refusal line it printed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when no data reader is installed or its call fails.
     pub fn data_reader(&self, ns: &[u8], flag: &[u8]) -> Result<Vec<u8>, Fail> {
         let mut paths: Vec<Vec<u8>> = Vec::new();
         if let Some(r) = &self.resolver {
@@ -611,6 +679,10 @@ impl Work {
 
     /// u_scratch: the verb's scratch root when ctx exported a writable one, else the
     /// workspace's .contexture/tmp.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the scratch root is not writable or its folder cannot be made.
     pub fn scratch(&mut self) -> Result<Vec<u8>, Fail> {
         if let Some(d) = &self.dir {
             return Ok(d.clone());
@@ -641,12 +713,22 @@ impl Work {
         Ok(d)
     }
 
+    /// A file under the run's scratch folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the scratch folder cannot be made.
     pub fn file(&mut self, name: &[u8]) -> Result<Vec<u8>, Fail> {
         let d = self.scratch()?;
         Ok(q(&[&d, b"/", name]))
     }
 
     /// u_lock: the unit's lock folder, held from the read to the batch commit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the lock folder cannot be made, its holder pid cannot be written,
+    /// or the lock stays held past the timeout.
     pub fn lock(&mut self, unit: &[u8]) -> Result<(), Fail> {
         let tmp = q(&[&self.root, b"/.contexture/tmp"]);
         let dir = q(&[&tmp, b"/locks/unit"]);

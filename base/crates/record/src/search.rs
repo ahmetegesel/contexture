@@ -152,6 +152,11 @@ fn contains_ci(hay: &[u8], needle: &[u8]) -> bool {
     })
 }
 
+/// The record search over one or every active unit.
+///
+/// # Errors
+///
+/// Returns [`Fail`] when a flag or a mode is malformed, or a unit read refuses.
 pub fn run(e: &mut Engine) -> Result<Vec<u8>, Fail> {
     let u = e.unit.clone();
     let mut limit = 20usize;

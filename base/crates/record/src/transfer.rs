@@ -9,6 +9,11 @@ use crate::store::Fail;
 use crate::text::{jstr, q_join};
 
 impl Engine {
+    /// Move open tasks, findings, and entries from one unit to another in one batch.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when a selector, a status or a read refuses, or the commit fails.
     pub fn f_transfer(&mut self) -> Result<Vec<u8>, Fail> {
         let dry_flag = matches!(
             flags::classify(&self.unit),

@@ -131,6 +131,10 @@ impl Engine {
     /// u_extra <total>: the function takes at most the unit and `total` - 1 arguments; one more
     /// refuses naming it, as the shell's dispatch did before any read. `total` 0 is the function
     /// that takes nothing at all, its unit slot empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] naming an argument past the function's count.
     pub fn args_at_most(&self, total: usize) -> Result<(), Fail> {
         if total == 0 {
             if self.unit.is_empty() {
@@ -161,6 +165,11 @@ impl Engine {
         self.payload.contains_key(k)
     }
 
+    /// A payload list (`<key>.count` and `<key>.N`), None when the count is absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the count is not digits or an element the count names is absent.
     pub fn plist(&self, k: &[u8]) -> Result<Option<Vec<Vec<u8>>>, Fail> {
         let Some(c) = self.pv(&q_join(&[k, b".count"])) else {
             return Ok(None);
@@ -879,6 +888,12 @@ impl Engine {
         }
         self.refs_check(&refs)
     }
+    /// Answer one record function: its argument checks, then the operation and its commit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] with the refusal line and exit code of any check, read or write the
+    /// function refuses; the stderr bytes are the caller's contract.
     pub fn dispatch(&mut self) -> Result<Vec<u8>, Fail> {
         let f = self.fn_name.clone();
         let at_most = match f.as_slice() {
@@ -1032,6 +1047,11 @@ pub fn ref_shape_ok(r: &[u8]) -> bool {
         })
 }
 impl Engine {
+    /// Fetch a unit's artifacts for a caller outside the operation set.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the unit read refuses or its state cannot be read.
     pub fn fetch_unit_public(&mut self, u: &[u8], all: bool) -> Result<(), Fail> {
         self.fetch_unit(u, &[], all, false, None, 2)
     }

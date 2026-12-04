@@ -6,6 +6,11 @@ use crate::text::q_join;
 use ctx_storage::sys::path_of;
 
 impl Engine {
+    /// The leftovers sweep over the unit's namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when a flag is malformed, the lock is held, or the driver refuses.
     pub fn f_sweep(&mut self) -> Result<Vec<u8>, Fail> {
         let mut argv = vec![self.unit.clone()];
         argv.extend(self.args.clone());

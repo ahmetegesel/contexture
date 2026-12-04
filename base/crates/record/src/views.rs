@@ -187,6 +187,11 @@ pub struct Rendered {
 pub use crate::store::Fail as Refusal;
 
 /// The view named by the inputs, rendered over the flattened answer.
+///
+/// # Errors
+///
+/// Returns a [`Refusal`], the crate's one carrier, when the view is unknown or a resolve finds
+/// no matching record.
 pub fn render(flat: &[u8], inp: &Inputs) -> Result<Rendered, Refusal> {
     let mut r = Renderer {
         f: Flat::new(flat),

@@ -170,6 +170,11 @@ impl Engine {
         Ok(rows)
     }
 
+    /// The referrers of a unit or a full address, one row per finding.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the target is empty, the flags are malformed, or a read refuses.
     pub fn f_refs_to(&mut self) -> Result<Vec<u8>, Fail> {
         let target = self.unit.clone();
         if target.is_empty() || self.args.len() > 1 {
