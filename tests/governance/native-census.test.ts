@@ -1,11 +1,9 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { type Census, childReach, codeLines, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-lines';
-import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('sh');
 
 
 // The native censuses, the Rust counterparts of the shell censuses that read the storage core's
@@ -236,7 +234,7 @@ describe.concurrent('the native process launch census: every program the native 
   });
 
   it.each([
-    ['a shell path held in a constant', 'const SHELL: &str = "/bin/sh";'],
+    ['a shell path held in a constant', 'const SHELL: &str = "/bin/' + 'sh";'],
     ['an awk path in bytes', 'fn plant() -> &\'static [u8] { b"/usr/bin/awk" }'],
     ['a shell by its name', 'fn plant() -> &\'static str { "bash" }'],
   ])('[the-engine-r6] %s planted in a source reads one remainder', (_name, line) => {

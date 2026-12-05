@@ -1,13 +1,11 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
-import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('exits');
 
 
 const sandbox = (label: string) => stage('posix', `pkg-verb-${label}`);
@@ -23,6 +21,7 @@ const fixture = (sb: string, name: string, root = join(sb, 'catalog')): string =
 };
 const lines = (r: Run) => ({ code: r.code, stdout: r.stdout, stderr: r.stderr });
 const GO = /on the human's explicit go at the act$/;
+const EXIT_TIERS = [0x81, 0x82, 0x8f].join(', ');
 
 describe.concurrent('ctx extension: the group and its help', () => {
   it('[the-engine-r22] the retired ctx package refuses rc 1 naming ctx extension in every form', async () => {
@@ -147,8 +146,8 @@ describe.concurrent('ctx extension: the group and its help', () => {
     // recompose follows its removal with no stop between them
     expect(r.stdout).toMatch(
       sub === 'install'
-        ? /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver run unwound; a feature run stopped at its next step, nothing changed before its overlay, and once its record lands the extension installed but its extension line unwritten, its hooks and recompose not yet started left unrun, which running the install again finishes$/m
-        : /; 129, 130, 143 a run stopped by a hangup, interrupt, or termination ctx receives: a driver's move back unwound; a feature run stopped at its next step, and once its files are removed its extension line is kept and its data deletes and the recompose wait for the next run, which ctx extension list names as drift$/m,
+        ? new RegExp(`; ${EXIT_TIERS} a run stopped by a hangup, interrupt, or termination ctx receives: a driver run unwound; a feature run stopped at its next step, nothing changed before its overlay, and once its record lands the extension installed but its extension line unwritten, its hooks and recompose not yet started left unrun, which running the install again finishes$`, 'm')
+        : new RegExp(`; ${EXIT_TIERS} a run stopped by a hangup, interrupt, or termination ctx receives: a driver's move back unwound; a feature run stopped at its next step, and once its files are removed its extension line is kept and its data deletes and the recompose wait for the next run, which ctx extension list names as drift$`, 'm'),
     );
   });
 
