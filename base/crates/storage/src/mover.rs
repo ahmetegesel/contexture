@@ -53,6 +53,7 @@ struct Sm {
     ws: Vec<u8>,
     run: Vec<u8>,
     work: Vec<u8>,
+    none: Vec<u8>,
     ns: Vec<Vec<u8>>,
     kept: Vec<u8>,
 }
@@ -362,6 +363,14 @@ fn write_file(p: &[u8], b: &[u8]) -> bool {
     locked(|| std::fs::write(path_of(p), b).is_ok())
 }
 
+/// The move's empty stdin file in the work folder: a native Windows process cannot open
+/// `/dev/null`, so every core call reads this real empty file instead. It is made once, under
+/// the work folder's cleanup, and its bytes are the empty stream the calls got before.
+fn empty_input(work: &[u8]) -> Option<Vec<u8>> {
+    let p = q(&[work, b"/none"]);
+    write_file(&p, b"").then_some(p)
+}
+
 /// rm -f <run>/<prefix>*: the files of the run folder whose names open with the prefix.
 fn remove_glob(dir: &[u8], prefix: &[u8]) {
     for n in crate::sys::names(dir).unwrap_or_default() {
@@ -459,7 +468,7 @@ impl Sm {
     /// is left out of the refusal.
     fn sm_driver(&self, name: &[u8]) {
         let rc = self.sm_run(
-            b"/dev/null",
+            &self.none,
             &self.at(b"cap"),
             &self.at(b"err"),
             &self.resolver,
@@ -490,7 +499,7 @@ impl Sm {
     /// executables compared, never printed.
     fn sm_configured(&self, name: &[u8]) -> bool {
         let rc = self.sm_run(
-            b"/dev/null",
+            &self.none,
             &self.at(b"where.c"),
             &self.at(b"err"),
             &self.resolver,
@@ -504,7 +513,7 @@ impl Sm {
             );
         }
         let rc = self.sm_run(
-            b"/dev/null",
+            &self.none,
             &self.at(b"where.n"),
             &self.at(b"err"),
             &self.resolver,
@@ -569,7 +578,7 @@ impl Sm {
                     b"ns.kept"
                 },
             );
-            let rc = self.sm_run(b"/dev/null", &out, &self.at(b"ns.err"), &self.data, &[arg]);
+            let rc = self.sm_run(&self.none, &out, &self.at(b"ns.err"), &self.data, &[arg]);
             if rc != 0 {
                 let err = slurp(&self.at(b"ns.err"));
                 let why = match first_line(&err).strip_prefix(b"store-data: ") {
@@ -610,7 +619,7 @@ impl Sm {
         let (mut total, mut m) = (0u64, 0u64);
         for ns in self.ns.clone() {
             let rc = self.sm_run(
-                b"/dev/null",
+                &self.none,
                 &self.at(b"decl"),
                 &self.at(b"err"),
                 &self.data,
@@ -656,13 +665,7 @@ impl Sm {
                 })
                 .collect();
 
-            let rc = self.sm_call(
-                b"/dev/null",
-                &self.at(b"list"),
-                &self.src,
-                b"store.list",
-                &ns,
-            );
+            let rc = self.sm_call(&self.none, &self.at(b"list"), &self.src, b"store.list", &ns);
             if rc != 0 {
                 self.relay_err(
                     rc,
@@ -710,7 +713,7 @@ impl Sm {
 
             if self.src == b"posix" {
                 let rc = self.sm_call(
-                    b"/dev/null",
+                    &self.none,
                     &self.at(b"lo"),
                     b"posix",
                     b"storage.leftovers",
@@ -748,7 +751,7 @@ impl Sm {
             }
 
             let rc = self.sm_call(
-                b"/dev/null",
+                &self.none,
                 &self.at(b"health"),
                 &self.src,
                 b"storage.health",
@@ -781,7 +784,7 @@ impl Sm {
             }
 
             let rc = self.sm_call(
-                b"/dev/null",
+                &self.none,
                 &self.at(b"tlist"),
                 &self.dst,
                 b"store.list",
@@ -981,13 +984,7 @@ impl Sm {
         let (mut all, mut m) = (0u64, 0u64);
         for ns in self.ns.clone() {
             let (sl, sh) = seen.get(&ns).cloned().unwrap_or_default();
-            let rc = self.sm_call(
-                b"/dev/null",
-                &self.at(b"src"),
-                &self.src,
-                b"store.scan",
-                &ns,
-            );
+            let rc = self.sm_call(&self.none, &self.at(b"src"), &self.src, b"store.scan", &ns);
             if rc != 0 {
                 self.relay_err(
                     rc,
@@ -1111,7 +1108,7 @@ impl Sm {
     /// each refused with its own lead; the scan's item count first.
     fn verify_reads(&self, driver: &[u8], who: &[u8], ns: &[u8]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
         let named = |what: &[u8]| q(&[who, what, ns, b"'"]);
-        let rc = self.sm_call(b"/dev/null", &self.at(b"dst"), driver, b"store.scan", ns);
+        let rc = self.sm_call(&self.none, &self.at(b"dst"), driver, b"store.scan", ns);
         if rc != 0 {
             self.relay_err(
                 rc,
@@ -1119,7 +1116,7 @@ impl Sm {
                 &q(&[&named(b"'s namespace '"), b" cannot be scanned"]),
             );
         }
-        let rc = self.sm_call(b"/dev/null", &self.at(b"tlist"), driver, b"store.list", ns);
+        let rc = self.sm_call(&self.none, &self.at(b"tlist"), driver, b"store.list", ns);
         if rc != 0 {
             self.relay_err(
                 rc,
@@ -1138,7 +1135,7 @@ impl Sm {
             )
         };
         let rc = self.sm_call(
-            b"/dev/null",
+            &self.none,
             &self.at(b"health"),
             driver,
             b"storage.health",
@@ -1209,13 +1206,7 @@ impl Sm {
                     ]),
                 );
             }
-            let rc = self.sm_call(
-                b"/dev/null",
-                &self.at(b"src"),
-                &self.src,
-                b"store.scan",
-                &ns,
-            );
+            let rc = self.sm_call(&self.none, &self.at(b"src"), &self.src, b"store.scan", &ns);
             if rc != 0 {
                 self.relay_err(
                     rc,
@@ -1223,13 +1214,7 @@ impl Sm {
                     &q(&[b"the source's namespace '", &ns, b"' cannot be scanned"]),
                 );
             }
-            let rc = self.sm_call(
-                b"/dev/null",
-                &self.at(b"list"),
-                &self.src,
-                b"store.list",
-                &ns,
-            );
+            let rc = self.sm_call(&self.none, &self.at(b"list"), &self.src, b"store.list", &ns);
             if rc != 0 {
                 self.relay_err(
                     rc,
@@ -1253,7 +1238,7 @@ impl Sm {
                 )
             };
             let rc = self.sm_call(
-                b"/dev/null",
+                &self.none,
                 &self.at(b"health"),
                 &self.src,
                 b"storage.health",
@@ -1330,7 +1315,7 @@ impl Sm {
             args.push(f);
         }
         let rc = self.sm_run(
-            b"/dev/null",
+            &self.none,
             &self.at(b"cleared"),
             &self.at(b"err"),
             &self.clear,
@@ -1456,7 +1441,7 @@ impl Sm {
                         self.refuse(2, WRITE, SCRATCH);
                     }
                 } else {
-                    let rc = self.sm_call(b"/dev/null", &to, &self.src, b"store.scan", &ns);
+                    let rc = self.sm_call(&self.none, &to, &self.src, b"store.scan", &ns);
                     if rc != 0 {
                         self.relay_err(
                             rc,
@@ -1631,6 +1616,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         ws: Vec::new(),
         run: Vec::new(),
         work: Vec::new(),
+        none: Vec::new(),
         ns: Vec::new(),
         kept: Vec::new(),
     };
@@ -1795,6 +1781,10 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             }
         }
     }
+    match empty_input(&sm.work) {
+        Some(p) => sm.none = p,
+        None => sm.refuse(2, WRITE, SCRATCH),
+    }
     match sm.cmd.as_slice() {
         b"preflight" => {
             sm.sm_preflight(true);
@@ -1809,7 +1799,9 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{isdoc, sm_build, sm_diag, sm_dump_keys, sm_items, sm_leftovers, DocPat};
+    use super::{
+        empty_input, isdoc, sm_build, sm_diag, sm_dump_keys, sm_items, sm_leftovers, DocPat,
+    };
 
     fn scan(items: &[(&str, &str)]) -> Vec<u8> {
         let body: Vec<String> = items
@@ -1909,5 +1901,23 @@ mod tests {
             sm_leftovers(b"root.kinds.temps.count:0\n", b"x"),
             (None, None)
         );
+    }
+
+    #[test]
+    fn the_empty_input_is_a_real_empty_file() {
+        let dir = std::env::temp_dir().join(format!("ctx-mover-empty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let work = crate::sys::os_bytes(dir.as_os_str());
+        let p = empty_input(&work).expect("the empty input file is made");
+        let m = std::fs::metadata(dir.join("none")).unwrap();
+        assert!(
+            m.is_file(),
+            "the probe path is a real file, never a device or a missing path"
+        );
+        assert_eq!(m.len(), 0);
+        assert_eq!(std::fs::read(dir.join("none")).unwrap(), b"");
+        assert_eq!(p, crate::sys::q(&[&work, b"/none"]));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

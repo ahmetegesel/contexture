@@ -279,6 +279,7 @@ write	lock	base/crates/storage/src/lockdir.rs	the release removing the lock only
 write	helper	base/crates/storage/src/mover.rs	the body of write_file, a helper whose every call is listed as its caller's write	locked(|| std::fs::write(path_of(p), b).is_ok())
 write	helper	base/crates/storage/src/mover.rs	the body of remove_glob, a helper whose every call is listed as its caller's write	let _ = locked(|| std::fs::remove_file(path_of(&q(&[dir, b"/", &n]))));
 write	scratch	base/crates/storage/src/mover.rs	a call's stdin, stdout, and stderr files in the run's work folder (run_files)	run_files(&mut c, input, out, err)
+write	scratch	base/crates/storage/src/mover.rs	the move's work folder's empty stdin file, made once for the core calls that read no input where unix read /dev/null	write_file(&p, b"").then_some(p)
 write	scratch	base/crates/storage/src/mover.rs	the move's run folder (tmp/store-move): its state files, and its work folder's batches and dumps	remove_glob(&self.run, p);
 write	scratch	base/crates/storage/src/mover.rs	the move's run folder (tmp/store-move): its state files, and its work folder's batches and dumps	let _ = std::fs::remove_file(path_of(&self.state_path(b"checked")));
 write	scratch	base/crates/storage/src/mover.rs	the move's run folder (tmp/store-move): its state files, and its work folder's batches and dumps	let _ = std::fs::remove_file(path_of(&self.state_path(b"move")));
