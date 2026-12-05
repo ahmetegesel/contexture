@@ -44,6 +44,11 @@ shipped platforms: aarch64-apple-darwin, x86_64-apple-darwin,
 x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, x86_64-pc-windows-msvc,
 aarch64-pc-windows-msvc. A platform no release ships refuses before any write;
 a checksum mismatch or a missing asset refuses before any binary is placed.
+
+Set CTX_PLATFORM=<triple> to install a shipped platform's asset when this
+shell reports the wrong machine (an x64 Git Bash under emulation on arm64
+Windows answers uname -m x86_64); a value outside the six refuses before any
+write.
 EOF
 }
 
@@ -184,7 +189,24 @@ platform_triple() {
 
 SHIPPED_TRIPLES="aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, x86_64-pc-windows-msvc, aarch64-pc-windows-msvc"
 
-triple=$(platform_triple)
+# CTX_PLATFORM names the release triple to install when the shell cannot report its own machine:
+# an x64 Git Bash under emulation on an arm64 Windows runner answers uname -m x86_64 while the
+# release handed it the aarch64 asset. The value is checked against the six shipped triples, and
+# an unsupported one refuses before any write, naming it; an empty value leaves the uname pick.
+triple=""
+if [ -n "${CTX_PLATFORM:-}" ]; then
+  case "$CTX_PLATFORM" in
+    aarch64-apple-darwin|x86_64-apple-darwin|x86_64-unknown-linux-musl|aarch64-unknown-linux-musl|x86_64-pc-windows-msvc|aarch64-pc-windows-msvc)
+      triple=$CTX_PLATFORM
+      ;;
+    *)
+      die 1 "CTX_PLATFORM names an unsupported platform: $CTX_PLATFORM (the shipped platforms: $SHIPPED_TRIPLES)"
+      ;;
+  esac
+fi
+if [ -z "$triple" ]; then
+  triple=$(platform_triple)
+fi
 if [ -z "$triple" ]; then
   die 1 "no ctx release ships for $(uname -s 2>/dev/null) $(uname -m 2>/dev/null) (the shipped platforms: $SHIPPED_TRIPLES); build ctx from source, or pass --from <folder> with a build for your platform"
 fi

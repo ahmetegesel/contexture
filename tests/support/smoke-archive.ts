@@ -21,8 +21,8 @@ const shPath = (p: string): string => (WINDOWS ? p.replace(/\\/g, '/') : p);
 
 type Run = { code: number | null; stdout: string; stderr: string; error?: Error };
 
-const run = (cmd: string, args: readonly string[], opts: { cwd?: string; input?: string } = {}): Run => {
-  const r = spawnSync(cmd, args, { cwd: opts.cwd, input: opts.input, encoding: 'utf8', env: cleanEnv() });
+const run = (cmd: string, args: readonly string[], opts: { cwd?: string; input?: string; env?: Record<string, string> } = {}): Run => {
+  const r = spawnSync(cmd, args, { cwd: opts.cwd, input: opts.input, encoding: 'utf8', env: { ...cleanEnv(), ...opts.env } });
   return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', error: r.error };
 };
 
@@ -61,10 +61,11 @@ function hostTriple(): string {
   return '';
 }
 
-function tripleOf(asset: string, named: string | undefined): string {
+// the triple the bare asset's file name carries (contexture-<triple>[.exe]); empty for a binary
+// built here named ctx, where the host's uname decides instead
+function assetTriple(asset: string, named: string | undefined): string {
   if (named) return named;
-  const fromName = /^contexture-(.+?)(?:\.exe)?$/.exec(basename(asset))?.[1] ?? '';
-  return fromName || hostTriple();
+  return /^contexture-(.+?)(?:\.exe)?$/.exec(basename(asset))?.[1] ?? '';
 }
 
 function sha256(file: string): string {
@@ -91,7 +92,11 @@ async function main(): Promise<void> {
   const scratchArg = argv.find((a) => a.startsWith('--scratch='))?.slice('--scratch='.length);
   const namedTriple = argv.find((a) => a.startsWith('--triple='))?.slice('--triple='.length);
   const plant = argv.find((a) => a.startsWith('--plant='))?.slice('--plant='.length);
-  const triple = tripleOf(asset, namedTriple);
+  // the asset's own triple, when its file name carries one, is handed to install.sh as
+  // CTX_PLATFORM: an x64 Git Bash on an arm64 Windows runner answers uname -m x86_64 while the
+  // workflow handed it the aarch64 asset, so the uname pick would look for the wrong bare file
+  const declared = assetTriple(asset, namedTriple);
+  const triple = declared || hostTriple();
   if (!triple) {
     console.error(`smoke: cannot name the asset's platform; pass --triple=<triple> (${basename(asset)})`);
     process.exit(1);
@@ -127,7 +132,7 @@ async function main(): Promise<void> {
     () => {
       if (!existsSync(asset)) throw new Error(`the asset is absent: ${asset}`);
       stageAssets();
-      ok(run('bash', [shPath(join(ROOT, 'install.sh')), `--from=${shPath(assets)}`, `--bin-dir=${shPath(bin)}`], { cwd: runRoot }), 'install.sh --from');
+      ok(run('bash', [shPath(join(ROOT, 'install.sh')), `--from=${shPath(assets)}`, `--bin-dir=${shPath(bin)}`], { cwd: runRoot, env: declared ? { CTX_PLATFORM: declared } : {} }), 'install.sh --from');
       if (!existsSync(ctx)) throw new Error(`the installer placed no ${ctx}`);
     },
   ]);

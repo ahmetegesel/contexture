@@ -280,6 +280,33 @@ describe.concurrent('the machine installer install.sh', () => {
     }
   });
 
+  it('CTX_PLATFORM picks the asset its value names over uname, and an unknown value refuses naming it before any write', async () => {
+    const src = assets('installer-platform-assets', [
+      { triple: 'x86_64-pc-windows-msvc', body: '# x64\n' },
+      { triple: 'aarch64-pc-windows-msvc', body: '# arm64\n' },
+    ]);
+    // an x64 Git Bash under emulation on an arm64 Windows runner: uname says x86_64 while the
+    // release handed the smoke the aarch64 asset, so the helper names it through CTX_PLATFORM
+    const bin = sandbox('installer-platform-bin');
+    const r = await exec('sh', [INSTALL_SH, `--from=${src}`, `--bin-dir=${bin}`], {
+      cwd: sandbox('installer-platform-ws'),
+      env: { HOME: bin, CTX_PLATFORM: 'aarch64-pc-windows-msvc', ...unameShim('MINGW64_NT-10.0-26100', 'x86_64') },
+    });
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('Installed ctx for aarch64-pc-windows-msvc');
+    expect(readFileSync(join(bin, 'ctx.exe'), 'utf8')).toBe('# arm64\n');
+
+    const badBin = join(sandbox('installer-platform-bad-parent'), 'bin');
+    const bad = await exec('sh', [INSTALL_SH, `--from=${src}`, `--bin-dir=${badBin}`], {
+      cwd: sandbox('installer-platform-bad-ws'),
+      env: { HOME: badBin, CTX_PLATFORM: 'aarch64-pc-windows', ...unameShim('MINGW64_NT-10.0-26100', 'x86_64') },
+    });
+    expect(bad.code, bad.stderr).toBe(1);
+    expect(bad.stderr).toContain('CTX_PLATFORM names an unsupported platform: aarch64-pc-windows');
+    for (const t of TRIPLES) expect(bad.stderr).toContain(t);
+    expect(existsSync(badBin)).toBe(false);
+  });
+
   it('a shell under Rosetta picks the native aarch64 asset while an untranslated shell keeps x86_64', async () => {
     const src = assets('installer-rosetta-assets', [
       { triple: 'aarch64-apple-darwin', body: '# arm\n' },
