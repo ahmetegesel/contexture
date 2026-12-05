@@ -42,6 +42,7 @@ fn place(ws: &Path) {
         "storage/scripts/store-move.exe",
         "storage/scripts/driver-behavior.exe",
         "storage/drivers/posix/driver.exe",
+        "modules/unit/scripts/data.exe",
     ] {
         let to = ctx.join(rel);
         fs::create_dir_all(to.parent().unwrap()).unwrap();
