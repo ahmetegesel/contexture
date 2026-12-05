@@ -27,12 +27,15 @@ fn workspace(name: &str) -> PathBuf {
     w
 }
 
-/// The binary and every placed tool of one scratch drawer, plus the unit and m declarations.
+/// The seven placed storage and data tools of one machine drawer, plus the unit and m
+/// declarations. The drawer holds a configuration with record.format 1, so the lookup finds it;
+/// it carries no engine entry, so the drawer reads format 1.
 fn place(ws: &Path) {
     let bin = env!("CARGO_BIN_EXE_ctx");
     let ctx = ws.join(".contexture");
+    fs::create_dir_all(&ctx).unwrap();
+    fs::write(ctx.join("config"), "record.format: 1\n").unwrap();
     for rel in [
-        "ctx.exe",
         "storage/scripts/driver-resolver.exe",
         "storage/scripts/store-data.exe",
         "storage/scripts/store-clear.exe",
@@ -56,8 +59,9 @@ fn place(ws: &Path) {
     fs::write(m.join("data"), "root: data\nsuffix: .md\nkey: <path...>\n").unwrap();
 }
 
+/// The running binary, not a copy in the drawer: it finds the machine drawer from its cwd.
 fn ctx(ws: &Path) -> Command {
-    let mut c = Command::new(ws.join(".contexture/ctx.exe"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
     c.current_dir(ws);
     c
 }
@@ -164,7 +168,7 @@ fn local_time_reads_a_dated_stamp() {
 }
 
 #[test]
-fn a_placed_ctx_enters_a_drawer_from_a_path_holding_a_space() {
+fn the_running_ctx_enters_a_drawer_from_a_path_holding_a_space() {
     let w = workspace("a b");
     place(&w);
     let o = ctx(&w).args(["unit", "list"]).output().unwrap();
@@ -341,7 +345,7 @@ fn a_live_configuration_lock_is_waited_on_and_taken_over_at_its_holders_end() {
     );
     assert_eq!(
         fs::read_to_string(w.join(".contexture/config")).unwrap(),
-        "search.timeout: 11\n"
+        "record.format: 1\nsearch.timeout: 11\n"
     );
 }
 
@@ -365,8 +369,9 @@ fn a_configuration_lock_naming_a_process_created_within_the_slack_is_waited_on()
         .stderr(Stdio::piped());
     let c = cmd.spawn().unwrap();
     std::thread::sleep(Duration::from_millis(300));
-    assert!(
-        !w.join(".contexture/config").exists(),
+    assert_eq!(
+        fs::read_to_string(w.join(".contexture/config")).unwrap(),
+        "record.format: 1\n",
         "a live holder inside the slack is not taken over"
     );
     let t = Instant::now();
@@ -385,7 +390,7 @@ fn a_configuration_lock_naming_a_process_created_within_the_slack_is_waited_on()
     );
     assert_eq!(
         fs::read_to_string(w.join(".contexture/config")).unwrap(),
-        "search.timeout: 11\n"
+        "record.format: 1\nsearch.timeout: 11\n"
     );
 }
 
@@ -421,7 +426,7 @@ fn a_configuration_lock_naming_a_process_created_after_its_file_is_taken_at_once
     );
     assert_eq!(
         fs::read_to_string(w.join(".contexture/config")).unwrap(),
-        "search.timeout: 11\n"
+        "record.format: 1\nsearch.timeout: 11\n"
     );
     end(live);
 }
@@ -621,8 +626,9 @@ fn an_upward_walk_ends_at_a_drive_root() {
                 .unwrap()
                 .read_to_string(&mut err)
                 .unwrap();
-            assert_eq!(status.code(), Some(2), "{err}");
-            assert!(err.contains("could not locate .contexture"), "{err}");
+            assert_eq!(status.code(), Some(1), "{err}");
+            assert!(err.contains("no drawer found from"), "{err}");
+            assert!(err.contains("run ctx init to set up a workspace"), "{err}");
             break;
         }
         if Instant::now() >= deadline {
