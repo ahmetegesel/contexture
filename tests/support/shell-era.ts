@@ -1,6 +1,16 @@
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { CTX } from './ctx';
 import { exec } from './exec';
 import { PLACED } from './native';
@@ -16,16 +26,99 @@ export const SHIPPED: readonly string[] = [
   'toolchain-filters',
 ];
 
-// the tracked tree a v0.89.1 drawer is built from: the tag's loader, payload and catalog
+// the tracked tree a v0.89.1 drawer is built from when the release assets are absent: the tag's
+// loader, payload and catalog. The real assets are the end-to-end fixture; this is its hermetic
+// twin for CI, which carries the tags but no 16 MB platform archive.
 const ARCHIVED: readonly string[] = ['base/AGENTS.md', 'base/.contexture', 'extensions'];
 
-// A v0.89.1 shell era drawer built from its own tag: the tag's base payload lands as the
-// drawer, the tag's extensions as the vendored catalog, and the five extensions install from
-// that catalog through this build's verbs. The runtime copies are not planted yet: a test adds
-// its units, data and extension fixtures while the drawer still reads current, then calls
-// plantShellRuntime, which copies this binary to the engine entry and every placed path.
+const TRIPLES: Record<string, string> = {
+  'darwin-arm64': 'aarch64-apple-darwin',
+  'darwin-x64': 'x86_64-apple-darwin',
+  'linux-arm64': 'aarch64-unknown-linux-musl',
+  'linux-x64': 'x86_64-unknown-linux-musl',
+};
+
+const triple = (): string | undefined => TRIPLES[`${process.platform}-${process.arch}`];
+
+const sha256 = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+// The v0.89.1 release assets: CTX_RELEASE_ASSETS when set, else the workspace scratch the
+// end-to-end run copies the release's platform archive and SHA256SUMS into. No assets means the
+// tag fixture.
+function releaseAssets(): string | undefined {
+  const t = triple();
+  if (!t) return undefined;
+  const dirs = [
+    process.env.CTX_RELEASE_ASSETS,
+    join(ROOT, '.contexture/tmp/release-assets/v0.89.1'),
+  ].filter((d): d is string => !!d);
+  return dirs.find(
+    (d) => existsSync(join(d, 'SHA256SUMS')) && existsSync(join(d, `contexture-${t}.tar.gz`)),
+  );
+}
+
+// The archive's own line in SHA256SUMS, checked before it is extracted: the release's checksum
+// list is the one source for every runtime copy the drawer then carries.
+function verifyArchive(dir: string, archive: string): void {
+  const name = basename(archive);
+  const line = readFileSync(join(dir, 'SHA256SUMS'), 'utf8')
+    .split('\n')
+    .find((l) => l.trim().split(/\s+/)[1] === name);
+  if (!line) throw new Error(`SHA256SUMS holds no line for ${name}`);
+  const want = line.trim().split(/\s+/)[0];
+  const got = sha256(archive);
+  if (want !== got) throw new Error(`SHA256SUMS says ${want} for ${name}, the archive reads ${got}`);
+}
+
+const releaseUnder = (sb: string): string => join(dirname(sb), `${basename(sb)}-release`);
+
+// The extracted platform archive, the release's own install.sh and its own binary build the
+// drawer: install.sh --from the extracted tree places the payload and installs the five from
+// the vendored catalog through the v0.89.1 ctx, which stays at the engine entry as format 0.
+async function realShell(sb: string, assets: string): Promise<void> {
+  const t = triple()!;
+  const archive = join(assets, `contexture-${t}.tar.gz`);
+  verifyArchive(assets, archive);
+  const release = releaseUnder(sb);
+  mkdirSync(release, { recursive: true });
+  const extract = spawnSync('tar', ['-x', '-z', '-f', archive, '-C', release]);
+  if (extract.status !== 0) throw new Error(`tar ${archive}: ${extract.error ?? extract.stderr}`);
+  const installer = spawnSync('git', ['show', 'v0.89.1:install.sh'], {
+    cwd: ROOT,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  if (installer.status !== 0)
+    throw new Error(`git show v0.89.1:install.sh: ${installer.error ?? installer.stderr}`);
+  const script = join(release, 'install.sh');
+  writeFileSync(script, installer.stdout);
+  chmodSync(script, 0o755);
+  const install = spawnSync(
+    'sh',
+    [
+      script,
+      `--from=${release}`,
+      `--dir=${sb}`,
+      '--non-interactive',
+      `--extensions=${SHIPPED.join(',')}`,
+    ],
+    { cwd: sb, encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } },
+  );
+  if (install.status !== 0)
+    throw new Error(`the v0.89.1 install.sh --from refused: ${install.stderr || install.stdout}`);
+}
+
+// A v0.89.1 shell era drawer. With the release assets at hand it is the real end-to-end fixture:
+// the platform archive checked against SHA256SUMS, extracted, and installed by its own
+// install.sh --from through its own binary. Without them it is the tag's tracked tree, its five
+// extensions installed through this build while the drawer still reads current, and the caller
+// plants the runtime copies last.
 export async function shellEra(label = 'shell-era'): Promise<string> {
   const sb = sandbox(label);
+  const assets = releaseAssets();
+  if (assets) {
+    await realShell(sb, assets);
+    return sb;
+  }
   const tree = spawnSync('git', ['archive', '--format=tar', 'v0.89.1', '--', ...ARCHIVED], {
     cwd: ROOT,
     maxBuffer: 64 * 1024 * 1024,
@@ -47,6 +140,21 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
   return sb;
 }
 
+// The drawer's own ctx while it still carries a runtime copy: the release's binary in the real
+// fixture, this build in the tag fixture. Setup verbs run through it; the migration is the first
+// act of the new build.
+export function shellCtx(sb: string): string {
+  const entry = join(sb, '.contexture/ctx');
+  return existsSync(entry) ? entry : CTX;
+}
+
+// The extracted platform archive in the real fixture, none in the tag fixture, so a test can
+// compare the drawer's runtime copies with the release's own files.
+export function shellRelease(sb: string): string | undefined {
+  const release = releaseUnder(sb);
+  return existsSync(join(release, 'base/.contexture/ctx')) ? release : undefined;
+}
+
 const ENGINE = 'base/.contexture/ctx';
 
 function place(sb: string, rel: string): void {
@@ -64,7 +172,9 @@ function plantShellTools(sb: string): void {
 
 // Plants the format 0 marker too, the shape the v0.89.1 archive lays down. After this the drawer
 // reads format 0 and every verb but ctx migrate refuses, so all setup writes happen before it.
+// The real fixture already carries the release's own entry and copies; nothing is replaced.
 export function plantShellRuntime(sb: string): void {
+  if (existsSync(join(sb, '.contexture/ctx'))) return;
   plantShellTools(sb);
   place(sb, ENGINE);
 }

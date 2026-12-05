@@ -8,6 +8,7 @@ import {
   readFileSync,
   readdirSync,
   readlinkSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -18,7 +19,7 @@ import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
 import { PLACED } from '../support/native';
-import { plantShellRuntime, shellEra } from '../support/shell-era';
+import { plantShellRuntime, shellCtx, shellEra, shellRelease } from '../support/shell-era';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 
@@ -43,8 +44,49 @@ const recordKind = (sb: string, name: string): string | undefined =>
 const entry = (slug: string, ref: string): string =>
   `\n@entry ${slug}\n  ANCHOR: A1\n  WHAT: "an old pointer"\n  THREAD: none\n  REF: "${ref}"\n`;
 
+// the runtime copies the format 0 step backs up, relative to the drawer's .contexture
+const RUNTIME_COPIES: readonly string[] = [
+  'ctx',
+  'storage/scripts/store-data',
+  'storage/scripts/driver-resolver',
+  'storage/scripts/store-clear',
+  'storage/scripts/store-move',
+  'storage/scripts/driver-behavior',
+  'storage/drivers/posix/driver',
+  'modules/unit/scripts/data',
+  'modules/unit/module',
+  'modules/lane/module',
+  'modules/rhythm/module',
+  'modules/store/module',
+  'laws/core.md',
+  'ONBOARDING.md',
+  'catalog/catalog',
+];
+
+// A workspace module in its own folder: an ordinary one declares its verb in the manifest; the
+// unported one carries the shell era config verb that sources config-lib for config_owner_verb.
+function writeWorkspaceModule(sb: string, name: string, unported: boolean): void {
+  const dir = join(sb, '.contexture/modules', name);
+  mkdirSync(join(dir, 'scripts'), { recursive: true });
+  mkdirSync(join(dir, 'help'), { recursive: true });
+  writeFileSync(
+    join(dir, 'module'),
+    `# summary: the ${name} workspace module\n# version: 0.1.0\n# command: list scripts/list\n`,
+  );
+  writeFileSync(join(dir, 'help/list'), `lists the ${name} probe\n`);
+  writeFileSync(join(dir, 'scripts/list'), '#!/bin/sh\nprintf "%s\\n" "${CTX_MODULE:-notes}"\n');
+  chmodSync(join(dir, 'scripts/list'), 0o755);
+  if (unported) {
+    writeFileSync(
+      join(dir, 'scripts/config'),
+      '#!/bin/sh\n[ -f "$CTX_ROOT/.contexture/config-lib" ] && . "$CTX_ROOT/.contexture/config-lib"\nconfig_owner_verb notes "ctx notes config" "" "$@"\n',
+    );
+    chmodSync(join(dir, 'scripts/config'), 0o755);
+  }
+}
+
 async function unit(sb: string, name = 'u1'): Promise<void> {
-  const r = await run(sb, ['unit', 'bootstrap', name, 'probe']);
+  const r = await exec(shellCtx(sb), ['unit', 'bootstrap', name, 'probe'], { cwd: sb });
   expect(r.code, r.stderr).toBe(0);
 }
 
@@ -300,12 +342,12 @@ const clearProbeMarkers = (sb: string): void => {
 };
 
 async function installProbe(sb: string): Promise<void> {
-  const r = await run(sb, ['extension', 'install', './sources/probe']);
+  const r = await exec(shellCtx(sb), ['extension', 'install', './sources/probe'], { cwd: sb });
   expect(r.code, r.stderr).toBe(0);
 }
 
 async function putProbeData(sb: string): Promise<void> {
-  const r = await exec(CTX, ['_data', 'put', 'probe1'], {
+  const r = await exec(shellCtx(sb), ['_data', 'put', 'probe1'], {
     cwd: sb,
     input: 'kept\n',
     env: { CTX_MODULE: 'probe', CTX_MODULE_DIR: probeModule(sb) },
@@ -546,8 +588,24 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
 describe('ctx migrate: the format 0 shell-era step', () => {
   it('migrates a v0.89.1 drawer built from its tag: the runtime copies go, the extensions reinstall with their data, and the drawer boots', async () => {
     const sb = await shellEra('migrate-shell-full');
-    const unit = await run(sb, ['unit', 'bootstrap', 'u1', 'the shell era probe']);
-    expect(unit.code, unit.stderr).toBe(0);
+    const release = shellRelease(sb);
+    if (release) {
+      // the real fixture: the release archive's own binary and runtime copies, checked against
+      // the archive that SHA256SUMS validated, before the migration moves any of them
+      const shell = await exec(join(sb, '.contexture/ctx'), ['--version'], { cwd: sb });
+      expect(shell.stdout.trim()).toBe('ctx 0.89.1');
+      for (const rel of RUNTIME_COPIES) {
+        // the drawer's vendored catalog is the archive's extensions/catalog, staged by install.sh
+        const from =
+          rel === 'catalog/catalog'
+            ? join(release, 'extensions/catalog')
+            : join(release, 'base/.contexture', rel);
+        expect(readFileSync(join(sb, '.contexture', rel)).equals(readFileSync(from)), rel).toBe(
+          true,
+        );
+      }
+    }
+    await unit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     mkdirSync(join(sb, '.contexture/docs/probe'), { recursive: true });
     writeFileSync(join(sb, '.contexture/docs/probe/probe.md'), '# probe\n\nA doc kept across the migration.\n');
@@ -653,6 +711,33 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     const again = await run(sb, ['migrate', '--dry-run']);
     expect(again.code).toBe(0);
     expect(again.stdout).toContain('nothing to migrate, nothing written');
+  });
+
+  it('refuses a workspace module whose config script sources config-lib, and keeps an ordinary one', async () => {
+    const sb = await shellEra('migrate-shell-module');
+    writeWorkspaceModule(sb, 'notes', false);
+    writeWorkspaceModule(sb, 'mine', true);
+    plantShellRuntime(sb);
+    const before = treeState(join(sb, '.contexture'));
+    const refused = await run(sb, ['migrate', '--dry-run']);
+    expect(refused.code).toBe(1);
+    expect(refused.stderr.trim()).toBe(
+      "ctx migrate: error: the workspace module 'mine' carries 'scripts/config', which sources config-lib for config_owner_verb; the native engine has no config-lib: keep its config schema, declare '# config: owner' in its manifest, and delete the script verb, or disable it by name: move its folder out of the modules root (or rename it outside the module name rule), then retry (ERR_INVALID_TRANSITION)",
+    );
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+
+    mkdirSync(join(sb, '.contexture/modules-disabled'), { recursive: true });
+    renameSync(join(sb, '.contexture/modules/mine'), join(sb, '.contexture/modules-disabled/mine'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('workspace: 1 module kept: notes');
+    const real = await run(sb, ['migrate']);
+    expect(real.code, real.stderr).toBe(0);
+    expect(real.stdout).toContain('format-0 workspace: 1 module kept: notes');
+
+    const listed = await run(sb, ['notes', 'list']);
+    expect([listed.code, listed.stderr]).toEqual([0, '']);
+    expect(listed.stdout).toBe('notes\n');
   });
 
   it('rewrites the staged loader when a foreign AGENTS.md is preserved', async () => {

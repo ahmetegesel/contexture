@@ -18,6 +18,7 @@ use ctx_storage::sys::{
     os_bytes, path_of, placed, q, remove_tree, searchable,
 };
 
+use crate::discovery::{is_builtin, name_ok};
 use crate::emit::{put, To};
 use crate::listing::Drawer;
 use crate::refuse;
@@ -68,6 +69,12 @@ const SHIPPED: &[&[u8]] = &[
     b"toolchain-filters",
 ];
 
+/// The two tokens a shell era workspace module's config verb carries: the sourced library and
+/// the function it calls. The native engine retired both; the port is the '# config: owner'
+/// manifest line that MODULE_CONFIG_DECLARED names.
+const CONFIG_LIB: &[u8] = b"config-lib";
+const CONFIG_OWNER: &[u8] = b"config_owner_verb";
+
 const LF_FILE: &[u8] = b".gitattributes";
 const SHELL_MARKER: &[u8] = b"shell-era";
 const SKIP_HOOKS: &str = "CTX_MIGRATE_REINSTALL";
@@ -88,7 +95,10 @@ through ctx init's function, and recomposes. An older drawer is refused, naming 
 Updating guide. A current drawer's installed modules are compared too: a module whose manifest's
 '# data-format: <n>' is higher than its install record's line runs its '# hook: upgrade <program>'
 after the backup, under the module's own tag and folder, and the record takes the new number; a
-lower number refuses naming both, and a rise with no upgrade hook refuses. On a run it holds the
+lower number refuses naming both, and a rise with no upgrade hook refuses. A workspace module
+outside the four builtins is kept untouched; one whose config script sources config-lib for
+config_owner_verb refuses the plan, naming the '# config: owner' port, until it is ported or
+disabled by name. On a run it holds the
 storage layer's moving freeze, backs the changed data up, runs the steps, and stamps each
 completed step, so an interrupted run resumes from its last stamped step. A drawer newer than
 this ctx refuses, naming the ctx that wrote it.
@@ -186,6 +196,8 @@ struct Shell {
     lf: Lf,
     runtime: Vec<Vec<u8>>,
     catalog_keep: bool,
+    /// the workspace modules outside the four builtins the step keeps untouched
+    workspace: Vec<Vec<u8>>,
 }
 
 /// One installed module whose data format the manifest and the install record disagree on: a
@@ -767,6 +779,28 @@ fn print_plan(p: &Plan) {
                 }
                 ext.push(b'\n');
                 put(To::Out, &ext);
+                let mut ws = q(&[
+                    b"    workspace: ",
+                    shell.workspace.len().to_string().as_bytes(),
+                    b" module",
+                    if shell.workspace.len() == 1 {
+                        &b""[..]
+                    } else {
+                        &b"s"[..]
+                    },
+                    b" kept",
+                ]);
+                if !shell.workspace.is_empty() {
+                    ws.extend_from_slice(b": ");
+                    for (i, m) in shell.workspace.iter().enumerate() {
+                        if i > 0 {
+                            ws.extend_from_slice(b", ");
+                        }
+                        ws.extend_from_slice(m);
+                    }
+                }
+                ws.push(b'\n');
+                put(To::Out, &ws);
                 put(
                     To::Out,
                     &q(&[
@@ -1439,6 +1473,85 @@ fn catalog_kept(d: &Drawer, body: Option<&[u8]>, official: &Official) -> bool {
         .any(|n| n != b"catalog" && !shipped(&n))
 }
 
+/// Every regular file under a module's scripts folder, relative to that folder, sorted.
+fn script_files(dir: &[u8], rel: &[u8], out: &mut Vec<Vec<u8>>) {
+    let Ok(entries) = std::fs::read_dir(path_of(dir)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = os_bytes(&entry.file_name());
+        if name.first() == Some(&b'.') {
+            continue;
+        }
+        let at = q(&[dir, b"/", &name]);
+        let mine = if rel.is_empty() {
+            name.clone()
+        } else {
+            q(&[rel, b"/", &name])
+        };
+        let Ok(meta) = std::fs::symlink_metadata(path_of(&at)) else {
+            continue;
+        };
+        if meta.file_type().is_dir() {
+            script_files(&at, &mine, out);
+        } else if meta.file_type().is_file() {
+            out.push(mine);
+        }
+    }
+}
+
+/// The workspace module scan: the folders the step keeps, and the unported ones with the script
+/// that sources config-lib for config_owner_verb.
+struct WorkspaceScan {
+    kept: Vec<Vec<u8>>,
+    unported: Vec<(Vec<u8>, Vec<u8>)>,
+}
+
+/// The workspace modules the format 0 step keeps, and the ones whose config script still sources
+/// config-lib for config_owner_verb. A folder whose name breaks the module name rule is already
+/// disabled by name and stays out, as discovery skips it.
+fn scan_workspace(d: &Drawer) -> WorkspaceScan {
+    let root = q(&[&d.dir, b"/modules"]);
+    let Ok(entries) = std::fs::read_dir(path_of(&root)) else {
+        return WorkspaceScan {
+            kept: Vec::new(),
+            unported: Vec::new(),
+        };
+    };
+    let mut names: Vec<Vec<u8>> = entries
+        .flatten()
+        .map(|e| os_bytes(&e.file_name()))
+        .filter(|n| name_ok(n) && !is_builtin(n))
+        .collect();
+    names.sort();
+    let (mut kept, mut unported) = (Vec::new(), Vec::new());
+    for name in names {
+        let md = q(&[&root, b"/", &name]);
+        if !is_dir(&md) {
+            continue;
+        }
+        let mut files = Vec::new();
+        script_files(&q(&[&md, b"/scripts"]), b"", &mut files);
+        files.sort();
+        let mut found = None;
+        for rel in &files {
+            let Ok(bytes) = std::fs::read(path_of(&q(&[&md, b"/scripts/", rel]))) else {
+                continue;
+            };
+            let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
+            if has(CONFIG_LIB) && has(CONFIG_OWNER) {
+                found = Some(q(&[b"scripts/", rel]));
+                break;
+            }
+        }
+        match found {
+            Some(script) => unported.push((name, script)),
+            None => kept.push(name),
+        }
+    }
+    WorkspaceScan { kept, unported }
+}
+
 /// The shell era step's plan, read only: the accepted version, the loaders, the extension
 /// lines, the install record's extensions, the LF state and the runtime copies present.
 fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
@@ -1447,6 +1560,23 @@ fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
     } else {
         accept_shell_version(d)?
     };
+    let WorkspaceScan {
+        kept: workspace,
+        unported,
+    } = scan_workspace(d);
+    if let Some((module, script)) = unported.first() {
+        return Err(refuse_now(
+            1,
+            TRANSITION,
+            &q(&[
+                b"the workspace module '",
+                module,
+                b"' carries '",
+                script,
+                b"', which sources config-lib for config_owner_verb; the native engine has no config-lib: keep its config schema, declare '# config: owner' in its manifest, and delete the script verb, or disable it by name: move its folder out of the modules root (or rename it outside the module name rule), then retry",
+            ]),
+        ));
+    }
     let loaders = loader_files(d);
     let body = config_body(d)?;
     validate_lines(body.as_deref())?;
@@ -1537,6 +1667,7 @@ fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
         lf,
         runtime,
         catalog_keep,
+        workspace,
     })
 }
 
@@ -2477,6 +2608,28 @@ fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State) -> i32 {
             b"the machine payload's texts and links reseeded\n",
         ]),
     );
+    let mut ws = q(&[
+        b"  format-0 workspace: ",
+        shell.workspace.len().to_string().as_bytes(),
+        b" module",
+        if shell.workspace.len() == 1 {
+            &b""[..]
+        } else {
+            &b"s"[..]
+        },
+        b" kept",
+    ]);
+    if !shell.workspace.is_empty() {
+        ws.extend_from_slice(b": ");
+        for (i, m) in shell.workspace.iter().enumerate() {
+            if i > 0 {
+                ws.extend_from_slice(b", ");
+            }
+            ws.extend_from_slice(m);
+        }
+    }
+    ws.push(b'\n');
+    put(To::Out, &ws);
     if env_bytes(TEST_STOP) == b"format-0-mid" {
         put(
             To::Err,
