@@ -1,6 +1,6 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { CTX, ctx } from '../support/ctx';
 import { exec } from '../support/exec';
 import { NATIVE_BINARY } from '../support/native';
@@ -9,6 +9,9 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { kids, walk } from './walk';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const FILE_FLOOR = 16;
 const HELP_FLOOR = 120;

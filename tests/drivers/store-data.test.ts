@@ -1,11 +1,14 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { DOCS_SHAPED, dataFile, moduleDir } from '../support/data-file';
 import { RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const STORE_DATA = join(ROOT, 'base/.contexture/storage/scripts/store-data');
 

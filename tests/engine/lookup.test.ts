@@ -1,12 +1,15 @@
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, inject, it } from 'vitest';
+import { expect, inject } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { CTX_FILE, NATIVE_BINARY } from '../support/native';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> => exec(CTX, args, { cwd: sb, env });
 const ceiling = (): string => inject('sandboxRoot');

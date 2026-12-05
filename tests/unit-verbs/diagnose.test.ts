@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { FALLBACK_ROOT, RECORD_ROOT, leaks, namespaceLock } from '../support/drawer';
 import { exec } from '../support/exec';
 import { holdLock } from '../support/locks';
@@ -9,6 +9,9 @@ import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { must, seedUnit, unit } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes');
+
 
 describe.concurrent('ctx unit diagnose', () => {
   let sb0: string;

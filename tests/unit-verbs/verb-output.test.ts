@@ -1,6 +1,6 @@
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { FALLBACK_ROOT, leaks, namespaceLock, RECORD_ROOT, unitLock } from '../support/drawer';
 import type { Run } from '../support/exec';
 import { holdLock, sleepShim } from '../support/locks';
@@ -8,6 +8,9 @@ import { ROOT_USER } from '../support/plants';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { lane, laneFlags, must, run } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const D = '2026-09-27';
 const REPO = 'census-repo';

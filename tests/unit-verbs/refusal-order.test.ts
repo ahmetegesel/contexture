@@ -1,11 +1,14 @@
 import { appendFileSync, mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, must, run, unit } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh');
+
 
 const D = '2026-09-27';
 const WARNING = 'WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n';

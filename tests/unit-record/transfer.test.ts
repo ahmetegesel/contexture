@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { data } from '../support/data';
 import { lockPath, unitLock } from '../support/drawer';
 import type { Run } from '../support/exec';
@@ -9,6 +9,9 @@ import { appendArtifact, artifactPath, DATE, mk, ok, readArtifact, rec } from '.
 import { fresh, seed } from '../support/snapshot';
 import { plantArtifact, unitChecksum } from '../support/unit';
 import { answer, payload, refused, type Payload } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const S = 'xa';
 const T = 'xb';

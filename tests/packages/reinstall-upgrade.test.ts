@@ -1,10 +1,13 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { ctx } from '../support/ctx';
 import { addFile, addModule, extPath, installPkg, newPkg, out, recordText } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 async function installed(): Promise<{ sb: string; pa: string }> {
   const sb = stage('posix', 'pkg-upgrade');

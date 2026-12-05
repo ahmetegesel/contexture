@@ -1,12 +1,15 @@
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { exec, launch } from '../support/exec';
 import { scriptText, verb, writeModule } from '../support/modules';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('signals', 'exits');
+
 
 const MANIFEST = (name: string) => `# summary: the ${name} search fixture\n# version: 1.0.0\n`;
 const row = (m: string, id: string) =>

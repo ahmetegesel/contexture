@@ -1,18 +1,20 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, inject, it } from 'vitest';
+import { expect, inject } from 'vitest';
 import { exec } from '../support/exec';
 import { NATIVE_BINARY } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const VERSION = readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(/^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m)?.[1] ?? '';
 
-// ctx init on Windows lands in v0.91.0; the hosted Windows runs are cargo only until then, and a
-// local Windows vitest run skips these cases by this suite gate
-const suite = process.platform === 'win32' ? describe.skip : describe.concurrent;
+// ctx init on Windows lands in v0.91.0: the helper skips this suite there with the reason named
+const suite = describe.concurrent;
 
 const BLOCK_LF = [
   '# contexture: begin LF line endings',

@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { holdMove } from '../support/locks';
 import { addFile, extPath, newPkg, recordPath, uninstall, writeManifest } from '../support/packages';
@@ -8,6 +8,9 @@ import { sandbox as scratch } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const sandbox = () => stage('posix', 'pkg-data');
 const ctx = (sb: string, args: readonly string[], input = '', env: Record<string, string> = {}): Promise<Run> =>

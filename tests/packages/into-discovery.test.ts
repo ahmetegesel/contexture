@@ -1,12 +1,15 @@
 import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { CTX, ctx } from '../support/ctx';
 import { exec } from '../support/exec';
 import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, out, recordText, uninstall } from '../support/packages';
 import { twinPkg } from '../support/twin';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const sandbox = () => stage('posix', 'pkg-discovery');
 const resolve = (sb: string, driver: string) =>

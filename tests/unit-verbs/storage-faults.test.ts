@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { data } from '../support/data';
 import { launch } from '../support/exec';
 import { RECORD_ROOT, lockPath, unitLock } from '../support/drawer';
@@ -10,6 +10,9 @@ import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit, unitChecksum, waitFor } from '../support/unit';
 import { refused } from '../support/wire';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
+
 
 const scratch = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp')).filter((f) => f !== 'locks').sort();
 const added = (sb: string, before: readonly string[]): string[] => scratch(sb).filter((f) => !before.includes(f));

@@ -1,10 +1,13 @@
 import { cpSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { ctx } from '../support/ctx';
 import { addModule, install, newPkg } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const sandbox = (label: string) => stage('posix', `probe-policy-${label}`);
 const MARK = 'probe-ran';

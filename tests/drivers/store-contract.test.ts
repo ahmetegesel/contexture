@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { DOCS_SHAPED, dataFile } from '../support/data-file';
 import { RECORD_ROOT, namespaceLock, placed } from '../support/drawer';
 import { holdLock, sleepShim } from '../support/locks';
@@ -12,6 +12,9 @@ import { fresh } from '../support/snapshot';
 import { DRIVERS, stage } from '../support/stage';
 import { DOCS_KEYS, docsStore, listAnswer, plantScript, store } from '../support/store';
 import { answer, refused, refusedLike } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes');
+
 
 const ALL_KEYS = DOCS_KEYS.map(([k]) => k);
 

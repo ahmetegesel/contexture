@@ -1,11 +1,14 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { ctx } from '../support/ctx';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { kids, text, walk } from './walk';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 // the machine install names the runtime `ctx` on the PATH. This census forbids the in-drawer
 // spelling in every shipped agent-facing surface: the loader, the law sources, the onboarding,

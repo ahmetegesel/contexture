@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { stage } from '../support/stage';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('signals');
+
 
 // A point hook runs through program::run, so it starts in the state the caller left the
 // binary in, as every other child does: the caller's blocked signal mask and an ignored

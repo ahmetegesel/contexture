@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { ctx } from '../support/ctx';
 import { FIXTURE_PLACE, RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
@@ -9,6 +9,9 @@ import { CARGO_FILES, isCargoFile, NATIVE_BINARY, PLACED, placeNative, placedNam
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { DRIVERS, probeFts5, stage } from '../support/stage';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 function files(dir: string, skip: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })

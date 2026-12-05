@@ -1,13 +1,16 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { filterFile, writeModule } from '../support/modules';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { firstByteDifference, put } from '../support/tree';
 import { run } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 function ustar(entries: readonly (readonly [string, Buffer])[]): Buffer {
   const blocks: Buffer[] = [];

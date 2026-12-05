@@ -1,12 +1,15 @@
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec } from '../support/exec';
 import { addFile, addModule, extPath, install, installPkg, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const sandbox = () => stage('posix', 'pkg-refuse');
 const manifestText = (lines: readonly string[]): string => lines.map((l) => `# ${l}\n`).join('');

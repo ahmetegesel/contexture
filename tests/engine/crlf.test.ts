@@ -1,11 +1,14 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 // A module's files read alike in LF and CRLF (LINE_ENDINGS_BOTH): its manifest (the listing,
 // its help, the private manifest reader), its commands' help files (the summary, usage, help,

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { dataLock, lockPath, moveMarker, namespaceLock, placed } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
@@ -9,6 +9,9 @@ import { addModule, installPkg, newPkg, uninstall, writeManifest } from '../supp
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run, unit, waitFor } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes');
+
 
 // ctx _data, the private doorway a module's own programs reach their drawer through: answered
 // before discovery and named in no help or law, the caller known by CTX_MODULE and its folder by

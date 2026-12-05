@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks, namespaceLock } from '../support/drawer';
 import { exec, launch } from '../support/exec';
 import { takeLock } from '../support/locks';
@@ -9,6 +9,9 @@ import { ROOT_USER } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit, waitFor } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes', 'signals', 'exits');
+
 
 // ctx unit migrate --sweep over a sandbox record: two active units and a CLOSED one, every
 // kind planted beside real documents, keys outside the document rules among them (lane

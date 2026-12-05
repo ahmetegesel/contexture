@@ -1,6 +1,6 @@
 import { cpSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { hookFile, scriptText, verb, writeModule } from '../support/modules';
 import { failingShells } from '../support/no-shell';
@@ -9,6 +9,9 @@ import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 // The engine's own work starts no sh or awk: discovery, help, dispatch, the hook runner, the run
 // selection, compose, config, the private readers, the search checks, and extension install,

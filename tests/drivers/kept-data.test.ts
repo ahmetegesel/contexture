@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { exec, type Run } from '../support/exec';
 import { holdMove } from '../support/locks';
@@ -10,6 +10,9 @@ import { DRIVERS, stage } from '../support/stage';
 import { type Action, batchPayload, listAnswer } from '../support/store';
 import { put } from '../support/tree';
 import { answer, refused } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const STORE_DATA = join(ROOT, 'base/.contexture/storage/scripts/store-data');
 

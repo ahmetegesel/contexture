@@ -1,6 +1,6 @@
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { engineSandbox } from '../engine/fixture';
 import { exec } from '../support/exec';
 import { hookFile, scriptText, writeModule } from '../support/modules';
@@ -9,6 +9,9 @@ import { put } from '../support/tree';
 import { run } from '../support/unit';
 import { ctxLine, hookSandbox, marker } from './fixture';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const record = (label: string) => `echo "${label} point=$CTX_HOOK_POINT x=\${X:-none} pwd=$PWD" >> marker.log`;
 

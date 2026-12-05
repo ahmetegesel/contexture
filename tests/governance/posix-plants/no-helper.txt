@@ -1,0 +1,8 @@
+import { describe, expect, it } from 'vitest';
+
+describe('a mode fixture', () => {
+  it('writes one', () => {
+    writeFileSync('x', 'x', { mode: 0o755 });
+    expect(1 + 1).toBe(2);
+  });
+});

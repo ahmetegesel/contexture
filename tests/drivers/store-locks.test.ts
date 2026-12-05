@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { driverPath } from '../support/driver';
 import { launch } from '../support/exec';
 import { lockPath, namespaceLock, placed } from '../support/drawer';
@@ -12,6 +12,9 @@ import { fresh } from '../support/snapshot';
 import { DRIVERS, type Driver } from '../support/stage';
 import { docsStore, listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('signals');
+
 
 const LOCK = namespaceLock('docs');
 

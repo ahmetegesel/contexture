@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { appendArtifact } from '../support/record';
@@ -8,6 +8,9 @@ import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { must, plantRhythms, rhythm, run, seedUnit, unit } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh');
+
 
 const D = '2026-09-27';
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";

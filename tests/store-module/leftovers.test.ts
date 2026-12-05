@@ -1,9 +1,12 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { leaks } from '../support/drawer';
 import { ROOT_USER } from '../support/plants';
 import { declare, INV, refused, snapshot, store, storeState } from './support';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 let sandbox: () => string;
 beforeAll(async () => {

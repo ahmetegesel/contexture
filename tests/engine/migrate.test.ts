@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
@@ -22,6 +22,9 @@ import { PLACED } from '../support/native';
 import { plantShellRuntime, shellCtx, shellEra, shellRelease } from '../support/shell-era';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
   exec(CTX, args, { cwd: sb, env });

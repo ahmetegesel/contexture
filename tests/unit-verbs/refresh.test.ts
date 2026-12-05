@@ -1,8 +1,11 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { fresh, seed } from '../support/snapshot';
 import { must, seedUnit, unit } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 function hook(sb: string, mod: string, name: string, body: string, block = false): void {
   mkdirSync(join(sb, '.contexture/modules', mod, 'hooks'), { recursive: true });

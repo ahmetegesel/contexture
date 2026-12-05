@@ -1,12 +1,15 @@
 import { cpSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, declareHook, extPath, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { hookEnv, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 // Each module part hook runs with its own module's tag and folder, whatever the caller
 // exported; an extension hook, the readiness probe, and a driver hook run with no tag at all.

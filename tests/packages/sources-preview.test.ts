@@ -1,11 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, declareHook, newPkg, recordPath, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 // The declaration preview: every install prints what the extension declares before the installer
 // writes, a re-install adds the changed set, and an installer refusal after the preview leaves

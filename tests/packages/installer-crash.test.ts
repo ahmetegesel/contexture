@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { exec, launch, type Launched, type Run } from '../support/exec';
 import { addFile, extPath, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { ROOT_USER } from '../support/plants';
@@ -9,6 +9,9 @@ import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes', 'signals');
+
 
 // a feature extension's install, upgrade, kept data take back, and uninstall SIGKILLed through
 // their overlay: the dead run's note in its stage is settled by the next run of the extension

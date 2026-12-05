@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { filterFile, writeModule } from '../support/modules';
 import { chmodPlant, ROOT_USER } from '../support/plants';
@@ -9,6 +9,9 @@ import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
+
 
 const until = async (test: () => boolean, ms = 30_000): Promise<void> => {
   const end = Date.now() + ms;

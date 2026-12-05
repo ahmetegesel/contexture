@@ -1,10 +1,13 @@
 import { accessSync, appendFileSync, constants, existsSync, lstatSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { compose, count, layer, layerBytes, layerPath } from '../support/laws';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
 import { firstByteDifference } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const LEGACY = '.contexture/laws/AGENTS.generated.md';
 const REMOVED = 'compose: removed legacy .contexture/laws/AGENTS.generated.md';

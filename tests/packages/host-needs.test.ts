@@ -1,12 +1,15 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, extPath } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const sandbox = (label: string) => stage('posix', `host-needs-${label}`);
 

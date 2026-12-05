@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { data } from '../support/data';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
@@ -9,6 +9,9 @@ import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { activeBlocks, must, plantArtifact, run, seedUnit, unit } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh');
+
 
 const STATE = (objective: string, extra = ''): string => `status: ACTIVE\ncurrent_anchor: A1\n${extra}objective: "${objective}"\nrepos: []\nref_sessions: []\n`;
 const USAGE = 'Usage: ctx unit list [--active|--all] [--repo=<repo>]\nhelp: ctx unit help\n';

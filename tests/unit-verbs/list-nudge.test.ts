@@ -1,13 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks, namespaceLock } from '../support/drawer';
 import { launch } from '../support/exec';
 import { takeLock } from '../support/locks';
 import { fresh, seed } from '../support/snapshot';
 import { must, run, seedUnit, unit, waitFor } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
+
 
 // the leftovers nudge of ctx unit list: the storage layer's read only probe at
 // most once a day through the day's mark in the drawer's scratch, its one line after the

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { FALLBACK_ROOT, FIXTURE_PLACE, RECORD_ROOT } from '../support/drawer';
 import { ROOT_USER, chmodPlant } from '../support/plants';
@@ -9,6 +9,9 @@ import { stage } from '../support/stage';
 import type { Run } from '../support/exec';
 import { batchPayload, listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const LEGACY = 'root: new-root\nfallback_root: old-root\nsuffix: .md\nkey: <u>/<path...>\n';
 const notice = (fn: string) => `${fn}: notice: namespace 'legacy' was read from its deprecated fallback root\n`;

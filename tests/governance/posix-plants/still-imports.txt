@@ -1,0 +1,10 @@
+import { describe, expect, it } from 'vitest';
+import { posixOnly } from '../support/posix';
+const reasons = posixOnly('signals');
+
+describe('a signal', () => {
+  it('sends one', () => {
+    process.kill(-1, 'SIGTERM');
+    expect(reasons).toBeDefined();
+  });
+});

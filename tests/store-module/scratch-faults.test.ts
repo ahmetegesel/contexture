@@ -1,11 +1,14 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
 import { sandbox as tmp } from '../support/sandbox';
 import { run } from '../support/unit';
 import { declare, snapshot, store, storeState } from './support';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes');
+
 
 // The shell verb's scratch writes retired with the native store (TEST_SPLIT); what stays is
 // the storage layer's own refusal relayed under the verb's name and the clean writes.

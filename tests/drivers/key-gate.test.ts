@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { dataFile, moduleDir } from '../support/data-file';
 import { RECORD_ROOT } from '../support/drawer';
@@ -14,6 +14,9 @@ import { DRIVERS, stage } from '../support/stage';
 import { batchPayload, listAnswer, store } from '../support/store';
 import { waitFor } from '../support/unit';
 import { answer, refused } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
+
 
 const CAP = 16 * 1024 * 1024;
 const DEEP = 'key: <p...>\nsuffix: .md\n';

@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto';
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec } from '../support/exec';
 import { NATIVE_BINARY, PLACED } from '../support/native';
 import { archiveName, assemble } from '../support/release';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put, treeState } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes');
+
 
 const INSTALL_SH = join(ROOT, 'install.sh');
 const TRIPLES = [

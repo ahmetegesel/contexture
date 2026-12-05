@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { CTX, ctx } from '../support/ctx';
 import { driverPath } from '../support/driver';
 import { exec } from '../support/exec';
@@ -11,6 +11,9 @@ import { fresh, seed } from '../support/snapshot';
 import { DRIVERS } from '../support/stage';
 import { batchPayload, listAnswer } from '../support/store';
 import { answer, overridden } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes');
+
 
 const SIX = ['list', 'get', 'put', 'delete', 'batch', 'scan'];
 const SEVEN = ['list', 'get', 'put', 'delete', 'changes', 'batch', 'scan'];

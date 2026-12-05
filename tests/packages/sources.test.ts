@@ -4,12 +4,15 @@ import { createServer, type Server } from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes');
+
 
 function addressOf(server: Server): number {
   const a = server.address();
@@ -362,7 +365,9 @@ describe('extension sources: the archive form and the cache', () => {
     const pin = sha(body);
     const { url, server } = await serve(body);
     try {
-      const r = await from(sb, url, { HOME: home, XDG_CACHE_HOME: join(home, 'xdg') });
+      // CTX_CACHE: '' proves the OS cache default: the harness sets a sandbox cache for every
+      // child, and the product reads an empty value as unset
+      const r = await from(sb, url, { HOME: home, XDG_CACHE_HOME: join(home, 'xdg'), CTX_CACHE: '' });
       expect(r.code, r.stderr).toBe(0);
       expect(existsSync(join(cache, 'archives', sha(Buffer.from(url)), pin, 'tree', 'ossrc', 'manifest'))).toBe(true);
     } finally {

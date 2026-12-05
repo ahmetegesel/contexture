@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { driverPath } from '../support/driver';
 import { exec } from '../support/exec';
@@ -13,6 +13,9 @@ import { fresh } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { DOCS_KEYS, docsStore, listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 function plant(sb: string, rel: string, bytes: string | Buffer): void {
   mkdirSync(dirname(join(sb, rel)), { recursive: true });

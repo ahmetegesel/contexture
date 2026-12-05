@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { ctx } from '../support/ctx';
 import { dataFile } from '../support/data-file';
 import { lockPath, moveMarker } from '../support/drawer';
@@ -12,6 +12,9 @@ import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { batchPayload } from '../support/store';
 import { answer } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 // The native storage piece's entries as their callers run them: no sh or awk starts on the
 // storage path, and declarations and configuration read LF and CRLF alike while what the

@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
 import { addModule, declareHook, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes', 'signals');
+
 
 // A package module's part hook runs through program::run, so it starts in the state the
 // caller left the binary in, as every other child does: the caller's blocked signal mask and

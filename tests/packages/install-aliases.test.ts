@@ -1,11 +1,14 @@
 import { cpSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, extPath, newPkg, recordText, uninstall, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const sandbox = () => stage('posix', 'pkg-alias');
 const install = (sb: string, pkg: string, ...flags: string[]): Promise<Run> => exec(CTX, ['extension', 'install', ...flags, pkg], { cwd: sb });

@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, launch } from '../support/exec';
@@ -11,6 +11,9 @@ import { sandbox } from '../support/sandbox';
 import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { treeState } from '../support/tree';
 import { waitFor } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes', 'signals', 'exits');
+
 
 const SCRIPT = '.contexture/storage/scripts/driver-behavior';
 const RESOLVER = '.contexture/storage/scripts/driver-resolver';

@@ -1,9 +1,12 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { ctx } from '../support/ctx';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 // the module tables the binary carries, recorded from v0.86.0; the store module's help rows move
 // with its own version (1.2.0 added the owner line and check --declaration, refreshed here from

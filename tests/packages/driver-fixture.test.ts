@@ -1,12 +1,15 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { CTX, ctx } from '../support/ctx';
 import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { extPath, fixtureCopy, isExec, out, recordText, writeManifest } from '../support/packages';
 import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh');
+
 
 const SLOW = { timeout: 1_200_000 };
 const run = (sb: string, args: readonly string[]): Promise<Run> => exec(CTX, args, { cwd: sb, timeout: 600_000 });

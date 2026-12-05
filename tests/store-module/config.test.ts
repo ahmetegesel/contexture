@@ -1,12 +1,15 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { leaks } from '../support/drawer';
 import { exec } from '../support/exec';
 import { holdMove } from '../support/locks';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { run } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 function writeFakeDriver(sb: string, name: string, valid = true, schema = ''): void {
   const dir = join(sb, '.contexture/extensions/storage/drivers', name);

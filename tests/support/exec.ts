@@ -36,9 +36,13 @@ function cleanEnv(cwd: string, extra: Record<string, string>): Record<string, st
   // the sandbox root is the drawer ceiling, so a walk from any fixture stops below the live
   // workspace's own drawer; a case may name its own ceiling through extra
   const ceiling = sandboxRoot();
-  // the Windows temp variables mirror TMPDIR, so the product's std::env::temp_dir stays in the
-  // sandbox; the per-machine cache keeps its own CTX_CACHE override where a case needs one
-  return { ...env, LC_ALL: 'C', TMPDIR: tmp, TEMP: tmp, TMP: tmp, ...(ceiling === undefined ? {} : { CTX_CEILING_DIRECTORIES: ceiling }), ...extra };
+  // the Windows temp variables mirror TMPDIR so the product's std::env::temp_dir stays in the
+  // sandbox, and CTX_CACHE keeps the per-machine extension cache there too: a Windows child
+  // otherwise falls back to %LOCALAPPDATA% or, with no such variable, no cache at all. A case
+  // that proves the OS cache default passes CTX_CACHE: '' (the product reads an empty value as
+  // unset); a case that needs its own cache passes another folder through extra.
+  const cache = join(tmp, 'cache');
+  return { ...env, LC_ALL: 'C', TMPDIR: tmp, TEMP: tmp, TMP: tmp, CTX_CACHE: cache, ...(ceiling === undefined ? {} : { CTX_CEILING_DIRECTORIES: ceiling }), ...extra };
 }
 
 function sandboxRoot(): string | undefined {

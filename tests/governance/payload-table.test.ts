@@ -1,11 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { isCargoFile, isPlaced, PLACED } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, kids, text } from './walk';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh');
+
 
 const SHIPPED = 'base/.contexture/{storage,laws,modules/lane,modules/rhythm,modules/store,modules/unit,ONBOARDING.md}';
 

@@ -1,10 +1,13 @@
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { alive, treePids } from '../support/procs';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { waitFor } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('signals');
+
 
 const VITEST = join(ROOT, 'tests/node_modules/.bin/vitest');
 const CONFIG = join(ROOT, 'tests/harness/fixtures/vitest.config.mts');

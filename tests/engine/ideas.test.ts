@@ -1,13 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { declaredRoot, lockPath, namespaceLock, placed } from '../support/drawer';
 import type { Run } from '../support/exec';
 import { holdLock, holdMove } from '../support/locks';
 import { ROOT } from '../support/root';
 import { fresh, seed } from '../support/snapshot';
 import { must, run, unit, waitFor } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const LIVE = join(ROOT, '.contexture/modules/ideas');
 const VERBS = ['add', 'drop', 'get', 'list', 'pick', 'search', 'set'];

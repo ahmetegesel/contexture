@@ -1,0 +1,9 @@
+import { expect } from 'vitest';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
+describe('a pure suite', () => {
+  it('adds', () => {
+    expect(1 + 1).toBe(2);
+  });
+});

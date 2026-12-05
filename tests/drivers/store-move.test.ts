@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { FIXTURE_PLACE, RECORD_ROOT, declaredRoot, leaks, lockPath, moveMarker } from '../support/drawer';
 import { exec, launch, type Run } from '../support/exec';
@@ -15,6 +15,9 @@ import { type Action, batchPayload, listAnswer } from '../support/store';
 import { put } from '../support/tree';
 import { waitFor } from '../support/unit';
 import { answer, unb64 } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('signals', 'exits');
+
 
 const NAMESPACES = ['docs', 'notebook', 'store', 'unit'] as const;
 type Namespace = (typeof NAMESPACES)[number];

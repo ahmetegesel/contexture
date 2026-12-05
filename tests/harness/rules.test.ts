@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { ROOT } from '../support/root';
 import { citations, indexEntries, projectionIds, reasonsTable } from '../support/rules';
 import { sandbox } from '../support/sandbox';
 import { put } from '../support/tree';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const VITEST = join(ROOT, 'tests/node_modules/.bin/vitest');
 const CONFIG = join(ROOT, 'tests/harness/fixtures/rules.config.mts');

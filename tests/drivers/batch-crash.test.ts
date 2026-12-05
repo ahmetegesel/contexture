@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { closeSync, cpSync, existsSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { driverPath } from '../support/driver';
 import { FIXTURE_PLACE, lockPath, namespaceLock } from '../support/drawer';
@@ -14,6 +14,9 @@ import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { type Action, batchPayload, store } from '../support/store';
 import { put, treeState } from '../support/tree';
 import { answer } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'signals');
+
 
 // a native posix batch SIGKILLed through its commit: the next writer of the namespace rolls the
 // dead writer's batch back from the undo log in its stage, so the namespace reads byte equal to

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { addModule, declareHook, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { alive } from '../support/procs';
@@ -9,6 +9,9 @@ import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { seam, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes', 'signals', 'exits');
+
 
 // The held children of a driver extension run start in a process group of their own, noted in
 // the run folder, so the next run stops a stopped run's orphans before it recovers its move;

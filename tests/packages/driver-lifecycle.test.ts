@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { holdMove } from '../support/locks';
 import { addFile, newPkg, recordText, writeManifest } from '../support/packages';
@@ -11,6 +11,9 @@ import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { hookEnv, seam, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes', 'signals', 'exits');
+
 
 const SLOW = { timeout: 1_200_000 };
 const sandbox = (label = 'drv') => stage('posix', label);

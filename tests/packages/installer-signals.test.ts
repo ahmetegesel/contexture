@@ -1,13 +1,16 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { addFile, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
+
 
 // a feature install stopped by HUP, INT, or TERM after its record lands, and a feature uninstall
 // stopped after its removal: each exits 129, 130, or 143 with one line naming the state and the

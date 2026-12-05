@@ -1,6 +1,6 @@
 import { cpSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { launch } from '../support/exec';
 import { verb, verbWith, writeModule } from '../support/modules';
 import { alive } from '../support/procs';
@@ -9,6 +9,9 @@ import { stage } from '../support/stage';
 import { run } from '../support/unit';
 import { engineSandbox } from './fixture';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('signals', 'exits');
+
 
 // the engine sandbox warns its broken fixture shapes on every dispatch; a row reads its own lines
 const own = (stderr: string): string =>

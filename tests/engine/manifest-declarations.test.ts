@@ -1,10 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { addFile, installPkg, newPkg, uninstall } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 function writeModule(sb: string, name: string, manifest: string, files: Record<string, [string, number]> = {}): string {
   const dir = join(sb, '.contexture/modules', name);

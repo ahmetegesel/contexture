@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { driverPath } from '../support/driver';
@@ -10,6 +10,9 @@ import { ROOT_USER, chmodPlant } from '../support/plants';
 import { stage } from '../support/stage';
 import { listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes', 'signals');
+
 
 const KINDS = ['stray_files', 'nonkey_folders', 'empty_folders', 'links', 'special_files', 'unreadable_folders', 'remnants', 'shadowed_keys', 'outside_keys', 'refused_keys', 'newline_names'] as const;
 type Kind = (typeof KINDS)[number];

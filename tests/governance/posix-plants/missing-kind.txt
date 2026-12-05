@@ -1,0 +1,11 @@
+import { expect } from 'vitest';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
+describe('a mode and a signal', () => {
+  it('changes one and sends one', () => {
+    chmodSync('x', 0o444);
+    process.kill(-1, 'SIGTERM');
+    expect(1 + 1).toBe(2);
+  });
+});

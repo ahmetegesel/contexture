@@ -1,13 +1,16 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { launch } from '../support/exec';
 import { verb, writeModule } from '../support/modules';
 import { alive } from '../support/procs';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'signals');
+
 
 // A bounded child starts in a process group of its own, its group noted in the run's scratch
 // folder while it runs; a run killed outright leaves the group noted, and the next dispatch's

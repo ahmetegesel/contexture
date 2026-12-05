@@ -2,7 +2,7 @@ import { chmodSync, closeSync, constants, existsSync, linkSync, mkdirSync, openS
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { configLock, leaks, lockPath } from '../support/drawer';
 import { launch } from '../support/exec';
@@ -13,6 +13,9 @@ import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes', 'signals', 'exits');
+
 
 // The configuration owner through the public surfaces (ctx config, ctx search config, ctx store
 // config, ctx extension): the reader grammar, the locked writer, the lock's waits and signals, the

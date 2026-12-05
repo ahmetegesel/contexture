@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { driverPath } from '../support/driver';
 import { exec, launch } from '../support/exec';
 import { lockPath, namespaceLock, placed } from '../support/drawer';
@@ -13,6 +13,9 @@ import { fresh } from '../support/snapshot';
 import { DRIVERS, type Driver } from '../support/stage';
 import { batchPayload, docsStore, plantScript, store } from '../support/store';
 import { answer, refused, refusedLike } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
+
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [join(dir, e.name), ...walk(join(dir, e.name))] : [join(dir, e.name)]));

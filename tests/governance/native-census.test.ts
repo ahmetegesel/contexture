@@ -1,9 +1,12 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { type Census, childReach, codeLines, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-lines';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('sh');
+
 
 // The native censuses, the Rust counterparts of the shell censuses that read the storage core's
 // retired sh files: every write primitive of the native code stands on the table under its

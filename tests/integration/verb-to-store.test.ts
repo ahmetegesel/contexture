@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { data } from '../support/data';
 import { RECORD_ROOT } from '../support/drawer';
 import { driverOp } from '../support/driver';
@@ -10,6 +10,9 @@ import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { createLane, lane, must, run, unit } from '../support/unit';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const U = 'vs';
 

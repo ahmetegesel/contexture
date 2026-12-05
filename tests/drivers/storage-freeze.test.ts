@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { lockPath, moveMarker, namespaceLock } from '../support/drawer';
 import { exec, launch, type Run } from '../support/exec';
@@ -14,6 +14,9 @@ import { DRIVERS, type Driver, stage } from '../support/stage';
 import { batchPayload, listAnswer } from '../support/store';
 import { waitFor } from '../support/unit';
 import { answer, overridden, refused } from '../support/wire';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes', 'signals', 'exits');
+
 
 const FROZEN = 'storage is being moved to another driver; retry after the move ends';
 const LOCKED = 'ERR_STORAGE_LOCKED';

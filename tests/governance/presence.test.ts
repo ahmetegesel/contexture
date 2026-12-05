@@ -1,11 +1,14 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import config from '../vitest.config.mjs';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put } from '../support/tree';
 import { text, walk } from './walk';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 const UNIT = join(ROOT, 'base/.contexture/modules/unit');
 const UNIT_HEAD = join(ROOT, 'base/crates/engine/src/builtin_data/unit');

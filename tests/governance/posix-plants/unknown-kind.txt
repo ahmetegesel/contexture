@@ -1,0 +1,10 @@
+import { expect } from 'vitest';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('network', 'signals');
+
+describe('a signal', () => {
+  it('sends one', () => {
+    process.kill(-1, 'SIGTERM');
+    expect(1 + 1).toBe(2);
+  });
+});

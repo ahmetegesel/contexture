@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { filterFile, hookFile, writeModule } from '../support/modules';
 import { addFile, addModule, declareHook, newPkg, writeManifest } from '../support/packages';
@@ -9,6 +9,9 @@ import { put } from '../support/tree';
 import { run, unit } from '../support/unit';
 import { CTX } from '../support/ctx';
 import { NATIVE_BINARY } from '../support/native';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
 
 // Each point hook runs with its own identity, overwriting what the caller exported: its
 // module's installed name as CTX_MODULE (the alias under --as) and its module's folder as
