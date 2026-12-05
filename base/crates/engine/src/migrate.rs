@@ -1,19 +1,21 @@
 //! ctx migrate: the workspace format migration. It reads the drawer's record format and the
-//! ctx version that stamped it, plans the steps (the record's root move, the pointer rewrite,
-//! and the format stamp), prints every step's changes, and on a run backs the changed data up,
-//! holds the storage layer's moving freeze with its token, runs the steps, and stamps each one
-//! so an interrupted run resumes from the last stamped step. A drawer newer than this ctx is
-//! refused by the drawer lookup, naming the ctx that wrote it; a shell-era drawer answers its
-//! plan and stops at the format 0 step, which the workspace migration's phase B adds.
+//! ctx version that stamped it, plans the steps (a shell-era drawer's format 0 step, the
+//! record's root move, the pointer rewrite, and the format stamp), prints every step's changes,
+//! and on a run backs the changed data up, holds the storage layer's moving freeze with its
+//! token, runs the steps, and stamps each one so an interrupted run resumes from the last
+//! stamped step. A drawer newer than this ctx is refused by the drawer lookup, naming the ctx
+//! that wrote it; a shell-era drawer on the last in-drawer release (the v0.89 line) is accepted
+//! by the format 0 step, and an older one is refused naming its release's Updating guide.
 
 use std::ffi::OsString;
 use std::process::{Command, Stdio};
 
 use ctx_record::store::Store;
+use ctx_storage::conf::{self, Line};
 use ctx_storage::flags;
 use ctx_storage::sys::{
-    env_bytes, is_dir, is_file, local_time, mkdir_p, os_bytes, path_of, placed, q, remove_tree,
-    searchable,
+    copy_file, copy_tree, env_bytes, is_dir, is_file, local_time, lstat, mkdir_p, names, os_bytes,
+    path_of, placed, q, remove_tree, searchable,
 };
 
 use crate::emit::{put, To};
@@ -31,15 +33,61 @@ const WRITTEN_KEY: &[u8] = b"record.written-by";
 const UNITS_ROOT: &[u8] = b".contexture/units";
 const FALLBACK_ROOT: &[u8] = b".contexture/sessions";
 
+/// The shell era engine entry, the drawer shape's format 0 marker. The exact line stands as a
+/// machine-text census row: the plan and refusals name the runtime without repeating the path.
+const ENTRY: &[u8] = b".contexture/ctx";
+const ENTRY_EXE: &[u8] = b".contexture/ctx.exe";
+const CATALOG: &[u8] = b".contexture/catalog";
+
+/// The runtime copies a v0.89 line drawer carries, relative to its root: the in-drawer engine,
+/// the storage core with its five placed names, the core law source and the four builtin module
+/// folders (the unit data program among them), ONBOARDING, and the vendored catalog copy. The
+/// config library, the installer and the uninstaller the older task list names left the payload
+/// before v0.89, so the v0.89 archive is the list's source.
+const RUNTIME: &[&[u8]] = &[
+    ENTRY,
+    ENTRY_EXE,
+    b".contexture/storage",
+    b".contexture/laws",
+    b".contexture/ONBOARDING.md",
+    b".contexture/modules/unit",
+    b".contexture/modules/lane",
+    b".contexture/modules/rhythm",
+    b".contexture/modules/store",
+    CATALOG,
+];
+
+/// The five extensions the v0.89 line's official catalog ships: their sources refresh to the
+/// official catalog at the drawer's release tag, while a path source stays as the workspace
+/// declared it.
+const SHIPPED: &[&[u8]] = &[
+    b"docs-discipline",
+    b"ast-doc-graph",
+    b"git",
+    b"starter-rhythms",
+    b"toolchain-filters",
+];
+
+const LF_FILE: &[u8] = b".gitattributes";
+const SHELL_MARKER: &[u8] = b"shell-era";
+const SKIP_HOOKS: &str = "CTX_MIGRATE_REINSTALL";
+const TEST_STOP: &str = "CTX_MIGRATE_TEST_STOP";
+
 const USAGE: &[u8] = b"usage: ctx migrate [--dry-run]
 
-Migrates the workspace's record to this ctx's format: the record's root move (every unit still
-in the storage layer's deprecated root moves whole), the pointer rewrite (every REF and REFS
-value in an old form becomes its full address), and the format stamp (record.format 1 and the
-writing ctx version). On a run it backs the changed data up, holds the storage layer's moving
-freeze, and stamps each completed step, so an interrupted run resumes from its last stamped
-step. A drawer newer than this ctx refuses, naming the ctx that wrote it; a shell-era drawer
-prints its plan and stops at the format 0 step, which the next phase adds.
+Migrates the workspace's record to this ctx's format: a shell-era drawer's format 0 step
+(the last in-drawer release, the v0.89 line, is accepted), the record's root move (every unit
+still in the storage layer's deprecated root moves whole), the pointer rewrite (every REF and
+REFS value in an old form becomes its full address), and the format stamp (record.format 1 and
+the writing ctx version). The format 0 step backs the runtime copies up and removes them,
+rewrites the package lines as extension lines and refreshes the shipped extensions' sources to
+the official catalog at the drawer's release tag, reinstalls the installed extensions from
+their sources with their data kept and leaves an unmet one uninstalled with its data kept and
+named, rewrites the root loaders and the staged loader to ctx compose, seeds the LF block once
+through ctx init's function, and recomposes. An older drawer is refused, naming its release's
+Updating guide. On a run it backs the changed data up, holds the storage layer's moving freeze,
+and stamps each completed step, so an interrupted run resumes from its last stamped step. A
+drawer newer than this ctx refuses, naming the ctx that wrote it.
 
 options:
   --dry-run    print the plan and each step's changes, writing nothing
@@ -48,12 +96,15 @@ options:
 
 const INVALID: &[u8] = b"ERR_INVALID_ARGUMENT";
 const WRITE: &[u8] = b"ERR_STORAGE_WRITE";
+const UNSUPPORTED: &[u8] = b"ERR_CAPABILITY_UNSUPPORTED";
+const TRANSITION: &[u8] = b"ERR_INVALID_TRANSITION";
 
 /// A step of the migration, in run order.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     RootMove,
     PointerRewrite,
+    FormatZero,
     RecordFormat,
 }
 
@@ -62,6 +113,7 @@ impl Step {
         match self {
             Step::RootMove => b"root-move",
             Step::PointerRewrite => b"pointer-rewrite",
+            Step::FormatZero => b"format-0",
             Step::RecordFormat => b"record-format",
         }
     }
@@ -74,8 +126,51 @@ struct Held {
     count: usize,
 }
 
+/// A drawer's parsed version header: the numeric parts and its `vX.Y.Z` text.
+#[derive(Clone, PartialEq, Eq)]
+struct Ver {
+    major: u64,
+    minor: u64,
+    patch: u64,
+    text: Vec<u8>,
+}
+
+/// One installed extension as the format 0 step will handle it.
+struct Ext {
+    name: Vec<u8>,
+    version: Vec<u8>,
+    /// the line source the workspace keeps after the step, empty when no source is known
+    final_source: Vec<u8>,
+    /// the local folder to reinstall from, when the source is a folder or the vendored catalog
+    local: Option<Vec<u8>>,
+}
+
+/// One declared extension line the plan read, extension or the retired package form.
+struct Decl {
+    name: Vec<u8>,
+    value: Vec<u8>,
+}
+
+/// The LF block's plan: seed the bytes, or the file already holds it whole.
+enum Lf {
+    Seed,
+    Whole,
+}
+
+/// The shell era step's plan: the accepted version and every change it will make.
+struct Shell {
+    version: Vec<u8>,
+    loaders: Vec<Vec<u8>>,
+    package_lines: Vec<Decl>,
+    declared: Vec<Decl>,
+    ext: Vec<Ext>,
+    lf: Lf,
+    runtime: Vec<Vec<u8>>,
+    catalog_keep: bool,
+}
+
 /// The plan: the units seen, the units in the deprecated root, the artifacts to rewrite, the
-/// stamped version found, and the steps in order.
+/// stamped version found, the steps in order, and the shell era step's detail.
 struct Plan {
     units: Vec<Vec<u8>>,
     root_units: Vec<Vec<u8>>,
@@ -84,13 +179,14 @@ struct Plan {
     format: u64,
     written: Option<Vec<u8>>,
     steps: Vec<Step>,
+    shell: Option<Shell>,
 }
 
 impl Plan {
     fn has_record_steps(&self) -> bool {
         self.steps
             .iter()
-            .any(|s| matches!(s, Step::RootMove | Step::PointerRewrite))
+            .any(|s| matches!(s, Step::RootMove | Step::PointerRewrite | Step::FormatZero))
     }
 }
 
@@ -156,32 +252,12 @@ pub fn main(d: &Drawer, format: u64, args: &[OsString]) -> i32 {
         put(To::Out, USAGE);
         return 0;
     }
-    if format == 0 {
-        return shell_era(dry);
+    let state = State::new(d);
+    if format == 0 || state.pending() {
+        shell_era(d, dry, &state)
+    } else {
+        current(d, dry, &state)
     }
-    current(d, dry)
-}
-
-/// The shell-era drawer's plan: the format 0 step is phase B's; the dry run prints it, and a
-/// run stops before any write.
-fn shell_era(dry: bool) -> i32 {
-    put(
-        To::Out,
-        b"ctx migrate: plan (shell-era drawer, record format 0)\n",
-    );
-    put(
-        To::Out,
-        b"  step format-0: [not built in this ctx yet] back up and remove the runtime copies, rewrite the package lines as extension lines, reinstall the installed extensions from their sources, rewrite the loader files, seed the LF block, write record.format 1, and recompose\n",
-    );
-    if dry {
-        put(To::Out, b"dry run: 1 step, nothing written\n");
-        return 0;
-    }
-    refuse_now(
-        2,
-        b"ERR_CAPABILITY_UNSUPPORTED",
-        b"the format 0 step is not built into this ctx yet (workspace-migrate phase B adds it)",
-    )
 }
 
 /// A unit-scoped view of the record's keys.
@@ -241,9 +317,7 @@ fn from_fallback(store: &Store) -> bool {
 
 /// The drawer's configuration value for the given key, none when absent or unreadable.
 fn config_value(dir: &[u8], key: &[u8]) -> Option<Vec<u8>> {
-    ctx_storage::conf::get_file(&q(&[dir, b"/config"]), key)
-        .ok()
-        .flatten()
+    conf::get_file(&q(&[dir, b"/config"]), key).ok().flatten()
 }
 
 /// Whether a unit folder stands in the current root and in the deprecated fallback root. The
@@ -256,7 +330,7 @@ fn root_presence(root: &[u8], unit: &[u8]) -> (bool, bool) {
     )
 }
 
-fn plan(store: &Store, d: &Drawer) -> Result<Plan, i32> {
+fn plan(store: &Store, d: &Drawer, state: &State) -> Result<Plan, i32> {
     let keys = collect_keys(store)?;
     let mut root_units: Vec<Vec<u8>> = Vec::new();
     let mut both_roots: Vec<Vec<u8>> = Vec::new();
@@ -319,9 +393,20 @@ fn plan(store: &Store, d: &Drawer) -> Result<Plan, i32> {
     if !rewrites.is_empty() {
         steps.push(Step::PointerRewrite);
     }
-    let format_ok = config_value(&d.dir, FORMAT_KEY).as_deref() == Some(b"1");
-    if !format_ok || written.as_deref() != Some(VERSION.as_bytes()) {
-        steps.push(Step::RecordFormat);
+    let shell = if format == 0 || state.pending() {
+        let shell = plan_shell(d, state)?;
+        if state.stamped(Step::FormatZero).is_none() {
+            steps.push(Step::FormatZero);
+        }
+        Some(shell)
+    } else {
+        None
+    };
+    if shell.is_none() {
+        let format_ok = config_value(&d.dir, FORMAT_KEY).as_deref() == Some(b"1");
+        if !format_ok || written.as_deref() != Some(VERSION.as_bytes()) {
+            steps.push(Step::RecordFormat);
+        }
     }
     Ok(Plan {
         units: keys.units,
@@ -331,6 +416,7 @@ fn plan(store: &Store, d: &Drawer) -> Result<Plan, i32> {
         format,
         written,
         steps,
+        shell,
     })
 }
 
@@ -353,16 +439,29 @@ fn written_phrase(written: Option<&[u8]>) -> Vec<u8> {
 }
 
 fn print_plan(p: &Plan) {
-    put(
-        To::Out,
-        &q(&[
-            b"ctx migrate: plan (record.format ",
-            p.format.to_string().as_bytes(),
-            b", ",
-            &written_phrase(p.written.as_deref()),
-            b")\n",
-        ]),
-    );
+    if let Some(shell) = &p.shell {
+        put(
+            To::Out,
+            &q(&[
+                b"ctx migrate: plan (shell-era drawer ",
+                &shell.version,
+                b", record format 0, ",
+                &written_phrase(p.written.as_deref()),
+                b")\n",
+            ]),
+        );
+    } else {
+        put(
+            To::Out,
+            &q(&[
+                b"ctx migrate: plan (record.format ",
+                p.format.to_string().as_bytes(),
+                b", ",
+                &written_phrase(p.written.as_deref()),
+                b")\n",
+            ]),
+        );
+    }
     for step in &p.steps {
         match step {
             Step::RootMove => {
@@ -417,6 +516,82 @@ fn print_plan(p: &Plan) {
                 line.extend_from_slice(b")\n");
                 put(To::Out, &line);
             }
+            Step::FormatZero => {
+                let Some(shell) = &p.shell else { continue };
+                put(
+                    To::Out,
+                    &q(&[
+                        b"  step format-0: accept the last in-drawer release (",
+                        &shell.version,
+                        b")\n",
+                    ]),
+                );
+                put(
+                    To::Out,
+                    &q(&[if shell.catalog_keep {
+                        &b"    runtime: back up the runtime copies (the in-drawer engine and its placed names, the core law source, the four builtin module folders, the storage core, ONBOARDING; the workspace catalog kept)\n"[..]
+                    } else {
+                        &b"    runtime: back up and remove the runtime copies (the in-drawer engine and its placed names, the core law source, the four builtin module folders, the storage core, ONBOARDING and the vendored catalog)\n"[..]
+                    }]),
+                );
+                put(
+                    To::Out,
+                    &q(&[
+                        b"    package lines: ",
+                        shell.package_lines.len().to_string().as_bytes(),
+                        b" rewritten as extension lines; the shipped extensions' sources refreshed to the official catalog at ",
+                        &shell.version,
+                        b"\n",
+                    ]),
+                );
+                let mut ext = q(&[
+                    b"    extensions: ",
+                    shell.ext.len().to_string().as_bytes(),
+                    b" installed reinstalled from their sources (data kept; an unmet need leaves one uninstalled with its data kept and named)",
+                ]);
+                if !shell.ext.is_empty() {
+                    ext.extend_from_slice(b": ");
+                    for (i, e) in shell.ext.iter().enumerate() {
+                        if i > 0 {
+                            ext.extend_from_slice(b", ");
+                        }
+                        ext.extend_from_slice(&e.name);
+                    }
+                }
+                ext.push(b'\n');
+                put(To::Out, &ext);
+                put(
+                    To::Out,
+                    &q(&[
+                        b"    loaders: ",
+                        shell.loaders.len().to_string().as_bytes(),
+                        b" rewritten to ctx compose\n",
+                    ]),
+                );
+                put(
+                    To::Out,
+                    match shell.lf {
+                        Lf::Seed => {
+                            b"    LF block: seed once, last, in the file's own line ending\n"
+                        }
+                        Lf::Whole => {
+                            b"    LF block: already whole; the other lines stay byte for byte\n"
+                        }
+                    },
+                );
+                put(
+                    To::Out,
+                    &q(&[
+                        b"    record-format: write record.format 1 and record.written-by ctx ",
+                        VERSION.as_bytes(),
+                        b"\n",
+                    ]),
+                );
+                put(
+                    To::Out,
+                    b"    recompose: the law layer after the runtime is reseeded\n",
+                );
+            }
             Step::RecordFormat => {
                 put(
                     To::Out,
@@ -448,7 +623,8 @@ fn both_refusal(units: &[Vec<u8>]) -> i32 {
     )
 }
 
-fn current(d: &Drawer, dry: bool) -> i32 {
+/// The current-format or resumed run's plan and dry run.
+fn current(d: &Drawer, dry: bool, state: &State) -> i32 {
     let store = Store::open(&d.root, b"unit");
     // A dry run is the write-free proof: the plan's reads must not settle a dead writer's batch,
     // which the storage read does under help mode (CTX_HELP=1) as help writes nothing. A real
@@ -459,7 +635,7 @@ fn current(d: &Drawer, dry: bool) -> i32 {
     } else {
         std::env::remove_var("CTX_HELP");
     }
-    let planned = plan(&store, d);
+    let planned = plan(&store, d, state);
     if dry {
         match saved_help {
             Some(v) => std::env::set_var("CTX_HELP", v),
@@ -490,6 +666,486 @@ fn current(d: &Drawer, dry: bool) -> i32 {
     run(d, &store, p)
 }
 
+/// The shell era drawer's plan and dry run.
+fn shell_era(d: &Drawer, dry: bool, state: &State) -> i32 {
+    let store = Store::open(&d.root, b"unit");
+    let saved_help = std::env::var_os("CTX_HELP");
+    if dry {
+        std::env::set_var("CTX_HELP", "1");
+    } else {
+        std::env::remove_var("CTX_HELP");
+    }
+    let planned = plan(&store, d, state);
+    if dry {
+        match saved_help {
+            Some(v) => std::env::set_var("CTX_HELP", v),
+            None => std::env::remove_var("CTX_HELP"),
+        }
+    }
+    let p = match planned {
+        Ok(p) => p,
+        Err(rc) => return rc,
+    };
+    print_plan(&p);
+    if dry {
+        if p.steps.is_empty() {
+            put(To::Out, b"dry run: nothing to migrate, nothing written\n");
+        } else {
+            put(
+                To::Out,
+                format!(
+                    "dry run: {} step{}, nothing written\n",
+                    p.steps.len(),
+                    if p.steps.len() == 1 { "" } else { "s" }
+                )
+                .as_bytes(),
+            );
+        }
+        return 0;
+    }
+    run(d, &store, p)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The format 0 step: the acceptance, the runtime copies, the extension lines and the loaders.
+
+/// The first line's `# contexture vX.Y.Z` header, or none when the file or the shape lacks it.
+fn header_version(path: &[u8]) -> Result<Option<Ver>, Vec<u8>> {
+    let Ok(bytes) = std::fs::read(path_of(path)) else {
+        return Ok(None);
+    };
+    parse_header(&bytes)
+}
+
+fn parse_header(bytes: &[u8]) -> Result<Option<Ver>, Vec<u8>> {
+    let first = bytes.split(|&c| c == b'\n').next().unwrap_or_default();
+    let first = first.strip_suffix(b"\r").unwrap_or(first);
+    let Some(rest) = first.strip_prefix(b"# contexture ") else {
+        return Ok(None);
+    };
+    let token = rest.split(|&c| c == b':').next().unwrap_or_default();
+    let Some(num) = token.strip_prefix(b"v") else {
+        return Err(q(&[b"the version header '", first, b"' lacks its v"]));
+    };
+    let parts: Vec<&[u8]> = num.split(|&c| c == b'.').collect();
+    if parts.len() != 3 {
+        return Err(q(&[
+            b"the version header '",
+            first,
+            b"' is not v<major>.<minor>.<patch>",
+        ]));
+    }
+    let parse = |p: &[u8]| std::str::from_utf8(p).ok()?.parse::<u64>().ok();
+    let (Some(major), Some(minor), Some(patch)) =
+        (parse(parts[0]), parse(parts[1]), parse(parts[2]))
+    else {
+        return Err(q(&[
+            b"the version header '",
+            first,
+            b"' is not v<major>.<minor>.<patch>",
+        ]));
+    };
+    Ok(Some(Ver {
+        major,
+        minor,
+        patch,
+        text: q(&[
+            b"v",
+            major.to_string().as_bytes(),
+            b".",
+            minor.to_string().as_bytes(),
+            b".",
+            patch.to_string().as_bytes(),
+        ]),
+    }))
+}
+
+/// The loader the drawer carries: the root AGENTS.md when it is a contexture loader, else the
+/// staged loader an install preserving a foreign AGENTS.md wrote.
+fn loader_path(d: &Drawer) -> Option<(Vec<u8>, Ver)> {
+    for p in [
+        q(&[&d.root, b"/AGENTS.md"]),
+        q(&[&d.root, b"/.contexture/tmp/AGENTS.loader.md"]),
+    ] {
+        if let Ok(Some(v)) = header_version(&p) {
+            return Some((p, v));
+        }
+    }
+    None
+}
+
+fn accept_shell_version(d: &Drawer) -> Result<Vec<u8>, i32> {
+    let Some((loader, load)) = loader_path(d) else {
+        return Err(refuse_now(
+            1,
+            TRANSITION,
+            b"cannot read the loader's version header: a format 0 drawer carries the v0.89 line's loader at AGENTS.md or the staged .contexture/tmp/AGENTS.loader.md",
+        ));
+    };
+    let core = q(&[&d.dir, b"/laws/core.md"]);
+    let law = match header_version(&core) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return Err(refuse_now(
+                1,
+                TRANSITION,
+                b"cannot read the core law source's version header: .contexture/laws/core.md is missing or holds no '# contexture v' first line",
+            ))
+        }
+        Err(e) => return Err(refuse_now(1, TRANSITION, &e)),
+    };
+    if load.major != law.major || load.minor != law.minor || load.patch != law.patch {
+        let root_prefix = q(&[&d.root, b"/"]);
+        let rel_loader = loader
+            .strip_prefix(root_prefix.as_slice())
+            .unwrap_or(&loader);
+        return Err(refuse_now(
+            1,
+            TRANSITION,
+            &q(&[
+                b"the loader ",
+                rel_loader,
+                b" says ",
+                &load.text,
+                b" and the core law source says ",
+                &law.text,
+                b"; repair the drawer's version headers, then retry",
+            ]),
+        ));
+    }
+    if load.major == 0 && load.minor == 89 {
+        return Ok(load.text);
+    }
+    let older = load.major == 0 && load.minor < 89;
+    let why = if older {
+        q(&[
+            b"the drawer is contexture ",
+            &load.text,
+            b"; the format 0 step accepts only the last in-drawer release (the v0.89 line): update it through the ",
+            &load.text,
+            b" Updating guide (docs/adoption.md#updating at ",
+            &load.text,
+            b") first",
+        ])
+    } else {
+        q(&[
+            b"the drawer is contexture ",
+            &load.text,
+            b", newer than the last in-drawer release (the v0.89 line); its own Updating guide (docs/adoption.md#updating at ",
+            &load.text,
+            b") covers it",
+        ])
+    };
+    Err(refuse_now(1, UNSUPPORTED, &why))
+}
+
+/// Whether a file's first line is a contexture loader, not the composed law layer that opens
+/// with the same `# contexture v` shape.
+fn is_loader(at: &[u8]) -> bool {
+    let Ok(bytes) = std::fs::read(path_of(at)) else {
+        return false;
+    };
+    let first = bytes.split(|&c| c == b'\n').next().unwrap_or_default();
+    first.starts_with(b"# contexture v")
+        && !first
+            .windows(b"generated law layer".len())
+            .any(|w| w == b"generated law layer")
+}
+
+/// The regular root files whose first line is a contexture loader, and the staged loader.
+fn loader_files(d: &Drawer) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    for n in names(&d.root).unwrap_or_default() {
+        if n == b"AGENTS.generated.md" {
+            continue;
+        }
+        let at = q(&[&d.root, b"/", &n]);
+        let Some(m) = lstat(&at) else { continue };
+        if !m.file_type().is_file() {
+            continue;
+        }
+        if is_loader(&at) {
+            out.push(at);
+        }
+    }
+    let staged = q(&[&d.root, b"/.contexture/tmp/AGENTS.loader.md"]);
+    if is_file(&staged) {
+        if let Ok(Some(_)) = header_version(&staged) {
+            if !out.iter().any(|p| p == &staged) {
+                out.push(staged);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// The parsed extension and retired package lines of the workspace configuration.
+fn declared_lines(d: &Drawer) -> (Vec<Decl>, Vec<Decl>) {
+    let file = q(&[&d.dir, b"/config"]);
+    let Some(Ok(body)) = conf::text(&file) else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut ext = Vec::new();
+    let mut pkg = Vec::new();
+    for raw in conf::records(&body) {
+        let Line::Entry(k, rest) = conf::line(raw) else {
+            continue;
+        };
+        let Some(value) = conf::parse_val(rest) else {
+            continue;
+        };
+        if let Some(name) = k.strip_prefix(b"extension.") {
+            if !name.is_empty() {
+                ext.push(Decl {
+                    name: name.to_vec(),
+                    value,
+                });
+            }
+        } else if let Some(name) = k.strip_prefix(b"package.") {
+            if !name.is_empty() {
+                pkg.push(Decl {
+                    name: name.to_vec(),
+                    value,
+                });
+            }
+        }
+    }
+    (ext, pkg)
+}
+
+/// The installed extensions, from their install record files.
+fn installed_names(d: &Drawer) -> Vec<Vec<u8>> {
+    let state = q(&[&d.dir, b"/extensions/.state"]);
+    let mut out: Vec<Vec<u8>> = names(&state)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.') && n.ends_with(b".files"))
+        .filter_map(|n| n.strip_suffix(b".files").map(|x| x.to_vec()))
+        .collect();
+    out.sort();
+    out
+}
+
+fn record_version(d: &Drawer, name: &[u8]) -> Vec<u8> {
+    let rec = q(&[&d.dir, b"/extensions/.state/", name, b".files"]);
+    let Ok(body) = std::fs::read(path_of(&rec)) else {
+        return b"unknown".to_vec();
+    };
+    for line in body.split(|&c| c == b'\n') {
+        if let Some(v) = line.strip_prefix(b"version ") {
+            return v.to_vec();
+        }
+    }
+    b"unknown".to_vec()
+}
+
+/// A source token and the rest of the value after it, its leading blank kept in the rest.
+fn split_source(value: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let v = value.trim_ascii_start();
+    if v.first() == Some(&b'"') || v.first() == Some(&b'\'') {
+        let quote = v[0];
+        if let Some(end) = v[1..].iter().position(|&c| c == quote) {
+            return (v[1..1 + end].to_vec(), v[2 + end..].to_vec());
+        }
+    }
+    let end = v
+        .iter()
+        .position(|&c| c == b' ' || c == b'\t')
+        .unwrap_or(v.len());
+    (v[..end].to_vec(), v[end..].to_vec())
+}
+
+/// The fixed source grammar's path forms: a leading dot, a leading slash, or a drive letter.
+fn path_source(token: &[u8]) -> bool {
+    token.first() == Some(&b'.')
+        || token.first() == Some(&b'/')
+        || (token.len() >= 3
+            && token[0].is_ascii_alphabetic()
+            && token[1] == b':'
+            && (token[2] == b'/' || token[2] == b'\\'))
+}
+
+fn shipped(name: &[u8]) -> bool {
+    SHIPPED.contains(&name)
+}
+
+/// The official catalog's repository and folder, its release ref stripped.
+fn official_base() -> Vec<u8> {
+    let official = crate::config::official_catalog();
+    match official.iter().position(|&c| c == b'@') {
+        Some(i) => official[..i].to_vec(),
+        None => official,
+    }
+}
+
+/// The shipped extension's source at the drawer's release tag.
+fn official_source(name: &[u8], version: &[u8]) -> Vec<u8> {
+    q(&[&official_base(), b"/", name, b"@", version])
+}
+
+/// The vendored catalog's folder for one name, as a workspace relative source.
+fn vendored_folder(d: &Drawer, name: &[u8]) -> Option<Vec<u8>> {
+    let at = q(&[&d.root, b"/", CATALOG, b"/", name]);
+    if is_dir(&at) {
+        Some(q(&[b"./", CATALOG, b"/", name]))
+    } else {
+        None
+    }
+}
+
+/// Whether the vendored catalog folder holds a workspace's own catalog additions, which the
+/// format 0 step keeps: a catalog file naming anything beyond the five shipped entries, an extra
+/// folder, or a `catalog.<name>` line pointing at the folder.
+fn catalog_kept(d: &Drawer) -> bool {
+    let file = q(&[&d.dir, b"/config"]);
+    if let Some(Ok(body)) = conf::text(&file) {
+        for raw in conf::records(&body) {
+            let Line::Entry(k, rest) = conf::line(raw) else {
+                continue;
+            };
+            if !k.starts_with(b"catalog.") || k == b"catalog.official" {
+                continue;
+            }
+            let Some(value) = conf::parse_val(rest) else {
+                continue;
+            };
+            let (token, _) = split_source(&value);
+            if !path_source(&token) {
+                continue;
+            }
+            let at = if token.first() == Some(&b'/') {
+                token
+            } else {
+                q(&[&d.root, b"/", &token])
+            };
+            let target = q(&[&d.root, b"/", CATALOG]);
+            if is_dir(&at) && (at == target || at.strip_suffix(b"/") == Some(target.as_slice())) {
+                return true;
+            }
+        }
+    }
+    let at = q(&[&d.root, b"/", CATALOG]);
+    if !is_dir(&at) {
+        return false;
+    }
+    let list = q(&[&at, b"/catalog"]);
+    let Ok(body) = std::fs::read(path_of(&list)) else {
+        return true;
+    };
+    for raw in body.split(|&c| c == b'\n') {
+        let line = raw.trim_ascii();
+        if line.is_empty() || line.first() == Some(&b'#') {
+            continue;
+        }
+        let mut words = line
+            .split(|&c| c == b' ' || c == b'\t')
+            .filter(|w| !w.is_empty());
+        let Some(name) = words.next() else {
+            continue;
+        };
+        if !shipped(name) {
+            return true;
+        }
+        let Some(source) = words.next() else {
+            return true;
+        };
+        if source != &q(&[b"./", name])[..] {
+            return true;
+        }
+    }
+    names(&at)
+        .unwrap_or_default()
+        .into_iter()
+        .any(|n| n != b"catalog" && !shipped(&n))
+}
+
+/// The shell era step's plan, read only: the accepted version, the loaders, the extension
+/// lines, the install record's extensions, the LF state and the runtime copies present.
+fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
+    let version = if state.pending() {
+        state.shell_version().unwrap_or(accept_shell_version(d)?)
+    } else {
+        accept_shell_version(d)?
+    };
+    let loaders = loader_files(d);
+    let (declared, package_lines) = declared_lines(d);
+    let mut ext = Vec::new();
+    for name in installed_names(d) {
+        let declared_value = declared
+            .iter()
+            .find(|x| x.name == name)
+            .map(|x| x.value.clone())
+            .or_else(|| {
+                package_lines
+                    .iter()
+                    .find(|x| x.name == name)
+                    .map(|x| x.value.clone())
+            });
+        let (final_source, local) = match declared_value {
+            Some(value) => {
+                let (token, _) = split_source(&value);
+                if path_source(&token) {
+                    (token.clone(), Some(token))
+                } else if shipped(&name) {
+                    (official_source(&name, &version), vendored_folder(d, &name))
+                } else {
+                    (token.clone(), vendored_folder(d, &name))
+                }
+            }
+            None => {
+                if shipped(&name) {
+                    (official_source(&name, &version), vendored_folder(d, &name))
+                } else {
+                    (Vec::new(), vendored_folder(d, &name))
+                }
+            }
+        };
+        ext.push(Ext {
+            version: record_version(d, &name),
+            name,
+            final_source,
+            local,
+        });
+    }
+    let lf = match crate::init::seed_lf(&q(&[&d.root, b"/", LF_FILE])) {
+        Ok(Some(_)) => Lf::Seed,
+        Ok(None) => Lf::Whole,
+        Err(1) => {
+            return Err(refuse_now(
+                1,
+                INVALID,
+                b".gitattributes holds the LF block's begin line without its end line; repair the file, then retry",
+            ))
+        }
+        Err(_) => {
+            return Err(refuse_now(
+                2,
+                b"ERR_STORAGE_READ",
+                b".gitattributes cannot be read or is not a regular file; repair it, then retry",
+            ))
+        }
+    };
+    let runtime = RUNTIME
+        .iter()
+        .filter(|rel| lstat(&q(&[&d.root, b"/", **rel])).is_some())
+        .map(|rel| (**rel).to_vec())
+        .collect();
+    Ok(Shell {
+        version,
+        loaders,
+        package_lines,
+        declared,
+        ext,
+        lf,
+        runtime,
+        catalog_keep: catalog_kept(d),
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The run, the backup, the freeze and the stamps.
+
 /// The steps' resume stamps under the drawer's scratch.
 struct State {
     dir: Vec<u8>,
@@ -504,6 +1160,25 @@ impl State {
 
     fn exists(&self) -> bool {
         is_dir(&self.dir)
+    }
+
+    fn marker(&self) -> Vec<u8> {
+        q(&[&self.dir, b"/", SHELL_MARKER])
+    }
+
+    fn pending(&self) -> bool {
+        is_file(&self.marker())
+    }
+
+    fn begin_shell(&self, version: &[u8]) -> bool {
+        mkdir_p(&self.dir) && std::fs::write(path_of(&self.marker()), q(&[version, b"\n"])).is_ok()
+    }
+
+    fn shell_version(&self) -> Option<Vec<u8>> {
+        std::fs::read(path_of(&self.marker()))
+            .ok()
+            .map(|b| b.trim_ascii().to_vec())
+            .filter(|b| !b.is_empty())
     }
 
     fn stamp(&self, step: Step) -> bool {
@@ -632,7 +1307,7 @@ impl Freeze {
             Err(e) => {
                 return Err(refuse_now(
                     2,
-                    b"ERR_STORAGE_WRITE",
+                    WRITE,
                     &q(&[
                         b"the storage freeze cannot be taken: ",
                         e.to_string().as_bytes(),
@@ -742,6 +1417,12 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
         Some(v) => manifest.extend_from_slice(v),
         None => manifest.extend_from_slice(b"none"),
     }
+    if let Some(shell) = &p.shell {
+        manifest.extend_from_slice(b"\nshell: ");
+        manifest.extend_from_slice(&shell.version);
+        manifest.extend_from_slice(b"\nruntime: ");
+        manifest.extend_from_slice(shell.runtime.len().to_string().as_bytes());
+    }
     manifest.extend_from_slice(b"\nsteps:");
     for step in &p.steps {
         manifest.extend_from_slice(b" ");
@@ -766,6 +1447,60 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
             ));
         }
     }
+    if let Some(shell) = &p.shell {
+        let rt = q(&[&dir, b"/runtime"]);
+        if !is_dir(&rt) {
+            if !mkdir_p(&rt) {
+                return Err(refuse_now(
+                    2,
+                    WRITE,
+                    b"cannot create the runtime backup folder",
+                ));
+            }
+            for rel in &shell.runtime {
+                let rel = rel.as_slice();
+                let from = q(&[&d.root, b"/", rel]);
+                let to = q(&[&rt, b"/", rel]);
+                if let Some(parent) = to
+                    .iter()
+                    .rposition(|&c| c == b'/')
+                    .map(|i| to[..i].to_vec())
+                {
+                    if !mkdir_p(&parent) {
+                        return Err(refuse_now(2, WRITE, b"cannot create a backup folder"));
+                    }
+                }
+                if !copy_tree(&from, &to) {
+                    return Err(refuse_now(2, WRITE, &q(&[b"cannot back '", rel, b"' up"])));
+                }
+            }
+        }
+        for at in shell
+            .loaders
+            .iter()
+            .chain(std::iter::once(&q(&[&d.root, b"/", LF_FILE])))
+        {
+            if !is_file(at) {
+                continue;
+            }
+            let rel = at
+                .strip_prefix(q(&[&d.root, b"/"]).as_slice())
+                .unwrap_or(at);
+            let to = q(&[&dir, b"/root/", rel]);
+            if let Some(parent) = to
+                .iter()
+                .rposition(|&c| c == b'/')
+                .map(|i| to[..i].to_vec())
+            {
+                if !mkdir_p(&parent) {
+                    return Err(refuse_now(2, WRITE, b"cannot create a backup folder"));
+                }
+            }
+            if !copy_file(at, &to) {
+                return Err(refuse_now(2, WRITE, &q(&[b"cannot back '", rel, b"' up"])));
+            }
+        }
+    }
     for h in &p.rewrites {
         let Ok(Some(bytes)) = store.get(&h.key) else {
             return Err(refuse_now(
@@ -775,7 +1510,7 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
             ));
         };
         let rel = q(&[b"/files/", &h.key, b".md"]);
-        let at = q(&[&dir, &rel]);
+        let at = q(&[&dir, rel.as_slice()]);
         if let Some(parent) = at
             .iter()
             .rposition(|&c| c == b'/')
@@ -818,7 +1553,12 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
         .as_bytes(),
     );
     if resuming {
-        for step in [Step::RootMove, Step::PointerRewrite, Step::RecordFormat] {
+        for step in [
+            Step::RootMove,
+            Step::PointerRewrite,
+            Step::FormatZero,
+            Step::RecordFormat,
+        ] {
             if let Some(stamp) = state.stamped(step) {
                 put(
                     To::Out,
@@ -833,7 +1573,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             }
         }
     }
-    let configured = ctx_storage::conf::driver(&d.dir).unwrap_or_else(|| b"posix".to_vec());
+    let configured = conf::driver(&d.dir).unwrap_or_else(|| b"posix".to_vec());
     let freeze_line = resolver(d).and_then(|r| freeze_state(&d.root, &r));
     if let Some(line) = &freeze_line {
         if line.starts_with(b"held") {
@@ -907,6 +1647,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
         let outcome = match step {
             Step::RootMove => root_move(store, &p),
             Step::PointerRewrite => pointer_rewrite(d, store, &p),
+            Step::FormatZero => format_zero(d, &p, &backup_dir, &state),
             Step::RecordFormat => record_format(d, &p),
         };
         if outcome != 0 {
@@ -933,7 +1674,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             ]));
         }
         done_now += 1;
-        if env_bytes("CTX_MIGRATE_TEST_STOP") == step.id() {
+        if env_bytes(TEST_STOP) == step.id() {
             put(
                 To::Err,
                 b"ctx migrate: error: stopped by CTX_MIGRATE_TEST_STOP after the step stamp (ERR_INVALID_ARGUMENT)\n",
@@ -1031,12 +1772,31 @@ fn pointer_rewrite(d: &Drawer, store: &Store, p: &Plan) -> i32 {
 }
 
 fn write_key(d: &Drawer, key: &[u8], value: &[u8]) -> Result<(), i32> {
-    match crate::config::writer::apply(&d.dir, key, crate::config::writer::Mode::Set(value)) {
+    write_raw(d, key, value)
+}
+
+fn write_raw(d: &Drawer, key: &[u8], value: &[u8]) -> Result<(), i32> {
+    match crate::config::writer::apply(&d.dir, key, crate::config::writer::Mode::Raw(value)) {
         Ok(()) => Ok(()),
         Err(f) => Err(refuse_now(
             f.rc,
             if f.rc == 2 { WRITE } else { INVALID },
             &q(&[b"cannot write '", key, b"' in the workspace configuration"]),
+        )),
+    }
+}
+
+fn unset_key(d: &Drawer, key: &[u8]) -> Result<(), i32> {
+    match crate::config::writer::apply(&d.dir, key, crate::config::writer::Mode::Unset) {
+        Ok(()) => Ok(()),
+        Err(f) => Err(refuse_now(
+            f.rc,
+            if f.rc == 2 { WRITE } else { INVALID },
+            &q(&[
+                b"cannot remove '",
+                key,
+                b"' from the workspace configuration",
+            ]),
         )),
     }
 }
@@ -1056,6 +1816,291 @@ fn record_format(d: &Drawer, p: &Plan) -> i32 {
             b" (was ",
             &written_phrase(p.written.as_deref()),
             b")\n",
+        ]),
+    );
+    0
+}
+
+/// The format 0 step: accept the last in-drawer release, back the runtime copies up and remove
+/// them in favor of the machine payload's texts and links, refresh the extension lines, reinstall
+/// the installed extensions without their old hooks, seed the LF block, stamp the format, rewrite
+/// the loaders to ctx compose, and recompose.
+fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State) -> i32 {
+    let Some(shell) = &p.shell else {
+        return refuse_now(2, UNSUPPORTED, b"the format 0 step has no plan");
+    };
+    if !state.begin_shell(&shell.version) {
+        warn(b"the shell-era resume marker cannot be written; a rerun repeats the step");
+    }
+    // The runtime copies: the catalog stays until the reinstalls have read it.
+    let mut removed = 0usize;
+    for rel in &shell.runtime {
+        if rel.as_slice() == CATALOG {
+            continue;
+        }
+        let rel = rel.as_slice();
+        let at = q(&[&d.root, b"/", rel]);
+        if lstat(&at).is_some() {
+            if !remove_tree(&at) {
+                return refuse_now(
+                    2,
+                    WRITE,
+                    &q(&[b"cannot remove the runtime copy '", rel, b"'"]),
+                );
+            }
+            removed += 1;
+        }
+    }
+    if let Err(rc) = crate::init::reseed(&d.dir) {
+        return refuse_now(
+            rc,
+            WRITE,
+            b"cannot seed the machine payload's law source, modules, storage schema, onboarding text and links",
+        );
+    }
+    put(
+        To::Out,
+        &q(&[
+            b"  format-0 runtime: ",
+            removed.to_string().as_bytes(),
+            b" copies backed up under ",
+            backup_dir,
+            b"/runtime; ",
+            if shell.catalog_keep {
+                b"the copies removed and the workspace catalog kept; "
+            } else {
+                b"the copies and the vendored catalog removed; "
+            },
+            b"the machine payload's texts and links reseeded\n",
+        ]),
+    );
+    if env_bytes(TEST_STOP) == b"format-0-mid" {
+        put(
+            To::Err,
+            b"ctx migrate: error: stopped inside the format 0 step by CTX_MIGRATE_TEST_STOP (ERR_INVALID_ARGUMENT)\n",
+        );
+        return 1;
+    }
+    if let Err(rc) = rewrite_extension_lines(d, shell) {
+        return rc;
+    }
+    put(
+        To::Out,
+        &q(&[
+            b"  format-0 package lines: ",
+            shell.package_lines.len().to_string().as_bytes(),
+            b" rewritten as extension lines; the shipped sources refreshed to the official catalog at ",
+            &shell.version,
+            b"\n",
+        ]),
+    );
+    let reinstalled = reinstall(d, shell);
+    if reinstalled != 0 {
+        return reinstalled;
+    }
+    if !shell.catalog_keep {
+        let at = q(&[&d.root, b"/", CATALOG]);
+        if lstat(&at).is_some() && !remove_tree(&at) {
+            return refuse_now(2, WRITE, b"cannot remove the vendored catalog copy");
+        }
+    }
+    let lf = q(&[&d.root, b"/", LF_FILE]);
+    match crate::init::seed_lf(&lf) {
+        Ok(Some(bytes)) => {
+            if std::fs::write(path_of(&lf), bytes).is_err() {
+                return refuse_now(2, WRITE, b"cannot write .gitattributes");
+            }
+            put(To::Out, b"  format-0 LF block: seeded once, last\n");
+        }
+        Ok(None) => put(
+            To::Out,
+            b"  format-0 LF block: already whole; the other lines stay byte for byte\n",
+        ),
+        Err(1) => {
+            return refuse_now(
+                1,
+                INVALID,
+                b".gitattributes holds the LF block's begin line without its end line; repair the file, then retry",
+            )
+        }
+        Err(_) => {
+            return refuse_now(
+                2,
+                b"ERR_STORAGE_READ",
+                b".gitattributes cannot be read or is not a regular file; repair it, then retry",
+            )
+        }
+    }
+    let stamped = record_format(d, p);
+    if stamped != 0 {
+        return stamped;
+    }
+    for at in &shell.loaders {
+        if std::fs::write(path_of(at), crate::init::machine_loader()).is_err() {
+            return refuse_now(
+                2,
+                WRITE,
+                &q(&[b"cannot rewrite the loader '", at, b"' to ctx compose"]),
+            );
+        }
+    }
+    put(
+        To::Out,
+        &q(&[
+            b"  format-0 loaders: ",
+            shell.loaders.len().to_string().as_bytes(),
+            b" rewritten to ctx compose\n",
+        ]),
+    );
+    if crate::compose::embedded(&q(&[&d.dir, b"/laws"])) != 0 {
+        return refuse_now(
+            2,
+            WRITE,
+            b"the law layer did not recompose after the migration; the backup and the step marker stand, so a rerun resumes",
+        );
+    }
+    put(To::Out, b"  format-0 recompose: the law layer is current\n");
+    0
+}
+
+/// The value one extension line keeps: the source, quoted when it holds a blank, then the rest.
+fn line_value(source: &[u8], rest: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    if source.iter().any(|&c| c == b' ' || c == b'\t') {
+        out.extend_from_slice(b"\"");
+        out.extend_from_slice(source);
+        out.extend_from_slice(b"\"");
+    } else {
+        out.extend_from_slice(source);
+    }
+    out.extend_from_slice(rest);
+    out
+}
+
+/// Sets one extension line's source, keeping its pin, ref and aliases; no line is added for a
+/// name with no source.
+fn set_source(d: &Drawer, name: &[u8], source: &[u8]) -> Result<(), i32> {
+    let key = q(&[b"extension.", name]);
+    let rest = config_value(&d.dir, &key)
+        .map(|v| split_source(&v).1)
+        .unwrap_or_default();
+    write_raw(d, &key, &line_value(source, &rest))
+}
+
+/// Rewrites the retired package lines and refreshes the shipped extension lines to the official
+/// catalog at the drawer's release tag; a path source stays as the workspace declared it.
+fn rewrite_extension_lines(d: &Drawer, shell: &Shell) -> Result<(), i32> {
+    for pkg in &shell.package_lines {
+        let (token, rest) = split_source(&pkg.value);
+        let final_source = if shipped(&pkg.name) && !path_source(&token) {
+            official_source(&pkg.name, &shell.version)
+        } else {
+            token
+        };
+        let key = q(&[b"extension.", &pkg.name]);
+        write_raw(d, &key, &line_value(&final_source, &rest))?;
+        unset_key(d, &q(&[b"package.", &pkg.name]))?;
+    }
+    for decl in &shell.declared {
+        let (token, _) = split_source(&decl.value);
+        if shipped(&decl.name) && !path_source(&token) {
+            set_source(d, &decl.name, &official_source(&decl.name, &shell.version))?;
+        }
+    }
+    for e in &shell.ext {
+        if e.final_source.is_empty() {
+            continue;
+        }
+        set_source(d, &e.name, &e.final_source)?;
+    }
+    Ok(())
+}
+
+/// Reinstalls each installed extension from its source without its old hooks, keeping its data;
+/// an unmet need leaves it uninstalled with its data kept and named.
+fn reinstall(d: &Drawer, shell: &Shell) -> i32 {
+    std::env::set_var(SKIP_HOOKS, "1");
+    let mut done = 0usize;
+    let mut unmet = 0usize;
+    for e in &shell.ext {
+        if e.final_source.is_empty() {
+            put(
+                To::Out,
+                &q(&[
+                    b"  format-0 extension ",
+                    &e.name,
+                    b": left installed; no extension line records a source to reinstall from\n",
+                ]),
+            );
+            continue;
+        }
+        let install_source = e.local.clone().unwrap_or_else(|| e.final_source.clone());
+        if let Err(rc) = set_source(d, &e.name, &install_source) {
+            std::env::remove_var(SKIP_HOOKS);
+            return rc;
+        }
+        let rc = crate::package::verbs::main(d, &[b"install".to_vec(), install_source.clone()]);
+        if rc == 3 {
+            std::env::set_var("CTX_PACKAGE_DATA", "keep");
+            let arg = OsString::from(String::from_utf8_lossy(&e.name).into_owned());
+            let urc = crate::package::uninstall::main(&d.root, &[arg]);
+            std::env::remove_var("CTX_PACKAGE_DATA");
+            if urc != 0 {
+                std::env::remove_var(SKIP_HOOKS);
+                return urc;
+            }
+            if let Err(rc) = set_source(d, &e.name, &e.final_source) {
+                std::env::remove_var(SKIP_HOOKS);
+                return rc;
+            }
+            put(
+                To::Out,
+                &q(&[
+                    b"  format-0 extension ",
+                    &e.name,
+                    b" at ",
+                    &e.version,
+                    b": left uninstalled, its data kept: an unmet need\n",
+                ]),
+            );
+            unmet += 1;
+            continue;
+        }
+        if rc != 0 {
+            let _ = set_source(d, &e.name, &e.final_source);
+            std::env::remove_var(SKIP_HOOKS);
+            return rc;
+        }
+        if let Err(rc) = set_source(d, &e.name, &e.final_source) {
+            std::env::remove_var(SKIP_HOOKS);
+            return rc;
+        }
+        put(
+            To::Out,
+            &q(&[
+                b"  format-0 extension ",
+                &e.name,
+                b" at ",
+                &e.version,
+                b": reinstalled from its source, data kept\n",
+            ]),
+        );
+        done += 1;
+    }
+    std::env::remove_var(SKIP_HOOKS);
+    put(
+        To::Out,
+        &q(&[
+            b"  format-0 extensions: ",
+            done.to_string().as_bytes(),
+            b" reinstalled, ",
+            unmet.to_string().as_bytes(),
+            b" left uninstalled for an unmet need",
+            if shell.ext.len() == done + unmet {
+                b"\n"
+            } else {
+                b", the rest left installed and named\n"
+            },
         ]),
     );
     0
@@ -1214,7 +2259,7 @@ fn rewrite_refs(
 
 #[cfg(test)]
 mod tests {
-    use super::{rewrite_text, Step};
+    use super::{line_value, parse_header, path_source, rewrite_text, split_source, Step};
 
     #[test]
     fn a_ref_and_a_refs_value_take_their_full_addresses() {
@@ -1245,6 +2290,39 @@ mod tests {
     fn the_step_ids_are_stable() {
         assert_eq!(Step::RootMove.id(), b"root-move");
         assert_eq!(Step::PointerRewrite.id(), b"pointer-rewrite");
+        assert_eq!(Step::FormatZero.id(), b"format-0");
         assert_eq!(Step::RecordFormat.id(), b"record-format");
+    }
+
+    #[test]
+    fn a_header_reads_v_semver() {
+        let v = parse_header(b"# contexture v0.89.1: the loader\n@boot\n")
+            .expect("header")
+            .expect("version");
+        assert_eq!((v.major, v.minor, v.patch), (0, 89, 1));
+        assert_eq!(v.text, b"v0.89.1");
+        assert!(parse_header(b"@boot\n").expect("no header").is_none());
+        assert!(parse_header(b"# contexture v0.89: x\n").is_err());
+    }
+
+    #[test]
+    fn a_source_splits_at_its_first_blank_and_a_path_is_a_path() {
+        assert_eq!(
+            split_source(b"./sources/x pin=abc --as=a=b"),
+            (b"./sources/x".to_vec(), b" pin=abc --as=a=b".to_vec())
+        );
+        assert_eq!(
+            split_source(b"\"a folder/x\" pin=1"),
+            (b"a folder/x".to_vec(), b" pin=1".to_vec())
+        );
+        assert!(path_source(b"./x"));
+        assert!(path_source(b"/x"));
+        assert!(path_source(b"C:/x"));
+        assert!(!path_source(b"owner/repo"));
+        assert!(!path_source(b"name"));
+        assert_eq!(
+            line_value(b"a folder/x", b" pin=1"),
+            b"\"a folder/x\" pin=1".to_vec()
+        );
     }
 }

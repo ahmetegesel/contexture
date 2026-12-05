@@ -28,7 +28,7 @@ pub mod manifest;
 pub(crate) mod needs;
 mod settle;
 mod source;
-mod uninstall;
+pub(crate) mod uninstall;
 pub(crate) mod verbs;
 
 use std::io::Write;
@@ -73,6 +73,13 @@ static CLEAN: Mutex<Clean> = Mutex::new(Clean {
 
 fn clean() -> std::sync::MutexGuard<'static, Clean> {
     CLEAN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether a reinstall runs under ctx migrate's format 0 step: its install and uninstall calls
+/// skip the extension's and its modules' hooks, and an unmet need answers rc 3 so the migration
+/// can leave that extension uninstalled with its data kept.
+pub(crate) fn migrating() -> bool {
+    ctx_storage::sys::env_bytes("CTX_MIGRATE_REINSTALL") == b"1"
 }
 
 pub(crate) fn hold_scratch(p: &[u8]) {

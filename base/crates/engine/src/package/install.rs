@@ -539,7 +539,13 @@ impl In {
         }
         let answers = needs::resolve(&self.m.needs, &self.scratch);
         if let Some(a) = answers.iter().find(|a| !a.met) {
-            return Err(die(L, 1, &needs::unmet(a)));
+            // a migration's reinstall reads rc 3 as an unmet need it leaves uninstalled with
+            // its data kept; every other caller keeps the refusal's rc 1
+            return Err(die(
+                L,
+                if super::migrating() { 3 } else { 1 },
+                &needs::unmet(a),
+            ));
         }
         Ok(())
     }
@@ -2559,6 +2565,11 @@ impl In {
         self.drop_deleted()?;
         check()?;
         for (_, mname) in self.inames.clone() {
+            if super::migrating() {
+                // ctx migrate's format 0 step reinstalls without the shell era hooks: the
+                // extension's files and record move, its old hook code never starts
+                continue;
+            }
             let md = q(&[&self.ext, b"/modules/", &mname]);
             for h in crate::program::lifecycle(&md, b"install") {
                 let rc = crate::program::run(&md, &h.program, &h.args, true, &|c: &mut Command| {
@@ -2581,7 +2592,7 @@ impl In {
             }
         }
         let ph = q(&[&self.pkg_root, b"/hooks/install"]);
-        if is_file(&ph) {
+        if is_file(&ph) && !super::migrating() {
             let rc = foreground(
                 part_command(&ph, false, &|c: &mut Command| self.hook_env(c, None)),
                 true,

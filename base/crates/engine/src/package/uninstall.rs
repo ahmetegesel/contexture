@@ -398,7 +398,7 @@ impl Un {
         if !self.installed {
             return self.not_installed(&answer, &counts);
         }
-        if is_file(&self.stash) {
+        if is_file(&self.stash) && !super::migrating() {
             let rc = foreground(
                 part_command(&self.stash, false, &|c: &mut Command| {
                     self.hook_env(c, None)
@@ -429,6 +429,11 @@ impl Un {
         hooks.sort();
         hooks.dedup();
         for m in hooks.into_iter().filter(|m| !m.is_empty()) {
+            if super::migrating() {
+                // ctx migrate's format 0 step uninstalls an unmet extension without its old
+                // module hooks; the data answer and the record move as usual
+                continue;
+            }
             let md = q(&[&self.ext, b"/modules/", &m]);
             for h in crate::program::lifecycle(&md, b"uninstall") {
                 let rc = crate::program::run(&md, &h.program, &h.args, true, &|c: &mut Command| {

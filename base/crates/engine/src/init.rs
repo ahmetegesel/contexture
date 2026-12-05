@@ -387,8 +387,9 @@ fn lf_block(eol: &[u8]) -> Vec<u8> {
 
 /// The .gitattributes bytes to write, or none when the block is already whole. A half block is a
 /// refusal; the other lines stay byte for byte, and the block is appended in the file's own line
-/// ending, last, with a separating newline when the file lacks a trailing one.
-fn seed_lf(file: &[u8]) -> Result<Option<Vec<u8>>, u8> {
+/// ending, last, with a separating newline when the file lacks a trailing one. Shared with
+/// ctx migrate's format 0 step, which seeds the same block once.
+pub(crate) fn seed_lf(file: &[u8]) -> Result<Option<Vec<u8>>, u8> {
     if !present(file) {
         return Ok(Some(lf_block(b"\n")));
     }
@@ -688,6 +689,47 @@ fn machine_bin() -> Option<Vec<u8>> {
     let p = std::env::current_exe().ok()?;
     let b = os_bytes(p.as_os_str());
     searchable(&b).then_some(b)
+}
+
+/// The machine loader's bytes, which ctx migrate writes into a shell-era drawer's root loader.
+pub(crate) fn machine_loader() -> &'static [u8] {
+    payload::LOADER
+}
+
+/// Seeds the machine payload into an existing drawer: the core law source, the builtin modules'
+/// files, the storage schema and the onboarding text, and the seven storage and data entries as
+/// links to this binary. ctx migrate's format 0 step removes the shell era copies first, then
+/// reseeds through this one function, so a migrated drawer reads exactly as ctx init writes one.
+pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
+    for &(rel, body) in payload::DRAWER {
+        if !write_at(drawer, rel, body) {
+            return Err(2);
+        }
+    }
+    if !write_at(drawer, b"ONBOARDING.md", payload::ONBOARDING) {
+        return Err(2);
+    }
+    let Some(bin) = machine_bin() else {
+        return Err(2);
+    };
+    for &(rel, _) in payload::LINKS {
+        let at = q(&[drawer, b"/", rel]);
+        let Some(parent) = at
+            .iter()
+            .rposition(|&c| c == b'/')
+            .map(|i| at[..i].to_vec())
+        else {
+            return Err(2);
+        };
+        if !mkdir_p(&parent) && !is_dir(&parent) {
+            return Err(2);
+        }
+        let _ = remove_tree(&at);
+        if !link_bin(&at, &bin) {
+            return Err(2);
+        }
+    }
+    Ok(())
 }
 
 fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32> {
