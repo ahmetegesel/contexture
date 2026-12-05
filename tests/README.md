@@ -71,6 +71,8 @@ docs-discipline is unit and integration on posix with its git path cases under t
 
 ## Writing a test
 
+The standard these rules serve is `docs/testing.md`: what deserves a test and what never, the case, project and suite budgets, the flake policy, the platform rule, the evidence rule and the review checklist. This page keeps the harness mechanics.
+
 A test is a `<subject>.test.ts` file in the folder of its area's project (`tests/<area>/`, or `extensions/<name>/tests/` for an extension, where the helpers import as `@support/<helper>`). The logic is tested once, on posix; a driver is tested against the store contract in `drivers/`, never by rerunning the logic under it. A shape to start from:
 
 ```ts
