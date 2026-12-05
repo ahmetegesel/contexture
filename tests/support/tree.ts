@@ -16,8 +16,12 @@ export function treeState(dir: string): string {
       const p = join(d, name);
       const st = lstatSync(p);
       const rel = relative(dir, p);
-      const mode = (st.mode & 0o777).toString(8);
-      if (st.isDirectory()) {
+      const isDir = st.isDirectory();
+      // Windows carries no POSIX mode: the mode reads as the entry's type, so a before and after
+      // comparison is stable there and a case that only proves "writes nothing" still runs. Every
+      // other host keeps the POSIX mode byte for byte.
+      const mode = process.platform === 'win32' ? (isDir ? 'd' : 'f') : (st.mode & 0o777).toString(8);
+      if (isDir) {
         lines.push(`${rel}/ ${mode}`);
         walk(p);
       } else {
