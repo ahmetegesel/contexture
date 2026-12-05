@@ -4,6 +4,22 @@ All notable changes to contexture are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a major bump breaks existing artifacts, a minor bump adds sections or features, and a patch bump fixes wording.
 
+## [0.90.1] - 2026-12-05
+
+PATCH: the Windows test, path and installer fixes that let the two Windows archives pass their rows and the machine smoke, and the 13 platform files. The v0.90.0 tag's Windows rows stopped at `cargo test`: the `windows_minimum` fixtures still built the old in-drawer shape (a `.contexture/ctx` and no configuration), so under the machine lookup every case answered `no drawer found`, and both Windows archives were absent from the Release, which named the failed run. The fixture fix is test-only; the other two correct the ceiling's drive-prefix split and the installer's platform pick, and neither changes behavior on a unix host or on a Windows shell that reports its machine correctly. The upgrade path is no hand step: the platform's archive, or the usual update; the two Windows assets return, each hosted tested by its cargo test and the 12-step machine smoke, macOS arm64 is verified by the gate, and the other three are built by the tag's workflow and unverified.
+
+### Fixed
+
+- The `windows_minimum` fixtures build the machine drawer (a configuration with `record.format: 1` and the unit data tool placed), so all 26 cases run under the lookup and both Windows rows pass at `8681ac1b`; the batch recovery, storage, engine and record targets passed unchanged.
+- The storage drawer's ceiling keeps a Windows drive prefix whole (`C:` is not split as a list separator) and compares each ceiling entry and the walked folder after resolving both, so a drive-rooted `CTX_CEILING_DIRECTORIES` stops the walk at its ceiling; unix behavior is unchanged (`45d0d69e`).
+- `install.sh` honors `CTX_PLATFORM` before its `uname` pick, exact-matched against the six shipped triples, and refuses an unsupported value by name before any write; the machine smoke hands the bare asset's own triple to its install, so an arm64 Windows runner whose Git Bash is x64 installs the asset it was given, while the x86_64, unix and host paths keep their pick (`570e0e21`).
+
+### Changed
+
+- The release carries the 13 platform files: the six archives, the six bare binaries and `SHA256SUMS`; the two Windows assets return, each hosted tested by its cargo test and the 12-step machine smoke, macOS arm64 verified by the gate, the other three built and unverified. No record field, configuration key, command or output changed.
+
+Commits in the range: 8681ac1b (test(windows): build the machine drawer in the windows_minimum fixtures); 45d0d69e (fix(storage): stop the drawer walk past a drive-prefixed ceiling); 570e0e21 (fix(install): honor CTX_PLATFORM in the machine pick); and the release commit.
+
 ## [0.90.0] - 2026-12-05
 
 MINOR: ctx is installed once per machine on the PATH, and a workspace is set up by `ctx init`. `install.sh` places the platform's `contexture-<triple>` asset with its `SHA256SUMS` checked, and `ctx init` writes a fresh workspace: the loader saying `ctx compose`, `record.format: 1`, the official catalog at the binary's tag, the LF block, and the chosen extensions, with the seven storage and data paths as links to the running binary and no engine entry. `ctx` finds its drawer by lookup from the working folder, stopped by `CTX_CEILING_DIRECTORIES`; `ctx migrate` moves a pre-v0.90.0 drawer to the machine shape at its format 0 step, with the scoped backup, the storage freeze, the last-stamped-step resume, and the extension data-format upgrade hooks. The catalog selection reads only a catalog's list from a shallow blobless clone and the picked extension's tree at the exact commit. The Rust toolchain is pinned at 1.93 with the Windows target check in the release gate, and the release's refactor share (P2 and the install and root work) holds the no behavior change cleanups named below.
