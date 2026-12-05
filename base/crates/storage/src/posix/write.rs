@@ -27,7 +27,16 @@ impl Drv {
             self.refuse(2, WRITE, b"cannot make the storage layer's lock folder");
         }
         let pid = std::process::id().to_string().into_bytes();
-        match crate::lockdir::take(&lock, &pid) {
+        // The lock is recorded before the take: a signal that lands while the take makes the
+        // folder would otherwise find nothing to give back and leave the folder behind. The
+        // release removes it only while its holder pid is this process's, so a waiter that never
+        // won the lock still removes nothing.
+        state().lock = Some(lock.clone());
+        let taken = crate::lockdir::take(&lock, &pid);
+        if taken.is_err() {
+            state().lock = None;
+        }
+        match taken {
             Ok(()) => {}
             Err(crate::lockdir::Fail::HolderPid) => self.refuse(
                 2,
@@ -45,18 +54,19 @@ impl Drv {
                 ]),
             ),
         }
-        state().lock = Some(lock);
         self.recover(tail);
     }
 
     /// The namespace lock taken once, without waiting and without refusing: a lock whose holder
     /// died is removed and taken; a live holder's or a pid-less one is left. False when not taken.
     pub fn try_lock(&self) -> bool {
+        let lock = self.lock_path();
         let pid = std::process::id().to_string().into_bytes();
-        if !crate::lockdir::try_take(&self.lock_path(), &pid) {
+        state().lock = Some(lock.clone());
+        if !crate::lockdir::try_take(&lock, &pid) {
+            state().lock = None;
             return false;
         }
-        state().lock = Some(self.lock_path());
         true
     }
 

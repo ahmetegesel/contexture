@@ -129,7 +129,7 @@ describe.skipIf(ROOT_USER)('posix write faults', { concurrent: true }, () => {
       codes.push(r.code);
       expect([0, 143], `rc ${r.code} [${r.stderr}]`).toContain(r.code);
       expect(batchStages(sb), `after a TERM ${delay} ms in`).toEqual([]);
-      expect(existsSync(lockPath(sb, namespaceLock('docs')))).toBe(false);
+      expect(existsSync(lockPath(sb, namespaceLock('docs'))), `after a TERM ${delay} ms in`).toBe(false);
       if (r.code === 143) expect(await bytesOf(sb, 'posix', Object.keys(OLD))).toEqual(Object.values(OLD));
     }
     expect(codes, 'some TERM landed while the batch ran').toContain(143);
