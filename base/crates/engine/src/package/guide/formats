@@ -27,7 +27,7 @@ The module manifest
   # description:
   # The module's preamble, running to the end of the file.
   A command names the verb and its program. A slash path is relative to the module folder; a bare word is on the PATH and must be a declared need. Use {module} in an argument when a program needs the module folder's path. A filter's rules live in filter-rules/<name>, and a # config: owner line needs its config schema file beside the manifest.
-  The data-format is the shape of the module's stored data. Raise it when a release changes that shape, and declare the upgrade hook that carries the old records to the new one: ctx migrate compares the manifest's number with the one the install record holds, runs the hook after the migration's backup with the module's own tag, and records the new number. A lower number refuses naming both, and a rise with no upgrade hook refuses.
+  The data-format is the shape of the module's stored data. Raise it when a release changes that shape, and declare the upgrade hook that carries the old records to the new one: ctx migrate compares the manifest's number with the one the install record holds, runs the hook after the migration's backup with the module's own tag, and records the new number. A lower number refuses naming both, and a rise with no upgrade hook refuses. The number a module first declares is the shape its existing data is already in; only a raise past the number the record holds runs the hook. A failed or interrupted upgrade leaves the old number and the next ctx migrate runs the hook again, so write it to finish what it started. Update in place across a raise: an uninstall that keeps data and a later install start a new record, so no hook runs there.
 
 The help file
   summary: one line the verb table shows

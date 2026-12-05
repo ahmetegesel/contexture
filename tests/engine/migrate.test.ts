@@ -503,6 +503,44 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
     expect(dry.stdout).not.toContain('extension-data-format');
     expect(dry.stdout).toContain('nothing to migrate, nothing written');
   });
+
+  it('refuses a broken install record, a malformed installed module file, and a number it cannot compare, writing nothing', async () => {
+    const sb = stage('posix', 'migrate-format-broken');
+    await unit(sb);
+    writeUpgrader(sb, 1);
+    await installUpgrader(sb);
+    await currentWriter(sb);
+    const state = join(sb, '.contexture/extensions/.state');
+    const installed = join(upgraderModule(sb), 'module');
+
+    mkdirSync(join(state, 'broken.files'));
+    const recordBefore = treeState(join(sb, '.contexture'));
+    const record = await run(sb, ['migrate', '--dry-run']);
+    expect(record.code).toBe(2);
+    expect(record.stderr).toContain("the install record of 'broken' cannot be read");
+    expect(record.stderr).toContain('ERR_STORAGE_READ');
+    expect(treeState(join(sb, '.contexture'))).toBe(recordBefore);
+    rmSync(join(state, 'broken.files'), { recursive: true });
+
+    writeFileSync(installed, '# summary: the migrate upgrader module\n# data-format: x\n');
+    const malformedBefore = treeState(join(sb, '.contexture'));
+    const malformed = await run(sb, ['migrate', '--dry-run']);
+    expect(malformed.code).toBe(2);
+    expect(malformed.stderr).toContain(
+      "the installed module 'upgrader' of extension 'upgrader' cannot be read",
+    );
+    expect(treeState(join(sb, '.contexture'))).toBe(malformedBefore);
+
+    writeFileSync(
+      installed,
+      '# summary: the migrate upgrader module\n# data-format: 999999999999999999999\n',
+    );
+    const hugeBefore = treeState(join(sb, '.contexture'));
+    const huge = await run(sb, ['migrate', '--dry-run']);
+    expect(huge.code).toBe(2);
+    expect(huge.stderr).toContain('which this ctx cannot compare');
+    expect(treeState(join(sb, '.contexture'))).toBe(hugeBefore);
+  });
 });
 
 describe('ctx migrate: the format 0 shell-era step', () => {

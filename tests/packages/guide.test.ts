@@ -50,6 +50,7 @@ describe.concurrent('ctx extension guide: the built-in authoring text in layers'
     expect(formats).toContain('# part: driver storage/drivers/<name>');
     expect(formats).toContain('# hook: upgrade scripts/upgrade');
     expect(formats).toContain('ctx migrate compares the manifest');
+    expect(formats).toContain('the next ctx migrate runs the hook again');
     expect(formats).toContain('writes only inside its scratch');
   });
 

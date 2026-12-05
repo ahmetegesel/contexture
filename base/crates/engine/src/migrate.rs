@@ -1,8 +1,8 @@
 //! ctx migrate: the workspace format migration. It reads the drawer's record format and the
 //! ctx version that stamped it, plans the steps (a shell-era drawer's format 0 step, the
 //! record's root move, the pointer rewrite, and the format stamp), prints every step's changes,
-//! and on a run backs the changed data up, holds the storage layer's moving freeze with its
-//! token, runs the steps, and stamps each one so an interrupted run resumes from the last
+//! and on a run holds the storage layer's moving freeze with its token, backs the changed data
+//! up, runs the steps, and stamps each one so an interrupted run resumes from the last
 //! stamped step. A drawer newer than this ctx is refused by the drawer lookup, naming the ctx
 //! that wrote it; a shell-era drawer on the last in-drawer release (the v0.89 line) is accepted
 //! by the format 0 step, and an older one is refused naming its release's Updating guide.
@@ -88,10 +88,10 @@ through ctx init's function, and recomposes. An older drawer is refused, naming 
 Updating guide. A current drawer's installed modules are compared too: a module whose manifest's
 '# data-format: <n>' is higher than its install record's line runs its '# hook: upgrade <program>'
 after the backup, under the module's own tag and folder, and the record takes the new number; a
-lower number refuses naming both, and a rise with no upgrade hook refuses. On a run it backs the
-changed data up, holds the storage layer's moving freeze, and stamps each completed step, so an
-interrupted run resumes from its last stamped step. A drawer newer than this ctx refuses, naming
-the ctx that wrote it.
+lower number refuses naming both, and a rise with no upgrade hook refuses. On a run it holds the
+storage layer's moving freeze, backs the changed data up, runs the steps, and stamps each
+completed step, so an interrupted run resumes from its last stamped step. A drawer newer than
+this ctx refuses, naming the ctx that wrote it.
 
 options:
   --dry-run    print the plan and each step's changes, writing nothing
@@ -387,7 +387,20 @@ fn plan_formats(d: &Drawer) -> Result<Vec<ExtFormat>, i32> {
     let mut out = Vec::new();
     for ext in installed_names(d) {
         let file = q(&[&d.dir, b"/extensions/.state/", &ext, b".files"]);
-        let body = std::fs::read(path_of(&file)).unwrap_or_default();
+        let body = match std::fs::read(path_of(&file)) {
+            Ok(body) => body,
+            Err(_) => {
+                return Err(refuse_now(
+                    2,
+                    b"ERR_STORAGE_READ",
+                    &q(&[
+                        b"the install record of '",
+                        &ext,
+                        b"' cannot be read; reinstall or repair the extension, then retry",
+                    ]),
+                ))
+            }
+        };
         let mut recorded: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
         let mut modules: Vec<Vec<u8>> = Vec::new();
         for raw in body.split(|&c| c == b'\n') {
@@ -406,8 +419,21 @@ fn plan_formats(d: &Drawer) -> Result<Vec<ExtFormat>, i32> {
         }
         for module in modules {
             let mf = q(&[&d.dir, b"/extensions/modules/", &module, b"/module"]);
-            let Ok(m) = crate::discovery::manifest(&mf) else {
-                continue;
+            let m = match crate::discovery::manifest(&mf) {
+                Ok(m) => m,
+                Err(_) => {
+                    return Err(refuse_now(
+                        2,
+                        b"ERR_STORAGE_READ",
+                        &q(&[
+                            b"the installed module '",
+                            &module,
+                            b"' of extension '",
+                            &ext,
+                            b"' cannot be read (absent, unreadable, or malformed); reinstall the extension or repair its module file, then retry",
+                        ]),
+                    ))
+                }
             };
             if m.data_format.is_empty() {
                 continue;
@@ -418,7 +444,19 @@ fn plan_formats(d: &Drawer) -> Result<Vec<ExtFormat>, i32> {
                 .map(|(_, n)| n.clone());
             let declared = m.data_format;
             let Some(new) = number(&declared) else {
-                continue;
+                return Err(refuse_now(
+                    2,
+                    b"ERR_STORAGE_READ",
+                    &q(&[
+                        b"the installed module '",
+                        &module,
+                        b"' of extension '",
+                        &ext,
+                        b"' declares data format '",
+                        &declared,
+                        b"', which this ctx cannot compare; repair the module file, then retry",
+                    ]),
+                ));
             };
             let Some(held) = &old else {
                 out.push(ExtFormat {
