@@ -26,6 +26,11 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const FORMAT_KEY: &[u8] = b"record.format";
 const WRITTEN_KEY: &[u8] = b"record.written-by";
 
+/// The unit record's roots as the builtin declaration names them: the current root and the
+/// deprecated fallback. The plan reads both so a unit held in both is refused before any move.
+const UNITS_ROOT: &[u8] = b".contexture/units";
+const FALLBACK_ROOT: &[u8] = b".contexture/sessions";
+
 const USAGE: &[u8] = b"usage: ctx migrate [--dry-run]
 
 Migrates the workspace's record to this ctx's format: the record's root move (every unit still
@@ -74,6 +79,7 @@ struct Held {
 struct Plan {
     units: Vec<Vec<u8>>,
     root_units: Vec<Vec<u8>>,
+    both_roots: Vec<Vec<u8>>,
     rewrites: Vec<Held>,
     format: u64,
     written: Option<Vec<u8>>,
@@ -240,11 +246,29 @@ fn config_value(dir: &[u8], key: &[u8]) -> Option<Vec<u8>> {
         .flatten()
 }
 
+/// Whether a unit folder stands in the current root and in the deprecated fallback root. The
+/// builtin unit declaration names both; a driver that maps its roots elsewhere still reports a
+/// fallback read through the store notice below.
+fn root_presence(root: &[u8], unit: &[u8]) -> (bool, bool) {
+    (
+        is_dir(&q(&[root, b"/", UNITS_ROOT, b"/", unit])),
+        is_dir(&q(&[root, b"/", FALLBACK_ROOT, b"/", unit])),
+    )
+}
+
 fn plan(store: &Store, d: &Drawer) -> Result<Plan, i32> {
     let keys = collect_keys(store)?;
     let mut root_units: Vec<Vec<u8>> = Vec::new();
+    let mut both_roots: Vec<Vec<u8>> = Vec::new();
     let mut rewrites: Vec<Held> = Vec::new();
     for unit in &keys.units {
+        let (in_root, in_fallback) = root_presence(&d.root, unit);
+        if in_fallback && !root_units.iter().any(|u| u == unit) {
+            root_units.push(unit.clone());
+        }
+        if in_root && in_fallback && !both_roots.iter().any(|u| u == unit) {
+            both_roots.push(unit.clone());
+        }
         store.notice.borrow_mut().clear();
         match store.get(&q(&[unit, b"/state"])) {
             Ok(Some(_)) => {
@@ -302,6 +326,7 @@ fn plan(store: &Store, d: &Drawer) -> Result<Plan, i32> {
     Ok(Plan {
         units: keys.units,
         root_units,
+        both_roots,
         rewrites,
         format,
         written,
@@ -349,9 +374,19 @@ fn print_plan(p: &Plan) {
                     b" in the deprecated root (",
                 ]);
                 line.extend_from_slice(&listing(&p.root_units));
-                line.extend_from_slice(
-                    b"); a unit held in both roots refuses the run and moves nothing\n",
-                );
+                line.extend_from_slice(b"); ");
+                if p.both_roots.is_empty() {
+                    line.extend_from_slice(
+                        b"a unit held in both roots refuses the run and moves nothing",
+                    );
+                } else {
+                    line.extend_from_slice(&q(&[
+                        b"a unit held in both roots (",
+                        &listing(&p.both_roots),
+                        b") refuses the run and moves nothing",
+                    ]));
+                }
+                line.push(b'\n');
                 put(To::Out, &line);
             }
             Step::PointerRewrite => {
@@ -398,9 +433,40 @@ fn print_plan(p: &Plan) {
     }
 }
 
+/// The one refusal a both-roots unit takes before any move; the store's own promote refusal
+/// keeps the same words and code for a driver whose roots the plan cannot see.
+fn both_refusal(units: &[Vec<u8>]) -> i32 {
+    let unit = units.first().map(Vec::as_slice).unwrap_or_default();
+    refuse_now(
+        1,
+        b"ERR_ENTITY_EXISTS",
+        &q(&[
+            b"key prefix '",
+            unit,
+            b"/' is held in both roots of namespace 'unit'",
+        ]),
+    )
+}
+
 fn current(d: &Drawer, dry: bool) -> i32 {
     let store = Store::open(&d.root, b"unit");
-    let p = match plan(&store, d) {
+    // A dry run is the write-free proof: the plan's reads must not settle a dead writer's batch,
+    // which the storage read does under help mode (CTX_HELP=1) as help writes nothing. A real
+    // run clears an inherited help mode so its own reads recover as a writer does.
+    let saved_help = std::env::var_os("CTX_HELP");
+    if dry {
+        std::env::set_var("CTX_HELP", "1");
+    } else {
+        std::env::remove_var("CTX_HELP");
+    }
+    let planned = plan(&store, d);
+    if dry {
+        match saved_help {
+            Some(v) => std::env::set_var("CTX_HELP", v),
+            None => std::env::remove_var("CTX_HELP"),
+        }
+    }
+    let p = match planned {
         Ok(p) => p,
         Err(rc) => return rc,
     };
@@ -732,6 +798,9 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
 }
 
 fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
+    if !p.both_roots.is_empty() {
+        return both_refusal(&p.both_roots);
+    }
     let state = State::new(d);
     let resuming = state.exists();
     put(
@@ -897,6 +966,9 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
 }
 
 fn root_move(store: &Store, p: &Plan) -> i32 {
+    if !p.both_roots.is_empty() {
+        return both_refusal(&p.both_roots);
+    }
     let mut moved = 0usize;
     for unit in &p.units {
         let prefix = q(&[unit, b"/"]);

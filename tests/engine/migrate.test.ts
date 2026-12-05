@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
@@ -46,6 +46,21 @@ describe('ctx migrate: the plan and the dry run', () => {
     expect(treeState(join(sb, '.contexture'))).toBe(before);
     expect(backups(sb)).toEqual([]);
     expect(readFileSync(journal(sb), 'utf8')).toContain('REF: "journal#old"');
+  });
+
+  it("leaves a dead writer's batch untouched, so the dry run writes nothing", async () => {
+    const sb = stage('posix', 'migrate-dry-dead');
+    await unit(sb);
+    const planted = join(sb, RECORD_ROOT, 'u1/planted.txt');
+    put(planted, 'planted\n');
+    const stageDir = join(sb, '.contexture/tmp/store-batch.dry-read');
+    put(join(stageDir, 'log'), `posix-batch 1 99999999 unit ${sb}\np - ${RECORD_ROOT}/u1/planted.txt\n`);
+    const before = treeState(join(sb, '.contexture'));
+    const r = await run(sb, ['migrate', '--dry-run']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(existsSync(planted)).toBe(true);
+    expect(existsSync(stageDir)).toBe(true);
   });
 
   it('answers --help without a plan', async () => {
@@ -101,6 +116,36 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("key prefix 'u1/' is held in both roots");
     expect(r.stderr).toContain('ERR_ENTITY_EXISTS');
+    expect(existsSync(join(sb, FALLBACK_ROOT, 'u2/state.md'))).toBe(true);
+  });
+
+  it('refuses a unit held in both roots alone, with no fallback unit to trigger the step', async () => {
+    const sb = stage('posix', 'migrate-root-both-alone');
+    await unit(sb);
+    mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
+    cpSync(join(sb, RECORD_ROOT, 'u1'), join(sb, FALLBACK_ROOT, 'u1'), { recursive: true });
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('a unit held in both roots (u1)');
+    const r = await run(sb, ['migrate']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("key prefix 'u1/' is held in both roots");
+    expect(r.stderr).toContain('ERR_ENTITY_EXISTS');
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(true);
+    expect(existsSync(join(sb, FALLBACK_ROOT, 'u1/state.md'))).toBe(true);
+  });
+
+  it('refuses before moving an earlier fallback unit when a later unit is held in both roots', async () => {
+    const sb = stage('posix', 'migrate-root-both-later');
+    await unit(sb);
+    mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
+    cpSync(join(sb, RECORD_ROOT, 'u1'), join(sb, FALLBACK_ROOT, 'u0'), { recursive: true });
+    cpSync(join(sb, RECORD_ROOT, 'u1'), join(sb, RECORD_ROOT, 'u2'), { recursive: true });
+    cpSync(join(sb, RECORD_ROOT, 'u1'), join(sb, FALLBACK_ROOT, 'u2'), { recursive: true });
+    const r = await run(sb, ['migrate']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("key prefix 'u2/' is held in both roots");
+    expect(existsSync(join(sb, FALLBACK_ROOT, 'u0/state.md'))).toBe(true);
     expect(existsSync(join(sb, FALLBACK_ROOT, 'u2/state.md'))).toBe(true);
   });
 });

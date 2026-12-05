@@ -571,6 +571,8 @@ write	scratch	base/crates/engine/src/package/authoring/check.rs	the extension tr
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the probe folder a needs version capture runs in, under the check's scratch root	let _ = mkdir_p(&probe);
 literal	owner	base/crates/engine/src/package/authoring/check.rs	the record roots a module command may write without the doorway: the unit tree beside its declared data roots	b".contexture/units/",
 literal	owner	base/crates/engine/src/package/authoring/check.rs	the record roots a module command may write without the doorway: the session tree beside its declared data roots	b".contexture/sessions/",
+literal	owner	base/crates/engine/src/migrate.rs	the unit record's current root, read by the migration's both-roots plan	const UNITS_ROOT: &[u8] = b".contexture/units";
+literal	owner	base/crates/engine/src/migrate.rs	the unit record's deprecated fallback root, read by the migration's both-roots plan	const FALLBACK_ROOT: &[u8] = b".contexture/sessions";
 launch	tool	base/crates/engine/src/package/authoring/check.rs	the check's live run starts the scratch workspace's ctx (a command) or the shipped driver behavior script (a tool)	let mut c = Command::new(path_of(tool));
 write	cache	base/crates/engine/src/package/git.rs	the picked tree's commit folder under the extension source	if !mkdir_p(version) {
 write	cache	base/crates/engine/src/package/git.rs	a stale picked tree at its key removed before the new one lands	remove_tree(tree);
