@@ -3,7 +3,8 @@
 //! through the placed resolver, the namespace and configuration locks (a live holder waited on,
 //! a reused pid taken at once, and a pid created within the five second slack still live), the
 //! storage freeze, the rename retries and the refusal past the budget, liveness with a reused
-//! pid, an upward walk ending at a drive root under a timeout, and local time.
+//! pid, an upward walk ending at a drive root under a timeout, the eight non-resolver upward
+//! walks each through its product surface under a timeout, and local time.
 // clippy reads the file as test code, so the test allowances cover its helper functions
 #![cfg(test)]
 #![cfg(windows)]
@@ -14,6 +15,7 @@ use std::io::{Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use ctx_storage::sys;
@@ -640,6 +642,455 @@ fn an_upward_walk_ends_at_a_drive_root() {
         std::thread::sleep(Duration::from_millis(50));
     }
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// One case's deadline: the walk's child ends within the bound, or it is killed and the case
+/// fails. A walk that does not stop at a drive root hangs here instead of escaping the tree.
+fn finish(mut child: Child, bound: Duration) -> Result<Output, ()> {
+    let deadline = Instant::now() + bound;
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            if let Some(mut o) = child.stdout.take() {
+                o.read_to_end(&mut stdout).unwrap();
+            }
+            if let Some(mut e) = child.stderr.take() {
+                e.read_to_end(&mut stderr).unwrap();
+            }
+            return Ok(Output {
+                status,
+                stdout,
+                stderr,
+            });
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(());
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// A scratch folder outside every drawer: under the system temp, never under the checkout, so
+/// the walk from it climbs to the drive root with no `.contexture` on the way.
+fn walk_scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("ctx-walk-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// One substituted drive whose root is the workspace: `X:/` and the workspace root are the same
+/// folder, so each walk's climb ends at a drive root.
+struct Drive {
+    letter: char,
+    real: PathBuf,
+}
+
+impl Drive {
+    fn root(&self) -> PathBuf {
+        PathBuf::from(format!("{}:/", self.letter))
+    }
+}
+
+impl Drop for Drive {
+    fn drop(&mut self) {
+        let _ = Command::new("subst")
+            .arg(format!("{}:", self.letter))
+            .arg("/D")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = fs::remove_dir_all(&self.real);
+    }
+}
+
+static DRIVE_LOCK: Mutex<()> = Mutex::new(());
+
+/// Map a free drive letter to a fresh folder and seed that folder as the workspace at its root:
+/// the machine drawer's seven tools, the unit and module data files, and the core law source.
+fn drive_workspace(name: &str) -> (std::sync::MutexGuard<'static, ()>, Drive) {
+    let guard = DRIVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let real = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("windows-minimum")
+        .join(format!("{name}-drive"));
+    let _ = fs::remove_dir_all(&real);
+    fs::create_dir_all(&real).unwrap();
+    for letter in ['X', 'W', 'Y', 'Z', 'V', 'U', 'T', 'S'] {
+        let _ = Command::new("subst")
+            .arg(format!("{letter}:"))
+            .arg("/D")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let ok = Command::new("subst")
+            .arg(format!("{letter}:"))
+            .arg(&real)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            let d = Drive { letter, real };
+            place(&d.root());
+            seed_law(&d.root());
+            seed_store(&d.root());
+            return (guard, d);
+        }
+    }
+    panic!("no free drive letter for the walk case");
+}
+
+/// The core law source the installer's compose reads, so a hand built drawer can install and
+/// uninstall an extension without `ctx init`.
+fn seed_law(root: &Path) {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.contexture/laws/core.md");
+    let dst = root.join(".contexture/laws/core.md");
+    fs::create_dir_all(dst.parent().unwrap()).unwrap();
+    fs::copy(&src, &dst).unwrap();
+}
+
+/// The store module's namespace declaration, so an install or uninstall finds the store scan.
+fn seed_store(root: &Path) {
+    let d = root.join(".contexture/modules/store");
+    fs::create_dir_all(&d).unwrap();
+    fs::write(
+        d.join("data"),
+        "root: .contexture/store\nkey: <container>/<id>\n",
+    )
+    .unwrap();
+}
+
+/// Start a child whose stdin is the input, then close it, with both streams piped.
+fn spawn_with(c: &mut Command, input: &[u8]) -> Child {
+    c.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = c.spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    if !input.is_empty() {
+        stdin.write_all(input).unwrap();
+    }
+    drop(stdin);
+    child
+}
+
+/// Run the binary in a workspace under the case's deadline.
+fn run_ctx(ws: &Path, args: &[&str], bound: Duration) -> Output {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
+    c.args(args)
+        .current_dir(ws)
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_ROOT")
+        .env_remove("CTX_CEILING_DIRECTORIES")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    finish(c.spawn().unwrap(), bound).expect("the ctx case ended within its deadline")
+}
+
+/// The driver extension fixture: one copied driver part, and the named stale file on request.
+fn driver_extension(dir: &Path, version: &str, stale: bool) {
+    let _ = fs::remove_dir_all(dir);
+    let part = dir.join(".contexture/extensions/storage/drivers/walk");
+    fs::create_dir_all(&part).unwrap();
+    fs::write(
+        dir.join("manifest"),
+        format!(
+            "# summary: the walk driver fixture\n# version: {version}\n# kind: driver\n# driver: walk\n# format: 1\n# part: driver storage/drivers/walk\n"
+        ),
+    )
+    .unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_ctx"), part.join("driver")).unwrap();
+    if stale {
+        fs::create_dir_all(part.join("sub")).unwrap();
+        fs::write(part.join("sub/old.txt"), "stale\n").unwrap();
+    }
+}
+
+/// The plant: a test seam that walks without `is_root` and without the `dirname(p) == p` stop.
+/// It spins at the case's drive root; the same deadline that guards the product case kills it.
+/// Each walk case runs it first, so the case's instrument is proven to see a non-stopping walk.
+fn plant_walk_without_the_root_stop(start: &Path) {
+    let mut c = Command::new(std::env::current_exe().unwrap());
+    c.args([
+        "--ignored",
+        "--exact",
+        "a_walk_body_without_the_root_stop",
+        "--nocapture",
+    ])
+    .env("CTX_WALK_PLANT_START", start)
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null());
+    let child = c.spawn().unwrap();
+    assert!(
+        finish(child, Duration::from_secs(1)).is_err(),
+        "a walk body without the root stop must not end"
+    );
+}
+
+/// The planted walk body, run only by `plant_walk_without_the_root_stop`; it never returns.
+#[test]
+#[ignore]
+fn a_walk_body_without_the_root_stop() {
+    let start = std::env::var_os("CTX_WALK_PLANT_START").expect("the plant start");
+    let mut cur = sys::os_bytes(start.as_os_str());
+    loop {
+        cur = sys::dirname(&cur);
+    }
+}
+
+#[test]
+fn the_config_walk_ends_at_a_drive_root() {
+    let dir = walk_scratch("config");
+    plant_walk_without_the_root_stop(&dir);
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
+    c.args(["config", "load"])
+        .current_dir(&dir)
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_ROOT")
+        .env_remove("CTX_CEILING_DIRECTORIES")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let o = finish(c.spawn().unwrap(), Duration::from_secs(5))
+        .expect("the config drawer walk ended at the drive root");
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("no drawer found from"), "{err}");
+    assert!(err.contains("run ctx init to set up a workspace"), "{err}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_posix_driver_walk_ends_at_a_drive_root() {
+    let dir = walk_scratch("driver");
+    plant_walk_without_the_root_stop(&dir);
+    let exe = dir.join("driver.exe");
+    fs::copy(env!("CARGO_BIN_EXE_ctx"), &exe).unwrap();
+    let mut c = Command::new(&exe);
+    c.args(["store.get", "m", "k"])
+        .current_dir(&dir)
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_ROOT")
+        .env_remove("CTX_CEILING_DIRECTORIES")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let o = finish(c.spawn().unwrap(), Duration::from_secs(5))
+        .expect("the posix driver's workspace walk ended at the drive root");
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("no drawer found from"), "{err}");
+    assert!(err.contains("run ctx init to set up a workspace"), "{err}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_posix_unlock_walk_ends_at_a_drive_root() {
+    let (_serial, d) = drive_workspace("unlock");
+    let ws = d.root();
+    fs::create_dir_all(ws.join("sub")).unwrap();
+    plant_walk_without_the_root_stop(&ws);
+    let mut c = Command::new(ws.join(".contexture/storage/drivers/posix/driver.exe"));
+    c.args(["store.put", "m", "k"])
+        .current_dir(ws.join("sub"))
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_ROOT")
+        .env_remove("CTX_CEILING_DIRECTORIES");
+    let child = spawn_with(&mut c, b"v\n");
+    let o = finish(child, Duration::from_secs(10))
+        .expect("the posix unlock walk ended at the drive root");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(fs::read(ws.join("data/k.md")).unwrap(), b"v\n".to_vec());
+    assert!(
+        !ws.join(".contexture/tmp/locks/store-m.lock").exists(),
+        "the unlock gave the namespace lock back"
+    );
+}
+
+#[test]
+fn the_gate_declaration_walk_ends_at_a_drive_root() {
+    let (_serial, d) = drive_workspace("gate");
+    let ws = d.root();
+    fs::create_dir_all(ws.join("sub")).unwrap();
+    plant_walk_without_the_root_stop(&ws);
+    let mut c = Command::new(ws.join(".contexture/storage/scripts/driver-resolver.exe"));
+    c.args(["store.put", "m", "a/b"])
+        .current_dir(ws.join("sub"))
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_ROOT")
+        .env_remove("CTX_CEILING_DIRECTORIES");
+    let child = spawn_with(&mut c, b"v\n");
+    let o = finish(child, Duration::from_secs(10))
+        .expect("the gate declaration walk ended at the drive root");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(fs::read(ws.join("data/a/b.md")).unwrap(), b"v\n".to_vec());
+}
+
+#[test]
+fn the_store_data_walk_ends_at_a_drive_root() {
+    let dir = walk_scratch("store-data");
+    plant_walk_without_the_root_stop(&dir);
+    let exe = dir.join("store-data.exe");
+    fs::copy(env!("CARGO_BIN_EXE_ctx"), &exe).unwrap();
+    let mut c = Command::new(&exe);
+    c.args(["m"])
+        .current_dir(&dir)
+        .env_remove("CTX_STORE_WORKSPACE")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let o = finish(c.spawn().unwrap(), Duration::from_secs(5))
+        .expect("the data reader's workspace walk ended at the drive root");
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains("no module drawer at the workspace root"),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_tool_workspace_walk_ends_at_a_drive_root() {
+    let dir = walk_scratch("tool");
+    plant_walk_without_the_root_stop(&dir);
+    for name in ["store-clear.exe", "driver-resolver.exe"] {
+        fs::copy(env!("CARGO_BIN_EXE_ctx"), dir.join(name)).unwrap();
+    }
+    let mut c = Command::new(dir.join("store-clear.exe"));
+    c.args(["count", "m"])
+        .current_dir(&dir)
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_ROOT")
+        .env_remove("CTX_CEILING_DIRECTORIES")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let o = finish(c.spawn().unwrap(), Duration::from_secs(5))
+        .expect("the storage tool's workspace walk ended at the drive root");
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains("no workspace drawer above the working folder"),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_install_prune_walk_ends_at_a_drive_root() {
+    let (_serial, d) = drive_workspace("install");
+    let ws = d.root();
+    plant_walk_without_the_root_stop(&ws);
+    let fixture = walk_scratch("install-pkg").join("walkdrv");
+    driver_extension(&fixture, "1.0.0", true);
+    let o = run_ctx(
+        &ws,
+        &["extension", "install", fixture.to_str().unwrap()],
+        Duration::from_secs(10),
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let sub = ws.join(".contexture/extensions/storage/drivers/walk/sub");
+    assert!(sub.exists(), "the first install carries the stale folder");
+    driver_extension(&fixture, "1.1.0", false);
+    let o = run_ctx(
+        &ws,
+        &["extension", "install", fixture.to_str().unwrap()],
+        Duration::from_secs(10),
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        !sub.exists(),
+        "the install prune removed the emptied stale folder"
+    );
+    assert!(
+        ws.join(".contexture/extensions/storage/drivers/walk/driver")
+            .exists(),
+        "the driver part stays"
+    );
+}
+
+#[test]
+fn the_uninstall_prune_walk_ends_at_a_drive_root() {
+    let (_serial, d) = drive_workspace("uninstall");
+    let ws = d.root();
+    plant_walk_without_the_root_stop(&ws);
+    let fixture = walk_scratch("uninstall-pkg").join("walkdrv");
+    driver_extension(&fixture, "1.0.0", false);
+    let o = run_ctx(
+        &ws,
+        &["extension", "install", fixture.to_str().unwrap()],
+        Duration::from_secs(10),
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let walk = ws.join(".contexture/extensions/storage/drivers/walk");
+    assert!(walk.exists(), "the driver part stands before the uninstall");
+    let o = run_ctx(
+        &ws,
+        &["extension", "uninstall", "walkdrv", "--keep-data"],
+        Duration::from_secs(10),
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        !walk.exists(),
+        "the uninstall prune removed the emptied driver folders"
+    );
 }
 
 #[test]
