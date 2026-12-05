@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 import { CTX } from '../support/ctx';
@@ -12,6 +12,17 @@ const run = (sb: string, args: readonly string[], env: Record<string, string> = 
 const ceiling = (): string => inject('sandboxRoot');
 const noDrawerAt = (cwd: string, ceil: string): string => `ctx: no drawer found from ${cwd} up to ${ceil}; run ctx init to set up a workspace (ERR_ENTITY_NOT_FOUND)\n`;
 const noDrawer = (cwd: string): string => noDrawerAt(cwd, ceiling());
+
+// A format 0 drawer is the last in-drawer line: the staged payload's headers are the current
+// release's, so the fixture pins both the loader and the core law source to v0.89.1, the version
+// the format 0 step accepts. Built from the current payload without the pin, ctx migrate would
+// correctly refuse the drawer as newer than the v0.89 line.
+function pinShellHeaders(sb: string): void {
+  for (const rel of ['AGENTS.md', '.contexture/laws/core.md']) {
+    const at = join(sb, rel);
+    writeFileSync(at, readFileSync(at, 'utf8').replace(/^# contexture v\d+\.\d+\.\d+/, '# contexture v0.89.1'));
+  }
+}
 
 describe('the shared drawer lookup', () => {
   it('finds the nearest configuration-holding drawer from a subfolder', async () => {
@@ -65,6 +76,7 @@ describe('the format gate', () => {
   it('serves a format 0 drawer to ctx migrate alone, its format 0 step planned', async () => {
     const sb = stage('posix', 'lookup-format-zero');
     put(join(sb, '.contexture/ctx'), '#!/bin/sh\n', 0o755);
+    pinShellHeaders(sb);
     const help = await run(sb, ['help']);
     expect(help.code).toBe(1);
     expect(help.stderr).toContain('shell-era drawer (record format 0)');
