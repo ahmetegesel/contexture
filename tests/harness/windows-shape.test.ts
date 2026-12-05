@@ -39,6 +39,8 @@ describe('the Windows shapes, pinned on this host', () => {
   it('the one spawn doorway names a placed tool with .exe on Windows and leaves unix and other programs alone', () => {
     const resolver = '/w/.contexture/storage/scripts/driver-resolver';
     expect(hostCommand(resolver, 'win32')).toBe(`${resolver}.exe`);
+    expect(hostCommand('.contexture/storage/scripts/driver-resolver', 'win32')).toBe('.contexture/storage/scripts/driver-resolver.exe');
+    expect(hostCommand('base/.contexture/ctx', 'win32')).toBe('base/.contexture/ctx.exe');
     expect(hostCommand(resolver.replace(/\//g, '\\'), 'win32')).toBe(`${resolver.replace(/\//g, '\\')}.exe`);
     expect(hostCommand('/w/base/.contexture/ctx', 'win32')).toBe('/w/base/.contexture/ctx.exe');
     expect(hostCommand('/w/.contexture/extensions/storage/drivers/fixture/driver', 'win32')).toBe('/w/.contexture/extensions/storage/drivers/fixture/driver');

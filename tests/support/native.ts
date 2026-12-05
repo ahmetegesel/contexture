@@ -36,7 +36,10 @@ const PLACED_SUFFIXES: readonly string[] = [NATIVE_REL, ...PLACED].map((rel) => 
 export function hostCommand(command: string, platform: NodeJS.Platform = process.platform): string {
   if (platform !== 'win32' || /\.exe$/i.test(command)) return command;
   const path = command.replace(/\\/g, '/');
-  return PLACED_SUFFIXES.some((suffix) => path.endsWith(suffix)) ? `${command}.exe` : command;
+  // the drawer-relative tails match a path that carries a slash before .contexture (absolute,
+  // ./, or a parent folder) and the bare drawer-relative form the native-core cases spawn
+  const placed = PLACED_SUFFIXES.some((suffix) => path.endsWith(suffix) || path === suffix.replace(/^\//, ''));
+  return placed ? `${command}.exe` : command;
 }
 
 // the Rust sources under base/, and cargo's output when it runs inside base/ without

@@ -11,6 +11,8 @@ const LEAKS: Record<string, string> = {
   CTX_STORAGE_DRIVER: 'fixture',
   COMPACT_DISABLE: '1',
   TMPDIR: '/leak/tmp',
+  TEMP: '/leak/temp',
+  TMP: '/leak/tmp',
   LANG: 'en_US.UTF-8',
   LC_ALL: 'en_US.UTF-8',
 };
@@ -38,15 +40,17 @@ describe('exec env hygiene', () => {
     }
   });
 
-  it('a child sees only the explicit env: PATH, HOME, USER, TZ, LC_ALL=C, a sandbox TMPDIR, and the sandbox ceiling', async () => {
+  it('a child sees only the explicit env: PATH, HOME, USER, TZ, LC_ALL=C, a sandbox TMPDIR with TEMP and TMP, and the sandbox ceiling', async () => {
     const sb = sandbox('env');
     const r = await exec('env', [], { cwd: sb });
     expect(r.code, r.stderr).toBe(0);
     const env = parse(r.stdout);
     const passed = ['PATH', 'HOME', 'USER', 'TZ'].filter((k) => process.env[k] !== undefined);
-    expect(Object.keys(env).sort()).toEqual([...passed, 'CTX_CEILING_DIRECTORIES', 'LC_ALL', 'TMPDIR'].sort());
+    expect(Object.keys(env).sort()).toEqual([...passed, 'CTX_CEILING_DIRECTORIES', 'LC_ALL', 'TMPDIR', 'TEMP', 'TMP'].sort());
     expect(env.LC_ALL).toBe('C');
     expect(env.TMPDIR).toBe(join(sb, '.contexture', 'tmp'));
+    expect(env.TEMP).toBe(join(sb, '.contexture', 'tmp'));
+    expect(env.TMP).toBe(join(sb, '.contexture', 'tmp'));
     expect(env.CTX_CEILING_DIRECTORIES).toBe(inject('sandboxRoot'));
   });
 

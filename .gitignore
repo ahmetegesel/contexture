@@ -57,5 +57,13 @@ base/.contexture/storage/scripts/store-clear
 base/.contexture/storage/scripts/store-move
 base/.contexture/storage/scripts/driver-behavior
 base/.contexture/modules/unit/scripts/data
+base/.contexture/ctx.exe
+base/.contexture/storage/scripts/store-data.exe
+base/.contexture/storage/drivers/posix/driver.exe
+base/.contexture/storage/scripts/driver-resolver.exe
+base/.contexture/storage/scripts/store-clear.exe
+base/.contexture/storage/scripts/store-move.exe
+base/.contexture/storage/scripts/driver-behavior.exe
+base/.contexture/modules/unit/scripts/data.exe
 # local tooling stays untracked
 /tools/
