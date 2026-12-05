@@ -139,6 +139,8 @@ struct Ver {
 struct Ext {
     name: Vec<u8>,
     version: Vec<u8>,
+    /// the install record's kind: feature or driver
+    kind: Vec<u8>,
     /// the line source the workspace keeps after the step, empty when no source is known
     final_source: Vec<u8>,
     /// the local folder to reinstall from, when the source is a folder or the vendored catalog
@@ -936,16 +938,22 @@ fn installed_names(d: &Drawer) -> Vec<Vec<u8>> {
 }
 
 fn record_version(d: &Drawer, name: &[u8]) -> Vec<u8> {
+    record_line(d, name, b"version ").unwrap_or_else(|| b"unknown".to_vec())
+}
+
+fn record_kind(d: &Drawer, name: &[u8]) -> Vec<u8> {
+    record_line(d, name, b"kind ").unwrap_or_else(|| b"feature".to_vec())
+}
+
+fn record_line(d: &Drawer, name: &[u8], prefix: &[u8]) -> Option<Vec<u8>> {
     let rec = q(&[&d.dir, b"/extensions/.state/", name, b".files"]);
-    let Ok(body) = std::fs::read(path_of(&rec)) else {
-        return b"unknown".to_vec();
-    };
+    let body = std::fs::read(path_of(&rec)).ok()?;
     for line in body.split(|&c| c == b'\n') {
-        if let Some(v) = line.strip_prefix(b"version ") {
-            return v.to_vec();
+        if let Some(v) = line.strip_prefix(prefix) {
+            return Some(v.to_vec());
         }
     }
-    b"unknown".to_vec()
+    None
 }
 
 /// A source token and the rest of the value after it, its leading blank kept in the rest.
@@ -1111,6 +1119,7 @@ fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
         };
         ext.push(Ext {
             version: record_version(d, &name),
+            kind: record_kind(d, &name),
             name,
             final_source,
             local,
@@ -2028,6 +2037,17 @@ fn reinstall(d: &Drawer, shell: &Shell) -> i32 {
     let mut done = 0usize;
     let mut unmet = 0usize;
     for e in &shell.ext {
+        if e.kind == b"driver" {
+            put(
+                To::Out,
+                &q(&[
+                    b"  format-0 extension ",
+                    &e.name,
+                    b": left installed; a driver extension is not reinstalled under the migration's freeze\n",
+                ]),
+            );
+            continue;
+        }
         if e.final_source.is_empty() {
             put(
                 To::Out,
