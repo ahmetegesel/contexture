@@ -42,6 +42,22 @@ fn first_line(p: &[u8]) -> Vec<u8> {
     l
 }
 
+/// The take's absolute form of a path, as given beside the working folder.
+fn absolute(pwd: &[u8], p: &[u8]) -> Vec<u8> {
+    if crate::sys::root_len(p) > 0 {
+        p.to_vec()
+    } else {
+        q(&[pwd, b"/", p])
+    }
+}
+
+/// The workspace root the take enters: the drawer's parent as the drawer layer spells it, in
+/// the take's absolute form. A drawer at a drive root names `X:/`, never the drive-relative
+/// `X:` a hand cut at the last slash yields.
+fn take_root(pwd: &[u8], ctx: &[u8]) -> Vec<u8> {
+    absolute(pwd, &crate::drawer::workspace_root(ctx))
+}
+
 /// The marker as read: its holder pid, its target driver, and its source driver.
 #[derive(Default)]
 pub struct Marker {
@@ -186,11 +202,7 @@ impl Res {
 
     /// The take's absolute form of a path, as given beside the working folder.
     fn abs(&self, p: &[u8]) -> Vec<u8> {
-        if crate::sys::root_len(p) > 0 {
-            p.to_vec()
-        } else {
-            q(&[&self.pwd, b"/", p])
-        }
+        absolute(&self.pwd, p)
     }
 
     /// move-freeze <pid> <target>: the freeze taken for the holder, then the writes in flight
@@ -221,12 +233,7 @@ impl Res {
             Ok(p) => p,
             Err(rc) => bail(rc),
         };
-        let ws = match self.ctx.iter().rposition(|&c| c == b'/') {
-            Some(0) => b"/".to_vec(),
-            Some(i) => self.ctx[..i].to_vec(),
-            None => b".".to_vec(),
-        };
-        let ws = self.abs(&ws);
+        let ws = take_root(&self.pwd, &self.ctx);
         let src = self.abs(&src);
         self.mark = self.abs(&self.mark.clone());
         let locks = self.mark[..self.mark.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec();
@@ -436,10 +443,25 @@ impl Res {
 
 #[cfg(test)]
 mod tests {
-    use super::{GRACE_POLLS, GRACE_POLL_MS};
+    use super::{take_root, GRACE_POLLS, GRACE_POLL_MS};
 
     #[test]
     fn a_pidless_marker_gets_ten_polls_of_one_hundred_milliseconds() {
         assert_eq!((GRACE_POLLS, GRACE_POLL_MS), (10, 100));
+    }
+
+    #[test]
+    fn the_take_root_spells_a_drive_root_and_a_relative_drawer_as_their_parent() {
+        let root = take_root(b"/w", b"X:/.contexture");
+        if cfg!(windows) {
+            assert_eq!(root, b"X:/".to_vec());
+        } else {
+            assert_eq!(root, b"/w/X:/".to_vec());
+        }
+        assert_eq!(take_root(b"/w", b"/w/.contexture"), b"/w".to_vec());
+        assert_eq!(
+            take_root(b"/w", b"one/two/.contexture"),
+            b"/w/one/two".to_vec()
+        );
     }
 }
