@@ -1566,10 +1566,13 @@ fn scan_workspace(d: &Drawer) -> WorkspaceScan {
 /// The shell era step's plan, read only: the accepted version, the loaders, the extension
 /// lines, the install record's extensions, the LF state and the runtime copies present.
 fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
-    let version = if state.pending() {
-        state.shell_version().unwrap_or(accept_shell_version(d)?)
-    } else {
-        accept_shell_version(d)?
+    // The shell-era marker stands from the step's first act, so a resumed run takes the version
+    // from it and does not re-read the headers: the reseed rewrites the core law source before the
+    // loaders, and that intermediate state (loader v0.89.1, core v0.90.0) must resume. Only a
+    // drawer with no marker goes through the header acceptance.
+    let version = match state.shell_version() {
+        Some(v) => v,
+        None => accept_shell_version(d)?,
     };
     let WorkspaceScan {
         kept: workspace,
