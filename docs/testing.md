@@ -1,6 +1,6 @@
 # The testing standard
 
-Status: proposed. This guide lands for the human's review and binds only on their word (task test-standard, acceptance criterion 5). Until then `tests/README.md` and the corpus rules remain the only enforcement, and a conflict resolves to them.
+Status: proposed. This guide lands for the human's review and binds only on their word (task test-standard, acceptance criterion 5). Until then the existing rules in `tests/README.md` and the existing corpus rules remain the only enforcement, and a conflict resolves to them.
 
 ## Why this exists
 
