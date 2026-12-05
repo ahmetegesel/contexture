@@ -51,7 +51,7 @@ impl Drawer {
     }
 
     pub fn tmp(&self) -> Vec<u8> {
-        q(&[&self.root, b"/.contexture/tmp"])
+        drawer::under(&self.root, b".contexture/tmp")
     }
 
     pub fn reserved(&self) -> Reserved {
@@ -318,4 +318,20 @@ pub fn alias_of(d: &Drawer, n: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
         return Some((orig, pkg));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Drawer;
+
+    #[test]
+    fn a_drive_root_drawers_tmp_keeps_one_separator() {
+        let drawer = |root: &[u8]| Drawer {
+            dir: b"unused/.contexture".to_vec(),
+            root: root.to_vec(),
+        };
+        assert_eq!(drawer(b"X:/").tmp(), b"X:/.contexture/tmp");
+        assert_eq!(drawer(b"/").tmp(), b"/.contexture/tmp");
+        assert_eq!(drawer(b"/a/b").tmp(), b"/a/b/.contexture/tmp");
+    }
 }

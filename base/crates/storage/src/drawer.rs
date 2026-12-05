@@ -355,7 +355,7 @@ fn is_ceiling(c: &[u8], cur: &[u8]) -> bool {
 /// One name under a folder with a single separator: a folder already ending in `/` (a drive
 /// root `X:/`, `/`, or a UNC share root) takes the name directly, so the drawer at a drive root
 /// reads `X:/.contexture` and never `X://.contexture`; every other folder gains the separator.
-pub(crate) fn under(dir: &[u8], name: &[u8]) -> Vec<u8> {
+pub fn under(dir: &[u8], name: &[u8]) -> Vec<u8> {
     if dir.ends_with(b"/") {
         q(&[dir, name])
     } else {

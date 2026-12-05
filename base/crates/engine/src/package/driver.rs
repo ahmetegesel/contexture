@@ -6,6 +6,7 @@
 
 use std::process::Command;
 
+use ctx_storage::drawer::under;
 use ctx_storage::sys::{
     alive_since, is_dir, is_file, mkdir_p, path_of, placed, q, remove_tree, writable,
 };
@@ -163,9 +164,9 @@ impl Dl {
             pkg: pkg.to_vec(),
             pkg_root: pkg_root.to_vec(),
             answer: answer.to_vec(),
-            core: q(&[ws, b"/.contexture/storage/scripts"]),
-            drawer: q(&[ws, b"/.contexture"]),
-            state: q(&[ws, b"/.contexture/extensions/.state"]),
+            core: under(ws, b".contexture/storage/scripts"),
+            drawer: under(ws, b".contexture"),
+            state: under(ws, b".contexture/extensions/.state"),
             run: Vec::new(),
             stamp: Vec::new(),
             token: false,
@@ -212,7 +213,7 @@ impl Dl {
     /// dl_run_make: the run folder and the run's one stamp; false when the drawer's scratch
     /// cannot hold it (never the system temp).
     pub fn run_make(&mut self) -> bool {
-        let tmp = q(&[&self.ws, b"/.contexture/tmp"]);
+        let tmp = under(&self.ws, b".contexture/tmp");
         if !(is_dir(&tmp) || mkdir_p(&tmp)) || !writable(&tmp) {
             return false;
         }
@@ -470,15 +471,13 @@ impl Dl {
     /// what it did with its own storage.
     pub fn finish_out(&mut self, driver: &[u8], version: &[u8], ans: &[u8]) -> S<i32> {
         let part = q(&[
-            &self.ws,
-            b"/.contexture/extensions/storage/drivers/",
+            &under(&self.ws, b".contexture/extensions/storage/drivers/"),
             driver,
         ]);
         let mut b = Vec::new();
         if ans == b"backup" {
             b = q(&[
-                &self.ws,
-                b"/.contexture/backups/move-",
+                &under(&self.ws, b".contexture/backups/move-"),
                 &self.stamp,
                 b"/@",
                 driver,
@@ -841,7 +840,7 @@ impl Dl {
     }
 
     fn runs(&self) -> Vec<Vec<u8>> {
-        let tmp = q(&[&self.ws, b"/.contexture/tmp"]);
+        let tmp = under(&self.ws, b".contexture/tmp");
         super::listed(&tmp)
             .into_iter()
             .filter(|n| n.starts_with(b"driver-run."))
@@ -978,7 +977,10 @@ impl Dl {
         } else {
             let mut what = b"nothing of it was found installed".to_vec();
             if let Some((p, d, v)) = self.driver_pkgs().into_iter().find(|(_, d, _)| d == t) {
-                let part = q(&[&self.ws, b"/.contexture/extensions/storage/drivers/", &d]);
+                let part = q(&[
+                    &under(&self.ws, b".contexture/extensions/storage/drivers/"),
+                    &d,
+                ]);
                 if self.hook(&part, b"cleanup", &v, b"in", b"", b"")? != 0 {
                     self.err(&q(&[
                         b"found a move into '",
@@ -1143,7 +1145,10 @@ impl Dl {
             }
         }
         if holds(&pending, b"finish") {
-            let part = q(&[&self.ws, b"/.contexture/extensions/storage/drivers/", &drv]);
+            let part = q(&[
+                &under(&self.ws, b".contexture/extensions/storage/drivers/"),
+                &drv,
+            ]);
             if self.hook(&part, b"finish", &ver, b"in", b"", b"")? != 0 {
                 self.err(&q(&[
                     b"a stopped run's driver finish cannot be completed (",

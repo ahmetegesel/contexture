@@ -21,7 +21,7 @@ use std::process::Command;
 
 use crate::flags;
 use crate::posix::b64;
-use crate::sys::{is_dir, is_file, os_bytes, path_of, placed, q, searchable};
+use crate::sys::{dirname, is_dir, is_file, os_bytes, path_of, placed, q, same_dir, searchable};
 use crate::tool;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -909,6 +909,26 @@ fn bh_cannot(why: &[u8]) -> ! {
     tool::exit(2)
 }
 
+/// Whether the resolver's answer and the expected driver path name one driver file: the file
+/// names are equal and their folders are one folder by identity, so a workspace reached by a
+/// second spelling (a POSIX symlink, a Windows substituted drive) compares equal while another
+/// file, or the same name in another folder, does not.
+fn bh_same_driver(resolved: &[u8], expected: &[u8]) -> bool {
+    let base = |p: &[u8]| p.rsplit(|&c| c == b'/').next().unwrap_or_default().to_vec();
+    base(resolved) == base(expected) && same_dir(&dirname(resolved), &dirname(expected))
+}
+
+/// The refusal when the resolver's answer is not the configured driver, naming both paths.
+fn bh_driver_refusal(resolved: &[u8], expected: &[u8]) -> Vec<u8> {
+    q(&[
+        b"the candidate resolves as '",
+        resolved,
+        b"', not as its scratch workspace's configured driver '",
+        expected,
+        b"'",
+    ])
+}
+
 /// `${p%/*}`: the text before its last slash, the whole text when it holds none.
 fn up(p: &[u8]) -> Vec<u8> {
     match p.iter().rposition(|&c| c == b'/') {
@@ -1413,17 +1433,23 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     }
     let res = q(&[&bh.work, b"/resolved"]);
     let rc = bh.bh_call(&b, &[b"resolve".to_vec()], b"/dev/null", &res, b"/dev/null");
-    let resolved = if rc == 0 {
-        tool::slurp(&res)
-    } else {
-        Vec::new()
-    };
+    let expected = q(&[&b, b"/.contexture/extensions/storage/drivers/", &bh.form]);
+    if rc != 0 {
+        bh_cannot(&q(&[
+            b"the candidate's resolve failed (rc ",
+            rc.to_string().as_bytes(),
+            b") where its scratch workspace's configured driver is '",
+            &expected,
+            b"'",
+        ]));
+    }
+    let resolved = tool::slurp(&res);
     let mut end = resolved.len();
     while end > 0 && resolved[end - 1] == b'\n' {
         end -= 1;
     }
-    if resolved[..end] != q(&[&b, b"/.contexture/extensions/storage/drivers/", &bh.form])[..] {
-        bh_cannot(b"the candidate does not resolve as its scratch workspace's configured driver");
+    if !bh_same_driver(&resolved[..end], &expected) {
+        bh_cannot(&bh_driver_refusal(&resolved[..end], &expected));
     }
 
     let (oa, ob) = (q(&[&bh.work, b"/oa"]), q(&[&bh.work, b"/ob"]));
@@ -1626,5 +1652,43 @@ mod tests {
             b"an answer outside the health shape"
         );
         assert_eq!(bh_health(b"{\"driver\":\"p\",\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}\nmore\n"), b"an answer outside the health shape");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn one_driver_file_reached_by_two_spellings_is_one_driver() {
+        use super::{bh_driver_refusal, bh_same_driver};
+        use crate::sys::os_bytes;
+        let root =
+            std::env::temp_dir().join(format!("ctx-behavior-spellings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let real = root.join("real");
+        std::fs::create_dir_all(&real).expect("the test folder is creatable");
+        std::fs::write(real.join("driver"), b"driver\n").expect("the driver is writable");
+        std::fs::write(real.join("other"), b"other\n").expect("the other file is writable");
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&real, &link).expect("the symlink is creatable");
+        let resolved = os_bytes(link.join("driver").as_os_str());
+        let expected = os_bytes(real.join("driver").as_os_str());
+        assert_ne!(resolved, expected, "the two spellings are different bytes");
+        assert!(
+            bh_same_driver(&resolved, &expected),
+            "one file under a symlinked spelling is one driver"
+        );
+        let refusal = bh_driver_refusal(&resolved, &expected);
+        assert!(refusal.windows(resolved.len()).any(|w| w == resolved));
+        assert!(refusal.windows(expected.len()).any(|w| w == expected));
+        assert!(!bh_same_driver(
+            &os_bytes(real.join("other").as_os_str()),
+            &expected
+        ));
+        let elsewhere = root.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).expect("the other folder is creatable");
+        std::fs::write(elsewhere.join("driver"), b"driver\n").expect("the twin is writable");
+        assert!(!bh_same_driver(
+            &os_bytes(elsewhere.join("driver").as_os_str()),
+            &expected
+        ));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

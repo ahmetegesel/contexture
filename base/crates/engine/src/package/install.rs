@@ -10,6 +10,7 @@ use std::ffi::OsString;
 use std::process::Command;
 
 use ctx_record::store::Store;
+use ctx_storage::drawer::under;
 use ctx_storage::records;
 use ctx_storage::sys::{
     dirname, enter, env_bytes, exists, find, is_dir, is_file, is_root, mkdir_p, os_bytes, path_of,
@@ -239,7 +240,7 @@ impl In {
 
     /// The configured driver's key count of a namespace, unknown when the count fails.
     fn clear_count(&self, ns: &[u8]) -> S<Vec<u8>> {
-        let bin = placed(&q(&[&self.ws, b"/.contexture/storage/scripts/store-clear"]));
+        let bin = placed(&under(&self.ws, b".contexture/storage/scripts/store-clear"));
         let make = || {
             let mut c = Command::new(path_of(&bin));
             c.arg("count")
@@ -291,13 +292,13 @@ impl In {
             enter(root).ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root])))?;
         // a machine-installed workspace keeps no runtime copy in the drawer: the drawer entry
         // when present, else the running binary, handed to the install's hooks as CTX_BIN
-        self.ctx_bin = ctx_storage::drawer::engine_bin(&q(&[&self.ws, b"/.contexture"]));
-        self.ext = q(&[&self.ws, b"/.contexture/extensions"]);
+        self.ctx_bin = ctx_storage::drawer::engine_bin(&under(&self.ws, b".contexture"));
+        self.ext = under(&self.ws, b".contexture/extensions");
         self.state_root = q(&[&self.ext, b"/.state"]);
         self.state_file = q(&[&self.state_root, b"/", &self.pkg, b".files"]);
         self.stash = q(&[&self.state_root, b"/", &self.pkg, b".uninstall"]);
         self.kept_root = q(&[&self.state_root, b"/retained"]);
-        let pc = q(&[&self.pkg_root, b"/.contexture"]);
+        let pc = under(&self.pkg_root, b".contexture");
         if exists(&pc) && !is_dir(&pc) {
             return Err(die(
                 L,
@@ -376,7 +377,7 @@ impl In {
                 ));
             }
         } else {
-            let d = q(&[&self.ws, b"/.contexture"]);
+            let d = under(&self.ws, b".contexture");
             if !is_dir(&d) {
                 return Err(die(
                     L,
@@ -560,7 +561,7 @@ impl In {
     /// from the PATH and must be a declared need of its extension, so the install refuses an
     /// undeclared word and a word the PATH lacks before any write.
     fn programs_ok(&mut self) -> S<()> {
-        let payload = q(&[&self.pkg_root, b"/.contexture/extensions"]);
+        let payload = under(&self.pkg_root, b".contexture/extensions");
         let parts: Vec<Vec<u8>> = self
             .m
             .parts
@@ -818,7 +819,7 @@ impl In {
         if is_builtin(n) || Reserved::load().has(n) {
             return true;
         }
-        if exists(&q(&[&self.ws, b"/.contexture/modules/", n])) {
+        if exists(&q(&[&under(&self.ws, b".contexture/modules/"), n])) {
             return true;
         }
         let kr = q(&[&self.kept_root, b"/", n]);
@@ -1594,7 +1595,7 @@ impl In {
                     ]),
                 ));
             }
-            if exists(&q(&[&self.ws, b"/.contexture/modules/", mname])) {
+            if exists(&q(&[&under(&self.ws, b".contexture/modules/"), mname])) {
                 return Err(die(
                     L,
                     1,
@@ -1682,7 +1683,7 @@ impl In {
     /// The storage roots: a root another installed module resolves to, kept data holds, or two
     /// modules of the extension share refuses naming --as; an unread root cannot be checked.
     fn roots(&mut self) -> S<()> {
-        let sd = placed(&q(&[&self.ws, b"/.contexture/storage/scripts/store-data"]));
+        let sd = placed(&under(&self.ws, b".contexture/storage/scripts/store-data"));
         let has_data = self.files.iter().any(|p| {
             let s = segs(p);
             s.len() == 3 && s[0] == b"modules" && s[2] == b"data"
@@ -2629,7 +2630,7 @@ impl In {
                 );
             }
         }
-        if crate::compose::embedded(&q(&[&self.ws, b"/.contexture/laws"])) != 0 {
+        if crate::compose::embedded(&under(&self.ws, b".contexture/laws")) != 0 {
             if self.m.kind != b"driver" {
                 return Err(die(L, 2, b"the law layer did not recompose; run ctx compose and fix what it names (the overlay and its record are in place)"));
             }
@@ -3016,7 +3017,7 @@ impl In {
     /// only the declared bytes are detectable; the run itself names the clash it meets.
     fn filter_clashes(&self) {
         let d = crate::listing::Drawer {
-            dir: q(&[&self.ws, b"/.contexture"]),
+            dir: under(&self.ws, b".contexture"),
             root: self.ws.clone(),
         };
         let mut cmd: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
@@ -3271,7 +3272,7 @@ impl In {
 
     fn setting_now(&self, k: &[u8]) -> Vec<u8> {
         ctx_storage::conf::get_file(
-            &q(&[&self.ws, b"/.contexture/config"]),
+            &under(&self.ws, b".contexture/config"),
             &q(&[b"storage.", k]),
         )
         .ok()
@@ -3651,7 +3652,7 @@ impl In {
             return Err(Stop::Exit(rc));
         }
         self.part = q(&[&self.ext, b"/storage/drivers/", &self.m.driver]);
-        let conf = crate::config::effective_driver(&q(&[&self.ws, b"/.contexture"]));
+        let conf = crate::config::effective_driver(&under(&self.ws, b".contexture"));
         if self.have_record && conf == self.m.driver {
             let f = super::first2(&self.record, b"format");
             self.old_format = if f.is_empty() { b"0".to_vec() } else { f };
@@ -4023,7 +4024,7 @@ fn drop_line(file: &[u8], word: &[u8]) {
 /// The run's scratch folder: the drawer's tmp when it can be made and written, else the system
 /// temp; none when it cannot be made.
 pub(crate) fn scratch(ws: &[u8], prefix: &[u8]) -> Option<Vec<u8>> {
-    let tmp = q(&[ws, b"/.contexture/tmp"]);
+    let tmp = under(ws, b".contexture/tmp");
     let base = if mkdir_p(&tmp) && is_dir(&tmp) && writable(&tmp) {
         tmp
     } else {
