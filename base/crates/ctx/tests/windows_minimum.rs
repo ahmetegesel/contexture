@@ -778,6 +778,10 @@ fn spawn_with(c: &mut Command, input: &[u8]) -> Child {
     child
 }
 
+/// A driver install runs the storage core's behavior test, whose own bound is 60 s; the case
+/// gives the install twice that before the deadline kills it.
+const DRIVER_INSTALL_BOUND: Duration = Duration::from_secs(120);
+
 /// Run the binary in a workspace under the case's deadline.
 fn run_ctx(ws: &Path, args: &[&str], bound: Duration) -> Output {
     let mut c = Command::new(env!("CARGO_BIN_EXE_ctx"));
@@ -792,7 +796,9 @@ fn run_ctx(ws: &Path, args: &[&str], bound: Duration) -> Output {
     finish(c.spawn().unwrap(), bound).expect("the ctx case ended within its deadline")
 }
 
-/// The driver extension fixture: one copied driver part, and the named stale file on request.
+/// The driver extension fixture: one copied driver part under its placed name, and the named
+/// stale file on request. The installer checks the placed name, so the fixture writes
+/// `driver.exe`, the name `sys::placed("driver")` answers on Windows.
 fn driver_extension(dir: &Path, version: &str, stale: bool) {
     let _ = fs::remove_dir_all(dir);
     let part = dir.join(".contexture/extensions/storage/drivers/walk");
@@ -804,7 +810,7 @@ fn driver_extension(dir: &Path, version: &str, stale: bool) {
         ),
     )
     .unwrap();
-    fs::copy(env!("CARGO_BIN_EXE_ctx"), part.join("driver")).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_ctx"), part.join("driver.exe")).unwrap();
     if stale {
         fs::create_dir_all(part.join("sub")).unwrap();
         fs::write(part.join("sub/old.txt"), "stale\n").unwrap();
@@ -935,7 +941,9 @@ fn the_gate_declaration_walk_ends_at_a_drive_root() {
     fs::create_dir_all(ws.join("sub")).unwrap();
     plant_walk_without_the_root_stop(&ws);
     let mut c = Command::new(ws.join(".contexture/storage/scripts/driver-resolver.exe"));
-    c.args(["store.put", "m", "a/b"])
+    // m declares suffix .md and key <path...>, so a.md/b is refused only when the declaration
+    // at the drive root is read; a walk that falls back to the sub folder accepts it.
+    c.args(["store.put", "m", "a.md/b"])
         .current_dir(ws.join("sub"))
         .env_remove("CTX_DIR")
         .env_remove("CTX_ROOT")
@@ -945,11 +953,16 @@ fn the_gate_declaration_walk_ends_at_a_drive_root() {
         .expect("the gate declaration walk ended at the drive root");
     assert_eq!(
         o.status.code(),
-        Some(0),
+        Some(1),
         "{}",
         String::from_utf8_lossy(&o.stderr)
     );
-    assert_eq!(fs::read(ws.join("data/a/b.md")).unwrap(), b"v\n".to_vec());
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("malformed key 'a.md/b'"), "{err}");
+    assert!(
+        !ws.join("data/a.md/b.md").exists(),
+        "a refused key writes nothing"
+    );
 }
 
 #[test]
@@ -979,6 +992,30 @@ fn the_store_data_walk_ends_at_a_drive_root() {
         String::from_utf8_lossy(&o.stderr)
     );
     let _ = fs::remove_dir_all(&dir);
+
+    // The same walk from a sub folder must test the drive root's .contexture before it stops,
+    // so the data reader finds m instead of falling back to the sub folder.
+    let (_serial, d) = drive_workspace("store-data-root");
+    let ws = d.root();
+    fs::create_dir_all(ws.join("sub")).unwrap();
+    let mut c = Command::new(ws.join(".contexture/storage/scripts/store-data.exe"));
+    c.args(["m"])
+        .current_dir(ws.join("sub"))
+        .env_remove("CTX_STORE_WORKSPACE")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let o = finish(c.spawn().unwrap(), Duration::from_secs(5))
+        .expect("the data reader's drive-root drawer walk ended");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(out.starts_with("m\ndata\n.md\n<path...>\n"), "{out}");
+    assert!(out.contains(".contexture/modules/m/data"), "{out}");
 }
 
 #[test]
@@ -1023,7 +1060,7 @@ fn the_install_prune_walk_ends_at_a_drive_root() {
     let o = run_ctx(
         &ws,
         &["extension", "install", fixture.to_str().unwrap()],
-        Duration::from_secs(10),
+        DRIVER_INSTALL_BOUND,
     );
     assert_eq!(
         o.status.code(),
@@ -1037,7 +1074,7 @@ fn the_install_prune_walk_ends_at_a_drive_root() {
     let o = run_ctx(
         &ws,
         &["extension", "install", fixture.to_str().unwrap()],
-        Duration::from_secs(10),
+        DRIVER_INSTALL_BOUND,
     );
     assert_eq!(
         o.status.code(),
@@ -1050,7 +1087,7 @@ fn the_install_prune_walk_ends_at_a_drive_root() {
         "the install prune removed the emptied stale folder"
     );
     assert!(
-        ws.join(".contexture/extensions/storage/drivers/walk/driver")
+        ws.join(".contexture/extensions/storage/drivers/walk/driver.exe")
             .exists(),
         "the driver part stays"
     );
@@ -1066,7 +1103,7 @@ fn the_uninstall_prune_walk_ends_at_a_drive_root() {
     let o = run_ctx(
         &ws,
         &["extension", "install", fixture.to_str().unwrap()],
-        Duration::from_secs(10),
+        DRIVER_INSTALL_BOUND,
     );
     assert_eq!(
         o.status.code(),

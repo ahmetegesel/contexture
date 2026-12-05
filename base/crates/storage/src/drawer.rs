@@ -352,10 +352,21 @@ fn is_ceiling(c: &[u8], cur: &[u8]) -> bool {
     crate::sys::same_dir(c, cur)
 }
 
+/// One name under a folder with a single separator: a folder already ending in `/` (a drive
+/// root `X:/`, `/`, or a UNC share root) takes the name directly, so the drawer at a drive root
+/// reads `X:/.contexture` and never `X://.contexture`; every other folder gains the separator.
+pub(crate) fn under(dir: &[u8], name: &[u8]) -> Vec<u8> {
+    if dir.ends_with(b"/") {
+        q(&[dir, name])
+    } else {
+        q(&[dir, b"/", name])
+    }
+}
+
 fn walk(start: &[u8], ceilings: &[Vec<u8>]) -> Option<Vec<u8>> {
     let mut cur = start.to_vec();
     loop {
-        let dir = q(&[&cur, b"/.contexture"]);
+        let dir = under(&cur, b".contexture");
         if is_file(&q(&[&dir, b"/config"])) {
             return Some(dir);
         }
@@ -468,6 +479,21 @@ mod tests {
                 vec![b"C:/a".to_vec(), b"D:/b".to_vec()]
             );
         }
+    }
+
+    #[test]
+    fn a_drive_root_join_keeps_one_separator() {
+        assert_eq!(under(b"X:/", b".contexture"), b"X:/.contexture".to_vec());
+        assert_eq!(under(b"/", b".contexture"), b"/.contexture".to_vec());
+        assert_eq!(
+            under(b"//server/share/", b".contexture"),
+            b"//server/share/.contexture".to_vec()
+        );
+        assert_eq!(
+            under(b"X:/ws", b".contexture"),
+            b"X:/ws/.contexture".to_vec()
+        );
+        assert_eq!(under(b"/a/b", b"config"), b"/a/b/config".to_vec());
     }
 
     #[test]

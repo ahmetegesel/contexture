@@ -10,6 +10,7 @@ use std::fs;
 use std::io::{self, Write};
 
 use crate::datafile::{self, awk_fields, records, Want};
+use crate::drawer::under;
 use crate::flags;
 use crate::keyrule::namespace_ok;
 use crate::sys::{
@@ -191,7 +192,8 @@ impl Drawer {
 }
 
 /// The workspace root: the one given (CTX_STORE_WORKSPACE), else the nearest folder holding
-/// .contexture walking up from the working folder, else the working folder.
+/// .contexture walking up from the working folder, the walk's root tested before it stops, else
+/// the working folder.
 fn workspace(given: Vec<u8>) -> Vec<u8> {
     let ws = given;
     if !ws.is_empty() {
@@ -199,9 +201,12 @@ fn workspace(given: Vec<u8>) -> Vec<u8> {
     }
     let pwd = shell_pwd();
     let mut cur = pwd.clone();
-    while !cur.is_empty() && !is_root(&cur) {
-        if is_dir(&cat(&cur, b"/.contexture")) {
+    loop {
+        if !cur.is_empty() && is_dir(&under(&cur, b".contexture")) {
             return cur;
+        }
+        if cur.is_empty() || is_root(&cur) {
+            break;
         }
         let up = dirname(&cur);
         if up == cur {

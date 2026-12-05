@@ -6,6 +6,7 @@
 use std::io::{Read, Write};
 
 use super::{arm, err_line, held, Res, INVALID, WRITE};
+use crate::drawer::under;
 use crate::keyrule;
 use crate::posix::unescape;
 use crate::store_data;
@@ -78,8 +79,8 @@ impl Res {
     }
 
     /// kv_decl: the namespace's suffix and key pattern through the data reader, from the
-    /// workspace the drivers find (the walk up from the working folder), read once; a declaration
-    /// it cannot read leaves the refusal to the driver.
+    /// workspace the drivers find (the walk up from the working folder, its root tested before
+    /// the walk stops), read once; a declaration it cannot read leaves the refusal to the driver.
     fn kv_decl(&mut self, ns: &[u8]) {
         if self.decl.read {
             return;
@@ -87,15 +88,20 @@ impl Res {
         self.decl.read = true;
         let pwd = self.pwd.clone();
         let mut ws = pwd.clone();
-        while !ws.is_empty() && !is_root(&ws) && !is_dir(&q(&[&ws, b"/.contexture"])) {
+        loop {
+            if !ws.is_empty() && is_dir(&under(&ws, b".contexture")) {
+                break;
+            }
+            if ws.is_empty() || is_root(&ws) {
+                ws = pwd;
+                break;
+            }
             let up = dirname(&ws);
-            if up == ws {
+            if up == ws || up.is_empty() {
+                ws = pwd;
                 break;
             }
             ws = up;
-        }
-        if ws.is_empty() || is_root(&ws) {
-            ws = pwd;
         }
         let (rc, out, _) = store_data::call(&ws, &[ns]);
         if rc != 0 {
