@@ -586,6 +586,23 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
 });
 
 describe('ctx migrate: the format 0 shell-era step', () => {
+  it.skipIf(process.platform === 'win32')(
+    'refuses a CTX_RELEASE_ASSETS folder that lacks the host archive instead of using the tag twin',
+    async () => {
+      const empty = stage('posix', 'migrate-assets-missing');
+      const saved = process.env.CTX_RELEASE_ASSETS;
+      process.env.CTX_RELEASE_ASSETS = empty;
+      try {
+        await expect(shellEra('migrate-assets-caller')).rejects.toThrow(
+          `CTX_RELEASE_ASSETS names ${empty}, which lacks SHA256SUMS`,
+        );
+      } finally {
+        if (saved === undefined) delete process.env.CTX_RELEASE_ASSETS;
+        else process.env.CTX_RELEASE_ASSETS = saved;
+      }
+    },
+  );
+
   it('migrates a v0.89.1 drawer built from its release or its tag: the runtime copies go, the extensions reinstall with their data, and the drawer boots', async () => {
     const sb = await shellEra('migrate-shell-full');
     const release = shellRelease(sb);
@@ -647,6 +664,9 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(real.stdout).toContain('migrated: 2 steps; record.format 1, written by ctx');
     expect(real.stdout).toContain('format-0 extensions: 6 reinstalled, 0 left uninstalled for an unmet need');
     expect(real.stdout).toContain('format-0 loaders: 1 rewritten to ctx compose');
+    expect(real.stdout).toContain(
+      'git ls-files -z -- .contexture AGENTS.md AGENTS.workspace.md AGENTS.local.md CLAUDE.md GEMINI.md | git add --renormalize --pathspec-from-file=- --pathspec-file-nul',
+    );
 
     const cfg = config(sb);
     expect(cfg).not.toContain('package.');

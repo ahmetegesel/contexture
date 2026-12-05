@@ -101,7 +101,9 @@ config_owner_verb refuses the plan, naming the '# config: owner' port, until it 
 disabled by name. On a run it holds the
 storage layer's moving freeze, backs the changed data up, runs the steps, and stamps each
 completed step, so an interrupted run resumes from its last stamped step. A drawer newer than
-this ctx refuses, naming the ctx that wrote it.
+this ctx refuses, naming the ctx that wrote it. A format 0 run closes with the scoped
+renormalize command that stages the covered paths for the team commit; the migration never
+touches the git index.
 
 options:
   --dry-run    print the plan and each step's changes, writing nothing
@@ -2185,6 +2187,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
     };
     put(To::Out, &q(&[b"ctx migrate: backup ", &backup_dir, b"\n"]));
     let mut done_now = 0;
+    let format_zero_ran = p.steps.contains(&Step::FormatZero);
     for step in &p.steps {
         if state.stamped(*step).is_some() {
             continue;
@@ -2263,6 +2266,12 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             b"\n",
         ]),
     );
+    if format_zero_ran {
+        put(
+            To::Out,
+            b"\nctx migrate: stage the covered paths alone for the team commit (git 2.26 or later):\n  git ls-files -z -- .contexture AGENTS.md AGENTS.workspace.md AGENTS.local.md CLAUDE.md GEMINI.md | git add --renormalize --pathspec-from-file=- --pathspec-file-nul\n",
+        );
+    }
     0
 }
 

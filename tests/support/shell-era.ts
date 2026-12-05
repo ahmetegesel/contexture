@@ -44,14 +44,18 @@ const sha256 = (path: string): string => createHash('sha256').update(readFileSyn
 
 // The v0.89.1 release assets: CTX_RELEASE_ASSETS names the folder holding the host triple's
 // contexture-<triple>.tar.gz and the release's SHA256SUMS (the end-to-end run points it at the
-// release's own files). Unset means the tag fixture.
+// release's own files). Unset means the tag fixture; a set folder missing either file refuses,
+// so a real run pointed at the wrong folder cannot pass on the twin.
 function releaseAssets(): string | undefined {
   const t = triple();
   const dir = process.env.CTX_RELEASE_ASSETS;
   if (!t || !dir) return undefined;
-  return existsSync(join(dir, 'SHA256SUMS')) && existsSync(join(dir, `contexture-${t}.tar.gz`))
-    ? dir
-    : undefined;
+  for (const name of ['SHA256SUMS', `contexture-${t}.tar.gz`]) {
+    if (!existsSync(join(dir, name))) {
+      throw new Error(`CTX_RELEASE_ASSETS names ${dir}, which lacks ${name}`);
+    }
+  }
+  return dir;
 }
 
 // The archive's own line in SHA256SUMS, checked before it is extracted: the release's checksum
