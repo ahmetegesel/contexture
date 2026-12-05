@@ -132,7 +132,8 @@ const CRATES: Record<string, string> = { ctx: 'ctx', engine: 'ctx_engine', stora
 // the module path of a source: its crate's name, then its folders and its file's stem (lib.rs,
 // main.rs, and mod.rs naming their folder)
 function modPath(root: string, file: string): string[] {
-  const [crate, , ...rest] = relative(join(root, 'base/crates'), file).split('/');
+  // a Windows host hands the relative path with backslashes; the module path is the same
+  const [crate, , ...rest] = relative(join(root, 'base/crates'), file).split(/[\\/]/);
   const segs = rest.map((s) => s.replace(/\.rs$/, ''));
   if (['lib', 'main', 'mod'].includes(segs[segs.length - 1] ?? '')) segs.pop();
   return [CRATES[crate ?? ''] ?? crate ?? '', ...segs];

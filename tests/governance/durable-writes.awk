@@ -69,6 +69,9 @@ BEGIN {
   FSW = " writeFileSync appendFileSync mkdirSync mkdtempSync renameSync copyFileSync cpSync rmSync unlinkSync rmdirSync symlinkSync linkSync truncateSync openSync createWriteStream writeFile appendFile mkdir mkdtemp rename copyFile cp rm unlink rmdir symlink link truncate open "
   DEBUG = ENVIRON["CENSUS_DEBUG"]
   ROOT = ENVIRON["CENSUS_ROOT"]
+  # a Windows host hands both the root and each file with backslashes; the table keys and the
+  # paths below use forward slashes, so normalize the key, never the file awk read
+  gsub(/\\/, "/", ROOT)
   table(ENVIRON["CENSUS_TABLE"])
 }
 
@@ -105,6 +108,7 @@ function table(f,   l, t, kind, file, subj, rest, n, ok, parts) {
 FNR == 1 {
   if (NR > 1) finish()
   FILE = FILENAME; NL = 0
+  gsub(/\\/, "/", FILE)
   if (ROOT != "" && index(FILE, ROOT "/") == 1) FILE = substr(FILE, length(ROOT) + 2)
 }
 { NL++; PL[NL] = $0 }
