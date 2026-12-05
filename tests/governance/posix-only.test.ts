@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { KINDS, scan } from './posix-scan';
+import { fileKey, KINDS, scan } from './posix-scan';
 import { POSIX_REASONS } from '../support/posix';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -12,7 +12,7 @@ const KIND_FLOOR: Record<string, number> = { sh: 20, modes: 70, signals: 20, exi
 
 const plants = (dir: string): string => {
   const fixtures = join(ROOT, 'tests/governance/posix-plants');
-  for (const name of ['no-helper', 'missing-kind', 'unknown-kind', 'no-marker', 'still-imports']) {
+  for (const name of ['no-helper', 'missing-kind', 'unknown-kind', 'no-marker', 'still-imports', 'double-quote', 'namespace', 'comment-call']) {
     put(join(dir, `tests/planted/${name}.test.ts`), readFileSync(join(fixtures, `${name}.txt`)));
   }
   put(join(dir, 'tests/planted/clean.test.ts'), readFileSync(join(fixtures, 'clean.txt')));
@@ -49,7 +49,10 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
     const found = scan(dir);
     const said = found.problems.map((p) => `${p.file}: ${p.problem}`).sort();
     expect(said).toEqual([
+      'tests/planted/comment-call.test.ts: POSIX-only (modes) without a posixOnly reason',
+      'tests/planted/double-quote.test.ts: imports describe and it from vitest beside the helper, so the helper cannot skip the file',
       'tests/planted/missing-kind.test.ts: POSIX-only (modes, signals) names no reason for signals',
+      'tests/planted/namespace.test.ts: imports vitest as a namespace beside the helper, so the helper cannot skip the file',
       'tests/planted/no-helper.test.ts: POSIX-only (modes) without a posixOnly reason',
       'tests/planted/no-marker.test.ts: names a POSIX reason (modes) its source does not carry',
       'tests/planted/still-imports.test.ts: imports describe and it from vitest beside the helper, so the helper cannot skip the file',
@@ -59,11 +62,19 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
     expect(found.problems.filter((p) => p.file === 'tests/planted/clean.test.ts')).toEqual([]);
     expect(found.marked.map((r) => r.file).sort()).toEqual([
       'tests/planted/clean.test.ts',
+      'tests/planted/comment-call.test.ts',
+      'tests/planted/double-quote.test.ts',
       'tests/planted/missing-kind.test.ts',
+      'tests/planted/namespace.test.ts',
       'tests/planted/no-helper.test.ts',
       'tests/planted/still-imports.test.ts',
       'tests/planted/unknown-kind.test.ts',
     ]);
+  });
+
+  it('a path from relative() reads with forward slashes on a Windows host too', () => {
+    expect(fileKey('tests\\drivers\\key-gate.test.ts')).toBe('tests/drivers/key-gate.test.ts');
+    expect(fileKey('tests/drivers/key-gate.test.ts')).toBe('tests/drivers/key-gate.test.ts');
   });
 
   it('null check: the floor is not a scan that reads green on an empty tree', () => {

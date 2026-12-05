@@ -35,11 +35,35 @@ export function classify(source: string): PosixKind[] {
 const CALLS = /\bposixOnly\(([^)]*)\)/g;
 const QUOTED = /['"]([a-z]+)['"]/g;
 
-const named = (source: string): string[] => [...source.matchAll(CALLS)].flatMap((call) => [...(call[1] ?? '').matchAll(QUOTED)].map((q) => q[1] ?? ''));
+// a comment that names a helper or an import is not the code that makes the skip
+const stripComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
-const vitestNames = (source: string): string[] => {
-  const line = /^import \{([^}]*)\} from 'vitest';$/m.exec(source);
-  return line === null ? [] : line[1]!.split(',').map((n) => n.trim()).filter(Boolean);
+const named = (source: string): string[] => [...stripComments(source).matchAll(CALLS)].flatMap((call) => [...(call[1] ?? '').matchAll(QUOTED)].map((q) => q[1] ?? ''));
+
+interface VitestImport {
+  names: string[];
+  namespace: boolean;
+  default: boolean;
+}
+
+// every binding form vitest can be imported in: named (single or double quoted, multiline, aliased),
+// namespace, and default. Any of them beside the helper can carry a describe or it the helper cannot skip.
+const vitestImport = (source: string): VitestImport => {
+  const found: VitestImport = { names: [], namespace: false, default: false };
+  for (const match of stripComments(source).matchAll(/import\s+(?:type\s+)?([\s\S]*?)\s+from\s+['"]vitest['"]/g)) {
+    const clause = match[1]!.trim();
+    if (clause.startsWith('{')) {
+      for (const part of clause.slice(1, clause.lastIndexOf('}')).split(',')) {
+        const name = part.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]!.trim();
+        if (name !== '') found.names.push(name);
+      }
+    } else if (clause.startsWith('*')) {
+      found.namespace = true;
+    } else {
+      found.default = true;
+    }
+  }
+  return found;
 };
 
 export interface Row {
@@ -52,6 +76,10 @@ export interface Problem {
   file: string;
   problem: string;
 }
+
+// a path from relative() reads with forward slashes on every host, so the census's keys and
+// messages are the same on Windows as in the test's expectations
+export const fileKey = (rel: string): string => rel.replaceAll('\\', '/');
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -69,7 +97,7 @@ export function scan(root: string): { marked: Row[]; problems: Problem[] } {
   const marked: Row[] = [];
   const problems: Problem[] = [];
   for (const file of walk(join(root, 'tests'))) {
-    const rel = relative(root, file);
+    const rel = fileKey(relative(root, file));
     const source = readFileSync(file, 'utf8');
     const kinds = classify(source);
     const reasons = named(source);
@@ -88,7 +116,10 @@ export function scan(root: string): { marked: Row[]; problems: Problem[] } {
     if (missing.length > 0) problems.push({ file: rel, problem: `POSIX-only (${kinds.join(', ')}) names no reason for ${missing.join(', ')}` });
     const extra = reasons.filter((r) => KINDS.some((k) => k === r) && !kinds.includes(r as PosixKind));
     if (extra.length > 0) problems.push({ file: rel, problem: `names reason${extra.length > 1 ? 's' : ''} ${extra.join(', ')} its source does not carry` });
-    const stillImported = vitestNames(source).filter((n) => n === 'describe' || n === 'it');
+    const imported = vitestImport(source);
+    if (imported.namespace) problems.push({ file: rel, problem: 'imports vitest as a namespace beside the helper, so the helper cannot skip the file' });
+    if (imported.default) problems.push({ file: rel, problem: 'imports vitest as a default binding beside the helper, so the helper cannot skip the file' });
+    const stillImported = imported.names.filter((n) => n === 'describe' || n === 'it');
     if (stillImported.length > 0) problems.push({ file: rel, problem: `imports ${stillImported.join(' and ')} from vitest beside the helper, so the helper cannot skip the file` });
   }
   return { marked, problems };

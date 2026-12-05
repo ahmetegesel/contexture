@@ -8,3 +8,13 @@ describe('a marked suite', () => {
     expect(1 + 1).toBe(2);
   });
 });
+
+describe.concurrent('a concurrent marked suite', () => {
+  it('a concurrent POSIX case', () => {
+    expect(1 + 1).toBe(2);
+  });
+});
+
+it.fails('a marked failing case', () => {
+  expect(1 + 1).toBe(3);
+});

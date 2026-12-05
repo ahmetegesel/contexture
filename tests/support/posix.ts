@@ -32,6 +32,13 @@ type Chain = Record<string, Collector>;
 // rest chain through the skipped form so a generated title still names the reasons
 function skipped<T extends object>(target: T, skippedTarget: T, kinds: readonly PosixKind[]): T {
   const why = suffix(kinds);
+  const chainOf = (base: Collector, name: 'each' | 'for', cases: unknown): Collector => {
+    const run = (base as unknown as Record<string, (c: unknown) => Collector>)[name]!(cases);
+    return (title: unknown, ...rest: unknown[]) => {
+      const titled = typeof title === 'function' ? (arg: unknown) => `${(title as (a: unknown) => string)(arg)}${why}` : mark(title, kinds);
+      return run(titled as never, ...(rest as never[]));
+    };
+  };
   return new Proxy(target, {
     apply: (_target, _thisArg, args: unknown[]) => {
       const [title, ...rest] = args;
@@ -51,6 +58,17 @@ function skipped<T extends object>(target: T, skippedTarget: T, kinds: readonly 
             return chained(titled as never, ...(rest as never[]));
           };
         };
+      }
+      if (prop === 'concurrent' || prop === 'sequential' || prop === 'fails') {
+        const target = (skippedTarget as unknown as Record<string, unknown>)[String(prop)];
+        if (typeof target !== 'function') return Reflect.get(skippedTarget as object, prop, receiver);
+        const marked = (title: unknown, ...rest: unknown[]) => (target as Collector).call(skippedTarget, mark(title, kinds) as never, ...(rest as never[]));
+        const chains = marked as unknown as Record<string, unknown>;
+        for (const name of ['each', 'for'] as const) {
+          const method = (target as unknown as Record<string, unknown>)[name];
+          if (typeof method === 'function') chains[name] = (cases: unknown) => chainOf(target as Collector, name, cases);
+        }
+        return marked;
       }
       if (prop === 'todo') return Reflect.get(plain, prop, receiver);
       return Reflect.get(skippedTarget as object, prop, receiver);

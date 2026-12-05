@@ -52,7 +52,7 @@ function catalogExt(sb: string, name: string, extraManifest = ''): string {
 const configText = (sb: string): string => readFileSync(join(sb, '.contexture/config'), 'utf8');
 const loaderText = (sb: string): string => readFileSync(join(sb, 'AGENTS.md'), 'utf8');
 
-suite('ctx init: the fresh workspace', () => {
+suite('ctx init: the fresh workspace (Windows: ctx init lands in v0.91.0)', () => {
   it('writes the loader, the drawer, the configuration, the onboarding and the LF block, composes, installs the chosen extension, and boots', async () => {
     const sb = sandbox('init-fresh');
     catalogExt(sb, 'testext');
@@ -167,7 +167,7 @@ suite('ctx init: the fresh workspace', () => {
   });
 });
 
-suite('ctx init: the guards', () => {
+suite('ctx init: the guards (Windows: ctx init lands in v0.91.0)', () => {
   it('refuses inside an enclosing drawer naming it', async () => {
     const root = sandbox('init-enclosing');
     const drawer = join(root, 'drawer');
@@ -260,7 +260,7 @@ suite('ctx init: the guards', () => {
   });
 });
 
-suite('ctx init: the flags and the pause', () => {
+suite('ctx init: the flags and the pause (Windows: ctx init lands in v0.91.0)', () => {
   it('--dry-run prints the plan and writes nothing', async () => {
     const sb = sandbox('init-dry');
     await exec(NATIVE_BINARY, ['--version'], { cwd: sb });
