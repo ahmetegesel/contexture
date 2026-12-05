@@ -1,9 +1,22 @@
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
+import { plantShellRuntime, shellEra } from '../support/shell-era';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 
@@ -219,20 +232,245 @@ describe('ctx migrate: the refusals', () => {
     }
   });
 
-  it('serves a shell-era drawer to ctx migrate alone: the dry run plans it, a run stops at the format 0 step', async () => {
-    const sb = stage('posix', 'migrate-shell');
-    put(join(sb, '.contexture/ctx'), '#!/bin/sh\n', 0o755);
+  it('serves a shell-era drawer to ctx migrate alone', async () => {
+    const sb = await shellEra('migrate-shell-serve');
+    plantShellRuntime(sb);
+    expect(lstatSync(join(sb, '.contexture/ctx')).isFile()).toBe(true);
+    expect(config(sb)).not.toContain('record.format');
     const writes = await run(sb, ['unit', 'list']);
     expect(writes.code).toBe(1);
     expect(writes.stderr).toContain('shell-era drawer (record format 0)');
     expect(writes.stderr).toContain('ctx migrate');
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);
-    expect(dry.stdout).toContain('step format-0: [not built in this ctx yet]');
-    expect(dry.stdout).toContain('dry run: 1 step, nothing written');
+    expect(dry.stdout).toContain('step format-0: accept the last in-drawer release (v0.89.1)');
+  });
+});
+
+const probeSource = (sb: string): string => join(sb, 'sources/probe');
+const probeModule = (sb: string): string => join(sb, '.contexture/extensions/modules/probe');
+
+function writeProbe(sb: string, needs = false): void {
+  const src = probeSource(sb);
+  mkdirSync(join(src, '.contexture/extensions/modules/probe/scripts'), { recursive: true });
+  mkdirSync(join(src, 'hooks'), { recursive: true });
+  writeFileSync(
+    join(src, 'manifest'),
+    `# summary: the migrate probe\n# kind: feature\n# version: 0.1.0\n# part: module modules/probe\n${needs ? '# needs: migrate-no-such-program\n' : ''}`,
+  );
+  writeFileSync(
+    join(src, '.contexture/extensions/modules/probe/module'),
+    '# summary: the migrate probe module\n# command: probe scripts/probe\n# command: probe-ping scripts/ping\n',
+  );
+  writeFileSync(join(src, '.contexture/extensions/modules/probe/data'), 'root: .contexture/probe\nkey: <id>\n');
+  for (const p of ['probe', 'ping']) {
+    const at = join(src, `.contexture/extensions/modules/probe/scripts/${p}`);
+    writeFileSync(at, `#!/bin/sh\nprintf '${p}\\n'\n`);
+    chmodSync(at, 0o755);
+  }
+  const hook = join(src, 'hooks/install');
+  writeFileSync(hook, '#!/bin/sh\nprintf ran > "$CTX_ROOT/.contexture/tmp/probe-hook"\n');
+  chmodSync(hook, 0o755);
+}
+
+async function installProbe(sb: string): Promise<void> {
+  const r = await run(sb, ['extension', 'install', './sources/probe']);
+  expect(r.code, r.stderr).toBe(0);
+}
+
+async function putProbeData(sb: string): Promise<void> {
+  const r = await exec(CTX, ['_data', 'put', 'probe1'], {
+    cwd: sb,
+    input: 'kept\n',
+    env: { CTX_MODULE: 'probe', CTX_MODULE_DIR: probeModule(sb) },
+  });
+  expect(r.code, r.stderr).toBe(0);
+}
+
+function firstLine(path: string): string {
+  return readFileSync(path, 'utf8').split('\n')[0]!;
+}
+
+function replaceLine(path: string, from: string, to: string): void {
+  const body = readFileSync(path, 'utf8');
+  expect(body).toContain(from);
+  writeFileSync(path, body.replace(from, to));
+}
+
+describe('ctx migrate: the format 0 shell-era step', () => {
+  it('migrates a v0.89.1 drawer built from its tag: the runtime copies go, the extensions reinstall with their data, and the drawer boots', async () => {
+    const sb = await shellEra('migrate-shell-full');
+    const unit = await run(sb, ['unit', 'bootstrap', 'u1', 'the shell era probe']);
+    expect(unit.code, unit.stderr).toBe(0);
+    appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
+    mkdirSync(join(sb, '.contexture/docs/probe'), { recursive: true });
+    writeFileSync(join(sb, '.contexture/docs/probe/probe.md'), '# probe\n\nA doc kept across the migration.\n');
+    cpSync(join(sb, '.contexture/catalog/git'), join(sb, 'sources/git'), { recursive: true });
+    writeProbe(sb);
+    await installProbe(sb);
+    await putProbeData(sb);
+    expect(existsSync(join(sb, '.contexture/tmp/probe-hook'))).toBe(true);
+    rmSync(join(sb, '.contexture/tmp/probe-hook'), { force: true });
+    replaceLine(join(sb, '.contexture/config'), 'extension.git: git', 'extension.git: ./sources/git');
+    replaceLine(
+      join(sb, '.contexture/config'),
+      'extension.docs-discipline: docs-discipline',
+      'package.docs-discipline: docs-discipline',
+    );
+    writeFileSync(join(sb, '.gitattributes'), '* text=auto\n*.sh text eol=lf\n');
+    plantShellRuntime(sb);
+
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('ctx migrate: plan (shell-era drawer v0.89.1, record format 0, written by no ctx yet)');
+    expect(dry.stdout).toContain('step format-0: accept the last in-drawer release (v0.89.1)');
+    expect(dry.stdout).toContain('runtime: back up and remove');
+    expect(dry.stdout).toContain('package lines: 1 rewritten as extension lines');
+    expect(dry.stdout).toContain('extensions: 6 installed reinstalled from their sources');
+    expect(dry.stdout).toContain('loaders: 1 rewritten to ctx compose');
+    expect(dry.stdout).toContain('LF block: seed once, last');
+    expect(dry.stdout).toContain('step pointer-rewrite: 1 old pointer');
+    expect(dry.stdout).toContain('dry run: 2 steps, nothing written');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+
     const real = await run(sb, ['migrate']);
-    expect(real.code).toBe(2);
-    expect(real.stderr).toContain('the format 0 step is not built into this ctx yet');
-    expect(real.stderr).toContain('ERR_CAPABILITY_UNSUPPORTED');
+    expect(real.code, real.stderr).toBe(0);
+    expect(real.stderr).not.toContain('error');
+    expect(real.stdout).toContain('migrated: 2 steps; record.format 1, written by ctx');
+    expect(real.stdout).toContain('format-0 extensions: 6 reinstalled, 0 left uninstalled for an unmet need');
+    expect(real.stdout).toContain('format-0 loaders: 1 rewritten to ctx compose');
+
+    const cfg = config(sb);
+    expect(cfg).not.toContain('package.');
+    expect(cfg).toContain('extension.docs-discipline: ahmetegesel/contexture/extensions/docs-discipline@v0.89.1');
+    expect(cfg).toContain('extension.git: ./sources/git');
+    expect(cfg).toContain('extension.probe: ./sources/probe');
+    expect(cfg).toContain('record.format: 1');
+    expect(cfg).toContain('record.written-by: ');
+
+    expect(existsSync(join(sb, '.contexture/ctx'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/catalog'))).toBe(false);
+    const tool = join(sb, '.contexture/storage/scripts/store-clear');
+    expect(lstatSync(tool).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(tool)).toBe(CTX);
+    expect(readFileSync(join(sb, 'AGENTS.md'), 'utf8')).not.toContain('.contexture/ctx');
+    expect(readFileSync(join(sb, 'AGENTS.md'), 'utf8')).toContain('ctx compose');
+    expect(firstLine(join(sb, 'AGENTS.md'))).toContain('# contexture v');
+
+    const attrs = readFileSync(join(sb, '.gitattributes'), 'utf8');
+    expect(attrs.split('# contexture: begin LF line endings').length - 1).toBe(1);
+    expect(attrs).toContain('* text=auto\n*.sh text eol=lf\n');
+
+    expect(readFileSync(journal(sb), 'utf8')).toContain('REF: "unit#u1/entry/old"');
+    expect(readFileSync(join(sb, '.contexture/docs/probe/probe.md'), 'utf8')).toContain('A doc kept');
+    expect(existsSync(join(sb, '.contexture/tmp/probe-hook'))).toBe(false);
+    expect(readFileSync(join(sb, '.contexture/probe/probe1'), 'utf8')).toBe('kept\n');
+    expect(readFileSync(join(sb, '.contexture/extensions/.state/probe.files'), 'utf8')).toContain('version 0.1.0');
+
+    const made = backups(sb);
+    expect(made.length).toBe(1);
+    const kept = join(sb, '.contexture/backups', made[0]!);
+    expect(readFileSync(join(kept, 'runtime/.contexture/ctx')).length).toBeGreaterThan(0);
+    expect(readFileSync(join(kept, 'root/AGENTS.md'), 'utf8')).toContain('.contexture/ctx');
+    expect(readFileSync(join(kept, 'files/u1/journal.md'), 'utf8')).toContain('REF: "journal#old"');
+
+    expect((await run(sb, ['unit', 'list'])).code).toBe(0);
+    expect((await run(sb, ['compose', '--check'])).code).toBe(0);
+    const again = await run(sb, ['migrate', '--dry-run']);
+    expect(again.code).toBe(0);
+    expect(again.stdout).toContain('nothing to migrate, nothing written');
+  });
+
+  it('accepts the whole v0.89 line, v0.89.0 as well as the v0.89.1 patch', async () => {
+    const sb = await shellEra('migrate-shell-line');
+    writeFileSync(join(sb, 'AGENTS.md'), readFileSync(join(sb, 'AGENTS.md'), 'utf8').replace('v0.89.1', 'v0.89.0'));
+    writeFileSync(join(sb, '.contexture/laws/core.md'), readFileSync(join(sb, '.contexture/laws/core.md'), 'utf8').replace('v0.89.1', 'v0.89.0'));
+    plantShellRuntime(sb);
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('ctx migrate: plan (shell-era drawer v0.89.0, record format 0');
+    expect(dry.stdout).toContain('official catalog at v0.89.0');
+  });
+
+  it('refuses an older drawer, naming its release Updating guide, and writes nothing', async () => {
+    const sb = await shellEra('migrate-shell-older');
+    writeFileSync(join(sb, 'AGENTS.md'), readFileSync(join(sb, 'AGENTS.md'), 'utf8').replace('v0.89.1', 'v0.88.0'));
+    writeFileSync(join(sb, '.contexture/laws/core.md'), readFileSync(join(sb, '.contexture/laws/core.md'), 'utf8').replace('v0.89.1', 'v0.88.0'));
+    plantShellRuntime(sb);
+    const before = treeState(join(sb, '.contexture'));
+    for (const args of [['migrate', '--dry-run'], ['migrate']]) {
+      const r = await run(sb, args);
+      expect(r.code, args.join(' ')).toBe(1);
+      expect(r.stderr).toContain('the drawer is contexture v0.88.0');
+      expect(r.stderr).toContain('the format 0 step accepts only the last in-drawer release (the v0.89 line)');
+      expect(r.stderr).toContain('v0.88.0 Updating guide (docs/adoption.md#updating at v0.88.0)');
+      expect(r.stderr).toContain('ERR_CAPABILITY_UNSUPPORTED');
+    }
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(existsSync(join(sb, '.contexture/ctx'))).toBe(true);
+  });
+
+  it('leaves an extension with an unmet need uninstalled, its data kept and named', async () => {
+    const sb = await shellEra('migrate-shell-unmet');
+    writeProbe(sb);
+    await installProbe(sb);
+    await putProbeData(sb);
+    writeProbe(sb, true);
+    plantShellRuntime(sb);
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('format-0 extensions: 5 reinstalled, 1 left uninstalled for an unmet need');
+    expect(r.stdout).toContain('format-0 extension probe at 0.1.0: left uninstalled, its data kept: an unmet need');
+    expect(existsSync(join(sb, '.contexture/extensions/.state/probe.files'))).toBe(false);
+    expect(existsSync(probeModule(sb))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/.state/retained/probe'))).toBe(true);
+    expect(readFileSync(join(sb, '.contexture/probe/probe1'), 'utf8')).toBe('kept\n');
+    expect(config(sb)).toContain('extension.probe: ./sources/probe');
+    expect((await run(sb, ['unit', 'list'])).code).toBe(0);
+  });
+
+  it('resumes an interrupted format 0 step from its marker', async () => {
+    const sb = await shellEra('migrate-shell-resume');
+    plantShellRuntime(sb);
+    const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'format-0-mid' });
+    expect(first.code).toBe(1);
+    expect(first.stderr).toContain('stopped inside the format 0 step');
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state/shell-era'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/ctx'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/catalog'))).toBe(true);
+    const second = await run(sb, ['migrate']);
+    expect(second.code, second.stderr).toBe(0);
+    expect(second.stdout).toContain('resuming from the last stamped step');
+    expect(second.stdout).toContain('format-0 loaders: 1 rewritten to ctx compose');
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
+    expect(config(sb)).toContain('record.format: 1');
+  });
+
+  it('seeds the LF block once when absent, keeps an existing block whole, and refuses a half block', async () => {
+    const absent = await shellEra('migrate-shell-lf-absent');
+    writeFileSync(join(absent, '.gitattributes'), 'root text=auto\n');
+    plantShellRuntime(absent);
+    expect((await run(absent, ['migrate'])).code).toBe(0);
+    const seeded = readFileSync(join(absent, '.gitattributes'), 'utf8');
+    expect(seeded.startsWith('root text=auto\n# contexture: begin LF line endings\n')).toBe(true);
+
+    const whole = await shellEra('migrate-shell-lf-whole');
+    const block = readFileSync(join(absent, '.gitattributes'), 'utf8').split('\n').filter((l) => l.startsWith('# contexture:') || l.startsWith('.contexture/') || l.startsWith('/AGENTS') || l.startsWith('/CLAUDE') || l.startsWith('/GEMINI')).join('\n');
+    writeFileSync(join(whole, '.gitattributes'), `root text=auto\n${block}\n`);
+    plantShellRuntime(whole);
+    expect((await run(whole, ['migrate'])).code).toBe(0);
+    expect(readFileSync(join(whole, '.gitattributes'), 'utf8')).toBe(`root text=auto\n${block}\n`);
+
+    const half = await shellEra('migrate-shell-lf-half');
+    writeFileSync(join(half, '.gitattributes'), 'root text=auto\n# contexture: begin LF line endings\n');
+    plantShellRuntime(half);
+    const before = treeState(join(half, '.contexture'));
+    const r = await run(half, ['migrate']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('.gitattributes holds the LF block');
+    expect(r.stderr).toContain('begin line without its end line');
+    expect(treeState(join(half, '.contexture'))).toBe(before);
+    expect(existsSync(join(half, '.contexture/ctx'))).toBe(true);
   });
 });

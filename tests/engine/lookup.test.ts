@@ -62,7 +62,7 @@ describe('the shared drawer lookup', () => {
 });
 
 describe('the format gate', () => {
-  it('serves a format 0 drawer to ctx migrate alone, its format 0 step planned and refused', async () => {
+  it('serves a format 0 drawer to ctx migrate alone, its format 0 step planned', async () => {
     const sb = stage('posix', 'lookup-format-zero');
     put(join(sb, '.contexture/ctx'), '#!/bin/sh\n', 0o755);
     const help = await run(sb, ['help']);
@@ -71,10 +71,7 @@ describe('the format gate', () => {
     expect(help.stderr).toContain('ctx migrate');
     const plan = await run(sb, ['migrate', '--dry-run']);
     expect([plan.code, plan.stderr]).toEqual([0, '']);
-    expect(plan.stdout).toContain('step format-0: [not built in this ctx yet]');
-    const migrate = await run(sb, ['migrate']);
-    expect(migrate.code).toBe(2);
-    expect(migrate.stderr).toContain('format 0 step is not built into this ctx yet');
+    expect(plan.stdout).toContain('step format-0: accept the last in-drawer release (v0.89.1)');
     const version = await run(sb, ['--version']);
     expect(version.code).toBe(0);
   });
