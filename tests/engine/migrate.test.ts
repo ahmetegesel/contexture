@@ -586,7 +586,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
 });
 
 describe('ctx migrate: the format 0 shell-era step', () => {
-  it('migrates a v0.89.1 drawer built from its tag: the runtime copies go, the extensions reinstall with their data, and the drawer boots', async () => {
+  it('migrates a v0.89.1 drawer built from its release or its tag: the runtime copies go, the extensions reinstall with their data, and the drawer boots', async () => {
     const sb = await shellEra('migrate-shell-full');
     const release = shellRelease(sb);
     if (release) {
