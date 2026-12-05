@@ -32,7 +32,9 @@ describe.concurrent('ctx extension guide: the built-in authoring text in layers'
     expect((await guide(sb, 'names')).stdout).not.toContain('bookmarks-bookmarks');
     expect((await guide(sb, 'names')).stdout).toContain("A module's own law lives beside its module");
     expect((await guide(sb, 'names')).stdout).toContain('notes. and con pass the module name rule and can fail on Windows');
-    expect((await guide(sb, 'blocks')).stdout).toContain('upgrade is reserved for ctx migrate');
+    expect((await guide(sb, 'blocks')).stdout).toContain(
+      "upgrade runs in ctx migrate when the module's data-format rises",
+    );
     expect((await guide(sb, 'docs')).stdout).toContain('docs/modules.md');
     expect(treeState(sb)).toBe(before);
   });
@@ -46,6 +48,8 @@ describe.concurrent('ctx extension guide: the built-in authoring text in layers'
     expect(formats).toContain('# part: rhythms rhythms');
     expect(formats).toContain('usage: ctx bookmarks add bulk <file>');
     expect(formats).toContain('# part: driver storage/drivers/<name>');
+    expect(formats).toContain('# hook: upgrade scripts/upgrade');
+    expect(formats).toContain('ctx migrate compares the manifest');
     expect(formats).toContain('writes only inside its scratch');
   });
 

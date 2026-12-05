@@ -92,14 +92,17 @@ fn the_reader_answers_each_field_and_each_file_refusal() {
         &ws,
         "modules",
         "full",
-        "# summary: the full module\n# version: 1.0.0\n# command: hi ./bin/hi --module {module}\n# hook: load-pre ./hooks/a\n# hook: close block ./hooks/b\n# filter: vitest awk -f {module}/filters/vitest.awk\n# data-format: 2\n# config: owner\n# description:\n# The preamble.\n",
+        "# summary: the full module\n# version: 1.0.0\n# command: hi ./bin/hi --module {module}\n# hook: load-pre ./hooks/a\n# hook: close block ./hooks/b\n# hook: upgrade ./hooks/up\n# filter: vitest awk -f {module}/filters/vitest.awk\n# data-format: 2\n# config: owner\n# description:\n# The preamble.\n",
         &[("config", "mode: optional string\n", 0o644)],
     );
     let file = full.join("module");
     let f = file.to_str().unwrap();
     for (field, want) in [
         ("commands", "hi ./bin/hi --module {module}\n"),
-        ("hooks", "load-pre ./hooks/a\nclose block ./hooks/b\n"),
+        (
+            "hooks",
+            "load-pre ./hooks/a\nclose block ./hooks/b\nupgrade ./hooks/up\n",
+        ),
         ("filters", "vitest awk -f {module}/filters/vitest.awk\n"),
         ("data-format", "2\n"),
         ("config", "owner\n"),

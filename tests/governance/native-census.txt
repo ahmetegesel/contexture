@@ -423,6 +423,9 @@ write	overlay	base/crates/engine/src/migrate.rs	a shell era runtime copy removed
 write	overlay	base/crates/engine/src/migrate.rs	the vendored catalog copy removed after the reinstalls read it, unless a workspace catalog keeps it	if lstat(&at).is_some() && !remove_tree(&at) {
 write	overlay	base/crates/engine/src/migrate.rs	the LF block seeded into the workspace's .gitattributes through ctx init's function	if std::fs::write(path_of(&lf), bytes).is_err() {
 write	overlay	base/crates/engine/src/migrate.rs	a root loader or the staged loader rewritten to the machine loader's ctx compose	if std::fs::write(path_of(at), crate::init::machine_loader()).is_err() {
+write	overlay	base/crates/engine/src/migrate.rs	the install record's data-format line stamped through a temp and moved over the old record	if std::fs::write(path_of(&tmp), &out).is_err() || ctx_storage::sys::replace(&tmp, file).is_err() {
+write	backups	base/crates/engine/src/migrate.rs	one upgraded module's namespace written whole under the migration backup before its upgrade hook runs	if std::fs::write(path_of(&at), &value).is_err() {
+write	backups	base/crates/engine/src/migrate.rs	the upgraded module's backup folder, made even when its namespace holds no key	if !wrote && !is_dir(dir) && !mkdir_p(dir) {
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's folder, the drawer's lock folder (writer::locked)	let dir = q(&[ctx, b"/tmp/locks"]);
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)",
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock config.lock, its one name (writer::locked)	let lock = q(&[&dir, b"/config.lock"]);

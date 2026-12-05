@@ -85,9 +85,13 @@ the official catalog at the drawer's release tag, reinstalls the installed exten
 their sources with their data kept and leaves an unmet one uninstalled with its data kept and
 named, rewrites the root loaders and the staged loader to ctx compose, seeds the LF block once
 through ctx init's function, and recomposes. An older drawer is refused, naming its release's
-Updating guide. On a run it backs the changed data up, holds the storage layer's moving freeze,
-and stamps each completed step, so an interrupted run resumes from its last stamped step. A
-drawer newer than this ctx refuses, naming the ctx that wrote it.
+Updating guide. A current drawer's installed modules are compared too: a module whose manifest's
+'# data-format: <n>' is higher than its install record's line runs its '# hook: upgrade <program>'
+after the backup, under the module's own tag and folder, and the record takes the new number; a
+lower number refuses naming both, and a rise with no upgrade hook refuses. On a run it backs the
+changed data up, holds the storage layer's moving freeze, and stamps each completed step, so an
+interrupted run resumes from its last stamped step. A drawer newer than this ctx refuses, naming
+the ctx that wrote it.
 
 options:
   --dry-run    print the plan and each step's changes, writing nothing
@@ -106,6 +110,7 @@ enum Step {
     PointerRewrite,
     FormatZero,
     RecordFormat,
+    ExtensionFormats,
 }
 
 impl Step {
@@ -115,6 +120,7 @@ impl Step {
             Step::PointerRewrite => b"pointer-rewrite",
             Step::FormatZero => b"format-0",
             Step::RecordFormat => b"record-format",
+            Step::ExtensionFormats => b"extension-data-format",
         }
     }
 }
@@ -182,6 +188,19 @@ struct Shell {
     catalog_keep: bool,
 }
 
+/// One installed module whose data format the manifest and the install record disagree on: a
+/// higher manifest number runs the module's upgrade hook after the backup, a missing record line
+/// only writes the number the manifest declares.
+struct ExtFormat {
+    /// the installed extension's record file
+    file: Vec<u8>,
+    /// the installed module name and folder
+    module: Vec<u8>,
+    recorded: Option<Vec<u8>>,
+    declared: Vec<u8>,
+    upgrade: bool,
+}
+
 /// The plan: the units seen, the units in the deprecated root, the artifacts to rewrite, the
 /// stamped version found, the steps in order, and the shell era step's detail.
 struct Plan {
@@ -193,6 +212,7 @@ struct Plan {
     written: Option<Vec<u8>>,
     steps: Vec<Step>,
     shell: Option<Shell>,
+    formats: Vec<ExtFormat>,
 }
 
 impl Plan {
@@ -351,6 +371,125 @@ fn root_presence(root: &[u8], unit: &[u8]) -> (bool, bool) {
     )
 }
 
+fn number(v: &[u8]) -> Option<u64> {
+    if v.is_empty() || !v.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    std::str::from_utf8(v).ok()?.parse().ok()
+}
+
+/// The installed modules whose manifest's `# data-format:` differs from their install record's
+/// line: a higher number is the upgrade step, a lower one refuses before any write, and a record
+/// with no line takes the number the manifest declares. A shell-era drawer's extensions are
+/// reinstalled by the format 0 step, whose fresh records carry the current numbers, so this reads
+/// a current-format drawer alone.
+fn plan_formats(d: &Drawer) -> Result<Vec<ExtFormat>, i32> {
+    let mut out = Vec::new();
+    for ext in installed_names(d) {
+        let file = q(&[&d.dir, b"/extensions/.state/", &ext, b".files"]);
+        let body = std::fs::read(path_of(&file)).unwrap_or_default();
+        let mut recorded: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut modules: Vec<Vec<u8>> = Vec::new();
+        for raw in body.split(|&c| c == b'\n') {
+            let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+            let f: Vec<&[u8]> = line
+                .split(|&c| c == b' ' || c == b'\t')
+                .filter(|w| !w.is_empty())
+                .collect();
+            if f.len() == 3 && f[0] == b"module" {
+                if !modules.iter().any(|m| m == f[1]) {
+                    modules.push(f[1].to_vec());
+                }
+            } else if f.len() == 3 && f[0] == b"data-format" {
+                recorded.push((f[1].to_vec(), f[2].to_vec()));
+            }
+        }
+        for module in modules {
+            let mf = q(&[&d.dir, b"/extensions/modules/", &module, b"/module"]);
+            let Ok(m) = crate::discovery::manifest(&mf) else {
+                continue;
+            };
+            if m.data_format.is_empty() {
+                continue;
+            }
+            let old = recorded
+                .iter()
+                .find(|(name, _)| name == &module)
+                .map(|(_, n)| n.clone());
+            let declared = m.data_format;
+            let Some(new) = number(&declared) else {
+                continue;
+            };
+            let Some(held) = &old else {
+                out.push(ExtFormat {
+                    file: file.clone(),
+                    module,
+                    recorded: None,
+                    declared,
+                    upgrade: false,
+                });
+                continue;
+            };
+            let Some(current) = number(held) else {
+                return Err(refuse_now(
+                    2,
+                    b"ERR_STORAGE_READ",
+                    &q(&[
+                        b"the install record of '",
+                        &ext,
+                        b"' holds a malformed data-format '",
+                        held,
+                        b"' for module '",
+                        &module,
+                        b"'",
+                    ]),
+                ));
+            };
+            if new < current {
+                return Err(refuse_now(
+                    1,
+                    TRANSITION,
+                    &q(&[
+                        b"module '",
+                        &module,
+                        b"' declares data format ",
+                        &declared,
+                        b" but its install record reads ",
+                        held,
+                        b"; a data format never goes down (restore the number or raise it)",
+                    ]),
+                ));
+            }
+            if new == current {
+                continue;
+            }
+            if !m.hooks.iter().any(|h| h.point == b"upgrade") {
+                return Err(refuse_now(
+                    1,
+                    TRANSITION,
+                    &q(&[
+                        b"module '",
+                        &module,
+                        b"' declares data format ",
+                        &declared,
+                        b" but its install record reads ",
+                        held,
+                        b", and it carries no '# hook: upgrade' line; declare the hook or restore the number",
+                    ]),
+                ));
+            }
+            out.push(ExtFormat {
+                file: file.clone(),
+                module,
+                recorded: old,
+                declared,
+                upgrade: true,
+            });
+        }
+    }
+    Ok(out)
+}
+
 fn plan(store: &Store, d: &Drawer, state: &State) -> Result<Plan, i32> {
     let keys = collect_keys(store)?;
     let mut root_units: Vec<Vec<u8>> = Vec::new();
@@ -429,6 +568,14 @@ fn plan(store: &Store, d: &Drawer, state: &State) -> Result<Plan, i32> {
             steps.push(Step::RecordFormat);
         }
     }
+    let formats = if shell.is_none() {
+        plan_formats(d)?
+    } else {
+        Vec::new()
+    };
+    if !formats.is_empty() {
+        steps.push(Step::ExtensionFormats);
+    }
     Ok(Plan {
         units: keys.units,
         root_units,
@@ -438,6 +585,7 @@ fn plan(store: &Store, d: &Drawer, state: &State) -> Result<Plan, i32> {
         written,
         steps,
         shell,
+        formats,
     })
 }
 
@@ -624,6 +772,54 @@ fn print_plan(p: &Plan) {
                         b")\n",
                     ]),
                 );
+            }
+            Step::ExtensionFormats => {
+                let upgrades = p.formats.iter().filter(|f| f.upgrade).count();
+                put(
+                    To::Out,
+                    &q(&[
+                        b"  step extension-data-format: ",
+                        p.formats.len().to_string().as_bytes(),
+                        b" module",
+                        if p.formats.len() == 1 {
+                            &b""[..]
+                        } else {
+                            &b"s"[..]
+                        },
+                        b" (",
+                        upgrades.to_string().as_bytes(),
+                        b" upgrade",
+                        if upgrades == 1 { &b""[..] } else { &b"s"[..] },
+                        b")\n",
+                    ]),
+                );
+                for f in &p.formats {
+                    match &f.recorded {
+                        Some(old) if f.upgrade => put(
+                            To::Out,
+                            &q(&[
+                                b"    ",
+                                &f.module,
+                                b": data format ",
+                                old,
+                                b" -> ",
+                                &f.declared,
+                                b", its '# hook: upgrade' runs after a backup\n",
+                            ]),
+                        ),
+                        Some(_) => {}
+                        None => put(
+                            To::Out,
+                            &q(&[
+                                b"    ",
+                                &f.module,
+                                b": data format ",
+                                &f.declared,
+                                b" (its record line is written)\n",
+                            ]),
+                        ),
+                    }
+                }
             }
         }
     }
@@ -1606,6 +1802,18 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
         manifest.extend_from_slice(b" ");
         manifest.extend_from_slice(step.id());
     }
+    for f in &p.formats {
+        if f.upgrade {
+            manifest.extend_from_slice(&q(&[
+                b"\nextension: ",
+                &f.module,
+                b" data-format ",
+                f.recorded.as_deref().unwrap_or(b""),
+                b" -> ",
+                &f.declared,
+            ]));
+        }
+    }
     manifest.push(b'\n');
     if std::fs::write(path_of(&q(&[&dir, b"/MANIFEST"])), manifest).is_err() {
         return Err(refuse_now(
@@ -1624,6 +1832,13 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
                 b"cannot back the workspace configuration up",
             ));
         }
+    }
+    for f in &p.formats {
+        if !f.upgrade {
+            continue;
+        }
+        let at = q(&[&dir, b"/extensions/", &f.module]);
+        backup_namespace(&d.root, &f.module, &at)?;
     }
     if let Some(shell) = &p.shell {
         let rt = q(&[&dir, b"/runtime"]);
@@ -1718,6 +1933,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             Step::PointerRewrite,
             Step::FormatZero,
             Step::RecordFormat,
+            Step::ExtensionFormats,
         ] {
             if let Some(stamp) = state.stamped(step) {
                 put(
@@ -1755,7 +1971,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             ]));
         }
     }
-    let freeze = if p.has_record_steps()
+    let mut freeze = if p.has_record_steps()
         || freeze_line
             .as_deref()
             .is_some_and(|l| l.starts_with(b"stale"))
@@ -1809,6 +2025,21 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             Step::PointerRewrite => pointer_rewrite(d, store, &p),
             Step::FormatZero => format_zero(d, &p, &backup_dir, &state),
             Step::RecordFormat => record_format(d, &p),
+            Step::ExtensionFormats => {
+                // The hook writes its module's data through the store, so the moving freeze is
+                // released first; the core steps it guarded are done.
+                if let Some(mut f) = freeze.take() {
+                    if f.release() {
+                        put(
+                            To::Out,
+                            b"ctx migrate: storage freeze released before the extension upgrade hooks\n",
+                        );
+                    } else {
+                        warn(b"the storage freeze could not be released; the next run clears the dead marker");
+                    }
+                }
+                extension_formats(d, &p, &backup_dir)
+            }
         };
         if outcome != 0 {
             put(
@@ -1978,6 +2209,180 @@ fn record_format(d: &Drawer, p: &Plan) -> i32 {
             b")\n",
         ]),
     );
+    0
+}
+
+/// One install record's `data-format <module> <n>` line set to the new number, the other lines
+/// byte for byte; a record with no line for the module gains one.
+fn stamp_record(file: &[u8], module: &[u8], n: &[u8]) -> Result<(), i32> {
+    let Ok(body) = std::fs::read(path_of(file)) else {
+        return Err(refuse_now(
+            2,
+            b"ERR_STORAGE_READ",
+            &q(&[
+                b"cannot read the install record '",
+                file,
+                b"' to stamp its data format",
+            ]),
+        ));
+    };
+    let mut out = Vec::new();
+    let mut done = false;
+    for raw in body.split_inclusive(|&c| c == b'\n') {
+        let line = raw.strip_suffix(b"\n").unwrap_or(raw);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let f: Vec<&[u8]> = line
+            .split(|&c| c == b' ' || c == b'\t')
+            .filter(|w| !w.is_empty())
+            .collect();
+        if f.len() == 3 && f[0] == b"data-format" && f[1] == module {
+            out.extend_from_slice(&q(&[b"data-format ", module, b" ", n, b"\n"]));
+            done = true;
+        } else {
+            out.extend_from_slice(raw);
+        }
+    }
+    if !done {
+        out.extend_from_slice(&q(&[b"data-format ", module, b" ", n, b"\n"]));
+    }
+    let tmp = q(&[file, b".tmp"]);
+    if std::fs::write(path_of(&tmp), &out).is_err()
+        || ctx_storage::sys::replace(&tmp, file).is_err()
+    {
+        return Err(refuse_now(
+            2,
+            WRITE,
+            &q(&[b"cannot write the install record '", file, b"'"]),
+        ));
+    }
+    Ok(())
+}
+
+/// One module's namespace written whole under the backup: every key and its raw value, the
+/// relative path under the module's folder. A list or read failure stops before the hook.
+fn backup_namespace(root: &[u8], module: &[u8], dir: &[u8]) -> Result<(), i32> {
+    let store = Store::open(root, module);
+    let keys = match store.list(b"") {
+        Ok(k) => k,
+        Err(f) => {
+            return Err(relay(
+                &q(&[b"cannot list the keys of module '", module, b"'"]),
+                &f,
+            ))
+        }
+    };
+    let mut wrote = false;
+    for key in keys {
+        if key.is_empty() {
+            continue;
+        }
+        let value = match store.get(&key) {
+            Ok(Some(v)) => v,
+            Ok(None) => continue,
+            Err(f) => {
+                return Err(relay(
+                    &q(&[b"cannot read '", &key, b"' for the extension backup"]),
+                    &f,
+                ))
+            }
+        };
+        let at = q(&[dir, b"/", &key]);
+        if !ensure_parent(&at) {
+            return Err(refuse_now(
+                2,
+                WRITE,
+                b"cannot create a folder for the extension backup",
+            ));
+        }
+        if std::fs::write(path_of(&at), &value).is_err() {
+            return Err(refuse_now(2, WRITE, &q(&[b"cannot back '", &key, b"' up"])));
+        }
+        wrote = true;
+    }
+    if !wrote && !is_dir(dir) && !mkdir_p(dir) {
+        return Err(refuse_now(
+            2,
+            WRITE,
+            b"cannot create the extension backup folder",
+        ));
+    }
+    Ok(())
+}
+
+/// The extension data format step: each module's upgrade hook runs once its namespace is backed
+/// up, under its own installed name and folder, and a failure stops the run before the record
+/// takes the number, so the next run repeats it. A record with no line for a declaring module
+/// only writes the number, no hook.
+fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8]) -> i32 {
+    for f in &p.formats {
+        if !f.upgrade {
+            if let Err(rc) = stamp_record(&f.file, &f.module, &f.declared) {
+                return rc;
+            }
+            put(
+                To::Out,
+                &q(&[
+                    b"  extension-data-format: ",
+                    &f.module,
+                    b" recorded at ",
+                    &f.declared,
+                    b"\n",
+                ]),
+            );
+            continue;
+        }
+        let old = f.recorded.clone().unwrap_or_default();
+        put(
+            To::Out,
+            &q(&[
+                b"  extension-data-format: ",
+                &f.module,
+                b" data format ",
+                &old,
+                b" -> ",
+                &f.declared,
+                b"; its upgrade hook runs after the backup under ",
+                backup_dir,
+                b"/extensions/",
+                &f.module,
+                b"\n",
+            ]),
+        );
+        let nd = q(&[&d.dir, b"/extensions/modules/", &f.module]);
+        let rc = crate::hooks::run_upgrade(d, &f.module, &nd);
+        if rc != 0 {
+            return refuse_now(
+                1,
+                TRANSITION,
+                &q(&[
+                    b"the upgrade hook of module '",
+                    &f.module,
+                    b"' failed (rc ",
+                    rc.to_string().as_bytes(),
+                    b"); its data is backed up under ",
+                    backup_dir,
+                    b"/extensions/",
+                    &f.module,
+                    b", and the step is not stamped, so a rerun resumes",
+                ]),
+            );
+        }
+        if let Err(rc) = stamp_record(&f.file, &f.module, &f.declared) {
+            return rc;
+        }
+        put(
+            To::Out,
+            &q(&[
+                b"  extension-data-format: ",
+                &f.module,
+                b" upgraded to ",
+                &f.declared,
+                b"; the record reads ",
+                &f.declared,
+                b"\n",
+            ]),
+        );
+    }
     0
 }
 

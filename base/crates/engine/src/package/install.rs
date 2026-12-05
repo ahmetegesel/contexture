@@ -3068,6 +3068,37 @@ impl In {
         }
     }
 
+    /// Each installed module's data format, read from its manifest: the number the install record
+    /// already holds for that installed name wins, so a code update that raises the declaration
+    /// waits for ctx migrate's upgrade hook to move the data and stamp the new number.
+    fn data_formats(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let mut old: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        if self.have_record {
+            for r in &self.record {
+                if r.f.len() == 3 && r.f[0] == b"data-format" {
+                    old.push((r.f[1].clone(), r.f[2].clone()));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for (orig, installed) in &self.inames {
+            let manifest = q(&[&self.payload, b"/modules/", orig, b"/module"]);
+            let Ok(m) = crate::discovery::manifest(&manifest) else {
+                continue;
+            };
+            if m.data_format.is_empty() {
+                continue;
+            }
+            let n = old
+                .iter()
+                .find(|(name, _)| name == installed)
+                .map(|(_, n)| n.clone())
+                .unwrap_or_else(|| m.data_format.clone());
+            out.push((installed.clone(), n));
+        }
+        out
+    }
+
     fn record_text(&self, laws: &[Vec<u8>]) -> Vec<u8> {
         let mut b = q(&[
             b"package ",
@@ -3083,6 +3114,9 @@ impl In {
         }
         if !self.m.format.is_empty() {
             b.extend_from_slice(&q(&[b"format ", &self.m.format, b"\n"]));
+        }
+        for (module, n) in self.data_formats() {
+            b.extend_from_slice(&q(&[b"data-format ", &module, b" ", &n, b"\n"]));
         }
         let pin = env_bytes("CTX_PACKAGE_PIN");
         if !pin.is_empty() {

@@ -148,6 +148,20 @@ fn failed(point: &[u8], n: &[u8], label: &[u8], rc: i32, block: bool) -> Option<
     None
 }
 
+/// One module's own upgrade hook lines, run in manifest line order for ctx migrate: the module's
+/// installed name and folder in the environment as every module part hook carries them, the first
+/// nonzero answer returned so the migration stops before it stamps the new data format.
+pub(crate) fn run_upgrade(d: &Drawer, n: &[u8], nd: &[u8]) -> i32 {
+    for h in crate::program::lifecycle(nd, b"upgrade") {
+        let setup = |c: &mut Command| hook_env(c, d, n, nd, b"upgrade", &[], b"");
+        let rc = crate::program::run(nd, &h.program, &h.args, true, &setup);
+        if rc != 0 {
+            return rc;
+        }
+    }
+    0
+}
+
 fn run(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) -> i32 {
     let r = d.reserved();
     for n in scan(d, &r) {

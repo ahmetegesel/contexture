@@ -323,6 +323,188 @@ function replaceLine(path: string, from: string, to: string): void {
   writeFileSync(path, body.replace(from, to));
 }
 
+const upgraderSource = (sb: string): string => join(sb, 'sources/upgrader');
+const upgraderModule = (sb: string): string => join(sb, '.contexture/extensions/modules/upgrader');
+const upgraderMarker = (sb: string): string => join(sb, '.contexture/tmp/upgrader-ran');
+
+function writeUpgraderModule(format: number, hook: boolean): string {
+  return `# summary: the migrate upgrader module\n# command: upgrader-ping scripts/ping\n# data-format: ${format}\n${hook ? '# hook: upgrade sh {module}/scripts/upgrade\n' : ''}`;
+}
+
+function writeUpgrader(sb: string, format: number, hook = true): void {
+  const src = upgraderSource(sb);
+  const mod = join(src, '.contexture/extensions/modules/upgrader');
+  mkdirSync(join(mod, 'scripts'), { recursive: true });
+  writeFileSync(
+    join(src, 'manifest'),
+    '# summary: the migrate upgrader\n# kind: feature\n# version: 0.1.0\n# part: module modules/upgrader\n# needs: sh\n',
+  );
+  writeFileSync(join(mod, 'module'), writeUpgraderModule(format, hook));
+  writeFileSync(join(mod, 'data'), 'root: .contexture/upgrader\nkey: <id>\n');
+  const ping = join(mod, 'scripts/ping');
+  writeFileSync(ping, "#!/bin/sh\nprintf 'pong\\n'\n");
+  chmodSync(ping, 0o755);
+  const upgrade = join(mod, 'scripts/upgrade');
+  writeFileSync(
+    upgrade,
+    `#!/bin/sh
+printf '%s|%s|%s\\n' "$CTX_MODULE" "$CTX_HOOK_POINT" "$CTX_MODULE_DIR" > "$CTX_ROOT/.contexture/tmp/upgrader-ran"
+[ -f "$CTX_ROOT/.contexture/tmp/upgrader-fail" ] && exit 3
+printf 'new\\n' | "$CTX_BIN" _data put upgraded
+`,
+  );
+  chmodSync(upgrade, 0o755);
+}
+
+async function installUpgrader(sb: string): Promise<void> {
+  const r = await run(sb, ['extension', 'install', './sources/upgrader']);
+  expect(r.code, r.stderr).toBe(0);
+}
+
+async function putUpgraderData(sb: string): Promise<void> {
+  const r = await exec(CTX, ['_data', 'put', 'probe1'], {
+    cwd: sb,
+    input: 'kept\n',
+    env: { CTX_MODULE: 'upgrader', CTX_MODULE_DIR: upgraderModule(sb) },
+  });
+  expect(r.code, r.stderr).toBe(0);
+}
+
+function raiseUpgrader(sb: string, format: number, hook = true): void {
+  writeFileSync(join(upgraderModule(sb), 'module'), writeUpgraderModule(format, hook));
+}
+
+async function currentWriter(sb: string): Promise<void> {
+  appendFileSync(join(sb, '.contexture/config'), `record.written-by: ${await version(sb)}\n`);
+}
+
+describe('ctx migrate: the extension data formats and upgrade hooks', () => {
+  it('records the install data format, backs the module data up, runs the upgrade hook after it, and stamps the new number', async () => {
+    const sb = stage('posix', 'migrate-format-upgrade');
+    await unit(sb);
+    writeUpgrader(sb, 1);
+    await installUpgrader(sb);
+    await putUpgraderData(sb);
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 1');
+    await currentWriter(sb);
+    raiseUpgrader(sb, 2);
+
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('step extension-data-format: 1 module (1 upgrade)');
+    expect(dry.stdout).toContain('upgrader: data format 1 -> 2');
+    expect(dry.stdout).toContain('dry run: 1 step, nothing written');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('extension-data-format: upgrader data format 1 -> 2');
+    expect(r.stdout).toContain('extension-data-format: upgrader upgraded to 2; the record reads 2');
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 2');
+    expect(readFileSync(upgraderMarker(sb), 'utf8')).toBe(`upgrader|upgrade|${upgraderModule(sb)}\n`);
+    expect(readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8')).toBe('new\n');
+    expect(readFileSync(join(sb, '.contexture/upgrader/probe1'), 'utf8')).toBe('kept\n');
+
+    const made = backups(sb);
+    expect(made.length).toBe(1);
+    const kept = join(sb, '.contexture/backups', made[0]!);
+    expect(readFileSync(join(kept, 'extensions/upgrader/probe1'), 'utf8')).toBe('kept\n');
+    expect(existsSync(join(kept, 'extensions/upgrader/upgraded'))).toBe(false);
+    expect(readFileSync(join(kept, 'MANIFEST'), 'utf8')).toContain(
+      'extension: upgrader data-format 1 -> 2',
+    );
+
+    const again = await run(sb, ['migrate', '--dry-run']);
+    expect(again.code).toBe(0);
+    expect(again.stdout).toContain('nothing to migrate, nothing written');
+  });
+
+  it('refuses a lower manifest number naming both, and writes nothing', async () => {
+    const sb = stage('posix', 'migrate-format-lower');
+    await unit(sb);
+    writeUpgrader(sb, 2);
+    await installUpgrader(sb);
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 2');
+    await currentWriter(sb);
+    raiseUpgrader(sb, 1, false);
+    const before = treeState(join(sb, '.contexture'));
+    for (const args of [['migrate', '--dry-run'], ['migrate']]) {
+      const r = await run(sb, args);
+      expect(r.code, args.join(' ')).toBe(1);
+      expect(r.stderr).toContain('module \'upgrader\' declares data format 1 but its install record reads 2');
+      expect(r.stderr).toContain('a data format never goes down');
+      expect(r.stderr).toContain('ERR_INVALID_TRANSITION');
+    }
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(existsSync(upgraderMarker(sb))).toBe(false);
+    expect(backups(sb)).toEqual([]);
+  });
+
+  it('refuses a rise with no upgrade hook, naming the missing line', async () => {
+    const sb = stage('posix', 'migrate-format-no-hook');
+    await unit(sb);
+    writeUpgrader(sb, 1, false);
+    await installUpgrader(sb);
+    await currentWriter(sb);
+    raiseUpgrader(sb, 2, false);
+    const before = treeState(join(sb, '.contexture'));
+    const r = await run(sb, ['migrate', '--dry-run']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("carries no '# hook: upgrade' line");
+    expect(r.stderr).toContain('ERR_INVALID_TRANSITION');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+  });
+
+  it('stops on a failing upgrade hook, keeps the old record, and resumes after the hook is fixed', async () => {
+    const sb = stage('posix', 'migrate-format-fail');
+    await unit(sb);
+    writeUpgrader(sb, 1);
+    await installUpgrader(sb);
+    await putUpgraderData(sb);
+    await currentWriter(sb);
+    raiseUpgrader(sb, 3);
+    put(join(sb, '.contexture/tmp/upgrader-fail'), 'fail\n');
+
+    const first = await run(sb, ['migrate']);
+    expect(first.code).toBe(1);
+    expect(first.stderr).toContain("the upgrade hook of module 'upgrader' failed (rc 3)");
+    expect(first.stderr).toContain('the step is not stamped, so a rerun resumes');
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 1');
+    expect(readFileSync(upgraderMarker(sb), 'utf8')).toContain('upgrader|upgrade|');
+    expect(existsSync(join(sb, '.contexture/upgrader/upgraded'))).toBe(false);
+    const made = backups(sb);
+    expect(made.length).toBe(1);
+    expect(
+      readFileSync(join(sb, '.contexture/backups', made[0]!, 'extensions/upgrader/probe1'), 'utf8'),
+    ).toBe('kept\n');
+    expect(
+      existsSync(join(sb, '.contexture/tmp/migrate/state/steps/extension-data-format')),
+    ).toBe(false);
+
+    rmSync(join(sb, '.contexture/tmp/upgrader-fail'));
+    const second = await run(sb, ['migrate']);
+    expect(second.code, second.stderr).toBe(0);
+    expect(second.stdout).toContain('resuming from the last stamped step');
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 3');
+    expect(readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8')).toBe('new\n');
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
+  });
+
+  it('leaves a module with no data-format line out of the record and the compare', async () => {
+    const sb = stage('posix', 'migrate-format-absent');
+    await unit(sb);
+    writeProbe(sb);
+    await installProbe(sb);
+    expect(recordField(sb, 'probe', 'data-format')).toBeUndefined();
+    await currentWriter(sb);
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).not.toContain('extension-data-format');
+    expect(dry.stdout).toContain('nothing to migrate, nothing written');
+  });
+});
+
 describe('ctx migrate: the format 0 shell-era step', () => {
   it('migrates a v0.89.1 drawer built from its tag: the runtime copies go, the extensions reinstall with their data, and the drawer boots', async () => {
     const sb = await shellEra('migrate-shell-full');

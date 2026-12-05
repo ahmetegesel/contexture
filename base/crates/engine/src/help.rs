@@ -77,7 +77,7 @@ usage:
   cmd | ctx run                    pipe form: compact a stream
   ctx compose [--check]            compose the generated law layer, or verify it current; --check writes nothing
   ctx init [--dir=<path>] [--extensions=<list|none>] [--non-interactive] [--dry-run]  set up a fresh workspace: the loader, the drawer, the law layer, the LF block, the onboarding, and the chosen extensions
-  ctx migrate [--dry-run]          migrate the workspace's record to this ctx's format: the plan and each step's changes, a backup and the storage freeze on a run, resuming from the last stamped step
+  ctx migrate [--dry-run]          migrate the workspace's record to this ctx's format: the plan and each step's changes (the extension data formats and their upgrades included), a backup and the storage freeze on a run, resuming from the last stamped step
 ";
 
 const TOP_TAIL: &[u8] = b"  ctx <module> [args...]           dispatch to a module: arguments, streams, and exit code pass through

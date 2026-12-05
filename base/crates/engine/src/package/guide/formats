@@ -22,10 +22,12 @@ The module manifest
   # hook: load-end scripts/nudge
   # filter: shrink scripts/shrink
   # data-format: 1
+  # hook: upgrade scripts/upgrade
   # config: owner
   # description:
   # The module's preamble, running to the end of the file.
   A command names the verb and its program. A slash path is relative to the module folder; a bare word is on the PATH and must be a declared need. Use {module} in an argument when a program needs the module folder's path. A filter's rules live in filter-rules/<name>, and a # config: owner line needs its config schema file beside the manifest.
+  The data-format is the shape of the module's stored data. Raise it when a release changes that shape, and declare the upgrade hook that carries the old records to the new one: ctx migrate compares the manifest's number with the one the install record holds, runs the hook after the migration's backup with the module's own tag, and records the new number. A lower number refuses naming both, and a rise with no upgrade hook refuses.
 
 The help file
   summary: one line the verb table shows
@@ -68,7 +70,7 @@ The rhythm file
   The file name and the @rhythm name agree; use when and activation sit two spaces in from @rhythm and the steps may indent with them; the steps run 1 to N; a gate is uppercase letters, underscores, and plus.
 
 The install record
-  An install writes what it put in place, one record line per file and its mode, one line per installed module and original name, and the extension's name, version, and kind. The uninstall reads that record; a file it never recorded is not removed. Keep the extension tree limited to what the manifest declares.
+  An install writes what it put in place, one record line per file and its mode, one line per installed module and original name, the extension's name, version, and kind, and each module's data format. The uninstall reads that record; a file it never recorded is not removed. Keep the extension tree limited to what the manifest declares.
 
 The check rows
   ctx extension check reads the manifest, the declared files, the data file, the command help, the needs and binaries, and then a live run in a scratch workspace. The live run installs the candidate, reads each command's help, fires the hooks at their points, runs the filters on a sample, watches for writes outside the declared roots, and runs the uninstall with the keep and delete answers. A driver kind candidate instead runs the shipped differential behavior test. A failure names its row; the live run writes only inside its scratch.
