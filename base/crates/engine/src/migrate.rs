@@ -14,8 +14,8 @@ use ctx_record::store::Store;
 use ctx_storage::conf::{self, Line};
 use ctx_storage::flags;
 use ctx_storage::sys::{
-    copy_file, copy_tree, env_bytes, is_dir, is_file, local_time, lstat, mkdir_p, names, os_bytes,
-    path_of, placed, q, remove_tree, searchable,
+    copy_file, copy_tree, env_bytes, is_dir, is_file, local_time, logical, lstat, mkdir_p, names,
+    os_bytes, path_of, placed, q, remove_tree, searchable,
 };
 
 use crate::emit::{put, To};
@@ -159,9 +159,20 @@ enum Lf {
     Whole,
 }
 
+/// The official catalog's shape after the workspace's catalog.official line is read: a GitHub
+/// repository and folder, a local folder, or the binary's default repository. A git URL address
+/// falls back to the default, since its catalog cannot carry ./ entries and the extension source
+/// grammar has no URL plus subfolder form.
+#[derive(Clone, PartialEq, Eq)]
+enum Official {
+    GitHub(Vec<u8>),
+    Folder(Vec<u8>),
+}
+
 /// The shell era step's plan: the accepted version and every change it will make.
 struct Shell {
     version: Vec<u8>,
+    official: Official,
     loaders: Vec<Vec<u8>>,
     package_lines: Vec<Decl>,
     declared: Vec<Decl>,
@@ -890,15 +901,59 @@ fn loader_files(d: &Drawer) -> Vec<Vec<u8>> {
     out
 }
 
-/// The parsed extension and retired package lines of the workspace configuration.
-fn declared_lines(d: &Drawer) -> (Vec<Decl>, Vec<Decl>) {
-    let file = q(&[&d.dir, b"/config"]);
-    let Some(Ok(body)) = conf::text(&file) else {
+/// The workspace configuration's bytes, none when absent, or a refusal before any write.
+fn config_body(d: &Drawer) -> Result<Option<Vec<u8>>, i32> {
+    match conf::text(&q(&[&d.dir, b"/config"])) {
+        None => Ok(None),
+        Some(Ok(body)) => Ok(Some(body)),
+        Some(Err(line)) => {
+            let msg = line.strip_prefix(b"config: error: ").unwrap_or(line);
+            let msg = msg.strip_suffix(b" (ERR_STORAGE_READ)").unwrap_or(msg);
+            Err(refuse_now(2, b"ERR_STORAGE_READ", msg))
+        }
+    }
+}
+
+/// Every extension, retired package and catalog line the step reads must parse; a malformed
+/// line refuses before the runtime is removed, rather than being skipped and leaving an
+/// extension without its source.
+fn validate_lines(body: Option<&[u8]>) -> Result<(), i32> {
+    let Some(body) = body else {
+        return Ok(());
+    };
+    for raw in conf::records(body) {
+        let Line::Entry(k, rest) = conf::line(raw) else {
+            continue;
+        };
+        if !(k.starts_with(b"extension.")
+            || k.starts_with(b"package.")
+            || k.starts_with(b"catalog."))
+        {
+            continue;
+        }
+        if conf::parse_val(rest).is_none() {
+            return Err(refuse_now(
+                1,
+                INVALID,
+                &q(&[
+                    b"the line '",
+                    k,
+                    b"' is malformed; repair its quoted value, then retry",
+                ]),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The parsed extension and retired package lines of a configuration already validated.
+fn declared_lines(body: Option<&[u8]>) -> (Vec<Decl>, Vec<Decl>) {
+    let Some(body) = body else {
         return (Vec::new(), Vec::new());
     };
     let mut ext = Vec::new();
     let mut pkg = Vec::new();
-    for raw in conf::records(&body) {
+    for raw in conf::records(body) {
         let Line::Entry(k, rest) = conf::line(raw) else {
             continue;
         };
@@ -945,15 +1000,20 @@ fn record_kind(d: &Drawer, name: &[u8]) -> Vec<u8> {
     record_line(d, name, b"kind ").unwrap_or_else(|| b"feature".to_vec())
 }
 
-fn record_line(d: &Drawer, name: &[u8], prefix: &[u8]) -> Option<Vec<u8>> {
-    let rec = q(&[&d.dir, b"/extensions/.state/", name, b".files"]);
-    let body = std::fs::read(path_of(&rec)).ok()?;
+fn record_token(body: &[u8], prefix: &[u8]) -> Option<Vec<u8>> {
     for line in body.split(|&c| c == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
         if let Some(v) = line.strip_prefix(prefix) {
             return Some(v.to_vec());
         }
     }
     None
+}
+
+fn record_line(d: &Drawer, name: &[u8], prefix: &[u8]) -> Option<Vec<u8>> {
+    let rec = q(&[&d.dir, b"/extensions/.state/", name, b".files"]);
+    let body = std::fs::read(path_of(&rec)).ok()?;
+    record_token(&body, prefix)
 }
 
 /// A source token and the rest of the value after it, its leading blank kept in the rest.
@@ -986,18 +1046,54 @@ fn shipped(name: &[u8]) -> bool {
     SHIPPED.contains(&name)
 }
 
-/// The official catalog's repository and folder, its release ref stripped.
-fn official_base() -> Vec<u8> {
-    let official = crate::config::official_catalog();
-    match official.iter().position(|&c| c == b'@') {
-        Some(i) => official[..i].to_vec(),
-        None => official,
+/// The repository base of an official catalog address: its trailing ref stripped.
+fn strip_ref(addr: &[u8]) -> Vec<u8> {
+    match addr.iter().rposition(|&c| c == b'@') {
+        Some(i) => addr[..i].to_vec(),
+        None => addr.to_vec(),
     }
 }
 
-/// The shipped extension's source at the drawer's release tag.
-fn official_source(name: &[u8], version: &[u8]) -> Vec<u8> {
-    q(&[&official_base(), b"/", name, b"@", version])
+fn git_url(addr: &[u8]) -> bool {
+    addr.windows(3).any(|w| w == b"://")
+        || addr
+            .iter()
+            .position(|&c| c == b':')
+            .is_some_and(|i| !addr[..i].contains(&b'/'))
+}
+
+/// The official catalog's shape, the workspace's catalog.official line first: the contract's
+/// official catalog is configuration, so a workspace that points it at a mirror or a folder
+/// keeps the shipped extensions' sources at that address. A value of none means no official
+/// catalog, so the vendored copy stays the workspace's own and the five point into it. An absent
+/// line is the binary's default repository, its release ref stripped.
+fn official_base(d: &Drawer) -> Official {
+    let Some(value) = config_value(&d.dir, b"catalog.official") else {
+        return Official::GitHub(strip_ref(&crate::config::official_catalog()));
+    };
+    if value == b"none" {
+        return Official::Folder(q(&[b"./", CATALOG]));
+    }
+    let (token, _) = split_source(&value);
+    if token.is_empty() {
+        return Official::GitHub(strip_ref(&crate::config::official_catalog()));
+    }
+    if path_source(&token) {
+        let base = token.strip_suffix(b"/").unwrap_or(&token).to_vec();
+        return Official::Folder(base);
+    }
+    if git_url(&token) {
+        return Official::GitHub(strip_ref(&crate::config::official_catalog()));
+    }
+    Official::GitHub(strip_ref(&token))
+}
+
+/// The shipped extension's source at the drawer's release tag, in the official catalog's shape.
+fn official_source(official: &Official, name: &[u8], version: &[u8]) -> Vec<u8> {
+    match official {
+        Official::GitHub(base) => q(&[base, b"/", name, b"@", version]),
+        Official::Folder(base) => q(&[base, b"/", name]),
+    }
 }
 
 /// The vendored catalog's folder for one name, as a workspace relative source.
@@ -1010,17 +1106,43 @@ fn vendored_folder(d: &Drawer, name: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
+/// The catalog folder a prior attempt backed up, when the live one is already gone: an in-step
+/// resume after the vendored copy was removed still reinstalls offline from the backup.
+fn backup_catalog(state: &State) -> Option<Vec<u8>> {
+    let at = q(&[&state.backup()?, b"/runtime/", CATALOG]);
+    is_dir(&at).then_some(at)
+}
+
+/// The folder to reinstall one extension from: the live vendored catalog, else the backup's.
+fn local_folder(d: &Drawer, state: &State, name: &[u8]) -> Option<Vec<u8>> {
+    vendored_folder(d, name).or_else(|| {
+        let at = q(&[&backup_catalog(state)?, b"/", name]);
+        is_dir(&at).then_some(at)
+    })
+}
+
 /// Whether the vendored catalog folder holds a workspace's own catalog additions, which the
-/// format 0 step keeps: a catalog file naming anything beyond the five shipped entries, an extra
-/// folder, or a `catalog.<name>` line pointing at the folder.
-fn catalog_kept(d: &Drawer) -> bool {
-    let file = q(&[&d.dir, b"/config"]);
-    if let Some(Ok(body)) = conf::text(&file) {
-        for raw in conf::records(&body) {
+/// format 0 step keeps: a `catalog.<name>` line pointing at the folder (the official line
+/// included, its path read lexically), a catalog file naming anything beyond the five shipped
+/// entries, an extra folder, or an official catalog turned off, which leaves the vendored copy
+/// as the workspace's own.
+fn catalog_kept(d: &Drawer, body: Option<&[u8]>, official: &Official) -> bool {
+    let target = logical(&q(&[&d.root, b"/", CATALOG]));
+    if let Official::Folder(base) = official {
+        let at = q(&[&d.root, b"/", base]);
+        if logical(&at) == target {
+            return true;
+        }
+    }
+    if let Some(body) = body {
+        for raw in conf::records(body) {
             let Line::Entry(k, rest) = conf::line(raw) else {
                 continue;
             };
-            if !k.starts_with(b"catalog.") || k == b"catalog.official" {
+            if !(k.starts_with(b"catalog.")
+                || k.starts_with(b"extension.")
+                || k.starts_with(b"package."))
+            {
                 continue;
             }
             let Some(value) = conf::parse_val(rest) else {
@@ -1035,8 +1157,15 @@ fn catalog_kept(d: &Drawer) -> bool {
             } else {
                 q(&[&d.root, b"/", &token])
             };
-            let target = q(&[&d.root, b"/", CATALOG]);
-            if is_dir(&at) && (at == target || at.strip_suffix(b"/") == Some(target.as_slice())) {
+            let at = logical(&at);
+            if !is_dir(&at) {
+                continue;
+            }
+            if at == target
+                || at
+                    .strip_prefix(target.as_slice())
+                    .is_some_and(|r| r.first() == Some(&b'/'))
+            {
                 return true;
             }
         }
@@ -1085,7 +1214,10 @@ fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
         accept_shell_version(d)?
     };
     let loaders = loader_files(d);
-    let (declared, package_lines) = declared_lines(d);
+    let body = config_body(d)?;
+    validate_lines(body.as_deref())?;
+    let (declared, package_lines) = declared_lines(body.as_deref());
+    let official = official_base(d);
     let mut ext = Vec::new();
     for name in installed_names(d) {
         let declared_value = declared
@@ -1104,16 +1236,28 @@ fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
                 if path_source(&token) {
                     (token.clone(), Some(token))
                 } else if shipped(&name) {
-                    (official_source(&name, &version), vendored_folder(d, &name))
+                    let final_source = official_source(&official, &name, &version);
+                    let local = if path_source(&final_source) {
+                        Some(final_source.clone())
+                    } else {
+                        local_folder(d, state, &name)
+                    };
+                    (final_source, local)
                 } else {
-                    (token.clone(), vendored_folder(d, &name))
+                    (token.clone(), local_folder(d, state, &name))
                 }
             }
             None => {
                 if shipped(&name) {
-                    (official_source(&name, &version), vendored_folder(d, &name))
+                    let final_source = official_source(&official, &name, &version);
+                    let local = if path_source(&final_source) {
+                        Some(final_source.clone())
+                    } else {
+                        local_folder(d, state, &name)
+                    };
+                    (final_source, local)
                 } else {
-                    (Vec::new(), vendored_folder(d, &name))
+                    (Vec::new(), local_folder(d, state, &name))
                 }
             }
         };
@@ -1148,15 +1292,17 @@ fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
         .filter(|rel| lstat(&q(&[&d.root, b"/", **rel])).is_some())
         .map(|rel| (**rel).to_vec())
         .collect();
+    let catalog_keep = catalog_kept(d, body.as_deref(), &official);
     Ok(Shell {
         version,
+        official,
         loaders,
         package_lines,
         declared,
         ext,
         lf,
         runtime,
-        catalog_keep: catalog_kept(d),
+        catalog_keep,
     })
 }
 
@@ -1918,6 +2064,13 @@ fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State) -> i32 {
             return refuse_now(2, WRITE, b"cannot remove the vendored catalog copy");
         }
     }
+    if env_bytes(TEST_STOP) == b"format-0-catalog" {
+        put(
+            To::Err,
+            b"ctx migrate: error: stopped after the vendored catalog removal by CTX_MIGRATE_TEST_STOP (ERR_INVALID_ARGUMENT)\n",
+        );
+        return 1;
+    }
     let lf = q(&[&d.root, b"/", LF_FILE]);
     match crate::init::seed_lf(&lf) {
         Ok(Some(bytes)) => {
@@ -2007,7 +2160,7 @@ fn rewrite_extension_lines(d: &Drawer, shell: &Shell) -> Result<(), i32> {
     for pkg in &shell.package_lines {
         let (token, rest) = split_source(&pkg.value);
         let final_source = if shipped(&pkg.name) && !path_source(&token) {
-            official_source(&pkg.name, &shell.version)
+            official_source(&shell.official, &pkg.name, &shell.version)
         } else {
             token
         };
@@ -2018,7 +2171,11 @@ fn rewrite_extension_lines(d: &Drawer, shell: &Shell) -> Result<(), i32> {
     for decl in &shell.declared {
         let (token, _) = split_source(&decl.value);
         if shipped(&decl.name) && !path_source(&token) {
-            set_source(d, &decl.name, &official_source(&decl.name, &shell.version))?;
+            set_source(
+                d,
+                &decl.name,
+                &official_source(&shell.official, &decl.name, &shell.version),
+            )?;
         }
     }
     for e in &shell.ext {
@@ -2060,7 +2217,9 @@ fn reinstall(d: &Drawer, shell: &Shell) -> i32 {
             continue;
         }
         let install_source = e.local.clone().unwrap_or_else(|| e.final_source.clone());
-        if let Err(rc) = set_source(d, &e.name, &install_source) {
+        // The line carries the final source before the install, so a kill inside the reinstall
+        // leaves a valid line; the install reads its local source argument, never the line.
+        if let Err(rc) = set_source(d, &e.name, &e.final_source) {
             std::env::remove_var(SKIP_HOOKS);
             return rc;
         }
@@ -2284,7 +2443,10 @@ fn rewrite_refs(
 
 #[cfg(test)]
 mod tests {
-    use super::{line_value, parse_header, path_source, rewrite_text, split_source, Step};
+    use super::{
+        line_value, official_source, parse_header, path_source, record_token, rewrite_text,
+        split_source, Official, Step,
+    };
 
     #[test]
     fn a_ref_and_a_refs_value_take_their_full_addresses() {
@@ -2328,6 +2490,35 @@ mod tests {
         assert_eq!(v.text, b"v0.89.1");
         assert!(parse_header(b"@boot\n").expect("no header").is_none());
         assert!(parse_header(b"# contexture v0.89: x\n").is_err());
+    }
+
+    #[test]
+    fn an_install_record_line_reads_its_crlf_twin() {
+        assert_eq!(
+            record_token(b"version 0.1.0\r\nkind driver\r\n", b"kind "),
+            Some(b"driver".to_vec())
+        );
+        assert_eq!(record_token(b"version 0.1.0\n", b"kind "), None);
+    }
+
+    #[test]
+    fn the_official_source_follows_the_catalog_shape() {
+        assert_eq!(
+            official_source(
+                &Official::GitHub(b"owner/repo/ext".to_vec()),
+                b"docs",
+                b"v1.2.3"
+            ),
+            b"owner/repo/ext/docs@v1.2.3".to_vec()
+        );
+        assert_eq!(
+            official_source(
+                &Official::Folder(b"./.contexture/catalog".to_vec()),
+                b"docs",
+                b"v1.2.3"
+            ),
+            b"./.contexture/catalog/docs".to_vec()
+        );
     }
 
     #[test]
