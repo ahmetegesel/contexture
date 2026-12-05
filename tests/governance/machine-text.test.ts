@@ -35,6 +35,16 @@ const ROW_ALLOW: readonly [file: string, line: string, why: string][] = [
     "- A law change (the core source, a module's laws or description, the composer, the loader) runs `bun run test:laws`; a loader or core-source change also runs `bun run test:governance` (the loader section census), and a composer change also `bun run test:engine`, whose `ctx compose` builtin cases pin the composer's usage refusal and its help; a change to a law source, and the release's own version stamp (line 1 of `base/AGENTS.md` and of the core source), regenerates `tests/laws/fixtures/base-only.golden` with the compose, never by hand: from the repository root, after `bun run build:native` from `tests/`, `base/.contexture/ctx compose && cp base/AGENTS.generated.md tests/laws/fixtures/base-only.golden` (`base/` composes the same inputs as the staged sandbox, and `base/AGENTS.generated.md` is gitignored; the project's base-only byte comparison and its golden-version check both read the golden), while an extension version bump moves no golden.",
     'the golden regeneration names the dev build placement; the command must run as written',
   ],
+  [
+    'base/crates/engine/src/migrate.rs',
+    'const ENTRY: &[u8] = b".contexture/ctx";',
+    'the format 0 step reads the shell era engine entry as its marker; the plan and refusals use the constant rather than repeating the path',
+  ],
+  [
+    'base/crates/engine/src/migrate.rs',
+    'const ENTRY_EXE: &[u8] = b".contexture/ctx.exe";',
+    'the Windows copy of the shell era engine entry the format 0 step reads',
+  ],
 ];
 
 const EXTENSIONS = kids(join(ROOT, 'extensions'))
@@ -43,6 +53,7 @@ const EXTENSIONS = kids(join(ROOT, 'extensions'))
 const ENGINE_FILES = [
   'base/crates/engine/src/help_texts.rs',
   'base/crates/engine/src/lane_verbs/create.rs',
+  'base/crates/engine/src/migrate.rs',
   'base/crates/engine/src/package/install.rs',
   'base/crates/engine/src/package/uninstall.rs',
   'base/crates/engine/src/extension_templates/sh/script',
@@ -229,7 +240,12 @@ describe.concurrent('the machine text census: no shipped agent-facing surface na
   });
 
   it('the exact rows are exact: the test guide dev placement is allowed, a changed line and a shell era line read red', () => {
-    expect(ROW_ALLOW.map(([file]) => file)).toEqual(['tests/README.md', 'tests/README.md']);
+    expect(ROW_ALLOW.map(([file]) => file)).toEqual([
+      'tests/README.md',
+      'tests/README.md',
+      'base/crates/engine/src/migrate.rs',
+      'base/crates/engine/src/migrate.rs',
+    ]);
     for (const [file, line] of ROW_ALLOW) {
       expect(fileHits(file, line)).toEqual({ flagged: 1, remainder: [] });
       expect(fileHits(file, `${line} changed`).remainder).toHaveLength(1);
