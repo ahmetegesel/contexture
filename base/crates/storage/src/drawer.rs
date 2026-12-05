@@ -168,13 +168,42 @@ impl std::fmt::Display for LookupError {
 impl std::error::Error for LookupError {}
 
 /// `CTX_CEILING_DIRECTORIES`, split on `:`, each folder entered when it can be; a ceiling is
-/// inclusive. The Windows delimiter and drive root are windows-support's open, named there.
+/// inclusive. A Windows drive prefix keeps its own colon: `C:/a` is one folder, while
+/// `C:/a:D:/b` is two.
 pub fn ceilings() -> Vec<Vec<u8>> {
     let raw = env_bytes("CTX_CEILING_DIRECTORIES");
-    raw.split(|&c| c == b':')
+    split_ceilings(&raw)
+        .into_iter()
         .filter(|p| !p.is_empty())
-        .map(|p| enter(p).unwrap_or_else(|| p.to_vec()))
+        .map(|p| enter(&p).unwrap_or_else(|| p.to_vec()))
         .collect()
+}
+
+/// The ceiling list's folders: `:` separates them, except a colon after a lone drive letter and
+/// before a separator, which belongs to the drive.
+fn split_ceilings(raw: &[u8]) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b':' && !drive_colon(raw, start, i) {
+            out.push(raw[start..i].to_vec());
+            start = i + 1;
+        }
+        i += 1;
+    }
+    out.push(raw[start..].to_vec());
+    out
+}
+
+#[cfg(windows)]
+fn drive_colon(raw: &[u8], start: usize, at: usize) -> bool {
+    at == start + 1 && raw[start].is_ascii_alphabetic() && raw.get(at + 1) == Some(&b'/')
+}
+
+#[cfg(not(windows))]
+fn drive_colon(_raw: &[u8], _start: usize, _at: usize) -> bool {
+    false
 }
 
 /// The drawer's engine entry: `.contexture/ctx` or `.contexture/ctx.exe`, when present.
@@ -310,6 +339,19 @@ fn start_dir(start: &[u8]) -> Vec<u8> {
     enter(&base).unwrap_or(base)
 }
 
+/// Whether the walk's current ancestor is a ceiling: the same bytes on unix; on Windows one
+/// folder under another spelling (the short name, the drive case, the separators, a trailing
+/// separator).
+#[cfg(unix)]
+fn is_ceiling(c: &[u8], cur: &[u8]) -> bool {
+    c == cur
+}
+
+#[cfg(not(unix))]
+fn is_ceiling(c: &[u8], cur: &[u8]) -> bool {
+    crate::sys::same_dir(c, cur)
+}
+
 fn walk(start: &[u8], ceilings: &[Vec<u8>]) -> Option<Vec<u8>> {
     let mut cur = start.to_vec();
     loop {
@@ -317,7 +359,7 @@ fn walk(start: &[u8], ceilings: &[Vec<u8>]) -> Option<Vec<u8>> {
         if is_file(&q(&[&dir, b"/config"])) {
             return Some(dir);
         }
-        if ceilings.iter().any(|c| c == &cur) || is_root(&cur) {
+        if ceilings.iter().any(|c| is_ceiling(c, &cur)) || is_root(&cur) {
             return None;
         }
         let up = dirname(&cur);
@@ -405,6 +447,27 @@ mod tests {
 
     fn text(bytes: &[u8]) -> String {
         String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    #[test]
+    fn a_ceiling_list_keeps_a_drive_prefix_whole() {
+        assert_eq!(
+            split_ceilings(b"/a:/b"),
+            vec![b"/a".to_vec(), b"/b".to_vec()]
+        );
+        assert_eq!(split_ceilings(b"/a"), vec![b"/a".to_vec()]);
+        assert_eq!(
+            split_ceilings(b"a::b"),
+            vec![b"a".to_vec(), Vec::new(), b"b".to_vec()]
+        );
+        #[cfg(windows)]
+        {
+            assert_eq!(split_ceilings(b"C:/a"), vec![b"C:/a".to_vec()]);
+            assert_eq!(
+                split_ceilings(b"C:/a:D:/b"),
+                vec![b"C:/a".to_vec(), b"D:/b".to_vec()]
+            );
+        }
     }
 
     #[test]

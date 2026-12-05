@@ -358,8 +358,38 @@ pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
 
 #[cfg(not(unix))]
 pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
-    a == b
-        || matches!((fs::canonicalize(path_of(a)), fs::canonicalize(path_of(b))), (Ok(x), Ok(y)) if x == y)
+    if a == b {
+        return true;
+    }
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    matches!((fs::canonicalize(path_of(a)), fs::canonicalize(path_of(b))), (Ok(x), Ok(y)) if x == y)
+        || same_path_spelling(a, b)
+}
+
+/// Whether two Windows path spellings name one folder once the drive case, the separators and
+/// a trailing separator are set aside: the fallback when a side cannot be canonicalized, since
+/// a folder that does not exist still has one spelling.
+#[cfg(not(unix))]
+fn same_path_spelling(a: &[u8], b: &[u8]) -> bool {
+    normalized_path(a) == normalized_path(b)
+}
+
+#[cfg(not(unix))]
+fn normalized_path(p: &[u8]) -> Vec<u8> {
+    let slashed: Vec<u8> = p
+        .iter()
+        .map(|&c| if c == b'\\' { b'/' } else { c })
+        .collect();
+    let mut v = logical(&slashed);
+    if v.len() > 1 && v[1] == b':' && v[0].is_ascii_lowercase() {
+        v[0] = v[0].to_ascii_uppercase();
+    }
+    if v.last() == Some(&b'/') && !is_root(&v) {
+        v.pop();
+    }
+    v
 }
 
 /// A folder only this user reaches, as mktemp -d makes one.
@@ -1834,6 +1864,19 @@ mod tests {
             assert_eq!(program_name(b"C:/tools/PY.EXE"), b"PY");
             assert_eq!(program_name(b"C:/tools/x.com"), b"x.com");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_spelling_survives_a_missing_path() {
+        assert!(super::same_dir(
+            b"C:\\ctx-drawer-no-such-folder\\a\\",
+            b"c:/ctx-drawer-no-such-folder/a"
+        ));
+        assert!(!super::same_dir(
+            b"C:\\ctx-drawer-no-such-folder\\a",
+            b"c:/ctx-drawer-no-such-folder/b"
+        ));
     }
 
     #[cfg(unix)]
