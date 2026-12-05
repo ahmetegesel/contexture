@@ -1091,6 +1091,43 @@ fn the_install_prune_walk_ends_at_a_drive_root() {
             .exists(),
         "the driver part stays"
     );
+    assert!(
+        ws.join(".contexture/extensions").is_dir(),
+        "the prune stops at the extension root"
+    );
+}
+
+/// The storage core's behavior test run directly on the fixture part in the substituted-drive
+/// workspace, with its test seam on: a refusal names the resolver's exact answer and the
+/// expected driver path in this case's failure, where the install's own message leaves a
+/// path-naming reason out.
+#[test]
+fn the_behavior_diagnostic_names_the_driver_paths() {
+    let (_serial, d) = drive_workspace("behavior");
+    let ws = d.root();
+    let part = ws.join("candidate/walk");
+    fs::create_dir_all(&part).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_ctx"), part.join("driver.exe")).unwrap();
+    let part = part.to_string_lossy().replace('\\', "/");
+    let mut c = Command::new(ws.join(".contexture/storage/scripts/driver-behavior.exe"));
+    c.arg(&part)
+        .current_dir(&ws)
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_CEILING_DIRECTORIES")
+        .env("CTX_ROOT", &ws)
+        .env("CTX_BEHAVIOR_DEBUG", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let o = finish(c.spawn().unwrap(), DRIVER_INSTALL_BOUND)
+        .expect("the behavior diagnostic ended within its deadline");
+    let out = String::from_utf8_lossy(&o.stdout);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "the behavior test refused at the drive root:\nstdout:\n{out}\nstderr:\n{err}"
+    );
 }
 
 #[test]
@@ -1127,6 +1164,10 @@ fn the_uninstall_prune_walk_ends_at_a_drive_root() {
     assert!(
         !walk.exists(),
         "the uninstall prune removed the emptied driver folders"
+    );
+    assert!(
+        ws.join(".contexture/extensions").is_dir(),
+        "the prune stops at the extension root, never a byte-past spelling of it"
     );
 }
 

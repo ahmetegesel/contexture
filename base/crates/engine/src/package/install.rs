@@ -2486,7 +2486,7 @@ impl In {
             }
         }
         for p in stale {
-            let t = q(&[&self.ws, b"/", &p]);
+            let t = under(&self.ws, &p);
             if !exists(&t) {
                 continue;
             }
@@ -2538,7 +2538,7 @@ impl In {
         let mut prune: Vec<Vec<u8>> = self
             .stale_remove
             .iter()
-            .map(|p| dirname(&q(&[&self.ws, b"/", p])))
+            .map(|p| dirname(&under(&self.ws, p)))
             .collect();
         prune.sort();
         prune.dedup();
@@ -2717,7 +2717,7 @@ impl In {
             self.moved.push(t);
         }
         for p in self.stale_remove.clone() {
-            let t = q(&[&self.ws, b"/", &p]);
+            let t = under(&self.ws, &p);
             if std::fs::remove_file(path_of(&t)).is_err() {
                 return Err(self.rollback(&q(&[b"cannot remove the stale file ", &p]), 2));
             }
@@ -2867,7 +2867,7 @@ impl In {
             });
         }
         for p in &self.stale_remove {
-            let t = q(&[&self.ws, b"/", p]);
+            let t = under(&self.ws, p);
             n += 1;
             let name = q(&[b"bak.", n.to_string().as_bytes()]);
             backups.push((t.clone(), q(&[&self.stage, b"/backup/", &name])));
@@ -2958,7 +2958,7 @@ impl In {
             self.moved.push(t);
         }
         for p in self.stale_remove.clone() {
-            let t = q(&[&self.ws, b"/", &p]);
+            let t = under(&self.ws, &p);
             let b = q(&[&self.stage, b"/.backup/", &p]);
             if !mkdir_p(&dirname(&b)) || !cp_p(&t, &b) {
                 return Err(self.rollback(&q(&[b"cannot back up ", &p]), 2));

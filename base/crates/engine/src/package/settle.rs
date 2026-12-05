@@ -16,6 +16,7 @@
 use std::fs;
 use std::process::Command;
 
+use ctx_storage::drawer::under;
 use ctx_storage::sys::{
     alive_since, dirname, exists, is_dir, is_file, is_link, mkdir_p, move_entry, names, path_of,
     placed, q, remove_tree, same_dir, sync_dir,
@@ -598,7 +599,7 @@ fn rollback_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], note: &Note)
     for a in note.acts.iter().rev() {
         match a {
             Act::Put { path, bak, .. } => {
-                let t = q(&[ws, b"/", path]);
+                let t = under(ws, path);
                 match bak {
                     Some(b) => {
                         let b = q(&[stage, b"/backup/", b]);
@@ -616,7 +617,7 @@ fn rollback_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], note: &Note)
             }
             Act::Del { path, bak, .. } => {
                 if let Some(b) = bak {
-                    let (t, b) = (q(&[ws, b"/", path]), q(&[stage, b"/backup/", b]));
+                    let (t, b) = (under(ws, path), q(&[stage, b"/backup/", b]));
                     if is_file(&b) {
                         ok &= mkdir_p(&dirname(&t)) && move_entry(&b, &t);
                     }
@@ -663,7 +664,7 @@ fn rollback_note(ws: &[u8], state: &[u8], pkg: &[u8], stage: &[u8], note: &Note)
     }
     for a in note.acts.iter().rev() {
         if let Act::Dir { path } = a {
-            let d = q(&[ws, b"/", path]);
+            let d = under(ws, path);
             if is_dir(&d) {
                 let _ = fs::remove_dir(path_of(&d));
             }
@@ -724,7 +725,7 @@ fn forward_note(
             }
         }
         let _ = fs::remove_dir(path_of(&kept_root));
-        if crate::compose::embedded(&q(&[ws, b"/.contexture/laws"])) != 0 {
+        if crate::compose::embedded(&under(ws, b".contexture/laws")) != 0 {
             say(label, b"warning: the dead run's law layer did not recompose; run ctx compose and fix what it names");
         }
     } else {
@@ -733,7 +734,7 @@ fn forward_note(
                 Act::Del {
                     mode, crc, path, ..
                 } => {
-                    let t = q(&[ws, b"/", path]);
+                    let t = under(ws, path);
                     if is_file(&t)
                         && mode_of(&t).as_deref() == Some(mode.as_slice())
                         && cksum_of(&t).as_deref() == Some(crc.as_slice())
@@ -760,7 +761,12 @@ fn forward_note(
                     let decl = if *kept {
                         q(&[&kept_root, b"/", ns])
                     } else {
-                        q(&[ws, b"/.contexture/extensions/modules/", ns, b"/data"])
+                        q(&[
+                            &under(ws, b".contexture/extensions/modules"),
+                            b"/",
+                            ns,
+                            b"/data",
+                        ])
                     };
                     if exists(&decl) {
                         if let Err(why) = delete_ns(ws, &kept_root, ns, *kept) {
@@ -785,7 +791,7 @@ fn forward_note(
         }
         let _ = fs::remove_dir(path_of(&kept_root));
         let _ = fs::remove_dir(path_of(state));
-        if crate::compose::embedded(&q(&[ws, b"/.contexture/laws"])) != 0 {
+        if crate::compose::embedded(&under(ws, b".contexture/laws")) != 0 {
             say(label, b"warning: the dead run's law layer did not recompose; run ctx compose and fix what it names");
         }
     }
@@ -794,7 +800,7 @@ fn forward_note(
 }
 
 fn store_clear(ws: &[u8], args: &[&[u8]]) -> Option<std::process::Output> {
-    let bin = placed(&q(&[ws, b"/.contexture/storage/scripts/store-clear"]));
+    let bin = placed(&under(ws, b".contexture/storage/scripts/store-clear"));
     let mut c = Command::new(path_of(&bin));
     for a in args {
         c.arg(path_of(a));
@@ -852,13 +858,13 @@ fn delete_ns(ws: &[u8], kept_root: &[u8], ns: &[u8], kept: bool) -> Result<(), V
 }
 
 fn prune(ws: &[u8], note: &Note) {
-    let ext = q(&[ws, b"/.contexture/extensions"]);
+    let ext = under(ws, b".contexture/extensions");
     let mut dirs: Vec<Vec<u8>> = note
         .acts
         .iter()
         .filter_map(|a| {
             if let Act::Del { path, .. } = a {
-                Some(dirname(&q(&[ws, b"/", path])))
+                Some(dirname(&under(ws, path)))
             } else {
                 None
             }

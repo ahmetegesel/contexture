@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ctx_storage::datafile::{self, Declaration};
+use ctx_storage::drawer::under;
 use ctx_storage::keyrule;
 use ctx_storage::sys::{
     dirname, env_bytes, exists, find, is_dir, is_file, logical, mkdir_p, mktemp, mktemp_dir, names,
@@ -83,7 +84,7 @@ impl Scratch {
     /// of the caller's record, data, or installed extensions is copied.
     fn ws(&self, label: &[u8], d: &Drawer) -> Option<Vec<u8>> {
         let ws = q(&[&self.root, b"/", label]);
-        let dir = q(&[&ws, b"/.contexture"]);
+        let dir = under(&ws, b".contexture");
         if !mkdir_p(&q(&[&dir, b"/laws"])) {
             return None;
         }
@@ -162,7 +163,7 @@ impl Scratch {
     /// The tool at one placed path of the workspace, its streams files in the scratch, its run
     /// bounded and noted under the scratch's note folder.
     fn run_tool(&self, ws: &[u8], rel: &[u8], args: &[&[u8]], secs: u64) -> Option<Run> {
-        let tool = q(&[ws, b"/", rel]);
+        let tool = under(ws, rel);
         self.run_bin(&tool, ws, args, secs)
     }
 
@@ -371,7 +372,7 @@ fn allowed(p: &[u8], roots: &[Vec<u8>]) -> bool {
 }
 
 fn installed(ws: &[u8]) -> Vec<Live> {
-    let root = q(&[ws, b"/.contexture/extensions/modules"]);
+    let root = under(ws, b".contexture/extensions/modules");
     let mut out: Vec<Live> = Vec::new();
     for n in names(&root).unwrap_or_default() {
         let dir = q(&[&root, b"/", &n]);
@@ -699,7 +700,7 @@ fn data_outside(scratch: &Scratch, ws: &[u8], modules: &[Live]) -> Row {
 }
 
 fn clean_ext(ws: &[u8]) {
-    let ext = q(&[ws, b"/.contexture/extensions"]);
+    let ext = under(ws, b".contexture/extensions");
     for n in names(&ext).unwrap_or_default() {
         if n == b".state" {
             continue;
@@ -712,9 +713,9 @@ fn roots_snapshot(ws: &[u8], roots: &[Vec<u8>]) -> BTreeMap<Vec<u8>, (u64, u64)>
     let mut out = BTreeMap::new();
     for r in roots {
         let mut files = Vec::new();
-        walk_files(&q(&[ws, b"/", r]), r, &mut files);
+        walk_files(&under(ws, r), r, &mut files);
         for p in files {
-            if let Ok(b) = std::fs::read(path_of(&q(&[ws, b"/", &p]))) {
+            if let Ok(b) = std::fs::read(path_of(&under(ws, &p))) {
                 out.insert(p, (b.len() as u64, fingerprint(&b)));
             }
         }
@@ -757,7 +758,7 @@ fn uninstall_row(scratch: &Scratch, d: &Drawer, full: &[u8]) -> Row {
         }
     }
     let mut left = Vec::new();
-    walk_files(&q(&[&ws, b"/.contexture/extensions"]), b"", &mut left);
+    walk_files(&under(&ws, b".contexture/extensions"), b"", &mut left);
     let left: Vec<Vec<u8>> = left
         .into_iter()
         .filter(|p| !p.starts_with(b".state/") && p != b".state")

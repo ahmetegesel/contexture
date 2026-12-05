@@ -21,7 +21,10 @@ use std::process::Command;
 
 use crate::flags;
 use crate::posix::b64;
-use crate::sys::{dirname, is_dir, is_file, os_bytes, path_of, placed, q, same_dir, searchable};
+use crate::sys::{
+    dirname, env_bytes, is_dir, is_file, os_bytes, path_of, placed, q, same_dir, searchable,
+    EXE_SUFFIX,
+};
 use crate::tool;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -909,24 +912,69 @@ fn bh_cannot(why: &[u8]) -> ! {
     tool::exit(2)
 }
 
-/// Whether the resolver's answer and the expected driver path name one driver file: the file
-/// names are equal and their folders are one folder by identity, so a workspace reached by a
-/// second spelling (a POSIX symlink, a Windows substituted drive) compares equal while another
-/// file, or the same name in another folder, does not.
-fn bh_same_driver(resolved: &[u8], expected: &[u8]) -> bool {
-    let base = |p: &[u8]| p.rsplit(|&c| c == b'/').next().unwrap_or_default().to_vec();
-    base(resolved) == base(expected) && same_dir(&dirname(resolved), &dirname(expected))
+/// Whether the two file names are one name once the host's placed suffix is set aside: a
+/// resolver answer naming `driver` and an expectation naming `driver.exe` are one driver on
+/// Windows, and the unix spelling is unchanged.
+fn bh_same_name(a: &[u8], b: &[u8], suffix: &[u8]) -> bool {
+    let strip = |p: &[u8]| {
+        let base = p.rsplit(|&c| c == b'/').next().unwrap_or_default();
+        base.strip_suffix(suffix).unwrap_or(base).to_vec()
+    };
+    strip(a) == strip(b)
 }
 
-/// The refusal when the resolver's answer is not the configured driver, naming both paths.
-fn bh_driver_refusal(resolved: &[u8], expected: &[u8]) -> Vec<u8> {
-    q(&[
-        b"the candidate resolves as '",
-        resolved,
-        b"', not as its scratch workspace's configured driver '",
-        expected,
-        b"'",
-    ])
+/// Whether the resolver's answer and the expected driver path name one driver file: the file
+/// names are equal after the placed suffix is normalized and their folders are one folder by
+/// identity, so a workspace reached by a second spelling (a POSIX symlink, a Windows substituted
+/// drive) compares equal while another file, or the same name in another folder, does not.
+fn bh_same_driver(resolved: &[u8], expected: &[u8]) -> bool {
+    bh_same_name(resolved, expected, EXE_SUFFIX.as_bytes())
+        && same_dir(&dirname(resolved), &dirname(expected))
+}
+
+/// Whether the test seam is on: the Windows case sets CTX_BEHAVIOR_DEBUG so a refusal names the
+/// two driver paths in its captured output; the shipped default stays path-free.
+fn bh_debug() -> bool {
+    !env_bytes("CTX_BEHAVIOR_DEBUG").is_empty()
+}
+
+/// The refusal when the resolver's answer is not the configured driver. The default names no
+/// path, so the install's message and the conformance check stay path-free; the test seam adds
+/// both paths for the hosted log.
+fn bh_driver_refusal(resolved: &[u8], expected: &[u8], debug: bool) -> Vec<u8> {
+    if debug {
+        q(&[
+            b"the candidate resolves as '",
+            resolved,
+            b"', not as its scratch workspace's configured driver '",
+            expected,
+            b"'",
+        ])
+    } else {
+        b"the candidate resolves as another driver file, not as its scratch workspace's configured driver"
+            .to_vec()
+    }
+}
+
+/// The refusal when the candidate's resolve fails. The default names no path; the test seam adds
+/// the expected path and the resolver's first stderr line, so the hosted log carries the reason.
+fn bh_resolve_refusal(rc: i32, expected: &[u8], err: &[u8], debug: bool) -> Vec<u8> {
+    let mut m = q(&[
+        b"the candidate's resolve failed (rc ",
+        rc.to_string().as_bytes(),
+        b") in its scratch workspace",
+    ]);
+    if debug {
+        m = q(&[&m, b"; its configured driver is '", expected, b"'"]);
+        if let Some(line) = err
+            .split(|&c| c == b'\n')
+            .map(|l| l.strip_suffix(b"\r").unwrap_or(l))
+            .find(|l| !l.is_empty())
+        {
+            m = q(&[&m, b"; it answered: ", line]);
+        }
+    }
+    m
 }
 
 /// `${p%/*}`: the text before its last slash, the whole text when it holds none.
@@ -1432,16 +1480,19 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         bh_cannot(b"the scratch workspaces cannot be staged");
     }
     let res = q(&[&bh.work, b"/resolved"]);
-    let rc = bh.bh_call(&b, &[b"resolve".to_vec()], b"/dev/null", &res, b"/dev/null");
+    // the empty fixture bh_fixtures made is the probe's stdin: a real file, never /dev/null,
+    // which a native Windows process cannot open
+    let empty = bh.fx("none");
+    let err = q(&[&bh.work, b"/resolve.err"]);
+    let rc = bh.bh_call(&b, &[b"resolve".to_vec()], &empty, &res, &err);
     let expected = q(&[&b, b"/.contexture/extensions/storage/drivers/", &bh.form]);
     if rc != 0 {
-        bh_cannot(&q(&[
-            b"the candidate's resolve failed (rc ",
-            rc.to_string().as_bytes(),
-            b") where its scratch workspace's configured driver is '",
+        bh_cannot(&bh_resolve_refusal(
+            rc,
             &expected,
-            b"'",
-        ]));
+            &tool::slurp(&err),
+            bh_debug(),
+        ));
     }
     let resolved = tool::slurp(&res);
     let mut end = resolved.len();
@@ -1449,7 +1500,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         end -= 1;
     }
     if !bh_same_driver(&resolved[..end], &expected) {
-        bh_cannot(&bh_driver_refusal(&resolved[..end], &expected));
+        bh_cannot(&bh_driver_refusal(&resolved[..end], &expected, bh_debug()));
     }
 
     let (oa, ob) = (q(&[&bh.work, b"/oa"]), q(&[&bh.work, b"/ob"]));
@@ -1654,6 +1705,48 @@ mod tests {
         assert_eq!(bh_health(b"{\"driver\":\"p\",\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}\nmore\n"), b"an answer outside the health shape");
     }
 
+    #[test]
+    fn the_placed_suffix_is_one_driver_name() {
+        use super::bh_same_name;
+        assert!(bh_same_name(
+            b"X:/w/.contexture/extensions/storage/drivers/walk/driver.exe",
+            b"X:/w/.contexture/extensions/storage/drivers/walk/driver",
+            b".exe"
+        ));
+        assert!(bh_same_name(
+            b"X:/w/.contexture/extensions/storage/drivers/walk/driver.exe",
+            b"X:/w/.contexture/extensions/storage/drivers/walk/driver.exe",
+            b".exe"
+        ));
+        assert!(!bh_same_name(
+            b"X:/w/.contexture/extensions/storage/drivers/walk/driver.exe",
+            b"X:/w/.contexture/extensions/storage/drivers/walk/other.exe",
+            b".exe"
+        ));
+        assert!(!bh_same_name(
+            b"X:/w/.contexture/extensions/storage/drivers/walk/driver.exe",
+            b"X:/w/.contexture/extensions/storage/drivers/walk/driver",
+            b""
+        ));
+    }
+
+    #[test]
+    fn the_driver_refusal_names_paths_only_at_the_test_seam() {
+        use super::{bh_driver_refusal, bh_resolve_refusal};
+        let (resolved, expected) = (b"/a/walk/driver", b"/b/walk/driver");
+        let quiet = bh_driver_refusal(resolved, expected, false);
+        assert!(!quiet.contains(&b'/'));
+        assert!(!quiet.windows(resolved.len()).any(|w| w == resolved));
+        let named = bh_driver_refusal(resolved, expected, true);
+        assert!(named.windows(resolved.len()).any(|w| w == resolved));
+        assert!(named.windows(expected.len()).any(|w| w == expected));
+        let quiet = bh_resolve_refusal(2, expected, b"driver-resolver: ERROR: at /b\n", false);
+        assert!(!quiet.contains(&b'/'));
+        let named = bh_resolve_refusal(2, expected, b"driver-resolver: ERROR: at /b\n", true);
+        assert!(named.windows(expected.len()).any(|w| w == expected));
+        assert!(named.windows(b"/b".len()).any(|w| w == b"/b"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn one_driver_file_reached_by_two_spellings_is_one_driver() {
@@ -1675,9 +1768,11 @@ mod tests {
             bh_same_driver(&resolved, &expected),
             "one file under a symlinked spelling is one driver"
         );
-        let refusal = bh_driver_refusal(&resolved, &expected);
+        let refusal = bh_driver_refusal(&resolved, &expected, true);
         assert!(refusal.windows(resolved.len()).any(|w| w == resolved));
         assert!(refusal.windows(expected.len()).any(|w| w == expected));
+        let quiet = bh_driver_refusal(&resolved, &expected, false);
+        assert!(!quiet.contains(&b'/'));
         assert!(!bh_same_driver(
             &os_bytes(real.join("other").as_os_str()),
             &expected

@@ -9,6 +9,7 @@
 use std::ffi::OsString;
 use std::process::Command;
 
+use ctx_storage::drawer::under;
 use ctx_storage::sys::{
     dirname, enter, env_bytes, exists, is_dir, is_file, is_root, mkdir_p, os_bytes, path_of,
     placed, q, remove_tree, searchable, writable,
@@ -125,7 +126,7 @@ impl Un {
     }
 
     fn clear_cmd(&self, verb: &[u8], ns: &[u8]) -> (Command, Command) {
-        let bin = placed(&q(&[&self.ws, b"/.contexture/storage/scripts/store-clear"]));
+        let bin = placed(&under(&self.ws, b".contexture/storage/scripts/store-clear"));
         let make = || {
             let mut c = Command::new(path_of(&bin));
             c.arg(path_of(verb))
@@ -294,8 +295,8 @@ impl Un {
             enter(root).ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root])))?;
         // the drawer entry when present, else the running binary: a machine workspace keeps no
         // runtime copy in the drawer
-        self.ctx_bin = ctx_storage::drawer::engine_bin(&q(&[&self.ws, b"/.contexture"]));
-        self.ext = q(&[&self.ws, b"/.contexture/extensions"]);
+        self.ctx_bin = ctx_storage::drawer::engine_bin(&under(&self.ws, b".contexture"));
+        self.ext = under(&self.ws, b".contexture/extensions");
         self.state_root = q(&[&self.ext, b"/.state"]);
         self.state_file = q(&[&self.state_root, b"/", &self.pkg, b".files"]);
         self.stash = q(&[&self.state_root, b"/", &self.pkg, b".uninstall"]);
@@ -760,7 +761,7 @@ impl Un {
             {
                 continue;
             }
-            let t = q(&[&self.ws, b"/", p]);
+            let t = under(&self.ws, p);
             if !exists(&t) || is_dir(&t) || !is_file(&t) {
                 continue;
             }
@@ -1026,7 +1027,7 @@ impl Un {
             if hold.contains(p) {
                 continue;
             }
-            let t = q(&[&self.ws, b"/", p]);
+            let t = under(&self.ws, p);
             if !exists(&t) {
                 absent += 1;
                 unignore.push(p.clone());
@@ -1119,7 +1120,7 @@ impl Un {
             ]));
         }
         for p in &hold {
-            let t = q(&[&self.ws, b"/", p]);
+            let t = under(&self.ws, p);
             if is_file(&t) {
                 if std::fs::remove_file(path_of(&t)).is_err() {
                     return Err(die(
@@ -1147,7 +1148,7 @@ impl Un {
                 dd = dirname(&dd);
             }
         }
-        if crate::compose::embedded(&q(&[&self.ws, b"/.contexture/laws"])) != 0 {
+        if crate::compose::embedded(&under(&self.ws, b".contexture/laws")) != 0 {
             return Err(die(L, 2, b"the law layer did not recompose after the removal; run ctx compose and fix what it names (the extension is removed)"));
         }
         settle::discard(&self.stage);
@@ -1246,7 +1247,7 @@ impl Un {
             return Err(Stop::Exit(rc));
         }
         let lead =
-            if crate::config::effective_driver(&q(&[&self.ws, b"/.contexture"])) == self.driver {
+            if crate::config::effective_driver(&under(&self.ws, b".contexture")) == self.driver {
                 self.mode = b"out";
                 q(&[
                     b"uninstalling '",
@@ -1384,7 +1385,7 @@ impl Un {
         let Ok(keys) = crate::config::schema::parse_file(&cf, L) else {
             return;
         };
-        let drawer = q(&[&self.ws, b"/.contexture"]);
+        let drawer = under(&self.ws, b".contexture");
         for k in keys {
             if apply(&drawer, &q(&[b"storage.", &k.key]), Mode::Unset).is_err() {
                 say(
