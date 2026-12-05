@@ -133,9 +133,10 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
     });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
-      // a unix group reads empty when the call's tree is gone; Windows has no group probe, so a
-      // tracked call stays for the file's final sweep, which kills what its leader left
-      if (!WINDOWS && pid && !signalGroup(pid, 0)) groups.delete(pid);
+      // a finished call drops from the set: a unix group that still holds a member reads alive,
+      // while taskkill /T follows only a live tree, so a dead Windows leader has nothing left to
+      // reach; the file's sweep kills whatever a live call left
+      if (pid && !signalGroup(pid, 0)) groups.delete(pid);
       if (timedOut) {
         const killed = WINDOWS ? 'process tree' : 'process group';
         fail(new Error(`exec: ${[cmd, ...args].join(' ')} timed out after ${timeout} ms; its ${killed} was killed`));
