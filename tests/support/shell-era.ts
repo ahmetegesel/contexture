@@ -42,19 +42,16 @@ const triple = (): string | undefined => TRIPLES[`${process.platform}-${process.
 
 const sha256 = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-// The v0.89.1 release assets: CTX_RELEASE_ASSETS when set, else the workspace scratch the
-// end-to-end run copies the release's platform archive and SHA256SUMS into. No assets means the
-// tag fixture.
+// The v0.89.1 release assets: CTX_RELEASE_ASSETS names the folder holding the host triple's
+// contexture-<triple>.tar.gz and the release's SHA256SUMS (the end-to-end run points it at the
+// release's own files). Unset means the tag fixture.
 function releaseAssets(): string | undefined {
   const t = triple();
-  if (!t) return undefined;
-  const dirs = [
-    process.env.CTX_RELEASE_ASSETS,
-    join(ROOT, '.contexture/tmp/release-assets/v0.89.1'),
-  ].filter((d): d is string => !!d);
-  return dirs.find(
-    (d) => existsSync(join(d, 'SHA256SUMS')) && existsSync(join(d, `contexture-${t}.tar.gz`)),
-  );
+  const dir = process.env.CTX_RELEASE_ASSETS;
+  if (!t || !dir) return undefined;
+  return existsSync(join(dir, 'SHA256SUMS')) && existsSync(join(dir, `contexture-${t}.tar.gz`))
+    ? dir
+    : undefined;
 }
 
 // The archive's own line in SHA256SUMS, checked before it is extracted: the release's checksum
