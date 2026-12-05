@@ -6,6 +6,7 @@
   "scripts": {
     "test": "vitest run --project '!driver-smoke'",
     "test:prerelease": "cargo test --locked --manifest-path ../base/Cargo.toml && VITEST_PRERELEASE=1 vitest run",
+    "test:windows": "vitest run --project harness --project drivers --project unit-record --project unit-verbs --project governance --project filters --project engine --project hooks --project laws --project packages --project base --project store-module --project integration --project driver-smoke",
     "test:changed": "bun support/changed.ts",
     "test:unit": "vitest run --project 'unit-*'",
     "test:drivers": "vitest run --project drivers",

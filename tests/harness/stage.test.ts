@@ -5,7 +5,7 @@ import { ctx } from '../support/ctx';
 import { FIXTURE_PLACE, RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
 import { exitedPid } from '../support/locks';
-import { CARGO_FILES, isCargoFile, NATIVE_BINARY, PLACED, placeNative } from '../support/native';
+import { CARGO_FILES, isCargoFile, NATIVE_BINARY, PLACED, placeNative, placedName } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { DRIVERS, probeFts5, stage } from '../support/stage';
@@ -29,12 +29,12 @@ describe('stage', () => {
         return { path: path!, exec: meta!.startsWith('100755') };
       })
       .filter((s) => !isCargoFile(s.path))
-      .concat(PLACED.map((p) => ({ path: p, exec: true })))
+      .concat(PLACED.map((p) => ({ path: placedName(p), exec: true })))
       .concat([{ path: join('base', '.contexture', 'config'), exec: false }])
       .map((s) => ({ path: relative('base', s.path), exec: s.exec }))
       .sort((a, b) => (a.path < b.path ? -1 : 1));
     expect(CARGO_FILES.filter((c) => existsSync(join(sb, relative('base', c))))).toEqual([]);
-    for (const p of PLACED) expect(readFileSync(join(sb, relative('base', p))).equals(readFileSync(NATIVE_BINARY)), p).toBe(true);
+    for (const p of PLACED) expect(readFileSync(join(sb, relative('base', placedName(p)))).equals(readFileSync(NATIVE_BINARY)), p).toBe(true);
     expect(shipped.length).toBeGreaterThan(0);
     expect(files(sb, join('.contexture', 'tmp'))).toEqual(shipped.map((s) => s.path));
     for (const s of shipped) {
@@ -44,7 +44,7 @@ describe('stage', () => {
 
   it('the placement removes a copy a placement left when its process ended before the rename, and keeps a live placement\'s copy', () => {
     const root = sandbox('placing');
-    const dest = join(root, PLACED[0]!);
+    const dest = join(root, placedName(PLACED[0]!));
     mkdirSync(dirname(dest), { recursive: true });
     const dead = `${dest}.placing-${exitedPid()}`;
     const live = `${dest}.placing-${process.ppid}`;
@@ -52,7 +52,7 @@ describe('stage', () => {
     for (const f of [dead, live, other]) writeFileSync(f, 'partial');
     placeNative(root);
     expect([existsSync(dead), existsSync(live), existsSync(other)]).toEqual([false, true, true]);
-    for (const p of PLACED) expect(readFileSync(join(root, p)).equals(readFileSync(NATIVE_BINARY)), p).toBe(true);
+    for (const p of PLACED) expect(readFileSync(join(root, placedName(p))).equals(readFileSync(NATIVE_BINARY)), p).toBe(true);
   });
 
   for (const driver of DRIVERS) {

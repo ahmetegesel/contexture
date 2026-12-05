@@ -111,7 +111,9 @@ export function reasonsTable(text: string): Reasons {
 }
 
 function ctx(bin: string, root: string, args: readonly string[]): Promise<{ code: number; stdout: string }> {
-  const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', LC_ALL: 'C' };
+  // the ceiling keeps a corpus read inside the root it names: a machine ctx on the PATH must not
+  // climb from a fixture to the live drawer, and a root with no drawer must read as no drawer
+  const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', LC_ALL: 'C', CTX_CEILING_DIRECTORIES: root };
   return new Promise((done) => {
     execFile(bin, args, { cwd: root, env, timeout: 60_000, maxBuffer: 1 << 26 }, (error, stdout) => {
       done({ code: error ? (typeof error.code === 'number' ? error.code : -1) : 0, stdout });
@@ -133,11 +135,15 @@ function onPath(): string | undefined {
   return undefined;
 }
 
-// the corpus reader's ctx: CTX_BIN when set, else a pre-v0.90.0 drawer's engine entry when it
-// holds one (the live drawer is still v0.89.1 at the release gate), else ctx on the PATH
+// the corpus reader's ctx: CTX_BIN when set, else a drawer's engine entry when it holds one (a
+// pre-v0.90.0 drawer), else ctx on the PATH
 function corpusBin(root: string): string | Need {
   if (process.env.CTX_BIN) return process.env.CTX_BIN;
-  const entry = join(root, '.contexture/ctx');
+  const need = { need: `a ctx for the corpus at ${root}: set CTX_BIN, put the machine ctx on the PATH, or hold a pre-v0.90.0 engine entry (${CORPUS_ROOT_ENV} names a workspace root whose drawer it reads)` };
+  // a folder that holds no .contexture cannot hold a corpus; never borrow the machine's ctx for
+  // it, since the machine ctx would then read the live drawer (or refuse past the ceiling)
+  if (!existsSync(join(root, '.contexture'))) return need;
+  const entry = join(root, '.contexture', process.platform === 'win32' ? 'ctx.exe' : 'ctx');
   if (existsSync(entry)) {
     try {
       accessSync(entry, constants.X_OK);
@@ -148,7 +154,7 @@ function corpusBin(root: string): string | Need {
   }
   const found = onPath();
   if (found) return found;
-  return { need: `a ctx for the corpus at ${root}: set CTX_BIN, put the machine ctx on the PATH, or hold a pre-v0.90.0 engine entry (${CORPUS_ROOT_ENV} names a workspace root whose drawer it reads)` };
+  return need;
 }
 
 export async function readCorpus(root: string): Promise<Corpus | Need> {

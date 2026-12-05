@@ -3,10 +3,20 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSy
 import { basename, dirname, join } from 'node:path';
 import { ROOT } from './root';
 
+const WINDOWS = process.platform === 'win32';
+
+// the host's executable name: Windows runs a placed entry by its .exe name, a unix host by the
+// bare one; the rule is pure so the shape case pins both sides on one machine
+export const exeName = (name: string, platform: NodeJS.Platform = process.platform): string =>
+  platform === 'win32' && !name.toLowerCase().endsWith('.exe') ? `${name}.exe` : name;
+export const CTX_FILE = exeName('ctx');
+export const placedName = (rel: string, exe: boolean = WINDOWS): string =>
+  exe && !rel.toLowerCase().endsWith('.exe') ? `${rel}.exe` : rel;
+
 // the native ctx: one multi call binary built from base/Cargo.toml into target/ at the
 // repository root. The dev source tree places it as the engine entry; a staged drawer is the
 // machine shape, its seven storage and data paths only, and the tests run this binary.
-export const NATIVE_BINARY = join(ROOT, 'target', 'release', 'ctx');
+export const NATIVE_BINARY = join(ROOT, 'target', 'release', CTX_FILE);
 export const NATIVE_REL = 'base/.contexture/ctx';
 export const PLACED: readonly string[] = [
   'base/.contexture/storage/scripts/store-data',
@@ -17,13 +27,28 @@ export const PLACED: readonly string[] = [
   'base/.contexture/storage/scripts/driver-behavior',
   'base/.contexture/modules/unit/scripts/data',
 ];
+// the drawer-relative tails of the dev engine entry and the seven placed tools, the paths a
+// staged sandbox holds; a spawn of one of them carries the host suffix on Windows
+const PLACED_SUFFIXES: readonly string[] = [NATIVE_REL, ...PLACED].map((rel) => rel.replace(/^base/, ''));
+
+// the one spawn naming rule every child passes through: a placed tool's path gets the host
+// suffix, and nothing else changes, so a unix command stays byte for byte as written
+export function hostCommand(command: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== 'win32' || /\.exe$/i.test(command)) return command;
+  const path = command.replace(/\\/g, '/');
+  return PLACED_SUFFIXES.some((suffix) => path.endsWith(suffix)) ? `${command}.exe` : command;
+}
+
 // the Rust sources under base/, and cargo's output when it runs inside base/ without
 // CARGO_TARGET_DIR, never shipped: the stage, the payload censuses, and install.sh's payload
 // copy leave them out
 export const CARGO_FILES: readonly string[] = ['base/Cargo.toml', 'base/Cargo.lock', 'base/crates', 'base/target'];
 export const BUILD_COMMAND = 'CARGO_TARGET_DIR=target cargo build --release --manifest-path base/Cargo.toml';
 
-export const isPlaced = (rel: string): boolean => PLACED.includes(rel) || rel === NATIVE_REL;
+export const isPlaced = (rel: string): boolean => {
+  const bare = rel.replace(/\.exe$/i, '');
+  return PLACED.includes(bare) || bare === NATIVE_REL;
+};
 export const isCargoFile = (rel: string): boolean => CARGO_FILES.some((c) => rel === c || rel.startsWith(`${c}/`));
 
 // builds the binary (a no-op when it is current) and places it; a missing cargo or a failed
@@ -61,12 +86,12 @@ function sweepPlacing(dest: string): void {
 }
 
 // copies the binary to each replaced path through a rename, so a process running the old
-// copy keeps its file, and leaves an equal copy untouched; a Windows archive names each placed
-// path with .exe, the suffix Windows runs
-export function placeNative(root: string = ROOT, binary: string = NATIVE_BINARY, exe = false): void {
+// copy keeps its file, and leaves an equal copy untouched; a Windows archive and a Windows dev
+// tree name each placed path with .exe, the suffix Windows runs
+export function placeNative(root: string = ROOT, binary: string = NATIVE_BINARY, exe: boolean = WINDOWS): void {
   const bin = readFileSync(binary);
   for (const rel of [NATIVE_REL, ...PLACED]) {
-    const dest = join(root, exe ? `${rel}.exe` : rel);
+    const dest = join(root, placedName(rel, exe));
     sweepPlacing(dest);
     if (existsSync(dest) && readFileSync(dest).equals(bin)) continue;
     mkdirSync(dirname(dest), { recursive: true });

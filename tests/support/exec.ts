@@ -1,8 +1,9 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import { inject } from 'vitest';
+import { hostCommand } from './native';
 
 export interface Run {
   code: number;
@@ -46,9 +47,41 @@ function sandboxRoot(): string | undefined {
   }
 }
 
+const WINDOWS = process.platform === 'win32';
 const groups = new Set<number>();
 
+// the Windows tree kill: taskkill's process-tree form, forced, the pid as its own argument so no
+// shell parses it; it follows the live tree from the leader, which is what a hung call has. The
+// shape is pure so the harness pins it on a host that cannot run it.
+export function windowsTreeKill(pid: number): { command: string; args: readonly string[] } {
+  return { command: 'taskkill', args: ['/PID', String(pid), '/T', '/F'] };
+}
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
 function signalGroup(pid: number, sig: NodeJS.Signals | 0): boolean {
+  if (WINDOWS) {
+    // a Windows call is one leader and its live tree: taskkill stops the tree, never a group
+    if (sig === 0) return alive(pid);
+    const { command, args } = windowsTreeKill(pid);
+    const r = spawnSync(command, args, { stdio: 'ignore' });
+    if (!r.error && r.status === 0) return true;
+    // taskkill refused (already gone, or a PATH without System32): stop the leader at least,
+    // and the file's final sweep tries the tree again
+    try {
+      process.kill(pid, 'SIGKILL');
+      return true;
+    } catch {
+      return false;
+    }
+  }
   try {
     process.kill(-pid, sig);
     return true;
@@ -73,7 +106,9 @@ export interface Launched {
 }
 
 export function launch(cmd: string, args: readonly string[], { cwd, input = '', env = {}, group = false, timeout = EXEC_TIMEOUT_MS }: ExecOptions): Launched {
-  const child = spawn(cmd, args, { cwd, env: cleanEnv(cwd, env), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+  // detached gives a unix call its own group, the unit the timeout kills; on Windows the tree
+  // kill follows the live tree from the leader, so the call still starts detached and tracked
+  const child = spawn(hostCommand(cmd), args, { cwd, env: cleanEnv(cwd, env), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
   const pid = child.pid;
   if (pid) groups.add(pid);
   const result = new Promise<Run>((done, fail) => {
@@ -83,6 +118,10 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
     const timer = setTimeout(() => {
       if (!pid) return;
       timedOut = true;
+      if (WINDOWS) {
+        signalGroup(pid, 'SIGKILL');
+        return;
+      }
       signalGroup(pid, 'SIGTERM');
       setTimeout(() => signalGroup(pid, 'SIGKILL'), KILL_GRACE_MS);
     }, timeout);
@@ -94,9 +133,12 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
     });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
-      if (pid && !signalGroup(pid, 0)) groups.delete(pid);
+      // a unix group reads empty when the call's tree is gone; Windows has no group probe, so a
+      // tracked call stays for the file's final sweep, which kills what its leader left
+      if (!WINDOWS && pid && !signalGroup(pid, 0)) groups.delete(pid);
       if (timedOut) {
-        fail(new Error(`exec: ${[cmd, ...args].join(' ')} timed out after ${timeout} ms; its process group was killed`));
+        const killed = WINDOWS ? 'process tree' : 'process group';
+        fail(new Error(`exec: ${[cmd, ...args].join(' ')} timed out after ${timeout} ms; its ${killed} was killed`));
         return;
       }
       const bytes = Buffer.concat(out);
@@ -110,6 +152,13 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
   });
   child.stdin.on('error', () => undefined);
   if (input !== null) child.stdin.end(input);
-  const signal = (sig: NodeJS.Signals) => (group && pid ? process.kill(-pid, sig) : child.kill(sig));
+  const signal = (sig: NodeJS.Signals) => {
+    if (group && pid) {
+      if (WINDOWS) signalGroup(pid, 'SIGKILL');
+      else process.kill(-pid, sig);
+    } else {
+      child.kill(sig);
+    }
+  };
   return { child, result, signal };
 }

@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
-import { NATIVE_BINARY } from '../support/native';
+import { CTX_FILE, NATIVE_BINARY } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
@@ -18,7 +18,7 @@ describe.concurrent('ctx --version', () => {
     sb = stage('posix', 'version');
     lone = sandbox('version-lone');
     mkdirSync(join(lone, 'bin'));
-    copyFileSync(NATIVE_BINARY, join(lone, 'bin/ctx'));
+    copyFileSync(NATIVE_BINARY, join(lone, 'bin', CTX_FILE));
   });
 
   it('the instrument reads the workspace version from base/Cargo.toml', () => {
@@ -33,7 +33,7 @@ describe.concurrent('ctx --version', () => {
   });
 
   it('answers the same outside any workspace, the binary in a folder no drawer holds, before any drawer read', async () => {
-    const r = await exec(join(lone, 'bin/ctx'), ['--version'], { cwd: lone });
+    const r = await exec(join(lone, 'bin', CTX_FILE), ['--version'], { cwd: lone });
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toBe(`ctx ${cargoVersion()}\n`);
     expect(r.stderr).toBe('');

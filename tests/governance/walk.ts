@@ -1,12 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { PLACED } from '../support/native';
+import { NATIVE_REL, PLACED, placedName } from '../support/native';
 import { ROOT } from '../support/root';
 
 // the native binary placed at a replaced shell file is a build output, never text a census
-// of the shipped sources reads
-const NATIVE = new Set(PLACED.map((p) => join(ROOT, p)));
+// of the shipped sources reads; a Windows build names the same copies with .exe
+const NATIVE = new Set(
+  [NATIVE_REL, ...PLACED].flatMap((p) => [join(ROOT, p), join(ROOT, placedName(p))]),
+);
 
 export function walk(dir: string, skip: (path: string) => boolean = () => false): string[] {
   if (!existsSync(dir)) return [];

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
-import { NATIVE_BINARY } from '../support/native';
+import { CTX_FILE, NATIVE_BINARY } from '../support/native';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
@@ -154,7 +154,7 @@ describe('a ctx found by name through a symlinked PATH entry', () => {
   it('derives the walked drawer from the logical cwd, never the binary physical parent', async () => {
     const sb = stage('posix', 'lookup-path');
     const bin = sandbox('lookup-path-bin');
-    symlinkSync(NATIVE_BINARY, join(bin, 'ctx'));
+    symlinkSync(NATIVE_BINARY, join(bin, CTX_FILE));
     mkdirSync(join(sb, 'sub/deep'), { recursive: true });
     const r = await exec('ctx', ['config', 'get', 'record.format'], { cwd: join(sb, 'sub/deep'), env: { PATH: bin } });
     expect([r.code, r.stdout, r.stderr]).toEqual([0, '1\n', '']);
