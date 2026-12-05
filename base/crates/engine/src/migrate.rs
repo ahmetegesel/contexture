@@ -659,6 +659,13 @@ fn written_phrase(written: Option<&[u8]>) -> Vec<u8> {
     }
 }
 
+fn print_renormalize() {
+    put(
+        To::Out,
+        b"\nctx migrate: stage the covered paths alone for the team commit (git 2.26 or later):\n  git ls-files -z -- .contexture AGENTS.md AGENTS.workspace.md AGENTS.local.md CLAUDE.md GEMINI.md | git add --renormalize --pathspec-from-file=- --pathspec-file-nul\n",
+    );
+}
+
 fn print_plan(p: &Plan) {
     if let Some(shell) = &p.shell {
         put(
@@ -666,7 +673,9 @@ fn print_plan(p: &Plan) {
             &q(&[
                 b"ctx migrate: plan (shell-era drawer ",
                 &shell.version,
-                b", record format 0, ",
+                b", record format ",
+                p.format.to_string().as_bytes(),
+                b", ",
                 &written_phrase(p.written.as_deref()),
                 b")\n",
             ]),
@@ -2165,6 +2174,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
         );
     }
     if p.steps.is_empty() {
+        let format_zero_stamped = resuming && state.stamped(Step::FormatZero).is_some();
         if resuming {
             state.clear();
         }
@@ -2179,6 +2189,9 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
                 b"\nmigrated: 0\n",
             ]),
         );
+        if format_zero_stamped {
+            print_renormalize();
+        }
         return 0;
     }
     let backup_dir = match backup(d, store, &state, &p) {
@@ -2248,6 +2261,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             return 1;
         }
     }
+    let format_zero_done = format_zero_ran || state.stamped(Step::FormatZero).is_some();
     state.clear();
     if let Some(mut f) = freeze {
         if !f.release() {
@@ -2266,11 +2280,8 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             b"\n",
         ]),
     );
-    if format_zero_ran {
-        put(
-            To::Out,
-            b"\nctx migrate: stage the covered paths alone for the team commit (git 2.26 or later):\n  git ls-files -z -- .contexture AGENTS.md AGENTS.workspace.md AGENTS.local.md CLAUDE.md GEMINI.md | git add --renormalize --pathspec-from-file=- --pathspec-file-nul\n",
-        );
+    if format_zero_done {
+        print_renormalize();
     }
     0
 }

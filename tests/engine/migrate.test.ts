@@ -1019,6 +1019,20 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(second.stdout).toContain('format-0 loaders: 1 rewritten to ctx compose');
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
     expect(config(sb)).toContain('record.format: 1');
+
+    // a kill past the step's stamp leaves no closing line; the run that settles the drawer must
+    // still print the team command and name the drawer's real format
+    const late = await shellEra('migrate-shell-resume-stamped');
+    plantShellRuntime(late);
+    const lateFirst = await run(late, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'format-0' });
+    expect(lateFirst.code).toBe(1);
+    expect(lateFirst.stdout).not.toContain('git ls-files -z -- .contexture');
+    const lateSecond = await run(late, ['migrate']);
+    expect(lateSecond.code, lateSecond.stderr).toBe(0);
+    expect(lateSecond.stdout).toContain('record format 1');
+    expect(lateSecond.stdout).toContain(
+      'git ls-files -z -- .contexture AGENTS.md AGENTS.workspace.md AGENTS.local.md CLAUDE.md GEMINI.md | git add --renormalize --pathspec-from-file=- --pathspec-file-nul',
+    );
   });
 
   it('seeds the LF block once when absent, keeps an existing block whole, and refuses a half block', async () => {
