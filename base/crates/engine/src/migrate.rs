@@ -253,6 +253,14 @@ pub fn main(d: &Drawer, format: u64, args: &[OsString]) -> i32 {
         return 0;
     }
     let state = State::new(d);
+    #[cfg(not(unix))]
+    if format == 0 || state.pending() {
+        return refuse_now(
+            1,
+            UNSUPPORTED,
+            b"the format 0 step needs the Unix link layout; the Windows workspace migration lands in v0.91.0",
+        );
+    }
     if format == 0 || state.pending() {
         shell_era(d, dry, &state)
     } else {
@@ -1387,6 +1395,21 @@ fn relay_resolver(stderr: &[u8], what: &[u8]) -> i32 {
     2
 }
 
+/// The parent folder of one backup copy, made when absent; the native write census reads one
+/// line for the migration's three copy kinds.
+fn ensure_parent(at: &[u8]) -> bool {
+    if let Some(parent) = at
+        .iter()
+        .rposition(|&c| c == b'/')
+        .map(|i| at[..i].to_vec())
+    {
+        if !mkdir_p(&parent) {
+            return false;
+        }
+    }
+    true
+}
+
 fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>, i32> {
     if let Some(prev) = state.backup() {
         if is_dir(&prev) {
@@ -1461,14 +1484,8 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
                 let rel = rel.as_slice();
                 let from = q(&[&d.root, b"/", rel]);
                 let to = q(&[&rt, b"/", rel]);
-                if let Some(parent) = to
-                    .iter()
-                    .rposition(|&c| c == b'/')
-                    .map(|i| to[..i].to_vec())
-                {
-                    if !mkdir_p(&parent) {
-                        return Err(refuse_now(2, WRITE, b"cannot create a backup folder"));
-                    }
+                if !ensure_parent(&to) {
+                    return Err(refuse_now(2, WRITE, b"cannot create a backup folder"));
                 }
                 if !copy_tree(&from, &to) {
                     return Err(refuse_now(2, WRITE, &q(&[b"cannot back '", rel, b"' up"])));
@@ -1487,14 +1504,8 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
                 .strip_prefix(q(&[&d.root, b"/"]).as_slice())
                 .unwrap_or(at);
             let to = q(&[&dir, b"/root/", rel]);
-            if let Some(parent) = to
-                .iter()
-                .rposition(|&c| c == b'/')
-                .map(|i| to[..i].to_vec())
-            {
-                if !mkdir_p(&parent) {
-                    return Err(refuse_now(2, WRITE, b"cannot create a backup folder"));
-                }
+            if !ensure_parent(&to) {
+                return Err(refuse_now(2, WRITE, b"cannot create a backup folder"));
             }
             if !copy_file(at, &to) {
                 return Err(refuse_now(2, WRITE, &q(&[b"cannot back '", rel, b"' up"])));
@@ -1511,14 +1522,8 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
         };
         let rel = q(&[b"/files/", &h.key, b".md"]);
         let at = q(&[&dir, rel.as_slice()]);
-        if let Some(parent) = at
-            .iter()
-            .rposition(|&c| c == b'/')
-            .map(|i| at[..i].to_vec())
-        {
-            if !mkdir_p(&parent) {
-                return Err(refuse_now(2, WRITE, b"cannot create a backup folder"));
-            }
+        if !ensure_parent(&at) {
+            return Err(refuse_now(2, WRITE, b"cannot create a backup folder"));
         }
         if std::fs::write(path_of(&at), &bytes).is_err() {
             return Err(refuse_now(

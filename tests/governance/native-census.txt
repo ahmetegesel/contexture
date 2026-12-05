@@ -413,8 +413,16 @@ write	scratch	base/crates/engine/src/migrate.rs	the migration's resume state rem
 write	backups	base/crates/engine/src/migrate.rs	the migration's backup folder .contexture/backups/migrate-<stamp>, holding the configuration and every artifact the plan rewrites	if !mkdir_p(&dir) {
 write	backups	base/crates/engine/src/migrate.rs	the migration backup's MANIFEST naming the ctx, the format, the steps, and the writer of the drawer's configuration, written before any step	if std::fs::write(path_of(&q(&[&dir, b"/MANIFEST"])), manifest).is_err() {
 write	backups	base/crates/engine/src/migrate.rs	the pre-migration workspace configuration copied beside the backup	if std::fs::write(path_of(&q(&[&dir, b"/config.before"])), bytes).is_err() {
-write	backups	base/crates/engine/src/migrate.rs	the parent folder of one artifact copy inside the migration backup	if !mkdir_p(&parent) {
+write	backups	base/crates/engine/src/migrate.rs	the parent folder of one backup copy: a runtime copy, a root loader or .gitattributes, or a rewritten artifact	if !mkdir_p(&parent) {
 write	backups	base/crates/engine/src/migrate.rs	one artifact's pre-rewrite bytes copied into the migration backup	if std::fs::write(path_of(&at), &bytes).is_err() {
+write	scratch	base/crates/engine/src/migrate.rs	the shell era resume marker .contexture/tmp/migrate/state/shell-era, written once the v0.89 acceptance passes so a crash after the entry's removal resumes inside the step	mkdir_p(&self.dir) && std::fs::write(path_of(&self.marker()), q(&[version, b"\n"])).is_ok()
+write	backups	base/crates/engine/src/migrate.rs	the runtime copies' backup folder inside the migration backup, made before any copy	if !mkdir_p(&rt) {
+write	backups	base/crates/engine/src/migrate.rs	one shell era runtime copy (the engine entry, the storage core, the laws, a builtin module folder, ONBOARDING or the catalog) copied whole into the backup	if !copy_tree(&from, &to) {
+write	backups	base/crates/engine/src/migrate.rs	a root loader or .gitattributes copied into the backup before the format 0 step rewrites it	if !copy_file(at, &to) {
+write	overlay	base/crates/engine/src/migrate.rs	a shell era runtime copy removed so the machine payload's text or link replaces it	if !remove_tree(&at) {
+write	overlay	base/crates/engine/src/migrate.rs	the vendored catalog copy removed after the reinstalls read it, unless a workspace catalog keeps it	if lstat(&at).is_some() && !remove_tree(&at) {
+write	overlay	base/crates/engine/src/migrate.rs	the LF block seeded into the workspace's .gitattributes through ctx init's function	if std::fs::write(path_of(&lf), bytes).is_err() {
+write	overlay	base/crates/engine/src/migrate.rs	a root loader or the staged loader rewritten to the machine loader's ctx compose	if std::fs::write(path_of(at), crate::init::machine_loader()).is_err() {
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's folder, the drawer's lock folder (writer::locked)	let dir = q(&[ctx, b"/tmp/locks"]);
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)",
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock config.lock, its one name (writer::locked)	let lock = q(&[&dir, b"/config.lock"]);
@@ -588,6 +596,7 @@ write	scratch	base/crates/engine/src/init.rs	the init stage's drawer and its scr
 write	scratch	base/crates/engine/src/init.rs	the init stage removed when its drawer cannot be made	let _ = remove_tree(&root);
 write	scratch	base/crates/engine/src/init.rs	the init stage's storage and unit data links to the machine binary	std::os::unix::fs::symlink(path_of(bin), path_of(at)).is_ok()
 write	scratch	base/crates/engine/src/init.rs	the folder of a stage link made before the link	if !mkdir_p(&parent) && !is_dir(&parent) {
+write	overlay	base/crates/engine/src/init.rs	a shell era copy at one of the seven storage and data paths removed before the machine link replaces it in a migrated drawer	let _ = remove_tree(&at);
 write	scratch	base/crates/engine/src/init.rs	the workspace's planted catalog copied into the stage so a catalog name resolves	if !copy_tree(&target_catalog, &stage_catalog) {
 write	overlay	base/crates/engine/src/init.rs	a saved root file put back on rollback	if std::fs::write(path_of(path), body).is_ok() {
 write	overlay	base/crates/engine/src/init.rs	a saved root file's mode put back on rollback	let _ = std::fs::set_permissions(path_of(path), perms.clone());

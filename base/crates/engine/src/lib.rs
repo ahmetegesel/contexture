@@ -23,14 +23,27 @@ pub mod init;
 pub mod init {
     //! ctx init's Windows refusal: the machine initializer and ctx migrate land in v0.91.0.
 
+    pub(crate) use crate::lf::seed_lf;
+
     /// The refusal line Windows answers until the machine initializer lands there.
     pub fn main(_argv0: &std::ffi::OsString, _args: &[Vec<u8>]) -> i32 {
         crate::emit::err(b"ctx init: error: ctx init on Windows lands in v0.91.0; use the release archive's in-drawer ctx until then (ERR_CAPABILITY_UNSUPPORTED)\n");
         1
     }
+
+    /// The machine loader the format 0 step would write; the Windows step refuses before it.
+    pub(crate) fn machine_loader() -> &'static [u8] {
+        include_bytes!("../../../AGENTS.md")
+    }
+
+    /// The machine payload reseed; the Unix link layout is not the Windows one yet.
+    pub(crate) fn reseed(_drawer: &[u8]) -> Result<(), i32> {
+        Err(2)
+    }
 }
 mod install_state;
 pub mod lane_verbs;
+mod lf;
 pub mod listing;
 mod migrate;
 pub mod native;

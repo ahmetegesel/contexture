@@ -14,10 +14,13 @@ use std::io::{BufRead, BufReader};
 
 use ctx_storage::sys::{
     copy_tree, dirname, enter, env_bytes, is_dir, is_file, mkdir_p, names, os_bytes, path_of, q,
-    readable, remove_tree, searchable, writable,
+    remove_tree, searchable, writable,
 };
 
 use crate::emit::{err, put, To};
+#[cfg(test)]
+pub(crate) use crate::lf::lf_block;
+pub(crate) use crate::lf::seed_lf;
 use crate::listing::Drawer;
 use crate::refuse;
 
@@ -26,17 +29,6 @@ pub const RECORD_FORMAT: &[u8] = b"1";
 
 /// The ctx version the configuration's record stamps name as their writer.
 pub const RECORD_WRITTEN_BY: &str = env!("CARGO_PKG_VERSION");
-
-const BEGIN: &[u8] = b"# contexture: begin LF line endings";
-const END: &[u8] = b"# contexture: end LF line endings";
-const ATTRS: [&[u8]; 6] = [
-    b".contexture/** text=auto eol=lf",
-    b"/AGENTS.md text=auto eol=lf",
-    b"/AGENTS.workspace.md text=auto eol=lf",
-    b"/AGENTS.local.md text=auto eol=lf",
-    b"/CLAUDE.md text=auto eol=lf",
-    b"/GEMINI.md text=auto eol=lf",
-];
 
 pub const HELP: &[u8] = b"usage: ctx init [options]
 
@@ -372,62 +364,6 @@ fn disposition(target: &[u8]) -> Result<Disp, Vec<u8>> {
     })
 }
 
-fn lf_block(eol: &[u8]) -> Vec<u8> {
-    let mut b = Vec::new();
-    b.extend_from_slice(BEGIN);
-    b.extend_from_slice(eol);
-    for a in ATTRS {
-        b.extend_from_slice(a);
-        b.extend_from_slice(eol);
-    }
-    b.extend_from_slice(END);
-    b.extend_from_slice(eol);
-    b
-}
-
-/// The .gitattributes bytes to write, or none when the block is already whole. A half block is a
-/// refusal; the other lines stay byte for byte, and the block is appended in the file's own line
-/// ending, last, with a separating newline when the file lacks a trailing one. Shared with
-/// ctx migrate's format 0 step, which seeds the same block once.
-pub(crate) fn seed_lf(file: &[u8]) -> Result<Option<Vec<u8>>, u8> {
-    if !present(file) {
-        return Ok(Some(lf_block(b"\n")));
-    }
-    if !is_file(file) {
-        return Err(2);
-    }
-    let Some(content) = readable(file)
-        .then(|| std::fs::read(path_of(file)).ok())
-        .flatten()
-    else {
-        return Err(2);
-    };
-    let mut begin = false;
-    let mut end = false;
-    for raw in content.split(|&c| c == b'\n') {
-        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
-        if raw == BEGIN {
-            begin = true;
-        } else if raw == END {
-            end = true;
-        }
-    }
-    if begin {
-        return if end { Ok(None) } else { Err(1) };
-    }
-    let eol: &[u8] = if content.windows(2).any(|w| w == b"\r\n") {
-        b"\r\n"
-    } else {
-        b"\n"
-    };
-    let mut out = content;
-    if !out.is_empty() && out.last() != Some(&b'\n') {
-        out.extend_from_slice(eol);
-    }
-    out.extend_from_slice(&lf_block(eol));
-    Ok(Some(out))
-}
-
 fn disp_line(disp: Disp, target: &[u8]) -> Vec<u8> {
     match disp {
         Disp::Install => q(&[b"AGENTS.md: create ", target, b"/AGENTS.md\n"]),
@@ -712,6 +648,12 @@ pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
     let Some(bin) = machine_bin() else {
         return Err(2);
     };
+    link_payload(drawer, &bin, true)
+}
+
+/// The seven storage and data links to the machine binary, made under a drawer or a stage; a
+/// replace run removes an entry the shell era payload had there first.
+fn link_payload(drawer: &[u8], bin: &[u8], replace: bool) -> Result<(), i32> {
     for &(rel, _) in payload::LINKS {
         let at = q(&[drawer, b"/", rel]);
         let Some(parent) = at
@@ -724,8 +666,12 @@ pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
         if !mkdir_p(&parent) && !is_dir(&parent) {
             return Err(2);
         }
-        let _ = remove_tree(&at);
-        if !link_bin(&at, &bin) {
+        if replace {
+            let _ = remove_tree(&at);
+            if !link_bin(&at, bin) {
+                return Err(2);
+            }
+        } else if std::fs::symlink_metadata(path_of(&at)).is_ok() || !link_bin(&at, bin) {
             return Err(2);
         }
     }
@@ -753,22 +699,7 @@ fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32
     if !write_at(&stage.drawer, b"config", &conf) {
         return Err(2);
     }
-    for &(rel, _) in payload::LINKS {
-        let at = q(&[&stage.drawer, b"/", rel]);
-        let Some(parent) = at
-            .iter()
-            .rposition(|&c| c == b'/')
-            .map(|i| at[..i].to_vec())
-        else {
-            return Err(2);
-        };
-        if !mkdir_p(&parent) && !is_dir(&parent) {
-            return Err(2);
-        }
-        if std::fs::symlink_metadata(path_of(&at)).is_ok() || !link_bin(&at, bin) {
-            return Err(2);
-        }
-    }
+    link_payload(&stage.drawer, bin, false)?;
     let stage_ctx = q(&[&stage.drawer, b"/ctx"]);
     if !link_bin(&stage_ctx, bin) {
         return Err(2);
