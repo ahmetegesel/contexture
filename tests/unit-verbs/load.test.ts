@@ -86,6 +86,11 @@ const FINISHED_BACKLOG = [
   '  STATUS: DONE',
   '  OBJECTIVE: "the head text objective"',
   '',
+  '@task statusless-task',
+  '  OBJECTIVE: "the statusless objective"',
+  '  DESCRIPTION ::',
+  '    the statusless body',
+  '',
   '@task open-task',
   '  STATUS: IN_PROGRESS',
   '  OBJECTIVE: "the open task objective"',
@@ -96,12 +101,17 @@ const FINISHED_BACKLOG = [
   '',
 ].join('\n');
 
+const LAST_LINE_BACKLOG = '@task last-line\n  STATUS: DONE\n  OBJECTIVE: "the last line objective"\n';
+
+const ANCHOR_BACKLOG = '@task anchor-line\n  STATUS: DONE\n  OBJECTIVE: "the anchor line objective"\n\n@anchor A2 2026-09-27\n';
+
 const SHIPPED_ONE = '@task shipped-one\n  STATUS: DONE\n  OBJECTIVE: "the shipped task objective"\n  DESCRIPTION ::\n    a body the load drops\n  ACCEPTANCE CRITERIA ::\n    a criterion the load drops\n';
 
 describe.concurrent('ctx unit load: paging, the refs form, and the warnings', () => {
   let refs: string;
   let golden: string;
   let finished: string;
+  let edges: string;
   beforeAll(async () => {
     refs = await seed(async (sb) => {
       await seedUnit(sb, 'ref-src', 'reference source unit');
@@ -115,6 +125,12 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
       await seedUnit(sb, 'done-unit', 'finished task line unit');
       plantArtifact(sb, 'done-unit', 'backlog', FINISHED_BACKLOG);
     }, 'posix', 'load-finished');
+    edges = await seed(async (sb) => {
+      await seedUnit(sb, 'last-unit', 'line last unit');
+      plantArtifact(sb, 'last-unit', 'backlog', LAST_LINE_BACKLOG);
+      await seedUnit(sb, 'anchor-unit', 'anchor next unit');
+      plantArtifact(sb, 'anchor-unit', 'backlog', ANCHOR_BACKLOG);
+    }, 'posix', 'load-edges');
   });
 
   it('R-b [the-record-r14]: load refuses a missing unit naming the state and the unit, path-free, and a page out of range', async () => {
@@ -325,10 +341,36 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
     const sb = fresh(refs);
     const refsOut = await loadAll(sb, 'refs', 'ref-src');
     expect(refsOut).toContain('REF LOAD COMPLETE');
-    expect(refsOut).not.toContain('read a finished task whole');
     expect((await unit(sb, 'refs', 'ref-unit', 'ref-src')).code).toBe(0);
     const mainOut = await loadAll(sb, 'ref-unit');
     expect(mainOut).toContain('REF UNIT: ref-src');
-    expect(mainOut).not.toContain('read a finished task whole');
+    for (const out of [refsOut, mainOut]) {
+      expect(out).not.toContain('[DONE]');
+      expect(out).not.toContain('ref-done');
+      expect(out).not.toContain('read a finished task whole');
+    }
+  });
+
+  it('T7: a line task last in the backlog puts the footer on the next line, with no blank', async () => {
+    const sb = fresh(edges);
+    const out = await loadAll(sb, 'last-unit');
+    expect(out).toContain('\n  [DONE] last-line: the last line objective\n  read a finished task whole: ctx unit task show last-unit <slug>\n');
+    expect(out).not.toContain('the last line objective\n\n  read');
+    expect(out.match(/read a finished task whole/g)).toHaveLength(1);
+  });
+
+  it('T8: a line task followed by an @anchor head gets the canonical opaque separator, a blank line, because a backlog @anchor is not Kind::Anchor', async () => {
+    const sb = fresh(edges);
+    const out = await loadAll(sb, 'anchor-unit');
+    expect(out).toContain('\n  [DONE] anchor-line: the anchor line objective\n\n@anchor A2 2026-09-27\n  read a finished task whole: ctx unit task show anchor-unit <slug>\n');
+    expect(out).not.toContain('the anchor line objective\n\n\n@anchor');
+    expect(out.match(/read a finished task whole/g)).toHaveLength(1);
+  });
+
+  it('T9: a statusless task stays a whole block, never a line', async () => {
+    const sb = fresh(finished);
+    const out = await loadAll(sb, 'done-unit');
+    expect(out).toContain('@task statusless-task\n  STATUS: TODO\n  OBJECTIVE: "the statusless objective"\n  DESCRIPTION ::\n    the statusless body\n');
+    expect(out).not.toContain('[DONE] statusless-task');
   });
 });
