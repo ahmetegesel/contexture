@@ -518,11 +518,40 @@ function listedFindings(out: string): string[] {
 
 const SUPERSEDED_FOOTER = '  read a superseded finding whole: ctx unit finding show ';
 
+// an opaque knowledge block: a head the grammar does not know and its free lines
+const OPAQUE_KNOWLEDGE = [
+  '@finding ACTIVE_FINDING',
+  '  SUMMARY ::',
+  '    an active decision',
+  '',
+  '@note an opaque knowledge item',
+  '  free text the grammar does not know as a finding',
+  '',
+].join('\n');
+
+const OPAQUE_SUPERSEDED_KNOWLEDGE = [
+  '@finding OLD_FINDING',
+  '  SUMMARY ::',
+  '    the old decision',
+  '',
+  '@finding NEW_FINDING',
+  '  SUPERSEDES: OLD_FINDING (superseded)',
+  '  SUMMARY ::',
+  '    the new decision',
+  '',
+  '@note an opaque knowledge item',
+  '  free text the grammar does not know as a finding',
+  '',
+].join('\n');
+
 describe.concurrent('ctx unit load: the superseded findings', () => {
   let superseded: string;
   let chain: string;
   let refSuperseded: string;
   let plain: string;
+  let opaque: string;
+  let opaqueSuperseded: string;
+  let opaqueRefs: string;
   beforeAll(async () => {
     plain = await seed(async (sb) => {
       await seedUnit(sb, 'plain-unit', 'plain findings unit');
@@ -549,6 +578,23 @@ describe.concurrent('ctx unit load: the superseded findings', () => {
       await must(unit(sb, 'finding', 'add', 'ref-super-reader', 'READER_LIVE', '--summary=the reader decision'));
       expect((await unit(sb, 'refs', 'ref-super-reader', 'ref-super-src')).code).toBe(0);
     }, 'posix', 'load-supersession-refs');
+    opaque = await seed(async (sb) => {
+      await seedUnit(sb, 'opaque-unit', 'opaque knowledge unit');
+      plantArtifact(sb, 'opaque-unit', 'knowledge', OPAQUE_KNOWLEDGE);
+    }, 'posix', 'load-opaque-knowledge');
+    opaqueSuperseded = await seed(async (sb) => {
+      await seedUnit(sb, 'opaque-superseded-unit', 'opaque superseded knowledge unit');
+      plantArtifact(sb, 'opaque-superseded-unit', 'knowledge', OPAQUE_SUPERSEDED_KNOWLEDGE);
+    }, 'posix', 'load-opaque-superseded');
+    opaqueRefs = await seed(async (sb) => {
+      await seedUnit(sb, 'opaque-ref-src', 'opaque superseded reference source');
+      plantArtifact(sb, 'opaque-ref-src', 'knowledge', OPAQUE_SUPERSEDED_KNOWLEDGE);
+      await seedUnit(sb, 'opaque-ref-plain', 'opaque plain reference source');
+      plantArtifact(sb, 'opaque-ref-plain', 'knowledge', OPAQUE_KNOWLEDGE);
+      await seedUnit(sb, 'opaque-ref-reader', 'opaque reference reader');
+      await must(unit(sb, 'finding', 'add', 'opaque-ref-reader', 'READER_ACTIVE', '--summary=the reader decision'));
+      expect((await unit(sb, 'refs', 'opaque-ref-reader', 'opaque-ref-src', 'opaque-ref-plain')).code).toBe(0);
+    }, 'posix', 'load-opaque-refs');
   });
 
   it('S1 [the-record-r14]: a superseded finding leaves the load while its successor stays with its SUPERSEDES line and one footer names finding show', async () => {
@@ -625,5 +671,41 @@ describe.concurrent('ctx unit load: the superseded findings', () => {
     const got = await must(unit(sb, 'get', 'superseded-unit/finding/OLD_FINDING'));
     expect(got.stdout).toContain('@finding OLD_FINDING');
     expect(got.stdout).toContain('    the old decision');
+  });
+
+  it('S7 [the-record-r14]: an opaque knowledge item renders with the finding and prints no superseded footer', async () => {
+    const body = await loadBody(fresh(opaque), 'opaque-unit');
+    expect(body).toContain('@finding ACTIVE_FINDING\n  SUMMARY ::\n    an active decision\n');
+    expect(body).toContain('@note an opaque knowledge item\n  free text the grammar does not know as a finding\n');
+    expect(body).not.toContain('read a superseded finding whole');
+  });
+
+  it('S8 [the-record-r14]: an opaque knowledge item renders beside a superseded finding, whose block stays out under one footer', async () => {
+    const body = await loadBody(fresh(opaqueSuperseded), 'opaque-superseded-unit');
+    expect(body).toContain('@finding NEW_FINDING\n  SUPERSEDES: OLD_FINDING (superseded)\n  SUMMARY ::\n    the new decision\n');
+    expect(body).toContain('@note an opaque knowledge item\n  free text the grammar does not know as a finding\n');
+    expect(body).not.toContain('@finding OLD_FINDING');
+    expect(body).not.toContain('    the old decision');
+    expect(body.match(/read a superseded finding whole/g)).toHaveLength(1);
+    expect(body).toContain(`${SUPERSEDED_FOOTER}opaque-superseded-unit <NAME>`);
+  });
+
+  it('S9 [the-record-r14]: a mounted reference unit and the refs form render opaque knowledge and print the footer only for a left-out finding', async () => {
+    const sb = fresh(opaqueRefs);
+    const mainOut = await loadBody(sb, 'opaque-ref-reader');
+    expect(mainOut).toContain('@finding READER_ACTIVE');
+    expect(mainOut.match(/@note an opaque knowledge item/g)).toHaveLength(2);
+    expect(mainOut).not.toContain('@finding OLD_FINDING');
+    expect(mainOut.match(/read a superseded finding whole/g)).toHaveLength(1);
+    expect(mainOut).toContain(`${SUPERSEDED_FOOTER}opaque-ref-src <NAME>`);
+    const plainOut = await loadBody(sb, 'refs', 'opaque-ref-plain');
+    expect(plainOut).toContain('@finding ACTIVE_FINDING');
+    expect(plainOut).toContain('@note an opaque knowledge item\n  free text the grammar does not know as a finding\n');
+    expect(plainOut).not.toContain('read a superseded finding whole');
+    const srcOut = await loadBody(sb, 'refs', 'opaque-ref-src');
+    expect(srcOut).toContain('@note an opaque knowledge item\n  free text the grammar does not know as a finding\n');
+    expect(srcOut).not.toContain('@finding OLD_FINDING');
+    expect(srcOut.match(/read a superseded finding whole/g)).toHaveLength(1);
+    expect(srcOut).toContain(`${SUPERSEDED_FOOTER}opaque-ref-src <NAME>`);
   });
 });

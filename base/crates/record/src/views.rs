@@ -942,12 +942,14 @@ impl Renderer<'_> {
         let mut left_out = 0usize;
         for i in 1..=self.f.nn(&kid(p, b"findings")) {
             let ip = idx(&kid(p, b"findings"), i);
-            // `active` is the finding list's shared predicate, serialized by finding_json.
-            if !self.f.bv(&kid(&ip, b"active")) {
+            let kind = self.kind(&ip, b"finding");
+            // `active` is the finding list's shared predicate, serialized by finding_json;
+            // an opaque item carries none and is never a finding left out.
+            if kind == b"finding" && !self.f.bv(&kid(&ip, b"active")) {
                 left_out += 1;
                 continue;
             }
-            let t = self.span(&ip, &self.kind(&ip, b"finding"));
+            let t = self.span(&ip, &kind);
             if !t.is_empty() {
                 self.putl(&t);
                 any = true;
