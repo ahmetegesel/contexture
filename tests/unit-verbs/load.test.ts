@@ -60,17 +60,61 @@ const GOLDEN: Readonly<Record<string, string>> = {
   journal: '@anchor A1 ("continues A0", attention: fixture attention)\n',
 };
 
+// one line DONE tasks beside a legacy multi-line objective, a head-text task, and an open task
+const FINISHED_BACKLOG = [
+  '@task shipped-one',
+  '  STATUS: DONE',
+  '  OBJECTIVE: "the shipped task objective"',
+  '  DESCRIPTION ::',
+  '    a body the load drops',
+  '  ACCEPTANCE CRITERIA ::',
+  '    a criterion the load drops',
+  '',
+  '@task shipped-two',
+  '  STATUS: DONE',
+  '  OBJECTIVE: "the second shipped objective"',
+  '',
+  '@task legacy-multiline',
+  '  STATUS: DONE',
+  '  OBJECTIVE ::',
+  '    a legacy objective first line',
+  '    a legacy objective second line',
+  '  DESCRIPTION ::',
+  '    the legacy body',
+  '',
+  '@task legacy-head a head note',
+  '  STATUS: DONE',
+  '  OBJECTIVE: "the head text objective"',
+  '',
+  '@task open-task',
+  '  STATUS: IN_PROGRESS',
+  '  OBJECTIVE: "the open task objective"',
+  '  DESCRIPTION ::',
+  '    the open body',
+  '  ACCEPTANCE CRITERIA ::',
+  '    the open criterion',
+  '',
+].join('\n');
+
+const SHIPPED_ONE = '@task shipped-one\n  STATUS: DONE\n  OBJECTIVE: "the shipped task objective"\n  DESCRIPTION ::\n    a body the load drops\n  ACCEPTANCE CRITERIA ::\n    a criterion the load drops\n';
+
 describe.concurrent('ctx unit load: paging, the refs form, and the warnings', () => {
   let refs: string;
   let golden: string;
+  let finished: string;
   beforeAll(async () => {
     refs = await seed(async (sb) => {
       await seedUnit(sb, 'ref-src', 'reference source unit');
       await seedUnit(sb, 'ref-unit', 'reference reader unit');
+      plantArtifact(sb, 'ref-src', 'backlog', '@task ref-done\n  STATUS: DONE\n  OBJECTIVE: "a reference done"\n');
     }, 'posix', 'load-refs');
     golden = await seed(async (sb) => {
       for (const [artifact, text] of Object.entries(GOLDEN)) plantArtifact(sb, 'golden-unit', artifact, text);
     }, 'posix', 'load-whole');
+    finished = await seed(async (sb) => {
+      await seedUnit(sb, 'done-unit', 'finished task line unit');
+      plantArtifact(sb, 'done-unit', 'backlog', FINISHED_BACKLOG);
+    }, 'posix', 'load-finished');
   });
 
   it('R-b [the-record-r14]: load refuses a missing unit naming the state and the unit, path-free, and a page out of range', async () => {
@@ -229,5 +273,62 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
   it('W6 [the-record-r-agqjp]: the paged form is byte for byte what it was before the whole form', async () => {
     const sb = fresh(golden);
     expect(await loadPages(sb, 'golden-unit')).toEqual(PAGED_GOLDEN);
+  });
+
+  it('T1: a DONE task with no head text and a one-line objective loads as its one line, and the canonical separator follows it', async () => {
+    const sb = fresh(finished);
+    const out = await loadAll(sb, 'done-unit');
+    expect(out).toContain('  [DONE] shipped-one: the shipped task objective\n\n  [DONE] shipped-two: the second shipped objective\n\n@task legacy-multiline\n');
+    expect(out).not.toContain('a body the load drops');
+    expect(out).not.toContain('a criterion the load drops');
+  });
+
+  it('T2: the footer prints once after the tasks and directly after the last task, and never when no task rendered a line', async () => {
+    const sb = fresh(finished);
+    const out = await loadAll(sb, 'done-unit');
+    expect(out).toContain('    the open criterion\n  read a finished task whole: ctx unit task show done-unit <slug>\n');
+    expect(out.match(/  read a finished task whole: ctx unit task show done-unit <slug>/g)).toHaveLength(1);
+    expect(await loadAll(fresh(golden), 'golden-unit')).not.toContain('read a finished task whole');
+  });
+
+  it('T3: an open task loads whole with its criteria, and task show and get still print the whole task', async () => {
+    const sb = fresh(finished);
+    const out = await loadAll(sb, 'done-unit');
+    expect(out).toContain('@task open-task\n  STATUS: IN_PROGRESS\n  OBJECTIVE: "the open task objective"\n  DESCRIPTION ::\n    the open body\n  ACCEPTANCE CRITERIA ::\n    the open criterion\n  read a finished task whole:');
+    expect((await must(unit(sb, 'task', 'show', 'done-unit', 'shipped-one'))).stdout).toBe(SHIPPED_ONE);
+    // get keeps the canonical span, whose separator stays blank because another task follows
+    expect((await must(unit(sb, 'get', 'done-unit/task/shipped-one'))).stdout).toBe(`${SHIPPED_ONE}\n`);
+  });
+
+  it('T4: a DONE task with a multi-line objective or head text keeps the compact block', async () => {
+    const sb = fresh(finished);
+    const out = await loadAll(sb, 'done-unit');
+    expect(out).toContain('@task legacy-multiline\n  STATUS: DONE\n  DESCRIPTION ::\n    the legacy body\n');
+    expect(out).toContain('@task legacy-head a head note\n  STATUS: DONE\n  OBJECTIVE: "the head text objective"\n');
+    expect(out).not.toContain('[DONE] legacy-multiline');
+    expect(out).not.toContain('[DONE] legacy-head');
+    expect((await must(unit(sb, 'task', 'show', 'done-unit', 'legacy-multiline'))).stdout).toContain('  OBJECTIVE ::\n    a legacy objective first line\n    a legacy objective second line\n  DESCRIPTION ::\n    the legacy body\n');
+  });
+
+  it('T5 [the-record-r-agqjp]: the whole body equals the pages and carries the finished-task line and footer', async () => {
+    const sb = fresh(finished);
+    const joined = (await loadPages(sb, 'done-unit')).map(pageBody).join('');
+    const r = await unit(sb, 'load', 'done-unit', '--whole');
+    expect(r.code).toBe(0);
+    const piece = wholePiece(r.stdout, 'done-unit');
+    expect(piece).toBe(joined);
+    expect(piece).toContain('  [DONE] shipped-one: the shipped task objective');
+    expect(piece).toContain('  read a finished task whole: ctx unit task show done-unit <slug>');
+  });
+
+  it('T6: the refs form and the ref units carry no finished-task line or footer', async () => {
+    const sb = fresh(refs);
+    const refsOut = await loadAll(sb, 'refs', 'ref-src');
+    expect(refsOut).toContain('REF LOAD COMPLETE');
+    expect(refsOut).not.toContain('read a finished task whole');
+    expect((await unit(sb, 'refs', 'ref-unit', 'ref-src')).code).toBe(0);
+    const mainOut = await loadAll(sb, 'ref-unit');
+    expect(mainOut).toContain('REF UNIT: ref-src');
+    expect(mainOut).not.toContain('read a finished task whole');
   });
 });

@@ -714,7 +714,29 @@ impl Renderer<'_> {
 
     // ---- the load ----
 
-    fn done_compact(&self, text: &[u8]) -> Vec<u8> {
+    fn done_line(&self, p: &[u8], span: &[u8]) -> Option<Vec<u8>> {
+        if self.f.sv(&kid(p, b"status")) != b"DONE" || !self.f.nul(&kid(p, b"head_text")) {
+            return None;
+        }
+        let objective = self.f.sv(&kid(p, b"objective"));
+        if objective.contains(&b'\n') {
+            return None;
+        }
+        let sep: &[u8] = if span.ends_with(b"\n\n") {
+            b"\n\n"
+        } else {
+            b"\n"
+        };
+        Some(cat!(
+            b"  [DONE] ",
+            &self.f.sv(&kid(p, b"slug")),
+            b": ",
+            &objective,
+            sep
+        ))
+    }
+
+    fn done_block(&self, text: &[u8]) -> Vec<u8> {
         let mut b: Vec<&[u8]> = text.split(|&c| c == b'\n').collect();
         if b.last().is_some_and(|l| l.is_empty()) {
             b.pop();
@@ -795,6 +817,7 @@ impl Renderer<'_> {
             return;
         }
         let mut any = false;
+        let mut done = 0usize;
         let t = self.f.sv(&kid(p, b"preamble"));
         if !t.is_empty() {
             self.putl(&t);
@@ -805,12 +828,25 @@ impl Renderer<'_> {
             let k = self.kind(&ip, b"task");
             let mut t = self.span(&ip, &k);
             if k == b"task" {
-                t = self.done_compact(&t);
+                t = match self.done_line(&ip, &t) {
+                    Some(line) => {
+                        done += 1;
+                        line
+                    }
+                    None => self.done_block(&t),
+                };
             }
             if !t.is_empty() {
                 self.putl(&t);
                 any = true;
             }
+        }
+        if done > 0 {
+            self.line(&cat!(
+                b"  read a finished task whole: ctx unit task show ",
+                u,
+                b" <slug>"
+            ));
         }
         if !any {
             self.line(b"(empty backlog)");
