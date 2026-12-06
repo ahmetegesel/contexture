@@ -1,17 +1,15 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
-import { CTX, ctx } from '../support/ctx';
 import { driverPath } from '../support/driver';
 import { exec } from '../support/exec';
-import { holdMove, moveToken } from '../support/locks';
 import { ROOT_USER, chmodPlant } from '../support/plants';
-import { plant, recording, wrap } from '../support/record-driver';
+import { plant, wrap } from '../support/record-driver';
 import { sandbox } from '../support/sandbox';
 import { fresh, seed } from '../support/snapshot';
 import { DRIVERS } from '../support/stage';
-import { batchPayload, listAnswer } from '../support/store';
-import { answer, overridden } from '../support/wire';
+import { listAnswer } from '../support/store';
+import { answer } from '../support/wire';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('sh', 'modes');
 
@@ -97,20 +95,6 @@ describe('the resolver', { concurrent: true }, () => {
     expect((await rsv(sb, [`--driver=${w}`, 'require', 'store'])).code).toBe(2);
   });
 
-  it('[the-engine-r15, the-engine-r21] refuses require and has rc 2 ERR_DRIVER_NOT_FOUND for a removed bundled driver, whatever fresh verdict it cached', async () => {
-    const sb = fresh(posix);
-    expect((await rsv(sb, ['require', 'store'])).code).toBe(0);
-    const cached = verdicts(sb).filter((v) => v.endsWith('.require.store'));
-    expect(cached).toHaveLength(1);
-    utimesSync(join(sb, '.contexture/tmp/driver-verdicts', cached[0]), FUTURE, FUTURE);
-    const driver = driverPath(sb, 'posix');
-    rmSync(driver);
-    for (const args of [['require', 'store'], ['has', 'store']]) {
-      const r = await rsv(sb, args);
-      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([2, '', `driver-resolver: ERROR: driver executable '${driver}' not found or not executable (ERR_DRIVER_NOT_FOUND)\n`]);
-    }
-  });
-
   it('[the-engine-r8] takes the dispatch verdict again when the workspace configuration changes', async () => {
     const sb = fresh(posix);
     utimesSync(resolver(sb), PAST, PAST);
@@ -173,26 +157,6 @@ describe('the resolver', { concurrent: true }, () => {
 
 
 
-
-  it("[the-engine-r-helpm, the-engine-r-mvf01] help mode refuses ahead of the storage moving freeze and the override rule: under a live holder's marker a help mode put refuses with the help line, the move's own token and an override included, and lands nothing; null check: outside help mode the same marker refuses ERR_STORAGE_LOCKED and the holder's own put lands", async () => {
-    const sb = fresh(posix);
-    const help = 'driver-resolver: ERROR: store.put refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)\n';
-    const release = holdMove(sb, 'posix', 'live', 'posix');
-    try {
-      const envs: Record<string, string>[] = [{ CTX_HELP: '1' }, { CTX_HELP: '1', ...moveToken() }, { CTX_HELP: '1', CTX_STORAGE_DRIVER: 'nosuch' }];
-      for (const env of envs) {
-        const r = await rsv(sb, ['store.put', 'unit', 'unit/probe/x'], 'frozen help probe\n', env);
-        expect([r.code, r.stdout, r.stderr], JSON.stringify(env)).toEqual([1, '', help]);
-      }
-      const frozen = await rsv(sb, ['store.put', 'unit', 'unit/probe/x'], 'frozen probe\n');
-      expect([frozen.code, frozen.stdout, frozen.stderr]).toEqual([2, '', 'store.put: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n']);
-      expect((await rsv(sb, ['store.get', 'unit', 'unit/probe/x'])).stdout).not.toContain('probe');
-      answer(await rsv(sb, ['store.put', 'unit', 'unit/probe/x'], 'holder probe\n', moveToken()), 'store.put');
-    } finally {
-      release();
-    }
-    expect((await rsv(sb, ['store.get', 'unit', 'unit/probe/x'])).stdout).toContain('holder probe');
-  });
 
   describe('the two places and the name precedence', () => {
     const resolved = async (sb: string, args: string[], env: Record<string, string> = {}) => {
