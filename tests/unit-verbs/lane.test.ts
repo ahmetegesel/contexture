@@ -5,11 +5,13 @@ import { RECORD_LEAK, RECORD_ROOT } from '../support/drawer';
 import { launch } from '../support/exec';
 import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { createLane, execBytes, LANE_BRIEF, lane, laneFlags, must, plantArtifact, plantRhythms, rhythm, run, seedUnit, unit } from '../support/unit';
 import { latin1, SHAPES } from './inputs';
 import { CTX } from '../support/ctx';
 
 const D = '2026-09-27';
+const argvCase = caseSkip(CASE_SKIP_REASONS.argv);
 const FIDELITY = '# fidelity\n\nA1 :: printf \'@task x\\n  STATUS: TODO\\n\' | ctx x\ncols\tsplit by a tab\n"a", "b" quote-comma\nends in a backslash \\\nlast line\n';
 const written = (u: string, l: string, body: string): string => `lane report written: ${l} in ${u} (${Buffer.byteLength(body)} bytes)\n`;
 const report = (sb: string, u: string, l: string, input: string) => run(sb, ['lane', 'report', u, l], { input });
@@ -205,7 +207,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect(await recipeOf(sb, 'leak-lane')).toMatch(LEAK);
   });
 
-  it('[the-record-r15]: a value holding %s, a backslash, and a double quote reads back verbatim', async () => {
+  argvCase.it('[the-record-r15]: a value holding %s, a backslash, and a double quote reads back verbatim', async () => {
     const sb = fresh(sb0);
     const odd = 'a %s format, a \\ backslash, a "double quote", and a \\n kept literal';
     await must(createLane(sb, 'sem-unit', 'odd-lane', [`--goal=${odd}`, `--fact=${odd}`, `--report=SECTION :: ${odd}`]));
@@ -344,7 +346,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect(files(sb, 'sem-unit', 'sub-lane')).toEqual(before);
   });
 
-  it('[the-record-r-xbt3g]: lane create --replace refuses a value that is not UTF-8 naming its flag, the recipe byte equal', async () => {
+  argvCase.it('[the-record-r-xbt3g]: lane create --replace refuses a value that is not UTF-8 naming its flag, the recipe byte equal', async () => {
     const sb = fresh(sb0);
     const before = files(sb, 'sem-unit', 'sub-lane');
     const r = await execBytes(sb, [CTX, 'lane', 'create', 'sem-unit', 'sub-lane', '--replace', Buffer.concat([Buffer.from('--goal='), latin1('bad \xff byte')]), ...laneFlags(['--goal=']).slice(0, -1)]);

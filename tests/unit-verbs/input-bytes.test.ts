@@ -3,11 +3,13 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { createLane, execBytes, lane, laneFlags, must, run, seedUnit, unit, unitChecksum } from '../support/unit';
 import { latin1, UTF8_OK } from './inputs';
 import { CTX } from '../support/ctx';
 
 const D = '2026-09-27';
+const argvCase = caseSkip(CASE_SKIP_REASONS.argv);
 const BAD = latin1('bad \xff byte');
 const NL = 'first line\nsecond line';
 const CR = 'carriage\rreturn';
@@ -40,7 +42,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     expect(await picture(sb)).not.toBe(untouched);
   });
 
-  it.for([
+  argvCase.it.for([
     ['record --what', 'what', ['unit', 'record', 'in-unit', flag('what', BAD)]],
     ['record --thread', 'thread', ['unit', 'record', 'in-unit', '--what=ok', flag('thread', BAD)]],
     ['task add --objective', 'objective', ['unit', 'task', 'add', 'in-unit', 'in-u8', flag('objective', BAD)]],
@@ -63,7 +65,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     if (argv[1] === 'bootstrap') expect((await unit(sb, 'load', 'in-u8-unit')).code).toBe(1);
   });
 
-  it('E3-d [the-record-r12]: an invalid UTF-8 query with another bad argument refuses the other argument first, the shell\'s check order', async () => {
+  argvCase.it('E3-d [the-record-r12]: an invalid UTF-8 query with another bad argument refuses the other argument first, the shell\'s check order', async () => {
     const sb = fresh(sb0);
     const r = await execBytes(sb, ctxArgs('unit', 'search', BAD, '--type=bogus'));
     expect([r.code, r.stderr]).toEqual([
@@ -82,13 +84,13 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     expect((await lane(sb, 'show', 'in-unit', 'in-lane', 'report')).stdout.trim()).toBe('');
   });
 
-  it('E3-d [the-record-r12]: lane record refuses a --what that is not UTF-8 under its own label', async () => {
+  argvCase.it('E3-d [the-record-r12]: lane record refuses a --what that is not UTF-8 under its own label', async () => {
     const sb = fresh(sb0);
     const r = await execBytes(sb, ctxArgs('lane', 'record', 'in-unit', 'in-lane', flag('what', BAD)));
     expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'lane record: error: what is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n']);
   });
 
-  it('E3-d [the-record-r12]: under a workspace whose path holds a lane/scripts pair, the unit verbs keep their own labels and the lane verbs theirs', async () => {
+  argvCase.it('E3-d [the-record-r12]: under a workspace whose path holds a lane/scripts pair, the unit verbs keep their own labels and the lane verbs theirs', async () => {
     const ws = join(fresh(sb0), 'lane', 'scripts', 'ws');
     cpSync(sb0, ws, { recursive: true });
     for (const [argv, line] of [
@@ -126,7 +128,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     expect((await unit(sb, 'board', 'in-unit')).code).toBe(0);
   });
 
-  it('Y-a R1 [the-record-r12]: a two-line block lands as indented body lines; literal backslash sequences stay verbatim', async () => {
+  argvCase.it('Y-a R1 [the-record-r12]: a two-line block lands as indented body lines; literal backslash sequences stay verbatim', async () => {
     const sb = fresh(sb0);
     const added = await unit(sb, 'task', 'add', 'in-unit', 'y-multi', '--objective=Multi-line task', '--desc=first body line\nsecond body line');
     expect(added.code).toBe(0);
@@ -140,7 +142,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     expect((await unit(sb, 'search', 'C:\\new', '--unit=in-unit', '--json')).stdout).not.toContain('"total":0');
   });
 
-  it('Y-a R1 [the-record-r12]: task update and finding add and update with a two-line block keep every item', async () => {
+  argvCase.it('Y-a R1 [the-record-r12]: task update and finding add and update with a two-line block keep every item', async () => {
     const sb = fresh(sb0);
     expect((await unit(sb, 'task', 'update', 'in-unit', 'in-task', '--desc=first body line\nsecond body line')).code).toBe(0);
     expect((await unit(sb, 'task', 'list', 'in-unit', '--status=all')).stdout.split('\n').filter((l) => l.startsWith('  ['))).toHaveLength(1);
@@ -193,7 +195,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     expect((await unit(fresh(sb0), 'task', 'add', 'in-unit', 'q-d', '--objective=Task D', `--desc=${NL}`)).code).toBe(0);
   });
 
-  it('B [the-record-r12]: backslash payloads travel through task add, show, and the --json views byte for byte', async () => {
+  argvCase.it('B [the-record-r12]: backslash payloads travel through task add, show, and the --json views byte for byte', async () => {
     const sb = fresh(sb0);
     const obj = 'B a\\b c\\\\d \\n e\\';
     const json = 'B a\\\\b c\\\\\\\\d \\\\n e\\\\';
@@ -208,7 +210,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     expect((await unit(sb, 'task', 'list', 'in-unit', '--json')).stdout).toContain(`"objective":"${json}"`);
   });
 
-  it('B [the-record-r12]: backslash payloads travel through finding add, record, board, entry show, and search', async () => {
+  argvCase.it('B [the-record-r12]: backslash payloads travel through finding add, record, board, entry show, and search', async () => {
     const sb = fresh(sb0);
     const sum = 'S a\\b c\\\\d \\n e\\';
     expect((await unit(sb, 'finding', 'add', 'in-unit', 'B_BS', `--summary=${sum}`)).code).toBe(0);
@@ -223,7 +225,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     expect((await unit(sb, 'search', 'c\\\\d', '--unit=in-unit', '--json')).stdout).not.toContain('"total":0');
   });
 
-  it('B [the-record-r12, the-record-r16]: backslash payloads travel through lane record and a lane report, the write echo one line with its size', async () => {
+  argvCase.it('B [the-record-r12, the-record-r16]: backslash payloads travel through lane record and a lane report, the write echo one line with its size', async () => {
     const sb = fresh(sb0);
     const lw = 'L a\\b c\\\\d \\n e\\';
     expect((await lane(sb, 'record', 'in-unit', 'in-lane', `--what=${lw}`)).code).toBe(0);

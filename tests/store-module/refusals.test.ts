@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { execBytes } from '../support/unit';
 import { BAD_REFS, GOOD_REFS, latin1 } from '../unit-verbs/inputs';
 import { declare, EXISTS, INV, MISSING, refused, snapshot, store, storeState, SV } from './support';
 
 const FIELDS = ['what: required line', 'status: optional line one-of OPEN|DONE default OPEN', 'note: optional block', 'tags: optional line list'];
+const argvCase = caseSkip(CASE_SKIP_REASONS.argv);
 
 let sandbox: () => string;
 beforeAll(async () => {
@@ -80,7 +82,7 @@ describe.concurrent('the store write refusals: rc 1, one line, nothing written',
     refused(await store(sb, ['put', 'items/new', '--what=w', '--add-ref=bad ref']), 'put', INV, "malformed ref 'bad ref': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes");
   });
 
-  it.each([
+  argvCase.it.each([
     ['a line field', 'what'],
     ['a ref', 'add-ref'],
   ])('[store-r4] refuses invalid UTF-8 in %s', async (_name, flag) => {
