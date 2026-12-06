@@ -4,7 +4,6 @@ import { expect, describe, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { addFile, addModule, extPath, installPkg, newPkg, out, recordText } from '../support/packages';
 import { stage } from '../support/stage';
-import { put } from '../support/tree';
 
 
 async function installed(): Promise<{ sb: string; pa: string }> {

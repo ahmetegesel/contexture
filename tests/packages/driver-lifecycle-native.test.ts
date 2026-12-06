@@ -1,15 +1,11 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
-import { exec, launch, type Run } from '../support/exec';
-import { holdMove } from '../support/locks';
-import { addFile, newPkg, recordText, writeManifest } from '../support/packages';
-import { alive } from '../support/procs';
-import { sandbox as scratch } from '../support/sandbox';
+import { exec, type Run } from '../support/exec';
+import { addFile, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
-import { hookEnv, seam, twinPkg } from '../support/twin';
+import { twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
 
 

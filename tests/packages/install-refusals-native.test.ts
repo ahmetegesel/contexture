@@ -4,8 +4,7 @@ import { expect, describe, it } from 'vitest';
 import { exec } from '../support/exec';
 import { addFile, addModule, extPath, install, installPkg, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
-import { put, treeState } from '../support/tree';
-import { twinPkg } from '../support/twin';
+import { put } from '../support/tree';
 import { CTX } from '../support/ctx';
 
 

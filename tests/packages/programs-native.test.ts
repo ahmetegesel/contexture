@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { addModule, extPath, newPkg, writeManifest } from '../support/packages';
+import { extPath, newPkg, writeManifest } from '../support/packages';
 import { FILE_MODE } from '../support/plants';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';

@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import config from '../vitest.config.mjs';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put } from '../support/tree';

@@ -1,10 +1,9 @@
-import { chmodSync, existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
-import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
-import { chmodPlant, ROOT_USER } from '../support/plants';
+import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, recordText } from '../support/packages';
 import { stage } from '../support/stage';
-import { put, treeState } from '../support/tree';
+import { treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
 
 

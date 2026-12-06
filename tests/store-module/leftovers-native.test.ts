@@ -1,8 +1,7 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { leaks } from '../support/drawer';
-import { ROOT_USER } from '../support/plants';
 import { declare, INV, refused, snapshot, store, storeState } from './support';
 
 

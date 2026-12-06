@@ -1,9 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
-import { leaks } from '../support/drawer';
 import { ROOT_USER } from '../support/plants';
-import { declare, INV, refused, snapshot, store, storeState } from './support';
+import { declare, snapshot, store } from './support';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 

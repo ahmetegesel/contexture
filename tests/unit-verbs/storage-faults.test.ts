@@ -1,10 +1,9 @@
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
-import { data } from '../support/data';
 import { launch } from '../support/exec';
 import { RECORD_ROOT, lockPath, unitLock } from '../support/drawer';
-import { holdLock, holdMove, sleepShim } from '../support/locks';
+import { holdLock } from '../support/locks';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit, unitChecksum, waitFor } from '../support/unit';

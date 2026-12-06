@@ -1,10 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { recordPath, recordText, uninstall } from '../support/packages';
+import { recordText } from '../support/packages';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';

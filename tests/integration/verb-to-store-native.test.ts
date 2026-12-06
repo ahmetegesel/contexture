@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { data } from '../support/data';
@@ -8,8 +8,7 @@ import type { Run } from '../support/exec';
 import { DATE } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
-import { put } from '../support/tree';
-import { createLane, lane, must, run, unit } from '../support/unit';
+import { must, unit } from '../support/unit';
 
 
 const U = 'vs';

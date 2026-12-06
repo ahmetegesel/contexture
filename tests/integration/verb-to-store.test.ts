@@ -5,7 +5,6 @@ import { data } from '../support/data';
 import { RECORD_ROOT } from '../support/drawer';
 import { driverOp } from '../support/driver';
 import type { Run } from '../support/exec';
-import { DATE } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';

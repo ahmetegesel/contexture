@@ -1,14 +1,10 @@
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
-import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks, namespaceLock } from '../support/drawer';
-import { launch } from '../support/exec';
-import { takeLock } from '../support/locks';
+import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks } from '../support/drawer';
 import { FILE_MODE } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
-import { must, run, seedUnit, unit, waitFor } from '../support/unit';
-import { CTX } from '../support/ctx';
+import { must, run, seedUnit, unit } from '../support/unit';
 
 
 // the leftovers nudge of ctx unit list: the storage layer's read only probe at

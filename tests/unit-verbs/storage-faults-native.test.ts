@@ -1,15 +1,13 @@
-import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { data } from '../support/data';
-import { launch } from '../support/exec';
-import { RECORD_ROOT, lockPath, unitLock } from '../support/drawer';
+import { RECORD_ROOT, unitLock } from '../support/drawer';
 import { holdLock, holdMove, sleepShim } from '../support/locks';
-import { FILE_MODE, ROOT_USER, chmodPlant } from '../support/plants';
+import { FILE_MODE } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
-import { createLane, lane, must, run, seedUnit, unit, unitChecksum, waitFor } from '../support/unit';
+import { createLane, lane, must, run, seedUnit, unit, unitChecksum } from '../support/unit';
 import { refused } from '../support/wire';
-import { CTX } from '../support/ctx';
 
 
 const scratch = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp')).filter((f) => f !== 'locks').sort();

@@ -2,7 +2,6 @@ import { accessSync, appendFileSync, constants, existsSync, lstatSync, renameSyn
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { compose, count, layer, layerBytes, layerPath } from '../support/laws';
-import { chmodPlant, ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
 import { firstByteDifference } from '../support/tree';
 

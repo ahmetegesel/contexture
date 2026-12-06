@@ -1,12 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
-import { FALLBACK_ROOT, RECORD_ROOT, leaks, namespaceLock } from '../support/drawer';
+import { RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
-import { holdLock } from '../support/locks';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
-import { stage } from '../support/stage';
 import { must, seedUnit, unit } from '../support/unit';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';

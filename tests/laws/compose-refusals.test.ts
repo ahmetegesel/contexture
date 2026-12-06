@@ -1,9 +1,9 @@
-import { accessSync, appendFileSync, constants, copyFileSync, cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
-import { compose, DOCS_MOD, GOLDEN, layer, layerBytes, synth, SYNTH } from '../support/laws';
+import { compose, GOLDEN, layerBytes, synth } from '../support/laws';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { fresh } from '../support/snapshot';
 import { stage } from '../support/stage';

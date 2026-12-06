@@ -1,9 +1,8 @@
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { CTX, ctx } from '../support/ctx';
 import { exec } from '../support/exec';
-import { NATIVE_BINARY } from '../support/native';
 import { configLock, FALLBACK_ROOT, leaks, lockPath, namespaceLock, RECORD_ROOT, unitLock } from '../support/drawer';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';

@@ -1,15 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
-import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks, namespaceLock } from '../support/drawer';
-import { exec, launch } from '../support/exec';
-import { takeLock } from '../support/locks';
-import { ROOT_USER } from '../support/plants';
+import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks } from '../support/drawer';
 import { fresh, seed } from '../support/snapshot';
-import { createLane, lane, must, run, seedUnit, unit, waitFor } from '../support/unit';
+import { createLane, lane, must, run, seedUnit, unit } from '../support/unit';
 import { sweepResolver as resolver } from '../support/resolvers';
-import { CTX } from '../support/ctx';
 
 
 // ctx unit migrate --sweep over a sandbox record: two active units and a CLOSED one, every

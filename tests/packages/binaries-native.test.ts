@@ -1,8 +1,8 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { extPath, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
+import { extPath, newPkg, recordPath, writeManifest } from '../support/packages';
 import { MODE_MASK, PLAIN_MODE } from '../support/plants';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';

@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
-import { exec } from '../support/exec';
 import { addFile, addModule, extPath, installPkg, newPkg, recordPath, uninstall } from '../support/packages';
 import { stage } from '../support/stage';
 

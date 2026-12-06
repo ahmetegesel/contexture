@@ -1,9 +1,8 @@
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { leaks } from '../support/drawer';
 import { exec } from '../support/exec';
-import { holdMove } from '../support/locks';
 import { FILE_MODE } from '../support/plants';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';

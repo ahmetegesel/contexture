@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, declareHook, newPkg, recordPath, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
-import { put, treeState } from '../support/tree';
+import { put } from '../support/tree';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');

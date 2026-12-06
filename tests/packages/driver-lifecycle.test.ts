@@ -4,7 +4,7 @@ import { lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
 import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { holdMove } from '../support/locks';
-import { addFile, newPkg, recordText, writeManifest } from '../support/packages';
+import { recordText } from '../support/packages';
 import { alive } from '../support/procs';
 import { sandbox as scratch } from '../support/sandbox';
 import { stage } from '../support/stage';

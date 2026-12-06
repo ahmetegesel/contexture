@@ -1,10 +1,10 @@
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { beforeAll, expect } from 'vitest';
 import { CTX, ctx } from '../support/ctx';
 import { exec } from '../support/exec';
 import { NATIVE_BINARY } from '../support/native';
-import { configLock, FALLBACK_ROOT, leaks, lockPath, namespaceLock, RECORD_ROOT, unitLock } from '../support/drawer';
+import { FALLBACK_ROOT, leaks, RECORD_ROOT } from '../support/drawer';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';

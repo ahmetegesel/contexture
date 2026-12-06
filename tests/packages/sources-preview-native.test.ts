@@ -2,9 +2,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { addModule, declareHook, newPkg, recordPath, writeManifest } from '../support/packages';
+import { addModule, newPkg, recordPath, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
-import { put, treeState } from '../support/tree';
+import { treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
 
 

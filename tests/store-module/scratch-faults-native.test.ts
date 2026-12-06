@@ -1,11 +1,5 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
-import { CTX } from '../support/ctx';
-import { exec } from '../support/exec';
-import { sandbox as tmp } from '../support/sandbox';
-import { run } from '../support/unit';
-import { declare, snapshot, store, storeState } from './support';
+import { declare, snapshot, store } from './support';
 
 
 // The shell verb's scratch writes retired with the native store (TEST_SPLIT); what stays is

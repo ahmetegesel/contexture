@@ -1,11 +1,10 @@
 import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
+import { addFile, addModule, extPath, install, installPkg, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
-import { twinPkg } from '../support/twin';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 

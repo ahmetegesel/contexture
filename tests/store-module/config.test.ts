@@ -1,11 +1,9 @@
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { leaks } from '../support/drawer';
-import { exec } from '../support/exec';
 import { holdMove } from '../support/locks';
 import { stage } from '../support/stage';
-import { put, treeState } from '../support/tree';
+import { put } from '../support/tree';
 import { run } from '../support/unit';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');

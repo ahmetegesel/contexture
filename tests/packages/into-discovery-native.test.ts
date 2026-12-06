@@ -1,10 +1,9 @@
-import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
-import { CTX, ctx } from '../support/ctx';
+import { ctx } from '../support/ctx';
 import { exec } from '../support/exec';
-import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, out, recordText, uninstall } from '../support/packages';
-import { twinPkg } from '../support/twin';
+import { addFile, addModule, installPkg, newPkg, recordText, uninstall } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 
