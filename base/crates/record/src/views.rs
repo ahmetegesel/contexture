@@ -658,6 +658,16 @@ impl Renderer<'_> {
         Some(rest[..at].to_vec())
     }
 
+    /// The fixed head of a completion receipt's WHAT, `backlog/<task-slug>: DONE`, cut at the
+    /// first `: DONE` after the task slug, never by a length; the evidence stays out of the line.
+    fn receipt_head(&self, p: &[u8]) -> Vec<u8> {
+        let what = self.f.sv(&kid(p, b"what"));
+        match what.windows(6).position(|w| w == b": DONE") {
+            Some(at) => what[..at + 6].to_vec(),
+            None => what,
+        }
+    }
+
     fn v_board(&mut self, p: &[u8]) {
         let u = self.f.sv(&kid(p, b"unit"));
         let live = self.f.nn(&kid(p, b"live"));
@@ -734,7 +744,7 @@ impl Renderer<'_> {
                         b"] ",
                         &self.f.sv(&kid(&ip, b"slug")),
                         b": ",
-                        &self.f.sv(&kid(&ip, b"what")),
+                        &self.receipt_head(&ip),
                         sep
                     );
                     older += 1;
