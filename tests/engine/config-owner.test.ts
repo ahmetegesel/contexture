@@ -98,6 +98,7 @@ describe.concurrent('the configuration owner: the reader grammar', () => {
       ['lst.double', 'keep "q" \\s # h'],
       ['lst.url', 'https://e.com:8443/p=1'],
       ['lst.padded', 'plain value'],
+      ['unit.receipts', '3'],
     ]);
     expect(r.stderr).toBe("ctx config: warning: undeclared configuration key 'zz.later'\nctx config: warning: undeclared configuration key 'aa.first'\n");
   });
@@ -129,7 +130,7 @@ describe.concurrent('the configuration owner: the reader grammar', () => {
 
     writeFileSync(conf(sb), 'badline\n: emptykey\nbad.q: "unclosed\nsearch.timeout: 7\n');
     const warned = await run(sb, ['config', 'load']);
-    expect([warned.code, warned.stdout]).toEqual([0, `search.timeout: 7\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\n`]);
+    expect([warned.code, warned.stdout]).toEqual([0, `search.timeout: 7\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\nunit.receipts: 3 (default)\n`]);
     expect(warned.stderr).toBe(
       [
         'config: warning: ignoring malformed line 1 in the workspace configuration',
@@ -389,6 +390,7 @@ describe.concurrent('the configuration owner: schema discovery, driver collision
       'lint-hook.strict',
       'memo2.retention',
       'shadowed.ws_only',
+      'unit.receipts',
     ]);
     const memo = schemas.find((s) => s.namespace === 'memo2');
     expect([memo?.alias_of, memo?.extension]).toEqual(['memo', 'pkg-memo']);
@@ -454,7 +456,7 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     writeFileSync(join(ctxDir, 'storage.conf'), 'storage.driver: posix\n');
 
     const loaded = await run(sb, ['config', 'load']);
-    expect([loaded.code, loaded.stdout]).toEqual([0, `search.timeout: 25\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\ndemo.flag: true\n`]);
+    expect([loaded.code, loaded.stdout]).toEqual([0, `search.timeout: 25\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\ndemo.flag: true\nunit.receipts: 3 (default)\n`]);
     expect(loaded.stderr).toBe(
       [
         'ctx config: warning: legacy storage configuration is deprecated; move settings into the workspace configuration',
@@ -501,8 +503,8 @@ describe.concurrent('the configuration owner: the assembly and the reserved name
     const mine = await run(sb, ['config', 'get', 'storage.mine']);
     expect([mine.code, mine.stderr]).toEqual([1, "ctx config: error: unknown configuration key 'storage.mine' (ERR_SCHEMA_VIOLATION)\n"]);
     const all = await run(sb, ['config', 'schema', '--json']);
-    expect(JSON.parse(all.stdout).schemas.map((s: { namespace: string; keys: { key: string }[] }) => `${s.namespace}:${s.keys.map((k) => k.key).join(',')}`)).toEqual(['search:timeout', 'run:filter-prefer', 'record:format,written-by', 'storage:driver', 'catalog:official']);
-    expect((await run(sb, ['config', 'load'])).stdout).toBe(`search.timeout: 10 (default)\nrecord.format: 1\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\n`);
+    expect(JSON.parse(all.stdout).schemas.map((s: { namespace: string; keys: { key: string }[] }) => `${s.namespace}:${s.keys.map((k) => k.key).join(',')}`)).toEqual(['search:timeout', 'run:filter-prefer', 'record:format,written-by', 'storage:driver', 'catalog:official', 'unit:receipts']);
+    expect((await run(sb, ['config', 'load'])).stdout).toBe(`search.timeout: 10 (default)\nrecord.format: 1\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\nunit.receipts: 3 (default)\n`);
   });
 
   it("derives the reserved set from the binary table, not a planted unit script: a script header reserves nothing, the table's own verb does", async () => {

@@ -172,6 +172,10 @@ pub struct Inputs {
     pub has_repo: bool,
     /// The storage descriptor's search mode names, comma joined, for the diagnose view.
     pub modes: Vec<u8>,
+    /// The load's completion-receipt count: `None` keeps every live entry whole (the board);
+    /// `Some(n)` renders the newest n finished tasks' latest receipts whole and the rest as one
+    /// line.
+    pub receipts: Option<usize>,
 }
 
 /// The rendered run: its stdout, the warnings it printed, and its exit code.
@@ -635,6 +639,25 @@ impl Renderer<'_> {
 
     // ---- the board ----
 
+    /// A live entry that is a completion receipt: its WHAT is one line
+    /// `backlog/<task-slug>: DONE (<evidence>)`. Answers the task slug in the WHAT; the entry
+    /// slug's suffix is never consulted.
+    fn receipt_of(&self, p: &[u8]) -> Option<Vec<u8>> {
+        if !self.f.nul(&kid(p, b"closed_by")) && self.f.num(&kid(p, b"closed_by")) != b"0" {
+            return None;
+        }
+        let what = self.f.sv(&kid(p, b"what"));
+        if what.contains(&b'\n') {
+            return None;
+        }
+        let rest = what.strip_prefix(b"backlog/")?;
+        let at = rest.windows(8).position(|w| w == b": DONE (")?;
+        if at == 0 || !what.ends_with(b")") {
+            return None;
+        }
+        Some(rest[..at].to_vec())
+    }
+
     fn v_board(&mut self, p: &[u8]) {
         let u = self.f.sv(&kid(p, b"unit"));
         let live = self.f.nn(&kid(p, b"live"));
@@ -680,9 +703,50 @@ impl Renderer<'_> {
         }
         if live > 0 {
             self.line(b"");
+            let keep = self.inp.receipts;
+            let mut whole = BTreeSet::new();
+            if let Some(n) = keep {
+                let mut latest: HashMap<Vec<u8>, usize> = HashMap::new();
+                for i in 1..=live {
+                    if let Some(slug) = self.receipt_of(&idx(&kid(p, b"live"), i)) {
+                        latest.insert(slug, i);
+                    }
+                }
+                let mut pos: Vec<usize> = latest.into_values().collect();
+                pos.sort_unstable_by(|a, b| b.cmp(a));
+                whole.extend(pos.into_iter().take(n));
+            }
+            let mut older = 0usize;
             for i in 1..=live {
-                let t = self.span(&idx(&kid(p, b"live"), i), b"entry");
-                self.putl(&t);
+                let ip = idx(&kid(p, b"live"), i);
+                let t = self.span(&ip, b"entry");
+                let receipt = self.receipt_of(&ip);
+                let mut text = t;
+                if keep.is_some() && receipt.is_some() && !whole.contains(&i) {
+                    let sep: &[u8] = if text.ends_with(b"\n\n") {
+                        b"\n\n"
+                    } else {
+                        b"\n"
+                    };
+                    text = cat!(
+                        b"  [",
+                        &self.f.sv(&kid(&ip, b"anchor")),
+                        b"] ",
+                        &self.f.sv(&kid(&ip, b"slug")),
+                        b": ",
+                        &self.f.sv(&kid(&ip, b"what")),
+                        sep
+                    );
+                    older += 1;
+                }
+                self.putl(&text);
+            }
+            if older > 0 {
+                self.line(&cat!(
+                    b"  read an older completion receipt whole: ctx unit entry show ",
+                    &u,
+                    b" <slug>"
+                ));
             }
         }
         if tasks > 0 {

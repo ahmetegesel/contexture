@@ -236,12 +236,16 @@ pub fn config_module(d: &Drawer, r: &Reserved, name: &[u8]) -> Option<Vec<u8>> {
     (is_dir(&ex) && config_declared(&ex)).then_some(ex)
 }
 
-/// verb_names: a module's verbs. A builtin module answers from the binary's table; any other
-/// module answers its manifest's command lines in file order, then config when its manifest
-/// declares the config verb.
+/// verb_names: a module's verbs. A builtin module answers from the binary's table, then config
+/// when its manifest declares the config verb; any other module answers its manifest's command
+/// lines in file order, then config the same way.
 pub fn verb_names(d: &Drawer, md: &[u8]) -> Vec<Vec<u8>> {
     if let Some(m) = builtin_at(d, md) {
-        return m.verbs.iter().map(|v| v.name.to_vec()).collect();
+        let mut v: Vec<Vec<u8>> = m.verbs.iter().map(|v| v.name.to_vec()).collect();
+        if config_declared(md) {
+            v.push(b"config".to_vec());
+        }
+        return v;
     }
     let Ok(m) = manifest(&q(&[md, b"/module"])) else {
         return Vec::new();

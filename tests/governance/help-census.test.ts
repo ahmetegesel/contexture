@@ -15,7 +15,7 @@ const IDEAS = join(ROOT, '.contexture/modules/ideas');
 // the floor follows the nine write verb scripts deleted with the native write verbs alone: 58 fewer nine
 const FILE_FLOOR = 29;
 const VERB_FLOOR = 23;
-const SUB_COUNT = 29;
+const SUB_COUNT = 34;
 
 const isFile = (f: string): boolean => statSync(f).isFile();
 const scripts = (module: string): string[] => kids(join(module, 'scripts')).filter(isFile);
@@ -143,7 +143,7 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
 
   it('[the-engine-r7, the-engine-r4] every declared subcommand\'s sole -h and --help print ctx <module> help <verb> <sub> byte for byte on stdout rc 0 with an empty stderr, its first line naming the subcommand', async () => {
     const per = (m: string, v: string): number => subs.filter(([a, b]) => a === m && b === v).length;
-    expect([per('unit', 'entry'), per('unit', 'finding'), per('unit', 'task'), per('store', 'config'), per('ast-doc-graph', 'query')]).toEqual([3, 6, 8, 5, 7]);
+    expect([per('unit', 'entry'), per('unit', 'finding'), per('unit', 'task'), per('unit', 'config'), per('store', 'config'), per('ast-doc-graph', 'query')]).toEqual([3, 6, 8, 5, 5, 7]);
     expect(subs).toHaveLength(SUB_COUNT);
     const bad = (
       await Promise.all(
@@ -165,7 +165,7 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
       const list = /\(([a-z][a-z0-9_-]*(?:, [a-z][a-z0-9_-]*)*)\)$/.exec(summary)?.[1];
       if (list !== undefined) lists.push([mv, list, subs.filter(([a, b]) => a === m && b === v).map(([, , s]) => s).join(', ')]);
     }
-    expect(lists.map(([mv]) => mv)).toEqual(['store config', 'unit entry', 'unit finding', 'unit task']);
+    expect(lists.map(([mv]) => mv)).toEqual(['store config', 'unit config', 'unit entry', 'unit finding', 'unit task']);
     expect(lists.filter(([, list, declared]) => list !== declared)).toEqual([]);
   });
 

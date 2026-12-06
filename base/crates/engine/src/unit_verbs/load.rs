@@ -15,13 +15,44 @@ const LINE_TARGET: usize = 500;
 const BYTE_BUDGET: usize = 40960;
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+    let receipts = match receipt_count(root) {
+        Ok(n) => n,
+        Err(rc) => return rc,
+    };
     let Some(first) = args.first() else {
         return usage();
     };
     if first == b"refs" {
-        refs_form(root, &args[1..])
+        refs_form(root, &args[1..], receipts)
     } else {
-        main_form(root, args)
+        main_form(root, args, receipts)
+    }
+}
+
+/// The unit module's receipt count: `unit.receipts` from the workspace configuration, 3 when
+/// the file, key, or value is absent. A value that is not a non-negative whole number refuses
+/// rc 1 with its line; an unreadable file refuses rc 2 with the configuration reader's line.
+fn receipt_count(root: &[u8]) -> Result<usize, i32> {
+    let file = wire::cat(&[root, b"/.contexture/config"]);
+    match ctx_storage::conf::get_file(&file, b"unit.receipts") {
+        Ok(None) => Ok(3),
+        Ok(Some(v)) => {
+            if !v.is_empty() && v.iter().all(u8::is_ascii_digit) {
+                if let Ok(n) = String::from_utf8_lossy(&v).parse::<usize>() {
+                    return Ok(n);
+                }
+            }
+            line(&wire::cat(&[
+                b"unit load: error: unit.receipts takes a whole number: '",
+                &v,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]));
+            Err(1)
+        }
+        Err(e) => {
+            let _ = std::io::stderr().write_all(&wire::cat(&[&e, b"\n"]));
+            Err(2)
+        }
     }
 }
 
@@ -63,7 +94,7 @@ fn number(v: &[u8]) -> usize {
     String::from_utf8_lossy(v).parse().unwrap_or(0)
 }
 
-fn refs_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
+fn refs_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
     if args.iter().any(|a| a == b"--whole") {
         return whole_alone();
     }
@@ -110,6 +141,7 @@ fn refs_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     let inp = Inputs {
         view: b"refload".to_vec(),
+        receipts: Some(receipts),
         ..Inputs::default()
     };
     let r = match wire::view(&a.out, &inp) {
@@ -131,7 +163,7 @@ fn refs_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     rc
 }
 
-fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
+fn main_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
     if let Some(at) = args.iter().position(|a| a == b"--whole") {
         if at != 1 || args.len() != 2 {
             return whole_alone();
@@ -142,7 +174,7 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
         if !wire::slug_ok(slug) {
             return usage();
         }
-        return whole_form(root, slug);
+        return whole_form(root, slug, receipts);
     }
     if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
         return wire::unknown(b"unit load", flag);
@@ -180,6 +212,7 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let inp = Inputs {
         view: b"load".to_vec(),
         compress: true,
+        receipts: Some(receipts),
         ..Inputs::default()
     };
     let r = match wire::view(&a.out, &inp) {
@@ -211,7 +244,7 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
 
 /// The whole form: the same compressed render, every page body joined in page order, with its
 /// line count, byte length, and SHA-256, and no load hook fired.
-fn whole_form(root: &[u8], slug: &[u8]) -> i32 {
+fn whole_form(root: &[u8], slug: &[u8], receipts: usize) -> i32 {
     let a = wire::call(root, b"session.load", slug, &[], HashMap::new());
     if a.rc == 1 && wire::err_has(&a, &wire::cat(&[b"unit '", slug, b"' not found"])) {
         line(&wire::cat(&[b"ERROR: missing state: unit ", slug]));
@@ -223,6 +256,7 @@ fn whole_form(root: &[u8], slug: &[u8]) -> i32 {
     let inp = Inputs {
         view: b"load".to_vec(),
         compress: true,
+        receipts: Some(receipts),
         ..Inputs::default()
     };
     let r = match wire::view(&a.out, &inp) {

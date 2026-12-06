@@ -21,9 +21,10 @@ const CASES: Case[] = JSON.parse(readFileSync(join(ROOT, 'tests/engine/fixtures/
 
 const BUILTINS = ['unit', 'lane', 'rhythm', 'store'];
 
-async function replay(sb: string): Promise<string[]> {
+async function replay(sb: string, skip: ReadonlySet<string> = new Set()): Promise<string[]> {
   const bad: string[] = [];
   for (const c of CASES) {
+    if (skip.has(c.args.join(' '))) continue;
     const r = await ctx(sb, ...c.args);
     if (r.code !== c.rc || r.stdout !== c.out) bad.push(`${c.args.join(' ')}: rc ${r.code}, want ${c.rc}`);
   }
@@ -43,7 +44,16 @@ describe('the builtin table the binary carries', () => {
       rmSync(join(sb, '.contexture/modules', m, 'lib'), { recursive: true, force: true });
       rmSync(join(sb, '.contexture/modules', m, 'module'), { force: true });
     }
-    expect(await replay(sb)).toEqual([]);
+    // the unit config row is declared by the module manifest, so its removal drops the row and
+    // the engine-owned verb becomes unknown, while every other table stays as carried
+    expect(await replay(sb, new Set(['unit help']))).toEqual([]);
+    const baseline = CASES.find((c) => c.args.join(' ') === 'unit help');
+    expect(baseline).toBeDefined();
+    const without = (baseline?.out ?? '').split('\n').filter((l) => !l.startsWith('  config ')).join('\n');
+    expect((await ctx(sb, 'unit', 'help')).stdout).toBe(without);
+    const cfg = await ctx(sb, 'unit', 'config');
+    expect([cfg.code, cfg.stdout]).toEqual([1, '']);
+    expect(cfg.stderr).toContain('unknown verb: config');
   });
 
   it('derives the reserved set from the table, so a planted manifest command stays free', async () => {

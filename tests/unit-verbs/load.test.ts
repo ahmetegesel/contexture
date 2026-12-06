@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
 import { artifactPath } from '../support/record';
@@ -27,7 +28,7 @@ function pageBody(out: string): string {
   const lines = out.split('\n');
   const head = lines.findIndex((l) => l.startsWith('[load '));
   if (head < 0) throw new Error('no page header');
-  const tail = lines.findIndex((l, i) => i > head && (l.startsWith('keep reading: ctx unit load ') || /^load complete: pages \d+\/\d+$/.test(l)));
+  const tail = lines.findIndex((l, i) => i > head && (l.startsWith('keep reading: ctx unit load ') || /^(?:ref )?load complete: pages \d+\/\d+$/.test(l)));
   if (tail < 0) throw new Error('no page trailer');
   return lines
     .slice(head + 1, tail)
@@ -372,5 +373,188 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
     const out = await loadAll(sb, 'done-unit');
     expect(out).toContain('@task statusless-task\n  STATUS: TODO\n  OBJECTIVE: "the statusless objective"\n  DESCRIPTION ::\n    the statusless body\n');
     expect(out).not.toContain('[DONE] statusless-task');
+  });
+});
+
+// the load's page bodies joined, the same bytes the whole form prints
+async function loadBody(sb: string, ...form: string[]): Promise<string> {
+  return (await loadPages(sb, ...form)).map(pageBody).join('');
+}
+
+const CONFIG = (sb: string): string => join(sb, '.contexture/config');
+
+function setReceipts(sb: string, line: string | null): void {
+  writeFileSync(CONFIG(sb), line === null ? 'record.format: 1\n' : `record.format: 1\n${line}\n`);
+}
+
+async function completeTasks(sb: string, unitSlug: string, tasks: readonly string[]): Promise<void> {
+  for (const name of tasks) {
+    await must(unit(sb, 'task', 'add', unitSlug, `task-${name}`, `--objective=the ${name} objective`));
+  }
+  for (const name of tasks) {
+    await must(unit(sb, 'task', 'complete', unitSlug, `task-${name}`, `--evidence=evidence ${name}`));
+  }
+}
+
+const FIVE = ['one', 'two', 'three', 'four', 'five'];
+
+describe.concurrent('ctx unit load: the completion receipts', () => {
+  let receipts: string;
+  let repeated: string;
+  let closed: string;
+  let refReceipts: string;
+  beforeAll(async () => {
+    receipts = await seed(async (sb) => {
+      await seedUnit(sb, 'receipt-unit', 'receipt rule unit');
+      await completeTasks(sb, 'receipt-unit', FIVE);
+    }, 'posix', 'load-receipts');
+    repeated = await seed(async (sb) => {
+      await seedUnit(sb, 'repeat-unit', 'repeat rule unit');
+      await completeTasks(sb, 'repeat-unit', ['alpha', 'beta']);
+      await must(unit(sb, 'task', 'add', 'repeat-unit', 'repeat', '--objective=the repeated objective'));
+      for (const evidence of ['the first evidence', 'the second evidence', 'the third evidence']) {
+        if (evidence !== 'the first evidence') await must(unit(sb, 'task', 'reopen', 'repeat-unit', 'repeat'));
+        await must(unit(sb, 'task', 'complete', 'repeat-unit', 'repeat', `--evidence=${evidence}`));
+      }
+    }, 'posix', 'load-receipts-repeat');
+    closed = await seed(async (sb) => {
+      await seedUnit(sb, 'closed-unit', 'closed receipt unit');
+      await completeTasks(sb, 'closed-unit', FIVE);
+      const list = await must(unit(sb, 'entry', 'list', 'closed-unit'));
+      const slug = /\] (\S+-task-one-completed):/.exec(list.stdout)?.[1] ?? '';
+      expect(slug).not.toBe('');
+      expect((await unit(sb, 'record', 'closed-unit', '--what=the first receipt is closed', `--closes=${slug} (discarded: the later evidence stands)`)).code).toBe(0);
+    }, 'posix', 'load-receipts-closed');
+    refReceipts = await seed(async (sb) => {
+      await seedUnit(sb, 'ref-receipt-src', 'reference receipt source');
+      await completeTasks(sb, 'ref-receipt-src', ['one', 'two', 'three', 'four']);
+      await seedUnit(sb, 'ref-receipt-unit', 'reference receipt reader');
+      expect((await unit(sb, 'refs', 'ref-receipt-unit', 'ref-receipt-src')).code).toBe(0);
+    }, 'posix', 'load-receipts-refs');
+  });
+
+  it('R1 [the-record-r8]: five live completion receipts load with the newest three whole and the older two as one line with the footer', async () => {
+    const sb = fresh(receipts);
+    const body = await loadBody(sb, 'receipt-unit');
+    expect(body.match(/^@entry /gm)).toHaveLength(3);
+    expect(body).toContain('WHAT: "backlog/task-three: DONE (evidence three)"');
+    expect(body).toContain('WHAT: "backlog/task-four: DONE (evidence four)"');
+    expect(body).toContain('WHAT: "backlog/task-five: DONE (evidence five)"');
+    expect(body.match(/^  \[A1\] \S+-task-one-completed: backlog\/task-one: DONE \(evidence one\)$/gm)).toHaveLength(1);
+    expect(body.match(/^  \[A1\] \S+-task-two-completed: backlog\/task-two: DONE \(evidence two\)$/gm)).toHaveLength(1);
+    expect(body).toContain(': backlog/task-two: DONE (evidence two)\n\n@entry ');
+    expect(body).not.toContain('WHAT: "backlog/task-one: DONE (evidence one)"');
+    expect(body).not.toContain('WHAT: "backlog/task-two: DONE (evidence two)"');
+    expect(body).toContain('WHAT: "backlog/task-five: DONE (evidence five)"\n  THREAD: none\n  read an older completion receipt whole:');
+    expect(body.match(/  read an older completion receipt whole: ctx unit entry show receipt-unit <slug>/g)).toHaveLength(1);
+  });
+
+  it('R2 [the-record-r8]: a reopened and recompleted task groups by the WHAT, so its older -1 and -2 receipts are the compact ones', async () => {
+    const sb = fresh(repeated);
+    const body = await loadBody(sb, 'repeat-unit');
+    const latest = /^@entry (\S+)\n  ANCHOR: A1\n  WHAT: "backlog\/repeat: DONE \(the third evidence\)"$/m.exec(body)?.[1] ?? '';
+    expect(latest).not.toBe('');
+    expect(latest).not.toMatch(/-repeat-completed$/);
+    expect(body).toMatch(/^@entry \S+-task-alpha-completed$/m);
+    expect(body).toMatch(/^@entry \S+-task-beta-completed$/m);
+    expect(body.match(/^  \[A1\] \S+-repeat-completed: backlog\/repeat: DONE \(the first evidence\)$/gm)).toHaveLength(1);
+    expect(body.match(/^  \[A1\] \S+-repeat-completed-1: backlog\/repeat: DONE \(the second evidence\)$/gm)).toHaveLength(1);
+    expect(body).not.toContain('WHAT: "backlog/repeat: DONE (the first evidence)"');
+    expect(body).not.toContain('WHAT: "backlog/repeat: DONE (the second evidence)"');
+    expect(body).toContain('WHAT: "backlog/repeat: DONE (the third evidence)"');
+    expect(body.match(/^@entry /gm)).toHaveLength(3);
+    expect(body.match(/^  \[A1\] /gm)).toHaveLength(2);
+    expect(body.match(/  read an older completion receipt whole: ctx unit entry show repeat-unit <slug>/g)).toHaveLength(1);
+  });
+
+  it('R3 [the-record-r8]: unit.receipts 1 keeps one whole, 0 keeps none, and an absent key returns to 3', async () => {
+    const sb = fresh(receipts);
+    setReceipts(sb, 'unit.receipts: 1');
+    let body = await loadBody(sb, 'receipt-unit');
+    expect(body.match(/^@entry /gm)).toHaveLength(1);
+    expect(body).toContain('WHAT: "backlog/task-five: DONE (evidence five)"');
+    expect(body.match(/^  \[A1\] \S+: backlog\/task-/gm)).toHaveLength(4);
+    setReceipts(sb, 'unit.receipts: 0');
+    body = await loadBody(sb, 'receipt-unit');
+    expect(body).not.toMatch(/^@entry /m);
+    expect(body.match(/^  \[A1\] \S+: backlog\/task-/gm)).toHaveLength(5);
+    setReceipts(sb, 'unit.receipts:');
+    body = await loadBody(sb, 'receipt-unit');
+    expect(body.match(/^@entry /gm)).toHaveLength(3);
+    expect(body.match(/^  \[A1\] \S+: backlog\/task-/gm)).toHaveLength(2);
+    setReceipts(sb, null);
+    body = await loadBody(sb, 'receipt-unit');
+    expect(body.match(/^@entry /gm)).toHaveLength(3);
+    expect(body.match(/^  \[A1\] \S+: backlog\/task-/gm)).toHaveLength(2);
+  });
+
+  it('R4 [the-record-r8]: a closed receipt is not live, never loads, and is not counted', async () => {
+    const sb = fresh(closed);
+    const body = await loadBody(sb, 'closed-unit');
+    expect(body).not.toContain('backlog/task-one: DONE');
+    expect(body).toContain('WHAT: "backlog/task-three: DONE (evidence three)"');
+    expect(body).toContain('WHAT: "backlog/task-four: DONE (evidence four)"');
+    expect(body).toContain('WHAT: "backlog/task-five: DONE (evidence five)"');
+    expect(body).not.toContain('WHAT: "backlog/task-two: DONE (evidence two)"');
+    expect(body.match(/^@entry \S+-task-one-completed$/m)).toBeNull();
+    expect(body.match(/^@entry /gm)).toHaveLength(4);
+    expect(body.match(/^  \[A1\] \S+-task-two-completed: backlog\/task-two: DONE \(evidence two\)$/gm)).toHaveLength(1);
+    expect(body.match(/^  \[A1\] /gm)).toHaveLength(1);
+    expect(body).toMatch(/^  CLOSES: \S+-task-one-completed \(discarded: the later evidence stands\)$/m);
+    expect(body.match(/  read an older completion receipt whole: ctx unit entry show closed-unit <slug>/g)).toHaveLength(1);
+    expect(body).toContain('the first receipt is closed');
+  });
+
+  it('R5 [the-record-r-agqjp]: the whole body equals the pages and carries the receipt line and footer', async () => {
+    const sb = fresh(receipts);
+    const joined = await loadBody(sb, 'receipt-unit');
+    const r = await unit(sb, 'load', 'receipt-unit', '--whole');
+    expect(r.code).toBe(0);
+    const piece = wholePiece(r.stdout, 'receipt-unit');
+    expect(piece).toBe(joined);
+    expect(piece).toContain('  read an older completion receipt whole: ctx unit entry show receipt-unit <slug>');
+    expect(piece.match(/^  \[A1\] \S+: backlog\//gm)).toHaveLength(2);
+  });
+
+  it('R6 [the-record-r8]: the refs form and the ref units apply the rule while the direct board keeps every entry whole', async () => {
+    const sb = fresh(refReceipts);
+    const refsOut = await loadBody(sb, 'refs', 'ref-receipt-src');
+    expect(refsOut.match(/^  \[A1\] \S+: backlog\/task-/gm)).toHaveLength(1);
+    expect(refsOut.match(/^@entry /gm)).toHaveLength(3);
+    expect(refsOut).toContain('read an older completion receipt whole: ctx unit entry show ref-receipt-src <slug>');
+    const mainOut = await loadBody(sb, 'ref-receipt-unit');
+    expect(mainOut).toContain('REF UNIT: ref-receipt-src');
+    expect(mainOut.match(/^  \[A1\] \S+: backlog\/task-/gm)).toHaveLength(1);
+    expect(mainOut).toContain('read an older completion receipt whole: ctx unit entry show ref-receipt-src <slug>');
+    const boardOut = (await must(unit(sb, 'board', 'ref-receipt-src'))).stdout;
+    expect(boardOut.match(/^@entry /gm)).toHaveLength(4);
+    expect(boardOut).not.toMatch(/^  \[A1\] \S+: backlog\//m);
+    expect(boardOut).not.toContain('read an older completion receipt whole');
+  });
+
+  it('C1 [the-record-r8]: a plain bad unit.receipts refuses rc 1 with its line before the record is read', async () => {
+    const sb = fresh(receipts);
+    for (const [value, unitArg] of [['abc', 'nosuch'], ['-1', 'receipt-unit']] as const) {
+      setReceipts(sb, `unit.receipts: ${value}`);
+      const r = await unit(sb, 'load', unitArg);
+      expect([value, r.code, r.stdout, r.stderr]).toEqual([value, 1, '', `unit load: error: unit.receipts takes a whole number: '${value}' (ERR_INVALID_ARGUMENT)\n`]);
+    }
+  });
+
+  it('C2 [the-record-r8]: a malformed quoted value prints the reader line rc 2 with empty stdout', async () => {
+    const sb = fresh(receipts);
+    setReceipts(sb, 'unit.receipts: "open');
+    const r = await unit(sb, 'load', 'receipt-unit');
+    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', "config: error: malformed quoted value for key 'unit.receipts' at line 2 (ERR_INVALID_ARGUMENT)\n"]);
+  });
+
+  it('C3 [the-record-r8]: an unreadable configuration planted as a NUL byte or invalid UTF-8 refuses rc 2 with the reader line', async () => {
+    const sb = fresh(receipts);
+    for (const bytes of [Buffer.from('record.format: 1\nunit.receipts: 2\0\n'), Buffer.from([...Buffer.from('record.format: 1\nunit.receipts: '), 0xff, 0x0a])]) {
+      writeFileSync(CONFIG(sb), bytes);
+      const r = await unit(sb, 'load', 'receipt-unit');
+      expect([r.code, r.stdout]).toEqual([2, '']);
+      expect(r.stderr).toMatch(/^ctx: cannot read the workspace configuration at .*; fix its permissions or contents \(ERR_STORAGE_READ\)\n$/);
+    }
   });
 });

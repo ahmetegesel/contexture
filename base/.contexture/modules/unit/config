@@ -1,0 +1,2 @@
+receipts: optional integer min 0 default 3
+  Completion receipts that load whole, the most recently finished tasks first; older live receipts load as one line.

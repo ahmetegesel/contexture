@@ -143,6 +143,38 @@ describe.concurrent('the module config verb', () => {
     expect(treeState(ctxDir(sb))).toBe(before);
   });
 
+  it('serves the unit module receipt count: default 3, set, unset, schema, the effective read, and a bad value refused', async () => {
+    const sb = stage('posix', 'module-config-unit');
+    const load = await run(sb, ['unit', 'config', 'load']);
+    expect([load.code, load.stdout]).toEqual([0, 'unit.receipts: 3 (default)\n']);
+    expect((await run(sb, ['unit', 'config', 'get', 'receipts'])).stdout).toBe('3\n');
+    expect((await run(sb, ['config', 'get', 'unit.receipts'])).stdout).toBe('3\n');
+    expect((await run(sb, ['unit', 'config', 'set', 'receipts', '1'])).code).toBe(0);
+    expect((await run(sb, ['unit', 'config', 'get', 'receipts'])).stdout).toBe('1\n');
+    expect((await run(sb, ['config', 'get', 'unit.receipts'])).stdout).toBe('1\n');
+    expect(readFileSync(conf(sb), 'utf8')).toContain('unit.receipts: 1\n');
+    const bad = await run(sb, ['unit', 'config', 'set', 'receipts', '-1']);
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toContain('ERR_SCHEMA_VIOLATION');
+    expect((await run(sb, ['unit', 'config', 'get', 'receipts'])).stdout).toBe('1\n');
+    expect((await run(sb, ['unit', 'config', 'unset', 'receipts'])).code).toBe(0);
+    expect((await run(sb, ['unit', 'config', 'get', 'receipts'])).stdout).toBe('3\n');
+    expect((await run(sb, ['unit', 'config', 'schema'])).stdout).toBe(
+      'unit:\n  receipts: optional integer min 0 default 3\n    Completion receipts that load whole, the most recently finished tasks first; older live receipts load as one line.\n',
+    );
+    const table = await run(sb, ['unit', 'help']);
+    expect(table.stdout).toContain('  config     module configuration (load, get, set, unset, schema)');
+    const help = await run(sb, ['unit', 'help', 'config']);
+    expect([help.code, help.stderr]).toEqual([0, '']);
+    expect(help.stdout).toContain('ctx unit config: module configuration (load, get, set, unset, schema)');
+    expect(help.stdout).toContain('detail: ctx unit help config <subcommand>');
+    expect((await run(sb, ['unit', 'config', '--help'])).stdout).toBe(help.stdout);
+    const bare = await run(sb, ['unit', 'config']);
+    expect([bare.code, bare.stderr]).toEqual([0, '']);
+    expect(bare.stdout).toContain('usage: ctx unit config <subcommand> [args...]');
+    expect(bare.stdout).toContain('schema [--json]       show configuration schema for unit');
+  });
+
   it('answers no config verb for a module without the line and runs a declared config command', async () => {
     const sb = stage('posix', 'module-config-null');
     put(join(ctxDir(sb), 'modules/plain/module'), '# summary: the plain module\n# command: go bin/go\n');

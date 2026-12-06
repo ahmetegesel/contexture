@@ -17,6 +17,9 @@ takes the verb table from the binary, which carries every verb's help block and 
 21 verbs in process. No verb file is left in `scripts/*`: `scripts/data` carries no summary
 and is private, the native data program the build places there, never a verb. The 21 verbs
 are the record's public surface, and `ctx session` is retired (a line naming `ctx unit`).
+The manifest also declares `# config: owner`, and its `config` file declares the module's one
+key, `receipts` (the count of completion receipts a load renders whole, default 3); the engine
+serves that key through the generic config verb, `ctx unit config`, not through a native verb.
 The unit module keeps no shell library: the store, lane, and rhythm verbs answer in process
 too, and their ref checks, views, and payload wire are the engine crate's `refs_wire`,
 `wire`, `write_wire`, and the record crate's `views`.
@@ -33,7 +36,10 @@ module per verb, with `wire`, `write_wire`, and `refs_wire` for what they share.
 ## Layout
 
 ```text
-module            the summary, the version, the description (the law compose preamble)
+module            the summary, the version, the config declaration, the description
+                  (the law compose preamble)
+config            the module's configuration schema: unit.receipts, the count of
+                  completion receipts a load renders whole (default 3)
 laws              the sweep-consent law under @laws (no sweep that writes without the
                   human's word in the session, the dry run the one form run without it),
                   then the record clauses: @record, @journal, @backlog, @query,

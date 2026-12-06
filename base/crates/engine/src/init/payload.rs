@@ -21,6 +21,10 @@ pub const DRAWER: &[(&[u8], &[u8])] = &[
         include_bytes!("../../../../.contexture/modules/unit/module"),
     ),
     (
+        b"modules/unit/config",
+        include_bytes!("../../../../.contexture/modules/unit/config"),
+    ),
+    (
         b"modules/unit/laws",
         include_bytes!("../../../../.contexture/modules/unit/laws"),
     ),

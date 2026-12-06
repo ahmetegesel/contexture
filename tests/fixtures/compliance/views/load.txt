@@ -21,13 +21,12 @@ backlog	@task plain-task
 backlog	  STATUS: TODO
 backlog	  OBJECTIVE: "Only an objective"
 backlog	
-backlog	@task done-task
-backlog	  STATUS: DONE
-backlog	  OBJECTIVE: "Completed in the walk"
+backlog	  [DONE] done-task: Completed in the walk
 backlog	
 backlog	@task active-task
 backlog	  STATUS: IN_PROGRESS
 backlog	  OBJECTIVE: "Started in the walk"
+backlog	  read a finished task whole: ctx unit task show verb-u <slug>
 knowledge	@finding VERB_CANON
 knowledge	  REF: "~/entry/2026-09-27-verb-one"
 knowledge	  SUMMARY ::

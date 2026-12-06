@@ -318,25 +318,26 @@ impl<'a> Help<'a> {
     }
 
     /// A verb's summary: the binary's header block for a builtin, the config summary for a
-    /// module's declared config verb, the help file otherwise.
+    /// module's declared config verb (a builtin's included), the help file otherwise.
     fn verb_summary(&self, md: &[u8], v: &[u8]) -> Vec<u8> {
+        if v == b"config" && config_declared(md) {
+            return b"module configuration (load, get, set, unset, schema)".to_vec();
+        }
         match builtin_at(self.d, md) {
             Some(b) => b
                 .verb(v)
                 .map(|x| crate::discovery::field(x.head, b"summary"))
                 .unwrap_or_default(),
-            None if v == b"config" && config_declared(md) => {
-                b"module configuration (load, get, set, unset, schema)".to_vec()
-            }
             None => self.read_head(md, v).summary,
         }
     }
 
     /// verb_exists: the unit module's verbs the reserved set's, any other module's its own (its
-    /// warning printed).
+    /// warning printed), and the engine-owned config verb wherever the manifest declares it.
     pub fn verb_exists(&self, md: &[u8], verb: &[u8]) -> bool {
         if let Some(b) = builtin_at(self.d, md) {
-            return verb != b"help" && b.verb(verb).is_some();
+            return verb != b"help"
+                && (b.verb(verb).is_some() || (verb == b"config" && config_declared(md)));
         }
         self.verbs(md).iter().any(|v| v == verb)
     }
