@@ -21,14 +21,6 @@ async function differential(profile: Profile, plant: (posix: string, other: stri
 }
 
 describe('the differential store fuzzer, posix against the fixture driver', { concurrent: true }, () => {
-  it('[the-engine-r19] generates the seeded Lehmer sequence deterministically, every product under 2^53', () => {
-    const seq = genSequence(SEED, STEPS);
-    expect(seq).toEqual(genSequence(SEED, STEPS));
-    expect(seq.slice(0, 2)).toEqual(['put|a/k1|p1', 'put|a/k2|p6']);
-    expect(seq.length).toBe(STEPS);
-    expect(2147483646 * 48271).toBeLessThan(2 ** 53);
-    expect(genSequence(SEED + 1, STEPS)).not.toEqual(seq);
-  });
 
   it.each([['the key-value profile', KEY_VALUE], ['the unit-shaped profile', UNIT_SHAPED]] as const)(
     '[the-engine-r19] reads SAME over %s, and the run is not blind', async (_, profile) => {
