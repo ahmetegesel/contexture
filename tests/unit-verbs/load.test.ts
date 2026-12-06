@@ -216,6 +216,8 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
       ['an extra argument', ['golden-unit', '--whole', 'ref-src'], alone],
       ['--whole=1', ['golden-unit', '--whole=1'], "unit load: error: unknown option '--whole=1' (ERR_INVALID_ARGUMENT)\n"],
       ['an unknown flag', ['golden-unit', '--full'], "unit load: error: unknown option '--full' (ERR_INVALID_ARGUMENT)\n"],
+      ['a leading --whole=1', ['--whole=1'], "unit load: error: unknown option '--whole=1' (ERR_INVALID_ARGUMENT)\n"],
+      ['a leading unknown flag', ['--full', 'golden-unit'], "unit load: error: unknown option '--full' (ERR_INVALID_ARGUMENT)\n"],
       ['a missing unit', ['nosuch', '--whole'], 'ERROR: missing state: unit nosuch\n'],
     ];
     for (const [why, argv, err] of cases) {

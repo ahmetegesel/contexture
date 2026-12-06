@@ -144,7 +144,7 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
         return whole_form(root, slug);
     }
-    if let Some(flag) = args.iter().skip(1).find(|a| a.starts_with(b"--")) {
+    if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
         return wire::unknown(b"unit load", flag);
     }
     if args.len() > 2 {
