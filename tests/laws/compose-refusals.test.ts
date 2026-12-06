@@ -8,7 +8,7 @@ import { chmodPlant, ROOT_USER } from '../support/plants';
 import { fresh } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
+const { describe, it } = posixOnly('modes', 'signals', 'exits');
 
 
 const readable = (path: string): boolean => {

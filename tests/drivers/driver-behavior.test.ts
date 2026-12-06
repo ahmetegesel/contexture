@@ -12,7 +12,7 @@ import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { treeState } from '../support/tree';
 import { waitFor } from '../support/unit';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes', 'signals', 'exits');
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
 
 
 const SCRIPT = '.contexture/storage/scripts/driver-behavior';

@@ -7,7 +7,7 @@ import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
+const { describe, it } = posixOnly('sh', 'modes');
 
 
 const sandbox = (label: string) => stage('posix', `authoring-${label}`);

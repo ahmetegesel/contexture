@@ -13,7 +13,7 @@ import { stage } from '../support/stage';
 import { batchPayload } from '../support/store';
 import { answer } from '../support/wire';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
+const { describe, it } = posixOnly('sh', 'modes');
 
 
 // The native storage piece's entries as their callers run them: no sh or awk starts on the

@@ -10,7 +10,7 @@ import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { createLane, lane, must, run, unit } from '../support/unit';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
+const { describe, it } = posixOnly('sh', 'modes');
 
 
 const U = 'vs';

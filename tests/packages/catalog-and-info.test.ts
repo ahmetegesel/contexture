@@ -8,7 +8,7 @@ import { chmodPlant, ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
+const { describe, it } = posixOnly('sh', 'modes');
 
 
 const sandbox = (label: string) => stage('posix', `pkg-cat-${label}`);

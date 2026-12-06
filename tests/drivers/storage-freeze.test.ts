@@ -15,7 +15,7 @@ import { batchPayload, listAnswer } from '../support/store';
 import { waitFor } from '../support/unit';
 import { answer, overridden, refused } from '../support/wire';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes', 'signals', 'exits');
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
 
 
 const FROZEN = 'storage is being moved to another driver; retry after the move ends';

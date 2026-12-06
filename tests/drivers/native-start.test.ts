@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { stage } from '../support/stage';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes', 'signals');
+const { describe, it } = posixOnly('sh', 'modes', 'signals');
 
 
 // The native binary's start owns the state its caller left it in, as the shell files it replaced
