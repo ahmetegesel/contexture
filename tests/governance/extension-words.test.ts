@@ -1,5 +1,6 @@
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { text, walk } from './walk';
 
@@ -98,9 +99,9 @@ function surfaceFiles(): string[] {
     'extensions/toolchain-filters/tests/README.md',
   ].map((rel) => join(ROOT, rel));
   const docs = walk(join(ROOT, 'docs')).filter((f) => f.endsWith('.md'));
-  const moduleText = walk(join(ROOT, 'base/.contexture/modules')).filter((f) => /\/(laws|module|README\.md)$/.test(f));
-  const extensionText = walk(join(ROOT, 'extensions'), (p) => p.includes('/tests') || p.includes('/node_modules')).filter(
-    (f) => /(README\.md|spec\.md|\/help\/[^/]+|\/laws|\/module|\/manifest)$/.test(f),
+  const moduleText = walk(join(ROOT, 'base/.contexture/modules')).filter((f) => /\/(laws|module|README\.md)$/.test(fileKey(f)));
+  const extensionText = walk(join(ROOT, 'extensions'), (p) => fileKey(p).includes('/tests') || fileKey(p).includes('/node_modules')).filter(
+    (f) => /(README\.md|spec\.md|\/help\/[^/]+|\/laws|\/module|\/manifest)$/.test(fileKey(f)),
   );
   return [...new Set([...fixed, ...docs, ...moduleText, ...extensionText])].sort();
 }
@@ -148,7 +149,7 @@ describe.concurrent('the extension vocabulary census: the installable unit is an
   });
 
   it('reads the guides, the overlays, the installer, the laws, every module text, and every extension README, above its floor', () => {
-    const files = surfaceFiles().map((f) => relative(ROOT, f));
+    const files = surfaceFiles().map((f) => fileKey(relative(ROOT, f)));
     expect(files.length).toBeGreaterThanOrEqual(40);
     for (const must of [
       'README.md',
@@ -167,7 +168,7 @@ describe.concurrent('the extension vocabulary census: the installable unit is an
   });
 
   it('every flagged line stands on the exact allow list, the allow list live and the remainder empty', () => {
-    const flagged = surfaceFiles().flatMap((f) => hits(relative(ROOT, f), text(f)));
+    const flagged = surfaceFiles().flatMap((f) => hits(fileKey(relative(ROOT, f)), text(f)));
     expect(remainder(flagged)).toEqual([]);
     for (const a of ALLOW) expect(flagged.some((h) => a.key.test(h.key) && a.line.test(h.line))).toBe(true);
   });

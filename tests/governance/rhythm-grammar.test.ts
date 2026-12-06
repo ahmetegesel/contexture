@@ -1,7 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
@@ -31,13 +32,13 @@ describe.concurrent('the rhythm grammar census over every shipped rhythm, by the
 
   it('[modules-r-6l2ti] the scan walks the base and every plugin rhythm root by directory, the docs work copy beside them, above its floor', () => {
     expect(files.length).toBeGreaterThanOrEqual(FLOOR);
-    expect(files.map((f) => f.slice(ROOT.length + 1))).toContain(DOCS_WORK);
+    expect(files.map((f) => fileKey(relative(ROOT, f)))).toContain(DOCS_WORK);
   });
 
   it('[modules-r-6l2ti] a scan with a walk root renamed away falls under the floor and reads red', () => {
     const copy = sandbox('rhythm-grammar-empty');
     for (const file of files) {
-      const rel = file.slice(ROOT.length + 1);
+      const rel = fileKey(relative(ROOT, file));
       mkdirSync(join(copy, rel, '..'), { recursive: true });
       cpSync(file, join(copy, rel));
     }
@@ -46,7 +47,7 @@ describe.concurrent('the rhythm grammar census over every shipped rhythm, by the
     expect(shipped(copy).length).toBeLessThan(FLOOR);
   });
 
-  it.each(shipped(ROOT).map((f) => [f.slice(ROOT.length + 1), f]))('[modules-r-6l2ti] %s lists in a sandbox extension root by its file name with an empty stderr', async (_rel, file) => {
+  it.each(shipped(ROOT).map((f) => [fileKey(relative(ROOT, f)), f]))('[modules-r-6l2ti] %s lists in a sandbox extension root by its file name with an empty stderr', async (_rel, file) => {
     const name = basename(file);
     const sb = staged('rhythm-grammar', name, readFileSync(file, 'utf8'));
     const r = await ctx(sb, 'rhythm', 'list');

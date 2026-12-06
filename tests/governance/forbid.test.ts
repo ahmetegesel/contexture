@@ -1,6 +1,7 @@
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { kids, text, walk } from './walk';
@@ -36,10 +37,10 @@ const hits = (body: string): string[] => body.split('\n').filter((l) => FORBID.t
 // composed layer, the listing, and ctx rhythm show the agent
 function lawFiles(root: string): string[] {
   const drawers = [join(root, 'base/.contexture'), ...kids(join(root, 'extensions')).map((p) => join(p, '.contexture'))];
-  const named = drawers.flatMap((dir) => walk(dir)).filter((f) => /\/(laws|module)$/.test(f) || /\/rhythms\/[^/]+\.md$/.test(f));
+  const named = drawers.flatMap((dir) => walk(dir)).filter((f) => /\/(laws|module)$/.test(fileKey(f)) || /\/rhythms\/[^/]+\.md$/.test(fileKey(f)));
   return [join(root, 'base/.contexture/laws/core.md'), ...named];
 }
-const LAWS = lawFiles(ROOT).map((f) => relative(ROOT, f));
+const LAWS = lawFiles(ROOT).map((f) => fileKey(relative(ROOT, f)));
 
 describe.concurrent('the main-surface forbid grep: no invocable raw tool path', () => {
   it('the instrument reads a planted raw tool path and passes the ctx form', () => {

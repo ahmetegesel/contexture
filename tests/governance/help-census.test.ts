@@ -3,6 +3,7 @@ import { dirname, join, relative } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { exec } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { verb, writeModule } from '../support/modules';
@@ -48,7 +49,7 @@ function arms(stdout: string, root = ROOT): string[] {
     .filter((l) => /^\S+:\d+: /.test(l))
     .map((l) => {
       const m = /^(\S+):\d+: (.*)$/.exec(l)!;
-      return `${relative(root, m[1]!)}: ${m[2]}`;
+      return `${fileKey(relative(root, m[1]!))}: ${m[2]}`;
     });
 }
 
@@ -101,13 +102,13 @@ function hooked(sb: string): [string, string, string][] {
   const roots = [join(sb, '.contexture/modules'), join(sb, '.contexture/extensions/modules')];
   return roots.flatMap((r) =>
     kids(r).flatMap((md) => {
-      const name = md.split('/').pop()!;
+      const name = fileKey(md).split('/').pop()!;
       const help = join(md, 'help');
       if (!existsSync(help)) return [];
       return kids(help)
         .filter(isFile)
         .filter((f) => /^help-from: code$/m.test(readFileSync(f, 'utf8')))
-        .map((f): [string, string, string] => [name, md, f.split('/').pop()!]);
+        .map((f): [string, string, string] => [name, md, fileKey(f).split('/').pop()!]);
     }),
   );
 }

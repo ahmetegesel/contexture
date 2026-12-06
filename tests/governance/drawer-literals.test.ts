@@ -3,6 +3,7 @@ import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { RECORD_ROOT } from '../support/drawer';
+import { fileKey } from '../support/keys';
 import { sandbox } from '../support/sandbox';
 import { kids, moduleDirs, text, walk } from './walk';
 
@@ -41,7 +42,7 @@ function scan(root: string) {
     for (const file of scanned) {
       if (seen.has(file)) continue;
       seen.add(file);
-      const rel = relative(root, file);
+      const rel = fileKey(relative(root, file));
       text(file)
         .split('\n')
         .forEach((line, i) => {
@@ -75,7 +76,7 @@ const TEST_ROOTS: readonly [name: string, files: (root: string) => string[], flo
 ];
 
 function skipped(path: string): boolean {
-  return /\/(node_modules|\.reports)$/.test(path);
+  return /\/(node_modules|\.reports)$/.test(fileKey(path));
 }
 
 function quotedRegions(lines: readonly string[]): Set<number> {
@@ -99,7 +100,7 @@ function scanTests(root: string) {
     const scanned = files(root).filter((f) => /\.m?ts$/.test(f));
     counts[name] = scanned.length;
     for (const file of scanned) {
-      const rel = relative(root, file);
+      const rel = fileKey(relative(root, file));
       const lines = text(file).split('\n');
       const quoted = QUOTING.includes(rel) ? quotedRegions(lines) : new Set<number>();
       lines.forEach((line, i) => {

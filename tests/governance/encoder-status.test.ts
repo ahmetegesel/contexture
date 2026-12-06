@@ -1,6 +1,7 @@
 import { appendFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { between, CONDITION, logical, QUOTED, roots, TICK } from './shell-lines';
@@ -71,7 +72,7 @@ function census(root: string) {
   for (const file of files) {
     const body = text(file);
     if (!body.includes('store-b64') && !/\bod\s+-/.test(body)) continue;
-    const rel = relative(root, file);
+    const rel = fileKey(relative(root, file));
     const lines = logical(body);
     const names = encoderNames(lines.map((l) => l.text));
     const word = [String.raw`"?[^\s"=;|&()]*store-b64"?`, ...names.map((n) => String.raw`"?\$\{?${n}\}?"?`), String.raw`(?:/[^\s"'=;|&()]*/)?od(?=\s+-)`].join('|');

@@ -2,6 +2,7 @@ import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSy
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { kids, walk } from './walk';
@@ -20,9 +21,8 @@ const DECLARATION = /\/(data|laws|module|manifest|config|schema\.sql|doc\.gramma
 const one = (path: string): string[] => (existsSync(path) && statSync(path).isFile() ? [path] : []);
 // a Windows host hands paths with backslashes; the table keys and the patterns below are written
 // with forward slashes, so the checks read the normalized key and the file reads the real path
-const key = (path: string): string => path.replaceAll('\\', '/');
 const shipped = (path: string): boolean =>
-  !key(path).endsWith('.md') && !key(path).includes('/help/') && !(DECLARATION.test(key(path)) && !readFileSync(path, 'utf8').startsWith('#!'));
+  !fileKey(path).endsWith('.md') && !fileKey(path).includes('/help/') && !(DECLARATION.test(fileKey(path)) && !readFileSync(path, 'utf8').startsWith('#!'));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   // the base drawer's shell files all retired (the storage library and its four tools are gone,
@@ -31,13 +31,13 @@ const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], flo
   ['the plugin drawer trees', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, '.contexture'))), 40],
   ['the plugin hooks', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, 'hooks'))), 2],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
-  ['the worked package', (root) => walk(join(root, 'tests/fixtures/worked-package'), (p) => key(p).endsWith('/tests')), 5],
+  ['the worked package', (root) => walk(join(root, 'tests/fixtures/worked-package'), (p) => fileKey(p).endsWith('/tests')), 5],
 ];
 
 type Census = { code: number; stdout: string; stderr: string; remainder: string[]; dead: string[]; unproven: string[]; classes: Record<string, number>; summary: number[] };
 
 async function census(root: string, files: readonly string[], table = TABLE): Promise<Census> {
-  const r = await exec('awk', ['-f', CENSUS, ...files], { cwd: sandbox('durable-writes'), input: '', env: { CENSUS_TABLE: table, CENSUS_ROOT: root } });
+  const r = await exec('awk', ['-f', CENSUS, ...files], { cwd: sandbox('durable-writes'), input: '', env: { CENSUS_TABLE: table, CENSUS_ROOT: fileKey(root) } });
   const lines = r.stdout.split('\n');
   const classes: Record<string, number> = {};
   for (const l of lines) {

@@ -3,6 +3,7 @@ import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { RECORD_ROOT } from '../support/drawer';
+import { fileKey } from '../support/keys';
 import { sandbox } from '../support/sandbox';
 import { moduleDirs, text, walk } from './walk';
 
@@ -28,12 +29,12 @@ const allowed = new Set(ALLOW.map(([file, line]) => `${file}\n${line}`));
 function scan(root: string) {
   const files = moduleDirs(root)
     .flatMap((d) => walk(d))
-    .filter((f) => !f.endsWith('.md') && !f.includes('/help/'))
+    .filter((f) => !f.endsWith('.md') && !fileKey(f).includes('/help/'))
     .filter((f) => !readFileSync(f).subarray(0, 4096).includes(0));
   let flagged = 0;
   const remainder: string[] = [];
   for (const file of files) {
-    const rel = relative(root, file);
+    const rel = fileKey(relative(root, file));
     text(file)
       .split('\n')
       .forEach((line, i) => {

@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put } from '../support/tree';
@@ -23,7 +24,7 @@ function censusFiles(root = ROOT): string[] {
     ...plugins.flatMap((p) => [join(root, 'extensions', p, '.contexture'), join(root, 'extensions', p, 'hooks')]),
     join(root, 'tests'),
   ];
-  const skip = (p: string) => SKIPPED.test(`/${relative(root, p)}`) || PROSE.test(p);
+  const skip = (p: string) => SKIPPED.test(`/${fileKey(relative(root, p))}`) || PROSE.test(p);
   const installer = join(root, 'install.sh');
   return [...roots.flatMap((r) => walk(r, skip)), ...(existsSync(installer) ? [installer] : [])];
 }
@@ -50,7 +51,7 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
     const skipped = ['base/.contexture/tmp/t.awk', join('base', RECORD_ROOT, 'u/s.sh'), join('base', FALLBACK_ROOT, 'u/s.sh'), 'tests/fixtures/f.awk', 'tests/node_modules/n.sh', 'tests/notes.md'];
     for (const f of [...kept, ...skipped]) put(join(root, f), 'x\n');
     expect(root).toContain('/.contexture/tmp/');
-    expect(censusFiles(root).map((f) => relative(root, f))).toEqual(kept);
+    expect(censusFiles(root).map((f) => fileKey(relative(root, f)))).toEqual(kept);
   });
 
   it('[modules-r8] an unportable replacement planted in an extension file reads red through the extensions/ walk', async () => {
@@ -59,7 +60,7 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
     const line = String.raw`  gsub(/"/, "\\\"", s)`;
     put(join(root, rel), `#!/bin/sh\n${line}\n`);
     const files = censusFiles(root);
-    expect(files.map((f) => relative(root, f))).toContain(rel);
+    expect(files.map((f) => fileKey(relative(root, f)))).toContain(rel);
     const r = await census(files.filter((f) => text(f).includes('sub(')));
     expect(r.stdout.split('\n').filter(Boolean).map((l) => l.split(':')[1])).toEqual(['2']);
   });
