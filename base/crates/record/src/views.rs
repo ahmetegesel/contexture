@@ -939,15 +939,27 @@ impl Renderer<'_> {
             self.putl(&t);
             any = true;
         }
+        let mut left_out = 0usize;
         for i in 1..=self.f.nn(&kid(p, b"findings")) {
             let ip = idx(&kid(p, b"findings"), i);
+            // `active` is the finding list's shared predicate, serialized by finding_json.
+            if !self.f.bv(&kid(&ip, b"active")) {
+                left_out += 1;
+                continue;
+            }
             let t = self.span(&ip, &self.kind(&ip, b"finding"));
             if !t.is_empty() {
                 self.putl(&t);
                 any = true;
             }
         }
-        if !any {
+        if left_out > 0 {
+            self.line(&cat!(
+                b"  read a superseded finding whole: ctx unit finding show ",
+                u,
+                b" <NAME>"
+            ));
+        } else if !any {
             self.line(b"(empty knowledge)");
         }
     }

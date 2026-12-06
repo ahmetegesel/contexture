@@ -263,7 +263,7 @@ impl Engine {
             if it.kind() != Kind::Finding {
                 continue;
             }
-            if active && a.superseded_by.contains_key(it.name()) {
+            if active && a.successor(it.name()).is_some() {
                 continue;
             }
             if !first {

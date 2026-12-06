@@ -500,3 +500,130 @@ describe.concurrent('ctx unit load: the completion receipts', () => {
     expect(body).not.toContain('0123456789');
   });
 });
+
+// the finding names a load body renders, one per @finding head
+function loadedFindings(body: string): string[] {
+  return [...body.matchAll(/^@finding (\S+)/gm)].map((m) => m[1] ?? '').sort();
+}
+
+// the finding names a finding list answer renders, one per "  NAME: summary" line
+function listedFindings(out: string): string[] {
+  return out
+    .split('\n')
+    .filter((l) => l.startsWith('  ') && !l.startsWith('    '))
+    .map((l) => /^  (\S+): /.exec(l)?.[1] ?? '')
+    .filter(Boolean)
+    .sort();
+}
+
+const SUPERSEDED_FOOTER = '  read a superseded finding whole: ctx unit finding show ';
+
+describe.concurrent('ctx unit load: the superseded findings', () => {
+  let superseded: string;
+  let chain: string;
+  let refSuperseded: string;
+  let plain: string;
+  beforeAll(async () => {
+    plain = await seed(async (sb) => {
+      await seedUnit(sb, 'plain-unit', 'plain findings unit');
+      await must(unit(sb, 'finding', 'add', 'plain-unit', 'PLAIN_FINDING', '--summary=a plain decision'));
+    }, 'posix', 'load-plain-findings');
+    superseded = await seed(async (sb) => {
+      await seedUnit(sb, 'superseded-unit', 'superseded findings unit');
+      await must(unit(sb, 'finding', 'add', 'superseded-unit', 'OLD_FINDING', '--summary=the old decision'));
+      await must(unit(sb, 'finding', 'supersede', 'superseded-unit', 'OLD_FINDING', 'NEW_FINDING', '--summary=the new decision'));
+      await must(unit(sb, 'finding', 'add', 'superseded-unit', 'LIVE_FINDING', '--summary=a live decision'));
+    }, 'posix', 'load-superseded');
+    chain = await seed(async (sb) => {
+      await seedUnit(sb, 'chain-unit', 'supersession chain unit');
+      await must(unit(sb, 'finding', 'add', 'chain-unit', 'CHAIN_FIRST', '--summary=the first chain decision'));
+      await must(unit(sb, 'finding', 'supersede', 'chain-unit', 'CHAIN_FIRST', 'CHAIN_SECOND', '--summary=the second chain decision'));
+      await must(unit(sb, 'finding', 'supersede', 'chain-unit', 'CHAIN_SECOND', 'CHAIN_THIRD', '--summary=the third chain decision'));
+    }, 'posix', 'load-supersession-chain');
+    refSuperseded = await seed(async (sb) => {
+      await seedUnit(sb, 'ref-super-src', 'superseded reference source');
+      await must(unit(sb, 'finding', 'add', 'ref-super-src', 'REF_OLD', '--summary=the old reference decision'));
+      await must(unit(sb, 'finding', 'supersede', 'ref-super-src', 'REF_OLD', 'REF_NEW', '--summary=the new reference decision'));
+      await must(unit(sb, 'finding', 'add', 'ref-super-src', 'REF_LIVE', '--summary=the live reference decision'));
+      await seedUnit(sb, 'ref-super-reader', 'superseded reference reader');
+      await must(unit(sb, 'finding', 'add', 'ref-super-reader', 'READER_LIVE', '--summary=the reader decision'));
+      expect((await unit(sb, 'refs', 'ref-super-reader', 'ref-super-src')).code).toBe(0);
+    }, 'posix', 'load-supersession-refs');
+  });
+
+  it('S1 [the-record-r14]: a superseded finding leaves the load while its successor stays with its SUPERSEDES line and one footer names finding show', async () => {
+    const body = await loadBody(fresh(superseded), 'superseded-unit');
+    expect(body).toContain('@finding NEW_FINDING\n  SUPERSEDES: OLD_FINDING (superseded)\n  SUMMARY ::\n    the new decision\n');
+    expect(body).toContain('@finding LIVE_FINDING\n  SUMMARY ::\n    a live decision\n');
+    expect(body).not.toContain('@finding OLD_FINDING');
+    expect(body).not.toContain('the old decision');
+    expect(body.match(/read a superseded finding whole/g)).toHaveLength(1);
+    expect(body).toContain(`${SUPERSEDED_FOOTER}superseded-unit <NAME>`);
+  });
+
+  it('S2 [the-record-r14]: a chain of two supersessions leaves only the last finding and still prints one footer', async () => {
+    const body = await loadBody(fresh(chain), 'chain-unit');
+    expect(loadedFindings(body)).toEqual(['CHAIN_THIRD']);
+    expect(body).toContain('@finding CHAIN_THIRD\n  SUPERSEDES: CHAIN_SECOND (superseded)\n  SUMMARY ::\n    the third chain decision\n');
+    expect(body).not.toContain('@finding CHAIN_FIRST');
+    expect(body).not.toContain('@finding CHAIN_SECOND');
+    expect(body).not.toContain('the first chain decision');
+    expect(body).not.toContain('the second chain decision');
+    expect(body.match(/read a superseded finding whole/g)).toHaveLength(1);
+  });
+
+  it('S3 [the-record-r14]: the load and finding list --active-only name the same set on every fixture', async () => {
+    const cases = [
+      { name: 'superseded-unit', snapshot: superseded, form: ['superseded-unit'], units: ['superseded-unit'] },
+      { name: 'chain-unit', snapshot: chain, form: ['chain-unit'], units: ['chain-unit'] },
+      { name: 'ref-super-reader', snapshot: refSuperseded, form: ['ref-super-reader'], units: ['ref-super-reader', 'ref-super-src'] },
+      { name: 'refs form', snapshot: refSuperseded, form: ['refs', 'ref-super-src'], units: ['ref-super-src'] },
+    ];
+    for (const c of cases) {
+      const sb = fresh(c.snapshot);
+      const body = await loadBody(sb, ...c.form);
+      const active: string[] = [];
+      for (const u of c.units) {
+        const list = await must(unit(sb, 'finding', 'list', u, '--active-only'));
+        active.push(...listedFindings(list.stdout));
+      }
+      expect([c.name, loadedFindings(body)]).toEqual([c.name, [...new Set(active)].sort()]);
+    }
+  });
+
+  it('S4 [the-record-r14]: no footer prints when nothing was left out', async () => {
+    const body = await loadBody(fresh(plain), 'plain-unit');
+    expect(body).toContain('@finding PLAIN_FINDING');
+    expect(body).not.toContain('read a superseded finding whole');
+  });
+
+  it('S5 [the-record-r14]: the refs form and a mounted reference unit leave the superseded finding out and print the footer with the ref unit', async () => {
+    const sb = fresh(refSuperseded);
+    const refsOut = await loadBody(sb, 'refs', 'ref-super-src');
+    expect(loadedFindings(refsOut)).toEqual(['REF_LIVE', 'REF_NEW']);
+    expect(refsOut).not.toContain('@finding REF_OLD');
+    expect(refsOut).not.toContain('the old reference decision');
+    expect(refsOut).toContain(`${SUPERSEDED_FOOTER}ref-super-src <NAME>`);
+    expect(refsOut.match(/read a superseded finding whole/g)).toHaveLength(1);
+    const mainOut = await loadBody(sb, 'ref-super-reader');
+    expect(mainOut).toContain('@finding READER_LIVE');
+    expect(loadedFindings(mainOut)).toEqual(['READER_LIVE', 'REF_LIVE', 'REF_NEW']);
+    expect(mainOut).not.toContain('@finding REF_OLD');
+    expect(mainOut).toContain(`${SUPERSEDED_FOOTER}ref-super-src <NAME>`);
+    expect(mainOut.match(/read a superseded finding whole/g)).toHaveLength(1);
+    expect(mainOut).toContain('# --- ref knowledge ---');
+  });
+
+  it('S6 [the-record-r14]: finding show, finding list without the flag, and get print the superseded finding whole, unchanged', async () => {
+    const sb = fresh(superseded);
+    const show = await must(unit(sb, 'finding', 'show', 'superseded-unit', 'OLD_FINDING'));
+    expect(show.stdout).toContain('@finding OLD_FINDING');
+    expect(show.stdout).toContain('    the old decision');
+    const list = await must(unit(sb, 'finding', 'list', 'superseded-unit'));
+    expect(listedFindings(list.stdout)).toEqual(['LIVE_FINDING', 'NEW_FINDING', 'OLD_FINDING']);
+    expect(list.stdout).toContain('  OLD_FINDING: the old decision\n');
+    const got = await must(unit(sb, 'get', 'superseded-unit/finding/OLD_FINDING'));
+    expect(got.stdout).toContain('@finding OLD_FINDING');
+    expect(got.stdout).toContain('    the old decision');
+  });
+});

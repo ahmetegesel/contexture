@@ -238,6 +238,11 @@ impl Art {
         }
     }
 
+    /// The successor a SUPERSEDES line of another finding in this knowledge names `name` by.
+    pub fn successor(&self, name: &[u8]) -> Option<&[u8]> {
+        self.superseded_by.get(name).map(Vec::as_slice)
+    }
+
     /// # Errors
     ///
     /// Returns [`Absent`] when no task with this slug is present.
@@ -1388,7 +1393,7 @@ pub fn opaque_json(a: &Art, i: usize) -> Vec<u8> {
 
 pub fn finding_json(a: &Art, i: usize) -> Vec<u8> {
     let it = &a.items[i];
-    let sb = a.superseded_by.get(it.name());
+    let sb = a.successor(it.name());
     let sup = match &it.sup_name {
         Some(n) => crate::text::q_join(&[
             b"{\"name\":",
@@ -1414,7 +1419,7 @@ pub fn finding_json(a: &Art, i: usize) -> Vec<u8> {
     ]);
     o.extend_from_slice(&tail_json(it, true));
     o.extend_from_slice(b",\"superseded_by\":");
-    o.extend_from_slice(&jstr_opt(sb.map(|v| v.as_slice())));
+    o.extend_from_slice(&jstr_opt(sb));
     o.extend_from_slice(b",\"active\":");
     o.extend_from_slice(jbool(sb.is_none()));
     o.extend_from_slice(b",\"next\":");
@@ -1424,7 +1429,7 @@ pub fn finding_json(a: &Art, i: usize) -> Vec<u8> {
 }
 
 pub fn findingitem_json(a: &Art, it: &Item) -> Vec<u8> {
-    let sb = a.superseded_by.get(it.name());
+    let sb = a.successor(it.name());
     crate::text::q_join(&[
         b"{\"name\":",
         &jstr(it.name()),
