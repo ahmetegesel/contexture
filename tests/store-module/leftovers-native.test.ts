@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { leaks } from '../support/drawer';
+import { fileKey } from '../support/keys';
 import { declare, INV, refused, snapshot, store, storeState } from './support';
 
 
@@ -82,7 +83,7 @@ describe.concurrent('the store check --leftovers: what the store\'s storage hold
     expect(r.stdout.startsWith(KIND_LINES), r.stdout).toBe(true);
     expect(stamp, r.stdout).toBeDefined();
     const backup = join(sb, '.contexture/backups', `sweep-${stamp}`, 'store/root');
-    expect(readdirSync(backup, { recursive: true }).map(String).sort()).toEqual(['dropped', 'items', 'items/x', 'items/x/y', 'items/x/y/deep', 'stray.txt']);
+    expect(readdirSync(backup, { recursive: true }).map(String).map(fileKey).sort()).toEqual(['dropped', 'items', 'items/x', 'items/x/y', 'items/x/y/deep', 'stray.txt']);
     expect(await store(sb, ['list', 'items'])).toEqual(records);
     expect(await store(sb, ['check', '--leftovers'])).toMatchObject({ code: 0, stdout: '', stderr: '' });
     expect(await store(sb, ['check', '--leftovers', '--sweep'])).toMatchObject({ code: 0, stdout: 'swept: nothing beyond the documents; nothing moved\n', stderr: '' });

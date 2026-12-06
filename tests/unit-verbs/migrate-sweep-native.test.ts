@@ -3,6 +3,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, re
 import { dirname, join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks } from '../support/drawer';
+import { fileKey } from '../support/keys';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit } from '../support/unit';
 
@@ -22,6 +23,7 @@ function tree(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true })
     .map(String)
+    .map(fileKey)
     .sort()
     .map((p) => {
       const full = join(dir, p);
