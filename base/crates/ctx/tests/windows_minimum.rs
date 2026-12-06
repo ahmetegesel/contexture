@@ -1336,8 +1336,16 @@ fn the_search_and_the_sweep_read_the_placed_data_exe() {
          unsearched: <unit>/lanes/<lane>/report\n",
     )
     .unwrap();
-    let run =
-        |args: &[&str]| -> Output { ctx(&w).args(args).stdin(Stdio::null()).output().unwrap() };
+    let run = |args: &[&str]| -> Output {
+        // the scratch's own config is written above; the ceiling keeps the lookup from ever
+        // walking past it to an enclosing drawer
+        ctx(&w)
+            .env("CTX_CEILING_DIRECTORIES", &w)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
     let o = run(&["unit", "bootstrap", "u", "a Windows drawer"]);
     assert_eq!(
         o.status.code(),
