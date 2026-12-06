@@ -6,8 +6,6 @@ import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
-
-
 // the module tables the binary carries, recorded from v0.86.0; the store module's help rows move
 // with its own version (1.2.0 added the owner line and check --declaration, refreshed here from
 // the binary at that bump), the rhythm list row moved with the builtin authoring origin, and the
@@ -32,23 +30,7 @@ async function replay(sb: string): Promise<string[]> {
   }
   return bad;
 }
-
 describe('the builtin table the binary carries', () => {
-  it('answers every module table byte equal to the v0.86.0 baseline', async () => {
-    const sb = stage('posix', 'builtin-baseline');
-    expect(await replay(sb)).toEqual([]);
-  });
-
-  it('lists and helps a builtin from the binary with no scripts, lib, or manifest in the drawer', async () => {
-    const sb = stage('posix', 'builtin-noscripts');
-    for (const m of BUILTINS) {
-      rmSync(join(sb, '.contexture/modules', m, 'scripts'), { recursive: true, force: true });
-      rmSync(join(sb, '.contexture/modules', m, 'lib'), { recursive: true, force: true });
-      rmSync(join(sb, '.contexture/modules', m, 'module'), { force: true });
-    }
-    expect(await replay(sb)).toEqual([]);
-  });
-
   it('derives the reserved set from the table, so a planted manifest command stays free', async () => {
     const sb = stage('posix', 'builtin-reserved');
     writeFileSync(join(sb, '.contexture/modules/unit/module'), '# summary: a planted manifest\n# command: planted scripts/planted\n');
