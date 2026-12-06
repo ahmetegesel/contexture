@@ -1,0 +1,10 @@
+import { expect } from 'vitest';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('exits');
+
+describe('a broken pipe exit', () => {
+  it('reads 141', () => {
+    const code = 141;
+    expect(code).toBe(141);
+  });
+});

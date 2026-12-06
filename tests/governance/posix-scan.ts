@@ -10,7 +10,8 @@ import { POSIX_REASONS, type PosixKind } from '../support/posix';
 export const KINDS = Object.keys(POSIX_REASONS) as PosixKind[];
 
 export const MARKERS: Record<PosixKind, readonly RegExp[]> = {
-  // a test driver that spawns a POSIX shell, or sources one through the sh helpers
+  // a test driver that spawns a POSIX shell, or sources one through the sh helpers; the shell
+  // fixture driver staged by name; and a shell driver card written beside its driver path
   sh: [
     /\bexec\s*\(\s*['"](sh|bash|dash|ksh)['"]/,
     /\bspawn\s*\(\s*['"](sh|bash|dash)['"]/,
@@ -20,13 +21,15 @@ export const MARKERS: Record<PosixKind, readonly RegExp[]> = {
     /\bshFunction\s*\(/,
     /\bmoduleCall\s*\(/,
     /['"]\/bin\/(sh|bash)['"]/,
+    /\bstage\s*\(\s*['"]fixture['"]/,
+    /['"]driver['"][\s\S]{0,200}?#!\s*\/bin\/sh\b/,
   ],
   // a mode written or changed: an executable fixture, a read-only plant, a preserved mode
   modes: [/\b0o[0-7]{3}\b/, /\bchmodSync\s*\(/, /\bchmod\s/],
-  // a signal to a process or a group, and the tests that name one
-  signals: [/\bprocess\.kill\s*\(/, /\bSIG(TERM|KILL|INT|HUP|QUIT)\b/, /\bgroup:\s*true\b/, /\.signal\s*\(/],
-  // the shell and engine signal exit tiers
-  exits: [/\b(129|130|143)\b/],
+  // a signal to a process or a group, and the tests that name one, SIGPIPE included
+  signals: [/\bprocess\.kill\s*\(/, /\bSIG(TERM|KILL|INT|HUP|QUIT|PIPE)\b/, /\bgroup:\s*true\b/, /\.signal\s*\(/],
+  // the shell and engine signal exit tiers, 141 (SIGPIPE) among them
+  exits: [/\b(129|130|141|143)\b/],
 };
 
 export function classify(source: string): PosixKind[] {
@@ -40,6 +43,16 @@ const QUOTED = /['"]([a-z]+)['"]/g;
 const stripComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
 const named = (source: string): string[] => [...stripComments(source).matchAll(CALLS)].flatMap((call) => [...(call[1] ?? '').matchAll(QUOTED)].map((q) => q[1] ?? ''));
+
+// a mixed file names its POSIX cases one by one: caseSkip carries the reason constant, and the
+// fixture driver's cases name FIXTURE_DRIVER_REASON through fixtureOnly. Both are per-case skips,
+// so the cross-platform cases in the same file still run on Windows.
+const caseSkipped = (source: string): PosixKind[] => {
+  const kinds: PosixKind[] = [];
+  for (const call of stripComments(source).matchAll(/\bcaseSkip\(\s*CASE_SKIP_REASONS\.(sh|signals|modes|exits)\s*\)/g)) kinds.push(call[1] as PosixKind);
+  if (/\bfixtureOnly\([\s\S]*?\bFIXTURE_DRIVER_REASON\b/.test(stripComments(source))) kinds.push('sh');
+  return kinds;
+};
 
 interface VitestImport {
   names: string[];
@@ -101,27 +114,33 @@ export function scan(root: string): { marked: Row[]; problems: Problem[] } {
     const rel = fileKey(relative(root, file));
     const source = readFileSync(file, 'utf8');
     const kinds = classify(source);
-    const reasons = named(source);
-    const unknown = reasons.filter((r) => !KINDS.some((k) => k === r));
+    const whole = named(source);
+    const per = caseSkipped(source).filter((k) => kinds.includes(k));
+    const reasons = [...new Set([...whole, ...per])];
+    const unknown = whole.filter((r) => !KINDS.some((k) => k === r));
     if (kinds.length === 0) {
-      if (reasons.length > 0) problems.push({ file: rel, problem: `names a POSIX reason (${reasons.join(', ')}) its source does not carry` });
+      if (whole.length > 0) problems.push({ file: rel, problem: `names a POSIX reason (${whole.join(', ')}) its source does not carry` });
       continue;
     }
     marked.push({ file: rel, kinds, reasons });
     if (reasons.length === 0) {
-      problems.push({ file: rel, problem: `POSIX-only (${kinds.join(', ')}) without a posixOnly reason` });
+      problems.push({ file: rel, problem: `POSIX-only (${kinds.join(', ')}) without a covering reason` });
       continue;
     }
     if (unknown.length > 0) problems.push({ file: rel, problem: `names unknown POSIX reason${unknown.length > 1 ? 's' : ''} ${unknown.join(', ')}` });
     const missing = kinds.filter((k) => !reasons.includes(k));
     if (missing.length > 0) problems.push({ file: rel, problem: `POSIX-only (${kinds.join(', ')}) names no reason for ${missing.join(', ')}` });
-    const extra = reasons.filter((r) => KINDS.some((k) => k === r) && !kinds.includes(r as PosixKind));
+    const extra = whole.filter((r) => KINDS.some((k) => k === r) && !kinds.includes(r as PosixKind));
     if (extra.length > 0) problems.push({ file: rel, problem: `names reason${extra.length > 1 ? 's' : ''} ${extra.join(', ')} its source does not carry` });
-    const imported = vitestImport(source);
-    if (imported.namespace) problems.push({ file: rel, problem: 'imports vitest as a namespace beside the helper, so the helper cannot skip the file' });
-    if (imported.default) problems.push({ file: rel, problem: 'imports vitest as a default binding beside the helper, so the helper cannot skip the file' });
-    const stillImported = imported.names.filter((n) => n === 'describe' || n === 'it');
-    if (stillImported.length > 0) problems.push({ file: rel, problem: `imports ${stillImported.join(' and ')} from vitest beside the helper, so the helper cannot skip the file` });
+    // a whole-file skip takes posixOnly, so a vitest describe or it beside it can escape the skip;
+    // a mixed file keeps vitest's declarations for its cross-platform cases on purpose
+    if (whole.length > 0) {
+      const imported = vitestImport(source);
+      if (imported.namespace) problems.push({ file: rel, problem: 'imports vitest as a namespace beside the helper, so the helper cannot skip the file' });
+      if (imported.default) problems.push({ file: rel, problem: 'imports vitest as a default binding beside the helper, so the helper cannot skip the file' });
+      const stillImported = imported.names.filter((n) => n === 'describe' || n === 'it');
+      if (stillImported.length > 0) problems.push({ file: rel, problem: `imports ${stillImported.join(' and ')} from vitest beside the helper, so the helper cannot skip the file` });
+    }
   }
   return { marked, problems };
 }

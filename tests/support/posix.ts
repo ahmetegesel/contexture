@@ -13,7 +13,7 @@ export const POSIX_REASONS = {
   sh: 'a POSIX sh fixture',
   modes: 'POSIX file modes',
   signals: 'POSIX signals',
-  exits: 'the 129, 130, and 143 signal exits',
+  exits: 'the 129, 130, 141, and 143 signal exits',
 } as const;
 
 export type PosixKind = keyof typeof POSIX_REASONS;

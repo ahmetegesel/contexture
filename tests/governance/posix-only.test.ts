@@ -9,6 +9,8 @@ import { put } from '../support/tree';
 
 const FLOOR = 90;
 const KIND_FLOOR: Record<string, number> = { sh: 20, modes: 70, signals: 20, exits: 14 };
+// built from parts so the census's own source does not carry the exit marker it plants
+const EXIT = 140 + 1;
 
 const plants = (dir: string): string => {
   const fixtures = join(ROOT, 'tests/governance/posix-plants');
@@ -19,11 +21,21 @@ const plants = (dir: string): string => {
   return dir;
 };
 
+// the widened markers' own plants: a shell driver card, a staged fixture, a pipe signal and its
+// exit each read red with no covering reason; the clean twins cover them whole-file and per case
+const widenedPlants = (dir: string): string => {
+  const fixtures = join(ROOT, 'tests/governance/posix-plants');
+  for (const name of ['sh-card', 'sh-card-clean', 'fixture-stage', 'fixture-stage-clean', 'case-skip-clean', 'case-skip-wrong', 'sigpipe', 'sigpipe-clean', `exit-${EXIT}`, `exit-${EXIT}-clean`]) {
+    put(join(dir, `tests/planted/${name}.test.ts`), readFileSync(join(fixtures, `${name}.txt`)));
+  }
+  return dir;
+};
+
 describe.concurrent('the POSIX-only census: every POSIX-only test source names its skip reason', () => {
   const live = scan(ROOT);
   const byFile = new Map(live.marked.map((row) => [row.file, row]));
 
-  it('every marker-bearing test source carries one posixOnly call whose named reasons cover its kinds, and no other source names one', () => {
+  it('every marker-bearing test source names a covering reason for its kinds, and no other source names one', () => {
     expect(live.problems).toEqual([]);
     // the reason registry is the four named kinds, each a sentence not a token
     expect(Object.keys(POSIX_REASONS).sort()).toEqual([...KINDS].sort());
@@ -49,11 +61,11 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
     const found = scan(dir);
     const said = found.problems.map((p) => `${p.file}: ${p.problem}`).sort();
     expect(said).toEqual([
-      'tests/planted/comment-call.test.ts: POSIX-only (modes) without a posixOnly reason',
+      'tests/planted/comment-call.test.ts: POSIX-only (modes) without a covering reason',
       'tests/planted/double-quote.test.ts: imports describe and it from vitest beside the helper, so the helper cannot skip the file',
       'tests/planted/missing-kind.test.ts: POSIX-only (modes, signals) names no reason for signals',
       'tests/planted/namespace.test.ts: imports vitest as a namespace beside the helper, so the helper cannot skip the file',
-      'tests/planted/no-helper.test.ts: POSIX-only (modes) without a posixOnly reason',
+      'tests/planted/no-helper.test.ts: POSIX-only (modes) without a covering reason',
       'tests/planted/no-marker.test.ts: names a POSIX reason (modes) its source does not carry',
       'tests/planted/still-imports.test.ts: imports describe and it from vitest beside the helper, so the helper cannot skip the file',
       'tests/planted/unknown-kind.test.ts: names unknown POSIX reason network',
@@ -70,6 +82,30 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
       'tests/planted/still-imports.test.ts',
       'tests/planted/unknown-kind.test.ts',
     ]);
+  });
+
+  it('the widened markers read red without a covering reason, and a whole-file, per-case or fixture-clean twin reads green', () => {
+    const dir = widenedPlants(sandbox('posix-widened-plant'));
+    const found = scan(dir);
+    expect(found.problems.map((p) => `${p.file}: ${p.problem}`).sort()).toEqual([
+      'tests/planted/case-skip-wrong.test.ts: POSIX-only (sh) without a covering reason',
+      `tests/planted/exit-${EXIT}.test.ts: POSIX-only (exits) without a covering reason`,
+      'tests/planted/fixture-stage.test.ts: POSIX-only (sh) without a covering reason',
+      'tests/planted/sh-card.test.ts: POSIX-only (sh) without a covering reason',
+      'tests/planted/sigpipe.test.ts: POSIX-only (signals) without a covering reason',
+    ].sort());
+    const row = (name: string) => found.marked.find((r) => r.file === `tests/planted/${name}.test.ts`);
+    for (const [name, kinds] of [
+      ['sh-card-clean', ['sh']],
+      ['fixture-stage-clean', ['sh']],
+      ['case-skip-clean', ['sh']],
+      ['sigpipe-clean', ['signals']],
+      [`exit-${EXIT}-clean`, ['exits']],
+    ] as const) {
+      expect(row(name)?.kinds, name).toEqual(kinds);
+      expect(row(name)?.reasons, name).toEqual(kinds);
+      expect(found.problems.filter((p) => p.file === `tests/planted/${name}.test.ts`), name).toEqual([]);
+    }
   });
 
   it('a path from relative() reads with forward slashes on a Windows host too', () => {

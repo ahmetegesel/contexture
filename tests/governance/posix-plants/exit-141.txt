@@ -1,0 +1,8 @@
+import { describe, expect, it } from 'vitest';
+
+describe('a broken pipe exit', () => {
+  it('reads 141', () => {
+    const code = 141;
+    expect(code).toBe(141);
+  });
+});

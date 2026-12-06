@@ -2,12 +2,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
+import { caseSkip, fixtureOnly } from '../support/posix';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 
 const VITEST = join(ROOT, 'tests/node_modules/vitest/vitest.mjs');
 const CONFIG = join(ROOT, 'tests/harness/fixtures/posix.config.mts');
+const CASE_CONFIG = join(ROOT, 'tests/harness/fixtures/posix-case-skip.config.mts');
+const FIXTURE_CONFIG = join(ROOT, 'tests/harness/fixtures/posix-fixture-only.config.mts');
 const REASON = '(POSIX only: a POSIX sh fixture; POSIX signals)';
+const CASE_REASON = '(a POSIX sh fixture)';
+const FIXTURE_REASON = '(the fixture driver is a POSIX shell driver)';
 
 interface Assertion {
   status: string;
@@ -15,9 +20,9 @@ interface Assertion {
   ancestorTitles: string[];
 }
 
-async function inner(label: string, windows: boolean): Promise<{ r: Run; cases: Assertion[] }> {
+async function inner(label: string, windows: boolean, config = CONFIG, env: Record<string, string> = {}): Promise<{ r: Run; cases: Assertion[] }> {
   const dir = sandbox(label);
-  const r = await exec(process.execPath, [VITEST, 'run', '--config', CONFIG, '--reporter=json', `--outputFile=${join(dir, 'report.json')}`], { cwd: dir, env: { RUNNER_DIR: dir, ...(windows ? { POSIX_MOCK: 'win32' } : {}) } });
+  const r = await exec(process.execPath, [VITEST, 'run', '--config', config, '--reporter=json', `--outputFile=${join(dir, 'report.json')}`], { cwd: dir, env: { RUNNER_DIR: dir, ...(windows ? { POSIX_MOCK: 'win32' } : {}), ...env } });
   const report = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as { testResults: { assertionResults: Assertion[] }[] };
   return { r, cases: report.testResults.flatMap((file) => file.assertionResults) };
 }
@@ -49,5 +54,51 @@ describe.concurrent('the POSIX-only helper skips on Windows and follows the host
       ['passed', 'a concurrent POSIX case', ['a concurrent marked suite']],
       ['passed', 'a marked failing case', []],
     ]).sort((a, b) => String(a[1]).localeCompare(String(b[1]))) as (string | string[])[][]);
+  });
+});
+
+describe.concurrent('caseSkip skips only the cases it wraps on Windows and follows the host elsewhere', () => {
+  it('a mocked win32 host skips the wrapped case, its title naming the reason, while the cross-platform case runs', async () => {
+    const { r, cases } = await inner('case-skip-win32', true, CASE_CONFIG);
+    expect(r.code, r.stderr).toBe(0);
+    expect(rows(cases)).toEqual([
+      ['passed', 'a cross-platform case', []],
+      ['skipped', `a POSIX case ${CASE_REASON}`, []],
+    ].sort((a, b) => String(a[1]).localeCompare(String(b[1]))) as (string | string[])[][]);
+  });
+
+  it('the same fixture follows the host: both cases pass on POSIX, the wrapped one skips on Windows', async () => {
+    const { r, cases } = await inner('case-skip-host', false, CASE_CONFIG);
+    expect(r.code, r.stderr).toBe(0);
+    const win = process.platform === 'win32';
+    expect(rows(cases)).toEqual((win ? [
+      ['passed', 'a cross-platform case', []],
+      ['skipped', `a POSIX case ${CASE_REASON}`, []],
+    ] : [
+      ['passed', 'a cross-platform case', []],
+      ['passed', 'a POSIX case', []],
+    ]).sort((a, b) => String(a[1]).localeCompare(String(b[1]))) as (string | string[])[][]);
+  });
+
+  it('a blank reason refuses', () => {
+    expect(() => caseSkip('' as never)).toThrow('caseSkip names the reason');
+  });
+});
+
+describe.concurrent('fixtureOnly runs a selected fixture and skips an unselected one by name', () => {
+  it('a selected fixture runs its declarations with unchanged titles', async () => {
+    const { r, cases } = await inner('fixture-selected', false, FIXTURE_CONFIG, { FIXTURE_SELECTED: '1' });
+    expect(r.code, r.stderr).toBe(0);
+    expect(rows(cases)).toEqual([['passed', 'a fixture case', ['a fixture suite']]]);
+  });
+
+  it('an unselected fixture skips every declaration, its title and suite naming the reason', async () => {
+    const { r, cases } = await inner('fixture-unselected', false, FIXTURE_CONFIG, { FIXTURE_SELECTED: '0' });
+    expect(r.code, r.stderr).toBe(0);
+    expect(rows(cases)).toEqual([['skipped', `a fixture case ${FIXTURE_REASON}`, [`a fixture suite ${FIXTURE_REASON}`]]]);
+  });
+
+  it('a blank reason refuses', () => {
+    expect(() => fixtureOnly(false, '')).toThrow('fixtureOnly names the fixture driver reason');
   });
 });

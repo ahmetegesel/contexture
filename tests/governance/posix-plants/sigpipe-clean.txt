@@ -1,0 +1,11 @@
+import { spawnSync } from 'node:child_process';
+import { expect } from 'vitest';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('signals');
+
+describe('a broken pipe', () => {
+  it('meets SIGPIPE', () => {
+    spawnSync('perl', ['-e', 'print 1']);
+    expect(1 + 1).toBe(2);
+  });
+});

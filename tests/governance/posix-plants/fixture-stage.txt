@@ -1,0 +1,9 @@
+import { expect } from 'vitest';
+import { stage } from '../support/stage';
+
+describe('a staged fixture', () => {
+  it('stages one', () => {
+    stage('fixture', 'planted');
+    expect(1 + 1).toBe(2);
+  });
+});

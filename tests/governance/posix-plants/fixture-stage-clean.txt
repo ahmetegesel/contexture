@@ -1,0 +1,11 @@
+import { expect } from 'vitest';
+import { fixtureOnly } from '../support/posix';
+import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage } from '../support/stage';
+const { describe, it } = fixtureOnly(FIXTURE_SELECTED, FIXTURE_DRIVER_REASON);
+
+describe('a staged fixture', () => {
+  it('stages one', () => {
+    stage('fixture', 'planted');
+    expect(1 + 1).toBe(2);
+  });
+});

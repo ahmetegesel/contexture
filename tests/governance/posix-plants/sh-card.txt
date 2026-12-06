@@ -1,0 +1,9 @@
+import { writeFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+describe('a shell driver card', () => {
+  it('writes one', () => {
+    writeFileSync('driver', '#!/bin/sh\nexit 0\n');
+    expect(1 + 1).toBe(2);
+  });
+});
