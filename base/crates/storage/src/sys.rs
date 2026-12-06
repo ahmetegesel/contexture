@@ -13,7 +13,9 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
 }
 
 /// The host's path bytes as the runtime's one spelling: a verbatim prefix stripped, every
-/// backslash a slash, a drive letter uppercased. The bytes are lossless.
+/// backslash a slash, a drive-rooted path's drive letter uppercased. The bytes are lossless,
+/// and an argument that is not a drive-rooted path keeps its own bytes: `a:b#x` is a ref token,
+/// never a drive, so the refs-to refusal echoes it as given.
 #[cfg(windows)]
 pub fn os_bytes(s: &OsStr) -> Vec<u8> {
     let b = s.as_encoded_bytes();
@@ -26,7 +28,7 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
         .iter()
         .map(|&c| if c == b'\\' { b'/' } else { c })
         .collect();
-    if v.len() > 1 && v[1] == b':' && v[0].is_ascii_lowercase() {
+    if v.len() > 2 && v[1] == b':' && v[0].is_ascii_lowercase() && v[2] == b'/' {
         v[0] = v[0].to_ascii_uppercase();
     }
     v
@@ -1917,5 +1919,13 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&path)
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_rooted_path_uppercases_its_letter_and_a_colon_value_keeps_its_bytes() {
+        use std::ffi::OsStr;
+        assert_eq!(super::os_bytes(OsStr::new(r"c:\a\b")), b"C:/a/b".to_vec());
+        assert_eq!(super::os_bytes(OsStr::new("a:b#x")), b"a:b#x".to_vec());
     }
 }
