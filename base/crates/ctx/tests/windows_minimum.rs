@@ -1309,6 +1309,75 @@ fn a_module_search_child_runs() {
     );
 }
 
+/// The unit data program is placed as `data.exe`; the search fan out and the migrate sweep
+/// resolve it through `sys::placed`, so a Windows drawer answers both instead of reading the
+/// program missing. Red before the fix: both verbs read `data` and refuse ERR_DRIVER_NOT_FOUND.
+#[test]
+fn the_search_and_the_sweep_read_the_placed_data_exe() {
+    let w = workspace("search-sweep-data");
+    place(&w);
+    fs::write(
+        w.join(".contexture/modules/unit/module"),
+        "# summary: the unit module\n",
+    )
+    .unwrap();
+    fs::write(
+        w.join(".contexture/modules/unit/data"),
+        "root: .contexture/units\n\
+         fallback_root: .contexture/sessions\n\
+         suffix: .md\n\
+         key: <unit>/<path...>\n\
+         unsearched: <unit>/state\n\
+         unsearched: <unit>/backlog\n\
+         unsearched: <unit>/knowledge\n\
+         unsearched: <unit>/journal\n\
+         unsearched: <unit>/lanes/<lane>/recipe\n\
+         unsearched: <unit>/lanes/<lane>/journal\n\
+         unsearched: <unit>/lanes/<lane>/report\n",
+    )
+    .unwrap();
+    let run =
+        |args: &[&str]| -> Output { ctx(&w).args(args).stdin(Stdio::null()).output().unwrap() };
+    let o = run(&["unit", "bootstrap", "u", "a Windows drawer"]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let o = run(&["unit", "record", "u", "--what=zzwindows probe"]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let o = run(&["unit", "search", "zzwindows"]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&o.stdout).contains("unit#u/entry/"),
+        "{}",
+        String::from_utf8_lossy(&o.stdout)
+    );
+    let o = run(&["unit", "migrate", "--sweep", "--dry-run", "--all"]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&o.stdout).contains("unit u: nothing beyond the documents"),
+        "{}",
+        String::from_utf8_lossy(&o.stdout)
+    );
+}
+
 #[test]
 fn a_child_started_through_the_git_root_gets_its_usr_bin_first() {
     let sh = sys::which(b"sh").expect("the Windows runner has Git for Windows' sh");

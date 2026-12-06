@@ -307,7 +307,7 @@ fn units_of(answer: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
 
 /// One unit's search answer, the record data program run as a child of this binary.
 fn unit_search(root: &[u8], unit: &[u8], query: &[u8], mode: &[u8]) -> Result<Vec<u8>, i32> {
-    let data = [root, b"/.contexture/modules/unit/scripts/data"].concat();
+    let data = placed(&[root, b"/.contexture/modules/unit/scripts/data"].concat());
     if !ctx_storage::sys::is_file(&data) {
         line(b"search: error: the unit module data script is not installed (ERR_DRIVER_NOT_FOUND)");
         return Err(2);

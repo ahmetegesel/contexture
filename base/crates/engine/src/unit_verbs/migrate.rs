@@ -9,7 +9,7 @@ use std::sync::{Mutex, Once};
 
 use ctx_record::views;
 use ctx_storage::flags;
-use ctx_storage::sys::{env_bytes, is_file, path_of, writable};
+use ctx_storage::sys::{env_bytes, is_file, path_of, placed, writable};
 
 use super::wire::{self, cat, line};
 
@@ -506,7 +506,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             ]),
         );
     }
-    let data = cat(&[root, b"/.contexture/modules/unit/scripts/data"]);
+    let data = placed(&cat(&[root, b"/.contexture/modules/unit/scripts/data"]));
     if !is_file(&data) {
         line(
             b"migrate: error: the unit module data script is not installed (ERR_DRIVER_NOT_FOUND)",
