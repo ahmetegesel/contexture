@@ -1,9 +1,10 @@
-# the hosted test legs: on macOS and Linux, ctx built and the whole suite run (fmt, clippy, cargo
-# test, then every vitest project) on each push to main or unit/portable-runtime and on each pull
-# request; on Windows, fmt, clippy, cargo test, the archive assembled, the bare asset placed, and
-# the machine smoke run,
-# the same legs the release workflow gates its Windows upload on; they inform and never gate a
-# release, the release gate staying bun run test:prerelease on the staged payload
+# the hosted test legs, on each push to main or unit/portable-runtime and on each pull request: on
+# macOS and Linux, ctx built and the whole suite run (fmt, clippy, cargo test, then every vitest
+# project); on Windows, fmt, clippy, a release build, cargo test, the native core's vitest projects
+# through bun run test:windows with every POSIX-only case skipped by name, the archive assembled,
+# the bare asset placed, and the machine smoke run. They inform and never gate a release, the
+# release gate staying bun run test:prerelease on the staged payload, and the release workflow
+# gating its Windows upload on the same cargo test and machine smoke
 name: test
 
 on:
@@ -57,7 +58,7 @@ jobs:
         run: bunx vitest run
 
   windows:
-    name: windows ${{ matrix.triple }}
+    name: windows ${{ matrix.triple }} cargo and the native core suite
     strategy:
       fail-fast: false
       matrix:
@@ -67,7 +68,7 @@ jobs:
           - triple: aarch64-pc-windows-msvc
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -107,6 +108,16 @@ jobs:
         run: cargo test --locked --manifest-path base/Cargo.toml
         env:
           CARGO_TARGET_DIR: target
+      - name: the test tooling
+        working-directory: tests
+        run: bun install --frozen-lockfile
+      - name: build ctx and place it
+        working-directory: tests
+        run: bun run build:native
+      - name: the native core's vitest projects
+        working-directory: tests
+        run: bun run test:windows
+        timeout-minutes: 45
       - name: assemble the archive
         working-directory: tests
         run: bun run release:archive ${{ matrix.triple }} ../target/release/ctx.exe ../dist
