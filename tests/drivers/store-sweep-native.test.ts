@@ -6,6 +6,7 @@ import { dataFile } from '../support/data-file';
 import { driverPath } from '../support/driver';
 import { FALLBACK_ROOT, RECORD_ROOT, namespaceLock } from '../support/drawer';
 import { launch } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { holdLock, takeLock } from '../support/locks';
 import { ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
@@ -39,6 +40,7 @@ function tree(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true })
     .map(String)
+    .map(fileKey)
     .sort()
     .map((p) => {
       const full = join(dir, p);
@@ -103,7 +105,8 @@ async function planted(label: string): Promise<string> {
   return sb;
 }
 
-const ROOT_KINDS = kinds({ stray_files: [2, 9], nonkey_folders: [2, 6], empty_folders: [2, 0], links: [1, 0], special_files: [1, 0], remnants: [2, 6], outside_keys: [2, 13], refused_keys: [1, 2] });
+// the dangling link and the fifo are planted on POSIX alone, so the expected kinds follow the host
+const ROOT_KINDS = kinds({ stray_files: [2, 9], nonkey_folders: [2, 6], empty_folders: [2, 0], links: WINDOWS ? [0, 0] : [1, 0], special_files: WINDOWS ? [0, 0] : [1, 0], remnants: [2, 6], outside_keys: [2, 13], refused_keys: [1, 2] });
 const FALLBACK_KINDS = kinds({ nonkey_folders: [1, 4], remnants: [1, 0], shadowed_keys: [1, 7] });
 const MOVED_ROOT = [
   'gone/', 'gone/a/', 'gone/a/b/', 'top.md=top\n', 'u1/', 'u1/.lock/', 'u1/.lock/pid=123', 'u1/bad name.md=bl',

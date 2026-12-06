@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { it, describe, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
+import { fileKey } from '../support/keys';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { stage } from '../support/stage';
 import { store } from '../support/store';
@@ -17,7 +18,8 @@ function plant(sb: string, rel: string, bytes: string): void {
   writeFileSync(join(sb, rel), bytes);
 }
 
-const tree = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).sort() : []);
+// the record spelling: a tree entry is compared by its forward-slashed key, never the host path
+const tree = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).map(fileKey).sort() : []);
 
 async function probeStore(label: string, keys: readonly string[]): Promise<string> {
   const sb = stage('posix', label);

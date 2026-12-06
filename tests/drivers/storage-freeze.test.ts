@@ -141,6 +141,68 @@ describe('the storage moving freeze at the dispatch, over a recording driver', {
   });
 });
 
+// returned from the storage-matrix split: every block seeds and moves through the fixture shell
+// driver, a POSIX sh driver Windows cannot start, so it runs where that driver does
+describe('the move\'s own writes between two drivers', { concurrent: true }, () => {
+  for (const [source, target] of [['posix', 'fixture'], ['fixture', 'posix']] as const) {
+    describe(`${source} to ${target}`, { concurrent: true }, () => {
+      let base: string;
+      beforeAll(async () => {
+        base = await seed(async (sb) => {
+          dataFile(sb, 'modules', 'mv', MV);
+          writeFileSync(join(sb, '.contexture/config'), `storage.driver: ${source}\n`);
+          answer(await rsv(sb, ['store.put', 'mv', 'a/one'], 'one\n'), 'store.put');
+          writeFileSync(join(sb, '.contexture/config'), `storage.driver: ${target}\n`);
+          answer(await rsv(sb, ['store.put', 'mv', 'a/old'], 'old\n'), 'store.put');
+          answer(await rsv(sb, ['store.delete', 'mv', 'a/old']), 'store.delete');
+          writeFileSync(join(sb, '.contexture/config'), `storage.driver: ${source}\n`);
+        }, 'fixture', `freeze-${source}-${target}`);
+      });
+      const at = (sb: string, driver: string, ...args: string[]) => rsv(sb, [`--driver=${driver}`, ...args]);
+
+      it('[the-engine-r-mvf01] the holder\'s token passes toward the target by flag or environment; another process toward the target refuses, with or without an override', async () => {
+        const sb = fresh(base);
+        holdMove(sb, target, 'live', source);
+        answer(await rsv(sb, [`--driver=${target}`, 'store.put', 'mv', 'a/one'], 'one\n', moveToken()), 'store.put');
+        answer(await rsv(sb, ['store.put', 'mv', 'a/two'], 'two\n', { ...moveToken(), CTX_STORAGE_DRIVER: target }), 'store.put');
+        expect((await at(sb, target, 'store.list', 'mv')).stdout).toBe(listAnswer('mv', ['a/one', 'a/two']));
+        expect((await at(sb, source, 'store.list', 'mv')).stdout).toBe(listAnswer('mv', ['a/one']));
+        frozen(await rsv(sb, [`--driver=${target}`, 'store.put', 'mv', 'a/three'], 'three\n'), 'store.put');
+        frozen(await rsv(sb, ['store.put', 'mv', 'a/three'], 'three\n', { CTX_STORAGE_DRIVER: target }), 'store.put');
+        frozen(await rsv(sb, [`--driver=${target}`, 'store.put', 'mv', 'a/three'], 'three\n', { CTX_STORAGE_MOVE: '1' }), 'store.put');
+        frozen(await rsv(sb, ['store.put', 'mv', 'a/three'], 'three\n', moveToken()), 'store.put');
+      });
+
+      it('[the-engine-r-mvf01] toward the source the holder\'s delete only batch passes; its put, its delete, and a batch holding a put refuse, nothing staged left', async () => {
+        const sb = fresh(base);
+        holdMove(sb, target, 'live', source);
+        frozen(await rsv(sb, ['store.delete', 'mv', 'a/one'], '', moveToken()), 'store.delete');
+        frozen(await rsv(sb, ['store.put', 'mv', 'a/two'], 'two\n', moveToken()), 'store.put');
+        frozen(await rsv(sb, ['store.batch', 'mv'], batchPayload([{ action: 'delete', key: 'a/one' }, { action: 'put', key: 'a/two', value: 'two\n' }]), moveToken()), 'store.batch');
+        frozen(await rsv(sb, ['store.batch', 'mv'], '\n', moveToken()), 'store.batch');
+        frozen(await rsv(sb, ['store.batch', 'mv'], batchPayload([{ action: 'delete', key: 'a/one' }])), 'store.batch');
+        await unchanged(sb, { CTX_STORAGE_DRIVER: source });
+        answer(await rsv(sb, ['store.batch', 'mv'], batchPayload([{ action: 'delete', key: 'a/one' }]), moveToken()), 'store.batch');
+        expect((await at(sb, source, 'store.list', 'mv')).stdout).toBe(listAnswer('mv', []));
+        expect(staged(sb)).toEqual([]);
+      });
+
+      it('[the-engine-r-mvf01] after the storage.driver switch the freeze still holds: another process refuses, the holder writes the target and retires the source by delete only batches', async () => {
+        const sb = fresh(base);
+        holdMove(sb, target, 'live', source);
+        writeFileSync(join(sb, '.contexture/config'), `storage.driver: ${target}\n`);
+        frozen(await rsv(sb, ['store.put', 'mv', 'a/two'], 'two\n'), 'store.put');
+        frozen(await rsv(sb, [`--driver=${source}`, 'store.batch', 'mv'], batchPayload([{ action: 'delete', key: 'a/one' }])), 'store.batch');
+        answer(await rsv(sb, ['store.put', 'mv', 'a/two'], 'two\n', moveToken()), 'store.put');
+        frozen(await rsv(sb, [`--driver=${source}`, 'store.put', 'mv', 'a/two'], 'two\n', moveToken()), 'store.put');
+        answer(await rsv(sb, [`--driver=${source}`, 'store.batch', 'mv'], batchPayload([{ action: 'delete', key: 'a/one' }]), moveToken()), 'store.batch');
+        expect((await at(sb, source, 'store.list', 'mv')).stdout).toBe(listAnswer('mv', []));
+        expect((await at(sb, target, 'store.list', 'mv')).stdout).toBe(listAnswer('mv', ['a/two']));
+      });
+    });
+  }
+});
+
 for (const driver of DRIVERS) {
   describe(`the storage moving freeze on ${driver}`, { concurrent: true }, () => {
     let base: string;

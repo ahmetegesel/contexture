@@ -1,15 +1,17 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
+import { CTX } from '../support/ctx';
 import { driverPath } from '../support/driver';
 import { exec } from '../support/exec';
+import { holdMove, moveToken } from '../support/locks';
 import { ROOT_USER, chmodPlant } from '../support/plants';
-import { plant, wrap } from '../support/record-driver';
+import { plant, recording, wrap } from '../support/record-driver';
 import { sandbox } from '../support/sandbox';
 import { fresh, seed } from '../support/snapshot';
 import { DRIVERS } from '../support/stage';
-import { listAnswer } from '../support/store';
-import { answer } from '../support/wire';
+import { batchPayload, listAnswer } from '../support/store';
+import { answer, overridden } from '../support/wire';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('sh', 'modes');
 
@@ -144,6 +146,17 @@ describe('the resolver', { concurrent: true }, () => {
     expect((await rsv(sb, [`--driver=${w}`, 'store.list', 'unit'])).code).toBe(2);
   });
 
+  it.skipIf(ROOT_USER)('[the-engine-r8] answers with a clean stderr when the drawer is unwritable', async ({ onTestFinished }) => {
+    const [sb, w] = unwritableDrawer(onTestFinished);
+    answer(await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']), 'store.list');
+  });
+
+  it.skipIf(ROOT_USER)('[the-engine-r8] answers a require with a clean stderr and caches nothing when the drawer is unwritable', async ({ onTestFinished }) => {
+    const [sb, w] = unwritableDrawer(onTestFinished);
+    const r = await rsv(sb, [`--driver=${w}`, 'require', 'store']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, '', '']);
+    expect(verdicts(sb)).toEqual([]);
+  });
 
 
   it('[the-engine-r8] passes the driver\'s own capability refusal line through the handshake', async () => {
@@ -299,6 +312,98 @@ describe('the resolver', { concurrent: true }, () => {
     });
   });
 
+  describe('the one off overrides read; a write goes through the configured driver', () => {
+    const FORMS: readonly [form: string, args: string[], env: Record<string, string>][] = [
+      ['--driver=rec', ['--driver=rec'], {}],
+      ['-d rec', ['-d', 'rec'], {}],
+      ['CTX_STORAGE_DRIVER=rec', [], { CTX_STORAGE_DRIVER: 'rec' }],
+    ];
+    const READS: readonly [fn: string, args: string[], input: string][] = [
+      ['store.list', ['store.list', 'unit'], ''],
+      ['store.get', ['store.get', 'unit', 'unit/probe/one'], ''],
+      ['store.scan', ['store.scan', 'unit'], ''],
+      ['store.search', ['store.search', 'unit', 'exact', '0'], 'query=one\n'],
+      ['storage.health', ['storage.health', 'unit'], ''],
+      ['storage.leftovers', ['storage.leftovers', 'unit'], ''],
+      ['capability', ['exec', 'capability'], ''],
+      ['storage.sweep', ['storage.sweep', 'unit', '--dry-run'], ''],
+    ];
+    const WRITES: readonly [fn: string, args: string[], input: string][] = [
+      ['store.put', ['store.put', 'unit', 'unit/probe/two'], 'two\n'],
+      ['store.put', ['exec', 'store.put', 'unit', 'unit/probe/two'], 'two\n'],
+      ['store.delete', ['store.delete', 'unit', 'unit/probe/one'], ''],
+      ['store.batch', ['store.batch', 'unit'], batchPayload([{ action: 'put', key: 'unit/probe/two', value: 'two\n' }])],
+      ['store.batch', ['store.batch', 'unit'], batchPayload([{ action: 'delete', key: 'unit/probe/one' }])],
+      ['storage.sweep', ['storage.sweep', 'unit'], ''],
+      ['store.frobnicate', ['store.frobnicate', 'unit'], ''],
+    ];
+    const ONE = listAnswer('unit', ['unit/probe/one']);
+    const staged = (sb: string) => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('store-gate.'));
+
+    async function workspace(): Promise<{ sb: string; log: () => string[] }> {
+      const sb = fresh(posix);
+      const log = recording(sb, 'rec');
+      answer(await rsv(sb, ['store.put', 'unit', 'unit/probe/one'], 'one\n'), 'store.put');
+      return { sb, log };
+    }
+
+    for (const [form, flag, env] of FORMS) {
+      it(`[the-engine-r25] under ${form} every read passes through the named driver`, async () => {
+        const { sb, log } = await workspace();
+        for (const [fn, args, input] of READS) {
+          const r = await rsv(sb, [...flag, ...args], input, env);
+          expect([r.code, r.stderr], fn).toEqual([0, '']);
+        }
+        expect(log()).toEqual(READS.map(([fn]) => fn).filter((fn) => fn !== 'capability'));
+      });
+
+      it(`[the-engine-r25, the-engine-r21] under ${form} a put, a delete, a batch, a sweep, and an unknown function refuse rc 1 with their own line, no driver run, nothing written`, async () => {
+        const { sb, log } = await workspace();
+        for (const [fn, args, input] of WRITES) overridden(await rsv(sb, [...flag, ...args], input, env), fn, 'rec', 'posix');
+        expect(log(), 'the named driver never ran').toEqual([]);
+        expect(staged(sb)).toEqual([]);
+        expect((await rsv(sb, ['store.list', 'unit'])).stdout).toBe(ONE);
+      });
+    }
+
+    it('[the-engine-r25] an override naming the configured driver writes, by flag and by environment, and so does the configured driver named otherwise', async () => {
+      const { sb, log } = await workspace();
+      answer(await rsv(sb, ['--driver=posix', 'store.put', 'unit', 'unit/probe/a'], 'a\n'), 'store.put');
+      answer(await rsv(sb, ['-d', 'posix', 'store.delete', 'unit', 'unit/probe/a']), 'store.delete');
+      answer(await rsv(sb, ['store.put', 'unit', 'unit/probe/b'], 'b\n', { CTX_STORAGE_DRIVER: 'posix' }), 'store.put');
+      expect((await rsv(sb, ['store.list', 'unit'])).stdout).toBe(listAnswer('unit', ['unit/probe/b', 'unit/probe/one']));
+      writeFileSync(join(sb, '.contexture/config'), 'storage.driver: rec\n');
+      overridden(await rsv(sb, ['--driver=posix', 'store.put', 'unit', 'unit/probe/c'], 'c\n'), 'store.put', 'posix', 'rec');
+      overridden(await rsv(sb, ['store.put', 'unit', 'unit/probe/c'], 'c\n', { CTX_STORAGE_DRIVER: 'posix' }), 'store.put', 'posix', 'rec');
+      answer(await rsv(sb, ['--driver=rec', 'store.put', 'unit', 'unit/probe/c'], 'c\n'), 'store.put');
+      answer(await rsv(sb, ['store.put', 'unit', 'unit/probe/d'], 'd\n'), 'store.put');
+      expect(log()).toEqual(['store.put', 'store.put']);
+    });
+
+    it('[the-engine-r25, the-engine-r-mvf01] the holder\'s token passes toward the target alone while its freeze lives: a dead holder\'s marker and a wrong token pass nothing', async () => {
+      const { sb, log } = await workspace();
+      const release = holdMove(sb, 'rec', 'dead', 'posix');
+      overridden(await rsv(sb, ['--driver=rec', 'store.put', 'unit', 'unit/probe/two'], 'two\n', moveToken()), 'store.put', 'rec', 'posix');
+      overridden(await rsv(sb, ['store.batch', 'unit'], batchPayload([{ action: 'delete', key: 'unit/probe/one' }]), { ...moveToken(), CTX_STORAGE_DRIVER: 'rec' }), 'store.batch', 'rec', 'posix');
+      release();
+      holdMove(sb, 'rec', 'live', 'posix');
+      const wrong = await rsv(sb, ['--driver=rec', 'store.put', 'unit', 'unit/probe/two'], 'two\n', { CTX_STORAGE_MOVE: '1' });
+      expect([wrong.code, wrong.stdout, wrong.stderr]).toEqual([2, '', 'store.put: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n']);
+      expect(log()).toEqual([]);
+      answer(await rsv(sb, ['--driver=rec', 'store.put', 'unit', 'unit/probe/two'], 'two\n', moveToken()), 'store.put');
+      expect(log()).toEqual(['store.put']);
+    });
+
+    it('[the-engine-r25] a ctx unit write and a ctx store put under CTX_STORAGE_DRIVER naming a driver that is not the configured one refuse rc 1 under their own labels with the override line', async () => {
+      const { sb, log } = await workspace();
+      const env = { CTX_STORAGE_DRIVER: 'rec' };
+      const unit = await exec(CTX, ['unit', 'bootstrap', 'ov-unit', 'the override unit'], { cwd: sb, env });
+      overridden(unit, 'session.create', 'rec', 'posix');
+      const store = await exec(CTX, ['store', 'put', 'containers/ov', '--description=the override container', '--minting=given'], { cwd: sb, env });
+      overridden(store, 'store put', 'rec', 'posix');
+      expect(log().filter((fn) => fn !== 'store.list' && fn !== 'store.get' && fn !== 'store.scan')).toEqual([]);
+    });
+  });
 });
 
 for (const driver of DRIVERS) {

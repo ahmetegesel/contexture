@@ -159,8 +159,26 @@ describe('the storage path starts no sh or awk', { concurrent: true }, () => {
 describe('declarations and configuration read LF and CRLF alike, and the native code writes LF', { concurrent: true }, () => {
   const NOTES = '# notes\nkey: <a>/<b>\nsuffix: .md\nroot: .contexture/notes\ndocument: <a>/<b> body body -\nfield: title: required line\n';
 
-
-
+  // returned from the storage-matrix split: the workspace configuration names the fixture shell
+  // driver, a POSIX sh driver Windows cannot start, so the cases run where that driver does
+  it.each([
+    ['config', 'storage.driver: fixture\n'],
+    ['config', '# the store\nsession.storage.driver: fixture\n'],
+    ['storage.conf', 'storage.driver: fixture\n'],
+  ])('a workspace configuration (%s) of CRLF lines names the driver its LF form names: %j', async (name, lf) => {
+    const sb = stage('fixture', 'crlf-config');
+    const conf = join(sb, '.contexture', name);
+    // a drawer keeps its configuration file; the storage.conf case names the driver there alone
+    if (name !== 'config') writeFileSync(join(sb, '.contexture/config'), 'record.format: 1\n');
+    const resolve = async () => [await tool(sb, 'driver-resolver', ['resolve']), await tool(sb, 'driver-resolver', ['store.list', 'store'])];
+    writeFileSync(conf, lf);
+    const asLf = await resolve();
+    writeFileSync(conf, CRLF(lf));
+    const asCrlf = await resolve();
+    expect(asLf[0]!.stdout).toBe(`${join(sb, '.contexture/extensions/storage/drivers/fixture/driver')}\n`);
+    for (const r of asLf) ok(r, 'the LF configuration');
+    expect(asCrlf).toEqual(asLf);
+  });
 
 
 

@@ -4,6 +4,7 @@ import { it, describe, expect } from 'vitest';
 import { DOCS_SHAPED, dataFile, moduleDir } from '../support/data-file';
 import { RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 
@@ -40,20 +41,20 @@ describe.concurrent('store-data, the data file reader', () => {
   it('[modules-r10] answers a docs-shaped declaration from the extension root on ten lines, the data file path among them', async () => {
     const sb = workspace();
     expect(await answerLines(sb, 'docs')).toEqual([
-      'docs', 'docs', '.md', '<repo>/<slug>', join(moduleDir(sb, 'extensions', 'docs'), 'data'), '', '', '', 'key', 'line',
+      'docs', 'docs', '.md', '<repo>/<slug>', fileKey(join(moduleDir(sb, 'extensions', 'docs'), 'data')), '', '', '', 'key', 'line',
     ]);
   });
 
   it('[modules-r10] a declaration of a key pattern alone takes the defaults: the namespace the folder\'s name, the root the namespace, an empty suffix', async () => {
     const sb = workspace();
     const file = dataFile(sb, 'modules', 'minimal', 'key: <a>/<b>\n');
-    expect(await answerLines(sb, 'minimal')).toEqual(['minimal', 'minimal', '', '<a>/<b>', file, '', '', '', 'key', 'line']);
+    expect(await answerLines(sb, 'minimal')).toEqual(['minimal', 'minimal', '', '<a>/<b>', fileKey(file), '', '', '', 'key', 'line']);
   });
 
   it('[modules-r10, the-engine-r-cj0ey] the namespace is the module folder\'s name: a folder\'s data file serves its own name and never another', async () => {
     const sb = workspace();
     const file = dataFile(sb, 'modules', 'probe2', probe(''));
-    expect(await answerLines(sb, 'probe2')).toEqual(['probe2', 'probe-root', '.txt', '<a>/<b>', file, '', '', '', 'key', 'line']);
+    expect(await answerLines(sb, 'probe2')).toEqual(['probe2', 'probe-root', '.txt', '<a>/<b>', fileKey(file), '', '', '', 'key', 'line']);
     await refusal(sb, 'probe', 3, "namespace 'probe' is declared by no module data file");
   });
 
@@ -66,7 +67,7 @@ describe.concurrent('store-data, the data file reader', () => {
   it('[modules-r10, modules-r14] a workspace module shadows an extension module of its name, as discovery resolves the name', async () => {
     const sb = workspace();
     const file = dataFile(sb, 'modules', 'docs', 'root: ws-docs\nkey: <repo>/<slug>\n');
-    expect(await answerLines(sb, 'docs')).toEqual(['docs', 'ws-docs', '', '<repo>/<slug>', file, '', '', '', 'key', 'line']);
+    expect(await answerLines(sb, 'docs')).toEqual(['docs', 'ws-docs', '', '<repo>/<slug>', fileKey(file), '', '', '', 'key', 'line']);
   });
 
   const record = (sb: string, pkg: string, lines: string) => {
@@ -81,7 +82,7 @@ describe.concurrent('store-data, the data file reader', () => {
     record(sb, 'docs-pro', 'module docs2 docs\nfile rw-r--r-- 1:1 .contexture/extensions/modules/docs2/data\n');
     const aliased = await withFallback(sb, 'docs2');
     expect([aliased.code, aliased.stderr]).toEqual([0, '']);
-    expect(aliased.stdout.split('\n').slice(0, 11)).toEqual(['docs2', 'docs2', '.md', '<repo>/<slug>', file, '', '', '', 'key', 'line', '']);
+    expect(aliased.stdout.split('\n').slice(0, 11)).toEqual(['docs2', 'docs2', '.md', '<repo>/<slug>', fileKey(file), '', '', '', 'key', 'line', '']);
     expect((await answerLines(sb, 'docs')).slice(0, 2)).toEqual(['docs', 'docs']);
     expect((await listing(sb)).stdout).toBe('docs\tdocs\ndocs2\tdocs2\n');
     const own = workspace();
@@ -145,7 +146,7 @@ describe.concurrent('store-data, the data file reader', () => {
     dataFile(sb, 'modules', 'nokey', 'root: r\nsuffix: .txt\n');
     const file = dataFile(sb, 'modules', 'keyonly', 'key: <a>/<b>\n');
     await refusal(sb, 'nokey', 1, 'the data file declares no key pattern');
-    expect(await answerLines(sb, 'keyonly')).toEqual(['keyonly', 'keyonly', '', '<a>/<b>', file, '', '', '', 'key', 'line']);
+    expect(await answerLines(sb, 'keyonly')).toEqual(['keyonly', 'keyonly', '', '<a>/<b>', fileKey(file), '', '', '', 'key', 'line']);
   });
 
   it('[modules-r10] answers a variable-depth <unit>/<path...> declaration and refuses a non-final <unit...>', async () => {
@@ -216,7 +217,7 @@ describe.concurrent('store-data, the data file reader', () => {
     const sb = workspace();
     const file = dataFile(sb, 'modules', 'legacy', legacy('old-root'));
     const lines = await answerLines(sb, 'legacy');
-    expect(lines).toEqual(['legacy', 'new-root', '.md', '<u>/<path...>', file, 'documents', '', '', 'head', 'line', '<u>/state\tstate\tsession\t-']);
+    expect(lines).toEqual(['legacy', 'new-root', '.md', '<u>/<path...>', fileKey(file), 'documents', '', '', 'head', 'line', '<u>/state\tstate\tsession\t-']);
     const other = workspace();
     dataFile(other, 'modules', 'legacy', legacy('old-root').replace('fallback_root: old-root\n', ''));
     const plain = await answerLines(other, 'legacy');
@@ -321,7 +322,7 @@ describe.concurrent('store-data, the data file reader', () => {
   it('[modules-r10, the-engine-r-cj0ey] a field line is accepted and answered under --with-fields alone: after the document rules, one @field line per field in declaration order, the blanks after field: dropped', async () => {
     const sb = workspace();
     const file = dataFile(sb, 'modules', 'ideas', FIELDED);
-    const fixed = ['ideas', 'idea-root', '', '<id>', file, 'documents', '', '', 'head', 'line'];
+    const fixed = ['ideas', 'idea-root', '', '<id>', fileKey(file), 'documents', '', '', 'head', 'line'];
     const rule = '<id>\tbody\tidea\t-';
     const fieldLines = [`@field\t${STATUS}`, '@field\twhat: required block', '@field\tdumped: optional line default today'];
     expect((await okLines(sb, 'ideas', '--with-fields')).split('\n')).toEqual([...fixed, rule, ...fieldLines, '']);
@@ -335,7 +336,7 @@ describe.concurrent('store-data, the data file reader', () => {
     dataFile(withFields, 'modules', 'ideas', FIELDED);
     const without = workspace();
     dataFile(without, 'modules', 'ideas', UNFIELDED);
-    const strip = (out: string, sb: string) => out.replace(sb, '<sb>');
+    const strip = (out: string, sb: string) => out.replace(fileKey(sb), '<sb>');
     for (const flags of [[], ['--with-fallback']]) {
       expect([strip(await okLines(withFields, 'ideas', ...flags), withFields), flags]).toEqual([strip(await okLines(without, 'ideas', ...flags), without), flags]);
     }
@@ -348,7 +349,7 @@ describe.concurrent('store-data, the data file reader', () => {
   it('[modules-r10, the-engine-r-cj0ey] an unsearched line is answered under --with-unsearched alone: after the document rules and before any field line, one @unsearched line per line in declaration order', async () => {
     const sb = workspace();
     const file = dataFile(sb, 'modules', 'unitlike', UNSEARCHED);
-    const fixed = ['unitlike', 'unitlike', '.md', '<unit>/<path...>', file, 'documents', '', '', 'head', 'line'];
+    const fixed = ['unitlike', 'unitlike', '.md', '<unit>/<path...>', fileKey(file), 'documents', '', '', 'head', 'line'];
     const rule = '<unit>/journal\tjournal\tentry\t@entry';
     const uns = ['@unsearched\t<unit>/state', '@unsearched\t<unit>/lanes/<lane>/notes'];
     expect((await okLines(sb, 'unitlike', '--with-unsearched')).split('\n')).toEqual([...fixed, rule, ...uns, '']);
@@ -362,7 +363,7 @@ describe.concurrent('store-data, the data file reader', () => {
     dataFile(withLines, 'modules', 'unitlike', UNSEARCHED);
     const without = workspace();
     dataFile(without, 'modules', 'unitlike', UNLISTED);
-    const strip = (out: string, sb: string) => out.replace(sb, '<sb>');
+    const strip = (out: string, sb: string) => out.replace(fileKey(sb), '<sb>');
     for (const flags of [[], ['--with-fallback'], ['--with-fields']]) {
       expect([strip(await okLines(withLines, 'unitlike', ...flags), withLines), flags]).toEqual([strip(await okLines(without, 'unitlike', ...flags), without), flags]);
     }

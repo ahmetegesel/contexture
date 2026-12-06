@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { it, describe, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { exec, type Run } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { holdMove } from '../support/locks';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -40,7 +41,7 @@ describe.concurrent('store-data: the kept data tier', () => {
     const file = kept(sb, 'memos', ROOTED);
     const r = await storeData(sb, 'memos', '--with-fallback');
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout.split('\n').slice(0, 11)).toEqual(['memos', 'shared', '', '<a>/<b>', file, '', '', '', 'key', 'line', 'old-shared']);
+    expect(r.stdout.split('\n').slice(0, 11)).toEqual(['memos', 'shared', '', '<a>/<b>', fileKey(file), '', '', '', 'key', 'line', 'old-shared']);
   });
 
   it('[the-engine-r-cj0ey, modules-r15] an aliased kept namespace keeps its namespace as its root and no fallback root, read through its origin\'s module line', async () => {

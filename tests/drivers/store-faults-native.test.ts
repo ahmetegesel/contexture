@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { it, describe, beforeAll, expect } from 'vitest';
+import { fileKey } from '../support/keys';
 import { ROOT_USER } from '../support/plants';
 import { manifestPlant } from '../support/record-driver';
 import { fresh } from '../support/snapshot';
@@ -39,7 +40,7 @@ describe.skipIf(ROOT_USER)('posix write faults', { concurrent: true }, () => {
   it('[the-engine-r19] a landed put leaves no temp under the store root', async () => {
     const sb = await seeded(empty, 'posix', { 'workspace/a': 'a\n', 'workspace/b': 'b\n' });
     answer(await store(sb, 'posix').put('docs', 'workspace/a', 'a2\n'), 'store.put');
-    expect(walk(join(sb, 'docs')).map((p) => p.slice(sb.length))).toEqual(['/docs/workspace', '/docs/workspace/a.md', '/docs/workspace/b.md']);
+    expect(walk(join(sb, 'docs')).map((p) => fileKey(p).slice(fileKey(sb).length))).toEqual(['/docs/workspace', '/docs/workspace/a.md', '/docs/workspace/b.md']);
   });
 
 
