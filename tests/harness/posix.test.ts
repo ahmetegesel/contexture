@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { caseSkip, fixtureOnly } from '../support/posix';
+import { CASE_SKIP_REASONS, caseSkip, fixtureOnly, POSIX_REASONS } from '../support/posix';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 
@@ -80,7 +80,8 @@ describe.concurrent('caseSkip skips only the cases it wraps on Windows and follo
     ]).sort((a, b) => String(a[1]).localeCompare(String(b[1]))) as (string | string[])[][]);
   });
 
-  it('a blank reason refuses', () => {
+  it('a blank reason refuses, and every POSIX kind has its per-case reason', () => {
+    for (const kind of ['sh', 'modes', 'signals', 'exits'] as const) expect(CASE_SKIP_REASONS[kind], kind).toBe(POSIX_REASONS[kind]);
     expect(() => caseSkip('' as never)).toThrow('caseSkip names the reason');
   });
 });

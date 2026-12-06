@@ -32,15 +32,16 @@ export const MARKERS: Record<PosixKind, readonly RegExp[]> = {
   exits: [/\b(129|130|141|143)\b/],
 };
 
+// a marker in prose is not the facility it names: the scanner reads code, never comments
+const stripComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+
 export function classify(source: string): PosixKind[] {
-  return KINDS.filter((kind) => MARKERS[kind].some((marker) => marker.test(source)));
+  const code = stripComments(source);
+  return KINDS.filter((kind) => MARKERS[kind].some((marker) => marker.test(code)));
 }
 
 const CALLS = /\bposixOnly\(([^)]*)\)/g;
 const QUOTED = /['"]([a-z]+)['"]/g;
-
-// a comment that names a helper or an import is not the code that makes the skip
-const stripComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
 const named = (source: string): string[] => [...stripComments(source).matchAll(CALLS)].flatMap((call) => [...(call[1] ?? '').matchAll(QUOTED)].map((q) => q[1] ?? ''));
 

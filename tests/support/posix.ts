@@ -108,8 +108,10 @@ export function posixOnly(...kinds: PosixKind[]): { describe: typeof describe; i
 // of posixOnly: the file keeps its cross-platform cases and skips only these.
 export const CASE_SKIP_REASONS = {
   sh: POSIX_REASONS.sh,
-  awk: 'system awk',
+  modes: POSIX_REASONS.modes,
   signals: POSIX_REASONS.signals,
+  exits: POSIX_REASONS.exits,
+  awk: 'system awk',
   extensions: 'the shipped extension is a shell extension, out of scope on Windows',
   argv: 'Windows argv is UTF-16; arbitrary bytes need stdin',
   trailingDot: 'NTFS cannot store a trailing-dot name',
