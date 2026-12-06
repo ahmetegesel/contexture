@@ -110,7 +110,7 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
     }, 'posix', 'load-refs');
     golden = await seed(async (sb) => {
       for (const [artifact, text] of Object.entries(GOLDEN)) plantArtifact(sb, 'golden-unit', artifact, text);
-    }, 'posix', 'load-whole');
+    }, 'posix', 'load-golden');
     finished = await seed(async (sb) => {
       await seedUnit(sb, 'done-unit', 'finished task line unit');
       plantArtifact(sb, 'done-unit', 'backlog', FINISHED_BACKLOG);
