@@ -294,7 +294,10 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
     const sb = fresh(sb0);
     const was = await both(sb);
     const release = holdLock(sb, unitLock(T), 'live');
-    const r = await data(sb, 'unit.transfer', [S, T], move(payload().kl('tasks', 't10')), sleepShim());
+    // the shim shortens the shell wait on POSIX; the native wait on a Windows host sleeps in
+    // process, and the shim's true binary is a POSIX path, so the case passes no env there
+    const env = process.platform === 'win32' ? {} : sleepShim();
+    const r = await data(sb, 'unit.transfer', [S, T], move(payload().kl('tasks', 't10')), env);
     const firstLeft = existsSync(lockPath(sb, unitLock(S)));
     release();
     refused(r, 'unit.transfer', 2, 'ERR_STORAGE_LOCKED', "the unit lock of 'xb' is held (60 s timeout)");
