@@ -73,7 +73,6 @@ suite('ctx init: the fresh workspace', () => {
     for (const rel of [
       '.contexture/laws/core.md',
       '.contexture/modules/unit/module',
-      '.contexture/modules/unit/config',
       '.contexture/modules/unit/laws',
       '.contexture/modules/unit/data',
       '.contexture/modules/store/module',

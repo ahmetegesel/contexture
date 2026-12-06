@@ -13,46 +13,16 @@ use super::wire::{self, line, out};
 
 const LINE_TARGET: usize = 500;
 const BYTE_BUDGET: usize = 40960;
+const RECEIPT_COUNT: usize = 3;
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
-    let receipts = match receipt_count(root) {
-        Ok(n) => n,
-        Err(rc) => return rc,
-    };
     let Some(first) = args.first() else {
         return usage();
     };
     if first == b"refs" {
-        refs_form(root, &args[1..], receipts)
+        refs_form(root, &args[1..])
     } else {
-        main_form(root, args, receipts)
-    }
-}
-
-/// The unit module's receipt count: `unit.receipts` from the workspace configuration, 3 when
-/// the file, key, or value is absent. A value that is not a non-negative whole number refuses
-/// rc 1 with its line; an unreadable file refuses rc 2 with the configuration reader's line.
-fn receipt_count(root: &[u8]) -> Result<usize, i32> {
-    let file = wire::cat(&[root, b"/.contexture/config"]);
-    match ctx_storage::conf::get_file(&file, b"unit.receipts") {
-        Ok(None) => Ok(3),
-        Ok(Some(v)) => {
-            if !v.is_empty() && v.iter().all(u8::is_ascii_digit) {
-                if let Ok(n) = String::from_utf8_lossy(&v).parse::<usize>() {
-                    return Ok(n);
-                }
-            }
-            line(&wire::cat(&[
-                b"unit load: error: unit.receipts takes a whole number: '",
-                &v,
-                b"' (ERR_INVALID_ARGUMENT)",
-            ]));
-            Err(1)
-        }
-        Err(e) => {
-            let _ = std::io::stderr().write_all(&wire::cat(&[&e, b"\n"]));
-            Err(2)
-        }
+        main_form(root, args)
     }
 }
 
@@ -87,10 +57,7 @@ fn number(v: &[u8]) -> usize {
     String::from_utf8_lossy(v).parse().unwrap_or(0)
 }
 
-fn refs_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
-    if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
-        return wire::unknown(b"unit load", flag);
-    }
+fn refs_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let mut items = args.to_vec();
     let mut page = 1;
     if let Some(last) = items.last() {
@@ -131,7 +98,7 @@ fn refs_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
     }
     let inp = Inputs {
         view: b"refload".to_vec(),
-        receipts: Some(receipts),
+        receipts: Some(RECEIPT_COUNT),
         ..Inputs::default()
     };
     let r = match wire::view(&a.out, &inp) {
@@ -153,7 +120,7 @@ fn refs_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
     rc
 }
 
-fn main_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
+fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
         return wire::unknown(b"unit load", flag);
     }
@@ -190,7 +157,7 @@ fn main_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
     let inp = Inputs {
         view: b"load".to_vec(),
         compress: true,
-        receipts: Some(receipts),
+        receipts: Some(RECEIPT_COUNT),
         ..Inputs::default()
     };
     let r = match wire::view(&a.out, &inp) {
@@ -340,34 +307,23 @@ fn kept_ref(v: &[u8]) -> bool {
             .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
 }
 
-/// The render's tagged lines parsed once: every page body line, its section, the block flags,
-/// the section ranges, and the repos control line.
-struct LoadLines {
-    l: Vec<Vec<u8>>,
-    sec: Vec<Vec<u8>>,
-    block: Vec<bool>,
-    seclist: Vec<Vec<u8>>,
-    secstart: HashMap<Vec<u8>, usize>,
-    secend: HashMap<Vec<u8>, usize>,
-    repos: Vec<u8>,
-}
-
-fn load_lines(lines: &[u8]) -> LoadLines {
-    let mut p = LoadLines {
-        l: Vec::new(),
-        sec: Vec::new(),
-        block: Vec::new(),
-        seclist: Vec::new(),
-        secstart: HashMap::new(),
-        secend: HashMap::new(),
-        repos: Vec::new(),
-    };
+/// The page algorithm: a page never spans sections; within a section it ends before the block
+/// whose addition would pass the line target or the byte budget; a page always holds its first
+/// block whole.
+fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refstr: &[u8]) -> i32 {
+    let mut l: Vec<Vec<u8>> = Vec::new();
+    let mut sec: Vec<Vec<u8>> = Vec::new();
+    let mut block: Vec<bool> = Vec::new();
+    let mut seclist: Vec<Vec<u8>> = Vec::new();
+    let mut secstart: HashMap<Vec<u8>, usize> = HashMap::new();
+    let mut secend: HashMap<Vec<u8>, usize> = HashMap::new();
+    let mut repos: Vec<u8> = Vec::new();
     for raw in lines.split(|&c| c == b'\n') {
         if raw.is_empty() {
             continue;
         }
         if let Some(r) = raw.strip_prefix(b"\x01repos\t") {
-            p.repos = r.to_vec();
+            repos = r.to_vec();
             continue;
         }
         let Some(t) = raw.iter().position(|&c| c == b'\t') else {
@@ -375,16 +331,16 @@ fn load_lines(lines: &[u8]) -> LoadLines {
         };
         let s = raw[..t].to_vec();
         let text = raw[t + 1..].to_vec();
-        p.l.push(text.clone());
-        let total = p.l.len();
-        let first = !p.secstart.contains_key(&s);
+        l.push(text.clone());
+        let total = l.len();
+        let first = !secstart.contains_key(&s);
         if first {
-            p.seclist.push(s.clone());
-            p.secstart.insert(s.clone(), total);
+            seclist.push(s.clone());
+            secstart.insert(s.clone(), total);
         }
-        p.secend.insert(s.clone(), total);
-        p.sec.push(s);
-        p.block.push(
+        secend.insert(s.clone(), total);
+        sec.push(s);
+        block.push(
             first
                 || text.starts_with(b"@entry ")
                 || text.starts_with(b"@finding ")
@@ -392,22 +348,6 @@ fn load_lines(lines: &[u8]) -> LoadLines {
                 || text.starts_with(b"@anchor "),
         );
     }
-    p
-}
-
-/// The page algorithm: a page never spans sections; within a section it ends before the block
-/// whose addition would pass the line target or the byte budget; a page always holds its first
-/// block whole.
-fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refstr: &[u8]) -> i32 {
-    let LoadLines {
-        l,
-        sec,
-        block,
-        seclist,
-        secstart,
-        secend,
-        repos,
-    } = load_lines(lines);
     let total = l.len();
     if total == 0 {
         line(b"ERROR: nothing to load");

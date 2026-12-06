@@ -35,7 +35,7 @@ describe.concurrent('the ctx config builtin', () => {
 
     const r = await run(sb, ['config', 'load']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toBe(`search.timeout: 10 (default)\nrecord.format: 1\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\nalpha.mode: fast (default)\nunit.receipts: 3 (default)\n`);
+    expect(r.stdout).toBe(`search.timeout: 10 (default)\nrecord.format: 1\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\nalpha.mode: fast (default)\n`);
   });
 
   it('serves bare ctx config, --help, -h, help [<sub-verb>], and <sub-verb> --help/-h with rc 0, empty stderr, and zero leaks', async () => {
@@ -103,7 +103,7 @@ describe.concurrent('the ctx config builtin', () => {
 
     const r = await run(sb, ['config', 'load']);
     expect(r.code).toBe(0);
-    expect(r.stdout).toBe(`search.timeout: 25\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\ndemo.enabled: true\nunit.receipts: 3 (default)\n`);
+    expect(r.stdout).toBe(`search.timeout: 25\nstorage.driver: posix (default)\ncatalog.official: ${OFFICIAL} (default)\ndemo.enabled: true\n`);
     expect(r.stdout).not.toContain('demo.token');
     expect(r.stdout).not.toContain('extension.');
     expect(r.stderr).toContain('legacy storage configuration is deprecated');
@@ -119,7 +119,6 @@ describe.concurrent('the ctx config builtin', () => {
         { namespace: 'storage', key: 'driver', full_key: 'storage.driver', value: 'posix', type: 'string', source: 'default' },
         { namespace: 'catalog', key: 'official', full_key: 'catalog.official', value: OFFICIAL, type: 'string', source: 'default' },
         { namespace: 'demo', key: 'enabled', full_key: 'demo.enabled', value: 'true', type: 'boolean', source: 'config' },
-        { namespace: 'unit', key: 'receipts', full_key: 'unit.receipts', value: '3', type: 'integer', source: 'default' },
       ],
     });
 
@@ -262,11 +261,7 @@ describe.concurrent('the ctx config builtin', () => {
 
     const loadUnit = await run(sb, ['config', 'load', '--module=unit', '--json']);
     expect([loadUnit.code, loadUnit.stderr]).toEqual([0, '']);
-    expect(JSON.parse(loadUnit.stdout)).toEqual({
-      entries: [
-        { full_key: 'unit.receipts', key: 'receipts', namespace: 'unit', source: 'default', type: 'integer', value: '3' },
-      ],
-    });
+    expect(JSON.parse(loadUnit.stdout)).toEqual({ entries: [] });
 
     for (const badKey of ['.key', 'ns.', 'ns.BadKey']) {
       const r = await run(sb, ['config', 'get', badKey]);

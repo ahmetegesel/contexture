@@ -199,9 +199,6 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
       writeFileSync(join(sb, '.contexture/extensions/storage/drivers/census/config'), 'note: optional string default calm\n  A census driver setting.\n');
       await take(['store', 'config', 'unset', 'note']);
       await take(['store', 'config', 'set', 'note', 'calm']);
-      await together([U('config', 'load'), U('config', 'get', 'receipts'), U('config', 'schema')]);
-      await take(U('config', 'set', 'receipts', '1'));
-      await take(U('config', 'unset', 'receipts'));
 
       const [first, listing] = await together([U('load', 'cu'), ['rhythm', 'list']]);
       const pages = Number(/(\d+) pages?/.exec(first!.stdout)?.[1] ?? '1');
@@ -254,7 +251,7 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
     expect(keyOf(tables, ['lane', 'show', 'cu', 'cl', 'journal'])).toBe('lane show');
     expect(keyOf(tables, ['unit', 'task', 'add', 'cu', 't1'])).toBe('unit task add');
     expect(keyOf(tables, ['store', 'config', 'get', 'driver'])).toBe('store config get');
-    expect([...tables.get('unit')!].filter(([, subs]) => subs.length).map(([v, subs]) => `${v} ${subs.length}`)).toEqual(['entry 3', 'finding 6', 'task 8', 'config 5']);
+    expect([...tables.get('unit')!].filter(([, subs]) => subs.length).map(([v, subs]) => `${v} ${subs.length}`)).toEqual(['entry 3', 'finding 6', 'task 8']);
   });
 
   it('[the-record-r14, the-record-r-4gj4k] every row answers rc 0, the legacy unit read before its first landing write, the store swept after', () => {
