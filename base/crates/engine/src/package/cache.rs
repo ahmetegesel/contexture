@@ -591,12 +591,34 @@ pub(crate) fn cached(url: &[u8], ws: &[u8]) -> Option<Fetched> {
 
 #[cfg(test)]
 mod tests {
-    use super::{last_seg, trim_slash};
+    use super::{last_seg, split_archive, trim_slash};
 
     #[test]
     fn the_cache_path_reads_without_its_trailing_separator() {
         assert_eq!(trim_slash(b"/a/b/"), b"/a/b".to_vec());
         assert_eq!(last_seg(b"/a/contexture"), b"contexture".as_slice());
         assert_eq!(last_seg(b"C:\\a\\contexture"), b"contexture".as_slice());
+    }
+
+    #[test]
+    fn an_archive_path_splits_into_its_folder_and_bare_name() {
+        assert_eq!(
+            split_archive(b"D:/cache/tmp/src/archive"),
+            (b"D:/cache/tmp/src".to_vec(), b"archive".to_vec())
+        );
+        assert_eq!(
+            split_archive(b"D:\\cache\\tmp\\src\\archive"),
+            (b"D:\\cache\\tmp\\src".to_vec(), b"archive".to_vec())
+        );
+        assert_eq!(
+            split_archive(b"archive"),
+            (b".".to_vec(), b"archive".to_vec())
+        );
+        // a file at a filesystem root keeps its absolute name; only a Windows drive path has a
+        // colon, and its last separator is after the drive, so tar never sees the colon
+        assert_eq!(
+            split_archive(b"/archive"),
+            (b".".to_vec(), b"/archive".to_vec())
+        );
     }
 }
