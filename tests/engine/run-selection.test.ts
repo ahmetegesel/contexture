@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { filterFile, writeModule } from '../support/modules';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { run } from '../support/unit';
 import { engineSandbox, withBin } from './fixture';
 
 const DEBUG = { COMPACT_DEBUG: '1' };
+const awkCase = caseSkip(CASE_SKIP_REASONS.awk);
 
 describe.concurrent('ctx run selection over the fixture sandbox', () => {
   let sb: string;
@@ -68,14 +70,14 @@ function familySandbox(label: string): string {
 }
 
 describe.concurrent('ctx run filter merge', () => {
-  it('CT-R2 [the-engine-r10, modules-r4]: the first module claiming a command wins and a later claim warns as a clash naming both and the setting', async () => {
+  awkCase.it('CT-R2 [the-engine-r10, modules-r4]: the first module claiming a command wins and a later claim warns as a clash naming both and the setting', async () => {
     const sb = familySandbox('run-shadow');
     const r = await run(sb, ['run', 'famcmd'], { env: withBin(sb) });
     expect(r.stdout).toBe('FAM-ONE\n');
     expect(r.stderr).toContain('filter clash: famone/famone and famtow/famtow both claim: famcmd; famone/famone serves, and run.filter-prefer settles it');
   });
 
-  it('CT-R2 [the-engine-r10, modules-r4]: run.filter-prefer settles a command clash silently in its listed order', async () => {
+  awkCase.it('CT-R2 [the-engine-r10, modules-r4]: run.filter-prefer settles a command clash silently in its listed order', async () => {
     const sb = familySandbox('run-prefer');
     expect((await run(sb, ['run', 'config', 'set', 'filter-prefer', 'famtow/famtow famone/famone'], { env: withBin(sb) })).code).toBe(0);
     const r = await run(sb, ['run', 'famcmd'], { env: withBin(sb) });
@@ -104,7 +106,7 @@ describe.concurrent('ctx run filter merge', () => {
     expect(preferred.stderr).not.toContain('filter clash');
   });
 
-  it('CT-R2 [the-engine-r10, modules-r4]: the self declared priority over is retired: a rules file carrying it claims nothing', async () => {
+  awkCase.it('CT-R2 [the-engine-r10, modules-r4]: the self declared priority over is retired: a rules file carrying it claims nothing', async () => {
     const sb = engineSandbox('run-over-retired');
     writeModule(sb, 'modules', 'famone', { manifest: '# summary: fixture module one\n', filters: [filterFile('famone', { command: '^famcmd$', 'format-only': 'famone' }, '{ print "FAM-ONE" }')] });
     writeModule(sb, 'modules', 'famtow', {

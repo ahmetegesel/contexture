@@ -5,18 +5,21 @@ import { ctx, ctxIn } from '../support/ctx';
 import { exec } from '../support/exec';
 import { compose, count, layer, layerBytes, lineOf } from '../support/laws';
 import { catalogCopy, extPath, install, out, uninstall } from '../support/packages';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { firstByteDifference } from '../support/tree';
 
 const sandbox = () => stage('posix', 'pkg-catalog');
+const WINDOWS = process.platform === 'win32';
+const extCase = caseSkip(CASE_SKIP_REASONS.extensions);
 const PLUGINS = ['docs-discipline', 'ast-doc-graph', 'toolchain-filters', 'starter-rhythms', 'git'] as const;
 const manifest = (p: string): string => join(ROOT, 'extensions', p, 'manifest');
 const AUTHORING = 'authoring | builtin | use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships | activation: propose';
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 
 describe.concurrent('the real catalog installs by catalog name through ctx extension', () => {
-  it('[plugins-r1, plugins-r2, plugins-r6, modules-r13, modules-r10] docs-discipline lands its module, grammar, and rhythms under the extension root, writes no conventions doc, and serves its store; starter-rhythms owns work.md', async () => {
+  extCase.it('[plugins-r1, plugins-r2, plugins-r6, modules-r13, modules-r10] docs-discipline lands its module, grammar, and rhythms under the extension root, writes no conventions doc, and serves its store; starter-rhythms owns work.md', async () => {
     const sb = sandbox();
     const docs = catalogCopy(sb, 'docs-discipline');
     expect((await install(sb, docs)).code).toBe(0);
@@ -74,8 +77,15 @@ describe.concurrent('the real catalog installs by catalog name through ctx exten
     ]);
   });
 
+  extCase.it('[plugins-r6] ast-doc-graph installs and uninstalls by its catalog name, leaving nothing of its own', async () => {
+    const sb = sandbox();
+    const p = catalogCopy(sb, 'ast-doc-graph');
+    expect((await install(sb, p)).code).toBe(0);
+    expect((await uninstall(sb, p)).code).toBe(0);
+    expect(existsSync(extPath(sb, 'modules/ast-doc-graph/module'))).toBe(false);
+  });
+
   it.each([
-    ['ast-doc-graph', 'modules/ast-doc-graph/module'],
     ['toolchain-filters', 'modules/toolchain-filters/filters'],
     ['starter-rhythms', 'rhythms/work.md'],
   ])('[plugins-r6] %s installs and uninstalls by its catalog name, leaving nothing of its own', async (plugin, landed) => {
@@ -139,10 +149,10 @@ describe.concurrent('the real package manifests', () => {
     'starter-rhythms': [],
   };
 
-  it('[plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata and passes ctx extension catalog and info', async () => {
+  it('[plugins-r9, modules-r16] every real catalog plugin carries rich optional metadata; the catalog and info readiness runs on POSIX, the shipped extensions are out of scope on Windows', async () => {
     const sb = sandbox();
     for (const p of PLUGINS) {
-      catalogCopy(sb, p);
+      if (!WINDOWS) catalogCopy(sb, p);
       expect(await pkgv(p, 'category')).not.toBe('');
       expect(await pkgv(p, 'pitch')).not.toBe('');
       expect(await pkgv(p, 'when')).not.toBe('');
@@ -150,6 +160,10 @@ describe.concurrent('the real package manifests', () => {
       expect(await pkgv(p, 'tags')).not.toBe('');
       expect(await pkgv(p, 'description')).not.toBe('');
     }
+    // the manifest half is the Windows assertion: the catalog and info readiness reads each
+    // shipped shell extension's declared needs and probe, and WINDOWS_EXTENSIONS_OUT leaves
+    // those extensions out of scope there
+    if (WINDOWS) return;
     const names = await ctx(sb, 'extension', 'catalog', '--names');
     expect([names.code, names.stderr]).toEqual([0, '']);
     expect(out(names).split('\n')).toEqual([...PLUGINS].sort());

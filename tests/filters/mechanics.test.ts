@@ -5,6 +5,7 @@ import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { viaFilter } from '../support/pairs';
 import { pathPlant } from '../support/plants';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { firstByteDifference } from '../support/tree';
@@ -12,6 +13,7 @@ import { CTX } from '../support/ctx';
 
 const PAIRS = join(ROOT, 'tests/filters/pairs');
 const MECHANICS = join(ROOT, 'tests/filters/mechanics');
+const shCase = caseSkip(CASE_SKIP_REASONS.sh);
 
 // the recovery probe's module: one filter line and its rules, so the selection is declared
 function recovery(sb: string): void {
@@ -29,7 +31,7 @@ function recovery(sb: string): void {
 }
 
 describe.concurrent('the run mechanics through the staged ctx run', () => {
-  it('[the-engine-r10] a git shim selects diff.awk by command identity', async () => {
+  shCase.it('[the-engine-r10] a git shim selects diff.awk by command identity', async () => {
     const input = join(PAIRS, 'diff-show-trimmed.in');
     const env = { ...pathPlant('git', 'cat "$FILTER_TESTS_IN"'), FILTER_TESTS_IN: input, COMPACT_DEBUG: '1' };
     const r = await exec(CTX, ['run', '--stats', 'git', 'show', 'HEAD'], { cwd: stage('posix', 'identity'), env });

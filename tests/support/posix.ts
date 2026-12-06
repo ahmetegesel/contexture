@@ -102,3 +102,28 @@ export function posixOnly(...kinds: PosixKind[]): { describe: typeof describe; i
     it: skipped(it, it.skip as unknown as typeof it, kinds),
   };
 }
+
+// The reasons a mixed file's case names when Windows cannot carry its facility: the POSIX
+// helper's sh reason, and the three the Windows selection added. caseSkip is the per-case twin
+// of posixOnly: the file keeps its cross-platform cases and skips only these.
+export const CASE_SKIP_REASONS = {
+  sh: POSIX_REASONS.sh,
+  awk: 'system awk',
+  extensions: 'the shipped extension is a shell extension, out of scope on Windows',
+  argv: 'Windows argv is UTF-16; arbitrary bytes need stdin',
+} as const;
+
+export type CaseSkipReason = (typeof CASE_SKIP_REASONS)[keyof typeof CASE_SKIP_REASONS];
+
+// caseSkip: a case or a small group in a mixed file whose facility Windows cannot carry. On
+// Windows every declaration made through the result is skipped and its title names the reason;
+// on every other host it is the declaration it would have been, titles unchanged. A wholly
+// POSIX-only file takes posixOnly instead, so the census still reads its four named reasons.
+export function caseSkip(reason: CaseSkipReason): { describe: typeof describe; it: typeof it } {
+  if (reason.trim() === '') throw new Error('caseSkip names the reason');
+  const why = ` (${reason})`;
+  return {
+    describe: titled(describe, describe.skip as unknown as typeof describe, WINDOWS, why),
+    it: titled(it, it.skip as unknown as typeof it, WINDOWS, why),
+  };
+}
