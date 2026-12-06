@@ -59,16 +59,9 @@ fn receipt_count(root: &[u8]) -> Result<usize, i32> {
 fn usage() -> i32 {
     wire::usage(&[
         b"Usage: ctx unit load <unit> [<page>]",
-        b"       ctx unit load <unit> --whole",
         b"       ctx unit load refs <ref_1> ... <ref_N> [<page>]",
         b"help: ctx unit help",
     ])
-}
-
-/// The whole form's one refusal: the flag takes the unit alone.
-fn whole_alone() -> i32 {
-    line(b"unit load: error: --whole takes the unit alone: ctx unit load <unit> --whole (ERR_INVALID_ARGUMENT)");
-    1
 }
 
 fn ref_hint() -> i32 {
@@ -95,9 +88,6 @@ fn number(v: &[u8]) -> usize {
 }
 
 fn refs_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
-    if args.iter().any(|a| a == b"--whole") {
-        return whole_alone();
-    }
     if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
         return wire::unknown(b"unit load", flag);
     }
@@ -164,18 +154,6 @@ fn refs_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
 }
 
 fn main_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
-    if let Some(at) = args.iter().position(|a| a == b"--whole") {
-        if at != 1 || args.len() != 2 {
-            return whole_alone();
-        }
-        let Some(slug) = args.first() else {
-            return whole_alone();
-        };
-        if !wire::slug_ok(slug) {
-            return usage();
-        }
-        return whole_form(root, slug, receipts);
-    }
     if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
         return wire::unknown(b"unit load", flag);
     }
@@ -240,78 +218,6 @@ fn main_form(root: &[u8], args: &[Vec<u8>], receipts: usize) -> i32 {
         let _ = std::io::stderr().write_all(&a.err);
     }
     rc
-}
-
-/// The whole form: the same compressed render, every page body joined in page order, with its
-/// line count, byte length, and SHA-256, and no load hook fired.
-fn whole_form(root: &[u8], slug: &[u8], receipts: usize) -> i32 {
-    let a = wire::call(root, b"session.load", slug, &[], HashMap::new());
-    if a.rc == 1 && wire::err_has(&a, &wire::cat(&[b"unit '", slug, b"' not found"])) {
-        line(&wire::cat(&[b"ERROR: missing state: unit ", slug]));
-        return 1;
-    }
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    let inp = Inputs {
-        view: b"load".to_vec(),
-        compress: true,
-        receipts: Some(receipts),
-        ..Inputs::default()
-    };
-    let r = match wire::view(&a.out, &inp) {
-        Ok(r) => r,
-        Err(rc) => return rc,
-    };
-    let old = match ctx_storage::json::flatten(&a.out) {
-        Ok(flat) => old_ref_count(&flat),
-        Err(_) => 0,
-    };
-    let p = load_lines(&r.out);
-    if p.l.is_empty() {
-        line(b"ERROR: nothing to load");
-        return 1;
-    }
-    let mut piece = Vec::new();
-    for l in &p.l {
-        piece.extend_from_slice(l);
-        piece.push(b'\n');
-    }
-    let hash = ctx_storage::sha256::hex(&piece);
-    let mut o = Vec::new();
-    o.extend_from_slice(
-        format!(
-            "unit-load {} whole: {} lines, {} bytes, sha256 {}\n",
-            text(slug),
-            p.l.len(),
-            piece.len(),
-            text(&hash)
-        )
-        .as_bytes(),
-    );
-    o.extend_from_slice(
-        format!(
-            "legend: ~/ stands for unit#{}/ (ctx unit get prints the full address)\n\n",
-            text(slug)
-        )
-        .as_bytes(),
-    );
-    o.extend_from_slice(&piece);
-    out(&o);
-    let _ = std::io::stderr().write_all(&r.err);
-    if old > 0 {
-        line(&wire::cat(&[
-            b"WARNING: unit ",
-            slug,
-            b" holds ",
-            old.to_string().as_bytes(),
-            b" refs in an old form; ctx unit migrate ",
-            slug,
-            b" rewrites them",
-        ]));
-    }
-    let _ = std::io::stderr().write_all(&a.err);
-    0
 }
 
 /// The REF and REFS values a migration would still rewrite, counted as the retired migration's check mode

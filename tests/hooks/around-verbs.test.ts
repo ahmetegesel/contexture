@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
 import { hookFile, writeModule } from '../support/modules';
@@ -204,26 +203,5 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(r.stdout).not.toContain('LOAD COMPLETE');
     expect(r.stderr).toContain('hook blocked the point at load-pre: zb-block-test: hooks/10-fail.sh (rc=3)');
     expect(marker(sb)).toEqual(['FAIL zb-block-fail point=load-pre']);
-  });
-
-  it('HK-S11 [the-engine-r12, modules-r5]: the whole form fires no load point, carries no marker, and its size and hash cover a hook-free body', async () => {
-    const sb = copy();
-    const paged = await unit(sb, 'load', 'zz-unit', '1');
-    expect(paged.code).toBe(0);
-    expect(paged.stdout).toMatch(/^HOOK .*point=load-pre/m);
-    clearMarker(sb);
-    const blocked = await exec(CTX, ['unit', 'load', 'zz-unit', '1'], { cwd: sb, ...FAIL });
-    expect(blocked.code).toBe(1);
-    expect(marker(sb)).toContain('FAIL zb-block-fail point=load-pre');
-    clearMarker(sb);
-    const r = await unit(sb, 'load', 'zz-unit', '--whole');
-    expect(r.code).toBe(0);
-    expect(r.stdout).not.toMatch(/^HOOK /m);
-    expect(marker(sb)).toEqual([]);
-    const m = /^unit-load zz-unit whole: (\d+) lines, (\d+) bytes, sha256 ([0-9a-f]{64})\n/.exec(r.stdout)!;
-    const body = r.stdout.slice(r.stdout.indexOf('\n\n') + 2);
-    expect(Buffer.byteLength(body)).toBe(Number(m[2]));
-    expect(createHash('sha256').update(body).digest('hex')).toBe(m[3]);
-    expect(body).toContain('board zz-unit:');
   });
 });
