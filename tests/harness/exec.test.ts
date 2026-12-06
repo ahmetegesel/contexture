@@ -89,6 +89,12 @@ describe('exec env hygiene', () => {
     expect(hostPath('tests/drivers/reserved-keys.test.ts', 'win32')).toBe('tests\\drivers\\reserved-keys.test.ts');
     expect(hostPath('tests/drivers/reserved-keys.test.ts', 'darwin')).toBe('tests/drivers/reserved-keys.test.ts');
     expect(hostPath('/Users/a/contexture', 'linux')).toBe('/Users/a/contexture');
+    // a root keeps its own separator, so a drive root or the filesystem root round trips through
+    // the pair instead of collapsing to a bare drive or the empty string
+    expect(fileKey('/')).toBe('/');
+    expect(fileKey('D:\\')).toBe('D:/');
+    expect(fileKey(hostPath('D:/', 'win32'))).toBe('D:/');
+    expect(hostPath(fileKey('D:\\'), 'win32')).toBe('D:\\');
   });
 
   it('null check: the same instrument over the inherited env sees every planted leak, temp and cache included', () => {
