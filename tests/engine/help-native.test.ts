@@ -1,14 +1,11 @@
-import { cpSync, existsSync, readFileSync, realpathSync } from 'node:fs';
+import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { launch } from '../support/exec';
 import { verb, verbWith, writeModule } from '../support/modules';
-import { alive } from '../support/procs';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
 import { engineSandbox } from './fixture';
-import { CTX } from '../support/ctx';
 // the engine sandbox warns its broken fixture shapes on every dispatch; a row reads its own lines
 const own = (stderr: string): string =>
   stderr
@@ -287,5 +284,27 @@ describe.concurrent('the help surface hides the hook runner', () => {
     expect(readFileSync(join(sb, '.contexture/modules/az-hook-test/module'), 'utf8')).toContain('# hook: stamp hooks/10-stamp-a.sh');
     expect(readFileSync(join(sb, '.contexture/modules/az-hook-test/hooks/10-stamp-a.sh'), 'utf8')).not.toContain('# ctx-hook:');
     expect((await run(sb, ['_hooks', 'stamp', 'CTX_UNIT', 'u'])).stdout).toContain('HOOK az-stamp-a point=stamp');
+  });
+});
+
+// the help-from value check runs no hook, so it carries no POSIX facility and lives here rather
+// than in the marked shell-hook block: the marked file keeps only the cases that start a hook
+describe.concurrent('the help hook: a value other than code', () => {
+  let sb: string;
+  const table = (v: string, summary: string): string => `ctx hk ${v}: ${summary}\n\nusage:\n  ctx hk <verb>\n\nhelp:\n  the fixed line\n`;
+  beforeAll(() => {
+    sb = stage('posix', 'help-badval');
+    writeModule(sb, 'modules', 'hk', {
+      manifest: '# summary: the help hook fixture\n',
+      verbs: [verb('badval', 'an unknown value', 'printf "RAN\\n"', '# usage: ctx hk <verb>', '# help: the fixed line', '# help-from: file')],
+    });
+  });
+
+  it('[modules-r2]: any other help-from value is ignored with one stderr warning at help time, the verb never run, and nothing is warned at discovery', async () => {
+    const r = await run(sb, ['hk', 'badval', '-h']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, table('badval', 'an unknown value'), "ctx: hk badval: help-from 'file' is not code; the header table stands\n"]);
+    const listing = await run(sb, ['hk']);
+    expect([listing.code, listing.stderr]).toEqual([0, '']);
+    expect(listing.stdout).toMatch(/^ {2}badval +an unknown value$/m);
   });
 });

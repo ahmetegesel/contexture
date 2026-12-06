@@ -1,13 +1,11 @@
-import { cpSync, existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
 import { launch } from '../support/exec';
 import { verb, verbWith, writeModule } from '../support/modules';
 import { alive } from '../support/procs';
-import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
-import { engineSandbox } from './fixture';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('signals', 'exits');
@@ -98,13 +96,6 @@ describe.concurrent('the help hook: a verb declaring # help-from: code appends i
     expect([r.code, r.stdout, r.stderr]).toEqual([0, table('empty1', 'an empty hook'), '']);
   });
 
-  it('[modules-r2]: any other help-from value is ignored with one stderr warning at help time, the verb never run, and nothing is warned at discovery', async () => {
-    const r = await run(sb, ['hk', 'badval', '-h']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, table('badval', 'an unknown value'), "ctx: hk badval: help-from 'file' is not code; the header table stands\n"]);
-    const listing = await run(sb, ['hk']);
-    expect([listing.code, listing.stderr]).toEqual([0, '']);
-    expect(listing.stdout).toMatch(/^ {2}badval +an unknown value$/m);
-  });
 
   it('[the-engine-r7]: a hook past its 5 s wall clock bound is stopped with its process group well before its own 60 s sleep, the table stands with one warning, and no folder is left', async () => {
     const { result } = launch(CTX, ['hk', 'slow1', '-h'], { cwd: sb, timeout: 60_000 });
