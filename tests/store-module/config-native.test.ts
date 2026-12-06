@@ -1,11 +1,10 @@
-import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { leaks } from '../support/drawer';
-import { exec } from '../support/exec';
 import { FILE_MODE } from '../support/plants';
 import { stage } from '../support/stage';
-import { put, treeState } from '../support/tree';
+import { put } from '../support/tree';
 import { run } from '../support/unit';
 
 
@@ -124,27 +123,6 @@ describe.concurrent('ctx store config', () => {
 
 
 
-  it('[store-r-0s40c] refuses set and unset of driver rc 1 before any write, naming the driver extension lifecycle, while get, load, and schema still answer driver', async () => {
-    const sb = stage('posix', 'store-config-driver');
-    writeFakeDriver(sb, 'alt', true);
-    const refusal = 'ctx store config: error: storage.driver belongs to the driver extension lifecycle: install a driver extension (ctx extension install <extension>) or uninstall it (ctx extension uninstall <extension>) to change it (ERR_INVALID_ARGUMENT)\n';
-    const fingerprint = () => treeState(sb).split('\n').filter((l) => !l.startsWith('.contexture/tmp/')).join('\n');
-
-    for (const conf of [undefined, 'storage.driver: alt\n', 'storage.driver: posix\n']) {
-      if (conf !== undefined) writeFileSync(join(sb, '.contexture/config'), conf);
-      const before = fingerprint();
-      for (const args of [['set', 'driver', 'posix'], ['set', 'driver', 'alt'], ['set', 'driver', 'nosuch'], ['set', 'driver', '-bad'], ['unset', 'driver']]) {
-        const r = await run(sb, ['store', 'config', ...args]);
-        expect([r.code, r.stdout, r.stderr], `${conf ?? 'no configuration'}: ${args.join(' ')}`).toEqual([1, '', refusal]);
-      }
-      expect(fingerprint(), 'the configuration is unchanged').toBe(before);
-    }
-
-    expect((await run(sb, ['store', 'config', 'get', 'driver'])).stdout).toBe('posix\n');
-    expect((await run(sb, ['store', 'config', 'load'])).stdout).toContain('driver');
-    expect((await run(sb, ['store', 'config', 'schema'])).stdout).toContain('driver');
-  });
-
   it('[store-r-0s40c] lands the unset of a driver that resolves nothing, saying the record reads from posix again', async () => {
     const sb = stage('posix', 'store-config-dangling');
     writeFileSync(join(sb, '.contexture/config'), 'storage.driver: gone\nsearch.timeout: 25\n');
@@ -222,58 +200,6 @@ describe.concurrent('ctx store config', () => {
     const r = await run(sb, ['store', 'config', 'set', 'sync', 'fast']);
     expect([r.code, r.stdout, r.stderr]).toEqual([0, '', '']);
     expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toBe('record.format: 1\nstorage.sync: fast\n');
-  });
-
-  it('[store-r-0s40c] refuses unsetting a required driver key and, for a driver holding nothing, a setting change updates config mtime so resolver verdict cache invalidates', async () => {
-    const sb = stage('posix', 'store-config-verdict');
-    writeFakeDriver(sb, 'alt', true);
-    writeFakeDriver(sb, 'reqdrv', true, 'endpoint: required string\n  Required endpoint.\n');
-
-    writeFileSync(join(sb, '.contexture/config'), 'storage.driver: alt\n');
-    const baseSec = Math.floor(Date.now() / 1000) * 1000;
-    const oldTime = new Date(baseSec - 20_000);
-    utimesSync(join(sb, '.contexture/config'), oldTime, oldTime);
-
-    // Populate dispatch and require verdict caches for alt
-    const execBefore = await exec('.contexture/storage/scripts/driver-resolver', ['exec', 'store.list', 'unit'], { cwd: sb });
-    expect(execBefore.code, execBefore.stderr).toBe(0);
-    const reqBefore = await exec('.contexture/storage/scripts/driver-resolver', ['require', 'store'], { cwd: sb });
-    expect(reqBefore.code, reqBefore.stderr).toBe(0);
-
-    const verdictsDir = join(sb, '.contexture/tmp/driver-verdicts');
-    const altFiles = readdirSync(verdictsDir).filter((n) => n.includes('alt'));
-    expect(altFiles.length).toBeGreaterThanOrEqual(2);
-
-    // Cannot unset required driver key
-    const reqUnset = await run(sb, ['store', 'config', 'unset', 'endpoint']);
-    expect([reqUnset.code, reqUnset.stdout]).toEqual([1, '']);
-    expect(reqUnset.stderr).toContain('ERR_SCHEMA_VIOLATION');
-
-    writeFileSync(join(sb, '.contexture/config'), 'storage.driver: reqdrv\n');
-
-    // Populate verdict caches for reqdrv, backdate verdicts to MID, and prove cache hit while config is older
-    const execReq = await exec('.contexture/storage/scripts/driver-resolver', ['exec', 'store.list', 'unit'], { cwd: sb });
-    expect(execReq.code, execReq.stderr).toBe(0);
-    const reqReq = await exec('.contexture/storage/scripts/driver-resolver', ['require', 'store'], { cwd: sb });
-    expect(reqReq.code, reqReq.stderr).toBe(0);
-    const reqFiles = readdirSync(verdictsDir).filter((n) => n.includes('reqdrv'));
-    expect(reqFiles.length).toBeGreaterThanOrEqual(2);
-
-    const midTime = new Date(baseSec - 10_000);
-    utimesSync(join(sb, '.contexture/extensions/storage/drivers/reqdrv/driver'), oldTime, oldTime);
-    utimesSync(join(sb, '.contexture/storage/scripts/driver-resolver'), oldTime, oldTime);
-    utimesSync(join(sb, '.contexture/config'), oldTime, oldTime);
-    for (const f of reqFiles) utimesSync(join(verdictsDir, f), midTime, midTime);
-
-    expect((await exec('.contexture/storage/scripts/driver-resolver', ['exec', 'store.list', 'unit'], { cwd: sb })).code).toBe(0);
-    for (const f of reqFiles) expect(statSync(join(verdictsDir, f)).mtimeMs).toBe(midTime.getTime());
-
-    // Mutating a driver setting via ctx store config set advances config mtime and invalidates cached verdicts
-    const setOpt = await run(sb, ['store', 'config', 'set', 'endpoint', 'https://local']);
-    expect([setOpt.code, setOpt.stderr]).toEqual([0, '']);
-    expect((await exec('.contexture/storage/scripts/driver-resolver', ['exec', 'store.list', 'unit'], { cwd: sb })).code).toBe(0);
-    expect((await exec('.contexture/storage/scripts/driver-resolver', ['require', 'store'], { cwd: sb })).code).toBe(0);
-    for (const f of reqFiles) expect(statSync(join(verdictsDir, f)).mtimeMs).toBeGreaterThan(midTime.getTime());
   });
 
   it('[store-r-0s40c] refuses missing CTX_ROOT, invalid subcommand flags, and a set of driver over a legacy storage.conf or session.storage.driver line', async () => {

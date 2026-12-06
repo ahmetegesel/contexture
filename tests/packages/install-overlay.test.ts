@@ -1,10 +1,11 @@
 import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { addFile, addModule, extPath, install, installPkg, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
+import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { twinPkg } from '../support/twin';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
@@ -13,6 +14,26 @@ const sandbox = () => stage('posix', 'pkg-overlay');
 const files = (state: string): string => state.split('\n').filter((l) => !l.includes('/ ')).join('\n');
 
 describe.concurrent('extension-install: the overlay, the record, and the modes', () => {
+  it('[the-engine-r22, modules-r15, plugins-r1] installs only the extension tree, records paths, modes, and law fragments, and keeps the modes', async () => {
+    const sb = sandbox();
+    const pa = newPkg(sb, 'pkga');
+    addModule(pa, 'alpha', true);
+    addFile(pa, 'rhythms/alpha.md', 'the alpha rhythm');
+    const r = await installPkg(sb, pa);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('installed pkga');
+    for (const f of ['module', 'laws', 'data']) expect(existsSync(extPath(sb, `modules/alpha/${f}`))).toBe(true);
+    expect(isExec(extPath(sb, 'modules/alpha/scripts/hello'))).toBe(true);
+    expect(isExec(extPath(sb, 'modules/alpha/module'))).toBe(false);
+    for (const meta of ['AGENTS.workspace.md', 'README.md', 'docs/workspace/conventions.md', 'tests']) expect(existsSync(join(sb, meta))).toBe(false);
+    const rec = recordText(sb, 'pkga');
+    expect(rec).toContain('package pkga');
+    expect(rec).toContain('version 1.0.0');
+    expect(rec).toContain('file rwxr-xr-x ');
+    expect(rec).toContain('file rw-r--r-- ');
+    expect(rec).toContain('law .contexture/extensions/modules/alpha/laws');
+  });
+
   it.skipIf(ROOT_USER)('[the-engine-r22, modules-r15] a read-only extension root refuses rc2 and writes nothing; a writable one installs', async ({ onTestFinished }) => {
     const sb = sandbox();
     const ro = newPkg(sb, 'pkgro');
@@ -80,6 +101,15 @@ describe.concurrent('extension-install: the six package shapes', () => {
 
 
 
+
+  it('[modules-r16, plugins-r9, the-engine-r23] a driver extension records its kind, driver name, and storage format and lands the driver executable', { timeout: 900_000 }, async () => {
+    const sb = sandbox();
+    const p = twinPkg(sb, { name: 'shape-driver', driver: 'shapedrv', format: 4 });
+    expect((await install(sb, p)).code).toBe(0);
+    const rec = recordText(sb, 'shape-driver');
+    expect(rec).toContain('kind driver\ndriver shapedrv\nformat 4\n');
+    expect(isExec(extPath(sb, 'storage/drivers/shapedrv/driver'))).toBe(true);
+  });
 
   it('[modules-r16, plugins-r9] a filters-only package lands its filter part', async () => {
     const sb = sandbox();
