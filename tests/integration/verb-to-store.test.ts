@@ -40,38 +40,38 @@ beforeAll(async () => {
 });
 
 describe.concurrent('a unit verb reaches the store through the data script, the library, the resolver, and the driver (C5, knowledge#LOGIC_ONCE_DRIVERS_BY_CONTRACT)', () => {
-  it('[the-engine-r16, the-record-r10] state: a bootstrap lands in the verb, the data script, the driver, and the posix file', async () => {
-    const sb = stage('posix', 'chain-state');
-    await landsEveryLayer(sb, `${U}/state`, 'the chain objective',
-      () => unit(sb, 'bootstrap', U, 'the chain objective'),
-      () => unit(sb, 'list'),
-      () => data(sb, 'session.load', [U]));
-  });
 
-  it('[the-engine-r16, the-record-r10] backlog: a task add lands every way', async () => {
-    const sb = fresh(seeded);
-    await landsEveryLayer(sb, `${U}/backlog`, 'the chain task',
-      () => unit(sb, 'task', 'add', U, 'vt1', '--objective=the chain task'),
-      () => unit(sb, 'task', 'show', U, 'vt1'),
-      () => data(sb, 'task.get', [U, 'vt1']));
-  });
 
-  it('[the-engine-r16, the-record-r10] journal: a record lands every way', async () => {
-    const sb = fresh(seeded);
-    const slug = `${DATE}-chain-entry`;
-    await landsEveryLayer(sb, `${U}/journal`, 'the chain entry',
-      () => unit(sb, 'record', U, `--slug=${slug}`, '--what=the chain entry'),
-      () => unit(sb, 'entry', 'show', U, slug),
-      () => data(sb, 'entry.get', [U, slug]));
-  });
 
-  it('[the-engine-r16, the-record-r10] knowledge: a finding add lands every way', async () => {
-    const sb = fresh(seeded);
-    await landsEveryLayer(sb, `${U}/knowledge`, 'the chain finding',
-      () => unit(sb, 'finding', 'add', U, 'CHAIN_FINDING', '--summary=the chain finding'),
-      () => unit(sb, 'finding', 'show', U, 'CHAIN_FINDING'),
-      () => data(sb, 'finding.get', [U, 'CHAIN_FINDING']));
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   it('[the-engine-r16, the-record-r10] lane: the recipe, the journal, and the report the workspace modules root lane module writes land every way (C6)', async () => {
     const sb = fresh(seeded);

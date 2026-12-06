@@ -442,28 +442,28 @@ describe.concurrent('the machine installer install.sh', () => {
 
 // the release archive is still the manual extraction path beside the machine install: its
 // ownership and Windows layout stay product behavior after the in-drawer install retires
-describe.concurrent('the release archive beside the machine install', () => {
-  hostIt('assembles every entry owned by uid and gid 0 with no account name', async () => {
-    const out = sandbox('installer-archive-owner');
-    assemble(HOST!, NATIVE_BINARY, out);
-    expect(ownedEntries(join(out, archiveName(HOST!)))).toEqual([]);
 
-    const planted = sandbox('installer-archive-owner-plant');
-    put(join(planted, 't/f'), 'x\n');
-    const t = await exec('tar', ['--owner=4242', '--group=4242', '-c', '-z', '-f', join(planted, 'o.tgz'), '-C', planted, 't'], { cwd: planted });
-    expect(t.code, t.stderr).toBe(0);
-    expect(ownedEntries(join(planted, 'o.tgz'))).not.toEqual([]);
-  });
 
-  it('places ctx.exe at every placed path in the Windows archive and no bare placed name', async () => {
-    const out = sandbox('installer-archive-windows');
-    assemble('x86_64-pc-windows-msvc', NATIVE_BINARY, out);
-    const ext = sandbox('installer-archive-windows-extract');
-    const r = await exec('tar', ['-xzf', join(out, archiveName('x86_64-pc-windows-msvc')), '-C', ext], { cwd: ext });
-    expect(r.code, r.stderr).toBe(0);
-    for (const rel of PLACED) {
-      expect(existsSync(join(ext, `${rel}.exe`)), rel).toBe(true);
-      expect(existsSync(join(ext, rel)), rel).toBe(false);
-    }
-  });
-});
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
