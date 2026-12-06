@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
@@ -50,7 +51,10 @@ describe('a storage tool whose stdout reader is gone ends by SIGPIPE, its scratc
     expect(left(join(sb, '.contexture/tmp'), 'bt.')).toEqual([]);
   });
 
-  it('store-clear count under a caller that blocks SIGPIPE: the signal stays blocked, the answer fails as a write, rc 0, its scratch removed', async () => {
+  // Windows has no SIGPIPE to block: the blocked caller there dies at 141 like the default
+  // case, so the write-error answer is a POSIX signal limit and the case skips by name
+  const { it: signalIt } = caseSkip(CASE_SKIP_REASONS.signals);
+  signalIt('store-clear count under a caller that blocks SIGPIPE: the signal stays blocked, the answer fails as a write, rc 0, its scratch removed', async () => {
     const sb = stage('posix', 'pipe-clear-blocked');
     const r = await intoBrokenStdout(sb, 'store-clear', ['count', 'store'], {}, BLOCKED_BROKEN_STDOUT);
     expect([r.code, r.stderr]).toEqual([0, '']);

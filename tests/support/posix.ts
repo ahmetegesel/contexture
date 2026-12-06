@@ -109,8 +109,11 @@ export function posixOnly(...kinds: PosixKind[]): { describe: typeof describe; i
 export const CASE_SKIP_REASONS = {
   sh: POSIX_REASONS.sh,
   awk: 'system awk',
+  signals: POSIX_REASONS.signals,
   extensions: 'the shipped extension is a shell extension, out of scope on Windows',
   argv: 'Windows argv is UTF-16; arbitrary bytes need stdin',
+  trailingDot: 'NTFS cannot store a trailing-dot name',
+  searchFanout: 'the search fan-out needs about 1,300 process starts per case, past the Windows case bound',
 } as const;
 
 export type CaseSkipReason = (typeof CASE_SKIP_REASONS)[keyof typeof CASE_SKIP_REASONS];

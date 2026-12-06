@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { DATE, mk, ok, plantUnit, rec } from '../support/record';
 import { ROOT } from '../support/root';
 import { fresh, seed } from '../support/snapshot';
@@ -80,8 +81,12 @@ describe.concurrent('ctx unit search byte identity over the fixtures (posix)', (
     sb0 = await seed(searchUnits, 'posix', 'search-identity');
   });
 
+  // the byte-identity matrix is the search fan-out's cost: 162 searches at about 1,300 process
+  // starts per case, which the Windows runner's process start cannot finish inside the case
+  // bound; the POSIX suite keeps every case, and a cheaper fan-out is a design change
+  const { it: searchIt } = caseSkip(CASE_SKIP_REASONS.searchFanout);
   for (const [qname, query] of QUERIES) {
-    it(`[the-record-r13] the ${qname} query answers byte for byte as pinned, in every form, text and --json`, async () => {
+    searchIt(`[the-record-r13] the ${qname} query answers byte for byte as pinned, in every form, text and --json`, async () => {
       const sb = fresh(sb0);
       const cases = FORMS.flatMap(([fname, flags, env]) =>
         [false, true].map((json) => ({ name: `${qname}/${fname}/${json ? 'json' : 'text'}`, args: ['unit', 'search', query, ...flags, ...(json ? ['--json'] : [])], env })),

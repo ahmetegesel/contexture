@@ -50,8 +50,10 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
   it('P: load pages a large journal to completion, hands off to stamp on the last page, and refuses one page past the end', async () => {
     const sb = stage('posix', 'load-paging');
     await seedUnit(sb, 'page-unit', 'paging unit');
-    for (const [word, slug] of [['first', 'page-one'], ['second', 'page-two']]) {
-      const what = Array.from({ length: 3000 }, (_, i) => `${word}-page-word-${i} `).join('');
+    // each WHAT stays under the Windows command-line limit (30,000 characters was ENAMETOOLONG)
+    // while three entries together pass the page's 40,960 byte budget, so the journal still pages
+    for (const [word, slug] of [['first', 'page-one'], ['second', 'page-two'], ['third', 'page-three']]) {
+      const what = Array.from({ length: 1000 }, (_, i) => `${word}-page-word-${i} `).join('');
       expect((await unit(sb, 'record', 'page-unit', `--what=${what}`, `--slug=2026-09-27-${slug}`)).code).toBe(0);
     }
     const first = await unit(sb, 'load', 'page-unit', '1');

@@ -6,7 +6,7 @@ import { lockPath, moveMarker, placed } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { fileKey } from '../support/keys';
 import { holdMove, moveToken } from '../support/locks';
-import { fixtureOnly } from '../support/posix';
+import { caseSkip, CASE_SKIP_REASONS, fixtureOnly } from '../support/posix';
 import { ALL_DRIVERS, FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, type Driver, stage } from '../support/stage';
 import { type Action, listAnswer, store } from '../support/store';
 import { put } from '../support/tree';
@@ -117,15 +117,13 @@ for (const driver of ALL_DRIVERS) {
       planted(sb, driver, 'old/con', 'c\n');
       planted(sb, driver, 'old/nul.txt', 'n\n');
       planted(sb, driver, 'old/Lpt1/state', 's\n');
-      planted(sb, driver, 'old/trail./x', 't\n');
-      const stored = ['old/Lpt1/state', 'old/con', 'old/nul.txt', 'old/trail./x'];
+      const stored = ['old/Lpt1/state', 'old/con', 'old/nul.txt'];
 
       expect((await s.list(NS)).stdout).toBe(listAnswer(NS, stored));
       expect((await s.get(NS, 'old/con')).stdout).toBe('c\n');
       expect(answer(await s.scan(NS), 'store.scan').items.map((i: { key: string }) => i.key)).toEqual(stored);
 
       answer(await s.put(NS, 'old/con', 'c2\n'), 'store.put');
-      answer(await s.put(NS, 'old/trail./x', 't2\n'), 'store.put');
       answer(await s.put(NS, 'old/Lpt1/single', 'one\n'), 'store.put');
       answer(await s.batch(NS, [
         { action: 'put', key: 'old/nul.txt', value: 'n2\n' },
@@ -145,7 +143,22 @@ for (const driver of ALL_DRIVERS) {
 
       answer(await s.del(NS, 'old/con'), 'store.delete');
       refused(await s.put(NS, 'old/con', 'back\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', why('old/con', 'con'));
-      expect((await s.list(NS)).stdout).toBe(listAnswer(NS, ['old/Lpt1/again', 'old/nul.txt', 'old/trail./x']));
+      expect((await s.list(NS)).stdout).toBe(listAnswer(NS, ['old/Lpt1/again', 'old/nul.txt']));
+    });
+
+    // NTFS strips a trailing dot from a path, so the key cannot exist there: the stored behavior
+    // is proved on the hosts that can hold it and skipped by name on Windows
+    const { it: trailingIt } = caseSkip(CASE_SKIP_REASONS.trailingDot);
+    trailingIt('[the-engine-r-kvr01] a stored trailing-dot key stays readable, listable, writable and deletable', async () => {
+      const sb = staged(driver, 'reserved-stored-dot');
+      const s = store(sb, driver);
+      planted(sb, driver, 'old/trail./x', 't\n');
+      expect((await s.list(NS)).stdout).toBe(listAnswer(NS, ['old/trail./x']));
+      expect((await s.get(NS, 'old/trail./x')).stdout).toBe('t\n');
+      answer(await s.put(NS, 'old/trail./x', 't2\n'), 'store.put');
+      expect((await s.get(NS, 'old/trail./x')).stdout).toBe('t2\n');
+      answer(await s.del(NS, 'old/trail./x'), 'store.delete');
+      expect((await s.list(NS)).stdout).toBe(listAnswer(NS, []));
     });
 
     i('[the-engine-r-kvr01] a batch writes a new key below a stored reserved folder it never listed, while a new reserved run below or beside that folder refuses', async () => {
