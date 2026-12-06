@@ -151,4 +151,19 @@ describe.concurrent('the store check --leftovers: what the store\'s storage hold
 
 
 
+  it('[store-r6, the-engine-r-swp01] a name holding a newline is named by its own kind, and the sweep refuses it, the dry run too, moving nothing', async () => {
+    const sb = sandbox();
+    const root = join(sb, '.contexture/store');
+    writeFileSync(join(root, 'bad\nname'), 'abc');
+    writeFileSync(join(root, 'stray.txt'), 'five!');
+    const probe = await store(sb, ['check', '--leftovers']);
+    expect([probe.code, probe.stdout]).toEqual([1, 'root: stray files: 1 (5 bytes)\nroot: names holding a newline: 1 (3 bytes)\n']);
+    for (const flags of [['--dry-run'], [], ['--delete']]) {
+      const r = await store(sb, ['check', '--leftovers', '--sweep', ...flags]);
+      expect([r.code, r.stdout, r.stderr], flags.join(' ')).toEqual([2, '', "store check: error: 1 entry whose name holds a newline lies in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first) (ERR_STORAGE_READ)\n"]);
+    }
+    expect(readFileSync(join(root, 'bad\nname'), 'utf8')).toBe('abc');
+    expect(readFileSync(join(root, 'stray.txt'), 'utf8')).toBe('five!');
+  });
+
 });

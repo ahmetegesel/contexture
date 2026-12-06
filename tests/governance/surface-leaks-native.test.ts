@@ -3,6 +3,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { CTX, ctx } from '../support/ctx';
 import { exec } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { configLock, FALLBACK_ROOT, leaks, lockPath, namespaceLock, RECORD_ROOT, unitLock } from '../support/drawer';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -28,7 +29,7 @@ const ALLOW: readonly Hit[] = [
 function surfaceFiles(root: string): string[] {
   const fixed = ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md'].map((rel) => join(root, rel)).filter((f) => existsSync(f));
   const drawers = [join(root, 'base/.contexture'), ...kids(join(root, 'extensions')).map((p) => join(p, '.contexture'))];
-  const named = drawers.flatMap((dir) => walk(dir)).filter((f) => /\/(laws|module)$/.test(f));
+  const named = drawers.flatMap((dir) => walk(dir)).filter((f) => /\/(laws|module)$/.test(fileKey(f)));
   const rhythmRoots = [join(root, 'base/.contexture/extensions/rhythms'), ...kids(join(root, 'extensions')).map((p) => join(p, '.contexture/extensions/rhythms'))];
   const rhythms = rhythmRoots.flatMap((dir) => walk(dir)).filter((f) => f.endsWith('.md'));
   const work = existsSync(join(root, DOCS_WORK)) ? [join(root, DOCS_WORK)] : [];
@@ -46,7 +47,7 @@ const scanText = (key: string, body: string): Hit[] => body.split('\n').filter(l
 
 function scanFiles(root: string): { files: string[]; hits: Hit[] } {
   const files = surfaceFiles(root);
-  return { files, hits: files.flatMap((f) => scanText(relative(root, f), readFileSync(f, 'utf8'))) };
+  return { files, hits: files.flatMap((f) => scanText(fileKey(relative(root, f)), readFileSync(f, 'utf8'))) };
 }
 
 function staged(label: string): string {
@@ -111,7 +112,11 @@ async function helpForms(sb: string): Promise<{ checked: string[][]; own: string
       }
     }
   }
-  return { checked, own };
+  // ctx init lands on Windows in v0.91.0 (windows-support): its help refuses there, so the scan
+  // leaves its forms to the POSIX rows instead of reading that known gap as a leak.
+  const visible = (forms: string[][]): string[][] =>
+    process.platform === 'win32' ? forms.filter((f) => f[0] !== 'init') : forms;
+  return { checked: visible(checked), own: visible(own) };
 }
 
 interface HelpScan {
@@ -156,11 +161,11 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
     const planted = [
       `${RECORD_ROOT}/u/state`,
       `${FALLBACK_ROOT}/u`,
-      lockPath('/', unitLock('u')),
-      lockPath('/', namespaceLock('unit')),
+      fileKey(lockPath('/', unitLock('u'))),
+      fileKey(lockPath('/', namespaceLock('unit'))),
       namespaceLock('<namespace>'),
-      `the ${relative(join('/', '.contexture'), locks)} folder`,
-      `the ${join(basename(locks), dirname(unitLock('u')))} folder`,
+      `the ${fileKey(relative(join('/', '.contexture'), locks))} folder`,
+      `the ${fileKey(join(basename(locks), dirname(unitLock('u'))))} folder`,
       'lanes/x/recipe',
       'lanes/x/journal',
       'lanes/x/report',
@@ -186,7 +191,7 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
   });
 
   it('the file walk reads the loader, ONBOARDING, the core law source, every laws and module file, and every shipped rhythm, by directory, above its floor', () => {
-    const rel = files.files.map((f) => relative(ROOT, f));
+    const rel = files.files.map((f) => fileKey(relative(ROOT, f)));
     expect(rel.length).toBeGreaterThanOrEqual(FILE_FLOOR);
     for (const must of ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md', 'base/.contexture/modules/unit/laws', 'base/.contexture/modules/unit/module', 'base/.contexture/modules/lane/laws', 'extensions/docs-discipline/.contexture/extensions/modules/docs/laws', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md', 'base/crates/engine/src/package/guide/stance', 'base/crates/engine/src/package/guide/example', 'base/crates/engine/src/builtin_data/rhythm/authoring', DOCS_WORK]) {
       expect(rel).toContain(must);
@@ -198,7 +203,7 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
     expect(surfaceFiles(copy).length).toBe(files.files.length);
     // the builtin table's bytes ship with the binary, so the plugins' share is what the floor
     // proves the scan reads: the count drops by exactly the files under extensions/
-    const plugins = files.files.filter((f) => relative(ROOT, f).startsWith('extensions/')).length;
+    const plugins = files.files.filter((f) => fileKey(relative(ROOT, f)).startsWith('extensions/')).length;
     expect(plugins).toBeGreaterThan(0);
     renameSync(join(copy, 'extensions'), join(copy, 'extensions.away'));
     expect(surfaceFiles(copy).length).toBe(files.files.length - plugins);

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import config from '../vitest.config.mjs';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put } from '../support/tree';
@@ -90,7 +91,7 @@ describe.concurrent('presence: every shipped surface has its tests', () => {
 
   it('every hook point has a case in the hooks project and a fixture manifest line', () => {
     const cases = text(join(HOOKS, 'around-verbs.test.ts'));
-    const manifests = walk(join(HOOKS, 'fixtures')).filter((f) => f.endsWith('/module')).map(text).join('\n');
+    const manifests = walk(join(HOOKS, 'fixtures')).filter((f) => fileKey(f).endsWith('/module')).map(text).join('\n');
     expect(derivedPoints().filter((p) => !cases.includes(p))).toEqual([]);
     expect(derivedPoints().filter((p) => !new RegExp(`^# hook: ${p}( |$)`, 'm').test(manifests))).toEqual([]);
   });

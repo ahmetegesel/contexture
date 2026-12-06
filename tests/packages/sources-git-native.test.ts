@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, describe, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { recordPath, recordText, uninstall } from '../support/packages';
@@ -68,7 +69,9 @@ function makeRepo(sb: string, name: string): Repo {
   const repo: Repo = {
     src,
     bare: bareRepo,
-    url: `file://${bareRepo}`,
+    // a file URL is the host's path with forward slashes: pathToFileURL spells a Windows drive
+    // as file:///D:/..., where the old file://D:\... was not a URL git could resolve
+    url: pathToFileURL(bareRepo).href,
     env,
     sha: (rev = 'HEAD') => git(['rev-parse', `${rev}^{commit}`]).trim(),
     commit: (msg) => {

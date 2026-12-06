@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { ctx } from '../support/ctx';
+import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
@@ -64,8 +65,10 @@ const FLOOR_FILES = 60;
 const FLOOR_CTX = 120;
 const FLOOR_CHANGELOG = 20;
 
-const SKIP = (path: string): boolean =>
-  /\/\.contexture\/(ctx|ctx\.exe)$/.test(path) || /\/\.contexture\/tmp(\/|$)/.test(path) || /\/node_modules(\/|$)/.test(path);
+const SKIP = (path: string): boolean => {
+  const key = fileKey(path);
+  return /\/\.contexture\/(ctx|ctx\.exe)$/.test(key) || /\/\.contexture\/tmp(\/|$)/.test(key) || /\/node_modules(\/|$)/.test(key);
+};
 
 type Scan = {
   counts: Record<string, number>;
@@ -114,7 +117,7 @@ function scan(root: string, drop: readonly string[] = [], rows = ROW_ALLOW): Sca
     out.counts[name] = files.length;
     out.files += files.length;
     for (const file of files) {
-      const rel = relative(root, file);
+      const rel = fileKey(relative(root, file));
       const lines = file.endsWith('.rs') ? rustBody(file) : text(file).split('\n');
       lines.forEach((raw, i) => {
         const line = raw.replace(/\r$/, '');

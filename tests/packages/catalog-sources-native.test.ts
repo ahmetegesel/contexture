@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { recordPath, recordText } from '../support/packages';
 import { FILE_MODE } from '../support/plants';
 import { ROOT } from '../support/root';
@@ -71,7 +73,9 @@ function makeRepo(sb: string, name: string): Repo {
   return {
     src,
     bare: bareRepo,
-    url: `file://${bareRepo}`,
+    // a file URL is the host's path with forward slashes: pathToFileURL spells a Windows drive
+    // as file:///D:/..., where the old file://D:\... was not a URL git could resolve
+    url: pathToFileURL(bareRepo).href,
     env,
     sha: (rev = 'HEAD') => git(['rev-parse', `${rev}^{commit}`]).trim(),
     commit: (msg) => {
@@ -592,7 +596,7 @@ describe('extension search and info: every catalog, the cache, and the fetch', (
     mkdirSync(join(cat, 'bad'), { recursive: true });
     put(join(cat, 'bad', 'manifest'), 'not a manifest\n');
     put(join(cat, 'catalog'), 'pkg ./../outside/pkg An escaping source\nbad ./bad A malformed manifest\n');
-    put(confPath(sb), `catalog.official: none\ncatalog.local: ${cat}\n`);
+    put(confPath(sb), `catalog.official: none\ncatalog.local: ${fileKey(cat)}\n`);
     const env = { CTX_CACHE: cache(sb) };
     const s = await run(sb, ['extension', 'search'], env);
     expect([s.code, s.stderr]).toEqual([0, '']);

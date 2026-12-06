@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { extPath, newPkg, writeManifest } from '../support/packages';
 import { FILE_MODE } from '../support/plants';
 import { stage } from '../support/stage';
@@ -109,7 +110,7 @@ describe.concurrent('the declared program check at install', () => {
     expect(r.code, r.stderr).toBe(0);
     const built = JSON.parse(readFileSync(join(sb, 'module-hook.json'), 'utf8')) as Record<string, string>;
     expect(built.module).toBe('nodemod');
-    expect(built.dir).toBe(join(realpathSync(sb), '.contexture/extensions/modules/nodemod'));
+    expect(fileKey(built.dir!)).toBe(fileKey(join(realpathSync(sb), '.contexture/extensions/modules/nodemod')));
     expect(built.name).toBe('nodemod');
     expect(built.stdin).toBe('');
   });

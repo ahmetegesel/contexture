@@ -36,9 +36,12 @@ function folderPkg(sb: string, name: string, module: string): string {
 }
 
 function tgz(dir: string): Buffer {
-  const out = join(dirname(dir), `${basename(dir)}.tar.gz`);
-  execFileSync('tar', ['-czf', out, '-C', dirname(dir), basename(dir)]);
-  return readFileSync(out);
+  // GNU tar reads a drive-prefixed argument as a remote host, so the archive is named relative
+  // to its own folder and the folder is tar's -C. POSIX writes the same archive.
+  const base = dirname(dir);
+  const out = `${basename(dir)}.tar.gz`;
+  execFileSync('tar', ['-czf', out, '-C', '.', basename(dir)], { cwd: base });
+  return readFileSync(join(base, out));
 }
 
 type Entry = { name: string; type?: '0' | '2'; body?: string; target?: string };

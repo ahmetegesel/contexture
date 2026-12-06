@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { exec } from '../support/exec';
 import { NATIVE_BINARY, PLACED } from '../support/native';
@@ -12,7 +12,10 @@ describe.concurrent('the release archive beside the machine install', () => {
     const out = sandbox('installer-archive-windows');
     assemble('x86_64-pc-windows-msvc', NATIVE_BINARY, out);
     const ext = sandbox('installer-archive-windows-extract');
-    const r = await exec('tar', ['-xzf', join(out, archiveName('x86_64-pc-windows-msvc')), '-C', ext], { cwd: ext });
+    // The archive name and the extract folder both pass through tar as paths without a colon:
+    // GNU tar reads a drive-prefixed argument as a remote host, so the archive is named relative
+    // to its own folder. POSIX reads the same bytes.
+    const r = await exec('tar', ['-xzf', archiveName('x86_64-pc-windows-msvc'), '-C', relative(out, ext)], { cwd: out });
     expect(r.code, r.stderr).toBe(0);
     for (const rel of PLACED) {
       expect(existsSync(join(ext, `${rel}.exe`)), rel).toBe(true);

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
+import { driverPath } from '../support/driver';
 import { exec, type Run } from '../support/exec';
 import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
@@ -237,7 +238,7 @@ describe.concurrent('the extension declaration in the workspace configuration', 
     expect(r.stderr).toContain('nosuchdriver');
     writeFileSync(conf(sb), 'extension.pkg-z: ./catalog/pkg-z --as=z=y\nstorage.driver: posix\n');
     const ok = await exec('.contexture/storage/scripts/driver-resolver', ['resolve'], { cwd: sb });
-    expect([ok.code, ok.stdout.trim()]).toEqual([0, expect.stringMatching(/\/drivers\/posix\/driver$/)]);
+    expect([ok.code, ok.stdout.trim()]).toEqual([0, driverPath(sb, 'posix')]);
   });
 });
 
