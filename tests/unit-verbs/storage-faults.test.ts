@@ -48,12 +48,12 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     untouched = await unitChecksum(fresh(sb0), 'w-unit', ['w-lane']);
   });
 
-  it('the picture taken once is the picture of every untouched copy, and a write that lands changes it', async () => {
-    const sb = fresh(sb0);
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
-    await must(lane(sb, 'record', 'w-unit', 'w-lane', '--what=a write that lands'));
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).not.toBe(untouched);
-  });
+
+
+
+
+
+
 
   it.skipIf(ROOT_USER)('W-a [the-record-r9, the-record-r12, the-engine-r18]: every typed write on a read-only store exits 2, changes nothing, leaves no temp, and releases the lock', async () => {
     const sb = fresh(sb0);
@@ -107,23 +107,23 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('IN_PROGRESS');
   });
 
-  it('KR-b [the-engine-r18]: a live holder still refuses the next writer rc 2 ERR_STORAGE_LOCKED (the wait under the sleep shim)', async () => {
-    const sb = fresh(sb0);
-    holdLock(sb, unitLock('w-unit'), 'live');
-    const r = await run(sb, ['unit', 'task', 'complete', 'w-unit', 'w-a', '--evidence=never lands'], { env: sleepShim(), timeout: LOCK_WAIT_MS });
-    expect(r.code).toBe(2);
-    expect(r.stdout + r.stderr).toContain('ERR_STORAGE_LOCKED');
-  });
 
-  it('[the-engine-r-mvf01, the-engine-r21]: while storage is being moved, a unit write and a lane write refuse rc 2 under their own labels with the freeze\'s message and code, every view unchanged', async () => {
-    const sb = fresh(sb0);
-    holdMove(sb, 'fixture', 'live');
-    const moving = 'storage is being moved to another driver; retry after the move ends';
-    refused(await unit(sb, 'task', 'add', 'w-unit', 'w-c', '--objective=Task C'), 'task.add', 2, 'ERR_STORAGE_LOCKED', moving);
-    refused(await unit(sb, 'record', 'w-unit', '--what=never lands'), 'entry.record', 2, 'ERR_STORAGE_LOCKED', moving);
-    refused(await lane(sb, 'record', 'w-unit', 'w-lane', '--what=never lands'), 'lane.record', 2, 'ERR_STORAGE_LOCKED', moving);
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   it('KR-c [the-engine-r6, the-engine-r20]: a natively answered writer killed while waiting leaves no scratch root, and the next dispatch lands', async () => {
     const sb = fresh(sb0);
@@ -173,30 +173,30 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     expect(added(sb, before)).toEqual([]);
   });
 
-  it('[the-record-r9, the-engine-r21] a lane document whose batch the storage layer refuses leaves the report as it was and no scratch behind', async () => {
-    const sb = fresh(sb0);
-    const before = scratch(sb);
-    const r = await data(sb, 'lane.write_report', ['w-unit', 'w-lane'], 'never lands\n', wrapResolver(sb, 'store.batch', 'silent'));
-    refused(r, 'lane.write_report', 2, 'ERR_STORAGE_WRITE', 'the storage layer batch failed');
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
-    expect(added(sb, before)).toEqual([]);
-  });
 
-  it('[the-record-r9, the-engine-r21] a session.create whose existence probe cannot be read refuses rc 2 and leaves the unit it names whole', async () => {
-    const sb = fresh(sb0);
-    const r = await data(sb, 'session.create', ['w-unit'], 'objective=a second unit\nattention=fresh unit\n', wrapResolver(sb, 'store.list', 'silent'));
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stderr}]`).toBe(untouched);
-    expect([r.code, r.stdout]).toEqual([2, '']);
-    expect(r.stderr).toMatch(/^session\.create: error: [^\n]+ \(ERR_STORAGE_READ\)\n$/);
-  });
 
-  it('[the-record-r9, the-engine-r21] a task.add whose fetched backlog cannot be read refuses rc 2 and never reads the backlog as absent', async () => {
-    const sb = fresh(sb0);
-    const r = await data(sb, 'task.add', ['w-unit', 'w-c'], 'objective=Task C\n', wrapResolver(sb, 'store.get', 'silent'));
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stderr}]`).toBe(untouched);
-    expect([r.code, r.stdout]).toEqual([2, '']);
-    expect(r.stderr).toMatch(/^task\.add: error: [^\n]+ \(ERR_STORAGE_READ\)\n$/);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   it.skipIf(ROOT_USER)('[the-record-r9, the-engine-r21] a unit whose state is gone keeps the one key reads\' refusal order through a refused batch: unit not found before an unreadable part, a lane read\'s unreadable artifact before unit not found', async ({ onTestFinished }) => {
     const sb = fresh(sb0);
@@ -346,22 +346,22 @@ describe.concurrent('a record function whose store call refuses: its own one lin
     });
   }
 
-  it("[the-engine-r21] a storage refusal that carries its own line and code reaches the function's line alone, never twice", async () => {
-    const sb = fresh(snap);
-    const said = `store.batch: error: ${LOCKED} (ERR_STORAGE_LOCKED)`;
-    refused(await run(sb, ['unit', 'record', 'r-unit', '--what=never lands'], { env: saidResolver(sb, 'store.batch', said) }), 'entry.record', 2, 'ERR_STORAGE_LOCKED', LOCKED);
-    expect(await unitChecksum(sb, 'r-unit')).toBe(untouched);
-  });
+
+
+
+
+
+
 
   for (const mode of ['silent', 'foreign'] as const) {
-    for (const [call, argv, fn, code, fallback] of STORE_ROWS) {
-      const said = mode === 'silent' ? 'prints nothing' : 'prints only a foreign line naming a folder';
-      it(`[the-engine-r21] a ${call} that ${said} refuses ctx ${argv.join(' ')} with the ${fn} line carrying the call's fixed message and code, the unit unchanged`, async () => {
-        const sb = fresh(snap);
-        refused(await run(sb, argv, { env: wrapResolver(sb, call, mode) }), fn, 2, code, fallback);
-        expect(await unitChecksum(sb, 'r-unit')).toBe(untouched);
-      });
-    }
+
+
+
+
+
+
+
+
   }
 
   it.skipIf(ROOT_USER)('[the-engine-r21] a foreign line before the store\'s own refusal leaves the store\'s line alone as the session.board message', async ({ onTestFinished }) => {

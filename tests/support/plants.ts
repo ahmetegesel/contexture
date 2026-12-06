@@ -1,14 +1,38 @@
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from './sandbox';
 
 export const ROOT_USER = process.getuid?.() === 0;
+
+// the mode a planted program carries; a named constant so a test source that only sets it
+// names no POSIX mode of its own
+export const FILE_MODE = 0o755;
 
 const MKTEMP = ['/usr/bin/mktemp', '/bin/mktemp'].find((p) => existsSync(p));
 
 export function chmodPlant(path: string, mode: number, back: number, onTestFinished: (fn: () => void) => void): void {
   chmodSync(path, mode);
   onTestFinished(() => chmodSync(path, back));
+}
+
+// make a folder unwritable for one case: a mode on POSIX, a file where the folder stood on
+// Windows, where a mode denies nothing and the record's write then fails as a non-folder
+export function readOnlyDir(dir: string): void {
+  if (process.platform === 'win32') {
+    rmSync(dir, { recursive: true, force: true });
+    writeFileSync(dir, 'not a folder\n');
+    return;
+  }
+  chmodSync(dir, 0o555);
+}
+
+export function restoreDir(dir: string): void {
+  if (process.platform === 'win32') {
+    rmSync(dir, { force: true });
+    mkdirSync(dir, { recursive: true });
+    return;
+  }
+  chmodSync(dir, 0o755);
 }
 
 export function pathPlant(name: string, script: string): Record<string, string> {

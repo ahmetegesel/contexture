@@ -1,15 +1,13 @@
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, expect } from 'vitest';
+import { beforeAll, expect, describe, it } from 'vitest';
 import { FALLBACK_ROOT, leaks, namespaceLock, RECORD_ROOT, unitLock } from '../support/drawer';
 import type { Run } from '../support/exec';
 import { holdLock, sleepShim } from '../support/locks';
-import { ROOT_USER } from '../support/plants';
+import { readOnlyDir, restoreDir, ROOT_USER } from '../support/plants';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { lane, laneFlags, must, run } from '../support/unit';
-import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
 
 
 const D = '2026-09-27';
@@ -136,9 +134,9 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
         release();
       }
       if (!ROOT_USER) {
-        chmodSync(join(rb, RECORD_ROOT, 'ru'), 0o555);
+        readOnlyDir(join(rb, RECORD_ROOT, 'ru'));
         await R('a read only unit folder', U('record', 'ru', '--what=the read only write'));
-        chmodSync(join(rb, RECORD_ROOT, 'ru'), 0o755);
+        restoreDir(join(rb, RECORD_ROOT, 'ru'));
       }
       await R('a unit in both roots', U('record', 'rl', '--what=the write to both roots'));
     };
@@ -270,6 +268,12 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
   it('[the-record-r14] no row prints a record root, the database, the lock layout, a lane artifact path, an artifact file name, or a module implementation path', () => {
     expect(hitsOf(rows)).toEqual([]);
   });
+
+
+
+
+
+
 
   it('[the-record-r14] every refusal row, a missing entity per verb family, a write under a held unit lock and under a held namespace lock, a write into a read only unit folder, a write to a unit in both roots, and a hand switch of the storage driver by set and by unset, answers rc not 0 with a line and prints no record storage', () => {
     expect(refusals.length).toBeGreaterThanOrEqual(ROOT_USER ? 17 : 18);
