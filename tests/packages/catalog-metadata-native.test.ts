@@ -2,13 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, expect } from 'vitest';
+import { beforeAll, expect, describe, it } from 'vitest';
+import { FILE_MODE } from '../support/plants';
 import { put } from '../support/tree';
 import { exec, type Run } from '../support/exec';
 import { stage } from '../support/stage';
 import { CTX } from '../support/ctx';
-import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
 
 
 // The selection side reads one catalog file: a shallow, blobless partial clone at the catalog's
@@ -117,7 +116,7 @@ function writeExt(root: string, name: string, version = '1.0.0'): void {
     join(root, '.contexture', 'extensions', 'modules', name, 'module'),
     `# summary: the ${name} module\n# version: ${version}\n# command: hello scripts/hello\n`,
   );
-  put(join(root, '.contexture', 'extensions', 'modules', name, 'scripts', 'hello'), '#!/bin/sh\necho hello\n', 0o755);
+  put(join(root, '.contexture', 'extensions', 'modules', name, 'scripts', 'hello'), '#!/bin/sh\necho hello\n', FILE_MODE);
 }
 
 // The object names and kinds a clone's own object database holds; a partial clone lists only what

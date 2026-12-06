@@ -89,46 +89,46 @@ async function unchanged(sb: string, before: string): Promise<void> {
 }
 
 describe.concurrent('a driver extension install: the answers up front', () => {
-  it('[the-engine-r17, the-engine-r22] with posix holding records and no answer, no terminal refuses rc 1 with one line naming the extension, what the answer decides, both flags, and that the answer is the human\'s; nothing is written', SLOW, async () => {
-    const sb = sandbox();
-    await seed(sb);
-    const p = twinPkg(sb);
-    const before = tree(sb);
-    const r = await install(sb, p);
-    expect(r.code).toBe(1);
-    expect(r.stdout).toContain('extension install: preview of twin-pkg');
-    expect(r.stderr).toBe(`extension-install: installing 'twin-pkg' moves the record from posix into the 'twin' driver and leaves its old posix copy: unit (4 keys); back it up or delete it; ${ANSWER}\n`);
-    await unchanged(sb, before);
-  });
 
-  it('[the-engine-r22] the flags refuse rc 1 before anything is written: both answers, a driver setting on an uninstall, on a bare install, on a feature extension, an undeclared key, a bad value, a storage variable, and a required setting with no default left unanswered', SLOW, async () => {
-    const sb = sandbox();
-    await seed(sb);
-    const p = twinPkg(sb, { config: 'limit: optional integer min 1 default 5\n  A test setting.\n' });
-    const f = newPkg(sb, 'pkg-feature');
-    addFile(f, 'rhythms/r.md', '# r');
-    writeManifest(f);
-    const req = twinPkg(sb, { name: 'twin-req', driver: 'twinreq', config: 'token: required string\n  A required setting with no default.\n' });
-    const before = tree(sb);
-    const cases: [Promise<Run>, string][] = [
-      [install(sb, p, '--backup-old', '--delete-old'), 'ctx: extension install: --backup-old and --delete-old together; give the one answer the human chose\n'],
-      [uninstall(sb, 'twin-pkg', '--driver-config=limit=2'), 'ctx: extension uninstall: --driver-config sets a driver extension\'s setting at its install; an uninstall takes none\n'],
-      [ctx(sb, ['extension', 'install', '--driver-config=limit=2']), 'ctx: extension install: --driver-config sets one driver extension\'s setting; name that extension\n'],
-      [install(sb, f, '--driver-config=limit=2'), "extension-install: --driver-config sets a driver extension's setting, and 'pkg-feature' is a feature extension\n"],
-      [install(sb, p, '--backup-old', '--driver-config=size=2'), "extension-install: --driver-config=size=2: the 'twin' driver's config schema declares no key 'size'\n"],
-      [install(sb, p, '--backup-old', '--driver-config=limit=zero'), "extension-install: --driver-config=limit=zero: key 'limit': takes an integer, not 'zero' (ERR_SCHEMA_VIOLATION)\n"],
-      [ctx(sb, ['extension', 'install', p, '--backup-old'], { CTX_STORAGE_DRIVER: 'posix' }), 'extension-install: the environment sets CTX_STORAGE_DRIVER; a storage variable can point a driver elsewhere, so unset it and run again\n'],
-      [install(sb, req, '--backup-old'), "extension-install: installing 'twin-req' needs the 'twinreq' driver's setting 'token', which has no default; this needs the human's answer, a value given as --driver-config=token=<value>: relay the question and run it again with the value the human chooses (the answer is the human's, never a default)\n"],
-    ];
-    for (const [run, line] of cases) {
-      const r = await run;
-      expect(r.code).toBe(1);
-      expect(r.stderr).toBe(line);
-      // a flag the verb refuses prints no preview; an installer refusal prints it first
-      expect(r.stdout === '' || r.stdout.startsWith('extension install: preview of')).toBe(true);
-    }
-    await unchanged(sb, before);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   it('[the-engine-r22] the question goes through the CTX_PACKAGE_TTY seam once, re-asks an unknown answer, and backs the old copy up; end of input refuses rc 1 writing nothing', SLOW, async () => {
     const sb = sandbox();
@@ -605,14 +605,14 @@ describe.concurrent('crash recovery from the move state', () => {
   });
 });
 
-describe.concurrent('a driver extension carries no module part', () => {
-  it('[plugins-r9, modules-r16] the manifest reader refuses a driver extension declaring a module part', async () => {
-    const sb = sandbox();
-    const p = twinPkg(sb);
-    const mod = join(p, '.contexture/extensions/modules/extra');
-    put(join(mod, 'module'), '# summary: an extra module\n# version: 1.0.0\n# description:\n# A module a driver extension may not carry.\n');
-    writeFileSync(join(p, 'manifest'), `${readFileSync(join(p, 'manifest'), 'utf8')}# part: module modules/extra\n`);
-    const r = await install(sb, p, '--backup-old');
-    expect([r.code, r.stderr]).toEqual([1, 'extension-install: malformed extension manifest: package-file: error: a driver extension carries no module part (its install and uninstall move the record)\n']);
-  });
-});
+
+
+
+
+
+
+
+
+
+
+

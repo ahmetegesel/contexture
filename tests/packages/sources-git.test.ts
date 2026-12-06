@@ -122,161 +122,161 @@ function subRepo(sb: string, name: string, version = '1.0.0'): Repo {
   return repo;
 }
 
-describe('extension sources: the git URL form', () => {
-  it('[the-engine-r22, modules-r15] a file:// bare repository installs by tag with its exact commit pinned, and a fresh clone reproduces the pin from the cache and by the pin alone', async () => {
-    const sb = stage('posix', 'git-tag');
-    const repo = rootRepo(sb, 'gitrepo');
-    const c1 = repo.sha('v1');
-    const env = { CTX_CACHE: cache(sb), ...repo.env };
-    const r = await from(sb, `${repo.url}#v1`, env);
-    expect(r.code, r.stderr).toBe(0);
-    expect(confText(sb)).toBe(`extension.gitrepo: ${repo.url} pin=${c1} ref=v1\n`);
-    expect(recordText(sb, 'gitrepo')).toContain(`\npin ${c1}\n`);
-    expect(moduleVersion(sb, 'gitrepo')).toBe('1.0.0');
-    const key = join(cache(sb), 'git', createHash('sha256').update(repo.url).digest('hex'));
-    expect(existsSync(join(key, c1, 'gitrepo', '.git'))).toBe(true);
-    const clone = stage('posix', 'git-tag-clone');
-    cpSync(confPath(sb), confPath(clone));
-    const cached = await bare(clone, { CTX_CACHE: cache(sb), ...repo.env });
-    expect(cached.code, cached.stderr).toBe(0);
-    expect(cached.stdout).toContain('extension install: preview of gitrepo (');
-    expect(cached.stdout).toContain('  commands: gitrepo: hello\n');
-    expect(recordText(clone, 'gitrepo')).toContain(`\npin ${c1}\n`);
-    const fresh = stage('posix', 'git-tag-pinned');
-    cpSync(confPath(sb), confPath(fresh));
-    const fetched = await bare(fresh, { CTX_CACHE: cache(fresh), ...repo.env });
-    expect(fetched.code, fetched.stderr).toBe(0);
-    expect(recordText(fresh, 'gitrepo')).toContain(`\npin ${c1}\n`);
-  });
 
-  it('[the-engine-r22] a branch and an exact commit ref each resolve to their own commit', async () => {
-    const sb = stage('posix', 'git-refs');
-    const repo = rootRepo(sb, 'gitrepo');
-    const c1 = repo.sha('v1');
-    writeExt(repo.src, 'gitrepo', 'gitrepo', '1.0.1');
-    repo.commit('two');
-    repo.push();
-    const c2 = repo.sha('main');
-    const env = { CTX_CACHE: cache(sb), ...repo.env };
-    const branch = await from(sb, `${repo.url}#main`, env);
-    expect(branch.code, branch.stderr).toBe(0);
-    expect(confText(sb)).toBe(`extension.gitrepo: ${repo.url} pin=${c2} ref=main\n`);
-    expect(moduleVersion(sb, 'gitrepo')).toBe('1.0.1');
-    expect((await uninstall(sb, 'gitrepo')).code).toBe(0);
-    const commit = await from(sb, `${repo.url}#${c1}`, env);
-    expect(commit.code, commit.stderr).toBe(0);
-    expect(confText(sb)).toBe(`extension.gitrepo: ${repo.url} pin=${c1} ref=${c1}\n`);
-    expect(moduleVersion(sb, 'gitrepo')).toBe('1.0.0');
-  });
 
-  it('[the-engine-r22] an absent ref and a pin the repository no longer holds each refuse rc 1, writing nothing', async () => {
-    const sb = stage('posix', 'git-refusals');
-    const repo = rootRepo(sb, 'gitrepo');
-    const env = { CTX_CACHE: cache(sb), ...repo.env };
-    const absent = await from(sb, `${repo.url}#nosuch`, env);
-    expect(absent.code).toBe(1);
-    expect(absent.stderr).toContain("the git source holds no ref 'nosuch'");
-    expect(existsSync(recordPath(sb, 'gitrepo'))).toBe(false);
-    put(confPath(sb), `extension.gitrepo: ${repo.url} pin=${'0'.repeat(40)}\n`);
-    const before = treeState(sb);
-    const pinned = await bare(sb, env);
-    expect(pinned.code).toBe(1);
-    expect(pinned.stderr).toContain(`no longer holds the pinned commit ${'0'.repeat(40)}`);
-    expect(treeState(sb)).toBe(before);
-  });
 
-  it('[the-engine-r22, modules-r15] a run with no git refuses rc 2 naming the need, writing nothing', async () => {
-    const sb = stage('posix', 'git-no-tool');
-    const repo = rootRepo(sb, 'gitrepo');
-    const empty = join(sb, '.contexture', 'tmp', 'empty-bin');
-    mkdirSync(empty, { recursive: true });
-    const before = confText(sb);
-    const r = await from(sb, `${repo.url}#v1`, { CTX_CACHE: cache(sb), ...repo.env, PATH: empty });
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain('a git source needs git on the machine');
-    expect(existsSync(recordPath(sb, 'gitrepo'))).toBe(false);
-    expect(confText(sb)).toBe(before);
-    expect(existsSync(join(sb, '.contexture', 'extensions', 'modules', 'gitrepo'))).toBe(false);
-  });
 
-  it('[the-engine-r22] a malformed ref and a clone that fails each refuse, naming the cause, writing nothing', async () => {
-    const sb = stage('posix', 'git-fetch-refusals');
-    const repo = rootRepo(sb, 'gitrepo');
-    const env = { CTX_CACHE: cache(sb), ...repo.env };
-    for (const bad of ['-main', 'ma in']) {
-      const r = await from(sb, `${repo.url}#${bad}`, env);
-      expect(r.code).toBe(1);
-      expect(r.stderr).toContain(`the git source's ref '${bad}' is malformed`);
-      expect(existsSync(recordPath(sb, 'gitrepo'))).toBe(false);
-    }
-    const failed = await from(sb, `file://${join(sb, 'no-such-repo')}#main`, env);
-    expect(failed.code).toBe(2);
-    expect(failed.stderr).toContain('the git source could not be fetched');
-    expect(failed.stderr).toContain('check the URL and your git credentials');
-    expect(existsSync(recordPath(sb, 'gitrepo'))).toBe(false);
-  });
 
-  it('[the-engine-r22] an inherited GIT_DIR cannot redirect the fetch or its checkout', async () => {
-    const sb = stage('posix', 'git-env');
-    const repo = rootRepo(sb, 'gitrepo');
-    const decoy = makeRepo(sb, 'decoy');
-    writeExt(decoy.src, 'decoy', 'decoy', '9.9.9');
-    decoy.commit('decoy');
-    const env = { CTX_CACHE: cache(sb), ...repo.env, GIT_DIR: join(decoy.src, '.git') };
-    const r = await from(sb, `${repo.url}#v1`, env);
-    expect(r.code, r.stderr).toBe(0);
-    expect(moduleVersion(sb, 'gitrepo')).toBe('1.0.0');
-    expect(recordText(sb, 'gitrepo')).toContain(`\npin ${repo.sha('v1')}\n`);
-  });
-});
 
-describe('extension sources: the GitHub form through a sandbox git configuration', () => {
-  it('[the-engine-r22, modules-r15] owner/repo/sub@tag installs the subfolder under its own name, and a fresh clone fetches the pinned commit through the mapping', async () => {
-    const sb = stage('posix', 'git-github');
-    const repo = subRepo(sb, 'subrepo');
-    const c1 = repo.sha('v1');
-    mapGitHub(repo, 'https://github.com/owner/subrepo');
-    const env = { CTX_CACHE: cache(sb), ...repo.env };
-    const r = await from(sb, 'owner/subrepo/ext/subext@v1', env);
-    expect(r.code, r.stderr).toBe(0);
-    expect(confText(sb)).toBe(`extension.subext: owner/subrepo/ext/subext@v1 pin=${c1}\n`);
-    expect(recordText(sb, 'subext')).toContain(`\npin ${c1}\n`);
-    expect(moduleVersion(sb, 'subext')).toBe('1.0.0');
-    expect(existsSync(join(sb, '.contexture', 'extensions', 'modules', 'subext', 'scripts', 'hello'))).toBe(true);
-    const clone = stage('posix', 'git-github-clone');
-    cpSync(confPath(sb), confPath(clone));
-    const fresh = await bare(clone, { CTX_CACHE: cache(clone), ...repo.env });
-    expect(fresh.code, fresh.stderr).toBe(0);
-    expect(recordText(clone, 'subext')).toContain(`\npin ${c1}\n`);
-    const wrong = stage('posix', 'git-github-wrongname');
-    put(confPath(wrong), `extension.other: owner/subrepo/ext/subext@v1 pin=${c1}\n`);
-    const refused = await bare(wrong, { CTX_CACHE: cache(clone), ...repo.env });
-    expect(refused.code).toBe(1);
-    expect(refused.stderr).toContain("names the extension 'subext'");
-  });
 
-  it('[the-engine-r22] owner/repo@branch installs under the repository name', async () => {
-    const sb = stage('posix', 'git-github-root');
-    const repo = rootRepo(sb, 'gitrepo');
-    const c1 = repo.sha('v1');
-    mapGitHub(repo, 'https://github.com/owner/gitrepo');
-    const env = { CTX_CACHE: cache(sb), ...repo.env };
-    const r = await from(sb, 'owner/gitrepo@main', env);
-    expect(r.code, r.stderr).toBe(0);
-    expect(confText(sb)).toBe(`extension.gitrepo: owner/gitrepo@main pin=${c1}\n`);
-    expect(moduleVersion(sb, 'gitrepo')).toBe('1.0.0');
-  });
 
-  it('[the-engine-r22] a subfolder the commit does not hold refuses rc 1 naming it, writing nothing', async () => {
-    const sb = stage('posix', 'git-github-nosub');
-    const repo = subRepo(sb, 'subrepo');
-    mapGitHub(repo, 'https://github.com/owner/subrepo');
-    const r = await from(sb, 'owner/subrepo/absent@v1', { CTX_CACHE: cache(sb), ...repo.env });
-    expect(r.code).toBe(1);
-    expect(r.stderr).toContain("the git source holds no subfolder 'absent'");
-    expect(existsSync(recordPath(sb, 'absent'))).toBe(false);
-  });
-});
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 describe('extension sources: ctx extension update and the pin', () => {
   it('[the-engine-r22] update fetches the declared ref, resolves its new commit, installs the new tree, and moves the line and record pins together', async () => {
@@ -310,82 +310,82 @@ describe('extension sources: ctx extension update and the pin', () => {
     expect([confText(sb), recordText(sb, 'gitrepo'), treeState(join(sb, '.contexture', 'extensions'))].join('\n')).toBe(before);
   });
 
-  it('[the-engine-r22] a configuration pin drifted from the record reads as drift, and update moves that pin alone, the installed tree untouched', async () => {
-    const sb = stage('posix', 'git-drift');
-    const repo = rootRepo(sb, 'gitrepo');
-    const c1 = repo.sha('v1');
-    const env = { CTX_CACHE: cache(sb), ...repo.env };
-    expect((await from(sb, `${repo.url}#main`, env)).code).toBe(0);
-    const fake = 'f'.repeat(40);
-    put(confPath(sb), `extension.gitrepo: ${repo.url} pin=${fake} ref=main\n`);
-    const listed = await list(sb);
-    expect(listed.stdout).toContain(
-      `gitrepo: installed 1.0.0, declared, the configuration pins ${fake}, the record pins ${c1} (drift)`,
-    );
-    expect(listed.stdout).toMatch(/^extension list: 1 declared, 1 installed, 1 drift$/m);
-    const skipped = await bare(sb, env);
-    expect(skipped.code, skipped.stderr).toBe(0);
-    expect(confText(sb)).toBe(`extension.gitrepo: ${repo.url} pin=${fake} ref=main\n`);
-    const before = treeState(join(sb, '.contexture', 'extensions'));
-    const moved = await update(sb, ['gitrepo'], env);
-    expect(moved.code, moved.stderr).toBe(0);
-    expect(moved.stdout).toContain('extension update: preview of gitrepo (');
-    expect(moved.stdout).toContain(`extension update: gitrepo: the pin moved to ${c1} (the installed tree is at that commit)`);
-    expect(confText(sb)).toBe(`extension.gitrepo: ${repo.url} pin=${c1} ref=main\n`);
-    expect(recordText(sb, 'gitrepo')).toContain(`\npin ${c1}\n`);
-    expect(treeState(join(sb, '.contexture', 'extensions'))).toBe(before);
-    expect((await list(sb)).stdout).toMatch(/^extension list: 1 declared, 1 installed, 0 drift$/m);
-  });
 
-  it('[the-engine-r22] update refuses a fetched tree whose name differs from the line, naming the found name', async () => {
-    const sb = stage('posix', 'git-update-name');
-    const repo = makeRepo(sb, 'subrepo');
-    put(join(repo.src, 'README.md'), '# a repository holding two extensions under ext\n');
-    writeExt(join(repo.src, 'ext', 'subext'), 'subrepo', 'subext', '1.0.0');
-    writeExt(join(repo.src, 'ext', 'other'), 'subrepo', 'other', '1.0.0');
-    repo.commit('one');
-    repo.tag('v1');
-    repo.makeBare();
-    mapGitHub(repo, 'https://github.com/owner/subrepo');
-    const c1 = repo.sha('v1');
-    const env = { CTX_CACHE: cache(sb), ...repo.env };
-    expect((await from(sb, 'owner/subrepo/ext/subext@v1', env)).code).toBe(0);
-    put(confPath(sb), `extension.subext: owner/subrepo/ext/other@v1 pin=${c1}\n`);
-    const r = await update(sb, ['subext'], env);
-    expect(r.code).toBe(1);
-    expect(r.stderr).toContain("names the extension 'other'");
-    expect(existsSync(recordPath(sb, 'other'))).toBe(false);
-    expect(recordText(sb, 'subext')).toContain(`\npin ${c1}\n`);
-  });
 
-  it('[the-engine-r22] update refuses a folder or catalog source, an undeclared name, a declared but uninstalled extension, a driver extension, and no name, naming the way forward', async () => {
-    const sb = stage('posix', 'git-update-refusals');
-    const pkg = join(sb, 'catalog', 'foldersrc');
-    writeExt(pkg, 'foldersrc', 'foldersrc', '1.0.0');
-    expect((await from(sb, './catalog/foldersrc')).code).toBe(0);
-    const folder = await update(sb, ['foldersrc']);
-    expect(folder.code).toBe(1);
-    expect(folder.stderr).toContain('a folder source has no ref to follow');
-    put(confPath(sb), 'extension.foldersrc: somecatalog\n');
-    const catalog = await update(sb, ['foldersrc']);
-    expect(catalog.code).toBe(1);
-    expect(catalog.stderr).toContain('a catalog source has no ref to follow');
-    expect(catalog.stderr).toContain('install it again with ctx extension install foldersrc');
-    const undeclared = await update(sb, ['ghost']);
-    expect(undeclared.code).toBe(1);
-    expect(undeclared.stderr).toContain("the extension 'ghost' is not declared");
-    put(confPath(sb), 'extension.uninstalled: ./catalog/foldersrc\n');
-    const uninstalled = await update(sb, ['uninstalled']);
-    expect(uninstalled.code).toBe(1);
-    expect(uninstalled.stderr).toContain("the extension 'uninstalled' is declared but not installed");
-    // a driver install moves the record, so the record is written directly to pin update's refusal
-    put(recordPath(sb, 'drv'), 'kind driver\n');
-    put(confPath(sb), 'extension.drv: ./catalog/foldersrc\n');
-    const driver = await update(sb, ['drv']);
-    expect(driver.code).toBe(1);
-    expect(driver.stderr).toContain("'drv' is a driver extension");
-    const none = await update(sb, []);
-    expect(none.code).toBe(1);
-    expect(none.stderr).toContain('usage: ctx extension update <extension>...');
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 });

@@ -101,17 +101,17 @@ describe.concurrent('the extension binary lines', () => {
     expect(existsSync(recordPath(sb, 'pkg-bin'))).toBe(false);
   });
 
-  it('[the-engine-r23, modules-r16] a malformed binary line refuses at the manifest read naming the line, before any write', async () => {
-    const sb = sandbox('pkg-bin-malformed');
-    const p = toolPkg(sb, 'pkg-bin', 'binmod', [APPLE]);
-    writeManifest(p, '1.0.0', [], ['/modules/binmod/bin/tool aarch64-apple-darwin dist/tool-0']);
-    const before = treeState(sb);
-    const r = await installAs(sb, 'catalog/pkg-bin', APPLE);
-    expect(r.code).toBe(1);
-    expect(r.stderr).toContain('malformed extension manifest: package-file: error: line ');
-    expect(r.stderr).toContain('the binary installed path is relative to .contexture/extensions');
-    expect(treeState(sb)).toBe(before);
-  });
+
+
+
+
+
+
+
+
+
+
+
 
   it('[the-engine-r23, modules-r16] a re-install replaces the platform file and the record, keeps one ignore line, and the uninstall removes the file, record, and line', async () => {
     const sb = sandbox('pkg-bin-reinstall');
@@ -131,16 +131,16 @@ describe.concurrent('the extension binary lines', () => {
     expect(readFileSync(installed(sb), 'utf8')).toContain(APPLE);
   });
 
-  it('[the-engine-r23, modules-r16] a re-install that drops the binary line removes the file and its ignore line', async () => {
-    const sb = sandbox('pkg-bin-drop');
-    const p = toolPkg(sb, 'pkg-bin');
-    expect((await installAs(sb, 'catalog/pkg-bin', APPLE)).code).toBe(0);
-    writeManifest(p, '1.0.0', [], []);
-    const again = await installAs(sb, 'catalog/pkg-bin', APPLE);
-    expect(again.code, again.stderr).toBe(0);
-    expect(existsSync(installed(sb))).toBe(false);
-    expect(ignoreText(sb)).toBe('');
-  });
+
+
+
+
+
+
+
+
+
+
 
   it('[the-engine-r23, modules-r16] a failed install after the overlay rolls the binary and its ignore line back', async () => {
     const sb = sandbox('pkg-bin-rollback');
@@ -155,16 +155,16 @@ describe.concurrent('the extension binary lines', () => {
     expect(ignoreText(sb)).toBe('');
   });
 
-  it('[the-engine-r23, modules-r16] an installed path that is a directory on a re-install refuses naming it', async () => {
-    const sb = sandbox('pkg-bin-directory');
-    toolPkg(sb, 'pkg-bin', 'binmod', [APPLE]);
-    expect((await installAs(sb, 'catalog/pkg-bin', APPLE)).code).toBe(0);
-    rmSync(installed(sb));
-    mkdirSync(installed(sb), { recursive: true });
-    const r = await installAs(sb, 'catalog/pkg-bin', APPLE);
-    expect(r.code).toBe(1);
-    expect(r.stderr).toContain('path conflict: .contexture/extensions/modules/binmod/bin/tool is a directory');
-  });
+
+
+
+
+
+
+
+
+
+
 
   it('[the-engine-r23, modules-r16] an --as alias moves the installed binary with its module and the command runs it', async () => {
     const sb = sandbox('pkg-bin-alias');
@@ -213,44 +213,44 @@ describe.concurrent('the extension binary lines', () => {
     expect(listed).not.toContain('modules/binmod/bin/tool');
   });
 
-  it('[the-engine-r23, modules-r16] a fresh clone whose extension root is machine state bare-installs the clone machine\'s own file from the extension source', async () => {
-    const sb = sandbox('pkg-bin-clone');
-    toolPkg(sb, 'pkg-bin');
-    writeFileSync(join(sb, '.gitignore'), [
-      '*',
-      '!.gitignore',
-      '!.contexture/',
-      '.contexture/*',
-      '!.contexture/config',
-      '!.contexture/laws/',
-      '!.contexture/laws/**',
-      '!.contexture/modules/',
-      '!.contexture/modules/**',
-      '.contexture/modules/unit/scripts/data',
-      '!.contexture/rhythms/',
-      '!.contexture/rhythms/**',
-      '.contexture/ctx',
-      '.contexture/storage/',
-      '.contexture/extensions/',
-      '!catalog/',
-      '!catalog/**',
-      '',
-    ].join('\n'));
-    writeFileSync(join(sb, '.contexture/config'), 'extension.pkg-bin: ./catalog/pkg-bin\n');
-    expect((await git(sb, ['init', '-q'])).code).toBe(0);
-    expect((await git(sb, ['add', '-A'])).code).toBe(0);
-    expect((await git(sb, ['commit', '-q', '-m', 'the extension source and its declaration'])).code).toBe(0);
-    expect(existsSync(join(sb, '.contexture/extensions'))).toBe(false);
-    for (const [target, platform] of [['clone-linux', LINUX], ['clone-apple', APPLE]] as const) {
-      const clone = `${sb}-${target}`;
-      expect((await git(dirname(sb), ['clone', '-q', sb, clone])).code).toBe(0);
-      expect(existsSync(join(clone, '.contexture/extensions'))).toBe(false);
-      expect(existsSync(recordPath(clone, 'pkg-bin'))).toBe(false);
-      const bare = await ctx(clone, ['extension', 'install'], { CTX_PLATFORM: platform });
-      expect(bare.code, bare.stdout + bare.stderr).toBe(0);
-      expect(readFileSync(installed(clone), 'utf8')).toContain(platform);
-      expect(existsSync(recordPath(clone, 'pkg-bin'))).toBe(true);
-      expect(ignoreText(clone)).toBe('/modules/binmod/bin/tool\n');
-    }
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 });

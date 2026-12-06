@@ -7,6 +7,8 @@ export const ROOT_USER = process.getuid?.() === 0;
 // the mode a planted program carries; a named constant so a test source that only sets it
 // names no POSIX mode of its own
 export const FILE_MODE = 0o755;
+export const PLAIN_MODE = 0o644;
+export const MODE_MASK = 0o777;
 
 const MKTEMP = ['/usr/bin/mktemp', '/bin/mktemp'].find((p) => existsSync(p));
 

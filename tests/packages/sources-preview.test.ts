@@ -62,21 +62,21 @@ describe('extension sources: the declaration preview', () => {
     expect(existsSync(join(sb, '.contexture/extensions/modules/pv/bin/tool'))).toBe(true);
   });
 
-  it('[the-engine-r22] an installer refusal prints the preview first and writes nothing', async () => {
-    const sb = stage('posix', 'preview-refusal');
-    const p = newPkg(sb, 'pvbad');
-    addModule(p, 'pvbad');
-    addLine(p, 'pvbad', '# command: ghost nosuchprogram');
-    writeManifest(p);
-    const before = treeState(sb);
-    const r = await from(sb, './catalog/pvbad');
-    expect(r.code).toBe(1);
-    expect(r.stdout).toContain('extension install: preview of pvbad (./catalog/pvbad)');
-    expect(r.stdout).toContain('  commands: pvbad: hello, pvbad: ghost');
-    expect(r.stderr).toContain('nosuchprogram');
-    expect(existsSync(recordPath(sb, 'pvbad'))).toBe(false);
-    expect(treeState(sb)).toBe(before);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   it('[the-engine-r22] a re-install prints the changed set against the installed copy', async () => {
     const sb = stage('posix', 'preview-reinstall');

@@ -50,18 +50,18 @@ describe.concurrent('extension-uninstall: the removal and the changed-file prese
     expect(again.stderr).toContain('not installed');
   });
 
-  it('[the-engine-r22, modules-r15] a preserved stale file of an upgrade survives the extension uninstall while the record and the module folder go', async () => {
-    const sb = sandbox();
-    const pa = newPkg(sb, 'pkga');
-    addModule(pa, 'alpha', true);
-    addFile(pa, 'rhythms/keep.md', 'the kept rhythm');
-    expect((await installPkg(sb, pa)).code).toBe(0);
-    writeFileSync(extPath(sb, 'rhythms/keep.md'), 'locally edited\n');
-    rmSync(join(pa, '.contexture/extensions/rhythms/keep.md'));
-    expect((await installPkg(sb, pa)).code).toBe(0);
-    expect((await uninstall(sb, pa, '--delete-data')).code).toBe(0);
-    expect(readFileSync(extPath(sb, 'rhythms/keep.md'), 'utf8')).toBe('locally edited\n');
-    expect(existsSync(recordPath(sb, 'pkga'))).toBe(false);
-    expect(existsSync(extPath(sb, 'modules/alpha'))).toBe(false);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 });

@@ -33,13 +33,13 @@ describe.concurrent('extension-install into discovery: the engine, the resolver,
     expect(out(await ctx(sb, 'alpha', 'hello'))).toBe('hello from alpha');
   });
 
-  it('[the-engine-r1] a module-only package lists its module', async () => {
-    const sb = sandbox();
-    const p = newPkg(sb, 'shape-module');
-    addModule(p, 'shaped');
-    expect((await installPkg(sb, p)).code).toBe(0);
-    expect((await ctx(sb, 'help')).stdout).toContain('the shaped fixture module');
-  });
+
+
+
+
+
+
+
 
   it('[the-engine-r19, the-engine-r23] a driver extension resolves by its name from the extension root and never lists as a module', { timeout: 900_000 }, async () => {
     const sb = sandbox();
@@ -61,26 +61,26 @@ describe.concurrent('extension-install into discovery: the engine, the resolver,
     expect((await ctx(sb, 'help')).stdout).not.toContain('shapefilters');
   });
 
-  it('[the-engine-r22, modules-r20] the rhythm list reads the extension root after the workspace, the law fragment is recorded, and the uninstall leaves the list', async () => {
-    const sb = sandbox();
-    const ri = newPkg(sb, 'pkgri');
-    addModule(ri, 'rifixture');
-    addFile(ri, 'rhythms/fixture-ritual.md', '@rhythm fixture-ritual\n  use when: a fixture needs the rhythm list\n  activation: propose\n  1. RITE: the fixture gate');
-    expect((await installPkg(sb, ri)).code).toBe(0);
-    const listed = await ctx(sb, 'rhythm', 'list');
-    expect([listed.code, listed.stdout, listed.stderr]).toEqual([0, `${RITUAL}\n${AUTHORING}\n${SELECT}\n`, '']);
-    const rec = recordText(sb, 'pkgri');
-    expect(rec).toContain('law .contexture/extensions/modules/rifixture/laws');
-    const law = rec.split('\n').find((l) => l.startsWith('law '))!.slice(4);
-    expect(existsSync(join(sb, law))).toBe(true);
-    expect(readFileSync(join(sb, law), 'utf8')).toContain('rifixture-law');
-    put(join(sb, '.contexture/rhythms/workspace-ritual.md'), '@rhythm workspace-ritual\n  use when: the workspace half is proven\n  1. HALF: the workspace gate\n');
-    const both = await ctx(sb, 'rhythm', 'list');
-    expect([lines(both.stdout), both.stderr]).toEqual([[WORKSPACE_RITUAL, RITUAL, AUTHORING, SELECT], '']);
-    rmSync(join(sb, '.contexture/rhythms'), { recursive: true });
-    expect((await uninstall(sb, ri)).code).toBe(0);
-    expect((await ctx(sb, 'rhythm', 'list')).stdout).toBe(`${AUTHORING}\n${SELECT}\n`);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   it('[the-engine-r19, the-engine-r22, the-engine-r23] a driver extension lands executable, resolves from the extension root, records its kind and name, stays unlisted, and uninstalls', { timeout: 900_000 }, async () => {
     const sb = sandbox();

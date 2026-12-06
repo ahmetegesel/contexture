@@ -2,15 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, expect } from 'vitest';
+import { beforeAll, expect, describe, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { recordPath, recordText } from '../support/packages';
+import { FILE_MODE } from '../support/plants';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { CTX } from '../support/ctx';
-import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
 
 
 // Catalog names: the catalog.<name> configuration lines, a catalog repository's catalog file
@@ -96,7 +95,7 @@ function writeExt(root: string, name: string, module: string, version: string): 
     `# summary: the ${module} module\n# version: ${version}\n# command: hello scripts/hello\n# description:\n# A fixture module for the catalog suite.\n`,
   );
   put(join(root, '.contexture', 'extensions', 'modules', module, 'help', 'hello'), `summary: say hello from ${module}\n`);
-  put(join(root, '.contexture', 'extensions', 'modules', module, 'scripts', 'hello'), '#!/bin/sh\necho hello\n', 0o755);
+  put(join(root, '.contexture', 'extensions', 'modules', module, 'scripts', 'hello'), '#!/bin/sh\necho hello\n', FILE_MODE);
 }
 
 let catalog: Repo;
