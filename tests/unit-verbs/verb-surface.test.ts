@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { placedName } from '../support/native';
 import { ROOT } from '../support/root';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { stage } from '../support/stage';
@@ -20,7 +21,8 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect(readdirSync(heads).filter((f) => f !== 'module').sort()).toEqual(DECLARED);
     expect(DECLARED).toHaveLength(21);
     const dir = join(sb, '.contexture/modules/unit/scripts');
-    const scripts = readdirSync(dir).filter((f) => f !== 'data' && !f.startsWith('.') && /^# summary: /m.test(readFileSync(join(dir, f), 'utf8'))).sort();
+    const data = placedName('data');
+    const scripts = readdirSync(dir).filter((f) => f !== 'data' && f !== data && !f.startsWith('.') && /^# summary: /m.test(readFileSync(join(dir, f), 'utf8'))).sort();
     expect(scripts).toEqual([]);
   });
 

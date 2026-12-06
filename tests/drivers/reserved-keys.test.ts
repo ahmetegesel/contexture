@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { lockPath, moveMarker, placed } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { holdMove, moveToken } from '../support/locks';
 import { DRIVERS, type Driver, stage } from '../support/stage';
 import { type Action, listAnswer, store } from '../support/store';
@@ -36,7 +37,7 @@ function planted(sb: string, driver: Driver, key: string, value: string): void {
 
 const files = (sb: string, driver: Driver): string[] => {
   const root = join(sb, placed(driver, ROOT_DIR));
-  return existsSync(root) ? readdirSync(root, { recursive: true }).map(String).sort() : [];
+  return existsSync(root) ? readdirSync(root, { recursive: true }).map(String).map(fileKey).sort() : [];
 };
 
 const rsv = (sb: string, args: readonly string[], input: string | Buffer = ''): Promise<Run> =>

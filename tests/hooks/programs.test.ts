@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { writeModule } from '../support/modules';
 import { stage } from '../support/stage';
 import { CTX } from '../support/ctx';
@@ -36,8 +37,8 @@ describe.concurrent('a point hook in a non shell language', () => {
     const seen = JSON.parse(readFileSync(join(sb, 'node-hook.json'), 'utf8')) as Record<string, string>;
     expect(seen.point).toBe('load-end');
     expect(seen.module).toBe('np');
-    expect(seen.dir).toBe(join(realpathSync(sb), '.contexture/modules/np'));
-    expect(seen.root).toBe(realpathSync(sb));
+    expect(fileKey(seen.dir!)).toBe(fileKey(join(realpathSync(sb), '.contexture/modules/np')));
+    expect(fileKey(seen.root!)).toBe(fileKey(realpathSync(sb)));
     expect(seen.input).toBe('');
   });
 

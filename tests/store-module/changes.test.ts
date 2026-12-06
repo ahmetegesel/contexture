@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { fileKey } from '../support/keys';
 import { declare, EXISTS, INV, MISSING, refused, snapshot, store, storeState, SV } from './support';
 
 let sandbox: () => string;
@@ -17,7 +18,7 @@ describe.concurrent('the store declaration changes: forward only', () => {
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'items\n', '']);
     expect((await store(sb, ['get', 'items/a'])).stdout).toBe('what: "a"\nstatus: "OPEN"\ncolour: "red"\nsize: "small"\n');
     expect((await store(sb, ['list', 'items', '--size=small'])).stdout).toContain('a | ');
-    expect(storeState(sb)).toContain('items/a=what: "a"\nstatus: "OPEN"\ncolour: "red"\n');
+    expect(fileKey(storeState(sb))).toContain('items/a=what: "a"\nstatus: "OPEN"\ncolour: "red"\n');
   });
 
   it('[store-r7] a new required field binds new writes and a record when next written, and check names the records it leaves behind', async () => {
@@ -76,7 +77,7 @@ describe.concurrent('the store drop and re-declare', () => {
     const sb = sandbox();
     const r = await store(sb, ['delete', 'containers/items']);
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'items\n', '']);
-    expect(storeState(sb)).not.toMatch(/^items\/[^=\n]+=/m);
+    expect(fileKey(storeState(sb))).not.toMatch(/^items\/[^=\n]+=/m);
     const get = await store(sb, ['get', 'containers/items']);
     expect(get.stdout).toMatch(/retired: "a"\nretired: "b"\nstate: "dropped"\n$/);
     expect((await store(sb, ['list', 'containers'])).stdout).toBe('');

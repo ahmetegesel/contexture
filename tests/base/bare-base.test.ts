@@ -3,12 +3,15 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
+import { placedName } from '../support/native';
 import { stage } from '../support/stage';
 
 const bare = (): string => stage('posix', 'bare');
 const runnable = (path: string): boolean => {
   try {
-    accessSync(path, constants.X_OK);
+    // Windows carries no POSIX execute bit: existence is the runnable answer there, and the
+    // placed entry's .exe name is the one the host starts
+    accessSync(path, process.platform === 'win32' ? constants.F_OK : constants.X_OK);
     return true;
   } catch {
     return false;
@@ -23,10 +26,10 @@ describe.concurrent('the bare base: the no-plugin boot and help surface', () => 
   it('the stage carries no rhythms, docs, or plugins folder, and the storage core sits in it', () => {
     const sb = bare();
     for (const absent of ['.contexture/rhythms', 'docs', 'extensions']) expect(existsSync(join(sb, absent)), absent).toBe(false);
-    expect(runnable(join(sb, '.contexture/storage/scripts/driver-resolver'))).toBe(true);
+    expect(runnable(join(sb, placedName('.contexture/storage/scripts/driver-resolver')))).toBe(true);
     expect(existsSync(join(sb, '.contexture/storage/scripts/library'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/storage/scripts/store-fields.awk'))).toBe(false);
-    expect(runnable(join(sb, '.contexture/storage/drivers/posix/driver'))).toBe(true);
+    expect(runnable(join(sb, placedName('.contexture/storage/drivers/posix/driver')))).toBe(true);
   });
 
   it('[the-engine-r1, modules-r14] help lists lane, rhythm, store, and unit from the workspace modules root, and never the storage core', async () => {

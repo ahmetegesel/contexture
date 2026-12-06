@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { driverOp } from '../support/driver';
 import { exec, type Run } from '../support/exec';
+import { exeName } from '../support/native';
 import { stage } from '../support/stage';
 import { answerLine } from '../support/wire';
 
@@ -50,11 +51,12 @@ describe.concurrent('the bare base: the driver resolver tiers', () => {
     const sb = probeStage();
     const core = await resolver(sb, ['resolve']);
     expect(core.code).toBe(0);
-    expect(core.stdout.trim()).toMatch(/\/\.contexture\/storage\/drivers\/posix\/driver$/);
+    const driver = exeName('driver').replaceAll('.', '\\.');
+    expect(core.stdout.trim()).toMatch(new RegExp(`/\\.contexture/storage/drivers/posix/${driver}$`));
     cpSync(join(sb, '.contexture/storage/drivers/posix'), join(sb, '.contexture/extensions/storage/drivers/extposix'), { recursive: true });
     const ext = await resolver(sb, ['resolve'], { CTX_STORAGE_DRIVER: 'extposix' });
     expect(ext.code).toBe(0);
-    expect(ext.stdout.trim()).toMatch(/\/\.contexture\/extensions\/storage\/drivers\/extposix\/driver$/);
+    expect(ext.stdout.trim()).toMatch(new RegExp(`/\\.contexture/extensions/storage/drivers/extposix/${driver}$`));
   });
 
   it('[the-engine-r15] require and has answer the posix capabilities: store yes, store.changelog no', async () => {

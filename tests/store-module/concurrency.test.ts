@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { libraryLock, lockPath } from '../support/drawer';
 import { holdLock } from '../support/locks';
 import { waitFor } from '../support/unit';
+import { fileKey } from '../support/keys';
 import { declare, EXISTS, snapshot, store, storeState } from './support';
 
 let sandbox: () => string;
@@ -21,7 +22,7 @@ describe('the store writers serialize under the library lock', () => {
     expect(landed).toHaveLength(1);
     expect(refused).toHaveLength(3);
     for (const r of refused) expect(r.stderr).toBe(`store put: error: record 'items/same' already exists (${EXISTS})\n`);
-    expect(storeState(sb).match(/^items\/same=/gm)).toHaveLength(1);
+    expect(fileKey(storeState(sb)).match(/^items\/same=/gm)).toHaveLength(1);
   });
 
   it('[store-r3] a put waits on a held library lock of the store and lands once it is released', async () => {
@@ -29,7 +30,7 @@ describe('the store writers serialize under the library lock', () => {
     const release = holdLock(sb, libraryLock('store'), 'live');
     const pending = store(sb, ['put', 'items/waiting', '--what=w']);
     expect(await waitFor(() => false, 1500)).toBe(false);
-    expect(storeState(sb)).not.toContain('items/waiting=');
+    expect(fileKey(storeState(sb))).not.toContain('items/waiting=');
     release();
     const r = await pending;
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'waiting\n', '']);

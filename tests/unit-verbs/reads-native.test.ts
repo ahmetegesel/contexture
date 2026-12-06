@@ -2,6 +2,7 @@ import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { failingShells } from '../support/no-shell';
+import { placedName } from '../support/native';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { createLane, must, run, unit } from '../support/unit';
@@ -19,7 +20,7 @@ function removeScripts(sb: string): void {
     const scripts = join(dir, 'scripts');
     if (existsSync(scripts)) {
       for (const name of readdirSync(scripts)) {
-        if (module === 'unit' && name === 'data') continue;
+        if (module === 'unit' && (name === 'data' || name === placedName('data'))) continue;
         rmSync(join(scripts, name), { force: true });
       }
     }
