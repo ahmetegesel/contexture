@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileKey } from './keys';
 import { ROOT } from './root';
 
 export const UNIT_DATA = join(ROOT, 'base/.contexture/modules/unit/data');
@@ -64,7 +65,9 @@ export function lockPath(sb: string, lock: string): string {
 }
 
 const escRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-const LOCK_SEGMENTS = lockPath('/', unitLock('u')).split('/').filter(Boolean);
+// the lock path is built with join(), so Windows hands it backslashes; the pattern reads the
+// record spelling, and an empty lock segment would leave an empty alternative matching every line
+const LOCK_SEGMENTS = fileKey(lockPath('/', unitLock('u'))).split('/').filter(Boolean);
 const NAMESPACE_LOCK = namespaceLock('\0').split('\0').map(escRe).join('[^ ]*');
 
 export const RECORD_LEAK = new RegExp(

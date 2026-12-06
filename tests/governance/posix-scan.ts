@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileKey } from '../support/keys';
 import { POSIX_REASONS, type PosixKind } from '../support/posix';
 
 // The posix-only scan: one place that says what a POSIX-only test source looks like, so the
@@ -77,9 +78,9 @@ export interface Problem {
   problem: string;
 }
 
-// a path from relative() reads with forward slashes on every host, so the census's keys and
-// messages are the same on Windows as in the test's expectations
-export const fileKey = (rel: string): string => rel.replaceAll('\\', '/');
+// the one shared key normalizer lives in tests/support/keys.ts; this module re-exports it so the
+// census keeps one name and one implementation
+export { fileKey };
 
 function walk(dir: string): string[] {
   const out: string[] = [];

@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { lockPath, moveMarker } from './drawer';
 import { pathPlant } from './plants';
 import { sandbox } from './sandbox';
@@ -11,10 +11,16 @@ const TRUE = ['/usr/bin/true', '/bin/true'].find((p) => existsSync(p));
 const CAT = ['/bin/cat', '/usr/bin/cat'].find((p) => existsSync(p));
 
 export function sleepShim(): Record<string, string> {
-  if (!TRUE) throw new Error('no true binary for the sleep shim');
   const dir = sandbox('sleep-shim');
-  symlinkSync(TRUE, join(dir, 'sleep'));
-  return { PATH: `${dir}:${process.env.PATH ?? ''}` };
+  if (process.platform === 'win32') {
+    // Windows has no true binary to link, and its PATH separates with a semicolon: a .cmd that
+    // exits at once is the no-op a shell wait calls, so the harness constructs on every host
+    writeFileSync(join(dir, 'sleep.cmd'), '@exit /b 0\r\n');
+  } else {
+    if (!TRUE) throw new Error('no true binary for the sleep shim');
+    symlinkSync(TRUE, join(dir, 'sleep'));
+  }
+  return { PATH: [dir, process.env.PATH ?? ''].join(delimiter) };
 }
 
 // a sleep that returns at once and counts its calls, so a shell wait of a fixed number of polls
