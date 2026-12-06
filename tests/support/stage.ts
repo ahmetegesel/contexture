@@ -11,11 +11,15 @@ export { probeFts5 };
 // external driver through the resolver
 export type Driver = 'posix' | 'fixture';
 const ALL: readonly Driver[] = ['posix', 'fixture'];
-const SELECTED = PRERELEASE ? ALL.join(',') : (process.env.VITEST_DRIVERS ?? ALL.join(','));
+// a Windows host selects posix alone even without the leg's env: the suite's driver helpers
+// spawn the driver file directly and node does not execute a shebang script there. An explicit
+// VITEST_DRIVERS wins, and PRERELEASE keeps every driver as the release gate does.
+const DEFAULT = process.platform === 'win32' ? 'posix' : ALL.join(',');
+const SELECTED = PRERELEASE ? ALL.join(',') : (process.env.VITEST_DRIVERS ?? DEFAULT);
 export const DRIVERS: readonly Driver[] = ALL.filter((d) => SELECTED.split(',').includes(d));
-// the fixture driver is the POSIX shell driver copied into the suite, so a host without a POSIX
-// shell selects posix alone (VITEST_DRIVERS=posix on the Windows leg). The matrix keeps both
-// drivers in its walk and the fixture half declares its skip by name through fixtureOnly.
+// the fixture driver is the POSIX shell driver copied into the suite, so the Windows leg selects
+// posix alone (its step sets VITEST_DRIVERS=posix). The matrix keeps both drivers in its walk and
+// the fixture half declares its skip by name through fixtureOnly.
 export const ALL_DRIVERS: readonly Driver[] = ALL;
 export const FIXTURE_DRIVER_REASON = 'the fixture driver is a POSIX shell driver';
 export const FIXTURE_SELECTED = DRIVERS.includes('fixture');
