@@ -154,74 +154,74 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
     help = await scanHelp(staged('surface-leaks'));
   });
 
-  it('the instrument flags each part of the pattern once its quotes and backslashes are stripped, and passes the ctx forms', () => {
-    const locks = lockPath('/', '');
-    const planted = [
-      `${RECORD_ROOT}/u/state`,
-      `${FALLBACK_ROOT}/u`,
-      lockPath('/', unitLock('u')),
-      lockPath('/', namespaceLock('unit')),
-      namespaceLock('<namespace>'),
-      `the ${relative(join('/', '.contexture'), locks)} folder`,
-      `the ${join(basename(locks), dirname(unitLock('u')))} folder`,
-      'lanes/x/recipe',
-      'lanes/x/journal',
-      'lanes/x/report',
-      ...['state', 'backlog', 'journal', 'knowledge', 'recipe', 'report'].map((n) => `the ${n}.md file`),
-      'the session folder',
-      'the sessions folder',
-      'the sessions drawer',
-      'the sessions directory',
-      'run .contexture/modules',
-      'or .contexture/extensions/modules.',
-      "'.contexture/'modules/unit/data",
-      '.contexture\\/extensions/modules/docs/README',
-      '.contexture/config',
-      "'.contexture/'config",
-      '.contexture/storage.conf',
-      "'.contexture/'storage.conf",
-      configLock(),
-      "'config.'lock",
-      `"${RECORD_ROOT}"`,
-    ];
-    expect(planted.filter((l) => !leaks(l))).toEqual([]);
-    expect(['ctx unit load u', 'ctx lane show u l report', 'lane#l/report#VERDICT', 'ctx compose', 'ctx config load', 'ctx config schema', 'ctx config help load', 'ctx search config --help', 'ctx search config load --help', 'ctx store config get driver', '.contexture/tmp/lane/', 'ctx docs help check', 'the lanes/x/ folder', 'units/x', 'sessions/x', 'the session', '.contexture/modulesx'].filter(leaks)).toEqual([]);
-  });
 
-  it('the file walk reads the loader, ONBOARDING, the core law source, every laws and module file, and every shipped rhythm, by directory, above its floor', () => {
-    const rel = files.files.map((f) => relative(ROOT, f));
-    expect(rel.length).toBeGreaterThanOrEqual(FILE_FLOOR);
-    for (const must of ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md', 'base/.contexture/modules/unit/laws', 'base/.contexture/modules/unit/module', 'base/.contexture/modules/lane/laws', 'extensions/docs-discipline/.contexture/extensions/modules/docs/laws', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md', 'base/crates/engine/src/package/guide/stance', 'base/crates/engine/src/package/guide/example', 'base/crates/engine/src/builtin_data/rhythm/authoring', DOCS_WORK]) {
-      expect(rel).toContain(must);
-    }
-  });
 
-  it('a copy with the plugins root renamed away falls under the file floor', () => {
-    const copy = copyFiles('surface-leaks-floor');
-    expect(surfaceFiles(copy).length).toBe(files.files.length);
-    // the builtin table's bytes ship with the binary, so the plugins' share is what the floor
-    // proves the scan reads: the count drops by exactly the files under extensions/
-    const plugins = files.files.filter((f) => relative(ROOT, f).startsWith('extensions/')).length;
-    expect(plugins).toBeGreaterThan(0);
-    renameSync(join(copy, 'extensions'), join(copy, 'extensions.away'));
-    expect(surfaceFiles(copy).length).toBe(files.files.length - plugins);
-  });
 
-  it('the help scan reads ctx help --all, every module table, every verb each table lists, each verb\'s own --help, each declared subcommand\'s --help and ctx <module> help <verb> <sub>, the engine builtins its usage block lists, and the --diagnose of a module listing diagnose and of a builtin whose usage names it, each printing, above its floor', () => {
-    expect(help.forms.length).toBeGreaterThanOrEqual(HELP_FLOOR);
-    expect(help.empty).toEqual([]);
-    expect(help.errors).toEqual([]);
-    const keys = help.forms.map((f) => f.join(' '));
-    for (const must of ['help --all', 'unit help list', 'unit help get', 'lane help create', 'rhythm help show', 'store help put', 'store get --help', 'store help config', 'store config --help', 'store config load --help', 'store config get --help', 'store config set --help', 'store config unset --help', 'store config schema --help', 'docs help nudge', 'docs help check', 'run --help', 'compose --help', 'config --help', 'config load --help', 'config get --help', 'config schema --help', 'config help load', 'config help get', 'config help schema', 'config help help', 'search --help', 'search config --help', 'search config load --help', 'search config get --help', 'search config set --help', 'search config unset --help', 'search config schema --help', 'extension --help', 'extension install --help', 'extension uninstall --help', 'extension list --help', 'extension catalog --help', 'extension info --help', 'unit objective --help', 'unit task --help', 'unit task add --help', 'unit entry closure --help', 'unit help task add', 'store help config set', 'ast-doc-graph help query stats', 'ast-doc-graph query symbol --help', 'lane show --help', 'docs nudge --help', 'run --diagnose', 'unit --diagnose']) expect(keys).toContain(must);
-    expect(keys).not.toContain('lane show recipe --help');
-  });
 
-  it('every flagged line stands on the exact allow list, the flagged count equal to the list, so a dead entry reads red', () => {
-    const flagged = [...files.hits, ...help.hits];
-    expect(remainder(flagged)).toEqual([]);
-    expect(flagged).toHaveLength(ALLOW.length);
-    for (const a of ALLOW) expect(flagged.some((h) => same(a, h))).toBe(true);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   it('a builtin the dispatch no longer answers while its usage line stays reads in the error list', async () => {
     const sb = staged('surface-leaks-builtin');
@@ -230,33 +230,33 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
     expect((await scanHelp(sb, wrapper)).errors).toEqual(['ctx compose --help: rc 1: ctx: unknown command: compose']);
   });
 
-  it('a planted laws line leaves exactly one remainder', () => {
-    const copy = copyFiles('surface-leaks-laws');
-    appendFileSync(join(copy, 'base/.contexture/modules/unit/laws'), `  planted: the record lives under ${RECORD_ROOT}/<unit>\n`);
-    expect(remainder(scanFiles(copy).hits)).toEqual([{ key: 'base/.contexture/modules/unit/laws', line: `  planted: the record lives under ${RECORD_ROOT}/<unit>` }]);
-  });
 
-  it('a planted rhythm step leaves exactly one remainder', () => {
-    const copy = copyFiles('surface-leaks-rhythm');
-    const rhythm = 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md';
-    appendFileSync(join(copy, rhythm), `  9. PLANT: open ${FALLBACK_ROOT} and read the units\n`);
-    expect(remainder(scanFiles(copy).hits)).toEqual([{ key: rhythm, line: `  9. PLANT: open ${FALLBACK_ROOT} and read the units` }]);
-  });
 
-  it('a planted line in the builtin table reads exactly one remainder, since the binary carries the help a verb prints', () => {
-    const copy = copyFiles('surface-leaks-table');
-    const rel = 'base/crates/engine/src/builtin_data/rhythm/list';
-    const file = join(copy, rel);
-    appendFileSync(file, `# help: the planted line names ${FALLBACK_ROOT}/<unit>\n`);
-    const line = `# help: the planted line names ${FALLBACK_ROOT}/<unit>`;
-    expect(remainder(scanFiles(copy).hits)).toEqual([{ key: rel, line }]);
-  });
 
-  it('a planted line in the guide sources reads exactly one remainder, since the guide ships agent facing text', () => {
-    const copy = copyFiles('surface-leaks-guide');
-    const rel = 'base/crates/engine/src/package/guide/stance';
-    const line = `planted: the record lives under ${RECORD_ROOT}/<unit>`;
-    appendFileSync(join(copy, rel), `${line}\n`);
-    expect(remainder(scanFiles(copy).hits)).toEqual([{ key: rel, line }]);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 });

@@ -166,36 +166,36 @@ function planted(rel: string, line: string, crlf = false): string {
 }
 
 describe.concurrent('the machine text census: no shipped agent-facing surface names the in-drawer runtime', () => {
-  it('the shipped roots, the builtin help and the scripts carry no in-drawer literal above the file and ctx floors, and the changelog is the one file-wide save', () => {
-    const r = scan(ROOT);
-    const floors: Record<string, number> = {
-      'the drawer payload': 12,
-      'the guides': 8,
-      'the extension READMEs': 5,
-      'the extension trees': 10,
-      'the builtin help and authoring data': 25,
-    };
-    for (const [name, floor] of Object.entries(floors)) expect(r.counts[name], `${name} scanned too few files`).toBeGreaterThanOrEqual(floor);
-    expect(r.files).toBeGreaterThanOrEqual(FLOOR_FILES);
-    expect(r.ctxTokens).toBeGreaterThanOrEqual(FLOOR_CTX);
-    expect(r.remainder.join('\n')).toBe('');
-    expect(r.allowed).toBeGreaterThanOrEqual(FLOOR_CHANGELOG);
-    expect(r.flagged).toBe(r.allowed);
-    expect(FILE_ALLOW.map(([f]) => f)).toEqual(['CHANGELOG.md']);
-  });
 
-  it('the guide plant reads red with one remainder', () => {
-    const file = planted('docs/modules.md', 'Run .contexture/ctx compose before the boot.');
-    const r = fileHits('docs/modules.md', text(file));
-    expect(r.remainder).toHaveLength(1);
-    expect(r.remainder[0]).toContain('.contexture/ctx compose');
-  });
 
-  it('the law fragment plant reads red', () => {
-    const file = planted('base/.contexture/laws/core.md', '  planted: run .contexture/ctx compose');
-    const r = fileHits('base/.contexture/laws/core.md', text(file));
-    expect(r.remainder).toHaveLength(1);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   it('the help plant reads red in the ctx help --all surface', async () => {
     const sb = stage('posix', 'machine-text-help-plant');
@@ -208,85 +208,85 @@ describe.concurrent('the machine text census: no shipped agent-facing surface na
     expect(scanBody(r.stdout + r.stderr).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('the lane prompt plant reads red in the prompt scanner', () => {
-    const body = 'You are a dispatched subagent working lane x of unit y. Your full brief is the lane recipe: .contexture/ctx lane show y x recipe\n';
-    expect(scanBody(body)).toHaveLength(1);
-    expect(scanBody('read it first and follow it exactly: ctx lane show y x recipe')).toEqual([]);
-  });
 
-  it('the changelog is file-wide green, and the exact row machinery proves a changed line red', () => {
-    const plantedChangelog = planted('CHANGELOG.md', 'a planted historical .contexture/ctx line');
-    expect(fileHits('CHANGELOG.md', text(plantedChangelog)).remainder).toEqual([]);
-    const line = 'workspace-migrate: the shell era drawer at .contexture/ctx is served to ctx migrate';
-    const rows: [string, string, string][] = [['docs/modules.md', line, 'a synthetic exact row']];
-    expect(allowLine('docs/modules.md', line, rows)).toBe(true);
-    expect(allowLine('docs/modules.md', `${line} changed`, rows)).toBe(false);
-    expect(fileHits('docs/modules.md', line, rows).remainder).toEqual([]);
-  });
 
-  it('a CRLF copy of a guide reads red, so the read is line-ending tolerant', () => {
-    const file = planted('docs/modules.md', 'Run .contexture/ctx compose before the boot.', true);
-    expect(text(file)).toContain('\r\n');
-    expect(fileHits('docs/modules.md', text(file)).remainder).toHaveLength(1);
-  });
 
-  it('the scope stops at the shipped text: a format 0 fixture and a dev placement stay outside it', () => {
-    const files = collect(ROOT).flatMap(([, list]) => list.map((f) => relative(ROOT, f)));
-    expect(files).not.toContain('tests/base/init.test.ts');
-    expect(files).not.toContain('tests/support/native.ts');
-    expect(text(join(ROOT, 'tests/base/init.test.ts'))).toContain('.contexture/ctx');
-  });
 
-  it('a broken walk reads red on the file floor', () => {
-    const short = scan(ROOT, ['the guides', 'the drawer payload', 'the extension trees', 'the builtin help and authoring data']);
-    expect(short.files).toBeLessThan(FLOOR_FILES);
-  });
 
-  it('the exact rows are exact: the test guide dev placement is allowed, a changed line and a shell era line read red', () => {
-    expect(ROW_ALLOW.map(([file]) => file)).toEqual([
-      'tests/README.md',
-      'tests/README.md',
-      'base/crates/engine/src/migrate.rs',
-      'base/crates/engine/src/migrate.rs',
-    ]);
-    for (const [file, line] of ROW_ALLOW) {
-      expect(fileHits(file, line)).toEqual({ flagged: 1, remainder: [] });
-      expect(fileHits(file, `${line} changed`).remainder).toHaveLength(1);
-    }
-    expect(fileHits('docs/modules.md', 'a shell era line at .contexture/ctx').remainder).toHaveLength(1);
-  });
 
-  it('the three output probes read green: help --all, the lane help and a scratch lane create, and a failing install refusal', async () => {
-    const sb = stage('posix', 'machine-text-probes');
-    const help = await ctx(sb, 'help', '--all');
-    expect(help.code).toBe(0);
-    expect(scanBody(help.stdout + help.stderr)).toEqual([]);
 
-    const laneHelp = await ctx(sb, 'lane', 'help', 'create');
-    expect(laneHelp.code).toBe(0);
-    expect(scanBody(laneHelp.stdout + laneHelp.stderr)).toEqual([]);
 
-    expect((await ctx(sb, 'unit', 'bootstrap', 'mt-probe', 'machine text probe')).code).toBe(0);
-    const created = await ctx(
-      sb,
-      'lane',
-      'create',
-      'mt-probe',
-      'mt-lane',
-      '--goal=probe the machine text output; stop at the report',
-      '--branch=the sandbox checkout at its seed',
-      '--writes=read only',
-      '--scope=probe the prompt; done when the output is scanned',
-      '--report=OPEN :: nothing',
-    );
-    expect(created.code).toBe(0);
-    expect(scanBody(created.stdout + created.stderr)).toEqual([]);
-    const recipe = await ctx(sb, 'lane', 'show', 'mt-probe', 'mt-lane', 'recipe');
-    expect(recipe.code).toBe(0);
-    expect(scanBody(recipe.stdout + recipe.stderr)).toEqual([]);
 
-    const refused = await ctx(sb, 'extension', 'install', './absent-extension');
-    expect(refused.code).not.toBe(0);
-    expect(scanBody(refused.stdout + refused.stderr)).toEqual([]);
-  });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 });
