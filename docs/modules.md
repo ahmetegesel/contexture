@@ -327,7 +327,7 @@ Seven points ship:
 | `load-end` | in the main form of `ctx unit load`, once, on the last page, after the page body and the final load-complete line |
 | `refresh` | after `ctx unit refresh` runs its board and audit |
 
-Boot is not a point. The refs form of `ctx unit load` fires no load hooks. The docs module ships two handlers on these points: `task-landing` nudges a task when it starts, and `load-end` nudges the unit's in-progress tasks at the session load's end; the points are the unit module's, and a workspace without the docs module fires them silently.
+Boot is not a point. The refs form of `ctx unit load` fires no load hooks, and neither does the whole form, `ctx unit load <unit> --whole`: its piece, byte count, and hash stay hook-free, so a block hook cannot stop that form. The docs module ships two handlers on these points: `task-landing` nudges a task when it starts, and `load-end` nudges the unit's in-progress tasks at the session load's end; the points are the unit module's, and a workspace without the docs module fires them silently.
 
 Every hook runs with:
 
