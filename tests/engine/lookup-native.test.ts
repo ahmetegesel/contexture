@@ -3,13 +3,14 @@ import { join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
+import { fileKey } from '../support/keys';
 import { CTX_FILE, NATIVE_BINARY } from '../support/native';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> => exec(CTX, args, { cwd: sb, env });
 const ceiling = (): string => inject('sandboxRoot');
-const noDrawerAt = (cwd: string, ceil: string): string => `ctx: no drawer found from ${cwd} up to ${ceil}; run ctx init to set up a workspace (ERR_ENTITY_NOT_FOUND)\n`;
+const noDrawerAt = (cwd: string, ceil: string): string => `ctx: no drawer found from ${fileKey(cwd)} up to ${fileKey(ceil)}; run ctx init to set up a workspace (ERR_ENTITY_NOT_FOUND)\n`;
 const noDrawer = (cwd: string): string => noDrawerAt(cwd, ceiling());
 
 // A format 0 drawer is the last in-drawer line: the staged payload's headers are the current
@@ -64,8 +65,8 @@ describe('the shared drawer lookup', () => {
     const bad = await run(walked, ['config', 'get', 'record.format'], { CTX_DIR: join(other, '.contexture') });
     expect(bad.code).toBe(1);
     expect(bad.stderr).toContain('CTX_DIR names');
-    expect(bad.stderr).toContain(join(walked, '.contexture'));
-    expect(bad.stderr).toContain(join(other, '.contexture'));
+    expect(bad.stderr).toContain(fileKey(join(walked, '.contexture')));
+    expect(bad.stderr).toContain(fileKey(join(other, '.contexture')));
     expect(bad.stderr).toContain('ERR_INVALID_ARGUMENT');
   });
 });

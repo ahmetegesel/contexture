@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { expect } from 'vitest';
-import { placed } from '../support/drawer';
+import { dataLock, lockPath, namespaceLock, placed } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { addModule, installPkg, newPkg, writeManifest } from '../support/packages';
@@ -74,6 +74,39 @@ describe.concurrent('ctx _data: the conditions', () => {
     const landed = await plain;
     expect([landed.code, readFileSync(done, 'utf8')]).toEqual([0, '0']);
     expect((await data(sb, ['get', 'race'])).stdout).toBe('plain\n');
+  });
+  it('checks the same conditions under an external driver in the driver\'s own store.cond, one call under its namespace lock, and answers root empty', async () => {
+    const sb = stage('fixture', 'data-fixture');
+    notes(sb);
+    expect(await data(sb, ['root'])).toMatchObject({ code: 0, stdout: '{"namespace":"notes","root":""}\n' });
+    expect((await data(sb, ['put', 'e1'], { input: 'ext one\n' })).code).toBe(0);
+    const twin = await data(sb, ['put', 'e1', '--if-match=absent'], { input: 'ext two\n' });
+    expect([twin.code, twin.stderr]).toEqual([1, "store.cond: error: key 'e1' already exists in namespace 'notes' (ERR_ENTITY_EXISTS)\n"]);
+    expect((await data(sb, ['put', 'e1', `--if-match=${sha('ext one\n')}`], { input: 'ext two\n' })).code).toBe(0);
+    const stale = await data(sb, ['put', 'e1', `--if-match=${sha('ext one\n')}`], { input: 'ext three\n' });
+    expect([stale.code, stale.stderr]).toEqual([1, "store.cond: error: key 'e1' changed since the read (ERR_CONFLICT)\n"]);
+    expect((await data(sb, ['get', 'e1'])).stdout).toBe('ext two\n');
+    const batch = await data(sb, ['batch'], { input: `action=put\nkey=b1\nif-match=absent\nvalue_b64=YQo=\n` });
+    expect(batch.code).toBe(0);
+    const batchStale = await data(sb, ['batch'], { input: `action=put\nkey=b1\nif-match=${sha('q\n')}\nvalue_b64=YQo=\n` });
+    expect([batchStale.code, batchStale.stderr]).toEqual([1, "store.batch: error: action 1 (put 'b1'): key 'b1' changed since the read (ERR_CONFLICT)\n"]);
+    // the core takes no lock of its own: the condition is the driver's, under its namespace lock
+    expect(existsSync(dirname(lockPath(sb, dataLock('notes'))))).toBe(false);
+    expect(existsSync(lockPath(sb, namespaceLock('notes')))).toBe(false);
+  });
+  it('refuses a batch condition line naming no fingerprint, a second one, or one outside an action, under both drivers', async () => {
+    for (const driver of ['posix', 'fixture'] as const) {
+      const sb = stage(driver, `data-wire-${driver}`);
+      notes(sb);
+      const fp = sha('a\n');
+      const empty = await data(sb, ['batch'], { input: 'action=put\nkey=k\nif-match=\nvalue_b64=YQo=\n' });
+      expect([empty.code, empty.stderr]).toEqual([1, "store.batch: error: action 1 (put 'k'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n"]);
+      const duplicate = await data(sb, ['batch'], { input: `action=put\nkey=k\nif-match=${fp}\nif-match=${fp}\nvalue_b64=YQo=\n` });
+      expect([duplicate.code, duplicate.stderr]).toEqual([1, "store.batch: error: action 1 (put 'k'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n"]);
+      const outside = await data(sb, ['batch'], { input: `if-match=${fp}\naction=put\nkey=k\nvalue_b64=YQo=\n` });
+      expect([outside.code, outside.stderr]).toEqual([1, "store.batch: error: action 1 (? '?'): a payload line outside an action (ERR_INVALID_ARGUMENT)\n"]);
+      expect((await data(sb, ['get', 'k'])).code).toBe(1);
+    }
   });
 });
 describe.concurrent('ctx _data: the coverage the drawer inherits', () => {

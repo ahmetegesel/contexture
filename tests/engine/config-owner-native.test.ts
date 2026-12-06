@@ -5,6 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { configLock, leaks, lockPath } from '../support/drawer';
+import { fileKey } from '../support/keys';
 import { holdLock } from '../support/locks';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -161,7 +162,7 @@ describe.concurrent('the configuration owner: the locked writer and preservation
     const r = await write(sb, 'set');
     expect(r.code).toBe(1);
     expect(r.stdout).toBe('');
-    expect(r.stderr).toContain(`no drawer found from ${sb}`);
+    expect(r.stderr).toContain(`no drawer found from ${fileKey(sb)}`);
     expect(r.stderr).toContain('ctx init');
     expect(readdirSync(conf(sb))).toEqual([]);
     expect(readdirSync(join(sb, '.contexture')).filter((n) => n.startsWith('config.tmp.'))).toEqual([]);

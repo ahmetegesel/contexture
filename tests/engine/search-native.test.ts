@@ -7,6 +7,7 @@ import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
 import { CTX } from '../support/ctx';
+import { CASE_SKIP_REASONS, caseSkip } from '../support/posix';
 import { alive } from '../support/procs';
 const MANIFEST = (name: string) => `# summary: the ${name} search fixture\n# version: 1.0.0\n`;
 const row = (m: string, id: string) =>
@@ -284,7 +285,10 @@ describe.concurrent('the ctx search builtin', () => {
   });
 });
 describe('the ctx search builtin over a store driver\'s registry', () => {
-  it('[the-engine-r-ha7uc] the fixture driver\'s registry holds exact alone, so a ranked mode refuses before any module runs', async () => {
+  // the registry under test is the POSIX shell fixture driver's, so the case skips on Windows
+  // by name; the search registry and its ranked-mode refusal are the case, not the fixture
+  const { it: fixtureCase } = caseSkip(CASE_SKIP_REASONS.sh);
+  fixtureCase('[the-engine-r-ha7uc] the fixture driver\'s registry holds exact alone, so a ranked mode refuses before any module runs', async () => {
     const sb = stage('fixture', 'search-exact-alone');
     writeModule(sb, 'modules', 'xmod', { manifest: MANIFEST('xmod'), verbs: [SEARCH(`printf '%s\\n' '${answer('xmod', 1, ['a'])}'`)] });
     const modes = await run(sb, ['search', '--modes']);
