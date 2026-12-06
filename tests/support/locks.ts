@@ -43,7 +43,13 @@ export function catShim(): { env: Record<string, string>; reads: () => string[] 
 }
 
 export function exitedPid(): number {
-  return Number(spawnSync('sh', ['-c', 'echo $$'], { encoding: 'utf8' }).stdout.trim());
+  // The host's pid of a child that has exited: a Git Bash `sh -c 'echo $$'` prints the Cygwin
+  // pid on Windows, which the native liveness check cannot read as the same process, so the
+  // lock looked live and every waiter timed out. A spawned process of this host's own runtime
+  // exits and leaves the pid the native side reads.
+  const r = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });
+  if (!r.pid) throw new Error('the exited child carries no host pid');
+  return r.pid;
 }
 
 // takeLock: the lock taken as a writer takes it, one mkdir that waits while another holds it, then
