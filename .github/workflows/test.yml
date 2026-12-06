@@ -117,6 +117,10 @@ jobs:
       - name: the native core's vitest projects
         working-directory: tests
         run: bun run test:windows
+        env:
+          # the fixture driver is the POSIX shell driver copied into the suite: the Windows leg
+          # selects posix alone and the fixture halves skip by name with their reason
+          VITEST_DRIVERS: posix
         timeout-minutes: 45
       - name: assemble the archive
         working-directory: tests

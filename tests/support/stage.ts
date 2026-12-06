@@ -13,6 +13,12 @@ export type Driver = 'posix' | 'fixture';
 const ALL: readonly Driver[] = ['posix', 'fixture'];
 const SELECTED = PRERELEASE ? ALL.join(',') : (process.env.VITEST_DRIVERS ?? ALL.join(','));
 export const DRIVERS: readonly Driver[] = ALL.filter((d) => SELECTED.split(',').includes(d));
+// the fixture driver is the POSIX shell driver copied into the suite, so a host without a POSIX
+// shell selects posix alone (VITEST_DRIVERS=posix on the Windows leg). The matrix keeps both
+// drivers in its walk and the fixture half declares its skip by name through fixtureOnly.
+export const ALL_DRIVERS: readonly Driver[] = ALL;
+export const FIXTURE_DRIVER_REASON = 'the fixture driver is a POSIX shell driver';
+export const FIXTURE_SELECTED = DRIVERS.includes('fixture');
 
 const BASE = join(ROOT, 'base');
 export const FIXTURE_PACKAGE = join(ROOT, 'tests/fixtures/storage-fixture');

@@ -22,47 +22,45 @@ const WINDOWS = process.platform === 'win32';
 
 const suffix = (kinds: readonly PosixKind[]): string => ` (POSIX only: ${kinds.map((k) => POSIX_REASONS[k]).join('; ')})`;
 
-const mark = (title: unknown, kinds: readonly PosixKind[]): unknown => (WINDOWS && typeof title === 'string' ? `${title}${suffix(kinds)}` : title);
-
 type Collector = (...args: never[]) => unknown;
 type Chain = Record<string, Collector>;
 
-// the skipped twin of a collector: a plain call skips its title with the reasons named, a
-// condition skips on Windows whatever its condition says, and each, for, concurrent and the
-// rest chain through the skipped form so a generated title still names the reasons
-function skipped<T extends object>(target: T, skippedTarget: T, kinds: readonly PosixKind[]): T {
-  const why = suffix(kinds);
+// the skipped twin of a collector: a plain call skips its title with the reason named, a
+// condition skips whatever its condition says, and each, for, concurrent and the rest chain
+// through the skipped form so a generated title still names the reason
+function titled<T extends object>(target: T, skippedTarget: T, active: boolean, why: string): T {
+  const mark = (title: unknown): unknown => (active && typeof title === 'string' ? `${title}${why}` : title);
   const chainOf = (base: Collector, name: 'each' | 'for', cases: unknown): Collector => {
     const run = (base as unknown as Record<string, (c: unknown) => Collector>)[name]!(cases);
     return (title: unknown, ...rest: unknown[]) => {
-      const titled = typeof title === 'function' ? (arg: unknown) => `${(title as (a: unknown) => string)(arg)}${why}` : mark(title, kinds);
-      return run(titled as never, ...(rest as never[]));
+      const marked = typeof title === 'function' ? (arg: unknown) => `${(title as (a: unknown) => string)(arg)}${why}` : mark(title);
+      return run(marked as never, ...(rest as never[]));
     };
   };
   return new Proxy(target, {
     apply: (_target, _thisArg, args: unknown[]) => {
       const [title, ...rest] = args;
-      const call = (WINDOWS ? skippedTarget : target) as unknown as Collector;
-      return call(mark(title, kinds) as never, ...(rest as never[]));
+      const call = (active ? skippedTarget : target) as unknown as Collector;
+      return call(mark(title) as never, ...(rest as never[]));
     },
     get: (plain, prop, receiver) => {
-      if (!WINDOWS) return Reflect.get(plain, prop, receiver);
+      if (!active) return Reflect.get(plain, prop, receiver);
       if (prop === 'skipIf' || prop === 'runIf') {
-        return () => (title: unknown, ...rest: unknown[]) => (skippedTarget as unknown as Collector)(mark(title, kinds) as never, ...(rest as never[]));
+        return () => (title: unknown, ...rest: unknown[]) => (skippedTarget as unknown as Collector)(mark(title) as never, ...(rest as never[]));
       }
       if (prop === 'each' || prop === 'for') {
         return (cases: unknown) => {
           const chained = (skippedTarget as unknown as Chain)[String(prop)](cases as never) as unknown as Collector;
           return (title: unknown, ...rest: unknown[]) => {
-            const titled = typeof title === 'function' ? (arg: unknown) => `${(title as (a: unknown) => string)(arg)}${why}` : mark(title, kinds);
-            return chained(titled as never, ...(rest as never[]));
+            const marked = typeof title === 'function' ? (arg: unknown) => `${(title as (a: unknown) => string)(arg)}${why}` : mark(title);
+            return chained(marked as never, ...(rest as never[]));
           };
         };
       }
       if (prop === 'concurrent' || prop === 'sequential' || prop === 'fails') {
         const target = (skippedTarget as unknown as Record<string, unknown>)[String(prop)];
         if (typeof target !== 'function') return Reflect.get(skippedTarget as object, prop, receiver);
-        const marked = (title: unknown, ...rest: unknown[]) => (target as Collector).call(skippedTarget, mark(title, kinds) as never, ...(rest as never[]));
+        const marked = (title: unknown, ...rest: unknown[]) => (target as Collector).call(skippedTarget, mark(title) as never, ...(rest as never[]));
         const chains = marked as unknown as Record<string, unknown>;
         for (const name of ['each', 'for'] as const) {
           const method = (target as unknown as Record<string, unknown>)[name];
@@ -74,6 +72,26 @@ function skipped<T extends object>(target: T, skippedTarget: T, kinds: readonly 
       return Reflect.get(skippedTarget as object, prop, receiver);
     },
   });
+}
+
+// the one POSIX-only skip helper's engine: on Windows every declaration made through it is
+// skipped and its title names the reasons; elsewhere it is the declaration it would have been
+function skipped<T extends object>(target: T, skippedTarget: T, kinds: readonly PosixKind[]): T {
+  return titled(target, skippedTarget, WINDOWS, suffix(kinds));
+}
+
+// fixtureOnly: the driver matrix's second driver is the POSIX shell fixture copied into the
+// suite, so the Windows leg selects posix alone (VITEST_DRIVERS=posix). A selected fixture is
+// the real describe and it with titles unchanged; an unselected one skips every declaration and
+// every generated title, naming the reason.
+export function fixtureOnly(selected: boolean, reason: string): { describe: typeof describe; it: typeof it } {
+  if (reason.trim() === '') throw new Error('fixtureOnly names the fixture driver reason');
+  if (selected) return { describe, it };
+  const why = ` (${reason})`;
+  return {
+    describe: titled(describe, describe.skip as unknown as typeof describe, true, why),
+    it: titled(it, it.skip as unknown as typeof it, true, why),
+  };
 }
 
 // posixOnly: the named skip helper, a condition plus its reasons, usable by describe and it.
