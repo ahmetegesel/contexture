@@ -50,3 +50,17 @@ describe.concurrent('the ctx search builtin', () => {
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.includes('search'))).toEqual([]);
   });
 });
+
+describe('the ctx search answer into a stdout whose reader is gone', () => {
+  const broken = (pipe: 'DEFAULT' | 'BLOCK') =>
+    `use POSIX qw(:signal_h); ${pipe === 'BLOCK' ? 'sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGPIPE)) or die;' : '$SIG{PIPE} = "DEFAULT";'} pipe(R, W) or die; close R; open(STDOUT, ">&", \\*W) or die; close W; exec @ARGV or die`;
+
+  it('[the-engine-r-ha7uc] ends by SIGPIPE when the caller leaves the signal default, and fails the write rc 0 when the caller blocks it, which stays blocked', async () => {
+    const sb = stage('posix', 'search-broken-pipe');
+    plant(sb, 'pmod', `printf '%s\\n' '${answer('pmod', 1, ['a'])}'`);
+    const into = (pipe: 'DEFAULT' | 'BLOCK') => exec('perl', ['-e', broken(pipe), CTX, 'search', 'needle', '--module=pmod'], { cwd: sb });
+    expect((await into('DEFAULT')).code).toBe(141);
+    const blocked = await into('BLOCK');
+    expect([blocked.code, blocked.stderr]).toEqual([0, '']);
+  });
+});
