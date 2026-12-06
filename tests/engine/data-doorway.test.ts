@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { expect } from 'vitest';
-import { dataLock, lockPath, moveMarker, namespaceLock, placed } from '../support/drawer';
+import { placed } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
-import { addModule, installPkg, newPkg, uninstall, writeManifest } from '../support/packages';
+import { addModule, installPkg, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run, unit, waitFor } from '../support/unit';

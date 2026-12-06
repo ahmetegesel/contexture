@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { dataLock, lockPath, moveMarker, namespaceLock, placed } from '../support/drawer';
+import { dataLock, lockPath, moveMarker, namespaceLock } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { addModule, installPkg, newPkg, uninstall, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
-import { run, unit, waitFor } from '../support/unit';
+import { run } from '../support/unit';
 // ctx _data, the private doorway a module's own programs reach their drawer through: answered
 // before discovery and named in no help or law, the caller known by CTX_MODULE and its folder by
 // CTX_MODULE_DIR, the namespace its own data file's, and every operation at the storage core's

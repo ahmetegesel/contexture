@@ -1,11 +1,10 @@
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
 import { exec, launch } from '../support/exec';
-import { scriptText, verb, writeModule } from '../support/modules';
+import { verb, writeModule } from '../support/modules';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
-import { run } from '../support/unit';
 import { CTX } from '../support/ctx';
 import { alive } from '../support/procs';
 import { posixOnly } from '../support/posix';

@@ -1,10 +1,8 @@
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, inject } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
-import { CTX_FILE, NATIVE_BINARY } from '../support/native';
-import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { posixOnly } from '../support/posix';

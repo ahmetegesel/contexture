@@ -1,13 +1,11 @@
-import { chmodSync, closeSync, constants, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { configLock, leaks, lockPath } from '../support/drawer';
-import { launch } from '../support/exec';
 import { holdLock } from '../support/locks';
-import { chmodPlant, ROOT_USER } from '../support/plants';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
