@@ -35,12 +35,39 @@ function pageBody(out: string): string {
     .join('');
 }
 
+// a page's body lines, the newlines removed
+function pageLines(out: string): string[] {
+  return pageBody(out).split('\n').slice(0, -1);
+}
+
+interface MappedSection {
+  name: string;
+  first: number;
+  last: number;
+  from: number;
+  to: number;
+}
+
+// the map's section rows: name, line range, and the page or pages the section lies on
+function mapSections(out: string): MappedSection[] {
+  const rows: MappedSection[] = [];
+  for (const line of out.split('\n')) {
+    const m = /^  (.+): lines (\d+)-(\d+) \| (?:page (\d+)|pages (\d+)-(\d+))$/.exec(line);
+    if (!m) continue;
+    rows.push({
+      name: m[1] ?? '',
+      first: Number(m[2]),
+      last: Number(m[3]),
+      from: Number(m[4] ?? m[5]),
+      to: Number(m[4] ?? m[6]),
+    });
+  }
+  return rows;
+}
+
 // the paged output of the fixed golden record, recorded from the binary
 const PAGED_GOLDEN = [
-  "LOAD INCOMPLETE (page 1 of 4): keep calling until a page reads complete; do not start work from a partial record\nunit-load golden-unit: 21 lines, 4 pages\n  state: lines 1-4 | page 1\n  backlog: lines 5-13 | page 2\n  knowledge: lines 14-16 | page 3\n  journal: lines 17-21 | page 4\nWRITE SCOPE: unit golden-unit + repos: []; ref units READ-ONLY\nlegend: ~/ stands for unit#golden-unit/ (ctx unit get prints the full address)\n\n[load golden-unit | state | page 1/4 | from state]\nstatus: ACTIVE\ncurrent_anchor: A1\nobjective: \"golden objective\"\nrepos: []\nkeep reading: ctx unit load golden-unit 2 (3 pages remain)\n",
-  "LOAD INCOMPLETE (page 2 of 4): keep calling until a page reads complete; do not start work from a partial record\nunit-load golden-unit: 21 lines, 4 pages\n  state: lines 1-4 | page 1\n  backlog: lines 5-13 | page 2\n  knowledge: lines 14-16 | page 3\n  journal: lines 17-21 | page 4\nWRITE SCOPE: unit golden-unit + repos: []; ref units READ-ONLY\nlegend: ~/ stands for unit#golden-unit/ (ctx unit get prints the full address)\n\n[load golden-unit | backlog | page 2/4 | from backlog]\n@task first-task\n  STATUS: TODO\n  OBJECTIVE: \"first objective\"\n  DESCRIPTION ::\n    first body\n  ACCEPTANCE CRITERIA ::\n    first criterion\n  IMPLEMENTATION DETAILS ::\n    first detail\nkeep reading: ctx unit load golden-unit 3 (2 pages remain)\n",
-  "LOAD INCOMPLETE (page 3 of 4): keep calling until a page reads complete; do not start work from a partial record\nunit-load golden-unit: 21 lines, 4 pages\n  state: lines 1-4 | page 1\n  backlog: lines 5-13 | page 2\n  knowledge: lines 14-16 | page 3\n  journal: lines 17-21 | page 4\nWRITE SCOPE: unit golden-unit + repos: []; ref units READ-ONLY\nlegend: ~/ stands for unit#golden-unit/ (ctx unit get prints the full address)\n\n[load golden-unit | knowledge | page 3/4 | from knowledge]\n@finding FIRST_FINDING\n  SUMMARY ::\n    a first finding\nkeep reading: ctx unit load golden-unit 4 (1 pages remain)\n",
-  "LOAD COMPLETE: pages 4/4; stamp the new period: ctx unit stamp golden-unit\nunit-load golden-unit: 21 lines, 4 pages\n  state: lines 1-4 | page 1\n  backlog: lines 5-13 | page 2\n  knowledge: lines 14-16 | page 3\n  journal: lines 17-21 | page 4\nWRITE SCOPE: unit golden-unit + repos: []; ref units READ-ONLY\nlegend: ~/ stands for unit#golden-unit/ (ctx unit get prints the full address)\n\n[load golden-unit | journal | page 4/4 | from journal]\nboard golden-unit: 0 live entries, 1 open task\n\nOPEN TASKS\n  first-task\nthe entries say what happened; these say what remains\nload complete: pages 4/4\n",
+  "LOAD COMPLETE: pages 1/1; stamp the new period: ctx unit stamp golden-unit\nunit-load golden-unit: 21 lines, 1 pages\n  state: lines 1-4 | page 1\n  backlog: lines 5-13 | page 1\n  knowledge: lines 14-16 | page 1\n  journal: lines 17-21 | page 1\nWRITE SCOPE: unit golden-unit + repos: []; ref units READ-ONLY\nlegend: ~/ stands for unit#golden-unit/ (ctx unit get prints the full address)\n\n[load golden-unit | state | page 1/1 | from state]\nstatus: ACTIVE\ncurrent_anchor: A1\nobjective: \"golden objective\"\nrepos: []\n@task first-task\n  STATUS: TODO\n  OBJECTIVE: \"first objective\"\n  DESCRIPTION ::\n    first body\n  ACCEPTANCE CRITERIA ::\n    first criterion\n  IMPLEMENTATION DETAILS ::\n    first detail\n@finding FIRST_FINDING\n  SUMMARY ::\n    a first finding\nboard golden-unit: 0 live entries, 1 open task\n\nOPEN TASKS\n  first-task\nthe entries say what happened; these say what remains\nload complete: pages 1/1\n",
 ];
 
 const GOLDEN: Readonly<Record<string, string>> = {
@@ -707,5 +734,157 @@ describe.concurrent('ctx unit load: the superseded findings', () => {
     expect(srcOut).not.toContain('@finding OLD_FINDING');
     expect(srcOut.match(/read a superseded finding whole/g)).toHaveLength(1);
     expect(srcOut).toContain(`${SUPERSEDED_FOOTER}opaque-ref-src <NAME>`);
+  });
+});
+
+// a backlog whose blocks are large enough that the budget, not a section edge, ends the page
+function budgetBacklog(rows: number, pad: string): string {
+  return ['task-one', 'task-two', 'task-three']
+    .map((name) =>
+      [
+        `@task ${name}`,
+        '  STATUS: TODO',
+        `  OBJECTIVE: "the ${name} objective"`,
+        '  DESCRIPTION ::',
+        ...Array.from({ length: rows }, (_, i) => `    ${name} row ${i} ${pad}`),
+        '',
+      ].join('\n'),
+    )
+    .join('');
+}
+
+const BIG_BACKLOG = budgetBacklog(220, 'x'.repeat(80));
+const LINE_BACKLOG = budgetBacklog(300, '');
+const HUGE_BACKLOG = [
+  '@task huge-task',
+  '  STATUS: TODO',
+  '  OBJECTIVE: "the huge objective"',
+  '  DESCRIPTION ::',
+  ...Array.from({ length: 600 }, (_, i) => `    huge row ${i} ${'y'.repeat(60)}`),
+  '',
+  '@task small-task',
+  '  STATUS: TODO',
+  '  OBJECTIVE: "the small objective"',
+  '',
+].join('\n');
+
+describe.concurrent('ctx unit load: pages fill their budget', () => {
+  let goldenOne: string;
+  let big: string;
+  let lineBig: string;
+  let huge: string;
+  let refFill: string;
+  beforeAll(async () => {
+    goldenOne = await seed(async (sb) => {
+      for (const [artifact, text] of Object.entries(GOLDEN)) plantArtifact(sb, 'golden-unit', artifact, text);
+    }, 'posix', 'load-golden-one');
+    big = await seed(async (sb) => {
+      await seedUnit(sb, 'big-unit', 'big backlog unit');
+      plantArtifact(sb, 'big-unit', 'backlog', BIG_BACKLOG);
+      await must(unit(sb, 'finding', 'add', 'big-unit', 'BIG_FINDING', '--summary=a big finding'));
+    }, 'posix', 'load-big-backlog');
+    lineBig = await seed(async (sb) => {
+      await seedUnit(sb, 'line-unit', 'line target unit');
+      plantArtifact(sb, 'line-unit', 'backlog', LINE_BACKLOG);
+      await must(unit(sb, 'finding', 'add', 'line-unit', 'LINE_FINDING', '--summary=a line finding'));
+    }, 'posix', 'load-line-backlog');
+    huge = await seed(async (sb) => {
+      await seedUnit(sb, 'huge-unit', 'huge block unit');
+      plantArtifact(sb, 'huge-unit', 'backlog', HUGE_BACKLOG);
+    }, 'posix', 'load-huge-block');
+    refFill = await seed(async (sb) => {
+      for (const name of ['ref-fill-a', 'ref-fill-b']) {
+        await seedUnit(sb, name, `${name} objective`);
+        plantArtifact(sb, name, 'backlog', `@task ${name}-task\n  STATUS: TODO\n  OBJECTIVE: "the ${name} task"\n`);
+        await must(unit(sb, 'finding', 'add', name, `${name.toUpperCase().replaceAll('-', '_')}_FINDING`, `--summary=the ${name} finding`));
+      }
+      expect((await unit(sb, 'refs', 'ref-fill-b', 'ref-fill-a')).code).toBe(0);
+    }, 'posix', 'load-refs-fill');
+  });
+
+  it('F1: a unit that fits one page loads in one call and reads complete; one page past the end refuses', async () => {
+    const sb = fresh(goldenOne);
+    const first = await unit(sb, 'load', 'golden-unit', '1');
+    expect(first.code).toBe(0);
+    expect(first.stdout).toMatch(/^LOAD COMPLETE: pages 1\/1; stamp the new period: ctx unit stamp golden-unit$/m);
+    expect(first.stdout).toContain('unit-load golden-unit: 21 lines, 1 pages');
+    for (const row of [
+      '  state: lines 1-4 | page 1',
+      '  backlog: lines 5-13 | page 1',
+      '  knowledge: lines 14-16 | page 1',
+      '  journal: lines 17-21 | page 1',
+    ]) {
+      expect(first.stdout).toContain(row);
+    }
+    expect(first.stdout).toContain('[load golden-unit | state | page 1/1 | from state]');
+    expect(first.stdout).toContain('load complete: pages 1/1');
+    const past = await unit(sb, 'load', 'golden-unit', '2');
+    expect(past.code).toBe(1);
+    expect(past.stderr).toContain('page out of range: 2 (1-1)');
+  });
+
+  it('F2: a backlog alone past the byte budget breaks between its blocks, the map names each section and its pages, and every page starts on a block', async () => {
+    const sb = fresh(big);
+    const pages = await loadPages(sb, 'big-unit');
+    expect(pages.length).toBeGreaterThanOrEqual(3);
+    const rows = mapSections(pages[0] ?? '');
+    expect(rows.map((r) => r.name)).toEqual(['state', 'backlog', 'knowledge', 'journal']);
+    const joined = pages.map(pageBody).join('');
+    const lines = joined.split('\n').slice(0, -1);
+    let next = 1;
+    for (const row of rows) {
+      expect([row.name, row.first]).toEqual([row.name, next]);
+      expect(row.last).toBeGreaterThanOrEqual(row.first);
+      next = row.last + 1;
+    }
+    expect(next).toBe(lines.length + 1);
+    for (const row of rows) {
+      expect([row.name, pageLines(pages[row.from - 1] ?? '').includes(lines[row.first - 1] ?? '')]).toEqual([row.name, true]);
+      expect([row.name, pageLines(pages[row.to - 1] ?? '').includes(lines[row.last - 1] ?? '')]).toEqual([row.name, true]);
+    }
+    const backlog = rows.find((r) => r.name === 'backlog');
+    expect(backlog?.from).toBe(1);
+    expect(backlog?.to).toBeGreaterThan(1);
+    expect(pages[1]).toContain('[load big-unit | backlog | page 2/');
+    expect(pageLines(pages[1] ?? '')[0]).toBe('@task task-two');
+    for (const page of pages) expect(pageLines(page)[0]?.startsWith(' ')).toBe(false);
+  });
+
+  it('F3: the line target breaks a backlog that fits the bytes, and its pages also start on blocks', async () => {
+    const sb = fresh(lineBig);
+    const pages = await loadPages(sb, 'line-unit');
+    expect(pages.length).toBeGreaterThanOrEqual(3);
+    const rows = mapSections(pages[0] ?? '');
+    const backlog = rows.find((r) => r.name === 'backlog');
+    expect(backlog?.from).toBe(1);
+    expect(backlog?.to).toBeGreaterThan(1);
+    expect(pageLines(pages[1] ?? '')[0]).toBe('@task task-two');
+    expect(pages[1]).toContain('[load line-unit | backlog | page 2/');
+    for (const page of pages) expect(pageLines(page)[0]?.startsWith(' ')).toBe(false);
+  });
+
+  it('F4: a single block past both budgets renders whole on its own page, never split', async () => {
+    const sb = fresh(huge);
+    const pages = await loadPages(sb, 'huge-unit');
+    expect(pages.length).toBe(3);
+    expect(pageLines(pages[0] ?? '')).toEqual(['status: ACTIVE', 'current_anchor: A1', 'objective: "huge block unit"', 'repos: []']);
+    const whole = pageLines(pages[1] ?? '');
+    expect(whole[0]).toBe('@task huge-task');
+    expect(whole).toHaveLength(605);
+    expect(whole[603]).toBe('    huge row 599 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy');
+    expect(whole[604]).toBe('');
+    expect(pageLines(pages[2] ?? '')[0]).toBe('@task small-task');
+    expect(pages[2]).toContain('[load huge-unit | backlog | page 3/3 | from backlog]');
+  });
+
+  it('F5: the reference units\' sections fill the same way, one page for two small units', async () => {
+    const sb = fresh(refFill);
+    const pages = await loadPages(sb, 'refs', 'ref-fill-a', 'ref-fill-b');
+    expect(pages).toHaveLength(1);
+    expect(pages[0]).toContain('REF LOAD COMPLETE: pages 1/1');
+    const rows = mapSections(pages[0] ?? '');
+    expect(rows.map((r) => r.name)).toEqual(['ref ref-fill-a', 'ref ref-fill-b']);
+    for (const row of rows) expect([row.name, row.from, row.to]).toEqual([row.name, 1, 1]);
+    expect(pages[0]).toContain('[load refs | ref ref-fill-a | page 1/1 | from ref ref-fill-a]');
   });
 });

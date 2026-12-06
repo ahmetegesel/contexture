@@ -17,9 +17,17 @@ async function seeded(label: string, build: (sb: string) => Promise<void> = asyn
 
 describe.concurrent('the hook points around the unit verbs', () => {
   let plain: { snap: string; bootstrap: number };
+  let paged: { snap: string; bootstrap: number };
   let tasked: string;
   beforeAll(async () => {
     plain = await seeded('hooks-seed');
+    // a unit whose journal passes the page budget, so load-end has a last page to fire on
+    paged = await seeded('hooks-seed-paged', async (sb) => {
+      for (const [word, slug] of [['first', 'paged-one'], ['second', 'paged-two']]) {
+        const what = Array.from({ length: 3000 }, (_, i) => `${word}-page-word-${i} `).join('');
+        expect((await unit(sb, 'record', 'zz-unit', `--what=${what}`, `--slug=2026-09-27-${slug}`)).code).toBe(0);
+      }
+    });
     tasked = (
       await seeded('hooks-seed-task', async (sb) => {
         await unit(sb, 'task', 'add', 'zz-unit', 'fix-1', '--objective=fixture task', '--desc=fixture body', '--criteria=fixture criterion', '--details=fixture detail');
@@ -28,6 +36,11 @@ describe.concurrent('the hook points around the unit verbs', () => {
   });
   const copy = (snap = plain.snap): string => {
     const sb = fresh(snap);
+    clearMarker(sb);
+    return sb;
+  };
+  const copyPaged = (): string => {
+    const sb = fresh(paged.snap);
     clearMarker(sb);
     return sb;
   };
@@ -82,7 +95,7 @@ describe.concurrent('the hook points around the unit verbs', () => {
   });
 
   it('HK-S9 [modules-r5]: load-end fires once, on the last page, after the page body and the load-complete line, never on page 1, while load-pre and load-post fire on both pages', async () => {
-    const sb = copy();
+    const sb = copyPaged();
     const first = await unit(sb, 'load', 'zz-unit', '1');
     expect(first.code).toBe(0);
     const pages = Number(/^\[load zz-unit \| [^|]* \| page 1\/(\d+) \| /m.exec(first.stdout)?.[1] ?? 0);
@@ -109,7 +122,7 @@ describe.concurrent('the hook points around the unit verbs', () => {
   });
 
   it('HK-S10 [the-engine-r13, modules-r5]: a failing block hook at load-end fails the load rc 1 with the record already printed', async () => {
-    const sb = copy();
+    const sb = copyPaged();
     const first = await unit(sb, 'load', 'zz-unit', '1');
     const pages = Number(/^\[load zz-unit \| [^|]* \| page 1\/(\d+) \| /m.exec(first.stdout)?.[1] ?? 0);
     expect(pages).toBeGreaterThan(1);
