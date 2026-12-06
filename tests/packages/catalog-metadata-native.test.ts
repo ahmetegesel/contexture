@@ -125,11 +125,13 @@ function writeExt(root: string, name: string, version = '1.0.0'): void {
 }
 
 // The object names and kinds a clone's own object database holds; a partial clone lists only what
-// it fetched, so a missing blob is evidence it was never fetched.
+// it fetched, so a missing blob is evidence it was never fetched. The test's own read of the deep
+// cache clone carries the same long-path setting the product's git children inherit, so a path
+// over MAX_PATH cannot fail this read after the product read succeeds.
 function objects(repo: string, format: 'names' | 'sizes'): string {
   return execFileSync(
     'git',
-    ['-C', repo, 'cat-file', `--batch-check=${format === 'names' ? '%(objectname)' : '%(objecttype) %(objectsize)'}`, '--batch-all-objects'],
+    ['-c', 'core.longpaths=true', '-C', repo, 'cat-file', `--batch-check=${format === 'names' ? '%(objectname)' : '%(objecttype) %(objectsize)'}`, '--batch-all-objects'],
     { encoding: 'utf8' },
   );
 }
@@ -164,7 +166,7 @@ describe('catalog metadata: one file, a blobless clone, the split keys, and the 
     const clone = join(metaRoot(sb, 'https://github.com/owner/bigcat'), c1, 'bigcat');
     expect(existsSync(join(clone, '.git'))).toBe(true);
     expect(readFileSync(join(clone, '.git', 'shallow'), 'utf8').trim()).toBe(c1);
-    expect(execFileSync('git', ['-C', clone, 'config', '--get', 'remote.origin.promisor'], { encoding: 'utf8' }).trim()).toBe('true');
+    expect(execFileSync('git', ['-c', 'core.longpaths=true', '-C', clone, 'config', '--get', 'remote.origin.promisor'], { encoding: 'utf8' }).trim()).toBe('true');
     expect(readdirSync(clone).filter((n) => n !== '.git')).toEqual([]);
     expect(existsSync(join(clone, 'bigpkg'))).toBe(false);
 
