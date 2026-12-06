@@ -85,6 +85,25 @@ describe.concurrent('ctx unit list: the leftovers nudge', () => {
     rmSync(join(snap, LEFTOVERS_STAMP), { force: true });
   });
 
+  it('[the-record-r-nudge] a probe that refuses prints nothing and still marks the day, so the next listing pays no probe; a drawer that cannot keep the mark probes nothing at all', async () => {
+    const sb = fresh(snap);
+    plantLeftovers(sb);
+    const refusing = counting(sb, true);
+    const r = await run(sb, ['unit', 'list'], { env: refusing.env });
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, clean, '']);
+    expect(probes(refusing.calls())).toBe(1);
+    expect(mark(sb)).toBe(`${today()} unknown\n`);
+    await must(run(sb, ['unit', 'list'], { env: refusing.env }));
+    expect(probes(refusing.calls()), 'a refused probe still holds the throttle').toBe(0);
+    const blocked = fresh(snap);
+    plantLeftovers(blocked);
+    mkdirSync(join(blocked, LEFTOVERS_STAMP), { recursive: true });
+    const counter = counting(blocked);
+    const b = await run(blocked, ['unit', 'list'], { env: counter.env });
+    expect([b.code, b.stdout, b.stderr]).toEqual([0, clean, '']);
+    expect(probes(counter.calls()), 'no mark kept, so no probe').toBe(0);
+  });
+
 
 
 

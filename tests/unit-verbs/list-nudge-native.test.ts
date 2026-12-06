@@ -2,9 +2,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks } from '../support/drawer';
-import { FILE_MODE } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
-import { must, run, seedUnit, unit } from '../support/unit';
+import { seedUnit, unit } from '../support/unit';
 
 
 // the leftovers nudge of ctx unit list: the storage layer's read only probe at
@@ -33,40 +32,6 @@ const today = (): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 const mark = (sb: string): string => readFileSync(join(sb, LEFTOVERS_STAMP), 'utf8');
-const setMark = (sb: string, line: string): void => plant(sb, LEFTOVERS_STAMP, `${line}\n`);
-
-// a resolver that logs the function of every call it serves (and, on a sweep call, the day's
-// mark as the sweep finds it), and refuses the probe when asked to
-function counting(sb: string, refuseProbe = false): { env: Record<string, string>; calls: () => string[]; seenMarks: () => string } {
-  const log = join(sb, 'resolver-calls');
-  const marks = join(sb, 'marks-at-sweep');
-  const path = join(sb, 'counting-resolver');
-  writeFileSync(path, [
-    '#!/bin/sh',
-    'printf \'%s\\n\' "$1" >> "$COUNT_LOG"',
-    'if [ "$1" = storage.sweep ]; then cat "$STAMP" >> "$MARKS" 2>/dev/null || printf \'none\\n\' >> "$MARKS"; fi',
-    'if [ "$1" = storage.leftovers ] && [ "$REFUSE_PROBE" = 1 ]; then printf \'storage.leftovers: error: the probe refused for the test (ERR_STORAGE_READ)\\n\' >&2; exit 2; fi',
-    'exec "$REAL_RESOLVER" "$@"',
-    '',
-  ].join('\n'), { mode: FILE_MODE });
-  writeFileSync(log, '');
-  writeFileSync(marks, '');
-  return {
-    env: { CTX_STORE_RESOLVER: path, COUNT_LOG: log, MARKS: marks, STAMP: join(sb, LEFTOVERS_STAMP), REFUSE_PROBE: refuseProbe ? '1' : '0', REAL_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver') },
-    calls: () => {
-      const seen = readFileSync(log, 'utf8').split('\n').filter(Boolean);
-      writeFileSync(log, '');
-      return seen;
-    },
-    seenMarks: () => {
-      const seen = readFileSync(marks, 'utf8');
-      writeFileSync(marks, '');
-      return seen;
-    },
-  };
-}
-
-const probes = (calls: readonly string[]): number => calls.filter((c) => c === 'storage.leftovers').length;
 
 describe.concurrent('ctx unit list: the leftovers nudge', () => {
   let snap: string;
@@ -174,25 +139,6 @@ describe.concurrent('ctx unit list: the leftovers nudge', () => {
 
 
 
-
-  it('[the-record-r-nudge] a probe that refuses prints nothing and still marks the day, so the next listing pays no probe; a drawer that cannot keep the mark probes nothing at all', async () => {
-    const sb = fresh(snap);
-    plantLeftovers(sb);
-    const refusing = counting(sb, true);
-    const r = await run(sb, ['unit', 'list'], { env: refusing.env });
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, clean, '']);
-    expect(probes(refusing.calls())).toBe(1);
-    expect(mark(sb)).toBe(`${today()} unknown\n`);
-    await must(run(sb, ['unit', 'list'], { env: refusing.env }));
-    expect(probes(refusing.calls()), 'a refused probe still holds the throttle').toBe(0);
-    const blocked = fresh(snap);
-    plantLeftovers(blocked);
-    mkdirSync(join(blocked, LEFTOVERS_STAMP), { recursive: true });
-    const counter = counting(blocked);
-    const b = await run(blocked, ['unit', 'list'], { env: counter.env });
-    expect([b.code, b.stdout, b.stderr]).toEqual([0, clean, '']);
-    expect(probes(counter.calls()), 'no mark kept, so no probe').toBe(0);
-  });
 
   it('[the-record-r-nudge] a render warning and the nudge keep the shell order: the view warning first, then the nudge', async () => {
     const sb = fresh(snap);
