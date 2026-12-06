@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { type Census, childReach, codeLines, HELPERS, readTable, rustFiles, scan, TABLE } from './rust-lines';
+import { type Census, childReach, codeLines, HELPERS, readTable, rustFiles, scan, sourceKey, TABLE } from './rust-lines';
 
 
 // The native censuses, the Rust counterparts of the shell censuses that read the storage core's
@@ -262,7 +262,7 @@ describe('the native census table', () => {
       expect(r.why.length, `${r.file}: ${r.text}`).toBeGreaterThan(10);
       expect(r.text.length).toBeGreaterThan(0);
     }
-    expect(rustFiles(ROOT).map((f) => f.slice(ROOT.length + 1))).toContain(WRITES);
+    expect(rustFiles(ROOT).map((f) => sourceKey(ROOT, f))).toContain(WRITES);
   });
 
 });

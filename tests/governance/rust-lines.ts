@@ -44,6 +44,10 @@ export function rustFiles(root: string): string[] {
     .filter((f) => f.endsWith('.rs'));
 }
 
+// the file key every census row and every line reads: the repository-relative path with forward
+// slashes on a Windows host too, so the table's keys and the walk's paths meet
+export const sourceKey = (root: string, file: string): string => relative(root, file).replaceAll('\\', '/');
+
 const COMMENT = /^\s*\/\//;
 const TESTS = /^\s*#\[cfg\(test\)\]\s*$/;
 const MOD = /^(\s*)mod\s+\w+\s*\{(\s*\}\s*$)?/;
@@ -65,7 +69,7 @@ export function codeLines(root: string, file: string): RustLine[] {
     }
     if (COMMENT.test(line) || line.trim() === '') continue;
     fn = FN.exec(line)?.[1] ?? fn;
-    out.push({ file: relative(root, file), at: i + 1, text: line.trim(), fn });
+    out.push({ file: sourceKey(root, file), at: i + 1, text: line.trim(), fn });
   }
   return out;
 }
@@ -108,7 +112,7 @@ export function scan(root: string, census: Census, rows: readonly Row[], files: 
   const remainder: string[] = [];
   const scanned = new Set<string>();
   for (const f of files) {
-    scanned.add(relative(root, f));
+    scanned.add(sourceKey(root, f));
     for (const l of codeLines(root, f).filter((l) => flags(census, l))) {
       const row = free.get(`${l.file}\n${l.text}`)?.shift();
       flagged.push({ ...l, cls: row?.cls });
@@ -161,7 +165,7 @@ export function childReach(root: string, launches: readonly RustLine[], files: r
   for (const f of files) {
     const path = modPath(root, f);
     const lines = codeLines(root, f);
-    fileKey.set(relative(root, f), path);
+    fileKey.set(sourceKey(root, f), path);
     uses.set(path.join('::'), imports(readFileSync(f, 'utf8').split('\n').map((l) => l.trim()), path));
     for (const l of lines) if (l.fn) body.set(key(path, l.fn), [...(body.get(key(path, l.fn)) ?? []), l.text]);
   }
