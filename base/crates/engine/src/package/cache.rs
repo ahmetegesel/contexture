@@ -34,6 +34,16 @@ fn last_seg(p: &[u8]) -> &[u8] {
     p.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(p)
 }
 
+/// An archive's folder and its own name: GNU tar reads a drive-prefixed argument (`D:\...`) as
+/// a remote host, so the tar calls run with this folder as their working folder and the bare
+/// name, which POSIX reads the same.
+fn split_archive(archive: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    match archive.iter().rposition(|&c| c == b'/' || c == b'\\') {
+        Some(i) if i > 0 => (archive[..i].to_vec(), archive[i + 1..].to_vec()),
+        _ => (b".".to_vec(), archive.to_vec()),
+    }
+}
+
 fn is_abs(p: &[u8]) -> bool {
     p.first() == Some(&b'/')
         || (p.len() >= 3
@@ -107,9 +117,14 @@ const CANNOT_LIST: &[u8] =
 const CANNOT_MATCH: &[u8] =
     b"the archive's entries cannot be matched to their kinds; the archive is not extracted";
 
-/// One host tool's command, its stdin closed; the caller takes its output or its exit code.
-fn command(program: &[u8], args: &[&[u8]]) -> Command {
+/// One host tool's command, its stdin closed; the caller takes its output or its exit code, and
+/// a working folder when the tool reads a path whose drive colon GNU tar would take for a remote
+/// host on Windows.
+fn command(program: &[u8], args: &[&[u8]], dir: Option<&[u8]>) -> Command {
     let mut c = Command::new(path_of(program));
+    if let Some(d) = dir {
+        c.current_dir(path_of(d));
+    }
     for a in args {
         c.arg(path_of(a));
     }
@@ -120,9 +135,9 @@ fn command(program: &[u8], args: &[&[u8]]) -> Command {
 /// Run one host tool through the start's child state and take its stdout, its exit code; none
 /// when the tool is not on this host (Windows names it through the PATH, else the name is the
 /// system's to find).
-fn output(program: &[u8], args: &[&[u8]]) -> Option<(i32, Vec<u8>)> {
+fn output(program: &[u8], args: &[&[u8]], dir: Option<&[u8]>) -> Option<(i32, Vec<u8>)> {
     let found = which(program)?;
-    let mut c = command(&found.path, args);
+    let mut c = command(&found.path, args, dir);
     c.stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null());
     match super::spawn(&mut c) {
@@ -135,13 +150,13 @@ fn output(program: &[u8], args: &[&[u8]]) -> Option<(i32, Vec<u8>)> {
 }
 
 /// Run one host tool for its exit code alone.
-fn run(program: &[u8], args: &[&[u8]]) -> i32 {
-    output(program, args).map(|(rc, _)| rc).unwrap_or(127)
+fn run(program: &[u8], args: &[&[u8]], dir: Option<&[u8]>) -> i32 {
+    output(program, args, dir).map(|(rc, _)| rc).unwrap_or(127)
 }
 
 /// A host tool named for its exit code, the need named when it is absent.
-fn tool_run(name: &[u8], args: &[&[u8]]) -> i32 {
-    run(name, args)
+fn tool_run(name: &[u8], args: &[&[u8]], dir: Option<&[u8]>) -> i32 {
+    run(name, args, dir)
 }
 
 fn sha_of(p: &[u8]) -> Option<Vec<u8>> {
@@ -165,9 +180,9 @@ fn download(url: &[u8], dest: &[u8]) -> Result<(), Fail> {
             continue;
         }
         let rc = if tool == b"curl" {
-            tool_run(tool, &[b"-fsSL", b"-o", dest, b"--", url])
+            tool_run(tool, &[b"-fsSL", b"-o", dest, b"--", url], None)
         } else {
-            tool_run(tool, &[b"-q", b"-O", dest, url])
+            tool_run(tool, &[b"-q", b"-O", dest, url], None)
         };
         if rc == 127 {
             continue;
@@ -208,7 +223,7 @@ fn length_of(headers: &[u8]) -> Option<u64> {
 /// names no length; the download still runs.
 fn head_length(url: &[u8]) -> Option<u64> {
     if let Some(found) = which(b"curl") {
-        let mut c = command(&found.path, &[b"-fsSIL", b"--", url]);
+        let mut c = command(&found.path, &[b"-fsSIL", b"--", url], None);
         c.stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null());
         if let Ok(ch) = super::spawn(&mut c) {
@@ -222,7 +237,7 @@ fn head_length(url: &[u8]) -> Option<u64> {
         }
     }
     if let Some(found) = which(b"wget") {
-        let mut c = command(&found.path, &[b"--spider", b"--server-response", url]);
+        let mut c = command(&found.path, &[b"--spider", b"--server-response", url], None);
         c.stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
         if let Ok(ch) = super::spawn(&mut c) {
@@ -252,8 +267,13 @@ fn escape(name: &[u8]) -> Option<&'static str> {
 }
 
 /// One listing tool's output, the need named when it cannot run.
-fn listed(program: &[u8], args: &[&[u8]], need: &[u8]) -> Result<Vec<u8>, Fail> {
-    match output(program, args) {
+fn listed(
+    program: &[u8],
+    args: &[&[u8]],
+    need: &[u8],
+    dir: Option<&[u8]>,
+) -> Result<Vec<u8>, Fail> {
+    match output(program, args, dir) {
         Some((0, out)) => Ok(out),
         Some((127, _)) | None => Err(Fail::new(2, need.to_vec())),
         Some(_) => Err(Fail::new(2, CANNOT_LIST.to_vec())),
@@ -282,22 +302,23 @@ type Entries = (Vec<Vec<u8>>, Vec<u8>);
 /// The archive's entry names and their kinds, from the host's own listing: tar for a tar archive,
 /// unzip (else tar) for a zip; an error when the kinds cannot be paired with the names.
 fn entries(archive: &[u8], zip: bool) -> Result<Entries, Fail> {
+    let (dir, file) = split_archive(archive);
     let (names, verbose) = if zip {
-        match output(b"unzip", &[b"-Z1", archive]) {
+        match output(b"unzip", &[b"-Z1", archive], None) {
             Some((0, n)) => {
-                let v = listed(b"unzip", &[b"-Z", b"-l", archive], NEED_ZIP)?;
+                let v = listed(b"unzip", &[b"-Z", b"-l", archive], NEED_ZIP, None)?;
                 (n, v)
             }
             Some((127, _)) | None => {
-                let n = listed(b"tar", &[b"-tf", archive], NEED_ZIP)?;
-                let v = listed(b"tar", &[b"-tvf", archive], NEED_ZIP)?;
+                let n = listed(b"tar", &[b"-tf", &file], NEED_ZIP, Some(&dir))?;
+                let v = listed(b"tar", &[b"-tvf", &file], NEED_ZIP, Some(&dir))?;
                 (n, v)
             }
             Some(_) => return Err(Fail::new(2, CANNOT_LIST.to_vec())),
         }
     } else {
-        let n = listed(b"tar", &[b"-tzf", archive], NEED_TAR)?;
-        let v = listed(b"tar", &[b"-tvzf", archive], NEED_TAR)?;
+        let n = listed(b"tar", &[b"-tzf", &file], NEED_TAR, Some(&dir))?;
+        let v = listed(b"tar", &[b"-tvzf", &file], NEED_TAR, Some(&dir))?;
         (n, v)
     };
     let names = lines(&names);
@@ -333,17 +354,18 @@ fn extract(archive: &[u8], url: &[u8], dest: &[u8]) -> Result<(), Fail> {
     let lower: Vec<u8> = url.iter().map(|c| c.to_ascii_lowercase()).collect();
     let zip = lower.ends_with(b".zip");
     contained(archive, zip)?;
+    let (dir, file) = split_archive(archive);
     let rc = if zip {
-        let mut rc = tool_run(b"unzip", &[b"-q", archive, b"-d", dest]);
+        let mut rc = tool_run(b"unzip", &[b"-q", archive, b"-d", dest], None);
         if rc == 127 {
-            rc = tool_run(b"tar", &[b"-xf", archive, b"-C", dest]);
+            rc = tool_run(b"tar", &[b"-xf", &file, b"-C", dest], Some(&dir));
         }
         if rc == 127 {
             return Err(Fail::new(2, NEED_ZIP.to_vec()));
         }
         rc
     } else {
-        let rc = tool_run(b"tar", &[b"-xzf", archive, b"-C", dest]);
+        let rc = tool_run(b"tar", &[b"-xzf", &file, b"-C", dest], Some(&dir));
         if rc == 127 {
             return Err(Fail::new(2, NEED_TAR.to_vec()));
         }
