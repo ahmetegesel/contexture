@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { data } from '../support/data';
-import { DATE, mk, ok, plantUnit, reads, receiptJson } from '../support/record';
+import { appendArtifact, DATE, mk, ok, plantUnit, readArtifact, reads, receiptJson } from '../support/record';
 import { answer, answerLine, payload, refused, refusedLike } from '../support/wire';
 import { at, UNIT } from './chain';
 
@@ -94,5 +94,58 @@ describe.concurrent('the unit lifecycle through the unit data script', () => {
     plantUnit(sb, 'tc73-u');
     refusedLike(await data(sb, 'session.objective', ['tc73-u'], payload().kv('objective', 'never lands').kv('date', DATE).toString()), 'session.objective', 2, 'ERR_STORAGE_CORRUPT');
     expect((await ok(sb, 'session.load', ['tc73-u'])).state.objective).toBe('The malformed anchor fixture');
+  });
+
+  it('TC88 [the-record-r-objv1]: a rewording closes the earlier live objective receipts in one CLOSES line, oldest first, so the chain walks back from the latest and the audit stays clean', async () => {
+    const sb = await at('empty');
+    const u = 'tc88-u';
+    const reword = (unit: string, objective: string) => data(sb, 'session.objective', [unit], payload().kv('objective', objective).kv('date', DATE).toString());
+    const closedBy = async (unit: string, slug: string) => (await ok(sb, 'entry.closure', [unit, slug])).closers.map((c: { by: string }) => c.by);
+    answer(await mk(sb, u), 'session.create');
+    expect(answer(await reword(u, 'the first rewording'), 'session.objective').receipt.closers).toEqual([]);
+    const second = answer(await reword(u, 'the second rewording'), 'session.objective').receipt;
+    expect(second.slug).toBe('2026-09-27-objective-1');
+    expect(second.closers).toEqual([{ kind: 'CLOSES', targets: ['2026-09-27-objective'], verdict: 'superseded', reason: 'reworded again', extra_text: null }]);
+    const third = answer(await reword(u, 'the third rewording'), 'session.objective').receipt;
+    expect(third.slug).toBe('2026-09-27-objective-1-1');
+    expect(third.closers).toEqual([{ kind: 'CLOSES', targets: ['2026-09-27-objective-1'], verdict: 'superseded', reason: 'reworded again', extra_text: null }]);
+    const journal = readArtifact(sb, u, 'journal').toString();
+    expect(journal).toContain('  CLOSES: 2026-09-27-objective (superseded: reworded again)\n');
+    expect(journal).toContain('  CLOSES: 2026-09-27-objective-1 (superseded: reworded again)\n');
+    expect((await ok(sb, 'session.load', [u])).state.objective).toBe('the third rewording');
+    expect(await closedBy(u, '2026-09-27-objective')).toEqual(['2026-09-27-objective-1']);
+    expect(await closedBy(u, '2026-09-27-objective-1')).toEqual(['2026-09-27-objective-1-1']);
+    expect(await closedBy(u, '2026-09-27-objective-1-1')).toEqual([]);
+    const { entry: latest } = await ok(sb, 'entry.get', [u, '2026-09-27-objective-1-1']);
+    expect([latest.closed, latest.closed_by]).toEqual([false, null]);
+    const audit = await ok(sb, 'session.audit', [u]);
+    expect([audit.clean, audit.findings]).toEqual([true, []]);
+
+    const lu = 'tc88-legacy';
+    answer(await mk(sb, lu, 'legacy three'), 'session.create');
+    appendArtifact(sb, lu, 'journal', [
+      '',
+      '@entry 2026-09-26-objective',
+      '  ANCHOR: A1',
+      '  WHAT: "objective reworded from "legacy zero" to "legacy one""',
+      '  THREAD: none',
+      '',
+      '@entry 2026-09-26-objective-1',
+      '  ANCHOR: A1',
+      '  WHAT: "objective reworded from "legacy one" to "legacy two""',
+      '  THREAD: none',
+      '',
+      '@entry 2026-09-26-objective-1-1',
+      '  ANCHOR: A1',
+      '  WHAT: "objective reworded from "legacy two" to "legacy three""',
+      '  THREAD: none',
+      '',
+    ].join('\n'));
+    const legacy = answer(await reword(lu, 'legacy four'), 'session.objective').receipt;
+    expect(legacy.closers).toEqual([{ kind: 'CLOSES', targets: ['2026-09-26-objective', '2026-09-26-objective-1', '2026-09-26-objective-1-1'], verdict: 'superseded', reason: 'reworded again', extra_text: null }]);
+    expect(readArtifact(sb, lu, 'journal').toString()).toContain('  CLOSES: 2026-09-26-objective 2026-09-26-objective-1 2026-09-26-objective-1-1 (superseded: reworded again)\n');
+    expect((await ok(sb, 'session.load', [lu])).state.objective).toBe('legacy four');
+    const legacyAudit = await ok(sb, 'session.audit', [lu]);
+    expect([legacyAudit.clean, legacyAudit.findings]).toEqual([true, []]);
   });
 });

@@ -6,7 +6,7 @@ use crate::engine::{ident_valid, Engine};
 use crate::model::is_date;
 use crate::model::{
     anchor_json, backlog_json, board_json, entry_json, item_text, jstr_list, knowledge_json,
-    last_event, state_json, BlockKind, Item, Kind, State,
+    last_event, state_json, BlockKind, Closer, Item, Kind, State,
 };
 use crate::store::Fail;
 use crate::text::{jbool, jstr, q_join};
@@ -453,8 +453,31 @@ impl Engine {
         }
         st.objective = ob.clone();
         self.st_write(&u, &st);
+        let mut targets = Vec::new();
+        for it in &self.art(&u, b"journal").items {
+            if it.kind() == Kind::Entry
+                && it.closed_by == 0
+                && it
+                    .what
+                    .as_deref()
+                    .is_some_and(|w| w.starts_with(b"objective reworded from \""))
+            {
+                targets.push(it.slug().to_vec());
+            }
+        }
+        let mut closers = Vec::new();
+        if !targets.is_empty() {
+            closers.push(Closer {
+                kind: b"CLOSES".to_vec(),
+                targets,
+                verdict: Some(b"superseded".to_vec()),
+                reason: Some(b"reworded again".to_vec()),
+                xt: None,
+                ..Default::default()
+            });
+        }
         let what = q_join(&[b"objective reworded from \"", &old, b"\" to \"", &ob, b"\""]);
-        let r = self.receipt(&u, &what, &q_join(&[&dt, b"-objective"]))?;
+        let r = self.receipt(&u, &what, &q_join(&[&dt, b"-objective"]), &closers)?;
         self.stage_art(&u, b"state")?;
         self.stage_art(&u, b"journal")?;
         self.commit()?;

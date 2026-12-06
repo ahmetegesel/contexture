@@ -265,7 +265,7 @@ impl Engine {
         }
         self.rewrite_item(&u, b"backlog", BlockKind::Backlog, i);
         let what = q_join(&[b"backlog/", &s, b": DONE (", &ev, b")"]);
-        let r = self.receipt(&u, &what, &q_join(&[&d, b"-", &s, b"-completed"]))?;
+        let r = self.receipt(&u, &what, &q_join(&[&d, b"-", &s, b"-completed"]), &[])?;
         self.stage_art(&u, b"backlog")?;
         self.stage_art(&u, b"journal")?;
         self.commit()?;
@@ -334,7 +334,7 @@ impl Engine {
         self.oneline(b"reason", &rs)?;
         self.drop_item(&u, b"backlog", BlockKind::Backlog, i);
         let what = q_join(&[b"backlog/", &s, b": DROPPED (", &rs, b")"]);
-        let r = self.receipt(&u, &what, &q_join(&[&d, b"-", &s, b"-dropped"]))?;
+        let r = self.receipt(&u, &what, &q_join(&[&d, b"-", &s, b"-dropped"]), &[])?;
         self.stage_art(&u, b"backlog")?;
         self.stage_art(&u, b"journal")?;
         self.commit()?;
