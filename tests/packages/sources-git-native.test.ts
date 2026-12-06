@@ -53,7 +53,9 @@ function makeRepo(sb: string, name: string): Repo {
   const global = join(root, 'gitconfig');
   mkdirSync(src, { recursive: true });
   mkdirSync(home, { recursive: true });
-  writeFileSync(global, '');
+  // the sandbox git runs under the leg's deep scratch, whose cache clone passes MAX_PATH; Git for
+  // Windows needs long paths on, and the mapped bare repository's file transport is the fixture's
+  writeFileSync(global, '[core]\n\tlongpaths = true\n[protocol "file"]\n\tallow = always\n');
   const env = {
     HOME: home,
     GIT_CONFIG_GLOBAL: global,
