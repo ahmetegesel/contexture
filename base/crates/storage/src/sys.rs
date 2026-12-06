@@ -13,9 +13,11 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
 }
 
 /// The host's path bytes as the runtime's one spelling: a verbatim prefix stripped, every
-/// backslash a slash, a drive-rooted path's drive letter uppercased. The bytes are lossless,
-/// and an argument that is not a drive-rooted path keeps its own bytes: `a:b#x` is a ref token,
-/// never a drive, so the refs-to refusal echoes it as given.
+/// backslash a slash, and the drive letter of an argument shaped like a drive root (`x:/`)
+/// uppercased. Every other argument keeps its own bytes, so a ref token `a:b#x` reaches its verb
+/// as given; the CLI decodes every argument through this one spelling, so a non-path value shaped
+/// like a drive root is read as one. The encoded bytes survive; only that drive letter's case
+/// changes.
 #[cfg(windows)]
 pub fn os_bytes(s: &OsStr) -> Vec<u8> {
     let b = s.as_encoded_bytes();
@@ -1923,9 +1925,12 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn a_drive_rooted_path_uppercases_its_letter_and_a_colon_value_keeps_its_bytes() {
+    fn a_drive_rooted_shape_uppercases_its_letter_and_a_colon_value_outside_it_keeps_its_bytes() {
         use std::ffi::OsStr;
         assert_eq!(super::os_bytes(OsStr::new(r"c:\a\b")), b"C:/a/b".to_vec());
         assert_eq!(super::os_bytes(OsStr::new("a:b#x")), b"a:b#x".to_vec());
+        // the one ambiguous shape: the CLI cannot tell a value shaped like a drive root from a
+        // path, so it reads it as a path; the ref token a:b#x is outside that shape
+        assert_eq!(super::os_bytes(OsStr::new("a:/b")), b"A:/b".to_vec());
     }
 }
