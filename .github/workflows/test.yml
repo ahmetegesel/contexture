@@ -2,7 +2,8 @@
 # macOS and Linux, ctx built and the whole suite run (fmt, clippy, cargo test, then every vitest
 # project); on Windows, fmt, clippy, a release build, cargo test, the native core's vitest projects
 # through bun run test:windows with every POSIX-only case skipped by name, the archive assembled,
-# the bare asset placed, and the machine smoke run. They inform and never gate a release, the
+# the bare asset placed, the machine smoke run, and install.ps1 proven on a local assets folder
+# and a file:// release mirror. They inform and never gate a release, the
 # release gate staying bun run test:prerelease on the staged payload, and the release workflow
 # gating its Windows upload on the same cargo test and machine smoke
 name: test
@@ -130,3 +131,86 @@ jobs:
       - name: smoke the machine installer
         working-directory: tests
         run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.exe
+      # the Windows twin: install.ps1 places ctx.exe from the bare asset with its checksum
+      # checked, walks the release URL through a file:// mirror of releases/latest/download,
+      # refuses a bad sum before any write, writes the user PATH, and hands the workspace flags
+      # to ctx init after placement. ctx init on Windows lands in v0.91.0, so the hand off's
+      # refusal is today's proof; a successful init keeps the same lines and the step accepts it.
+      - name: the PowerShell installer, its checksum, and the init hand off
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          version=$(awk -F'"' '/^\[workspace\.package\]/ { p = 1 } p && /^version = / { print $2; exit }' base/Cargo.toml)
+          work=$(mktemp -d)
+          win() { cygpath -w "$1"; }
+          assets=$(cygpath -w "$PWD/dist")
+          ( cd dist && sha256sum "contexture-${{ matrix.triple }}.exe" > SHA256SUMS )
+
+          # the local --from path: the checksum checked, ctx.exe placed, the version run, the PATH written
+          bin="$work/from-bin"
+          out=$(powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -From "$assets" -BinDir "$(win "$bin")")
+          printf '%s\n' "$out"
+          grep -q "Installed ctx for ${{ matrix.triple }} at" <<<"$out"
+          grep -q 'Added .* to your user PATH' <<<"$out"
+          dest=$(printf '%s\n' "$out" | sed -n 's/^Installed ctx for .* at //p' | head -1)
+          test -n "$dest"
+          test -f "$bin/ctx.exe"
+          test "$("$bin/ctx.exe" --version)" = "ctx $version"
+
+          # the release URL path: releases/latest/download read from a file:// mirror
+          repo="$work/repo/releases/latest/download"
+          mkdir -p "$repo"
+          cp "dist/contexture-${{ matrix.triple }}.exe" "$repo/"
+          ( cd "$repo" && sha256sum "contexture-${{ matrix.triple }}.exe" > SHA256SUMS )
+          urlbin="$work/url-bin"
+          CTX_INSTALL_REPO_URL="file:///$(cygpath -m "$work/repo")" \
+            powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -BinDir "$(win "$urlbin")"
+          test -f "$urlbin/ctx.exe"
+          test "$("$urlbin/ctx.exe" --version)" = "ctx $version"
+
+          # a bad sum refuses rc 2, names the asset, and creates no bin folder
+          bad="$work/bad"
+          mkdir -p "$bad"
+          cp "dist/contexture-${{ matrix.triple }}.exe" "$bad/"
+          printf '%064d  contexture-%s.exe\n' 0 "${{ matrix.triple }}" > "$bad/SHA256SUMS"
+          badbin="$work/bad-bin"
+          if badout=$(powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -From "$(win "$bad")" -BinDir "$(win "$badbin")" 2>&1); then
+            echo "a bad checksum was accepted" >&2
+            exit 1
+          else
+            badrc=$?
+          fi
+          printf '%s\n' "$badout"
+          test "$badrc" -eq 2
+          grep -q "checksum mismatch for contexture-${{ matrix.triple }}.exe" <<<"$badout"
+          test ! -e "$badbin"
+
+          # the workspace flag reaches ctx init after placement
+          fwd="$work/fwd"
+          mkdir -p "$fwd/ws"
+          if fwdout=$(powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -From "$assets" -BinDir "$(win "$fwd/bin")" -NonInteractive -Extensions none -Dir "$(win "$fwd/ws")" 2>&1); then
+            fwdrc=0
+          else
+            fwdrc=$?
+          fi
+          printf '%s\n' "$fwdout"
+          grep -q 'Setting up the workspace with ctx init' <<<"$fwdout"
+          test -f "$fwd/bin/ctx.exe"
+          if [ "$fwdrc" -ne 0 ]; then
+            test "$fwdrc" -eq 1
+            grep -q 'the machine install stands' <<<"$fwdout"
+          fi
+
+          # PowerShell 7 reads the same script
+          if command -v pwsh >/dev/null 2>&1; then
+            bin7="$work/bin7"
+            pwsh -NoProfile -File install.ps1 -From "$assets" -BinDir "$(win "$bin7")" > /dev/null
+            test -f "$bin7/ctx.exe"
+          fi
+
+          # the user PATH carries the bin folder after the install, read back from the
+          # script's own resolved destination so no short or long path spelling can trick it
+          userpath=$(powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','User')")
+          bindir_ps=${dest%[\\/]ctx.exe}
+          test -n "$bindir_ps"
+          grep -qiF -- "$bindir_ps" <<<"$userpath"

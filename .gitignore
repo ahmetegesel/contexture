@@ -9,6 +9,7 @@
 !CHANGELOG.md
 !LICENSE
 !install.sh
+!install.ps1
 # the Rust toolchain pin: the gate's Windows check and both workflows read it
 !rust-toolchain.toml
 # the hosted workflows: the release build and the test legs
