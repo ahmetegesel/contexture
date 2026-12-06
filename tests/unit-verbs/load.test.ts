@@ -403,6 +403,7 @@ describe.concurrent('ctx unit load: the completion receipts', () => {
   let repeated: string;
   let closed: string;
   let refReceipts: string;
+  let anchorEdges: string;
   beforeAll(async () => {
     receipts = await seed(async (sb) => {
       await seedUnit(sb, 'receipt-unit', 'receipt rule unit');
@@ -431,6 +432,34 @@ describe.concurrent('ctx unit load: the completion receipts', () => {
       await seedUnit(sb, 'ref-receipt-unit', 'reference receipt reader');
       expect((await unit(sb, 'refs', 'ref-receipt-unit', 'ref-receipt-src')).code).toBe(0);
     }, 'posix', 'load-receipts-refs');
+    anchorEdges = await seed(async (sb) => {
+      await seedUnit(sb, 'anchor-edge-unit', 'receipt anchor edges');
+      plantArtifact(
+        sb,
+        'anchor-edge-unit',
+        'journal',
+        [
+          '@anchor A1 2026-09-27',
+          '',
+          '@entry 2026-09-27-legacy-receipt',
+          '  WHAT: "backlog/legacy-task: DONE (the legacy evidence)"',
+          '  THREAD: none',
+          '',
+          '@anchor A2 2026-09-27',
+          '',
+          '@entry 2026-09-27-before-completed',
+          '  ANCHOR: A1',
+          '  WHAT: "backlog/before-task: DONE (the before evidence)"',
+          '  THREAD: none',
+          '',
+          '@entry 2026-09-27-newest-completed',
+          '  ANCHOR: A1',
+          '  WHAT: "backlog/newest-task: DONE (the newest evidence)"',
+          '  THREAD: none',
+          '',
+        ].join('\n'),
+      );
+    }, 'posix', 'load-receipts-anchor-edges');
   });
 
   it('R1 [the-record-r8]: five live completion receipts load with the newest three whole and the older two as one line with the footer', async () => {
@@ -449,19 +478,22 @@ describe.concurrent('ctx unit load: the completion receipts', () => {
     expect(body.match(/  read an older completion receipt whole: ctx unit entry show receipt-unit <slug>/g)).toHaveLength(1);
   });
 
-  it('R2 [the-record-r8]: a reopened and recompleted task groups by the WHAT, so its older -1 and -2 receipts are the compact ones', async () => {
+  it('R2 [the-record-r8]: a reopened and recompleted task groups by the WHAT, its older receipts compact and the third whole under its exact generated slug', async () => {
     const sb = fresh(repeated);
     const body = await loadBody(sb, 'repeat-unit');
-    const latest = /^@entry (\S+)\n  ANCHOR: A1\n  WHAT: "backlog\/repeat: DONE \(the third evidence\)"$/m.exec(body)?.[1] ?? '';
-    expect(latest).not.toBe('');
-    expect(latest).not.toMatch(/-repeat-completed$/);
-    expect(body).toMatch(/^@entry \S+-task-alpha-completed$/m);
-    expect(body).toMatch(/^@entry \S+-task-beta-completed$/m);
-    expect(body.match(/^  \[A1\] \S+-repeat-completed: backlog\/repeat: DONE \(the first evidence\)$/gm)).toHaveLength(1);
-    expect(body.match(/^  \[A1\] \S+-repeat-completed-1: backlog\/repeat: DONE \(the second evidence\)$/gm)).toHaveLength(1);
+    const first = /^  \[A1\] (\S+): backlog\/repeat: DONE \(the first evidence\)$/m.exec(body)?.[1] ?? '';
+    expect(first).not.toBe('');
+    const date = first.replace(/-repeat-completed$/, '');
+    expect(first).toBe(`${date}-repeat-completed`);
+    expect(body).toContain(`  [A1] ${date}-repeat-completed: backlog/repeat: DONE (the first evidence)\n`);
+    expect(body).toContain(`  [A1] ${date}-repeat-completed-1: backlog/repeat: DONE (the second evidence)\n`);
+    expect(body).toContain(`@entry ${date}-repeat-completed-1-1\n  ANCHOR: A1\n  WHAT: "backlog/repeat: DONE (the third evidence)"\n  THREAD: none\n`);
+    expect(body).toContain(`@entry ${date}-task-alpha-completed\n`);
+    expect(body).toContain(`@entry ${date}-task-beta-completed\n`);
     expect(body).not.toContain('WHAT: "backlog/repeat: DONE (the first evidence)"');
     expect(body).not.toContain('WHAT: "backlog/repeat: DONE (the second evidence)"');
-    expect(body).toContain('WHAT: "backlog/repeat: DONE (the third evidence)"');
+    expect(body).not.toContain(`@entry ${date}-repeat-completed\n`);
+    expect(body).not.toContain(`@entry ${date}-repeat-completed-1\n`);
     expect(body.match(/^@entry /gm)).toHaveLength(3);
     expect(body.match(/^  \[A1\] /gm)).toHaveLength(2);
     expect(body.match(/  read an older completion receipt whole: ctx unit entry show repeat-unit <slug>/g)).toHaveLength(1);
@@ -530,6 +562,18 @@ describe.concurrent('ctx unit load: the completion receipts', () => {
     expect(boardOut.match(/^@entry /gm)).toHaveLength(4);
     expect(boardOut).not.toMatch(/^  \[A1\] \S+: backlog\//m);
     expect(boardOut).not.toContain('read an older completion receipt whole');
+  });
+
+  it('R7 [the-record-r8]: a legacy receipt with no ANCHOR reads [] and a receipt before an @anchor keeps the span one-newline separator', async () => {
+    const sb = fresh(anchorEdges);
+    setReceipts(sb, 'unit.receipts: 1');
+    const body = await loadBody(sb, 'anchor-edge-unit');
+    expect(body).toContain(
+      '  [] 2026-09-27-legacy-receipt: backlog/legacy-task: DONE (the legacy evidence)\n  [A1] 2026-09-27-before-completed: backlog/before-task: DONE (the before evidence)\n\n@entry 2026-09-27-newest-completed\n  ANCHOR: A1\n  WHAT: "backlog/newest-task: DONE (the newest evidence)"\n  THREAD: none\n',
+    );
+    expect(body).not.toContain('ANCHOR: A2');
+    expect(body).not.toContain('@anchor A2 2026-09-27');
+    expect(body.match(/read an older completion receipt whole: ctx unit entry show anchor-edge-unit <slug>/g)).toHaveLength(1);
   });
 
   it('C1 [the-record-r8]: a plain bad unit.receipts refuses rc 1 with its line before the record is read', async () => {
