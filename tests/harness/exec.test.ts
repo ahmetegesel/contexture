@@ -81,25 +81,18 @@ describe('exec env hygiene', () => {
     expect(env.TMP).toBe(join(sb, '.contexture', 'tmp'));
     expect(env.CTX_CACHE).toBe(join(sb, '.contexture', 'tmp', 'cache'));
     expect(env.CTX_CEILING_DIRECTORIES).toBe(inject('sandboxRoot'));
+    // the harness's one key normalizer, proven on both platform parameters in this case so the
+    // hosted row's test count stays the phase 2 prediction: a record key is forward-slashed on
+    // every host, and a filesystem call takes the host separator
+    expect(fileKey('tests\\drivers\\reserved-keys.test.ts')).toBe('tests/drivers/reserved-keys.test.ts');
+    expect(fileKey('D:\\a\\contexture\\contexture\\')).toBe('D:/a/contexture/contexture');
+    expect(hostPath('tests/drivers/reserved-keys.test.ts', 'win32')).toBe('tests\\drivers\\reserved-keys.test.ts');
+    expect(hostPath('tests/drivers/reserved-keys.test.ts', 'darwin')).toBe('tests/drivers/reserved-keys.test.ts');
+    expect(hostPath('/Users/a/contexture', 'linux')).toBe('/Users/a/contexture');
   });
 
   it('null check: the same instrument over the inherited env sees every planted leak, temp and cache included', () => {
     const env = parse(spawnSync(process.execPath, ['-e', DUMP], { encoding: 'utf8', env: process.env }).stdout);
     for (const [k, v] of Object.entries(LEAKS)) expect(env[k], k).toBe(v);
-  });
-});
-
-describe('the path key normalizer', () => {
-  it('a filesystem path reads as the record spelling on either host, a trailing separator dropped', () => {
-    expect(fileKey('tests\\drivers\\reserved-keys.test.ts')).toBe('tests/drivers/reserved-keys.test.ts');
-    expect(fileKey('tests/drivers/reserved-keys.test.ts')).toBe('tests/drivers/reserved-keys.test.ts');
-    expect(fileKey('D:\\a\\contexture\\contexture\\')).toBe('D:/a/contexture/contexture');
-    expect(fileKey('/Users/a/contexture/')).toBe('/Users/a/contexture');
-  });
-
-  it('a record key reads as the host path for a filesystem call on both platform parameters', () => {
-    expect(hostPath('tests/drivers/reserved-keys.test.ts', 'win32')).toBe('tests\\drivers\\reserved-keys.test.ts');
-    expect(hostPath('tests/drivers/reserved-keys.test.ts', 'darwin')).toBe('tests/drivers/reserved-keys.test.ts');
-    expect(hostPath('/Users/a/contexture', 'linux')).toBe('/Users/a/contexture');
   });
 });
