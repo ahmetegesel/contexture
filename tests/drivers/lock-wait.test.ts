@@ -5,8 +5,11 @@ import { data } from '../support/data';
 import { driverOp } from '../support/driver';
 import { lockPath, namespaceLock, unitLock } from '../support/drawer';
 import { holdLock, sleepCounter, sleepShim } from '../support/locks';
-import { DRIVERS, stage } from '../support/stage';
+import { fixtureOnly } from '../support/posix';
+import { ALL_DRIVERS, FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage } from '../support/stage';
 import { answer, payload, refused } from '../support/wire';
+
+const { describe: fixtureDescribe, it: fixtureIt } = fixtureOnly(FIXTURE_SELECTED, FIXTURE_DRIVER_REASON);
 
 const WAIT_S = 60;
 // a shell wait polls 600 times, one sleep 0.1 between polls
@@ -58,12 +61,14 @@ describe.concurrent('the unit lock wait', () => {
 });
 
 describe.concurrent('the namespace lock wait', () => {
-  for (const driver of DRIVERS) {
-    describe(driver, () => {
+  for (const driver of ALL_DRIVERS) {
+    const d = driver === 'fixture' ? fixtureDescribe : describe;
+    const i = driver === 'fixture' ? fixtureIt : it;
+    d(driver, () => {
       // the shell fixture sleeps through the sleep command, so its wait is counted in polls under
       // the sleep shim; the native posix driver sleeps in process, so its wait is the whole 60 s,
       // a lower bound no load breaks
-      it(`[the-engine-r18] a live holder refuses store.put ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, and nothing lands`, { timeout: (WAIT_S + 180) * 1000 }, async () => {
+      i(`[the-engine-r18] a live holder refuses store.put ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, and nothing lands`, { timeout: (WAIT_S + 180) * 1000 }, async () => {
         const sb = stage(driver);
         const release = holdLock(sb, namespaceLock('unit'), 'live');
         const sleep = sleepCounter();
@@ -77,14 +82,14 @@ describe.concurrent('the namespace lock wait', () => {
         refused(await driverOp(sb, driver, 'store.get', ['unit', 'lw-unit/note']), 'store.get', 1, 'ERR_ENTITY_NOT_FOUND', "key 'lw-unit/note' not found in namespace 'unit'");
       });
 
-      it('[the-engine-r18] a lock whose holder pid is gone is removed at once and store.put lands', async () => {
+      i('[the-engine-r18] a lock whose holder pid is gone is removed at once and store.put lands', async () => {
         const sb = stage(driver);
         holdLock(sb, namespaceLock('unit'), 'dead');
         answer(await driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'lands\n'), 'store.put');
         expect(existsSync(lockPath(sb, namespaceLock('unit')))).toBe(false);
       });
 
-      it('[the-engine-r18] a pid-less lock is removed after its grace and store.put lands', async () => {
+      i('[the-engine-r18] a pid-less lock is removed after its grace and store.put lands', async () => {
         const sb = stage(driver);
         holdLock(sb, namespaceLock('unit'), 'pidless');
         answer(await driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'lands\n', sleepShim()), 'store.put');
@@ -95,9 +100,11 @@ describe.concurrent('the namespace lock wait', () => {
 });
 
 describe.concurrent('the unit locks and the namespace locks never share a folder, whatever the unit is named', () => {
-  for (const driver of DRIVERS) {
-    describe(driver, () => {
-      it('[the-engine-r18] a unit named store-unit bootstraps and takes writes like any other, and leaves no lock behind', async () => {
+  for (const driver of ALL_DRIVERS) {
+    const d = driver === 'fixture' ? fixtureDescribe : describe;
+    const i = driver === 'fixture' ? fixtureIt : it;
+    d(driver, () => {
+      i('[the-engine-r18] a unit named store-unit bootstraps and takes writes like any other, and leaves no lock behind', async () => {
         const sb = stage(driver);
         const shim = sleepShim();
         answer(await data(sb, 'session.create', ['store-unit'], unitPayload(), shim), 'session.create');

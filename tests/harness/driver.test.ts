@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { driverOp } from '../support/driver';
-import { DRIVERS, stage } from '../support/stage';
+import { fixtureOnly } from '../support/posix';
+import { ALL_DRIVERS, FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage } from '../support/stage';
 import { answer, refused } from '../support/wire';
 
+const { describe: fixtureDescribe, it: fixtureIt } = fixtureOnly(FIXTURE_SELECTED, FIXTURE_DRIVER_REASON);
+
 describe('driver operation', () => {
-  for (const driver of DRIVERS) {
-    describe(driver, () => {
-      it(`capability, store.put, store.get, and store.list answer through the ${driver} driver`, async () => {
+  for (const driver of ALL_DRIVERS) {
+    const d = driver === 'fixture' ? fixtureDescribe : describe;
+    const i = driver === 'fixture' ? fixtureIt : it;
+    d(driver, () => {
+      i(`capability, store.put, store.get, and store.list answer through the ${driver} driver`, async () => {
         const sb = stage(driver);
         expect(answer(await driverOp(sb, driver, 'capability'), 'capability').driver).toBe(driver);
         const put = await driverOp(sb, driver, 'store.put', ['unit', 'smoke-unit/note'], 'one note\n');

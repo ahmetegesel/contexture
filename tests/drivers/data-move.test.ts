@@ -1,11 +1,14 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { exec } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
-import { stage } from '../support/stage';
+import { fixtureOnly } from '../support/posix';
+import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
+
+const { describe, it } = fixtureOnly(FIXTURE_SELECTED, FIXTURE_DRIVER_REASON);
 
 // The storage move carries a module's own drawer: the doorway writes its keys under the
 // configured driver, and a move of the record to another driver copies the declared namespace

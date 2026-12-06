@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
+import { fixtureOnly } from '../support/posix';
 import { DATE } from '../support/record';
 import { writeModule } from '../support/modules';
+import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED } from '../support/stage';
 import { run, must, unit } from '../support/unit';
 import { fixtureStage, residue } from './smoke';
+
+const { describe, it } = fixtureOnly(FIXTURE_SELECTED, FIXTURE_DRIVER_REASON);
 
 // A workspace module's verb that writes the record root by hand: it answers rc0 with a receipt,
 // yet the record lists nothing and the draw holds a posix residue under a store driver.

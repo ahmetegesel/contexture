@@ -1,25 +1,29 @@
 import { cpSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { exec } from '../support/exec';
 import { install } from '../support/packages';
+import { fixtureOnly } from '../support/posix';
 import { DATE } from '../support/record';
 import { ROOT } from '../support/root';
 import { fresh, seed } from '../support/snapshot';
+import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED } from '../support/stage';
 import { createLane, lane, must, run, unit } from '../support/unit';
 import { fixtureStage, inFixtureStore, recordAndList } from './smoke';
 
 const U = 'sq';
 const show = async (sb: string, ...args: string[]): Promise<string> => (await must(unit(sb, ...args))).stdout;
+const { describe, it } = fixtureOnly(FIXTURE_SELECTED, FIXTURE_DRIVER_REASON);
 
 let seeded: string;
-beforeAll(async () => {
-  seeded = await seed(async (sb) => {
-    await must(unit(sb, 'bootstrap', U, 'the fixture smoke unit'));
-  }, 'fixture', 'sq-seed');
-});
 
 describe.concurrent('the store driver smoke set: every command family lands in the fixture driver\'s store and nowhere else (C14 runtime half)', () => {
+  beforeAll(async () => {
+    seeded = await seed(async (sb) => {
+      await must(unit(sb, 'bootstrap', U, 'the fixture smoke unit'));
+    }, 'fixture', 'sq-seed');
+  });
+
   it('SF1 [the-record-r2, the-record-r10] the unit lifecycle: bootstrap, list, list --all --repo, stamp, objective, close, the closed refusal, reopen, board', async () => {
     const sb = fixtureStage('sf1');
     await must(unit(sb, 'bootstrap', 'sf1', 'the lifecycle unit', 'sq-repo'));

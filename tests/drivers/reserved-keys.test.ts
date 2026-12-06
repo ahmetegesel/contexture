@@ -6,10 +6,13 @@ import { lockPath, moveMarker, placed } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { fileKey } from '../support/keys';
 import { holdMove, moveToken } from '../support/locks';
-import { DRIVERS, type Driver, stage } from '../support/stage';
+import { fixtureOnly } from '../support/posix';
+import { ALL_DRIVERS, FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, type Driver, stage } from '../support/stage';
 import { type Action, listAnswer, store } from '../support/store';
 import { put } from '../support/tree';
 import { answer, refused } from '../support/wire';
+
+const { describe: fixtureDescribe, it: fixtureIt } = fixtureOnly(FIXTURE_SELECTED, FIXTURE_DRIVER_REASON);
 
 // the namespace every case writes: a declared root, a suffix, and keys of any depth, so a key's
 // last segment is a file name before the suffix and every other segment a folder name
@@ -43,9 +46,11 @@ const files = (sb: string, driver: Driver): string[] => {
 const rsv = (sb: string, args: readonly string[], input: string | Buffer = ''): Promise<Run> =>
   exec(join(sb, '.contexture/storage/scripts/driver-resolver'), args, { cwd: sb, input, env: { CTX_ROOT: sb } });
 
-for (const driver of DRIVERS) {
-  describe(`keys Windows cannot store as file names on ${driver}`, { concurrent: true }, () => {
-    it.for(NAMES)(
+for (const driver of ALL_DRIVERS) {
+  const d = driver === 'fixture' ? fixtureDescribe : describe;
+  const i = driver === 'fixture' ? fixtureIt : it;
+  d(`keys Windows cannot store as file names on ${driver}`, { concurrent: true }, () => {
+    i.for(NAMES)(
       '[the-engine-r-kvr01] store.put refuses a new key whose segment is %s in lower, upper, and mixed case, before a suffix, and as a middle segment, rc 1 naming the segment and writing nothing',
       async (name) => {
         const sb = staged(driver, `reserved-${name}`);
@@ -63,7 +68,7 @@ for (const driver of DRIVERS) {
       },
     );
 
-    it('[the-engine-r-kvr01] store.put refuses a new segment ending in a dot, last or in the middle, and a reserved name with a suffix in the middle', async () => {
+    i('[the-engine-r-kvr01] store.put refuses a new segment ending in a dot, last or in the middle, and a reserved name with a suffix in the middle', async () => {
       const sb = staged(driver, 'reserved-dot');
       const s = store(sb, driver);
       for (const [key, segment] of [
@@ -77,7 +82,7 @@ for (const driver of DRIVERS) {
       expect(files(sb, driver), 'nothing written').toEqual([]);
     });
 
-    it('[the-engine-r-kvr01] the neighbors of the reserved names pass: each is written, read back, and listed', async () => {
+    i('[the-engine-r-kvr01] the neighbors of the reserved names pass: each is written, read back, and listed', async () => {
       const sb = staged(driver, 'reserved-neighbors');
       const s = store(sb, driver);
       for (const n of NEIGHBORS) answer(await s.put(NS, `n/${n}`, `${n}\n`), 'store.put');
@@ -85,7 +90,7 @@ for (const driver of DRIVERS) {
       expect((await s.list(NS)).stdout).toBe(listAnswer(NS, NEIGHBORS.map((n) => `n/${n}`).sort()));
     });
 
-    it('[the-engine-r-kvr01] store.batch refuses a put action holding a new reserved segment with its action line, rc 1, and writes none of its actions', async () => {
+    i('[the-engine-r-kvr01] store.batch refuses a put action holding a new reserved segment with its action line, rc 1, and writes none of its actions', async () => {
       const sb = staged(driver, 'reserved-batch');
       const s = store(sb, driver);
       const actions: Action[] = [
@@ -97,7 +102,7 @@ for (const driver of DRIVERS) {
       expect(files(sb, driver), 'nothing written').toEqual([]);
     });
 
-    it('[the-engine-r-kvr01] through the resolver the refusal reads the same line, and a stored reserved key still writes', async () => {
+    i('[the-engine-r-kvr01] through the resolver the refusal reads the same line, and a stored reserved key still writes', async () => {
       const sb = staged(driver, 'reserved-resolver');
       planted(sb, driver, 'old/prn', 'old\n');
       refused(await rsv(sb, ['store.put', NS, 'new/PRN'], 'v\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', why('new/PRN', 'PRN'));
@@ -106,7 +111,7 @@ for (const driver of DRIVERS) {
       refused(await rsv(sb, ['store.batch', NS], `action=put\nkey=new/lpt3\nvalue_b64=eA==\n`), 'store.batch', 1, 'ERR_INVALID_ARGUMENT', `action 1 (put 'new/lpt3'): ${why('new/lpt3', 'lpt3')}`);
     });
 
-    it('[the-engine-r-kvr01] a stored reserved key stays readable, listable, scannable, writable by put and batch, and deletable, and a new key under a stored reserved folder writes', async () => {
+    i('[the-engine-r-kvr01] a stored reserved key stays readable, listable, scannable, writable by put and batch, and deletable, and a new key under a stored reserved folder writes', async () => {
       const sb = staged(driver, 'reserved-stored');
       const s = store(sb, driver);
       planted(sb, driver, 'old/con', 'c\n');
@@ -143,7 +148,7 @@ for (const driver of DRIVERS) {
       expect((await s.list(NS)).stdout).toBe(listAnswer(NS, ['old/Lpt1/again', 'old/nul.txt', 'old/trail./x']));
     });
 
-    it('[the-engine-r-kvr01] a batch writes a new key below a stored reserved folder it never listed, while a new reserved run below or beside that folder refuses', async () => {
+    i('[the-engine-r-kvr01] a batch writes a new key below a stored reserved folder it never listed, while a new reserved run below or beside that folder refuses', async () => {
       const sb = staged(driver, 'reserved-spelling');
       const s = store(sb, driver);
       planted(sb, driver, 'u/aux/state', 's\n');
@@ -174,7 +179,7 @@ describe('the storage move carries stored reserved keys', { concurrent: true }, 
     return r.stdout;
   };
 
-  it('[the-engine-r-kvr01, the-engine-r-mov01] a stored reserved key moves from posix to the fixture driver and back byte equal, the move\'s own writes passing the rule', { timeout: 600_000 }, async () => {
+  fixtureIt('[the-engine-r-kvr01, the-engine-r-mov01] a stored reserved key moves from posix to the fixture driver and back byte equal, the move\'s own writes passing the rule', { timeout: 600_000 }, async () => {
     const sb = stage('fixture', 'reserved-move');
     dataFile(sb, 'modules', NS, DATA);
     configure(sb);
@@ -201,7 +206,7 @@ describe('the storage move carries stored reserved keys', { concurrent: true }, 
     expect(files(sb, 'fixture')).toEqual([]);
   });
 
-  it.for(['posix', 'fixture'] as const)('[the-engine-r-kvr01] the move\'s skip on %s needs a live holder\'s token toward that driver: no marker, a dead holder\'s token, another token, or a marker naming the other driver refuses the new reserved key', async (driver) => {
+  async function moveSkip(driver: 'posix' | 'fixture'): Promise<void> {
     const other = driver === 'posix' ? 'fixture' : 'posix';
     const sb = stage('fixture', `reserved-skip-${driver}`);
     dataFile(sb, 'modules', NS, DATA);
@@ -229,5 +234,9 @@ describe('the storage move carries stored reserved keys', { concurrent: true }, 
       release();
     }
     expect(files(sb, driver)).toEqual(['k', 'k/Com3', 'k/Com3/x.md', 'k/nul.md']);
-  });
+  }
+
+  it('[the-engine-r-kvr01] the move\'s skip on posix needs a live holder\'s token toward that driver: no marker, a dead holder\'s token, another token, or a marker naming the other driver refuses the new reserved key', () => moveSkip('posix'));
+
+  fixtureIt('[the-engine-r-kvr01] the move\'s skip on fixture needs a live holder\'s token toward that driver: no marker, a dead holder\'s token, another token, or a marker naming the other driver refuses the new reserved key', () => moveSkip('fixture'));
 });
