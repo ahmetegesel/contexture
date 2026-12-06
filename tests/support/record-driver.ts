@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { driverPath } from './driver';
-import { chmodPlant, pathPlant } from './plants';
-import { fresh } from './snapshot';
+import { pathPlant } from './plants';
 
 const WINDOWS = process.platform === 'win32';
 const SIX = ['list', 'get', 'put', 'delete', 'batch', 'scan'];
@@ -44,29 +43,6 @@ export function recording(sb: string, name: string): () => string[] {
   const body = readFileSync(path, 'utf8').replace('exec "', `printf '%s\\n' "$1" >> '${log}'\nexec "`);
   writeFileSync(path, body, { mode: 0o755 });
   return () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
-}
-
-// the unwritable verdict folder: POSIX takes the mode away from the drawer; Windows cannot carry
-// the mode, so a file stands where the folder goes and the same cache write fails
-export function unwritableDrawer(onTestFinished: (fn: () => void) => void): [string, string] {
-  const sb = fresh(FRESH);
-  const w = plant(sb, 'ro', driverPath(sb, 'posix'));
-  const dir = join(sb, '.contexture/tmp/driver-verdicts');
-  if (WINDOWS) {
-    mkdirSync(join(sb, '.contexture/tmp'), { recursive: true });
-    writeFileSync(dir, 'blocked\n');
-  } else {
-    mkdirSync(dir, { recursive: true });
-    chmodPlant(dir, 0o555, 0o755, onTestFinished);
-  }
-  return [sb, w];
-}
-
-let FRESH = '';
-
-// the seed the resolver's unwritable case starts from; the case's own module seeds it once
-export function setUnwritableSeed(seed: string): void {
-  FRESH = seed;
 }
 
 // the batch-manifest plant: a shell shim of base64 that chmods the one-line manifest read only;

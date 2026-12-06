@@ -281,6 +281,8 @@ function plantUnits(sb: string, units: number): void {
 }
 
 
+// returned from the storage-matrix split: deepStore reads getconf ARG_MAX, a POSIX utility
+// Windows does not carry, so the cases run where it does
 // keys of 160 two byte segments under a top segment of their own, each naming some 40 KB of
 // folders for the posix listing, so a batch of them names twice the system's argument limit
 describe('the posix listing of deep keys past the argument limit', () => {
