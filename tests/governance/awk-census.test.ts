@@ -32,6 +32,14 @@ function censusFiles(root = ROOT): string[] {
 const census = (files: readonly string[]) => exec('awk', ['-f', AWKREPL, ...files], { cwd: sandbox('awk-census'), input: '' });
 const splitCensus = (files: readonly string[]) => exec('awk', ['-f', AWKSPLIT, ...files], { cwd: sandbox('split-census'), input: '' });
 
+// the line numbers an awk census names: the path before the number may hold a drive colon on
+// Windows, so read the number by its own `:<n>: ` shape, never by splitting at the first colon
+const found = (out: string): string[] =>
+  out
+    .split('\n')
+    .filter((l) => /:\d+: /.test(l))
+    .map((l) => /:(\d+): /.exec(l)![1]!);
+
 describe.concurrent('the awk replacement census: no sub or gsub replacement carries a backslash before another character', () => {
   it('[modules-r8] the shipped awk and sh files, the plugin module copies, and the suites read clean', async () => {
     const files = censusFiles();
@@ -50,7 +58,7 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
     const kept = ['base/.contexture/modules/m/scripts/v.sh', 'extensions/p/.contexture/x.awk', 'tests/lib.sh'];
     const skipped = ['base/.contexture/tmp/t.awk', join('base', RECORD_ROOT, 'u/s.sh'), join('base', FALLBACK_ROOT, 'u/s.sh'), 'tests/fixtures/f.awk', 'tests/node_modules/n.sh', 'tests/notes.md'];
     for (const f of [...kept, ...skipped]) put(join(root, f), 'x\n');
-    expect(root).toContain('/.contexture/tmp/');
+    expect(fileKey(root)).toContain('/.contexture/tmp/');
     expect(censusFiles(root).map((f) => fileKey(relative(root, f)))).toEqual(kept);
   });
 
@@ -62,7 +70,7 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
     const files = censusFiles(root);
     expect(files.map((f) => fileKey(relative(root, f)))).toContain(rel);
     const r = await census(files.filter((f) => text(f).includes('sub(')));
-    expect(r.stdout.split('\n').filter(Boolean).map((l) => l.split(':')[1])).toEqual(['2']);
+    expect(found(r.stdout)).toEqual(['2']);
   });
 
   it('[modules-r8] the census reads the three planted unportable forms and none of the four portable ones', async () => {
@@ -80,7 +88,7 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
       ].join('\n'),
     );
     const r = await census([plant]);
-    expect(r.stdout.split('\n').filter(Boolean).map((l) => l.split(':')[1])).toEqual(['1', '2', '3']);
+    expect(found(r.stdout)).toEqual(['1', '2', '3']);
   });
 });
 
@@ -130,6 +138,6 @@ describe.concurrent('the awk split census: no split separator is a one character
       ].join('\n'),
     );
     const r = await splitCensus([plant]);
-    expect(r.stdout.split('\n').filter(Boolean).map((l) => l.split(':')[1])).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+    expect(found(r.stdout)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
   });
 });

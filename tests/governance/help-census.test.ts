@@ -6,6 +6,7 @@ import { exec } from '../support/exec';
 import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { verb, writeModule } from '../support/modules';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
@@ -42,6 +43,14 @@ function declared(module: string): number {
 }
 
 const census = (files: readonly string[]) => exec('awk', ['-f', AWKHELP, ...files], { cwd: sandbox('help-census'), input: '' });
+
+// the line numbers a help census names: the path before the number may hold a drive colon on
+// Windows, so read the number by its own `:<n>: ` shape, never by splitting at the first colon
+const found = (out: string): string[] =>
+  out
+    .split('\n')
+    .filter((l) => /:\d+: /.test(l))
+    .map((l) => /:(\d+): /.exec(l)![1]!);
 
 function arms(stdout: string, root = ROOT): string[] {
   return stdout
@@ -201,7 +210,7 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
       ].join('\n'),
     );
     const r = await census([plant]);
-    expect(r.stdout.split('\n').filter((l) => l.includes('plant.sh:')).map((l) => l.split(':')[1])).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    expect(found(r.stdout)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
     expect(r.stdout).toContain('files 1 arms 7');
   });
 
@@ -219,7 +228,11 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
     expect(bad).toEqual([]);
   });
 
-  it('[the-engine-r7, modules-r2] every verb declaring the help hook, the planted one among them, run directly in help mode, exits 0 with an empty stderr, its stdout the tail ctx <module> help <verb> prints after the table; a plant without the line yields no tail', async () => {
+  // the direct run starts the module's own sh script by its path: a POSIX sh fixture the
+  // Windows host cannot spawn without its interpreter, while the host's help dispatch path
+  // (the cases above) already proves the hook through the product's own launcher
+  const { it: shIt } = caseSkip(CASE_SKIP_REASONS.sh);
+  shIt('[the-engine-r7, modules-r2] every verb declaring the help hook, the planted one among them, run directly in help mode, exits 0 with an empty stderr, its stdout the tail ctx <module> help <verb> prints after the table; a plant without the line yields no tail', async () => {
     const hooks = hooked(sb);
     expect(hooks.map(([m, , v]) => `${m} ${v}`)).toContain(PLANTED_HOOK);
     const plain = staged('help-census-plain');
