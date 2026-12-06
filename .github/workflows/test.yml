@@ -152,7 +152,7 @@ jobs:
           printf '%s\n' "$out"
           grep -q "Installed ctx for ${{ matrix.triple }} at" <<<"$out"
           grep -q 'Added .* to your user PATH' <<<"$out"
-          dest=$(printf '%s\n' "$out" | sed -n 's/^Installed ctx for .* at //p' | head -1)
+          dest=$(printf '%s\n' "$out" | tr -d '\r' | sed -n 's/^Installed ctx for .* at //p')
           test -n "$dest"
           test -f "$bin/ctx.exe"
           test "$("$bin/ctx.exe" --version)" = "ctx $version"
@@ -167,6 +167,25 @@ jobs:
             powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -BinDir "$(win "$urlbin")"
           test -f "$urlbin/ctx.exe"
           test "$("$urlbin/ctx.exe" --version)" = "ctx $version"
+
+          # a bad sum on the release URL path refuses rc 2 and leaves no ctx.exe or staged file
+          badrepo="$work/bad-repo/releases/latest/download"
+          mkdir -p "$badrepo"
+          cp "dist/contexture-${{ matrix.triple }}.exe" "$badrepo/"
+          printf '%064d  contexture-%s.exe\n' 0 "${{ matrix.triple }}" > "$badrepo/SHA256SUMS"
+          urlbadbin="$work/url-bad-bin"
+          if urlbadout=$(CTX_INSTALL_REPO_URL="file:///$(cygpath -m "$work/bad-repo")" \
+            powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -BinDir "$(win "$urlbadbin")" 2>&1); then
+            echo "a bad checksum from the release URL was accepted" >&2
+            exit 1
+          else
+            urlbadrc=$?
+          fi
+          printf '%s\n' "$urlbadout"
+          test "$urlbadrc" -eq 2
+          grep -q "checksum mismatch for contexture-${{ matrix.triple }}.exe" <<<"$urlbadout"
+          test ! -e "$urlbadbin/ctx.exe"
+          test -z "$(find "$urlbadbin" -maxdepth 1 -name '.ctx.*' -print -quit)"
 
           # a bad sum refuses rc 2, names the asset, and creates no bin folder
           bad="$work/bad"
@@ -209,8 +228,9 @@ jobs:
           fi
 
           # the user PATH carries the bin folder after the install, read back from the
-          # script's own resolved destination so no short or long path spelling can trick it
-          userpath=$(powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','User')")
+          # script's own resolved destination so no short or long path spelling can trick it;
+          # Windows PowerShell writes CRLF to a redirected stream, so one CR is stripped
+          userpath=$(powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','User')" | tr -d '\r')
           bindir_ps=${dest%[\\/]ctx.exe}
           test -n "$bindir_ps"
           grep -qiF -- "$bindir_ps" <<<"$userpath"

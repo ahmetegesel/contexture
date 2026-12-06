@@ -3,7 +3,8 @@
 # hands the old workspace flags to ctx init; it never writes a workspace its caller did not ask
 # it to initialize. The Windows twin of install.sh: the one line form is
 #   irm https://raw.githubusercontent.com/ahmetegesel/contexture/main/install.ps1 | iex
-# and the same flags as install.sh take the single dash spelling (-From, -BinDir, -Extensions).
+# and both spellings parse: the PowerShell single dash camel case (-BinDir, -NonInteractive)
+# and install.sh's double dash (-bin-dir, --non-interactive).
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try {
@@ -64,7 +65,7 @@ shipped Windows platforms: x86_64-pc-windows-msvc, aarch64-pc-windows-msvc. A ma
 of another architecture, or a host that is not Windows, refuses before any write. Set
 CTX_PLATFORM to one of the two triples to override the architecture pick (an x64
 PowerShell under emulation on an arm64 host); a value outside the two refuses before
-any write. A checksum mismatch or a missing asset refuses before any binary is placed.
+any write. A checksum mismatch or a missing asset refuses before ctx.exe is placed.
 '@
 }
 
@@ -82,14 +83,15 @@ $BinGiven = $false
 $BinValue = ''
 
 # one option token in the install.sh spelling (--name=value) or the PowerShell spelling
-# (-Name value): the name lowercased, and the inline value when the token carries one
+# (-Name value): the name lowercased with its hyphens removed, so -BinDir and --bin-dir meet
+# at bindir, and the inline value when the token carries one
 function Split-Option {
   param([string]$Token)
   if ($Token -match '^--?([A-Za-z][A-Za-z-]*)([=:])(.*)$') {
-    return @($matches[1].ToLowerInvariant(), $matches[3])
+    return @(($matches[1].ToLowerInvariant() -replace '-', ''), $matches[3])
   }
   if ($Token -match '^--?([A-Za-z][A-Za-z-]*)$') {
-    return @($matches[1].ToLowerInvariant(), $null)
+    return @(($matches[1].ToLowerInvariant() -replace '-', ''), $null)
   }
   return $null
 }
@@ -110,12 +112,12 @@ while ($i -lt $args.Count) {
   switch ($name) {
     'help' { Show-Usage; return }
     'h' { Show-Usage; return }
-    'non-interactive' {
+    'noninteractive' {
       if ($null -ne $inline) { Stop-Install 1 "-NonInteractive takes no value" }
       $NonInteractive = $true
       $WorkspaceFlagGiven = $true
     }
-    'dry-run' {
+    'dryrun' {
       if ($null -ne $inline) { Stop-Install 1 "-DryRun takes no value" }
       $DryRun = $true
       $WorkspaceFlagGiven = $true
@@ -161,7 +163,7 @@ while ($i -lt $args.Count) {
       $FromGiven = $true
       $FromValue = $inline
     }
-    'bin-dir' {
+    'bindir' {
       if ($null -eq $inline) {
         if ($i + 1 -ge $args.Count) { Stop-Install 1 "--bin-dir requires a value" }
         $i++
@@ -353,6 +355,7 @@ if ($FromGiven) {
   try {
     Get-RemoteFile $sumsUrl $tmpSum
   } catch {
+    Remove-Staged $tmpSum
     Remove-Staged $tmpAsset
     Stop-Install 2 "failed to download SHA256SUMS from $sumsUrl"
   }
