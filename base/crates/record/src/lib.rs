@@ -133,7 +133,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             .any(|w| w == b"was read from its deprecated fallback root")
     {
         let _ = std::io::stderr().write_all(
-            b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n",
+            b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n",
         );
     }
     let _ = env_bytes("CTX_SCRATCH_ROOT");

@@ -86,7 +86,7 @@ fn answer(
 }
 
 const DEPRECATED: &[u8] = b"was read from its deprecated fallback root";
-const DEPRECATED_WARNING: &[u8] = b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n";
+const DEPRECATED_WARNING: &[u8] = b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n";
 
 /// Bytes on stdout; a broken pipe ends the run by SIGPIPE unless the caller ignored or blocked it.
 pub fn out(b: &[u8]) {

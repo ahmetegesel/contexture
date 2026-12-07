@@ -10,7 +10,7 @@ import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('sh');
 
 
-const WARNING = 'WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n';
+const WARNING = 'WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n';
 
 function toFallback(sb: string, slug: string): void {
   mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });

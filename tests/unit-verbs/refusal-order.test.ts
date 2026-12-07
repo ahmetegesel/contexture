@@ -11,7 +11,7 @@ const { describe, it } = posixOnly('sh');
 
 
 const D = '2026-09-27';
-const WARNING = 'WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n';
+const WARNING = 'WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n';
 
 describe.concurrent('the refusal order over a unit in the deprecated root: a refusing run prints its refusal alone, a rc 0 run its one warning after the answer', () => {
   let snap: string;

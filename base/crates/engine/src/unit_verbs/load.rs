@@ -176,9 +176,7 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
             &slug,
             b" holds ",
             old.to_string().as_bytes(),
-            b" refs in an old form; ctx unit migrate ",
-            &slug,
-            b" rewrites them",
+            b" refs in an old form; ctx migrate rewrites them",
         ]));
     }
     if rc == 0 {
