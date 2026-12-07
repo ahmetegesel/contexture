@@ -1,5 +1,5 @@
-# filter: cargo-test awk -f {module}/filters/cargo-test.awk
-# filter: compiler-errors awk -f {module}/filters/compiler-errors.awk
-# filter: go-test awk -f {module}/filters/go-test.awk
-# filter: pytest awk -f {module}/filters/pytest.awk
-# filter: vitest awk -f {module}/filters/vitest.awk
+# filter: cargo-test bin/toolchain-filter cargo-test
+# filter: compiler-errors bin/toolchain-filter compiler-errors
+# filter: go-test bin/toolchain-filter go-test
+# filter: pytest bin/toolchain-filter pytest
+# filter: vitest bin/toolchain-filter vitest

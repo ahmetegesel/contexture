@@ -1,0 +1,17 @@
+[package]
+name = "toolchain-filter"
+version = "1.2.0"
+edition = "2021"
+rust-version = "1.93"
+description = "The toolchain-filters extension's stream filters, one binary with a mode per tool"
+
+[[bin]]
+name = "toolchain-filter"
+path = "src/main.rs"
+
+# Its own workspace: the crate has its own lockfile and target folder and never joins the base's
+# build or lockfile.
+[workspace]
+
+[profile.release]
+strip = true

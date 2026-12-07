@@ -1,11 +1,16 @@
 # summary: the test runner and compiler filter pack
-# version: 1.1.2
+# version: 1.2.0
 # kind: feature
 # part: module modules/toolchain-filters
 # category: filters
 # pitch: compact noisy test runner and compiler output (vitest, jest, pytest, cargo, go, tsc, gcc)
 # when: your workspace runs those test runners or compilers through ctx run
-# needs: awk
 # tags: filters compaction testing compiler
+# binary: modules/toolchain-filters/bin/toolchain-filter aarch64-apple-darwin rust/dist/aarch64-apple-darwin/toolchain-filter
+# binary: modules/toolchain-filters/bin/toolchain-filter x86_64-apple-darwin rust/dist/x86_64-apple-darwin/toolchain-filter
+# binary: modules/toolchain-filters/bin/toolchain-filter x86_64-unknown-linux-musl rust/dist/x86_64-unknown-linux-musl/toolchain-filter
+# binary: modules/toolchain-filters/bin/toolchain-filter aarch64-unknown-linux-musl rust/dist/aarch64-unknown-linux-musl/toolchain-filter
+# binary: modules/toolchain-filters/bin/toolchain-filter x86_64-pc-windows-msvc rust/dist/x86_64-pc-windows-msvc/toolchain-filter.exe
+# binary: modules/toolchain-filters/bin/toolchain-filter aarch64-pc-windows-msvc rust/dist/aarch64-pc-windows-msvc/toolchain-filter.exe
 # description:
-# Modular awk stream filters for cargo test, go test, pytest, vitest/jest, and tsc/gcc/clang compiler errors discovered automatically by ctx run.
+# Rust stream filters for cargo test, go test, pytest, vitest/jest, and tsc/gcc/clang compiler errors discovered automatically by ctx run.
