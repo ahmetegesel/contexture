@@ -27,7 +27,7 @@ pub fn put(to: To, b: &[u8]) {
     }
 }
 
-/// One 'ctx: <text>' line on stderr.
+/// One `ctx: <text>` line on stderr.
 pub fn err(text: &[u8]) {
     put(To::Err, &q(&[b"ctx: ", text, b"\n"]));
 }

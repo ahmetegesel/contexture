@@ -72,7 +72,7 @@ fn check_fields(new: &[u8], label: &[u8]) -> Result<(), i32> {
     }
 }
 
-/// put containers/<name>: declare a container, inheriting the retired ids of a dropped name.
+/// `put containers/<name>`: declare a container, inheriting the retired ids of a dropped name.
 ///
 /// # Errors
 ///
@@ -115,7 +115,7 @@ pub fn declare(
     Ok(name.to_vec())
 }
 
-/// set containers/<name>: change a declaration forward only, its retired ids and state kept.
+/// `set containers/<name>`: change a declaration forward only, its retired ids and state kept.
 ///
 /// # Errors
 ///
@@ -222,7 +222,7 @@ fn drop_live(store: &Store, name: &[u8], old: &Loaded, label: &[u8]) -> Result<(
     store.batch(&batch).map_err(|f| wire::frame(label, &f))
 }
 
-/// delete containers/<name>: every record removed and the declaration kept dropped, every id
+/// `delete containers/<name>`: every record removed and the declaration kept dropped, every id
 /// it used retired, in one batch.
 ///
 /// # Errors
@@ -518,7 +518,7 @@ pub fn count(store: &Store, name: &[u8], label: &[u8]) -> Result<usize, i32> {
     wire::keys(store, &wire::cat(&[name, b"/"]), label).map(|k| k.len())
 }
 
-/// ctx _store own <name> <owner> <declaration file> | count <name>: the private entry the
+/// ctx _store own `<name>` `<owner>` `<declaration file>` | count `<name>`: the private entry the
 /// installer writes a container's owner through, and the uninstaller counts its records with.
 /// `own` answers the installer alone, known by the tag it sets for the call.
 pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i32 {

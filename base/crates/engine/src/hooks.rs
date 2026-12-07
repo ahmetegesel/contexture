@@ -1,4 +1,4 @@
-//! The hook runner (ctx _hooks <point> [<NAME> <value>]...): every module's hook lines for the
+//! The hook runner (ctx _hooks `<point>` [`<NAME>` `<value>`]...): every module's hook lines for the
 //! point, the workspace modules then the extension modules (each in byte order), a module's lines
 //! in manifest line order, the declared program run directly; a failing hook warns and the point
 //! continues, unless the line's block word makes it stop the point rc 1.

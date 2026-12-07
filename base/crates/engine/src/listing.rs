@@ -287,7 +287,7 @@ pub fn filter_modules(d: &Drawer, r: &Reserved) -> Vec<Vec<u8>> {
 }
 
 /// module_alias_of: the original name and the package of a module installed under an alias of
-/// it (an install record's 'module <installed> <original>' line, read alike in LF and CRLF);
+/// it (an install record's `module <installed> <original>` line, read alike in LF and CRLF);
 /// none otherwise or when no record can be read.
 pub fn alias_of(d: &Drawer, n: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     let state = q(&[&d.dir, b"/extensions/.state"]);

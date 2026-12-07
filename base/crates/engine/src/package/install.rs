@@ -1,6 +1,6 @@
-//! extension-install <extension-root>: the extension overlay installer behind ctx extension install,
+//! extension-install `<extension-root>`: the extension overlay installer behind ctx extension install,
 //! run only on the human's go at the act. It overlays the extension's .contexture/extensions
-//! tree, records it in .contexture/extensions/.state/<extension>.files, takes back the kept data
+//! tree, records it in .contexture/extensions/.state/`<extension>`.files, takes back the kept data
 //! of a returning module, runs each module part hook (its own module's tag and folder) and the
 //! extension install hook, and recomposes the law layer; a driver extension moves the record into
 //! its driver. Refusals rc 1, environment and I/O rc 2 with the install rolled back whole,

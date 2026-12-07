@@ -1,7 +1,7 @@
 //! The configuration's locked writer (cfg_write_locked): the lock folder config.lock under the
 //! drawer's lock folder holding its holder pid, a dead holder's lock taken over at once and a
 //! pid-less one after ten polls of grace, a live holder refused after 600 polls 0.1 s apart; the
-//! new text staged beside the configuration as config.tmp.<pid> and renamed onto it, every
+//! new text staged beside the configuration as `config.tmp.<pid>` and renamed onto it, every
 //! other line kept byte for byte, CRLF included. A hangup, interrupt, or termination while it
 //! writes removes the stage and the lock and exits 129, 130, or 143.
 

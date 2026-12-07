@@ -541,7 +541,7 @@ impl<'a> Help<'a> {
         }
     }
 
-    /// show_module_help_blocks: every listed module's table under its 'module <name>:' line,
+    /// show_module_help_blocks: every listed module's table under its `module <name>:` line,
     /// from the workspace root; false when the root cannot be entered.
     pub fn blocks(&self) -> bool {
         let mods = self.listed();

@@ -5,7 +5,7 @@
 //! package-install, package-uninstall, config-lib's driver run, package_file_parse) byte for
 //! byte: its arguments, environment, lines, and exit codes.
 //!
-//!   install <package-root>                     the installer (CTX_PACKAGE_AS, CTX_PACKAGE_OLD,
+//!   install `<package-root>`                     the installer (CTX_PACKAGE_AS, CTX_PACKAGE_OLD,
 //!                                              CTX_PACKAGE_DRIVER_CONFIG, CTX_PACKAGE_TTY)
 //!   uninstall <package-root|package-name>      the uninstaller (CTX_PACKAGE_DATA, CTX_PACKAGE_OLD)
 //!

@@ -2,7 +2,7 @@
 //! uninstaller share when a driver extension moves the record between posix and its driver, the
 //! long ones held children in a process group of their own: the storage core's tools and the
 //! driver hooks, the storage moving freeze, the configuration's snapshot and its put back, and
-//! the move state read with crash recovery. The run folder is the drawer's tmp/driver-run.<pid>.
+//! the move state read with crash recovery. The run folder is the drawer's tmp/driver-run.`<pid>`.
 
 use std::process::Command;
 

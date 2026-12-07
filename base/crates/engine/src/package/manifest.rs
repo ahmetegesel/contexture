@@ -1,5 +1,5 @@
 //! The extension manifest reader (package_file_parse, the private ctx _package): the extension
-//! root's manifest of '# <field>: <value>' lines, its refusal texts and their order as the shell
+//! root's manifest of `# <field>: <value>` lines, its refusal texts and their order as the shell
 //! reader gave them. A line's carriage return before its newline reads as its LF twin.
 
 use std::io::Write;
@@ -43,14 +43,14 @@ pub struct Manifest {
     pub kind: Vec<u8>,
     pub driver: Vec<u8>,
     pub format: Vec<u8>,
-    /// the part lines, each '<type> <path>'
+    /// the part lines, each `<type> <path>`
     pub parts: Vec<(Vec<u8>, Vec<u8>)>,
     pub category: Vec<u8>,
     pub pitch: Vec<u8>,
     pub when: Vec<u8>,
     /// the supported platform tokens of the '# os:' line, empty when unrestricted
     pub os: Vec<Vec<u8>>,
-    /// the '# needs:' lines, each '<program> [<range>] [(<version flag>)]'
+    /// the '# needs:' lines, each `<program> [<range>] [(<version flag>)]`
     pub needs: Vec<Need>,
     /// the '# probe:' program, empty when the extension declares none
     pub probe: Vec<u8>,
@@ -782,7 +782,7 @@ fn tags(v: &[u8], n: usize) -> Result<Vec<u8>, Vec<u8>> {
 
 const USAGE: &[u8] = b"ctx: _package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|os|needs|probe|binaries|containers|tags|description\n";
 
-/// ctx _package <file> <field>: the field's value on stdout, the refusals on stderr rc 1.
+/// ctx _package `<file>` `<field>`: the field's value on stdout, the refusals on stderr rc 1.
 pub fn reader(args: &[std::ffi::OsString]) -> i32 {
     let mut err = std::io::stderr();
     let [file, field] = args else {
