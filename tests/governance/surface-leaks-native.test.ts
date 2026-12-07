@@ -112,7 +112,7 @@ async function helpForms(sb: string): Promise<{ checked: string[][]; own: string
       }
     }
   }
-  // ctx init on Windows is windows-support criterion 3's follow-up after v0.91.0: its help refuses there, so the scan
+  // ctx init on Windows is the Windows workspace follow-up after v0.91.0: its help refuses there, so the scan
   // leaves its forms to the POSIX rows instead of reading that known gap as a leak.
   const visible = (forms: string[][]): string[][] =>
     process.platform === 'win32' ? forms.filter((f) => f[0] !== 'init') : forms;

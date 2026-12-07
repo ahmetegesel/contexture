@@ -21,14 +21,13 @@ pub mod hooks;
 pub mod init;
 #[cfg(not(unix))]
 pub mod init {
-    //! ctx init's Windows refusal: the workspace half is windows-support criterion 3's follow-up
-    //! after v0.91.0.
+    //! ctx init's Windows refusal: the workspace half is the follow-up after v0.91.0.
 
     pub(crate) use crate::lf::seed_lf;
 
     /// The refusal line Windows answers until the machine initializer lands there.
     pub fn main(_argv0: &std::ffi::OsString, _args: &[Vec<u8>]) -> i32 {
-        crate::emit::err(b"ctx init: error: ctx init on Windows is windows-support criterion 3's follow-up after v0.91.0; v0.91.0 ships the machine installer and the hosted suite (ERR_CAPABILITY_UNSUPPORTED)\n");
+        crate::emit::err(b"ctx init: error: ctx init on Windows is the Windows workspace follow-up after v0.91.0; v0.91.0 ships the machine installer and the hosted suite (ERR_CAPABILITY_UNSUPPORTED)\n");
         1
     }
 
