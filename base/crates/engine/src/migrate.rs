@@ -313,6 +313,8 @@ pub fn main(d: &Drawer, format: u64, args: &[OsString]) -> i32 {
     }
     if format == 0 || state.pending() {
         shell_era(d, dry, &state)
+    } else if let Some(line) = crate::init::anchor_repair_line(&d.dir) {
+        refuse_now(2, b"ERR_DRIVER_NOT_FOUND", &line)
     } else {
         current(d, dry, &state)
     }

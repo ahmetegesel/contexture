@@ -55,6 +55,11 @@ pub mod init {
     pub(crate) fn link_shaped(_drawer: &[u8]) -> bool {
         false
     }
+
+    /// The runtime anchor's repair refusal; the Windows plan refuses at the format 0 gate first.
+    pub(crate) fn anchor_repair_line(_drawer: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
 }
 mod install_state;
 pub mod lane_verbs;

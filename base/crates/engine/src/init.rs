@@ -691,6 +691,29 @@ pub(crate) fn link_shaped(drawer: &[u8]) -> bool {
             .any(|&(rel, _, _)| is_link(&q(&[drawer, b"/", rel])))
 }
 
+/// The refusal line `ctx migrate` prints when a current drawer's runtime anchor names no runnable
+/// binary while the seven entries are the product's own relative links: only the anchor is wrong,
+/// so the one re-point is the whole fix. None in every other state (a copied runtime, a working
+/// anchor, or entries that are not the product's links): those are not the anchor's fault.
+pub(crate) fn anchor_repair_line(drawer: &[u8]) -> Option<Vec<u8>> {
+    let links_ok = payload::LINKS.iter().all(|&(rel, _, target)| {
+        std::fs::read_link(path_of(&q(&[drawer, b"/", rel])))
+            .is_ok_and(|t| os_bytes(t.as_os_str()) == target)
+    });
+    if !links_ok {
+        return None;
+    }
+    let anchor = q(&[drawer, b"/", payload::ANCHOR]);
+    let usable = std::fs::read_link(path_of(&anchor))
+        .ok()
+        .map(|t| os_bytes(t.as_os_str()))
+        .is_some_and(|t| !t.is_empty() && searchable(&t));
+    if usable {
+        return None;
+    }
+    Some(b"the drawer's runtime anchor names no runnable binary, and the seven storage and data entries are links through it, so nothing reads the drawer until it names one: re-point it at this ctx (ln -sfn \"$(command -v ctx)\" .contexture/runtime), then retry".to_vec())
+}
+
 /// The anchor and the seven storage and data links under a drawer or a stage: the anchor is the
 /// one absolute link to the machine binary, each entry a relative link to it; a replace run
 /// removes an entry the shell era payload had there first.

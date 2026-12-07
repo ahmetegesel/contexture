@@ -779,6 +779,28 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(settled.stdout).toContain('nothing to migrate, nothing written');
   });
 
+  it('names the one re-point when the runtime anchor names no binary, and the re-point settles the plan', async () => {
+    const sb = sandbox('migrate-anchor-broken');
+    expect((await run(sb, ['init', '--extensions=none', '--non-interactive'])).code).toBe(0);
+    // a clone whose drawer kept the seven links and not the anchor: nothing reads until the re-point
+    rmSync(join(sb, '.contexture/runtime'));
+    const absent = await run(sb, ['migrate', '--dry-run']);
+    expect(absent.code).toBe(2);
+    expect(absent.stderr).toContain("the drawer's runtime anchor names no runnable binary");
+    expect(absent.stderr).toContain('ln -sfn "$(command -v ctx)" .contexture/runtime');
+    // a moved binary: the anchor is absolute but names nothing
+    symlinkSync('/nonexistent/ctx', join(sb, '.contexture/runtime'));
+    const dangling = await run(sb, ['migrate', '--dry-run']);
+    expect(dangling.code).toBe(2);
+    expect(dangling.stderr).toContain('re-point it at this ctx');
+    // the one re-point is the whole fix: the plan then reads nothing to migrate
+    rmSync(join(sb, '.contexture/runtime'));
+    symlinkSync(CTX, join(sb, '.contexture/runtime'));
+    const settledAgain = await run(sb, ['migrate', '--dry-run']);
+    expect([settledAgain.code, settledAgain.stderr]).toEqual([0, '']);
+    expect(settledAgain.stdout).toContain('nothing to migrate, nothing written');
+  });
+
   it('refuses a workspace module whose config script sources config-lib, and keeps an ordinary one', async () => {
     const sb = await shellEra('migrate-shell-module');
     writeWorkspaceModule(sb, 'notes', false);
