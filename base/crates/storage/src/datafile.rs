@@ -10,9 +10,13 @@ use crate::sys::q;
 /// writes and reads, the key and document patterns, and the fields the reader enforces.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Declaration {
+    /// The namespace the declaration serves.
     pub namespace: Vec<u8>,
+    /// The namespace's primary root under the workspace, where its writes land.
     pub root: Vec<u8>,
+    /// The suffix a stored key's file carries after the key.
     pub suffix: Vec<u8>,
+    /// The key pattern the data file's key line gives, enforced on every key.
     pub key: Vec<u8>,
     pub form: Vec<u8>,
     pub format: Vec<u8>,

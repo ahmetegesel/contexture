@@ -15,7 +15,9 @@ use ctx_storage::sys::{
 /// prints. The operation refusals and the text views' refusals are this one type.
 #[derive(Clone, Debug)]
 pub struct Fail {
+    /// The exit code the refusal carries.
     pub rc: i32,
+    /// The one stderr line, byte for byte, that every caller prints.
     pub stderr: Vec<u8>,
 }
 

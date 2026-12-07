@@ -20,8 +20,10 @@ pub enum Shape {
 /// block field's body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
+    /// The field's name, as the record's data file spells it.
     pub name: Vec<u8>,
     pub shape: Shape,
+    /// The values a line field carries, in read order; empty on a block field.
     pub values: Vec<Vec<u8>>,
     pub body: Vec<u8>,
 }

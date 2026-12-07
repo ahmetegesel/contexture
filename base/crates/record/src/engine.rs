@@ -64,20 +64,35 @@ fn empty() -> &'static Art {
 /// raw document when one is read, the store and scratch it works through, the artifacts and
 /// units it holds, the warnings a call relays, and the writes it staged for one store batch.
 pub struct Engine {
+    /// The wire function this run answers, by its name in the record's data protocol.
     pub fn_name: Vec<u8>,
+    /// The unit the function names, its second argument; empty for a function that takes none.
     pub unit: Vec<u8>,
+    /// The function's arguments after the unit, in the order the caller gave them.
     pub args: Vec<Vec<u8>>,
+    /// The request's stdin payload, key to value, for a function that reads a payload.
     pub payload: HashMap<Vec<u8>, Vec<u8>>,
+    /// The store the run answers through.
     pub store: Store,
+    /// The run's scratch and lock keeper.
     pub work: Work,
+    /// The artifacts the run has read, by their unit and part key.
     pub arts: HashMap<Vec<u8>, Art>,
+    /// The unit names the run has read, in read order.
     pub units: Vec<Vec<u8>>,
+    /// The lanes the run has read, each as its unit and its lane name.
     pub lanes: Vec<(Vec<u8>, Vec<u8>)>,
+    /// The writes staged for the run's one store batch, each its index, record path and unit.
     pub staged: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>,
+    /// The warning the store relayed during the run, answered after it; empty when none.
     pub notice: Vec<u8>,
+    /// The raw document's byte count, answered by lane.write_report.
     pub doc_size: usize,
+    /// Whether the run captures its answer text; no current function sets it.
     pub capture: bool,
+    /// The raw document lane.create or lane.write_report read from stdin; empty otherwise.
     pub doc: Vec<u8>,
+    /// The answer text a capturing run holds; empty in every current run.
     pub captured: Vec<u8>,
 }
 
