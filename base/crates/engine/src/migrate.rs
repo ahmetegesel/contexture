@@ -305,7 +305,7 @@ pub fn main(d: &Drawer, format: u64, args: &[OsString]) -> i32 {
         return refuse_now(
             1,
             UNSUPPORTED,
-            b"the format 0 step needs the Unix link layout; the Windows workspace migration lands in v0.91.0",
+            b"the format 0 step needs the Unix link layout; the Windows workspace migration is the follow-up after v0.91.0",
         );
     }
     if format == 0 || state.pending() {
