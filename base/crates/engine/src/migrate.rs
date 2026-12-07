@@ -84,8 +84,11 @@ const USAGE: &[u8] = b"usage: ctx migrate [--dry-run]
 
 Migrates the workspace's record to this ctx's format: a shell-era drawer's format 0 step
 (the last in-drawer release, the v0.89 line, is accepted), the runtime anchor step (a current
-drawer whose runtime entries still hold absolute links takes the one absolute link
-`.contexture/runtime` and the seven entries relative to it, record.format staying 1), the
+drawer whose runtime entries are links that still resolve but are not the anchor shape, the
+seven as absolute links of their own, takes the one absolute link `.contexture/runtime` and the
+seven entries relative to it, record.format staying 1; a drawer whose seven relative links hang
+on a missing or dangling anchor cannot read its record, and this verb refuses naming the one
+re-point), the
 record's root move (every unit still in the storage layer's deprecated root moves whole), the
 pointer rewrite (every REF and REFS value in an old form becomes its full address), and the
 format stamp (record.format 1 and the writing ctx version). The format 0 step backs the runtime
