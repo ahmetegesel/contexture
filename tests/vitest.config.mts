@@ -4,9 +4,9 @@ import { defineConfig } from 'vitest/config';
 
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
-const area = (name: string, include = [`${name}/**/*.test.ts`]) => ({
+const area = (name: string, include = [`${name}/**/*.test.ts`], test: Record<string, unknown> = {}) => ({
   extends: true,
-  test: { name, include, maxConcurrency: 16 },
+  test: { name, include, maxConcurrency: 16, ...test },
 });
 
 const holdsTests = (dir: string): boolean =>
@@ -25,7 +25,13 @@ const pluginProjects = readdirSync(here('../extensions'), { withFileTypes: true 
 const projects = [
   area('harness'),
   area('drivers'),
-  area('unit-record'),
+  // the x64 runner runs the suite on two workers and cannot serve the unit-record files' 16-way
+  // concurrent describes: each test copies the 31 MB placed payload and starts its binaries, and
+  // under the storm a single child ran past its 180 s bound (run 47823855161: 67 failed of 162,
+  // 12 tests at the 240 s test bound and 28 children at the 180 s child bound, every failure a
+  // bound and none an assertion). One test per worker keeps the copies and starts serial on
+  // Windows; the POSIX suite keeps its pool.
+  area('unit-record', undefined, process.platform === 'win32' ? { maxConcurrency: 1 } : {}),
   area('unit-verbs'),
   area('governance'),
   area('filters'),
