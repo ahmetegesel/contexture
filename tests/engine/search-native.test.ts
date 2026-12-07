@@ -20,6 +20,13 @@ function plant(sb: string, name: string, body: string): void {
 }
 
 const procAlive = (pid: string): boolean => alive(Number(pid));
+// the smod plant reports the pids in the space alive checks: `$!` and `$$` are MSYS2 pids on
+// Windows, while process.kill reads a native Windows pid, so the plant writes each process's
+// native pid through /proc/<pid>/winpid there; POSIX has one pid space and writes its own.
+const smodPidArgs =
+  process.platform === 'win32'
+    ? `"$(cat /proc/$!/winpid 2>/dev/null)" "$(cat /proc/$$/winpid 2>/dev/null)"`
+    : `"$!" "$$"`;
 describe.concurrent('the ctx search builtin', () => {
   let base: string;
   beforeAll(async () => {
@@ -107,7 +114,7 @@ describe.concurrent('the ctx search builtin', () => {
     const sb = fresh(base);
     const bound = 5;
     writeFileSync(join(sb, '.contexture/config'), `search.timeout: ${bound}\n`);
-    plant(sb, 'smod', `sleep 30 & printf '%s\\n%s\\n' "$!" "$$" > "$CTX_ROOT/smod.pids"; sleep 30`);
+    plant(sb, 'smod', `sleep 30 & printf '%s\\n%s\\n' ${smodPidArgs} > "$CTX_ROOT/smod.pids"; sleep 30`);
     const started = Date.now();
     // the kill ceiling sits well above any loaded run; the elapsed time sits at least the bound
     // (the engine sleeps it out in ticks) and below the fixture's own 30 s sleep, so a stop that
