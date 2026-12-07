@@ -1,1 +1,9 @@
 * text=auto eol=lf
+# contexture: begin LF line endings
+.contexture/** text=auto eol=lf
+/AGENTS.md text=auto eol=lf
+/AGENTS.workspace.md text=auto eol=lf
+/AGENTS.local.md text=auto eol=lf
+/CLAUDE.md text=auto eol=lf
+/GEMINI.md text=auto eol=lf
+# contexture: end LF line endings
