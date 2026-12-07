@@ -967,12 +967,14 @@ fn summary(target: &[u8], disp: Disp, installed: &[Vec<u8>], driver: &[u8]) {
 }
 
 pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
+    // Dead under this module's cfg(unix) declaration, kept in step on purpose: if init.rs is ever
+    // built on Windows, this arm is the refusal, so it must not resurrect the old promise.
     #[cfg(not(unix))]
     {
         return line(
             1,
             b"ERR_CAPABILITY_UNSUPPORTED",
-            b"ctx init on Windows lands in v0.91.0; on Windows, use the release archive's in-drawer ctx until then",
+            b"ctx init on Windows is the Windows workspace follow-up after v0.91.0; v0.91.0 ships the machine installer and the hosted suite",
         );
     }
     #[cfg(unix)]

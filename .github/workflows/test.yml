@@ -1,9 +1,10 @@
 # the hosted test legs, on each push to main or unit/portable-runtime and on each pull request: on
 # macOS and Linux, ctx built and the whole suite run (fmt, clippy, cargo test, then every vitest
 # project); on Windows, fmt, clippy, a release build, cargo test, the native core's vitest projects
-# as three steps over the same 14 projects (bun run test:windows:unit-verbs for unit-verbs alone,
-# then test:windows:a for the rest of group A and test:windows:b), the unit-verbs step 60 minutes,
-# the rest of group A 45 and group B 75, with every POSIX-only case skipped by name, the archive assembled,
+# as four steps over the same 14 projects (bun run test:windows:unit-verbs for unit-verbs alone,
+# test:windows:a for the rest of group A, test:windows:unit-record for unit-record alone, then
+# test:windows:b for the rest of group B), unit-verbs 120 minutes, the rest of group A 60,
+# unit-record 120 and the rest of group B 120, with every POSIX-only case skipped by name, the archive assembled,
 # the bare asset placed, the machine smoke run, and install.ps1 proven on a local assets folder
 # and a file:// release mirror. They inform and never gate a release, the
 # release gate staying bun run test:prerelease on the staged payload, and the release workflow
@@ -71,7 +72,7 @@ jobs:
           - triple: aarch64-pc-windows-msvc
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
+    timeout-minutes: 480
     defaults:
       run:
         shell: bash
@@ -117,14 +118,14 @@ jobs:
       - name: build ctx and place it
         working-directory: tests
         run: bun run build:native
-      # the x64 runner costs about 2.4x the arm64 per case, and unit-verbs is the heavy project:
-      # at 0734b5be it took 2,321.5 s (38.7 min) of group A's 2,486 s while the other six took
-      # 435.0 s. That measure counted 19 cases failing at the 90 s child bound; at the Windows
-      # 180 s bound the same 19 add up to 1,710 s of case time over two vitest workers, 855 s
-      # (14.25 min), so the wall is at most 52.95 min and this step gets 60. The rest of group A
-      # (7.3 min) gets 45; group B (22 to 29 projected, past 45 on the x64 at 3c54159d) gets 75;
-      # the job's 180 is the three bounds' sum, so each step times out by its own name before the job.
-      # The three groups' union is the 14 exactly, pinned by the governance workflows census;
+      # every project runs one test per file on Windows (tests/vitest.config.mts): at 06e7898e the
+      # 16-way in-file pool left no headroom for the x64 host swing and group B crossed on 16 tests
+      # in 10 files, 2,961 s against d65b9664's 754.94 s on the same 1,492 cases, every failure a
+      # timeout. The steps are deliberately generous, one long green run over tight rounds:
+      # unit-verbs alone 120, the rest of group A 60, unit-record alone 120 and the rest of group B
+      # 120, and the job's 480 is their sum plus the cargo and PowerShell steps, so each step times
+      # out by its own name before the job.
+      # The four groups' union is the 14 exactly, pinned by the governance workflows census;
       # the local test:windows selection is unchanged.
       - name: the native core's vitest projects, unit-verbs alone
         working-directory: tests
@@ -133,19 +134,25 @@ jobs:
           # the fixture driver is the POSIX shell driver copied into the suite: the Windows leg
           # selects posix alone and the fixture halves skip by name with their reason
           VITEST_DRIVERS: posix
-        timeout-minutes: 60
+        timeout-minutes: 120
       - name: the native core's vitest projects, the rest of group A
         working-directory: tests
         run: bun run test:windows:a
         env:
           VITEST_DRIVERS: posix
-        timeout-minutes: 45
-      - name: the native core's vitest projects, group B
+        timeout-minutes: 60
+      - name: the native core's vitest projects, unit-record alone
+        working-directory: tests
+        run: bun run test:windows:unit-record
+        env:
+          VITEST_DRIVERS: posix
+        timeout-minutes: 120
+      - name: the native core's vitest projects, the rest of group B
         working-directory: tests
         run: bun run test:windows:b
         env:
           VITEST_DRIVERS: posix
-        timeout-minutes: 75
+        timeout-minutes: 120
       - name: assemble the archive
         working-directory: tests
         run: bun run release:archive ${{ matrix.triple }} ../target/release/ctx.exe ../dist
@@ -157,8 +164,9 @@ jobs:
       # the Windows twin: install.ps1 places ctx.exe from the bare asset with its checksum
       # checked, walks the release URL through a file:// mirror of releases/latest/download,
       # refuses a bad sum before any write, writes the user PATH, and hands the workspace flags
-      # to ctx init after placement. ctx init on Windows lands in v0.91.0, so the hand off's
-      # refusal is today's proof; a successful init keeps the same lines and the step accepts it.
+      # to ctx init after placement. ctx init on Windows is the Windows workspace follow-up after
+      # v0.91.0, so the hand off's refusal is today's proof; a successful init keeps the same lines
+      # and the step accepts it.
       - name: the PowerShell installer, its checksum, and the init hand off
         timeout-minutes: 10
         run: |
