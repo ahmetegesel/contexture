@@ -12,7 +12,7 @@
 //! `ctx migrate` alone; the storage tools read the same drawer and answer format 0.
 
 use crate::conf;
-use crate::sys::{dirname, enter, env_bytes, is_file, is_root, os_bytes, q, shell_pwd};
+use crate::sys::{dirname, enter, env_bytes, is_file, is_root, os_bytes, q, same_dir, shell_pwd};
 
 /// The entry names a drawer may carry: the in-drawer shell era runtime and its Windows copy.
 const ENTRIES: [&[u8]; 2] = [b"/ctx", b"/ctx.exe"];
@@ -44,6 +44,13 @@ pub enum LookupError {
         walked: Vec<u8>,
         /// the drawer `CTX_DIR` named
         ctx_dir: Vec<u8>,
+    },
+    /// `CTX_DIR` names a path shape the one spelling refuses
+    BadPath {
+        /// the value as the environment holds it
+        path: Vec<u8>,
+        /// the shape it carries
+        why: crate::sys::BadPath,
     },
     /// the configuration file cannot be read as text
     Unreadable {
@@ -79,9 +86,9 @@ impl LookupError {
     pub fn code(&self) -> &'static str {
         match self {
             LookupError::NoDrawer { .. } => "ERR_ENTITY_NOT_FOUND",
-            LookupError::CtxDirMismatch { .. } | LookupError::BadFormat { .. } => {
-                "ERR_INVALID_ARGUMENT"
-            }
+            LookupError::CtxDirMismatch { .. }
+            | LookupError::BadPath { .. }
+            | LookupError::BadFormat { .. } => "ERR_INVALID_ARGUMENT",
             LookupError::Unreadable { .. } => "ERR_STORAGE_READ",
             LookupError::Newer { .. } => "ERR_INVALID_TRANSITION",
         }
@@ -121,6 +128,7 @@ impl LookupError {
                 walked,
                 b"; unset CTX_DIR or point it at the walked drawer",
             ]),
+            LookupError::BadPath { path, why } => q(&[b"CTX_DIR: ", &why.refusal(path)]),
             LookupError::Unreadable { config } => q(&[
                 b"cannot read the workspace configuration at ",
                 config,
@@ -238,8 +246,14 @@ pub fn find(start: &[u8]) -> Result<Vec<u8>, LookupError> {
     };
     let raw = env_bytes("CTX_DIR");
     if !raw.is_empty() {
+        #[cfg(windows)]
+        if let Some(why) = crate::sys::bad_path(&raw) {
+            return Err(LookupError::BadPath { path: raw, why });
+        }
         let named = enter(&raw).unwrap_or(raw);
-        if named != dir {
+        // the spellings may differ (a link, the drive case, a short name) while naming one folder,
+        // so the comparison reads the identity, not the bytes
+        if !same_dir(&named, &dir) {
             return Err(LookupError::CtxDirMismatch {
                 cwd,
                 walked: dir,
@@ -349,7 +363,7 @@ fn is_ceiling(c: &[u8], cur: &[u8]) -> bool {
 
 #[cfg(not(unix))]
 fn is_ceiling(c: &[u8], cur: &[u8]) -> bool {
-    crate::sys::same_dir(c, cur)
+    same_dir(c, cur)
 }
 
 /// One name under a folder with a single separator: a folder already ending in `/` (a drive
@@ -552,6 +566,33 @@ mod tests {
         assert!(line.contains(&text(&walked)));
         assert!(line.contains(&text(&other)));
         assert!(line.contains("CTX_DIR"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ctx_dir_through_a_link_names_the_one_walked_drawer() {
+        let _env = Env::take();
+        let s = scratch("ctxdir-link");
+        let walked = drawer(&s.0, b"one", Some(b"record.format: 1\n"));
+        let alias = q(&[&s.0, b"/alias"]);
+        std::os::unix::fs::symlink(path_of(&walked), path_of(&alias))
+            .expect("the alias link is writable");
+        let deep = sub(&q(&[&s.0, b"/one"]), b"deep");
+        std::env::set_var("CTX_DIR", path_of(&alias));
+        assert_eq!(find(&deep), Ok(walked));
+    }
+
+    #[test]
+    fn a_refused_ctx_dir_names_the_absolute_form() {
+        let err = LookupError::BadPath {
+            path: b"C:work".to_vec(),
+            why: crate::sys::BadPath::DriveRelative,
+        };
+        let line = text(&err.line());
+        assert!(line.contains("CTX_DIR"), "{line}");
+        assert!(line.contains("C:/work"), "{line}");
+        assert!(line.contains("ERR_INVALID_ARGUMENT"), "{line}");
+        assert_eq!(err.rc(), 1);
     }
 
     #[test]
