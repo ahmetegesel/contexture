@@ -3,7 +3,7 @@
 # project); on Windows, fmt, clippy, a release build, cargo test, the native core's vitest projects
 # as four steps over the same 14 projects (bun run test:windows:unit-verbs for unit-verbs alone,
 # test:windows:a for the rest of group A, test:windows:unit-record for unit-record alone, then
-# test:windows:b for the rest of group B), unit-verbs 60 minutes, the rest of group A 45,
+# test:windows:b for the rest of group B), unit-verbs 90 minutes, the rest of group A 45,
 # unit-record 120 and the rest of group B 75, with every POSIX-only case skipped by name, the archive assembled,
 # the bare asset placed, the machine smoke run, and install.ps1 proven on a local assets folder
 # and a file:// release mirror. They inform and never gate a release, the
@@ -72,7 +72,7 @@ jobs:
           - triple: aarch64-pc-windows-msvc
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 300
+    timeout-minutes: 330
     defaults:
       run:
         shell: bash
@@ -118,17 +118,20 @@ jobs:
       - name: build ctx and place it
         working-directory: tests
         run: bun run build:native
-      # the x64 runner costs about 2.4x the arm64 per case, and unit-verbs is the heavy project:
-      # at 0734b5be it took 2,321.5 s (38.7 min) of group A's 2,486 s while the other six took
-      # 435.0 s. That measure counted 19 cases failing at the 90 s child bound; at the Windows
-      # 180 s bound the same 19 add up to 1,710 s of case time over two vitest workers, 855 s
-      # (14.25 min), so the wall is at most 52.95 min and this step gets 60. The rest of group A
-      # (7.3 min) gets 45. Unit-record is alone too: at 70712aa2 its 71 cases in 11 files hit the
-      # 180 s child bound inside the seven-project group, the seed calls the x64 spawn cost doubled
-      # under that contention; alone at the same bound its wall is at most 106.5 min (36 rounds over
-      # two workers), so its step gets 120. The other six of group B (22 to 29 projected on the x64,
-      # past 45 at 48dec83d with unit-record inside) get 75; the job's 300 is the four bounds' sum,
-      # so each step times out by its own name before the job.
+      # the x64 runner costs about 2.4x the arm64 per case, and unit-verbs is the heavy project.
+      # Its 16-way describes stormed the x64: at 7651ceca the same project that read 1,123 s at
+      # aa12e3f9 read 3,405 s and 37 tests hit the 180 s child bound while nine files died at
+      # their beforeAll, a 3x host swing on the unchanged pool. The project now runs one test per
+      # file on Windows (tests/vitest.config.mts), as unit-record does, so the concurrent copies
+      # and starts that inflated each call are gone; measured here at the POSIX pool, at 4-way and
+      # at 1 per file: 167.7, 161.5 and 156.4 s, every case green. The step keeps 90 for the slow
+      # x64 host. The rest of group A (7.3 min) gets 45. Unit-record is alone too: at 70712aa2 its
+      # 71 cases in 11 files hit the 180 s child bound inside the seven-project group, the seed
+      # calls the x64 spawn cost doubled under that contention; alone at the same bound its wall
+      # is at most 106.5 min (36 rounds over two workers), so its step gets 120. The other six of
+      # group B (22 to 29 projected on the x64, past 45 at 48dec83d with unit-record inside) get
+      # 75; the job's 330 is the four bounds' sum, so each step times out by its own name before
+      # the job.
       # The four groups' union is the 14 exactly, pinned by the governance workflows census;
       # the local test:windows selection is unchanged.
       - name: the native core's vitest projects, unit-verbs alone
@@ -138,7 +141,7 @@ jobs:
           # the fixture driver is the POSIX shell driver copied into the suite: the Windows leg
           # selects posix alone and the fixture halves skip by name with their reason
           VITEST_DRIVERS: posix
-        timeout-minutes: 60
+        timeout-minutes: 90
       - name: the native core's vitest projects, the rest of group A
         working-directory: tests
         run: bun run test:windows:a

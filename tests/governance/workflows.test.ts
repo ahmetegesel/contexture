@@ -210,11 +210,13 @@ function legs(w: Workflow): string[] {
 }
 
 // the Windows vitest split: the 14 native-core projects in four steps, unit-verbs alone (the
-// x64's heavy project: 2,321.5 s of group A's 2,486.07 s at 0734b5be, the other six 435.0 s;
-// at the 180 s child bound its wall is at most 52.95 min, so its step is 60), the rest of group
+// x64's heavy project: its 16-way describes stormed the x64 at 7651ceca, 37 tests at the 180 s
+// child bound and nine files at their beforeAll, 3,405 s against 1,123 s at aa12e3f9 on the
+// unchanged pool; the project now runs one test per file on Windows, 156.4 s here at 1 per file,
+// and its step gets 90 for the slow x64 host), the rest of group
 // A 45, unit-record alone (its 71 cases in 11 files hit the 180 s bound inside group B at
 // 70712aa2; alone, at most 106.5 min over two workers, so its step is 120) and the rest of group
-// B 75; the job's 300 is the four step bounds' sum; the
+// B 75; the job's 330 is the four step bounds' sum; the
 // local test:windows selection unchanged and the groups' union exact
 const WIN_PROJECTS = ['harness', 'drivers', 'unit-record', 'unit-verbs', 'governance', 'filters', 'engine', 'hooks', 'laws', 'packages', 'base', 'store-module', 'integration', 'driver-smoke'];
 const WIN_GROUPS: Readonly<Record<string, readonly string[]>> = {
@@ -224,12 +226,12 @@ const WIN_GROUPS: Readonly<Record<string, readonly string[]>> = {
   'test:windows:b': ['governance', 'engine', 'packages', 'store-module', 'integration', 'driver-smoke'],
 };
 const WIN_STEP_MINUTES: Readonly<Record<string, number>> = {
-  'test:windows:unit-verbs': 60,
+  'test:windows:unit-verbs': 90,
   'test:windows:a': 45,
   'test:windows:unit-record': 120,
   'test:windows:b': 75,
 };
-const WIN_JOB_MINUTES = 300;
+const WIN_JOB_MINUTES = 330;
 
 function windowsScripts(): Record<string, string> {
   return (JSON.parse(text(join(ROOT, 'tests/package.json'))) as { scripts?: Record<string, string> }).scripts ?? {};
@@ -493,7 +495,7 @@ describe.concurrent('the hosted test workflow', () => {
     expect(legs(plant(w, (c) => (c.jobs!.suite!.steps = steps(c.jobs!.suite).filter((s) => !s.run?.includes('vitest')))))).not.toEqual([]);
   });
 
-  it('splits the Windows native core suite into four steps, unit-verbs 60 minutes, the rest of A 45, unit-record 120 and the rest of B 75, their union the 14 exactly, the job 300, the local selection unchanged', () => {
+  it('splits the Windows native core suite into four steps, unit-verbs 90 minutes, the rest of A 45, unit-record 120 and the rest of B 75, their union the 14 exactly, the job 330, the local selection unchanged', () => {
     expect(windowsSplit(w)).toEqual([]);
   });
 
@@ -515,7 +517,7 @@ describe.concurrent('the hosted test workflow', () => {
       ),
     ).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:a')!['timeout-minutes'] = 44)))).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-verbs')!['timeout-minutes'] = 45)))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-verbs')!['timeout-minutes'] = 60)))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-record')!['timeout-minutes'] = 90)))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:b')!['timeout-minutes'] = 45)))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!['timeout-minutes'] = 120)))).not.toEqual([]);

@@ -32,7 +32,12 @@ const projects = [
   // bound and none an assertion). One test per worker keeps the copies and starts serial on
   // Windows; the POSIX suite keeps its pool.
   area('unit-record', undefined, process.platform === 'win32' ? { maxConcurrency: 1 } : {}),
-  area('unit-verbs'),
+  // unit-verbs copies the same 31 MB payload and starts the same children from 16-way concurrent
+  // describes: on the x64 runner the wave at 7651ceca killed 37 tests at the 180 s child bound
+  // (ctx unit bootstrap, get, diagnose, list) and left nine more files at their beforeAll, 3,405 s
+  // against the same project's 1,123 s at aa12e3f9 with no unit-verbs config change between them;
+  // one test per file keeps the copies and starts serial on Windows while the POSIX pool stays 16.
+  area('unit-verbs', undefined, process.platform === 'win32' ? { maxConcurrency: 1 } : {}),
   area('governance'),
   area('filters'),
   area('engine'),
