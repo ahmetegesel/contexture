@@ -1,11 +1,12 @@
 //! ctx init: the fresh-workspace initializer. It previews the workspace and pauses before any
 //! write, then writes the machine loader (preserving or replacing an existing AGENTS.md by its
-//! disposition), the drawer's core law source and builtin modules, the storage and unit data
-//! links to the machine binary, the configuration with the record format and the official
-//! catalog, the onboarding text, and the LF block; it composes the law layer and installs the
-//! chosen extensions from the catalogs. A failed run leaves no half workspace: the whole
-//! workspace is built in a stage under the drawer's scratch and lands only after compose and
-//! every selected extension finish.
+//! disposition), the drawer's core law source and builtin modules, the one absolute runtime link
+//! to the machine binary and the seven storage and unit data entries that follow it through
+//! relative links, the configuration with the record format and the official catalog, the
+//! onboarding text, and the LF block; it composes the law layer and installs the chosen
+//! extensions from the catalogs. A failed run leaves no half workspace: the whole workspace is
+//! built in a stage under the drawer's scratch and lands only after compose and every selected
+//! extension finish.
 
 mod payload;
 
@@ -416,7 +417,7 @@ fn print_plan(target: &[u8], disp: Disp, lf: &Result<Option<Vec<u8>>, u8>, opts:
     ]));
     b.extend_from_slice(b"  ");
     b.extend_from_slice(&disp_line(disp, target));
-    b.extend_from_slice(b"  drawer: .contexture/ (law source, builtin modules, storage links, configuration, onboarding)\n");
+    b.extend_from_slice(b"  drawer: .contexture/ (law source, builtin modules, the runtime anchor and its storage links, configuration, onboarding)\n");
     b.extend_from_slice(b"  compose: AGENTS.generated.md\n");
     b.extend_from_slice(match lf {
         Ok(None) => &b"  LF block: .gitattributes already holds it\n"[..],
@@ -473,7 +474,7 @@ fn affirmed(v: &[u8]) -> bool {
 fn pause(tty: &mut Tty, target: &[u8], disp: Disp) -> Option<bool> {
     let mut b = q(&[b"This will set up contexture in ", target, b".\n"]);
     b.extend_from_slice(&q(&[b"  ", &disp_line(disp, target)]));
-    b.extend_from_slice(b"It writes the loader, AGENTS.generated.md, and .contexture/ (law source, builtins, configuration, onboarding, storage links), plus the LF block in .gitattributes; no other project file changes.\n");
+    b.extend_from_slice(b"It writes the loader, AGENTS.generated.md, and .contexture/ (law source, builtins, configuration, onboarding, the runtime anchor and its storage links), plus the LF block in .gitattributes; no other project file changes.\n");
     put(To::Out, &b);
     loop {
         put(To::Out, b"Proceed? [Y/n]: ");
@@ -612,12 +613,12 @@ fn new_stage(target: &[u8]) -> Option<Stage> {
 }
 
 #[cfg(unix)]
-fn link_bin(at: &[u8], bin: &[u8]) -> bool {
-    std::os::unix::fs::symlink(path_of(bin), path_of(at)).is_ok()
+fn link_bin(at: &[u8], target: &[u8]) -> bool {
+    std::os::unix::fs::symlink(path_of(target), path_of(at)).is_ok()
 }
 
 #[cfg(not(unix))]
-fn link_bin(_at: &[u8], _bin: &[u8]) -> bool {
+fn link_bin(_at: &[u8], _target: &[u8]) -> bool {
     false
 }
 
@@ -633,9 +634,10 @@ pub(crate) fn machine_loader() -> &'static [u8] {
 }
 
 /// Seeds the machine payload into an existing drawer: the core law source, the builtin modules'
-/// files, the storage schema and the onboarding text, and the seven storage and data entries as
-/// links to this binary. ctx migrate's format 0 step removes the shell era copies first, then
-/// reseeds through this one function, so a migrated drawer reads exactly as ctx init writes one.
+/// files, the storage schema and the onboarding text, and the one absolute runtime anchor with
+/// the seven storage and data entries whose relative links follow it. ctx migrate's format 0 step
+/// removes the shell era copies first, then reseeds through this one function, so a migrated
+/// drawer reads exactly as ctx init writes one.
 pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
     for &(rel, body) in payload::DRAWER {
         if !write_at(drawer, rel, body) {
@@ -645,16 +647,85 @@ pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
     if !write_at(drawer, b"ONBOARDING.md", payload::ONBOARDING) {
         return Err(2);
     }
+    anchor_payload(drawer)
+}
+
+/// Writes the drawer's runtime anchor, the one absolute link to the running machine binary, and
+/// the seven storage and data entries as links relative to it; a replace run removes an old
+/// absolute link or a shell era copy first, so ctx migrate normalizes an existing drawer with the
+/// same function ctx init writes a fresh one.
+pub(crate) fn anchor_payload(drawer: &[u8]) -> Result<(), i32> {
     let Some(bin) = machine_bin() else {
         return Err(2);
     };
     link_payload(drawer, &bin, true)
 }
 
-/// The seven storage and data links to the machine binary, made under a drawer or a stage; a
-/// replace run removes an entry the shell era payload had there first.
+/// Whether the drawer's runtime is the anchor shape: `.contexture/runtime` an absolute link, and
+/// each of the seven entries a link whose target is that entry's own relative path to the anchor.
+/// A drawer built before the anchor holds absolute links of its own and reads false, so ctx
+/// migrate plans one runtime-anchor step to normalize it.
+pub(crate) fn anchored(drawer: &[u8]) -> bool {
+    let Ok(anchor) = std::fs::read_link(path_of(&q(&[drawer, b"/", payload::ANCHOR]))) else {
+        return false;
+    };
+    if !anchor.is_absolute() {
+        return false;
+    }
+    payload::LINKS.iter().all(|&(rel, _, target)| {
+        std::fs::read_link(path_of(&q(&[drawer, b"/", rel])))
+            .is_ok_and(|t| os_bytes(t.as_os_str()) == target)
+    })
+}
+
+/// Whether the drawer carries a link layout at all: its anchor or one of the seven entries is a
+/// symbolic link. A runtime of plain files (a copied binary the build or a hand copy placed) runs
+/// as it stands and is left alone; only a link layout that is not the anchor shape normalizes.
+pub(crate) fn link_shaped(drawer: &[u8]) -> bool {
+    let is_link = |at: &[u8]| {
+        std::fs::symlink_metadata(path_of(at)).is_ok_and(|m| m.file_type().is_symlink())
+    };
+    is_link(&q(&[drawer, b"/", payload::ANCHOR]))
+        || payload::LINKS
+            .iter()
+            .any(|&(rel, _, _)| is_link(&q(&[drawer, b"/", rel])))
+}
+
+/// The refusal line `ctx migrate` prints when a current drawer's runtime anchor names no runnable
+/// binary while the seven entries are the product's own relative links: only the anchor is wrong,
+/// so the one re-point is the whole fix. None in every other state (a copied runtime, a working
+/// anchor, or entries that are not the product's links): those are not the anchor's fault.
+pub(crate) fn anchor_repair_line(drawer: &[u8]) -> Option<Vec<u8>> {
+    let links_ok = payload::LINKS.iter().all(|&(rel, _, target)| {
+        std::fs::read_link(path_of(&q(&[drawer, b"/", rel])))
+            .is_ok_and(|t| os_bytes(t.as_os_str()) == target)
+    });
+    if !links_ok {
+        return None;
+    }
+    let anchor = q(&[drawer, b"/", payload::ANCHOR]);
+    let usable = std::fs::read_link(path_of(&anchor))
+        .ok()
+        .map(|t| os_bytes(t.as_os_str()))
+        .is_some_and(|t| !t.is_empty() && searchable(&t));
+    if usable {
+        return None;
+    }
+    Some(b"the drawer's runtime anchor names no runnable binary, and the seven storage and data entries are links through it, so nothing reads the drawer until it names one: re-point it at this ctx (ln -sfn \"$(command -v ctx)\" .contexture/runtime), then retry".to_vec())
+}
+
+/// The anchor and the seven storage and data links under a drawer or a stage: the anchor is the
+/// one absolute link to the machine binary, each entry a relative link to it; a replace run
+/// removes an entry the shell era payload had there first.
 fn link_payload(drawer: &[u8], bin: &[u8], replace: bool) -> Result<(), i32> {
-    for &(rel, _) in payload::LINKS {
+    let anchor = q(&[drawer, b"/", payload::ANCHOR]);
+    if replace {
+        let _ = remove_tree(&anchor);
+    }
+    if std::fs::symlink_metadata(path_of(&anchor)).is_ok() || !link_bin(&anchor, bin) {
+        return Err(2);
+    }
+    for &(rel, _, target) in payload::LINKS {
         let at = q(&[drawer, b"/", rel]);
         let Some(parent) = at
             .iter()
@@ -668,10 +739,10 @@ fn link_payload(drawer: &[u8], bin: &[u8], replace: bool) -> Result<(), i32> {
         }
         if replace {
             let _ = remove_tree(&at);
-            if !link_bin(&at, bin) {
+            if !link_bin(&at, target) {
                 return Err(2);
             }
-        } else if std::fs::symlink_metadata(path_of(&at)).is_ok() || !link_bin(&at, bin) {
+        } else if std::fs::symlink_metadata(path_of(&at)).is_ok() || !link_bin(&at, target) {
             return Err(2);
         }
     }

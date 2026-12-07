@@ -33,6 +33,7 @@ const UNSHIPPED = [
   join('.contexture', 'tmp'),
   join('.contexture', 'ctx'),
   join('.contexture', 'ctx.exe'),
+  join('.contexture', 'runtime'),
   'AGENTS.generated.md',
   join('.contexture', 'laws', 'AGENTS.generated.md'),
   ...CARGO_FILES.map((c) => relative('base', c)),
@@ -47,8 +48,11 @@ export function stage(driver: Driver = 'posix', label = 'stage'): string {
   const sb = sandbox(`${label}-${driver}`);
   cpSync(BASE, sb, { recursive: true, filter: shipped });
   mkdirSync(join(sb, '.contexture', 'tmp'), { recursive: true });
-  // the machine drawer: a current record format and no engine entry, the seven placed paths
-  // being the runtime's storage and data tools
+  // the machine-shaped fixture: a current record format, no engine entry, and the seven placed
+  // paths as copies of this build, so a test may plant one entry (a refusing driver) without
+  // touching another or the shared binary. A product drawer written by ctx init or ctx migrate
+  // instead holds one absolute anchor and the seven as links relative to it; the migrate cases
+  // that read that shape build it through ctx init, and a copy runtime is left alone by migrate.
   const config = driver === 'fixture' ? 'record.format: 1\nstorage.driver: fixture\n' : 'record.format: 1\n';
   writeFileSync(join(sb, '.contexture', 'config'), config);
   if (driver === 'fixture') {

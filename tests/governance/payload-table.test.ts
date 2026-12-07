@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect } from 'vitest';
-import { isCargoFile, isPlaced, PLACED } from '../support/native';
+import { ANCHOR_REL, isCargoFile, isPlaced, PLACED } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, kids, text } from './walk';
@@ -369,6 +369,17 @@ describe.concurrent('the git package onboarding facts', () => {
 describe('the payload path tables', () => {
   it('the declaration is one string in adoption.md and the-engine.md', () => {
     expect(declaration('docs/the-engine.md')).toBe(declaration('docs/adoption.md'));
+  });
+
+  it("the drawer's runtime anchor reads as the runtime placement, never a payload path, and a tracked engine entry stays outside every declared root", () => {
+    const declared = roots(SHIPPED);
+    const outside = (p: string): boolean =>
+      p !== 'base/AGENTS.md' && !BUILD_CONFIGS.includes(p) && !isCargoFile(p) && !declared.some((r) => under(p, r));
+    expect(isPlaced(ANCHOR_REL)).toBe(true);
+    expect(isPlaced(`${ANCHOR_REL}/nested`)).toBe(false);
+    expect(outside(ANCHOR_REL), 'a tracked anchor names one machine binary').toBe(true);
+    expect(outside('base/.contexture/ctx'), 'a tracked engine entry is the dev placement, never payload').toBe(true);
+    expect(outside('base/.contexture/modules/unit/module')).toBe(false);
   });
 
   it('the declaration reads the shipped set', () => {

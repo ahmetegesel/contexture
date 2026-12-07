@@ -161,6 +161,7 @@ const ENGINE = 'base/.contexture/ctx';
 function place(sb: string, rel: string): void {
   const target = join(sb, rel.replace(/^base\//, ''));
   mkdirSync(dirname(target), { recursive: true });
+  rmSync(target, { force: true });
   copyFileSync(CTX, target);
   chmodSync(target, 0o755);
 }
@@ -176,6 +177,8 @@ function plantShellTools(sb: string): void {
 // The real fixture already carries the release's own entry and copies; nothing is replaced.
 export function plantShellRuntime(sb: string): void {
   if (existsSync(join(sb, '.contexture/ctx'))) return;
+  // a shell era drawer carries no runtime anchor: the format 0 step reseeds the machine shape
+  rmSync(join(sb, '.contexture/runtime'), { force: true });
   plantShellTools(sb);
   place(sb, ENGINE);
 }
