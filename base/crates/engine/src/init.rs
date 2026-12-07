@@ -901,7 +901,7 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
         return line(
             1,
             b"ERR_CAPABILITY_UNSUPPORTED",
-            b"ctx init on Windows lands in v0.91.0; on Windows, use the release archive's in-drawer ctx until then",
+            b"ctx init on Windows is windows-support criterion 3's follow-up after v0.91.0; v0.91.0 ships the machine installer and the hosted suite",
         );
     }
     #[cfg(unix)]
