@@ -587,12 +587,13 @@ literal	owner	base/crates/engine/src/package/authoring/check.rs	the record roots
 literal	owner	base/crates/engine/src/migrate.rs	the unit record's current root, read by the migration's both-roots plan	const UNITS_ROOT: &[u8] = b".contexture/units";
 literal	owner	base/crates/engine/src/migrate.rs	the unit record's deprecated fallback root, read by the migration's both-roots plan	const FALLBACK_ROOT: &[u8] = b".contexture/sessions";
 launch	tool	base/crates/engine/src/package/authoring/check.rs	the check's live run starts the scratch workspace's ctx (a command) or the shipped driver behavior script (a tool)	let mut c = Command::new(path_of(tool));
+write	cache	base/crates/engine/src/package/git.rs	the picked folder's short scratch folder, made before the private index and the checkout	if !mkdir_p(&out) {
 write	cache	base/crates/engine/src/package/git.rs	the picked tree's commit folder under the extension source	if !mkdir_p(version) {
 write	cache	base/crates/engine/src/package/git.rs	a stale picked tree at its key removed before the new one lands	remove_tree(tree);
-write	cache	base/crates/engine/src/package/git.rs	the picked folder moved into its tree key	match std::fs::rename(path_of(&src), path_of(tree)) {
+write	cache	base/crates/engine/src/package/git.rs	the picked folder moved from its short scratch into its tree key	match std::fs::rename(path_of(&out), path_of(tree)) {
 write	cache	base/crates/engine/src/package/git.rs	the picked fetch's per-run staging folder	mktemp_dir(&q(&[&cache, b"/tmp/pick.", pid.as_bytes(), b"."])).ok_or_else(|| {
 write	cache	base/crates/engine/src/package/git.rs	the cache's scratch folder under the cache root for the picked fetch	if !mkdir_p(&q(&[&cache, b"/tmp"])) {
-write	cache	base/crates/engine/src/package/git.rs	the picked fetch's staging folder removed once the worktree is gone	remove_tree(&stage);
+write	cache	base/crates/engine/src/package/git.rs	the picked fetch's staging folder removed once the checkout lands or fails	remove_tree(&stage);
 write	scratch	base/crates/engine/src/init.rs	the init stage's payload folder made before a payload file is written	if !is_dir(&parent) && !mkdir_p(&parent) {
 write	scratch	base/crates/engine/src/init.rs	one built-in payload file in the init stage	std::fs::write(path_of(&at), body).is_ok()
 write	scratch	base/crates/engine/src/init.rs	the init stage's scratch folder under the target drawer	if !mkdir_p(&tmp) {

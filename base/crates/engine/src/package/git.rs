@@ -117,9 +117,20 @@ fn commit_of(out: &[u8]) -> Option<Vec<u8>> {
         .then(|| t.iter().map(|c| c.to_ascii_lowercase()).collect())
 }
 
-/// One git command, its working folder when it takes one, its stdout captured and its streams
-/// closed or dropped; None when git is not on this host.
-fn run(dir: Option<&[u8]>, args: &[&[u8]]) -> Option<(i32, Vec<u8>)> {
+/// One git command, its working folder when it takes one, its stdout and stderr captured and its
+/// stdin closed; None when git is not on this host. The answer carries git's own stderr so a
+/// refusal can name the command's line instead of losing it.
+fn run(dir: Option<&[u8]>, args: &[&[u8]]) -> Option<(i32, Vec<u8>, Vec<u8>)> {
+    run_with(dir, args, None)
+}
+
+/// The same run with a private index file: the picked folder's read and checkout use an index in
+/// their own short scratch, never the shared clone's index.
+fn run_with(
+    dir: Option<&[u8]>,
+    args: &[&[u8]],
+    index: Option<&[u8]>,
+) -> Option<(i32, Vec<u8>, Vec<u8>)> {
     let found = which(b"git")?;
     let mut c = Command::new(path_of(&found.path));
     if let Some(d) = dir {
@@ -134,7 +145,7 @@ fn run(dir: Option<&[u8]>, args: &[&[u8]]) -> Option<(i32, Vec<u8>)> {
         .env("GIT_LITERAL_PATHSPECS", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     // the caller may stand in a git hook, which exports the repository it serves; these steps
     // act on the clone alone, never the caller's repository
     for k in [
@@ -149,21 +160,53 @@ fn run(dir: Option<&[u8]>, args: &[&[u8]]) -> Option<(i32, Vec<u8>)> {
     ] {
         c.env_remove(k);
     }
+    // set after the removals: the picked side's private index, when it carries one
+    if let Some(i) = index {
+        c.env("GIT_INDEX_FILE", path_of(i));
+    }
     match super::spawn(&mut c) {
         Ok(ch) => ch
             .wait_with_output()
             .ok()
-            .map(|o| (status_rc(o.status), o.stdout)),
-        Err(e) => Some((super::exec_rc(&e), Vec::new())),
+            .map(|o| (status_rc(o.status), o.stdout, o.stderr)),
+        Err(e) => Some((super::exec_rc(&e), Vec::new(), Vec::new())),
     }
 }
 
 /// One git command's answer, a run with no git refusing naming the need.
-fn git(dir: Option<&[u8]>, args: &[&[u8]]) -> Result<(i32, Vec<u8>), Fail> {
+fn git(dir: Option<&[u8]>, args: &[&[u8]]) -> Result<(i32, Vec<u8>, Vec<u8>), Fail> {
     match run(dir, args) {
-        Some((127, _)) | None => Err(Fail::new(2, NEED_GIT.to_vec())),
+        Some((127, _, _)) | None => Err(Fail::new(2, NEED_GIT.to_vec())),
         Some(answer) => Ok(answer),
     }
+}
+
+/// One git command reading and writing the given private index.
+fn git_index(
+    dir: Option<&[u8]>,
+    args: &[&[u8]],
+    index: &[u8],
+) -> Result<(i32, Vec<u8>, Vec<u8>), Fail> {
+    match run_with(dir, args, Some(index)) {
+        Some((127, _, _)) | None => Err(Fail::new(2, NEED_GIT.to_vec())),
+        Some(answer) => Ok(answer),
+    }
+}
+
+/// The failing git command's own first line, the permanent diagnostic a refusal carries, cut to
+/// one line of at most 200 bytes: the product's error never hides git's reason.
+fn because(err: &[u8]) -> Vec<u8> {
+    let line = err
+        .split(|&c| c == b'\n')
+        .find(|l| !l.iter().all(u8::is_ascii_whitespace))
+        .unwrap_or(b"");
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    if line.is_empty() {
+        return Vec::new();
+    }
+    let mut out = b": ".to_vec();
+    out.extend_from_slice(&line[..line.len().min(200)]);
+    out
 }
 
 /// The fetched tree's extension root, the subfolder checked at the commit.
@@ -201,7 +244,7 @@ fn fetch_into(
     name: &[u8],
 ) -> Result<Fetched, Fail> {
     let repo = q(&[stage, b"/repo"]);
-    let (rc, _) = git(
+    let (rc, _, err) = git(
         None,
         &[
             b"clone".as_slice(),
@@ -221,12 +264,13 @@ fn fetch_into(
                 b"): ",
                 url,
                 b"; check the URL and your git credentials",
+                &because(&err),
             ]),
         ));
     }
     let commit = if !pin.is_empty() {
         let spec = q(&[pin, b"^{commit}"]);
-        let (rc, out) = git(
+        let (rc, out, _) = git(
             Some(&repo),
             &[
                 b"rev-parse".as_slice(),
@@ -253,7 +297,7 @@ fn fetch_into(
         } else {
             q(&[reference, b"^{commit}"])
         };
-        let (rc, out) = git(
+        let (rc, out, _) = git(
             Some(&repo),
             &[
                 b"rev-parse".as_slice(),
@@ -282,7 +326,7 @@ fn fetch_into(
         };
         c
     };
-    let (rc, _) = git(
+    let (rc, _, err) = git(
         Some(&repo),
         &[
             b"checkout".as_slice(),
@@ -301,6 +345,7 @@ fn fetch_into(
                 rc.to_string().as_bytes(),
                 b"): ",
                 url,
+                &because(&err),
             ]),
         ));
     }
@@ -386,7 +431,7 @@ fn ref_answers(keydir: &[u8], commit: &[u8], name: &[u8], reference: &[u8]) -> b
             &spec,
         ],
     ) {
-        Some((0, out)) => commit_of(&out).as_deref() == Some(commit),
+        Some((0, out, _)) => commit_of(&out).as_deref() == Some(commit),
         _ => false,
     }
 }
@@ -482,7 +527,7 @@ fn default_answers(tree: &[u8], commit: &[u8]) -> bool {
             b"refs/remotes/origin/HEAD^{commit}".as_slice(),
         ],
     ) {
-        Some((0, out)) => commit_of(&out).as_deref() == Some(commit),
+        Some((0, out, _)) => commit_of(&out).as_deref() == Some(commit),
         _ => false,
     }
 }
@@ -496,7 +541,7 @@ fn read_catalog(repo: &[u8], commit: &[u8], sub: &[u8], source: &[u8]) -> Result
         q(&[sub, b"/catalog"])
     };
     let spec = q(&[commit, b":", &rel]);
-    let (rc, out) = git(
+    let (rc, out, _) = git(
         Some(repo),
         &[b"cat-file".as_slice(), b"-s".as_slice(), &spec],
     )?;
@@ -531,7 +576,7 @@ fn read_catalog(repo: &[u8], commit: &[u8], sub: &[u8], source: &[u8]) -> Result
             ]),
         ));
     }
-    let (rc, out) = git(
+    let (rc, out, _) = git(
         Some(repo),
         &[b"cat-file".as_slice(), b"blob".as_slice(), &spec],
     )?;
@@ -585,7 +630,7 @@ fn clone_meta(
     args.push(b"--");
     args.push(url);
     args.push(&repo);
-    let fail = |stage: &[u8], rc: i32| {
+    let fail = |stage: &[u8], rc: i32, err: &[u8]| {
         remove_tree(stage);
         Fail::new(
             2,
@@ -595,10 +640,11 @@ fn clone_meta(
                 b"): ",
                 url,
                 b"; check the URL and your git credentials",
+                &because(err),
             ]),
         )
     };
-    let (rc, _) = match git(None, &args) {
+    let (rc, _, err) = match git(None, &args) {
         Ok(a) => a,
         Err(e) => {
             remove_tree(&stage);
@@ -606,7 +652,7 @@ fn clone_meta(
         }
     };
     if rc != 0 {
-        return Err(fail(&stage, rc));
+        return Err(fail(&stage, rc, &err));
     }
     let rev = |spec: &[u8]| -> Result<Option<Vec<u8>>, Fail> {
         match git(
@@ -618,13 +664,13 @@ fn clone_meta(
                 spec,
             ],
         ) {
-            Ok((0, out)) => Ok(commit_of(&out)),
+            Ok((0, out, _)) => Ok(commit_of(&out)),
             Ok(_) => Ok(None),
             Err(e) => Err(e),
         }
     };
     let fetch_one = |spec: &[u8]| -> Result<Option<Vec<u8>>, Fail> {
-        let (rc, _) = git(
+        let (rc, _, _) = git(
             Some(&repo),
             &[
                 b"fetch".as_slice(),
@@ -839,20 +885,6 @@ fn leaf_ok(n: &[u8]) -> bool {
         && !n.iter().any(|&c| c < 0x20 || c == 0x7f)
 }
 
-/// One folder as a literal sparse-checkout pattern: git's no-cone patterns are gitignore rules,
-/// so * ? [ ] and ! # are escaped, and the pattern can neither glob nor negate or comment. The
-/// backslash itself is refused by folder_ok.
-fn sparse_pattern(folder: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(folder.len() + 4);
-    for &c in folder {
-        if matches!(c, b'*' | b'?' | b'[' | b']' | b'!' | b'#') {
-            out.push(b'\\');
-        }
-        out.push(c);
-    }
-    out
-}
-
 /// The shared metadata clone at one repository and exact commit: a pin answers from the cache,
 /// a ref resolves against the repository on every fetch, as the list read does.
 fn meta_at(
@@ -885,7 +917,7 @@ fn read_manifest(
     source: &[u8],
 ) -> Result<Vec<u8>, Fail> {
     let spec = q(&[commit, b":", rel]);
-    let (rc, out) = git(
+    let (rc, out, _) = git(
         Some(repo),
         &[b"cat-file".as_slice(), b"-s".as_slice(), &spec],
     )?;
@@ -926,7 +958,7 @@ fn read_manifest(
             ]),
         ));
     }
-    let (rc, out) = git(
+    let (rc, out, _) = git(
         Some(repo),
         &[b"cat-file".as_slice(), b"blob".as_slice(), &spec],
     )?;
@@ -989,7 +1021,7 @@ pub(crate) fn manifest_at(
 /// tree alone, so the bound refuses before any content is fetched.
 fn tree_count(repo: &[u8], commit: &[u8], folder: &[u8]) -> Result<u64, Fail> {
     let spec = q(&[commit, b":", folder]);
-    let (rc, _) = git(
+    let (rc, _, _) = git(
         Some(repo),
         &[
             b"rev-parse".as_slice(),
@@ -1001,7 +1033,7 @@ fn tree_count(repo: &[u8], commit: &[u8], folder: &[u8]) -> Result<u64, Fail> {
     if rc != 0 {
         return Ok(0);
     }
-    let (rc, out) = git(
+    let (rc, out, _) = git(
         Some(repo),
         &[
             b"ls-tree".as_slice(),
@@ -1112,73 +1144,26 @@ pub(crate) fn picked_cached(source_key: &[u8], name: &[u8], ws: &[u8]) -> Option
     })
 }
 
-/// Sparse-check-out one folder at one commit from the shared metadata clone into the picked
-/// tree, the count read first: the clone itself keeps its empty worktree, the picked tree is a
-/// plain folder with only that folder's files.
+/// Materialize one folder at one commit from the shared metadata clone into the picked tree: the
+/// folder's tree is read into a private index in the short scratch and checked out there, so no
+/// worktree or sparse-checkout metadata is written under the shared clone's deep cache path (over
+/// Windows's path limit on a deep cache). The picked tree stays a plain folder with only that
+/// folder's files.
 fn pick_into(
     repo: &[u8],
-    wt: &[u8],
+    stage: &[u8],
     folder: &[u8],
     commit: &[u8],
     version: &[u8],
     tree: &[u8],
     source: &[u8],
 ) -> Result<(u64, u64), Fail> {
-    let (rc, _) = git(
+    let spec = q(&[commit, b":", folder]);
+    let (rc, kind, _) = git(
         Some(repo),
-        &[
-            b"worktree".as_slice(),
-            b"add".as_slice(),
-            b"--quiet".as_slice(),
-            b"--detach".as_slice(),
-            b"--no-checkout".as_slice(),
-            wt,
-            commit,
-        ],
+        &[b"cat-file".as_slice(), b"-t".as_slice(), &spec],
     )?;
-    if rc != 0 {
-        return Err(Fail::new(
-            2,
-            q(&[
-                b"cannot check out the picked folder from its clone: ",
-                source,
-            ]),
-        ));
-    }
-    let pattern = sparse_pattern(folder);
-    let (rc, _) = git(
-        Some(wt),
-        &[
-            b"sparse-checkout".as_slice(),
-            b"set".as_slice(),
-            b"--no-cone".as_slice(),
-            &pattern,
-        ],
-    )?;
-    if rc != 0 {
-        return Err(Fail::new(
-            2,
-            q(&[
-                b"cannot sparse-check-out the picked folder from its clone: ",
-                source,
-            ]),
-        ));
-    }
-    let (rc, _) = git(
-        Some(wt),
-        &[b"checkout".as_slice(), b"--quiet".as_slice(), commit],
-    )?;
-    if rc != 0 {
-        return Err(Fail::new(
-            2,
-            q(&[
-                b"cannot check out the picked folder at its commit: ",
-                source,
-            ]),
-        ));
-    }
-    let src = q(&[wt, b"/", folder]);
-    if !is_dir(&src) {
+    if rc != 0 || trimmed(&kind) != b"tree" {
         return Err(Fail::new(
             1,
             q(&[
@@ -1191,7 +1176,60 @@ fn pick_into(
             ]),
         ));
     }
-    let (files, bytes) = dir_size(&src);
+    let index = q(&[stage, b"/index"]);
+    let out = q(&[stage, b"/out"]);
+    if !mkdir_p(&out) {
+        return Err(Fail::new(
+            2,
+            b"the picked folder's scratch cannot be written".to_vec(),
+        ));
+    }
+    let (rc, _, err) = git_index(Some(repo), &[b"read-tree".as_slice(), &spec], &index)?;
+    if rc != 0 {
+        return Err(Fail::new(
+            2,
+            q(&[
+                b"cannot check out the picked folder from its clone: ",
+                source,
+                &because(&err),
+            ]),
+        ));
+    }
+    let prefix = q(&[b"--prefix=", &out, b"/"]);
+    let (rc, _, err) = git_index(
+        Some(repo),
+        &[
+            b"checkout-index".as_slice(),
+            b"--all".as_slice(),
+            b"--force".as_slice(),
+            &prefix,
+        ],
+        &index,
+    )?;
+    if rc != 0 {
+        return Err(Fail::new(
+            2,
+            q(&[
+                b"cannot check out the picked folder at its commit: ",
+                source,
+                &because(&err),
+            ]),
+        ));
+    }
+    let (files, bytes) = dir_size(&out);
+    if files == 0 {
+        return Err(Fail::new(
+            1,
+            q(&[
+                b"the git source holds no subfolder '",
+                folder,
+                b"' at commit ",
+                commit,
+                b": ",
+                source,
+            ]),
+        ));
+    }
     if !mkdir_p(version) {
         return Err(Fail::new(
             2,
@@ -1201,7 +1239,7 @@ fn pick_into(
     if is_dir(tree) {
         remove_tree(tree);
     }
-    match std::fs::rename(path_of(&src), path_of(tree)) {
+    match std::fs::rename(path_of(&out), path_of(tree)) {
         Ok(()) => {}
         Err(_) if is_dir(tree) => {}
         Err(_) => {
@@ -1302,27 +1340,13 @@ pub(crate) fn pick(
                 b"cannot make a scratch folder in the extension cache".to_vec(),
             )
         })?;
-    let wt = q(&[&stage, b"/wt"]);
     let source = if reference.is_empty() {
         url.to_vec()
     } else {
         q(&[url, b"@", reference])
     };
-    let done = pick_into(&f.root, &wt, folder, &f.commit, &version, &tree, &source);
-    let _ = git(
-        Some(&f.root),
-        &[
-            b"worktree".as_slice(),
-            b"remove".as_slice(),
-            b"--force".as_slice(),
-            &wt,
-        ],
-    );
+    let done = pick_into(&f.root, &stage, folder, &f.commit, &version, &tree, &source);
     remove_tree(&stage);
-    let _ = git(
-        Some(&f.root),
-        &[b"worktree".as_slice(), b"prune".as_slice()],
-    );
     let (files, bytes) = done?;
     Ok(Picked {
         root: tree,
@@ -1383,7 +1407,7 @@ pub(crate) fn fetch(
 
 #[cfg(test)]
 mod tests {
-    use super::{commit_of, github, sparse_pattern, url_name};
+    use super::{because, commit_of, github, url_name};
 
     #[test]
     fn a_repository_name_reads_from_its_url() {
@@ -1412,11 +1436,16 @@ mod tests {
     }
 
     #[test]
-    fn a_sparse_pattern_reads_its_folder_literally() {
-        assert_eq!(sparse_pattern(b"plain/pkg"), b"plain/pkg".to_vec());
-        assert_eq!(sparse_pattern(b"v[1]/pkg"), b"v\\[1\\]/pkg".to_vec());
-        assert_eq!(sparse_pattern(b"a*b?c"), b"a\\*b\\?c".to_vec());
-        assert_eq!(sparse_pattern(b"!a/#b"), b"\\!a/\\#b".to_vec());
+    fn a_failed_command_carries_its_first_line_cut_to_the_bound() {
+        assert_eq!(because(b""), b"".to_vec());
+        assert_eq!(because(b"\n\n"), b"".to_vec());
+        assert_eq!(because(b"fatal: nope\r\nmore\n"), b": fatal: nope".to_vec());
+        assert_eq!(
+            because(b"  \nwarning: later\n"),
+            b": warning: later".to_vec()
+        );
+        let long = b"x".repeat(300);
+        assert_eq!(because(&long).len(), 2 + 200);
     }
 
     #[test]
