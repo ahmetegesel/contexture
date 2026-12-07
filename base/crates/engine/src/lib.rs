@@ -40,6 +40,21 @@ pub mod init {
     pub(crate) fn reseed(_drawer: &[u8]) -> Result<(), i32> {
         Err(2)
     }
+
+    /// The runtime anchor write; a Windows drawer takes it with v0.91.0's init and migrate.
+    pub(crate) fn anchor_payload(_drawer: &[u8]) -> Result<(), i32> {
+        Err(2)
+    }
+
+    /// Whether a drawer is in the anchor shape; the Windows plan never reads one to normalize.
+    pub(crate) fn anchored(_drawer: &[u8]) -> bool {
+        false
+    }
+
+    /// Whether a drawer carries a link layout; never on Windows, so the step is never planned.
+    pub(crate) fn link_shaped(_drawer: &[u8]) -> bool {
+        false
+    }
 }
 mod install_state;
 pub mod lane_verbs;

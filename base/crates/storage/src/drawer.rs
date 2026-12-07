@@ -583,8 +583,11 @@ mod tests {
         let bin = q(&[&s.0, b"/bin"]);
         std::fs::write(path_of(&bin), b"binary\n").expect("the planted binary is writable");
         let anchor = q(&[&dir, b"/runtime"]);
+        #[cfg(unix)]
         std::os::unix::fs::symlink(path_of(&bin), path_of(&anchor))
             .expect("the anchor link is writable");
+        #[cfg(not(unix))]
+        std::fs::write(path_of(&anchor), b"a copied binary\n").expect("the anchor is writable");
         assert_eq!(format(&dir), Ok(1));
         assert_eq!(runtime_entry(&dir), None);
         let running = std::env::current_exe()
@@ -592,8 +595,11 @@ mod tests {
             .unwrap_or_default();
         assert_eq!(engine_bin(&dir), running);
         let entry = q(&[&dir, b"/ctx"]);
+        #[cfg(unix)]
         std::os::unix::fs::symlink(path_of(&bin), path_of(&entry))
             .expect("the engine entry link is writable");
+        #[cfg(not(unix))]
+        std::fs::write(path_of(&entry), b"engine\n").expect("the engine entry is writable");
         assert_eq!(format(&dir), Ok(0));
         assert_eq!(runtime_entry(&dir), Some(entry.clone()));
         assert_eq!(engine_bin(&dir), entry);
