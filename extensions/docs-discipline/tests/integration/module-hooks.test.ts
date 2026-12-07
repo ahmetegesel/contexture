@@ -96,10 +96,10 @@ describe('the docs module handler files on the unit points, in order on one work
     expect(r.stdout).toContain(`${CONVENTIONS_LINE}\n[CONTEXT NUDGE: Task 'start-nudge']`);
   });
 
-  it('RS4c [docs-module-r26, modules-r5] the last load page nudges the in-progress tasks, after the render and behind the conventions line; page 1 never', async () => {
+  it('RS4c [docs-module-r26, modules-r5] the last load page nudges the in-progress tasks, after the render and behind the conventions line; earlier pages never', async () => {
     const pages = await loadPages();
     const last = pages[pages.length - 1] as Run;
-    expect(pages[0]?.stdout).not.toContain('[CONTEXT NUDGE');
+    for (const earlier of pages.slice(0, -1)) expect(earlier.stdout).not.toContain('[CONTEXT NUDGE');
     expect(last.stdout).toContain("[CONTEXT NUDGE: Task 'start-nudge']");
     expect(last.stdout.indexOf('load complete:')).toBeLessThan(last.stdout.indexOf(CONVENTIONS_LINE));
     expect(last.stdout.indexOf(CONVENTIONS_LINE)).toBeLessThan(last.stdout.indexOf('[CONTEXT NUDGE'));
