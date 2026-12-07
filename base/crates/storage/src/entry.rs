@@ -76,6 +76,8 @@ pub extern "C" fn record() {
     }
 }
 
+/// The off-unix entry record: Windows installs no constructor for the entry state, so nothing
+/// is captured before the runtime's start.
 #[cfg(not(unix))]
 pub extern "C" fn record() {}
 
@@ -114,6 +116,8 @@ pub fn sigpipe() {
     }
 }
 
+/// The off-unix entry signal state: Windows starts no process with SIGPIPE, so the entry
+/// records and restores nothing.
 #[cfg(not(unix))]
 pub fn sigpipe() {}
 
@@ -135,6 +139,7 @@ pub fn pipe_kills() -> bool {
     !pipe_ignored() && !blocked(SIGPIPE)
 }
 
+/// Off unix no SIGPIPE ends a write: a broken pipe reads as a failed write the caller reports.
 #[cfg(not(unix))]
 pub fn pipe_kills() -> bool {
     true
@@ -168,5 +173,7 @@ fn child_signals(ignore: bool, s: crate::sys::SigSet) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The off-unix child setup: the Windows child path carries the entry state, so nothing is
+/// added before the spawn.
 #[cfg(not(unix))]
 pub fn child(_c: &mut std::process::Command) {}

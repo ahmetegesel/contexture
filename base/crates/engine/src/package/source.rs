@@ -1,8 +1,8 @@
 //! The extension source's one parser, in the fixed order the record settled: a leading dot, a
 //! leading slash, or a Windows drive letter is a folder; a .tar.gz, .tgz, or .zip ending is an
-//! http(s) archive with an optional #sha256=<hex>; a value holding :// or the scp host:path form
+//! http(s) archive with an optional `#sha256=<hex>`; a value holding :// or the scp host:path form
 //! is a git URL with its ref after #; a value holding a slash is a GitHub owner/repo[/subfolder]
-//! with its ref after the last @; anything else is a catalog name with an optional @<catalog>.
+//! with its ref after the last @; anything else is a catalog name with an optional `@<catalog>`.
 //! The install verb resolves every form: the catalog name through the local folder and the
 //! configured catalog lines, the rest as they parse.
 

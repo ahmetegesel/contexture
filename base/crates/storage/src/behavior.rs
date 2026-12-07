@@ -7,10 +7,10 @@
 //! stderr shape. posix is the reference, so no answer is kept here; each step carries only its
 //! intent (hold or refuse), and a reference that contradicts one proves nothing.
 //!
-//! Usage: driver-behavior <driver part> [--all]
-//!   driver behavior: same: <name> answers the <n> steps as posix does         rc 0
-//!   driver behavior: differs at step <id> (<title>): <what differed>           rc 1
-//!   driver behavior: cannot run: <reason>                                      rc 2
+//! Usage: driver-behavior `<driver part>` [--all]
+//!   driver behavior: same: `<name>` answers the `<n>` steps as posix does         rc 0
+//!   driver behavior: differs at step `<id>` (`<title>`): `<what differed>`           rc 1
+//!   driver behavior: cannot run: `<reason>`                                      rc 2
 //! A bad argument refuses rc 1 with one stderr line; a hangup, interrupt, or termination stops
 //! both sides and each call in flight, removes the work root, and exits 129, 130, or 143.
 
@@ -1368,6 +1368,8 @@ fn bh_health(out: &[u8]) -> Vec<u8> {
     }
 }
 
+/// The driver-behavior entry: the candidate driver part, or every part under --all, against
+/// the posix reference over the fixed step set. Returns 0 same, 1 differs, 2 cannot run.
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let mut all = false;
     let mut part: Option<Vec<u8>> = None;

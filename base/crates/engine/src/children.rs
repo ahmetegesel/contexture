@@ -95,7 +95,7 @@ pub fn start_of(pid: i32) -> Option<Vec<u8>> {
     leader(pid).map(|(_, s)| s)
 }
 
-/// The group's note in the folder: '<group> <leader start>', '-' when the leader's start could
+/// The group's note in the folder: `<group> <leader start>`, '-' when the leader's start could
 /// not be read.
 pub fn note(folder: &[u8], group: i32) {
     let start = leader(group)
@@ -213,7 +213,7 @@ pub fn sweep(tmp: &[u8]) {
     }
 }
 
-/// verb_scratch: the dead roots swept, then this run's root named verb.<pid>.<epoch> (not
+/// verb_scratch: the dead roots swept, then this run's root named `verb.<pid>.<epoch>` (not
 /// made); none when the drawer's tmp cannot be made.
 pub fn scratch_root(tmp: &[u8]) -> Option<Vec<u8>> {
     if !mkdir_p(tmp) {

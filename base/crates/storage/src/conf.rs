@@ -12,6 +12,7 @@ pub const NUL: &[u8] =
 pub const UTF8: &[u8] =
     b"config: error: the workspace configuration is not valid UTF-8 (ERR_STORAGE_READ)";
 
+/// A line's leading blanks trimmed: the shared space and tab contract.
 pub fn trim_start(s: &[u8]) -> &[u8] {
     let i = s
         .iter()
@@ -20,6 +21,7 @@ pub fn trim_start(s: &[u8]) -> &[u8] {
     &s[i..]
 }
 
+/// A line's trailing blanks trimmed: the shared space and tab contract.
 pub fn trim_end(s: &[u8]) -> &[u8] {
     let i = s
         .iter()
@@ -83,6 +85,8 @@ pub enum Line<'a> {
     Entry(&'a [u8], &'a [u8]),
 }
 
+/// One configuration line split at its first colon or equals sign: the trimmed key and the
+/// value text, or a malformed line's shape. A trailing carriage return is read away first.
 pub fn line(raw: &[u8]) -> Line<'_> {
     let l = raw.strip_suffix(b"\r").unwrap_or(raw);
     let lead = trim_start(l);
@@ -121,7 +125,7 @@ pub fn text(file: &[u8]) -> Option<Result<Vec<u8>, &'static [u8]>> {
     Some(Ok(b))
 }
 
-/// cfg_get_file <file> <key>: the first non empty value of the exact key, none when the file is
+/// cfg_get_file `<file>` `<key>`: the first non empty value of the exact key, none when the file is
 /// no regular file or holds no such value; the refusal line of an unreadable file, a NUL byte,
 /// bytes that are not UTF-8, or a malformed quoted value on a line of the key.
 ///

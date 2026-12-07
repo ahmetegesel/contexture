@@ -6,11 +6,17 @@ use crate::fields;
 use crate::keyrule::{doc_pattern_ok, ends_multi, key_pattern_ok, namespace_ok, SUFFIX_CAP};
 use crate::sys::q;
 
+/// One data file's effective declaration: the namespace it serves, the root and fallback it
+/// writes and reads, the key and document patterns, and the fields the reader enforces.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Declaration {
+    /// The namespace the declaration serves.
     pub namespace: Vec<u8>,
+    /// The namespace's primary root under the workspace, where its writes land.
     pub root: Vec<u8>,
+    /// The suffix a stored key's file carries after the key.
     pub suffix: Vec<u8>,
+    /// The key pattern the data file's key line gives, enforced on every key.
     pub key: Vec<u8>,
     pub form: Vec<u8>,
     pub format: Vec<u8>,
@@ -34,7 +40,7 @@ pub struct Want {
     pub fields: bool,
 }
 
-/// C locale [[:space:]], the shared contract.
+/// C locale `[[:space:]]`, the shared contract.
 pub use crate::text::{is_space, trim};
 
 /// C locale [[:cntrl:]]

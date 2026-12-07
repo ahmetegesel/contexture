@@ -55,6 +55,10 @@ composes the generated law layer from the core law source and the laws of the ef
 exit codes: 0 current or composed; 1 stale under --check, or a content refusal; 2 an I/O refusal
 ";
 
+/// The engine's entry: the ctx binary's argv0 and arguments. It answers --version, ctx init
+/// before a drawer exists, opening help, compose, config, run, migrate, search, the extension
+/// verbs, the private readers, and every module verb; it gates a format 0 drawer toward ctx
+/// migrate and answers a missing drawer's own smaller set. Returns the process exit code.
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if let [one] = args {
         if one == "--version" {

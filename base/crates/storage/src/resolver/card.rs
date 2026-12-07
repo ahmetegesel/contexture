@@ -338,6 +338,11 @@ impl Res {
     /// verify_capabilities: the contract 4 card, the six store data names in the fixed order,
     /// the exact search mode alone, and the optional tokens inside store and store.promote; the
     /// card on success, else one refusal line (rc 2).
+    ///
+    /// # Errors
+    ///
+    /// Returns the unit error after the refusal line when the executable is missing or the
+    /// card breaks the contract.
     pub fn verify_capabilities(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
         if !searchable(path) {
             err_line(&q(&[
@@ -414,6 +419,10 @@ impl Res {
 
     /// handshake_at_dispatch: every driver but the core posix path proves its card before it
     /// serves, once per driver change: the verdict stands while fresh.
+    ///
+    /// # Errors
+    ///
+    /// Returns the unit error of [`Self::verify_capabilities`] when the driver's card refuses.
     pub fn handshake_at_dispatch(&self, path: &[u8], name: &[u8]) -> Result<(), ()> {
         if path == placed(&q(&[&self.ctx, b"/storage/drivers/posix/driver"])) {
             return Ok(());
@@ -431,6 +440,10 @@ impl Res {
     /// are missing (named on stderr unless quiet), Err when the driver cannot answer its card. A
     /// require that passes caches its verdict per driver path and sorted capability set; has
     /// reads it and writes none.
+    ///
+    /// # Errors
+    ///
+    /// Returns the unit error when the driver cannot answer its card.
     pub fn require_caps(
         &self,
         quiet: bool,

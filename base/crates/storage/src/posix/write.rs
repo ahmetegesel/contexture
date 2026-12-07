@@ -78,6 +78,10 @@ impl Drv {
     /// rename under the lock the caller holds, then the fallback root dropped when the move
     /// emptied it: Ok when it moved or the fallback holds no such folder, Err(1) when the root
     /// holds it too, Err(2) when the move failed.
+    ///
+    /// # Errors
+    ///
+    /// `Err(1)` when the root already holds the folder, `Err(2)` when the rename fails.
     pub fn lift(&self, top: &[u8]) -> Result<(), i32> {
         let from = q(&[&self.fallback_dir(), b"/", top]);
         if self.sd.fallback.is_empty() || !is_dir(&from) {

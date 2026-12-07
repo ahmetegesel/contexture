@@ -367,7 +367,7 @@ pub fn state(root: &[u8], unit: &[u8], last: Option<(&[u8], &[u8])>) -> Vec<u8> 
     ])
 }
 
-/// vb_rhythm_ok: a RHYTHM value is <name> <N> <GATE>, a step and its gate of the named
+/// vb_rhythm_ok: a RHYTHM value is `<name>` `<N>` `<GATE>`, a step and its gate of the named
 /// rhythm; its next gate line, or the refusal printed rc 1.
 ///
 /// # Errors

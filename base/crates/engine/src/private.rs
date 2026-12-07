@@ -1,6 +1,6 @@
 //! The private readers the shell engine answered before discovery, each with its grammar,
-//! refusal lines, and exit codes: ctx _module <file> <field> (the module manifest reader),
-//! ctx _reserved <name>, and ctx _builtin <name>.
+//! refusal lines, and exit codes: ctx _module `<file>` `<field>` (the module manifest reader),
+//! ctx _reserved `<name>`, and ctx _builtin `<name>`.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -21,7 +21,7 @@ fn out(b: &[u8]) {
     }
 }
 
-/// module_reader <file> <field>: the manifest read before the field is named, so a manifest
+/// module_reader `<file>` `<field>`: the manifest read before the field is named, so a manifest
 /// refusal answers whatever the field.
 pub fn module(args: &[OsString]) -> i32 {
     let [file, field] = args else {
@@ -85,7 +85,7 @@ pub fn module(args: &[OsString]) -> i32 {
     0
 }
 
-/// ctx _reserved <name>: rc 0 for a name of the engine's reserved set, 1 otherwise; the set is
+/// ctx _reserved `<name>`: rc 0 for a name of the engine's reserved set, 1 otherwise; the set is
 /// built in, so the reader answers without a drawer.
 pub fn reserved(args: &[OsString]) -> i32 {
     let [name] = args else {
@@ -94,7 +94,7 @@ pub fn reserved(args: &[OsString]) -> i32 {
     i32::from(!Reserved::load().has(&os_bytes(name)))
 }
 
-/// ctx _builtin <name>: rc 0 for a builtin module, 1 otherwise.
+/// ctx _builtin `<name>`: rc 0 for a builtin module, 1 otherwise.
 pub fn builtin(args: &[OsString]) -> i32 {
     let [name] = args else {
         return say(1, b"ctx: _builtin: usage: ctx _builtin <name>");

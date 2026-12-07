@@ -488,6 +488,8 @@ fn find_ctx_dir(pwd: &[u8]) -> Result<Vec<u8>, crate::drawer::LookupError> {
     crate::drawer::find(pwd)
 }
 
+/// The resolver's entry: its own commands, or one function dispatched to the configured
+/// driver after every gate in order.
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let me = self_path(argv0);

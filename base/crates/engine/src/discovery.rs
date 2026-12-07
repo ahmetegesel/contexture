@@ -45,7 +45,7 @@ pub struct Manifest {
     pub config: Option<usize>,
 }
 
-/// The C locale's [[:space:]] class and the trim over it, the shared contracts.
+/// The C locale's `[[:space:]]` class and the trim over it, the shared contracts.
 pub use ctx_storage::text::{is_space as space, trim};
 
 /// The lines a shell's `while IFS= read -r line || [ -n "$line" ]` reads: split at newlines, a
@@ -418,7 +418,7 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<u8>> {
     Ok(m)
 }
 
-/// header_field's rule over bytes already read: the first '# <key>: ' line's value in the
+/// header_field's rule over bytes already read: the first `# <key>: ` line's value in the
 /// leading header block, trimmed of its blanks; empty when none. The builtin table's embedded
 /// help keeps this private grammar; a module's script headers declare nothing.
 pub fn field(bytes: &[u8], key: &[u8]) -> Vec<u8> {

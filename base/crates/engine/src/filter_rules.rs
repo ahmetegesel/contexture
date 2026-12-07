@@ -1,4 +1,4 @@
-//! The filter-rules/<name> file a manifest filter names: the command pattern it claims, the
+//! The `filter-rules/<name>` file a manifest filter names: the command pattern it claims, the
 //! stream signature it claims, whether the command's stderr joins the stream, whether a
 //! marker-less reduction is layout, and whether it is the fallback.
 

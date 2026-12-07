@@ -5,7 +5,7 @@
 //! root, handed that root (its answers in the environment it reads: CTX_PACKAGE_AS,
 //! CTX_PACKAGE_DATA, CTX_PACKAGE_OLD, CTX_PACKAGE_DRIVER_CONFIG; CTX_ROOT exported for the
 //! children it starts), and after rc 0 write or remove the extension's
-//! extension.<name> line in the workspace configuration; the bare install installs every
+//! `extension.<name>` line in the workspace configuration; the bare install installs every
 //! declared feature extension the install record lacks.
 
 use std::process::Command;

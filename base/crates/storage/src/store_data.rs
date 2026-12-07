@@ -217,6 +217,8 @@ fn workspace(given: Vec<u8>) -> Vec<u8> {
     pwd
 }
 
+/// The store-data entry: one namespace's declaration, records, and search answered under the
+/// data reader's calling convention.
 pub fn main(args: &[OsString]) -> i32 {
     let mut out = Out {
         stdout: stdout_writer().ok().map(io::BufWriter::new),
@@ -233,7 +235,7 @@ pub fn main(args: &[OsString]) -> i32 {
     code
 }
 
-/// The reader called in process as CTX_STORE_WORKSPACE=<ws> store-data <args>: its exit
+/// The reader called in process as CTX_STORE_WORKSPACE=`<ws>` store-data `<args>`: its exit
 /// code, its answer, and its refusal lines, each opening "store-data: ".
 pub fn call(ws: &[u8], args: &[&[u8]]) -> (i32, Vec<u8>, Vec<u8>) {
     let mut out = Out {

@@ -261,7 +261,7 @@ pub fn jesc_rows(v: &[u8]) -> Vec<u8> {
     ctx_storage::text::jesc_body(v, ctx_storage::text::RECORD_AWK)
 }
 
-/// The first stderr line's message, the "<function>: error: " prefix stripped, for a verb's
+/// The first stderr line's message, the `<function>: error: ` prefix stripped, for a verb's
 /// own refusal over the record's.
 pub fn message(f: &Fail) -> Vec<u8> {
     let first = f.stderr.split(|&c| c == b'\n').next().unwrap_or_default();

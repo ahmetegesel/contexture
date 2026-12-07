@@ -1,14 +1,14 @@
 //! store-move: the storage core's private move engine, answering the shell tool's calling
 //! convention byte for byte. It moves the records of every namespace the core's declaration
 //! listing names from one storage driver to another through the core resolver, the driver
-//! named by --driver=<name> on every call and the namespace as the store function's argument,
+//! named by `--driver=<name>` on every call and the namespace as the store function's argument,
 //! so every dispatch gate applies; the freeze token passes through the environment.
 //!
-//!   store-move preflight <source> <target>     every check, nothing written
-//!   store-move copy <source> <target>          the preflight, then the copy and its verify
+//!   store-move preflight `<source>` `<target>`     every check, nothing written
+//!   store-move copy `<source>` `<target>`          the preflight, then the copy and its verify
 //!   store-move check <source>                  after the switch: the source against the configured driver
-//!   store-move unwind <target>                 deletes the keys this run wrote that the target still lists
-//!   store-move retire <source> <backup|delete> [<stamp>] [--rescan]
+//!   store-move unwind `<target>`                 deletes the keys this run wrote that the target still lists
+//!   store-move retire `<source>` `<backup|delete>` `<stamp>` [--rescan]
 //!
 //! The run folder (CTX_SCRATCH_ROOT, else the drawer's scratch folder store-move) keeps the
 //! run's state across commands; each command works in one folder inside it, removed on exit
@@ -1596,6 +1596,8 @@ fn name_ok(n: &[u8]) -> bool {
             .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
+/// The store-move entry: preflight, copy, check, unwind, or retire, each against the driver
+/// and namespace it names.
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();

@@ -1,4 +1,4 @@
-//! The computed help's bounded child, the part of ctx <module> help <verb> run once a verb's
+//! The computed help's bounded child, the part of ctx `<module>` help `<verb>` run once a verb's
 //! help file or header declares 'help-from: code': the declared program run once in help mode
 //! as a bounded child of a process group of its own (CTX_HELP=1 with the module, verb, and sub
 //! names, no argument, stdin from the null device, the workspace root, the dispatch exports, its

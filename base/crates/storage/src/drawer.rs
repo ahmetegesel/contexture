@@ -254,7 +254,7 @@ pub fn find(start: &[u8]) -> Result<Vec<u8>, LookupError> {
 ///
 /// # Errors
 ///
-/// [`LookupError`] from [`find`] and [`format`].
+/// [`LookupError`] from [`find`] and [`format()`].
 pub fn lookup(start: &[u8]) -> Result<Found, LookupError> {
     let dir = find(start)?;
     let format = format(&dir)?;

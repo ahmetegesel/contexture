@@ -5,7 +5,7 @@
 //! store.promote and store.cond, over each namespace's declared data file, root, and fallback
 //! root.
 //!
-//! A key's file is <workspace>/<root>/<key><suffix>; a namespace's fallback root is read after
+//! A key's file is `<workspace>/<root>/<key><suffix>`; a namespace's fallback root is read after
 //! its root and never written, and a put, a delete, or a batch first lifts the key's top folder
 //! from the fallback to the root. Writes hold the namespace lock (a folder under the drawer's
 //! lock folder holding its holder pid, shared with every other writer of the layout), a put is
@@ -404,6 +404,8 @@ pub(crate) fn stdin_lines() -> Vec<Vec<u8>> {
 /// escaped byte as itself, a lone trailing backslash dropped.
 pub(crate) use crate::text::unescape;
 
+/// The posix driver's entry: the six store functions, store.search, and the capability,
+/// health, leftovers, sweep, promote, and cond commands, over the namespace the arguments name.
 pub fn main(args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();

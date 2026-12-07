@@ -15,7 +15,9 @@ use ctx_storage::sys::{
 /// prints. The operation refusals and the text views' refusals are this one type.
 #[derive(Clone, Debug)]
 pub struct Fail {
+    /// The exit code the refusal carries.
     pub rc: i32,
+    /// The one stderr line, byte for byte, that every caller prints.
     pub stderr: Vec<u8>,
 }
 
@@ -48,10 +50,14 @@ impl std::fmt::Display for Fail {
 
 impl std::error::Error for Fail {}
 
+/// The record layer's store handle: the namespace the caller answers for, its workspace root,
+/// the drawer's resolver when one is installed, and the warning a call relays after its answer.
 pub struct Store {
     pub ns: Vec<u8>,
     pub root: Vec<u8>,
     resolver: Option<Vec<u8>>,
+    /// The warning the last store call relayed, extended when a read comes from the deprecated
+    /// fallback root; a caller clears it before a read it judges.
     pub notice: std::cell::RefCell<Vec<u8>>,
 }
 
@@ -667,6 +673,8 @@ pub struct Work {
 }
 
 impl Work {
+    /// The run's scratch and lock keeper for one workspace root: it arms the signal cleanup once
+    /// and holds no folder or lock until the run asks for one.
     pub fn new(root: &[u8]) -> Work {
         arm();
         Work {
