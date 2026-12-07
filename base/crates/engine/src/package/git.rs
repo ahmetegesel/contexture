@@ -805,6 +805,13 @@ pub(crate) fn catalog_fetch(
     let f = clone_meta(&cache, &keydir, url, reference, pin, &name)?;
     let bytes = read_catalog(&f.root, &f.commit, sub, source)?;
     super::cache::list_write(source, &f.commit, &bytes, ws);
+    // a ref can move, so every fetch resolves it against the repository and records the answer:
+    // the cached read resolves that same commit beside the list, never through git. A pin is its
+    // own answer, so it is never recorded under the ref key: two configured catalogs sharing one
+    // source text, one pinned and one not, must not read each other's commit
+    if pin.is_empty() {
+        super::cache::ref_write(source, reference, &f.commit, ws);
+    }
     Ok(CatalogList {
         bytes,
         commit: f.commit,
@@ -812,7 +819,8 @@ pub(crate) fn catalog_fetch(
 }
 
 /// Read a catalog's list from the cache alone, None when the cache holds neither the list nor a
-/// metadata clone at the ref or pin. No git run reaches the network.
+/// metadata clone at the ref or pin. A recorded ref answers from plain files; only a cache fetched
+/// before the record reaches the clone's own refs through git. No git run reaches the network.
 pub(crate) fn catalog_cached(
     url: &[u8],
     sub: &[u8],
@@ -852,6 +860,15 @@ pub(crate) fn catalog_cached(
         }
         return Ok(None);
     }
+    // the ref index records the commit the last fetch resolved, so the cached read answers that
+    // commit beside the list with no git: the cache clone can sit past MAX_PATH on Windows, where
+    // git reads it only under a long path setting the caller's config may not carry
+    if let Some(commit) = super::cache::ref_read(source, reference, ws) {
+        if let Some(bytes) = super::cache::list_read(source, &commit, ws) {
+            return Ok(Some(CatalogList { bytes, commit }));
+        }
+    }
+    // a cache fetched before the record answers through the clone's own refs
     let Some(commit) = meta_commit(&cache, url, reference, &name) else {
         return Ok(None);
     };

@@ -556,6 +556,56 @@ pub(crate) fn list_write(source: &[u8], commit: &[u8], bytes: &[u8], ws: &[u8]) 
     mkdir_p(dir) && std::fs::write(path_of(&p), bytes).is_ok()
 }
 
+/// A catalog list's ref index: the exact commit the last fetch resolved a reference to, beside
+/// the list it keyed, so a cached read answers its own resolution without a git run. The cache's
+/// clone can sit past MAX_PATH on Windows, where git reads it only under a long path setting the
+/// caller's configuration may not carry; the list and the picked tree beside it are plain files.
+fn ref_file(cache: &[u8], source: &[u8], reference: &[u8]) -> Vec<u8> {
+    q(&[
+        cache,
+        b"/lists/",
+        &ctx_storage::sha256::hex(source),
+        b"/refs/",
+        &ctx_storage::sha256::hex(reference),
+    ])
+}
+
+pub(crate) fn ref_path(source: &[u8], reference: &[u8], ws: &[u8]) -> Result<Vec<u8>, Fail> {
+    Ok(ref_file(&root(ws)?, source, reference))
+}
+
+/// A recorded commit's bytes, its one record newline left out; None when the record is not one
+/// commit's hex.
+fn record_commit(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut commit: &[u8] = bytes;
+    if let Some(c) = commit.strip_suffix(b"\n") {
+        commit = c;
+    }
+    if let Some(c) = commit.strip_suffix(b"\r") {
+        commit = c;
+    }
+    (matches!(commit.len(), 40 | 64) && commit.iter().all(u8::is_ascii_hexdigit))
+        .then(|| commit.to_vec())
+}
+
+/// The commit one source's reference last resolved to, None when no fetch recorded one or the
+/// record is not a commit.
+pub(crate) fn ref_read(source: &[u8], reference: &[u8], ws: &[u8]) -> Option<Vec<u8>> {
+    let p = ref_path(source, reference, ws).ok()?;
+    record_commit(&std::fs::read(path_of(&p)).ok()?)
+}
+
+/// Record the exact commit a reference resolved to, beside the list keyed by that commit.
+pub(crate) fn ref_write(source: &[u8], reference: &[u8], commit: &[u8], ws: &[u8]) -> bool {
+    let Ok(p) = ref_path(source, reference, ws) else {
+        return false;
+    };
+    let Some(dir) = p.iter().rposition(|&c| c == b'/').map(|i| &p[..i]) else {
+        return false;
+    };
+    mkdir_p(dir) && std::fs::write(path_of(&p), commit).is_ok()
+}
+
 /// The newest cached archive tree at one source, None when the cache holds none: search and info
 /// read an archive's content from what the cache holds, with no download, and name the sha256 it
 /// was cached under. A source carrying its own sha256 reads through `lookup` instead.
@@ -591,7 +641,46 @@ pub(crate) fn cached(url: &[u8], ws: &[u8]) -> Option<Fetched> {
 
 #[cfg(test)]
 mod tests {
-    use super::{last_seg, split_archive, trim_slash};
+    use super::{last_seg, record_commit, ref_file, split_archive, trim_slash};
+
+    #[test]
+    fn a_catalog_ref_records_one_commit_beside_its_list_key() {
+        let p = ref_file(b"/cache", b"owner/catalog@v1", b"v1");
+        // the same source's lists folder, the ref under its own refs leaf, so the list file at
+        // lists/<source sha>/<commit>/catalog and this record never collide
+        assert_eq!(
+            p,
+            b"/cache/lists/c8699c2a77fe119c2688335a671bbed2641f8cfaae9fb06d10249b7f79dcec7c/refs/3bfc269594ef649228e9a74bab00f042efc91d5acc6fbee31a382e80d42388fe".to_vec()
+        );
+        // an empty reference (the remote default branch) is its own leaf, never the list folder
+        assert!(ref_file(b"/cache", b"owner/catalog", b"")
+            .ends_with(b"refs/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+    }
+
+    #[test]
+    fn a_recorded_commit_reads_one_commit_or_nothing() {
+        let commit = b"0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(record_commit(commit), Some(commit.to_vec()));
+        assert_eq!(
+            record_commit(b"0123456789abcdef0123456789abcdef01234567\n"),
+            Some(commit.to_vec())
+        );
+        assert_eq!(
+            record_commit(b"0123456789abcdef0123456789abcdef01234567\r\n"),
+            Some(commit.to_vec())
+        );
+        // a short, long, non hex or empty record is not a commit
+        assert_eq!(record_commit(b"0123456789abcdef"), None);
+        assert_eq!(
+            record_commit(b"0123456789abcdef0123456789abcdef012345678"),
+            None
+        );
+        assert_eq!(
+            record_commit(b"0123456789abcdef0123456789abcdef0123456z"),
+            None
+        );
+        assert_eq!(record_commit(b""), None);
+    }
 
     #[test]
     fn the_cache_path_reads_without_its_trailing_separator() {
