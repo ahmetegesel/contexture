@@ -678,6 +678,19 @@ pub(crate) fn anchored(drawer: &[u8]) -> bool {
     })
 }
 
+/// Whether the drawer carries a link layout at all: its anchor or one of the seven entries is a
+/// symbolic link. A runtime of plain files (a copied binary the build or a hand copy placed) runs
+/// as it stands and is left alone; only a link layout that is not the anchor shape normalizes.
+pub(crate) fn link_shaped(drawer: &[u8]) -> bool {
+    let is_link = |at: &[u8]| {
+        std::fs::symlink_metadata(path_of(at)).is_ok_and(|m| m.file_type().is_symlink())
+    };
+    is_link(&q(&[drawer, b"/", payload::ANCHOR]))
+        || payload::LINKS
+            .iter()
+            .any(|&(rel, _, _)| is_link(&q(&[drawer, b"/", rel])))
+}
+
 /// The anchor and the seven storage and data links under a drawer or a stage: the anchor is the
 /// one absolute link to the machine binary, each entry a relative link to it; a replace run
 /// removes an entry the shell era payload had there first.

@@ -1,6 +1,6 @@
-import { cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
-import { CARGO_FILES, NATIVE_BINARY, PLACED } from './native';
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { CARGO_FILES } from './native';
 import { PRERELEASE, probeFts5 } from './probe';
 import { ROOT } from './root';
 import { sandbox } from './sandbox';
@@ -48,26 +48,15 @@ export function stage(driver: Driver = 'posix', label = 'stage'): string {
   const sb = sandbox(`${label}-${driver}`);
   cpSync(BASE, sb, { recursive: true, filter: shipped });
   mkdirSync(join(sb, '.contexture', 'tmp'), { recursive: true });
-  // the machine drawer: a current record format and no engine entry, the seven placed paths
-  // being the runtime's storage and data tools
+  // the machine-shaped fixture: a current record format, no engine entry, and the seven placed
+  // paths as copies of this build, so a test may plant one entry (a refusing driver) without
+  // touching another or the shared binary. A product drawer written by ctx init or ctx migrate
+  // instead holds one absolute anchor and the seven as links relative to it; the migrate cases
+  // that read that shape build it through ctx init, and a copy runtime is left alone by migrate.
   const config = driver === 'fixture' ? 'record.format: 1\nstorage.driver: fixture\n' : 'record.format: 1\n';
   writeFileSync(join(sb, '.contexture', 'config'), config);
   if (driver === 'fixture') {
     cpSync(FIXTURE_DRIVER, join(sb, '.contexture/extensions/storage/drivers/fixture'), { recursive: true });
-  }
-  // a unix drawer takes the product's anchor shape: one absolute link to the built binary and the
-  // seven entries relative to it, as ctx init and ctx migrate write them. Windows keeps the copies
-  // the suite runs (a symlink there needs a privilege the runner lacks, and ctx init and ctx
-  // migrate write the anchor shape on Windows from v0.91.0's task).
-  if (process.platform !== 'win32') {
-    const anchor = join(sb, '.contexture', 'runtime');
-    symlinkSync(NATIVE_BINARY, anchor);
-    for (const rel of PLACED) {
-      const at = join(sb, rel.replace(/^base\//, ''));
-      rmSync(at, { force: true });
-      mkdirSync(dirname(at), { recursive: true });
-      symlinkSync(relative(dirname(at), anchor), at);
-    }
   }
   return sb;
 }

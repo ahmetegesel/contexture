@@ -602,12 +602,17 @@ fn plan(store: &Store, d: &Drawer, state: &State) -> Result<Plan, i32> {
     let format = ctx_storage::drawer::format(&d.dir).unwrap_or(1);
     let written = config_value(&d.dir, WRITTEN_KEY);
     let mut steps: Vec<Step> = Vec::new();
-    // The anchor shape is the drawer's runtime, never its record: a current drawer whose seven
-    // entries still hold absolute links (or no anchor) normalizes here, and record.format stays
-    // 1, so no format change is read or refused. A shell era drawer reaches the same shape through
-    // its format-0 reseed, so the step is not planned there. Windows takes the anchor shape with
-    // its own init and migrate (v0.91.0's task), so a current Windows drawer plans no such step.
-    if cfg!(unix) && format != 0 && !state.pending() && !crate::init::anchored(&d.dir) {
+    // The anchor shape is the drawer's runtime, never its record: a current drawer whose runtime
+    // still holds a link layout that is not the anchor (the seven as absolute links, or an anchor
+    // missing beside them) normalizes here, and record.format stays 1, so no format change is read
+    // or refused. A runtime of plain files runs as it stands, a shell era drawer reaches the shape
+    // through its format-0 reseed, and a Windows drawer takes it with v0.91.0's init and migrate.
+    if cfg!(unix)
+        && format != 0
+        && !state.pending()
+        && crate::init::link_shaped(&d.dir)
+        && !crate::init::anchored(&d.dir)
+    {
         steps.push(Step::RuntimeAnchor);
     }
     if !root_units.is_empty() {
