@@ -46,6 +46,8 @@ pub(crate) fn key(unit: &[u8], part: &[u8]) -> Vec<u8> {
     q_join(&[unit, b"|", part])
 }
 
+/// Whether an identifier the record addresses follows its rule: a first ASCII alphanumeric,
+/// then ASCII alphanumerics, underscores, and dashes only.
 pub fn ident_valid(s: &[u8]) -> bool {
     !s.is_empty()
         && s[0].is_ascii_alphanumeric()
@@ -58,6 +60,9 @@ fn empty() -> &'static Art {
     E.get_or_init(Art::absent)
 }
 
+/// One record function's run: the function name, the unit, the arguments and payload, the
+/// raw document when one is read, the store and scratch it works through, the artifacts and
+/// units it holds, the warnings a call relays, and the writes it staged for one store batch.
 pub struct Engine {
     pub fn_name: Vec<u8>,
     pub unit: Vec<u8>,
@@ -128,7 +133,7 @@ impl Engine {
         self.args.get(i).map(|a| a.as_slice()).unwrap_or_default()
     }
 
-    /// u_extra <total>: the function takes at most the unit and `total` - 1 arguments; one more
+    /// u_extra `<total>`: the function takes at most the unit and `total` - 1 arguments; one more
     /// refuses naming it, as the shell's dispatch did before any read. `total` 0 is the function
     /// that takes nothing at all, its unit slot empty.
     ///

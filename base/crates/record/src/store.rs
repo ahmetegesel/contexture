@@ -48,6 +48,8 @@ impl std::fmt::Display for Fail {
 
 impl std::error::Error for Fail {}
 
+/// The record layer's store handle: the namespace the caller answers for, its workspace root,
+/// the drawer's resolver when one is installed, and the warning a call relays after its answer.
 pub struct Store {
     pub ns: Vec<u8>,
     pub root: Vec<u8>,
@@ -667,6 +669,8 @@ pub struct Work {
 }
 
 impl Work {
+    /// The run's scratch and lock keeper for one workspace root: it arms the signal cleanup once
+    /// and holds no folder or lock until the run asks for one.
     pub fn new(root: &[u8]) -> Work {
         arm();
         Work {
