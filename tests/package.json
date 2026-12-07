@@ -7,6 +7,8 @@
     "test": "vitest run --project '!driver-smoke'",
     "test:prerelease": "cargo test --locked --manifest-path ../base/Cargo.toml && VITEST_PRERELEASE=1 vitest run",
     "test:windows": "vitest run --project harness --project drivers --project unit-record --project unit-verbs --project governance --project filters --project engine --project hooks --project laws --project packages --project base --project store-module --project integration --project driver-smoke",
+    "test:windows:a": "vitest run --project harness --project drivers --project unit-verbs --project filters --project hooks --project laws --project base",
+    "test:windows:b": "vitest run --project unit-record --project governance --project engine --project packages --project store-module --project integration --project driver-smoke",
     "test:changed": "bun support/changed.ts",
     "test:unit": "vitest run --project 'unit-*'",
     "test:drivers": "vitest run --project drivers",

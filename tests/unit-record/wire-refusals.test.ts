@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { data } from '../support/data';
+import { data as rawData } from '../support/data';
 import { DATE, mk, ok, rec } from '../support/record';
 import { stage } from '../support/stage';
 import { payload, refused } from '../support/wire';
+
+// the x64 Windows runner's process cost runs the 90 s default child timeout out on this file's
+// six-call seed (four cases at 90 s in run 47678723599); the file carries its own bound, 180 s on
+// Windows, while the POSIX default stays 90 s
+const WIRE_TIMEOUT_MS = process.platform === 'win32' ? 180_000 : undefined;
+const data = (sb: string, fn: string, args: readonly string[] = [], body = ''): ReturnType<typeof rawData> =>
+  rawData(sb, fn, args, body, {}, WIRE_TIMEOUT_MS);
 
 // The data function's wire is the frozen shell's wire (v0.86.0): the same refusals for the same
 // arguments. The shell checked each function's argument count (u_extra), the words it takes

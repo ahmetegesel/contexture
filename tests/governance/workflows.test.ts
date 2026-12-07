@@ -9,7 +9,7 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, text } from './walk';
 
-type Step = { uses?: string; run?: string; if?: string };
+type Step = { uses?: string; run?: string; if?: string; 'timeout-minutes'?: number; env?: Record<string, string> };
 type Job = {
   'runs-on'?: string;
   needs?: string | string[];
@@ -205,6 +205,62 @@ function legs(w: Workflow): string[] {
     if (!wr.some((s) => s.includes('bun run smoke:archive'))) out.push('the Windows leg runs no archive smoke');
   }
   if (JSON.stringify(w.permissions) !== JSON.stringify({ contents: 'read' })) out.push('the test token is not read only');
+  return out;
+}
+
+// the Windows vitest split: the 14 native-core projects in two balanced groups, each its own
+// 45-minute step, the local test:windows selection unchanged and the groups' union exact
+const WIN_PROJECTS = ['harness', 'drivers', 'unit-record', 'unit-verbs', 'governance', 'filters', 'engine', 'hooks', 'laws', 'packages', 'base', 'store-module', 'integration', 'driver-smoke'];
+
+function windowsScripts(): Record<string, string> {
+  return (JSON.parse(text(join(ROOT, 'tests/package.json'))) as { scripts?: Record<string, string> }).scripts ?? {};
+}
+
+function projectSelection(script: string): string[] {
+  return [...script.matchAll(/--project\s+(\S+)/g)].map((m) => m[1]!);
+}
+
+function windowsSplit(w: Workflow, s: Record<string, string> = windowsScripts()): string[] {
+  const out: string[] = [];
+  const local = projectSelection(s['test:windows'] ?? '');
+  if (local.length !== WIN_PROJECTS.length) out.push(`the local test:windows selection carries ${local.length} projects, not 14`);
+  if ([...local].sort().join(' ') !== [...WIN_PROJECTS].sort().join(' ')) out.push('the local test:windows selection is not the 14 native-core projects');
+  const groups: Record<string, string[]> = {
+    'test:windows:a': projectSelection(s['test:windows:a'] ?? ''),
+    'test:windows:b': projectSelection(s['test:windows:b'] ?? ''),
+  };
+  for (const [name, list] of Object.entries(groups)) {
+    if (list.length !== 7) out.push(`${name} carries ${list.length} projects, not 7`);
+    const repeated = [...new Set(list.filter((p, i) => list.indexOf(p) !== i))];
+    if (repeated.length > 0) out.push(`${name} repeats ${repeated.join(', ')}`);
+    const unknown = [...new Set(list.filter((p) => !WIN_PROJECTS.includes(p)))];
+    if (unknown.length > 0) out.push(`${name} names ${unknown.join(', ')} outside the 14`);
+  }
+  const both = [...groups['test:windows:a']!, ...groups['test:windows:b']!];
+  const missing = WIN_PROJECTS.filter((p) => !both.includes(p));
+  const extra = [...new Set(both.filter((p) => !WIN_PROJECTS.includes(p)))];
+  if (both.length !== WIN_PROJECTS.length || missing.length > 0 || extra.length > 0) {
+    out.push(`the groups' union is not the 14: ${both.length} slots, missing ${missing.join(', ') || 'none'}, extra ${extra.join(', ') || 'none'}`);
+  }
+  const job = w.jobs?.windows;
+  const all = steps(job);
+  const build = all.findIndex((x) => x.run?.includes('bun run build:native'));
+  const archive = all.findIndex((x) => x.run?.includes('bun run release:archive'));
+  const order: number[] = [];
+  for (const name of ['test:windows:a', 'test:windows:b']) {
+    const at = all.findIndex((x) => x.run === `bun run ${name}`);
+    if (at < 0) {
+      out.push(`the Windows job runs no ${name} step`);
+      continue;
+    }
+    order.push(at);
+    const step = all[at]!;
+    if (step['timeout-minutes'] !== 45) out.push(`the ${name} step's timeout is ${step['timeout-minutes'] ?? 'unset'}, not 45`);
+    if (step.env?.VITEST_DRIVERS !== 'posix') out.push(`the ${name} step does not select VITEST_DRIVERS=posix`);
+    if (build >= 0 && at < build) out.push(`the ${name} step runs before the binary is built and placed`);
+    if (archive >= 0 && at > archive) out.push(`the ${name} step runs after the archive is assembled`);
+  }
+  if (order.length === 2 && order[0]! > order[1]!) out.push('group A runs after group B');
   return out;
 }
 
@@ -408,6 +464,30 @@ describe.concurrent('the hosted test workflow', () => {
     expect(legs(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('smoke:archive')))))).not.toEqual([]);
     expect(legs(plant(w, (c) => (c.jobs!.suite!.steps = steps(c.jobs!.suite).filter((s) => !s.run?.includes('vitest')))))).not.toEqual([]);
+  });
+
+  it('splits the Windows native core suite into two 45 minute steps whose project union is the 14 exactly, the local selection unchanged', () => {
+    expect(windowsSplit(w)).toEqual([]);
+  });
+
+  it('null check: a dropped or duplicated project, a lost local project, a missing step, a changed timeout, env or order read red', () => {
+    const s = windowsScripts();
+    expect(windowsSplit(w, { ...s, 'test:windows:a': (s['test:windows:a'] ?? '').replace(' --project filters', '') })).not.toEqual([]);
+    expect(windowsSplit(w, { ...s, 'test:windows:b': `${s['test:windows:b'] ?? ''} --project engine` })).not.toEqual([]);
+    expect(windowsSplit(w, { ...s, 'test:windows': (s['test:windows'] ?? '').replace(' --project filters', '') })).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((x) => x.run !== 'bun run test:windows:b'))))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:a')!['timeout-minutes'] = 44)))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:b')!.env = {})))).not.toEqual([]);
+    expect(
+      windowsSplit(
+        plant(w, (c) => {
+          const all = c.jobs!.windows!.steps!;
+          const a = all.findIndex((x) => x.run === 'bun run test:windows:a');
+          const b = all.findIndex((x) => x.run === 'bun run test:windows:b');
+          [all[a], all[b]] = [all[b]!, all[a]!];
+        }),
+      ),
+    ).not.toEqual([]);
   });
 });
 
