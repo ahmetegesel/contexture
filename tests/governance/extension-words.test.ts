@@ -41,6 +41,7 @@ const ALLOW: readonly Allow[] = [
   { key: /^docs\/adoption\.md$/, line: /plugins\/\*\/\.contexture/, reason: 'the pre-v0.60 plugin home' },
   { key: /^docs\/adoption\.md$/, line: /\.contexture\/plugins\/` in earlier workspaces/, reason: 'the earlier in-drawer catalog home' },
   { key: /help\/header$/, line: /workspace plugins/, reason: 'the corpus doc slug, moving at the release sweep' },
+  { key: /^install\.ps1$/, line: /^\s*'plugins' \{/, reason: 'the PowerShell installer parser keeps the old -plugins flag' },
   { key: /^base\/crates\/engine\/src\/ctx\.rs$/, line: /ctx package retired: use ctx extension/, reason: "the retired command's own message" },
 ];
 
@@ -89,6 +90,7 @@ function surfaceFiles(): string[] {
     'README.md',
     'AGENTS.workspace.md',
     'install.sh',
+    'install.ps1',
     'tests/README.md',
     'base/AGENTS.md',
     'base/.contexture/ONBOARDING.md',
@@ -158,6 +160,7 @@ describe.concurrent('the extension vocabulary census: the installable unit is an
       'base/.contexture/ONBOARDING.md',
       'tests/README.md',
       'install.sh',
+      'install.ps1',
       'AGENTS.workspace.md',
       'base/.contexture/laws/core.md',
       'extensions/docs-discipline/README.md',

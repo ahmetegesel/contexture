@@ -178,14 +178,14 @@ jobs:
       NOTES: |
         The native ctx for each platform: run install.sh (see the README) to place ctx on the PATH and run ctx init in a workspace, or download the archive for a pinned tag (manual extraction). A drawer built before v0.90.0 is format 0 and runs ctx migrate to move. What changed is in CHANGELOG.md.
 
-        Each platform also carries its bare ctx binary beside the archive (contexture-<triple>, contexture-<triple>.exe on Windows); install.sh downloads that asset from releases/latest/download, checks it against SHA256SUMS, and places it on the PATH. The archive is the manual extraction artifact, never the workspace setup path.
+        Each platform also carries its bare ctx binary beside the archive (contexture-<triple>, contexture-<triple>.exe on Windows); install.sh, or install.ps1 on Windows, downloads that asset from releases/latest/download, checks it against SHA256SUMS, and places it on the PATH. The archive is the manual extraction artifact, never the workspace setup path.
 
         - macOS arm64 (aarch64-apple-darwin): verified, the whole suite on this platform
         - macOS x86_64 (x86_64-apple-darwin): unverified, built but never run by a test
         - Linux x86_64 (x86_64-unknown-linux-musl, static): unverified, built but never run by a test
         - Linux arm64 (aarch64-unknown-linux-musl, static): unverified, built but never run by a test
 
-        On Windows, install the bare asset under Git Bash with Git for Windows installed; ctx init and ctx migrate on Windows land in v0.91.0, so a new Windows workspace waits for it.
+        On Windows, install the bare asset with install.ps1 in PowerShell, or with install.sh under Git Bash with Git for Windows installed; the PowerShell installer and the Windows vitest leg ship in v0.91.0, and ctx init and ctx migrate on Windows are the Windows workspace follow-up after v0.91.0, so a new Windows workspace waits for it.
     steps:
       - uses: actions/download-artifact@v8
         with:
