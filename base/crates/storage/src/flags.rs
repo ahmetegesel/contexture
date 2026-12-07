@@ -46,6 +46,7 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
+    /// The reader over one verb's declared flags and its arguments, at the first token.
     pub fn new(flags: &'a [Flag], args: &'a [Vec<u8>]) -> Reader<'a> {
         Reader { flags, args, at: 0 }
     }

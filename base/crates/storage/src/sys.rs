@@ -6,6 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+/// One system string's bytes, unix's own encoding.
 #[cfg(unix)]
 pub fn os_bytes(s: &OsStr) -> Vec<u8> {
     use std::os::unix::ffi::OsStrExt;
@@ -36,12 +37,15 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
     v
 }
 
+/// A path's bytes as a host path, unix's own encoding.
 #[cfg(unix)]
 pub fn path_of(b: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt;
     PathBuf::from(OsStr::from_bytes(b))
 }
 
+/// The Windows twin of the path conversion: the bytes the runtime writes, the unchecked OsStr
+/// conversion std documents as sound for them.
 #[cfg(windows)]
 pub fn path_of(b: &[u8]) -> PathBuf {
     // SAFETY: the bytes are os_bytes output or ASCII, the documented sound input of
@@ -164,7 +168,7 @@ pub fn names(dir: &[u8]) -> Option<Vec<Vec<u8>>> {
     )
 }
 
-/// kill -0 <pid>: the digits name a live process this user may signal (the shell's builtin
+/// `kill -0 <pid>`: the digits name a live process this user may signal (the shell's builtin
 /// takes a number past the pid range as no process).
 #[cfg(unix)]
 pub fn alive(pid: &[u8]) -> bool {
@@ -187,6 +191,8 @@ pub fn alive(pid: &[u8]) -> bool {
 #[cfg(windows)]
 const SYNCHRONIZE: u32 = 0x0010_0000;
 
+/// `kill -0 <pid>` on Windows: the pid names a live process this user may query, a handle
+/// opened and waited on; a pid that is not a number reads dead.
 #[cfg(windows)]
 pub fn alive(pid: &[u8]) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
@@ -226,6 +232,8 @@ pub fn alive_since(pid: &[u8], _file: &[u8]) -> bool {
     alive(pid)
 }
 
+/// The Windows liveness above with the process's creation time: a pid another process took
+/// more than five seconds after the file was written reads dead.
 #[cfg(windows)]
 pub fn alive_since(pid: &[u8], file: &[u8]) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, WAIT_TIMEOUT};
@@ -291,6 +299,8 @@ fn filetime_us(t: windows_sys::Win32::Foundation::FILETIME) -> Option<u64> {
     Some(((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64)
 }
 
+/// `kill -0 <pid>` on a host with neither unix signals nor the Windows process API: no process
+/// is proved live.
 #[cfg(not(any(unix, windows)))]
 pub fn alive(_pid: &[u8]) -> bool {
     false
@@ -341,6 +351,8 @@ pub fn sync_dir(p: &[u8]) -> bool {
     unsafe { fsync(f.as_raw_fd()) == 0 }
 }
 
+/// A folder's entries synced off unix: Windows has no folder sync, so the answer is true and
+/// the file's own sync carries the durability.
 #[cfg(not(unix))]
 pub fn sync_dir(_p: &[u8]) -> bool {
     true
@@ -360,6 +372,8 @@ pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
     }
 }
 
+/// The two paths name one folder off unix: the same bytes, or the same file identity through
+/// the host's own call.
 #[cfg(not(unix))]
 pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
     if a == b {
@@ -648,7 +662,7 @@ fn open_up(p: &[u8]) {
 #[cfg(not(unix))]
 fn open_up(_p: &[u8]) {}
 
-/// date +<format> in local time.
+/// `date +<format>` in local time.
 #[cfg(unix)]
 pub fn local_time(format: &str) -> Vec<u8> {
     use std::os::raw::{c_char, c_void};
@@ -680,6 +694,8 @@ pub fn local_time(format: &str) -> Vec<u8> {
     buf[..n].to_vec()
 }
 
+/// `date +<format>` in local time: the Windows clock's fields rendered for the formats the
+/// runtime asks.
 #[cfg(windows)]
 pub fn local_time(format: &str) -> Vec<u8> {
     use windows_sys::Win32::Foundation::SYSTEMTIME;
@@ -738,6 +754,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// `date +<format>` on a host with no local clock the runtime can read: empty.
 #[cfg(not(any(unix, windows)))]
 pub fn local_time(_format: &str) -> Vec<u8> {
     Vec::new()
@@ -798,6 +815,10 @@ pub(crate) fn sig_set(sigs: &[i32]) -> SigSet {
     s
 }
 
+/// HUP, INT, and TERM handed to one handler on a thread of its own: the calling thread blocks
+/// them first, a signal ignored or blocked on entry stays so, and the handler ends the process
+/// with the shell trap's 129, 130, or 143. A thread the system cannot start leaves them
+/// unblocked, their default action ending the process.
 #[cfg(unix)]
 pub fn on_signals(handler: fn(i32) -> !) {
     use std::os::raw::c_int;
@@ -851,6 +872,8 @@ pub fn on_signals(handler: fn(i32) -> !) {
 /// RUST_MIN_STACK never reaches it.
 pub const THREAD_STACK: usize = 2 << 20;
 
+/// Signal handling off unix: Windows console events take the place of signals, so no handler
+/// is installed here.
 #[cfg(not(unix))]
 pub fn on_signals(_handler: fn(i32) -> !) {}
 
@@ -900,6 +923,7 @@ pub fn signal_loop(handler: fn(i32)) {
     }
 }
 
+/// The returning signal loop off unix: there are no signals, so nothing is installed.
 #[cfg(not(unix))]
 pub fn signal_loop(_handler: fn(i32)) {}
 
@@ -916,10 +940,11 @@ pub fn ignore_sigpipe() {
     }
 }
 
+/// SIGPIPE set aside off unix: Windows has none, so nothing is changed.
 #[cfg(not(unix))]
 pub fn ignore_sigpipe() {}
 
-/// kill -<sig> -<group>: every process of the group sent the signal.
+/// `kill -<sig> -<group>`: every process of the group sent the signal.
 #[cfg(unix)]
 pub fn kill_group(group: i32, sig: i32) {
     extern "C" {
@@ -933,6 +958,8 @@ pub fn kill_group(group: i32, sig: i32) {
     }
 }
 
+/// A process group signalled off unix: Windows has no process groups, so the job's own
+/// termination carries it.
 #[cfg(not(unix))]
 pub fn kill_group(_group: i32, _sig: i32) {}
 
@@ -978,12 +1005,14 @@ pub fn die_by(sig: i32) -> ! {
     exit_now(128 + sig)
 }
 
+/// A child ended the way a signal ends it off unix: Windows has no signal to raise, so the
+/// exit code carries the signal's number.
 #[cfg(not(unix))]
 pub fn die_by(sig: i32) -> ! {
     exit_now(128 + sig)
 }
 
-/// kill <pid>; wait <pid>: a child sent the termination signal and reaped.
+/// `kill <pid>; wait <pid>`: a child sent the termination signal and reaped.
 #[cfg(unix)]
 pub fn stop_child(pid: i32) {
     use std::os::raw::c_int;
@@ -1001,7 +1030,7 @@ pub fn stop_child(pid: i32) {
 #[cfg(not(unix))]
 pub fn stop_child(_pid: i32) {}
 
-/// exec < <file>: the open file becomes the standard input.
+/// `exec < <file>`: the open file becomes the standard input.
 #[cfg(unix)]
 pub fn stdin_from(f: &fs::File) -> bool {
     use std::os::fd::AsRawFd;
@@ -1054,7 +1083,7 @@ pub fn stdin_from(_f: &fs::File) -> bool {
     false
 }
 
-/// mktemp <prefix>XXXXXX: a new file only this user reads, its path and its handle.
+/// `mktemp <prefix>XXXXXX`: a new file only this user reads, its path and its handle.
 pub fn mktemp(prefix: &[u8]) -> Option<(Vec<u8>, fs::File)> {
     for _ in 0..100 {
         let p = cat(prefix, &temp_tail());
@@ -1074,7 +1103,7 @@ pub fn mktemp(prefix: &[u8]) -> Option<(Vec<u8>, fs::File)> {
     None
 }
 
-/// mktemp -d <prefix>XXXXXX: a new folder only this user reaches, its path.
+/// `mktemp -d <prefix>XXXXXX`: a new folder only this user reaches, its path.
 pub fn mktemp_dir(prefix: &[u8]) -> Option<Vec<u8>> {
     for _ in 0..100 {
         let p = cat(prefix, &temp_tail());
@@ -1106,6 +1135,8 @@ pub fn shell_pwd() -> Vec<u8> {
     b
 }
 
+/// The shell's working folder for the drawer lookup off unix: the process's physical folder,
+/// since Windows keeps no PWD agreement.
 #[cfg(windows)]
 pub fn shell_pwd() -> Vec<u8> {
     std::env::current_dir()
@@ -1233,6 +1264,8 @@ pub fn root_len(p: &[u8]) -> usize {
     }
 }
 
+/// The length of the path's root: `X:/` and a UNC share's `//server/share/`, the unix twin's
+/// one leading slash, and 0 for a relative path.
 #[cfg(windows)]
 pub fn root_len(p: &[u8]) -> usize {
     if p.first() != Some(&b'/') {
@@ -1317,6 +1350,8 @@ pub fn self_path(argv0: &OsString) -> Vec<u8> {
         .unwrap_or(b)
 }
 
+/// The running program's own path off unix: the process image's path, since an invoked name
+/// is resolved by PATH rather than kept in $0.
 #[cfg(windows)]
 pub fn self_path(_argv0: &OsString) -> Vec<u8> {
     std::env::current_exe()
@@ -1402,7 +1437,7 @@ pub fn shebang(line: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     Some((body[..cut].to_vec(), trim_blanks(&body[cut..]).to_vec()))
 }
 
-/// The program '/usr/bin/env <prog>' names: the first word that is not a NAME=VALUE assignment.
+/// The program `/usr/bin/env <prog>` names: the first word that is not a NAME=VALUE assignment.
 pub fn env_program(arg: &[u8]) -> Option<Vec<u8>> {
     for w in arg
         .split(|&c| c == b' ' || c == b'\t')
@@ -1435,6 +1470,8 @@ const POSIX_TOOLS: &[&[u8]] = &[b"sh", b"bash", b"awk", b"gawk", b"sed", b"env"]
 fn eq_ci(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.eq_ignore_ascii_case(y))
 }
+/// The program a bare name finds on unix: the name itself, since the shell's exec resolves a
+/// bare name on PATH.
 #[cfg(unix)]
 pub fn which(name: &[u8]) -> Option<Found> {
     (!name.is_empty()).then(|| Found {
@@ -1443,6 +1480,9 @@ pub fn which(name: &[u8]) -> Option<Found> {
     })
 }
 
+/// The Windows twin of the program lookup: Git for Windows' usr/bin for a POSIX tool, then
+/// PATH split on the Windows separator with each name tried against PATHEXT, never System32's
+/// WSL launchers.
 #[cfg(windows)]
 pub fn which(name: &[u8]) -> Option<Found> {
     if name.is_empty() {
@@ -1475,6 +1515,8 @@ pub fn which(name: &[u8]) -> Option<Found> {
     None
 }
 
+/// The program lookup on a host with neither unix nor Windows conventions: no bare name is
+/// resolved.
 #[cfg(not(any(unix, windows)))]
 pub fn which(_name: &[u8]) -> Option<Found> {
     None

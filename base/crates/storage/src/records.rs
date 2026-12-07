@@ -16,6 +16,8 @@ pub enum Shape {
     Block,
 }
 
+/// One field of a stored record: its name, its shape, the values a line field carries, and a
+/// block field's body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
     pub name: Vec<u8>,

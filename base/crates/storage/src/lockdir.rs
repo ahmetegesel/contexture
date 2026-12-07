@@ -17,6 +17,8 @@ const GRACE: usize = 10;
 const RELEASE_TRIES: usize = 100;
 const RELEASE_MS: u64 = 5;
 
+/// A lock step's refusal: the holder pid could not be written, or a holder kept the lock
+/// through the whole wait. A printed refusal is the storage layer's [`crate::fail::Refusal`].
 #[derive(Debug, PartialEq, Eq)]
 pub enum Fail {
     /// the lock folder stood but its holder pid could not be written
@@ -107,7 +109,7 @@ fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
 }
 
 /// The lock taken as its writer takes it: a wait of [`POLLS`] polls 0.1 s apart, a dead holder
-/// taken over at once, a pid-less lock given [`GRACE`] polls.
+/// taken over at once, a pid-less lock given `GRACE` polls.
 ///
 /// # Errors
 ///

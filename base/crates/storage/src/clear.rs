@@ -2,9 +2,9 @@
 //! calling convention byte for byte. It reaches one named namespace through the core resolver,
 //! the namespace passed as the store function's argument, so every dispatch gate applies.
 //!
-//!   store-clear count [--driver=<name>] <namespace>            the keys listed, one line
-//!   store-clear namespace [--driver=<name>] <namespace>        deletes every listed key
-//!   store-clear keys [--driver=<name>] <namespace> <key file>  deletes each named key still listed
+//!   store-clear count `[--driver=<name>]` `<namespace>`            the keys listed, one line
+//!   store-clear namespace `[--driver=<name>]` `<namespace>`        deletes every listed key
+//!   store-clear keys `[--driver=<name>]` `<namespace>` `<key file>`  deletes each named key still listed
 //!
 //! The deletes go in store.batch calls of at most 200 delete actions, staged before the first
 //! is sent; a key the namespace no longer lists is skipped. A refusal is one stderr line,
@@ -91,6 +91,8 @@ impl Sc {
     }
 }
 
+/// The store-clear entry: count, namespace, or keys, each through the core resolver under
+/// the namespace it names.
 pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();
