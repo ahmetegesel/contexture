@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::model::{item_text, next_kind, Art, BlockKind, Item, Kind, State};
+use crate::model::{item_text, next_kind, Art, BlockKind, Closer, Item, Kind, State};
 use crate::store::{Fail, Store, Work};
 use crate::text::{b64, escape, q_join};
 
@@ -803,7 +803,13 @@ impl Engine {
         self.append(u, b"journal", BlockKind::Journal, &text, false)
     }
 
-    pub(crate) fn receipt(&mut self, u: &[u8], what: &[u8], base: &[u8]) -> Result<usize, Fail> {
+    pub(crate) fn receipt(
+        &mut self,
+        u: &[u8],
+        what: &[u8],
+        base: &[u8],
+        closers: &[Closer],
+    ) -> Result<usize, Fail> {
         self.want_anchor(u)?;
         let anchor = self.state_of(u).anchor;
         let slug = self.gen_slug(u, b"journal", base);
@@ -813,6 +819,7 @@ impl Engine {
             anchor: Some(anchor),
             what: Some(what.to_vec()),
             thread: Some(b"none".to_vec()),
+            closers: closers.to_vec(),
             ..Default::default()
         };
         self.add_entry(u, &it)?;

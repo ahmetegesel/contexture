@@ -21,27 +21,23 @@ backlog	@task plain-task
 backlog	  STATUS: TODO
 backlog	  OBJECTIVE: "Only an objective"
 backlog	
-backlog	@task done-task
-backlog	  STATUS: DONE
-backlog	  OBJECTIVE: "Completed in the walk"
+backlog	  [DONE] done-task: Completed in the walk
 backlog	
 backlog	@task active-task
 backlog	  STATUS: IN_PROGRESS
 backlog	  OBJECTIVE: "Started in the walk"
+backlog	  read a finished task whole: ctx unit task show verb-u <slug>
 knowledge	@finding VERB_CANON
 knowledge	  REF: "~/entry/2026-09-27-verb-one"
 knowledge	  SUMMARY ::
 knowledge	    a canonical finding
 knowledge	    over two lines
 knowledge	
-knowledge	@finding VERB_OLD
-knowledge	  SUMMARY ::
-knowledge	    the older reading
-knowledge	
 knowledge	@finding VERB_NEW
 knowledge	  SUPERSEDES: VERB_OLD (replaced by the walk)
 knowledge	  SUMMARY ::
 knowledge	    the newer reading
+knowledge	  read a superseded finding whole: ctx unit finding show verb-u <NAME>
 journal	board verb-u: 3 live entries, 3 open tasks
 journal	
 journal	@entry 2026-09-27-done-task-completed

@@ -13,6 +13,7 @@ use super::wire::{self, line, out};
 
 const LINE_TARGET: usize = 500;
 const BYTE_BUDGET: usize = 40960;
+const RECEIPT_COUNT: usize = 3;
 
 pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let Some(first) = args.first() else {
@@ -97,6 +98,7 @@ fn refs_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     }
     let inp = Inputs {
         view: b"refload".to_vec(),
+        receipts: Some(RECEIPT_COUNT),
         ..Inputs::default()
     };
     let r = match wire::view(&a.out, &inp) {
@@ -119,6 +121,9 @@ fn refs_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
 }
 
 fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
+    if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
+        return wire::unknown(b"unit load", flag);
+    }
     if args.len() > 2 {
         return usage();
     }
@@ -152,6 +157,7 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
     let inp = Inputs {
         view: b"load".to_vec(),
         compress: true,
+        receipts: Some(RECEIPT_COUNT),
         ..Inputs::default()
     };
     let r = match wire::view(&a.out, &inp) {
@@ -301,9 +307,9 @@ fn kept_ref(v: &[u8]) -> bool {
             .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
 }
 
-/// The page algorithm: a page never spans sections; within a section it ends before the block
-/// whose addition would pass the line target or the byte budget; a page always holds its first
-/// block whole.
+/// The page algorithm: a page ends only before the block whose addition would pass the line
+/// target or the byte budget, whatever section that block belongs to; a page always holds its
+/// first block whole, and a block never splits across pages.
 fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refstr: &[u8]) -> i32 {
     let mut l: Vec<Vec<u8>> = Vec::new();
     let mut sec: Vec<Vec<u8>> = Vec::new();
@@ -358,19 +364,13 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
     while start <= total {
         let mut end = total;
         for j in start + 1..=total {
-            if sec[j - 1] != sec[start - 1] {
-                end = j - 1;
-                break;
-            }
-        }
-        for j in start + 1..=end {
             if !block[j - 1] {
                 continue;
             }
             let pl = j - start;
             let pb = cum[j - 1] - cum[start - 1];
             let mut k = j + 1;
-            while k <= end && !block[k - 1] {
+            while k <= total && !block[k - 1] {
                 k += 1;
             }
             let bl = k - j;
@@ -396,13 +396,15 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
         ]));
         return 1;
     }
+    let page_of = |line: usize| -> usize {
+        (1..=npages)
+            .find(|&pi| line >= pstart[pi - 1] && line <= pend[pi - 1])
+            .unwrap_or(0)
+    };
     let map = |out: &mut Vec<u8>| {
         for s in &seclist {
-            let pf = (1..=npages).find(|&pi| &psec[pi - 1] == s).unwrap_or(0);
-            let pl = (1..=npages)
-                .rev()
-                .find(|&pi| &psec[pi - 1] == s)
-                .unwrap_or(0);
+            let pf = page_of(secstart[s]);
+            let pl = page_of(secend[s]);
             let span = if pf == pl {
                 format!("page {}", pf)
             } else {
@@ -421,27 +423,15 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
         }
     };
     let header = |out: &mut Vec<u8>, form: &[u8]| {
-        let ps = pstart[page - 1];
-        let mut label = sec[ps - 1].clone();
-        if secstart[&label] != ps {
-            let text = &l[ps - 1];
-            let mut w = text
-                .split(|&c| c == b' ' || c == b'\t')
-                .filter(|w| !w.is_empty());
-            label = wire::cat(&[
-                w.next().unwrap_or_default(),
-                b" ",
-                w.next().unwrap_or_default(),
-            ]);
-        }
+        let section = text(&psec[page - 1]);
         out.extend_from_slice(
             format!(
                 "[load {} | {} | page {}/{} | from {}]\n",
                 text(form),
-                text(&psec[page - 1]),
+                section,
                 page,
                 npages,
-                text(&label)
+                section
             )
             .as_bytes(),
         );

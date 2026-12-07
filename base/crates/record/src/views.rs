@@ -172,6 +172,10 @@ pub struct Inputs {
     pub has_repo: bool,
     /// The storage descriptor's search mode names, comma joined, for the diagnose view.
     pub modes: Vec<u8>,
+    /// The load's completion-receipt count: `None` keeps every live entry whole (the board);
+    /// `Some(n)` renders the newest n finished tasks' latest receipts whole and the rest as one
+    /// line.
+    pub receipts: Option<usize>,
 }
 
 /// The rendered run: its stdout, the warnings it printed, and its exit code.
@@ -635,6 +639,35 @@ impl Renderer<'_> {
 
     // ---- the board ----
 
+    /// A live entry that is a completion receipt: its WHAT is one line
+    /// `backlog/<task-slug>: DONE (<evidence>)`. Answers the task slug in the WHAT; the entry
+    /// slug's suffix is never consulted.
+    fn receipt_of(&self, p: &[u8]) -> Option<Vec<u8>> {
+        if !self.f.nul(&kid(p, b"closed_by")) && self.f.num(&kid(p, b"closed_by")) != b"0" {
+            return None;
+        }
+        let what = self.f.sv(&kid(p, b"what"));
+        if what.contains(&b'\n') {
+            return None;
+        }
+        let rest = what.strip_prefix(b"backlog/")?;
+        let at = rest.windows(8).position(|w| w == b": DONE (")?;
+        if at == 0 || !what.ends_with(b")") {
+            return None;
+        }
+        Some(rest[..at].to_vec())
+    }
+
+    /// The fixed head of a completion receipt's WHAT, `backlog/<task-slug>: DONE`, cut at the
+    /// first `: DONE` after the task slug, never by a length; the evidence stays out of the line.
+    fn receipt_head(&self, p: &[u8]) -> Vec<u8> {
+        let what = self.f.sv(&kid(p, b"what"));
+        match what.windows(6).position(|w| w == b": DONE") {
+            Some(at) => what[..at + 6].to_vec(),
+            None => what,
+        }
+    }
+
     fn v_board(&mut self, p: &[u8]) {
         let u = self.f.sv(&kid(p, b"unit"));
         let live = self.f.nn(&kid(p, b"live"));
@@ -680,9 +713,50 @@ impl Renderer<'_> {
         }
         if live > 0 {
             self.line(b"");
+            let keep = self.inp.receipts;
+            let mut whole = BTreeSet::new();
+            if let Some(n) = keep {
+                let mut latest: HashMap<Vec<u8>, usize> = HashMap::new();
+                for i in 1..=live {
+                    if let Some(slug) = self.receipt_of(&idx(&kid(p, b"live"), i)) {
+                        latest.insert(slug, i);
+                    }
+                }
+                let mut pos: Vec<usize> = latest.into_values().collect();
+                pos.sort_unstable_by(|a, b| b.cmp(a));
+                whole.extend(pos.into_iter().take(n));
+            }
+            let mut older = 0usize;
             for i in 1..=live {
-                let t = self.span(&idx(&kid(p, b"live"), i), b"entry");
-                self.putl(&t);
+                let ip = idx(&kid(p, b"live"), i);
+                let t = self.span(&ip, b"entry");
+                let receipt = self.receipt_of(&ip);
+                let mut text = t;
+                if keep.is_some() && receipt.is_some() && !whole.contains(&i) {
+                    let sep: &[u8] = if text.ends_with(b"\n\n") {
+                        b"\n\n"
+                    } else {
+                        b"\n"
+                    };
+                    text = cat!(
+                        b"  [",
+                        &self.f.sv(&kid(&ip, b"anchor")),
+                        b"] ",
+                        &self.f.sv(&kid(&ip, b"slug")),
+                        b": ",
+                        &self.receipt_head(&ip),
+                        sep
+                    );
+                    older += 1;
+                }
+                self.putl(&text);
+            }
+            if older > 0 {
+                self.line(&cat!(
+                    b"  read an older completion receipt whole: ctx unit entry show ",
+                    &u,
+                    b" <slug>"
+                ));
             }
         }
         if tasks > 0 {
@@ -714,7 +788,29 @@ impl Renderer<'_> {
 
     // ---- the load ----
 
-    fn done_compact(&self, text: &[u8]) -> Vec<u8> {
+    fn done_line(&self, p: &[u8], span: &[u8]) -> Option<Vec<u8>> {
+        if self.f.sv(&kid(p, b"status")) != b"DONE" || !self.f.nul(&kid(p, b"head_text")) {
+            return None;
+        }
+        let objective = self.f.sv(&kid(p, b"objective"));
+        if objective.contains(&b'\n') {
+            return None;
+        }
+        let sep: &[u8] = if span.ends_with(b"\n\n") {
+            b"\n\n"
+        } else {
+            b"\n"
+        };
+        Some(cat!(
+            b"  [DONE] ",
+            &self.f.sv(&kid(p, b"slug")),
+            b": ",
+            &objective,
+            sep
+        ))
+    }
+
+    fn done_block(&self, text: &[u8]) -> Vec<u8> {
         let mut b: Vec<&[u8]> = text.split(|&c| c == b'\n').collect();
         if b.last().is_some_and(|l| l.is_empty()) {
             b.pop();
@@ -795,6 +891,7 @@ impl Renderer<'_> {
             return;
         }
         let mut any = false;
+        let mut done = 0usize;
         let t = self.f.sv(&kid(p, b"preamble"));
         if !t.is_empty() {
             self.putl(&t);
@@ -805,12 +902,25 @@ impl Renderer<'_> {
             let k = self.kind(&ip, b"task");
             let mut t = self.span(&ip, &k);
             if k == b"task" {
-                t = self.done_compact(&t);
+                t = match self.done_line(&ip, &t) {
+                    Some(line) => {
+                        done += 1;
+                        line
+                    }
+                    None => self.done_block(&t),
+                };
             }
             if !t.is_empty() {
                 self.putl(&t);
                 any = true;
             }
+        }
+        if done > 0 {
+            self.line(&cat!(
+                b"  read a finished task whole: ctx unit task show ",
+                u,
+                b" <slug>"
+            ));
         }
         if !any {
             self.line(b"(empty backlog)");
@@ -829,15 +939,29 @@ impl Renderer<'_> {
             self.putl(&t);
             any = true;
         }
+        let mut left_out = 0usize;
         for i in 1..=self.f.nn(&kid(p, b"findings")) {
             let ip = idx(&kid(p, b"findings"), i);
-            let t = self.span(&ip, &self.kind(&ip, b"finding"));
+            let kind = self.kind(&ip, b"finding");
+            // `active` is the finding list's shared predicate, serialized by finding_json;
+            // an opaque item carries none and is never a finding left out.
+            if kind == b"finding" && !self.f.bv(&kid(&ip, b"active")) {
+                left_out += 1;
+                continue;
+            }
+            let t = self.span(&ip, &kind);
             if !t.is_empty() {
                 self.putl(&t);
                 any = true;
             }
         }
-        if !any {
+        if left_out > 0 {
+            self.line(&cat!(
+                b"  read a superseded finding whole: ctx unit finding show ",
+                u,
+                b" <NAME>"
+            ));
+        } else if !any {
             self.line(b"(empty knowledge)");
         }
     }
