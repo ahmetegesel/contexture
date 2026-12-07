@@ -195,10 +195,11 @@ if (-not $onWindows) {
   Stop-Install 1 'install.ps1 is the Windows machine installer; on macOS or Linux run install.sh'
 }
 
-# the triple: CTX_PLATFORM first, checked against the two shipped Windows triples, else the native
-# architecture: PROCESSOR_ARCHITEW6432 when the process is emulated (an x64 PowerShell on an
-# arm64 host, where RuntimeInformation::OSArchitecture can report the emulated X64), else the OS
-# architecture, else PROCESSOR_ARCHITECTURE
+# the triple: CTX_PLATFORM first, checked against the two shipped Windows triples, else the OS's
+# native architecture: the machine environment's PROCESSOR_ARCHITECTURE (an x64 PowerShell on an
+# arm64 host reads AMD64 in the process environment and ARM64 from the machine, and .NET
+# Framework's OSArchitecture can report the emulated X64 there), then the process's
+# PROCESSOR_ARCHITEW6432, then OSArchitecture, then PROCESSOR_ARCHITECTURE
 $triple = ''
 if ($env:CTX_PLATFORM) {
   switch ($env:CTX_PLATFORM.ToLowerInvariant()) {
@@ -211,7 +212,10 @@ if ($env:CTX_PLATFORM) {
 }
 if (-not $triple) {
   $arch = ''
-  if ($env:PROCESSOR_ARCHITEW6432) {
+  $machineArch = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine')
+  if ($machineArch) {
+    $arch = $machineArch
+  } elseif ($env:PROCESSOR_ARCHITEW6432) {
     $arch = $env:PROCESSOR_ARCHITEW6432
   } else {
     try {
