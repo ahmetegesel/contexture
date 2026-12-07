@@ -56,6 +56,8 @@ pub struct Store {
     pub ns: Vec<u8>,
     pub root: Vec<u8>,
     resolver: Option<Vec<u8>>,
+    /// The warning the last store call relayed, extended when a read comes from the deprecated
+    /// fallback root; a caller clears it before a read it judges.
     pub notice: std::cell::RefCell<Vec<u8>>,
 }
 
