@@ -532,6 +532,7 @@ write	cache	base/crates/engine/src/package/cache.rs	the cache's version folder	i
 write	cache	base/crates/engine/src/package/cache.rs	the extracted tree moved into the cache	match std::fs::rename(path_of(&out), path_of(&tree)) {
 write	cache	base/crates/engine/src/package/cache.rs	the catalog list file under its source and exact commit, written once its folder stands	mkdir_p(dir) && std::fs::write(path_of(&p), bytes).is_ok()
 launch	tool	base/crates/engine/src/package/cache.rs	the host's curl, wget, tar, or unzip runs the archive step it names	let mut c = Command::new(path_of(program));
+write	cache	base/crates/engine/src/package/cache.rs	the ref-commit record under the source's refs leaf, written once its folder stands	mkdir_p(dir) && std::fs::write(path_of(&p), commit).is_ok()
 write	cache	base/crates/engine/src/package/git.rs	the cache's scratch folder under the cache root	if !mkdir_p(&q(&[&cache, b"/tmp"])) {
 write	cache	base/crates/engine/src/package/git.rs	the git source's per-run staging folder	let stage = mktemp_dir(&q(&[&cache, b"/tmp/git.", pid.as_bytes(), b"."])).ok_or_else(|| {
 write	cache	base/crates/engine/src/package/git.rs	the staging folder removed after its clone lands	remove_tree(&stage);
