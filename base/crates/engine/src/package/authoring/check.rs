@@ -371,6 +371,17 @@ fn allowed(p: &[u8], roots: &[Vec<u8>]) -> bool {
             .any(|r| p == r || p.starts_with(&q(&[r, b"/"])))
 }
 
+/// Whether a host '# binary:' line installs this module program: the line's installed path,
+/// relative to .contexture/extensions, is the module part's own folder plus the program. Such a
+/// program is absent from the source module tree by design and arrives at install, so the
+/// declared files row reads the line, never the source tree alone.
+fn binary_installs(part: &[u8], program: &[u8], m: &Manifest, triple: &[u8]) -> bool {
+    let rel = q(&[part, b"/", program]);
+    m.binaries
+        .iter()
+        .any(|b| b.platform == triple && b.installed == rel)
+}
+
 fn installed(ws: &[u8]) -> Vec<Live> {
     let root = under(ws, b".contexture/extensions/modules");
     let mut out: Vec<Live> = Vec::new();
@@ -1021,6 +1032,12 @@ pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         }
     };
     let ext = q(&[&full, b"/.contexture/extensions"]);
+    let asked = env_bytes("CTX_PLATFORM");
+    let triple = if asked.is_empty() {
+        needs::triple().to_vec()
+    } else {
+        asked
+    };
     let mut parts: Vec<Part<'_>> = Vec::new();
     for (kind, rel) in &m.parts {
         let abs = q(&[&ext, b"/", rel]);
@@ -1088,8 +1105,12 @@ pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
             continue;
         }
         if let Some(Ok(pm)) = &p.module {
+            let present = |program: &[u8]| {
+                is_file(&q(&[&p.abs, b"/", program]))
+                    || binary_installs(p.rel, program, &m, &triple)
+            };
             for c in &pm.commands {
-                if c.program.contains(&b'/') && !is_file(&q(&[&p.abs, b"/", &c.program])) {
+                if c.program.contains(&b'/') && !present(&c.program) {
                     file_defects.push(q(&[
                         b"the command '",
                         &c.name,
@@ -1100,7 +1121,7 @@ pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
                 }
             }
             for h in &pm.hooks {
-                if h.program.contains(&b'/') && !is_file(&q(&[&p.abs, b"/", &h.program])) {
+                if h.program.contains(&b'/') && !present(&h.program) {
                     file_defects.push(q(&[
                         b"the hook '",
                         &h.point,
@@ -1111,7 +1132,7 @@ pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
                 }
             }
             for f in &pm.filters {
-                if f.program.contains(&b'/') && !is_file(&q(&[&p.abs, b"/", &f.program])) {
+                if f.program.contains(&b'/') && !present(&f.program) {
                     file_defects.push(q(&[
                         b"the filter '",
                         &f.name,
@@ -1164,35 +1185,37 @@ pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
     for a in needs::resolve(&m.needs, &probe).iter().filter(|a| !a.met) {
         need_defects.push(needs::unmet(a));
     }
-    let asked = env_bytes("CTX_PLATFORM");
-    let triple = if asked.is_empty() {
-        needs::triple().to_vec()
-    } else {
-        asked
-    };
-    for b in &m.binaries {
-        if !is_file(&q(&[&full, b"/", &b.file])) {
+    if !m.binaries.is_empty() {
+        let host: Vec<&manifest::Binary> =
+            m.binaries.iter().filter(|b| b.platform == triple).collect();
+        if host.is_empty() {
+            let mut platforms: Vec<&[u8]> = Vec::new();
+            for b in &m.binaries {
+                if !platforms.contains(&b.platform.as_slice()) {
+                    platforms.push(&b.platform);
+                }
+            }
             need_defects.push(q(&[
-                b"the binary file '",
-                &b.file,
-                b"' is missing from the extension folder",
+                b"the extension ships no binary for ",
+                &triple,
+                b" (its # binary: lines name ",
+                &platforms.join(&b", "[..]),
+                b")",
             ]));
-        }
-    }
-    if !m.binaries.is_empty() && !m.binaries.iter().any(|b| b.platform == triple) {
-        let mut platforms: Vec<&[u8]> = Vec::new();
-        for b in &m.binaries {
-            if !platforms.contains(&b.platform.as_slice()) {
-                platforms.push(&b.platform);
+        } else {
+            // Only the host's lines land here: another triple's source is not read at this
+            // install, so its absence is not this host's defect, and a fresh source folder
+            // built per platform carries no other triple's file until the build makes it.
+            for b in host {
+                if !is_file(&q(&[&full, b"/", &b.file])) {
+                    need_defects.push(q(&[
+                        b"the binary file '",
+                        &b.file,
+                        b"' is missing from the extension folder",
+                    ]));
+                }
             }
         }
-        need_defects.push(q(&[
-            b"the extension ships no binary for ",
-            &triple,
-            b" (its # binary: lines name ",
-            &platforms.join(&b", "[..]),
-            b")",
-        ]));
     }
     rows.push(Row {
         name: b"needs and binaries",
