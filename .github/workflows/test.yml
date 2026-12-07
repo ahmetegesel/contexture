@@ -1,12 +1,12 @@
 # the hosted test legs, on each push to main or unit/portable-runtime and on each pull request: on
 # macOS and Linux, ctx built and the whole suite run (fmt, clippy, cargo test, then every vitest
-# project); on Windows, fmt, clippy, a release build, cargo test, the native core's vitest projects
-# as four steps over the same 14 projects (bun run test:windows:unit-verbs for unit-verbs alone,
-# test:windows:a for the rest of group A, test:windows:unit-record for unit-record alone, then
-# test:windows:b for the rest of group B), unit-verbs 120 minutes, the rest of group A 60,
-# unit-record 120 and the rest of group B 120, with every POSIX-only case skipped by name, the archive assembled,
-# the bare asset placed, the machine smoke run, and install.ps1 proven on a local assets folder
-# and a file:// release mirror. They inform and never gate a release, the
+# project); on Windows, fmt, clippy, a release build and cargo test in two shards per triple, the
+# native core's 14 projects split so shard one runs bun run test:windows:unit-verbs (unit-verbs
+# alone) then test:windows:a (the rest of group A), and shard two runs test:windows:unit-record
+# (unit-record alone) then test:windows:b (the rest of group B) and then assembles the archive,
+# places the bare asset, runs the machine smoke and proves install.ps1 on a local assets folder
+# and a file:// release mirror; every POSIX-only case skipped by name, the steps bounded at 30,
+# 10, 20 and 18 minutes inside a 45-minute job. They inform and never gate a release, the
 # release gate staying bun run test:prerelease on the staged payload, and the release workflow
 # gating its Windows upload on the same cargo test and machine smoke
 name: test
@@ -62,17 +62,25 @@ jobs:
         run: bunx vitest run
 
   windows:
-    name: windows ${{ matrix.triple }} cargo and the native core suite
+    name: windows ${{ matrix.triple }} shard ${{ matrix.shard }} cargo and the native core suite
     strategy:
       fail-fast: false
       matrix:
         include:
           - triple: x86_64-pc-windows-msvc
             runner: windows-latest
+            shard: 1
+          - triple: x86_64-pc-windows-msvc
+            runner: windows-latest
+            shard: 2
           - triple: aarch64-pc-windows-msvc
             runner: windows-11-arm
+            shard: 1
+          - triple: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+            shard: 2
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 480
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -121,44 +129,53 @@ jobs:
       # every project runs one test per file on Windows (tests/vitest.config.mts): at 06e7898e the
       # 16-way in-file pool left no headroom for the x64 host swing and group B crossed on 16 tests
       # in 10 files, 2,961 s against d65b9664's 754.94 s on the same 1,492 cases, every failure a
-      # timeout. The steps are deliberately generous, one long green run over tight rounds:
-      # unit-verbs alone 120, the rest of group A 60, unit-record alone 120 and the rest of group B
-      # 120, and the job's 480 is their sum plus the cargo and PowerShell steps, so each step times
-      # out by its own name before the job.
+      # timeout. The measured wall (run 47895869641 at 4ae0f0c9) was 55.9 minutes, unit-verbs
+      # binding at 22.1, so each triple runs two shards: shard one unit-verbs alone 30 and the rest
+      # of group A 10, shard two unit-record alone 20 and the rest of group B 18, inside a
+      # 45-minute job that bounds the shard wall; the measured shard walls are 28.5 and 29.2
+      # minutes, so every step keeps at least 26 percent margin. The archive, the bare asset, the
+      # smoke and the PowerShell step run on shard two alone, so they never race one dist name.
       # The four groups' union is the 14 exactly, pinned by the governance workflows census;
       # the local test:windows selection is unchanged.
       - name: the native core's vitest projects, unit-verbs alone
+        if: matrix.shard == 1
         working-directory: tests
         run: bun run test:windows:unit-verbs
         env:
           # the fixture driver is the POSIX shell driver copied into the suite: the Windows leg
           # selects posix alone and the fixture halves skip by name with their reason
           VITEST_DRIVERS: posix
-        timeout-minutes: 120
+        timeout-minutes: 30
       - name: the native core's vitest projects, the rest of group A
+        if: matrix.shard == 1
         working-directory: tests
         run: bun run test:windows:a
         env:
           VITEST_DRIVERS: posix
-        timeout-minutes: 60
+        timeout-minutes: 10
       - name: the native core's vitest projects, unit-record alone
+        if: matrix.shard == 2
         working-directory: tests
         run: bun run test:windows:unit-record
         env:
           VITEST_DRIVERS: posix
-        timeout-minutes: 120
+        timeout-minutes: 20
       - name: the native core's vitest projects, the rest of group B
+        if: matrix.shard == 2
         working-directory: tests
         run: bun run test:windows:b
         env:
           VITEST_DRIVERS: posix
-        timeout-minutes: 120
+        timeout-minutes: 18
       - name: assemble the archive
+        if: matrix.shard == 2
         working-directory: tests
         run: bun run release:archive ${{ matrix.triple }} ../target/release/ctx.exe ../dist
       - name: place the bare binary beside the archive
+        if: matrix.shard == 2
         run: cp target/release/ctx.exe "dist/contexture-${{ matrix.triple }}.exe"
       - name: smoke the machine installer
+        if: matrix.shard == 2
         working-directory: tests
         run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.exe
       # the Windows twin: install.ps1 places ctx.exe from the bare asset with its checksum
@@ -168,6 +185,7 @@ jobs:
       # v0.91.0, so the hand off's refusal is today's proof; a successful init keeps the same lines
       # and the step accepts it.
       - name: the PowerShell installer, its checksum, and the init hand off
+        if: matrix.shard == 2
         timeout-minutes: 10
         run: |
           set -euo pipefail

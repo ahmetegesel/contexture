@@ -18,7 +18,7 @@ type Job = {
   permissions?: Record<string, string>;
   env?: Record<string, string>;
   defaults?: { run?: { shell?: string } };
-  strategy?: { matrix?: { include?: Record<string, string>[]; os?: string[] } };
+  strategy?: { matrix?: { include?: Record<string, string | number>[]; os?: string[] } };
   steps?: Step[];
 };
 type Workflow = { on?: Record<string, Record<string, unknown> | null>; permissions?: Record<string, string>; jobs?: Record<string, Job> };
@@ -63,9 +63,9 @@ const RUNNER: Record<string, RegExp> = {
 
 function platforms(w: Workflow): string[] {
   const legs = w.jobs?.build?.strategy?.matrix?.include ?? [];
-  const named = legs.map((l) => l.triple ?? '');
+  const named = legs.map((l) => String(l.triple ?? ''));
   const out = [...named].sort().join(' ') === [...UNIX_TRIPLES].sort().join(' ') ? [] : [`the build legs ${named.join(' ')} are not the unix triples`];
-  for (const l of legs) if (!RUNNER[l.triple ?? '']?.test(l.runner ?? '')) out.push(`${l.triple} builds on ${l.runner}`);
+  for (const l of legs) if (!RUNNER[String(l.triple ?? '')]?.test(String(l.runner ?? ''))) out.push(`${l.triple} builds on ${l.runner}`);
   if (w.jobs?.build?.['runs-on'] !== '${{ matrix.runner }}') out.push('the build job runs on another runner than its leg names');
   return out;
 }
@@ -80,9 +80,9 @@ function windowsGate(w: Workflow): string[] {
   if (job['runs-on'] !== '${{ matrix.runner }}') out.push('the windows job runs on another runner than its leg names');
   if (job.defaults?.run?.shell !== 'bash') out.push('the windows job shell is not bash');
   const rows = job.strategy?.matrix?.include ?? [];
-  const named = rows.map((l) => l.triple ?? '');
+  const named = rows.map((l) => String(l.triple ?? ''));
   if ([...named].sort().join(' ') !== [...WINDOWS_TRIPLES].sort().join(' ')) out.push(`the windows legs ${named.join(' ')} are not the Windows triples`);
-  for (const l of rows) if (!RUNNER[l.triple ?? '']?.test(l.runner ?? '')) out.push(`${l.triple} builds on ${l.runner}`);
+  for (const l of rows) if (!RUNNER[String(l.triple ?? '')]?.test(String(l.runner ?? ''))) out.push(`${l.triple} builds on ${l.runner}`);
   const r = runs(job);
   const test = r.findIndex((s) => s.startsWith('cargo test --locked'));
   const build = r.findIndex((s) => s.startsWith('cargo build --release --locked'));
@@ -197,7 +197,7 @@ function legs(w: Workflow): string[] {
   if (!win) out.push('no Windows leg runs');
   else {
     if (win['runs-on'] !== '${{ matrix.runner }}') out.push('the Windows leg runs on another runner than its leg names');
-    const named = (win.strategy?.matrix?.include ?? []).map((l) => l.triple ?? '');
+    const named = [...new Set((win.strategy?.matrix?.include ?? []).map((l) => String(l.triple ?? '')))];
     if ([...named].sort().join(' ') !== [...WINDOWS_TRIPLES].sort().join(' ')) out.push(`the Windows legs ${named.join(' ')} are not the Windows triples`);
     const wr = runs(win);
     if (!wr.some((s) => s.startsWith('cargo test --locked'))) out.push('the Windows leg runs no cargo test');
@@ -209,14 +209,15 @@ function legs(w: Workflow): string[] {
   return out;
 }
 
-// the Windows vitest split: the 14 native-core projects in four steps, and every project runs one
-// test per file at a time on Windows (tests/vitest.config.mts): at 06e7898e the 16-way in-file
-// pool left no headroom for the x64 host swing and group B crossed on 16 tests in 10 files,
-// 2,961 s against d65b9664's 754.94 s on the same 1,492 cases, every failure a timeout at the
-// 180 s child or 240 s test bound. The bounds are deliberately generous, one long green run over
-// tight rounds: unit-verbs 120, the rest of group A 60, unit-record 120 and the rest of group B
-// 120, the job 480 the four steps' sum plus the cargo and PowerShell steps; the
-// local test:windows selection unchanged and the groups' union exact
+// the Windows vitest split: the 14 native-core projects in four scripts over two shards, and every
+// project runs one test per file at a time on Windows (tests/vitest.config.mts): at 06e7898e the
+// 16-way in-file pool left no headroom for the x64 host swing and group B crossed on 16 tests in
+// 10 files, 2,961 s against d65b9664's 754.94 s on the same 1,492 cases, every failure a timeout
+// at the 180 s child or 240 s test bound. The measured wall (run 47895869641 at 4ae0f0c9) was
+// 55.9 minutes, unit-verbs binding at 22.1, so each triple runs two shards: shard one
+// unit-verbs plus the rest of group A at 30 and 10 minutes, shard two unit-record plus the rest
+// of group B at 20 and 18, the job 45; the archive, the bare asset, the smoke and the PowerShell
+// step ride shard two alone, and the local test:windows selection is unchanged
 const WIN_PROJECTS = ['harness', 'drivers', 'unit-record', 'unit-verbs', 'governance', 'filters', 'engine', 'hooks', 'laws', 'packages', 'base', 'store-module', 'integration', 'driver-smoke'];
 const WIN_GROUPS: Readonly<Record<string, readonly string[]>> = {
   'test:windows:unit-verbs': ['unit-verbs'],
@@ -225,12 +226,17 @@ const WIN_GROUPS: Readonly<Record<string, readonly string[]>> = {
   'test:windows:b': ['governance', 'engine', 'packages', 'store-module', 'integration', 'driver-smoke'],
 };
 const WIN_STEP_MINUTES: Readonly<Record<string, number>> = {
-  'test:windows:unit-verbs': 120,
-  'test:windows:a': 60,
-  'test:windows:unit-record': 120,
-  'test:windows:b': 120,
+  'test:windows:unit-verbs': 30,
+  'test:windows:a': 10,
+  'test:windows:unit-record': 20,
+  'test:windows:b': 18,
 };
-const WIN_JOB_MINUTES = 480;
+const WIN_SHARDS: Readonly<Record<number, readonly string[]>> = {
+  1: ['test:windows:unit-verbs', 'test:windows:a'],
+  2: ['test:windows:unit-record', 'test:windows:b'],
+};
+const WIN_AFTER_SHARD = 2;
+const WIN_JOB_MINUTES = 45;
 
 function windowsScripts(): Record<string, string> {
   return (JSON.parse(text(join(ROOT, 'tests/package.json'))) as { scripts?: Record<string, string> }).scripts ?? {};
@@ -267,28 +273,80 @@ function windowsSplit(w: Workflow, s: Record<string, string> = windowsScripts())
   if (union.length !== WIN_PROJECTS.length || missing.length > 0 || extra.length > 0) {
     out.push(`the groups' union is not the 14: ${union.length} slots, missing ${missing.join(', ') || 'none'}, extra ${extra.join(', ') || 'none'}`);
   }
+  const shardScripts = Object.values(WIN_SHARDS).flat();
+  for (const name of names) {
+    const at = shardScripts.filter((x) => x === name).length;
+    if (at !== 1) out.push(`the four split scripts must run in exactly one shard: ${name} runs in ${at}`);
+  }
+  const strayShard = shardScripts.filter((x) => !names.includes(x));
+  if (strayShard.length > 0) out.push(`the shards name ${strayShard.join(', ')} outside the split scripts`);
+  const shardUnion = Object.values(WIN_SHARDS).flatMap((list) => list.flatMap((name) => projectSelection(s[name] ?? '')));
+  const shardMissing = WIN_PROJECTS.filter((p) => !shardUnion.includes(p));
+  const shardExtra = [...new Set(shardUnion.filter((p) => !WIN_PROJECTS.includes(p)))];
+  if (shardMissing.length > 0 || shardExtra.length > 0) out.push(`the shards' union is not the 14: missing ${shardMissing.join(', ') || 'none'}, extra ${shardExtra.join(', ') || 'none'}`);
+
   const job = w.jobs?.windows;
   const all = steps(job);
   if (job?.['timeout-minutes'] !== WIN_JOB_MINUTES) out.push(`the Windows job's timeout is ${job?.['timeout-minutes'] ?? 'unset'}, not ${WIN_JOB_MINUTES}`);
+  const rows = job?.strategy?.matrix?.include ?? [];
+  const seen: string[] = [];
+  for (const row of rows) {
+    const triple = String(row.triple ?? '');
+    const shard = Number(row.shard);
+    if (!WINDOWS_TRIPLES.includes(triple)) out.push(`the Windows matrix names ${triple} outside the Windows triples`);
+    else if (!(shard in WIN_SHARDS)) out.push(`the Windows matrix names shard ${row.shard} for ${triple}`);
+    else {
+      const key = `${triple} shard ${shard}`;
+      if (seen.includes(key)) out.push(`the Windows matrix repeats ${key}`);
+      seen.push(key);
+      if (!RUNNER[triple]?.test(String(row.runner ?? ''))) out.push(`${triple} shard ${shard} runs on ${row.runner}`);
+    }
+  }
+  const wantRows = WINDOWS_TRIPLES.length * Object.keys(WIN_SHARDS).length;
+  if (seen.length !== wantRows) out.push(`the Windows matrix carries ${seen.length} valid rows, not ${wantRows}`);
+  for (const triple of WINDOWS_TRIPLES) for (const shard of Object.keys(WIN_SHARDS)) {
+    if (!seen.includes(`${triple} shard ${shard}`)) out.push(`the Windows matrix misses ${triple} shard ${shard}`);
+  }
   const build = all.findIndex((x) => x.run?.includes('bun run build:native'));
   const archive = all.findIndex((x) => x.run?.includes('bun run release:archive'));
   const vitest = all.filter((x) => /(^|\s)test:windows/.test(x.run ?? ''));
   if (vitest.length !== names.length) out.push(`the Windows job runs ${vitest.length} vitest steps, not ${names.length}`);
-  const order: number[] = [];
-  for (const name of names) {
-    const at = all.findIndex((x) => x.run === `bun run ${name}`);
-    if (at < 0) {
-      out.push(`the Windows job runs no ${name} step`);
+  for (const [shard, list] of Object.entries(WIN_SHARDS)) {
+    let last = -1;
+    for (const name of list) {
+      const at = all.findIndex((x) => x.run === `bun run ${name}`);
+      if (at < 0) {
+        out.push(`the Windows job runs no ${name} step`);
+        continue;
+      }
+      const step = all[at]!;
+      if (step.if !== `matrix.shard == ${shard}`) out.push(`the ${name} step does not run on shard ${shard} alone`);
+      if (step['timeout-minutes'] !== WIN_STEP_MINUTES[name]) out.push(`the ${name} step's timeout is ${step['timeout-minutes'] ?? 'unset'}, not ${WIN_STEP_MINUTES[name]}`);
+      if (step.env?.VITEST_DRIVERS !== 'posix') out.push(`the ${name} step does not select VITEST_DRIVERS=posix`);
+      if (build >= 0 && at < build) out.push(`the ${name} step runs before the binary is built and placed`);
+      if (archive >= 0 && at > archive) out.push(`the ${name} step runs after the archive is assembled`);
+      if (last >= 0 && at < last) out.push(`the shard ${shard} steps are out of order: ${list.join(', ')}`);
+      last = at;
+    }
+  }
+  const tails: readonly (readonly [string, string])[] = [
+    ['the archive', 'bun run release:archive'],
+    ['the bare asset', 'cp target/release/ctx.exe'],
+    ['the smoke', 'bun run smoke:archive'],
+    ['the PowerShell installer', 'install.ps1'],
+  ];
+  let tailAt = -1;
+  for (const [label, needle] of tails) {
+    const hits = all.filter((x) => x.run?.includes(needle));
+    if (hits.length !== 1) {
+      out.push(`the Windows job runs ${label} ${hits.length} times, not once`);
       continue;
     }
-    order.push(at);
-    const step = all[at]!;
-    if (step['timeout-minutes'] !== WIN_STEP_MINUTES[name]) out.push(`the ${name} step's timeout is ${step['timeout-minutes'] ?? 'unset'}, not ${WIN_STEP_MINUTES[name]}`);
-    if (step.env?.VITEST_DRIVERS !== 'posix') out.push(`the ${name} step does not select VITEST_DRIVERS=posix`);
-    if (build >= 0 && at < build) out.push(`the ${name} step runs before the binary is built and placed`);
-    if (archive >= 0 && at > archive) out.push(`the ${name} step runs after the archive is assembled`);
+    const at = all.indexOf(hits[0]!);
+    if (hits[0]!.if !== `matrix.shard == ${WIN_AFTER_SHARD}`) out.push(`${label} does not run on shard ${WIN_AFTER_SHARD} alone`);
+    if (tailAt >= 0 && at < tailAt) out.push('the Windows tail steps are out of order: the archive, the bare asset, the smoke, the PowerShell installer');
+    tailAt = Math.max(tailAt, at);
   }
-  if (order.some((at, i) => i > 0 && at < order[i - 1]!)) out.push(`the Windows vitest steps are out of order: ${names.join(', ')}`);
   return out;
 }
 
@@ -494,11 +552,11 @@ describe.concurrent('the hosted test workflow', () => {
     expect(legs(plant(w, (c) => (c.jobs!.suite!.steps = steps(c.jobs!.suite).filter((s) => !s.run?.includes('vitest')))))).not.toEqual([]);
   });
 
-  it('splits the Windows native core suite into four steps, unit-verbs 120 minutes, the rest of A 60, unit-record 120 and the rest of B 120, their union the 14 exactly, the job 480, the local selection unchanged', () => {
+  it('splits the Windows native core suite into two shards per triple, unit-verbs 30 minutes and the rest of A 10 on shard one, unit-record 20 and the rest of B 18 on shard two, their union the 14 exactly, the archive, bare asset, smoke and PowerShell installer on shard two alone, the job 45, the local selection unchanged', () => {
     expect(windowsSplit(w)).toEqual([]);
   });
 
-  it('null check: a dropped or duplicated project, a lost local project, an extra group, a missing or extra step, a changed timeout, job bound, env or order read red', () => {
+  it('null check: a dropped or duplicated project, a lost local project, an extra group, a missing, duplicated or extra step, a changed shard, timeout, job bound, matrix row, tail or order read red', () => {
     const s = windowsScripts();
     expect(windowsSplit(w, { ...s, 'test:windows:unit-verbs': '' })).not.toEqual([]);
     expect(windowsSplit(w, { ...s, 'test:windows:a': `${s['test:windows:a'] ?? ''} --project unit-verbs` })).not.toEqual([]);
@@ -515,12 +573,14 @@ describe.concurrent('the hosted test workflow', () => {
         }),
       ),
     ).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:a')!['timeout-minutes'] = 44)))).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-verbs')!['timeout-minutes'] = 90)))).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-record')!['timeout-minutes'] = 90)))).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:b')!['timeout-minutes'] = 45)))).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!['timeout-minutes'] = 120)))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:a')!['timeout-minutes'] = 6)))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-verbs')!['timeout-minutes'] = 24)))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-record')!['timeout-minutes'] = 15)))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:b')!['timeout-minutes'] = 12)))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!['timeout-minutes'] = 30)))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:b')!.env = {})))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-record')!.if = 'matrix.shard == 1')))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => delete steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:a')!.if))).not.toEqual([]);
     expect(
       windowsSplit(
         plant(w, (c) => {
@@ -541,6 +601,13 @@ describe.concurrent('the hosted test workflow', () => {
         }),
       ),
     ).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => c.jobs!.windows!.strategy!.matrix!.include!.pop()))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => c.jobs!.windows!.strategy!.matrix!.include!.push({ triple: 'x86_64-pc-windows-msvc', runner: 'windows-latest', shard: 3 })))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.strategy!.matrix!.include![2]!.runner = 'macos-latest')))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => delete steps(c.jobs!.windows).find((x) => x.run?.includes('bun run release:archive'))!.if))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run?.includes('bun run smoke:archive'))!.if = 'matrix.shard == 1')))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run?.includes('install.ps1'))!.if = 'matrix.shard == 1')))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => c.jobs!.windows!.steps!.push({ run: 'bun run release:archive x y z', if: 'matrix.shard == 2' })))).not.toEqual([]);
   });
 });
 
