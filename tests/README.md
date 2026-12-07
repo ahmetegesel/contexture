@@ -62,7 +62,7 @@ The native crates carry the standard's gates beside the suite: the adopted lint 
 | G1 format | `cd base && cargo fmt --all --check` | green |
 | G2 lint | `cd base && cargo clippy --all-targets --all-features --locked -- -D warnings` | green at the adopted set |
 | G3 tests | `cd base && cargo test --locked` | green, 239 |
-| G4 docs | `cd base && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked` | red by design until phase three (P3); not a gate yet |
+| G4 docs | `cd base && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked` | green since phase three (P3) and a gate: a broken link or an unclosed tag fails it |
 | G6 toolchain | `cd base && cargo check --locked` | green on rust 1.93 |
 | G7 corpus | `ctx docs audit` and `ctx docs check <range>` | green over the change |
 | G10 Windows target | `rustup target add x86_64-pc-windows-msvc`, then `cd base && cargo check --all-targets --target x86_64-pc-windows-msvc && cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings` | green; the release gate runs it on the staged tree before a tag |
