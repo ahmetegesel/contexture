@@ -4,9 +4,17 @@ import { defineConfig } from 'vitest/config';
 
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
+// On Windows every project runs one test per file at a time: many cases copy the 31 MB placed
+// payload and start their own children, and the 2-vCPU x64 runner's spawn cost swings far enough
+// between runs that a 16-way in-file pool leaves no headroom. At 06e7898e group B crossed on 16
+// tests in 10 files, 2,961 s against d65b9664's 754.94 s on the same 1,492 cases, every failure a
+// timeout at the 180 s child or 240 s test bound; unit-record and unit-verbs had crossed the same
+// way. The POSIX suite keeps its 16, where each test is a few independent processes.
+const MAX_CONCURRENCY = process.platform === 'win32' ? 1 : 16;
+
 const area = (name: string, include = [`${name}/**/*.test.ts`], test: Record<string, unknown> = {}) => ({
   extends: true,
-  test: { name, include, maxConcurrency: 16, ...test },
+  test: { name, include, maxConcurrency: MAX_CONCURRENCY, ...test },
 });
 
 const holdsTests = (dir: string): boolean =>
@@ -19,25 +27,14 @@ const pluginProjects = readdirSync(here('../extensions'), { withFileTypes: true 
   .map((name) => ({
     extends: true,
     resolve: { alias: { '@support': here('./support') } },
-    test: { name, root: here(`../extensions/${name}`), include: ['tests/**/*.test.ts'], maxConcurrency: 16 },
+    test: { name, root: here(`../extensions/${name}`), include: ['tests/**/*.test.ts'], maxConcurrency: MAX_CONCURRENCY },
   }));
 
 const projects = [
   area('harness'),
   area('drivers'),
-  // the x64 runner runs the suite on two workers and cannot serve the unit-record files' 16-way
-  // concurrent describes: each test copies the 31 MB placed payload and starts its binaries, and
-  // under the storm a single child ran past its 180 s bound (run 47823855161: 67 failed of 162,
-  // 23 tests at the 240 s test bound and 28 children at the 180 s child bound, every failure a
-  // bound and none an assertion). One test per worker keeps the copies and starts serial on
-  // Windows; the POSIX suite keeps its pool.
-  area('unit-record', undefined, process.platform === 'win32' ? { maxConcurrency: 1 } : {}),
-  // unit-verbs copies the same 31 MB payload and starts the same children from 16-way concurrent
-  // describes: on the x64 runner the wave at 7651ceca killed 37 tests at the 180 s child bound
-  // (ctx unit bootstrap, get, diagnose, list) and left nine more files at their beforeAll, 3,405 s
-  // against the same project's 1,123 s at aa12e3f9 with no unit-verbs config change between them;
-  // one test per file keeps the copies and starts serial on Windows while the POSIX pool stays 16.
-  area('unit-verbs', undefined, process.platform === 'win32' ? { maxConcurrency: 1 } : {}),
+  area('unit-record'),
+  area('unit-verbs'),
   area('governance'),
   area('filters'),
   area('engine'),
