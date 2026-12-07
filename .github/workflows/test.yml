@@ -1,8 +1,9 @@
 # the hosted test legs, on each push to main or unit/portable-runtime and on each pull request: on
 # macOS and Linux, ctx built and the whole suite run (fmt, clippy, cargo test, then every vitest
 # project); on Windows, fmt, clippy, a release build, cargo test, the native core's vitest projects
-# as two balanced groups (bun run test:windows:a and :b) over the same 14 projects, each its own
-# 45-minute step, with every POSIX-only case skipped by name, the archive assembled,
+# as three steps over the same 14 projects (bun run test:windows:unit-verbs for unit-verbs alone,
+# then test:windows:a for the rest of group A and test:windows:b), each its own 45-minute step,
+# with every POSIX-only case skipped by name, the archive assembled,
 # the bare asset placed, the machine smoke run, and install.ps1 proven on a local assets folder
 # and a file:// release mirror. They inform and never gate a release, the
 # release gate staying bun run test:prerelease on the staged payload, and the release workflow
@@ -116,17 +117,23 @@ jobs:
       - name: build ctx and place it
         working-directory: tests
         run: bun run build:native
-      # the x64 runner costs about 2.4x the arm64 per case, so the suite runs as two balanced
-      # project groups, each inside its own 45-minute step: harness, drivers, unit-verbs,
-      # filters, hooks, laws and base, then unit-record, governance, engine, packages,
-      # store-module, integration and driver-smoke. The two groups' union is the 14 exactly,
-      # pinned by the governance workflows census; the local test:windows selection is unchanged.
-      - name: the native core's vitest projects, group A
+      # the x64 runner costs about 2.4x the arm64 per case, and unit-verbs is the heavy project:
+      # at 0734b5be it took 2,321.5 s of group A's 2,486 s while the other six took 435.0 s, so
+      # it runs in its own 45-minute step and the rest of group A and group B follow in theirs.
+      # The three groups' union is the 14 exactly, pinned by the governance workflows census;
+      # the local test:windows selection is unchanged.
+      - name: the native core's vitest projects, unit-verbs alone
         working-directory: tests
-        run: bun run test:windows:a
+        run: bun run test:windows:unit-verbs
         env:
           # the fixture driver is the POSIX shell driver copied into the suite: the Windows leg
           # selects posix alone and the fixture halves skip by name with their reason
+          VITEST_DRIVERS: posix
+        timeout-minutes: 45
+      - name: the native core's vitest projects, the rest of group A
+        working-directory: tests
+        run: bun run test:windows:a
+        env:
           VITEST_DRIVERS: posix
         timeout-minutes: 45
       - name: the native core's vitest projects, group B

@@ -20,7 +20,13 @@ export interface ExecOptions {
   timeout?: number;
 }
 
-export const EXEC_TIMEOUT_MS = 90_000;
+const WINDOWS = process.platform === 'win32';
+
+// the child bound: 90 s on POSIX and 180 s on Windows. The x64 runner's process creation costs
+// about 2.4 times the arm64 per case, and under a full group a child's first start ran the 90 s
+// default out on a simple ctx unit list, so Windows gets 180 s; the POSIX 90 s is unchanged.
+// A case that passes its own timeout narrows or widens its call alone.
+export const EXEC_TIMEOUT_MS = WINDOWS ? 180_000 : 90_000;
 const KILL_GRACE_MS = 1_000;
 
 const PASSED = ['PATH', 'HOME', 'USER', 'TZ'] as const;
@@ -53,7 +59,6 @@ function sandboxRoot(): string | undefined {
   }
 }
 
-const WINDOWS = process.platform === 'win32';
 const groups = new Set<number>();
 
 // the Windows tree kill: taskkill's process-tree form, forced, the pid as its own argument so no
