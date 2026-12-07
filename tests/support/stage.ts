@@ -1,6 +1,6 @@
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
-import { CARGO_FILES } from './native';
+import { cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+import { CARGO_FILES, NATIVE_BINARY, PLACED } from './native';
 import { PRERELEASE, probeFts5 } from './probe';
 import { ROOT } from './root';
 import { sandbox } from './sandbox';
@@ -33,6 +33,7 @@ const UNSHIPPED = [
   join('.contexture', 'tmp'),
   join('.contexture', 'ctx'),
   join('.contexture', 'ctx.exe'),
+  join('.contexture', 'runtime'),
   'AGENTS.generated.md',
   join('.contexture', 'laws', 'AGENTS.generated.md'),
   ...CARGO_FILES.map((c) => relative('base', c)),
@@ -53,6 +54,20 @@ export function stage(driver: Driver = 'posix', label = 'stage'): string {
   writeFileSync(join(sb, '.contexture', 'config'), config);
   if (driver === 'fixture') {
     cpSync(FIXTURE_DRIVER, join(sb, '.contexture/extensions/storage/drivers/fixture'), { recursive: true });
+  }
+  // a unix drawer takes the product's anchor shape: one absolute link to the built binary and the
+  // seven entries relative to it, as ctx init and ctx migrate write them. Windows keeps the copies
+  // the suite runs (a symlink there needs a privilege the runner lacks, and ctx init and ctx
+  // migrate write the anchor shape on Windows from v0.91.0's task).
+  if (process.platform !== 'win32') {
+    const anchor = join(sb, '.contexture', 'runtime');
+    symlinkSync(NATIVE_BINARY, anchor);
+    for (const rel of PLACED) {
+      const at = join(sb, rel.replace(/^base\//, ''));
+      rmSync(at, { force: true });
+      mkdirSync(dirname(at), { recursive: true });
+      symlinkSync(relative(dirname(at), anchor), at);
+    }
   }
   return sb;
 }

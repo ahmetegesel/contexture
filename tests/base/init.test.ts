@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, inject } from 'vitest';
 import { exec } from '../support/exec';
@@ -36,6 +36,17 @@ const init = (sb: string, args: readonly string[] = [], env: Record<string, stri
 
 const boot = (sb: string, args: readonly string[]) =>
   exec(CTX, args, { cwd: sb, env: { CTX_CEILING_DIRECTORIES: ceiling() } });
+
+// the seven entries and the targets their links carry, relative to the drawer's runtime anchor
+const ANCHOR_LINKS: readonly [string, string][] = [
+  ['.contexture/storage/scripts/driver-resolver', '../../runtime'],
+  ['.contexture/storage/scripts/store-data', '../../runtime'],
+  ['.contexture/storage/scripts/store-clear', '../../runtime'],
+  ['.contexture/storage/scripts/store-move', '../../runtime'],
+  ['.contexture/storage/scripts/driver-behavior', '../../runtime'],
+  ['.contexture/storage/drivers/posix/driver', '../../../runtime'],
+  ['.contexture/modules/unit/scripts/data', '../../../runtime'],
+];
 
 function catalogExt(sb: string, name: string, extraManifest = ''): string {
   const root = join(sb, '.contexture/catalog', name);
@@ -95,17 +106,13 @@ suite('ctx init: the fresh workspace (Windows: ctx init lands in v0.91.0)', () =
     expect(configText(sb)).toContain('extension.testext:');
     expect(readFileSync(join(sb, '.gitattributes'), 'utf8')).toBe(BLOCK_LF);
 
-    // the storage and unit data entries are links to the running binary, never copies
-    for (const rel of [
-      '.contexture/storage/scripts/driver-resolver',
-      '.contexture/storage/scripts/store-data',
-      '.contexture/storage/scripts/store-clear',
-      '.contexture/storage/scripts/store-move',
-      '.contexture/storage/scripts/driver-behavior',
-      '.contexture/storage/drivers/posix/driver',
-      '.contexture/modules/unit/scripts/data',
-    ]) {
+    // the one absolute runtime anchor and the seven storage and unit data entries relative to it
+    const anchor = join(sb, '.contexture/runtime');
+    expect(lstatSync(anchor).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(anchor)).toBe(CTX);
+    for (const [rel, target] of ANCHOR_LINKS) {
       expect(lstatSync(join(sb, rel)).isSymbolicLink(), rel).toBe(true);
+      expect(readlinkSync(join(sb, rel)), rel).toBe(target);
     }
     expect(existsSync(join(sb, '.contexture/ctx')), 'the drawer carries no ctx entry').toBe(false);
 
@@ -125,6 +132,23 @@ suite('ctx init: the fresh workspace (Windows: ctx init lands in v0.91.0)', () =
     const hello = await boot(sb, ['testext', 'hello']);
     expect(hello.code, hello.stderr).toBe(0);
     expect(hello.stdout).toBe('hello\n');
+  });
+
+  it('re-points one link when the binary moves: the seven entries follow it, and the seven link targets stay as written', async () => {
+    const sb = sandbox('init-anchor-move');
+    expect((await init(sb, ['--extensions=none'])).code).toBe(0);
+    const written = ANCHOR_LINKS.map(([rel]) => readlinkSync(join(sb, rel)));
+    const moved = join(sandbox('init-anchor-bin'), 'ctx');
+    copyFileSync(CTX, moved);
+    const before = ANCHOR_LINKS.map(([rel]) => statSync(join(sb, rel)).ino);
+    expect(new Set(before).size, 'the seven entries resolve to the one binary').toBe(1);
+    unlinkSync(join(sb, '.contexture/runtime'));
+    symlinkSync(moved, join(sb, '.contexture/runtime'));
+    const after = ANCHOR_LINKS.map(([rel]) => statSync(join(sb, rel)).ino);
+    expect(new Set(after).size, 'the seven still resolve to one binary').toBe(1);
+    expect(after[0], 'and it is the moved one').toBe(statSync(moved).ino);
+    expect(after).not.toEqual(before);
+    expect(ANCHOR_LINKS.map(([rel]) => readlinkSync(join(sb, rel))), 'no entry link was rewritten').toEqual(written);
   });
 
   it('seeds the LF block into a planted .gitattributes with other lines and one already holding the block, keeping the other bytes', async () => {

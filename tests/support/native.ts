@@ -18,6 +18,10 @@ export const placedName = (rel: string, exe: boolean = WINDOWS): string =>
 // machine shape, its seven storage and data paths only, and the tests run this binary.
 export const NATIVE_BINARY = join(ROOT, 'target', 'release', CTX_FILE);
 export const NATIVE_REL = 'base/.contexture/ctx';
+// the drawer's runtime anchor, the one absolute link a machine drawer carries; a dev tree or a
+// staged payload holds no anchor (its seven entries are copies there), and a tracked anchor is
+// never a payload path: it names one machine's binary
+export const ANCHOR_REL = 'base/.contexture/runtime';
 export const PLACED: readonly string[] = [
   'base/.contexture/storage/scripts/store-data',
   'base/.contexture/storage/drivers/posix/driver',
@@ -50,7 +54,7 @@ export const BUILD_COMMAND = 'CARGO_TARGET_DIR=target cargo build --release --ma
 
 export const isPlaced = (rel: string): boolean => {
   const bare = rel.replace(/\.exe$/i, '');
-  return PLACED.includes(bare) || bare === NATIVE_REL;
+  return PLACED.includes(bare) || bare === NATIVE_REL || bare === ANCHOR_REL;
 };
 export const isCargoFile = (rel: string): boolean => CARGO_FILES.some((c) => rel === c || rel.startsWith(`${c}/`));
 

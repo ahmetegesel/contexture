@@ -1183,6 +1183,15 @@ impl Bh {
         if !cp_r(&self.storage, &d(b"/.contexture/storage")) {
             return false;
         }
+        // the scratch workspace's runtime anchor: the storage core's entries are links relative
+        // to the drawer's `.contexture/runtime`, so a copy needs the anchor to run (the machine
+        // drawer's shape, never a copied binary; a Windows storage copy holds its own files)
+        #[cfg(unix)]
+        if std::env::current_exe().map_or(true, |me| {
+            std::os::unix::fs::symlink(me, path_of(&d(b"/.contexture/runtime"))).is_err()
+        }) {
+            return false;
+        }
         if std::fs::write(
             path_of(&d(b"/.contexture/modules/flat/data")),
             b"key: <a>/<b>\n",

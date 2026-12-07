@@ -576,6 +576,30 @@ mod tests {
     }
 
     #[test]
+    fn the_runtime_anchor_is_not_the_engine_entry() {
+        let _env = Env::take();
+        let s = scratch("anchor");
+        let dir = drawer(&s.0, b"", Some(b"record.format: 1\n"));
+        let bin = q(&[&s.0, b"/bin"]);
+        std::fs::write(path_of(&bin), b"binary\n").expect("the planted binary is writable");
+        let anchor = q(&[&dir, b"/runtime"]);
+        std::os::unix::fs::symlink(path_of(&bin), path_of(&anchor))
+            .expect("the anchor link is writable");
+        assert_eq!(format(&dir), Ok(1));
+        assert_eq!(runtime_entry(&dir), None);
+        let running = std::env::current_exe()
+            .map(|p| os_bytes(p.as_os_str()))
+            .unwrap_or_default();
+        assert_eq!(engine_bin(&dir), running);
+        let entry = q(&[&dir, b"/ctx"]);
+        std::os::unix::fs::symlink(path_of(&bin), path_of(&entry))
+            .expect("the engine entry link is writable");
+        assert_eq!(format(&dir), Ok(0));
+        assert_eq!(runtime_entry(&dir), Some(entry.clone()));
+        assert_eq!(engine_bin(&dir), entry);
+    }
+
+    #[test]
     fn an_absent_format_reads_current_and_a_newer_one_refuses() {
         let _env = Env::take();
         let s = scratch("newer");

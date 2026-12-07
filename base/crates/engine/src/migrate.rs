@@ -83,27 +83,28 @@ const TEST_STOP: &str = "CTX_MIGRATE_TEST_STOP";
 const USAGE: &[u8] = b"usage: ctx migrate [--dry-run]
 
 Migrates the workspace's record to this ctx's format: a shell-era drawer's format 0 step
-(the last in-drawer release, the v0.89 line, is accepted), the record's root move (every unit
-still in the storage layer's deprecated root moves whole), the pointer rewrite (every REF and
-REFS value in an old form becomes its full address), and the format stamp (record.format 1 and
-the writing ctx version). The format 0 step backs the runtime copies up and removes them,
-rewrites the package lines as extension lines and refreshes the shipped extensions' sources to
-the official catalog at the drawer's release tag, reinstalls the installed extensions from
-their sources with their data kept and leaves an unmet one uninstalled with its data kept and
-named, rewrites the root loaders and the staged loader to ctx compose, seeds the LF block once
-through ctx init's function, and recomposes. An older drawer is refused, naming its release's
-Updating guide. A current drawer's installed modules are compared too: a module whose manifest's
-'# data-format: <n>' is higher than its install record's line runs its '# hook: upgrade <program>'
-after the backup, under the module's own tag and folder, and the record takes the new number; a
-lower number refuses naming both, and a rise with no upgrade hook refuses. A workspace module
-outside the four builtins is kept untouched; one whose config script sources config-lib for
-config_owner_verb refuses the plan, naming the '# config: owner' port, until it is ported or
-disabled by name. On a run it holds the
-storage layer's moving freeze, backs the changed data up, runs the steps, and stamps each
-completed step, so an interrupted run resumes from its last stamped step. A drawer newer than
-this ctx refuses, naming the ctx that wrote it. A format 0 run closes with the scoped
-renormalize command that stages the covered paths for the team commit; the migration never
-touches the git index.
+(the last in-drawer release, the v0.89 line, is accepted), the runtime anchor step (a current
+drawer whose runtime entries still hold absolute links takes the one absolute link
+`.contexture/runtime` and the seven entries relative to it, record.format staying 1), the
+record's root move (every unit still in the storage layer's deprecated root moves whole), the
+pointer rewrite (every REF and REFS value in an old form becomes its full address), and the
+format stamp (record.format 1 and the writing ctx version). The format 0 step backs the runtime
+copies up and removes them, rewrites the package lines as extension lines and refreshes the
+shipped extensions' sources to the official catalog at the drawer's release tag, reinstalls the
+installed extensions from their sources with their data kept and leaves an unmet one
+uninstalled with its data kept and named, rewrites the root loaders and the staged loader to ctx
+compose, seeds the LF block once through ctx init's function, and recomposes. An older drawer is
+refused, naming its release's Updating guide. A current drawer's installed modules are compared
+too: a module whose manifest's '# data-format: <n>' is higher than its install record's line runs
+its '# hook: upgrade <program>' after the backup, under the module's own tag and folder, and the
+record takes the new number; a lower number refuses naming both, and a rise with no upgrade hook
+refuses. A workspace module outside the four builtins is kept untouched; one whose config script
+sources config-lib for config_owner_verb refuses the plan, naming the '# config: owner' port,
+until it is ported or disabled by name. On a run it holds the storage layer's moving freeze,
+backs the changed data up, runs the steps, and stamps each completed step, so an interrupted run
+resumes from its last stamped step. A drawer newer than this ctx refuses, naming the ctx that
+wrote it. A format 0 run closes with the scoped renormalize command that stages the covered paths
+for the team commit; the migration never touches the git index.
 
 options:
   --dry-run    print the plan and each step's changes, writing nothing
@@ -118,6 +119,7 @@ const TRANSITION: &[u8] = b"ERR_INVALID_TRANSITION";
 /// A step of the migration, in run order.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
+    RuntimeAnchor,
     RootMove,
     PointerRewrite,
     FormatZero,
@@ -128,6 +130,7 @@ enum Step {
 impl Step {
     fn id(self) -> &'static [u8] {
         match self {
+            Step::RuntimeAnchor => b"runtime-anchor",
             Step::RootMove => b"root-move",
             Step::PointerRewrite => b"pointer-rewrite",
             Step::FormatZero => b"format-0",
@@ -599,6 +602,14 @@ fn plan(store: &Store, d: &Drawer, state: &State) -> Result<Plan, i32> {
     let format = ctx_storage::drawer::format(&d.dir).unwrap_or(1);
     let written = config_value(&d.dir, WRITTEN_KEY);
     let mut steps: Vec<Step> = Vec::new();
+    // The anchor shape is the drawer's runtime, never its record: a current drawer whose seven
+    // entries still hold absolute links (or no anchor) normalizes here, and record.format stays
+    // 1, so no format change is read or refused. A shell era drawer reaches the same shape through
+    // its format-0 reseed, so the step is not planned there. Windows takes the anchor shape with
+    // its own init and migrate (v0.91.0's task), so a current Windows drawer plans no such step.
+    if cfg!(unix) && format != 0 && !state.pending() && !crate::init::anchored(&d.dir) {
+        steps.push(Step::RuntimeAnchor);
+    }
     if !root_units.is_empty() {
         steps.push(Step::RootMove);
     }
@@ -694,6 +705,12 @@ fn print_plan(p: &Plan) {
     }
     for step in &p.steps {
         match step {
+            Step::RuntimeAnchor => {
+                put(
+                    To::Out,
+                    b"  step runtime-anchor: link .contexture/runtime to this binary, the one absolute link, and the seven storage and data entries through it, relative to the anchor; record.format stays 1\n",
+                );
+            }
             Step::RootMove => {
                 let mut line = q(&[
                     b"  step root-move: check ",
@@ -2112,6 +2129,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
     );
     if resuming {
         for step in [
+            Step::RuntimeAnchor,
             Step::RootMove,
             Step::PointerRewrite,
             Step::FormatZero,
@@ -2209,6 +2227,10 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             continue;
         }
         let outcome = match step {
+            Step::RuntimeAnchor => match crate::init::anchor_payload(&d.dir) {
+                Ok(()) => 0,
+                Err(rc) => rc,
+            },
             Step::RootMove => root_move(store, &p),
             Step::PointerRewrite => pointer_rewrite(d, store, &p),
             Step::FormatZero => format_zero(d, &p, &backup_dir, &state),

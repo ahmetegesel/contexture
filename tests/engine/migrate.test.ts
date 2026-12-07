@@ -18,7 +18,7 @@ import { expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
-import { PLACED } from '../support/native';
+import { sandbox } from '../support/sandbox';
 import { plantShellRuntime, shellCtx, shellEra, shellRelease } from '../support/shell-era';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
@@ -35,6 +35,17 @@ const backups = (sb: string): string[] =>
     ? readdirSync(join(sb, '.contexture/backups')).filter((n) => n.startsWith('migrate-'))
     : [];
 const resolver = (sb: string): string => join(sb, '.contexture/storage/scripts/driver-resolver');
+// the drawer's one absolute runtime anchor and the seven entries that follow it: each entry's
+// link target is its own relative path to the anchor, so moving the binary re-points one link
+const ANCHOR_LINKS: readonly [string, string][] = [
+  ['.contexture/storage/scripts/driver-resolver', '../../runtime'],
+  ['.contexture/storage/scripts/store-data', '../../runtime'],
+  ['.contexture/storage/scripts/store-clear', '../../runtime'],
+  ['.contexture/storage/scripts/store-move', '../../runtime'],
+  ['.contexture/storage/scripts/driver-behavior', '../../runtime'],
+  ['.contexture/storage/drivers/posix/driver', '../../../runtime'],
+  ['.contexture/modules/unit/scripts/data', '../../../runtime'],
+];
 const recordField = (sb: string, name: string, field: string): string | undefined =>
   new RegExp(`^${field} (.+)$`, 'm').exec(
     readFileSync(join(sb, '.contexture/extensions/.state', `${name}.files`), 'utf8'),
@@ -692,10 +703,12 @@ describe('ctx migrate: the format 0 shell-era step', () => {
 
     expect(existsSync(join(sb, '.contexture/ctx'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/catalog'))).toBe(false);
-    for (const rel of PLACED) {
-      const at = join(sb, rel.replace(/^base\//, ''));
+    expect(lstatSync(join(sb, '.contexture/runtime')).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(join(sb, '.contexture/runtime'))).toBe(CTX);
+    for (const [rel, target] of ANCHOR_LINKS) {
+      const at = join(sb, rel);
       expect(lstatSync(at).isSymbolicLink(), rel).toBe(true);
-      expect(readlinkSync(at), rel).toBe(CTX);
+      expect(readlinkSync(at), rel).toBe(target);
     }
     expect(readFileSync(join(sb, 'AGENTS.md'), 'utf8')).not.toContain('.contexture/ctx');
     expect(readFileSync(join(sb, 'AGENTS.md'), 'utf8')).toContain('ctx compose');
@@ -734,6 +747,36 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     const again = await run(sb, ['migrate', '--dry-run']);
     expect(again.code).toBe(0);
     expect(again.stdout).toContain('nothing to migrate, nothing written');
+  });
+
+  it('normalizes a current drawer whose runtime entries are absolute links: one runtime-anchor step, record.format 1 untouched, and a second dry run reads nothing', async () => {
+    const sb = sandbox('migrate-anchor-normalize');
+    expect((await run(sb, ['init', '--extensions=none', '--non-interactive'])).code).toBe(0);
+    expect((await run(sb, ['migrate', '--dry-run'])).stdout).toContain('nothing to migrate, nothing written');
+    // the pre anchor shape: the seven entries and no anchor, each an absolute link to the binary
+    rmSync(join(sb, '.contexture/runtime'));
+    for (const [rel] of ANCHOR_LINKS) {
+      rmSync(join(sb, rel));
+      symlinkSync(CTX, join(sb, rel));
+    }
+    const before = config(sb);
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).toContain('step runtime-anchor:');
+    expect(dry.stdout).toContain('dry run: 1 step, nothing written');
+    expect(config(sb)).toBe(before);
+    const learned = await run(sb, ['migrate']);
+    expect(learned.code, learned.stderr).toBe(0);
+    expect(learned.stdout).toContain('step runtime-anchor: done; stamped');
+    expect(learned.stdout).toContain('record.format 1');
+    expect(config(sb)).toBe(before);
+    expect(readlinkSync(join(sb, '.contexture/runtime'))).toBe(CTX);
+    for (const [rel, target] of ANCHOR_LINKS) {
+      expect(readlinkSync(join(sb, rel)), rel).toBe(target);
+    }
+    const settled = await run(sb, ['migrate', '--dry-run']);
+    expect(settled.code).toBe(0);
+    expect(settled.stdout).toContain('nothing to migrate, nothing written');
   });
 
   it('refuses a workspace module whose config script sources config-lib, and keeps an ordinary one', async () => {

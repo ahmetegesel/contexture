@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -382,7 +382,7 @@ describe.concurrent('ctx extension check: a pass, the static failures, and the l
     const good = join(sb, 'good');
     const part = join(good, '.contexture/extensions/storage/drivers/plant');
     mkdirSync(part, { recursive: true });
-    cpSync(join(sb, '.contexture/storage/drivers/posix/driver'), join(part, 'driver'));
+    copyFileSync(join(sb, '.contexture/storage/drivers/posix/driver'), join(part, 'driver'));
     chmodSync(join(part, 'driver'), 0o755);
     put(join(good, 'manifest'), '# summary: a driver skeleton\n# version: 0.1.0\n# kind: driver\n# driver: plant\n# format: 1\n# part: driver storage/drivers/plant\n');
     const pass = await verb(sb, sb, ['check', './good']);
