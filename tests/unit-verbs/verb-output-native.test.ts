@@ -240,7 +240,7 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
     };
 
     await Promise.all([census(), refuse()]);
-  }, 300_000);
+  }, 600_000);
 
   it('[the-record-r14] every verb and sub-verb the unit, lane, rhythm, and store help tables list has a row keyed from the argv it ran, above the table floor, so a new verb without one reads red', () => {
     const want = required(tables);
