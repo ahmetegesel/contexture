@@ -127,7 +127,7 @@ jobs:
       # 180 s child bound inside the seven-project group, the seed calls the x64 spawn cost doubled
       # under that contention; alone at the same bound its wall is at most 106.5 min (36 rounds over
       # two workers), so its step gets 120. The other six of group B (22 to 29 projected on the x64,
-      # past 45 at 3c54159d with unit-record inside) get 75; the job's 300 is the four bounds' sum,
+      # past 45 at 48dec83d with unit-record inside) get 75; the job's 300 is the four bounds' sum,
       # so each step times out by its own name before the job.
       # The four groups' union is the 14 exactly, pinned by the governance workflows census;
       # the local test:windows selection is unchanged.
@@ -168,8 +168,9 @@ jobs:
       # the Windows twin: install.ps1 places ctx.exe from the bare asset with its checksum
       # checked, walks the release URL through a file:// mirror of releases/latest/download,
       # refuses a bad sum before any write, writes the user PATH, and hands the workspace flags
-      # to ctx init after placement. ctx init on Windows lands in v0.91.0, so the hand off's
-      # refusal is today's proof; a successful init keeps the same lines and the step accepts it.
+      # to ctx init after placement. ctx init on Windows is the Windows workspace follow-up after
+      # v0.91.0, so the hand off's refusal is today's proof; a successful init keeps the same lines
+      # and the step accepts it.
       - name: the PowerShell installer, its checksum, and the init hand off
         timeout-minutes: 10
         run: |
