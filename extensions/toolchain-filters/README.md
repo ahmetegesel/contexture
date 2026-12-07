@@ -12,7 +12,7 @@ This extension is a menu, not a bundle. A filter earns its place only when the w
 2. Match each command group against the menu below, by the streams it emits and the stack it serves.
 3. Adopt only the matching subset. A filter for a stream the workspace never emits is dead weight: it joins every discovery scan and claims a command identity in every runner selection.
 
-The investigation that produced this menu is the worked example: a multi-project workspace of Astro, Nuxt, React Router, GraphQL, and Flutter projects kept the core filters plus `pytest`, adapted `vitest` and `compiler-errors` to its real stream shapes, and marked `cargo-test` and `go-test` for retirement because no Rust or Go code existed there, a workspace-local act rather than a base change. The catalog keeps all eight filters; the adopted subset is each workspace's own verdict.
+The investigation that produced this menu is the worked example: a multi-project workspace of Astro, Nuxt, React Router, GraphQL, and Flutter projects kept the core filters plus `pytest`, adapted `vitest` and `compiler-errors` to its real stream shapes, and marked `cargo-test` and `go-test` for retirement because no Rust or Go code existed there, a workspace-local act rather than a base change. The menu keeps all five filters; the adopted subset is each workspace's own verdict.
 
 ## How Discovery Works
 
@@ -65,8 +65,8 @@ workspace module and declare the one filter line there:
 
 ```sh
 mkdir -p .contexture/modules/my-filters/bin .contexture/modules/my-filters/filter-rules
-cp .contexture/catalog/toolchain-filters/.contexture/extensions/modules/toolchain-filters/bin/toolchain-filter .contexture/modules/my-filters/bin/
-cp .contexture/catalog/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filter-rules/vitest .contexture/modules/my-filters/filter-rules/
+cp .contexture/extensions/modules/toolchain-filters/bin/toolchain-filter .contexture/modules/my-filters/bin/
+cp .contexture/extensions/modules/toolchain-filters/filter-rules/vitest .contexture/modules/my-filters/filter-rules/
 printf '# filter: vitest bin/toolchain-filter vitest\n' > .contexture/modules/my-filters/module
 chmod +x .contexture/modules/my-filters/bin/toolchain-filter
 ```
@@ -89,7 +89,7 @@ bun run test:filters
 bun run test:toolchain-filters
 ```
 
-The extension's own harness builds the crate (`cargo test --manifest-path extensions/toolchain-filters/rust/Cargo.toml`) and every case pipes an input through the built binary with the same environment the engine gives a filter. The vitest project stages the extension's own module tree and the built host binary into the sandbox's extension root, its installed layout, and pipes each input through the runner (`ctx run --filter=<filter>`), byte-comparing the output with the expected file and failing at the first differing offset. The presence check fails when a filter carries no fixture pair, so a new filter is not done until it has one. Mechanics cases pin the runner itself: the ANSI strip, command identity in runner mode, the notice-only false-green output, and the recovery fallback to raw.
+The extension's own harness builds the crate (`cargo test --manifest-path extensions/toolchain-filters/rust/Cargo.toml`) and every case pipes an input through the built binary with the same environment the engine gives a filter. The vitest project stages the extension's own module tree and the built host binary into the sandbox's extension root, its installed layout, and pipes each input through the runner (`ctx run --filter=<filter>`), byte-comparing the output with the expected file and failing at the first differing offset. The presence check fails when a filter carries no fixture pair, so a new filter is not done until it has one. Mechanics cases pin the runner itself: the ANSI strip, command identity in runner mode, and the notice-only false-green output.
 
 ## Writing Custom Filters
 
@@ -111,7 +111,7 @@ A filter is any declared program that reads the captured output on stdin, sees t
 
 ## Needs
 
-None beyond the base: the extension ships one prebuilt Rust binary per released platform, and the installer copies the matching one. Building the crate needs cargo; an adopter does not. The filters receive the command's stream, not its toolchain.
+None beyond the base: a released copy carries one prebuilt Rust binary per released platform, and the installer copies the matching one; a source folder built here holds only the triples built here, so build the host file into `rust/dist/<triple>` first (rust/README) when installing from a checkout. Building the crate needs cargo; an adopter does not. The filters receive the command's stream, not its toolchain.
 
 ## Contributing
 
