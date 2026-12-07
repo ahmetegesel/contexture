@@ -23,9 +23,18 @@ describe.concurrent('the hook points around the unit verbs', () => {
     plain = await seeded('hooks-seed');
     // a unit whose journal passes the page budget, so load-end has a last page to fire on
     paged = await seeded('hooks-seed-paged', async (sb) => {
-      for (const [word, slug] of [['first', 'paged-one'], ['second', 'paged-two']]) {
-        const what = Array.from({ length: 3000 }, (_, i) => `${word}-page-word-${i} `).join('');
-        expect((await unit(sb, 'record', 'zz-unit', `--what=${what}`, `--slug=2026-09-27-${slug}`)).code).toBe(0);
+      // a journal passing the load page budget, so load-end has a last page to fire on: six
+      // records of 600 words each total about 58,000 characters against the 40,960-byte budget.
+      // The chunks keep every --what far under the Windows 32,767-character command line; the
+      // one-argument seed this replaced passed about 62,000 characters and failed the Windows
+      // rows with spawn ENAMETOOLONG before the suite ran.
+      for (let chunk = 1; chunk <= 6; chunk += 1) {
+        const what = Array.from({ length: 600 }, (_, i) => `paged-${chunk}-word-${i} `).join('');
+        const args = ['record', 'zz-unit', `--what=${what}`, `--slug=2026-09-27-paged-${chunk}`];
+        // CreateProcess caps the whole command line; 4,096 of headroom covers the binary path
+        // and the quoting. Red on the one-argument seed, so a future widening cannot slip back.
+        expect([CTX, 'unit', ...args].join(' ').length).toBeLessThan(32_767 - 4_096);
+        expect((await unit(sb, ...args)).code).toBe(0);
       }
     });
     tasked = (
