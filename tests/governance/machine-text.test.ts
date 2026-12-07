@@ -80,7 +80,7 @@ type Scan = {
 
 function collect(root: string, drop: readonly string[] = []): [string, string[]][] {
   const groups: [string, string[]][] = [
-    ['root files', ['base/AGENTS.md', 'README.md', 'tests/README.md'].map((f) => join(root, f))],
+    ['root files', ['base/AGENTS.md', 'README.md', 'tests/README.md', 'install.ps1'].map((f) => join(root, f))],
     ['the drawer payload', walk(join(root, 'base/.contexture'), SKIP)],
     ['the guides', walk(join(root, 'docs'), SKIP).filter((f) => f.endsWith('.md'))],
     ['the extension READMEs', EXTENSIONS.map((e) => join(root, e, 'README.md'))],

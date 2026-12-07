@@ -160,7 +160,7 @@ The storage layer prints one notice line on a rc 0 answer it served from the fal
 script collects the rc 0 store stderr of `u_keys_all`, `u_keys_prefix`, `u_add_key`, and
 `u_held` into the run's notice file and, only when the run ends rc 0 and after its
 answer, prints its own line once:
-`WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses`.
+`WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses`.
 The line is the reminder, never an instruction to the agent: the sweep is the human's
 choice. A refusal's stderr stays its one line, so every `head -n 1` reader of a refusal still reads
 the refusal. A store call those four make, and `u_commit`'s `store.batch`, refuses through
@@ -301,7 +301,7 @@ lock is held during the checks: the unit lock is taken inside the record engine,
 re-checks the shape of a payload's refs before that lock as a backstop for a direct call,
 and `lane.create` reads the recipe before the lock and puts its REFS block items through
 the same check. A value
-already stored reads as it stands until `ctx unit migrate` rewrites it; `ctx unit load`
+already stored reads as it stands until `ctx migrate` rewrites it; `ctx unit load`
 counts the unit's REF and REFS values a migration would still rewrite (the verb's own
 `old_ref_count` over the record's kept classes) and warns once after its answer while any
 remain.
