@@ -53,7 +53,10 @@ export default defineConfig({
     globalSetup: [here('./support/global-setup.ts')],
     setupFiles: [here('./support/setup.ts')],
     testTimeout: 240_000,
-    hookTimeout: 120_000,
+    // the suite hooks: 120 s about four times the longest beforeAll seed (30 s) on POSIX; on the
+    // x64 Windows runner 20 hooks met the 120 s bound at 0734b5be, so Windows gets 240 s while the
+    // POSIX default stays 120
+    hookTimeout: process.platform === 'win32' ? 240_000 : 120_000,
     reporters: [
       'default',
       ['json', { outputFile: here('./.reports/last.json') }],
