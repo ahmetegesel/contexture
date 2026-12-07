@@ -224,6 +224,20 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
     expect(r.stderr).not.toContain('.md');
   });
 
+  it('W7 [the-record-r-4gj4k]: a unit holding an old-form pointer warns once, naming ctx migrate as the rewrite', async () => {
+    const sb = stage('posix', 'load-old-pointer');
+    await seedUnit(sb, 'old-ref-unit', 'old pointer unit');
+    plantArtifact(
+      sb,
+      'old-ref-unit',
+      'backlog',
+      '@task old-ref-task\n  STATUS: TODO\n  OBJECTIVE: "the old ref task"\n  REFS: [journal#x]\n',
+    );
+    const r = await unit(sb, 'load', 'old-ref-unit');
+    expect(r.code).toBe(0);
+    expect(r.stderr).toBe('WARNING: unit old-ref-unit holds 1 refs in an old form; ctx migrate rewrites them\n');
+  });
+
   it('W6 [the-record-r-agqjp]: the paged form keeps its recorded bytes', async () => {
     const sb = fresh(golden);
     expect(await loadPages(sb, 'golden-unit')).toEqual(PAGED_GOLDEN);

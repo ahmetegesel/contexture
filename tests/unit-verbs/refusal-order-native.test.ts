@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { data } from '../support/data';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, must, run, unit } from '../support/unit';
@@ -65,5 +66,15 @@ describe.concurrent('the refusal order over a unit in the deprecated root: a ref
     const r = await run(sb, ['unit', 'refresh', 'lg']);
     expect([r.code, r.stderr]).toEqual([1, '']);
     expect(r.stdout).toContain('2026-10-01-lg-bad');
+  });
+
+  it('[the-record-r-4gj4k] the unit data program reads the same deprecated-root warning the verb relays, byte for byte', async () => {
+    const sb = fresh(snap);
+    const engine = await unit(sb, 'load', 'lg');
+    const program = await data(sb, 'session.load', ['lg']);
+    expect([engine.code, program.code]).toEqual([0, 0]);
+    expect(program.stderr).toBe(engine.stderr);
+    expect(program.stderr).toContain('ctx migrate moves the rest');
+    expect(program.stderr).not.toContain('ctx unit migrate');
   });
 });

@@ -12,7 +12,7 @@ const { describe, it } = posixOnly('sh');
 
 
 const D = '2026-09-27';
-const WARNING = 'WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx unit migrate --all moves the rest when the human chooses\n';
+const WARNING = 'WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n';
 const lines = (out: string): string[] => out.replace(/\n$/, '').split('\n');
 const last = (out: string): string => lines(out).at(-1) ?? '';
 const rh = (sb: string, ...args: string[]): Promise<Run> => run(sb, ['rhythm', ...args]);
