@@ -76,6 +76,8 @@ pub extern "C" fn record() {
     }
 }
 
+/// The off-unix entry record: Windows installs no constructor for the entry state, so nothing
+/// is captured before the runtime's start.
 #[cfg(not(unix))]
 pub extern "C" fn record() {}
 
