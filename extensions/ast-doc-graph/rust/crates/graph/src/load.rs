@@ -188,6 +188,9 @@ pub fn load_docs(
                 by_address.insert(hash.address.clone(), hash.sha256.clone());
                 addresses.push(hash.address.clone());
             }
+            // The shell extractor sorts its target files before parsing, so the
+            // read verb's answer order never reaches the store's docs order.
+            addresses.sort();
             reader.materialize(&addresses, mount)?;
             let files = addresses
                 .iter()
@@ -319,6 +322,9 @@ pub fn build_graph(
 ) -> Graph {
     let mut all_edges = edges;
     for doc in &docs {
+        if doc.file.is_empty() {
+            continue;
+        }
         all_edges.push(Edge {
             source: doc.file.clone(),
             target: doc.id.clone(),
