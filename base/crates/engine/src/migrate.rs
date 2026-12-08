@@ -96,7 +96,9 @@ format stamp (record.format 1 and the writing ctx version). The format 0 step ba
 copies up and removes them, rewrites the package lines as extension lines and refreshes the
 shipped extensions' sources to the official catalog at the drawer's release tag, reinstalls the
 installed extensions from their sources with their data kept and leaves an unmet one
-uninstalled with its data kept and named, rewrites the root loaders and the staged loader to ctx
+uninstalled with its data kept and named (on Windows the five shipped shell extensions are among
+those left uninstalled, their data kept and named, since the Windows host does not carry them),
+rewrites the root loaders and the staged loader to ctx
 compose, seeds the LF block once through ctx init's function, and recomposes. An older drawer is
 refused, naming its release's Updating guide. A current drawer's installed modules are compared
 too: a module whose manifest's '# data-format: <n>' is higher than its install record's line runs
@@ -732,6 +734,18 @@ fn print_renormalize() {
     );
 }
 
+/// The format 0 plan's promise about the installed extensions, as the run will keep it: on
+/// Windows the five shipped shell extensions are left uninstalled with their data kept and named
+/// (WINDOWS_EXTENSIONS_OUT), so the preview names that outcome instead of promising a reinstall
+/// the run will not do.
+fn extensions_promise(windows: bool) -> &'static [u8] {
+    if windows {
+        b" (data kept; an unmet need leaves one uninstalled with its data kept and named; the five shipped shell extensions are left uninstalled with their data kept and named, since the Windows host does not carry them)"
+    } else {
+        b" (data kept; an unmet need leaves one uninstalled with its data kept and named)"
+    }
+}
+
 fn print_plan(p: &Plan) {
     if let Some(shell) = &p.shell {
         put(
@@ -849,7 +863,7 @@ fn print_plan(p: &Plan) {
                 let mut ext = q(&[
                     b"    extensions: ",
                     shell.ext.len().to_string().as_bytes(),
-                    b" installed reinstalled from their sources (data kept; an unmet need leaves one uninstalled with its data kept and named)",
+                    b" installed reinstalled from their sources",
                 ]);
                 if !shell.ext.is_empty() {
                     ext.extend_from_slice(b": ");
@@ -860,6 +874,7 @@ fn print_plan(p: &Plan) {
                         ext.extend_from_slice(&e.name);
                     }
                 }
+                ext.extend_from_slice(extensions_promise(cfg!(windows)));
                 ext.push(b'\n');
                 put(To::Out, &ext);
                 let mut ws = q(&[
@@ -3245,9 +3260,38 @@ fn rewrite_refs(
 #[cfg(test)]
 mod tests {
     use super::{
-        line_value, official_source, parse_header, path_source, record_token, rewrite_text,
-        source_token, split_source, Official, Step,
+        extensions_promise, line_value, official_source, parse_header, path_source, record_token,
+        rewrite_text, source_at, source_token, split_source, Official, Step, USAGE,
     };
+
+    #[test]
+    fn the_format_zero_plan_names_the_windows_five_before_the_run() {
+        let unix = extensions_promise(false);
+        let windows = extensions_promise(true);
+        assert!(!unix
+            .windows(b"shipped shell extensions".len())
+            .any(|w| w == b"shipped shell extensions"));
+        assert!(windows
+            .windows(b"the five shipped shell extensions are left uninstalled".len())
+            .any(|w| w == b"the five shipped shell extensions are left uninstalled"));
+        assert!(USAGE
+            .windows(b"on Windows the five shipped shell extensions".len())
+            .any(|w| w == b"on Windows the five shipped shell extensions"));
+    }
+
+    #[test]
+    fn a_rooted_catalog_source_stands_alone_and_a_relative_one_sits_under_the_root() {
+        assert_eq!(source_at(b"/w", b"./catalog"), b"/w/catalog".to_vec());
+        assert_eq!(
+            source_at(b"/w", b"/elsewhere/catalog"),
+            b"/elsewhere/catalog".to_vec()
+        );
+        // the drive form is the Windows absolute path, never the relative folder <root>/C:/...
+        #[cfg(windows)]
+        assert_eq!(source_at(b"/w", b"C:/catalog"), b"C:/catalog".to_vec());
+        #[cfg(unix)]
+        assert_ne!(source_at(b"/w", b"C:/catalog"), b"/w/C:/catalog".to_vec());
+    }
 
     #[test]
     fn a_ref_and_a_refs_value_take_their_full_addresses() {
