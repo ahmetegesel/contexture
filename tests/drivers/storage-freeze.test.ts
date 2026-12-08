@@ -282,8 +282,7 @@ for (const driver of DRIVERS) {
         calls(read, ['store.get', 'mv', 'a/one'], ''),
         calls(frozenRead, ['store.get', 'mv', 'a/one'], ''),
       ]);
-      if (driver === 'posix') expect([w0, w1, b0, b1, r0, r1], 'the native resolver and driver start no process').toEqual([[], [], [], [], [], []]);
-      else expect(w0.length, 'the instrument counts the shell driver\'s commands').toBeGreaterThan(3);
+      expect([w0, w1, b0, b1, r0, r1], 'the native resolver and driver start no process').toEqual([[], [], [], [], [], []]);
       expect(w1).toEqual(w0);
       expect(b1).toEqual(b0);
       expect(r1).toEqual(r0);

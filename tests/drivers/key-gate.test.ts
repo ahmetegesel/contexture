@@ -253,15 +253,6 @@ for (const driver of DRIVERS) {
       expect(await Promise.all([batchCalls('pass-small', 5, 3), batchCalls('pass-large', 80, 3), batchCalls('pass-many', 20, 12)])).toEqual([[], [], []]);
     });
 
-    it.runIf(driver === 'fixture')('[the-engine-r-kvr01] a batch\'s external commands do not grow with the namespace\'s key count, and no sort or grep runs per action', async () => {
-      const [small, large] = await Promise.all([batchCalls('pass-small', 5, 3), batchCalls('pass-large', 80, 3)]);
-      expect(small.length, 'the instrument counts the batch\'s commands').toBeGreaterThan(3);
-      expect(large).toEqual(small);
-      const [few, many] = await Promise.all([batchCalls('pass-few', 20, 2), batchCalls('pass-many', 20, 12)]);
-      const per = (calls: string[], name: string) => calls.filter((c) => c === name).length;
-      expect(per(many, 'awk'), 'the instrument sees the per action work').toBeGreaterThan(per(few, 'awk'));
-      for (const name of ['sort', 'grep']) expect([name, per(many, name)]).toEqual([name, per(few, name)]);
-    });
   });
 }
 

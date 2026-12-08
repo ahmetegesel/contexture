@@ -47,8 +47,8 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
     expect(files.length).toBeGreaterThan(97);
     // the floor drops with the machine installer's tag parsing (it reads the release's sums
     // directly and keeps no substitution-heavy resolver) and the docs module's eight awk engines
-    // and shell helper, retired with the binary; the real awk and sh set stands at 5
-    expect(withSub.length).toBeGreaterThanOrEqual(5);
+    // and shell helper, and the fixture driver\x27s library, retired with the binary; the real awk\n    // and sh set stands at 4
+    expect(withSub.length).toBeGreaterThanOrEqual(4);
     const r = await census(withSub);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');
@@ -101,14 +101,14 @@ describe.concurrent('the awk split census: no split separator is a one character
     // the floor follows the seven record awk files, the three verb scripts, the three run
     // filters, and the docs module's eight awk engines and its shell helper, all deleted with
     // their native replacements; the real awk and sh set stands at 5
-    expect(withSplit.length).toBeGreaterThanOrEqual(5);
+    expect(withSplit.length).toBeGreaterThanOrEqual(4);
     const r = await splitCensus(withSplit);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');
   });
 
   it.skipIf(!existsSync(IDEAS))('[modules-r8] the scanned set holds the ideas module, so a widening that walks nothing reads red', () => {
-    expect(censusFiles()).toContain(join(IDEAS, 'scripts/ideas'));
+    expect(censusFiles()).toContain(join(IDEAS, 'data'));
   });
 
   it('[modules-r8] the census reads the ten planted one character separators and none of the nine portable ones', async () => {

@@ -13,7 +13,7 @@ import { DRIVERS, stage } from '../support/stage';
 import { DOCS_KEYS, docsStore, listAnswer, plantScript, store } from '../support/store';
 import { answer, refused, refusedLike } from '../support/wire';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('sh', 'modes');
+const { describe, it } = posixOnly('modes');
 
 
 const ALL_KEYS = DOCS_KEYS.map(([k]) => k);
@@ -280,14 +280,6 @@ for (const driver of DRIVERS) {
           "mode 'fuzzy' is not registered; registered modes: exact");
       });
 
-      it.runIf(driver === 'fixture')('[the-engine-r21] re-frames a failing search engine as the store.search line alone', async () => {
-        const sb = fresh(keyed);
-        const restore = plantScript(sb, 'store-search', 'printf "store-search: error: planted search read failure (ERR_STORAGE_READ)\\n" >&2\nexit 2', driver);
-        refused(await store(sb, driver).search('docs', 'exact', '20', q('a')), 'store.search', 2, 'ERR_STORAGE_READ', 'planted search read failure');
-        restore();
-        answer(await store(sb, driver).search('docs', 'exact', '20', q('a')), 'store.search');
-      });
-
       it('[the-engine-r21] relays the search\'s one refusal, a key whose document rules disagree on the section, inside its own frame and writes no answer', async () => {
         const sb = fresh(empty);
         dataFile(sb, 'modules', 'clash', 'key: <a>/<b>\nsuffix: .md\ndocument: <a>/<b> one doc -\ndocument: x/<b> two doc @h\n');
@@ -356,13 +348,6 @@ for (const driver of DRIVERS) {
         refused(r, 'store.scan', 2, 'ERR_STORAGE_READ', "cannot read key 'workspace/a' in namespace 'docs'");
       });
 
-      it.runIf(driver === 'fixture')('[the-engine-r21] a failing value read leaves no partial scan answer: its one pass read failing, the driver names the key its encoder then failed on', async () => {
-        const sb = fresh(keyed);
-        plantScript(sb, 'store-b64', 'printf "store-b64: planted encoder failure\\n" >&2\nexit 2', driver);
-        const od = spawnSync('sh', ['-c', 'command -v od'], { encoding: 'utf8' }).stdout.trim();
-        const plant = pathPlant('od', `case "$3" in -tx1) printf 'od: planted read failure\\n' >&2; exit 1 ;; esac\nexec "${od}" "$@"`);
-        refused(await store(sb, driver, plant).scan('docs'), 'store.scan', 2, 'ERR_STORAGE_READ', "cannot read key 'workspace/B' in namespace 'docs'");
-      });
     });
 
     describe('the card and the health', () => {
@@ -411,18 +396,10 @@ for (const driver of DRIVERS) {
         refused(await store(fresh(empty), driver).op('storage.health', args), 'storage.health', 1, code, message);
       });
 
-      it.runIf(driver === 'posix' && !ROOT_USER)('[the-engine-r24] refuses rc 2 ERR_STORAGE_READ naming why when the core cannot read the namespace\'s declaration', async ({ onTestFinished }) => {
+      it.skipIf(ROOT_USER)('[the-engine-r24] refuses rc 2 ERR_STORAGE_READ naming why when the core cannot read the namespace\'s declaration', async ({ onTestFinished }) => {
         const sb = fresh(empty);
         chmodPlant(join(sb, '.contexture/modules/unit/data'), 0o000, 0o644, onTestFinished);
         refused(await store(sb, driver).op('storage.health', ['unit']), 'storage.health', 2, 'ERR_STORAGE_READ', "the data file of namespace 'unit' cannot be read");
-      });
-
-      it.runIf(driver === 'fixture')('[the-engine-r24] refuses rc 2 ERR_STORAGE_READ when the core cannot read the declaration or stage its reader\'s stderr', async () => {
-        const sb = fresh(empty);
-        const restore = plantScript(sb, 'store-data', 'printf "store-data: planted unreadable drawer\\n" >&2\nexit 2', driver);
-        refused(await store(sb, driver).op('storage.health', ['unit']), 'storage.health', 2, 'ERR_STORAGE_READ', 'planted unreadable drawer');
-        restore();
-        refused(await store(sb, driver, pathPlant('mktemp', 'exit 1')).op('storage.health', ['unit']), 'storage.health', 2, 'ERR_STORAGE_READ', "cannot create the driver's scratch file");
       });
 
       it('[the-engine-r24] scopes presence and the lock to the named namespace: a docs key and a held docs lock leave unit absent and unlocked', async () => {

@@ -151,6 +151,10 @@ describe('the storage path starts no sh or awk', { concurrent: true }, () => {
   it('the instrument: a shell driver run through the same resolver under the same PATH meets the failing awk, which logs that it ran', async () => {
     const { env, ran } = failingShells();
     const sb = stage('fixture', 'no-shell-fixture');
+    // the suite keeps no shell driver: the null check plants one at the configured driver path,
+    // a script whose first act is the awk the plant makes fail, so the instrument sees a shell
+    const driver = join(sb, '.contexture/extensions/storage/drivers/fixture/driver');
+    writeFileSync(driver, '#!/bin/sh\nawk \'BEGIN { exit 0 }\'\nexit 0\n', { mode: 0o755 });
     await tool(sb, 'driver-resolver', ['store.batch', 'store'], batchPayload([{ action: 'put', key: 'containers/c1', value: 'one\n' }]), env);
     expect(ran()).toContain('awk');
   });

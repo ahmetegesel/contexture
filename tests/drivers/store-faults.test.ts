@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -6,12 +5,10 @@ import { beforeAll, expect } from 'vitest';
 import { driverPath } from '../support/driver';
 import { exec, launch } from '../support/exec';
 import { lockPath, namespaceLock, placed } from '../support/drawer';
-import { readOnlyLockShim } from '../support/locks';
-import { ROOT_USER, chmodPlant, mktempPlant, pathPlant } from '../support/plants';
-import { sandbox } from '../support/sandbox';
+import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh } from '../support/snapshot';
 import { DRIVERS, type Driver } from '../support/stage';
-import { batchPayload, docsStore, plantScript, store } from '../support/store';
+import { batchPayload, docsStore, store } from '../support/store';
 import { answer, refused, refusedLike } from '../support/wire';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
@@ -48,9 +45,6 @@ const NEW = [{ action: 'put', key: 'workspace/x', value: 'new x\n' }, { action: 
 // cannot be staged), the way the shell fixture's mkdir and mktemp plants fail those writes
 const underUmask = (sb: string, driver: Driver, args: readonly string[], input: string) =>
   exec('/bin/sh', ['-c', 'umask 0222; exec "$0" "$@"', driverPath(sb, driver), ...args], { cwd: sb, input });
-
-const scratchPlant = (entry: string): Record<string, string> =>
-  mktempPlant(`case "$p" in\n  */store-batch.*) /bin/mkdir "$p/${entry}" ;;\n  */store-keys.*) chmod 400 "$p" ;;\nesac`);
 
 describe.skipIf(ROOT_USER)('posix write faults', { concurrent: true }, () => {
   let empty: string;
@@ -151,72 +145,6 @@ for (const driver of DRIVERS) {
   });
 }
 
-// the native posix driver reads the declaration in process: no reader process to interrupt and
-// no scratch of it, so these cases hold the shell fixture alone
-for (const driver of DRIVERS.filter((d) => d === 'fixture')) {
-  describe(`an interrupt while the ${driver} driver reads the namespace declaration`, { concurrent: true }, () => {
-    let empty: string;
-    beforeAll(async () => {
-      empty = await docsStore(driver, false);
-    });
-
-    it.each([
-      ['store.put', 'SIGHUP'],
-      ['store.put', 'SIGINT'],
-      ['store.put', 'SIGTERM'],
-      ['store.get', 'SIGTERM'],
-    ] as const)('[the-engine-r28] %s under a group %s leaves no store-data scratch', async (fn, sig) => {
-      const sb = fresh(empty);
-      const mark = join(sandbox('store-data-mark'), 'mark');
-      plantScript(sb, 'store-data', `: > "${mark}"\nexec sleep 30`, driver);
-      const before = scratch(sb);
-      const { result, signal } = launch(driverPath(sb, driver), [fn, 'docs', 'workspace/x'], { cwd: sb, input: fn === 'store.put' ? 'never lands\n' : '', group: true });
-      expect(await until(() => existsSync(mark))).toBe(true);
-      expect(scratch(sb).filter((n) => !before.includes(n))).toEqual([expect.stringMatching(/^store-data\./)]);
-      signal(sig);
-      expect((await result).code).not.toBe(0);
-      expect(scratch(sb)).toEqual(before);
-    });
-  });
-}
-
-const realBin = (name: string): string => spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim();
-
-const readBlock = (cmd: string, temps: readonly string[], mark: string): Record<string, string> =>
-  pathPlant(cmd, `for t in ${temps.map((t) => `.contexture/tmp/${t}.*`).join(' ')}; do\n  [ -e "$t" ] && { : > "${mark}"; exec sleep 30; }\ndone\nexec "${realBin(cmd)}" "$@"`);
-
-// the native posix driver's reads make no temp and run no find, so these cases hold the shell
-// fixture alone
-const READS = [
-  ['fixture', 'store.list', 'SIGHUP', [], 'find', ['store-keys']],
-  ['fixture', 'store.list', 'SIGINT', [], 'find', ['store-keys']],
-  ['fixture', 'store.list', 'SIGTERM', [], 'find', ['store-keys']],
-  ['fixture', 'store.scan', 'SIGTERM', [], 'find', ['store-scan', 'store-scan-out']],
-  ['fixture', 'store.search', 'SIGTERM', ['exact', '20'], 'find', ['store-search', 'store-search-err']],
-] as const;
-
-for (const driver of DRIVERS.filter((d) => d === 'fixture')) {
-  describe(`an interrupt while the ${driver} driver reads the store`, { concurrent: true }, () => {
-    let keyed: string;
-    beforeAll(async () => {
-      keyed = await docsStore(driver, true);
-    });
-
-    it.each(READS.filter((r) => r[0] === driver).map((r) => r.slice(1) as unknown as [string, NodeJS.Signals, readonly string[], string, readonly string[]]))(
-      '[the-engine-r28] %s under a group %s leaves none of its read temps', async (fn, sig, args, cmd, temps) => {
-        const sb = fresh(keyed);
-        const mark = join(sandbox('read-mark'), 'mark');
-        const before = scratch(sb);
-        const { result, signal } = launch(driverPath(sb, driver), [fn, 'docs', ...args], { cwd: sb, input: fn === 'store.search' ? 'query=a\n' : '', group: true, env: readBlock(cmd, temps, mark) });
-        expect(await until(() => existsSync(mark))).toBe(true);
-        expect(scratch(sb).filter((n) => !before.includes(n)).map((n) => n.replace(/\.[^.]+$/, '')).sort()).toEqual([...temps].sort());
-        signal(sig);
-        expect((await result).code).not.toBe(0);
-        expect(scratch(sb)).toEqual(before);
-      });
-  });
-}
-
 for (const driver of DRIVERS) {
   describe.skipIf(ROOT_USER)(`a write into a folder the ${driver} driver just made fails with its one refusal line`, { concurrent: true }, () => {
     let empty: string;
@@ -226,9 +154,7 @@ for (const driver of DRIVERS) {
 
     it('[the-engine-r18, the-engine-r21] a put whose lock holder pid cannot be written refuses with nothing else on stderr and leaves no lock', async () => {
       const sb = await seeded(empty, driver, OLD);
-      const r = driver === 'fixture'
-        ? await store(sb, driver, readOnlyLockShim()).put('docs', 'workspace/x', 'never lands\n')
-        : await underUmask(sb, driver, ['store.put', 'docs', 'workspace/x'], 'never lands\n');
+      const r = await underUmask(sb, driver, ['store.put', 'docs', 'workspace/x'], 'never lands\n');
       refused(r, 'store.put', 2, 'ERR_STORAGE_WRITE', 'cannot write the storage layer\'s lock holder pid');
       expect(existsSync(lockPath(sb, namespaceLock('docs')))).toBe(false);
       expect(await bytesOf(sb, driver, Object.keys(OLD))).toEqual(Object.values(OLD));
@@ -236,7 +162,7 @@ for (const driver of DRIVERS) {
 
     it('[the-engine-r21] a batch whose value cannot be staged refuses rc 2 ERR_STORAGE_WRITE naming its action, with nothing else on stderr', async () => {
       const sb = await seeded(empty, driver, OLD);
-      const r = driver === 'fixture' ? await store(sb, driver, scratchPlant('val.1')).batch('docs', NEW) : await underUmask(sb, driver, ['store.batch', 'docs'], batchPayload(NEW));
+      const r = await underUmask(sb, driver, ['store.batch', 'docs'], batchPayload(NEW));
       refused(r, 'store.batch', 2, 'ERR_STORAGE_WRITE', "action 1 (put 'workspace/x'): cannot stage the value");
       expect(await bytesOf(sb, driver, Object.keys(OLD))).toEqual(Object.values(OLD));
     });
@@ -244,20 +170,9 @@ for (const driver of DRIVERS) {
     it('[the-engine-r18, the-engine-r21] a batch value both malformed and unstageable refuses as the input it is, rc 1 ERR_INVALID_ARGUMENT', async () => {
       const sb = await seeded(empty, driver, OLD);
       const bad = 'action=put\nkey=workspace/x\nvalue_b64=***\n';
-      const r = driver === 'fixture' ? await store(sb, driver, scratchPlant('val.1')).batch('docs', bad) : await underUmask(sb, driver, ['store.batch', 'docs'], bad);
+      const r = await underUmask(sb, driver, ['store.batch', 'docs'], bad);
       refused(r, 'store.batch', 1, 'ERR_INVALID_ARGUMENT', "action 1 (put 'workspace/x'): malformed base64 value");
       expect(await bytesOf(sb, driver, Object.keys(OLD))).toEqual(Object.values(OLD));
     });
   });
-}
-
-const BASE64 = ['/usr/bin/base64', '/bin/base64'].find((p) => existsSync(p));
-
-const manifestPlant = (): Record<string, string> => {
-  if (!BASE64) throw new Error('no base64 binary for the manifest plant');
-  return pathPlant('base64', `for m in .contexture/tmp/store-batch.*/man; do\n  [ -f "$m" ] && [ "$(wc -l < "$m")" -eq 1 ] && chmod 400 "$m"\ndone\nexec "${BASE64}" "$@"`);
-};
-
-// the native posix driver keeps its batch manifest in process, so no append can fail there
-for (const driver of DRIVERS.filter((d) => d === 'fixture')) {
 }

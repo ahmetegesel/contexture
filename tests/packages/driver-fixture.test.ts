@@ -1,14 +1,12 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { CTX, ctx } from '../support/ctx';
 import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { extPath, fixtureCopy, isExec, out, recordText, writeManifest } from '../support/packages';
 import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
-import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('sh');
 
 
 const SLOW = { timeout: 1_200_000 };
@@ -122,7 +120,7 @@ describe('the fixture driver extension moves the record through the driver exten
   it('[plugins-r9, the-engine-r23] its driver sits at the extension-relative driver path with no module file and declares fixture, 4.0.0, contract 4', async () => {
     expect(existsSync(join(PART, 'module'))).toBe(false);
     expect(isExec(join(PART, 'driver'))).toBe(true);
-    const cap = (await exec('sh', [join(PART, 'driver'), 'capability'], { cwd: stage('posix', 'fixture-card') })).stdout;
+    const cap = (await exec(join(PART, 'driver'), ['capability'], { cwd: stage('posix', 'fixture-card') })).stdout;
     expect(cap).toContain('"driver":"fixture"');
     expect(cap).toContain('"version":"4.0.0"');
     expect(cap).toContain('"contract":"4"');

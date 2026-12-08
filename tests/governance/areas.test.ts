@@ -36,7 +36,7 @@ describe.concurrent('the changed-files map selects a project for every tracked p
 
   it('a fixture driver package change selects the drivers project, which runs it as the second driver, and governance, whose drawer literal census reads its owner lines', () => {
     const fixture = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture';
-    for (const path of [`${fixture}/driver`, `${fixture}/scripts/library`]) expect(projectsOf(path), path).toEqual(expect.arrayContaining(['drivers', 'governance']));
+    for (const path of [`${fixture}/config`, 'tests/fixtures/storage-fixture/rust/src/driver/mod.rs']) expect(projectsOf(path), path).toEqual(expect.arrayContaining(['drivers', 'governance']));
   });
 
   it('an engine change, the native ctx\'s sources, selects the engine, hooks, filters, laws, and packages projects, which reach the dispatch, the hook runner, the run engine, the composer, and the installers through it', () => {

@@ -14,10 +14,9 @@ import { kids } from './walk';
 
 const AWKHELP = join(ROOT, 'tests/governance/awkhelp.awk');
 const IDEAS = join(ROOT, '.contexture/modules/ideas');
-// the floor follows the nine write verb scripts deleted with the native write verbs, the docs
-// module's eighteen verb wrappers, its two hook scripts and hooks/probe retired with the binary,
-// and the code graph's two shell wrappers deleted with its 1.8.0 cutover
-const FILE_FLOOR = 9;
+// the shell verb scripts retired with their binaries: the unit data program is the one file
+// left, and the AKWHELP instrument's plants prove it still reads a help arm red
+const FILE_FLOOR = 1;
 const VERB_FLOOR = 23;
 const SUB_COUNT = 29;
 
@@ -165,7 +164,6 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
     expect(files.length).toBeGreaterThanOrEqual(FILE_FLOOR);
     const verbs = files.filter((f) => /^# summary: /m.test(readFileSync(f, 'utf8'))).length + censusModules().reduce((n, m) => n + declared(m), 0);
     expect(verbs).toBeGreaterThanOrEqual(VERB_FLOOR);
-    if (existsSync(IDEAS)) expect(files).toContain(join(IDEAS, 'scripts/ideas'));
     const r = await census(files);
     expect(r.code).toBe(0);
     expect(arms(r.stdout)).toEqual([]);

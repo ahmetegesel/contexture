@@ -1,0 +1,6 @@
+# the driver part's built binaries: the suite setup builds and places them
+.contexture/extensions/storage/drivers/fixture/driver
+.contexture/extensions/storage/drivers/fixture/hooks/prepare
+.contexture/extensions/storage/drivers/fixture/hooks/finish
+.contexture/extensions/storage/drivers/fixture/hooks/cleanup
+rust/target/

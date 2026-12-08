@@ -93,6 +93,8 @@ export function catalogCopy(sb: string, plugin: string): string {
 // fixtureCopy: the fixture driver extension placed in the sandbox's catalog fallback under its
 // extension name, installed by name as a catalog package is
 export function fixtureCopy(sb: string): string {
-  cpSync(join(ROOT, 'tests/fixtures/storage-fixture'), join(sb, 'extensions/storage-fixture'), { recursive: true });
+  // the crate and its target are the suite's build, not the extension's payload
+  const src = join(ROOT, 'tests/fixtures/storage-fixture');
+  cpSync(src, join(sb, 'extensions/storage-fixture'), { recursive: true, filter: (p) => !p.startsWith(join(src, 'rust')) });
   return 'storage-fixture';
 }

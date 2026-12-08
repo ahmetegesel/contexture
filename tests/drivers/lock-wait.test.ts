@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { data } from '../support/data';
 import { driverOp } from '../support/driver';
 import { lockPath, namespaceLock, unitLock } from '../support/drawer';
-import { holdLock, sleepCounter, sleepShim } from '../support/locks';
+import { holdLock, sleepShim } from '../support/locks';
 import { fixtureOnly } from '../support/posix';
 import { ALL_DRIVERS, FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage } from '../support/stage';
 import { answer, payload, refused } from '../support/wire';
@@ -13,7 +13,6 @@ const { describe: fixtureDescribe, it: fixtureIt } = fixtureOnly(FIXTURE_SELECTE
 
 const WAIT_S = 60;
 // a shell wait polls 600 times, one sleep 0.1 between polls
-const POLLS = WAIT_S * 10;
 
 async function timed<T>(call: () => Promise<T>): Promise<[T, number]> {
   const t0 = performance.now();
@@ -65,19 +64,16 @@ describe.concurrent('the namespace lock wait', () => {
     const d = driver === 'fixture' ? fixtureDescribe : describe;
     const i = driver === 'fixture' ? fixtureIt : it;
     d(driver, () => {
-      // the shell fixture sleeps through the sleep command, so its wait is counted in polls under
-      // the sleep shim; the native posix driver sleeps in process, so its wait is the whole 60 s,
-      // a lower bound no load breaks
+      // both native drivers sleep in process, so the wait is the whole 60 s, a lower bound no
+      // load breaks
       i(`[the-engine-r18] a live holder refuses store.put ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, and nothing lands`, { timeout: (WAIT_S + 180) * 1000 }, async () => {
         const sb = stage(driver);
         const release = holdLock(sb, namespaceLock('unit'), 'live');
-        const sleep = sleepCounter();
         // a held lock's wait is a real minute and a host stretching a 100 ms sleep takes longer,
         // so the call's own bound leaves room for the wait, never for a hang
-        const [r, ms] = await timed(() => driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'never lands\n', driver === 'fixture' ? sleep.env : {}, (WAIT_S + 180) * 1000));
+        const [r, ms] = await timed(() => driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'never lands\n', {}, (WAIT_S + 180) * 1000));
         refused(r, 'store.put', 2, 'ERR_STORAGE_LOCKED', `the storage layer's namespace 'unit' is locked (${WAIT_S} s timeout)`);
-        if (driver === 'fixture') expect(sleep.calls()).toBe(POLLS);
-        else expect(ms, `waited ${ms} ms`).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);
+        expect(ms, `waited ${ms} ms`).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);
         release();
         refused(await driverOp(sb, driver, 'store.get', ['unit', 'lw-unit/note']), 'store.get', 1, 'ERR_ENTITY_NOT_FOUND', "key 'lw-unit/note' not found in namespace 'unit'");
       });

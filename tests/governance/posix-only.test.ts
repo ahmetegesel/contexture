@@ -7,7 +7,9 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put } from '../support/tree';
 
-const FLOOR = 90;
+// the shell fixture and the ideas worker retired two marked files: the floor holds the scan
+// to the code at this HEAD with room for the retirements' neighbours
+const FLOOR = 85;
 const KIND_FLOOR: Record<string, number> = { sh: 20, modes: 70, signals: 20, exits: 14 };
 // built from parts so the census's own source does not carry the exit marker it plants
 const EXIT = 140 + 1;

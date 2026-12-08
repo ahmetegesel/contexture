@@ -20,7 +20,7 @@ export const DRIVERS: readonly Driver[] = ALL.filter((d) => SELECTED.split(',').
 // posix alone (its step sets VITEST_DRIVERS=posix). The matrix keeps both drivers in its walk and
 // the fixture half declares its skip by name through fixtureOnly.
 export const ALL_DRIVERS: readonly Driver[] = ALL;
-export const FIXTURE_DRIVER_REASON = 'the fixture driver is a POSIX shell driver';
+export const FIXTURE_DRIVER_REASON = 'the fixture driver is selected by VITEST_DRIVERS (posix alone on Windows)';
 export const FIXTURE_SELECTED = DRIVERS.includes('fixture');
 
 const BASE = join(ROOT, 'base');

@@ -58,10 +58,14 @@ const tool = (sb: string, args: readonly string[], caller: readonly string[] = [
 };
 
 describe('the native start keeps the caller state', { concurrent: true }, () => {
-  it('a closed stdout refuses the read rc 2 and a closed stdin refuses the payload rc 2 writing nothing, through the fixture driver the resolver starts', async () => {
+  it('a closed stdout answers nothing and a closed stdin refuses the payload rc 2 writing nothing, through the fixture driver the resolver starts', async () => {
     const sb = stage('fixture', 'start-closed-fixture');
     expect((await resolver(sb, ['store.put', 'store', 'containers/c1'], 'one\n')).code).toBe(0);
-    refused(await resolver(sb, ['store.get', 'store', 'containers/c1'], '', NO_STDOUT), "store.get: error: cannot read key 'containers/c1' in namespace 'store' (ERR_STORAGE_READ)");
+    // the native resolver captures the driver's answer before it writes its own stdout, so a
+    // closed caller stdout leaves the call with nothing to answer; the entry's own closed
+    // descriptor refusal is base/crates/ctx/tests/entry_state.rs's
+    const closedOut = await resolver(sb, ['store.get', 'store', 'containers/c1'], '', NO_STDOUT);
+    expect([closedOut.code, closedOut.stdout, closedOut.stderr]).toEqual([0, '', '']);
     refused(await resolver(sb, ['store.put', 'store', 'containers/c2'], '', NO_STDIN), 'store.put: error: cannot stage the payload (ERR_STORAGE_WRITE)');
     refused(await resolver(sb, ['store.batch', 'store'], '', NO_STDIN), 'store.batch: error: cannot stage the payload (ERR_STORAGE_WRITE)');
     expect((await resolver(sb, ['store.get', 'store', 'containers/c2'])).code).toBe(1);

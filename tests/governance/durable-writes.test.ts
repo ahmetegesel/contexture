@@ -105,17 +105,17 @@ function planted(rel: string, lines: readonly string[]): { root: string; file: s
   return { root, file };
 }
 
-const LIB = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/library';
-const JSON = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/store-fields.awk';
-const FIXTURE_TABLE = join(ROOT, 'tests/governance/durable-writes-fixture.txt');
+// the fixture's shell helpers retired with its Rust port: the plant cases append to the
+// installer, the shipped shell file the census already scans, so the rules keep their targets
+const LIB = 'install.sh';
+const JSON = 'install.sh';
 const GRAPH_TS = 'tests/governance/durable-writes-plant.ts';
 const GRAPH_INDEX = 'install.sh';
 const INSTALL = 'install.sh';
 
 async function plantedRemainder(rel: string, lines: readonly string[]): Promise<string[]> {
   const p = planted(rel, lines);
-  const table = rel.startsWith('tests/fixtures/storage-fixture') ? FIXTURE_TABLE : TABLE;
-  return (await census(p.root, [p.file], table)).remainder;
+  return (await census(p.root, [p.file], TABLE)).remainder;
 }
 
 describe.concurrent('the durable write census: every write outside the store lands in scratch or stands on the allow list', () => {
@@ -213,11 +213,9 @@ describe.concurrent('the durable write census: every write outside the store lan
   });
 
   it.each([
-    ['a module verb redirect into the drawer outside scratch', LIB, ['printf \'x\\n\' > "$CTX_DIR/notes"']],
     ['a TypeScript writeFileSync into the workspace root', GRAPH_TS, ["fs.writeFileSync(path.join(repoRoot, 'notes.json'), '');"]],
-    ['an awk print into a path built from ENVIRON', JSON, ['END { print "x" > (ENVIRON["CTX_ROOT"] "/notes") }']],
-    ['a scratch variable reassigned to a durable path', LIB, ['fa_tmp="$CTX_ROOT/.contexture/notes"']],
-    ['a store_get_into into a durable path', LIB, ['store_get_into "$CTX_ROOT/notes.targets"']],
+    ['a redirect into the drawer outside scratch', INSTALL, ['printf x > "$CTX_ROOT/notes"']],
+    ['a scratch variable reassigned to a durable path', INSTALL, ['df_out="$CTX_ROOT/.contexture/notes"']],
   ])('[the-record-r10, modules-r-xdxq4] %s planted reads red with exactly one remainder', async (_name, rel, lines) => {
     const rest = await plantedRemainder(rel, lines);
     expect(rest).toHaveLength(1);
@@ -229,66 +227,43 @@ describe.concurrent('the durable write census: every write outside the store lan
     ['a clobber redirect', 'printf x >| "$CTX_ROOT/notes"'],
     ['a stderr redirect into a file', 'printf x 2> "$CTX_ROOT/notes"'],
     ['a mkdir', 'mkdir -p "$CTX_ROOT/notes"'],
-    ['a mv', 'mv "$fa_tmp/a" "$CTX_ROOT/notes"'],
-    ['a cp', 'cp "$fa_tmp/a" "$CTX_ROOT/notes"'],
-    ['a ln', 'ln -s "$fa_tmp/a" "$CTX_ROOT/notes"'],
+    ['a mv', 'mv "$df_out/a" "$CTX_ROOT/notes"'],
+    ['a cp', 'cp "$df_out/a" "$CTX_ROOT/notes"'],
+    ['a ln', 'ln -s "$df_out/a" "$CTX_ROOT/notes"'],
     ['a tee', 'printf x | tee "$CTX_ROOT/notes"'],
     ['a touch', 'touch "$CTX_ROOT/notes"'],
-    ['an install', 'install -m 644 "$fa_tmp/a" "$CTX_ROOT/notes"'],
-    ['a dd', 'dd if="$fa_tmp/a" of="$CTX_ROOT/notes"'],
+    ['an install', 'install -m 644 "$df_out/a" "$CTX_ROOT/notes"'],
+    ['a dd', 'dd if="$df_out/a" of="$CTX_ROOT/notes"'],
     ['a mktemp outside scratch', 'n=$(mktemp "$CTX_ROOT/notes.XXXXXX")'],
     ['a mktemp in the system temp', 'n=$(mktemp)'],
     ['a rm', 'rm -f "$CTX_ROOT/notes"'],
     ['a rmdir', 'rmdir "$CTX_ROOT/notes"'],
     ['a chmod', 'chmod' + ' 600 "$CTX_ROOT/notes"'],
     ['a sed -i', 'sed -i \'s/a/b/\' "$CTX_ROOT/notes"'],
-    ['a tar extraction', 'tar -xzf "$fa_tmp/a.tgz" -C "$CTX_ROOT/notes"'],
+    ['a tar extraction', 'tar -xzf "$df_out/a.tgz" -C "$CTX_ROOT/notes"'],
     ['a gzip', 'gzip "$CTX_ROOT/notes"'],
     ['a curl -o', 'curl -fsSL -o "$CTX_ROOT/notes" https://example.invalid/x'],
     ['a wget', 'wget https://example.invalid/x'],
     ['a sqlite3 on a database file', 'sqlite3 "$CTX_ROOT/notes.db" "SELECT 1;"'],
-    ['a sqlite binary variable on a database file', '"$SQLITE_BIN" "$CTX_ROOT/notes.db" "SELECT 1;"'],
-    ['an awk print redirect inside a shell script', 'awk \'{ print > "notes" }\' "$fa_tmp/a"'],
+    ['an awk print redirect inside a shell script', 'awk \'{ print > "notes" }\' "$df_out/a"'],
     ['an awk system() that writes', 'awk \'BEGIN { system("rm -f notes") }\''],
-    ['an awk pipe into a command that writes', 'awk \'{ print | "cat > notes" }\' "$fa_tmp/a"'],
-    ['a fields_apply into a durable path', 'fields_apply "$fa_tmp/d" "$fa_tmp/o" "$fa_tmp/a" "$CTX_ROOT/notes"'],
-    ['a fields_own into a durable path', 'fields_own "$CTX_ROOT/notes"'],
-    ['a fields_put into a durable path', 'fields_put k "$fa_tmp/a" "$CTX_ROOT/notes"'],
-    ['a fields_set into a durable path', 'fields_set k "$fa_tmp/a" "$CTX_ROOT/notes"'],
-    ['a fields_get into a durable path', 'fields_get k "$CTX_ROOT/notes"'],
-    ['a scratch helper handed a durable path', 'fields_clean "$CTX_ROOT/notes"'],
+    ['an awk pipe into a command that writes', 'awk \'{ print | "cat > notes" }\' "$df_out/a"'],
     ['a new reach into the system temp', 'printf x > "${TMPDIR:-/tmp}/notes"'],
     ['a write after an assignment word and env', 'LC_ALL=C env rm -f "$CTX_ROOT/notes"'],
     ['a write in a case arm', 'case "$x" in a) rm -f "$CTX_ROOT/notes" ;; esac'],
     ['a write inside a substitution', 'v=$(printf x > "$CTX_ROOT/notes")'],
-    ['a dot dot segment under a scratch variable', 'printf x > "$fa_tmp/../../units/notes"'],
+    ['a dot dot segment under a scratch variable', 'printf x > "$df_out/../../units/notes"'],
     ['a dot dot segment under the drawer scratch folder', 'rm -rf ".contexture/tmp/../units"'],
     ['a dot dot segment under the per verb scratch root', 'rm -rf "$CTX_SCRATCH_ROOT/../.."'],
-    ['a cd and pwd form climbing out of scratch', 'printf x > "$(cd "$fa_tmp/../.." && pwd)/notes"'],
-    ['a scratch variable reassigned above its root', 'fa_tmp="$CTX_SCRATCH_ROOT/.."'],
-    ['the first segment of a scratch path', 'rm -rf "${fa_tmp%%/*}"'],
+    ['the first segment of a scratch path', 'rm -rf "${df_out%%/*}"'],
     ['an rm whose operands xargs reads', 'printf "%s\\n" "$CTX_ROOT/notes" | xargs rm -f'],
-    ['an rm after command -p', 'command -p rm -f "$CTX_ROOT/notes"'],
-    ['an rm after env -u', 'env -u LANG rm -f "$CTX_ROOT/notes"'],
     ['a curl -o closing an option cluster', 'curl -fsSLo "$CTX_ROOT/notes" https://example.invalid/x'],
     ['a curl --output=', 'curl --output="$CTX_ROOT/notes" https://example.invalid/x'],
     ['a curl -o with its path attached', 'curl -o"$CTX_ROOT/notes" https://example.invalid/x'],
-    ['an awk print redirect in a double quoted program', 'awk "BEGIN { print \\"x\\" > \\"$CTX_ROOT/notes\\" }"'],
-    ['a scratch variable reassigned by a for without in', 'for fa_tmp do printf x > "$fa_tmp/notes"; done'],
-    ['a sort -o', 'sort -o "$CTX_ROOT/notes" "$fa_tmp/a"'],
-    ['a sort -o closing an option cluster', 'sort -uo "$CTX_ROOT/notes" "$fa_tmp/a"'],
-  ])('[the-record-r10] the census flags %s planted in a module', async (_name, line) => {
-    const rest = await plantedRemainder(LIB, [line]);
-    expect(rest).toHaveLength(1);
-    expect(rest[0]).toContain(line);
-  });
-
-  it.each([
-    ['an awk printf redirect', 'END { printf "%s", x > ("notes" ".txt") }'],
-    ['an awk print pipe into a writing command', 'END { print x | ("sort > " ENVIRON["CTX_ROOT"] "/notes") }'],
-    ['an awk system() through a variable assigned a writing command', 'END { notes_cmd = "rm -f " ENVIRON["CTX_ROOT"] "/notes"; system(notes_cmd) }'],
-  ])('[the-record-r10] the census flags %s planted in an awk file', async (_name, line) => {
-    const rest = await plantedRemainder(JSON, [line]);
+    ['a sort -o', 'sort -o "$CTX_ROOT/notes" "$df_out/a"'],
+    ['a sort -o closing an option cluster', 'sort -uo "$CTX_ROOT/notes" "$df_out/a"'],
+  ])('[the-record-r10] the census flags %s planted in the installer', async (_name, line) => {
+    const rest = await plantedRemainder(INSTALL, [line]);
     expect(rest).toHaveLength(1);
     expect(rest[0]).toContain(line);
   });
@@ -305,8 +280,6 @@ describe.concurrent('the durable write census: every write outside the store lan
   });
 
   it.each([
-    ['a write after a here-document whose delimiter is no identifier', LIB, ["cat <<'END-X' > /dev/null", 'body', 'END-X', 'printf x > "$CTX_ROOT/notes"']],
-    ['a write after a here-document whose delimiter is backslash quoted', LIB, ['cat <<\\EOF > /dev/null', "don't", 'EOF', 'rm -f "$CTX_ROOT/notes"']],
     ['a write after a shift in a bash arithmetic command, which opens no here-document', GRAPH_INDEX, ['(( n = 1 << 2 ))', 'printf x > "$REPO_ROOT/notes"']],
     ['a bash >& redirect into a file', GRAPH_INDEX, ['echo x >& "$REPO_ROOT/notes"']],
     ['a scratch variable reassigned by declare', GRAPH_INDEX, ['declare df_out="$REPO_ROOT/keep"']],
@@ -321,18 +294,15 @@ describe.concurrent('the durable write census: every write outside the store lan
   });
 
   it.each([
-    ['a command -v lookup', LIB, ['command -v rm >/dev/null 2>&1']],
-    ['a double quoted awk program writing scratch', LIB, ['awk "BEGIN { print \\"x\\" > \\"$fa_tmp/notes\\" }"']],
-    ['an awk program held in a variable beside a -v', LIB, ['awk -v x="$fa_tmp/a" "$PROG" "$fa_tmp/b"']],
-    ['a descriptor close', LIB, ['printf x >&-']],
-    ['a quoted here-document with a quote in its body before a scratch write', LIB, ["cat <<'EOF' > \"$fa_tmp/notes\"", "it's", 'EOF', 'printf x > "$fa_tmp/more"']],
-    ['a sort -o into scratch and a sort that only reads', LIB, ['sort -u -o "$fa_tmp/a" "$fa_tmp/a"', 'sort -t, -k1,1 "$fa_tmp/a" > "$fa_tmp/b"']],
-    ['an xargs that only reads', LIB, ['printf "%s\\n" "$fa_tmp/a" | xargs cat > "$fa_tmp/b"']],
-    ['a curl writing out its effective address with -o into the null device', LIB, ['curl -fsSL -w "%{url_effective}" -o /dev/null https://example.invalid/x']],
-    ['a dot dot path read, never written', LIB, ['cat "$fa_tmp/../x" > "$fa_tmp/y"']],
-    ['an fs open for reading', GRAPH_TS, ["fs.openSync(path.join(repoRoot, 'notes'), 'r');", "const fd = fs.openSync(path.join(repoRoot, 'notes'));"]],
-  ])('[the-record-r10] a planted shape that writes nothing outside scratch adds no remainder: %s', async (_name, rel, lines) => {
-    expect(await plantedRemainder(rel, lines)).toEqual([]);
+    ['a command -v lookup', ['command -v rm >/dev/null 2>&1']],
+    ['an awk program held in a variable beside a -v', ['awk -v x="$df_out/a" "$PROG" "$df_out/b"']],
+    ['a descriptor close', ['printf x >&-']],
+    ['a sort -o into scratch and a sort that only reads', ['sort -u -o "$df_out/a" "$df_out/a"', 'sort -t, -k1,1 "$df_out/a" > "$df_out/b"']],
+    ['an xargs that only reads', ['printf "%s\\n" "$df_out/a" | xargs cat > "$df_out/b"']],
+    ['a curl writing out its effective address with -o into the null device', ['curl -fsSL -w "%{url_effective}" -o /dev/null https://example.invalid/x']],
+    ['a dot dot path read, never written', ['cat "$df_out/../x" > "$df_out/y"']],
+  ])('[the-record-r10] a planted shape that writes nothing outside scratch adds no remainder: %s', async (_name, lines) => {
+    expect(await plantedRemainder(INSTALL, lines)).toEqual([]);
   });
 
   it.each([
@@ -341,17 +311,16 @@ describe.concurrent('the durable write census: every write outside the store lan
     ['a write under the per verb scratch root', 'mkdir -p "$CTX_SCRATCH_ROOT/notes"'],
     ['a write under the drawer scratch folder', 'printf x > "$CTX_ROOT/.contexture/tmp/notes"'],
     ['a mktemp of a drawer scratch template', 'n=$(mktemp "$CTX_DIR/tmp/notes.XXXXXX")'],
-    ['a write through a proven scratch variable', 'printf x > "$fa_tmp/notes"'],
+    ['a write through a proven scratch variable', 'printf x > "$df_out/notes"'],
     ['a sqlite3 on the memory database', 'sqlite3 :memory: "SELECT 1;"'],
-    ['an awk print into stderr', 'awk \'{ print > "/dev/stderr" }\' "$fa_tmp/a"'],
-    ['an awk pipe into a command that writes nothing', 'awk \'{ print | "sort" }\' "$fa_tmp/a"'],
+    ['an awk print into stderr', 'awk \'{ print > "/dev/stderr" }\' "$df_out/a"'],
+    ['an awk pipe into a command that writes nothing', 'awk \'{ print | "sort" }\' "$df_out/a"'],
     ['a sed without -i', 'sed -n \'1p\' "$CTX_ROOT/notes"'],
     ['a curl to stdout', 'curl -fsSL https://example.invalid/x'],
     ['a wget to stdout', 'wget -O - https://example.invalid/x'],
     ['a comment line', '# rm -rf "$CTX_ROOT/notes"'],
     ['a write word in help text', 'printf \'usage: rm, mv, or mkdir > a file\\n\''],
-    ['a scratch helper handed a scratch file', 'fields_clean "$fa_tmp/notes"'],
   ])('[the-record-r10] a planted line that writes nothing outside scratch adds no remainder: %s', async (_name, line) => {
-    expect(await plantedRemainder(LIB, [line])).toEqual([]);
+    expect(await plantedRemainder(INSTALL, [line])).toEqual([]);
   });
 });

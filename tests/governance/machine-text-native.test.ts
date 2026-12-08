@@ -59,7 +59,6 @@ const ENGINE_FILES = [
   'base/crates/engine/src/package/install.rs',
   'base/crates/engine/src/package/uninstall.rs',
   'base/crates/engine/src/extension_templates/sh/script',
-  '.contexture/modules/ideas/scripts/ideas',
 ];
 const FLOOR_FILES = 60;
 const FLOOR_CTX = 120;

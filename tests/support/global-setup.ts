@@ -38,6 +38,26 @@ function buildIdeas(): void {
   renameSync(tmp, join(dir, `ideas${exe}`));
 }
 
+
+// the fixture driver's part: the storage core carried as a Rust binary, every hook a copy of
+// it under the name the hook is invoked by
+function buildFixture(): void {
+  const crate = join(ROOT, 'tests/fixtures/storage-fixture/rust');
+  const r = spawnSync('cargo', ['build', '--release', '--quiet', '--manifest-path', join(crate, 'Cargo.toml')], { cwd: crate, env: process.env, encoding: 'utf8' });
+  if (r.error || r.status !== 0) {
+    throw new Error(`the fixture driver is not built: run cargo build --release --manifest-path ${join(crate, 'Cargo.toml')}\n${r.error ?? r.stderr}`);
+  }
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  const part = join(ROOT, 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture');
+  const file = join(crate, 'target', 'release', `storage-fixture${exe}`);
+  for (const name of ['driver', 'hooks/prepare', 'hooks/finish', 'hooks/cleanup']) {
+    const dest = join(part, name);
+    const tmp = `${dest}.placing-${process.pid}`;
+    copyFileSync(file, tmp);
+    renameSync(tmp, dest);
+  }
+}
+
 // the docs and toolchain projects' cases run the extensions' built binaries, which their support
 // reads from the crate's release build and from rust/dist; a fresh tree has neither, so the suite
 // builds and places them once here beside base (the graph project builds its own crate on demand)
@@ -60,6 +80,7 @@ export default function setup(project: TestProject): () => void {
   if (!built) {
     buildNative();
     buildIdeas();
+    buildFixture();
     buildExtension('docs-discipline', 'docs');
     buildExtension('toolchain-filters', 'toolchain-filter');
     built = true;

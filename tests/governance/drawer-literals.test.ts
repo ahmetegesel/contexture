@@ -1,4 +1,4 @@
-import { appendFileSync, cpSync, mkdirSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
@@ -12,22 +12,19 @@ const COMMENT = /^[ \t]*(#|\/\/)/;
 
 const UNIT = 'base/.contexture/modules/unit';
 const FIXTURE_PART = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture';
-const FIXTURE = `${FIXTURE_PART}/driver`;
-const ENCODER = `${FIXTURE_PART}/scripts/store-b64`;
 
 const OWNERS: readonly [file: string, line: string, why: string][] = [
   [`${UNIT}/data`, 'root: .contexture/units', 'the record root, declared once by the unit module'],
   [`${UNIT}/data`, 'fallback_root: .contexture/sessions', 'the record\'s deprecated root, declared once by the unit module'],
-  [FIXTURE, '  sl_lock="$(get_lock_dir)/store-$1.lock"', 'the fixture driver\'s namespace lock (store_lock), the folder the native posix driver takes'],
-  [FIXTURE, '  lh_lock="$lh_tmp/locks/store-$1.lock"', 'the fixture driver\'s namespace lock probe (store_lock_held), the folder the native posix driver reads'],
-  [`${FIXTURE_PART}/scripts/library`, '  ll_dir="$(store_lib_root)/.contexture/tmp/locks/lib"', 'the library lock folder in the fixture driver\'s own copy of the library'],
 ];
 
 const owned = new Set(OWNERS.map(([file, line]) => `${file}\n${line}`));
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   ['the storage core', (root) => walk(join(root, 'base/.contexture/storage')), 1],
-  ['the driver packages', (root) => [...kids(join(root, 'extensions')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
+  // the fixture's driver part is the built binary: the driver package root holds its config
+  // schema alone, so the floor follows the one text file
+  ['the driver packages', (root) => [...kids(join(root, 'extensions')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 1],
   // the docs and graph shells retired with their binaries, so the merged module roots stand at 53
   ['the module roots', (root) => moduleDirs(root).flatMap((d) => walk(d)), 50],
 ];
@@ -38,7 +35,9 @@ function scan(root: string) {
   let flagged = 0;
   const remainder: string[] = [];
   for (const [name, files] of SCAN_ROOTS) {
-    const scanned = files(root).filter((f) => !f.endsWith('.md'));
+    // a built driver binary is not a source: its embedded core strings are not literals this
+    // census owns, so a NUL byte reads it out of the scan
+    const scanned = files(root).filter((f) => !f.endsWith('.md') && !readFileSync(f).includes(0));
     counts[name] = scanned.length;
     for (const file of scanned) {
       if (seen.has(file)) continue;
@@ -132,11 +131,8 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
   });
 
   it.each([
-    ['a record read in a copied encoder', ENCODER, 'cat "$CTX_DIR/sessions/$1/state.md" "$PWD/.contexture/sessions/$1/state.md"'],
-    ['a lock folder in the copied fixture driver', FIXTURE, 'rm -rf "$STORE_WS/.contexture/tmp/locks/unit"'],
-    ['a record root split by quoting', `${FIXTURE_PART}/scripts/library`, 'cat "$sr_root/.contexture/"sess"ions/u/state.md"'],
-    ['a record root in an escaped regex', `${FIXTURE_PART}/scripts/store-pack`, "grep -E '\\.contexture\\/sessions' \"$sp_file\""],
-    ['the new record root in a copied encoder', ENCODER, 'ls "$PWD/.contexture/units"'],
+    ["a lock layout in the fixture's config schema", `${FIXTURE_PART}/config`, 'ls "$PWD/.contexture/tmp/locks"'],
+    ["a record root in the fixture's config schema", `${FIXTURE_PART}/config`, 'ls "$PWD/.contexture/units"'],
   ])('[the-record-r10] %s reads red with exactly one remainder', (_name, rel, line) => {
     const r = scan(plantedTree(rel, line));
     expect(r.remainder).toHaveLength(1);
