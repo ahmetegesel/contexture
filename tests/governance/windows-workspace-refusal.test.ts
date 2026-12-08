@@ -16,8 +16,12 @@ const REFUSALS = [
 ] as const;
 
 // the record crate is not a shipped site of this refusal, but an earlier brief placed the third
-// site there by mistake, so the negative reads it too
-const PROMISE_FREE = ['base/crates/record/src/lib.rs'] as const;
+// site there by mistake, so the negative reads it too; init.rs is on the list since ctx init runs
+// on Windows, so a reintroduced forward promise there must read red
+const PROMISE_FREE = [
+  'base/crates/record/src/lib.rs',
+  'base/crates/engine/src/init.rs',
+] as const;
 
 describe('the Windows workspace refusals', () => {
   it('name the follow-up after v0.91.0, never a promise of it', () => {
