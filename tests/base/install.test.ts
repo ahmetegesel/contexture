@@ -421,6 +421,56 @@ describe.concurrent('the machine installer install.sh', () => {
     expect(readdirSync(missingBin)).toEqual([]);
   });
 
+  it('downloads a pinned tag\'s asset and SHA256SUMS with --tag, and names the tag and the Windows Release in a miss', async () => {
+    const repo = sandbox('installer-tag-repo');
+    const tag = join(repo, 'releases/download/v9.9.9');
+    mkdirSync(tag, { recursive: true });
+    const name = assetName('x86_64-unknown-linux-musl');
+    put(join(tag, name), '#!/bin/sh\nprintf "ctx 9.9.9\\n"\n', 0o755);
+    const digest = createHash('sha256').update(readFileSync(join(tag, name))).digest('hex');
+    writeFileSync(join(tag, 'SHA256SUMS'), `${digest}  ${name}\n`);
+
+    const bin = sandbox('installer-tag-bin');
+    const r = await exec('sh', [INSTALL_SH, '--tag=v9.9.9', `--bin-dir=${bin}`], {
+      cwd: sandbox('installer-tag-ws'),
+      env: { HOME: bin, CTX_INSTALL_REPO_URL: `file://${repo}`, ...unameShim('Linux', 'x86_64') },
+    });
+    expect(r.code, r.stderr).toBe(0);
+    expect(executable(join(bin, 'ctx'))).toBe(true);
+
+    // the tagged Windows miss names the tag it read and the paired Windows Release form
+    const empty = sandbox('installer-tag-empty');
+    const emptyTag = join(empty, 'releases/download/v9.9.9');
+    mkdirSync(emptyTag, { recursive: true });
+    writeFileSync(join(emptyTag, 'SHA256SUMS'), `${'1'.repeat(64)}  ${assetName('x86_64-pc-windows-msvc')}\n`);
+    const winBin = sandbox('installer-tag-win-bin');
+    const win = await exec('sh', [INSTALL_SH, '--tag=v9.9.9', `--bin-dir=${winBin}`], {
+      cwd: sandbox('installer-tag-win-ws'),
+      env: { HOME: winBin, CTX_INSTALL_REPO_URL: `file://${empty}`, ...unameShim('MINGW64', 'x86_64') },
+    });
+    expect(win.code, win.stderr).toBe(2);
+    expect(win.stderr).toContain('releases/download/v9.9.9/contexture-x86_64-pc-windows-msvc.exe');
+    expect(win.stderr).toContain('vX.Y.Z-windows');
+    expect(readdirSync(winBin)).toEqual([]);
+
+    // a tag that is not a Release tag refuses rc 1 before any read, and so does --tag with --from
+    for (const bad of ['latest', 'v1.2', 'v1.2.3-beta', 'v1.2.3junk']) {
+      const refused = await exec('sh', [INSTALL_SH, `--tag=${bad}`, `--bin-dir=${sandbox('installer-tag-bad')}`], {
+        cwd: sandbox('installer-tag-bad-ws'),
+        env: { HOME: sandbox('installer-tag-bad-home') },
+      });
+      expect(refused.code, bad).toBe(1);
+      expect(refused.stderr).toContain('names no Release tag');
+    }
+    const src = assets('installer-tag-from', [{ triple: 'x86_64-unknown-linux-musl', body: '#!/bin/sh\n' }]);
+    const both = await exec('sh', [INSTALL_SH, '--tag=v9.9.9', `--from=${src}`, `--bin-dir=${sandbox('installer-tag-both')}`], {
+      cwd: sandbox('installer-tag-both-ws'),
+      env: { HOME: sandbox('installer-tag-both-home') },
+    });
+    expect(both.code).toBe(1);
+    expect(both.stderr).toContain('two sources');
+  });
+
   it('is valid POSIX sh and answers --help with the install and init options, while an unknown flag refuses rc 1', async () => {
     const syntax = await exec('sh', ['-n', INSTALL_SH], { cwd: sandbox('installer-syntax') });
     expect(syntax.code, syntax.stderr).toBe(0);
@@ -428,7 +478,7 @@ describe.concurrent('the machine installer install.sh', () => {
     const help = await exec('sh', [INSTALL_SH, '--help'], { cwd: sandbox('installer-help') });
     expect(help.code, help.stderr).toBe(0);
     expect(help.stdout).toContain('usage: install.sh');
-    for (const flag of ['--bin-dir', '--from', '--non-interactive', '--extensions', '--plugins', '--dir', '--dry-run']) {
+    for (const flag of ['--bin-dir', '--from', '--tag', '--non-interactive', '--extensions', '--plugins', '--dir', '--dry-run']) {
       expect(help.stdout).toContain(flag);
     }
     for (const t of TRIPLES) expect(help.stdout).toContain(t);

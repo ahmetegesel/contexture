@@ -1,8 +1,12 @@
-# the release: on a v* tag, the native ctx built for each shipped platform, its archive
-# assembled by bun run release:archive and its bare asset beside it, then one Release on the
-# tag, made a draft with every archive, bare asset, and SHA256SUMS attached and published once
-# all are there; dispatched with build_only (the default), it builds the archives as run
-# artifacts and publishes nothing
+# the release: two tags, two Releases, one code line. A vX.Y.Z tag is the unix release: the native
+# ctx built for each shipped unix platform, its archive assembled by bun run release:archive and its
+# bare asset beside it, the three extension archives built from their six triples, then one Release
+# on the tag, made a draft with every asset and SHA256SUMS attached and published once all are
+# there; it never waits on a Windows row. A vX.Y.Z-windows (or -windows.N) tag built at the commit
+# of an existing vX.Y.Z is the Windows release: the two Windows archives and their bare .exe assets
+# in their own Release, published only when both Windows rows and their smoke pass, created with
+# --latest=false so releases/latest stays the unix Release, with its own SHA256SUMS. Dispatched with
+# build_only (the default), it builds both lines as run artifacts and publishes nothing.
 name: release
 
 on:
@@ -21,6 +25,7 @@ permissions:
 jobs:
   build:
     name: build ${{ matrix.triple }}
+    if: ${{ !contains(github.ref_name, '-windows') }}
     strategy:
       fail-fast: false
       matrix:
@@ -91,11 +96,128 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # the Windows archives, built and proven beside the unix ones: each row gates its own upload
-  # on cargo test and the archive smoke, so a failed row ships no asset and the release waits for
-  # neither; the arm row is its own, so it can drop without touching x86_64
+  # the three extension ports ship as per-tag archives on the main Release: each crate builds for
+  # the same six triples as ctx, one job per triple stages the three binaries at the paths their
+  # manifests name, and the assemble job tars each extension folder with its six triples; the
+  # catalog's line at the tag points at the asset, so the Release holds until the archives are
+  # attached and the sums cover them (EXTENSION_BINARY_SHAPE, option 1; no binaries in git)
+  extensions:
+    name: extensions ${{ matrix.triple }}
+    if: ${{ !contains(github.ref_name, '-windows') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - triple: aarch64-apple-darwin
+            runner: macos-latest
+          - triple: x86_64-apple-darwin
+            runner: macos-latest
+          - triple: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+          - triple: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+          - triple: x86_64-pc-windows-msvc
+            runner: windows-latest
+          - triple: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@v7
+      - name: the tag names the Cargo workspace version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(awk -F'"' '/^\[workspace\.package\]/ { p = 1 } p && /^version = / { print $2; exit }' base/Cargo.toml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "base/Cargo.toml says $version, the tag is $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+      - name: the Rust toolchain with the target
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            case "$(uname -m)" in
+              aarch64|arm64) arch=aarch64-pc-windows-msvc ;;
+              *) arch=x86_64-pc-windows-msvc ;;
+            esac
+            curl --proto '=https' --tlsv1.2 -sSf "https://static.rust-lang.org/rustup/dist/$arch/rustup-init.exe" -o rustup-init.exe
+            ./rustup-init.exe -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install 1.93 --profile minimal --target ${{ matrix.triple }}
+          rustup default 1.93
+      - name: build each extension for this triple
+        run: |
+          set -euo pipefail
+          for crate in docs-discipline ast-doc-graph toolchain-filters; do
+            cargo build --release --locked --manifest-path "extensions/$crate/rust/Cargo.toml" --target "${{ matrix.triple }}"
+          done
+        env:
+          CARGO_TARGET_DIR: target
+      - name: stage each binary at the path its manifest names
+        run: |
+          set -euo pipefail
+          exe=""
+          case "${{ matrix.triple }}" in *-pc-windows-*) exe=".exe" ;; esac
+          for pair in docs-discipline:docs ast-doc-graph:ast-doc-graph toolchain-filters:toolchain-filter; do
+            ext=${pair%%:*}
+            bin=${pair##*:}
+            mkdir -p "ext/$ext/rust/dist/${{ matrix.triple }}"
+            cp "target/${{ matrix.triple }}/release/$bin$exe" "ext/$ext/rust/dist/${{ matrix.triple }}/$bin$exe"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension-dist-${{ matrix.triple }}
+          path: ext/
+          if-no-files-found: error
+
+  extensions-archive:
+    name: assemble the extension archives
+    needs: [extensions]
+    if: always() && !contains(github.ref_name, '-windows') && needs.extensions.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: extension-dist-*
+          path: extdist
+      - name: pack each extension with its six triples
+        run: |
+          set -euo pipefail
+          mkdir -p pkg dist
+          for ext in docs-discipline ast-doc-graph toolchain-filters; do
+            mkdir -p "pkg/$ext/rust/dist"
+            cp "extensions/$ext/manifest" "extensions/$ext/README.md" "pkg/$ext/"
+            awk '/^# part: / { print $4 }' "extensions/$ext/manifest" | while read -r folder; do
+              cp -R "extensions/$ext/$folder" "pkg/$ext/$folder"
+            done
+            for triple in aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+              cp -R "extdist/extension-dist-$triple/$ext/rust/dist/$triple" "pkg/$ext/rust/dist/"
+            done
+            tar -czf "dist/$ext.tar.gz" -C pkg "$ext"
+            (cd dist && sha256sum "$ext.tar.gz" >> SHA256SUMS.extensions)
+          done
+          cat dist/SHA256SUMS.extensions
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension-archives
+          path: dist/
+          if-no-files-found: error
+
+  # the Windows archives, built and proven beside the unix ones: each row gates its own upload on
+  # cargo test and the archive smoke; a row of a -windows tag's run must pass for that Release, and
+  # a main tag never runs this job, so its Release never waits on Windows
   windows:
     name: windows ${{ matrix.triple }}
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.ref_name, '-windows') }}
     strategy:
       fail-fast: false
       matrix:
@@ -111,12 +233,33 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          # full history and tags: the extensions guard diffs the base tag's tree
+          fetch-depth: 0
       - name: the tag names the Cargo workspace version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           version=$(awk -F'"' '/^\[workspace\.package\]/ { p = 1 } p && /^version = / { print $2; exit }' base/Cargo.toml)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "base/Cargo.toml says $version, the tag is $GITHUB_REF_NAME" >&2
+          tag=$GITHUB_REF_NAME
+          case "$tag" in
+            *-windows.*) tag=${tag%-windows.*} ;;
+            *-windows) tag=${tag%-windows} ;;
+          esac
+          if [ "v$version" != "$tag" ]; then
+            echo "base/Cargo.toml says $version, the tag $GITHUB_REF_NAME names $tag" >&2
+            exit 1
+          fi
+      - name: the extensions tree matches the base tag's
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(awk -F'"' '/^\[workspace\.package\]/ { p = 1 } p && /^version = / { print $2; exit }' base/Cargo.toml)
+          git fetch --tags --force origin >/dev/null 2>&1 || :
+          if ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "no main tag v$version exists to pair with $GITHUB_REF_NAME; tag the main release first" >&2
+            exit 1
+          fi
+          if ! git diff --quiet "v$version" HEAD -- extensions/; then
+            echo "the extensions/ tree at $GITHUB_REF_NAME differs from v$version; an extension change needs a main release" >&2
             exit 1
           fi
       - uses: oven-sh/setup-bun@v2
@@ -166,8 +309,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [build, windows]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || !inputs.build_only) && needs.build.result == 'success'
+    needs: [build, extensions-archive]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-windows') && (github.event_name == 'push' || !inputs.build_only) && needs.build.result == 'success' && needs.extensions-archive.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -176,25 +319,30 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NOTES: |
-        The native ctx for each platform: run install.sh (see the README) to place ctx on the PATH and run ctx init in a workspace, or download the archive for a pinned tag (manual extraction). A drawer built before v0.90.0 is format 0 and runs ctx migrate to move. What changed is in CHANGELOG.md.
+        The native ctx for each unix platform: run install.sh (see the README) to place ctx on the PATH and run ctx init in a workspace, or download the archive for a pinned tag (manual extraction). A drawer built before v0.90.0 is format 0 and runs ctx migrate to move. What changed is in CHANGELOG.md.
 
-        Each platform also carries its bare ctx binary beside the archive (contexture-<triple>, contexture-<triple>.exe on Windows); install.sh, or install.ps1 on Windows, downloads that asset from releases/latest/download, checks it against SHA256SUMS, and places it on the PATH. The archive is the manual extraction artifact, never the workspace setup path.
+        Each unix platform also carries its bare ctx binary beside the archive (contexture-<triple>); install.sh downloads that asset from releases/latest/download, checks it against SHA256SUMS, and places it on the PATH. The archive is the manual extraction artifact, never the workspace setup path.
+
+        The same Release carries one archive per shipped extension, built for the same six triples: docs-discipline.tar.gz, ast-doc-graph.tar.gz and toolchain-filters.tar.gz. The catalog at this tag installs them by name; no extension binary lives in the source tree.
 
         - macOS arm64 (aarch64-apple-darwin): verified, the whole suite on this platform
         - macOS x86_64 (x86_64-apple-darwin): unverified, built but never run by a test
         - Linux x86_64 (x86_64-unknown-linux-musl, static): unverified, built but never run by a test
         - Linux arm64 (aarch64-unknown-linux-musl, static): unverified, built but never run by a test
-
-        On Windows, install the bare asset with install.ps1 in PowerShell, or with install.sh under Git Bash with Git for Windows installed; the PowerShell installer and the Windows vitest leg ship in v0.91.0, and ctx init and ctx migrate on Windows are the Windows workspace follow-up after v0.91.0, so a new Windows workspace waits for it.
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: contexture-*
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension-archives
+          path: extension-dist
       - name: SHA256SUMS over every archive, each checked
         run: |
           for d in dist/*/; do (cd "$d" && sha256sum -c SHA256SUMS); done
-          cat dist/*/SHA256SUMS | sort -k 2 > SHA256SUMS
+          cat dist/*/SHA256SUMS extension-dist/SHA256SUMS.extensions | sort -k 2 > SHA256SUMS
           cat SHA256SUMS
       - name: collect the bare binaries beside the archives
         run: |
@@ -206,20 +354,72 @@ jobs:
             done
           done
           ls -l bare
-      - name: the notes name each Windows asset present or its absence and run
+      - name: the catalog at the tag points at this Release's extension archives
+        run: |
+          for ext in ast-doc-graph docs-discipline toolchain-filters; do
+            want="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$ext.tar.gz"
+            if ! grep -Fq -- "$want" extensions/catalog; then
+              echo "extensions/catalog names no $want; point the $ext line at this tag before tagging" >&2
+              exit 1
+            fi
+          done
+      - name: the notes name the paired Windows Release and the extension archives
         run: |
           {
             printf '%s\n' "$NOTES"
-            for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
-              if [ -f "dist/contexture-$t/contexture-$t.tar.gz" ]; then
-                printf -- '- Windows %s: hosted tested on its runner, unverified on a real Windows machine\n' "$t"
-              else
-                printf -- '- No Windows asset for %s: its hosted Windows run failed or was skipped (%s/actions/runs/%s)\n' "$t" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
-              fi
-            done
+            printf -- '- Windows assets ship in the paired %s-windows Release, which publishes when both Windows rows and their smoke pass: install.ps1 -Tag %s-windows in PowerShell, or install.sh --tag %s-windows under Git Bash\n' "$GITHUB_REF_NAME" "$GITHUB_REF_NAME" "$GITHUB_REF_NAME"
           } > NOTES.md
           cat NOTES.md
       - name: a draft Release with every archive, its bare binary, and SHA256SUMS attached
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file NOTES.md dist/*/contexture-*.tar.gz bare/* SHA256SUMS
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file NOTES.md dist/*/contexture-*.tar.gz bare/* extension-dist/*.tar.gz SHA256SUMS
       - name: the Release published once every asset is attached
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false
+
+  # the Windows Release is its own: both rows green (cargo test, the archive, the bare .exe and the
+  # machine smoke) or no Release, --latest=false so releases/latest stays the unix Release, its own
+  # SHA256SUMS over its five files, and the draft then publish order the main Release keeps
+  publish-windows:
+    needs: [windows]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-windows') && (github.event_name == 'push' || !inputs.build_only) && needs.windows.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: contexture-*
+          path: dist
+      - name: SHA256SUMS over every Windows archive, each checked
+        run: |
+          for d in dist/*/; do (cd "$d" && sha256sum -c SHA256SUMS); done
+          cat dist/*/SHA256SUMS | sort -k 2 > SHA256SUMS
+          cat SHA256SUMS
+      - name: collect the bare .exe binaries beside the archives
+        run: |
+          mkdir -p bare
+          for d in dist/*/; do
+            for f in "$d"contexture-*.exe; do
+              cp "$f" bare/
+            done
+          done
+          ls -l bare
+      - name: the notes name the base Release and the tagged install
+        run: |
+          {
+            printf 'The native ctx for Windows, paired with the %s Release: this Windows Release carries the %s builds of the same code line, and no extension archives (the catalog at the base tag serves them).\n\n' "${GITHUB_REF_NAME%-windows}" "$GITHUB_REF_NAME"
+            printf 'Each Windows platform carries its bare ctx.exe binary beside the archive (contexture-<triple>.exe on Windows); install.ps1 downloads that asset, checks it against this Release'"'"'s SHA256SUMS, and places it on the PATH, and install.sh under Git Bash does the same. The archive is the manual extraction artifact, never the workspace setup path.\n\n'
+            printf 'The base Release is the default: releases/latest keeps the unix Release, and an untagged install gets it. Pass the tag to get this one:\n\n'
+            printf '  install.ps1 -Tag %s\n\n' "$GITHUB_REF_NAME"
+            printf '  install.sh --tag %s\n\n' "$GITHUB_REF_NAME"
+            printf -- '- Windows x86_64 (x86_64-pc-windows-msvc): hosted tested on its runner, unverified on a real Windows machine\n'
+            printf -- '- Windows arm64 (aarch64-pc-windows-msvc): hosted tested on its runner, unverified on a real Windows machine\n'
+          } > NOTES.md
+          cat NOTES.md
+      - name: a draft Release with the two archives, their bare .exe assets, and SHA256SUMS attached
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --latest=false --title "$GITHUB_REF_NAME" --notes-file NOTES.md dist/*/contexture-*.tar.gz bare/* SHA256SUMS
+      - name: the Windows Release published once every asset is attached
         run: gh release edit "$GITHUB_REF_NAME" --draft=false

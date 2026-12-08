@@ -179,11 +179,12 @@ jobs:
         working-directory: tests
         run: bun run smoke:archive ../dist/contexture-${{ matrix.triple }}.exe
       # the Windows twin: install.ps1 places ctx.exe from the bare asset with its checksum
-      # checked, walks the release URL through a file:// mirror of releases/latest/download,
-      # refuses a bad sum before any write, writes the user PATH, and hands the workspace flags
-      # to ctx init after placement. ctx init on Windows is the Windows workspace follow-up after
-      # v0.91.0, so the hand off's refusal is today's proof; a successful init keeps the same lines
-      # and the step accepts it.
+      # checked, walks the release URL through a file:// mirror of the paired Windows Release at
+      # releases/download/v<version>-windows with -Tag, refuses a bad sum before any write, writes
+      # the user PATH, and hands the workspace flags to ctx init after placement. releases/latest
+      # stays the unix Release, which carries no .exe asset, so the tagged path is the installer's
+      # Windows source; a successful init, as well as its refusal, keeps the same lines and the
+      # step accepts either.
       - name: the PowerShell installer, its checksum, and the init hand off
         if: matrix.shard == 2
         timeout-minutes: 10
@@ -206,25 +207,27 @@ jobs:
           test -f "$bin/ctx.exe"
           test "$("$bin/ctx.exe" --version)" = "ctx $version"
 
-          # the release URL path: releases/latest/download read from a file:// mirror
-          repo="$work/repo/releases/latest/download"
+          # the release URL path: the paired Windows Release at releases/download/v<version>-windows
+          # read from a file:// mirror, its tag passed as -Tag
+          wintag="v$version-windows"
+          repo="$work/repo/releases/download/$wintag"
           mkdir -p "$repo"
           cp "dist/contexture-${{ matrix.triple }}.exe" "$repo/"
           ( cd "$repo" && sha256sum "contexture-${{ matrix.triple }}.exe" > SHA256SUMS )
           urlbin="$work/url-bin"
           CTX_INSTALL_REPO_URL="file:///$(cygpath -m "$work/repo")" \
-            powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -BinDir "$(win "$urlbin")"
+            powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Tag "$wintag" -BinDir "$(win "$urlbin")"
           test -f "$urlbin/ctx.exe"
           test "$("$urlbin/ctx.exe" --version)" = "ctx $version"
 
-          # a bad sum on the release URL path refuses rc 2 and leaves no ctx.exe or staged file
-          badrepo="$work/bad-repo/releases/latest/download"
+          # a bad sum on the tagged release URL path refuses rc 2 and leaves no ctx.exe or staged file
+          badrepo="$work/bad-repo/releases/download/$wintag"
           mkdir -p "$badrepo"
           cp "dist/contexture-${{ matrix.triple }}.exe" "$badrepo/"
           printf '%064d  contexture-%s.exe\n' 0 "${{ matrix.triple }}" > "$badrepo/SHA256SUMS"
           urlbadbin="$work/url-bad-bin"
           if urlbadout=$(CTX_INSTALL_REPO_URL="file:///$(cygpath -m "$work/bad-repo")" \
-            powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -BinDir "$(win "$urlbadbin")" 2>&1); then
+            powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Tag "$wintag" -BinDir "$(win "$urlbadbin")" 2>&1); then
             echo "a bad checksum from the release URL was accepted" >&2
             exit 1
           else

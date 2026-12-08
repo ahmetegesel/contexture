@@ -28,6 +28,11 @@ options:
   --from=<folder>        Install offline from a local assets folder holding
                          contexture-<triple> (contexture-<triple>.exe on
                          Windows) and SHA256SUMS
+  --tag=<tag>            Download the assets of this Release tag instead of
+                         releases/latest: vX.Y.Z for the unix Release, or
+                         vX.Y.Z-windows (or -windows.N) for the paired Windows
+                         Release, whose bare .exe asset and SHA256SUMS this
+                         reads. Refused together with --from
   --non-interactive      Forwarded to ctx init: never prompt
   --extensions=<list>    Forwarded to ctx init: catalog extension names, or none
   --plugins=<list>       The old name for --extensions, forwarded to ctx init
@@ -52,6 +57,39 @@ write.
 EOF
 }
 
+# is_release_tag <tag>: the tags this repository makes, vX.Y.Z for the unix Release and
+# vX.Y.Z-windows (or -windows.N for a rebuild) for the paired Windows Release; the three numeric
+# parts are digits alone, so no other tag family passes
+is_release_tag() {
+  irt_rest=${1#v}
+  [ "$irt_rest" != "$1" ] || return 1
+  case "$irt_rest" in
+    *-windows.*)
+      irt_num=${irt_rest%-windows.*}
+      irt_tail=${irt_rest#"$irt_num"}
+      case "$irt_tail" in -windows.*) ;; *) return 1 ;; esac
+      irt_n=${irt_tail#-windows.}
+      case "$irt_n" in ''|*[!0-9]*) return 1 ;; esac
+      ;;
+    *-windows)
+      irt_num=${irt_rest%-windows}
+      ;;
+    *)
+      irt_num=$irt_rest
+      ;;
+  esac
+  case "$irt_num" in *.*.*) ;; *) return 1 ;; esac
+  irt_a=${irt_num%%.*}
+  irt_mid=${irt_num#*.}
+  irt_b=${irt_mid%%.*}
+  irt_c=${irt_mid#*.}
+  case "$irt_c" in *.*) return 1 ;; esac
+  for irt_part in "$irt_a" "$irt_b" "$irt_c"; do
+    case "$irt_part" in ''|*[!0-9]*) return 1 ;; esac
+  done
+  return 0
+}
+
 non_interactive=0
 workspace_flag_given=0
 extensions_given=0
@@ -64,6 +102,8 @@ from_given=0
 from_value=""
 bin_given=0
 bin_value=""
+tag_given=0
+tag_value=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -146,6 +186,17 @@ while [ $# -gt 0 ]; do
       bin_value=$2
       shift 2
       ;;
+    --tag=*)
+      tag_given=1
+      tag_value=${1#--tag=}
+      shift
+      ;;
+    --tag)
+      [ $# -ge 2 ] || die 1 "--tag requires a value"
+      tag_given=1
+      tag_value=$2
+      shift 2
+      ;;
     -*)
       die 1 "unknown option: $1 (run with --help for usage)"
       ;;
@@ -164,6 +215,21 @@ if [ "$extensions_given" -eq 1 ]; then
 fi
 if [ "$dir_given" -eq 1 ]; then
   [ -n "$dir_value" ] || die 1 "--dir requires a non-empty path"
+fi
+if [ "$tag_given" -eq 1 ]; then
+  [ -n "$tag_value" ] || die 1 "--tag requires a non-empty tag"
+  case "$tag_value" in
+    *[!A-Za-z0-9._-]*) die 1 "--tag names no Release tag: $tag_value (an annotated release tag such as v1.2.3 or v1.2.3-windows)" ;;
+  esac
+  is_release_tag "$tag_value" || die 1 "--tag names no Release tag: $tag_value (the pair is vX.Y.Z and vX.Y.Z-windows, or -windows.N for a rebuild)"
+  if [ "$from_given" -eq 1 ]; then
+    die 1 "--tag and --from name two sources; pass the flag for the one to read"
+  fi
+fi
+if [ "$tag_given" -eq 1 ]; then
+  release_path="releases/download/$tag_value"
+else
+  release_path="releases/latest/download"
 fi
 
 # platform_triple: this machine's target triple from uname -s and uname -m, nothing for a
@@ -326,10 +392,14 @@ tmp_asset="$bin_dir/.ctx.install.$$"
 if [ "$from_given" -eq 1 ]; then
   cp "$src_asset" "$tmp_asset" || die 2 "cannot stage $asset in $bin_dir (check its permissions and free space, then retry)"
 else
-  asset_url="$REPO_URL/releases/latest/download/$asset"
-  sums_url="$REPO_URL/releases/latest/download/SHA256SUMS"
+  asset_url="$REPO_URL/$release_path/$asset"
+  sums_url="$REPO_URL/$release_path/SHA256SUMS"
   tmp_sum="$bin_dir/.ctx.SHA256SUMS.$$"
-  download_file "$asset_url" "$tmp_asset" || die 2 "failed to download $asset for $triple from $asset_url; the release has no such asset or the network failed, so pass --from <folder> with a local asset"
+  if [ "$placed_exe" = ".exe" ]; then
+    download_file "$asset_url" "$tmp_asset" || die 2 "failed to download $asset for $triple from $asset_url; the Windows assets ship in a vX.Y.Z-windows Release paired with the base release, so pass --tag vX.Y.Z-windows, or --from <folder> with a local asset (the release has no such asset or the network failed)"
+  else
+    download_file "$asset_url" "$tmp_asset" || die 2 "failed to download $asset for $triple from $asset_url; the release has no such asset or the network failed, so pass --from <folder> with a local asset"
+  fi
   download_file "$sums_url" "$tmp_sum" || die 2 "failed to download SHA256SUMS from $sums_url"
   check_sum "$tmp_asset" "$tmp_sum" "$asset"
   rm -f "$tmp_sum" 2>/dev/null || :

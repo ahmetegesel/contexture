@@ -49,6 +49,10 @@ options:
   -BinDir <path>         Install ctx here (default: $HOME\.local\bin)
   -From <folder>         Install offline from a local assets folder holding
                          contexture-<triple>.exe and SHA256SUMS
+  -Tag <tag>             Download the assets of this Release tag instead of
+                         releases/latest: vX.Y.Z-windows (or -windows.N) for
+                         the Windows Release, or vX.Y.Z for the unix one,
+                         whose asset this reads. Refused together with -From
   -NonInteractive        Forwarded to ctx init: never prompt
   -Extensions <list>     Forwarded to ctx init: comma-separated local catalog extension
                          names, or none. The Windows menu lists the local
@@ -88,6 +92,8 @@ $FromGiven = $false
 $FromValue = ''
 $BinGiven = $false
 $BinValue = ''
+$TagGiven = $false
+$TagValue = ''
 
 # one option token in the install.sh spelling (--name=value) or the PowerShell spelling
 # (-Name value): the name lowercased with its hyphens removed, so -BinDir and --bin-dir meet
@@ -179,6 +185,15 @@ while ($i -lt $args.Count) {
       $BinGiven = $true
       $BinValue = $inline
     }
+    'tag' {
+      if ($null -eq $inline) {
+        if ($i + 1 -ge $args.Count) { Stop-Install 1 "--tag requires a value" }
+        $i++
+        $inline = [string]$args[$i]
+      }
+      $TagGiven = $true
+      $TagValue = $inline
+    }
     default {
       Stop-Install 1 "unknown option: $token (run with -Help for usage)"
     }
@@ -189,6 +204,14 @@ while ($i -lt $args.Count) {
 if ($FromGiven -and -not $FromValue) { Stop-Install 1 '--from requires a non-empty folder' }
 if ($ExtensionsGiven -and -not $ExtensionsValue) { Stop-Install 1 "$ExtensionsFlag requires a non-empty value" }
 if ($DirGiven -and -not $DirValue) { Stop-Install 1 '--dir requires a non-empty path' }
+if ($TagGiven) {
+  if (-not $TagValue) { Stop-Install 1 '--tag requires a non-empty tag' }
+  if ($TagValue -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-windows(\.[0-9]+)?)?$') {
+    Stop-Install 1 "--tag names no Release tag: $TagValue (the pair is vX.Y.Z and vX.Y.Z-windows, or -windows.N for a rebuild)"
+  }
+  if ($FromGiven) { Stop-Install 1 '--tag and --from name two sources; pass the flag for the one to read' }
+}
+$ReleasePath = if ($TagGiven) { "releases/download/$TagValue" } else { 'releases/latest/download' }
 
 # the PowerShell installer is the Windows twin: on macOS and Linux install.sh is the machine
 # installer, and a host that is not Windows refuses before any other read
@@ -360,13 +383,13 @@ if ($FromGiven) {
     Stop-Install 2 "cannot stage $Asset in ${binDir} (check its permissions and free space, then retry): $($_.Exception.Message)"
   }
 } else {
-  $assetUrl = "$RepoUrl/releases/latest/download/$Asset"
-  $sumsUrl = "$RepoUrl/releases/latest/download/SHA256SUMS"
+  $assetUrl = "$RepoUrl/$ReleasePath/$Asset"
+  $sumsUrl = "$RepoUrl/$ReleasePath/SHA256SUMS"
   try {
     Get-RemoteFile $assetUrl $tmpAsset
   } catch {
     Remove-Staged $tmpAsset
-    Stop-Install 2 "failed to download $Asset for ${triple} from ${assetUrl}; the release has no such asset or the network failed, so pass -From <folder> with a local asset"
+    Stop-Install 2 "failed to download $Asset for ${triple} from ${assetUrl}; the Windows assets ship in a vX.Y.Z-windows Release paired with the base release, so pass -Tag vX.Y.Z-windows, or -From <folder> with a local asset (the release has no such asset or the network failed)"
   }
   try {
     Get-RemoteFile $sumsUrl $tmpSum
