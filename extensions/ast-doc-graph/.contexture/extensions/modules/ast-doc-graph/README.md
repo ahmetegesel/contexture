@@ -20,8 +20,11 @@ matching the host triple at install. In a source checkout it is built with
 gitignored and never tracked. The installer refuses a host with no matching
 binary line, naming every platform the extension ships.
 
-The module folder holds only the manifest, the two help files, and this map.
-Everything else is the crate:
+The module folder also carries the retired shell engine (bin/ast-doc-index,
+bin/graph-query, scripts/, extractors/, loader/, schema.sql, spec.md, and
+hooks/probe) until the cutover: no command line declares it, both shipped verbs
+run the binary, and the frozen parity corpus keeps its snapshot. The cutover
+removes it. Everything live is the crate:
 
 - `rust/crates/graph` the library: `model`, `parse` and `extract_ts` the
   TypeScript side over oxc 0.120.0, `extract_docs` the markdown grammar,

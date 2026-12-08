@@ -1,3 +1,0 @@
-{"source":"src/over.ts","target":"sym:src/over.ts:sum","kind":"DEFINES"}
-{"source":"sym:src/over.ts:sum","target":"twice","kind":"CALLS"}
-{"source":"src/over.ts","target":"sym:src/over.ts:twice","kind":"DEFINES"}

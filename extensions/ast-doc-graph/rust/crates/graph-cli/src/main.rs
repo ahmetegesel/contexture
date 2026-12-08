@@ -163,13 +163,11 @@ fn full_command(options: &Options) -> ExitCode {
         Ok(root) => root,
         Err(message) => return usage_error(&message),
     };
-    let drawer = match {
-        let explicit = options
-            .drawer
-            .clone()
-            .or_else(|| env::var_os("CTX_ROOT").map(PathBuf::from));
-        resolve_drawer(&root, explicit.as_deref())
-    } {
+    let explicit_drawer = options
+        .drawer
+        .clone()
+        .or_else(|| env::var_os("CTX_ROOT").map(PathBuf::from));
+    let drawer = match resolve_drawer(&root, explicit_drawer.as_deref()) {
         Ok(drawer) => drawer,
         Err(error) => {
             eprintln!("ast-doc-graph: {error}");

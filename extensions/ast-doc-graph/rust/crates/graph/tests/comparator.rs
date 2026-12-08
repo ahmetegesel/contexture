@@ -10,8 +10,14 @@ use std::path::{Path, PathBuf};
 
 use graph::{compare, extract_graph, read_file_list, Edge, Graph, Reference, Symbol};
 
-fn repository_root() -> PathBuf {
+fn corpus_root() -> PathBuf {
     fixtures().join("files")
+}
+
+/// The checkout, for scratch only: the corpus is the frozen snapshot, never the live tree.
+fn repository_root() -> PathBuf {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    std::fs::canonicalize(manifest.join("../../../../..")).expect("the repository root")
 }
 
 fn fixtures() -> PathBuf {
@@ -36,7 +42,7 @@ fn reference() -> Reference {
 
 #[test]
 fn the_comparator_reproduces_380_symbols_and_1309_edges_exactly() {
-    let root = repository_root();
+    let root = corpus_root();
     let graph = extract_graph(&root, &corpus(&root)).expect("extract the corpus");
     let reference = reference();
     let comparison = compare(&reference, &graph);
@@ -55,7 +61,7 @@ fn the_comparator_reproduces_380_symbols_and_1309_edges_exactly() {
 
 #[test]
 fn a_planted_docstring_difference_reads_red() {
-    let root = repository_root();
+    let root = corpus_root();
     let graph = extract_graph(&root, &corpus(&root)).expect("extract the corpus");
     let mut reference = reference();
     let index = reference
@@ -78,7 +84,7 @@ fn a_planted_docstring_difference_reads_red() {
 
 #[test]
 fn a_planted_missing_edge_reads_red() {
-    let root = repository_root();
+    let root = corpus_root();
     let graph = extract_graph(&root, &corpus(&root)).expect("extract the corpus");
     let mut reference = reference();
     reference.edges.push(Edge {

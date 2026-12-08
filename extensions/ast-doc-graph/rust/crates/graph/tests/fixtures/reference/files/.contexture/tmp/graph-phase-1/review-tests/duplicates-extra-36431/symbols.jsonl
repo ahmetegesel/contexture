@@ -1,2 +1,0 @@
-{"id":"sym:src/over.ts:sum","name":"sum","qname":"sum","kind":"function","file":"src/over.ts","line_start":2,"line_end":4,"signature":"(a: string) => string","docstring":null}
-{"id":"sym:src/over.ts:twice","name":"twice","qname":"twice","kind":"function","file":"src/over.ts","line_start":8,"line_end":10,"signature":"(v: any) => any","docstring":null}

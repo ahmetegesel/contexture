@@ -104,8 +104,8 @@ describe('the docs extractor through the binary', () => {
   it('[ast-doc-graph-r2] the walk reads the docs folder whole and never a markdown file beside it', async () => {
     const sb = docsRepoWith('extract-docs-whole', { 'README.md': '@doc structural readme\n  repo: workspace\n  description: "outside docs"\n  sources: [src/**]\n' });
     expect((await index(sb, ['--clean'])).code).toBe(0);
-    expect(readStore(sb).docs.some((d) => d.file === 'README.md')).toBe(false);
-    expect(readStore(sb).docs.some((d) => d.file.startsWith('docs/'))).toBe(true);
+    expect(docs(readStore(sb)).some((d) => d.file === 'README.md')).toBe(false);
+    expect(docs(readStore(sb)).some((d) => d.file.startsWith('docs/'))).toBe(true);
   });
 
   it('[ast-doc-graph-r8] a doc unit with no summary keeps an empty summary rather than refusing', async () => {

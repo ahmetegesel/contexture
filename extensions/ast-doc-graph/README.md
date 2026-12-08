@@ -160,6 +160,10 @@ checks.
 - Static call graph: direct invocations, method calls on identifiers, and
   property access calls; dynamic calls, indirect callbacks, and reflection are
   not statically resolvable.
+- Parser: the binary parses with oxc 0.120.0 and needs no TypeScript package.
+  The retired shell extractor read TypeScript through the compiler API's
+  `createSourceFile`; that path stays in the frozen parity corpus and no longer
+  runs.
 - Syntax errors: a file with a syntax error contributes the parser's recovered
   rows (none on a fatal error) with no diagnostic, as the compiler API
   extractor behaves; the rest of the index proceeds.
@@ -178,6 +182,10 @@ checks.
   because this extension's runtime is the binary.
 - The live workspace's drawer is not installed to by this extension's tests;
   a scratch workspace proves the install.
+- The module still carries the retired shell engine as private, undeclared
+  files until the cutover: no declared command reaches it, and the shipped
+  verbs always run the binary. The next release removes it with the parity
+  corpus's snapshot.
 - No em dashes and no spaced hyphens in any shipped text.
 
 ## Building and tests
