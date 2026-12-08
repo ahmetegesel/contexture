@@ -14,7 +14,7 @@ fn repository_root() -> PathBuf {
 
 fn scratch(label: &str) -> PathBuf {
     let dir = repository_root()
-        .join(".contexture/tmp/graph-phase-0/review-tests")
+        .join(".contexture/tmp/graph-phase-1/review-tests")
         .join(format!("{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).expect("create the scratch repository");
@@ -77,4 +77,42 @@ fn stats_reads_the_default_store_a_default_index_wrote() {
         String::from_utf8_lossy(&elsewhere.stderr)
     );
     assert!(String::from_utf8_lossy(&elsewhere.stdout).contains("SYMBOLS: 1"));
+}
+
+/// The compiler API extractor silently recovers a malformed file; the index
+/// keeps that non-fatal contract, so one syntax error cannot fail a full run
+/// and prints no diagnostic. oxc's fatal recovery drops the statements, so the
+/// malformed file contributes no rows.
+#[test]
+fn a_malformed_source_indexes_with_no_diagnostic() {
+    let dir = scratch("cli-malformed");
+    std::fs::write(
+        dir.join("src/bad.ts"),
+        "export function goodBefore(): number {\n  return 1;\n}\n\nconst broken = ;\n",
+    )
+    .expect("write the malformed source");
+    std::fs::write(
+        dir.join("src/good.ts"),
+        "export function stillIndexed(value: number): number {\n  return value + 1;\n}\n",
+    )
+    .expect("write the clean source");
+    std::fs::write(dir.join("files.txt"), "src/bad.ts\nsrc/good.ts\n")
+        .expect("write the file list");
+
+    let index = run(&dir, &["index", "--root", ".", "--files", "files.txt"]);
+    assert!(
+        index.status.success(),
+        "index refused a malformed source: {}",
+        String::from_utf8_lossy(&index.stderr)
+    );
+    assert!(
+        index.stderr.is_empty(),
+        "the oracle prints no diagnostic: {}",
+        String::from_utf8_lossy(&index.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&index.stdout).contains("SYMBOLS: 1"),
+        "{}",
+        String::from_utf8_lossy(&index.stdout)
+    );
 }

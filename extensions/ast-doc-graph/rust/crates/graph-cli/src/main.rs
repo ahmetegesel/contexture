@@ -17,7 +17,10 @@ const USAGE: &str = "usage:
 index extracts the named files and writes the derived JSON store.
 stats reads a store whole and prints its counts; with no --db or GRAPH_DB it reads
 the default store under --root, else the working folder.
-compare extracts the same files and checks every symbol field and edge exactly.";
+compare extracts the same files and checks every symbol field and edge exactly.
+A file with a syntax error is never refused: it contributes the parser's
+recovered rows (none on a fatal error), with no diagnostic, as the compiler API
+extractor behaves.";
 
 #[derive(Default)]
 struct Options {

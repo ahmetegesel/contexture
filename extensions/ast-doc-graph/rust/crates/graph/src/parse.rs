@@ -8,7 +8,8 @@ use oxc_ast::ast::Program;
 use oxc_parser::Parser;
 use oxc_span::SourceType;
 
-/// A parse refusal, named with the file and the parser's first diagnostic.
+/// A file the extractor cannot read or name a source type for. A syntax error
+/// is not this error: it recovers instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
     pub message: String,
@@ -24,6 +25,12 @@ impl std::error::Error for ParseError {}
 
 /// Parse one file and run `f` over the resulting program. The allocator and
 /// the program live only for the call, so nothing borrowed escapes it.
+///
+/// A syntax error never refuses the file. The compiler API extractor parses
+/// with recovery and emits whatever the recovered tree declares, with no
+/// diagnostic; the port keeps that policy, so one malformed source cannot fail
+/// a full index. The recovered rows can differ from the compiler API's own
+/// recovery, and the graph is derived and rebuildable.
 pub fn with_program<R>(
     path: &Path,
     source: &str,
@@ -34,10 +41,5 @@ pub fn with_program<R>(
     })?;
     let allocator = Allocator::default();
     let ret = Parser::new(&allocator, source, source_type).parse();
-    if let Some(error) = ret.errors.first() {
-        return Err(ParseError {
-            message: format!("{}: {error}", path.display()),
-        });
-    }
     Ok(f(&ret.program))
 }
