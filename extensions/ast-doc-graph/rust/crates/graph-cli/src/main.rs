@@ -20,7 +20,7 @@ const USAGE: &str = "usage:
   ast-doc-graph stats [--root <root>] [--db <path>]
   ast-doc-graph compare --root <root> --symbols <reference-symbols.jsonl> --edges <reference-edges.jsonl> [--files <list>] [<file>...]
   ast-doc-graph docs-walk --root <root> [<file>...]
-  ast-doc-graph docs-read --root <root> [--ctx <path>] [--module <name>] [--out <dir>]
+  ast-doc-graph docs-read --root <root> [--drawer <path>] [--ctx <path>] [--module <name>] [--out <dir>]
   ast-doc-graph docs-compare --root <root> [--docs-root <folder>] --docs <reference-docs.jsonl> --rules <reference-rules.jsonl> --pitfalls <reference-pitfalls.jsonl> [--files <list>] [<file>...]
 
 index extracts the named files and writes the derived JSON store.
@@ -30,7 +30,9 @@ compare extracts the same files and checks every symbol field and edge exactly.
 docs-walk lists the markdown the walk mode reads: the repository's docs folder whole
 when it exists, else the repository root with the shell index's folders pruned.
 docs-read answers through the docs module's read verb: the hash list, and with --out
-each doc's exact bytes at its logical address under <out>/docs.
+each doc's exact bytes at its logical address under <out>/docs. --drawer names the
+workspace root holding the install record (default: --root), the drawer the shell
+index reads while --root names the repository it indexes.
 docs-compare parses the docs files (the walk list when none are named) and checks
 every doc, rule, and pitfall field exactly.
 A file with a syntax error is never refused: it contributes the parser's
@@ -50,6 +52,7 @@ struct Options {
     docs_root: Option<String>,
     ctx: Option<PathBuf>,
     module: Option<String>,
+    drawer: Option<PathBuf>,
     out: Option<PathBuf>,
     files: Vec<PathBuf>,
 }
@@ -236,9 +239,10 @@ fn docs_read(args: &[String]) -> ExitCode {
         .clone()
         .or_else(|| env::var_os("CTX_BIN").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from("ctx"));
+    let drawer = options.drawer.clone().unwrap_or_else(|| root.clone());
     let module = match &options.module {
         Some(module) => module.clone(),
-        None => match discover_docs_module(&ctx, &root) {
+        None => match discover_docs_module(&ctx, &drawer) {
             Some(module) => module,
             None => {
                 eprintln!("ast-doc-graph: no installed docs module answers help read");
@@ -246,7 +250,7 @@ fn docs_read(args: &[String]) -> ExitCode {
             }
         },
     };
-    let reader = DocsReader::new(&ctx, &module, &root);
+    let reader = DocsReader::new(&ctx, &module, &drawer);
     let hashes = match reader.hashes() {
         Ok(hashes) => hashes,
         Err(error) => {
@@ -401,6 +405,7 @@ fn set_option(options: &mut Options, name: &str, value: &str) -> Result<(), Stri
         "--docs-root" => options.docs_root = Some(value.to_string()),
         "--ctx" => options.ctx = Some(PathBuf::from(value)),
         "--module" => options.module = Some(value.to_string()),
+        "--drawer" => options.drawer = Some(PathBuf::from(value)),
         "--out" => options.out = Some(PathBuf::from(value)),
         other => return Err(format!("unknown option '{other}'")),
     }

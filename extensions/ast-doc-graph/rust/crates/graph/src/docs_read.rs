@@ -9,9 +9,11 @@
 //! read from disk.
 //!
 //! The docs module is found the way the shell index finds it: the install
-//! record's `module <installed> <original>` lines, the original name `docs`, and
-//! a `help read` probe through ctx. A probe that does not answer falls back to
-//! the walk, as the shell does.
+//! record's `module <installed> <original>` lines under the drawer's
+//! `.contexture/extensions/.state`, the original name `docs`, and a `help read`
+//! probe through ctx. The drawer is the workspace root, never the repository
+//! root a repository below it may be indexed from. A probe that does not answer
+//! yields no module, and the caller's mode choice owns the walk fallback.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -98,20 +100,21 @@ impl std::error::Error for DocsReadError {}
 pub struct DocsReader {
     ctx: PathBuf,
     module: String,
-    root: PathBuf,
+    drawer: PathBuf,
 }
 
 impl DocsReader {
-    /// A reader for `ctx <module> read` run from `root`.
+    /// A reader for `ctx <module> read` run from `drawer`, the workspace root
+    /// the install record and the docs module live under.
     pub fn new(
         ctx: impl Into<PathBuf>,
         module: impl Into<String>,
-        root: impl Into<PathBuf>,
+        drawer: impl Into<PathBuf>,
     ) -> Self {
         Self {
             ctx: ctx.into(),
             module: module.into(),
-            root: root.into(),
+            drawer: drawer.into(),
         }
     }
 
@@ -177,7 +180,7 @@ impl DocsReader {
     fn run(&self, args: &[&str]) -> Result<std::process::Output, DocsReadError> {
         let mut command = Command::new(&self.ctx);
         command.arg(&self.module).args(args);
-        command.current_dir(&self.root);
+        command.current_dir(&self.drawer);
         command.stdin(Stdio::null());
         command.output().map_err(|error| DocsReadError::Spawn {
             program: self.ctx.clone(),
@@ -245,12 +248,13 @@ fn safe_relative(address: &str) -> Result<PathBuf, DocsReadError> {
     Ok(path)
 }
 
-/// The installed docs module's name, by its original name and a read probe.
-pub fn discover_docs_module(ctx: &Path, root: &Path) -> Option<String> {
-    for candidate in docs_module_candidates(root) {
+/// The installed docs module's name, by its original name and a read probe over
+/// the install record under `drawer`.
+pub fn discover_docs_module(ctx: &Path, drawer: &Path) -> Option<String> {
+    for candidate in docs_module_candidates(drawer) {
         let mut command = Command::new(ctx);
         command.args([candidate.as_str(), "help", "read"]);
-        command.current_dir(root);
+        command.current_dir(drawer);
         command.stdin(Stdio::null());
         command.stdout(Stdio::null());
         command.stderr(Stdio::null());
@@ -266,9 +270,9 @@ pub fn discover_docs_module(ctx: &Path, root: &Path) -> Option<String> {
 }
 
 /// The `module <installed> <original>` lines naming the docs module, in the
-/// install record's order.
-pub fn docs_module_candidates(root: &Path) -> Vec<String> {
-    let state = root.join(".contexture/extensions/.state");
+/// drawer's install record order.
+pub fn docs_module_candidates(drawer: &Path) -> Vec<String> {
+    let state = drawer.join(".contexture/extensions/.state");
     let entries = match fs::read_dir(&state) {
         Ok(entries) => entries,
         Err(_) => return Vec::new(),

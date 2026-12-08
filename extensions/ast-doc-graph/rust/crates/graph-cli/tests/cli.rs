@@ -284,3 +284,62 @@ fn docs_read_materializes_through_the_read_verb() {
         content
     );
 }
+
+/// The shell index reads the install record under DRAWER, the workspace root,
+/// never under the repository root it indexes, so a repository nested below the
+/// drawer still finds its docs module through the drawer.
+#[cfg(unix)]
+#[test]
+fn docs_read_discovers_the_module_in_the_named_drawer() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("cli-docs-drawer");
+    let drawer = dir.join("drawer");
+    let state = drawer.join(".contexture/extensions/.state");
+    std::fs::create_dir_all(&state).expect("create the drawer state");
+    std::fs::write(
+        state.join("docs-discipline.files"),
+        "package docs-discipline\nversion 1.6.5\nmodule docsx docs\n",
+    )
+    .expect("write the install record");
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(&repo).expect("create the repository root");
+    let stub = dir.join("stub-ctx");
+    std::fs::write(
+        &stub,
+        "#!/bin/sh\ncase \"$1\" in\n  docsx)\n    case \"$2\" in\n      help) exit 0 ;;\n      read)\n        case \"$3\" in\n          --hash) printf 'docs/demo/one.md\\th1\\n'; exit 0 ;;\n          docs/demo/one.md) printf 'one\\n'; exit 0 ;;\n        esac\n        ;;\n    esac\n    ;;\nesac\nexit 1\n",
+    )
+    .expect("write the stub");
+    let mut permissions = std::fs::metadata(&stub)
+        .expect("the stub metadata")
+        .permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&stub, permissions).expect("make the stub executable");
+
+    let out = dir.join("mount");
+    let read = run(
+        &repo,
+        &[
+            "docs-read",
+            "--root",
+            ".",
+            "--drawer",
+            &option(&drawer),
+            "--ctx",
+            &option(&stub),
+            "--out",
+            &option(&out),
+        ],
+    );
+    assert!(
+        read.status.success(),
+        "docs-read through the drawer: {}",
+        String::from_utf8_lossy(&read.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&read.stdout);
+    assert!(stdout.contains("MODULE: docsx"), "{stdout}");
+    assert!(stdout.contains("DOCS: 1"), "{stdout}");
+    assert_eq!(
+        std::fs::read_to_string(out.join("docs/demo/one.md")).expect("the materialized doc"),
+        "one\n"
+    );
+}
