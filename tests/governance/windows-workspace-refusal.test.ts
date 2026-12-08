@@ -8,8 +8,9 @@ import { ROOT } from '../support/root';
 // below forbids, not only the bytes one earlier text happened to use.
 const source = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
 
-// a forward promise of a release: either shape the shipped text used, at any version
-const PROMISE = /lands in v\d|wait(?:s|ing)? for v\d|in-drawer ctx/;
+// a forward promise of a release: every shape the shipped text used, at any version, the
+// follow-up sentence phase D removed among them
+const PROMISE = /lands in v\d|wait(?:s|ing)? for v\d|in-drawer ctx|follow(?:s|ed)?[ -]?up after v\d/;
 
 // the shipped sites a refusal once carried: no promise class survives in them
 const PROMISE_FREE = [
@@ -40,5 +41,10 @@ describe('the Windows workspace refusals', () => {
     const smoke = source('tests/support/smoke-archive.ts');
     expect(smoke).toContain('the workspace half runs in the hosted Windows vitest rows');
     expect(smoke).not.toMatch(PROMISE);
+  });
+
+  it('the promise class catches the follow-up sentence the release used', () => {
+    expect('ctx init on Windows is the Windows workspace follow-up after v0.91.0').toMatch(PROMISE);
+    expect('ctx init and ctx migrate follow up after v0.91.0').toMatch(PROMISE);
   });
 });
