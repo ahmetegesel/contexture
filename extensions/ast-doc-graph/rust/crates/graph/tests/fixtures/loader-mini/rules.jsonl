@@ -1,0 +1,2 @@
+{"id":"rule:order-flow:a-cart-is-validated-before-it-is-priced","doc_id":"doc:orders:order-flow","statement":"A cart is validated before it is priced","evidence_symbols":["validateCart"],"evidence_raw":"validateCart","detail":null,"anti":null,"good":null}
+{"id":"rule:order-flow:totals-are-rounded-once-at-the-end","doc_id":"doc:orders:order-flow","statement":"Totals are rounded once, at the end","evidence_symbols":["roundTotal"],"evidence_raw":"roundTotal","detail":null,"anti":null,"good":null}

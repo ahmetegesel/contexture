@@ -303,7 +303,7 @@ pub fn docs_module_candidates(drawer: &Path) -> Vec<String> {
 
 /// The folders the shell index prunes from a repository-root walk. It applies
 /// them only when no `docs/` folder exists, so a docs folder is read whole.
-const EXCLUDED_FOLDERS: [&str; 12] = [
+pub(crate) const EXCLUDED_FOLDERS: [&str; 12] = [
     "node_modules",
     "dist",
     "build",

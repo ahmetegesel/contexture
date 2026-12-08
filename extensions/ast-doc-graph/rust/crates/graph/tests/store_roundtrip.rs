@@ -198,4 +198,65 @@ fn a_graph_without_docs_serializes_without_the_docs_keys() {
     assert!(!text.contains("\"docs\""), "{text}");
     assert!(!text.contains("\"rules\""), "{text}");
     assert!(!text.contains("\"pitfalls\""), "{text}");
+    assert!(!text.contains("\"graph_meta\""), "{text}");
+    assert!(!text.contains("\"indexed_files\""), "{text}");
+}
+
+fn loaded_graph() -> Graph {
+    let meta = graph::GraphMeta {
+        repo_root: "/repo".to_string(),
+        src_root: "/repo".to_string(),
+        docs_root: "docs".to_string(),
+        docs_mode: "read".to_string(),
+    };
+    let indexed = [
+        (
+            "docs/workspace/one.md".to_string(),
+            graph::IndexedFile {
+                mtime: 0.0,
+                hash: "h1".to_string(),
+                mode: "read".to_string(),
+            },
+        ),
+        (
+            "src/one.ts".to_string(),
+            graph::IndexedFile {
+                mtime: 1_796_000_000.5,
+                hash: "h2".to_string(),
+                mode: "walk".to_string(),
+            },
+        ),
+    ]
+    .into_iter()
+    .collect();
+    docs_graph().with_meta(meta).with_indexed_files(indexed)
+}
+
+/// The loader's graph_meta and indexed_files are additive at graph/1: a store
+/// that carries them round trips every field, and a store written before them
+/// reads back with none under the same format number.
+#[test]
+fn the_loader_fields_round_trip_and_an_older_store_reads_empty() {
+    let dir = scratch("loader-fields");
+    let path = dir.join("graph.json");
+    let graph = loaded_graph();
+    write(&graph, &path).expect("write the loader store");
+    let loaded = read(&path).expect("read the loader store");
+    assert_eq!(loaded, graph);
+    assert_eq!(loaded.format, graph::FORMAT);
+    let meta = loaded.graph_meta.expect("the meta");
+    assert_eq!(meta.docs_mode, "read");
+    assert_eq!(loaded.indexed_files.len(), 2);
+    assert_eq!(loaded.indexed_files["docs/workspace/one.md"].mode, "read");
+    assert_eq!(loaded.indexed_files["src/one.ts"].mtime, 1_796_000_000.5);
+
+    let older = dir.join("older.json");
+    std::fs::write(
+        &older,
+        "{\"format\":\"graph/1\",\"sources\":[],\"symbols\":[],\"edges\":[]}",
+    )
+    .expect("plant an older store");
+    let loaded = read(&older).expect("an older store reads");
+    assert!(loaded.graph_meta.is_none());
+    assert!(loaded.indexed_files.is_empty());
 }

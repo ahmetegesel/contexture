@@ -75,12 +75,36 @@ pub struct DocPitfall {
     pub detail: Option<String>,
 }
 
+/// One indexed file, keyed in the store by its repository-relative path or its
+/// logical docs address. `mtime` is seconds since the Unix epoch, zero when the
+/// docs read verb supplied the content hash; `mode` is `read` when the hash came
+/// from the read verb and `walk` when it was read from disk.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IndexedFile {
+    pub mtime: f64,
+    pub hash: String,
+    pub mode: String,
+}
+
+/// The graph's recorded roots and docs mode: one row, the last full load's
+/// absolute repository and source scan roots, its docs walk folder relative to
+/// the repository root, and how its docs side was read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GraphMeta {
+    pub repo_root: String,
+    pub src_root: String,
+    pub docs_root: String,
+    pub docs_mode: String,
+}
+
 /// The derived graph store: one versioned JSON file.
 ///
 /// The docs, rules, and pitfalls lists were added at `graph/1` additively: a
 /// store written before them reads back with empty lists, and a store with none
 /// omits them, so the code graph's bytes stay the same until a docs side lands.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `graph_meta` and `indexed_files` join them the same way: absent from a store
+/// written before them, omitted when a graph carries none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Graph {
     pub format: String,
     pub sources: Vec<String>,
@@ -92,6 +116,10 @@ pub struct Graph {
     pub rules: Vec<DocRule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pitfalls: Vec<DocPitfall>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph_meta: Option<GraphMeta>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub indexed_files: BTreeMap<String, IndexedFile>,
 }
 
 impl Graph {
@@ -104,6 +132,8 @@ impl Graph {
             docs: Vec::new(),
             rules: Vec::new(),
             pitfalls: Vec::new(),
+            graph_meta: None,
+            indexed_files: BTreeMap::new(),
         }
     }
 
@@ -117,6 +147,18 @@ impl Graph {
         self.docs = docs;
         self.rules = rules;
         self.pitfalls = pitfalls;
+        self
+    }
+
+    /// Record the roots and docs mode of the full load that wrote the store.
+    pub fn with_meta(mut self, meta: GraphMeta) -> Self {
+        self.graph_meta = Some(meta);
+        self
+    }
+
+    /// Record the files the load indexed, keyed by their logical paths.
+    pub fn with_indexed_files(mut self, indexed_files: BTreeMap<String, IndexedFile>) -> Self {
+        self.indexed_files = indexed_files;
         self
     }
 

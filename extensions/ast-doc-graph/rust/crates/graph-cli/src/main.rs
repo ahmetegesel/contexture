@@ -3,7 +3,9 @@
 //! parity comparator against the TypeScript extractor's reference JSONL. Phase 2
 //! adds the docs side: `docs-walk` lists the markdown fallback, `docs-read` answers
 //! through the installed docs module's read verb, and `docs-compare` checks the
-//! docs extractor against the oracle's docs, rules, and pitfalls JSONL.
+//! docs extractor against the oracle's docs, rules, and pitfalls JSONL. Phase 3
+//! adds `load`: the whole pipeline, mode choice through `docs-read` or the walk,
+//! the derived edges, graph_meta, and indexed_files.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -11,18 +13,25 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use graph::{
-    compare, compare_docs, default_path, discover_docs_module, extract_docs, extract_graph,
-    load_docs_reference, read, read_file_list, walk_corpus, write, DocsReader, Graph,
+    compare, compare_docs, default_path, discover_docs_module, discover_sources, extract_docs,
+    extract_graph, load, load_docs_reference, read, read_file_list, resolve_drawer, walk_corpus,
+    write, DocsReader, Graph, LoadError, LoadRequest,
 };
 
 const USAGE: &str = "usage:
   ast-doc-graph index --root <root> [--db <path>] [--files <list>] [<file>...]
+  ast-doc-graph load --root <root> [--db <path>] [--drawer <path>] [--ctx <path>] [--module <name>] [--src-root <dir>] [--docs-root <folder>] [--files <list>] [--mount <dir>] [<file>...]
   ast-doc-graph stats [--root <root>] [--db <path>]
   ast-doc-graph compare --root <root> --symbols <reference-symbols.jsonl> --edges <reference-edges.jsonl> [--files <list>] [<file>...]
   ast-doc-graph docs-walk --root <root> [<file>...]
   ast-doc-graph docs-read --root <root> [--drawer <path>] [--ctx <path>] [--module <name>] [--out <dir>]
   ast-doc-graph docs-compare --root <root> [--docs-root <folder>] --docs <reference-docs.jsonl> --rules <reference-rules.jsonl> --pitfalls <reference-pitfalls.jsonl> [--files <list>] [<file>...]
 
+load runs the whole pipeline: it chooses the docs mode (the installed docs module's
+read verb through the drawer, else the repository walk), extracts the TypeScript
+sources and the docs corpus, derives GOVERNS, WARNS, COVERS, and the doc DEFINES
+edges, and writes the store with graph_meta and indexed_files. It prints the mode it
+chose. The repository must sit inside a contexture drawer.
 index extracts the named files and writes the derived JSON store.
 stats reads a store whole and prints its counts; with no --db or GRAPH_DB it reads
 the default store under --root, else the working folder.
@@ -50,9 +59,11 @@ struct Options {
     rules: Option<PathBuf>,
     pitfalls: Option<PathBuf>,
     docs_root: Option<String>,
+    src_root: Option<PathBuf>,
     ctx: Option<PathBuf>,
     module: Option<String>,
     drawer: Option<PathBuf>,
+    mount: Option<PathBuf>,
     out: Option<PathBuf>,
     files: Vec<PathBuf>,
 }
@@ -74,6 +85,7 @@ fn main() -> ExitCode {
     }
     match verb.as_str() {
         "index" => index(rest),
+        "load" => load_command(rest),
         "stats" => stats(rest),
         "compare" => compare_command(rest),
         "docs-walk" => docs_walk(rest),
@@ -85,6 +97,120 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+fn load_command(args: &[String]) -> ExitCode {
+    let options = match parse(args) {
+        Ok(options) => options,
+        Err(message) => return usage_error(&message),
+    };
+    let root = match root(&options) {
+        Ok(root) => root,
+        Err(message) => return usage_error(&message),
+    };
+    let drawer = match resolve_drawer(&root, options.drawer.as_deref()) {
+        Ok(drawer) => drawer,
+        Err(error) => {
+            eprintln!("ast-doc-graph: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let ctx = options
+        .ctx
+        .clone()
+        .or_else(|| env::var_os("CTX_BIN").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("ctx"));
+    let docs_root = options
+        .docs_root
+        .clone()
+        .unwrap_or_else(|| "docs".to_string());
+    let src_root = match &options.src_root {
+        Some(dir) => {
+            let candidate = if dir.is_absolute() {
+                dir.clone()
+            } else {
+                root.join(dir)
+            };
+            match std::fs::canonicalize(&candidate) {
+                Ok(canonical) => canonical,
+                Err(error) => {
+                    eprintln!(
+                        "ast-doc-graph: source directory {}: {error}",
+                        candidate.display()
+                    );
+                    return ExitCode::from(1);
+                }
+            }
+        }
+        None => root.clone(),
+    };
+    let db = options
+        .db
+        .clone()
+        .or_else(environ_db)
+        .unwrap_or_else(|| default_path(&root));
+    let files = match load_files(&root, &src_root, &options) {
+        Ok(files) => files,
+        Err(message) => return usage_error(&message),
+    };
+    let keep_mount = options.mount.is_some();
+    let mount = options.mount.clone().unwrap_or_else(|| {
+        db.parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(format!("mount.{}", std::process::id()))
+    });
+    let request = LoadRequest {
+        root: &root,
+        drawer: &drawer,
+        ctx: &ctx,
+        module: options.module.as_deref(),
+        src_root: &src_root,
+        docs_root: &docs_root,
+        files: &files,
+        mount: &mount,
+    };
+    let loaded = load(&request);
+    if !keep_mount {
+        let _ = std::fs::remove_dir_all(&mount);
+    }
+    let loaded = match loaded {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            eprintln!("ast-doc-graph: {error}");
+            return match error {
+                LoadError::NoDrawer { .. } => ExitCode::from(1),
+                _ => ExitCode::from(2),
+            };
+        }
+    };
+    for (file, count) in &loaded.unitless {
+        let noun = if *count == 1 { "entry" } else { "entries" };
+        eprintln!(
+            "Warning: skipping {count} rule or pitfall {noun} before any @doc line in {file}"
+        );
+    }
+    if let Err(error) = write(&loaded.graph, &db) {
+        eprintln!("ast-doc-graph: {error}");
+        return ExitCode::from(2);
+    }
+    println!("@graph_loaded");
+    println!("  STORE: {}", db.display());
+    println!("  FORMAT: {}", loaded.graph.format);
+    println!("  MODE: {}", loaded.mode);
+    if let Some(module) = &loaded.module {
+        println!("  MODULE: {module}");
+    }
+    println!("  SOURCES: {}", loaded.graph.sources.len());
+    println!("  SYMBOLS: {}", loaded.graph.symbols.len());
+    println!("  EDGES: {}", loaded.graph.edges.len());
+    for (kind, count) in edge_kinds(&loaded.graph) {
+        println!("    {kind}: {count}");
+    }
+    println!("  DOCS: {}", loaded.graph.docs.len());
+    println!("  RULES: {}", loaded.graph.rules.len());
+    println!("  PITFALLS: {}", loaded.graph.pitfalls.len());
+    println!("  INDEXED_FILES: {}", loaded.graph.indexed_files.len());
+    ExitCode::SUCCESS
 }
 
 fn index(args: &[String]) -> ExitCode {
@@ -403,9 +529,11 @@ fn set_option(options: &mut Options, name: &str, value: &str) -> Result<(), Stri
         "--rules" => options.rules = Some(PathBuf::from(value)),
         "--pitfalls" => options.pitfalls = Some(PathBuf::from(value)),
         "--docs-root" => options.docs_root = Some(value.to_string()),
+        "--src-root" => options.src_root = Some(PathBuf::from(value)),
         "--ctx" => options.ctx = Some(PathBuf::from(value)),
         "--module" => options.module = Some(value.to_string()),
         "--drawer" => options.drawer = Some(PathBuf::from(value)),
+        "--mount" => options.mount = Some(PathBuf::from(value)),
         "--out" => options.out = Some(PathBuf::from(value)),
         other => return Err(format!("unknown option '{other}'")),
     }
@@ -435,6 +563,27 @@ fn source_files(root: &Path, options: &Options) -> Result<Vec<PathBuf>, String> 
     }));
     if files.is_empty() {
         return Err("no source files: pass a --files list or file paths".to_string());
+    }
+    Ok(files)
+}
+
+/// The loader's sources: the named files, else every TS source under the scan
+/// root with the shell index's folders pruned.
+fn load_files(root: &Path, src_root: &Path, options: &Options) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    if let Some(list) = &options.files_list {
+        let names = read_file_list(list).map_err(|error| error.to_string())?;
+        files.extend(names.iter().map(|name| root.join(name)));
+    }
+    files.extend(options.files.iter().map(|file| {
+        if file.is_absolute() {
+            file.clone()
+        } else {
+            root.join(file)
+        }
+    }));
+    if files.is_empty() {
+        files = discover_sources(src_root);
     }
     Ok(files)
 }

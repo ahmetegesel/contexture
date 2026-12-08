@@ -9,8 +9,10 @@ pub mod compare_docs;
 pub mod docs_read;
 pub mod extract_docs;
 pub mod extract_ts;
+pub mod load;
 pub mod model;
 pub mod parse;
+pub mod sha256;
 pub mod store;
 
 use std::path::{Path, PathBuf};
@@ -28,8 +30,14 @@ pub use extract_docs::{
     DocsExtraction, ParseResult,
 };
 pub use extract_ts::{extract_file, extract_files, relative_path, ExtractedFile};
-pub use model::{Doc, DocPitfall, DocRule, Edge, Graph, Symbol, FORMAT};
+pub use load::{
+    build_graph, derive_edges, discover_sources, file_matches_globs, glob_match, graph_meta,
+    last_by_id, load, load_docs, plan_mode, project_relative, resolve_drawer, sources_of,
+    stamp_indexed_files, DocsMode, DocsPlan, LoadError, LoadRequest, LoadedDocs, LoadedGraph,
+};
+pub use model::{Doc, DocPitfall, DocRule, Edge, Graph, GraphMeta, IndexedFile, Symbol, FORMAT};
 pub use parse::{with_program, ParseError};
+pub use sha256::{sha256, sha256_hex};
 pub use store::{default_path, read, write, StoreError};
 
 /// Extract a list of absolute source paths into a graph rooted at `root`.
