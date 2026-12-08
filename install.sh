@@ -395,11 +395,7 @@ else
   asset_url="$REPO_URL/$release_path/$asset"
   sums_url="$REPO_URL/$release_path/SHA256SUMS"
   tmp_sum="$bin_dir/.ctx.SHA256SUMS.$$"
-  if [ "$placed_exe" = ".exe" ]; then
-    download_file "$asset_url" "$tmp_asset" || die 2 "failed to download $asset for $triple from $asset_url; the Windows assets ship in a vX.Y.Z-windows Release paired with the base release, so pass --tag vX.Y.Z-windows, or --from <folder> with a local asset (the release has no such asset or the network failed)"
-  else
-    download_file "$asset_url" "$tmp_asset" || die 2 "failed to download $asset for $triple from $asset_url; the release has no such asset or the network failed, so pass --from <folder> with a local asset"
-  fi
+  download_file "$asset_url" "$tmp_asset" || die 2 "failed to download $asset for $triple from $asset_url; the release has no such asset or the network failed, so pass --from <folder> with a local asset (on Windows the assets ship in the paired vX.Y.Z-windows Release, so pass --tag vX.Y.Z-windows there)"
   download_file "$sums_url" "$tmp_sum" || die 2 "failed to download SHA256SUMS from $sums_url"
   check_sum "$tmp_asset" "$tmp_sum" "$asset"
   rm -f "$tmp_sum" 2>/dev/null || :
