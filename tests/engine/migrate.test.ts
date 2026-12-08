@@ -801,6 +801,22 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(settledAgain.stdout).toContain('nothing to migrate, nothing written');
   });
 
+  it('refuses a drawer whose runtime anchor is past the child-start limit, naming the limit', async () => {
+    const sb = sandbox('migrate-long');
+    const root = join(sb, 'b'.repeat(Math.max(1, 250 - sb.length - 1)));
+    mkdirSync(join(root, '.contexture'), { recursive: true });
+    put(join(root, '.contexture/config'), 'record.format: 1\nrecord.written-by: 0.91.0\n');
+    // the harness plants the scratch tmp folder before every child, so the baseline is read after
+    // one child has run and the refusal's own tree can compare equal
+    expect((await run(root, ['--version'])).code).toBe(0);
+    const before = treeState(join(root, '.contexture'));
+    const r = await run(root, ['migrate', '--dry-run']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('the runtime anchor');
+    expect(r.stderr).toContain('child-start limit of 259');
+    expect(treeState(join(root, '.contexture'))).toBe(before);
+  });
+
   it('refuses a workspace module whose config script sources config-lib, and keeps an ordinary one', async () => {
     const sb = await shellEra('migrate-shell-module');
     writeWorkspaceModule(sb, 'notes', false);

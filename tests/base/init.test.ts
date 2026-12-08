@@ -205,6 +205,18 @@ suite('ctx init: the guards (Windows: ctx init is the Windows workspace follow-u
     expect(existsSync(join(target, 'AGENTS.md'))).toBe(false);
   });
 
+  it('refuses a target past the child-start limit, naming the limit and writing nothing', async () => {
+    const sb = sandbox('init-long');
+    const target = join(sb, 'a'.repeat(Math.max(1, 260 - sb.length - 1)));
+    mkdirSync(target, { recursive: true });
+    const r = await init(sb, [`--dir=${target}`, '--extensions=none']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('child-start limit of 259');
+    expect(r.stderr).toContain('ERR_INVALID_ARGUMENT');
+    expect(existsSync(join(target, 'AGENTS.md'))).toBe(false);
+    expect(existsSync(join(target, '.contexture/config'))).toBe(false);
+  });
+
   it('points a shell-era drawer at ctx migrate', async () => {
     const sb = sandbox('init-shell-era');
     put(join(sb, '.contexture/config'), 'storage.driver: posix\n');

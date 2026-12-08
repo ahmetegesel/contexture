@@ -11,13 +11,14 @@
 mod payload;
 
 use std::ffi::OsString;
-use std::io::{BufRead, BufReader};
 
 use ctx_storage::sys::{
-    copy_tree, dirname, enter, env_bytes, is_dir, is_file, mkdir_p, names, os_bytes, path_of, q,
-    remove_tree, searchable, writable,
+    copy_tree, dirname, enter, is_dir, is_file, is_reparse, long_path_refusal, mkdir_p, names,
+    os_bytes, path_of, q, remove_tree, searchable, writable,
 };
 
+use crate::anchor;
+use crate::console;
 use crate::emit::{err, put, To};
 #[cfg(test)]
 pub(crate) use crate::lf::lf_block;
@@ -91,10 +92,6 @@ fn write_at(root: &[u8], rel: &[u8], body: &[u8]) -> bool {
 
 fn present(p: &[u8]) -> bool {
     std::fs::symlink_metadata(path_of(p)).is_ok()
-}
-
-fn is_symlink(p: &[u8]) -> bool {
-    std::fs::symlink_metadata(path_of(p)).is_ok_and(|m| m.file_type().is_symlink())
 }
 
 fn integer(v: &[u8]) -> Option<u32> {
@@ -249,7 +246,7 @@ fn enclosing(target: &[u8]) -> Option<Vec<u8>> {
 /// ctx migrate. Only the harness scratch and a planted catalog may sit under .contexture.
 fn own_state(target: &[u8]) -> Option<i32> {
     let dot = q(&[target, b"/.contexture"]);
-    if is_symlink(&dot) {
+    if is_reparse(&dot) {
         return Some(invalid(&q(&[
             b"the .contexture entry at ",
             target,
@@ -298,7 +295,7 @@ fn own_state(target: &[u8]) -> Option<i32> {
         }
     }
     let tmp = q(&[&dot, b"/tmp"]);
-    if present(&tmp) && (is_symlink(&tmp) || !is_dir(&tmp)) {
+    if present(&tmp) && (is_reparse(&tmp) || !is_dir(&tmp)) {
         return Some(invalid(&q(&[
             b"the .contexture/tmp entry at ",
             target,
@@ -327,7 +324,7 @@ fn own_state(target: &[u8]) -> Option<i32> {
         ])));
     }
     for shared in [&b".gitattributes"[..], &b"AGENTS.generated.md"[..]] {
-        if is_symlink(&q(&[target, b"/", shared])) {
+        if is_reparse(&q(&[target, b"/", shared])) {
             return Some(invalid(&q(&[
                 b"the ",
                 target,
@@ -342,7 +339,7 @@ fn own_state(target: &[u8]) -> Option<i32> {
 
 fn disposition(target: &[u8]) -> Result<Disp, Vec<u8>> {
     let at = q(&[target, b"/AGENTS.md"]);
-    if is_symlink(&at) {
+    if is_reparse(&at) {
         return Ok(Disp::Preserve);
     }
     if !present(&at) {
@@ -429,34 +426,6 @@ fn print_plan(target: &[u8], disp: Disp, lf: &Result<Option<Vec<u8>>, u8>, opts:
     put(To::Out, &b);
 }
 
-struct Tty {
-    reader: BufReader<std::fs::File>,
-}
-
-fn open_tty() -> Option<Tty> {
-    let p = env_bytes("CTX_INSTALL_TTY");
-    let p = if p.is_empty() {
-        b"/dev/tty".to_vec()
-    } else {
-        p
-    };
-    std::fs::File::open(path_of(&p)).ok().map(|f| Tty {
-        reader: BufReader::new(f),
-    })
-}
-
-fn read_answer(tty: &mut Tty) -> Option<Vec<u8>> {
-    let mut raw = String::new();
-    match tty.reader.read_line(&mut raw) {
-        Ok(0) | Err(_) => None,
-        Ok(_) => Some(
-            raw.trim_matches(|c: char| c == ' ' || c == '\t' || c == '\r' || c == '\n')
-                .as_bytes()
-                .to_vec(),
-        ),
-    }
-}
-
 fn yes(v: &[u8]) -> Option<bool> {
     match v {
         b"" | b"y" | b"Y" | b"yes" | b"Yes" | b"YES" => Some(true),
@@ -471,14 +440,14 @@ fn affirmed(v: &[u8]) -> bool {
     matches!(v, b"y" | b"Y" | b"yes" | b"Yes" | b"YES")
 }
 
-fn pause(tty: &mut Tty, target: &[u8], disp: Disp) -> Option<bool> {
+fn pause(tty: &mut console::Tty, target: &[u8], disp: Disp) -> Option<bool> {
     let mut b = q(&[b"This will set up contexture in ", target, b".\n"]);
     b.extend_from_slice(&q(&[b"  ", &disp_line(disp, target)]));
     b.extend_from_slice(b"It writes the loader, AGENTS.generated.md, and .contexture/ (law source, builtins, configuration, onboarding, the runtime anchor and its storage links), plus the LF block in .gitattributes; no other project file changes.\n");
     put(To::Out, &b);
     loop {
         put(To::Out, b"Proceed? [Y/n]: ");
-        let v = read_answer(tty)?;
+        let v = console::read_answer(tty)?;
         match yes(&v) {
             Some(y) => return Some(y),
             None => put(To::Out, b"Please enter y or n.\n"),
@@ -509,7 +478,7 @@ fn kind_of(drawer: &[u8], name: &[u8]) -> Vec<u8> {
     Vec::new()
 }
 
-fn menu(tty: &mut Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
+fn menu(tty: &mut console::Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
     let names = catalog_names(drawer);
     if names.is_empty() {
         put(To::Out, b"\nNo local catalog extensions are staged; after init, ctx extension search lists the catalogs and ctx extension install installs a name.\n");
@@ -525,7 +494,7 @@ fn menu(tty: &mut Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
     put(To::Out, b"\n");
     loop {
         put(To::Out, b"Select extensions to install (names or numbers separated by commas/spaces, or Enter for core only): ");
-        let Some(v) = read_answer(tty) else {
+        let Some(v) = console::read_answer(tty) else {
             return Vec::new();
         };
         if v.is_empty() || v == b"none" {
@@ -571,7 +540,7 @@ fn menu(tty: &mut Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
             list.extend_from_slice(n);
         }
         put(To::Out, &q(&[b"Install ", &list, b"? [y/N]: "]));
-        let Some(a) = read_answer(tty) else {
+        let Some(a) = console::read_answer(tty) else {
             return Vec::new();
         };
         if affirmed(&a) {
@@ -612,16 +581,6 @@ fn new_stage(target: &[u8]) -> Option<Stage> {
     None
 }
 
-#[cfg(unix)]
-fn link_bin(at: &[u8], target: &[u8]) -> bool {
-    std::os::unix::fs::symlink(path_of(target), path_of(at)).is_ok()
-}
-
-#[cfg(not(unix))]
-fn link_bin(_at: &[u8], _target: &[u8]) -> bool {
-    false
-}
-
 fn machine_bin() -> Option<Vec<u8>> {
     let p = std::env::current_exe().ok()?;
     let b = os_bytes(p.as_os_str());
@@ -634,10 +593,10 @@ pub(crate) fn machine_loader() -> &'static [u8] {
 }
 
 /// Seeds the machine payload into an existing drawer: the core law source, the builtin modules'
-/// files, the storage schema and the onboarding text, and the one absolute runtime anchor with
-/// the seven storage and data entries whose relative links follow it. ctx migrate's format 0 step
-/// removes the shell era copies first, then reseeds through this one function, so a migrated
-/// drawer reads exactly as ctx init writes one.
+/// files, the storage schema and the onboarding text, and the runtime anchor with the seven
+/// storage and data entries that follow it. ctx migrate's format 0 step removes the shell era
+/// copies first, then reseeds through this one function, so a migrated drawer reads exactly as ctx
+/// init writes one.
 pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
     for &(rel, body) in payload::DRAWER {
         if !write_at(drawer, rel, body) {
@@ -647,106 +606,7 @@ pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
     if !write_at(drawer, b"ONBOARDING.md", payload::ONBOARDING) {
         return Err(2);
     }
-    anchor_payload(drawer)
-}
-
-/// Writes the drawer's runtime anchor, the one absolute link to the running machine binary, and
-/// the seven storage and data entries as links relative to it; a replace run removes an old
-/// absolute link or a shell era copy first, so ctx migrate normalizes an existing drawer with the
-/// same function ctx init writes a fresh one.
-pub(crate) fn anchor_payload(drawer: &[u8]) -> Result<(), i32> {
-    let Some(bin) = machine_bin() else {
-        return Err(2);
-    };
-    link_payload(drawer, &bin, true)
-}
-
-/// Whether the drawer's runtime is the anchor shape: `.contexture/runtime` an absolute link, and
-/// each of the seven entries a link whose target is that entry's own relative path to the anchor.
-/// A drawer built before the anchor holds absolute links of its own and reads false, so ctx
-/// migrate plans one runtime-anchor step to normalize it.
-pub(crate) fn anchored(drawer: &[u8]) -> bool {
-    let Ok(anchor) = std::fs::read_link(path_of(&q(&[drawer, b"/", payload::ANCHOR]))) else {
-        return false;
-    };
-    if !anchor.is_absolute() {
-        return false;
-    }
-    payload::LINKS.iter().all(|&(rel, _, target)| {
-        std::fs::read_link(path_of(&q(&[drawer, b"/", rel])))
-            .is_ok_and(|t| os_bytes(t.as_os_str()) == target)
-    })
-}
-
-/// Whether the drawer carries a link layout at all: its anchor or one of the seven entries is a
-/// symbolic link. A runtime of plain files (a copied binary the build or a hand copy placed) runs
-/// as it stands and is left alone; only a link layout that is not the anchor shape normalizes.
-pub(crate) fn link_shaped(drawer: &[u8]) -> bool {
-    let is_link = |at: &[u8]| {
-        std::fs::symlink_metadata(path_of(at)).is_ok_and(|m| m.file_type().is_symlink())
-    };
-    is_link(&q(&[drawer, b"/", payload::ANCHOR]))
-        || payload::LINKS
-            .iter()
-            .any(|&(rel, _, _)| is_link(&q(&[drawer, b"/", rel])))
-}
-
-/// The refusal line `ctx migrate` prints when a current drawer's runtime anchor names no runnable
-/// binary while the seven entries are the product's own relative links: only the anchor is wrong,
-/// so the one re-point is the whole fix. None in every other state (a copied runtime, a working
-/// anchor, or entries that are not the product's links): those are not the anchor's fault.
-pub(crate) fn anchor_repair_line(drawer: &[u8]) -> Option<Vec<u8>> {
-    let links_ok = payload::LINKS.iter().all(|&(rel, _, target)| {
-        std::fs::read_link(path_of(&q(&[drawer, b"/", rel])))
-            .is_ok_and(|t| os_bytes(t.as_os_str()) == target)
-    });
-    if !links_ok {
-        return None;
-    }
-    let anchor = q(&[drawer, b"/", payload::ANCHOR]);
-    let usable = std::fs::read_link(path_of(&anchor))
-        .ok()
-        .map(|t| os_bytes(t.as_os_str()))
-        .is_some_and(|t| !t.is_empty() && searchable(&t));
-    if usable {
-        return None;
-    }
-    Some(b"the drawer's runtime anchor names no runnable binary, and the seven storage and data entries are links through it, so nothing reads the drawer until it names one: re-point it at this ctx (ln -sfn \"$(command -v ctx)\" .contexture/runtime), then retry".to_vec())
-}
-
-/// The anchor and the seven storage and data links under a drawer or a stage: the anchor is the
-/// one absolute link to the machine binary, each entry a relative link to it; a replace run
-/// removes an entry the shell era payload had there first.
-fn link_payload(drawer: &[u8], bin: &[u8], replace: bool) -> Result<(), i32> {
-    let anchor = q(&[drawer, b"/", payload::ANCHOR]);
-    if replace {
-        let _ = remove_tree(&anchor);
-    }
-    if std::fs::symlink_metadata(path_of(&anchor)).is_ok() || !link_bin(&anchor, bin) {
-        return Err(2);
-    }
-    for &(rel, _, target) in payload::LINKS {
-        let at = q(&[drawer, b"/", rel]);
-        let Some(parent) = at
-            .iter()
-            .rposition(|&c| c == b'/')
-            .map(|i| at[..i].to_vec())
-        else {
-            return Err(2);
-        };
-        if !mkdir_p(&parent) && !is_dir(&parent) {
-            return Err(2);
-        }
-        if replace {
-            let _ = remove_tree(&at);
-            if !link_bin(&at, target) {
-                return Err(2);
-            }
-        } else if std::fs::symlink_metadata(path_of(&at)).is_ok() || !link_bin(&at, target) {
-            return Err(2);
-        }
-    }
-    Ok(())
+    anchor::write_running(drawer)
 }
 
 fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32> {
@@ -770,9 +630,9 @@ fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32
     if !write_at(&stage.drawer, b"config", &conf) {
         return Err(2);
     }
-    link_payload(&stage.drawer, bin, false)?;
-    let stage_ctx = q(&[&stage.drawer, b"/ctx"]);
-    if !link_bin(&stage_ctx, bin) {
+    anchor::write(&stage.drawer, bin, false)?;
+    let stage_ctx = q(&[&stage.drawer, b"/", &ctx_storage::sys::placed(b"ctx")]);
+    if !anchor::write_engine(&stage_ctx, bin) {
         return Err(2);
     }
     let target_catalog = q(&[target, b"/.contexture/catalog"]);
@@ -871,7 +731,12 @@ fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Res
     };
 
     for n in names(&stage.drawer).unwrap_or_default() {
-        if n.first() == Some(&b'.') || n == b"tmp" || n == b"ctx" || n == b"catalog" {
+        if n.first() == Some(&b'.')
+            || n == b"tmp"
+            || n == b"ctx"
+            || n == b"ctx.exe"
+            || n == b"catalog"
+        {
             continue;
         }
         let from = q(&[&stage.drawer, b"/", &n]);
@@ -967,17 +832,15 @@ fn summary(target: &[u8], disp: Disp, installed: &[Vec<u8>], driver: &[u8]) {
 }
 
 pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
-    // Dead under this module's cfg(unix) declaration, kept in step on purpose: if init.rs is ever
-    // built on Windows, this arm is the refusal, so it must not resurrect the old promise.
-    #[cfg(not(unix))]
-    {
+    // The module compiles on both targets so the foundations are type-checked for Windows; this
+    // arm is the refusal until the initializer itself runs there, so it never promises the act.
+    if cfg!(windows) {
         return line(
             1,
             b"ERR_CAPABILITY_UNSUPPORTED",
             b"ctx init on Windows is the Windows workspace follow-up after v0.91.0; v0.91.0 ships the machine installer and the hosted suite",
         );
     }
-    #[cfg(unix)]
     {
         let opts = match parse(args) {
             Ok(o) => o,
@@ -990,6 +853,13 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
         let Some(target) = enter(&opts.dir) else {
             return invalid(&q(&[b"target directory does not exist: ", &opts.dir]));
         };
+        if let Some(out) = long_path_refusal(b"the target", &target) {
+            return invalid(&out);
+        }
+        let drawer = q(&[&target, b"/.contexture"]);
+        if let Some(out) = long_path_refusal(b"the runtime anchor", &anchor::anchor_at(&drawer)) {
+            return invalid(&out);
+        }
         if !writable(&target) {
             return write_fail(&q(&[b"target directory is not writable: ", &target]));
         }
@@ -1030,7 +900,7 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
 
         let mut tty = None;
         if !opts.non_interactive && opts.extensions.is_none() {
-            match open_tty() {
+            match console::open() {
                 Some(mut t) => {
                     match pause(&mut t, &target, disp) {
                         Some(true) => tty = Some(t),
@@ -1055,6 +925,7 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
                 b"/.contexture/tmp",
             ]));
         };
+        console::install(&stage.root);
         let cleanup = |stage: &Stage| {
             let _ = remove_tree(&stage.root);
             if !dot_existed {
@@ -1084,8 +955,10 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
         };
         if let Err(rc) = commit(&stage, &target, disp, &lf) {
             cleanup(&stage);
+            console::disarm();
             return rc;
         }
+        console::disarm();
         let _ = remove_tree(&stage.root); // the landed stage
         let dot = q(&[&target, b"/.contexture"]);
         let driver = if installed

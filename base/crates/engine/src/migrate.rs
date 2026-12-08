@@ -14,8 +14,9 @@ use ctx_record::store::Store;
 use ctx_storage::conf::{self, Line};
 use ctx_storage::flags;
 use ctx_storage::sys::{
-    copy_file, copy_tree, env_bytes, is_dir, is_file, local_time, logical, lstat, mkdir_p, names,
-    os_bytes, path_of, placed, q, remove_tree, searchable,
+    copy_file, copy_tree, decode_path, env_bytes, is_dir, is_file, local_time, logical,
+    long_path_refusal, lstat, mkdir_p, names, os_bytes, path_of, placed, q, remove_tree,
+    searchable,
 };
 
 use crate::discovery::{is_builtin, name_ok};
@@ -306,6 +307,13 @@ pub fn main(d: &Drawer, format: u64, args: &[OsString]) -> i32 {
         return 0;
     }
     let state = State::new(d);
+    if let Some(line) = long_path_refusal(b"the workspace", &d.root) {
+        return refuse_now(1, INVALID, &line);
+    }
+    if let Some(line) = long_path_refusal(b"the runtime anchor", &crate::anchor::anchor_at(&d.dir))
+    {
+        return refuse_now(1, INVALID, &line);
+    }
     #[cfg(not(unix))]
     if format == 0 || state.pending() {
         return refuse_now(
@@ -316,7 +324,7 @@ pub fn main(d: &Drawer, format: u64, args: &[OsString]) -> i32 {
     }
     if format == 0 || state.pending() {
         shell_era(d, dry, &state)
-    } else if let Some(line) = crate::init::anchor_repair_line(&d.dir) {
+    } else if let Some(line) = crate::anchor::repair_line(&d.dir) {
         refuse_now(2, b"ERR_DRIVER_NOT_FOUND", &line)
     } else {
         current(d, dry, &state)
@@ -615,8 +623,8 @@ fn plan(store: &Store, d: &Drawer, state: &State) -> Result<Plan, i32> {
     if cfg!(unix)
         && format != 0
         && !state.pending()
-        && crate::init::link_shaped(&d.dir)
-        && !crate::init::anchored(&d.dir)
+        && crate::anchor::link_shaped(&d.dir)
+        && !crate::anchor::anchored(&d.dir)
     {
         steps.push(Step::RuntimeAnchor);
     }
@@ -1348,6 +1356,14 @@ fn path_source(token: &[u8]) -> bool {
             && (token[2] == b'/' || token[2] == b'\\'))
 }
 
+/// One source token read from the configuration: the token in the one path spelling, so a
+/// backslash form on Windows compares and installs as the folder the CLI would enter, and the
+/// rest (pin, ref, aliases) as written.
+fn source_token(value: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let (token, rest) = split_source(value);
+    (decode_path(&token), rest)
+}
+
 fn shipped(name: &[u8]) -> bool {
     SHIPPED.contains(&name)
 }
@@ -1380,7 +1396,7 @@ fn official_base(d: &Drawer) -> Official {
     if value == b"none" {
         return Official::Folder(q(&[b"./", CATALOG]));
     }
-    let (token, _) = split_source(&value);
+    let (token, _) = source_token(&value);
     if token.is_empty() {
         return Official::GitHub(strip_ref(&crate::config::official_catalog()));
     }
@@ -1454,7 +1470,7 @@ fn catalog_kept(d: &Drawer, body: Option<&[u8]>, official: &Official) -> bool {
             let Some(value) = conf::parse_val(rest) else {
                 continue;
             };
-            let (token, _) = split_source(&value);
+            let (token, _) = source_token(&value);
             if !path_source(&token) {
                 continue;
             }
@@ -1637,7 +1653,7 @@ fn plan_shell(d: &Drawer, state: &State) -> Result<Shell, i32> {
             });
         let (final_source, local) = match declared_value {
             Some(value) => {
-                let (token, _) = split_source(&value);
+                let (token, _) = source_token(&value);
                 if path_source(&token) {
                     (token.clone(), Some(token))
                 } else if shipped(&name) {
@@ -2237,7 +2253,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             continue;
         }
         let outcome = match step {
-            Step::RuntimeAnchor => match crate::init::anchor_payload(&d.dir) {
+            Step::RuntimeAnchor => match crate::anchor::write_running(&d.dir) {
                 Ok(()) => 0,
                 Err(rc) => rc,
             },
@@ -2809,7 +2825,7 @@ fn set_source(d: &Drawer, name: &[u8], source: &[u8]) -> Result<(), i32> {
 /// catalog at the drawer's release tag; a path source stays as the workspace declared it.
 fn rewrite_extension_lines(d: &Drawer, shell: &Shell) -> Result<(), i32> {
     for pkg in &shell.package_lines {
-        let (token, rest) = split_source(&pkg.value);
+        let (token, rest) = source_token(&pkg.value);
         let final_source = if shipped(&pkg.name) && !path_source(&token) {
             official_source(&shell.official, &pkg.name, &shell.version)
         } else {
@@ -2820,7 +2836,7 @@ fn rewrite_extension_lines(d: &Drawer, shell: &Shell) -> Result<(), i32> {
         unset_key(d, &q(&[b"package.", &pkg.name]))?;
     }
     for decl in &shell.declared {
-        let (token, _) = split_source(&decl.value);
+        let (token, _) = source_token(&decl.value);
         if shipped(&decl.name) && !path_source(&token) {
             set_source(
                 d,
@@ -3096,7 +3112,7 @@ fn rewrite_refs(
 mod tests {
     use super::{
         line_value, official_source, parse_header, path_source, record_token, rewrite_text,
-        split_source, Official, Step,
+        source_token, split_source, Official, Step,
     };
 
     #[test]
@@ -3191,5 +3207,25 @@ mod tests {
             line_value(b"a folder/x", b" pin=1"),
             b"\"a folder/x\" pin=1".to_vec()
         );
+    }
+
+    #[test]
+    fn a_configuration_source_reads_in_the_one_spelling() {
+        #[cfg(unix)]
+        assert_eq!(
+            source_token(b"./sources/x pin=1"),
+            (b"./sources/x".to_vec(), b" pin=1".to_vec())
+        );
+        #[cfg(windows)]
+        {
+            assert_eq!(
+                source_token(b"C:\\sources\\x pin=1"),
+                (b"C:/sources/x".to_vec(), b" pin=1".to_vec())
+            );
+            assert_eq!(
+                source_token(b"c:/sources/x"),
+                (b"C:/sources/x".to_vec(), Vec::new())
+            );
+        }
     }
 }

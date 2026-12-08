@@ -14,7 +14,6 @@ const PROMISE = /lands in v\d|wait(?:s|ing)? for v\d|in-drawer ctx/;
 
 const REFUSALS = [
   ['base/crates/engine/src/init.rs', 'ctx init on Windows is the Windows workspace follow-up after v0.91.0'],
-  ['base/crates/engine/src/lib.rs', 'ctx init on Windows is the Windows workspace follow-up after v0.91.0'],
   ['base/crates/engine/src/migrate.rs', 'the Windows workspace migration is the follow-up after v0.91.0'],
 ] as const;
 
