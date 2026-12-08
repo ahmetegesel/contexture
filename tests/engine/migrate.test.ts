@@ -130,6 +130,7 @@ describe('ctx migrate: the plan and the dry run', () => {
     expect(r.stdout).toContain('ctx migrate: plan (record.format 1, written by no ctx yet)');
     expect(r.stdout).toContain('step pointer-rewrite: 1 old pointer in 1 artifacts (u1/journal: 1)');
     expect(r.stdout).toContain('step record-format: write record.format 1 and record.written-by ctx');
+    expect(r.stdout).not.toContain('step runtime-anchor');
     expect(r.stdout).toContain('dry run: 2 steps, nothing written');
     expect(treeState(join(sb, '.contexture'))).toBe(before);
     expect(backups(sb)).toEqual([]);
@@ -1014,6 +1015,22 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     }
     expect(treeState(join(sb, '.contexture'))).toBe(before);
     expect(existsSync(join(sb, '.contexture/ctx'))).toBe(true);
+
+    // the v0.85.0 drawer the task names: refused toward its own Updating guide, never migrated
+    const oldest = await shellEra('migrate-shell-v085');
+    writeFileSync(join(oldest, 'AGENTS.md'), readFileSync(join(oldest, 'AGENTS.md'), 'utf8').replace('v0.89.1', 'v0.85.0'));
+    writeFileSync(join(oldest, '.contexture/laws/core.md'), readFileSync(join(oldest, '.contexture/laws/core.md'), 'utf8').replace('v0.89.1', 'v0.85.0'));
+    plantShellRuntime(oldest);
+    const oldestBefore = treeState(join(oldest, '.contexture'));
+    for (const args of [['migrate', '--dry-run'], ['migrate']]) {
+      const r = await run(oldest, args);
+      expect(r.code, args.join(' ')).toBe(1);
+      expect(r.stderr).toContain('the drawer is contexture v0.85.0');
+      expect(r.stderr).toContain('v0.85.0 Updating guide (docs/adoption.md#updating at v0.85.0)');
+      expect(r.stderr).toContain('ERR_CAPABILITY_UNSUPPORTED');
+    }
+    expect(treeState(join(oldest, '.contexture'))).toBe(oldestBefore);
+    expect(existsSync(join(oldest, '.contexture/ctx'))).toBe(true);
   });
 
   it('refuses an above-line drawer, a malformed core header, and a mismatched pair, writing nothing', async () => {
