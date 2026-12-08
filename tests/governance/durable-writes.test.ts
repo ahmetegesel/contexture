@@ -164,8 +164,10 @@ describe.concurrent('the durable write census: every write outside the store lan
     writeFileSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/scripts/x'), 'mkdir -p "$CTX_SCRATCH_ROOT/x"\n');
     writeFileSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/bin/tool'), 'rm -rf "$CTX_ROOT/x"\n');
     const s = scope(root);
-    expect(fileKey(s.files.find((p) => p.endsWith('/bin/tool')) ?? '')).toBe('');
-    expect(s.files.some((p) => p.endsWith('/scripts/x'))).toBe(true);
+    // the walk hands native paths on Windows, so both sides read the shared key: run 48079723296's
+    // two shard 2 rows read this case red on the raw backslashed path alone
+    expect(fileKey(s.files.find((p) => fileKey(p).endsWith('/bin/tool')) ?? '')).toBe('');
+    expect(s.files.some((p) => fileKey(p).endsWith('/scripts/x'))).toBe(true);
     // the plant holds one scratch write and no listed line, so an empty table keeps the
     // census's dead entries out of this case
     const table = join(root, 'empty-table.txt');
