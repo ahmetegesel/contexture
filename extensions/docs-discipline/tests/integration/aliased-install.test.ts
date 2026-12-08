@@ -55,16 +55,31 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
     expect(text.stdout).not.toMatch(/docs#/);
   });
 
-  it('the ctx search fan-out reaches a manifest-declared binary search verb (known gap: the engine still launches scripts/search for a non-builtin module)', async () => {
-    // The shell retirement exposes an engine gap outside this extension: ctx search's child
-    // launcher (base/crates/engine/src/search.rs) runs modules/<name>/scripts/search for every
-    // non-builtin module instead of the module's declared search command, so a binary verb never
-    // starts. This case pins the current answer; the base fix (read the module's manifest
-    // command) flips it to rc 0 and this case changes with it.
+  it('the ctx search fan-out reaches the module\'s declared binary search verb', async () => {
+    // The docs module declares '# command: search bin/docs search', so the engine's fan-out
+    // (base/crates/engine/src/search.rs) must run that declared program under CTX_SEARCH_FANOUT;
+    // the deleted scripts/search must never be spawned. This is the canary the base fix flips:
+    // it read rc 2 naming modules/corpus/scripts/search before, and reads the group's own rows now.
+    // The doc it searches is seeded here, so the case stands alone under a name filter.
+    if ((await ctx(['corpus', 'query', 'workspace', 'conventions'])).code !== 0) {
+      const w = await ctx(['corpus', 'write', 'workspace', 'conventions'], conventions());
+      expect([w.code, w.stderr]).toEqual([0, '']);
+    }
     const r = await ctx(['search', 'Conventional Commits', '--module=corpus', '--json']);
-    expect(r.code).toBe(2);
-    expect(r.stdout).toContain('"status":"failed"');
-    expect(r.stdout).toContain('modules/corpus/scripts/search');
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    const out = JSON.parse(r.stdout) as { groups: { module: string; alias?: string; status: string; total: number; rows: { module: string; address: string; read: string }[] }[] };
+    expect(out.groups).toHaveLength(1);
+    const g = out.groups[0];
+    expect([g?.module, g?.alias, g?.status, g?.total]).toEqual(['corpus', 'docs', 'ok', 1]);
+    const found = g?.rows[0];
+    expect(found?.module).toBe('corpus');
+    expect(found?.address).toMatch(/^corpus#workspace\/conventions\//);
+    expect(found?.read).toMatch(/^ctx corpus get /);
+    const text = await ctx(['search', 'Conventional Commits', '--module=corpus']);
+    expect(text.code).toBe(0);
+    expect(text.stdout.split('\n')[0]).toBe('corpus (alias of docs): 1 of 1');
+    expect(text.stdout).toMatch(/^ {2}\S+ corpus#workspace\/conventions\//m);
+    expect(text.stdout).toContain('searched 1, failed 0, not searched 0');
   });
 
   it('[modules-r5, modules-r13] the unit hooks nudge through the alias: a task start and the load\'s last page nudge the task, no hook failing', async () => {
