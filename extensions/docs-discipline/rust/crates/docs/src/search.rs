@@ -71,6 +71,10 @@ pub fn run(argv: &[OsString]) -> i32 {
             );
         }
     }
+    // the shell's order: the query, the limit, the type, the mode, then the repo
+    if !args.repo.is_empty() && !docs_core::model::key_valid(args.repo.as_bytes()) {
+        return refuse(&verb_name, &format!("malformed repo: {}", args.repo));
+    }
     let limit = match args.limit.parse::<usize>() {
         Ok(limit) => limit,
         Err(_) => usize::MAX,
@@ -201,10 +205,6 @@ fn parse(verb_name: &str, argv: &[OsString]) -> Option<Args> {
             verb_name,
             &format!("--limit takes a positive whole number: '{}'", out.limit),
         );
-        return None;
-    }
-    if !out.repo.is_empty() && !docs_core::model::key_valid(out.repo.as_bytes()) {
-        refuse(verb_name, &format!("malformed repo: {}", out.repo));
         return None;
     }
     Some(out)

@@ -545,6 +545,56 @@ fn the_entry_reader_agrees_with_the_edit_engine() {
     }
 }
 
+/// The query engine's field edges: a value's trailing space inside its quotes, and an
+/// un-bracketed `sources:` line, read as the shell read them.
+#[test]
+fn the_query_engine_agrees_with_awk_on_the_field_edges() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("query-edges");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("docs/qedge")).expect("dirs");
+    let doc = b"@doc capability edges\n  repo: qedge\n  description: \"trailing space \"\n  sources: src/**\n\n@pitfalls\n  - id: edges-p1\n    summary: \"summary space \"\n    class: bug\n    severity: low\n    trigger: \"t\"\n    consequence: \"c\"\n    evidence: \"e\"\n";
+    fs::write(dir.join("docs/qedge/edges.md"), doc).expect("doc");
+    let cases = vec![
+        (
+            "edge-description-trailing-space",
+            Spec {
+                repo: b"qedge".to_vec(),
+                slug: b"edges".to_vec(),
+                ..Spec::default()
+            },
+        ),
+        (
+            "edge-pitfall-trailing-space",
+            Spec {
+                mode: b"pitfalls".to_vec(),
+                repo: b"qedge".to_vec(),
+                ..Spec::default()
+            },
+        ),
+        (
+            "edge-unbracketed-sources",
+            Spec {
+                mode: b"file".to_vec(),
+                repo: b"qedge".to_vec(),
+                file: b"qedge/src/x.ts".to_vec(),
+                ..Spec::default()
+            },
+        ),
+    ];
+    for (label, spec) in cases {
+        let mut args = vec![
+            "-v".to_string(),
+            format!("mode={}", text(&spec.mode)),
+            "-v".to_string(),
+            "repo=qedge".to_string(),
+        ];
+        args.extend(query_files("docs-query.awk", &dir, Some("qedge")));
+        let expected = awk(&args, &dir, &spec_env(&spec));
+        let actual = rust_query(&dir, &spec);
+        same(label, &expected, &actual);
+    }
+}
+
 /// The glob rule matches what the awk rule matches over a table of patterns and paths.
 #[test]
 fn the_glob_rule_agrees_with_the_awk_rule() {

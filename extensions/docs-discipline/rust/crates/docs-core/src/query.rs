@@ -119,12 +119,22 @@ pub fn run(docs: &[Item], spec: &Spec) -> Vec<u8> {
                 }
             }
             if i < 20 {
+                // the shell strips the prefix only when a '[' follows it; without the bracket
+                // the whole line is the value, its prefix included
                 if let Some(v) = strip_prefix(line, b"  sources:") {
-                    meta.sources = v.to_vec();
-                    strip_brackets(&mut meta.sources);
+                    if v.starts_with(b"[") {
+                        meta.sources = v.to_vec();
+                        strip_brackets(&mut meta.sources);
+                    } else {
+                        meta.sources = line.to_vec();
+                    }
                 } else if let Some(v) = strip_prefix(line, b"  keywords:") {
-                    meta.keywords = v.to_vec();
-                    strip_brackets(&mut meta.keywords);
+                    if v.starts_with(b"[") {
+                        meta.keywords = v.to_vec();
+                        strip_brackets(&mut meta.keywords);
+                    } else {
+                        meta.keywords = line.to_vec();
+                    }
                 }
             }
             match spec.mode.as_slice() {
@@ -233,19 +243,16 @@ fn strip_after(text: &mut Vec<u8>, prefix: &[u8], quote: bool) {
     text.drain(..at);
 }
 
-/// Remove the closing quote and the spaces after it.
+/// Remove a closing quote and the spaces after it, never a space before it: the shell's
+/// `sub(/"[ ]*$/, "", value)` leaves an unquoted value, trailing spaces and all, alone.
 fn strip_tail_quote(text: &mut Vec<u8>) {
     let mut end = text.len();
     while end > 0 && text[end - 1] == b' ' {
         end -= 1;
     }
     if end > 0 && text[end - 1] == b'"' {
-        end -= 1;
+        text.truncate(end - 1);
     }
-    while end > 0 && text[end - 1] == b' ' {
-        end -= 1;
-    }
-    text.truncate(end);
 }
 
 /// Remove a list value's outer brackets.

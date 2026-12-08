@@ -39,7 +39,7 @@ pub fn run(argv: &[OsString]) -> i32 {
         .collect::<Vec<_>>();
     if args.is_empty() {
         for line in USAGE {
-            hard(line);
+            raw(line);
         }
         return 1;
     }
@@ -105,7 +105,9 @@ fn parse(args: &[String]) -> Option<Args> {
                 out.mode = "entry".to_string();
                 i += 2;
             }
-            other if other.starts_with('-') => {
+            // the shell wrapper's `case` reads only a leading `--` as an option; a single-dash
+            // word is a positional repo, and its key check names it
+            other if other.starts_with("--") => {
                 hard(&format!("unknown option: {other}"));
                 return None;
             }
@@ -136,7 +138,7 @@ fn value(args: &[String], at: usize, flag: &str) -> Option<String> {
 /// `--entry <block>/<key>`: the addressed entry's raw lines.
 fn entry(verb_name: &str, args: &Args) -> i32 {
     if args.repo.is_empty() || args.slug.is_empty() {
-        hard("Usage: ctx docs query <repo> <slug> --entry <block>/<key>");
+        raw("Usage: ctx docs query <repo> <slug> --entry <block>/<key>");
         return 1;
     }
     if !key_valid(args.slug.as_bytes()) {
@@ -306,6 +308,11 @@ fn hard(line: &str) {
         &mut std::io::stderr(),
         format!("{LABEL}: {line}\n").as_bytes(),
     );
+}
+
+/// A usage line the shell printed whole, with no wrapper label.
+fn raw(line: &str) {
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{line}\n").as_bytes());
 }
 
 #[cfg(test)]
