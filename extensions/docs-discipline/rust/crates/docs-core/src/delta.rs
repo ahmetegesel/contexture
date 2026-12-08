@@ -16,6 +16,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// How many claimant trackedness probes this process has run; a test counts them to hold the
+/// engine's memoization, the shell's `tracked_cache` (test builds only).
+#[cfg(test)]
+pub(crate) static CLAIMANT_PROBES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
 /// One decoded delta line: the status letter when it carried one, and the path or paths.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeltaLine {
@@ -231,19 +237,44 @@ fn unquote(field: &[u8]) -> (bool, Vec<u8>) {
     (false, out)
 }
 
-/// Every path of a git listing decoded for its bytes, bad fields left out (`docs_delta_decode`
-/// with no status column): `git_path` reads the quote and backslash escapes only.
+/// Every path of a git listing read as the shell's `git_path` read it: the quote and backslash
+/// escapes decoded, any other escape left as git spelled it (the corpus trackedness reads).
+/// The dead-glob universe reads `decode_listing` instead.
 #[must_use]
 pub fn decode_paths(input: &[u8]) -> Vec<Vec<u8>> {
+    raw_paths(input)
+        .into_iter()
+        .map(|path| git_path(&path))
+        .collect()
+}
+
+/// The non-empty lines of a git listing as git spelled them, trailing blanks trimmed; the
+/// caller's own decode reads them once (`docs_untracked_half`'s output, the child crawl).
+#[must_use]
+pub fn raw_paths(input: &[u8]) -> Vec<Vec<u8>> {
+    input
+        .split(|&b| b == b'\n')
+        .filter_map(|line| {
+            let trimmed = trim_blanks(line);
+            (!trimmed.is_empty()).then(|| trimmed.to_vec())
+        })
+        .collect()
+}
+
+/// Every path of a git listing read as the shell's `docs_delta_decode` read a statusless line:
+/// a quoted field's escapes decoded, the whole field left out when an escape names a control
+/// byte (or cannot be placed). The dead-glob universe reads its lists this way.
+#[must_use]
+pub fn decode_listing(input: &[u8]) -> Vec<Vec<u8>> {
     input
         .split(|&b| b == b'\n')
         .filter_map(|line| {
             let trimmed = trim_blanks(line);
             if trimmed.is_empty() {
-                None
-            } else {
-                Some(git_path(trimmed))
+                return None;
             }
+            let (bad, value) = unquote(trimmed);
+            (!bad).then_some(value)
         })
         .collect()
 }
@@ -407,13 +438,21 @@ fn run(root: &Path, args: &[&[u8]]) -> Option<Vec<u8>> {
     output.status.success().then_some(output.stdout)
 }
 
+/// The product folder setting read as the shell's `${DOCS_PRODUCT_REPOS_DIR:-projects}` read it:
+/// an unset or empty value is `projects`.
+fn product_dir_from(value: Option<String>) -> String {
+    value
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "projects".to_string())
+}
+
 /// The child repositories the gate scans and the universe lists (`docs_children`): the folders
 /// under `DOCS_PRODUCT_REPOS_DIR` (default `projects`) when that folder exists, else the root's
 /// direct children, each a folder holding a `.git` folder; with `root_form`, the workspace root
 /// itself first as `.` when it is a repository.
 #[must_use]
 pub fn children(root: &Path, root_form: bool) -> Vec<Vec<u8>> {
-    let dir = env::var("DOCS_PRODUCT_REPOS_DIR").unwrap_or_else(|_| "projects".to_string());
+    let dir = product_dir_from(env::var("DOCS_PRODUCT_REPOS_DIR").ok());
     let mut out = Vec::new();
     let base = if dir != "." && root.join(&dir).is_dir() {
         Some(dir)
@@ -439,7 +478,12 @@ pub fn children(root: &Path, root_form: bool) -> Vec<Vec<u8>> {
             continue;
         }
         if let Some(name) = path.file_name() {
-            names.push(name.to_string_lossy().as_bytes().to_vec());
+            let name = name.to_string_lossy();
+            // the shell's folder glob never matches a name starting with a dot
+            if name.starts_with('.') {
+                continue;
+            }
+            names.push(name.as_bytes().to_vec());
         }
     }
     names.sort();
@@ -491,14 +535,14 @@ pub fn universe_repo(root: &Path, prefix: &[u8]) -> Vec<u8> {
     let (Some(listed), Some(deleted)) = (listed, deleted) else {
         return line(b"unlisted", prefix);
     };
-    let gone: HashSet<Vec<u8>> = decode_paths(&deleted).into_iter().collect();
+    let gone: HashSet<Vec<u8>> = decode_listing(&deleted).into_iter().collect();
     let mut out = line(b"listed", prefix);
     let mut path_prefix = Vec::new();
     if prefix != b"." {
         path_prefix.extend_from_slice(prefix);
         path_prefix.push(b'/');
     }
-    for path in decode_paths(&listed) {
+    for path in decode_listing(&listed) {
         if path.is_empty() || path.ends_with(b"/") || gone.contains(&path) {
             continue;
         }
@@ -654,11 +698,14 @@ pub fn shebangs(root: &Path, delta: &Delta) -> Vec<(bool, Vec<u8>)> {
             if meta.file_type().is_symlink() || !meta.is_file() {
                 continue;
             }
-            let Ok(bytes) = fs::read(&full) else {
+            // only the first two bytes decide the vouch; the shell read the first line, but a
+            // whole-file read would hold a large binary that rides a delta in memory for nothing
+            let mut head = [0u8; 2];
+            let Ok(mut file) = fs::File::open(&full) else {
                 continue;
             };
-            let first = bytes.split(|&b| b == b'\n').next().unwrap_or_default();
-            out.push((first.starts_with(b"#!"), path.clone()));
+            let read = std::io::Read::read(&mut file, &mut head).unwrap_or(0);
+            out.push((read == 2 && &head == b"#!", path.clone()));
         }
     }
     out
@@ -670,19 +717,11 @@ pub fn shebangs(root: &Path, delta: &Delta) -> Vec<(bool, Vec<u8>)> {
 pub fn untracked_half(corpus_root: &[u8], input: &[u8]) -> Vec<Vec<u8>> {
     let mut root = corpus_root.to_vec();
     root.push(b'/');
-    input
-        .split(|&b| b == b'\n')
-        .filter_map(|line| {
-            if line.is_empty() {
-                return None;
-            }
-            let path = git_path(line);
-            if is_corpus(&path, &root) {
-                None
-            } else {
-                Some(path)
-            }
-        })
+    // the corpus filter reads the decoded path, the kept line stays as git spelled it so the
+    // caller's one delta decode is the only one (a quoted-looking name keeps its quotes)
+    raw_paths(input)
+        .into_iter()
+        .filter(|line| !is_corpus(&git_path(line), &root))
         .collect()
 }
 
@@ -754,6 +793,8 @@ pub fn corpus_untracked(
 /// it is, as a literal pathspec.
 #[must_use]
 pub fn claimant_is_tracked(root: &Path, corpus_root: &[u8], claimant: &[u8]) -> bool {
+    #[cfg(test)]
+    CLAIMANT_PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let declared = if corpus_root.is_empty() {
         b"docs".to_vec()
     } else {
@@ -931,5 +972,70 @@ mod tests {
             .collect();
         let again = decode(&text, b"");
         assert_eq!(again.lines, delta.lines);
+    }
+
+    #[test]
+    fn an_untracked_path_is_left_as_git_spelled_it() {
+        // git spells a path that starts and ends with a quote as a quoted field; the half passes
+        // that spelling on and the delta decode reads it once, so the quotes survive
+        let raw = b"\"\\\"x.ts\\\"\"\n";
+        assert_eq!(
+            untracked_half(b".contexture/docs", raw),
+            vec![raw[..raw.len() - 1].to_vec()]
+        );
+        let delta = decode(b"A\t\"\\\"x.ts\\\"\"\n", b"");
+        assert_eq!(delta.lines[0].paths, vec![b"\"x.ts\"".to_vec()]);
+        assert!(untracked_half(b".contexture/docs", b".contexture/docs/a/b.md\n").is_empty());
+    }
+
+    #[test]
+    fn a_listing_decodes_an_octal_path_and_leaves_out_a_control_one() {
+        let raw = b"\"a\\tb.ts\"\n\"caf\\303\\251.ts\"\nplain.ts\n";
+        assert_eq!(
+            decode_listing(raw),
+            vec!["café.ts".as_bytes().to_vec(), b"plain.ts".to_vec()]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_universe_leaves_out_a_control_character_path() {
+        let root = test_scratch("universe-control");
+        fs::write(root.join("a\tb.ts"), b"x").expect("a control path");
+        assert!(git(&root, &[b"init", b"-q"]).is_some());
+        assert!(git(&root, &[b"add", b"-A"]).is_some());
+        let listed = universe_repo(&root, b".");
+        let text = String::from_utf8_lossy(&listed);
+        assert!(!text.contains("\\t"), "{text}");
+        assert!(text.contains("listed\t."), "{text}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_hidden_folder_is_no_child_repository() {
+        // the shell's folder glob never matches a name starting with a dot
+        let root = test_scratch("children-hidden");
+        fs::create_dir_all(root.join("child/.git")).expect("a child");
+        fs::create_dir_all(root.join(".hidden/.git")).expect("a hidden child");
+        assert_eq!(children(&root, false), vec![b"child".to_vec()]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_empty_product_folder_variable_reads_as_projects() {
+        assert_eq!(product_dir_from(None), "projects");
+        assert_eq!(product_dir_from(Some(String::new())), "projects");
+        assert_eq!(product_dir_from(Some("projects".to_string())), "projects");
+        assert_eq!(product_dir_from(Some("docs".to_string())), "docs");
+        assert_eq!(product_dir_from(Some(".".to_string())), ".");
+    }
+
+    fn test_scratch(name: &str) -> PathBuf {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-scratch")
+            .join(format!("delta-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("a scratch folder");
+        root
     }
 }

@@ -650,6 +650,11 @@ mod tests {
         assert!(!source_matches(b"a", b"[a"));
         assert!(parse(b"[a").is_err());
         assert!(parse(b"(a").is_err());
+        // a mid-pattern anchor is a regular expression the shell's awk refuses (its ERE dies);
+        // the port's stated policy is that any pattern the shell refuses matches nothing (the
+        // exact spelling still claims first, as the shell's equality test did)
+        assert!(!source_matches(b"aXb", b"a^b"));
+        assert!(source_matches(b"a^b", b"a^b"));
     }
 
     #[test]
