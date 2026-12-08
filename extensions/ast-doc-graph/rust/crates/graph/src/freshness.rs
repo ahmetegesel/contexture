@@ -111,10 +111,14 @@ pub fn check_and_sync(request: &JitRequest<'_>) -> JitOutcome {
         for file in delta::newer_files(&repo_root, now, "md") {
             dirty.insert(relative(&repo_root, &file));
         }
-        if !docs_root.is_empty() {
+        // The shell's second markdown scan over the recorded docs folder reads
+        // it plain, never with the exclusion prune (a newer markdown under
+        // docs/tests counts); a guessed root records no folder, so it skips
+        // this scan.
+        if !no_reconcile && !docs_root.is_empty() {
             let docs_folder = repo_root.join(&docs_root);
             if docs_folder.is_dir() {
-                for file in delta::newer_files(&docs_folder, now, "md") {
+                for file in delta::newer_files_unpruned(&docs_folder, now, "md") {
                     dirty.insert(relative(&repo_root, &file));
                 }
             }
@@ -255,7 +259,10 @@ fn relative(root: &Path, file: &Path) -> String {
 
 /// The shell's guessed root for a store that records none: the store folder
 /// when it holds a project marker, else the working folder's git top level,
-/// else the working folder.
+/// else the working folder. The port's default store sits under the drawer's
+/// `.contexture/cache`, so the nearest ancestor holding a `.contexture` folder
+/// is the drawer and wins over the generic markers: a `.contexture` folder that
+/// itself holds a `docs` child must not be taken for the repository root.
 pub fn guess_root(db: &Path, cwd: &Path) -> PathBuf {
     let markers = ["backend", "docs", ".contexture", "src"];
     let marker_at = |folder: &Path| {
@@ -274,6 +281,11 @@ pub fn guess_root(db: &Path, cwd: &Path) -> PathBuf {
         } else {
             cwd.join(parent)
         };
+        for ancestor in parent.ancestors() {
+            if ancestor.join(".contexture").is_dir() {
+                return fs::canonicalize(ancestor).unwrap_or_else(|_| ancestor.to_path_buf());
+            }
+        }
         for ancestor in parent.ancestors() {
             if marker_at(ancestor) {
                 return fs::canonicalize(ancestor).unwrap_or_else(|_| ancestor.to_path_buf());
@@ -294,4 +306,38 @@ pub fn guess_root(db: &Path, cwd: &Path) -> PathBuf {
         }
     }
     cwd.to_path_buf()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repository_root() -> PathBuf {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        std::fs::canonicalize(manifest.join("../../../../..")).expect("the repository root")
+    }
+
+    fn scratch(label: &str) -> PathBuf {
+        let dir = repository_root()
+            .join(".contexture/tmp/graph-phase-5/rust-tests")
+            .join(format!("{label}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create the lane scratch folder");
+        dir
+    }
+
+    /// A drawer's `.contexture` folder may hold a `docs` child, so the generic
+    /// marker walk would take that folder itself for the repository root; the
+    /// nearest ancestor holding `.contexture` is the drawer and must win.
+    #[test]
+    fn the_guessed_root_prefers_the_drawer_over_a_contexture_child_marker() {
+        let dir = scratch("guess-drawer");
+        fs::create_dir_all(dir.join(".contexture/docs")).expect("create the drawer docs");
+        let db = dir.join(".contexture/cache/ast-doc-graph/graph.json");
+        fs::create_dir_all(db.parent().expect("a parent")).expect("create the store folder");
+        assert_eq!(
+            guess_root(&db, &dir),
+            fs::canonicalize(&dir).expect("the canonical drawer")
+        );
+    }
 }

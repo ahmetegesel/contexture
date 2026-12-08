@@ -397,6 +397,19 @@ fn walk_markdown(folder: &Path, found: &mut Vec<PathBuf>) {
 
 /// The files newer than `since` under `root`, pruned and filtered by kind.
 pub fn newer_files(root: &Path, since: SystemTime, kind: &str) -> Vec<PathBuf> {
+    newer_files_matching(root, since, kind, true)
+}
+
+/// The files newer than `since` under `root`, filtered by kind, with the
+/// exclusion folders left in: the shell JIT's second markdown scan over the
+/// recorded docs folder reads it plain, so a markdown under `docs/tests` or
+/// `docs/node_modules` counts there even though the repository-root scan prunes
+/// those folders.
+pub fn newer_files_unpruned(root: &Path, since: SystemTime, kind: &str) -> Vec<PathBuf> {
+    newer_files_matching(root, since, kind, false)
+}
+
+fn newer_files_matching(root: &Path, since: SystemTime, kind: &str, prune: bool) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     let mut visited = BTreeSet::new();
@@ -414,7 +427,7 @@ pub fn newer_files(root: &Path, since: SystemTime, kind: &str) -> Vec<PathBuf> {
             };
             if file_type.is_dir() {
                 let name = entry.file_name();
-                if EXCLUDED_FOLDERS.iter().any(|excluded| name == *excluded) {
+                if prune && EXCLUDED_FOLDERS.iter().any(|excluded| name == *excluded) {
                     continue;
                 }
                 pending.push(path);
@@ -453,13 +466,17 @@ fn is_ts_source(name: &str) -> bool {
 
 /// The recorded roots' check and reconciliation before a delta touches the
 /// store: a changed repository or source root refuses, every indexed file gone
-/// refuses, and the rest names what to add and remove.
+/// refuses, and the rest names what to add and remove. The docs addresses are
+/// scoped out of the code reconcile when the current docs side is the read
+/// mode, exactly as the shell scopes by the mode it discovered, never by the
+/// mode the previous full load recorded.
 pub fn reconcile(
     graph: &Graph,
     here: &Path,
     explicit_src_root: Option<&Path>,
     discovered: &[String],
     exists: &impl Fn(&str) -> bool,
+    read_mode: bool,
 ) -> Result<Reconcile, DeltaError> {
     let recorded = graph.graph_meta.as_ref();
     if let Some(meta) = recorded {
@@ -478,10 +495,7 @@ pub fn reconcile(
             }
         }
     }
-    let scoped = if recorded
-        .map(|meta| meta.docs_mode == DocsMode::Read.as_str())
-        .unwrap_or(false)
-    {
+    let scoped = if read_mode {
         graph
             .indexed_files
             .keys()
@@ -582,6 +596,7 @@ pub fn run_delta(request: DeltaRequest<'_>) -> Result<Option<DeltaOutcome>, Delt
         request.explicit_src_root,
         &discovered,
         &exists,
+        read_mode,
     )?;
 
     let mut dirty: BTreeSet<String> = BTreeSet::new();

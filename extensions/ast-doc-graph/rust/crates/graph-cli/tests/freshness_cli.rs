@@ -287,6 +287,45 @@ fn a_failed_inline_delta_prints_one_notice_and_the_query_still_answers() {
         .any(|symbol| symbol.name == "extraWork"));
 }
 
+#[test]
+fn a_docs_root_markdown_under_an_excluded_folder_counts_like_the_shell() {
+    let dir = scratch("jit-docs-excluded");
+    write_source(&dir, "src/one.ts", "oneWork");
+    fs::create_dir_all(dir.join("docs/workspace")).expect("create the docs folder");
+    fs::write(
+        dir.join("docs/workspace/one.md"),
+        "@doc structural one\n  repo: workspace\n  description: \"one\"\n  sources: [src/**]\n",
+    )
+    .expect("write the workspace doc");
+    full(&dir, &[]);
+    let nested = dir.join("docs/tests/nested.md");
+    fs::create_dir_all(nested.parent().expect("a parent")).expect("create docs/tests");
+    fs::write(
+        &nested,
+        "@doc structural nested\n  repo: workspace\n  description: \"nested\"\n  sources: [src/**]\n",
+    )
+    .expect("write a markdown under docs/tests");
+    past_store(&nested, &dir);
+
+    let output = query(&dir, &["stats"], &[]);
+    assert!(
+        output.status.success(),
+        "query: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty(), "{:?}", output.stderr);
+    let graph = read(&store(&dir)).expect("the synced store");
+    assert!(
+        graph.docs.iter().any(|doc| doc.id == "doc:tests:nested"),
+        "{:?}",
+        graph
+            .docs
+            .iter()
+            .map(|doc| doc.id.as_str())
+            .collect::<Vec<_>>()
+    );
+}
+
 #[cfg(unix)]
 fn read_mode_drawer(dir: &Path) -> (PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;

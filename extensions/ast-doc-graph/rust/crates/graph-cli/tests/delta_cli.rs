@@ -369,6 +369,48 @@ fn no_reconcile_keeps_a_gone_file_and_an_old_unindexed_one_out() {
     assert!(!after.indexed_files.contains_key("docs/workspace/gamma.md"));
 }
 
+#[test]
+fn the_delta_summary_names_a_relative_store_absolutely() {
+    let dir = scratch("delta-relative-db");
+    drawer(&dir);
+    write_source(&dir, "src/one.ts", "oneWork");
+    let loaded = run(&dir, &["load", "--root", ".", "--db", "store.json"]);
+    assert!(
+        loaded.status.success(),
+        "load: {}",
+        String::from_utf8_lossy(&loaded.stderr)
+    );
+    let edit = dir.join("src/one.ts");
+    fs::write(
+        &edit,
+        "export function oneWork(): number {\n  return 1;\n}\nexport function extraWork(): number {\n  return 2;\n}\n",
+    )
+    .expect("edit the source");
+    let anchor = fs::metadata(dir.join("store.json"))
+        .and_then(|meta| meta.modified())
+        .expect("the store's time");
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&edit)
+        .expect("the edited file")
+        .set_modified(anchor + Duration::from_secs(10))
+        .expect("set a future modified time");
+    let output = run(
+        &dir,
+        &["load", "--delta", "--root", ".", "--db", "store.json"],
+    );
+    assert!(
+        output.status.success(),
+        "delta: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let out = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        out.contains(&format!("  DATABASE: {}", dir.join("store.json").display())),
+        "{out}"
+    );
+}
+
 #[cfg(unix)]
 fn stub_ctx(dir: &Path, doc_text: &str) -> (PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;
@@ -442,6 +484,55 @@ fn a_read_mode_delta_materializes_only_the_changed_doc() {
         after.indexed_files["docs/r/one.md"].hash,
         graph::sha256_hex(edited.as_bytes())
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_walk_delta_after_the_docs_module_is_gone_removes_the_read_mode_docs() {
+    let dir = scratch("delta-mode-gone");
+    drawer(&dir);
+    write_source(&dir, "src/one.ts", "oneWork");
+    let (stub, _doc) = stub_ctx(
+        &dir,
+        "@doc capability one\n  repo: r\n  description: \"d\"\n  sources: [src/**]\n",
+    );
+    full(&dir, &["--ctx", stub.to_str().expect("a utf8 path")]);
+    fs::remove_file(dir.join(".contexture/extensions/.state/docs.files"))
+        .expect("remove the docs install record");
+    let edit = dir.join("src/one.ts");
+    fs::write(
+        &edit,
+        "export function oneWork(): number {\n  return 1;\n}\nexport function extraWork(): number {\n  return 2;\n}\n",
+    )
+    .expect("edit the source");
+    past_store(&edit, &dir);
+    let output = run(
+        &dir,
+        &[
+            "load",
+            "--delta",
+            "--root",
+            ".",
+            "--ctx",
+            stub.to_str().expect("a utf8 path"),
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "delta: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let after = read(&store(&dir)).expect("the delta store");
+    assert!(
+        after.docs.is_empty(),
+        "{:?}",
+        after
+            .docs
+            .iter()
+            .map(|doc| doc.id.as_str())
+            .collect::<Vec<_>>()
+    );
+    assert!(!after.indexed_files.contains_key("docs/r/one.md"));
 }
 
 #[cfg(unix)]
