@@ -147,8 +147,107 @@ fn root_grammar_over_drive_and_unc_roots() {
     let b = sys::os_bytes(w.as_os_str());
     fs::create_dir_all(w.join("sub")).unwrap();
     assert_eq!(sys::enter(&b), Some(b.clone()));
-    assert_eq!(sys::enter(&sys::q(&[&b, b"/sub/.."])), Some(b));
+    assert_eq!(sys::enter(&sys::q(&[&b, b"/sub/.."])), Some(b.clone()));
     assert_eq!(sys::enter(b"C:/"), Some(b"C:/".to_vec()));
+    // the drive grammar: a drive-relative and a device shape never enter, a configuration path
+    // decodes to the one spelling, and the writable test reads the folder's right, not existence
+    assert_eq!(sys::bad_path(b"C:work"), Some(sys::BadPath::DriveRelative));
+    assert_eq!(sys::enter(b"C:work"), None);
+    assert_eq!(sys::enter(b"//./C:/x"), None);
+    assert_eq!(sys::decode_path(b"C:\\ws\\x"), b"C:/ws/x".to_vec());
+    assert!(sys::writable(&b));
+    assert!(!sys::writable(&sys::q(&[&b, b"/absent"])));
+}
+
+#[test]
+fn a_junction_reads_as_a_reparse_point_though_it_is_no_symlink() {
+    let w = workspace("junction");
+    let target = w.join("target");
+    fs::create_dir_all(&target).unwrap();
+    let link = w.join("junction");
+    let o = Command::new("cmd")
+        .args([
+            "/C",
+            "mklink",
+            "/J",
+            link.to_str().unwrap(),
+            target.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let b = sys::os_bytes(link.as_os_str());
+    assert!(!sys::is_link(&b), "a junction is not a symbolic link");
+    assert!(sys::is_reparse(&b), "the reparse attribute names it");
+    assert!(!sys::is_reparse(&sys::os_bytes(target.as_os_str())));
+}
+
+#[test]
+fn a_folder_denied_write_reads_unwritable() {
+    let w = workspace("writable");
+    let b = sys::os_bytes(w.as_os_str());
+    assert!(sys::writable(&b));
+    let user = std::env::var("USERNAME").unwrap_or_else(|_| "Everyone".to_string());
+    let deny = format!("{user}:(W)");
+    let o = Command::new("icacls")
+        .args([w.to_str().unwrap(), "/deny", &deny])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(!sys::writable(&b), "a denied write is not writable");
+}
+
+#[test]
+fn a_drive_relative_ctx_dir_is_refused_naming_its_absolute_form() {
+    let w = workspace("ctxdir-shape");
+    place(&w);
+    let o = Command::new(env!("CARGO_BIN_EXE_ctx"))
+        .args(["unit", "list"])
+        .current_dir(&w)
+        .env("CTX_DIR", "C:work")
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let e = String::from_utf8_lossy(&o.stderr);
+    assert!(e.contains("CTX_DIR"), "{e}");
+    assert!(e.contains("C:/work"), "{e}");
+    assert!(e.contains("ERR_INVALID_ARGUMENT"), "{e}");
+}
+
+#[test]
+fn migrate_refuses_a_runtime_anchor_past_the_child_start_limit() {
+    let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("windows-minimum");
+    let b = sys::os_bytes(base.as_os_str());
+    assert!(
+        b.len() < 240,
+        "the case needs headroom under the limit, the base is {} characters",
+        b.len()
+    );
+    let name_len = 245 - b.len() - 1;
+    let root = base.join("f".repeat(name_len));
+    fs::create_dir_all(root.join(".contexture")).unwrap();
+    fs::write(root.join(".contexture/config"), "record.format: 1\n").unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_ctx"))
+        .args(["migrate", "--dry-run"])
+        .current_dir(&root)
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_ROOT")
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let e = String::from_utf8_lossy(&o.stderr);
+    assert!(e.contains("the runtime anchor"), "{e}");
+    assert!(e.contains("child-start limit of 259"), "{e}");
 }
 
 #[test]
