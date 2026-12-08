@@ -1,12 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, inject } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { stage } from '../support/stage';
-import { put } from '../support/tree';
-import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
+import { putExec } from '../support/tree';
 
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> => exec(CTX, args, { cwd: sb, env });
@@ -27,7 +25,7 @@ function pinShellHeaders(sb: string): void {
 describe('the format gate', () => {
   it('serves a format 0 drawer to ctx migrate alone, its format 0 step planned', async () => {
     const sb = stage('posix', 'lookup-format-zero');
-    put(join(sb, '.contexture/ctx'), '#!/bin/sh\n', 0o755);
+    putExec(join(sb, '.contexture/ctx'), '#!/bin/sh\n');
     pinShellHeaders(sb);
     const help = await run(sb, ['help']);
     expect(help.code).toBe(1);

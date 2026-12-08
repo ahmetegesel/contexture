@@ -1,6 +1,6 @@
 import {
   appendFileSync,
-  chmodSync,
+  copyFileSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -13,18 +13,17 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
-import { expect } from 'vitest';
+import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
 import { sandbox } from '../support/sandbox';
 import { plantShellRuntime, shellCtx, shellEra, shellRelease } from '../support/shell-era';
 import { stage } from '../support/stage';
-import { put, treeState } from '../support/tree';
-import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
+import { put, putExec, treeState } from '../support/tree';
 
+const WINDOWS = process.platform === 'win32';
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
   exec(CTX, args, { cwd: sb, env });
@@ -34,7 +33,8 @@ const backups = (sb: string): string[] =>
   existsSync(join(sb, '.contexture/backups'))
     ? readdirSync(join(sb, '.contexture/backups')).filter((n) => n.startsWith('migrate-'))
     : [];
-const resolver = (sb: string): string => join(sb, '.contexture/storage/scripts/driver-resolver');
+const resolver = (sb: string): string =>
+  join(sb, '.contexture/storage/scripts', WINDOWS ? 'driver-resolver.exe' : 'driver-resolver');
 // the drawer's one absolute runtime anchor and the seven entries that follow it: each entry's
 // link target is its own relative path to the anchor, so moving the binary re-points one link
 const ANCHOR_LINKS: readonly [string, string][] = [
@@ -46,6 +46,17 @@ const ANCHOR_LINKS: readonly [string, string][] = [
   ['.contexture/storage/drivers/posix/driver', '../../../runtime'],
   ['.contexture/modules/unit/scripts/data', '../../../runtime'],
 ];
+// the Windows anchor is one runtime.exe copy and the seven entries as hard links or copies, each
+// carrying the host suffix on its last segment; the unix anchor is the one absolute link
+const anchorFile = join('.contexture', WINDOWS ? 'runtime.exe' : 'runtime');
+const entryFile = (rel: string): string => (WINDOWS ? `${rel}.exe` : rel);
+const SHIPPED_NAMES = ['docs-discipline', 'ast-doc-graph', 'git', 'starter-rhythms', 'toolchain-filters'];
+// the format 0 step's extension summary: on Windows the five shipped shell extensions are left
+// uninstalled with their data kept (WINDOWS_EXTENSIONS_OUT), so only the others reinstall
+const extensionsLine = (reinstalled: number, unmet: number): string =>
+  WINDOWS
+    ? `format-0 extensions: ${reinstalled} reinstalled, ${unmet} left uninstalled for an unmet need, 5 left uninstalled out of scope on Windows (their data kept)`
+    : `format-0 extensions: ${reinstalled} reinstalled, ${unmet} left uninstalled for an unmet need`;
 const recordField = (sb: string, name: string, field: string): string | undefined =>
   new RegExp(`^${field} (.+)$`, 'm').exec(
     readFileSync(join(sb, '.contexture/extensions/.state', `${name}.files`), 'utf8'),
@@ -88,14 +99,12 @@ function writeWorkspaceModule(sb: string, name: string, unported: boolean): void
     `# summary: the ${name} workspace module\n# version: 0.1.0\n# command: list scripts/list\n`,
   );
   writeFileSync(join(dir, 'help/list'), `lists the ${name} probe\n`);
-  writeFileSync(join(dir, 'scripts/list'), '#!/bin/sh\nprintf "%s\\n" "${CTX_MODULE:-notes}"\n');
-  chmodSync(join(dir, 'scripts/list'), 0o755);
+  putExec(join(dir, 'scripts/list'), '#!/bin/sh\nprintf "%s\\n" "${CTX_MODULE:-notes}"\n');
   if (unported) {
-    writeFileSync(
+    putExec(
       join(dir, 'scripts/config'),
       '#!/bin/sh\n[ -f "$CTX_ROOT/.contexture/config-lib" ] && . "$CTX_ROOT/.contexture/config-lib"\nconfig_owner_verb notes "ctx notes config" "" "$@"\n',
     );
-    chmodSync(join(dir, 'scripts/config'), 0o755);
   }
 }
 
@@ -331,18 +340,15 @@ function writeProbe(sb: string, needs = false): void {
   writeFileSync(join(src, '.contexture/extensions/modules/probe/data'), 'root: .contexture/probe\nkey: <id>\n');
   for (const p of ['probe', 'ping']) {
     const at = join(src, `.contexture/extensions/modules/probe/scripts/${p}`);
-    writeFileSync(at, `#!/bin/sh\nprintf '${p}\\n'\n`);
-    chmodSync(at, 0o755);
+    putExec(at, `#!/bin/sh\nprintf '${p}\\n'\n`);
   }
   for (const p of ['part-install', 'part-uninstall']) {
     const at = join(src, `.contexture/extensions/modules/probe/scripts/${p}`);
-    writeFileSync(at, `#!/bin/sh\nprintf ran > "$CTX_ROOT/.contexture/tmp/probe-${p}"\n`);
-    chmodSync(at, 0o755);
+    putExec(at, `#!/bin/sh\nprintf ran > "$CTX_ROOT/.contexture/tmp/probe-${p}"\n`);
   }
   for (const p of ['install', 'uninstall']) {
     const hook = join(src, `hooks/${p}`);
-    writeFileSync(hook, `#!/bin/sh\nprintf ran > "$CTX_ROOT/.contexture/tmp/probe-${p === 'install' ? 'hook' : 'uninstall-hook'}"\n`);
-    chmodSync(hook, 0o755);
+    putExec(hook, `#!/bin/sh\nprintf ran > "$CTX_ROOT/.contexture/tmp/probe-${p === 'install' ? 'hook' : 'uninstall-hook'}"\n`);
   }
 }
 
@@ -398,10 +404,9 @@ function writeUpgrader(sb: string, format: number, hook = true): void {
   writeFileSync(join(mod, 'module'), writeUpgraderModule(format, hook));
   writeFileSync(join(mod, 'data'), 'root: .contexture/upgrader\nkey: <id>\n');
   const ping = join(mod, 'scripts/ping');
-  writeFileSync(ping, "#!/bin/sh\nprintf 'pong\\n'\n");
-  chmodSync(ping, 0o755);
+  putExec(ping, "#!/bin/sh\nprintf 'pong\\n'\n");
   const upgrade = join(mod, 'scripts/upgrade');
-  writeFileSync(
+  putExec(
     upgrade,
     `#!/bin/sh
 printf '%s|%s|%s\\n' "$CTX_MODULE" "$CTX_HOOK_POINT" "$CTX_MODULE_DIR" > "$CTX_ROOT/.contexture/tmp/upgrader-ran"
@@ -409,7 +414,6 @@ printf '%s|%s|%s\\n' "$CTX_MODULE" "$CTX_HOOK_POINT" "$CTX_MODULE_DIR" > "$CTX_R
 printf 'new\\n' | "$CTX_BIN" _data put upgraded
 `,
   );
-  chmodSync(upgrade, 0o755);
 }
 
 async function installUpgrader(sb: string): Promise<void> {
@@ -655,7 +659,8 @@ describe('ctx migrate: the format 0 shell-era step', () => {
       'package.docs-discipline: docs-discipline',
     );
     writeFileSync(join(sb, '.gitattributes'), '* text=auto\n*.sh text eol=lf\n');
-    symlinkSync('AGENTS.md', join(sb, 'CLAUDE.md'));
+    if (WINDOWS) copyFileSync(join(sb, 'AGENTS.md'), join(sb, 'CLAUDE.md'));
+    else symlinkSync('AGENTS.md', join(sb, 'CLAUDE.md'));
     plantShellRuntime(sb);
 
     const before = treeState(join(sb, '.contexture'));
@@ -676,7 +681,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(real.code, real.stderr).toBe(0);
     expect(real.stderr).not.toContain('error');
     expect(real.stdout).toContain('migrated: 2 steps; record.format 1, written by ctx');
-    expect(real.stdout).toContain('format-0 extensions: 6 reinstalled, 0 left uninstalled for an unmet need');
+    expect(real.stdout).toContain(extensionsLine(WINDOWS ? 1 : 6, 0));
     expect(real.stdout).toContain('format-0 loaders: 1 rewritten to ctx compose');
     expect(real.stdout).toContain(
       'git ls-files -z -- .contexture AGENTS.md AGENTS.workspace.md AGENTS.local.md CLAUDE.md GEMINI.md | git add --renormalize --pathspec-from-file=- --pathspec-file-nul',
@@ -690,31 +695,60 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(cfg).toContain('record.format: 1');
     expect(cfg).toContain('record.written-by: ');
 
-    for (const [name, version] of [
-      ['docs-discipline', '1.13.0'],
-      ['ast-doc-graph', '1.6.4'],
-      ['git', '1.1.2'],
-      ['starter-rhythms', '1.1.2'],
-      ['toolchain-filters', '1.1.2'],
-      ['probe', '0.1.0'],
-    ] as const) {
-      expect(recordVersion(sb, name), name).toBe(version);
+    if (WINDOWS) {
+      // the five shipped shell extensions are left uninstalled with their data kept and named
+      for (const name of SHIPPED_NAMES) {
+        expect(existsSync(join(sb, '.contexture/extensions/.state', `${name}.files`)), name).toBe(false);
+        expect(real.stdout).toContain(`format-0 extension ${name} at `);
+        expect(real.stdout).toContain(
+          'left uninstalled, its data kept: the shipped shell extension is out of scope on Windows (WINDOWS_EXTENSIONS_OUT)',
+        );
+      }
+      expect(existsSync(join(sb, '.contexture/extensions/.state/retained'))).toBe(true);
+      expect(recordVersion(sb, 'probe')).toBe('0.1.0');
+    } else {
+      for (const [name, version] of [
+        ['docs-discipline', '1.13.0'],
+        ['ast-doc-graph', '1.6.4'],
+        ['git', '1.1.2'],
+        ['starter-rhythms', '1.1.2'],
+        ['toolchain-filters', '1.1.2'],
+        ['probe', '0.1.0'],
+      ] as const) {
+        expect(recordVersion(sb, name), name).toBe(version);
+      }
     }
 
     expect(existsSync(join(sb, '.contexture/ctx'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/ctx.exe'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/catalog'))).toBe(false);
-    expect(lstatSync(join(sb, '.contexture/runtime')).isSymbolicLink()).toBe(true);
-    expect(readlinkSync(join(sb, '.contexture/runtime'))).toBe(CTX);
-    for (const [rel, target] of ANCHOR_LINKS) {
-      const at = join(sb, rel);
-      expect(lstatSync(at).isSymbolicLink(), rel).toBe(true);
-      expect(readlinkSync(at), rel).toBe(target);
+    const anchor = join(sb, anchorFile);
+    if (WINDOWS) {
+      expect(lstatSync(anchor).isFile()).toBe(true);
+      for (const [rel] of ANCHOR_LINKS) {
+        const at = join(sb, entryFile(rel));
+        expect(lstatSync(at).isFile(), rel).toBe(true);
+        expect(readFileSync(at).equals(readFileSync(anchor)), rel).toBe(true);
+      }
+    } else {
+      expect(lstatSync(anchor).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(anchor)).toBe(CTX);
+      for (const [rel, target] of ANCHOR_LINKS) {
+        const at = join(sb, rel);
+        expect(lstatSync(at).isSymbolicLink(), rel).toBe(true);
+        expect(readlinkSync(at), rel).toBe(target);
+      }
     }
     expect(readFileSync(join(sb, 'AGENTS.md'), 'utf8')).not.toContain('.contexture/ctx');
     expect(readFileSync(join(sb, 'AGENTS.md'), 'utf8')).toContain('ctx compose');
     expect(firstLine(join(sb, 'AGENTS.md'))).toContain('# contexture v');
-    expect(lstatSync(join(sb, 'CLAUDE.md')).isSymbolicLink()).toBe(true);
-    expect(readlinkSync(join(sb, 'CLAUDE.md'))).toBe('AGENTS.md');
+    if (WINDOWS) {
+      expect(lstatSync(join(sb, 'CLAUDE.md')).isFile()).toBe(true);
+      expect(readFileSync(join(sb, 'CLAUDE.md'), 'utf8')).toContain('ctx compose');
+    } else {
+      expect(lstatSync(join(sb, 'CLAUDE.md')).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(join(sb, 'CLAUDE.md'))).toBe('AGENTS.md');
+    }
 
     const attrs = readFileSync(join(sb, '.gitattributes'), 'utf8');
     expect(attrs.split('# contexture: begin LF line endings').length - 1).toBe(1);
@@ -749,7 +783,83 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(again.stdout).toContain('nothing to migrate, nothing written');
   });
 
+  it('plans the format 0 step alone for a transplanted runtime, backs its plain files up, and reseeds so the record steps run next', async () => {
+    const sb = await shellEra('migrate-shell-transplant');
+    await unit(sb);
+    appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
+    plantShellRuntime(sb);
+    // the checkout with core.symlinks false: each runtime entry lands as a plain file holding the
+    // target text, so nothing is executable and the storage core cannot start
+    rmSync(join(sb, '.contexture/runtime'), { force: true });
+    rmSync(join(sb, '.contexture/runtime.exe'), { force: true });
+    for (const [rel] of ANCHOR_LINKS) {
+      rmSync(join(sb, rel), { force: true });
+      rmSync(join(sb, entryFile(rel)), { force: true });
+      put(join(sb, rel), '../runtime\n');
+    }
+    rmSync(join(sb, '.contexture/ctx'), { force: true });
+    rmSync(join(sb, '.contexture/ctx.exe'), { force: true });
+    put(join(sb, '.contexture/ctx'), '../runtime\n');
+
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect(dry.code).toBe(0);
+    expect(dry.stderr).toContain('the transplanted shape');
+    expect(dry.stdout).toContain('step format-0: accept the last in-drawer release (v0.89.1)');
+    expect(dry.stdout).not.toContain('step pointer-rewrite');
+    expect(readFileSync(journal(sb), 'utf8')).toContain('REF: "journal#old"');
+
+    const real = await run(sb, ['migrate']);
+    expect(real.code, real.stderr).toBe(0);
+    expect(real.stdout).toContain('format-0 extensions:');
+    expect(config(sb)).toContain('record.format: 1');
+    // the backup holds the transplanted entries as plain files
+    const made = backups(sb);
+    expect(made.length).toBe(1);
+    const kept = join(sb, '.contexture/backups', made[0]!);
+    expect(readFileSync(join(kept, 'runtime/.contexture/storage/scripts/store-data'), 'utf8')).toBe(
+      '../runtime\n',
+    );
+    expect(readFileSync(join(kept, 'runtime/.contexture/ctx'), 'utf8')).toBe('../runtime\n');
+    // the reseed wrote the machine runtime, so the record steps are planned by the next run
+    const again = await run(sb, ['migrate', '--dry-run']);
+    expect([again.code, again.stderr]).toEqual([0, '']);
+    expect(again.stdout).toContain('step pointer-rewrite: 1 old pointer');
+    const settled = await run(sb, ['migrate']);
+    expect(settled.code, settled.stderr).toBe(0);
+    expect(readFileSync(journal(sb), 'utf8')).toContain('REF: "unit#u1/entry/old"');
+    expect((await run(sb, ['migrate', '--dry-run'])).stdout).toContain(
+      'nothing to migrate, nothing written',
+    );
+    expect((await run(sb, ['unit', 'list'])).code).toBe(0);
+  });
+
   it('normalizes a current drawer whose runtime entries are absolute links: one runtime-anchor step, record.format 1 untouched, and a second dry run reads nothing', async () => {
+    if (WINDOWS) {
+      // the hand-built Windows machine shape from before the anchor: the seven plain copies and
+      // no anchor. The format 1 plan leaves a plain-files runtime alone, so no runtime-anchor
+      // step is planned and no anchor is written; only the format stamp runs.
+      const sb = sandbox('migrate-anchor-windows');
+      const drawer = join(sb, '.contexture');
+      mkdirSync(drawer, { recursive: true });
+      writeFileSync(join(drawer, 'config'), 'record.format: 1\n');
+      for (const [rel] of ANCHOR_LINKS) {
+        const at = join(sb, entryFile(rel));
+        mkdirSync(dirname(at), { recursive: true });
+        copyFileSync(CTX, at);
+      }
+      const dry = await run(sb, ['migrate', '--dry-run']);
+      expect([dry.code, dry.stderr]).toEqual([0, '']);
+      expect(dry.stdout).not.toContain('step runtime-anchor');
+      expect(dry.stdout).toContain('step record-format');
+      const learned = await run(sb, ['migrate']);
+      expect(learned.code, learned.stderr).toBe(0);
+      expect(existsSync(join(sb, anchorFile))).toBe(false);
+      for (const [rel] of ANCHOR_LINKS) {
+        expect(readFileSync(join(sb, entryFile(rel))).equals(readFileSync(CTX)), rel).toBe(true);
+      }
+      expect(config(sb)).toContain('record.written-by: ');
+      return;
+    }
     const sb = sandbox('migrate-anchor-normalize');
     expect((await run(sb, ['init', '--extensions=none', '--non-interactive'])).code).toBe(0);
     expect((await run(sb, ['migrate', '--dry-run'])).stdout).toContain('nothing to migrate, nothing written');
@@ -779,7 +889,9 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(settled.stdout).toContain('nothing to migrate, nothing written');
   });
 
-  it('names the one re-point when the runtime anchor names no binary, and the re-point settles the plan', async () => {
+  it.skipIf(WINDOWS)(
+    'names the one re-point when the runtime anchor names no binary, and the re-point settles the plan (POSIX only: a symbolic link at the anchor)',
+    async () => {
     const sb = sandbox('migrate-anchor-broken');
     expect((await run(sb, ['init', '--extensions=none', '--non-interactive'])).code).toBe(0);
     // a clone whose drawer kept the seven links and not the anchor: nothing reads until the re-point
@@ -813,6 +925,22 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     const r = await run(root, ['migrate', '--dry-run']);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('the runtime anchor');
+    expect(r.stderr).toContain('child-start limit of 259');
+    expect(treeState(join(root, '.contexture'))).toBe(before);
+  });
+
+  it('refuses a drawer whose migration backup or state folder is past the child-start limit, naming the path', async () => {
+    // the workspace and the anchor fit under 259 while the backup's migrate-<stamp>-<pid> folder
+    // (about 46 characters) does not; the state folder fits, so the backup is the named path
+    const sb = sandbox('migrate-long-backup');
+    const root = join(sb, 'c'.repeat(Math.max(1, 220 - sb.length - 1)));
+    mkdirSync(join(root, '.contexture'), { recursive: true });
+    put(join(root, '.contexture/config'), 'record.format: 1\nrecord.written-by: 0.91.0\n');
+    expect((await run(root, ['--version'])).code).toBe(0);
+    const before = treeState(join(root, '.contexture'));
+    const r = await run(root, ['migrate', '--dry-run']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the migration's backup");
     expect(r.stderr).toContain('child-start limit of 259');
     expect(treeState(join(root, '.contexture'))).toBe(before);
   });
@@ -1060,7 +1188,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     ).toBe(true);
     const second = await run(sb, ['migrate']);
     expect(second.code, second.stderr).toBe(0);
-    expect(second.stdout).toContain('format-0 extensions: 5 reinstalled');
+    expect(second.stdout).toContain(extensionsLine(WINDOWS ? 0 : 5, 0));
     expect(second.stdout).toContain('.contexture/backups/');
     expect(config(sb)).toContain('record.format: 1');
     const again = await run(sb, ['migrate', '--dry-run']);
@@ -1077,7 +1205,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     plantShellRuntime(sb);
     const r = await run(sb, ['migrate']);
     expect(r.code, r.stderr).toBe(0);
-    expect(r.stdout).toContain('format-0 extensions: 5 reinstalled, 1 left uninstalled for an unmet need');
+    expect(r.stdout).toContain(extensionsLine(WINDOWS ? 0 : 5, 1));
     expect(r.stdout).toContain('format-0 extension probe at 0.1.0: left uninstalled, its data kept: an unmet need');
     for (const m of probeMarkers(sb)) expect(existsSync(m), m).toBe(false);
     expect(existsSync(join(sb, '.contexture/extensions/.state/probe.files'))).toBe(false);
