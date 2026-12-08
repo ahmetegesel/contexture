@@ -185,6 +185,11 @@ fn a_junction_reads_as_a_reparse_point() {
     assert!(!sys::is_reparse(&sys::os_bytes(target.as_os_str())));
 }
 
+// The probe asks a folder for FILE_ADD_FILE, which a token holding an enabled restore privilege is
+// granted past an explicit deny. The hosted runner runs as an administrator, so the case can show
+// the deny is set and not that the probe reads it there; the storage audit (F18) and phase D's
+// hosted proof own the probe. The ACL and the probe answer are printed on a failure.
+#[ignore = "the hosted runner's administrator token is granted FILE_ADD_FILE past an explicit Everyone deny through its restore privilege; the storage audit (F18) owns the probe"]
 #[test]
 fn a_folder_denied_write_reads_unwritable() {
     let w = workspace("writable");
