@@ -5,6 +5,9 @@
 //! base crates' lockfile. The parser is oxc 0.120.0, pinned exactly.
 
 pub mod compare;
+pub mod compare_docs;
+pub mod docs_read;
+pub mod extract_docs;
 pub mod extract_ts;
 pub mod model;
 pub mod parse;
@@ -13,8 +16,19 @@ pub mod store;
 use std::path::{Path, PathBuf};
 
 pub use compare::{compare, load_reference, read_file_list, Comparison, Reference, FIELDS};
+pub use compare_docs::{
+    compare_docs, load_docs_reference, DocsComparison, DocsReference, EntityComparison, DOC_FIELDS,
+    PITFALL_FIELDS, RULE_FIELDS,
+};
+pub use docs_read::{
+    discover_docs_module, docs_module_candidates, walk_corpus, DocHash, DocsReadError, DocsReader,
+};
+pub use extract_docs::{
+    extract_docs, extract_evidence_symbols, parse_array, parse_doc, slugify, unquote, DocsError,
+    DocsExtraction, ParseResult,
+};
 pub use extract_ts::{extract_file, extract_files, relative_path, ExtractedFile};
-pub use model::{Edge, Graph, Symbol, FORMAT};
+pub use model::{Doc, DocPitfall, DocRule, Edge, Graph, Symbol, FORMAT};
 pub use parse::{with_program, ParseError};
 pub use store::{default_path, read, write, StoreError};
 

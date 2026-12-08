@@ -124,3 +124,78 @@ fn a_failed_format_read_refuses_by_name() {
     assert!(error.to_string().contains("graph/0"));
     assert!(error.to_string().contains(graph::FORMAT));
 }
+
+fn docs_graph() -> Graph {
+    sample_graph("addOne").with_docs(
+        vec![graph::Doc {
+            id: "doc:workspace:one".to_string(),
+            repo: "workspace".to_string(),
+            kind: "conventions".to_string(),
+            summary: "One doc".to_string(),
+            sources: vec!["src/**".to_string()],
+            keywords: vec!["one".to_string()],
+            file: "docs/workspace/one.md".to_string(),
+        }],
+        vec![graph::DocRule {
+            id: "rule:one:a-rule".to_string(),
+            doc_id: "doc:workspace:one".to_string(),
+            statement: "A rule".to_string(),
+            evidence_symbols: vec!["addOne".to_string()],
+            evidence_raw: Some("addOne".to_string()),
+            detail: Some("The detail".to_string()),
+            anti: Some("The anti".to_string()),
+            good: Some("The good".to_string()),
+        }],
+        vec![graph::DocPitfall {
+            id: "pitfall:one:p1".to_string(),
+            doc_id: "doc:workspace:one".to_string(),
+            severity: "high".to_string(),
+            pitfall_type: "bug".to_string(),
+            statement: "A pitfall".to_string(),
+            trigger: Some("A trigger".to_string()),
+            evidence_symbols: vec!["addOne".to_string()],
+            evidence_raw: Some("addOne".to_string()),
+            detail: Some("The consequence".to_string()),
+        }],
+    )
+}
+
+/// The docs, rules, and pitfalls fields are additive at graph/1: a store that
+/// carries them round trips every field, and a store written before them reads
+/// back with empty lists under the same format number.
+#[test]
+fn the_docs_side_round_trips_and_an_older_store_reads_empty() {
+    let dir = scratch("docs-roundtrip");
+    let path = dir.join("graph.json");
+    let graph = docs_graph();
+    write(&graph, &path).expect("write the docs store");
+    let loaded = read(&path).expect("read the docs store");
+    assert_eq!(loaded, graph);
+    assert_eq!(loaded.docs.len(), 1);
+    assert_eq!(loaded.rules[0].evidence_symbols, ["addOne"]);
+    assert_eq!(loaded.pitfalls[0].pitfall_type, "bug");
+
+    let older = dir.join("older.json");
+    std::fs::write(
+        &older,
+        "{\"format\":\"graph/1\",\"sources\":[],\"symbols\":[],\"edges\":[]}",
+    )
+    .expect("plant an older store");
+    let loaded = read(&older).expect("an older store reads");
+    assert!(loaded.docs.is_empty());
+    assert!(loaded.rules.is_empty());
+    assert!(loaded.pitfalls.is_empty());
+}
+
+/// A graph with no docs side keeps the code graph's bytes: the additive fields
+/// are omitted until a docs side lands.
+#[test]
+fn a_graph_without_docs_serializes_without_the_docs_keys() {
+    let dir = scratch("docs-absent");
+    let path = dir.join("graph.json");
+    write(&sample_graph("addOne"), &path).expect("write the code store");
+    let text = std::fs::read_to_string(&path).expect("read the store text");
+    assert!(!text.contains("\"docs\""), "{text}");
+    assert!(!text.contains("\"rules\""), "{text}");
+    assert!(!text.contains("\"pitfalls\""), "{text}");
+}
