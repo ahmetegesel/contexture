@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, cpSync, mkdirSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '@support/root';
 import { stage } from '@support/stage';
@@ -15,6 +15,14 @@ let built: string | null = null;
 // part of the extension's own test contract, never the adopter's install.
 function binary(): string {
   if (built) return built;
+  // the suite's global setup builds the release binary once, ahead of every worker; preferring it
+  // keeps two files of this project from running cargo into the same debug target at once (the
+  // full suite's mechanics red was a copy of the debug binary racing another file's build)
+  const release = join(CRATE, 'target', 'release', `toolchain-filter${EXE}`);
+  if (existsSync(release)) {
+    built = release;
+    return release;
+  }
   const out = join(CRATE, 'target', 'debug', `toolchain-filter${EXE}`);
   const r = spawnSync('cargo', ['build', '--quiet', '--manifest-path', join(CRATE, 'Cargo.toml')], {
     cwd: ROOT,
