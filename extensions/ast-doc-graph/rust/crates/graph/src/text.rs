@@ -5,9 +5,10 @@
 //! run of Unicode letters, numbers or private-use characters, case-folded with
 //! Latin diacritics removed. The symbols side was indexed with the `trigram`
 //! tokenizer: a phrase matches when its characters appear anywhere in a
-//! column, case-folded with diacritics removed. Both scans reproduce those
-//! match sets and the BM25 ranks the shell displayed, so the query answers
-//! survive the loss of SQLite.
+//! column, case-folded, and the trigram tokenizer's default keeps diacritics
+//! (`remove_diacritics 0`), so `Café` never matches the query `cafe`. Both
+//! scans reproduce those match sets and the BM25 ranks the shell displayed, so
+//! the query answers survive the loss of SQLite.
 
 /// One unicode61 token: the folded text and its byte span in the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +74,19 @@ pub fn fold(text: &str) -> String {
     let mut folded = String::new();
     for c in text.chars() {
         push_folded(&mut folded, c);
+    }
+    folded
+}
+
+/// Fold one string the way the trigram tokenizer folds text: case only. The
+/// default trigram tokenizer removes no diacritics, so a precomposed letter
+/// and its unaccented spelling stay different characters.
+pub fn fold_case(text: &str) -> String {
+    let mut folded = String::new();
+    for c in text.chars() {
+        for lower in c.to_lowercase() {
+            folded.push(lower);
+        }
     }
     folded
 }
@@ -151,16 +165,16 @@ pub fn phrase_count(tokens: &[Token], phrase: &Phrase) -> usize {
 }
 
 /// The number of overlapping occurrences of `term` as a substring of each
-/// folded column, the trigram scan's phrase frequency.
+/// case-folded column, the trigram scan's phrase frequency.
 pub fn substring_hits(columns: &[&str], term: &str) -> usize {
-    let needle = fold(term);
+    let needle = fold_case(term);
     let chars = needle.chars().collect::<Vec<_>>();
     if chars.len() < 3 {
         return 0;
     }
     let mut hits = 0;
     for column in columns {
-        let folded = fold(column);
+        let folded = fold_case(column);
         let hay = folded.chars().collect::<Vec<_>>();
         if hay.len() < chars.len() {
             continue;
@@ -176,7 +190,7 @@ pub fn substring_hits(columns: &[&str], term: &str) -> usize {
 
 /// The trigram document length of one column: one token per character triple.
 pub fn trigram_len(column: &str) -> usize {
-    fold(column).chars().count().saturating_sub(2)
+    fold_case(column).chars().count().saturating_sub(2)
 }
 
 #[cfg(test)]
@@ -217,7 +231,9 @@ mod tests {
     #[test]
     fn substrings_count_overlapping_occurrences_and_need_three_characters() {
         assert_eq!(substring_hits(&["aaaa", "xx"], "aaa"), 2);
-        assert_eq!(substring_hits(&["Café"], "cafe"), 1);
+        // The trigram tokenizer folds case but keeps diacritics.
+        assert_eq!(substring_hits(&["Café"], "cafe"), 0);
+        assert_eq!(substring_hits(&["Café"], "CAFÉ"), 1);
         assert_eq!(substring_hits(&["ab"], "ab"), 0);
     }
 

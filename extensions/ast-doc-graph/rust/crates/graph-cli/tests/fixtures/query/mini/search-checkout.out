@@ -1,0 +1,7 @@
+@search_results (query: "checkout")
+
+@doc_matches
+  none
+
+@symbol_matches
+  none

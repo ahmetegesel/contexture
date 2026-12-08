@@ -1,0 +1,13 @@
+@search_results (query: "pricing")
+
+@doc_matches
+  [doc] doc:orders:order-flow (doc: doc:orders:order-flow, score: 0.0)
+    TITLE: doc:orders:order-flow
+    SNIPPET: Cart validation and <<pricing>> for the mini repository
+  [pitfall] pitfall:order-flow:p1 (doc: doc:orders:order-flow, score: 0.0)
+    TITLE: A huge total re-enters the pricing loop
+    SNIPPET: A huge total re-enters the <<pricing>> loop
+    LINKED_SYMBOLS: priceCart
+
+@symbol_matches
+  none
