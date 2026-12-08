@@ -1,6 +1,7 @@
 //! The TypeScript symbol and CALLS extractor, ported from the compiler API
-//! extractor at `extractors/ts/extract-ts.ts`. This is the phase 0 oracle:
-//! every field must equal the reference JSONL byte for byte per value.
+//! extractor at `extractors/ts/extract-ts.ts`. The compiler API's extractor is
+//! the oracle: every symbol field and every edge must equal its reference
+//! JSONL, on the 61-file corpus and on the edge-case fixtures.
 
 use std::collections::HashSet;
 use std::fs;
@@ -159,10 +160,15 @@ impl<'a> Extract<'a> {
         }
     }
 
-    fn class_declaration(&mut self, class: &Class<'a>, node_start: u32) {
+    fn class_declaration(&mut self, class: &Class<'a>, wrapper_start: u32) {
         let Some(id) = &class.id else {
             return;
         };
+        // The compiler API's node start includes a class decorator, so line_start
+        // and the leading comment scan begin at the first decorator.
+        let node_start = class.decorators.first().map_or(wrapper_start, |decorator| {
+            decorator.span.start.min(wrapper_start)
+        });
         let name = id.name.to_string();
         let class_id = format!("sym:{}:{}", self.rel_file, name);
         self.push_symbol(Symbol {
@@ -185,6 +191,11 @@ impl<'a> Extract<'a> {
                             let calls = self.body_calls(body);
                             self.add_calls(&class_id, calls);
                         }
+                        continue;
+                    }
+                    // Accessors are not method declarations in the compiler API's
+                    // AST, so the oracle emits no symbol for them.
+                    if method.kind != MethodDefinitionKind::Method {
                         continue;
                     }
                     let member_name = self.key_text(&method.key, method.computed);
@@ -212,6 +223,37 @@ impl<'a> Extract<'a> {
                     }
                 }
                 ClassElement::PropertyDefinition(property) => {
+                    let Some(value) = &property.value else {
+                        continue;
+                    };
+                    let function = match value {
+                        Expression::ArrowFunctionExpression(arrow) => SignatureTarget::Arrow(arrow),
+                        Expression::FunctionExpression(function) => {
+                            SignatureTarget::Function(function)
+                        }
+                        _ => continue,
+                    };
+                    let member_name = self.key_text(&property.key, property.computed);
+                    let qname = format!("{name}.{member_name}");
+                    let symbol_id = format!("sym:{}:{}", self.rel_file, qname);
+                    let (signature, body) = self.function_signature_and_body(&function);
+                    self.push_symbol(Symbol {
+                        id: symbol_id.clone(),
+                        name: member_name,
+                        qname,
+                        kind: "method".to_string(),
+                        file: self.rel_file.to_string(),
+                        line_start: self.line_of(property.span.start),
+                        line_end: self.line_of(property.span.end),
+                        signature: Some(signature),
+                        docstring: self.docstring(property.span.start),
+                    });
+                    if let Some(body) = body {
+                        let calls = self.body_calls(body);
+                        self.add_calls(&symbol_id, calls);
+                    }
+                }
+                ClassElement::AccessorProperty(property) => {
                     let Some(value) = &property.value else {
                         continue;
                     };
@@ -467,18 +509,22 @@ impl<'a> Extract<'a> {
         params: &FormalParameters<'a>,
         return_type: Option<&TSTypeAnnotation<'a>>,
     ) -> String {
-        let raw = norm(self.text(params.span));
-        let trimmed = raw.trim();
-        let inner = if trimmed.len() >= 2 && trimmed.starts_with('(') && trimmed.ends_with(')') {
-            &trimmed[1..trimmed.len() - 1]
-        } else {
-            trimmed
-        };
-        let params = format!("({})", inner.trim());
+        // The compiler API builds the parameter list from each parameter's own
+        // text, joined with ", ", so a trailing comma and trivia between
+        // parameters never reach the signature.
+        let mut parts = params
+            .items
+            .iter()
+            .map(|parameter| norm(self.text(parameter.span)))
+            .collect::<Vec<_>>();
+        if let Some(rest) = &params.rest {
+            parts.push(norm(self.text(rest.span)));
+        }
+        let params = parts.join(", ");
+        let params = format!("({params})");
         match return_type {
             Some(annotation) => {
-                let raw = norm(self.text(annotation.span()));
-                let return_type = raw.strip_prefix(':').unwrap_or(&raw).trim();
+                let return_type = norm(self.text(annotation.type_annotation.span()));
                 if return_type.is_empty() {
                     params
                 } else {
@@ -490,8 +536,7 @@ impl<'a> Extract<'a> {
     }
 
     fn signature_text(&self, annotation: &TSTypeAnnotation<'a>) -> String {
-        let raw = norm(self.text(annotation.span()));
-        raw.strip_prefix(':').unwrap_or(&raw).trim().to_string()
+        norm(self.text(annotation.type_annotation.span()))
     }
 
     fn key_text(&self, key: &PropertyKey<'a>, computed: bool) -> String {

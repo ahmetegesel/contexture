@@ -1,0 +1,12 @@
+calls.ts
+classes.ts
+empty.ts
+exports.ts
+ignored.ts
+jsdoc.ts
+lines.ts
+objects.ts
+signatures.ts
+tsx.tsx
+types.ts
+variables.ts

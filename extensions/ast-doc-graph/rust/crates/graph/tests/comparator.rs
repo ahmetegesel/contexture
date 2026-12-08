@@ -95,7 +95,7 @@ fn a_planted_missing_edge_reads_red() {
 
 fn review_scratch(label: &str) -> PathBuf {
     let dir = repository_root()
-        .join(".contexture/tmp/graph-phase-0/review-tests")
+        .join(".contexture/tmp/graph-phase-1/review-tests")
         .join(format!("{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create the review scratch folder");

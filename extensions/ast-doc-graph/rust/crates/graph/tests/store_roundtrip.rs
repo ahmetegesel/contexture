@@ -10,7 +10,7 @@ fn scratch(label: &str) -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let root = manifest.join("../../../../..");
     let dir = root
-        .join(".contexture/tmp/graph-phase-0/rust-tests")
+        .join(".contexture/tmp/graph-phase-1/rust-tests")
         .join(format!("{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create the lane scratch folder");
