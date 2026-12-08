@@ -308,6 +308,22 @@ fn doc_defines_edges_join_each_incoming_doc_row() {
     );
 }
 
+/// The shell loader pushes a doc's DEFINES edge only when the row carries a
+/// file; a doc row with no file keeps its row and adds no empty-source edge.
+#[test]
+fn a_doc_row_with_no_file_adds_no_defines_edge() {
+    let graph = build_graph(
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![doc("doc:orphan", &[], "")],
+        Vec::new(),
+        Vec::new(),
+    );
+    assert_eq!(graph.docs.len(), 1);
+    assert!(graph.edges.is_empty(), "{:?}", graph.edges);
+}
+
 /// The loader's indexed files: a disk file carries its mtime, sha256, and walk
 /// mode; a read-verb hash carries mtime zero and the read mode; a logical docs
 /// address missing from the hash list stamps empty under the read mode.
@@ -490,6 +506,58 @@ fn read_mode_discovers_the_docs_module_through_the_drawer() {
     assert_eq!(
         plan_mode(&drawer, &dir.join("no-such-ctx"), None).mode,
         DocsMode::Walk
+    );
+}
+
+/// The read mode's docs order is the shell extractor's: it sorts the target
+/// files, so a verb answering the hashes in another order still yields the
+/// sorted docs, rules, pitfalls, and doc DEFINES order.
+#[cfg(unix)]
+#[test]
+fn read_mode_sorts_the_materialized_files_like_the_shell_extractor() {
+    let dir = scratch("read-order");
+    let drawer = dir.join("drawer");
+    let state = drawer.join(".contexture/extensions/.state");
+    fs::create_dir_all(&state).expect("create the drawer state");
+    fs::write(
+        state.join("docs-discipline.files"),
+        "package docs-discipline\nversion 1.6.5\nmodule docsx docs\n",
+    )
+    .expect("write the install record");
+    let repo = dir.join("repo");
+    fs::create_dir_all(repo.join("docs/r")).expect("create the repository docs");
+    let zeta = repo.join("docs/r/z.md");
+    let alpha = repo.join("docs/r/a.md");
+    fs::write(
+        &zeta,
+        "@doc structural zeta\n  repo: r\n  description: \"z\"\n",
+    )
+    .expect("write the zeta doc");
+    fs::write(
+        &alpha,
+        "@doc structural alpha\n  repo: r\n  description: \"a\"\n",
+    )
+    .expect("write the alpha doc");
+    let stub = dir.join("stub-ctx");
+    write_stub(
+        &stub,
+        &format!(
+            "#!/bin/sh\ncase \"$1\" in\n  docsx)\n    case \"$2\" in\n      help) exit 0 ;;\n      read)\n        case \"$3\" in\n          --hash) printf 'docs/r/z.md\\thz\\ndocs/r/a.md\\tha\\n'; exit 0 ;;\n          docs/r/z.md) cat '{}' ; exit 0 ;;\n          docs/r/a.md) cat '{}' ; exit 0 ;;\n        esac\n        ;;\n    esac\n    ;;\nesac\nexit 1\n",
+            zeta.display(),
+            alpha.display()
+        ),
+    );
+    let plan = plan_mode(&drawer, &stub, None);
+    assert_eq!(plan.mode, DocsMode::Read);
+    let mount = dir.join("mount");
+    let loaded = load_docs(&repo, &plan, &stub, "docs", &mount).expect("the read mode");
+    assert_eq!(
+        loaded
+            .docs
+            .iter()
+            .map(|doc| doc.file.as_str())
+            .collect::<Vec<_>>(),
+        ["docs/r/a.md", "docs/r/z.md"]
     );
 }
 
