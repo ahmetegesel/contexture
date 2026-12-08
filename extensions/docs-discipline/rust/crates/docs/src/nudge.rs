@@ -170,10 +170,13 @@ fn unit_output(state: &env::Env, args: &[&[u8]]) -> Result<Vec<u8>, i32> {
         .output();
     match output {
         Ok(output) => {
+            // the shell let the unit verb's stderr pass whether it succeeded or refused
+            if !output.stderr.is_empty() {
+                write_err(&output.stderr);
+            }
             if output.status.success() {
                 Ok(output.stdout)
             } else {
-                write_err(&output.stderr);
                 Err(output.status.code().unwrap_or(1))
             }
         }

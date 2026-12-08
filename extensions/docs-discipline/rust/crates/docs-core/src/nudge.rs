@@ -3,6 +3,8 @@
 //! the top three matched docs. The shell's `docs-nudge.awk` is the rule; the wrapper supplies
 //! the task block and the docs, and this engine prints one block.
 
+use std::collections::HashMap;
+
 use crate::corpus::Item;
 use crate::model::{fields, Doc};
 
@@ -70,7 +72,9 @@ pub fn run(spec: &Spec<'_>) -> Vec<u8> {
     let refs_clean = clean_text(&task.refs);
 
     let mut matched: Vec<Matched> = Vec::new();
-    let mut setup: Vec<Forced> = Vec::new();
+    // the shell reads its matched_docs array after the bubble sort, so the setup blocks follow
+    // the sorted match order; the map lets the output run that order while the scan collects
+    let mut setup: HashMap<Vec<u8>, Forced> = HashMap::new();
     for item in spec.docs {
         let doc = Doc::open(&item.bytes);
         let Some(header) = doc.header() else {
@@ -194,13 +198,16 @@ pub fn run(spec: &Spec<'_>) -> Vec<u8> {
                 pitfalls: doc_pitfalls,
             });
             if forced {
-                setup.push(Forced {
-                    entry,
-                    run: run_steps,
-                    build: build_steps,
-                    test: test_steps,
-                    toolchain,
-                });
+                setup.insert(
+                    entry.clone(),
+                    Forced {
+                        entry,
+                        run: run_steps,
+                        build: build_steps,
+                        test: test_steps,
+                        toolchain,
+                    },
+                );
             }
         }
     }
@@ -236,7 +243,10 @@ pub fn run(spec: &Spec<'_>) -> Vec<u8> {
         out.push(b'\n');
     }
     if setup_intent {
-        for forced in &setup {
+        for &at in &order {
+            let Some(forced) = setup.get(matched[at].entry.as_slice()) else {
+                continue;
+            };
             let total = forced.run.len() + forced.build.len() + forced.test.len();
             if total == 0 && forced.toolchain.is_empty() {
                 continue;
@@ -640,6 +650,32 @@ mod tests {
         assert!(text.contains("Setup (demo/operational):"), "{text}");
         assert!(text.contains("  run: Install it"), "{text}");
         assert!(text.contains("  test: Run the suite"), "{text}");
+    }
+
+    #[test]
+    fn a_setup_block_follows_the_sorted_match_order_not_the_corpus_order() {
+        // the shell reads its matched_docs array after the bubble sort, so two forced
+        // operational docs print in score order even when the corpus lists them the other way
+        let docs = vec![
+            item(
+                "demo-a/beta",
+                "@doc operational beta\n  repo: demo-a\n  description: \"A\"\n  keywords: [run]\n@run\n  - step: \"A step\"\n",
+            ),
+            item(
+                "demo-b/alpha",
+                "@doc operational alpha\n  repo: demo-b\n  description: \"B\"\n  keywords: [install]\n@run\n  - step: \"B step\"\n",
+            ),
+        ];
+        let out = run(&Spec {
+            task:
+                b"@task two\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"Install and run alpha on demo-a and demo-b\"\n",
+            docs: &docs,
+            force: false,
+        });
+        let text = String::from_utf8_lossy(&out);
+        let high = text.find("Setup (demo-b/alpha)").expect("the higher score");
+        let low = text.find("Setup (demo-a/beta)").expect("the lower score");
+        assert!(high < low, "{text}");
     }
 
     #[test]

@@ -67,6 +67,9 @@ fn corpus_root() -> PathBuf {
             fs::copy(file.path(), target.join(file.file_name())).expect("a doc copy");
         }
     }
+    // seal the claimant trackedness probe in the fixture: the target folder sits inside this
+    // repository, so without its own repository the probe would read the enclosing one
+    assert!(delta::git(&root, &[b"init", b"-q"]).is_some());
     root
 }
 

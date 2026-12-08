@@ -25,7 +25,10 @@ pub fn run(argv: &[OsString]) -> i32 {
         Ok(required) => required,
         Err(rc) => return rc,
     };
+    // the resolved commit drives the diff; the caller's spelling drives every notice, as the
+    // shell kept GATE_SINCE and DOCS_SINCE_REV apart
     let mut since: Option<Vec<u8>> = None;
+    let mut since_input: Option<Vec<u8>> = None;
     for arg in &args {
         if let Some(rev) = arg.strip_prefix("--since=") {
             if args.len() != 1 {
@@ -39,7 +42,10 @@ pub fn run(argv: &[OsString]) -> i32 {
                 return env::refuse_line(&verb_name, 1, "--since needs a revision (--since=<rev>)");
             }
             match delta::since(&required.root, rev.as_bytes()) {
-                Ok(commit) => since = Some(commit),
+                Ok(commit) => {
+                    since = Some(commit);
+                    since_input = Some(rev.as_bytes().to_vec());
+                }
                 Err(delta::SinceError::NoHead) => {
                     return env::refuse_line(
                         &verb_name,
@@ -145,7 +151,12 @@ pub fn run(argv: &[OsString]) -> i32 {
         return rc;
     }
     drift_warnings(state.doorway.root());
-    let delta = match aggregate(state.doorway.root(), &corpus_root, since.as_deref()) {
+    let delta = match aggregate(
+        state.doorway.root(),
+        &corpus_root,
+        since.as_deref(),
+        since_input.as_deref(),
+    ) {
         Ok(delta) => delta,
         Err(rc) => return rc,
     };
@@ -154,7 +165,7 @@ pub fn run(argv: &[OsString]) -> i32 {
         state.doorway.root(),
         &corpus_root,
         &items,
-        since.as_deref(),
+        since_input.as_deref(),
         &delta,
     );
     run_check(
@@ -268,6 +279,7 @@ fn aggregate(
     root: &std::path::Path,
     corpus_root: &[u8],
     since: Option<&[u8]>,
+    since_input: Option<&[u8]>,
 ) -> Result<Delta, i32> {
     let mut lines: Vec<DeltaLine> = Vec::new();
     let mut unread: Vec<Vec<u8>> = Vec::new();
@@ -293,10 +305,7 @@ fn aggregate(
         let mut crawl = Vec::new();
         crawl.extend_from_slice(&delta::diff(&dir, &[]));
         crawl.extend_from_slice(&delta::diff(&dir, &[b"--cached"]));
-        for path in delta::decode_paths(&delta::untracked(&dir)) {
-            if path.is_empty() {
-                continue;
-            }
+        for path in delta::raw_paths(&delta::untracked(&dir)) {
             crawl.extend_from_slice(b"A\t");
             crawl.extend_from_slice(&path);
             crawl.push(b'\n');
@@ -319,7 +328,7 @@ fn aggregate(
         }
     }
     if since.is_some() && !children.is_empty() {
-        let rev = String::from_utf8_lossy(since.unwrap_or_default());
+        let rev = String::from_utf8_lossy(since_input.unwrap_or_default());
         let names = children
             .iter()
             .map(|c| String::from_utf8_lossy(c).into_owned())

@@ -177,6 +177,7 @@ pub fn run(spec: &Spec<'_>) -> Report {
     let mut file_real_fresh: HashSet<Vec<u8>> = HashSet::new();
     let mut arch_only: Vec<Vec<u8>> = Vec::new();
     let mut arch_only_set: HashSet<Vec<u8>> = HashSet::new();
+    let mut claimant_cache: HashMap<Vec<u8>, bool> = HashMap::new();
     let mut affected: Vec<Vec<u8>> = Vec::new();
     let mut affected_set: HashSet<Vec<u8>> = HashSet::new();
     let mut affected_info: HashMap<Vec<u8>, Affected> = HashMap::new();
@@ -307,7 +308,7 @@ pub fn run(spec: &Spec<'_>) -> Report {
             continue;
         }
         let claimants = claimant_paths.get(path).map_or(&[][..], Vec::as_slice);
-        if !any_claimant_tracked(spec.root, &declared, claimants) {
+        if !any_claimant_tracked(spec.root, &declared, claimants, &mut claimant_cache) {
             out.extend_from_slice(b"UNTRACKED CLAIMANT: ");
             if let Some(names) = file_claimants.get(path) {
                 out.extend_from_slice(names);
@@ -792,11 +793,19 @@ fn governed_guide(path: &[u8], claimed: &HashSet<Vec<u8>>) -> bool {
     !is_excluded(path) && claimed.contains(path)
 }
 
-/// Whether one of a file's claimants is tracked at the declared root (memoized per path).
-fn any_claimant_tracked(root: &Path, declared: &[u8], claimants: &[Vec<u8>]) -> bool {
-    claimants
-        .iter()
-        .any(|claimant| delta::claimant_is_tracked(root, declared, claimant))
+/// Whether one of a file's claimants is tracked at the declared root (memoized per path, as the
+/// shell's `tracked_cache` was: one git probe per claimant for the whole run, not per file).
+fn any_claimant_tracked(
+    root: &Path,
+    declared: &[u8],
+    claimants: &[Vec<u8>],
+    cache: &mut HashMap<Vec<u8>, bool>,
+) -> bool {
+    claimants.iter().any(|claimant| {
+        *cache
+            .entry(claimant.clone())
+            .or_insert_with(|| delta::claimant_is_tracked(root, declared, claimant))
+    })
 }
 
 /// The dead-glob test over the universe; returns the dead candidates and their extra counts,
@@ -917,7 +926,80 @@ fn glob_survives(candidate: &Candidate, universe: &delta::Universe) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::Ordering;
+    use std::sync::Mutex;
+
     use super::*;
+
+    // the claimant probe counter is process wide; the check runs that probe, so tests that run
+    // the engine take this lock one at a time
+    static CHECK_RUN: Mutex<()> = Mutex::new(());
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-scratch")
+            .join(format!("check-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("a scratch folder");
+        root
+    }
+
+    fn spaces_doc() -> Item {
+        Item {
+            key: b"demo/spaces".to_vec(),
+            bytes: b"@doc capability spaces\n  repo: demo\n  description: \"The spaces.\"\n  sources: [lib/*.sh]\n"
+                .to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_rename_keeps_both_paths_when_a_name_holds_a_space() {
+        let _guard = CHECK_RUN.lock().expect("the check lock");
+        let root = scratch("rename-space");
+        let delta = delta::decode(
+            b"R100\tprojects/demo/lib/old name.sh\tprojects/demo/lib/new name.sh\n",
+            b"",
+        );
+        let report = run(&Spec {
+            docs: &[spaces_doc()],
+            delta: &delta,
+            shebangs: &[],
+            universe: None,
+            corpus_root: b"docs",
+            logical_rides: false,
+            root: &root,
+            notice_label: "[CHECK NOTICE]",
+        });
+        let text = String::from_utf8_lossy(&report.stdout);
+        assert!(text.contains("projects/demo/lib/old name.sh"), "{text}");
+        assert!(text.contains("projects/demo/lib/new name.sh"), "{text}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_claimant_trackedness_probe_runs_once_per_claimant_path() {
+        let _guard = CHECK_RUN.lock().expect("the check lock");
+        let root = scratch("claimant-cache");
+        let delta = delta::decode(
+            b"M\tprojects/demo/lib/a.sh\nM\tprojects/demo/lib/b.sh\n",
+            b"",
+        );
+        delta::CLAIMANT_PROBES.store(0, Ordering::SeqCst);
+        let _ = run(&Spec {
+            docs: &[spaces_doc()],
+            delta: &delta,
+            shebangs: &[],
+            universe: None,
+            corpus_root: b"docs",
+            logical_rides: false,
+            root: &root,
+            notice_label: "[CHECK NOTICE]",
+        });
+        assert_eq!(delta::CLAIMANT_PROBES.load(Ordering::SeqCst), 1);
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_header_sources_value_reads_the_brackets_the_shell_read() {

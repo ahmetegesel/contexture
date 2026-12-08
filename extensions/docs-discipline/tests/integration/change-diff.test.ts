@@ -155,22 +155,55 @@ describe('the gate answers what the shell gate answers in every form', { concurr
     expect(norm(await docs(native, ['gate', `--since=${h1}`]))).toEqual(norm(await shell(oracle, ['gate', `--since=${h1}`])));
   });
 
-  it('--drift reads an incoming remote change', async () => {
+  it('--since names the caller revision, never the resolved commit, in its notice', async () => {
+    const [oracle] = await committed(base);
+    const native = fresh(oracle);
+    const want = await shell(oracle, ['gate', '--since=HEAD']);
+    const got = await docs(native, ['gate', '--since=HEAD']);
+    expect(norm(got)).toEqual(norm(want));
+    expect(got.stderr).toContain('[GATE NOTICE] the delta since HEAD is empty');
+  });
+
+  it('--drift reads an incoming remote change in a child repository', async () => {
+    // the workspace holds a projects folder, so docs_children root lists the child repositories
+    // and not the flat root: the incoming change must sit in a child to be read at all
     const [oracle] = await committed(base);
     const native = fresh(oracle);
     for (const [sb, label] of [[oracle, 'oracle'], [native, 'native']] as const) {
-      const remote = sandbox(`change-diff-remote-${label}`);
+      const child = join(sb, 'projects/demo-orders');
+      await gitInit(child);
+      await git(child, 'add', '-A');
+      await gitCommit(child, 'child h0');
+      const remote = sandbox(`change-diff-child-remote-${label}`);
       await git(remote, 'init', '-q', '--bare', '-b', 'main');
-      await git(sb, 'remote', 'add', 'origin', remote);
-      await git(sb, 'push', '-q', 'origin', 'main');
-      const clone = join(sandbox(`change-diff-clone-${label}`), 'clone');
+      await git(child, 'remote', 'add', 'origin', remote);
+      await git(child, 'push', '-q', 'origin', 'main');
+      const clone = join(sandbox(`change-diff-child-clone-${label}`), 'clone');
       await git(dirname(clone), 'clone', '-q', remote, 'clone');
-      changed(clone);
+      writeFileSync(join(clone, 'src/order/validate.ts'), 'export const validate = 3;\n');
       await gitCommit(clone, 'incoming', '-a');
       await git(clone, 'push', '-q', 'origin', 'main');
-      await git(sb, 'fetch', '-q', 'origin');
+      await git(child, 'fetch', '-q', 'origin');
     }
-    expect(norm(await docs(native, ['gate', '--drift']))).toEqual(norm(await shell(oracle, ['gate', '--drift'])));
+    const want = await shell(oracle, ['gate', '--drift']);
+    const got = await docs(native, ['gate', '--drift']);
+    expect(norm(got)).toEqual(norm(want));
+    expect(got.code, got.stdout + got.stderr).toBe(1);
+    expect(got.stdout).toContain('STALE DOC: demo-orders/order-flow');
+  });
+
+  it('an untracked path git quotes reads once, as the shell reads it', async () => {
+    const [oracle] = await committed(base);
+    const native = fresh(oracle);
+    // a name that starts and ends with a quote: git spells it quoted, and a second decode
+    // would strip the inner quotes the first one kept
+    const quoted = '"x.ts"';
+    for (const sb of [oracle, native]) writeFileSync(join(sb, quoted), 'export const x = 1;\n');
+    const want = await shell(oracle, ['gate']);
+    const got = await docs(native, ['gate']);
+    expect(norm(got)).toEqual(norm(want));
+    // the second decode would strip the quotes and read the name as a governed .ts file
+    expect(got.stdout).not.toContain('UNCOVERED: x.ts');
   });
 
   it('--test-matrix passes all eight scenarios in both', async () => {
