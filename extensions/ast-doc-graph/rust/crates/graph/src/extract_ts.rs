@@ -11,8 +11,8 @@ use oxc_ast::ast::{
     ArrowFunctionExpression, BindingPattern, CallExpression, Class, ClassElement, Comment,
     Declaration, ExportDefaultDeclarationKind, Expression, FormalParameters, Function,
     FunctionBody, MethodDefinitionKind, ObjectExpression, ObjectPropertyKind, PropertyKey,
-    Statement, TSEnumDeclaration, TSInterfaceDeclaration, TSTypeAliasDeclaration, TSTypeAnnotation,
-    VariableDeclaration,
+    Statement, TSEnumDeclaration, TSInterfaceDeclaration, TSThisParameter, TSTypeAliasDeclaration,
+    TSTypeAnnotation, VariableDeclaration,
 };
 use oxc_ast_visit::{walk, Visit};
 use oxc_span::{GetSpan, Span};
@@ -151,7 +151,11 @@ impl<'a> Extract<'a> {
             file: self.rel_file.to_string(),
             line_start: self.line_of(node_start),
             line_end: self.line_of(function.span.end),
-            signature: Some(self.signature(&function.params, function.return_type.as_deref())),
+            signature: Some(self.signature(
+                function.this_param.as_deref(),
+                &function.params,
+                function.return_type.as_deref(),
+            )),
             docstring: self.docstring(node_start),
         });
         if let Some(body) = &function.body {
@@ -209,12 +213,11 @@ impl<'a> Extract<'a> {
                         file: self.rel_file.to_string(),
                         line_start: self.line_of(method.span.start),
                         line_end: self.line_of(method.span.end),
-                        signature: Some(
-                            self.signature(
-                                &method.value.params,
-                                method.value.return_type.as_deref(),
-                            ),
-                        ),
+                        signature: Some(self.signature(
+                            method.value.this_param.as_deref(),
+                            &method.value.params,
+                            method.value.return_type.as_deref(),
+                        )),
                         docstring: self.docstring(method.span.start),
                     });
                     if let Some(body) = &method.value.body {
@@ -354,9 +357,11 @@ impl<'a> Extract<'a> {
                         file: self.rel_file.to_string(),
                         line_start: self.line_of(declarator.span.start),
                         line_end: self.line_of(declarator.span.end),
-                        signature: Some(
-                            self.signature(&arrow.params, arrow.return_type.as_deref()),
-                        ),
+                        signature: Some(self.signature(
+                            None,
+                            &arrow.params,
+                            arrow.return_type.as_deref(),
+                        )),
                         docstring,
                     });
                     let calls = self.body_calls(&arrow.body);
@@ -372,9 +377,11 @@ impl<'a> Extract<'a> {
                         file: self.rel_file.to_string(),
                         line_start: self.line_of(declarator.span.start),
                         line_end: self.line_of(declarator.span.end),
-                        signature: Some(
-                            self.signature(&function.params, function.return_type.as_deref()),
-                        ),
+                        signature: Some(self.signature(
+                            function.this_param.as_deref(),
+                            &function.params,
+                            function.return_type.as_deref(),
+                        )),
                         docstring,
                     });
                     if let Some(body) = &function.body {
@@ -494,11 +501,15 @@ impl<'a> Extract<'a> {
     ) -> (String, Option<&'a FunctionBody<'a>>) {
         match target {
             SignatureTarget::Arrow(arrow) => (
-                self.signature(&arrow.params, arrow.return_type.as_deref()),
+                self.signature(None, &arrow.params, arrow.return_type.as_deref()),
                 Some(&arrow.body),
             ),
             SignatureTarget::Function(function) => (
-                self.signature(&function.params, function.return_type.as_deref()),
+                self.signature(
+                    function.this_param.as_deref(),
+                    &function.params,
+                    function.return_type.as_deref(),
+                ),
                 function.body.as_deref(),
             ),
         }
@@ -506,17 +517,24 @@ impl<'a> Extract<'a> {
 
     fn signature(
         &self,
+        this_param: Option<&TSThisParameter<'a>>,
         params: &FormalParameters<'a>,
         return_type: Option<&TSTypeAnnotation<'a>>,
     ) -> String {
         // The compiler API builds the parameter list from each parameter's own
         // text, joined with ", ", so a trailing comma and trivia between
-        // parameters never reach the signature.
-        let mut parts = params
-            .items
-            .iter()
-            .map(|parameter| norm(self.text(parameter.span)))
-            .collect::<Vec<_>>();
+        // parameters never reach the signature. An explicit this parameter is
+        // the first parameter there and keeps its place here.
+        let mut parts = Vec::new();
+        if let Some(this_param) = this_param {
+            parts.push(norm(self.text(this_param.span)));
+        }
+        parts.extend(
+            params
+                .items
+                .iter()
+                .map(|parameter| norm(self.text(parameter.span))),
+        );
         if let Some(rest) = &params.rest {
             parts.push(norm(self.text(rest.span)));
         }

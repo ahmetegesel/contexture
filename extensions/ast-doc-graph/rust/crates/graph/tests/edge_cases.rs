@@ -222,6 +222,36 @@ fn signatures_take_each_parameters_own_text() {
 }
 
 #[test]
+fn explicit_this_parameters_stay_in_the_signature() {
+    let graph = extract("this-params.ts");
+    let signature = |name: &str| {
+        symbol(&graph, &format!("sym:this-params.ts:{name}"))
+            .signature
+            .clone()
+            .expect("a signature")
+    };
+    assert_eq!(signature("withThis"), "(this: Window, a: string) => void");
+    assert_eq!(signature("thisOnly"), "(this: Window) => void");
+    assert_eq!(
+        signature("WithThis.method"),
+        "(this: WithThis, a: string) => void"
+    );
+    assert_eq!(
+        signature("WithThis.fnProp"),
+        "(this: WithThis, b: number) => number"
+    );
+    assert_eq!(
+        signature("objectWithThis.method"),
+        "(this: { x: number }, a: string) => void"
+    );
+    assert_eq!(
+        signature("objectWithThis.fn"),
+        "(this: void, b: string) => void"
+    );
+    assert_eq!(signature("fnExpression"), "(this: void, c: string) => void");
+}
+
+#[test]
 fn overloaded_declarations_keep_one_row_per_signature() {
     let graph = extract("signatures.ts");
     let rows = graph

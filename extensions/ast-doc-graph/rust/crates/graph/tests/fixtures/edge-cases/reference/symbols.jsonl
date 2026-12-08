@@ -133,6 +133,15 @@
 {"id":"sym:signatures.ts:asyncSignature","name":"asyncSignature","qname":"asyncSignature","kind":"function","file":"signatures.ts","line_start":60,"line_end":62,"signature":"(a: Promise<string>) => Promise<number>","docstring":null}
 {"id":"sym:signatures.ts:generatorSignature","name":"generatorSignature","qname":"generatorSignature","kind":"function","file":"signatures.ts","line_start":64,"line_end":66,"signature":"() => Iterable<number>","docstring":null}
 {"id":"sym:signatures.ts:blockBody","name":"blockBody","qname":"blockBody","kind":"function","file":"signatures.ts","line_start":68,"line_end":70,"signature":"(a: string) => string","docstring":null}
+{"id":"sym:this-params.ts:withThis","name":"withThis","qname":"withThis","kind":"function","file":"this-params.ts","line_start":1,"line_end":1,"signature":"(this: Window, a: string) => void","docstring":null}
+{"id":"sym:this-params.ts:thisOnly","name":"thisOnly","qname":"thisOnly","kind":"function","file":"this-params.ts","line_start":3,"line_end":3,"signature":"(this: Window) => void","docstring":null}
+{"id":"sym:this-params.ts:WithThis","name":"WithThis","qname":"WithThis","kind":"class","file":"this-params.ts","line_start":5,"line_end":11,"signature":null,"docstring":null}
+{"id":"sym:this-params.ts:WithThis.method","name":"method","qname":"WithThis.method","kind":"method","file":"this-params.ts","line_start":6,"line_end":6,"signature":"(this: WithThis, a: string) => void","docstring":null}
+{"id":"sym:this-params.ts:WithThis.fnProp","name":"fnProp","qname":"WithThis.fnProp","kind":"method","file":"this-params.ts","line_start":8,"line_end":10,"signature":"(this: WithThis, b: number) => number","docstring":null}
+{"id":"sym:this-params.ts:objectWithThis","name":"objectWithThis","qname":"objectWithThis","kind":"constant","file":"this-params.ts","line_start":13,"line_end":16,"signature":null,"docstring":null}
+{"id":"sym:this-params.ts:objectWithThis.method","name":"method","qname":"objectWithThis.method","kind":"method","file":"this-params.ts","line_start":14,"line_end":14,"signature":"(this: { x: number }, a: string) => void","docstring":null}
+{"id":"sym:this-params.ts:objectWithThis.fn","name":"fn","qname":"objectWithThis.fn","kind":"method","file":"this-params.ts","line_start":15,"line_end":15,"signature":"(this: void, b: string) => void","docstring":null}
+{"id":"sym:this-params.ts:fnExpression","name":"fnExpression","qname":"fnExpression","kind":"function","file":"this-params.ts","line_start":18,"line_end":18,"signature":"(this: void, c: string) => void","docstring":null}
 {"id":"sym:tsx.tsx:Component","name":"Component","qname":"Component","kind":"function","file":"tsx.tsx","line_start":1,"line_end":3,"signature":"({ label }: { label: string }) => JSX.Element","docstring":null}
 {"id":"sym:tsx.tsx:Wrapped","name":"Wrapped","qname":"Wrapped","kind":"function","file":"tsx.tsx","line_start":5,"line_end":5,"signature":"() => JSX.Element","docstring":null}
 {"id":"sym:types.ts:Shape","name":"Shape","qname":"Shape","kind":"interface","file":"types.ts","line_start":2,"line_end":4,"signature":null,"docstring":"interface doc"}

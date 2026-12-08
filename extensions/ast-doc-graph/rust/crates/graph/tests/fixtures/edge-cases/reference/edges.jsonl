@@ -168,6 +168,15 @@
 {"source":"sym:signatures.ts:asyncSignature","target":"a.then","kind":"CALLS"}
 {"source":"signatures.ts","target":"sym:signatures.ts:generatorSignature","kind":"DEFINES"}
 {"source":"signatures.ts","target":"sym:signatures.ts:blockBody","kind":"DEFINES"}
+{"source":"this-params.ts","target":"sym:this-params.ts:withThis","kind":"DEFINES"}
+{"source":"this-params.ts","target":"sym:this-params.ts:thisOnly","kind":"DEFINES"}
+{"source":"this-params.ts","target":"sym:this-params.ts:WithThis","kind":"DEFINES"}
+{"source":"this-params.ts","target":"sym:this-params.ts:WithThis.method","kind":"DEFINES"}
+{"source":"this-params.ts","target":"sym:this-params.ts:WithThis.fnProp","kind":"DEFINES"}
+{"source":"this-params.ts","target":"sym:this-params.ts:objectWithThis","kind":"DEFINES"}
+{"source":"this-params.ts","target":"sym:this-params.ts:objectWithThis.method","kind":"DEFINES"}
+{"source":"this-params.ts","target":"sym:this-params.ts:objectWithThis.fn","kind":"DEFINES"}
+{"source":"this-params.ts","target":"sym:this-params.ts:fnExpression","kind":"DEFINES"}
 {"source":"tsx.tsx","target":"sym:tsx.tsx:Component","kind":"DEFINES"}
 {"source":"tsx.tsx","target":"sym:tsx.tsx:Wrapped","kind":"DEFINES"}
 {"source":"types.ts","target":"sym:types.ts:Shape","kind":"DEFINES"}
