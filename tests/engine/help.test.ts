@@ -97,18 +97,18 @@ describe.concurrent('the help hook: a verb declaring # help-from: code appends i
   });
 
 
-  it('[the-engine-r7]: a hook past its 5 s wall clock bound is stopped with its process group well before its own 60 s sleep, the table stands with one warning, and no folder is left', async () => {
+  it('[the-engine-r7]: a hook past its 20 s wall clock bound is stopped with its process group well before its own 60 s sleep, the table stands with one warning, and no folder is left', async () => {
     const { result } = launch(CTX, ['hk', 'slow1', '-h'], { cwd: sb, timeout: 60_000 });
     const started = Date.now();
     while (traced('slow1').length < 3 && Date.now() - started < 30_000) await new Promise((done) => setTimeout(done, 20));
     const hooked = Date.now();
     const r = await result;
     const ended = Date.now();
-    expect(ended - started).toBeGreaterThanOrEqual(5000);
+    expect(ended - started).toBeGreaterThanOrEqual(20_000);
     // a load safe ceiling: the native child stops the group 0.2 s past the bound, so only a
     // stop that never fired reaches the hook's own 60 s sleep
-    expect(ended - hooked).toBeLessThan(20_000);
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, table('slow1', 'a hook past the bound'), 'ctx: hk slow1: the help hook passed its 5 s bound; the header table stands\n']);
+    expect(ended - hooked).toBeLessThan(25_000);
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, table('slow1', 'a hook past the bound'), 'ctx: hk slow1: the help hook passed its 20 s bound; the header table stands\n']);
     const [bg, sh, scratch] = traced('slow1');
     expect([bg, sh].filter((p) => p && alive(Number(p)))).toEqual([]);
     expect(scratch).toMatch(/^verb\.\d+\.help$/);

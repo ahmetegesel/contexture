@@ -2,7 +2,8 @@
 //! help file or header declares 'help-from: code': the declared program run once in help mode
 //! as a bounded child of a process group of its own (CTX_HELP=1 with the module, verb, and sub
 //! names, no argument, stdin from the null device, the workspace root, the dispatch exports, its
-//! own scratch root), bounded at 5 s of wall clock; exit 0 appends one empty line and its stdout
+//! own scratch root), bounded at 20 s of wall clock (5 s crossed on the loaded x64 runner, run
+//! 48039190048, with the census fan-out already serialized); exit 0 appends one empty line and its stdout
 //! to the stream the table went to, any other end keeps the header table alone with one stderr
 //! line; its stderr is discarded and its folders removed. A hangup, interrupt, or termination
 //! stops it with its group and removes its folders before the engine exits 129, 130, or 143.
@@ -89,7 +90,7 @@ fn launch(
                     .stdin(Stdio::null())
                     .stdout(Stdio::from(of))
                     .stderr(Stdio::from(ef));
-                Some(match bounded(&mut c, &io, Some(Duration::from_secs(5))) {
+                Some(match bounded(&mut c, &io, Some(Duration::from_secs(20))) {
                     Ok(end) => end,
                     Err(x) => End::Rc(if x.kind() == std::io::ErrorKind::NotFound {
                         127
@@ -118,7 +119,7 @@ fn launch(
                 );
             }
         }
-        Some(End::Over) => warn(m, v, b"the help hook passed its 5 s bound"),
+        Some(End::Over) => warn(m, v, b"the help hook passed its 20 s bound"),
         Some(End::Rc(rc)) => warn(
             m,
             v,

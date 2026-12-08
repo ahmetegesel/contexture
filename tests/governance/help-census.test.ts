@@ -131,13 +131,14 @@ const direct = (sb: string, m: string, md: string, v: string) =>
     env: { CTX_ROOT: sb, CTX_MODULE_DIR: md, CTX_BIN: join(sb, '.contexture/ctx'), CTX_SCRATCH_ROOT: sandbox('help-mode'), LC_ALL: 'C', CTX_HELP: '1', CTX_HELP_MODULE: m, CTX_HELP_VERB: v, CTX_HELP_SUB: '' },
   });
 
-// the engine bounds a help hook's child at 5 s of wall clock (base/crates/engine/src/helphook.rs),
-// and the x64 host swing starved the planted hook inside the old three-calls-per-verb fan-out: run
-// 47945980045 crossed at 5,065 ms. The case now bounds its own fan-out, the hook verbs one at a
-// time and the rest four at a time, so the engine's bound keeps its headroom; a real hang still
-// crosses it, and the engine project's slow1 case (tests/engine/help.test.ts) keeps that red. The
-// three calls of a hook verb run in sequence for the same reason, and a plain verb's three stay
-// concurrent inside its slot
+// the engine bounds a help hook's child at 20 s of wall clock (base/crates/engine/src/helphook.rs),
+// moved from 5 s after the x64 host swing starved the planted hook twice: run 47945980045 crossed
+// at 5,065 ms inside the old three-calls-per-verb fan-out, and run 48039190048 crossed again with
+// this case's fan-out already at one hook verb at a time. The case keeps its own fan-out, the hook
+// verbs one at a time and the rest four at a time, so the engine's bound keeps its headroom; a
+// real hang still crosses it, and the engine project's slow1 case (tests/engine/help.test.ts)
+// keeps that red. The three calls of a hook verb run in sequence for the same reason, and a plain
+// verb's three stay concurrent inside its slot
 const HOOK_FAN_OUT = 1;
 const VERB_FAN_OUT = 4;
 
