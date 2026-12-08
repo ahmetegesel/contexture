@@ -64,6 +64,12 @@ impl std::error::Error for StoreError {}
 /// and no restore; the store is derived, so the cost is a rebuild. Phase 6
 /// replaces the fallback with the platform's atomic replace.
 pub fn write(graph: &Graph, path: &Path) -> Result<(), StoreError> {
+    if graph.format != FORMAT {
+        return Err(StoreError::Format {
+            path: path.to_path_buf(),
+            found: graph.format.clone(),
+        });
+    }
     let io_error = |error| StoreError::Io {
         path: path.to_path_buf(),
         error,

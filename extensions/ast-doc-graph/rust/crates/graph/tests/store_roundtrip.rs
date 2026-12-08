@@ -93,6 +93,24 @@ fn a_newer_shape_refuses_by_format_name() {
     assert!(error.to_string().contains(graph::FORMAT));
 }
 
+/// The writer and the reader share one format: a graph carrying another number
+/// would be written and then refused by this same crate, so the write refuses it
+/// and leaves no file.
+#[test]
+fn a_graph_with_another_format_is_refused_and_writes_nothing() {
+    let dir = scratch("format-write");
+    let path = dir.join("graph.json");
+    let mut graph = sample_graph("addOne");
+    graph.format = "graph/2".to_string();
+    let error = write(&graph, &path).expect_err("a foreign format refuses");
+    assert!(
+        matches!(error, graph::StoreError::Format { .. }),
+        "the refusal is a format refusal: {error}"
+    );
+    assert!(error.to_string().contains("graph/2"));
+    assert!(!path.exists(), "the refused write leaves no store");
+}
+
 #[test]
 fn a_failed_format_read_refuses_by_name() {
     let dir = scratch("format");
