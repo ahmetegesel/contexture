@@ -72,6 +72,7 @@ pub fn write(graph: &Graph, path: &Path) -> Result<(), StoreError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(io_error)?;
     }
+    sweep_stale_temps(path);
     let bytes = serde_json::to_vec(graph).map_err(|error| StoreError::Json {
         path: path.to_path_buf(),
         error,
@@ -106,6 +107,36 @@ pub fn write(graph: &Graph, path: &Path) -> Result<(), StoreError> {
         sync_folder(parent);
     }
     Ok(())
+}
+
+/// A killed write leaves its sibling temporary behind; the next write removes
+/// the ones older than an hour, so a crash leaves one stray file at most and
+/// never a permanent one. A concurrent writer's fresh temp is never touched.
+const STALE_TEMP_AGE: std::time::Duration = std::time::Duration::from_secs(3600);
+
+fn sweep_stale_temps(path: &Path) {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return;
+    };
+    let prefix = format!("{}.tmp.", name.to_string_lossy());
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with(&prefix) {
+            continue;
+        }
+        let Ok(modified) = entry.metadata().and_then(|metadata| metadata.modified()) else {
+            continue;
+        };
+        if modified
+            .elapsed()
+            .map(|age| age >= STALE_TEMP_AGE)
+            .unwrap_or(false)
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// The platform's replacing move: a rename on Unix; on Windows a rename refuses

@@ -213,6 +213,9 @@ fn full_command(options: &Options) -> ExitCode {
         Err(message) => return usage_error(&message),
     };
     let keep_mount = options.mount.is_some() || options.cache_dir.is_some();
+    if !keep_mount {
+        sweep_stale_mounts(db.parent().unwrap_or_else(|| Path::new(".")));
+    }
     let mount = match (&options.mount, &options.cache_dir) {
         (Some(mount), _) => mount.clone(),
         (None, Some(cache)) => cache.join("docs-mount"),
@@ -811,6 +814,29 @@ fn load_files(root: &Path, src_root: &Path, options: &Options) -> Result<Vec<Pat
         files = discover_sources(src_root);
     }
     Ok(files)
+}
+
+/// A killed run leaves its `mount.<pid>` folder beside the store; a later run
+/// removes the ones older than an hour.
+fn sweep_stale_mounts(folder: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with("mount.") {
+            continue;
+        }
+        let Ok(modified) = entry.metadata().and_then(|metadata| metadata.modified()) else {
+            continue;
+        };
+        if modified
+            .elapsed()
+            .map(|age| age >= std::time::Duration::from_secs(3600))
+            .unwrap_or(false)
+        {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 fn environ_db() -> Option<PathBuf> {

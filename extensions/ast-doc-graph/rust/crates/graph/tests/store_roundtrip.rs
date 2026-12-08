@@ -260,3 +260,25 @@ fn the_loader_fields_round_trip_and_an_older_store_reads_empty() {
     assert!(loaded.graph_meta.is_none());
     assert!(loaded.indexed_files.is_empty());
 }
+
+/// A killed write leaves its sibling temporary; the next write sweeps the old
+/// one and never touches a fresh one.
+#[test]
+fn a_stale_temporary_is_swept_and_a_fresh_one_kept() {
+    let dir = scratch("stale-temp");
+    let path = dir.join("graph.json");
+    let stale = dir.join("graph.json.tmp.999999");
+    let fresh = dir.join("graph.json.tmp.999998");
+    std::fs::write(&stale, "old").expect("plant the stale temp");
+    std::fs::write(&fresh, "new").expect("plant the fresh temp");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+    std::fs::File::options()
+        .write(true)
+        .open(&stale)
+        .expect("open the stale temp")
+        .set_modified(old)
+        .expect("age the stale temp");
+    write(&sample_graph("addOne"), &path).expect("write the store");
+    assert!(!stale.exists(), "a stale temporary is swept");
+    assert!(fresh.exists(), "a fresh temporary is kept");
+}

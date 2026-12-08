@@ -346,3 +346,36 @@ fn docs_read_discovers_the_module_in_the_named_drawer() {
         "one\n"
     );
 }
+
+/// A killed run leaves its mount folder beside the store; a later full run
+/// sweeps the ones older than an hour and keeps a fresh one.
+#[test]
+fn a_stale_mount_is_swept_and_a_fresh_one_kept() {
+    let dir = scratch("cli-stale-mount");
+    std::fs::write(
+        dir.join("src/one.ts"),
+        "export function addOne(value: number): number {\n  return value + 1;\n}\n",
+    )
+    .expect("write the source");
+    std::fs::write(dir.join("files.txt"), "src/one.ts\n").expect("write the file list");
+    let store = dir.join(".contexture/cache/ast-doc-graph");
+    std::fs::create_dir_all(&store).expect("create the store folder");
+    let stale = store.join("mount.999999");
+    let fresh = store.join("mount.999998");
+    for folder in [&stale, &fresh] {
+        std::fs::create_dir_all(folder).expect("plant a mount");
+    }
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+    std::fs::File::open(&stale)
+        .expect("open the stale folder")
+        .set_modified(old)
+        .expect("age the stale folder");
+    let index = run(&dir, &["index", "--root", ".", "--files", "files.txt"]);
+    assert!(
+        index.status.success(),
+        "index: {}",
+        String::from_utf8_lossy(&index.stderr)
+    );
+    assert!(!stale.exists(), "a stale mount is swept");
+    assert!(fresh.exists(), "a fresh mount is kept");
+}
