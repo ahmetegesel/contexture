@@ -43,6 +43,15 @@
 {"id":"sym:classes.ts:Decorated","name":"Decorated","qname":"Decorated","kind":"class","file":"classes.ts","line_start":94,"line_end":101,"signature":null,"docstring":null}
 {"id":"sym:classes.ts:Decorated.method","name":"method","qname":"Decorated.method","kind":"method","file":"classes.ts","line_start":96,"line_end":97,"signature":"() => void","docstring":null}
 {"id":"sym:classes.ts:Decorated.prop","name":"prop","qname":"Decorated.prop","kind":"method","file":"classes.ts","line_start":99,"line_end":100,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:key","name":"key","qname":"key","kind":"constant","file":"computed-keys.ts","line_start":1,"line_end":1,"signature":null,"docstring":null}
+{"id":"sym:computed-keys.ts:service","name":"service","qname":"service","kind":"constant","file":"computed-keys.ts","line_start":3,"line_end":7,"signature":null,"docstring":null}
+{"id":"sym:computed-keys.ts:service.[ key ]","name":"[ key ]","qname":"service.[ key ]","kind":"method","file":"computed-keys.ts","line_start":4,"line_end":4,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:service.[ key /* inner */ ]","name":"[ key /* inner */ ]","qname":"service.[ key /* inner */ ]","kind":"method","file":"computed-keys.ts","line_start":5,"line_end":5,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:service.[ 'quoted' ]","name":"[ 'quoted' ]","qname":"service.[ 'quoted' ]","kind":"method","file":"computed-keys.ts","line_start":6,"line_end":6,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:Keys","name":"Keys","qname":"Keys","kind":"class","file":"computed-keys.ts","line_start":9,"line_end":15,"signature":null,"docstring":null}
+{"id":"sym:computed-keys.ts:Keys.[ key ]","name":"[ key ]","qname":"Keys.[ key ]","kind":"method","file":"computed-keys.ts","line_start":10,"line_end":10,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:Keys.[ key /* inner */ ]","name":"[ key /* inner */ ]","qname":"Keys.[ key /* inner */ ]","kind":"method","file":"computed-keys.ts","line_start":12,"line_end":12,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:Keys.[ 'string-key' ]","name":"[ 'string-key' ]","qname":"Keys.[ 'string-key' ]","kind":"method","file":"computed-keys.ts","line_start":14,"line_end":14,"signature":"() => void","docstring":null}
 {"id":"sym:exports.ts:exported","name":"exported","qname":"exported","kind":"function","file":"exports.ts","line_start":2,"line_end":4,"signature":"(a: string, b: number) => string","docstring":"Exported function doc."}
 {"id":"sym:exports.ts:defaultNamed","name":"defaultNamed","qname":"defaultNamed","kind":"function","file":"exports.ts","line_start":7,"line_end":9,"signature":"(x: number) => number","docstring":"Default named function doc."}
 {"id":"sym:exports.ts:DefaultClass","name":"DefaultClass","qname":"DefaultClass","kind":"class","file":"exports.ts","line_start":15,"line_end":17,"signature":null,"docstring":null}

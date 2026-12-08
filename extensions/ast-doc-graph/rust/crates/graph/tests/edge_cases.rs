@@ -166,6 +166,29 @@ fn accessors_are_not_symbols_but_accessor_properties_are() {
         .any(|symbol| symbol.qname == "Box.['computed-field']"));
 }
 
+#[test]
+fn computed_names_keep_their_brackets_and_trivia() {
+    let graph = extract("computed-keys.ts");
+    let qnames = graph
+        .symbols
+        .iter()
+        .map(|symbol| symbol.qname.as_str())
+        .collect::<Vec<_>>();
+    for qname in [
+        "service.[ key ]",
+        "service.[ key /* inner */ ]",
+        "service.[ 'quoted' ]",
+        "Keys.[ key ]",
+        "Keys.[ key /* inner */ ]",
+        "Keys.[ 'string-key' ]",
+    ] {
+        assert!(
+            qnames.contains(&qname),
+            "{qname} is not extracted: {qnames:?}"
+        );
+    }
+}
+
 fn decorator_line_above(file: &str, class_name: &str) -> u32 {
     let text = std::fs::read_to_string(root().join(file)).expect("the fixture");
     let lines = text.lines().collect::<Vec<_>>();

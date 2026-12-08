@@ -1,5 +1,6 @@
 calls.ts
 classes.ts
+computed-keys.ts
 empty.ts
 exports.ts
 ignored.ts

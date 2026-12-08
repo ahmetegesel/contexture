@@ -558,11 +558,82 @@ impl<'a> Extract<'a> {
     }
 
     fn key_text(&self, key: &PropertyKey<'a>, computed: bool) -> String {
-        let text = self.text(key.span());
         if computed {
-            format!("[{text}]")
+            self.computed_key_text(key)
         } else {
-            text.to_string()
+            self.text(key.span()).to_string()
+        }
+    }
+
+    /// A computed name keeps its brackets and the trivia inside them, exactly
+    /// as the compiler API's name node text does: `[ key ]` and `[ key /* c */ ]`
+    /// are symbol names, not `[key]`.
+    fn computed_key_text(&self, key: &PropertyKey<'a>) -> String {
+        let span = key.span();
+        let open = self.skip_backward_trivia(span.start);
+        let close = self.skip_forward_trivia(span.end);
+        let start = open.saturating_sub(1) as usize;
+        let end = close as usize;
+        if self.src.as_bytes().get(start) == Some(&b'[')
+            && self.src.as_bytes().get(end) == Some(&b']')
+        {
+            self.src[start..=end].to_string()
+        } else {
+            format!("[{}]", self.text(span))
+        }
+    }
+
+    /// Skip whitespace and comments backwards from `start`, and return the
+    /// position just after the first other character (the opening bracket).
+    fn skip_backward_trivia(&self, start: u32) -> u32 {
+        let mut position = start;
+        loop {
+            while position > 0 {
+                let prefix = &self.src[..position as usize];
+                let Some(character) = prefix.chars().next_back() else {
+                    break;
+                };
+                if character.is_whitespace() {
+                    position -= character.len_utf8() as u32;
+                } else {
+                    break;
+                }
+            }
+            let Some(comment) = self
+                .comments
+                .iter()
+                .rev()
+                .find(|comment| comment.span.end == position)
+            else {
+                return position;
+            };
+            position = comment.span.start;
+        }
+    }
+
+    /// Skip whitespace and comments forwards from `start`, and return the
+    /// position of the first other character (the closing bracket).
+    fn skip_forward_trivia(&self, start: u32) -> u32 {
+        let mut position = start;
+        loop {
+            while (position as usize) < self.src.len() {
+                let Some(character) = self.src[position as usize..].chars().next() else {
+                    break;
+                };
+                if character.is_whitespace() {
+                    position += character.len_utf8() as u32;
+                } else {
+                    break;
+                }
+            }
+            let Some(comment) = self
+                .comments
+                .iter()
+                .find(|comment| comment.span.start == position)
+            else {
+                return position;
+            };
+            position = comment.span.end;
         }
     }
 

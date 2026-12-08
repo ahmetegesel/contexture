@@ -77,6 +77,15 @@
 {"source":"classes.ts","target":"sym:classes.ts:Decorated","kind":"DEFINES"}
 {"source":"classes.ts","target":"sym:classes.ts:Decorated.method","kind":"DEFINES"}
 {"source":"classes.ts","target":"sym:classes.ts:Decorated.prop","kind":"DEFINES"}
+{"source":"computed-keys.ts","target":"sym:computed-keys.ts:key","kind":"DEFINES"}
+{"source":"computed-keys.ts","target":"sym:computed-keys.ts:service","kind":"DEFINES"}
+{"source":"computed-keys.ts","target":"sym:computed-keys.ts:service.[ key ]","kind":"DEFINES"}
+{"source":"computed-keys.ts","target":"sym:computed-keys.ts:service.[ key /* inner */ ]","kind":"DEFINES"}
+{"source":"computed-keys.ts","target":"sym:computed-keys.ts:service.[ 'quoted' ]","kind":"DEFINES"}
+{"source":"computed-keys.ts","target":"sym:computed-keys.ts:Keys","kind":"DEFINES"}
+{"source":"computed-keys.ts","target":"sym:computed-keys.ts:Keys.[ key ]","kind":"DEFINES"}
+{"source":"computed-keys.ts","target":"sym:computed-keys.ts:Keys.[ key /* inner */ ]","kind":"DEFINES"}
+{"source":"computed-keys.ts","target":"sym:computed-keys.ts:Keys.[ 'string-key' ]","kind":"DEFINES"}
 {"source":"exports.ts","target":"sym:exports.ts:exported","kind":"DEFINES"}
 {"source":"exports.ts","target":"sym:exports.ts:defaultNamed","kind":"DEFINES"}
 {"source":"exports.ts","target":"sym:exports.ts:DefaultClass","kind":"DEFINES"}
