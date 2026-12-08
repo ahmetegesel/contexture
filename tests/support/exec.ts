@@ -101,8 +101,21 @@ function signalGroup(pid: number, sig: NodeJS.Signals | 0): boolean {
   }
 }
 
+const parentOf = (pid: number): string => {
+  const r = spawnSync('ps', ['-o', 'ppid=', '-p', String(pid)], { encoding: 'utf8' });
+  return (r.stdout ?? '').trim();
+};
+
 export function sweep(): void {
-  for (const pid of groups) signalGroup(pid, 'SIGKILL');
+  for (const pid of groups) {
+    // a group whose leader is gone may have had its id reused by another worker's process, so
+    // the kill is guarded by the parent; the product's own sweep leaves such a group too
+    if (process.platform !== 'win32' && parentOf(pid) !== String(process.pid)) {
+      if (signalGroup(pid, 0)) console.error(`exec sweep: left process group ${pid}: its leader is not this worker's child`);
+      continue;
+    }
+    signalGroup(pid, 'SIGKILL');
+  }
   groups.clear();
 }
 

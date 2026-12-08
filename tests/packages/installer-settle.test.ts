@@ -5,6 +5,7 @@ import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { ROOT_USER } from '../support/plants';
+import { killGroupIfOurs } from '../support/procs';
 import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
@@ -160,7 +161,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     const launched = launch(CTX, ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
     const pid = launched.child.pid ?? 0;
     const rec = recordPath(sb, PKG);
-    const w: ChildProcess = spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', rec, String(pid)], { stdio: 'ignore' });
+    const w: ChildProcess = spawn('/bin/sh', ['-c', `while [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', rec, String(pid)], { stdio: 'ignore' });
     const r = await launched.result;
     w.kill('SIGKILL');
     expect([0, 137]).toContain(r.code);
@@ -191,7 +192,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     put(script, `${readFileSync(script, 'utf8')}# edited after install\n`, 0o755);
     const launched = launch(CTX, ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb });
     const pid = launched.child.pid ?? 0;
-    const gone = spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', join(ext(sb), `modules/${NS}/module`), String(pid)], { stdio: 'ignore' });
+    const gone = spawn('/bin/sh', ['-c', `while [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), `modules/${NS}/module`), String(pid)], { stdio: 'ignore' });
     const r = await launched.result;
     gone.kill('SIGKILL');
     expect([0, 137]).toContain(r.code);
@@ -243,14 +244,14 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
         .join('\n')}`;
     const after = world(afterSb);
     const points: { label: string; wait: (dir: string, sb: string, pid: number) => ChildProcess }[] = [
-      { label: 'plan +1', wait: (dir, _sb, pid) => spawn('/bin/sh', ['-c', 'until [ -e "$1/plan" ]; do :; done; sleep 0.001; kill -s KILL -- "-$2"', 'sh', dir, String(pid)], { stdio: 'ignore' }) },
-      { label: 'r00 appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', 'until [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', join(ext(sb), 'rhythms/r00.md'), String(pid)], { stdio: 'ignore' }) },
-      { label: 'unicode appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', 'until [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', join(ext(sb), 'rhythms/ré-ü.md'), String(pid)], { stdio: 'ignore' }) },
-      { label: 'put appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', 'until [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', join(ext(sb), `modules/${NS}/scripts/put`), String(pid)], { stdio: 'ignore' }) },
-      { label: 'stale gone', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s KILL -- "-$2"', 'sh', join(ext(sb), 'rhythms/stale.md'), String(pid)], { stdio: 'ignore' }) },
-      { label: 'record v2', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', 'until grep -q "version 2.0.0" "$1" 2>/dev/null; do :; done; kill -s KILL -- "-$2"', 'sh', recordPath(sb, PKG), String(pid)], { stdio: 'ignore' }) },
-      { label: 'done +1', wait: (dir, _sb, pid) => spawn('/bin/sh', ['-c', 'until [ -e "$1/done" ]; do :; done; sleep 0.001; kill -s KILL -- "-$2"', 'sh', dir, String(pid)], { stdio: 'ignore' }) },
-      { label: 'stage gone', wait: (dir, _sb, pid) => spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; sleep 0.001; kill -s KILL -- "-$2"', 'sh', dir, String(pid)], { stdio: 'ignore' }) },
+      { label: 'plan +1', wait: (dir, _sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1/plan" ]; do :; done; sleep 0.001; ${killGroupIfOurs('$2')}`, 'sh', dir, String(pid)], { stdio: 'ignore' }) },
+      { label: 'r00 appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), 'rhythms/r00.md'), String(pid)], { stdio: 'ignore' }) },
+      { label: 'unicode appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), 'rhythms/ré-ü.md'), String(pid)], { stdio: 'ignore' }) },
+      { label: 'put appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), `modules/${NS}/scripts/put`), String(pid)], { stdio: 'ignore' }) },
+      { label: 'stale gone', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `while [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), 'rhythms/stale.md'), String(pid)], { stdio: 'ignore' }) },
+      { label: 'record v2', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `until grep -q "version 2.0.0" "$1" 2>/dev/null; do :; done; ${killGroupIfOurs('$2')}`, 'sh', recordPath(sb, PKG), String(pid)], { stdio: 'ignore' }) },
+      { label: 'done +1', wait: (dir, _sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1/done" ]; do :; done; sleep 0.001; ${killGroupIfOurs('$2')}`, 'sh', dir, String(pid)], { stdio: 'ignore' }) },
+      { label: 'stage gone', wait: (dir, _sb, pid) => spawn('/bin/sh', ['-c', `while [ -e "$1" ]; do :; done; sleep 0.001; ${killGroupIfOurs('$2')}`, 'sh', dir, String(pid)], { stdio: 'ignore' }) },
     ];
     for (const point of points) {
       const sb = fresh(up);

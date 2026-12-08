@@ -5,6 +5,7 @@ import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { addFile, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { ROOT_USER } from '../support/plants';
+import { killIfOurs } from '../support/procs';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
@@ -79,7 +80,7 @@ async function waitFor(check: () => boolean, ms = 60_000): Promise<boolean> {
 // the engine's pid sent the signal once the condition stands, from a watcher process so the
 // test's event loop never delays the signal
 const whenGone = (p: string, pid: number, sig: string): ChildProcess =>
-  spawn('/bin/sh', ['-c', 'while [ -e "$1" ]; do :; done; kill -s "$3" "$2"', 'sh', p, String(pid), sig], { stdio: 'ignore' });
+  spawn('/bin/sh', ['-c', `while [ -e "$1" ]; do :; done; ${killIfOurs('$3', '$2')}`, 'sh', p, String(pid), sig], { stdio: 'ignore' });
 
 describe.skipIf(process.platform === 'win32' || ROOT_USER)('a feature extension run stopped by a signal names the state and the way forward', { concurrent: false }, () => {
   for (const [sig, code] of [

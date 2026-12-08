@@ -5,6 +5,7 @@ import { beforeAll, expect } from 'vitest';
 import { exec, launch, type Launched, type Run } from '../support/exec';
 import { addFile, extPath, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { ROOT_USER } from '../support/plants';
+import { killGroupIfOurs } from '../support/procs';
 import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
@@ -162,7 +163,7 @@ const points = (kind: 'install' | 'upgrade' | 'uninstall'): Point[] => [
 // a watcher process that kills the run's process group at its point, polling with the shell's
 // own test so the kill never waits on the test's event loop; spawned before the test awaits
 const watcher = (script: string, args: string[]): ChildProcess => spawn('/bin/sh', ['-c', script, 'sh', ...args], { stdio: 'ignore' });
-const KILL = 'kill -s KILL -- "-$2"';
+const KILL = killGroupIfOurs('$2');
 // the point's delay, in hundredths of a second (the matrix names milliseconds 0, 2, 6, and 8)
 const pause = (delay: number | undefined): string => (delay === undefined || delay === 0 ? '' : `sleep "0.0${String(delay).padStart(2, '0')}"; `);
 const whenPlan = (stageDir: string, delay: number, pgid: number): ChildProcess =>

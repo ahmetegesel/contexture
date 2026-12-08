@@ -9,6 +9,7 @@ import { FIXTURE_PLACE, lockPath, namespaceLock } from '../support/drawer';
 import { exec, launch, type Run } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
 import { ROOT_USER } from '../support/plants';
+import { killGroupIfOurs } from '../support/procs';
 import { fresh, seed } from '../support/snapshot';
 import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { type Action, batchPayload, store } from '../support/store';
@@ -91,7 +92,7 @@ type Point = { records: number } | { action: number } | { last: number };
 // has stood and then gone, polling with the shell's own test so the kill never waits on the
 // test's event loop; spawned before the test awaits anything, so it sees the file appear
 const killWhenGone = (dir: string, pattern: string, pgid: number | undefined): ChildProcess =>
-  spawn('/bin/sh', ['-c', 'v=; until [ -n "$v" ]; do for f in "$1"/$2; do [ -e "$f" ] && v=$f; done; done; while [ -e "$v" ]; do :; done; kill -s KILL -- "-$3"', 'sh', dir, pattern, String(pgid)], { stdio: 'ignore' });
+  spawn('/bin/sh', ['-c', `v=; until [ -n "$v" ]; do for f in "$1"/$2; do [ -e "$f" ] && v=$f; done; done; while [ -e "$v" ]; do :; done; ${killGroupIfOurs('$3')}`, 'sh', dir, pattern, String(pgid)], { stdio: 'ignore' });
 
 // action k took effect once its staged value left the stage (a put) or its key's file is gone
 // (a delete): the folder and the name pattern a watcher polls
