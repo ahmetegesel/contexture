@@ -191,17 +191,28 @@ fn a_folder_denied_write_reads_unwritable() {
     let b = sys::os_bytes(w.as_os_str());
     assert!(sys::writable(&b));
     // the inherited allow from the parent temp folder would answer the access check before the
-    // deny on some hosts, so the case leaves the deny as the folder's only ACE
-    let user = std::env::var("USERNAME").unwrap_or_else(|_| "Everyone".to_string());
-    let deny = format!("{user}:(W)");
+    // deny on some hosts, so the case leaves one deny for every token as the folder's only ACE
     let o = Command::new("icacls")
-        .args([w.to_str().unwrap(), "/inheritance:r", "/deny", &deny])
+        .args([
+            w.to_str().unwrap(),
+            "/inheritance:r",
+            "/deny",
+            "*S-1-1-0:(W)",
+        ])
         .output()
         .unwrap();
     let said = String::from_utf8_lossy(&o.stdout);
     assert!(o.status.success(), "{said}");
-    assert!(!said.contains("Failed processing 1"), "{said}");
-    assert!(!sys::writable(&b), "a denied write is not writable");
+    assert!(said.contains("Successfully processed 1 file"), "{said}");
+    let acl = Command::new("icacls")
+        .arg(w.to_str().unwrap())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    assert!(
+        !sys::writable(&b),
+        "a denied write is not writable\n{said}\n{acl}"
+    );
 }
 
 #[test]
