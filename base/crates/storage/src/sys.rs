@@ -224,6 +224,8 @@ fn access(p: &[u8], mode: i32) -> bool {
 #[cfg(windows)]
 const FILE_ADD_FILE: u32 = 0x0000_0002;
 #[cfg(windows)]
+const GENERIC_WRITE: u32 = 0x4000_0000;
+#[cfg(windows)]
 const FILE_SHARE_ALL: u32 = 0x0000_0007;
 #[cfg(windows)]
 const OPEN_EXISTING: u32 = 3;
@@ -279,6 +281,38 @@ fn writable_dir(p: &[u8]) -> bool {
     true
 }
 
+/// Whether a file grants a write without writing it: opened asking for write access, then closed.
+#[cfg(windows)]
+fn writable_file(p: &[u8]) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = path_of(p)
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: wide is a NUL terminated path that outlives the call; a null or invalid handle is
+    // checked before CloseHandle runs
+    let h = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            GENERIC_WRITE,
+            FILE_SHARE_ALL,
+            std::ptr::null_mut(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        )
+    };
+    if h.is_null() || h == INVALID_HANDLE_VALUE {
+        return false;
+    }
+    // SAFETY: h is the valid handle just opened and is closed once here
+    unsafe {
+        CloseHandle(h);
+    }
+    true
+}
+
 /// test -w off unix: a folder asked for the add-file right, a file opened for write and closed,
 /// so a read-only folder reads unwritable instead of merely existing.
 #[cfg(windows)]
@@ -290,7 +324,7 @@ fn access(p: &[u8], mode: i32) -> bool {
         return writable_dir(p);
     }
     if is_file(p) {
-        return fs::OpenOptions::new().write(true).open(path_of(p)).is_ok();
+        return writable_file(p);
     }
     false
 }
