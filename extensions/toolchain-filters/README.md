@@ -2,7 +2,7 @@
 
 The toolchain-filters extension packages ecosystem-specific output filters for common test runners and compilers.
 
-Contexture's core ships with low-risk filters for Git unified diffs (`diff.awk`), directory listings (`list.awk`), and generic logs (`log.awk`), built into the binary and answered in process. This extension adds a menu of modular filters for developer toolchains, without adding external dependencies or maintenance burden to Contexture core.
+Contexture's core ships with low-risk filters for Git unified diffs (`diff`), directory listings (`list`), and generic logs (`log`), built into the binary and answered in process. This extension adds a menu of modular filters for developer toolchains, without adding external dependencies or maintenance burden to Contexture core. One Rust binary carries all five filters, selected by a mode argument; the installer copies the matching prebuilt binary for the host platform.
 
 ## Investigate Before Adopting
 
@@ -12,11 +12,11 @@ This extension is a menu, not a bundle. A filter earns its place only when the w
 2. Match each command group against the menu below, by the streams it emits and the stack it serves.
 3. Adopt only the matching subset. A filter for a stream the workspace never emits is dead weight: it joins every discovery scan and claims a command identity in every runner selection.
 
-The investigation that produced this menu is the worked example: a multi-project workspace of Astro, Nuxt, React Router, GraphQL, and Flutter projects kept the core filters plus `pytest`, adapted `vitest` and `compiler-errors` to its real stream shapes, and marked `cargo-test` and `go-test` for retirement because no Rust or Go code existed there, a workspace-local act rather than a base change. The base keeps all eight filters; the adopted subset is each workspace's own verdict.
+The investigation that produced this menu is the worked example: a multi-project workspace of Astro, Nuxt, React Router, GraphQL, and Flutter projects kept the core filters plus `pytest`, adapted `vitest` and `compiler-errors` to its real stream shapes, and marked `cargo-test` and `go-test` for retirement because no Rust or Go code existed there, a workspace-local act rather than a base change. The menu keeps all five filters; the adopted subset is each workspace's own verdict.
 
 ## How Discovery Works
 
-`ctx run` answers the builtin filters (`diff`, `list`, `log`) first, in process; then it reads every module's `# filter: <name> <program>` lines and each filter's `filter-rules/<name>` file, the other modules by name. A module that declares no filter line contributes no filter.
+`ctx run` answers the builtin filters (`diff`, `list`, `log`) first, in process; then it reads every module's `# filter: <name> <program>` lines and each filter's `filter-rules/<name>` file, the other modules by name. A module that declares no filter line contributes no filter. This extension declares five lines that run one binary with a mode apiece (`bin/toolchain-filter cargo-test`, and so on), installed inside its module folder.
 
 - Runner mode (`ctx run <cmd>`) selects by command identity: the `command: <regex>` line of the filter's rules file is matched against the reconstructed command line (the basename of the command plus its arguments). First match wins, and two filters claiming one command raise a filter clash warning naming both and `run.filter-prefer`.
 - Stdin mode (`<cmd> | ctx run`) selects by stream signature: the `match: <regex>` line of the rules file is tested against a sample of the first 40 lines. The builtin `log` filter is the fallback.
@@ -38,11 +38,11 @@ When no specialized filter matches, `ctx run` falls back to the builtin `log` fi
 
 | Filter | Matches | Commands claimed | Served stack | Behavior |
 |---|---|---|---|---|
-| `cargo-test.awk` | `^running [0-9]+ test` | `cargo test` | Rust | Collapses passing tests into numeric counts; isolates failed tests and assertion traces. |
-| `compiler-errors.awk` | tsc terse `file(12,5): error TS2322:` and tsc pretty `file:12:5` heads, plus gcc and clang `file:12:5: error:` and the rustc `error[E0308]:` form | `tsc`, `gcc`, `clang` | TypeScript, C, C++, Rust | Caps diagnostic cascades at 20 errors with an elision notice; a non-zero exit with no parsed diagnostic emits a false-green notice alone. |
-| `go-test.awk` | `^=== RUN` | `go test` | Go | Collapses `--- PASS` lines; preserves `--- FAIL` traces and package status. |
-| `pytest.awk` | `^=+ test session starts =+` or `collected [0-9]+ item` | `pytest`, `python -m pytest`, `python3 -m pytest` | Python | Collapses passed tests and quiet progress lines; isolates failures, XPASS, and XFAIL; keeps the final counters. |
-| `vitest.awk` | vitest and jest markers (`✓`, `❯`, `×`, `↓`, `PASS`, `FAIL`, `Test Files`, `Tests`) | `vitest`, `jest`, `npx vitest`, `npx jest` | JavaScript, TypeScript | Collapses passing suites and specs; isolates failing suites and cases with their details verbatim. |
+| `cargo-test` | `^running [0-9]+ test` | `cargo test` | Rust | Collapses passing tests into numeric counts; isolates failed tests and assertion traces. |
+| `compiler-errors` | tsc terse `file(12,5): error TS2322:` and tsc pretty `file:12:5` heads, plus gcc and clang `file:12:5: error:` and the rustc `error[E0308]:` form | `tsc`, `gcc`, `clang` | TypeScript, C, C++, Rust | Caps diagnostic cascades at 20 errors with an elision notice; a non-zero exit with no parsed diagnostic emits a false-green notice alone. |
+| `go-test` | `^=== RUN` | `go test` | Go | Collapses `--- PASS` lines; preserves `--- FAIL` traces and package status. |
+| `pytest` | `^=+ test session starts =+` or `collected [0-9]+ item` | `pytest`, `python -m pytest`, `python3 -m pytest` | Python | Collapses passed tests and quiet progress lines; isolates failures, XPASS, and XFAIL; keeps the final counters. |
+| `vitest` | vitest and jest markers (`✓`, `❯`, `×`, `↓`, `PASS`, `FAIL`, `Test Files`, `Tests`) | `vitest`, `jest`, `npx vitest`, `npx jest` | JavaScript, TypeScript | Collapses passing suites and specs; isolates failing suites and cases with their details verbatim. |
 
 Each filter's `filter-rules/<name>` file carries the exact `match:` and `command:` regexes; the table states what they target.
 
@@ -56,22 +56,22 @@ ctx extension install toolchain-filters
 
 The install lands the module at
 `.contexture/extensions/modules/toolchain-filters/` with its module manifest,
-its `filters/` programs, and its `filter-rules/` selection files, where
-`ctx run` discovers the declarations. The installed module is
-workspace-owned: remove the filters the inventory did not match, because each
-one joins the discovery scan and can claim a command identity. To adopt a
-single filter without the pack, copy its program and rules into a workspace
-module and declare the filter line there:
+its `bin/toolchain-filter` program, and its `filter-rules/` selection files,
+where `ctx run` discovers the declarations. The installed module is
+workspace-owned: remove the filter lines the inventory did not match, because
+each one joins the discovery scan and can claim a command identity. To adopt a
+single filter without the pack, copy the program and its rules into a
+workspace module and declare the one filter line there:
 
 ```sh
-mkdir -p .contexture/modules/my-filters/filters .contexture/modules/my-filters/filter-rules
-cp .contexture/catalog/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filters/vitest.awk .contexture/modules/my-filters/filters/
-cp .contexture/catalog/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filter-rules/vitest .contexture/modules/my-filters/filter-rules/
-printf '# filter: vitest awk -f {module}/filters/vitest.awk\n' > .contexture/modules/my-filters/module
-chmod +x .contexture/modules/my-filters/filters/vitest.awk
+mkdir -p .contexture/modules/my-filters/bin .contexture/modules/my-filters/filter-rules
+cp .contexture/extensions/modules/toolchain-filters/bin/toolchain-filter .contexture/modules/my-filters/bin/
+cp .contexture/extensions/modules/toolchain-filters/filter-rules/vitest .contexture/modules/my-filters/filter-rules/
+printf '# filter: vitest bin/toolchain-filter vitest\n' > .contexture/modules/my-filters/module
+chmod +x .contexture/modules/my-filters/bin/toolchain-filter
 ```
 
-The filters' test material stays upstream, under `extensions/toolchain-filters/tests/`: the upstream harness pins the extension's filters, and the adopted copies are byte-identical, so they are pinned too. A workspace carries no test material: the `tests/` folder lives with the extension, is never copied, and the upstream runner may invoke it.
+The filters' test material stays upstream, under `extensions/toolchain-filters/tests/`: the upstream harness pins the extension's filters, and an adopted copy runs the same binary, so the pairs pin it too. A workspace carries no test material: the `tests/` folder lives with the extension, is never copied, and the upstream runner may invoke it.
 
 ## Tests
 
@@ -89,26 +89,29 @@ bun run test:filters
 bun run test:toolchain-filters
 ```
 
-Each test pipes an input through the runner (`ctx run --filter=<filter>`) of a sandbox staged from `base/` and byte-compares the output with the expected file, failing at the first differing offset. Extension cases stage the extension's own module tree into the sandbox's extension root, its installed layout, rather than installing it into the workspace. The presence check fails when a filter carries no fixture pair, so a new filter is not done until it has one. Mechanics cases pin the runner itself: the ANSI strip, command identity in runner mode, the notice-only false-green output, and the recovery fallback to raw.
+The extension's own harness builds the crate (`cargo test --manifest-path extensions/toolchain-filters/rust/Cargo.toml`) and every case pipes an input through the built binary with the same environment the engine gives a filter. The vitest project stages the extension's own module tree and the built host binary into the sandbox's extension root, its installed layout, and pipes each input through the runner (`ctx run --filter=<filter>`), byte-comparing the output with the expected file and failing at the first differing offset. The presence check fails when a filter carries no fixture pair, so a new filter is not done until it has one. Mechanics cases pin the runner itself: the ANSI strip, command identity in runner mode, and the notice-only false-green output.
 
 ## Writing Custom Filters
 
-1. Create `.contexture/extensions/modules/toolchain-filters/filters/<your-tool>.awk` and write `.contexture/extensions/modules/toolchain-filters/filter-rules/<your-tool>`.
-2. Add `match: <regex>` for the stdin signature and `command: <regex>` for runner identity to the rules file, and declare the filter in the module manifest: `# filter: <your-tool> awk -f {module}/filters/<your-tool>.awk`.
-3. Add the optional rules: `stream: merged` (merge the command's stderr into the filtered stream, for compiler-style tools whose diagnostics land on stderr), `format-only: <why>` (declare marker-less reductions as layout, not lost content).
-4. Buffer lines and process them in the `END` block.
+A filter is any declared program that reads the captured output on stdin, sees the command's exit code in `COMPACT_EXIT`, and writes the shortened output on stdout. This pack's five filters are modes of the one Rust binary; a new mode is one function in the crate plus a fixture pair.
+
+1. Add the mode to `rust/src/main.rs` and its name to `MODES`.
+2. Create `.contexture/extensions/modules/toolchain-filters/filter-rules/<your-tool>`.
+3. Add `match: <regex>` for the stdin signature and `command: <regex>` for runner identity to the rules file, and declare the filter in the module manifest: `# filter: <your-tool> bin/toolchain-filter <your-tool>`.
+4. Add the optional rules: `stream: merged` (merge the command's stderr into the filtered stream, for compiler-style tools whose diagnostics land on stderr), `format-only: <why>` (declare marker-less reductions as layout, not lost content).
 5. Keep the fail-safe fallback: if output would be empty or larger than the input, print the input lines unchanged; the engine treats an output identical to the captured stdout like an empty or grown one and hands back the exact copy.
 6. Emit a notice when truncating: a marker line carrying one of `collapsed`, `elided`, `repeated`, `capped`, or a `COMPACT_DISABLE` recovery pointer; a shrink with no notice falls back to raw.
-7. Add a fixture pair under the matching tests folder (`tests/filters/pairs/` for a core filter, `extensions/toolchain-filters/tests/` for a extension filter) and run the tests.
+7. Add a fixture pair under the extension's `tests/` folder and run both test commands.
 
-### Authoring Gotchas
+### Rules File Gotchas
 
-- **Multibyte markers need literal alternation.** On macOS one-true-awk a bracket class holding multibyte characters matches one byte per member, so `[✓❯×↓]` can never complete and a required trailing space after the class can never match. Write `(✓|❯|×|↓)` instead. The vitest filter's marker branches were dead for exactly this reason before the adaptation.
-- **Directive regexes travel verbatim.** The runner reads a rules line and passes it to awk through the environment, so backslash escapes (`\(`, `\[`) reach the regex intact. Keep each directive on a single line: one key per line, and a repeated key refuses.
+- **One key per line.** The runner reads the rules as a declaration; a repeated key refuses, and a directive stays on one line.
+- **Regexes travel verbatim.** The runner matches the `command:` and `match:` lines itself, so keep backslash escapes (`\(`, `\[`) exactly as the regex needs them.
+- **Selection is the contract.** A broad `command:` claims a command identity for every run in the workspace; keep it as exact as the tool's invocations.
 
 ## Needs
 
-None beyond the base: every filter is a plain awk program, and the runner (`ctx run`) and its guards ship with the convention. No installs and no external tools: the filters receive the command's stream, not its toolchain.
+None beyond the base: a released copy carries one prebuilt Rust binary per released platform, and the installer copies the matching one; a source folder built here holds only the triples built here, so build the host file into `rust/dist/<triple>` first (rust/README) when installing from a checkout. Building the crate needs cargo; an adopter does not. The filters receive the command's stream, not its toolchain.
 
 ## Contributing
 

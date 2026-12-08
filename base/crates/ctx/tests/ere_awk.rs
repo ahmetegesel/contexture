@@ -26,8 +26,10 @@ fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {
     v
 }
 
-/// Every shipped filter file: each plugin module's. The run module's three are the binary's
-/// table, their patterns read from `run_filters::streams` beside these.
+/// Every shipped filter's rules file: each extension module's `filter-rules/<name>`. The
+/// program's language is not this test's concern; the rules carry the selection patterns the run
+/// engine reads. The run module's three are the binary's table, their patterns read from
+/// `run_filters::streams` beside these.
 fn shipped_filters() -> Vec<PathBuf> {
     let r = repo();
     let mut v = Vec::new();
@@ -43,7 +45,12 @@ fn shipped_filters() -> Vec<PathBuf> {
             .unwrap_or_default();
         ms.sort();
         for m in ms {
-            v.extend(files(&m.join("filters"), "awk"));
+            let mut rs: Vec<PathBuf> = std::fs::read_dir(m.join("filter-rules"))
+                .map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+                .unwrap_or_default();
+            rs.retain(|f| f.is_file());
+            rs.sort();
+            v.extend(rs);
         }
     }
     v
@@ -59,17 +66,9 @@ fn builtin_patterns() -> Vec<Vec<u8>> {
         .collect()
 }
 
-fn patterns(filter: &Path) -> Vec<Vec<u8>> {
-    let name = filter
-        .file_stem()
-        .unwrap_or_else(|| std::ffi::OsStr::new(""));
-    let rules = filter
-        .parent()
-        .and_then(Path::parent)
-        .map(|module| module.join("filter-rules").join(name))
-        .filter(|p| p.is_file());
-    let Some(path) = rules else { return Vec::new() };
-    std::fs::read(path)
+/// The selection patterns a filter's rules file declares, its `command:` and `match:` lines.
+fn patterns(rules: &Path) -> Vec<Vec<u8>> {
+    std::fs::read(rules)
         .unwrap_or_default()
         .split(|&c| c == b'\n')
         .filter_map(|l| {
@@ -145,8 +144,8 @@ fn shipped_corpus() -> Vec<Vec<u8>> {
     let mut inputs = files(&r.join("tests/filters/pairs"), "in");
     inputs.extend(files(&r.join("tests/filters/mechanics"), "in"));
     for dir in [
-        "extensions/toolchain-filters/tests/pairs",
-        "extensions/toolchain-filters/tests/fixtures",
+        "extensions/toolchain-filters/tests",
+        "extensions/toolchain-filters/tests/mechanics",
     ] {
         inputs.extend(files(&r.join(dir), "in"));
     }

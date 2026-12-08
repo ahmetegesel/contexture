@@ -145,7 +145,7 @@ describe.concurrent('the real package manifests', () => {
     'docs-discipline': ['sh', 'awk'],
     'ast-doc-graph': ['bash', 'sqlite3 >=3.34 (--version)'],
     git: ['git'],
-    'toolchain-filters': ['awk'],
+    'toolchain-filters': [],
     'starter-rhythms': [],
   };
 

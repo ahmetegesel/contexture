@@ -294,6 +294,62 @@ describe.concurrent('ctx extension check: a pass, the static failures, and the l
     }
   });
 
+  it('[the-engine-r22] a filter program a host # binary: line installs passes declared files and needs, and another triple may be absent', async () => {
+    const sb = sandbox('check-binary-install');
+    const work = join(sb, 'work');
+    mkdirSync(work);
+    const dir = await make(sb);
+    addModuleLine(dir, 'notes', '# filter: sample bin/toolchain-filter');
+    const manifest = readFileSync(join(dir, 'manifest'), 'utf8');
+    put(join(dir, 'manifest'), `${manifest}# binary: modules/notes/bin/toolchain-filter ${HOST_TRIPLE} dist/toolchain-filter\n# binary: modules/notes/bin/toolchain-filter ${OTHER_TRIPLE} dist/other-toolchain-filter\n`);
+    put(join(dir, 'dist/toolchain-filter'), '#!/bin/sh\ncat\n', 0o755);
+    const r = await verb(sb, work, ['check', './notes']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain('pass declared files');
+    expect(r.stdout).toContain('pass needs and binaries');
+    expect(r.stdout).toContain('pass filter sample');
+    expect(r.stdout).toContain(PASS_LINE(12));
+  });
+
+  it('[the-engine-r22] a command program a host # binary: line installs passes declared files, the shape the docs and graph ports carry', async () => {
+    const sb = sandbox('check-binary-command');
+    const work = join(sb, 'work');
+    mkdirSync(work);
+    const dir = await make(sb);
+    const module = join(dir, '.contexture/extensions/modules/notes/module');
+    put(module, readFileSync(module, 'utf8').replace('# command: hello scripts/hello', '# command: hello bin/docs'));
+    const manifest = readFileSync(join(dir, 'manifest'), 'utf8');
+    put(join(dir, 'manifest'), `${manifest}# binary: modules/notes/bin/docs ${HOST_TRIPLE} dist/docs\n`);
+    put(join(dir, 'dist/docs'), '#!/bin/sh\nexit 0\n', 0o755);
+    const r = await verb(sb, work, ['check', './notes']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain('pass declared files');
+    expect(r.stdout).toContain('pass command help');
+    expect(r.stdout).toContain(PASS_LINE(12));
+  });
+
+  it('[the-engine-r22] the declared files row still fails a binary-installed filter without its host line, and the needs row still fails its host source', async () => {
+    const sb = sandbox('check-binary-plant');
+    const work = join(sb, 'work');
+    mkdirSync(work);
+    const dir = await make(sb);
+    addModuleLine(dir, 'notes', '# filter: sample bin/toolchain-filter');
+    const manifest = readFileSync(join(dir, 'manifest'), 'utf8');
+    put(join(dir, 'manifest'), `${manifest}# binary: modules/notes/bin/toolchain-filter ${OTHER_TRIPLE} dist/other-toolchain-filter\n`);
+    put(join(dir, 'dist/toolchain-filter'), '#!/bin/sh\ncat\n', 0o755);
+    const without = await verb(sb, work, ['check', './notes']);
+    expect(without.code).toBe(1);
+    expect(without.stdout).toContain("fail declared files: the filter 'sample' names 'bin/toolchain-filter', which is absent");
+    expect(without.stdout).toContain(`the extension ships no binary for ${HOST_TRIPLE}`);
+    put(join(dir, 'manifest'), `${manifest}# binary: modules/notes/bin/toolchain-filter ${HOST_TRIPLE} dist/toolchain-filter\n`);
+    rmSync(join(dir, 'dist/toolchain-filter'));
+    const nofile = await verb(sb, work, ['check', './notes']);
+    expect(nofile.code).toBe(1);
+    expect(nofile.stdout).toContain('pass declared files');
+    expect(nofile.stdout).toContain("the binary file 'dist/toolchain-filter' is missing from the extension folder");
+    expect(nofile.stdout).toContain('extension check: ./notes: fail (1 of 5 checks)');
+  });
+
   it('[the-engine-r22] a data file name Windows cannot store warns rather than refuses: a root, a namespace, and a suffix', async () => {
     const sb = sandbox('check-win-warn');
     const work = join(sb, 'work');
