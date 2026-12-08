@@ -528,6 +528,96 @@ pub fn alive_since(pid: &[u8], file: &[u8]) -> bool {
     p <= f + REUSE_SLACK_100NS
 }
 
+/// A lock holder's process start time in FILETIME units, none when the pid names no process
+/// this user may query.
+#[cfg(windows)]
+pub fn start_token(pid: &[u8]) -> Option<u64> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    let n = std::str::from_utf8(pid).ok()?.parse::<u32>().ok()?;
+    // SAFETY: OpenProcess reads the process table; a null handle is checked before use
+    let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, n) };
+    if h.is_null() {
+        return None;
+    }
+    let mut created = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let mut exited = created;
+    let mut kernel = created;
+    let mut user = created;
+    // SAFETY: the handle is live and the four records are writable
+    let read =
+        unsafe { GetProcessTimes(h, &mut created, &mut exited, &mut kernel, &mut user) != 0 };
+    // SAFETY: the handle is live and was checked above
+    unsafe {
+        CloseHandle(h);
+    }
+    read.then_some(((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64)
+}
+
+/// This process's start time in FILETIME units, none when the host will not tell it.
+#[cfg(windows)]
+pub fn own_start_token() -> Option<u64> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    let mut created = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let mut exited = created;
+    let mut kernel = created;
+    let mut user = created;
+    // SAFETY: GetCurrentProcess returns the calling process's pseudo handle, with no failure
+    let current = unsafe { GetCurrentProcess() };
+    // SAFETY: the pseudo handle is always the calling process's; the four records are writable
+    let read =
+        unsafe { GetProcessTimes(current, &mut created, &mut exited, &mut kernel, &mut user) != 0 };
+    read.then_some(((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64)
+}
+
+/// The start time a lock's file names, none when it names none or the write was torn.
+#[cfg(windows)]
+fn start_token_held(file: &[u8]) -> Option<u64> {
+    let b = fs::read(path_of(file)).ok()?;
+    std::str::from_utf8(b.strip_suffix(b"\n")?)
+        .ok()?
+        .parse::<u64>()
+        .ok()
+}
+
+/// A lock holder's start time off Windows: the lock carries none, so there is none to read.
+#[cfg(not(windows))]
+pub fn start_token(_pid: &[u8]) -> Option<u64> {
+    None
+}
+
+/// This process's start time off Windows: the lock carries none.
+#[cfg(not(windows))]
+pub fn own_start_token() -> Option<u64> {
+    None
+}
+
+/// Whether the pid names the live process that holds the lock: the plain liveness, and on
+/// Windows the holder's process start time against the lock's `start` file, so a pid another
+/// process reused never holds the lock. A lock carrying no start file (an older writer's, or
+/// one whose start write was torn) keeps the five second reuse rule of [`alive_since`].
+pub fn alive_lock(pid: &[u8], lock: &[u8]) -> bool {
+    #[cfg(windows)]
+    {
+        if let Some(token) = start_token_held(&q(&[lock, b"/start"])) {
+            return match start_token(pid) {
+                Some(live) => live == token,
+                None => alive_since(pid, &q(&[lock, b"/pid"])),
+            };
+        }
+    }
+    alive_since(pid, &q(&[lock, b"/pid"]))
+}
+
 /// A file's modified time in FILETIME units (100 ns since 1601), none when it cannot be read.
 #[cfg(windows)]
 fn file_time(file: &[u8]) -> Option<u64> {

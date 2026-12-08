@@ -6,7 +6,7 @@
 
 use std::fs;
 
-use crate::sys::{alive_since, is_dir, path_of, q, remove_tree};
+use crate::sys::{alive_lock, is_dir, own_start_token, path_of, q, remove_tree};
 
 /// The contract's wait: 600 polls 0.1 s apart.
 pub const POLLS: usize = 600;
@@ -77,6 +77,11 @@ fn make(lock: &[u8], pid: &[u8]) -> Result<Step, Fail> {
         remove_tree(lock);
         return Err(Fail::HolderPid);
     }
+    // The holder's start time, written last and newline ended, so a waiter tells a reused pid
+    // from the holder; a torn or absent write is no token, and the pid file's own time decides.
+    if let Some(token) = own_start_token() {
+        let _ = fs::write(path_of(&q(&[lock, b"/start"])), format!("{token}\n"));
+    }
     Ok(Step::Held)
 }
 
@@ -98,7 +103,7 @@ fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
             }
             *miss = 0;
             remove_tree(lock);
-        } else if alive_since(&p, &q(&[lock, b"/pid"])) {
+        } else if alive_lock(&p, lock) {
             *miss = 0;
             return Ok(Step::Busy);
         } else {
@@ -237,6 +242,23 @@ mod tests {
             super::attempt(&lock, &mine, &mut miss),
             Ok(super::Step::Held)
         ));
+        assert_eq!(holder(&lock), mine);
+        release(&lock, &mine);
+        let _ = remove_tree(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_lock_a_reused_pid_took_with_a_foreign_start_token_is_taken_over() {
+        let dir = scratch("reuse");
+        let lock = q(&[&dir, b"/store-reuse.lock"]);
+        let mine = std::process::id().to_string().into_bytes();
+        assert!(std::fs::create_dir(path_of(&lock)).is_ok());
+        assert!(std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[&mine, b"\n"])).is_ok());
+        // this process is live, but the start time is not its own: the lock names a pid another
+        // writer took after the lock was written
+        assert!(std::fs::write(path_of(&q(&[&lock, b"/start"])), b"0\n").is_ok());
+        assert_eq!(take(&lock, &mine), Ok(()));
         assert_eq!(holder(&lock), mine);
         release(&lock, &mine);
         let _ = remove_tree(&dir);

@@ -74,6 +74,11 @@ export function holdLock(sb: string, lock: string, holder: Holder, pid?: number)
   const dir = lockPath(sb, lock);
   mkdirSync(dir, { recursive: true });
   if (holder !== 'pidless') writeFileSync(join(dir, 'pid'), `${holder === 'live' ? process.pid : (pid ?? exitedPid())}\n`);
+  // A dead plant names no process's start time: the token keeps a pid another process took
+  // after the plant from reading live, and a live or pid-less plant carries none, so the
+  // product's pid rule alone decides it
+  if (holder === 'dead') writeFileSync(join(dir, 'start'), '0\n');
+  else rmSync(join(dir, 'start'), { force: true });
   return () => rmSync(dir, { recursive: true, force: true });
 }
 
