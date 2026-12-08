@@ -250,7 +250,7 @@ fn own_state(target: &[u8]) -> Option<i32> {
         return Some(invalid(&q(&[
             b"the .contexture entry at ",
             target,
-            b" is a symbolic link; initialize a folder without one",
+            b" is a symbolic link or a junction; initialize a folder without one",
         ])));
     }
     if present(&dot) && !is_dir(&dot) {
@@ -299,7 +299,7 @@ fn own_state(target: &[u8]) -> Option<i32> {
         return Some(invalid(&q(&[
             b"the .contexture/tmp entry at ",
             target,
-            b" is not a directory (a symbolic link or a file); replace it with a directory, then retry",
+            b" is not a directory (a symbolic link, a junction, or a file); replace it with a directory, then retry",
         ])));
     }
     if is_dir(&dot) {
@@ -330,7 +330,7 @@ fn own_state(target: &[u8]) -> Option<i32> {
                 target,
                 b"/",
                 shared,
-                b" is a symbolic link; replace it with a regular file, then retry",
+                b" is a symbolic link or a junction; replace it with a regular file, then retry",
             ])));
         }
     }

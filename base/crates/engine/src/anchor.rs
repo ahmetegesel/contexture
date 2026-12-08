@@ -8,6 +8,8 @@
 
 use std::fs;
 
+#[cfg(unix)]
+use ctx_storage::sys::is_file;
 use ctx_storage::sys::{
     is_dir, lstat, mkdir_p, os_bytes, path_of, placed, q, remove_tree, searchable,
 };
@@ -214,6 +216,10 @@ pub fn anchored(drawer: &[u8]) -> bool {
         if !anchor.is_absolute() {
             return false;
         }
+        let target = os_bytes(anchor.as_os_str());
+        if !is_file(&target) || !searchable(&target) {
+            return false;
+        }
         LINKS.iter().all(|&(rel, _, target)| {
             fs::read_link(path_of(&entry_at(drawer, rel)))
                 .is_ok_and(|t| os_bytes(t.as_os_str()) == entry_target(target))
@@ -263,7 +269,8 @@ pub fn repair_line(drawer: &[u8]) -> Option<Vec<u8>> {
         let usable = fs::read_link(path_of(&anchor))
             .ok()
             .map(|t| os_bytes(t.as_os_str()))
-            .is_some_and(|t| !t.is_empty() && searchable(&t));
+            .is_some_and(|t| !t.is_empty() && is_file(&t) && searchable(&t))
+            || (is_file(&anchor) && searchable(&anchor));
         if usable {
             return None;
         }
@@ -381,6 +388,42 @@ mod tests {
         assert!(
             repair_line(&drawer).is_some_and(|l| String::from_utf8_lossy(&l).contains("re-point"))
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_plain_runnable_anchor_is_not_refused() {
+        let (root, drawer, bin) = planted("plain-anchor");
+        write(&drawer, &bin, false).expect("the anchor writes");
+        let anchor = anchor_at(&drawer);
+        fs::remove_file(path_of(&anchor)).expect("the link is removable");
+        fs::copy(path_of(&bin), path_of(&anchor)).expect("the copy writes");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path_of(&anchor), fs::Permissions::from_mode(0o755))
+                .expect("the copy is executable");
+            assert!(link_shaped(&drawer));
+            assert!(!anchored(&drawer));
+        }
+        #[cfg(windows)]
+        {
+            assert!(anchored(&drawer));
+            assert!(!link_shaped(&drawer));
+        }
+        assert!(repair_line(&drawer).is_none());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_directory_at_the_anchor_is_refused() {
+        let (root, drawer, bin) = planted("dir-anchor");
+        write(&drawer, &bin, false).expect("the anchor writes");
+        let anchor = anchor_at(&drawer);
+        fs::remove_file(path_of(&anchor)).expect("the link is removable");
+        fs::create_dir(path_of(&anchor)).expect("the folder is creatable");
+        assert!(!anchored(&drawer));
+        assert!(repair_line(&drawer).is_some());
         let _ = fs::remove_dir_all(&root);
     }
 

@@ -154,6 +154,8 @@ fn root_grammar_over_drive_and_unc_roots() {
     assert_eq!(sys::bad_path(b"C:work"), Some(sys::BadPath::DriveRelative));
     assert_eq!(sys::enter(b"C:work"), None);
     assert_eq!(sys::enter(b"//./C:/x"), None);
+    assert_eq!(sys::enter(b"GlobalRoot/Device/HarddiskVolume1"), None);
+    assert_eq!(sys::enter(b"//??/C:/x"), None);
     assert_eq!(sys::decode_path(b"C:\\ws\\x"), b"C:/ws/x".to_vec());
     assert!(sys::writable(&b));
     assert!(!sys::writable(&sys::q(&[&b, b"/absent"])));

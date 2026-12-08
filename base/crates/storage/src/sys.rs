@@ -21,7 +21,15 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
 /// changes.
 #[cfg(windows)]
 pub fn os_bytes(s: &OsStr) -> Vec<u8> {
-    let b = s.as_encoded_bytes();
+    spell(s.as_encoded_bytes())
+}
+
+/// One path in the runtime's spelling, read from bytes: a verbatim prefix stripped, every
+/// backslash a slash, and the drive letter of a drive root uppercased. It never builds an
+/// [`OsStr`], so a configuration-sourced path can be decoded through it without first being
+/// trusted as encoded bytes; [`path_of`] keeps that trust for the runtime's own paths.
+#[cfg(windows)]
+fn spell(b: &[u8]) -> Vec<u8> {
     let b = if let Some(rest) = b.strip_prefix(b"\\\\?\\UNC\\") {
         [&b"//"[..], rest].concat()
     } else {
@@ -38,18 +46,20 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
 }
 
 /// A path read from data (the workspace configuration, a stored source) as the one spelling
-/// reads it: unix keeps its bytes, and Windows applies [`os_bytes`], so a backslash spelling of a
-/// drive path compares and installs as the same folder the CLI would enter.
+/// reads it: unix keeps its bytes; Windows applies the one spelling with a malformed byte
+/// replaced, so a backslash spelling of a drive path compares and installs as the same folder the
+/// CLI would enter and the decoded text is always valid.
 pub fn decode_path(p: &[u8]) -> Vec<u8> {
-    #[cfg(unix)]
-    {
-        p.to_vec()
-    }
     #[cfg(windows)]
     {
-        os_bytes(path_of(p).as_os_str())
+        // A configuration file is text, but a malformed byte must never reach the unchecked
+        // conversion in path_of; the lossy form is valid UTF-8 and so valid encoded bytes.
+        match std::str::from_utf8(p) {
+            Ok(_) => spell(p),
+            Err(_) => spell(String::from_utf8_lossy(p).as_bytes()),
+        }
     }
-    #[cfg(not(any(unix, windows)))]
+    #[cfg(not(windows))]
     {
         p.to_vec()
     }
@@ -62,7 +72,7 @@ pub fn decode_path(p: &[u8]) -> Vec<u8> {
 pub enum BadPath {
     /// the drive letter and colon are followed by a name, never a separator (`C:work`)
     DriveRelative,
-    /// the path names a device (the dot-device and GLOBALROOT forms)
+    /// the path names a device (the dot-device, the ?? device prefix, and GLOBALROOT forms)
     Device,
 }
 
@@ -80,7 +90,7 @@ impl BadPath {
             BadPath::Device => q(&[
                 b"the path ",
                 p,
-                b" names a device; a workspace path names a drive or a UNC share, never the dot-device or GLOBALROOT form",
+                b" names a device; a workspace path names a drive or a UNC share, never the dot-device, the ?? device prefix, or GLOBALROOT form",
             ]),
         }
     }
@@ -109,11 +119,16 @@ pub fn bad_path(p: &[u8]) -> Option<BadPath> {
     let device = p.starts_with(b"//./")
         || p == b"//."
         || p.starts_with(b"//?/")
-        || p == b"GLOBALROOT"
-        || p.starts_with(b"GLOBALROOT/")
-        || p == b"globalroot"
-        || p.starts_with(b"globalroot/");
+        || p.starts_with(b"//??/")
+        || p.starts_with(b"/??/")
+        || p.eq_ignore_ascii_case(b"GLOBALROOT")
+        || starts_ci(p, b"GLOBALROOT/");
     device.then_some(BadPath::Device)
+}
+
+/// Whether the bytes open with the prefix, ignoring ASCII case.
+fn starts_ci(p: &[u8], prefix: &[u8]) -> bool {
+    p.len() >= prefix.len() && p[..prefix.len()].eq_ignore_ascii_case(prefix)
 }
 
 /// The longest workspace path a child can start in on Windows: MAX_PATH holds 260 characters with
@@ -149,8 +164,9 @@ pub fn path_of(b: &[u8]) -> PathBuf {
 /// conversion std documents as sound for them.
 #[cfg(windows)]
 pub fn path_of(b: &[u8]) -> PathBuf {
-    // SAFETY: the bytes are os_bytes output or ASCII, the documented sound input of
-    // from_encoded_bytes_unchecked; std accepts the slashes and adds the long path prefix itself
+    // SAFETY: the bytes are os_bytes output, decode_path output (valid UTF-8), or ASCII, the
+    // documented sound input of from_encoded_bytes_unchecked; std accepts the slashes and adds
+    // the long path prefix itself
     PathBuf::from(unsafe { OsStr::from_encoded_bytes_unchecked(b) })
 }
 
@@ -619,7 +635,14 @@ pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
 /// a folder that does not exist still has one spelling.
 #[cfg(not(unix))]
 fn same_path_spelling(a: &[u8], b: &[u8]) -> bool {
-    normalized_path(a) == normalized_path(b)
+    #[cfg(windows)]
+    {
+        eq_ci(&normalized_path(a), &normalized_path(b))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        normalized_path(a) == normalized_path(b)
+    }
 }
 
 #[cfg(not(unix))]
@@ -2074,7 +2097,16 @@ mod tests {
             Some(BadPath::Device)
         );
         assert_eq!(
+            super::bad_path(b"GlobalRoot/Device/HarddiskVolume1"),
+            Some(BadPath::Device)
+        );
+        assert_eq!(
             super::bad_path(b"//?/GLOBALROOT/Device/HarddiskVolume1"),
+            Some(BadPath::Device)
+        );
+        assert_eq!(super::bad_path(b"//??/C:/x"), Some(BadPath::Device));
+        assert_eq!(
+            super::bad_path(b"/??/GLOBALROOT/Device/HarddiskVolume1"),
             Some(BadPath::Device)
         );
         assert_eq!(super::bad_path(b"GLOBALROOTX"), None);
@@ -2127,6 +2159,10 @@ mod tests {
         {
             assert_eq!(super::decode_path(b"C:\\ws\\ext"), b"C:/ws/ext".to_vec());
             assert_eq!(super::decode_path(b"c:/ws"), b"C:/ws".to_vec());
+            // a malformed byte is replaced, so the result is valid encoded text
+            let decoded = super::decode_path(b"\xff\\x");
+            assert_eq!(decoded, vec![0xef, 0xbf, 0xbd, b'/', b'x']);
+            assert!(std::str::from_utf8(&decoded).is_ok());
         }
     }
 
@@ -2224,6 +2260,10 @@ mod tests {
         assert!(!super::same_dir(
             b"C:\\ctx-drawer-no-such-folder\\a",
             b"c:/ctx-drawer-no-such-folder/b"
+        ));
+        assert!(super::same_dir(
+            b"C:\\ctx-drawer-no-such-folder\\A",
+            b"c:/ctx-drawer-no-such-folder/a"
         ));
     }
 
