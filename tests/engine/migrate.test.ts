@@ -1264,6 +1264,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(first.stderr).toContain('stopped inside the format 0 step');
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state/shell-era'))).toBe(true);
     expect(existsSync(join(sb, '.contexture/ctx'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/ctx.exe'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/catalog'))).toBe(true);
     const second = await run(sb, ['migrate']);
     expect(second.code, second.stderr).toBe(0);
@@ -1311,6 +1312,6 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(r.stderr).toContain('.gitattributes holds the LF block');
     expect(r.stderr).toContain('begin line without its end line');
     expect(treeState(join(half, '.contexture'))).toBe(before);
-    expect(existsSync(join(half, '.contexture/ctx'))).toBe(true);
+    expect(existsSync(join(half, entryFile('.contexture/ctx')))).toBe(true);
   });
 });
