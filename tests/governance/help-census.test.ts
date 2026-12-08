@@ -14,8 +14,9 @@ import { kids } from './walk';
 
 const AWKHELP = join(ROOT, 'tests/governance/awkhelp.awk');
 const IDEAS = join(ROOT, '.contexture/modules/ideas');
-// the floor follows the nine write verb scripts deleted with the native write verbs alone: 58 fewer nine
-const FILE_FLOOR = 29;
+// the floor follows the nine write verb scripts deleted with the native write verbs, and the docs
+// module's eighteen verb wrappers, its two hook scripts and hooks/probe, retired with the binary
+const FILE_FLOOR = 11;
 const VERB_FLOOR = 23;
 const SUB_COUNT = 29;
 
@@ -180,12 +181,11 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
   });
 
   it('[the-engine-r7] a help arm planted in an extension module reads red under its extensions/ path', async () => {
-    const rel = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
+    const rel = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/scripts/probe-arm';
     const tree = sandbox('help-census-extension');
     const file = join(tree, rel);
     mkdirSync(dirname(file), { recursive: true });
-    cpSync(join(ROOT, rel), file);
-    appendFileSync(file, '  --help|-h) x ;;\n');
+    writeFileSync(file, '#!/bin/sh\ncase "$1" in\n  --help|-h) x ;;\nesac\n');
     const r = await census([file]);
     expect(arms(r.stdout, tree)).toEqual([`${rel}:   --help|-h) x ;;`]);
   });

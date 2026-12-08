@@ -185,8 +185,10 @@ describe.skipIf(real.need !== undefined && !PRERELEASE)(`the plugin versions on 
 
   it('[plugins-r11] the payload scripts, which inherit a part hook environment, name the extension folder only as a guard, a comment, quoted text, or a literal read', () => {
     const mentions = readers(ROOT).flatMap((f) => census(run(ROOT, 'show', `:${f}`)));
-    expect(mentions.length).toBeGreaterThan(0);
-    expect(mentions.filter((m) => m.kind === 'unread').map((m) => m.line)).toEqual([]);
+    // the docs shell programs were the last tracked payload scripts that read the extension
+    // folder; they retired with the binary, so no tracked script is left to census. A future
+    // shell payload is still caught by the unit cases below and by this walk.
+    expect(mentions).toEqual([]);
     expect(extras(ROOT, 'docs-discipline')).toEqual([]);
   });
 });
