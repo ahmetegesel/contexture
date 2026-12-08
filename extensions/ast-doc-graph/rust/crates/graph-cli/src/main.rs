@@ -1,23 +1,38 @@
 //! The ast-doc-graph binary. Phase 0 serves three commands: `index` writes the
 //! derived JSON store, `stats` reads it back, and `compare` runs the exact
-//! parity comparator against the TypeScript extractor's reference JSONL.
+//! parity comparator against the TypeScript extractor's reference JSONL. Phase 2
+//! adds the docs side: `docs-walk` lists the markdown fallback, `docs-read` answers
+//! through the installed docs module's read verb, and `docs-compare` checks the
+//! docs extractor against the oracle's docs, rules, and pitfalls JSONL.
 
 use std::collections::BTreeMap;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use graph::{compare, default_path, extract_graph, read, read_file_list, write, Graph};
+use graph::{
+    compare, compare_docs, default_path, discover_docs_module, extract_docs, extract_graph,
+    load_docs_reference, read, read_file_list, walk_corpus, write, DocsReader, Graph,
+};
 
 const USAGE: &str = "usage:
   ast-doc-graph index --root <root> [--db <path>] [--files <list>] [<file>...]
   ast-doc-graph stats [--root <root>] [--db <path>]
   ast-doc-graph compare --root <root> --symbols <reference-symbols.jsonl> --edges <reference-edges.jsonl> [--files <list>] [<file>...]
+  ast-doc-graph docs-walk --root <root> [<file>...]
+  ast-doc-graph docs-read --root <root> [--ctx <path>] [--module <name>] [--out <dir>]
+  ast-doc-graph docs-compare --root <root> [--docs-root <folder>] --docs <reference-docs.jsonl> --rules <reference-rules.jsonl> --pitfalls <reference-pitfalls.jsonl> [--files <list>] [<file>...]
 
 index extracts the named files and writes the derived JSON store.
 stats reads a store whole and prints its counts; with no --db or GRAPH_DB it reads
 the default store under --root, else the working folder.
 compare extracts the same files and checks every symbol field and edge exactly.
+docs-walk lists the markdown the walk mode reads: the repository's docs folder when
+it exists, else the repository root, the shell index's folders pruned.
+docs-read answers through the docs module's read verb: the hash list, and with --out
+each doc's exact bytes at its logical address under <out>/docs.
+docs-compare parses the docs files (the walk list when none are named) and checks
+every doc, rule, and pitfall field exactly.
 A file with a syntax error is never refused: it contributes the parser's
 recovered rows (none on a fatal error), with no diagnostic, as the compiler API
 extractor behaves.";
@@ -29,6 +44,13 @@ struct Options {
     files_list: Option<PathBuf>,
     symbols: Option<PathBuf>,
     edges: Option<PathBuf>,
+    docs: Option<PathBuf>,
+    rules: Option<PathBuf>,
+    pitfalls: Option<PathBuf>,
+    docs_root: Option<String>,
+    ctx: Option<PathBuf>,
+    module: Option<String>,
+    out: Option<PathBuf>,
     files: Vec<PathBuf>,
 }
 
@@ -51,6 +73,9 @@ fn main() -> ExitCode {
         "index" => index(rest),
         "stats" => stats(rest),
         "compare" => compare_command(rest),
+        "docs-walk" => docs_walk(rest),
+        "docs-read" => docs_read(rest),
+        "docs-compare" => docs_compare(rest),
         other => {
             eprintln!("ast-doc-graph: unknown command '{other}'");
             eprintln!("{USAGE}");
@@ -175,6 +200,166 @@ fn compare_command(args: &[String]) -> ExitCode {
     }
 }
 
+fn docs_walk(args: &[String]) -> ExitCode {
+    let options = match parse(args) {
+        Ok(options) => options,
+        Err(message) => return usage_error(&message),
+    };
+    let root = match root(&options) {
+        Ok(root) => root,
+        Err(message) => return usage_error(&message),
+    };
+    let files = match docs_files(&root, &options) {
+        Ok(files) => files,
+        Err(message) => return usage_error(&message),
+    };
+    println!("@docs_walk");
+    println!("  MODE: walk");
+    println!("  SOURCES: {}", files.len());
+    for file in &files {
+        println!("  FILE: {}", relative(&root, file));
+    }
+    ExitCode::SUCCESS
+}
+
+fn docs_read(args: &[String]) -> ExitCode {
+    let options = match parse(args) {
+        Ok(options) => options,
+        Err(message) => return usage_error(&message),
+    };
+    let root = match root(&options) {
+        Ok(root) => root,
+        Err(message) => return usage_error(&message),
+    };
+    let ctx = options
+        .ctx
+        .clone()
+        .or_else(|| env::var_os("CTX_BIN").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("ctx"));
+    let module = match &options.module {
+        Some(module) => module.clone(),
+        None => match discover_docs_module(&ctx, &root) {
+            Some(module) => module,
+            None => {
+                eprintln!("ast-doc-graph: no installed docs module answers help read");
+                return ExitCode::from(1);
+            }
+        },
+    };
+    let reader = DocsReader::new(&ctx, &module, &root);
+    let hashes = match reader.hashes() {
+        Ok(hashes) => hashes,
+        Err(error) => {
+            eprintln!("ast-doc-graph: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    println!("@docs_read");
+    println!("  MODE: read");
+    println!("  MODULE: {module}");
+    println!("  DOCS: {}", hashes.len());
+    if let Some(out) = &options.out {
+        let addresses = hashes
+            .iter()
+            .map(|hash| hash.address.clone())
+            .collect::<Vec<_>>();
+        let written = match reader.materialize(&addresses, out) {
+            Ok(written) => written,
+            Err(error) => {
+                eprintln!("ast-doc-graph: {error}");
+                return ExitCode::from(2);
+            }
+        };
+        println!("  MOUNT: {}", out.join("docs").display());
+        println!("  WRITTEN: {written}");
+    } else {
+        for hash in &hashes {
+            println!("  HASH: {}\t{}", hash.address, hash.sha256);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn docs_compare(args: &[String]) -> ExitCode {
+    let options = match parse(args) {
+        Ok(options) => options,
+        Err(message) => return usage_error(&message),
+    };
+    let root = match root(&options) {
+        Ok(root) => root,
+        Err(message) => return usage_error(&message),
+    };
+    let (Some(docs), Some(rules), Some(pitfalls)) = (
+        options.docs.clone(),
+        options.rules.clone(),
+        options.pitfalls.clone(),
+    ) else {
+        return usage_error("docs-compare needs --docs, --rules, and --pitfalls");
+    };
+    let docs_root = options
+        .docs_root
+        .clone()
+        .unwrap_or_else(|| "docs".to_string());
+    let files = match docs_files(&root, &options) {
+        Ok(files) => files,
+        Err(message) => return usage_error(&message),
+    };
+    let extraction = match extract_docs(&root, &files, &docs_root) {
+        Ok(extraction) => extraction,
+        Err(error) => {
+            eprintln!("ast-doc-graph: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    for (file, count) in &extraction.unitless {
+        let noun = if *count == 1 { "entry" } else { "entries" };
+        eprintln!(
+            "Warning: skipping {count} rule or pitfall {noun} before any @doc line in {file}"
+        );
+    }
+    let reference = match load_docs_reference(&docs, &rules, &pitfalls) {
+        Ok(reference) => reference,
+        Err(error) => {
+            eprintln!("ast-doc-graph: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let comparison = compare_docs(&reference, &extraction);
+    println!("@docs_compare");
+    for line in comparison.summary().lines() {
+        println!("  {line}");
+    }
+    if comparison.exact() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+/// The docs files a compare or walk reads: the named list, or the walk.
+fn docs_files(root: &Path, options: &Options) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    if let Some(list) = &options.files_list {
+        let names = read_file_list(list).map_err(|error| error.to_string())?;
+        files.extend(names.iter().map(|name| root.join(name)));
+    }
+    files.extend(options.files.iter().map(|file| {
+        if file.is_absolute() {
+            file.clone()
+        } else {
+            root.join(file)
+        }
+    }));
+    if files.is_empty() {
+        files = walk_corpus(root);
+    }
+    Ok(files)
+}
+
+fn relative(root: &Path, file: &Path) -> String {
+    graph::relative_path(root, file)
+}
+
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut options = Options::default();
     let mut index = 0;
@@ -210,6 +395,13 @@ fn set_option(options: &mut Options, name: &str, value: &str) -> Result<(), Stri
         "--files" => options.files_list = Some(PathBuf::from(value)),
         "--symbols" => options.symbols = Some(PathBuf::from(value)),
         "--edges" => options.edges = Some(PathBuf::from(value)),
+        "--docs" => options.docs = Some(PathBuf::from(value)),
+        "--rules" => options.rules = Some(PathBuf::from(value)),
+        "--pitfalls" => options.pitfalls = Some(PathBuf::from(value)),
+        "--docs-root" => options.docs_root = Some(value.to_string()),
+        "--ctx" => options.ctx = Some(PathBuf::from(value)),
+        "--module" => options.module = Some(value.to_string()),
+        "--out" => options.out = Some(PathBuf::from(value)),
         other => return Err(format!("unknown option '{other}'")),
     }
     Ok(())

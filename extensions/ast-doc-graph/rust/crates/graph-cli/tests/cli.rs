@@ -116,3 +116,147 @@ fn a_malformed_source_indexes_with_no_diagnostic() {
         String::from_utf8_lossy(&index.stdout)
     );
 }
+
+fn docs_fixture() -> PathBuf {
+    repository_root().join("extensions/ast-doc-graph/rust/crates/graph/tests/fixtures/docs")
+}
+
+fn option(path: &Path) -> String {
+    path.to_str().expect("a utf8 path").to_string()
+}
+
+#[test]
+fn docs_walk_lists_the_corpus_markdown_and_prunes_the_excluded_folders() {
+    let dir = scratch("cli-docs-walk");
+    for relative in [
+        "docs/a.md",
+        "docs/node_modules/x.md",
+        "docs/tests/y.md",
+        "README.md",
+    ] {
+        let path = dir.join(relative);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("create the parent");
+        std::fs::write(&path, "").expect("write the file");
+    }
+    let walk = run(&dir, &["docs-walk", "--root", "."]);
+    assert!(
+        walk.status.success(),
+        "docs-walk: {}",
+        String::from_utf8_lossy(&walk.stderr)
+    );
+    let out = String::from_utf8_lossy(&walk.stdout);
+    assert!(out.contains("SOURCES: 1"), "{out}");
+    assert!(out.contains("FILE: docs/a.md"), "{out}");
+}
+
+#[test]
+fn docs_compare_reads_the_edge_corpus_exact_and_a_plant_reads_red() {
+    let root = docs_fixture();
+    let reference = root.join("reference");
+    let args = [
+        "docs-compare",
+        "--root",
+        &option(&root),
+        "--docs",
+        &option(&reference.join("docs.jsonl")),
+        "--rules",
+        &option(&reference.join("rules.jsonl")),
+        "--pitfalls",
+        &option(&reference.join("pitfalls.jsonl")),
+    ];
+    let compare = run(&root, &args);
+    assert!(
+        compare.status.success(),
+        "docs-compare: {}",
+        String::from_utf8_lossy(&compare.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&compare.stdout).contains("RESULT: EXACT"),
+        "{}",
+        String::from_utf8_lossy(&compare.stdout)
+    );
+
+    let planted_dir = scratch("cli-docs-plant");
+    let planted_rules = planted_dir.join("rules.jsonl");
+    let text = std::fs::read_to_string(reference.join("rules.jsonl")).expect("the rules");
+    let planted = text.replacen("\"statement\":\"", "\"statement\":\"Planted ", 1);
+    assert_ne!(planted, text, "the plant rewrote one statement");
+    std::fs::write(&planted_rules, planted).expect("write the planted rules");
+    let planted_args = [
+        "docs-compare",
+        "--root",
+        &option(&root),
+        "--docs",
+        &option(&reference.join("docs.jsonl")),
+        "--rules",
+        &option(&planted_rules),
+        "--pitfalls",
+        &option(&reference.join("pitfalls.jsonl")),
+    ];
+    let compare = run(&root, &planted_args);
+    assert_eq!(compare.status.code(), Some(1), "a plant reads red");
+    assert!(
+        String::from_utf8_lossy(&compare.stdout).contains("RESULT: DIFFERENT"),
+        "{}",
+        String::from_utf8_lossy(&compare.stdout)
+    );
+}
+
+#[test]
+fn docs_read_refuses_when_no_docs_module_answers() {
+    let dir = scratch("cli-docs-nomodule");
+    let read = run(&dir, &["docs-read", "--root", ".", "--ctx", "no-such-ctx"]);
+    assert_eq!(read.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&read.stderr).contains("no installed docs module"),
+        "{}",
+        String::from_utf8_lossy(&read.stderr)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn docs_read_materializes_through_the_read_verb() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("cli-docs-read");
+    let content = "@doc structural one\n  repo: r\n  description: \"d\"\n";
+    std::fs::write(dir.join("one.md"), content).expect("write the doc bytes");
+    let stub = dir.join("stub-ctx");
+    std::fs::write(
+        &stub,
+        "#!/bin/sh\nhere=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\ncase \"$3\" in\n  --hash) printf 'docs/r/one.md\\th1\\n'; exit 0 ;;\n  docs/r/one.md) cat \"$here/one.md\"; exit 0 ;;\nesac\nexit 1\n",
+    )
+    .expect("write the stub");
+    let mut permissions = std::fs::metadata(&stub)
+        .expect("the stub metadata")
+        .permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&stub, permissions).expect("make the stub executable");
+
+    let out = dir.join("mount");
+    let read = run(
+        &dir,
+        &[
+            "docs-read",
+            "--root",
+            ".",
+            "--ctx",
+            &option(&stub),
+            "--module",
+            "docs",
+            "--out",
+            &option(&out),
+        ],
+    );
+    assert!(
+        read.status.success(),
+        "docs-read: {}",
+        String::from_utf8_lossy(&read.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&read.stdout);
+    assert!(stdout.contains("DOCS: 1"), "{stdout}");
+    assert_eq!(
+        std::fs::read_to_string(out.join("docs/r/one.md")).expect("the materialized doc"),
+        content
+    );
+}
