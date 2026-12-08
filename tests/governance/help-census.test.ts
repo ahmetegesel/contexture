@@ -180,7 +180,7 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
   });
 
   it('[the-engine-r7] a help arm planted in an extension module reads red under its extensions/ path', async () => {
-    const rel = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
+    const rel = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
     const tree = sandbox('help-census-extension');
     const file = join(tree, rel);
     mkdirSync(dirname(file), { recursive: true });

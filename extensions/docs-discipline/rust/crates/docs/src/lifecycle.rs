@@ -130,7 +130,7 @@ fn install() -> i32 {
     let module = module_name();
     let (rc, answer) = ctx_output(&root, &[&module, "query", "--index"]);
     if rc == 0 && find(&answer, b"index complete: ").is_some() {
-        return warn_if_partial(&root);
+        return 0;
     }
     let trimmed = trim_end(&answer);
     if rc == 1 && ends_with(trimmed, b": the corpus is empty") {
@@ -158,9 +158,7 @@ fn driver(root: &Path) -> String {
         .stderr(Stdio::null())
         .output();
     match output {
-        Ok(out) if out.status.success() => {
-            String::from_utf8_lossy(&out.stdout).trim().to_string()
-        }
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).trim().to_string(),
         _ => "posix".to_string(),
     }
 }
@@ -309,20 +307,6 @@ fn readiness(root: &Path) -> (i32, &'static str) {
     }
 }
 
-/// The install warning the retired manifest probe used to give on a partial host.
-fn warn_if_partial(root: &Path) -> i32 {
-    let (rc, line) = readiness(root);
-    if rc == 3 {
-        write_err(
-            format!(
-                "docs install: warning: the readiness probe answers partial: {line} (installing)\n"
-            )
-            .as_bytes(),
-        );
-    }
-    0
-}
-
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || haystack.len() < needle.len() {
         return None;
@@ -355,13 +339,11 @@ fn write_err(bytes: &[u8]) {
 mod tests {
     use super::*;
 
-    // the crate's own scratch: beside the extension's drawer scratch, inside the workspace
+    // the crate's own scratch under rust/target, never the extension's .contexture: a stray
+    // entry there refuses the extension install
     fn scratch(name: &str) -> PathBuf {
-        let root = PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../.contexture/tmp"
-        ))
-        .join(format!("lifecycle-{name}-{}", std::process::id()));
+        let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/tmp"))
+            .join(format!("lifecycle-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("docs/wtest")).expect("dirs");
         root
@@ -389,11 +371,7 @@ mod tests {
     fn the_old_place_scan_leaves_a_foreign_repo_name_out() {
         let root = scratch("bad");
         std::fs::create_dir_all(root.join("docs/bad repo")).expect("dirs");
-        std::fs::write(
-            root.join("docs/bad repo/unit.md"),
-            "@doc capability unit\n",
-        )
-        .expect("doc");
+        std::fs::write(root.join("docs/bad repo/unit.md"), "@doc capability unit\n").expect("doc");
         assert!(old_place_repos(&root).is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { exec, type Run } from '@support/exec';
 import { ROOT } from '@support/root';
@@ -24,7 +24,46 @@ export const CORPUS = /^root: (.+)$/m.exec(readFileSync(join(MODULE, 'data'), 'u
 const IN_DRAWER = CORPUS.startsWith('.contexture/');
 
 export function addModule(sb: string): void {
-  cpSync(MODULE, join(sb, '.contexture/extensions/modules/docs'), { recursive: true });
+  const dest = join(sb, '.contexture/extensions/modules/docs');
+  cpSync(MODULE, dest, { recursive: true });
+  // a copied module answers its verbs from the host binary, as an install places it
+  const dist = placeDist();
+  if (dist) {
+    mkdirSync(join(dest, 'bin'), { recursive: true });
+    copyFileSync(dist, join(dest, 'bin', `docs${BIN_SUFFIX}`));
+  }
+}
+
+const BIN_SUFFIX = process.platform === 'win32' ? '.exe' : '';
+
+// The host's release triple, as the manifest's binary lines spell it.
+export const HOST_TRIPLE =
+  process.platform === 'darwin'
+    ? process.arch === 'arm64'
+      ? 'aarch64-apple-darwin'
+      : 'x86_64-apple-darwin'
+    : process.arch === 'arm64'
+      ? 'aarch64-unknown-linux-musl'
+      : 'x86_64-unknown-linux-musl';
+
+// The extension install reads the matching '# binary:' file from the source tree before the
+// overlay; the release build is placed at rust/dist/<triple>/docs once. A folder-source install
+// also refuses a payload file at the installed binary's path, so the module itself never keeps
+// bin/docs in the source tree; the sandbox copies get it from here.
+export function placeDist(): string {
+  const built = join(PLUGIN, 'rust', 'target', 'release', `docs${BIN_SUFFIX}`);
+  const dev = join(MODULE, 'bin', `docs${BIN_SUFFIX}`);
+  const source = existsSync(built) ? built : existsSync(dev) ? dev : undefined;
+  if (!source) {
+    throw new Error('the docs binary is not built: run cargo build --release in extensions/docs-discipline/rust (or place it at the module bin/docs) before the project');
+  }
+  const dest = join(PLUGIN, 'rust', 'dist', HOST_TRIPLE, `docs${BIN_SUFFIX}`);
+  mkdirSync(dirname(dest), { recursive: true });
+  // the project's files run in parallel: stage then rename, so a reader never opens a half copy
+  const stage = `${dest}.tmp-${process.pid}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  copyFileSync(source, stage);
+  renameSync(stage, dest);
+  return dest;
 }
 
 function addDocs(sb: string): void {

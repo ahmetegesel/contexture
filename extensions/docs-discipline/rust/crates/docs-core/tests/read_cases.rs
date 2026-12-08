@@ -1,11 +1,11 @@
-//! The read engines' behavior cases from the shell suite, re-bound to the Rust engines and
-//! checked against `docs-glob.awk`, `docs-query.awk`, `docs-entity.awk` and `docs-edit.awk`
-//! byte for byte. The awk engines stay the oracle here only; the product path never starts them.
+//! The read engines' behavior cases: the answer bytes, rcs and stderr the shell engines gave,
+//! captured under `tests/fixtures/oracle`. The awk engines retired with the shell; the capture
+//! is data.
 #![cfg(test)]
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use docs_core::corpus::Item;
 use docs_core::edit;
@@ -13,6 +13,7 @@ use docs_core::entity::{self, Answer, Entities};
 use docs_core::glob;
 use docs_core::grammar::Grammar;
 use docs_core::query::{self, Spec};
+use docs_core::wire;
 
 const TESTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests");
 const SCRIPTS: &str = concat!(
@@ -29,28 +30,34 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-fn path(value: &str) -> String {
-    value.to_string()
-}
-
-fn run(cmd: &mut Command) -> (Vec<u8>, Vec<u8>, i32) {
-    let out = cmd.output().expect("run");
-    (out.stdout, out.stderr, out.status.code().unwrap_or(1))
-}
-
-fn awk(args: &[String], cwd: &Path, env: &[(String, String)]) -> (Vec<u8>, Vec<u8>, i32) {
-    let mut cmd = Command::new("awk");
-    for arg in args {
-        cmd.arg(arg);
+/// The shell engines' captured answer for one label: rc, stdout and stderr, base64 in the
+/// fixture's columns.
+fn golden(label: &str) -> (Vec<u8>, Vec<u8>, i32) {
+    let text = fs::read_to_string(PathBuf::from(TESTS).join("fixtures/oracle/read-cases.tsv"))
+        .expect("the read oracle");
+    let key = label.replace(['/', ' '], "_");
+    let mut rows = HashMap::new();
+    for line in text.lines() {
+        let mut cols = line.split('\t');
+        let Some(name) = cols.next() else { continue };
+        let Some(rc) = cols.next() else { continue };
+        let Some(out) = cols.next() else { continue };
+        let Some(err) = cols.next() else { continue };
+        rows.insert(
+            name.to_string(),
+            (
+                wire::b64_decode(out.as_bytes()).expect("oracle stdout"),
+                wire::b64_decode(err.as_bytes()).expect("oracle stderr"),
+                rc.parse::<i32>().expect("oracle rc"),
+            ),
+        );
     }
-    cmd.current_dir(cwd).env("LC_ALL", "C");
-    for (key, value) in env {
-        cmd.env(key, value);
-    }
-    run(&mut cmd)
+    rows.remove(&key)
+        .unwrap_or_else(|| panic!("no oracle row for {key}"))
 }
 
-fn same(label: &str, expected: &(Vec<u8>, Vec<u8>, i32), actual: &(Vec<u8>, Vec<u8>, i32)) {
+fn same(label: &str, actual: &(Vec<u8>, Vec<u8>, i32)) {
+    let expected = golden(label);
     assert_eq!(
         text(&actual.0),
         text(&expected.0),
@@ -120,32 +127,6 @@ fn items(dir: &Path) -> Vec<Item> {
         }
     }
     out
-}
-
-fn query_files(script: &str, dir: &Path, repo: Option<&str>) -> Vec<String> {
-    let mut args = vec![
-        "-f".to_string(),
-        format!("{SCRIPTS}/docs-glob.awk"),
-        "-f".to_string(),
-        format!("{SCRIPTS}/{script}"),
-    ];
-    for file in doc_files(dir, repo) {
-        if let Ok(rel) = file.strip_prefix(dir) {
-            args.push(rel.to_string_lossy().into_owned());
-        }
-    }
-    args
-}
-
-fn spec_env(spec: &Spec) -> Vec<(String, String)> {
-    vec![
-        ("DOCS_Q_SLUG".to_string(), text(&spec.slug)),
-        ("DOCS_Q_SECTION".to_string(), text(&spec.section)),
-        ("DOCS_Q_FILE".to_string(), text(&spec.file)),
-        ("DOCS_Q_CATEGORY".to_string(), text(&spec.category)),
-        ("DOCS_Q_SEVERITY".to_string(), text(&spec.severity)),
-        ("DOCS_Q_CHANNEL".to_string(), text(&spec.channel)),
-    ]
 }
 
 /// The query engine's committed answers and owner fixtures, against the awk engine.
@@ -267,21 +248,9 @@ fn the_query_engine_agrees_with_awk_on_every_committed_answer() {
             "etest",
         ),
     ];
-    for (label, dir, spec, repo) in cases {
-        let mut args = vec![
-            "-v".to_string(),
-            format!("mode={}", text(&spec.mode)),
-            "-v".to_string(),
-            format!("repo={repo}"),
-        ];
-        args.extend(query_files(
-            "docs-query.awk",
-            dir,
-            if repo.is_empty() { None } else { Some(repo) },
-        ));
-        let expected = awk(&args, dir, &spec_env(&spec));
+    for (label, dir, spec, _repo) in cases {
         let actual = rust_query(dir, &spec);
-        same(label, &expected, &actual);
+        same(label, &actual);
     }
 }
 
@@ -316,16 +285,8 @@ fn the_owner_lookup_agrees_with_awk_on_the_owner_fixtures() {
             file: file.as_bytes().to_vec(),
             ..Spec::default()
         };
-        let mut args = vec![
-            "-v".to_string(),
-            "mode=file".to_string(),
-            "-v".to_string(),
-            format!("repo={}", repo.unwrap_or_default()),
-        ];
-        args.extend(query_files("docs-query.awk", &owners, repo));
-        let expected = awk(&args, &owners, &spec_env(&spec));
         let actual = rust_query(&owners, &spec);
-        same(label, &expected, &actual);
+        same(label, &actual);
         if !want.is_empty() {
             let stdout = text(&actual.0);
             assert!(
@@ -352,32 +313,6 @@ fn the_entity_engine_agrees_with_awk_on_search() {
         (&engine, "zz\\tqq", "", 20, false, "etest"),
     ] {
         let files = doc_files(dir, if repo.is_empty() { None } else { Some(repo) });
-        let mut args = vec![
-            "-f".to_string(),
-            format!("{SCRIPTS}/docs-entity.awk"),
-            "part=1".to_string(),
-            format!("{SCRIPTS}/doc.grammar"),
-            "part=2".to_string(),
-        ];
-        for file in &files {
-            args.push(file.to_string_lossy().into_owned());
-        }
-        let expected = awk(
-            &args,
-            dir,
-            &[
-                ("DE_MODE".to_string(), "search".to_string()),
-                ("DE_KEY".to_string(), String::new()),
-                ("DE_QUERY".to_string(), query.to_string()),
-                ("DE_TYPE".to_string(), ty.to_string()),
-                ("DE_LIMIT".to_string(), limit.to_string()),
-                (
-                    "DE_JSON".to_string(),
-                    if json { "1" } else { "" }.to_string(),
-                ),
-                ("DE_MODULE".to_string(), "docs".to_string()),
-            ],
-        );
         let docs: Vec<(Vec<u8>, Vec<u8>)> = files
             .iter()
             .map(|p| (Vec::new(), fs::read(p).expect("doc")))
@@ -399,7 +334,12 @@ fn the_entity_engine_agrees_with_awk_on_search() {
                 0,
             )
         };
-        same(&format!("search {query}"), &expected, &actual);
+        let label = if json {
+            format!("search {query} json")
+        } else {
+            format!("search {query}")
+        };
+        same(&label, &actual);
     }
 }
 
@@ -427,8 +367,8 @@ fn get_answer(entities: &Entities, key: &str) -> (Vec<u8>, Vec<u8>, i32) {
 
 /// The entity engine's get over the sample's keys, the header and the misses.
 #[test]
-fn the_entity_engine_agrees_with_awk_on_get() {
-    let sample = PathBuf::from(TESTS).join("sample");
+fn the_entity_engine_answers_get() {
+    let _sample = PathBuf::from(TESTS).join("sample");
     let grammar = grammar();
     let cases = [
         ("demo-orders", "order-flow", "order-flow-p2"),
@@ -447,37 +387,17 @@ fn the_entity_engine_agrees_with_awk_on_get() {
     ];
     for (repo, slug, key) in cases {
         let path = format!("{TESTS}/sample/docs/{repo}/{slug}.md");
-        let expected = awk(
-            &[
-                "-f".to_string(),
-                format!("{SCRIPTS}/docs-entity.awk"),
-                "part=1".to_string(),
-                format!("{SCRIPTS}/doc.grammar"),
-                "part=2".to_string(),
-                path.clone(),
-            ],
-            &sample,
-            &[
-                ("DE_MODE".to_string(), "get".to_string()),
-                ("DE_KEY".to_string(), key.to_string()),
-                ("DE_QUERY".to_string(), String::new()),
-                ("DE_TYPE".to_string(), String::new()),
-                ("DE_LIMIT".to_string(), "20".to_string()),
-                ("DE_JSON".to_string(), String::new()),
-                ("DE_MODULE".to_string(), "docs".to_string()),
-            ],
-        );
         let bytes = fs::read(&path).expect("doc");
         let entities = Entities::parse(&bytes, &grammar);
         let actual = get_answer(&entities, key);
-        same(&format!("get {repo}/{slug}/{key}"), &expected, &actual);
+        same(&format!("get {repo}/{slug}/{key}"), &actual);
     }
 }
 
-/// `query --entry` reads the same raw lines as the shell edit engine.
+/// `query --entry` reads the same raw lines the shell edit engine read.
 #[test]
-fn the_entry_reader_agrees_with_the_edit_engine() {
-    let sample = PathBuf::from(TESTS).join("sample");
+fn the_entry_reader_answers_the_show_cases() {
+    let _sample = PathBuf::from(TESTS).join("sample");
     let grammar = grammar();
     let cases = [
         ("demo-orders", "order-flow", "pitfalls", "order-flow-p1"),
@@ -502,25 +422,6 @@ fn the_entry_reader_agrees_with_the_edit_engine() {
     ];
     for (repo, slug, block, key) in cases {
         let path = format!("{TESTS}/sample/docs/{repo}/{slug}.md");
-        let expected = awk(
-            &[
-                "-f".to_string(),
-                format!("{SCRIPTS}/docs-edit.awk"),
-                "part=1".to_string(),
-                format!("{SCRIPTS}/doc.grammar"),
-                "part=2".to_string(),
-                path.clone(),
-            ],
-            &sample,
-            &[
-                ("EDIT_VERB".to_string(), "ctx docs query".to_string()),
-                ("EDIT_OP".to_string(), "show".to_string()),
-                ("EDIT_REPO".to_string(), repo.to_string()),
-                ("EDIT_SLUG".to_string(), slug.to_string()),
-                ("EDIT_BLOCK".to_string(), block.to_string()),
-                ("EDIT_KEY".to_string(), key.to_string()),
-            ],
-        );
         let bytes = fs::read(&path).expect("doc");
         let actual = match edit::show(
             repo,
@@ -537,11 +438,7 @@ fn the_entry_reader_agrees_with_the_edit_engine() {
                 e.rc,
             ),
         };
-        same(
-            &format!("show {repo}/{slug}/{block}/{key}"),
-            &expected,
-            &actual,
-        );
+        same(&format!("show {repo}/{slug}/{block}/{key}"), &actual);
     }
 }
 
@@ -582,24 +479,14 @@ fn the_query_engine_agrees_with_awk_on_the_field_edges() {
         ),
     ];
     for (label, spec) in cases {
-        let mut args = vec![
-            "-v".to_string(),
-            format!("mode={}", text(&spec.mode)),
-            "-v".to_string(),
-            "repo=qedge".to_string(),
-        ];
-        args.extend(query_files("docs-query.awk", &dir, Some("qedge")));
-        let expected = awk(&args, &dir, &spec_env(&spec));
         let actual = rust_query(&dir, &spec);
-        same(label, &expected, &actual);
+        same(label, &actual);
     }
 }
 
-/// The glob rule matches what the awk rule matches over a table of patterns and paths.
+/// The glob rule matches the shell rule's captured table of patterns and paths.
 #[test]
-fn the_glob_rule_agrees_with_the_awk_rule() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("glob-table");
-    fs::create_dir_all(&dir).expect("scratch");
+fn the_glob_rule_answers_the_table() {
     let patterns = [
         "src/order/**",
         "src/**/b.ts",
@@ -643,32 +530,8 @@ fn the_glob_rule_agrees_with_the_awk_rule() {
         "a",
         "b",
     ];
-    let table = dir.join("table.tsv");
-    let mut text = String::new();
-    for pattern in patterns {
-        for path in paths {
-            text.push_str(pattern);
-            text.push('\t');
-            text.push_str(path);
-            text.push('\n');
-        }
-    }
-    fs::write(&table, text).expect("table");
-    let driver = dir.join("driver.awk");
-    fs::write(
-        &driver,
-        "BEGIN { FS = \"\\t\" }\n{ g = $1; p = $2; print ((p == g || p ~ glob_to_regex(g)) ? 1 : 0) }\n",
-    )
-    .expect("driver");
-    let out = Command::new("awk")
-        .arg("-f")
-        .arg(format!("{SCRIPTS}/docs-glob.awk"))
-        .arg("-f")
-        .arg(&driver)
-        .arg(&table)
-        .output()
-        .expect("awk");
-    let expected = text_of(&out.stdout);
+    let expected = fs::read_to_string(PathBuf::from(TESTS).join("fixtures/oracle/glob-table.txt"))
+        .expect("the glob oracle");
     let mut lines = expected.lines();
     for pattern in patterns {
         for path in paths {
@@ -677,10 +540,6 @@ fn the_glob_rule_agrees_with_the_awk_rule() {
             assert_eq!(if got { "1" } else { "0" }, want, "{pattern} vs {path}");
         }
     }
-}
-
-fn text_of(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// The corpus as the query verb sees it: the wrapper limits it to the repo first.
@@ -753,30 +612,10 @@ fn the_entity_key_encoding_agrees_with_awk_on_every_awkward_byte() {
         "header",
     ];
     let grammar = grammar();
+    let _ = &doc_path;
     for key in keys {
-        let expected = awk(
-            &[
-                "-f".to_string(),
-                format!("{SCRIPTS}/docs-entity.awk"),
-                "part=1".to_string(),
-                format!("{SCRIPTS}/doc.grammar"),
-                "part=2".to_string(),
-                doc_path.to_string_lossy().into_owned(),
-            ],
-            &dir,
-            &[
-                ("DE_MODE".to_string(), "get".to_string()),
-                ("DE_KEY".to_string(), key.to_string()),
-                ("DE_QUERY".to_string(), String::new()),
-                ("DE_TYPE".to_string(), String::new()),
-                ("DE_LIMIT".to_string(), "20".to_string()),
-                ("DE_JSON".to_string(), String::new()),
-                ("DE_MODULE".to_string(), "docs".to_string()),
-            ],
-        );
         let entities = Entities::parse(doc.as_bytes(), &grammar);
         let actual = get_answer(&entities, key);
-        same(&format!("get {key}"), &expected, &actual);
+        same(&format!("get {key}"), &actual);
     }
-    let _ = path("");
 }

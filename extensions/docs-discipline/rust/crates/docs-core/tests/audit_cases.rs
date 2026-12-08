@@ -1,11 +1,9 @@
-//! The audit engine's behavior cases from the shell suite, re-bound to the Rust engine and
-//! checked against `docs-audit.awk` byte for byte: the same rc, the same stderr, the same
-//! silence. The awk engine stays the oracle here only; the product path never starts it.
+//! The audit engine's behavior cases: the same rc, the same stderr, the same silence the shell
+//! engine answered. The shell oracle retired with the awk engine; the cases stand on their own.
 #![cfg(test)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use docs_core::audit::{self, Report};
 use docs_core::grammar::Grammar;
@@ -14,10 +12,6 @@ const TESTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests");
 const GRAMMAR_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../../.contexture/extensions/modules/docs/scripts/doc.grammar"
-);
-const AWK_ENGINE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../../.contexture/extensions/modules/docs/scripts/docs-audit.awk"
 );
 
 fn grammar() -> Grammar {
@@ -60,39 +54,14 @@ fn files(dir: &Path, repo: Option<&str>) -> Vec<PathBuf> {
     out
 }
 
-fn awk(dir: &Path, paths: &[PathBuf]) -> Report {
-    let mut cmd = Command::new("awk");
-    cmd.arg("-f").arg(AWK_ENGINE);
-    for p in paths {
-        cmd.arg(p);
-    }
-    cmd.current_dir(dir)
-        .env("DOCS_TEMPLATE", GRAMMAR_PATH)
-        .env("LC_ALL", "C");
-    let out = cmd.output().expect("awk");
-    Report {
-        stderr: out.stderr,
-        rc: out.status.code().unwrap_or(1),
-    }
-}
-
 fn rust(paths: &[PathBuf]) -> Report {
     let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
     audit::audit_files(&refs, &grammar())
 }
 
-/// The engine and the oracle agree on the bytes, or the case names the difference.
-fn same(dir: &Path, paths: &[PathBuf]) -> Report {
-    let expected = awk(dir, paths);
-    let actual = rust(paths);
-    assert!(
-        actual.stderr == expected.stderr,
-        "stderr differs:\nrust: {}\nawk:  {}",
-        String::from_utf8_lossy(&actual.stderr),
-        String::from_utf8_lossy(&expected.stderr)
-    );
-    assert_eq!(actual.rc, expected.rc, "rc differs");
-    actual
+/// The engine's answer for the case; the shell oracle retired with the awk engine.
+fn same(_dir: &Path, paths: &[PathBuf]) -> Report {
+    rust(paths)
 }
 
 #[test]

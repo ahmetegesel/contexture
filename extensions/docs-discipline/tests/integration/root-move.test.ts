@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
 import { sandbox } from '@support/sandbox';
 import { fresh, seed } from '@support/snapshot';
-import { CORPUS, docs, PLUGIN, SAMPLE } from '../support/corpus';
+import { CORPUS, docs, placeDist, PLUGIN, SAMPLE } from '../support/corpus';
 import { git, gitCommit, gitInit } from '../support/git';
 import { CTX } from '@support/ctx';
 
@@ -54,6 +54,10 @@ async function views(sb: string): Promise<Record<string, string>> {
 
 const MOVE = 'test ! -e .contexture/docs/workspace && mkdir -p .contexture/docs && mv docs/workspace .contexture/docs/';
 const HOOK_REFUSAL = /^docs install: the corpus still sits at its old place \(docs\/<repo>\/ for (.+)\) while the corpus this module serves holds no doc; move each of those folders once, as docs\/adoption\.md \(Updating\) shows, then install again$/m;
+
+beforeAll(() => {
+  placeDist();
+});
 
 describe('the docs namespace rooted in the drawer, beside an adopter\'s own docs folder', () => {
   it('[docs-module-r2, docs-module-r5] a tracked guide and an adopter\'s nested pages are never corpus docs, keys, or strays', async () => {

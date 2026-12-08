@@ -1,4 +1,4 @@
-import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
@@ -13,6 +13,8 @@ import { kids, walk } from './walk';
 // its class (durable-writes.awk holds the rules, durable-writes.txt the names and the list).
 // The census runs the system awk, which the hosted Windows leg carries through Git for Windows;
 // no POSIX-only facility is named here, so the file is unmarked and runs on every host.
+// A prebuilt extension's installed binary is a payload, not a script: the manifest's
+// '# binary:' lines name the installed paths the census never reads as text.
 const CENSUS = join(ROOT, 'tests/governance/durable-writes.awk');
 const TABLE = join(ROOT, 'tests/governance/durable-writes.txt');
 const CLASSES = ['store', 'config', 'laws', 'overlay', 'backups', 'graph', 'payload', 'tmp-fallback'];
@@ -57,11 +59,32 @@ async function census(root: string, files: readonly string[], table = TABLE): Pr
   };
 }
 
+// the installed paths a package's '# binary:' lines declare, keyed under the extension drawer;
+// the Windows placed name carries its .exe suffix even where the line names the bare path
+function binaries(root: string): Set<string> {
+  const out = new Set<string>();
+  const dir = join(root, 'extensions');
+  if (!existsSync(dir)) return out;
+  for (const pkg of readdirSync(dir)) {
+    const manifest = join(dir, pkg, 'manifest');
+    if (!existsSync(manifest) || !statSync(manifest).isFile()) continue;
+    for (const line of readFileSync(manifest, 'utf8').split('\n')) {
+      const m = /^# binary: (\S+) \S+ \S+/.exec(line);
+      if (!m) continue;
+      const path = `extensions/${pkg}/.contexture/extensions/${m[1]}`;
+      out.add(path);
+      out.add(`${path}.exe`);
+    }
+  }
+  return out;
+}
+
 function scope(root: string) {
   const counts: Record<string, number> = {};
   const files: string[] = [];
+  const payload = binaries(root);
   for (const [name, list] of SCAN_ROOTS) {
-    const scanned = list(root).filter(shipped);
+    const scanned = list(root).filter((p) => !payload.has(fileKey(p))).filter(shipped);
     counts[name] = scanned.length;
     files.push(...scanned);
   }
@@ -118,6 +141,26 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => !['store', 'config', 'laws', 'overlay', 'backups'].includes(c)).sort());
     expect(Object.values(r.classes).reduce((a, b) => a + b, 0)).toBe(listed);
     expect(r.code).toBe(0);
+  });
+
+  it('[the-record-r10, plugins-r2] a prebuilt extension binary is a payload, never read as script text: its installed path stands out of the census', async () => {
+    const root = sandbox('durable-binary');
+    mkdirSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/bin'), { recursive: true });
+    mkdirSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/scripts'), { recursive: true });
+    writeFileSync(
+      join(root, 'extensions/demo/manifest'),
+      '# summary: demo\n# version: 1.0.0\n# kind: feature\n# part: module modules/m\n# binary: modules/m/bin/tool aarch64-apple-darwin rust/dist/aarch64-apple-darwin/tool\n',
+    );
+    writeFileSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/module'), '# summary: m\n');
+    writeFileSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/scripts/x'), 'mkdir -p "$CTX_SCRATCH_ROOT/x"\n');
+    writeFileSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/bin/tool'), 'rm -rf "$CTX_ROOT/x"\n');
+    const s = scope(root);
+    expect(fileKey(s.files.find((p) => p.endsWith('/bin/tool')) ?? '')).toBe('');
+    expect(s.files.some((p) => p.endsWith('/scripts/x'))).toBe(true);
+    const r = await census(root, s.files);
+    expect(r.remainder).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.summary[1]).toBe(1);
   });
 
   it('[the-record-r10] a dead allow list line, a dead scratch name, and a dead bound name each read red', async () => {

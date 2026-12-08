@@ -1,15 +1,16 @@
-//! The edit engine's behavior cases from the shell suite, re-bound to the Rust engine and
-//! checked against `docs-edit.awk` byte for byte: the W1 to W60 goldens and every refusal.
-//! The awk engine stays the oracle here only; the product path never starts it.
+//! The edit engine's behavior cases: the W1 to W60 goldens and every refusal, byte for byte
+//! against the shell engine's captured answers. The awk oracle retired with the shell engine;
+//! the capture rides as data under `tests/fixtures/oracle`.
 
 #![cfg(test)]
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use docs_core::edit::{self, Act, Action, Request};
 use docs_core::grammar::Grammar;
+use docs_core::wire;
 
 const TESTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests");
 const SCRIPTS: &str = concat!(
@@ -82,54 +83,29 @@ fn with_seed(mut case: Case, seed: &str) -> Case {
     case
 }
 
-fn awk(case: &Case) -> (Vec<u8>, Vec<u8>, i32) {
-    let no_eol = read(&case.doc).last().is_some_and(|&b| b != b'\n');
-    let mut cmd = Command::new("awk");
-    cmd.arg("-f")
-        .arg(format!("{SCRIPTS}/docs-edit.awk"))
-        .arg("part=1")
-        .arg(format!("{SCRIPTS}/doc.grammar"))
-        .arg("part=2")
-        .arg(&case.doc)
-        .arg("part=3")
-        .arg(&case.payload)
-        .env("LC_ALL", "C")
-        .env("EDIT_VERB", format!("ctx docs {}", case.verb))
-        .env("EDIT_OP", &case.request.op)
-        .env("EDIT_REPO", &case.request.repo)
-        .env("EDIT_SLUG", &case.request.slug)
-        .env("EDIT_KIND", &case.request.kind)
-        .env("EDIT_BLOCK", &case.request.block)
-        .env("EDIT_KEY", &case.request.key)
-        .env("EDIT_AFTER", &case.request.after)
-        .env("EDIT_FIRST", if case.request.first { "1" } else { "0" })
-        .env("EDIT_REMOVE", if case.request.remove { "1" } else { "0" })
-        .env("EDIT_ID", &case.request.id)
-        .env("EDIT_DRY", if case.request.dry { "1" } else { "0" })
-        .env("EDIT_NOEOL", if no_eol { "1" } else { "0" })
-        .env("EDIT_OLD", text(&case.request.old))
-        .env("EDIT_NEW", text(&case.request.new))
-        .env("EDIT_NA", case.request.actions.len().to_string())
-        .env("EDIT_SEED", &case.seed);
-    for (at, action) in case.request.actions.iter().enumerate() {
-        let n = at + 1;
-        cmd.env(
-            format!("EDIT_A_{n}"),
-            match action.kind {
-                Act::Set => "set",
-                Act::Unset => "unset",
-                Act::Add => "add",
-                Act::Remove => "remove",
-            },
-        )
-        .env(format!("EDIT_F_{n}"), text(&action.field))
-        .env(format!("EDIT_V_{n}"), text(&action.value));
+/// The shell engine's captured answer for one case: rc, stdout and stderr, base64 in the
+/// fixture's columns.
+fn golden(label: &str) -> (Vec<u8>, Vec<u8>, i32) {
+    let text = fs::read_to_string(PathBuf::from(TESTS).join("fixtures/oracle/edit-cases.tsv"))
+        .expect("the edit oracle");
+    let mut rows = HashMap::new();
+    for line in text.lines() {
+        let mut cols = line.split('\t');
+        let Some(name) = cols.next() else { continue };
+        let Some(rc) = cols.next() else { continue };
+        let Some(out) = cols.next() else { continue };
+        let Some(err) = cols.next() else { continue };
+        rows.insert(
+            name.to_string(),
+            (
+                wire::b64_decode(out.as_bytes()).expect("oracle stdout"),
+                wire::b64_decode(err.as_bytes()).expect("oracle stderr"),
+                rc.parse::<i32>().expect("oracle rc"),
+            ),
+        );
     }
-    if let Some(stdin) = case.request.stdin_action {
-        cmd.env("EDIT_STDIN_N", (stdin + 1).to_string());
-    }
-    let out = cmd.output().expect("awk");
-    (out.stdout, out.stderr, out.status.code().unwrap_or(1))
+    rows.remove(label)
+        .unwrap_or_else(|| panic!("no oracle row for {label}"))
 }
 
 fn rust(case: &Case, grammar: &Grammar) -> (Vec<u8>, Vec<u8>, i32) {
@@ -163,7 +139,7 @@ fn rust(case: &Case, grammar: &Grammar) -> (Vec<u8>, Vec<u8>, i32) {
 }
 
 fn check(case: &Case, grammar: &Grammar) {
-    let expected = awk(case);
+    let expected = golden(&case.label);
     let actual = rust(case, grammar);
     assert_eq!(
         text(&actual.0),

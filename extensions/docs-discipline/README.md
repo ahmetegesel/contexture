@@ -4,10 +4,10 @@ The docs-discipline extension packages a typed-block documentation corpus that
 agents read before code, a `docs` module whose read verbs index, project,
 read, check, nudge, and gate it and whose write verbs change it block by block, each write schema-checked and audited
 before it is stored, and a close gate that fails when a code change lands
-without its doc update. The eight engines and the eighteen verbs run as one
-std-only Rust binary, installed prebuilt for the six release triples and
-declared through the extension's six `# binary:` lines; the only host tool it
-spawns is git, for the change-aware check and gate. The corpus lives over
+without its doc update. The eighteen verbs, the four lifecycle hooks and the
+readiness check run as one std-only Rust binary, installed prebuilt for the six
+release triples and declared through the extension's six `# binary:` lines; the
+only host tool it spawns is git, for the change-aware check and gate. The corpus lives over
 plain files under posix or inside the store a storage driver keeps: no
 runtime, no network, no vendor glue. Adopt it when agents working in your
 repositories should consult a corpus instead of rediscovering the codebase by
@@ -241,9 +241,9 @@ into an existing file; `seed` means it is starting content to adapt; and
 
 5. Keep `tests/sample/` and this README as references: the sample is
    fictional and never part of the adopted corpus; `tests/` holds the
-   extension's own vitest project (the engines, the write verbs, the read verbs,
-   the gate matrix over the sample, the census, the grammar agreement check,
-   and the git path cases under a store driver), lives with the extension, and is never
+   extension's own vitest project (the binary's verbs end to end, the read
+   refusal, the gate matrix over the sample, the lifecycle hooks, and the git
+   path cases under a store driver), lives with the extension, and is never
    copied.
 
 ## Verify
@@ -310,7 +310,7 @@ it walk below runs every one of these.
   local one. A default run on a clean tree checks an empty delta and says so
   in a `[GATE NOTICE]` on stderr; close a committed range (a unit's, or a
   release's since the previous tag) with `ctx docs gate --since=<rev>`.
-- Setup tasks: the module's handlers run `ctx docs nudge` when a task starts and
+- Setup tasks: the module's lifecycle hooks run `ctx docs nudge` when a task starts and
   at the session load's end, so a task naming setup verbs gets the owning
   operational doc's run, build, and test targets plus the top pitfalls; both
   moments lead with one line when the corpus holds the workspace conventions
@@ -809,8 +809,8 @@ Pitfalls: order-flow-p1: A retried checkout can persist the same cart twice; ord
 ```
 
 The walk above is the backlog-file form, so it opens with the block. The unit
-form the two handlers run, when the corpus holds `workspace/conventions`, leads
-with one line:
+form the two lifecycle hooks run, when the corpus holds `workspace/conventions`,
+leads with one line:
 
 `The workspace conventions bind: read them with ctx docs query workspace conventions; the summary of the rules is there.`
 

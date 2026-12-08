@@ -93,17 +93,15 @@ The four hook lines name `bin/docs lifecycle <kind>`:
   still sits at `docs/<repo>/<slug>.md`, it names those repos and
   `docs/adoption.md` (Updating) and exits rc 1, so the installer stops with the
   overlay and its record in place; it seeds nothing; the same install after the
-  move passes; under a store driver it exits 0. It also reports the readiness
-  check as a warning: no git, or a workspace outside a repository, prints the
-  partial line and installs.
+  move passes; under a store driver it exits 0.
 - `uninstall`: requires `CTX_ROOT` and claims nothing about the corpus, which
   the core uninstaller keeps or deletes on the human's answer.
 
-The readiness check is read from the install hook, never from a manifest
-`# probe:` line: a probe line takes one program with no arguments and resolves
-it against the extension source root before the overlay, so a prebuilt binary
-cannot answer it. The binary is always runnable; git is the optional tool the
-check and gate spawn, and their refusal names it.
+The readiness check is the binary's own `lifecycle probe` mode, never a
+manifest `# probe:` line: a probe line takes one program with no arguments and
+resolves it against the extension source root before the overlay, so a
+prebuilt binary cannot answer it. The binary is always runnable; git is the
+optional tool the check and gate spawn, and their refusal names it.
 
 ## The check and the gate
 
@@ -155,8 +153,8 @@ and the clock; a numbered id stays valid and `--id` takes either form.
 
 The extension's vitest project `docs-discipline` runs against the installed
 binary. The crate's own tests hold the engines' behavior cases and the byte
-goldens: `audit_cases`, `edit_cases`, `read_cases`, plus the bin's argument
-cases. The shell-text instruments (the single-door census, the grammar
+goldens: `audit_cases`, `edit_cases`, `read_cases`, `check_cases`, plus the
+bin's argument cases. The shell-text instruments (the single-door census, the grammar
 agreement, the flag collision check, the glob-home check) retired with the awk
 engines; the crate's module boundaries make the same rules structural, and the
 governance censuses hold the payload. The integration suites stage a sandbox
