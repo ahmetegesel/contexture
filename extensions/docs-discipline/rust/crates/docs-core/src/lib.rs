@@ -8,7 +8,12 @@
 
 pub mod args;
 pub mod audit;
+pub mod corpus;
+pub mod entity;
+pub mod glob;
 pub mod grammar;
 pub mod model;
+pub mod query;
 pub mod scratch;
+pub mod show;
 pub mod wire;

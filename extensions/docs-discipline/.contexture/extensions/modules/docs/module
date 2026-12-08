@@ -4,18 +4,18 @@
 # command: check scripts/check
 # command: entry scripts/entry
 # command: gate scripts/gate
-# command: get scripts/get
+# command: get bin/docs get
 # command: header scripts/header
 # command: ids scripts/ids
 # command: new scripts/new
 # command: nudge scripts/nudge
 # command: pitfall scripts/pitfall
-# command: query scripts/query
-# command: read scripts/read
+# command: query bin/docs query
+# command: read bin/docs read
 # command: remove scripts/remove
 # command: replace scripts/replace
 # command: rule scripts/rule
-# command: search scripts/search
+# command: search bin/docs search
 # command: section scripts/section
 # command: write scripts/write
 # hook: task-landing hooks/task-landing
