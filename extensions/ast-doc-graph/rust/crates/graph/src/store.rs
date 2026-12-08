@@ -236,23 +236,6 @@ struct FormatProbe {
     format: String,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::temporary_path;
-    use std::path::Path;
-
-    #[test]
-    fn the_write_temporary_keeps_the_store_name_and_ends_in_the_pid() {
-        let path = Path::new("store/graph.json");
-        let temporary = temporary_path(path);
-        assert_eq!(temporary.parent(), Some(Path::new("store")));
-        assert_eq!(
-            temporary.file_name().unwrap().to_string_lossy(),
-            format!("graph.json.tmp.{}", std::process::id())
-        );
-    }
-}
-
 /// Read and check one store file whole.
 pub fn read(path: &Path) -> Result<Graph, StoreError> {
     let bytes = fs::read(path).map_err(|error| StoreError::Io {
@@ -274,4 +257,21 @@ pub fn read(path: &Path) -> Result<Graph, StoreError> {
         error,
     })?;
     Ok(graph)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::temporary_path;
+    use std::path::Path;
+
+    #[test]
+    fn the_write_temporary_keeps_the_store_name_and_ends_in_the_pid() {
+        let path = Path::new("store/graph.json");
+        let temporary = temporary_path(path);
+        assert_eq!(temporary.parent(), Some(Path::new("store")));
+        assert_eq!(
+            temporary.file_name().unwrap().to_string_lossy(),
+            format!("graph.json.tmp.{}", std::process::id())
+        );
+    }
 }
