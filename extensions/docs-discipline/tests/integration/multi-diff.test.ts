@@ -48,6 +48,14 @@ const CASES: Case[] = [
     steps: [['replace', 'wtest', 'unit', '--old=invariant holds', '--new=x', '--count=5']],
   },
   {
+    name: 'replace that breaks the grammar names the audit and writes nothing',
+    steps: [['replace', 'wtest', 'unit', '--old=@contract', '--new=@bogus', '--count=1']],
+  },
+  {
+    name: 'replace with no hit and count zero says so',
+    steps: [['replace', 'wtest', 'conv', '--old=no such text', '--new=x', '--count=0']],
+  },
+  {
     name: 'replace old equal to new refuses',
     steps: [['replace', '--old=same', '--new=same', '--count=1']],
   },
