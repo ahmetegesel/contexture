@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 
-// The Windows workspace half is the Windows workspace follow-up after v0.91.0, which ships the
-// machine installer and the hosted suite. No shipped refusal, and no release smoke text, may
-// promise ctx init or ctx migrate on Windows in this release: the promise class is what the
-// plants below forbid, not only the bytes one earlier text happened to use.
+// The Windows workspace half ships in two phases: ctx migrate leaves this refusal with the
+// migrate phase, ctx init with the init phase. A remaining shipped refusal may not promise the
+// release: the promise class is what the plants below forbid, not only the bytes one earlier
+// text happened to use.
 const source = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
 
 // a forward promise of a release: either shape the shipped text used, at any version
@@ -14,7 +14,6 @@ const PROMISE = /lands in v\d|wait(?:s|ing)? for v\d|in-drawer ctx/;
 
 const REFUSALS = [
   ['base/crates/engine/src/init.rs', 'ctx init on Windows is the Windows workspace follow-up after v0.91.0'],
-  ['base/crates/engine/src/migrate.rs', 'the Windows workspace migration is the follow-up after v0.91.0'],
 ] as const;
 
 // the record crate is not a shipped site of this refusal, but an earlier brief placed the third

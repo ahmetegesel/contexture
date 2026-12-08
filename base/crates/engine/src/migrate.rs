@@ -314,19 +314,24 @@ pub fn main(d: &Drawer, format: u64, args: &[OsString]) -> i32 {
     {
         return refuse_now(1, INVALID, &line);
     }
-    #[cfg(not(unix))]
-    if format == 0 || state.pending() {
-        return refuse_now(
-            1,
-            UNSUPPORTED,
-            b"the format 0 step needs the Unix link layout; the Windows workspace migration is the follow-up after v0.91.0",
-        );
+    if let Some(line) = long_path_refusal(b"the migration's state", &state.dir) {
+        return refuse_now(1, INVALID, &line);
+    }
+    if let Some(line) = long_path_refusal(b"the migration's backup", &backup_root(d)) {
+        return refuse_now(1, INVALID, &line);
     }
     if format == 0 || state.pending() {
         shell_era(d, dry, &state)
-    } else if let Some(line) = crate::anchor::repair_line(&d.dir) {
-        refuse_now(2, b"ERR_DRIVER_NOT_FOUND", &line)
     } else {
+        // The one re-point is the unix link shape's remedy: a Windows drawer's entries are plain
+        // files that hold their own bytes, so a missing anchor leaves the record readable and the
+        // plan runs without the anchor step rather than refusing.
+        #[cfg(unix)]
+        if let Some(line) = crate::anchor::repair_line(&d.dir) {
+            return refuse_now(2, b"ERR_DRIVER_NOT_FOUND", &line);
+        }
+        #[cfg(not(unix))]
+        let _ = crate::anchor::repair_line(&d.dir);
         current(d, dry, &state)
     }
 }
@@ -670,6 +675,38 @@ fn plan(store: &Store, d: &Drawer, state: &State) -> Result<Plan, i32> {
     })
 }
 
+/// The shell era plan when the drawer's storage runtime cannot run: the version acceptance and
+/// the format 0 step alone, with no units read. The format 0 step writes the machine runtime, so
+/// the record steps (the deprecated root move and the pointer rewrite) are planned by the next
+/// invocation. A stamped format 0 step with no runnable runtime refuses, since the record steps
+/// cannot run and the step cannot silently close the drawer.
+fn plan_shell_only(d: &Drawer, state: &State) -> Result<Plan, i32> {
+    let shell = plan_shell(d, state)?;
+    let format = ctx_storage::drawer::format(&d.dir).unwrap_or(0);
+    let written = config_value(&d.dir, WRITTEN_KEY);
+    let mut steps = Vec::new();
+    if state.stamped(Step::FormatZero).is_none() {
+        steps.push(Step::FormatZero);
+    } else {
+        return Err(refuse_now(
+            2,
+            b"ERR_DRIVER_NOT_FOUND",
+            b"the format 0 step is stamped but the drawer's storage runtime is not runnable, so the record steps cannot be planned; reinstall the machine ctx (the drawer's seven entries) and run ctx migrate again",
+        ));
+    }
+    Ok(Plan {
+        units: Vec::new(),
+        root_units: Vec::new(),
+        both_roots: Vec::new(),
+        rewrites: Vec::new(),
+        format,
+        written,
+        steps,
+        shell: Some(shell),
+        formats: Vec::new(),
+    })
+}
+
 fn listing(units: &[Vec<u8>]) -> Vec<u8> {
     let mut out = Vec::new();
     for (i, u) in units.iter().enumerate() {
@@ -1010,7 +1047,16 @@ fn shell_era(d: &Drawer, dry: bool, state: &State) -> i32 {
     } else {
         std::env::remove_var("CTX_HELP");
     }
-    let planned = plan(&store, d, state);
+    // A transplanted drawer can carry its runtime entries as plain files holding the target
+    // text (a unix drawer carried through git with core.symlinks false), so no storage child
+    // runs before the format 0 step reseeds the machine runtime. The format 0 step plans alone
+    // then, and the next invocation plans the record steps through the runtime it wrote.
+    let deferred = resolver(d).is_none();
+    let planned = if deferred {
+        plan_shell_only(d, state)
+    } else {
+        plan(&store, d, state)
+    };
     if dry {
         match saved_help {
             Some(v) => std::env::set_var("CTX_HELP", v),
@@ -1021,6 +1067,9 @@ fn shell_era(d: &Drawer, dry: bool, state: &State) -> i32 {
         Ok(p) => p,
         Err(rc) => return rc,
     };
+    if deferred {
+        warn(b"the drawer's storage runtime is not runnable on this host (the transplanted shape); the format 0 step reseeds the machine runtime, and the record steps (the root move and the pointer rewrite) run on the next invocation");
+    }
     print_plan(&p);
     if dry {
         if p.steps.is_empty() {
@@ -1443,6 +1492,23 @@ fn local_folder(d: &Drawer, state: &State, name: &[u8]) -> Option<Vec<u8>> {
     })
 }
 
+/// One configuration path source as a path the plan can read: a rooted token (a leading slash, or
+/// a drive letter with its separator, in the one spelling) stands on its own, and a relative one
+/// sits under the workspace root. A drive official catalog is what makes the comparison right on
+/// Windows, where an absolute folder source decodes to `C:/...`.
+fn source_at(root: &[u8], token: &[u8]) -> Vec<u8> {
+    let rooted = token.first() == Some(&b'/')
+        || (token.len() >= 3
+            && token[0].is_ascii_alphabetic()
+            && token[1] == b':'
+            && token[2] == b'/');
+    if rooted {
+        logical(token)
+    } else {
+        logical(&q(&[root, b"/", token]))
+    }
+}
+
 /// Whether the vendored catalog folder holds a workspace's own catalog additions, which the
 /// format 0 step keeps: a `catalog.<name>` line pointing at the folder (the official line
 /// included, its path read lexically), a catalog file naming anything beyond the five shipped
@@ -1451,8 +1517,7 @@ fn local_folder(d: &Drawer, state: &State, name: &[u8]) -> Option<Vec<u8>> {
 fn catalog_kept(d: &Drawer, body: Option<&[u8]>, official: &Official) -> bool {
     let target = logical(&q(&[&d.root, b"/", CATALOG]));
     if let Official::Folder(base) = official {
-        let at = q(&[&d.root, b"/", base]);
-        if logical(&at) == target {
+        if source_at(&d.root, base) == target {
             return true;
         }
     }
@@ -1474,12 +1539,7 @@ fn catalog_kept(d: &Drawer, body: Option<&[u8]>, official: &Official) -> bool {
             if !path_source(&token) {
                 continue;
             }
-            let at = if token.first() == Some(&b'/') {
-                token
-            } else {
-                q(&[&d.root, b"/", &token])
-            };
-            let at = logical(&at);
+            let at = source_at(&d.root, &token);
             if !is_dir(&at) {
                 continue;
             }
@@ -1972,6 +2032,18 @@ fn relay_resolver(stderr: &[u8], what: &[u8]) -> i32 {
     2
 }
 
+/// The run's backup folder: the drawer's backups root, the local stamp and this run's pid. One
+/// source for the path the guard reads and the folder the run writes, so the path past the
+/// child-start limit refuses before the plan prints.
+fn backup_root(d: &Drawer) -> Vec<u8> {
+    let stamp = q(&[
+        &local_time("%Y%m%d-%H%M%S"),
+        b"-",
+        std::process::id().to_string().as_bytes(),
+    ]);
+    q(&[&d.root, b"/.contexture/backups/migrate-", &stamp])
+}
+
 /// The parent folder of one backup copy, made when absent; the native write census reads one
 /// line for the migration's three copy kinds.
 fn ensure_parent(at: &[u8]) -> bool {
@@ -1993,12 +2065,7 @@ fn backup(d: &Drawer, store: &Store, state: &State, p: &Plan) -> Result<Vec<u8>,
             return Ok(prev);
         }
     }
-    let stamp = q(&[
-        &local_time("%Y%m%d-%H%M%S"),
-        b"-",
-        std::process::id().to_string().as_bytes(),
-    ]);
-    let dir = q(&[&d.root, b"/.contexture/backups/migrate-", &stamp]);
+    let dir = backup_root(d);
     if !mkdir_p(&dir) {
         return Err(refuse_now(
             2,
@@ -2198,7 +2265,12 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             ]));
         }
     }
-    let mut freeze = if p.has_record_steps()
+    // A transplanted drawer has no runnable storage core before the format 0 step; the freeze is
+    // taken inside that step right after the reseed, when a resolver stands.
+    let late_freeze = p.shell.is_some() && resolver(d).is_none();
+    let mut freeze = if late_freeze {
+        None
+    } else if p.has_record_steps()
         || freeze_line
             .as_deref()
             .is_some_and(|l| l.starts_with(b"stale"))
@@ -2259,7 +2331,7 @@ fn run(d: &Drawer, store: &Store, p: Plan) -> i32 {
             },
             Step::RootMove => root_move(store, &p),
             Step::PointerRewrite => pointer_rewrite(d, store, &p),
-            Step::FormatZero => format_zero(d, &p, &backup_dir, &state),
+            Step::FormatZero => format_zero(d, &p, &backup_dir, &state, late_freeze),
             Step::RecordFormat => record_format(d, &p),
             Step::ExtensionFormats => {
                 // The hook writes its module's data through the store, so the moving freeze is
@@ -2630,7 +2702,7 @@ fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8]) -> i32 {
 /// them in favor of the machine payload's texts and links, refresh the extension lines, reinstall
 /// the installed extensions without their old hooks, seed the LF block, stamp the format, rewrite
 /// the loaders to ctx compose, and recompose.
-fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State) -> i32 {
+fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State, late_freeze: bool) -> i32 {
     let Some(shell) = &p.shell else {
         return refuse_now(2, UNSUPPORTED, b"the format 0 step has no plan");
     };
@@ -2663,6 +2735,27 @@ fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State) -> i32 {
             b"cannot seed the machine payload's law source, modules, storage schema, onboarding text and links",
         );
     }
+    // The transplanted drawer reaches a runnable storage core only here: the freeze is taken
+    // after the reseed, before the extension lines and the reinstalls write.
+    let late = if late_freeze {
+        let configured = conf::driver(&d.dir).unwrap_or_else(|| b"posix".to_vec());
+        match Freeze::take(d, &configured) {
+            Ok(f) => {
+                put(
+                    To::Out,
+                    &q(&[
+                        b"ctx migrate: storage freeze taken with driver '",
+                        &configured,
+                        b"' after the reseed\n",
+                    ]),
+                );
+                Some(f)
+            }
+            Err(rc) => return rc,
+        }
+    } else {
+        None
+    };
     put(
         To::Out,
         &q(&[
@@ -2794,6 +2887,11 @@ fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State) -> i32 {
         );
     }
     put(To::Out, b"  format-0 recompose: the law layer is current\n");
+    if let Some(mut f) = late {
+        if !f.release() {
+            warn(b"the storage freeze could not be released; the next run clears the dead marker");
+        }
+    }
     0
 }
 
@@ -2860,6 +2958,7 @@ fn reinstall(d: &Drawer, shell: &Shell) -> i32 {
     std::env::set_var(SKIP_HOOKS, "1");
     let mut done = 0usize;
     let mut unmet = 0usize;
+    let mut out_of_scope = 0usize;
     for e in &shell.ext {
         if e.kind == b"driver" {
             put(
@@ -2870,6 +2969,36 @@ fn reinstall(d: &Drawer, shell: &Shell) -> i32 {
                     b": left installed; a driver extension is not reinstalled under the migration's freeze\n",
                 ]),
             );
+            continue;
+        }
+        // The five the v0.89 line's official catalog ships are shell extensions, and the Windows
+        // host does not carry them (WINDOWS_EXTENSIONS_OUT): their data stays under the uninstall's
+        // keep answer and the line names the decision, rather than reinstalling a verb no host
+        // here runs.
+        if cfg!(windows) && shipped(&e.name) {
+            std::env::set_var("CTX_PACKAGE_DATA", "keep");
+            let arg = OsString::from(String::from_utf8_lossy(&e.name).into_owned());
+            let urc = crate::package::uninstall::main(&d.root, &[arg]);
+            std::env::remove_var("CTX_PACKAGE_DATA");
+            if urc != 0 {
+                std::env::remove_var(SKIP_HOOKS);
+                return urc;
+            }
+            if let Err(rc) = set_source(d, &e.name, &e.final_source) {
+                std::env::remove_var(SKIP_HOOKS);
+                return rc;
+            }
+            put(
+                To::Out,
+                &q(&[
+                    b"  format-0 extension ",
+                    &e.name,
+                    b" at ",
+                    &e.version,
+                    b": left uninstalled, its data kept: the shipped shell extension is out of scope on Windows (WINDOWS_EXTENSIONS_OUT)\n",
+                ]),
+            );
+            out_of_scope += 1;
             continue;
         }
         if e.final_source.is_empty() {
@@ -2939,21 +3068,26 @@ fn reinstall(d: &Drawer, shell: &Shell) -> i32 {
         done += 1;
     }
     std::env::remove_var(SKIP_HOOKS);
-    put(
-        To::Out,
-        &q(&[
-            b"  format-0 extensions: ",
-            done.to_string().as_bytes(),
-            b" reinstalled, ",
-            unmet.to_string().as_bytes(),
-            b" left uninstalled for an unmet need",
-            if shell.ext.len() == done + unmet {
-                b"\n"
-            } else {
-                b", the rest left installed and named\n"
-            },
-        ]),
-    );
+    let mut line = q(&[
+        b"  format-0 extensions: ",
+        done.to_string().as_bytes(),
+        b" reinstalled, ",
+        unmet.to_string().as_bytes(),
+        b" left uninstalled for an unmet need",
+    ]);
+    if out_of_scope > 0 {
+        line.extend_from_slice(&q(&[
+            b", ",
+            out_of_scope.to_string().as_bytes(),
+            b" left uninstalled out of scope on Windows (their data kept)",
+        ]));
+    }
+    if shell.ext.len() == done + unmet + out_of_scope {
+        line.push(b'\n');
+    } else {
+        line.extend_from_slice(b", the rest left installed and named\n");
+    }
+    put(To::Out, &line);
     0
 }
 
