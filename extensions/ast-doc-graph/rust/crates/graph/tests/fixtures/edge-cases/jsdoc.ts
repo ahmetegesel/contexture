@@ -33,6 +33,10 @@ export function exportedDoc(): void {}
 /** jsdoc after plain */
 const afterPlain = 1;
 
+/** jsdoc before plain */
+/* plain after jsdoc */
+function docBeforePlain(): void {}
+
 /** spaced */
 
 function spaced(): void {}

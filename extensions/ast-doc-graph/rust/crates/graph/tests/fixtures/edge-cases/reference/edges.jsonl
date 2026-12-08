@@ -118,6 +118,7 @@
 {"source":"jsdoc.ts","target":"sym:jsdoc.ts:noDoc","kind":"DEFINES"}
 {"source":"jsdoc.ts","target":"sym:jsdoc.ts:exportedDoc","kind":"DEFINES"}
 {"source":"jsdoc.ts","target":"sym:jsdoc.ts:afterPlain","kind":"DEFINES"}
+{"source":"jsdoc.ts","target":"sym:jsdoc.ts:docBeforePlain","kind":"DEFINES"}
 {"source":"jsdoc.ts","target":"sym:jsdoc.ts:spaced","kind":"DEFINES"}
 {"source":"lines.ts","target":"sym:lines.ts:multiLineExported","kind":"DEFINES"}
 {"source":"lines.ts","target":"sym:lines.ts:multiArrow","kind":"DEFINES"}

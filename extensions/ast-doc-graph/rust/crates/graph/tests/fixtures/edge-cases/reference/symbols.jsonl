@@ -84,7 +84,8 @@
 {"id":"sym:jsdoc.ts:noDoc","name":"noDoc","qname":"noDoc","kind":"function","file":"jsdoc.ts","line_start":27,"line_end":27,"signature":"() => void","docstring":null}
 {"id":"sym:jsdoc.ts:exportedDoc","name":"exportedDoc","qname":"exportedDoc","kind":"function","file":"jsdoc.ts","line_start":30,"line_end":30,"signature":"() => void","docstring":"exported doc"}
 {"id":"sym:jsdoc.ts:afterPlain","name":"afterPlain","qname":"afterPlain","kind":"constant","file":"jsdoc.ts","line_start":34,"line_end":34,"signature":null,"docstring":"jsdoc after plain"}
-{"id":"sym:jsdoc.ts:spaced","name":"spaced","qname":"spaced","kind":"function","file":"jsdoc.ts","line_start":38,"line_end":38,"signature":"() => void","docstring":"spaced"}
+{"id":"sym:jsdoc.ts:docBeforePlain","name":"docBeforePlain","qname":"docBeforePlain","kind":"function","file":"jsdoc.ts","line_start":38,"line_end":38,"signature":"() => void","docstring":"jsdoc before plain"}
+{"id":"sym:jsdoc.ts:spaced","name":"spaced","qname":"spaced","kind":"function","file":"jsdoc.ts","line_start":42,"line_end":42,"signature":"() => void","docstring":"spaced"}
 {"id":"sym:lines.ts:multiLineExported","name":"multiLineExported","qname":"multiLineExported","kind":"function","file":"lines.ts","line_start":2,"line_end":5,"signature":"(a: string) => void","docstring":"exported doc"}
 {"id":"sym:lines.ts:multiArrow","name":"multiArrow","qname":"multiArrow","kind":"function","file":"lines.ts","line_start":7,"line_end":9,"signature":"(a: number) => number","docstring":null}
 {"id":"sym:lines.ts:Lines","name":"Lines","qname":"Lines","kind":"class","file":"lines.ts","line_start":11,"line_end":23,"signature":null,"docstring":null}
