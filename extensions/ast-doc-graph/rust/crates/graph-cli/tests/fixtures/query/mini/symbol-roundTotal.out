@@ -1,0 +1,25 @@
+@symbol roundTotal
+  ID: sym:src/orders/price.ts:roundTotal
+  KIND: function
+  LOCATION: src/orders/price.ts:7-9
+  SIGNATURE: (total: number) => number
+
+@callers (depth: 5)
+  [1] priceCart (src/orders/price.ts:3)
+  [2] validateCart (src/orders/validate.ts:7)
+
+@callees (depth: 5)
+  [1] Math.round
+  [1] priceCart (src/orders/price.ts:3)
+  [2] cart.items.reduce
+
+@governing_docs
+  doc: doc:orders:order-flow (capability, repo: orders)
+    SUMMARY: Cart validation and pricing for the mini repository
+
+@governing_rules
+  rule: rule:order-flow:totals-are-rounded-once-at-the-end (doc: doc:orders:order-flow)
+    STATEMENT: Totals are rounded once, at the end
+
+@associated_pitfalls
+  none

@@ -1,0 +1,10 @@
+@search_results (query: "validated")
+
+@doc_matches
+  [rule] rule:order-flow:a-cart-is-validated-before-it-is-priced (doc: doc:orders:order-flow, score: -0.93)
+    TITLE: A cart is validated before it is priced
+    SNIPPET: A cart is <<validated>> before it is priced
+    LINKED_SYMBOLS: validateCart
+
+@symbol_matches
+  none

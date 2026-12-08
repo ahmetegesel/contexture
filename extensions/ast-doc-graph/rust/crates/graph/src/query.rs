@@ -346,7 +346,7 @@ fn associated_pitfalls<'a>(graph: &'a Graph, symbol: &Symbol) -> Vec<&'a DocPitf
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Edge;
+    use crate::model::{Doc, DocPitfall, DocRule, Edge};
 
     fn make_symbol(id: &str, name: &str, qname: &str, file: &str) -> Symbol {
         Symbol {
@@ -432,5 +432,226 @@ mod tests {
         assert_eq!(stats.edges, 2);
         assert_eq!(stats.edge_kinds.get("CALLS"), Some(&2));
         assert_eq!(stats.docs, 0);
+    }
+
+    #[test]
+    fn a_lookup_tie_keeps_the_first_store_row() {
+        let by_name = Graph::new(
+            vec!["a.ts".to_string(), "b.ts".to_string()],
+            vec![
+                make_symbol("sym:a", "dup", "A.dup", "a.ts"),
+                make_symbol("sym:b", "dup", "B.dup", "b.ts"),
+            ],
+            vec![],
+        );
+        // The shell's ORDER BY CASE left a same-class tie to the scan order;
+        // the port pins the first store row.
+        assert_eq!(find_symbol(&by_name, "dup").unwrap().id, "sym:a");
+        let by_qname = Graph::new(
+            vec!["a.ts".to_string(), "b.ts".to_string()],
+            vec![
+                make_symbol("sym:a", "a", "Shared.name", "a.ts"),
+                make_symbol("sym:b", "b", "Shared.name", "b.ts"),
+            ],
+            vec![],
+        );
+        assert_eq!(find_symbol(&by_qname, "Shared.name").unwrap().id, "sym:a");
+    }
+
+    #[test]
+    fn the_two_lookups_keep_the_shells_different_precedence() {
+        let graph = Graph::new(
+            vec!["a.ts".to_string(), "b.ts".to_string()],
+            vec![
+                make_symbol("sym:a", "target", "A.a", "a.ts"),
+                make_symbol("sym:b", "b", "target", "b.ts"),
+            ],
+            vec![],
+        );
+        // `symbol` prefers the qualified-name match; `callers` takes the first
+        // row whose qname, id or bare name matches, as its ORDER-less LIMIT 1.
+        assert_eq!(find_symbol(&graph, "target").unwrap().id, "sym:b");
+        assert_eq!(find_symbol_any(&graph, "target").unwrap().id, "sym:a");
+    }
+
+    #[test]
+    fn a_symbol_reached_by_two_routes_answers_at_both_depths() {
+        let graph = Graph::new(
+            vec!["a.ts".to_string(), "b.ts".to_string(), "d.ts".to_string()],
+            vec![
+                make_symbol("sym:a", "a", "A.a", "a.ts"),
+                make_symbol("sym:b", "b", "B.b", "b.ts"),
+                make_symbol("sym:d", "d", "D.d", "d.ts"),
+            ],
+            vec![
+                Edge {
+                    source: "sym:a".to_string(),
+                    target: "sym:d".to_string(),
+                    kind: "CALLS".to_string(),
+                },
+                Edge {
+                    source: "sym:a".to_string(),
+                    target: "sym:b".to_string(),
+                    kind: "CALLS".to_string(),
+                },
+                Edge {
+                    source: "sym:b".to_string(),
+                    target: "sym:d".to_string(),
+                    kind: "CALLS".to_string(),
+                },
+            ],
+        );
+        let down = callees(&graph, "A.a", 2);
+        assert_eq!(
+            down.calls
+                .iter()
+                .map(|call| (call.depth, call.qname.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(1, "B.b"), (1, "D.d"), (2, "D.d")]
+        );
+        let up = callers(&graph, "D.d", 2);
+        assert_eq!(
+            up.calls
+                .iter()
+                .map(|call| (call.depth, call.qname.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(1, "A.a"), (1, "B.b"), (2, "A.a")]
+        );
+    }
+
+    fn make_doc(id: &str, file: &str) -> Doc {
+        Doc {
+            id: id.to_string(),
+            repo: "r".to_string(),
+            kind: "k".to_string(),
+            summary: "s".to_string(),
+            sources: vec![],
+            keywords: vec![],
+            file: file.to_string(),
+        }
+    }
+
+    fn make_rule(id: &str) -> DocRule {
+        DocRule {
+            id: id.to_string(),
+            doc_id: "doc:one".to_string(),
+            statement: "s".to_string(),
+            evidence_symbols: vec![],
+            evidence_raw: None,
+            detail: None,
+            anti: None,
+            good: None,
+        }
+    }
+
+    fn make_pitfall(id: &str) -> DocPitfall {
+        DocPitfall {
+            id: id.to_string(),
+            doc_id: "doc:one".to_string(),
+            severity: "medium".to_string(),
+            pitfall_type: "bug".to_string(),
+            statement: "s".to_string(),
+            trigger: None,
+            evidence_symbols: vec![],
+            evidence_raw: None,
+            detail: None,
+        }
+    }
+
+    fn governing_sample() -> Graph {
+        Graph::new(
+            vec!["a.ts".to_string()],
+            vec![make_symbol("sym:a", "a", "A.a", "a.ts")],
+            vec![
+                Edge {
+                    source: "rule:zeta".to_string(),
+                    target: "sym:a".to_string(),
+                    kind: "GOVERNS".to_string(),
+                },
+                Edge {
+                    source: "rule:alpha".to_string(),
+                    target: "sym:a".to_string(),
+                    kind: "GOVERNS".to_string(),
+                },
+                Edge {
+                    source: "rule:alpha".to_string(),
+                    target: "sym:a".to_string(),
+                    kind: "GOVERNS".to_string(),
+                },
+                Edge {
+                    source: "pitfall:zeta".to_string(),
+                    target: "sym:a".to_string(),
+                    kind: "WARNS".to_string(),
+                },
+                Edge {
+                    source: "pitfall:alpha".to_string(),
+                    target: "sym:a".to_string(),
+                    kind: "WARNS".to_string(),
+                },
+                Edge {
+                    source: "doc:one".to_string(),
+                    target: "a.ts".to_string(),
+                    kind: "COVERS".to_string(),
+                },
+                Edge {
+                    source: "doc:one".to_string(),
+                    target: "sym:a".to_string(),
+                    kind: "COVERS".to_string(),
+                },
+                Edge {
+                    source: "rule:alpha".to_string(),
+                    target: "raw-target".to_string(),
+                    kind: "GOVERNS".to_string(),
+                },
+            ],
+        )
+        .with_docs(
+            vec![make_doc("doc:one", "a.ts")],
+            vec![make_rule("rule:zeta"), make_rule("rule:alpha")],
+            vec![make_pitfall("pitfall:zeta"), make_pitfall("pitfall:alpha")],
+        )
+    }
+
+    #[test]
+    fn governing_rows_are_sorted_by_id_and_deduped() {
+        let graph = governing_sample();
+        let answer = symbol(&graph, "A.a", 5).unwrap();
+        // The doc answers through both its symbol and its file COVERS edge,
+        // once; the rules and pitfalls order by id and collapse the repeated
+        // governing edge.
+        assert_eq!(
+            answer
+                .docs
+                .iter()
+                .map(|doc| doc.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["doc:one"]
+        );
+        assert_eq!(
+            answer
+                .rules
+                .iter()
+                .map(|rule| rule.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["rule:alpha", "rule:zeta"]
+        );
+        assert_eq!(
+            answer
+                .pitfalls
+                .iter()
+                .map(|pitfall| pitfall.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["pitfall:alpha", "pitfall:zeta"]
+        );
+    }
+
+    #[test]
+    fn a_rules_target_with_no_symbol_matches_edges_literally() {
+        let graph = governing_sample();
+        let answer = rules(&graph, "raw-target");
+        assert_eq!(answer.target, "raw-target");
+        assert_eq!(answer.rules.len(), 1);
+        assert_eq!(answer.rules[0].id, "rule:alpha");
+        assert!(pitfalls(&graph, "raw-target").pitfalls.is_empty());
     }
 }

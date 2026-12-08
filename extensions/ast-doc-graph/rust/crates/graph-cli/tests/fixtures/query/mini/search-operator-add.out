@@ -1,0 +1,9 @@
+@search_results (query: "validation AND pricing")
+
+@doc_matches
+  [doc] doc:orders:order-flow (doc: doc:orders:order-flow, score: -0.778)
+    TITLE: doc:orders:order-flow
+    SNIPPET: Cart <<validation and pricing>> for the mini repository
+
+@symbol_matches
+  none

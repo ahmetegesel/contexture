@@ -1,0 +1,10 @@
+@search_results (query: "rounding bound")
+
+@doc_matches
+  [pitfall] pitfall:order-flow:p1 (doc: doc:orders:order-flow, score: -1.507)
+    TITLE: A huge total re-enters the pricing loop
+    SNIPPET: A total above the <<rounding>> <<bound>>
+    LINKED_SYMBOLS: priceCart
+
+@symbol_matches
+  none
