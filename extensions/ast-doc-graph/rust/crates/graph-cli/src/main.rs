@@ -17,13 +17,14 @@ mod query;
 
 use graph::{
     compare, compare_docs, default_path, discover_docs_module, discover_sources, extract_docs,
-    extract_graph, load, load_docs_reference, read, read_file_list, resolve_drawer, walk_corpus,
-    write, DocsReader, Graph, LoadError, LoadRequest,
+    extract_graph, load, load_docs_reference, read, read_file_list, resolve_drawer, run_delta,
+    walk_corpus, write, DeltaRequest, DocsReader, Graph, LoadError, LoadRequest,
 };
 
 const USAGE: &str = "usage:
   ast-doc-graph index --root <root> [--db <path>] [--files <list>] [<file>...]
   ast-doc-graph load --root <root> [--db <path>] [--drawer <path>] [--ctx <path>] [--module <name>] [--src-root <dir>] [--docs-root <folder>] [--files <list>] [--mount <dir>] [<file>...]
+  ast-doc-graph load --delta --root <root> [--db <path>] [--drawer <path>] [--ctx <path>] [--module <name>] [--src-root <dir>] [--docs-root <folder>] [--no-reconcile] [--file-list <list>] [<file>...]
   ast-doc-graph stats [--root <root>] [--db <path>]
   ast-doc-graph query symbol|search|callers|callees|rules|pitfalls|stats [args] [--db <path>] [--depth N] [--no-sync]
   ast-doc-graph compare --root <root> --symbols <reference-symbols.jsonl> --edges <reference-edges.jsonl> [--files <list>] [<file>...]
@@ -36,6 +37,10 @@ read verb through the drawer, else the repository walk), extracts the TypeScript
 sources and the docs corpus, derives GOVERNS, WARNS, COVERS, and the doc DEFINES
 edges, and writes the store with graph_meta and indexed_files. It prints the mode it
 chose. The repository must sit inside a contexture drawer.
+load --delta re-reads only the named files, else those newer than the store, plus
+the reconciliation's added and removed files; it removes their rows, re-derives the
+edges, restamps indexed_files, and prints the delta summary. No dirty file writes
+nothing. --no-reconcile keeps the named or newer files alone.
 index extracts the named files and writes the derived JSON store.
 stats reads a store whole and prints its counts; with no --db or GRAPH_DB it reads
 the default store under --root, else the working folder.
@@ -70,6 +75,8 @@ struct Options {
     mount: Option<PathBuf>,
     out: Option<PathBuf>,
     files: Vec<PathBuf>,
+    delta: bool,
+    no_reconcile: bool,
 }
 
 fn main() -> ExitCode {
@@ -109,6 +116,9 @@ fn load_command(args: &[String]) -> ExitCode {
         Ok(options) => options,
         Err(message) => return usage_error(&message),
     };
+    if options.delta {
+        return delta_command(&options);
+    }
     let root = match root(&options) {
         Ok(root) => root,
         Err(message) => return usage_error(&message),
@@ -215,6 +225,144 @@ fn load_command(args: &[String]) -> ExitCode {
     println!("  RULES: {}", loaded.graph.rules.len());
     println!("  PITFALLS: {}", loaded.graph.pitfalls.len());
     println!("  INDEXED_FILES: {}", loaded.graph.indexed_files.len());
+    ExitCode::SUCCESS
+}
+
+fn delta_command(options: &Options) -> ExitCode {
+    let root = match root(options) {
+        Ok(root) => root,
+        Err(message) => return usage_error(&message),
+    };
+    let db = options
+        .db
+        .clone()
+        .or_else(environ_db)
+        .unwrap_or_else(|| default_path(&root));
+    if !db.is_file() {
+        eprintln!(
+            "Error: database file does not exist at {} for delta indexing.",
+            db.display()
+        );
+        return ExitCode::from(1);
+    }
+    let graph = match read(&db) {
+        Ok(graph) => graph,
+        Err(error) => {
+            eprintln!("ast-doc-graph: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let explicit_drawer = options
+        .drawer
+        .clone()
+        .or_else(|| env::var_os("CTX_ROOT").map(PathBuf::from));
+    let ctx = options
+        .ctx
+        .clone()
+        .or_else(|| env::var_os("CTX_BIN").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("ctx"));
+    let docs_root = options
+        .docs_root
+        .clone()
+        .unwrap_or_else(|| "docs".to_string());
+    let explicit_src_root = match &options.src_root {
+        Some(dir) => {
+            let candidate = if dir.is_absolute() {
+                dir.clone()
+            } else {
+                root.join(dir)
+            };
+            match std::fs::canonicalize(&candidate) {
+                Ok(canonical) => Some(canonical),
+                Err(error) => {
+                    eprintln!(
+                        "ast-doc-graph: source directory {}: {error}",
+                        candidate.display()
+                    );
+                    return ExitCode::from(1);
+                }
+            }
+        }
+        None => None,
+    };
+    let mut files = options
+        .files
+        .iter()
+        .map(|file| file.to_string_lossy().to_string())
+        .collect::<Vec<_>>();
+    if let Some(list) = &options.files_list {
+        match std::fs::read_to_string(list) {
+            Ok(text) => files.extend(
+                text.lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_string),
+            ),
+            Err(error) => return usage_error(&format!("{}: {error}", list.display())),
+        }
+    }
+    let keep_mount = options.mount.is_some();
+    let mount = options.mount.clone().unwrap_or_else(|| {
+        db.parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(format!("mount.{}", std::process::id()))
+    });
+    let request = DeltaRequest {
+        graph,
+        root: &root,
+        explicit_drawer: explicit_drawer.as_deref(),
+        ctx: &ctx,
+        module: options.module.as_deref(),
+        explicit_src_root: explicit_src_root.as_deref(),
+        docs_root: &docs_root,
+        mount: &mount,
+        files: &files,
+        reconcile: !options.no_reconcile,
+        db: &db,
+    };
+    let result = run_delta(request);
+    if !keep_mount {
+        let _ = std::fs::remove_dir_all(&mount);
+    }
+    let delta = match result {
+        Ok(delta) => delta,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            return ExitCode::from(error.code() as u8);
+        }
+    };
+    let Some(delta) = delta else {
+        return ExitCode::SUCCESS;
+    };
+    for (file, count) in &delta.unitless {
+        let noun = if *count == 1 { "entry" } else { "entries" };
+        eprintln!(
+            "Warning: skipping {count} rule or pitfall {noun} before any @doc line in {file}"
+        );
+    }
+    for warning in &delta.warnings {
+        eprintln!("{warning}");
+    }
+    if let Err(error) = write(&delta.graph, &db) {
+        eprintln!("ast-doc-graph: {error}");
+        return ExitCode::from(2);
+    }
+    println!("@graph_loaded");
+    println!("  MODE: delta");
+    println!("  DATABASE: {}", db.display());
+    println!("  MODIFIED_FILES: {}", delta.modified_files.len());
+    for file in &delta.modified_files {
+        println!("    {file}");
+    }
+    println!("  UPDATED_SYMBOLS: {}", delta.updated_symbols);
+    println!("  UPDATED_DOCS: {}", delta.updated_docs);
+    println!("  UPDATED_RULES: {}", delta.updated_rules);
+    println!("  UPDATED_PITFALLS: {}", delta.updated_pitfalls);
+    println!("  NEW_EDGES: {}", delta.new_edges);
+    for (kind, count) in &delta.edge_kinds {
+        println!("    {kind}: {count}");
+    }
+    println!("  TOTAL_EDGES: {}", delta.total_edges);
     ExitCode::SUCCESS
 }
 
@@ -506,6 +654,16 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 .extend(args[index + 1..].iter().map(PathBuf::from));
             break;
         }
+        if arg == "--delta" {
+            options.delta = true;
+            index += 1;
+            continue;
+        }
+        if arg == "--no-reconcile" {
+            options.no_reconcile = true;
+            index += 1;
+            continue;
+        }
         if let Some((name, value)) = arg.split_once('=') {
             set_option(&mut options, name, value)?;
         } else if arg.starts_with("--") {
@@ -528,6 +686,7 @@ fn set_option(options: &mut Options, name: &str, value: &str) -> Result<(), Stri
         "--root" => options.root = Some(PathBuf::from(value)),
         "--db" => options.db = Some(PathBuf::from(value)),
         "--files" => options.files_list = Some(PathBuf::from(value)),
+        "--file-list" => options.files_list = Some(PathBuf::from(value)),
         "--symbols" => options.symbols = Some(PathBuf::from(value)),
         "--edges" => options.edges = Some(PathBuf::from(value)),
         "--docs" => options.docs = Some(PathBuf::from(value)),

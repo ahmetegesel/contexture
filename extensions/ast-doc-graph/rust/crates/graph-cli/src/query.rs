@@ -3,8 +3,8 @@
 //!
 //! The grammar is the shell's: seven subcommands, `--db` and `--depth` in both
 //! the space and `=` forms, `--no-sync`, the target as the first positional
-//! word after the subcommand, and the same refusals. `--no-sync` is accepted
-//! and has no effect until the freshness check lands in phase 5.
+//! word after the subcommand, and the same refusals. Every query first runs the
+//! zero-daemon freshness check, exactly as the shell's `graph-query` did.
 
 use std::env;
 use std::fmt::Write as _;
@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use graph::{
-    callees, callers, default_path, format_score, pitfalls, read, rules, search, symbol, Stats,
-    DEFAULT_DEPTH,
+    callees, callers, check_and_sync, default_path, format_score, pitfalls, read, rules, search,
+    symbol, JitRequest, Stats, DEFAULT_DEPTH,
 };
 
 const USAGE: &str = "ast-doc-graph: graph-query retrieval CLI
@@ -41,7 +41,7 @@ Options:
   --db <path>    Path to the graph store (default: $GRAPH_DB or
                  .contexture/cache/ast-doc-graph/graph.json under the working folder)
   --depth N      Traversal depth limit for recursive queries (default: 5)
-  --no-sync      Bypass the freshness check (the check lands in phase 5)
+  --no-sync      Bypass the freshness check and its inline delta
   --help, -h     Display this usage manual";
 
 const SUBCOMMANDS: [&str; 7] = [
@@ -53,6 +53,7 @@ struct Options {
     target: Option<String>,
     db: Option<PathBuf>,
     depth: usize,
+    no_sync: bool,
 }
 
 /// Run the `query` verb with the words after it.
@@ -98,13 +99,34 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let cwd = working_folder();
+    let ctx = env::var_os("CTX_BIN")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("ctx"));
+    let ctx_root = env::var_os("CTX_ROOT")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let jit = check_and_sync(&JitRequest {
+        graph: &graph,
+        db: &db,
+        cwd: &cwd,
+        ctx: &ctx,
+        ctx_root: ctx_root.as_deref(),
+        module: None,
+        no_sync: options.no_sync,
+    });
+    for notice in &jit.notices {
+        eprintln!("{notice}");
+    }
+    let graph = jit.answer(&graph);
     let target = options.target.as_deref().unwrap_or_default();
     match command {
         "symbol" => {
             if target.is_empty() {
                 return refuse("symbol requires a target symbol name or qname.");
             }
-            match symbol(&graph, target, options.depth) {
+            match symbol(graph, target, options.depth) {
                 Some(answer) => {
                     print!("{}", render_symbol(&answer, options.depth));
                     ExitCode::SUCCESS
@@ -120,7 +142,7 @@ pub fn run(args: &[String]) -> ExitCode {
             if target.is_empty() {
                 return refuse("callers requires a target symbol name or qname.");
             }
-            let answer = callers(&graph, target, options.depth);
+            let answer = callers(graph, target, options.depth);
             print!(
                 "{}",
                 render_traversal(&answer.target, &answer.calls, options.depth, true)
@@ -131,7 +153,7 @@ pub fn run(args: &[String]) -> ExitCode {
             if target.is_empty() {
                 return refuse("callees requires a target symbol name or qname.");
             }
-            let answer = callees(&graph, target, options.depth);
+            let answer = callees(graph, target, options.depth);
             print!(
                 "{}",
                 render_traversal(&answer.target, &answer.calls, options.depth, false)
@@ -142,7 +164,7 @@ pub fn run(args: &[String]) -> ExitCode {
             if target.is_empty() {
                 return refuse("rules requires a target symbol name or qname.");
             }
-            let answer = rules(&graph, target);
+            let answer = rules(graph, target);
             print!("{}", render_rules(&answer.target, &answer.rules));
             ExitCode::SUCCESS
         }
@@ -150,7 +172,7 @@ pub fn run(args: &[String]) -> ExitCode {
             if target.is_empty() {
                 return refuse("pitfalls requires a target symbol name or qname.");
             }
-            let answer = pitfalls(&graph, target);
+            let answer = pitfalls(graph, target);
             print!("{}", render_pitfalls(&answer.target, &answer.pitfalls));
             ExitCode::SUCCESS
         }
@@ -158,12 +180,12 @@ pub fn run(args: &[String]) -> ExitCode {
             if target.is_empty() {
                 return refuse("search requires a query string.");
             }
-            let answer = search(&graph, target);
+            let answer = search(graph, target);
             print!("{}", render_search(target, &answer));
             ExitCode::SUCCESS
         }
         "stats" => {
-            print!("{}", render_stats(&Stats::of(&graph), &db));
+            print!("{}", render_stats(&Stats::of(graph), &db));
             ExitCode::SUCCESS
         }
         other => refuse(&format!(
@@ -188,6 +210,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         target: None,
         db: None,
         depth: DEFAULT_DEPTH,
+        no_sync: false,
     };
     let mut index = 0;
     while index < args.len() {
@@ -219,6 +242,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             continue;
         }
         if arg == "--no-sync" {
+            options.no_sync = true;
             index += 1;
             continue;
         }

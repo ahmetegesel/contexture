@@ -6,9 +6,11 @@
 
 pub mod compare;
 pub mod compare_docs;
+pub mod delta;
 pub mod docs_read;
 pub mod extract_docs;
 pub mod extract_ts;
+pub mod freshness;
 pub mod load;
 pub mod model;
 pub mod parse;
@@ -25,6 +27,11 @@ pub use compare_docs::{
     compare_docs, load_docs_reference, DocsComparison, DocsReference, EntityComparison, DOC_FIELDS,
     PITFALL_FIELDS, RULE_FIELDS,
 };
+pub use delta::{
+    candidate_doc_ids_for_file, discover_docs_for_delta, doc_file_candidates, file_kind,
+    indexed_docs, newer_files, reconcile, reconcile_files, run_delta, same_folder, stamp_for,
+    units_defined_only_by, units_of_file, DeltaError, DeltaOutcome, DeltaRequest, Reconcile,
+};
 pub use docs_read::{
     discover_docs_module, docs_module_candidates, walk_corpus, DocHash, DocsReadError, DocsReader,
 };
@@ -33,6 +40,7 @@ pub use extract_docs::{
     DocsExtraction, ParseResult,
 };
 pub use extract_ts::{extract_file, extract_files, relative_path, ExtractedFile};
+pub use freshness::{check_and_sync, guess_root, JitOutcome, JitRequest};
 pub use load::{
     build_graph, derive_edges, discover_sources, file_matches_globs, glob_match, graph_meta,
     last_by_id, load, load_docs, plan_mode, project_relative, resolve_drawer, sources_of,
