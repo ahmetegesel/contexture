@@ -1,0 +1,12 @@
+#!/bin/sh
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$dir/docs-io.sh"
+docs_io_init "$dir" header
+DOCS_FLAGS="--description= --role= --upstream= --parent= --add-source= --remove-source= --add-keyword= --remove-keyword= --add-child= --remove-child= --unset= --dry-run"
+DOCS_ALIASES="source=sources keyword=keywords child=children"
+docs_parse "dry-run" 1 "$@" || exit $?
+if [ "$DOCS_NP" -ne 2 ]; then
+  echo "Usage: ctx docs header <repo> <slug> [--description=...] [--add-source=<glob>] [--remove-source=<glob>] [...]" >&2
+  exit 1
+fi
+docs_edit header "$DOCS_P1" "$DOCS_P2"

@@ -1,0 +1,2 @@
+command: ^(npx )?(vitest|jest)( |$)
+match: ^[ \t]*(✓|❯|×|↓|PASS |FAIL |Test Files[ \t]|Test Suites:|Tests:[ \t])

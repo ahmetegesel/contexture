@@ -1,0 +1,7 @@
+#!/bin/sh
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$dir/docs-io.sh"
+docs_io_init "$dir" audit
+docs_args 1 0 "$@" || exit $?
+docs_template || exit $?
+docs_exec "$dir/docs-audit.awk"

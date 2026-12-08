@@ -13,7 +13,7 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { CTX } from './ctx';
 import { exec } from './exec';
-import { PLACED } from './native';
+import { PLACED, placedName } from './native';
 import { ROOT } from './root';
 import { sandbox } from './sandbox';
 
@@ -30,6 +30,8 @@ export const SHIPPED: readonly string[] = [
 // loader, payload and catalog. The real assets are the end-to-end fixture; this is its hermetic
 // twin for CI, which carries the tags but no 16 MB platform archive.
 const ARCHIVED: readonly string[] = ['base/AGENTS.md', 'base/.contexture', 'extensions'];
+
+const WINDOWS = process.platform === 'win32';
 
 const TRIPLES: Record<string, string> = {
   'darwin-arm64': 'aarch64-apple-darwin',
@@ -125,7 +127,12 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
     maxBuffer: 64 * 1024 * 1024,
   });
   if (tree.status !== 0) throw new Error(`git archive v0.89.1: ${tree.error ?? tree.stderr}`);
-  const extract = spawnSync('tar', ['-x', '-p', '-f', '-', '-C', sb], { input: tree.stdout });
+  // the archive and tar run inside the sandbox with a relative name: a Windows tar reads a
+  // drive-lettered -f argument as a remote host:path, and the stdin pipe once ended as an EOF
+  const archive = 'v0.89.1.tar';
+  writeFileSync(join(sb, archive), tree.stdout);
+  const extract = spawnSync('tar', ['-x', '-p', '-f', archive], { cwd: sb });
+  rmSync(join(sb, archive), { force: true });
   if (extract.status !== 0) throw new Error(`tar: ${extract.error ?? extract.stderr}`);
   cpSync(join(sb, 'base/.contexture'), join(sb, '.contexture'), { recursive: true });
   cpSync(join(sb, 'base/AGENTS.md'), join(sb, 'AGENTS.md'));
@@ -134,9 +141,26 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
   rmSync(join(sb, 'extensions'), { recursive: true, force: true });
   writeFileSync(join(sb, '.contexture/config'), '');
   plantShellTools(sb);
-  for (const name of SHIPPED) {
-    const r = await exec(CTX, ['extension', 'install', name], { cwd: sb });
-    if (r.code !== 0) throw new Error(`shell-era install ${name}: ${r.stderr}`);
+  if (WINDOWS) {
+    // the five installed shape is staged from the committed fixture, never installed: their
+    // declared needs (sh, awk, bash, sqlite3) are absent or out of scope on the Windows runner,
+    // and the format 0 step's Windows branch removes them with their data kept and named, which
+    // is the branch under test
+    cpSync(join(ROOT, 'tests/fixtures/shell-era-five/extensions'), join(sb, '.contexture/extensions'), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(sb, '.contexture/config'),
+      readFileSync(join(ROOT, 'tests/fixtures/shell-era-five/config'), 'utf8'),
+    );
+    // a real install leaves the drawer's scratch folder behind; a refused migration compares the
+    // drawer before and after, so the staged shape carries it too
+    mkdirSync(join(sb, '.contexture/tmp'), { recursive: true });
+  } else {
+    for (const name of SHIPPED) {
+      const r = await exec(CTX, ['extension', 'install', name], { cwd: sb });
+      if (r.code !== 0) throw new Error(`shell-era install ${name}: ${r.stderr}`);
+    }
   }
   return sb;
 }
@@ -145,7 +169,7 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
 // fixture, this build in the tag fixture. Setup verbs run through it; the migration is the first
 // act of the new build.
 export function shellCtx(sb: string): string {
-  const entry = join(sb, '.contexture/ctx');
+  const entry = join(sb, placedName('.contexture/ctx'));
   return existsSync(entry) ? entry : CTX;
 }
 
@@ -159,7 +183,9 @@ export function shellRelease(sb: string): string | undefined {
 const ENGINE = 'base/.contexture/ctx';
 
 function place(sb: string, rel: string): void {
-  const target = join(sb, rel.replace(/^base\//, ''));
+  // every entry carries the host's suffix: a Windows v0.89 drawer lays ctx.exe and the seven
+  // placed names with .exe, the shape the migration's runtime copy list reads
+  const target = join(sb, placedName(rel.replace(/^base\//, '')));
   mkdirSync(dirname(target), { recursive: true });
   rmSync(target, { force: true });
   copyFileSync(CTX, target);
@@ -176,9 +202,10 @@ function plantShellTools(sb: string): void {
 // reads format 0 and every verb but ctx migrate refuses, so all setup writes happen before it.
 // The real fixture already carries the release's own entry and copies; nothing is replaced.
 export function plantShellRuntime(sb: string): void {
-  if (existsSync(join(sb, '.contexture/ctx'))) return;
+  if (existsSync(join(sb, placedName('.contexture/ctx')))) return;
   // a shell era drawer carries no runtime anchor: the format 0 step reseeds the machine shape
   rmSync(join(sb, '.contexture/runtime'), { force: true });
+  rmSync(join(sb, '.contexture/runtime.exe'), { force: true });
   plantShellTools(sb);
   place(sb, ENGINE);
 }

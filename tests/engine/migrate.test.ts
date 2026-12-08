@@ -51,12 +51,14 @@ const ANCHOR_LINKS: readonly [string, string][] = [
 const anchorFile = join('.contexture', WINDOWS ? 'runtime.exe' : 'runtime');
 const entryFile = (rel: string): string => (WINDOWS ? `${rel}.exe` : rel);
 const SHIPPED_NAMES = ['docs-discipline', 'ast-doc-graph', 'git', 'starter-rhythms', 'toolchain-filters'];
-// the format 0 step's extension summary: on Windows the five shipped shell extensions are left
-// uninstalled with their data kept (WINDOWS_EXTENSIONS_OUT), so only the others reinstall
-const extensionsLine = (reinstalled: number, unmet: number): string =>
-  WINDOWS
-    ? `format-0 extensions: ${reinstalled} reinstalled, ${unmet} left uninstalled for an unmet need, 5 left uninstalled out of scope on Windows (their data kept)`
-    : `format-0 extensions: ${reinstalled} reinstalled, ${unmet} left uninstalled for an unmet need`;
+// the format 0 step's run summary: the five shipped shell extensions are left uninstalled out of
+// scope on Windows and named by their own lines; the summary names their count only when the run
+// met them, so a resumed run that already left them carries no clause
+const extensionsLine = (reinstalled: number, unmet: number, outOfScope = WINDOWS ? 5 : 0): string =>
+  `format-0 extensions: ${reinstalled} reinstalled, ${unmet} left uninstalled for an unmet need` +
+  (outOfScope > 0
+    ? `, ${outOfScope} left uninstalled out of scope on Windows (their data kept)`
+    : '');
 const recordField = (sb: string, name: string, field: string): string | undefined =>
   new RegExp(`^${field} (.+)$`, 'm').exec(
     readFileSync(join(sb, '.contexture/extensions/.state', `${name}.files`), 'utf8'),
@@ -311,7 +313,7 @@ describe('ctx migrate: the refusals', () => {
   it('serves a shell-era drawer to ctx migrate alone', async () => {
     const sb = await shellEra('migrate-shell-serve');
     plantShellRuntime(sb);
-    expect(lstatSync(join(sb, '.contexture/ctx')).isFile()).toBe(true);
+    expect(lstatSync(join(sb, entryFile('.contexture/ctx'))).isFile()).toBe(true);
     expect(config(sb)).not.toContain('record.format');
     const writes = await run(sb, ['unit', 'list']);
     expect(writes.code).toBe(1);
@@ -463,7 +465,10 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
     expect(r.stdout).toContain('extension-data-format: upgrader data format 1 -> 2');
     expect(r.stdout).toContain('extension-data-format: upgrader upgraded to 2; the record reads 2');
     expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 2');
-    expect(readFileSync(upgraderMarker(sb), 'utf8')).toBe(`upgrader|upgrade|${upgraderModule(sb)}\n`);
+    // the hook's CTX_MODULE_DIR reads in the workspace's one spelling, forward slashes, on every host
+    expect(readFileSync(upgraderMarker(sb), 'utf8')).toBe(
+      `upgrader|upgrade|${upgraderModule(sb).replace(/\\/g, '/')}\n`,
+    );
     expect(readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8')).toBe('new\n');
     expect(readFileSync(join(sb, '.contexture/upgrader/probe1'), 'utf8')).toBe('kept\n');
 
@@ -628,7 +633,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     if (release) {
       // the real fixture: the release archive's own binary and runtime copies, checked against
       // the archive that SHA256SUMS validated, before the migration moves any of them
-      const shell = await exec(join(sb, '.contexture/ctx'), ['--version'], { cwd: sb });
+      const shell = await exec(join(sb, entryFile('.contexture/ctx')), ['--version'], { cwd: sb });
       expect(shell.stdout.trim()).toBe('ctx 0.89.1');
       for (const rel of RUNTIME_COPIES) {
         // the drawer's vendored catalog is the archive's extensions/catalog, staged by install.sh
@@ -678,7 +683,9 @@ describe('ctx migrate: the format 0 shell-era step', () => {
         'the five shipped shell extensions are left uninstalled with their data kept and named',
       );
     }
-    expect(dry.stdout).toContain('loaders: 1 rewritten to ctx compose');
+    // the Windows copy of AGENTS.md at CLAUDE.md is a second loader the plan counts; the unix
+    // symlink resolves to the one file
+    expect(dry.stdout).toContain(`loaders: ${WINDOWS ? 2 : 1} rewritten to ctx compose`);
     expect(dry.stdout).toContain('LF block: seed once, last');
     expect(dry.stdout).toContain('step pointer-rewrite: 1 old pointer');
     expect(dry.stdout).toContain('dry run: 2 steps, nothing written');
@@ -689,7 +696,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(real.stderr).not.toContain('error');
     expect(real.stdout).toContain('migrated: 2 steps; record.format 1, written by ctx');
     expect(real.stdout).toContain(extensionsLine(WINDOWS ? 1 : 6, 0));
-    expect(real.stdout).toContain('format-0 loaders: 1 rewritten to ctx compose');
+    expect(real.stdout).toContain(`format-0 loaders: ${WINDOWS ? 2 : 1} rewritten to ctx compose`);
     expect(real.stdout).toContain(
       'git ls-files -z -- .contexture AGENTS.md AGENTS.workspace.md AGENTS.local.md CLAUDE.md GEMINI.md | git add --renormalize --pathspec-from-file=- --pathspec-file-nul',
     );
@@ -771,11 +778,11 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(made.length).toBe(1);
     const kept = join(sb, '.contexture/backups', made[0]!);
     for (const rel of [
-      'runtime/.contexture/ctx',
-      'runtime/.contexture/storage/scripts/store-data',
+      entryFile('runtime/.contexture/ctx'),
+      entryFile('runtime/.contexture/storage/scripts/store-data'),
       'runtime/.contexture/laws/core.md',
       'runtime/.contexture/ONBOARDING.md',
-      'runtime/.contexture/modules/unit/scripts/data',
+      entryFile('runtime/.contexture/modules/unit/scripts/data'),
       'runtime/.contexture/catalog/catalog',
     ]) {
       expect(existsSync(join(kept, rel)), rel).toBe(true);
@@ -847,17 +854,23 @@ describe('ctx migrate: the format 0 shell-era step', () => {
   it('normalizes a current drawer whose runtime entries are absolute links: one runtime-anchor step, record.format 1 untouched, and a second dry run reads nothing', async () => {
     if (WINDOWS) {
       // the hand-built Windows machine shape from before the anchor: the seven plain copies and
-      // no anchor. The format 1 plan leaves a plain-files runtime alone, so no runtime-anchor
-      // step is planned and no anchor is written; only the format stamp runs.
+      // no anchor. A machine drawer carries the payload, so it is initialized first, then the
+      // anchor and its links become plain copies, and the writing ctx an older one. The plan
+      // leaves a plain-files runtime alone, so no runtime-anchor step is planned and no anchor is
+      // written; only the format stamp runs.
       const sb = sandbox('migrate-anchor-windows');
-      const drawer = join(sb, '.contexture');
-      mkdirSync(drawer, { recursive: true });
-      writeFileSync(join(drawer, 'config'), 'record.format: 1\n');
+      expect((await run(sb, ['init', '--extensions=none', '--non-interactive'])).code).toBe(0);
+      rmSync(join(sb, anchorFile), { force: true });
       for (const [rel] of ANCHOR_LINKS) {
         const at = join(sb, entryFile(rel));
-        mkdirSync(dirname(at), { recursive: true });
+        rmSync(at, { force: true });
         copyFileSync(CTX, at);
       }
+      const configPath = join(sb, '.contexture/config');
+      writeFileSync(
+        configPath,
+        readFileSync(configPath, 'utf8').replace(/^record\.written-by: .*$/m, 'record.written-by: 0.90.1'),
+      );
       const dry = await run(sb, ['migrate', '--dry-run']);
       expect([dry.code, dry.stderr]).toEqual([0, '']);
       expect(dry.stdout).not.toContain('step runtime-anchor');
@@ -1024,7 +1037,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
       expect(r.stderr).toContain('ERR_CAPABILITY_UNSUPPORTED');
     }
     expect(treeState(join(sb, '.contexture'))).toBe(before);
-    expect(existsSync(join(sb, '.contexture/ctx'))).toBe(true);
+    expect(existsSync(join(sb, entryFile('.contexture/ctx')))).toBe(true);
 
     // the v0.85.0 drawer the task names: refused toward its own Updating guide, never migrated
     const oldest = await shellEra('migrate-shell-v085');
@@ -1040,7 +1053,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
       expect(r.stderr).toContain('ERR_CAPABILITY_UNSUPPORTED');
     }
     expect(treeState(join(oldest, '.contexture'))).toBe(oldestBefore);
-    expect(existsSync(join(oldest, '.contexture/ctx'))).toBe(true);
+    expect(existsSync(join(oldest, entryFile('.contexture/ctx')))).toBe(true);
   });
 
   it('refuses an above-line drawer, a malformed core header, and a mismatched pair, writing nothing', async () => {
@@ -1057,7 +1070,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
       expect(r.stderr).toContain('ERR_CAPABILITY_UNSUPPORTED');
     }
     expect(treeState(join(above, '.contexture'))).toBe(aboveBefore);
-    expect(existsSync(join(above, '.contexture/ctx'))).toBe(true);
+    expect(existsSync(join(above, entryFile('.contexture/ctx')))).toBe(true);
 
     const malformed = await shellEra('migrate-shell-malformed');
     const core = readFileSync(join(malformed, '.contexture/laws/core.md'), 'utf8').split('\n');
@@ -1072,7 +1085,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
       expect(r.stderr).toContain('ERR_INVALID_TRANSITION');
     }
     expect(treeState(join(malformed, '.contexture'))).toBe(malformedBefore);
-    expect(existsSync(join(malformed, '.contexture/ctx'))).toBe(true);
+    expect(existsSync(join(malformed, entryFile('.contexture/ctx')))).toBe(true);
 
     const mismatch = await shellEra('migrate-shell-mismatch');
     replaceLine(join(mismatch, '.contexture/laws/core.md'), 'v0.89.1', 'v0.89.0');
@@ -1085,7 +1098,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
       expect(r.stderr).toContain('ERR_INVALID_TRANSITION');
     }
     expect(treeState(join(mismatch, '.contexture'))).toBe(mismatchBefore);
-    expect(existsSync(join(mismatch, '.contexture/ctx'))).toBe(true);
+    expect(existsSync(join(mismatch, entryFile('.contexture/ctx')))).toBe(true);
   });
 
   it('keeps the vendored catalog when a catalog line points at it or a folder beyond the five names it', async () => {
@@ -1162,7 +1175,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
       expect(r.stderr).toContain('ERR_STORAGE_READ');
     }
     expect(treeState(join(nul, '.contexture'))).toBe(nulBefore);
-    expect(existsSync(join(nul, '.contexture/ctx'))).toBe(true);
+    expect(existsSync(join(nul, entryFile('.contexture/ctx')))).toBe(true);
 
     const bad = await shellEra('migrate-shell-config-bad');
     appendFileSync(join(bad, '.contexture/config'), 'extension.probe: "unclosed\n');
@@ -1215,7 +1228,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     ).toBe(true);
     const second = await run(sb, ['migrate']);
     expect(second.code, second.stderr).toBe(0);
-    expect(second.stdout).toContain(extensionsLine(WINDOWS ? 0 : 5, 0));
+    expect(second.stdout).toContain(extensionsLine(WINDOWS ? 0 : 5, 0, 0));
     expect(second.stdout).toContain('.contexture/backups/');
     expect(config(sb)).toContain('record.format: 1');
     const again = await run(sb, ['migrate', '--dry-run']);
@@ -1251,6 +1264,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(first.stderr).toContain('stopped inside the format 0 step');
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state/shell-era'))).toBe(true);
     expect(existsSync(join(sb, '.contexture/ctx'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/ctx.exe'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/catalog'))).toBe(true);
     const second = await run(sb, ['migrate']);
     expect(second.code, second.stderr).toBe(0);
@@ -1298,6 +1312,6 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(r.stderr).toContain('.gitattributes holds the LF block');
     expect(r.stderr).toContain('begin line without its end line');
     expect(treeState(join(half, '.contexture'))).toBe(before);
-    expect(existsSync(join(half, '.contexture/ctx'))).toBe(true);
+    expect(existsSync(join(half, entryFile('.contexture/ctx')))).toBe(true);
   });
 });
