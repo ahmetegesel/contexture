@@ -131,6 +131,24 @@ const direct = (sb: string, m: string, md: string, v: string) =>
     env: { CTX_ROOT: sb, CTX_MODULE_DIR: md, CTX_BIN: join(sb, '.contexture/ctx'), CTX_SCRATCH_ROOT: sandbox('help-mode'), LC_ALL: 'C', CTX_HELP: '1', CTX_HELP_MODULE: m, CTX_HELP_VERB: v, CTX_HELP_SUB: '' },
   });
 
+// the engine bounds a help hook's child at 5 s of wall clock (base/crates/engine/src/helphook.rs),
+// and the x64 host swing starved the planted hook inside the old three-calls-per-verb fan-out: run
+// 47945980045 crossed at 5,065 ms. The case now bounds its own fan-out, the hook verbs one at a
+// time and the rest four at a time, so the engine's bound keeps its headroom; a real hang still
+// crosses it, and the engine project's slow1 case (tests/engine/help.test.ts) keeps that red. The
+// three calls of a hook verb run in sequence for the same reason, and a plain verb's three stay
+// concurrent inside its slot
+const HOOK_FAN_OUT = 1;
+const VERB_FAN_OUT = 4;
+
+async function pooled<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const lane = async (): Promise<void> => {
+    for (let at = next++; at < items.length; at = next++) await work(items[at]!);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+}
+
 describe.concurrent('the verb help census: the engine owns a sole -h or --help after every verb and every declared subcommand, so no verb script carries a help arm', () => {
   let sb: string;
   let shipped: [string, string][];
@@ -218,14 +236,20 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
   it('[the-engine-r7] every listed verb\'s sole -h and --help print ctx <module> help <verb> byte for byte on stdout rc 0 with an empty stderr', async () => {
     expect(shipped.length).toBeGreaterThanOrEqual(VERB_FLOOR);
     for (const must of [PLANTED_HOOK, 'unit objective', 'lane create', 'rhythm show', 'store config', 'ideas add', 'docs search', 'ast-doc-graph query']) expect(shipped.map((s) => s.join(' '))).toContain(must);
-    const bad = (
-      await Promise.all(
-        shipped.map(async ([m, v]) => {
-          const [t, h, help] = await Promise.all([ctx(sb, m, 'help', v), ctx(sb, m, v, '-h'), ctx(sb, m, v, '--help')]);
-          return [h, help].flatMap((r, i) => (t.code === 0 && r.code === 0 && r.stderr === '' && r.stdout === t.stdout ? [] : [`ctx ${m} ${v} ${i ? '--help' : '-h'}: rc ${r.code}: ${r.stderr.split('\n')[0]}`]));
-        }),
-      )
-    ).flat();
+    const hooks = new Set(hooked(sb).map(([m, , v]) => `${m} ${v}`));
+    const check = async ([m, v]: [string, string]): Promise<string[]> => {
+      const [t, h, help] = hooks.has(`${m} ${v}`)
+        ? [await ctx(sb, m, 'help', v), await ctx(sb, m, v, '-h'), await ctx(sb, m, v, '--help')]
+        : await Promise.all([ctx(sb, m, 'help', v), ctx(sb, m, v, '-h'), ctx(sb, m, v, '--help')]);
+      return [h, help].flatMap((r, i) => (t.code === 0 && r.code === 0 && r.stderr === '' && r.stdout === t.stdout ? [] : [`ctx ${m} ${v} ${i ? '--help' : '-h'}: rc ${r.code}: ${r.stderr.split('\n')[0]}`]));
+    };
+    const bad: string[] = [];
+    await pooled(shipped.filter(([m, v]) => hooks.has(`${m} ${v}`)), HOOK_FAN_OUT, async (mv) => {
+      bad.push(...(await check(mv)));
+    });
+    await pooled(shipped.filter(([m, v]) => !hooks.has(`${m} ${v}`)), VERB_FAN_OUT, async (mv) => {
+      bad.push(...(await check(mv)));
+    });
     expect(bad).toEqual([]);
   });
 
