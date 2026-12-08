@@ -83,6 +83,11 @@ describe('the resolver', { concurrent: true }, () => {
 
   it('[the-engine-r8, the-engine-r15] caches a require verdict per driver path and capability set, apart from the dispatch verdict, and re-takes it for a touched driver', async () => {
     const sb = fresh(posix);
+    // the verdict is fresh only while strictly newer than the driver, the resolver, and the
+    // configuration, in whole seconds (card.rs's newer); a fresh copy writes all three now, so
+    // pin them into the past or a same-second verdict never reads fresh
+    utimesSync(resolver(sb), PAST, PAST);
+    utimesSync(join(sb, '.contexture/config'), PAST, PAST);
     const w = plant(sb, 'store', driverPath(sb, 'posix'));
     answer(await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']), 'store.list');
     const dispatch = verdicts(sb).filter((v) => !v.includes('.require.'));
