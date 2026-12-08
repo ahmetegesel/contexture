@@ -29,6 +29,13 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
     expect((await ctx(['corpus', 'query', 'workspace', 'conventions'])).stdout).toContain('Universal workspace conventions');
   });
 
+  it('[docs-module-r15] the audit through the alias reads the corpus and names the alias in its refusals', async () => {
+    const ok = await ctx(['corpus', 'audit']);
+    expect([ok.code, ok.stdout, ok.stderr]).toEqual([0, '', '']);
+    const miss = await ctx(['corpus', 'audit', 'nosuchrepo']);
+    expect([miss.code, miss.stderr]).toEqual([1, 'ctx corpus audit: no such repo: nosuchrepo\n']);
+  });
+
   it('[docs-module-r-yyfxd, the-engine-r-ha7uc] the search rows name the alias as their module, address owner, and read, so the alias group answers ok under ctx search', async () => {
     const r = await ctx(['search', 'Conventional Commits', '--module=corpus', '--json']);
     expect([r.code, r.stderr]).toEqual([0, '']);
