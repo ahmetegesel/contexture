@@ -1,0 +1,20 @@
+@search_results (query: "graph")
+
+@doc_matches
+  none
+
+@symbol_matches
+  graphQuery (function, extensions/ast-doc-graph/tests/support/graph.ts:35)
+    SIGNATURE: (cwd: string, db: string, ...args: string[]) => Promise<Run>
+  GraphRoots (interface, extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts:71)
+  CLEAR_GRAPH (constant, extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts:304)
+  count (function, extensions/ast-doc-graph/tests/support/graph.ts:33)
+    SIGNATURE: (db: string, sql: string) => number
+  PLUGIN (constant, extensions/ast-doc-graph/tests/support/graph.ts:12)
+  MODULE (constant, extensions/ast-doc-graph/tests/support/graph.ts:13)
+  SCHEMA (constant, extensions/ast-doc-graph/tests/support/graph.ts:15)
+  main (function, extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts:446)
+    SIGNATURE: () => Promise<void>
+  FIXTURES (constant, extensions/ast-doc-graph/tests/support/graph.ts:14)
+  seededDb (function, extensions/ast-doc-graph/tests/support/graph.ts:26)
+    SIGNATURE: (label: string) => string

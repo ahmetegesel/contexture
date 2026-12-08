@@ -1,0 +1,4 @@
+@pitfalls priceCart
+  pitfall: pitfall:order-flow:p1 [severity: medium, type: gotcha] (doc: doc:orders:order-flow)
+    STATEMENT: A huge total re-enters the pricing loop
+    TRIGGER: A total above the rounding bound

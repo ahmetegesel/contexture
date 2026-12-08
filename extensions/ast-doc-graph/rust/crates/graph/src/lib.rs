@@ -12,8 +12,11 @@ pub mod extract_ts;
 pub mod load;
 pub mod model;
 pub mod parse;
+pub mod query;
+pub mod search;
 pub mod sha256;
 pub mod store;
+pub mod text;
 
 use std::path::{Path, PathBuf};
 
@@ -37,6 +40,11 @@ pub use load::{
 };
 pub use model::{Doc, DocPitfall, DocRule, Edge, Graph, GraphMeta, IndexedFile, Symbol, FORMAT};
 pub use parse::{with_program, ParseError};
+pub use query::{
+    callees, callers, find_symbol, find_symbol_any, pitfalls, rules, symbol, Call, PitfallsAnswer,
+    RulesAnswer, Stats, SymbolAnswer, TraversalAnswer, DEFAULT_DEPTH,
+};
+pub use search::{format_score, round3, search, SearchAnswer, SearchDocHit, SearchSymbolHit};
 pub use sha256::{sha256, sha256_hex};
 pub use store::{default_path, read, write, StoreError};
 

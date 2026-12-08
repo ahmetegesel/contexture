@@ -5,12 +5,15 @@
 //! through the installed docs module's read verb, and `docs-compare` checks the
 //! docs extractor against the oracle's docs, rules, and pitfalls JSONL. Phase 3
 //! adds `load`: the whole pipeline, mode choice through `docs-read` or the walk,
-//! the derived edges, graph_meta, and indexed_files.
+//! the derived edges, graph_meta, and indexed_files. Phase 4 adds `query`: the
+//! seven clean-dialect answers over the JSON store.
 
 use std::collections::BTreeMap;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+mod query;
 
 use graph::{
     compare, compare_docs, default_path, discover_docs_module, discover_sources, extract_docs,
@@ -22,6 +25,7 @@ const USAGE: &str = "usage:
   ast-doc-graph index --root <root> [--db <path>] [--files <list>] [<file>...]
   ast-doc-graph load --root <root> [--db <path>] [--drawer <path>] [--ctx <path>] [--module <name>] [--src-root <dir>] [--docs-root <folder>] [--files <list>] [--mount <dir>] [<file>...]
   ast-doc-graph stats [--root <root>] [--db <path>]
+  ast-doc-graph query symbol|search|callers|callees|rules|pitfalls|stats [args] [--db <path>] [--depth N] [--no-sync]
   ast-doc-graph compare --root <root> --symbols <reference-symbols.jsonl> --edges <reference-edges.jsonl> [--files <list>] [<file>...]
   ast-doc-graph docs-walk --root <root> [<file>...]
   ast-doc-graph docs-read --root <root> [--drawer <path>] [--ctx <path>] [--module <name>] [--out <dir>]
@@ -79,13 +83,14 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let rest = &args[1..];
-    if rest.iter().any(|arg| arg == "-h" || arg == "--help") {
+    if verb != "query" && rest.iter().any(|arg| arg == "-h" || arg == "--help") {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
     match verb.as_str() {
         "index" => index(rest),
         "load" => load_command(rest),
+        "query" => query::run(rest),
         "stats" => stats(rest),
         "compare" => compare_command(rest),
         "docs-walk" => docs_walk(rest),

@@ -1,0 +1,627 @@
+//! The two search scans: the docs side over the unicode61 tokenization and the
+//! symbols side over the trigram substring scan.
+//!
+//! Both replace an FTS5 index and reproduce its match set and its BM25 rank:
+//! the docs side orders by the three-place rounded score with insertion ties,
+//! as `ORDER BY score` did, and the symbols side by the raw score, as
+//! `ORDER BY rank` did. The tables' row order is the loader's: docs, then
+//! rules, then pitfalls, and the symbols' own store order.
+
+use crate::model::{Graph, Symbol};
+use crate::text::{self, Phrase, Token};
+
+/// The FTS5 BM25 constants.
+const K1: f64 = 1.2;
+const B: f64 = 0.75;
+/// FTS5 turns a non-positive inverse document frequency into this tiny value
+/// instead of zero, so the term still contributes its frequency.
+const IDF_FLOOR: f64 = 1e-6;
+
+/// One documentation-side search hit, the shell's fts_docs row.
+#[derive(Debug)]
+pub struct SearchDocHit {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub doc_id: String,
+    pub title: String,
+    pub snippet: String,
+    /// The raw BM25 score; the display rounds it to three places.
+    pub score: f64,
+    pub linked: Vec<String>,
+}
+
+/// One symbol-side search hit.
+#[derive(Debug)]
+pub struct SearchSymbolHit<'a> {
+    pub symbol: &'a Symbol,
+    pub governed_by: Vec<String>,
+}
+
+/// The `search` answer: the docs block then the symbols block.
+#[derive(Debug)]
+pub struct SearchAnswer<'a> {
+    pub docs: Vec<SearchDocHit>,
+    pub symbols: Vec<SearchSymbolHit<'a>>,
+}
+
+/// Round the way SQLite's `round(x, 3)` did: three fractional places at most,
+/// and no negative zero.
+pub fn round3(value: f64) -> f64 {
+    let rounded = (value * 1000.0).round() / 1000.0;
+    if rounded == 0.0 {
+        0.0
+    } else {
+        rounded
+    }
+}
+
+/// The exact SQLite text form of a rounded score: one decimal digit at least,
+/// trailing zeroes dropped (`0.0`, `-0.93`, `-0.968`).
+pub fn format_score(value: f64) -> String {
+    let rounded = round3(value);
+    let mut text = format!("{rounded:.3}");
+    while text.ends_with('0') {
+        text.pop();
+    }
+    if text.ends_with('.') {
+        text.push('0');
+    }
+    text
+}
+
+/// The `search` answer: the docs scan, then the symbols scan.
+pub fn search<'a>(graph: &'a Graph, query: &str) -> SearchAnswer<'a> {
+    SearchAnswer {
+        docs: search_docs(graph, query),
+        symbols: search_symbols(graph, query),
+    }
+}
+
+fn symbol_by_id<'a>(graph: &'a Graph, id: &str) -> Option<&'a Symbol> {
+    graph.symbols.iter().find(|symbol| symbol.id == id)
+}
+
+// --- docs search ---------------------------------------------------------
+
+/// One row of the shell's fts_docs table: the three indexed columns and the
+/// display fields.
+struct DocRow {
+    entity_type: &'static str,
+    entity_id: String,
+    doc_id: String,
+    title: String,
+    content: String,
+    keywords: String,
+}
+
+impl DocRow {
+    fn columns(&self) -> [&str; 3] {
+        [&self.title, &self.content, &self.keywords]
+    }
+
+    fn tokens(&self) -> [Vec<Token>; 3] {
+        [
+            text::tokenize(&self.title),
+            text::tokenize(&self.content),
+            text::tokenize(&self.keywords),
+        ]
+    }
+
+    fn document_length(&self) -> usize {
+        self.tokens().iter().map(Vec::len).sum()
+    }
+}
+
+fn doc_rows(graph: &Graph) -> Vec<DocRow> {
+    let mut rows = Vec::new();
+    for doc in &graph.docs {
+        rows.push(DocRow {
+            entity_type: "doc",
+            entity_id: doc.id.clone(),
+            doc_id: doc.id.clone(),
+            title: doc.id.clone(),
+            content: doc.summary.clone(),
+            keywords: serde_json::to_string(&doc.keywords).unwrap_or_default(),
+        });
+    }
+    for rule in &graph.rules {
+        rows.push(DocRow {
+            entity_type: "rule",
+            entity_id: rule.id.clone(),
+            doc_id: rule.doc_id.clone(),
+            title: rule.statement.clone(),
+            content: rule.detail.clone().unwrap_or_default(),
+            keywords: rule.evidence_raw.clone().unwrap_or_default(),
+        });
+    }
+    for pitfall in &graph.pitfalls {
+        rows.push(DocRow {
+            entity_type: "pitfall",
+            entity_id: pitfall.id.clone(),
+            doc_id: pitfall.doc_id.clone(),
+            title: pitfall.statement.clone(),
+            content: pitfall.trigger.clone().unwrap_or_default(),
+            keywords: pitfall.evidence_raw.clone().unwrap_or_default(),
+        });
+    }
+    rows
+}
+
+/// The docs-side query phrases: each whitespace-separated term is cleaned to
+/// letters, digits and underscores, tokenized, and its last token is a prefix.
+fn doc_phrases(query: &str) -> Vec<Phrase> {
+    let mut phrases = Vec::new();
+    for term in query.split_whitespace() {
+        let clean = term
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '_')
+            .collect::<String>();
+        if clean.is_empty() {
+            continue;
+        }
+        let terms = text::tokenize(&clean)
+            .into_iter()
+            .map(|token| token.text)
+            .collect::<Vec<_>>();
+        if terms.is_empty() {
+            continue;
+        }
+        phrases.push(Phrase {
+            terms,
+            prefix_last: true,
+        });
+    }
+    phrases
+}
+
+/// The phrase fallback: the whole query, tokenized, as one exact phrase.
+fn doc_fallback_phrase(query: &str) -> Option<Phrase> {
+    let terms = text::tokenize(query)
+        .into_iter()
+        .map(|token| token.text)
+        .collect::<Vec<_>>();
+    if terms.is_empty() {
+        None
+    } else {
+        Some(Phrase {
+            terms,
+            prefix_last: false,
+        })
+    }
+}
+
+fn row_hits(row: &DocRow, phrase: &Phrase) -> usize {
+    row.tokens()
+        .iter()
+        .map(|tokens| text::phrase_count(tokens, phrase))
+        .sum()
+}
+
+fn rows_match(rows: &[DocRow], phrases: &[Phrase]) -> Vec<usize> {
+    (0..rows.len())
+        .filter(|index| {
+            phrases
+                .iter()
+                .all(|phrase| row_hits(&rows[*index], phrase) > 0)
+        })
+        .collect()
+}
+
+fn idf(total: f64, matching: f64) -> f64 {
+    let value = ((total - matching + 0.5) / (matching + 0.5)).ln();
+    if value <= 0.0 {
+        IDF_FLOOR
+    } else {
+        value
+    }
+}
+
+fn bm25_doc(row: &DocRow, phrases: &[Phrase], dfs: &[f64], total: f64, avgdl: f64) -> f64 {
+    let dl = row.document_length() as f64;
+    let mut score = 0.0;
+    for (phrase, n) in phrases.iter().zip(dfs) {
+        let f = row_hits(row, phrase) as f64;
+        if f == 0.0 {
+            continue;
+        }
+        let denominator = f + K1 * (1.0 - B + B * dl / avgdl);
+        score += idf(total, *n) * f * (K1 + 1.0) / denominator;
+    }
+    -score
+}
+
+fn search_docs(graph: &Graph, query: &str) -> Vec<SearchDocHit> {
+    let rows = doc_rows(graph);
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let mut phrases = doc_phrases(query);
+    if phrases.is_empty() {
+        return Vec::new();
+    }
+    let mut matched = rows_match(&rows, &phrases);
+    if matched.is_empty() {
+        let Some(phrase) = doc_fallback_phrase(query) else {
+            return Vec::new();
+        };
+        phrases = vec![phrase];
+        matched = rows_match(&rows, &phrases);
+    }
+    if matched.is_empty() {
+        return Vec::new();
+    }
+    let total = rows.len() as f64;
+    let avgdl = rows.iter().map(DocRow::document_length).sum::<usize>() as f64 / total;
+    let dfs = phrases
+        .iter()
+        .map(|phrase| rows.iter().filter(|row| row_hits(row, phrase) > 0).count() as f64)
+        .collect::<Vec<_>>();
+    let mut hits = matched
+        .into_iter()
+        .map(|index| {
+            let row = &rows[index];
+            let score = bm25_doc(row, &phrases, &dfs, total, avgdl);
+            let snippet = snippet(row, &phrases);
+            SearchDocHit {
+                entity_type: row.entity_type.to_string(),
+                entity_id: row.entity_id.clone(),
+                doc_id: row.doc_id.clone(),
+                title: clean_text(&row.title),
+                snippet: clean_text(&snippet),
+                score,
+                linked: linked_symbols(graph, &row.entity_id),
+            }
+        })
+        .collect::<Vec<_>>();
+    // SQL ordered by the displayed score, the three-place rounding; equal
+    // scores kept insertion order.
+    hits.sort_by(|a, b| {
+        round3(a.score)
+            .partial_cmp(&round3(b.score))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    hits.truncate(10);
+    hits
+}
+
+fn clean_text(value: &str) -> String {
+    value.replace(['\n', '\t'], " ")
+}
+
+/// The shell's `snippet(fts_docs, -1, '<<', '>>', '...', 12)`: the column with
+/// the most phrase hits in its best window, a window of at most twelve tokens,
+/// and the matched tokens marked.
+fn snippet(row: &DocRow, phrases: &[Phrase]) -> String {
+    const WINDOW: usize = 12;
+    let columns = row.columns();
+    let mut best: Option<(usize, usize, Vec<Token>, Vec<usize>)> = None;
+    for (index, column) in columns.iter().enumerate() {
+        let tokens = text::tokenize(column);
+        let mut marked = std::collections::BTreeSet::new();
+        for phrase in phrases {
+            for start in text::phrase_starts(&tokens, phrase) {
+                for offset in 0..phrase.terms.len() {
+                    marked.insert(start + offset);
+                }
+            }
+        }
+        if marked.is_empty() {
+            continue;
+        }
+        let marked = marked.into_iter().collect::<Vec<_>>();
+        let (start, end) = best_window(tokens.len(), &marked, WINDOW);
+        let hits = marked
+            .iter()
+            .filter(|position| **position >= start && **position < end)
+            .count();
+        let better = match &best {
+            None => true,
+            Some((_, best_hits, _, _)) => hits > *best_hits,
+        };
+        if better {
+            best = Some((index, hits, tokens, marked));
+        }
+    }
+    let Some((index, _, tokens, marked)) = best else {
+        return String::new();
+    };
+    let text = columns[index];
+    let (start, end) = best_window(tokens.len(), &marked, WINDOW);
+    let mut out = String::new();
+    if start > 0 {
+        out.push_str("...");
+    }
+    for position in start..end {
+        let token = &tokens[position];
+        if position > start {
+            out.push_str(&text[tokens[position - 1].end..token.start]);
+        }
+        if marked.binary_search(&position).is_ok() {
+            out.push_str("<<");
+            out.push_str(&text[token.start..token.end]);
+            out.push_str(">>");
+        } else {
+            out.push_str(&text[token.start..token.end]);
+        }
+        if position + 1 == end && end == tokens.len() {
+            out.push_str(&text[token.end..]);
+        }
+    }
+    if end < tokens.len() {
+        out.push_str("...");
+    }
+    out
+}
+
+/// The twelve-token window with the most marked tokens; the earliest window
+/// wins a tie, and a shorter text is taken whole.
+fn best_window(len: usize, marked: &[usize], window: usize) -> (usize, usize) {
+    if len <= window {
+        return (0, len);
+    }
+    let mut best_start = 0;
+    let mut best_hits = 0;
+    for start in 0..=len - window {
+        let hits = marked
+            .iter()
+            .filter(|position| **position >= start && **position < start + window)
+            .count();
+        if hits > best_hits {
+            best_hits = hits;
+            best_start = start;
+        }
+    }
+    (best_start, best_start + window)
+}
+
+fn linked_symbols(graph: &Graph, entity_id: &str) -> Vec<String> {
+    graph
+        .edges
+        .iter()
+        .filter(|edge| edge.source == entity_id && (edge.kind == "GOVERNS" || edge.kind == "WARNS"))
+        .map(|edge| match symbol_by_id(graph, &edge.target) {
+            Some(symbol) => symbol.qname.clone(),
+            None => edge.target.clone(),
+        })
+        .collect()
+}
+
+// --- symbols search ------------------------------------------------------
+
+/// The trigram scan terms: cleaned terms of three or more characters.
+fn symbol_terms(query: &str) -> Vec<String> {
+    query
+        .split_whitespace()
+        .map(|term| {
+            term.chars()
+                .filter(|c| c.is_alphanumeric() || *c == '_')
+                .collect::<String>()
+        })
+        .filter(|term| term.chars().count() >= 3)
+        .collect()
+}
+
+fn symbol_hits(symbol: &Symbol, term: &str) -> usize {
+    let docstring = symbol.docstring.as_deref().unwrap_or("");
+    text::substring_hits(
+        &[
+            symbol.name.as_str(),
+            symbol.qname.as_str(),
+            symbol.file.as_str(),
+            docstring,
+        ],
+        term,
+    )
+}
+
+fn symbol_length(symbol: &Symbol) -> usize {
+    let docstring = symbol.docstring.as_deref().unwrap_or("");
+    [
+        symbol.name.as_str(),
+        symbol.qname.as_str(),
+        symbol.file.as_str(),
+        docstring,
+    ]
+    .iter()
+    .map(|column| text::trigram_len(column))
+    .sum()
+}
+
+fn search_symbols<'a>(graph: &'a Graph, query: &str) -> Vec<SearchSymbolHit<'a>> {
+    let terms = symbol_terms(query);
+    if terms.is_empty() || graph.symbols.is_empty() {
+        return Vec::new();
+    }
+    // Every term must match. The shell's OR retry never ran: `IFS=" OR "` set
+    // the separators to a space, O and R, so `${terms[*]}` still joined the
+    // quoted terms with one space and the "retry" repeated the implicit AND.
+    // The oracle's answers are therefore AND only, and the port keeps them.
+    let matched = graph
+        .symbols
+        .iter()
+        .filter(|symbol| terms.iter().all(|term| symbol_hits(symbol, term) > 0))
+        .collect::<Vec<_>>();
+    if matched.is_empty() {
+        return Vec::new();
+    }
+    let total = graph.symbols.len() as f64;
+    let avgdl = graph.symbols.iter().map(symbol_length).sum::<usize>() as f64 / total;
+    let dfs = terms
+        .iter()
+        .map(|term| {
+            graph
+                .symbols
+                .iter()
+                .filter(|symbol| symbol_hits(symbol, term) > 0)
+                .count() as f64
+        })
+        .collect::<Vec<_>>();
+    let mut ranked = matched
+        .into_iter()
+        .map(|symbol| {
+            let dl = symbol_length(symbol) as f64;
+            let mut score = 0.0;
+            for (term, n) in terms.iter().zip(&dfs) {
+                let f = symbol_hits(symbol, term) as f64;
+                if f == 0.0 {
+                    continue;
+                }
+                let denominator = f + K1 * (1.0 - B + B * dl / avgdl);
+                score += idf(total, *n) * f * (K1 + 1.0) / denominator;
+            }
+            let hit = SearchSymbolHit {
+                symbol,
+                governed_by: governed_by(graph, symbol),
+            };
+            (-score, hit)
+        })
+        .collect::<Vec<_>>();
+    // The shell ordered by the raw rank; the store's order breaks exact ties.
+    ranked.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    ranked.truncate(10);
+    ranked.into_iter().map(|(_, hit)| hit).collect()
+}
+
+fn governed_by(graph: &Graph, symbol: &Symbol) -> Vec<String> {
+    graph
+        .edges
+        .iter()
+        .filter(|edge| {
+            (edge.kind == "GOVERNS" || edge.kind == "WARNS")
+                && (edge.target == symbol.id || edge.target == symbol.qname)
+        })
+        .map(|edge| edge.source.clone())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Doc, DocRule, Edge, Symbol};
+
+    fn symbol(id: &str, name: &str, qname: &str, file: &str) -> Symbol {
+        Symbol {
+            id: id.to_string(),
+            name: name.to_string(),
+            qname: qname.to_string(),
+            kind: "function".to_string(),
+            file: file.to_string(),
+            line_start: 1,
+            line_end: 3,
+            signature: None,
+            docstring: None,
+        }
+    }
+
+    fn sample() -> Graph {
+        Graph::new(
+            vec!["alpha.ts".to_string(), "beta.ts".to_string()],
+            vec![
+                symbol("sym:one", "alpha", "Alpha.one", "alpha.ts"),
+                symbol("sym:two", "beta", "Beta.two", "beta.ts"),
+            ],
+            vec![Edge {
+                source: "sym:one".to_string(),
+                target: "sym:two".to_string(),
+                kind: "CALLS".to_string(),
+            }],
+        )
+    }
+
+    fn doc_graph() -> Graph {
+        sample().with_docs(
+            vec![Doc {
+                id: "doc:demo".to_string(),
+                repo: "demo".to_string(),
+                kind: "protocol".to_string(),
+                summary: "Alpha beta gamma".to_string(),
+                sources: vec![],
+                keywords: vec![],
+                file: "docs/demo.md".to_string(),
+            }],
+            vec![DocRule {
+                id: "rule:demo:one".to_string(),
+                doc_id: "doc:demo".to_string(),
+                statement: "Run alpha".to_string(),
+                evidence_symbols: vec![],
+                evidence_raw: None,
+                detail: None,
+                anti: None,
+                good: None,
+            }],
+            vec![],
+        )
+    }
+
+    #[test]
+    fn search_docs_prefixes_terms_and_falls_back_to_a_phrase() {
+        let graph = doc_graph();
+        let hits = search(&graph, "alpha beta");
+        assert_eq!(hits.docs.len(), 1);
+        assert_eq!(hits.docs[0].entity_id, "doc:demo");
+        assert!(hits.docs[0].snippet.contains("<<Alpha>>"));
+        assert!(hits.docs[0].snippet.contains("<<beta>>"));
+        // Both terms match somewhere in the row, so the prefix scan answers.
+        assert_eq!(search(&graph, "alpha gamma").docs.len(), 1);
+        // A term no token prefixes falls back to the phrase scan.
+        assert!(search(&graph, "gamma delta").docs.is_empty());
+    }
+
+    #[test]
+    fn the_phrase_fallback_matches_a_hyphenated_query() {
+        let mut graph = doc_graph();
+        graph.rules.push(DocRule {
+            id: "rule:demo:checkout".to_string(),
+            doc_id: "doc:demo".to_string(),
+            statement: "A check-out line keeps its count".to_string(),
+            evidence_symbols: vec![],
+            evidence_raw: None,
+            detail: None,
+            anti: None,
+            good: None,
+        });
+        // "check-out" cleans to "checkout", which no token prefixes; the
+        // fallback's phrase is "check out", which is consecutive.
+        let hits = search(&graph, "check-out");
+        assert_eq!(hits.docs.len(), 1);
+        assert_eq!(hits.docs[0].entity_id, "rule:demo:checkout");
+    }
+
+    #[test]
+    fn search_symbols_needs_three_characters_and_every_term() {
+        let graph = sample();
+        // Fewer than three characters never matches the trigram index.
+        assert!(search(&graph, "aa").symbols.is_empty());
+        // "alpha" matches one symbol; every term must match, so "zzz" vetoes
+        // and the second term excludes the other row too.
+        assert_eq!(search(&graph, "alpha").symbols.len(), 1);
+        assert!(search(&graph, "alpha zzz").symbols.is_empty());
+        assert!(search(&graph, "alpha beta").symbols.is_empty());
+    }
+
+    #[test]
+    fn score_format_drops_trailing_zeroes() {
+        assert_eq!(format_score(0.0), "0.0");
+        assert_eq!(format_score(-0.93), "-0.93");
+        assert_eq!(format_score(-0.9678), "-0.968");
+        assert_eq!(format_score(-1.507), "-1.507");
+    }
+
+    #[test]
+    fn a_snippet_marks_every_matched_token() {
+        let graph = doc_graph();
+        let hits = search(&graph, "alpha beta");
+        assert_eq!(hits.docs[0].snippet, "<<Alpha>> <<beta>> gamma".to_string());
+    }
+
+    #[test]
+    fn a_search_ranks_the_better_row_first() {
+        let graph = doc_graph();
+        let hits = search(&graph, "alpha");
+        // The doc summary and the rule statement both hold one alpha; the
+        // doc's inserted row keeps its first place on the rounded tie.
+        assert_eq!(hits.docs.len(), 2);
+        assert_eq!(hits.docs[0].entity_type, "doc");
+        assert_eq!(hits.docs[1].entity_type, "rule");
+    }
+}

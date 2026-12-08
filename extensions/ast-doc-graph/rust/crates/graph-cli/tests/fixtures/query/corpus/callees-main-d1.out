@@ -1,0 +1,43 @@
+@callees main (depth: 1)
+  [1] JSON.stringify
+  [1] allDocs.map
+  [1] allDocs.push
+  [1] allPitfalls.map
+  [1] allPitfalls.push
+  [1] allRules.map
+  [1] allRules.push
+  [1] arg.slice
+  [1] arg.startsWith
+  [1] console.error
+  [1] console.log
+  [1] filter
+  [1] findMarkdownFiles (extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/extractors/docs/extract-docs.ts:679)
+  [1] findProjectRoot (extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/extractors/docs/extract-docs.ts:695)
+  [1] findProjectRoot (extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/extractors/ts/extract-ts.ts:105)
+  [1] fs.existsSync
+  [1] fs.mkdirSync
+  [1] fs.readFileSync
+  [1] fs.statSync
+  [1] fs.writeFileSync
+  [1] isDirectory
+  [1] join
+  [1] line.startsWith
+  [1] line.trim
+  [1] map (extensions/docs-discipline/tests/unit/edit-engine.test.ts:25)
+  [1] parseDocMarkdown (extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/extractors/docs/extract-docs.ts:193)
+  [1] path.dirname
+  [1] path.join
+  [1] path.relative
+  [1] path.resolve
+  [1] positionalArgs.includes
+  [1] positionalArgs.push
+  [1] printUsage (extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/extractors/docs/extract-docs.ts:719)
+  [1] printUsage (extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/extractors/ts/extract-ts.ts:545)
+  [1] printUsage (extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts:261)
+  [1] process.argv.slice
+  [1] process.exit
+  [1] readStdin (extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/extractors/docs/extract-docs.ts:709)
+  [1] readStdin (extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/extractors/ts/extract-ts.ts:535)
+  [1] stdinContent.split
+  [1] targetFiles.push
+  [1] targetFiles.sort

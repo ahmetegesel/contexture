@@ -1,0 +1,7 @@
+@search_results (query: "cart items")
+
+@doc_matches
+  none
+
+@symbol_matches
+  none

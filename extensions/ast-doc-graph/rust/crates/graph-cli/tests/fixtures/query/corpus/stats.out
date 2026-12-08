@@ -1,0 +1,9 @@
+@graph_stats
+  DATABASE: <store>
+  SYMBOLS: 380
+  EDGES: 1309
+    CALLS: 929
+    DEFINES: 380
+  DOCS: 0
+  RULES: 0
+  PITFALLS: 0
