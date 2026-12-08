@@ -662,13 +662,14 @@ fn relative(root: &Path, file: &Path) -> String {
 
 /// Every long option the parser accepts with a value; the one table the
 /// unknown-option refusal and the value read share.
-const KNOWN_OPTIONS: [&str; 19] = [
+const KNOWN_OPTIONS: [&str; 20] = [
     "--root",
     "--repo-root",
     "--db",
     "--files",
     "--file-list",
     "--file",
+    "--cache-dir",
     "--symbols",
     "--edges",
     "--docs",

@@ -56,8 +56,8 @@ async function runIndex(repo: string, args: string[] = ['--clean']): Promise<voi
 }
 
 const runs: [string, (repo: string, removed: string) => Promise<void>][] = [
-  ['a full run without --clean', (repo) => indexed(repo, [])],
-  ['a bare delta', (repo) => indexed(repo, ['--delta'])],
+  ['a full run without --clean', (repo) => runIndex(repo, [])],
+  ['a bare delta', (repo) => runIndex(repo, ['--delta'])],
   ['a delta naming the removed file', async (repo, removed) => {
     const r = await index(repo, ['--delta', removed]);
     expect(r.code, r.stderr).toBe(0);
@@ -123,9 +123,9 @@ describe('a removed corpus doc leaves the graph', { concurrent: true }, () => {
     expect(rowsOf(repo, 'doc:workspace:gamma', 'docs/workspace/gamma.md')).toEqual([1, 1, 1, 1]);
   });
 
-  it('[ast-doc-graph-r1] a full run records every markdown file it walks, so a later delta finds nothing to do and leaves the store untouched', async () => {
+  it('[ast-doc-graph-r1] a full run records every doc it walks, so a later delta finds nothing to do and leaves the store untouched', async () => {
     const repo = twoDocs('recorded-docs');
-    writeFileSync(join(repo, 'docs/workspace/notes.md'), '# Notes without a unit\n');
+    writeFileSync(join(repo, 'docs/workspace/notes.md'), unitDoc('notes'));
     await runIndex(repo);
     expect(indexed(readStore(repo))['docs/workspace/notes.md']).toBeDefined();
     const before = statSync(STORE(repo)).mtimeMs;

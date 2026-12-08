@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync, chmodSync, utimesSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { CTX } from '@support/ctx';
 import { exec, type Run } from '@support/exec';
@@ -16,16 +16,48 @@ export const STORE = (repo: string): string => join(repo, '.contexture/cache/ast
 
 let built: string | null = null;
 
-/** The crate's debug binary, built once per test process. The shipped extension carries a release binary per triple; the tests exercise the same program. */
+const sleep = (milliseconds: number): void => {
+  spawnSync(process.execPath, ['-e', `setTimeout(() => {}, ${milliseconds})`], { stdio: 'ignore' });
+};
+
+/**
+ * The crate's debug binary. The shipped extension carries a release binary per triple; the
+ * tests exercise the same program. The vitest project runs one fork per file, so the build is
+ * serialized by an atomic folder lock and each process runs its own copy: a concurrent cargo
+ * build can replace the shared path under a running test otherwise.
+ */
 export function binary(): string {
   if (built) return built;
-  const out = join(CRATE, 'target', 'debug', `ast-doc-graph${EXE}`);
-  const r = spawnSync('cargo', ['build', '--quiet', '--locked', '--manifest-path', join(CRATE, 'Cargo.toml')], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  });
-  if (r.error || r.status !== 0) throw new Error(`the ast-doc-graph crate did not build: ${r.error ?? r.stderr}`);
-  built = out;
+  const target = join(CRATE, 'target', 'debug');
+  const shared = join(target, `ast-doc-graph${EXE}`);
+  mkdirSync(target, { recursive: true });
+  const lock = join(CRATE, 'target', '.ast-doc-graph-build-lock');
+  let owns = false;
+  for (let attempt = 0; attempt < 600; attempt += 1) {
+    try {
+      mkdirSync(lock);
+      owns = true;
+      break;
+    } catch {
+      if (existsSync(shared) && attempt >= 2) break;
+      sleep(50);
+    }
+  }
+  try {
+    if (owns || !existsSync(shared)) {
+      const r = spawnSync('cargo', ['build', '--quiet', '--locked', '--manifest-path', join(CRATE, 'Cargo.toml')], {
+        cwd: ROOT,
+        encoding: 'utf8',
+      });
+      if (r.error || r.status !== 0) throw new Error(`the ast-doc-graph crate did not build: ${r.error ?? r.stderr}`);
+    }
+  } finally {
+    if (owns) rmSync(lock, { recursive: true, force: true });
+  }
+  const privateCopy = join(target, `ast-doc-graph.${process.pid}${EXE}`);
+  copyFileSync(shared, privateCopy);
+  chmodSync(privateCopy, 0o755);
+  built = privateCopy;
   return built;
 }
 

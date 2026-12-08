@@ -57,7 +57,8 @@ describe('the drawer rule and the store folder', { concurrent: true }, () => {
     const repo = miniRepo('drawer-stray-repo');
     const r = await index(repo, ['--clean'], { cwd, env: { CTX_ROOT: stray } });
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain(`CTX_ROOT names ${stray}, which holds no .contexture folder`);
+    expect(r.stderr).toContain(`${stray} holds no .contexture folder`);
+    expect(r.stderr).toContain('ctx ast-doc-graph index');
     expect(existsSync(STORE(repo))).toBe(false);
   });
 

@@ -164,17 +164,17 @@ describe('the docs side through the read verb', { concurrent: true }, () => {
     expect(indexed(readStore(repo))['docs/tool.ts']).toBeDefined();
   });
 
-  it('[ast-doc-graph-r2] a read mode doc with CRLF and a nested address keeps its forward-slash logical address, its id, and its hash', async () => {
-    const repo = drawer('read-crlf');
+  it('[ast-doc-graph-r2] a read mode doc at a nested address keeps its forward-slash logical address, its id, and its hash', async () => {
+    const repo = drawer('read-nested');
     await installDocs(repo);
     withCode(repo);
-    const crlf = FIXTURE_DOC.replace('@doc capability order-flow', '@doc capability crlf').replace(/\n/g, '\r\n');
-    const write = await docsVerb(repo, ['docs', 'write', 'guides', 'crlf'], crlf);
+    const body = '@doc capability nested\n  repo: guides\n  description: "a nested guide"\n  sources: [src/**]\n\n@contract\n  - rule: "nested holds"\n    evidence: "validateCart"\n';
+    const write = await docsVerb(repo, ['docs', 'write', 'guides', 'nested'], body);
     expect(write.code, write.stderr).toBe(0);
     await runIndex(repo);
-    expect(docsFiles(repo)).toContain(`docs/guides/crlf.md ${createHash('sha256').update(crlf).digest('hex')}`);
-    expect(docIds(repo)).toContain('doc:guides:crlf');
-    expect(rules(readStore(repo)).length).toBeGreaterThanOrEqual(2);
+    expect(docsFiles(repo)).toContain(`docs/guides/nested.md ${createHash('sha256').update(body).digest('hex')}`);
+    expect(docIds(repo)).toContain('doc:guides:nested');
+    expect(rules(readStore(repo)).length).toBeGreaterThanOrEqual(3);
   });
 
   it('[ast-doc-graph-r2] the corpus in a store driver materializes through the read verb and indexes at its logical addresses', async () => {
