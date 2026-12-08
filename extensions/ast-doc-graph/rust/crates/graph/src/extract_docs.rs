@@ -945,11 +945,7 @@ impl<'a> Parser<'a> {
             .unwrap_or(pitfall.id.trim())
             .to_string();
         let mut pit_slug = raw_id.clone();
-        if let Some(rest) = raw_id.strip_prefix(doc_slug.as_str()) {
-            let rest = rest
-                .strip_prefix('-')
-                .or_else(|| rest.strip_prefix(':'))
-                .unwrap_or(rest);
+        if let Some(rest) = strip_doc_slug_prefix(&doc_slug, &raw_id) {
             pit_slug = rest.to_string();
         }
         if pit_slug.is_empty() {
@@ -1004,6 +1000,32 @@ impl<'a> Parser<'a> {
             None => self.file_path.to_string_lossy().to_string(),
         }
     }
+}
+
+/// The oracle's `^${docSlug}[-:]?` pitfall prefix: the doc slug is compiled as
+/// a regex, so a `.` in it matches any one character (the one regex
+/// metacharacter the docs key rule lets into a slug), and the optional `-` or
+/// `:` after the prefix is consumed. JS `.` never matches a line terminator.
+fn strip_doc_slug_prefix<'a>(doc_slug: &str, id: &'a str) -> Option<&'a str> {
+    let mut chars = id.char_indices();
+    let mut end = 0;
+    for slug_char in doc_slug.chars() {
+        let (index, id_char) = chars.next()?;
+        if slug_char == '.' {
+            if matches!(id_char, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
+                return None;
+            }
+        } else if slug_char != id_char {
+            return None;
+        }
+        end = index + id_char.len_utf8();
+    }
+    let rest = &id[end..];
+    Some(
+        rest.strip_prefix('-')
+            .or_else(|| rest.strip_prefix(':'))
+            .unwrap_or(rest),
+    )
 }
 
 fn split_lines(content: &str) -> Vec<&str> {

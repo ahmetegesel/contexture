@@ -337,6 +337,36 @@ fn pitfall_ids_strip_the_doc_slug_once_and_default_severity_and_type() {
 }
 
 #[test]
+fn a_dotted_doc_slug_strips_like_the_oracles_prefix_regex() {
+    let result = parse(
+        [
+            "@doc structural a.b",
+            "  repo: r",
+            "  description: \"d\"",
+            "",
+            "@pitfalls",
+            "  - id: axb-p1",
+            "    summary: \"A wildcard prefix\"",
+            "  - id: a.b-p2",
+            "    summary: \"A literal prefix\"",
+        ]
+        .join("\n")
+        .as_str(),
+        "/root",
+        "docs/repo/alpha.md",
+        "docs",
+    );
+    assert_eq!(
+        result
+            .pitfalls
+            .iter()
+            .map(|pitfall| pitfall.id.as_str())
+            .collect::<Vec<_>>(),
+        ["pitfall:a.b:p1", "pitfall:a.b:p2"]
+    );
+}
+
+#[test]
 fn a_multiline_scalar_stops_at_its_key_indent_and_trims_its_edges() {
     let result = parse(
         [
