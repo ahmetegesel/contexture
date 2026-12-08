@@ -202,6 +202,40 @@ describe('the multi-doc verbs and the removal answer what the shell programs ans
     expect(two.stdout).toContain('invariant stands');
   });
 
+  // The shell's `test` cannot compare a count past its integer range: `[ total -ne count ]`
+  // errors and reads false, so the wrapper skips its own exact-count check and writes. The
+  // port follows the map's contract (a mismatch writes nothing) and refuses, so this case is
+  // native only; the phase F changelog names the departure beside the whole-corpus sweep.
+  it('a count past the shell integer range refuses and writes nothing', async () => {
+    const sb = fresh(base);
+    const before = await store(sb, 'posix').get('docs', 'wtest/unit');
+    const r = await docs(sb, ['replace', 'wtest', 'unit', '--old=Delegate the rest', '--new=Delegate the others', '--count=99999999999999999999999']);
+    expect(r.code, r.stderr).toBe(1);
+    expect(r.stderr).toContain('1 occurrences in scope, --count says 99999999999999999999999; nothing written (ERR_INVALID_ARGUMENT)');
+    const after = await store(sb, 'posix').get('docs', 'wtest/unit');
+    expect(after.stdout).toBe(before.stdout);
+  });
+
+  // The cross-repo count check is phase D's own: a stale count refuses before the one batch
+  // and leaves every touched repo as it was. The shell cannot answer this scope whole (the
+  // stdin-drained sweep above), so the case is native only.
+  it('a whole-corpus count mismatch across repos writes nothing and names every changed doc', async () => {
+    const sb = fresh(base);
+    const created = await docs(sb, ['new', 'otest', 'second', '--kind=structural', '--description=invariant holds here', '--sources=src/second/**', '--keywords=second']);
+    expect(created.code, created.stderr).toBe(0);
+    const beforeUnit = await store(sb, 'posix').get('docs', 'wtest/unit');
+    const beforeSecond = await store(sb, 'posix').get('docs', 'otest/second');
+    const r = await docs(sb, ['replace', '--old=invariant holds', '--new=invariant stands', '--count=5']);
+    expect(r.code, r.stderr).toBe(1);
+    expect(r.stderr).toContain('  otest/second: 1');
+    expect(r.stderr).toContain('  wtest/unit: 2');
+    expect(r.stderr).toContain('3 occurrences in scope, --count says 5; nothing written (ERR_INVALID_ARGUMENT)');
+    const afterUnit = await store(sb, 'posix').get('docs', 'wtest/unit');
+    const afterSecond = await store(sb, 'posix').get('docs', 'otest/second');
+    expect(afterUnit.stdout).toBe(beforeUnit.stdout);
+    expect(afterSecond.stdout).toBe(beforeSecond.stdout);
+  });
+
   it('the native verb needs no shell program: with ids moved aside it still keys the corpus', async () => {
     const native = fresh(base);
     await exec('mv', [join(native, MODULE_REL, 'scripts', 'ids'), join(native, MODULE_REL, 'scripts', 'ids.away')], { cwd: native });
