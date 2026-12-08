@@ -283,6 +283,7 @@ write	stdio	base/crates/storage/src/entry.rs	the null device opened on a standar
 write	lock	base/crates/storage/src/lockdir.rs	the lock guard file <lock>.take, created once beside the lock and locked by the OS, never removed	let f = fs::OpenOptions::new()
 write	lock	base/crates/storage/src/lockdir.rs	the lock folder made under the guard, its holder pid written, and a pid that cannot be written rolled back	if fs::create_dir(path_of(lock)).is_err() {
 write	lock	base/crates/storage/src/lockdir.rs	the lock folder made under the guard, its holder pid written, and a pid that cannot be written rolled back	if fs::write(path_of(&q(&[lock, b"/pid"])), q(&[pid, b"\n"])).is_err() {
+write	lock	base/crates/storage/src/lockdir.rs	the lock holder's process start time written beside its pid, so a pid another process reused reads dead	let _ = fs::write(path_of(&q(&[lock, b"/start"])), format!("{token}\n"));
 write	lock	base/crates/storage/src/lockdir.rs	the lock folder made under the guard, its holder pid written, and a pid that cannot be written rolled back	remove_tree(lock);
 write	lock	base/crates/storage/src/lockdir.rs	a dead holder's lock removed under the guard, and one made without its pid after its grace	remove_tree(lock);
 write	lock	base/crates/storage/src/lockdir.rs	a dead holder's lock removed under the guard, and one made without its pid after its grace	remove_tree(lock);

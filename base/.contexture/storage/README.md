@@ -402,7 +402,8 @@ nothing is written. The namespace lock (`.contexture/tmp/locks/store-<namespace>
 while the drawer's scratch folder is writable, else under the per-user
 `contexture-<user>` folder in the system temp, one rule for a writer and the health probe
 on both drivers; the unit module's unit locks keep their own folder,
-`locks/unit/`, so no unit name meets a namespace lock) carries its holder's pid: a waiter polls every 0.1 s, removes
+`locks/unit/`, so no unit name meets a namespace lock) carries its holder's pid and, on
+Windows, its process start time: a waiter polls every 0.1 s, removes
 a lock whose pid is gone at once, gives a pid-less lock ten polls of grace, and refuses a
 live holder rc 2 `ERR_STORAGE_LOCKED` after 600 polls (60 s of sleep), the unit lock's
 wait (the unit module's README names why and how it was sized); where `sleep` refuses a
@@ -414,9 +415,11 @@ reports `locked` in place of `ok` on either driver, and another namespace's lock
 unlocked; a pid-less lock counts as held, a lock whose holder pid
 is gone does not, since the next writer removes it. On Windows the pid probe is
 `OpenProcess` with `PROCESS_QUERY_LIMITED_INFORMATION` and `SYNCHRONIZE`: a zero wait answers
-live, access denied answers live (another user's or an elevated process, the safe side), and a
-process created more than five seconds after the file that names it reads dead, so a reused
-pid never holds a lock; unix keeps `kill(pid, 0)`.
+live, access denied answers live (another user's or an elevated process, the safe side), and the
+lock's `start` file names its holder's process start time, so a pid another process reused reads
+dead; a lock written without a start file (an older writer's, or one whose start write was torn)
+falls back to the five second rule, where a process created more than five seconds after the file
+that names it reads dead; unix keeps `kill(pid, 0)`.
 
 A posix batch stays all or none when its writer dies mid commit (a SIGKILL, a crash, a power
 loss): the next call of its namespace that writes, or reads its data, rolls the dead writer's

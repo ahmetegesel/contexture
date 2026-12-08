@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { configLock, namespaceLock } from '../support/drawer';
-import { exec } from '../support/exec';
-import { holdLock } from '../support/locks';
+import { configLock, lockPath, namespaceLock } from '../support/drawer';
+import { exec, launch } from '../support/exec';
+import { exitedPid, holdLock } from '../support/locks';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
@@ -66,11 +66,24 @@ describe('the storage namespace lock: no posix write loses its key', () => {
     put(join(sb, '.contexture/modules/docs/module'), '# summary: a module with a drawer\n# data-format: 1\n');
     put(join(sb, '.contexture/modules/docs/data'), 'root: .contexture/docs\nsuffix: .md\nkey: <repo>/<slug>\n');
     const ids = Array.from({ length: WORKERS }, (_, i) => `r${String(i).padStart(2, '0')}`);
+    const walls: number[] = [];
     for (let round = 0; round < ROUNDS; round++) {
-      const stale = holdLock(sb, namespaceLock('docs'), 'dead');
-      const runs = await Promise.all(ids.map((id) => exec('./.contexture/storage/scripts/driver-resolver', ['store.put', 'docs', `workspace/${id}`], { cwd: sb, input: `r${round} ${id}\n`, env: { CTX_ROOT: sb }, timeout: 300_000 })));
+      const planted = exitedPid();
+      const stale = holdLock(sb, namespaceLock('docs'), 'dead', planted);
+      const started = Date.now();
+      const kids = ids.map((id) => launch('./.contexture/storage/scripts/driver-resolver', ['store.put', 'docs', `workspace/${id}`], { cwd: sb, input: `r${round} ${id}\n`, env: { CTX_ROOT: sb }, timeout: 300_000 }));
+      const pids = kids.map((k) => k.child.pid);
+      const runs = await Promise.all(kids.map((k) => k.result));
+      const wall = Date.now() - started;
+      const lockPid = existsSync(join(lockPath(sb, namespaceLock('docs')), 'pid')) ? readFileSync(join(lockPath(sb, namespaceLock('docs')), 'pid'), 'utf8').trim() : '';
+      const alias = pids.includes(planted);
+      const failed = runs.map((r, i) => [ids[i], r] as const).filter(([, r]) => r.code !== 0);
+      if (alias || failed.length > 0) {
+        console.error(`data-lock-race round ${round}: wall ${wall} ms, planted ${planted}, alias ${alias}, lock pid ${lockPid || 'none'}, pids ${pids.join(',')}, failed ${failed.map(([id, r]) => `${id}: rc ${r.code} ${JSON.stringify(r.stderr.trim())}`).join('; ') || 'none'}`);
+      }
+      walls.push(wall);
       stale();
-      for (const [i, r] of runs.entries()) expect([ids[i], r.code, r.stderr], ids[i]).toEqual([ids[i], 0, '']);
+      for (const [i, r] of runs.entries()) expect([ids[i], r.code, r.stderr], `${ids[i]} round ${round} wall ${wall} planted ${planted} alias ${alias} lock ${lockPid || 'none'}`).toEqual([ids[i], 0, '']);
       const listed = await exec('./.contexture/storage/scripts/driver-resolver', ['store.list', 'docs'], {
         cwd: sb,
         env: { CTX_ROOT: sb },
@@ -78,6 +91,7 @@ describe('the storage namespace lock: no posix write loses its key', () => {
       });
       expect(JSON.parse(listed.stdout).keys).toEqual(ids.map((id) => `workspace/${id}`));
     }
+    console.log(`data-lock-race round walls: ${walls.join(', ')}`);
     expect((await run(sb, ['store', 'check', '--leftovers'])).code).toBe(0);
   }, 600_000);
 });
