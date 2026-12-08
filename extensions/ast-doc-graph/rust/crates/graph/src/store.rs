@@ -4,13 +4,12 @@
 //! the repository root; `--db` and `GRAPH_DB` override it. The store is derived
 //! from the sources and is always rebuildable.
 //!
-//! A write goes to a sibling temporary file, is synced, and is renamed into
-//! place: where a rename replaces, a failed write leaves the previous store
-//! intact and a reader never sees a partial file. On Windows a rename over an
-//! existing file is refused, so that one case falls back to removing the old
-//! file and renaming the temporary one; the fallback has a window with no store
-//! and a failed second rename leaves none, which only costs a rebuild. Phase 6
-//! replaces the fallback with the platform's atomic replace.
+//! A write goes to a sibling temporary file, is synced, and is moved into place
+//! with the platform's replace: a rename on Unix, `MoveFileExW` with
+//! `MOVEFILE_REPLACE_EXISTING` on Windows. A failed write leaves the previous
+//! store intact and a reader never sees a partial file. The parent folder is
+//! synced after the replace on Unix, so a completed write survives a crash; the
+//! store is derived, so even a lost rename costs only a rebuild.
 
 use std::fmt;
 use std::fs;
@@ -57,12 +56,8 @@ impl fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
-/// Write the store to `path`: a sibling temporary file, synced, then renamed
-/// into place. Where a rename replaces, a failed write leaves the previous
-/// store intact. On Windows a rename over an existing file is refused by the
-/// platform, so that one case falls back to a remove and a rename with a window
-/// and no restore; the store is derived, so the cost is a rebuild. Phase 6
-/// replaces the fallback with the platform's atomic replace.
+/// Write the store to `path`: a sibling temporary file, synced, then moved into
+/// place. A failed write leaves the previous store intact.
 pub fn write(graph: &Graph, path: &Path) -> Result<(), StoreError> {
     if graph.format != FORMAT {
         return Err(StoreError::Format {
@@ -100,18 +95,75 @@ pub fn write(graph: &Graph, path: &Path) -> Result<(), StoreError> {
             error,
         })?;
     }
-    if let Err(error) = fs::rename(&temporary, path) {
-        let replaced = fs::remove_file(path).is_ok() && fs::rename(&temporary, path).is_ok();
-        if !replaced {
-            let _ = fs::remove_file(&temporary);
-            return Err(StoreError::Io {
-                path: path.to_path_buf(),
-                error,
-            });
-        }
+    if let Err(error) = replace(&temporary, path) {
+        let _ = fs::remove_file(&temporary);
+        return Err(StoreError::Io {
+            path: path.to_path_buf(),
+            error,
+        });
+    }
+    if let Some(parent) = path.parent() {
+        sync_folder(parent);
     }
     Ok(())
 }
+
+/// The platform's replacing move: a rename on Unix; on Windows a rename refuses
+/// an existing destination, so `MoveFileExW` replaces it. Written as one target
+/// gated call rather than a dependency, since this is the crate's only native
+/// call.
+#[cfg(not(windows))]
+fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)
+}
+
+#[cfg(windows)]
+fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+    }
+    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect::<Vec<u16>>()
+    };
+    let existing = wide(from);
+    let destination = wide(to);
+    // SAFETY: both buffers are NUL terminated and outlive the call, and the
+    // call copies no memory back into the caller.
+    let moved = unsafe {
+        MoveFileExW(
+            existing.as_ptr(),
+            destination.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if moved == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+/// Make the replacing move durable where the platform can sync a folder; a
+/// Windows folder handle cannot be opened for sync, and the write-through move
+/// already covers that target.
+#[cfg(unix)]
+fn sync_folder(folder: &Path) {
+    if let Ok(handle) = fs::File::open(folder) {
+        let _ = handle.sync_all();
+    }
+}
+
+#[cfg(not(unix))]
+fn sync_folder(_folder: &Path) {}
 
 /// The one field read before the shape is trusted: the format policy lets a
 /// shape break keep the fields it still shares, so the number must refuse the

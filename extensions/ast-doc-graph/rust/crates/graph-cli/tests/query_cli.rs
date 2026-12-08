@@ -155,7 +155,7 @@ fn corpus_store(dir: &Path) -> PathBuf {
     fs::create_dir_all(&corpus).expect("create the corpus root");
     let list = fs::read_to_string(reference.join("files.txt")).expect("read the file list");
     for file in list.lines().filter(|line| !line.is_empty()) {
-        let from = repository_root().join(file);
+        let from = reference.join("files").join(file);
         let to = corpus.join(file);
         if let Some(parent) = to.parent() {
             fs::create_dir_all(parent).expect("create the corpus folder");

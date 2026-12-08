@@ -22,46 +22,41 @@ use graph::{
 };
 
 const USAGE: &str = "usage:
-  ast-doc-graph index --root <root> [--db <path>] [--files <list>] [<file>...]
+  ast-doc-graph index [--repo-root <path>] [--src-dir <dir>] [--db <path>] [--drawer <path>] [--cache-dir <path>] [--clean | --delta [--no-reconcile]] [--file <path>]... [files...]
+  ast-doc-graph query symbol|search|callers|callees|rules|pitfalls|stats [args] [--db <path>] [--depth N] [--no-sync]
+  ast-doc-graph index --help | help   this usage
+engine verbs (maintainers; not the shipped commands):
   ast-doc-graph load --root <root> [--db <path>] [--drawer <path>] [--ctx <path>] [--module <name>] [--src-root <dir>] [--docs-root <folder>] [--files <list>] [--mount <dir>] [<file>...]
   ast-doc-graph load --delta --root <root> [--db <path>] [--drawer <path>] [--ctx <path>] [--module <name>] [--src-root <dir>] [--docs-root <folder>] [--no-reconcile] [--file-list <list>] [<file>...]
   ast-doc-graph stats [--root <root>] [--db <path>]
-  ast-doc-graph query symbol|search|callers|callees|rules|pitfalls|stats [args] [--db <path>] [--depth N] [--no-sync]
   ast-doc-graph compare --root <root> --symbols <reference-symbols.jsonl> --edges <reference-edges.jsonl> [--files <list>] [<file>...]
   ast-doc-graph docs-walk --root <root> [<file>...]
   ast-doc-graph docs-read --root <root> [--drawer <path>] [--ctx <path>] [--module <name>] [--out <dir>]
   ast-doc-graph docs-compare --root <root> [--docs-root <folder>] --docs <reference-docs.jsonl> --rules <reference-rules.jsonl> --pitfalls <reference-pitfalls.jsonl> [--files <list>] [<file>...]
 
-load runs the whole pipeline: it chooses the docs mode (the installed docs module's
-read verb through the drawer, else the repository walk), extracts the TypeScript
-sources and the docs corpus, derives GOVERNS, WARNS, COVERS, and the doc DEFINES
-edges, and writes the store with graph_meta and indexed_files. It prints the mode it
-chose. The repository must sit inside a contexture drawer.
-load --delta re-reads only the named files, else those newer than the store, plus
-the reconciliation's added and removed files; it removes their rows, re-derives the
-edges, restamps indexed_files, and prints the delta summary. No dirty file writes
-nothing. --no-reconcile keeps the named or newer files alone.
-index extracts the named files and writes the derived JSON store.
-stats reads a store whole and prints its counts; with no --db or GRAPH_DB it reads
-the default store under --root, else the working folder.
-compare extracts the same files and checks every symbol field and edge exactly.
-docs-walk lists the markdown the walk mode reads: the repository's docs folder whole
-when it exists, else the repository root with the shell index's folders pruned.
-docs-read answers through the docs module's read verb: the hash list, and with --out
-each doc's exact bytes at its logical address under <out>/docs. --drawer names the
-workspace root holding the install record (default: --root), the drawer the shell
-index reads while --root names the repository it indexes.
-docs-compare parses the docs files (the walk list when none are named) and checks
-every doc, rule, and pitfall field exactly.
-A file with a syntax error is never refused: it contributes the parser's
-recovered rows (none on a fatal error), with no diagnostic, as the compiler API
-extractor behaves.";
+index runs the whole pipeline: it chooses the docs mode (the installed docs module's
+read verb through the drawer, else the repository walk), extracts the TypeScript sources
+and the docs corpus, derives GOVERNS, WARNS, COVERS, and the doc DEFINES edges, and
+writes the derived JSON store with graph_meta and indexed_files. The repository must sit
+inside a contexture drawer. --clean removes the store before the load, so a failed load
+leaves none; --clean and --delta refuse together.
+index --delta re-reads only the named files, else those newer than the store, plus the
+reconciliation's added and removed files; it removes their rows, re-derives the edges,
+restamps indexed_files, and prints the delta summary. No dirty file writes nothing.
+--no-reconcile keeps the named or newer files alone. --cache-dir keeps the read mode's
+materialized corpus under <path>/docs-mount.
+query answers the seven clean-dialect queries over the JSON store.
+The store defaults to <repo-root>/.contexture/cache/ast-doc-graph/graph.json; --db or
+GRAPH_DB overrides it.
+A file with a syntax error is never refused: it contributes the parser's recovered rows
+(none on a fatal error), with no diagnostic, as the compiler API extractor behaves.";
 
 #[derive(Default)]
 struct Options {
     root: Option<PathBuf>,
     db: Option<PathBuf>,
     files_list: Option<PathBuf>,
+    cache_dir: Option<PathBuf>,
     symbols: Option<PathBuf>,
     edges: Option<PathBuf>,
     docs: Option<PathBuf>,
@@ -76,6 +71,7 @@ struct Options {
     out: Option<PathBuf>,
     files: Vec<PathBuf>,
     delta: bool,
+    clean: bool,
     no_reconcile: bool,
 }
 
@@ -90,6 +86,10 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let rest = &args[1..];
+    if verb == "help" {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     if verb != "query" && rest.iter().any(|arg| arg == "-h" || arg == "--help") {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
@@ -116,14 +116,60 @@ fn load_command(args: &[String]) -> ExitCode {
         Ok(options) => options,
         Err(message) => return usage_error(&message),
     };
-    if options.delta {
-        return delta_command(&options);
+    full_command(&options)
+}
+
+/// The shipped `index`: the shell grammar over the one pipeline. A clean full
+/// run removes the store before the load, so a failed load leaves none; a clean
+/// delta is the shell's refusal.
+fn index(args: &[String]) -> ExitCode {
+    if args.len() == 1 && args[0] == "help" {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
     }
-    let root = match root(&options) {
+    let options = match parse(args) {
+        Ok(options) => options,
+        Err(message) => return usage_error(&message),
+    };
+    if options.clean && options.delta {
+        eprintln!("Error: --clean and --delta cannot be used together.");
+        return ExitCode::from(1);
+    }
+    if options.clean {
+        let root = match root(&options) {
+            Ok(root) => root,
+            Err(message) => return usage_error(&message),
+        };
+        let db = options
+            .db
+            .clone()
+            .or_else(environ_db)
+            .unwrap_or_else(|| default_path(&root));
+        if let Err(error) = std::fs::remove_file(&db) {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                eprintln!("ast-doc-graph: {}: {error}", db.display());
+                return ExitCode::from(2);
+            }
+        }
+    }
+    full_command(&options)
+}
+
+fn full_command(options: &Options) -> ExitCode {
+    if options.delta {
+        return delta_command(options);
+    }
+    let root = match root(options) {
         Ok(root) => root,
         Err(message) => return usage_error(&message),
     };
-    let drawer = match resolve_drawer(&root, options.drawer.as_deref()) {
+    let drawer = match {
+        let explicit = options
+            .drawer
+            .clone()
+            .or_else(|| env::var_os("CTX_ROOT").map(PathBuf::from));
+        resolve_drawer(&root, explicit.as_deref())
+    } {
         Ok(drawer) => drawer,
         Err(error) => {
             eprintln!("ast-doc-graph: {error}");
@@ -164,16 +210,19 @@ fn load_command(args: &[String]) -> ExitCode {
         .clone()
         .or_else(environ_db)
         .unwrap_or_else(|| default_path(&root));
-    let files = match load_files(&root, &src_root, &options) {
+    let files = match load_files(&root, &src_root, options) {
         Ok(files) => files,
         Err(message) => return usage_error(&message),
     };
-    let keep_mount = options.mount.is_some();
-    let mount = options.mount.clone().unwrap_or_else(|| {
-        db.parent()
+    let keep_mount = options.mount.is_some() || options.cache_dir.is_some();
+    let mount = match (&options.mount, &options.cache_dir) {
+        (Some(mount), _) => mount.clone(),
+        (None, Some(cache)) => cache.join("docs-mount"),
+        (None, None) => db
+            .parent()
             .unwrap_or_else(|| Path::new("."))
-            .join(format!("mount.{}", std::process::id()))
-    });
+            .join(format!("mount.{}", std::process::id())),
+    };
     let request = LoadRequest {
         root: &root,
         drawer: &drawer,
@@ -209,11 +258,16 @@ fn load_command(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
     println!("@graph_loaded");
-    println!("  STORE: {}", db.display());
+    println!("  DATABASE: {}", db.display());
     println!("  FORMAT: {}", loaded.graph.format);
     println!("  MODE: {}", loaded.mode);
     if let Some(module) = &loaded.module {
         println!("  MODULE: {module}");
+    }
+    if let Some(cache) = &options.cache_dir {
+        if loaded.mode.as_str() == "read" {
+            println!("  MOUNT: {}", cache.join("docs-mount/docs").display());
+        }
     }
     println!("  SOURCES: {}", loaded.graph.sources.len());
     println!("  SYMBOLS: {}", loaded.graph.symbols.len());
@@ -366,47 +420,6 @@ fn delta_command(options: &Options) -> ExitCode {
         println!("    {kind}: {count}");
     }
     println!("  TOTAL_EDGES: {}", delta.total_edges);
-    ExitCode::SUCCESS
-}
-
-fn index(args: &[String]) -> ExitCode {
-    let options = match parse(args) {
-        Ok(options) => options,
-        Err(message) => return usage_error(&message),
-    };
-    let root = match root(&options) {
-        Ok(root) => root,
-        Err(message) => return usage_error(&message),
-    };
-    let db = options
-        .db
-        .clone()
-        .or_else(environ_db)
-        .unwrap_or_else(|| default_path(&root));
-    let files = match source_files(&root, &options) {
-        Ok(files) => files,
-        Err(message) => return usage_error(&message),
-    };
-    let graph = match extract_graph(&root, &files) {
-        Ok(graph) => graph,
-        Err(error) => {
-            eprintln!("ast-doc-graph: {error}");
-            return ExitCode::from(2);
-        }
-    };
-    if let Err(error) = write(&graph, &db) {
-        eprintln!("ast-doc-graph: {error}");
-        return ExitCode::from(2);
-    }
-    println!("@graph_loaded");
-    println!("  STORE: {}", db.display());
-    println!("  FORMAT: {}", graph.format);
-    println!("  SOURCES: {}", graph.sources.len());
-    println!("  SYMBOLS: {}", graph.symbols.len());
-    println!("  EDGES: {}", graph.edges.len());
-    for (kind, count) in edge_kinds(&graph) {
-        println!("    {kind}: {count}");
-    }
     ExitCode::SUCCESS
 }
 
@@ -646,6 +659,30 @@ fn relative(root: &Path, file: &Path) -> String {
     graph::relative_path(root, file)
 }
 
+/// Every long option the parser accepts with a value; the one table the
+/// unknown-option refusal and the value read share.
+const KNOWN_OPTIONS: [&str; 19] = [
+    "--root",
+    "--repo-root",
+    "--db",
+    "--files",
+    "--file-list",
+    "--file",
+    "--symbols",
+    "--edges",
+    "--docs",
+    "--rules",
+    "--pitfalls",
+    "--docs-root",
+    "--src-root",
+    "--src-dir",
+    "--ctx",
+    "--module",
+    "--drawer",
+    "--mount",
+    "--out",
+];
+
 fn parse(args: &[String]) -> Result<Options, String> {
     let mut options = Options::default();
     let mut index = 0;
@@ -662,8 +699,25 @@ fn parse(args: &[String]) -> Result<Options, String> {
             index += 1;
             continue;
         }
+        if arg == "--clean" {
+            options.clean = true;
+            index += 1;
+            continue;
+        }
         if arg == "--no-reconcile" {
             options.no_reconcile = true;
+            index += 1;
+            continue;
+        }
+        if arg == "--file" || arg == "--file-list" {
+            index += 1;
+            let Some(value) = args.get(index) else {
+                return Err(format!("{arg} needs a value"));
+            };
+            match arg.as_str() {
+                "--file" => options.files.push(PathBuf::from(value)),
+                _ => options.files_list = Some(PathBuf::from(value)),
+            }
             index += 1;
             continue;
         }
@@ -671,6 +725,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
             set_option(&mut options, name, value)?;
         } else if arg.starts_with("--") {
             let name = arg.as_str();
+            if !KNOWN_OPTIONS.contains(&name) {
+                return Err(format!("unknown option '{name}'"));
+            }
             index += 1;
             let Some(value) = args.get(index) else {
                 return Err(format!("{name} needs a value"));
@@ -686,17 +743,18 @@ fn parse(args: &[String]) -> Result<Options, String> {
 
 fn set_option(options: &mut Options, name: &str, value: &str) -> Result<(), String> {
     match name {
-        "--root" => options.root = Some(PathBuf::from(value)),
+        "--root" | "--repo-root" => options.root = Some(PathBuf::from(value)),
         "--db" => options.db = Some(PathBuf::from(value)),
-        "--files" => options.files_list = Some(PathBuf::from(value)),
-        "--file-list" => options.files_list = Some(PathBuf::from(value)),
+        "--file" => options.files.push(PathBuf::from(value)),
+        "--files" | "--file-list" => options.files_list = Some(PathBuf::from(value)),
+        "--cache-dir" => options.cache_dir = Some(PathBuf::from(value)),
         "--symbols" => options.symbols = Some(PathBuf::from(value)),
         "--edges" => options.edges = Some(PathBuf::from(value)),
         "--docs" => options.docs = Some(PathBuf::from(value)),
         "--rules" => options.rules = Some(PathBuf::from(value)),
         "--pitfalls" => options.pitfalls = Some(PathBuf::from(value)),
         "--docs-root" => options.docs_root = Some(value.to_string()),
-        "--src-root" => options.src_root = Some(PathBuf::from(value)),
+        "--src-root" | "--src-dir" => options.src_root = Some(PathBuf::from(value)),
         "--ctx" => options.ctx = Some(PathBuf::from(value)),
         "--module" => options.module = Some(value.to_string()),
         "--drawer" => options.drawer = Some(PathBuf::from(value)),

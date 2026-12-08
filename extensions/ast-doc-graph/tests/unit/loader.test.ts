@@ -1,29 +1,33 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sandbox } from '@support/sandbox';
-import {
-  candidateDocIdsForFile,
-  computeDerivedEdges,
-  docFileCandidates,
-  type DocPitfallRecord,
-  type DocRecord,
-  type DocRuleRecord,
-  fileMatchesGlobs,
-  reconcileFiles,
-  resolveDocFile,
-  type SymbolRecord,
-  unitsOfFile,
-} from '../../.contexture/extensions/modules/ast-doc-graph/loader/index-graph';
+import { docs, edgesOf, hasSymbol, index, readStore, rules, touch, writeConfiguration, writeFiles } from '../support/graph';
 
-const sym = (id: string, name: string, qname: string, file: string): SymbolRecord => ({ id, name, qname, kind: 'function', file, line_start: 1, line_end: 2 }) as SymbolRecord;
-const byKey = (all: SymbolRecord[], key: 'name' | 'qname') => {
-  const m = new Map<string, SymbolRecord[]>();
-  for (const s of all) m.set(s[key], [...(m.get(s[key]) ?? []), s]);
-  return m;
-};
+const docFor = (slug: string, sources: string[], evidence = 'workHere', id = '') =>
+  [
+    `@doc structural ${slug}`,
+    '  repo: workspace',
+    `  description: "${slug} probe"`,
+    `  sources: [${sources.join(', ')}]`,
+    id ? `  id: ${id}` : '',
+    '@contract',
+    `  - rule: "${slug} holds"`,
+    `    evidence: "${evidence}"`,
+    '',
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
 
-describe('the loader helpers in process', { concurrent: true }, () => {
+const fn = (name: string) => `export function ${name}(): number {\n  return 1;\n}\n`;
+
+function repoWith(label: string, files: Record<string, string>): string {
+  const repo = sandbox(label);
+  writeConfiguration(repo);
+  return writeFiles(repo, files);
+}
+
+describe('the glob and doc id rules through the binary', { concurrent: true }, () => {
   it.each<[string, string[], boolean]>([
     ['src/order/validate.ts', ['src/order/**'], true],
     ['src/order/deep/validate.ts', ['src/**/validate.ts'], true],
@@ -31,55 +35,81 @@ describe('the loader helpers in process', { concurrent: true }, () => {
     ['./src/a.ts', ['src/a.ts'], true],
     ['src/cart/a.ts', ['src/cart/'], true],
     ['src/cart/a.ts', ['src/order/**'], false],
-  ])('[ast-doc-graph-r9] fileMatchesGlobs %s against %j is %s', (file, sources, want) => {
-    expect(fileMatchesGlobs(file, sources)).toBe(want);
+  ])('[ast-doc-graph-r9] a doc source %j covers %s: %s', async (file, sources, want) => {
+    const repo = repoWith('loader-glob', {
+      [file]: fn('workHere'),
+      'docs/workspace/globs.md': docFor('globs', sources),
+    });
+    const r = await index(repo, ['--clean']);
+    expect(r.code, r.stderr).toBe(0);
+    const covers = edgesOf(readStore(repo), 'COVERS').map((e) => e.target);
+    const covered = covers.includes(`sym:${file.replace(/^\.\//, '')}:workHere`);
+    expect(covered, covers.join(' ')).toBe(want);
   });
 
-  it('[ast-doc-graph-r6] candidateDocIdsForFile maps a docs path to its id forms', () => {
-    expect(candidateDocIdsForFile('docs/demo-orders/order-flow.md')).toEqual(['doc:demo-orders:order-flow', 'doc:order-flow', 'doc:docs:demo-orders:order-flow']);
+  it('[ast-doc-graph-r6] a doc file gives its unit the repo and slug ids the file path names', async () => {
+    const repo = repoWith('loader-ids', {
+      'src/order/validate.ts': fn('workHere'),
+      'docs/demo-orders/order-flow.md': docFor('order-flow', ['src/order/**']),
+    });
+    expect((await index(repo, ['--clean'])).code).toBe(0);
+    const unit = docs(readStore(repo))[0];
+    expect([unit.id, unit.repo, unit.file]).toEqual(['doc:demo-orders:order-flow', 'workspace', 'docs/demo-orders/order-flow.md']);
   });
 
-  it('[ast-doc-graph-r6] resolveDocFile finds the file a doc id names under the project root, and null otherwise', () => {
-    const root = sandbox('loader-resolve');
-    mkdirSync(join(root, 'docs/demo-orders'), { recursive: true });
-    writeFileSync(join(root, 'docs/demo-orders/order-flow.md'), '@doc capability order-flow\n');
-    expect(resolveDocFile('doc:demo-orders:order-flow', root)).toBe('docs/demo-orders/order-flow.md');
-    expect(resolveDocFile('doc:nosuch', root)).toBeNull();
-    expect(resolveDocFile('sym:1', root)).toBeNull();
+  it('[ast-doc-graph-r6] a doc whose header id differs from its file name keeps the header id with its file', async () => {
+    const repo = repoWith('loader-header', {
+      'src/order/validate.ts': fn('workHere'),
+      'docs/guide.md': docFor('user-guide', ['src/order/**']),
+    });
+    expect((await index(repo, ['--clean'])).code).toBe(0);
+    const unit = docs(readStore(repo))[0];
+    expect([unit.id, unit.file]).toEqual(['doc:workspace:user-guide', 'docs/guide.md']);
   });
 
-  it('[ast-doc-graph-r1] reconcileFiles names the indexed files the disk lacks and the discovered files the graph lacks inside a folder it covers for their kind', () => {
-    const indexed = ['src/a.ts', 'src/gone.ts', 'docs/w/x.md'];
-    const discovered = ['src/a.ts', 'src/new/b.ts', 'tools/c.ts', 'docs/w/y.md', 'src/notes.md', 'docs/w/z.ts'];
-    const disk = new Set(['docs/w/x.md', ...discovered]);
-    expect(reconcileFiles(indexed, discovered, (f) => disk.has(f))).toEqual({ added: ['src/new/b.ts', 'docs/w/y.md'], gone: ['src/gone.ts'] });
+  it('[ast-doc-graph-r1] a bare delta adds an unindexed file inside a covered folder and removes a gone one', async () => {
+    const repo = repoWith('loader-reconcile', {
+      'src/a.ts': fn('keepWork'),
+      'src/gone.ts': fn('goneWork'),
+      'docs/workspace/one.md': docFor('one', ['src/**']),
+    });
+    expect((await index(repo, ['--clean'])).code).toBe(0);
+    rmSync(join(repo, 'src/gone.ts'));
+    writeFiles(repo, { 'src/new/b.ts': fn('newWork') });
+    touch(repo, 'src/a.ts', '\n');
+    const r = await index(repo, ['--delta']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(hasSymbol(repo, 'newWork')).toBe(true);
+    expect(hasSymbol(repo, 'goneWork')).toBe(false);
+    expect(hasSymbol(repo, 'keepWork')).toBe(true);
   });
 
-  it('[ast-doc-graph-r1] unitsOfFile inverts resolveDocFile: the units whose first existing candidate file is the one named, present or gone', () => {
-    const ids = ['doc:w:x', 'doc:w:y', 'doc:x'];
-    expect(unitsOfFile('docs/w/x.md', ids, () => false)).toEqual(['doc:w:x']);
-    expect(unitsOfFile('docs/x.md', ids, () => false)).toEqual(['doc:w:x', 'doc:x']);
-    expect(unitsOfFile('docs/x.md', ids, (f) => f === 'docs/w/x.md')).toEqual(['doc:x']);
-    expect(docFileCandidates('sym:1')).toEqual([]);
+  it('[ast-doc-graph-r1] a unit two files hold stays while one of them remains', async () => {
+    const repo = repoWith('loader-shared', {
+      'src/a.ts': fn('workHere'),
+      'docs/one.md': docFor('shared', ['src/**']),
+      'docs/two.md': docFor('shared', ['src/**']),
+    });
+    expect((await index(repo, ['--clean'])).code).toBe(0);
+    expect(docs(readStore(repo)).length).toBe(1);
+    rmSync(join(repo, 'docs/two.md'));
+    expect((await index(repo, ['--delta'])).code).toBe(0);
+    expect(docs(readStore(repo)).map((d) => d.id)).toEqual(['doc:workspace:shared']);
+    rmSync(join(repo, 'docs/one.md'));
+    expect((await index(repo, ['--delta'])).code).toBe(0);
+    expect(docs(readStore(repo))).toEqual([]);
   });
 
-  it('[ast-doc-graph-r9] computeDerivedEdges links rules, pitfalls, and docs, a bare name disambiguated by the doc sources', () => {
-    const symbols = [
-      sym('sym:1', 'validateCart', 'validateCart', 'src/order/validate.ts'),
-      sym('sym:2', 'save', 'OrderStore.save', 'src/order/store.ts'),
-      sym('sym:3', 'save', 'CartStore.save', 'src/cart/store.ts'),
-    ];
-    const doc: DocRecord = { id: 'doc:order-flow', repo: 'demo', kind: 'capability', summary: 's', sources: ['src/order/**'], keywords: [] } as DocRecord;
-    const rule = { id: 'rule:r1', doc_id: doc.id, statement: 's', evidence_symbols: ['validateCart', 'save'], evidence_raw: null, detail: null, anti: null, good: null } as DocRuleRecord;
-    const pitfall = { id: 'pitfall:p1', doc_id: doc.id, severity: 'high', type: 'bug', statement: 's', trigger: null, evidence_symbols: ['CartStore.save'], evidence_raw: null } as DocPitfallRecord;
-    const edges: string[] = [];
-    computeDerivedEdges([rule], [pitfall], [doc], symbols, byKey(symbols, 'qname'), byKey(symbols, 'name'), new Map([[doc.id, doc]]), (s, t, k) => edges.push(`${k} ${s} ${t}`));
-    expect(edges).toContain('GOVERNS rule:r1 sym:1');
-    expect(edges).toContain('GOVERNS rule:r1 sym:2');
-    expect(edges).not.toContain('GOVERNS rule:r1 sym:3');
-    expect(edges).toContain('WARNS pitfall:p1 sym:3');
-    expect(edges).toContain('COVERS doc:order-flow sym:1');
-    expect(edges).toContain('COVERS doc:order-flow sym:2');
-    expect(edges).not.toContain('COVERS doc:order-flow sym:3');
+  it('[ast-doc-graph-r9] a bare evidence name is disambiguated by the doc sources, while a qualified name links its own symbol', async () => {
+    const repo = repoWith('loader-evidence', {
+      'src/cart/store.ts': 'export class CartStore {\n  save(): void {}\n}\n',
+      'src/order/store.ts': 'export class OrderStore {\n  save(): void {}\n}\n',
+      'docs/workspace/cart.md': docFor('cart', ['src/cart/**'], 'save'),
+    });
+    expect((await index(repo, ['--clean'])).code).toBe(0);
+    const store = readStore(repo);
+    const governed = edgesOf(store, 'GOVERNS').map((e) => e.target);
+    expect(governed).toEqual(['sym:src/cart/store.ts:CartStore.save']);
+    expect(rules(store).length).toBe(1);
   });
 });

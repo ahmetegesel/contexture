@@ -1,0 +1,7 @@
+# the host-built graph program placed for the module; never committed, each host builds its own
+/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-graph
+/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-graph.exe
+# the crate's cargo output
+/rust/target/
+# the six release payloads, built by the release workflow and never tracked
+/rust/dist/

@@ -1,42 +1,49 @@
 import { cpSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { exec } from '@support/exec';
 import { sandbox } from '@support/sandbox';
-import { astDocIndex, compilerApi, count, docsRepo, miniRepo, MODULE, sqliteFts5 } from '../support/graph';
+import { docsRepo, miniRepo, readStore, rules, stageModule, symbolsOf } from '../support/graph';
+
+const EXE = process.platform === 'win32' ? '.exe' : '';
 
 const placements: [string, (sb: string) => string][] = [
   ['through a symbolic link', (sb) => {
-    symlinkSync(MODULE, join(sb, 'ast-doc-graph'));
+    stageModule(join(sb, 'target'));
+    symlinkSync(join(sb, 'target', '.contexture/extensions/modules/ast-doc-graph'), join(sb, 'ast-doc-graph'));
     return join(sb, 'ast-doc-graph');
   }],
   ['under a folder whose name holds a space', (sb) => {
     mkdirSync(join(sb, 'a folder'));
-    cpSync(MODULE, join(sb, 'a folder/ast-doc-graph'), { recursive: true });
-    return join(sb, 'a folder/ast-doc-graph');
+    const module = stageModule(join(sb, 'a folder'));
+    return module;
   }],
   ['under a non-ASCII folder', (sb) => {
     mkdirSync(join(sb, 'çalışma'));
-    cpSync(MODULE, join(sb, 'çalışma/ast-doc-graph'), { recursive: true });
-    return join(sb, 'çalışma/ast-doc-graph');
+    const module = stageModule(join(sb, 'çalışma'));
+    return module;
   }],
 ];
 
-describe.skipIf(!sqliteFts5)('the entry points run as the script wherever the module sits', { concurrent: true }, () => {
+const runPlaced = (module: string, repo: string, ...args: string[]) =>
+  exec(join(module, 'bin', `ast-doc-graph${EXE}`), ['index', '--repo-root', repo, ...args], { cwd: repo });
+
+describe('the module runs wherever it sits', { concurrent: true }, () => {
   it.each(placements)('[ast-doc-graph-r13] a module reached %s indexes a docs-only repository', async (_where, place) => {
     const module = place(sandbox('guard-module'));
     const repo = docsRepo('guard-docs');
-    const r = await astDocIndex(repo, ['--clean'], { module });
+    const r = await runPlaced(module, repo, '--clean');
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('DOCS: 1');
-    expect(count(join(repo, 'graph.db'), 'SELECT count(*) FROM rules;')).toBe(2);
+    expect(rules(readStore(repo)).length).toBe(2);
   });
 
-  it.skipIf(!compilerApi()).each(placements)('[ast-doc-graph-r13] a module reached %s indexes the mini repository symbols', async (_where, place) => {
-    const module = place(sandbox('guard-module'));
-    const repo = miniRepo('guard-mini');
-    const r = await astDocIndex(repo, ['--clean'], { module });
+  it.each(placements)('[ast-doc-graph-r13] a module reached %s indexes the mini repository symbols', async (_where, place) => {
+    const module = place(sandbox('guard-mini'));
+    const repo = miniRepo('guard-mini-repo');
+    const r = await runPlaced(module, repo, '--clean');
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('SYMBOLS: ');
-    expect(count(join(repo, 'graph.db'), "SELECT count(*) FROM symbols WHERE qname = 'validateCart';")).toBe(1);
+    expect(symbolsOf(readStore(repo), 'validateCart').length).toBe(1);
   });
 });

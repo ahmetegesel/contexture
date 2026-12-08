@@ -1,17 +1,17 @@
 //! The phase 0 parity gate: the Rust extractor against the TypeScript
 //! extractor's reference JSONL over the 61-file corpus, every field exact.
 //!
-//! The test reads the repository checkout it lives in, so it runs from the
-//! port's worktree. The reference is the current extractor's output, not a
-//! hand-written golden.
+//! The corpus is the frozen snapshot under `tests/fixtures/reference/files`,
+//! the 61 files at 1dcd1152, so the gate never depends on the live tree's
+//! current contents. The reference is the current extractor's output over that
+//! snapshot, not a hand-written golden.
 
 use std::path::{Path, PathBuf};
 
 use graph::{compare, extract_graph, read_file_list, Edge, Graph, Reference, Symbol};
 
 fn repository_root() -> PathBuf {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    std::fs::canonicalize(manifest.join("../../../../..")).expect("the repository root")
+    fixtures().join("files")
 }
 
 fn fixtures() -> PathBuf {

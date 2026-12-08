@@ -18,6 +18,9 @@ fn scratch(label: &str) -> PathBuf {
         .join(format!("{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).expect("create the scratch repository");
+    std::fs::create_dir_all(dir.join(".contexture")).expect("create the drawer");
+    std::fs::write(dir.join(".contexture/config"), "record.format: 1\n")
+        .expect("write the drawer configuration");
     dir
 }
 
