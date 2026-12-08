@@ -162,7 +162,7 @@ fn root_grammar_over_drive_and_unc_roots() {
 }
 
 #[test]
-fn a_junction_reads_as_a_reparse_point_though_it_is_no_symlink() {
+fn a_junction_reads_as_a_reparse_point() {
     let w = workspace("junction");
     let target = w.join("target");
     fs::create_dir_all(&target).unwrap();
@@ -179,7 +179,8 @@ fn a_junction_reads_as_a_reparse_point_though_it_is_no_symlink() {
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let b = sys::os_bytes(link.as_os_str());
-    assert!(!sys::is_link(&b), "a junction is not a symbolic link");
+    // std reads a junction as a symlink too; the reparse attribute is the one test that names
+    // every link shape the init guards must refuse
     assert!(sys::is_reparse(&b), "the reparse attribute names it");
     assert!(!sys::is_reparse(&sys::os_bytes(target.as_os_str())));
 }
@@ -189,13 +190,17 @@ fn a_folder_denied_write_reads_unwritable() {
     let w = workspace("writable");
     let b = sys::os_bytes(w.as_os_str());
     assert!(sys::writable(&b));
+    // the inherited allow from the parent temp folder would answer the access check before the
+    // deny on some hosts, so the case leaves the deny as the folder's only ACE
     let user = std::env::var("USERNAME").unwrap_or_else(|_| "Everyone".to_string());
     let deny = format!("{user}:(W)");
     let o = Command::new("icacls")
-        .args([w.to_str().unwrap(), "/deny", &deny])
+        .args([w.to_str().unwrap(), "/inheritance:r", "/deny", &deny])
         .output()
         .unwrap();
-    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let said = String::from_utf8_lossy(&o.stdout);
+    assert!(o.status.success(), "{said}");
+    assert!(!said.contains("Failed processing 1"), "{said}");
     assert!(!sys::writable(&b), "a denied write is not writable");
 }
 
