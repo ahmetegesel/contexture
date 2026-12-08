@@ -27,8 +27,8 @@ index extracts the named files and writes the derived JSON store.
 stats reads a store whole and prints its counts; with no --db or GRAPH_DB it reads
 the default store under --root, else the working folder.
 compare extracts the same files and checks every symbol field and edge exactly.
-docs-walk lists the markdown the walk mode reads: the repository's docs folder when
-it exists, else the repository root, the shell index's folders pruned.
+docs-walk lists the markdown the walk mode reads: the repository's docs folder whole
+when it exists, else the repository root with the shell index's folders pruned.
 docs-read answers through the docs module's read verb: the hash list, and with --out
 each doc's exact bytes at its logical address under <out>/docs.
 docs-compare parses the docs files (the walk list when none are named) and checks

@@ -126,7 +126,7 @@ fn option(path: &Path) -> String {
 }
 
 #[test]
-fn docs_walk_lists_the_corpus_markdown_and_prunes_the_excluded_folders() {
+fn docs_walk_reads_the_docs_folder_whole() {
     let dir = scratch("cli-docs-walk");
     for relative in [
         "docs/a.md",
@@ -145,8 +145,32 @@ fn docs_walk_lists_the_corpus_markdown_and_prunes_the_excluded_folders() {
         String::from_utf8_lossy(&walk.stderr)
     );
     let out = String::from_utf8_lossy(&walk.stdout);
-    assert!(out.contains("SOURCES: 1"), "{out}");
+    assert!(out.contains("SOURCES: 3"), "{out}");
     assert!(out.contains("FILE: docs/a.md"), "{out}");
+    assert!(out.contains("FILE: docs/node_modules/x.md"), "{out}");
+    assert!(out.contains("FILE: docs/tests/y.md"), "{out}");
+    assert!(!out.contains("FILE: README.md"), "{out}");
+}
+
+#[test]
+fn docs_walk_prunes_the_excluded_folders_at_the_root_fallback() {
+    let dir = scratch("cli-docs-walk-root");
+    for relative in ["a.md", "node_modules/x.md", "tests/y.md"] {
+        let path = dir.join(relative);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("create the parent");
+        std::fs::write(&path, "").expect("write the file");
+    }
+    let walk = run(&dir, &["docs-walk", "--root", "."]);
+    assert!(
+        walk.status.success(),
+        "docs-walk: {}",
+        String::from_utf8_lossy(&walk.stderr)
+    );
+    let out = String::from_utf8_lossy(&walk.stdout);
+    assert!(out.contains("SOURCES: 1"), "{out}");
+    assert!(out.contains("FILE: a.md"), "{out}");
+    assert!(!out.contains("node_modules"), "{out}");
+    assert!(!out.contains("tests/"), "{out}");
 }
 
 #[test]

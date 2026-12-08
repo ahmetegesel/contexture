@@ -297,7 +297,8 @@ pub fn docs_module_candidates(root: &Path) -> Vec<String> {
     candidates
 }
 
-/// The folders the shell index prunes from a walk.
+/// The folders the shell index prunes from a repository-root walk. It applies
+/// them only when no `docs/` folder exists, so a docs folder is read whole.
 const EXCLUDED_FOLDERS: [&str; 12] = [
     "node_modules",
     "dist",
@@ -313,14 +314,16 @@ const EXCLUDED_FOLDERS: [&str; 12] = [
     ".worktrees",
 ];
 
-/// The docs side's walk: the repository's `docs/` folder when it exists, else
-/// the repository root, pruning the exclusion folders, every `*.md` sorted.
+/// The docs side's walk: the repository's `docs/` folder whole when it exists,
+/// else the repository root with the exclusion folders pruned, every `*.md`
+/// sorted. The shell index prunes only the root fallback, so a `.md` under
+/// `docs/tests` or `docs/node_modules` is part of the corpus it reads.
 pub fn walk_corpus(root: &Path) -> Vec<PathBuf> {
     let docs = root.join("docs");
-    let scan_root = if docs.is_dir() {
-        docs
+    let (scan_root, prune) = if docs.is_dir() {
+        (docs, false)
     } else {
-        root.to_path_buf()
+        (root.to_path_buf(), true)
     };
     let mut found = Vec::new();
     let mut pending = vec![scan_root];
@@ -339,7 +342,7 @@ pub fn walk_corpus(root: &Path) -> Vec<PathBuf> {
             };
             if file_type.is_dir() {
                 let name = entry.file_name();
-                if EXCLUDED_FOLDERS.iter().any(|excluded| name == *excluded) {
+                if prune && EXCLUDED_FOLDERS.iter().any(|excluded| name == *excluded) {
                     continue;
                 }
                 pending.push(path);

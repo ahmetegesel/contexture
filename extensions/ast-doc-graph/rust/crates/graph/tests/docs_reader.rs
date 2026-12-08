@@ -206,7 +206,7 @@ fn discovery_reads_only_the_original_name_docs() {
 }
 
 #[test]
-fn walk_prefers_the_docs_folder_and_prunes_the_excluded_folders() {
+fn walk_reads_the_docs_folder_whole() {
     let dir = scratch("walk-docs");
     for relative in [
         "docs/a.md",
@@ -223,12 +223,18 @@ fn walk_prefers_the_docs_folder_and_prunes_the_excluded_folders() {
     }
     assert_eq!(
         walk_corpus(&dir),
-        [dir.join("docs/a.md"), dir.join("docs/sub/b.md")]
+        [
+            dir.join("docs/.contexture/e.md"),
+            dir.join("docs/a.md"),
+            dir.join("docs/node_modules/c.md"),
+            dir.join("docs/sub/b.md"),
+            dir.join("docs/tests/d.md"),
+        ]
     );
 }
 
 #[test]
-fn walk_falls_back_to_the_root_when_no_docs_folder_stands() {
+fn walk_falls_back_to_the_root_and_prunes_the_excluded_folders() {
     let dir = scratch("walk-root");
     for relative in [
         "README.md",
