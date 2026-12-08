@@ -1,6 +1,7 @@
-import { cpSync, readFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, expect } from 'vitest';
+import { CASE_SKIP_REASONS, caseSkip } from '../support/posix';
 import { unitLock } from '../support/drawer';
 import { holdLock } from '../support/locks';
 import { verb, writeModule } from '../support/modules';
@@ -8,6 +9,10 @@ import { appendArtifact } from '../support/record';
 import { ROOT } from '../support/root';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, laneFlags, must, run, seedUnit, unit, unitChecksum } from '../support/unit';
+
+// the seed installs the docs extension and drives its binary; the shipped extension's runtime is
+// out of scope on Windows, so the whole file takes the one named skip there
+const { describe, it } = caseSkip(CASE_SKIP_REASONS.extensions);
 
 const D = '2026-09-27';
 const U = 'e3-unit';
@@ -63,6 +68,12 @@ describe.concurrent('the full address refs on every write path through the verbs
   beforeAll(async () => {
     sb0 = await seed(async (sb) => {
       cpSync(join(ROOT, 'extensions/docs-discipline/.contexture'), join(sb, '.contexture'), { recursive: true });
+      // the source tree carries no installed binary: place the suite's release build at the path
+      // the manifest names, as the installer does
+      const docsBin = join(ROOT, 'extensions/docs-discipline/rust/target/release/docs');
+      if (!existsSync(docsBin)) throw new Error('the docs binary is not built: the suite global setup builds it, or run cargo build --release in extensions/docs-discipline/rust');
+      mkdirSync(join(sb, '.contexture/extensions/modules/docs/bin'), { recursive: true });
+      copyFileSync(docsBin, join(sb, '.contexture/extensions/modules/docs/bin/docs'));
       await must(run(sb, ['docs', 'new', 'workspace', 'the-record', '--kind=structural', '--description=the record doc', '--sources=base/x', '--keywords=record']));
       await must(run(sb, ['store', 'put', 'containers/notes', '--description=the notes', '--minting=given', '--add-fields=text: optional line']));
       await must(run(sb, ['store', 'put', 'notes/n1', '--text=one']));

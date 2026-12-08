@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestProject } from 'vitest/node';
 import { buildNative } from './native';
@@ -12,9 +13,37 @@ declare module 'vitest' {
 
 let built = false;
 
+// the host's release triple, the key the extension manifests' '# binary:' lines use
+function hostTriple(): string {
+  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+  if (process.platform === 'darwin') return `${arch}-apple-darwin`;
+  if (process.platform === 'win32') return `${arch}-pc-windows-msvc`;
+  return `${arch}-unknown-linux-musl`;
+}
+
+// the docs and toolchain projects' cases run the extensions' built binaries, which their support
+// reads from the crate's release build and from rust/dist; a fresh tree has neither, so the suite
+// builds and places them once here beside base (the graph project builds its own crate on demand)
+function buildExtension(name: string, bin: string): void {
+  const crate = join(ROOT, 'extensions', name, 'rust');
+  const manifest = join(crate, 'Cargo.toml');
+  const r = spawnSync('cargo', ['build', '--release', '--quiet', '--manifest-path', manifest], { cwd: crate, env: process.env, encoding: 'utf8' });
+  if (r.error || r.status !== 0) {
+    throw new Error(`the ${name} extension is not built: run cargo build --release --manifest-path ${manifest}\n${r.error ?? r.stderr}`);
+  }
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  const dist = join(crate, 'dist', hostTriple());
+  mkdirSync(dist, { recursive: true });
+  const tmp = join(dist, `${bin}${exe}.placing-${process.pid}`);
+  copyFileSync(join(crate, 'target', 'release', `${bin}${exe}`), tmp);
+  renameSync(tmp, join(dist, `${bin}${exe}`));
+}
+
 export default function setup(project: TestProject): () => void {
   if (!built) {
     buildNative();
+    buildExtension('docs-discipline', 'docs');
+    buildExtension('toolchain-filters', 'toolchain-filter');
     built = true;
   }
   const scratch = join(ROOT, '.contexture', 'tmp');
