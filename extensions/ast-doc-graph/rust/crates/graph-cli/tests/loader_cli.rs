@@ -27,6 +27,7 @@ fn run(dir: &Path, args: &[&str]) -> std::process::Output {
         .expect("run the ast-doc-graph binary")
 }
 
+#[cfg(unix)]
 fn option(path: &Path) -> String {
     path.to_str().expect("a utf8 path").to_string()
 }
