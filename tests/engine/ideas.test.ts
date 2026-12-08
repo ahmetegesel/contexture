@@ -82,25 +82,25 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     sandbox = () => fresh(snap);
   });
 
-  it('[modules-r3] the verb table is add, drop, get, list, pick, search, and set, no verb deletes, and the worker stays private', async () => {
+  it('[modules-r3] the verb table is add, drop, get, list, pick, search, and set, no verb deletes, and the one program carries them all', async () => {
     const sb = sandbox();
     expect((await run(sb, ['help'])).stdout).toMatch(/^ {2}ideas {2,}the idea dump/m);
     const verbs = await tableVerbs(sb);
     expect(verbs).toEqual(VERBS);
     expect(verbs.filter((v) => DELETING.test(v))).toEqual([]);
-    const scripts = readdirSync(join(sb, '.contexture/modules/ideas/scripts')).sort();
-    expect(scripts).toEqual([...VERBS, 'ideas'].sort());
-    expect(readFileSync(join(sb, '.contexture/modules/ideas/scripts/ideas'), 'utf8')).not.toMatch(/^# summary:/m);
+    // the shell scripts retire: the manifest names one module-relative program, the verb first,
+    // and the module holds no scripts folder; the program is not a second, listable verb
+    expect(existsSync(join(sb, '.contexture/modules/ideas/scripts'))).toBe(false);
+    const manifest = join(sb, '.contexture/modules/ideas/module');
+    const text = readFileSync(manifest, 'utf8');
+    expect(text.split('\n').filter((l) => l.startsWith('# command: '))).toEqual(VERBS.map((v) => `# command: ${v} bin/ideas ${v}`));
     const unknown = await ideas(sb, ['delete', 'x']);
     expect(unknown.code).toBe(1);
     expect((await ideas(sb, ['add', '--help'])).stdout).toContain('ctx ideas add <id> --what=<line>|--stdin=what');
     expect((await ideas(sb, ['set', '--help'])).stdout).toContain(`ctx ideas ${SET_USAGE}`);
-    writeFileSync(join(sb, '.contexture/modules/ideas/scripts/delete'), '#!/bin/sh\n# summary: a planted delete verb\nexit 0\n', { mode: 0o755 });
     const header = await tableVerbs(sb);
     expect(header.filter((v) => DELETING.test(v))).toEqual([]);
-    const manifest = join(sb, '.contexture/modules/ideas/module');
-    const text = readFileSync(manifest, 'utf8');
-    writeFileSync(manifest, text.replace(/^# description:/m, '# command: delete scripts/delete\n# description:'));
+    writeFileSync(manifest, text.replace(/^# description:/m, '# command: delete bin/ideas delete\n# description:'));
     const planted = await tableVerbs(sb);
     expect(planted.filter((v) => DELETING.test(v))).toEqual(['delete']);
   });

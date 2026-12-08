@@ -21,6 +21,23 @@ function hostTriple(): string {
   return `${arch}-unknown-linux-musl`;
 }
 
+// the workspace's own ideas module is a Rust binary the manifest names at bin/ideas; a fresh
+// tree has no build, so the suite builds the crate once and places the host's binary where the
+// manifest names it (the module's .gitignore keeps it out of the tracked tree)
+function buildIdeas(): void {
+  const crate = join(ROOT, '.contexture/modules/ideas/rust');
+  const r = spawnSync('cargo', ['build', '--release', '--quiet', '--manifest-path', join(crate, 'Cargo.toml')], { cwd: crate, env: process.env, encoding: 'utf8' });
+  if (r.error || r.status !== 0) {
+    throw new Error(`the ideas module is not built: run cargo build --release --manifest-path ${join(crate, 'Cargo.toml')}\n${r.error ?? r.stderr}`);
+  }
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  const dir = join(ROOT, '.contexture/modules/ideas/bin');
+  mkdirSync(dir, { recursive: true });
+  const tmp = join(dir, `ideas${exe}.placing-${process.pid}`);
+  copyFileSync(join(crate, 'target', 'release', `ideas${exe}`), tmp);
+  renameSync(tmp, join(dir, `ideas${exe}`));
+}
+
 // the docs and toolchain projects' cases run the extensions' built binaries, which their support
 // reads from the crate's release build and from rust/dist; a fresh tree has neither, so the suite
 // builds and places them once here beside base (the graph project builds its own crate on demand)
@@ -42,6 +59,7 @@ function buildExtension(name: string, bin: string): void {
 export default function setup(project: TestProject): () => void {
   if (!built) {
     buildNative();
+    buildIdeas();
     buildExtension('docs-discipline', 'docs');
     buildExtension('toolchain-filters', 'toolchain-filter');
     built = true;
