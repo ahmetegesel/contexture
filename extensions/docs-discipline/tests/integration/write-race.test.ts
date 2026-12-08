@@ -90,6 +90,27 @@ describe('the docs write pipeline commits one conditioned batch and retries it',
     const winner = (await store(sb, driver).get('docs', 'wtest/racer')).stdout;
     expect(winner).toMatch(/description: "written by (one|two)"/);
   });
+
+  it.for(DRIVERS)('[docs-module-r18, docs-module-r23] two concurrent write creators of one slug: the loser words the conflict with --replace (%s)', async (driver) => {
+    const seed = await stageSeed(driver, `wrace-write-${driver}`, (sb) => putDocs(sb, driver, { 'wtest/unit': readFileSync(fixture('unit.md'), 'utf8') }));
+    const sb = fresh(seed);
+    const gate = barrier(sb);
+    const env = { GIT_CEILING_DIRECTORIES: dirname(sb) };
+    const body = (who: string) =>
+      `@doc structural racer2\n  repo: wtest\n  description: "written by ${who}"\n  sources: [src/racer2/**]\n  keywords: [racer2]\n`;
+    const create = (who: string) => launch(CTX, ['docs', 'write', 'wtest', 'racer2'], { cwd: sb, env, input: body(who) }).result;
+    const one = create('one');
+    await waitFor(gate.hold);
+    const two = create('two');
+    const b = await two;
+    gate.release();
+    const a = await one;
+    expect([a.code, b.code]).toEqual([1, 0]);
+    expect(a.stdout).toBe('');
+    expect(a.stderr).toBe('ctx docs write: wtest/racer2 already exists; --replace rewrites it whole (ERR_ENTITY_EXISTS)\n');
+    const winner = (await store(sb, driver).get('docs', 'wtest/racer2')).stdout;
+    expect(winner).toMatch(/description: "written by two"/);
+  });
 });
 
 // a write that changes a doc or adds one refuses while storage is being moved, under the

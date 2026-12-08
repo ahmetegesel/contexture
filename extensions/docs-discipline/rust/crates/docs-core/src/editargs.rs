@@ -119,11 +119,24 @@ pub fn parse(args: &[String], spec: &Spec<'_>) -> Result<Parsed, String> {
                 return Err(bad_flag(arg, spec.flags));
             }
             let (act, name) = if name == "unset" {
+                if value.is_empty() {
+                    return Err(bad_flag(arg, spec.flags));
+                }
                 (Act::Unset, value)
             } else if let Some(field) = name.strip_prefix("add-") {
-                (Act::Add, field)
+                // the shell strips the prefix only when a field follows; --add-=x is a set
+                // action on the field named add-
+                if field.is_empty() {
+                    (Act::Set, name)
+                } else {
+                    (Act::Add, field)
+                }
             } else if let Some(field) = name.strip_prefix("remove-") {
-                (Act::Remove, field)
+                if field.is_empty() {
+                    (Act::Set, name)
+                } else {
+                    (Act::Remove, field)
+                }
             } else {
                 (Act::Set, name)
             };
@@ -263,5 +276,19 @@ mod tests {
         let args = vec!["--stdin=".to_string()];
         let parsed = parse(&args, &spec()).expect("parse");
         assert_eq!(parsed.controls.stdin_field, None);
+    }
+
+    #[test]
+    fn the_empty_control_forms_read_as_the_shell_parses_them() {
+        let args = vec!["--unset=".to_string()];
+        assert_eq!(
+            parse(&args, &spec()).expect_err("empty unset"),
+            "unknown option: --unset= (flags: --id= --after= --first) (ERR_INVALID_ARGUMENT)"
+        );
+        for (given, field) in [("--add-=x", &b"add_"[..]), ("--remove-=x", &b"remove_"[..])] {
+            let parsed = parse(&[given.to_string()], &spec()).expect("set");
+            assert_eq!(parsed.actions[0].kind, Act::Set);
+            assert_eq!(parsed.actions[0].field, field);
+        }
     }
 }

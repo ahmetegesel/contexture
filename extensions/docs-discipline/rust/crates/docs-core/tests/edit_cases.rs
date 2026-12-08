@@ -776,6 +776,44 @@ fn the_edit_engine_answers_the_w1_to_w60_goldens_and_refusals() {
     ];
     cases.push(case("W60", "pitfall", block_kind, &conv));
 
+    // a bare responsibilities head that opens with a field-shaped word keeps its whole text
+    // (docs-edit.awk's unit_value reads the bare head whole, colon included)
+    let bare_colon = scratch("bare-colon.md");
+    fs::write(
+        &bare_colon,
+        "@doc structural bare\n  repo: wtest\n  description: \"bare\"\n  sources: [b/**]\n  keywords: [b]\n\n@responsibilities\n  - note: owns the thing\n    id: bare-o-abcde\n",
+    )
+    .expect("bare colon");
+    let mut bare_update = Request {
+        op: "entry".to_string(),
+        slug: "bare".to_string(),
+        block: "responsibilities".to_string(),
+        key: "bare-o-abcde".to_string(),
+        ..Request::default()
+    };
+    bare_update.actions = vec![act(Act::Set, "text", "Own it")];
+    cases.push(case("bare-colon", "entry", bare_update, &bare_colon));
+
+    // a rule placed first sits before the first rule block, one blank line between
+    let mut rule_first = Request {
+        op: "rule".to_string(),
+        slug: "conv".to_string(),
+        block: "rule".to_string(),
+        key: "docs/zeroth".to_string(),
+        first: true,
+        ..Request::default()
+    };
+    rule_first.actions = vec![
+        act(Act::Set, "directive", "must"),
+        act(Act::Set, "statement", "Zeroth"),
+        act(Act::Set, "status", "followed"),
+        act(Act::Set, "prevalence", "rare"),
+        act(Act::Set, "layer", "repo"),
+        act(Act::Set, "provenance", "extracted"),
+        act(Act::Set, "evidence", "zero"),
+    ];
+    cases.push(case("rule-first", "rule", rule_first, &conv));
+
     for case in &cases {
         check(case, &grammar);
     }
@@ -843,6 +881,25 @@ fn the_opaque_id_draw_and_address_cases_match() {
         "0",
     ));
     cases.push(with_seed(case("ids-negative", "ids", keyed, &unit), "-1"));
+    // the id draw names the doc's own @doc slug, not the address slug (the shell's parse_doc)
+    let mismatched = scratch("mismatched.md");
+    fs::write(
+        &mismatched,
+        "@doc conventions conv\n  repo: wtest\n  description: \"c\"\n\n@contract\n  - rule: \"A\"\n    evidence: \"a\"\n",
+    )
+    .expect("mismatched");
+    let mismatched_ids = Request {
+        op: "ids".to_string(),
+        slug: "other".to_string(),
+        dry: true,
+        ..Request::default()
+    };
+    cases.push(case(
+        "ids-mismatched-doc",
+        "ids",
+        mismatched_ids,
+        &mismatched,
+    ));
     for id in ["unit-p7", "unit-p-zz9zz"] {
         cases.push(case(
             &format!("opaque-id-{id}"),
