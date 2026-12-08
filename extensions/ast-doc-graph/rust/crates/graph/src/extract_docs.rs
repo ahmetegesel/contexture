@@ -122,11 +122,7 @@ pub fn slugify(text: &str, max_len: usize) -> String {
     if text.is_empty() {
         return "item".to_string();
     }
-    let first = text
-        .split(|c| c == ':' || c == ';' || c == '.')
-        .next()
-        .unwrap_or("")
-        .trim();
+    let first = text.split([':', ';', '.']).next().unwrap_or("").trim();
     let base = if first.is_empty() { text } else { first };
     let mut cleaned = String::new();
     let mut dash = false;
@@ -346,7 +342,7 @@ fn strip_one_quote(s: &str) -> String {
 
 fn symbol_from_token(token: &str) -> Option<String> {
     let mut sym = token.trim().to_string();
-    while sym.ends_with(|c: char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?')) {
+    while sym.ends_with(['.', ',', ';', ':', '!', '?']) {
         sym.pop();
     }
     if let Some(rest) = sym.strip_suffix("()") {

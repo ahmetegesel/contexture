@@ -8,7 +8,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use graph::{discover_docs_module, docs_module_candidates, walk_corpus, DocsReadError, DocsReader};
+use graph::walk_corpus;
+#[cfg(unix)]
+use graph::{discover_docs_module, docs_module_candidates, DocsReadError, DocsReader};
 
 fn repository_root() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
