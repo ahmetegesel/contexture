@@ -375,18 +375,20 @@ fn split_on_semicolon_ws(s: &str) -> Vec<&str> {
 fn split_on_ws_separator(s: &str, separator: char) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut start = 0;
-    let mut index = 0;
-    let bytes = s.as_bytes();
-    while index < bytes.len() {
-        if bytes[index] == separator as u8 {
+    let mut chars = s.char_indices().peekable();
+    while let Some((index, c)) = chars.next() {
+        if c == separator {
             parts.push(&s[start..index]);
-            index += 1;
-            while index < bytes.len() && (bytes[index] as char).is_whitespace() {
-                index += 1;
+            let mut next_start = index + c.len_utf8();
+            while let Some(&(after, whitespace)) = chars.peek() {
+                if whitespace.is_whitespace() {
+                    next_start = after + whitespace.len_utf8();
+                    chars.next();
+                } else {
+                    break;
+                }
             }
-            start = index;
-        } else {
-            index += 1;
+            start = next_start;
         }
     }
     parts.push(&s[start..]);
@@ -413,22 +415,25 @@ fn strip_parentheticals(s: &str) -> String {
 
 /// `^(.+?)\s+(?:in|at)\s+`: the text before the first `in` or `at` tail.
 fn strip_in_at_tail(expr: &str) -> &str {
-    let mut index = 0;
-    let bytes = expr.as_bytes();
-    while index < bytes.len() {
-        if bytes[index].is_ascii_whitespace() && index > 0 {
-            let start = index;
-            while index < bytes.len() && (bytes[index] as char).is_whitespace() {
-                index += 1;
+    let mut chars = expr.char_indices().peekable();
+    while let Some((index, c)) = chars.next() {
+        if !c.is_whitespace() || index == 0 {
+            continue;
+        }
+        let mut after = index + c.len_utf8();
+        while let Some(&(next, whitespace)) = chars.peek() {
+            if whitespace.is_whitespace() {
+                after = next + whitespace.len_utf8();
+                chars.next();
+            } else {
+                break;
             }
-            let rest = &expr[index..];
-            if (rest.starts_with("in") || rest.starts_with("at"))
-                && rest[2..].starts_with(|c: char| c.is_whitespace())
-            {
-                return &expr[..start];
-            }
-        } else {
-            index += 1;
+        }
+        let rest = &expr[after..];
+        let mut rest_chars = rest.chars();
+        let word = rest_chars.by_ref().take(2).collect::<String>();
+        if (word == "in" || word == "at") && rest_chars.next().is_some_and(|c| c.is_whitespace()) {
+            return &expr[..index];
         }
     }
     expr

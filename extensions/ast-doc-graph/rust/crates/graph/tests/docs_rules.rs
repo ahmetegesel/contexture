@@ -62,7 +62,7 @@ fn parse_array_splits_on_commas_without_respecting_quotes() {
 
 #[test]
 fn evidence_keeps_identifiers_and_qnames_in_the_oracles_order() {
-    let cases: [(&str, &[&str]); 20] = [
+    let cases: [(&str, &[&str]); 23] = [
         (
             "alpha, beta; gamma (a, b)",
             &["a", "b", "alpha", "beta", "gamma"],
@@ -86,6 +86,9 @@ fn evidence_keeps_identifiers_and_qnames_in_the_oracles_order() {
         ("x $y _z", &["x", "$y", "_z"]),
         ("(one, two) three; four", &["one", "two", "three", "four"]),
         ("a (b) c", &["b", "a", "c"]),
+        ("alpha\u{a0}in\u{a0}src/x.ts", &["alpha"]),
+        ("one,\u{a0}two", &["one", "two"]),
+        ("alpha\u{2003}at\u{2003}src/x.ts", &["alpha"]),
     ];
     for (raw, want) in cases {
         assert_eq!(
