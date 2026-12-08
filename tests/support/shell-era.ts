@@ -153,6 +153,9 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
       join(sb, '.contexture/config'),
       readFileSync(join(ROOT, 'tests/fixtures/shell-era-five/config'), 'utf8'),
     );
+    // a real install leaves the drawer's scratch folder behind; a refused migration compares the
+    // drawer before and after, so the staged shape carries it too
+    mkdirSync(join(sb, '.contexture/tmp'), { recursive: true });
   } else {
     for (const name of SHIPPED) {
       const r = await exec(CTX, ['extension', 'install', name], { cwd: sb });

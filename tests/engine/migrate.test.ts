@@ -51,12 +51,14 @@ const ANCHOR_LINKS: readonly [string, string][] = [
 const anchorFile = join('.contexture', WINDOWS ? 'runtime.exe' : 'runtime');
 const entryFile = (rel: string): string => (WINDOWS ? `${rel}.exe` : rel);
 const SHIPPED_NAMES = ['docs-discipline', 'ast-doc-graph', 'git', 'starter-rhythms', 'toolchain-filters'];
-// the format 0 step's extension summary: on Windows the five shipped shell extensions are left
-// uninstalled with their data kept (WINDOWS_EXTENSIONS_OUT), so only the others reinstall
-const extensionsLine = (reinstalled: number, unmet: number): string =>
-  WINDOWS
-    ? `format-0 extensions: ${reinstalled} reinstalled, ${unmet} left uninstalled for an unmet need, 5 left uninstalled out of scope on Windows (their data kept)`
-    : `format-0 extensions: ${reinstalled} reinstalled, ${unmet} left uninstalled for an unmet need`;
+// the format 0 step's run summary: the five shipped shell extensions are left uninstalled out of
+// scope on Windows and named by their own lines; the summary names their count only when the run
+// met them, so a resumed run that already left them carries no clause
+const extensionsLine = (reinstalled: number, unmet: number, outOfScope = WINDOWS ? 5 : 0): string =>
+  `format-0 extensions: ${reinstalled} reinstalled, ${unmet} left uninstalled for an unmet need` +
+  (outOfScope > 0
+    ? `, ${outOfScope} left uninstalled out of scope on Windows (their data kept)`
+    : '');
 const recordField = (sb: string, name: string, field: string): string | undefined =>
   new RegExp(`^${field} (.+)$`, 'm').exec(
     readFileSync(join(sb, '.contexture/extensions/.state', `${name}.files`), 'utf8'),
@@ -681,7 +683,9 @@ describe('ctx migrate: the format 0 shell-era step', () => {
         'the five shipped shell extensions are left uninstalled with their data kept and named',
       );
     }
-    expect(dry.stdout).toContain('loaders: 1 rewritten to ctx compose');
+    // the Windows copy of AGENTS.md at CLAUDE.md is a second loader the plan counts; the unix
+    // symlink resolves to the one file
+    expect(dry.stdout).toContain(`loaders: ${WINDOWS ? 2 : 1} rewritten to ctx compose`);
     expect(dry.stdout).toContain('LF block: seed once, last');
     expect(dry.stdout).toContain('step pointer-rewrite: 1 old pointer');
     expect(dry.stdout).toContain('dry run: 2 steps, nothing written');
@@ -692,7 +696,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(real.stderr).not.toContain('error');
     expect(real.stdout).toContain('migrated: 2 steps; record.format 1, written by ctx');
     expect(real.stdout).toContain(extensionsLine(WINDOWS ? 1 : 6, 0));
-    expect(real.stdout).toContain('format-0 loaders: 1 rewritten to ctx compose');
+    expect(real.stdout).toContain(`format-0 loaders: ${WINDOWS ? 2 : 1} rewritten to ctx compose`);
     expect(real.stdout).toContain(
       'git ls-files -z -- .contexture AGENTS.md AGENTS.workspace.md AGENTS.local.md CLAUDE.md GEMINI.md | git add --renormalize --pathspec-from-file=- --pathspec-file-nul',
     );
@@ -1224,7 +1228,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     ).toBe(true);
     const second = await run(sb, ['migrate']);
     expect(second.code, second.stderr).toBe(0);
-    expect(second.stdout).toContain(extensionsLine(WINDOWS ? 0 : 5, 0));
+    expect(second.stdout).toContain(extensionsLine(WINDOWS ? 0 : 5, 0, 0));
     expect(second.stdout).toContain('.contexture/backups/');
     expect(config(sb)).toContain('record.format: 1');
     const again = await run(sb, ['migrate', '--dry-run']);
