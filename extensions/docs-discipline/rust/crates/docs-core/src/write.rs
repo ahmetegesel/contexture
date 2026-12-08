@@ -217,7 +217,8 @@ fn once(
             if line.contains("(ERR_CONFLICT)") {
                 Ok(None)
             } else if line.contains("(ERR_ENTITY_EXISTS)") {
-                let message = if request.op == "new" || !request.replace {
+                // the shell words every create conflict but new's with the --replace line
+                let message = if request.op == "new" {
                     format!(
                         "{}/{} already exists (ERR_ENTITY_EXISTS)",
                         request.repo, request.slug
@@ -350,20 +351,20 @@ fn refusal_failure(refusal: &wire::Refusal) -> Failure {
 }
 
 fn audit_paths(tree: &Path, keys: &[Vec<u8>], repo: &[u8]) -> Vec<(PathBuf, String)> {
-    let mut selected: Vec<&Vec<u8>> = keys
+    let mut selected: Vec<(PathBuf, String)> = keys
         .iter()
         .filter(|key| corpus::in_repo(key, repo))
-        .collect();
-    selected.sort();
-    selected
-        .into_iter()
         .map(|key| {
             (
                 tree.join(corpus::address(key)),
                 format!("docs/{}.md", String::from_utf8_lossy(key)),
             )
         })
-        .collect()
+        .collect();
+    // the shell's audit walks the glob docs/<repo>/*.md in C byte order, so the labels order
+    // the audit, not the bare keys (a key that prefixes another sorts differently than its path)
+    selected.sort_by(|a, b| a.1.as_bytes().cmp(b.1.as_bytes()));
+    selected
 }
 
 fn say(label: &str, repo: &str, slug: &str, outcome: &Outcome) -> Vec<u8> {
@@ -442,5 +443,13 @@ mod tests {
             String::from_utf8_lossy(&say("docs entry", "r", "s", &outcome)),
             "docs entry: r/s entry/x added at the end\n  - rule: \"x\"\n"
         );
+    }
+
+    #[test]
+    fn the_audit_labels_order_as_the_shell_glob_does() {
+        let keys = vec![b"r/foo".to_vec(), b"r/foo-bar".to_vec()];
+        let paths = audit_paths(Path::new("/tree"), &keys, b"r");
+        let labels: Vec<&str> = paths.iter().map(|(_, label)| label.as_str()).collect();
+        assert_eq!(labels, vec!["docs/r/foo-bar.md", "docs/r/foo.md"]);
     }
 }

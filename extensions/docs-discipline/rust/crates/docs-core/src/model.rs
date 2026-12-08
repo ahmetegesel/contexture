@@ -206,11 +206,15 @@ impl Unit {
                 field_name(line, indent)
             };
             let head_start = head && i == start;
-            let is_bare = head_start && parsed.is_none() && bare.is_some();
-            let name = match (parsed, head_start) {
-                (Some(name), _) => Some(name),
-                (None, true) => bare.map(<[u8]>::to_vec),
-                (None, false) => None,
+            // a bare head is the whole text, whatever it holds (the shell's unit_value reads
+            // it so); a non-bare head that names no field still rides as the shell's "?" field
+            let is_bare = head_start && bare.is_some();
+            let name = if is_bare {
+                bare.map(<[u8]>::to_vec)
+            } else if head_start && parsed.is_none() {
+                Some(b"?".to_vec())
+            } else {
+                parsed
             };
             if let Some(name) = name.filter(|n| !n.is_empty()) {
                 if is_bare {
@@ -475,24 +479,10 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].start, 5);
         assert_eq!(entries[0].end, 6);
-        let unit = Unit::load(
-            &doc,
-            entries[0].start,
-            entries[0].end,
-            4,
-            true,
-            Some(b"rule"),
-        );
+        let unit = Unit::load(&doc, entries[0].start, entries[0].end, 4, true, None);
         assert_eq!(unit.value(unit.find("rule").expect("rule")), b"A");
         assert_eq!(unit.value(unit.find("evidence").expect("evidence")), b"sym");
-        let unit = Unit::load(
-            &doc,
-            entries[1].start,
-            entries[1].end,
-            4,
-            true,
-            Some(b"rule"),
-        );
+        let unit = Unit::load(&doc, entries[1].start, entries[1].end, 4, true, None);
         assert_eq!(unit.value(unit.find("id").expect("id")), b"order-flow-r1");
     }
 
@@ -526,7 +516,7 @@ mod tests {
             Doc::open(b"@doc structural x\n  repo: r\n\n@data_flow\n  - from: a\n    to: b\n");
         let block = &blocks(&doc)[1];
         let entry = &entries(&doc, block)[0];
-        let unit = Unit::load(&doc, entry.start, entry.end, 4, true, Some(b"from"));
+        let unit = Unit::load(&doc, entry.start, entry.end, 4, true, None);
         assert_eq!(KeySpec::parse(b"from+to").value(&unit), b"a>b");
         assert_eq!(KeySpec::parse(b"direction+key").value(&unit), b":");
         assert_eq!(KeySpec::parse(b"none").value(&unit), b"");

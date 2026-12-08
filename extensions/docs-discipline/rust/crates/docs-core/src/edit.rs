@@ -306,6 +306,9 @@ impl<'a> Editor<'a> {
         if let Some(first) = self.blocks.first() {
             if first.start == 0 && first.name == b"doc" {
                 self.kind = first.id.clone();
+                // the shell's parse_doc reads the doc's own slug from its @doc line, so the id
+                // checks and the id draw name that slug even at another address
+                self.slug = first.third.clone();
             }
         }
     }
