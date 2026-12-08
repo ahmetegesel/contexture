@@ -70,10 +70,10 @@ export async function takeLock(sb: string, lock: string): Promise<() => void> {
   return () => rmSync(dir, { recursive: true, force: true });
 }
 
-export function holdLock(sb: string, lock: string, holder: Holder): () => void {
+export function holdLock(sb: string, lock: string, holder: Holder, pid?: number): () => void {
   const dir = lockPath(sb, lock);
   mkdirSync(dir, { recursive: true });
-  if (holder !== 'pidless') writeFileSync(join(dir, 'pid'), `${holder === 'live' ? process.pid : exitedPid()}\n`);
+  if (holder !== 'pidless') writeFileSync(join(dir, 'pid'), `${holder === 'live' ? process.pid : (pid ?? exitedPid())}\n`);
   return () => rmSync(dir, { recursive: true, force: true });
 }
 
