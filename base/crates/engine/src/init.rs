@@ -1,23 +1,25 @@
 //! ctx init: the fresh-workspace initializer. It previews the workspace and pauses before any
 //! write, then writes the machine loader (preserving or replacing an existing AGENTS.md by its
-//! disposition), the drawer's core law source and builtin modules, the one absolute runtime link
-//! to the machine binary and the seven storage and unit data entries that follow it through
-//! relative links, the configuration with the record format and the official catalog, the
-//! onboarding text, and the LF block; it composes the law layer and installs the chosen
-//! extensions from the catalogs. A failed run leaves no half workspace: the whole workspace is
-//! built in a stage under the drawer's scratch and lands only after compose and every selected
-//! extension finish.
+//! disposition), the drawer's core law source and builtin modules, the runtime anchor to the
+//! machine binary (one absolute link under unix, one copied runtime.exe with hard links under
+//! Windows) and the seven storage and unit data entries that follow it, the configuration with the
+//! record format and the official catalog, the onboarding text, and the LF block; it composes the
+//! law layer and installs the chosen extensions from the catalogs. A failed run leaves no half
+//! workspace: the whole workspace is built in a stage under the drawer's scratch and lands only
+//! after compose and every selected extension finish; a kill mid-landing is settled by the next
+//! init from the landing note the commit writes first.
 
 mod payload;
 
 use std::ffi::OsString;
-use std::io::{BufRead, BufReader};
 
 use ctx_storage::sys::{
-    copy_tree, dirname, enter, env_bytes, is_dir, is_file, mkdir_p, names, os_bytes, path_of, q,
-    remove_tree, searchable, writable,
+    alive_since, copy_tree, dirname, enter, is_dir, is_file, is_reparse, long_path_refusal,
+    mkdir_p, names, os_bytes, path_of, q, remove_tree, searchable, writable,
 };
 
+use crate::anchor;
+use crate::console;
 use crate::emit::{err, put, To};
 #[cfg(test)]
 pub(crate) use crate::lf::lf_block;
@@ -91,10 +93,6 @@ fn write_at(root: &[u8], rel: &[u8], body: &[u8]) -> bool {
 
 fn present(p: &[u8]) -> bool {
     std::fs::symlink_metadata(path_of(p)).is_ok()
-}
-
-fn is_symlink(p: &[u8]) -> bool {
-    std::fs::symlink_metadata(path_of(p)).is_ok_and(|m| m.file_type().is_symlink())
 }
 
 fn integer(v: &[u8]) -> Option<u32> {
@@ -238,6 +236,64 @@ fn already(target: &[u8], format: &[u8]) -> i32 {
     )
 }
 
+/// A drawer with a configuration, no record.format and no shell-era engine entry: the lookup reads
+/// it as format 1, and the AMEND verdict calls it current, so init says so instead of sending it to
+/// ctx migrate.
+fn current(target: &[u8]) -> i32 {
+    line(
+        1,
+        b"ERR_ENTITY_EXISTS",
+        &q(&[
+            b"this workspace already holds a current contexture drawer at ",
+            target,
+            b" (no record.format; a current drawer needs none); nothing for ctx init to set up",
+        ]),
+    )
+}
+
+/// A record.format value that is not a number: ctx migrate refuses it as malformed, so the fresh
+/// workspace guard does too, rather than reading it as the shell era.
+fn malformed(target: &[u8], value: &[u8]) -> i32 {
+    line(
+        1,
+        b"ERR_INVALID_ARGUMENT",
+        &q(&[
+            b"this workspace holds a malformed record.format '",
+            value,
+            b"' at ",
+            target,
+            b" (a record format is a number); set it in .contexture/config or initialize a fresh workspace, then retry",
+        ]),
+    )
+}
+
+/// A record.format value beside a shell-era engine entry: the lookup's format gate reads the entry
+/// as format 0 whatever the format says, so every verb but ctx migrate refuses the drawer. The guard
+/// names the stray entry rather than claiming there is nothing to set up.
+fn stray_entry(target: &[u8], format: &[u8]) -> i32 {
+    line(
+        1,
+        b"ERR_INVALID_TRANSITION",
+        &q(&[
+            b"this workspace holds record format ",
+            format,
+            b" beside a shell-era engine entry at ",
+            target,
+            b", so the format gate reads it as format 0 and refuses every verb but ctx migrate; remove the engine entry, or move the workspace through ctx migrate, then retry",
+        ]),
+    )
+}
+
+/// Whether the drawer carries the shell-era engine entry, the one marker the lookup's format gate
+/// reads as format 0. The machine payload's laws, storage and extensions folders are not markers:
+/// every current drawer carries them, so counting them would call a machine drawer whose
+/// record.format line went missing the shell era while the lookup reads it as format 1.
+fn engine_entry(dot: &[u8]) -> bool {
+    [&b"ctx"[..], &b"ctx.exe"[..]]
+        .iter()
+        .any(|n| present(&q(&[dot, b"/", n])))
+}
+
 /// The nearest ancestor (never the target) holding the drawer's configuration file, below the
 /// ceiling, through the shared drawer walk.
 fn enclosing(target: &[u8]) -> Option<Vec<u8>> {
@@ -249,11 +305,11 @@ fn enclosing(target: &[u8]) -> Option<Vec<u8>> {
 /// ctx migrate. Only the harness scratch and a planted catalog may sit under .contexture.
 fn own_state(target: &[u8]) -> Option<i32> {
     let dot = q(&[target, b"/.contexture"]);
-    if is_symlink(&dot) {
+    if is_reparse(&dot) {
         return Some(invalid(&q(&[
             b"the .contexture entry at ",
             target,
-            b" is a symbolic link; initialize a folder without one",
+            b" is a symbolic link or a junction; initialize a folder without one",
         ])));
     }
     if present(&dot) && !is_dir(&dot) {
@@ -280,29 +336,26 @@ fn own_state(target: &[u8]) -> Option<i32> {
             }
         };
         return Some(match format {
+            Some(v) if engine_entry(&dot) && integer(&v) != Some(0) => stray_entry(target, &v),
+            Some(_) if engine_entry(&dot) => shell_era(target),
             Some(v) => match integer(&v) {
-                Some(0) | None => shell_era(target),
+                Some(0) => shell_era(target),
                 Some(_) => already(target, &v),
+                None => malformed(target, &v),
             },
-            None => shell_era(target),
+            None if engine_entry(&dot) => shell_era(target),
+            None => current(target),
         });
     }
-    for placed in [&b"/ctx"[..], &b"/ctx.exe"[..]] {
-        if present(&q(&[&dot, placed])) {
-            return Some(shell_era(target));
-        }
-    }
-    for entry in [&b"laws"[..], &b"storage"[..], &b"extensions"[..]] {
-        if present(&q(&[&dot, b"/", entry])) {
-            return Some(shell_era(target));
-        }
+    if engine_entry(&dot) {
+        return Some(shell_era(target));
     }
     let tmp = q(&[&dot, b"/tmp"]);
-    if present(&tmp) && (is_symlink(&tmp) || !is_dir(&tmp)) {
+    if present(&tmp) && (is_reparse(&tmp) || !is_dir(&tmp)) {
         return Some(invalid(&q(&[
             b"the .contexture/tmp entry at ",
             target,
-            b" is not a directory (a symbolic link or a file); replace it with a directory, then retry",
+            b" is not a directory (a symbolic link, a junction, or a file); replace it with a directory, then retry",
         ])));
     }
     if is_dir(&dot) {
@@ -327,13 +380,13 @@ fn own_state(target: &[u8]) -> Option<i32> {
         ])));
     }
     for shared in [&b".gitattributes"[..], &b"AGENTS.generated.md"[..]] {
-        if is_symlink(&q(&[target, b"/", shared])) {
+        if is_reparse(&q(&[target, b"/", shared])) {
             return Some(invalid(&q(&[
                 b"the ",
                 target,
                 b"/",
                 shared,
-                b" is a symbolic link; replace it with a regular file, then retry",
+                b" is a symbolic link or a junction; replace it with a regular file, then retry",
             ])));
         }
     }
@@ -342,7 +395,7 @@ fn own_state(target: &[u8]) -> Option<i32> {
 
 fn disposition(target: &[u8]) -> Result<Disp, Vec<u8>> {
     let at = q(&[target, b"/AGENTS.md"]);
-    if is_symlink(&at) {
+    if is_reparse(&at) {
         return Ok(Disp::Preserve);
     }
     if !present(&at) {
@@ -396,7 +449,10 @@ fn ext_line(opts: &Opts) -> Vec<u8> {
             l
         }
         None if opts.non_interactive => b"extensions: none (--non-interactive)\n".to_vec(),
-        None => b"extensions: interactive prompt (core only without a terminal)\n".to_vec(),
+        None => {
+            b"extensions: interactive prompt (local catalog only; core only without a terminal)\n"
+                .to_vec()
+        }
     }
 }
 
@@ -429,34 +485,6 @@ fn print_plan(target: &[u8], disp: Disp, lf: &Result<Option<Vec<u8>>, u8>, opts:
     put(To::Out, &b);
 }
 
-struct Tty {
-    reader: BufReader<std::fs::File>,
-}
-
-fn open_tty() -> Option<Tty> {
-    let p = env_bytes("CTX_INSTALL_TTY");
-    let p = if p.is_empty() {
-        b"/dev/tty".to_vec()
-    } else {
-        p
-    };
-    std::fs::File::open(path_of(&p)).ok().map(|f| Tty {
-        reader: BufReader::new(f),
-    })
-}
-
-fn read_answer(tty: &mut Tty) -> Option<Vec<u8>> {
-    let mut raw = String::new();
-    match tty.reader.read_line(&mut raw) {
-        Ok(0) | Err(_) => None,
-        Ok(_) => Some(
-            raw.trim_matches(|c: char| c == ' ' || c == '\t' || c == '\r' || c == '\n')
-                .as_bytes()
-                .to_vec(),
-        ),
-    }
-}
-
 fn yes(v: &[u8]) -> Option<bool> {
     match v {
         b"" | b"y" | b"Y" | b"yes" | b"Yes" | b"YES" => Some(true),
@@ -471,14 +499,14 @@ fn affirmed(v: &[u8]) -> bool {
     matches!(v, b"y" | b"Y" | b"yes" | b"Yes" | b"YES")
 }
 
-fn pause(tty: &mut Tty, target: &[u8], disp: Disp) -> Option<bool> {
+fn pause(tty: &mut console::Tty, target: &[u8], disp: Disp) -> Option<bool> {
     let mut b = q(&[b"This will set up contexture in ", target, b".\n"]);
     b.extend_from_slice(&q(&[b"  ", &disp_line(disp, target)]));
     b.extend_from_slice(b"It writes the loader, AGENTS.generated.md, and .contexture/ (law source, builtins, configuration, onboarding, the runtime anchor and its storage links), plus the LF block in .gitattributes; no other project file changes.\n");
     put(To::Out, &b);
     loop {
         put(To::Out, b"Proceed? [Y/n]: ");
-        let v = read_answer(tty)?;
+        let v = console::read_answer(tty)?;
         match yes(&v) {
             Some(y) => return Some(y),
             None => put(To::Out, b"Please enter y or n.\n"),
@@ -509,10 +537,13 @@ fn kind_of(drawer: &[u8], name: &[u8]) -> Vec<u8> {
     Vec::new()
 }
 
-fn menu(tty: &mut Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
+fn menu(tty: &mut console::Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
     let names = catalog_names(drawer);
     if names.is_empty() {
         put(To::Out, b"\nNo local catalog extensions are staged; after init, ctx extension search lists the catalogs and ctx extension install installs a name.\n");
+        if cfg!(windows) {
+            put(To::Out, b"On Windows the menu reads the local .contexture/catalog folder only, so a fresh workspace installs core; the shipped shell extensions are out of scope on Windows, and a native or no-code extension is added after init on the human's go.\n");
+        }
         return Vec::new();
     }
     put(To::Out, b"\nCore is ready now: unit memory, subagent lanes, workflow rhythms, the store, and command compaction need no install.\nOptional extensions add project capabilities; pick below or press Enter for core only.\n\n");
@@ -525,7 +556,7 @@ fn menu(tty: &mut Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
     put(To::Out, b"\n");
     loop {
         put(To::Out, b"Select extensions to install (names or numbers separated by commas/spaces, or Enter for core only): ");
-        let Some(v) = read_answer(tty) else {
+        let Some(v) = console::read_answer(tty) else {
             return Vec::new();
         };
         if v.is_empty() || v == b"none" {
@@ -571,7 +602,7 @@ fn menu(tty: &mut Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
             list.extend_from_slice(n);
         }
         put(To::Out, &q(&[b"Install ", &list, b"? [y/N]: "]));
-        let Some(a) = read_answer(tty) else {
+        let Some(a) = console::read_answer(tty) else {
             return Vec::new();
         };
         if affirmed(&a) {
@@ -612,16 +643,6 @@ fn new_stage(target: &[u8]) -> Option<Stage> {
     None
 }
 
-#[cfg(unix)]
-fn link_bin(at: &[u8], target: &[u8]) -> bool {
-    std::os::unix::fs::symlink(path_of(target), path_of(at)).is_ok()
-}
-
-#[cfg(not(unix))]
-fn link_bin(_at: &[u8], _target: &[u8]) -> bool {
-    false
-}
-
 fn machine_bin() -> Option<Vec<u8>> {
     let p = std::env::current_exe().ok()?;
     let b = os_bytes(p.as_os_str());
@@ -634,10 +655,10 @@ pub(crate) fn machine_loader() -> &'static [u8] {
 }
 
 /// Seeds the machine payload into an existing drawer: the core law source, the builtin modules'
-/// files, the storage schema and the onboarding text, and the one absolute runtime anchor with
-/// the seven storage and data entries whose relative links follow it. ctx migrate's format 0 step
-/// removes the shell era copies first, then reseeds through this one function, so a migrated
-/// drawer reads exactly as ctx init writes one.
+/// files, the storage schema and the onboarding text, and the runtime anchor with the seven
+/// storage and data entries that follow it. ctx migrate's format 0 step removes the shell era
+/// copies first, then reseeds through this one function, so a migrated drawer reads exactly as ctx
+/// init writes one.
 pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
     for &(rel, body) in payload::DRAWER {
         if !write_at(drawer, rel, body) {
@@ -647,106 +668,7 @@ pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
     if !write_at(drawer, b"ONBOARDING.md", payload::ONBOARDING) {
         return Err(2);
     }
-    anchor_payload(drawer)
-}
-
-/// Writes the drawer's runtime anchor, the one absolute link to the running machine binary, and
-/// the seven storage and data entries as links relative to it; a replace run removes an old
-/// absolute link or a shell era copy first, so ctx migrate normalizes an existing drawer with the
-/// same function ctx init writes a fresh one.
-pub(crate) fn anchor_payload(drawer: &[u8]) -> Result<(), i32> {
-    let Some(bin) = machine_bin() else {
-        return Err(2);
-    };
-    link_payload(drawer, &bin, true)
-}
-
-/// Whether the drawer's runtime is the anchor shape: `.contexture/runtime` an absolute link, and
-/// each of the seven entries a link whose target is that entry's own relative path to the anchor.
-/// A drawer built before the anchor holds absolute links of its own and reads false, so ctx
-/// migrate plans one runtime-anchor step to normalize it.
-pub(crate) fn anchored(drawer: &[u8]) -> bool {
-    let Ok(anchor) = std::fs::read_link(path_of(&q(&[drawer, b"/", payload::ANCHOR]))) else {
-        return false;
-    };
-    if !anchor.is_absolute() {
-        return false;
-    }
-    payload::LINKS.iter().all(|&(rel, _, target)| {
-        std::fs::read_link(path_of(&q(&[drawer, b"/", rel])))
-            .is_ok_and(|t| os_bytes(t.as_os_str()) == target)
-    })
-}
-
-/// Whether the drawer carries a link layout at all: its anchor or one of the seven entries is a
-/// symbolic link. A runtime of plain files (a copied binary the build or a hand copy placed) runs
-/// as it stands and is left alone; only a link layout that is not the anchor shape normalizes.
-pub(crate) fn link_shaped(drawer: &[u8]) -> bool {
-    let is_link = |at: &[u8]| {
-        std::fs::symlink_metadata(path_of(at)).is_ok_and(|m| m.file_type().is_symlink())
-    };
-    is_link(&q(&[drawer, b"/", payload::ANCHOR]))
-        || payload::LINKS
-            .iter()
-            .any(|&(rel, _, _)| is_link(&q(&[drawer, b"/", rel])))
-}
-
-/// The refusal line `ctx migrate` prints when a current drawer's runtime anchor names no runnable
-/// binary while the seven entries are the product's own relative links: only the anchor is wrong,
-/// so the one re-point is the whole fix. None in every other state (a copied runtime, a working
-/// anchor, or entries that are not the product's links): those are not the anchor's fault.
-pub(crate) fn anchor_repair_line(drawer: &[u8]) -> Option<Vec<u8>> {
-    let links_ok = payload::LINKS.iter().all(|&(rel, _, target)| {
-        std::fs::read_link(path_of(&q(&[drawer, b"/", rel])))
-            .is_ok_and(|t| os_bytes(t.as_os_str()) == target)
-    });
-    if !links_ok {
-        return None;
-    }
-    let anchor = q(&[drawer, b"/", payload::ANCHOR]);
-    let usable = std::fs::read_link(path_of(&anchor))
-        .ok()
-        .map(|t| os_bytes(t.as_os_str()))
-        .is_some_and(|t| !t.is_empty() && searchable(&t));
-    if usable {
-        return None;
-    }
-    Some(b"the drawer's runtime anchor names no runnable binary, and the seven storage and data entries are links through it, so nothing reads the drawer until it names one: re-point it at this ctx (ln -sfn \"$(command -v ctx)\" .contexture/runtime), then retry".to_vec())
-}
-
-/// The anchor and the seven storage and data links under a drawer or a stage: the anchor is the
-/// one absolute link to the machine binary, each entry a relative link to it; a replace run
-/// removes an entry the shell era payload had there first.
-fn link_payload(drawer: &[u8], bin: &[u8], replace: bool) -> Result<(), i32> {
-    let anchor = q(&[drawer, b"/", payload::ANCHOR]);
-    if replace {
-        let _ = remove_tree(&anchor);
-    }
-    if std::fs::symlink_metadata(path_of(&anchor)).is_ok() || !link_bin(&anchor, bin) {
-        return Err(2);
-    }
-    for &(rel, _, target) in payload::LINKS {
-        let at = q(&[drawer, b"/", rel]);
-        let Some(parent) = at
-            .iter()
-            .rposition(|&c| c == b'/')
-            .map(|i| at[..i].to_vec())
-        else {
-            return Err(2);
-        };
-        if !mkdir_p(&parent) && !is_dir(&parent) {
-            return Err(2);
-        }
-        if replace {
-            let _ = remove_tree(&at);
-            if !link_bin(&at, target) {
-                return Err(2);
-            }
-        } else if std::fs::symlink_metadata(path_of(&at)).is_ok() || !link_bin(&at, target) {
-            return Err(2);
-        }
-    }
-    Ok(())
+    anchor::write_running(drawer)
 }
 
 fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32> {
@@ -770,9 +692,9 @@ fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32
     if !write_at(&stage.drawer, b"config", &conf) {
         return Err(2);
     }
-    link_payload(&stage.drawer, bin, false)?;
-    let stage_ctx = q(&[&stage.drawer, b"/ctx"]);
-    if !link_bin(&stage_ctx, bin) {
+    anchor::write(&stage.drawer, bin, false)?;
+    let stage_ctx = q(&[&stage.drawer, b"/", &ctx_storage::sys::placed(b"ctx")]);
+    if !anchor::write_engine(&stage_ctx, bin) {
         return Err(2);
     }
     let target_catalog = q(&[target, b"/.contexture/catalog"]);
@@ -845,7 +767,169 @@ fn restore(path: &[u8], saved: &Option<(Vec<u8>, std::fs::Permissions)>) {
     }
 }
 
-/// Lands the stage on the target. Every moved entry is tracked so a failure puts the target back.
+/// The landing note a commit writes before its first rename: the stage that holds the pre-state,
+/// the drawer entries the commit moves, and the target files it overwrites. A run killed mid
+/// landing leaves the note and the stage; the next init settles the landing from them and sweeps a
+/// dead stage.
+fn note_at(target: &[u8], pid: u32) -> Vec<u8> {
+    q(&[
+        target,
+        b"/.contexture/tmp/init.",
+        pid.to_string().as_bytes(),
+        b".landed",
+    ])
+}
+
+/// The stage's base name, the note's pointer back to it.
+fn stage_base(stage: &Stage) -> Vec<u8> {
+    match stage.root.iter().rposition(|&c| c == b'/') {
+        Some(i) => stage.root[i + 1..].to_vec(),
+        None => stage.root.clone(),
+    }
+}
+
+/// Writes and syncs the landing note, the commit's marker before any move.
+fn write_note(stage: &Stage, target: &[u8], moved: &[Vec<u8>], touched: &[&[u8]]) -> bool {
+    use std::io::Write;
+    let mut b = q(&[b"stage: ", &stage_base(stage), b"\n"]);
+    for n in moved {
+        b.extend_from_slice(&q(&[b"moved: ", n.as_slice(), b"\n"]));
+    }
+    for n in touched {
+        b.extend_from_slice(&q(&[b"touched: ", n, b"\n"]));
+    }
+    let Ok(mut f) = std::fs::File::create(path_of(&note_at(target, std::process::id()))) else {
+        return false;
+    };
+    f.write_all(&b).is_ok() && f.sync_all().is_ok()
+}
+
+fn digits(v: &[u8]) -> Option<u32> {
+    std::str::from_utf8(v).ok().and_then(|s| s.parse().ok())
+}
+
+/// The dead run a landing note names, `init.<pid>.landed`.
+fn note_pid(name: &[u8]) -> Option<u32> {
+    digits(name.strip_prefix(b"init.")?.strip_suffix(b".landed")?)
+}
+
+/// The dead run a stage folder names, `init.<pid>.<n>`.
+fn stage_pid(name: &[u8]) -> Option<u32> {
+    let rest = name.strip_prefix(b"init.")?;
+    let cut = rest.iter().position(|&c| c == b'.')?;
+    let (pid, tail) = rest.split_at(cut);
+    digits(tail.strip_prefix(b".")?)?;
+    digits(pid)
+}
+
+/// One top-level name a note may name: no separator and no dot segment, so a note cannot reach
+/// outside the drawer.
+fn segment_ok(name: &[u8]) -> bool {
+    !name.is_empty()
+        && name != b"."
+        && name != b".."
+        && !name.contains(&b'/')
+        && !name.contains(&b'\\')
+}
+
+/// Settles one dead landing: removes the drawer entries the commit moved, restores the touched
+/// target files from the stage's pre-state (or removes one that did not exist), then removes the
+/// stage and the note.
+fn settle_one(target: &[u8], note: &[u8]) -> bool {
+    let body = std::fs::read(path_of(note)).unwrap_or_default();
+    let mut stage: Option<Vec<u8>> = None;
+    let mut moved: Vec<Vec<u8>> = Vec::new();
+    let mut touched: Vec<Vec<u8>> = Vec::new();
+    for raw in body.split(|&c| c == b'\n') {
+        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if let Some(v) = raw.strip_prefix(b"stage: ") {
+            if stage_pid(v).is_some() {
+                stage = Some(v.to_vec());
+            }
+        } else if let Some(v) = raw.strip_prefix(b"moved: ") {
+            if segment_ok(v) {
+                moved.push(v.to_vec());
+            }
+        } else if let Some(v) = raw.strip_prefix(b"touched: ") {
+            if v == b"AGENTS.md" || v == b"AGENTS.generated.md" || v == b".gitattributes" {
+                touched.push(v.to_vec());
+            }
+        }
+    }
+    let Some(stage) = stage else {
+        let _ = std::fs::remove_file(path_of(note));
+        return false;
+    };
+    let stage_root = q(&[target, b"/.contexture/tmp/", &stage]);
+    if !is_dir(&stage_root) {
+        let _ = std::fs::remove_file(path_of(note));
+        return false;
+    }
+    let dot = q(&[target, b"/.contexture"]);
+    for n in &moved {
+        let at = q(&[&dot, b"/", n]);
+        if present(&at) {
+            if is_dir(&at) {
+                let _ = remove_tree(&at);
+            } else {
+                let _ = std::fs::remove_file(path_of(&at));
+            }
+        }
+    }
+    let pre = q(&[&stage_root, b"/pre"]);
+    for n in &touched {
+        let from = q(&[&pre, b"/", n]);
+        let to = q(&[target, b"/", n]);
+        if is_file(&from) {
+            if std::fs::copy(path_of(&from), path_of(&to)).is_err() {
+                return false;
+            }
+        } else if present(&to) {
+            let _ = std::fs::remove_file(path_of(&to));
+        }
+    }
+    let _ = remove_tree(&stage_root);
+    let _ = std::fs::remove_file(path_of(note));
+    true
+}
+
+/// Settles every dead init landing and sweeps every dead init stage under the target's scratch
+/// before the fresh-workspace guard reads it. A live run's stage is left alone. The liveness reads
+/// the note's or the stage's own time, not only the pid, so a retired pid another process took
+/// cannot shelter a dead run.
+fn settle_dead(target: &[u8]) {
+    let dot = q(&[target, b"/.contexture"]);
+    if is_reparse(&dot) || !is_dir(&dot) {
+        return;
+    }
+    let tmp = q(&[&dot, b"/tmp"]);
+    if is_reparse(&tmp) || !is_dir(&tmp) {
+        return;
+    }
+    let Some(entries) = names(&tmp) else {
+        return;
+    };
+    for n in &entries {
+        if let Some(pid) = note_pid(n) {
+            let note = q(&[&tmp, b"/", n]);
+            if !alive_since(pid.to_string().as_bytes(), &note) {
+                let _ = settle_one(target, &note);
+            }
+        }
+    }
+    for n in &entries {
+        if let Some(pid) = stage_pid(n) {
+            let stage = q(&[&tmp, b"/", n]);
+            if !alive_since(pid.to_string().as_bytes(), &stage) {
+                let _ = remove_tree(&stage);
+            }
+        }
+    }
+}
+
+/// Lands the stage on the target. Every moved entry is tracked so a failure puts the target back,
+/// and a landing note is written and synced before the first move so a kill mid-landing is settled
+/// by the next init.
 fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Result<(), i32> {
     let agents = q(&[target, b"/AGENTS.md"]);
     let generated = q(&[target, b"/AGENTS.generated.md"]);
@@ -854,6 +938,7 @@ fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Res
     let saved_generated = save(&generated);
     let saved_attrs = save(&attrs);
     let dot = q(&[target, b"/.contexture"]);
+    let note = note_at(target, std::process::id());
     let mut moved: Vec<Vec<u8>> = Vec::new();
 
     let roll = |moved: &Vec<Vec<u8>>| {
@@ -868,19 +953,60 @@ fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Res
         restore(&agents, &saved_agents);
         restore(&generated, &saved_generated);
         restore(&attrs, &saved_attrs);
+        let _ = std::fs::remove_file(path_of(&note));
     };
 
-    for n in names(&stage.drawer).unwrap_or_default() {
-        if n.first() == Some(&b'.') || n == b"tmp" || n == b"ctx" || n == b"catalog" {
+    // the stage listing is the landing's whole content: an unreadable or empty one refuses before
+    // any move, so a commit never lands a target drawer with no entries and reports success
+    let Some(entries) = names(&stage.drawer) else {
+        return Err(2);
+    };
+    for n in entries {
+        if n.first() == Some(&b'.')
+            || n == b"tmp"
+            || n == b"ctx"
+            || n == b"ctx.exe"
+            || n == b"catalog"
+        {
             continue;
         }
-        let from = q(&[&stage.drawer, b"/", &n]);
-        let to = q(&[&dot, b"/", &n]);
+        moved.push(n);
+    }
+    if moved.is_empty() {
+        return Err(2);
+    }
+
+    // the target files the commit overwrites; the stage's pre folder keeps the ones that stood,
+    // so a settle restores the pre-state and removes what did not exist
+    let mut touched: Vec<&[u8]> = vec![b"AGENTS.generated.md"];
+    if disp != Disp::Preserve {
+        touched.push(b"AGENTS.md");
+    }
+    if lf.is_some() {
+        touched.push(b".gitattributes");
+    }
+    let pre = q(&[&stage.root, b"/pre"]);
+    if !mkdir_p(&pre) {
+        return Err(2);
+    }
+    for n in &touched {
+        let from = q(&[target, b"/", n]);
+        if present(&from) && std::fs::copy(path_of(&from), path_of(&q(&[&pre, b"/", n]))).is_err() {
+            return Err(2);
+        }
+    }
+    if !write_note(stage, target, &moved, &touched) {
+        let _ = std::fs::remove_file(path_of(&note));
+        return Err(2);
+    }
+
+    for n in &moved {
+        let from = q(&[&stage.drawer, b"/", n]);
+        let to = q(&[&dot, b"/", n]);
         if present(&to) || std::fs::rename(path_of(&from), path_of(&to)).is_err() {
             roll(&moved);
             return Err(2);
         }
-        moved.push(n);
     }
     if std::fs::rename(
         path_of(&q(&[&stage.root, b"/AGENTS.generated.md"])),
@@ -921,6 +1047,9 @@ fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Res
             return Err(2);
         }
     }
+    // the landing is complete: the note goes before the stage, so a kill between leaves a stage
+    // the next init sweeps and no note claiming a landing
+    let _ = std::fs::remove_file(path_of(&note));
     Ok(())
 }
 
@@ -967,17 +1096,6 @@ fn summary(target: &[u8], disp: Disp, installed: &[Vec<u8>], driver: &[u8]) {
 }
 
 pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
-    // Dead under this module's cfg(unix) declaration, kept in step on purpose: if init.rs is ever
-    // built on Windows, this arm is the refusal, so it must not resurrect the old promise.
-    #[cfg(not(unix))]
-    {
-        return line(
-            1,
-            b"ERR_CAPABILITY_UNSUPPORTED",
-            b"ctx init on Windows is the Windows workspace follow-up after v0.91.0; v0.91.0 ships the machine installer and the hosted suite",
-        );
-    }
-    #[cfg(unix)]
     {
         let opts = match parse(args) {
             Ok(o) => o,
@@ -990,11 +1108,24 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
         let Some(target) = enter(&opts.dir) else {
             return invalid(&q(&[b"target directory does not exist: ", &opts.dir]));
         };
+        if let Some(out) = long_path_refusal(b"the target", &target) {
+            return invalid(&out);
+        }
+        let drawer = q(&[&target, b"/.contexture"]);
+        if let Some(out) = long_path_refusal(b"the runtime anchor", &anchor::anchor_at(&drawer)) {
+            return invalid(&out);
+        }
+        let stage_probe = q(&[
+            &target,
+            b"/.contexture/tmp/init.",
+            std::process::id().to_string().as_bytes(),
+            b".0",
+        ]);
+        if let Some(out) = long_path_refusal(b"the init stage", &stage_probe) {
+            return invalid(&out);
+        }
         if !writable(&target) {
             return write_fail(&q(&[b"target directory is not writable: ", &target]));
-        }
-        if let Some(rc) = own_state(&target) {
-            return rc;
         }
         if let Some(root) = enclosing(&target) {
             return invalid(&q(&[
@@ -1004,6 +1135,13 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
                 &root,
                 b"; initialize a workspace outside it, or the drawer's own root",
             ]));
+        }
+        // a dry run writes nothing, so a dead landing waits for the real run that settles it
+        if !opts.dry_run {
+            settle_dead(&target);
+        }
+        if let Some(rc) = own_state(&target) {
+            return rc;
         }
         let disp = match disposition(&target) {
             Ok(d) => d,
@@ -1030,7 +1168,7 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
 
         let mut tty = None;
         if !opts.non_interactive && opts.extensions.is_none() {
-            match open_tty() {
+            match console::open() {
                 Some(mut t) => {
                     match pause(&mut t, &target, disp) {
                         Some(true) => tty = Some(t),
@@ -1055,6 +1193,7 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
                 b"/.contexture/tmp",
             ]));
         };
+        console::install(&stage.root);
         let cleanup = |stage: &Stage| {
             let _ = remove_tree(&stage.root);
             if !dot_existed {
@@ -1084,8 +1223,10 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
         };
         if let Err(rc) = commit(&stage, &target, disp, &lf) {
             cleanup(&stage);
+            console::disarm();
             return rc;
         }
+        console::disarm();
         let _ = remove_tree(&stage.root); // the landed stage
         let dot = q(&[&target, b"/.contexture"]);
         let driver = if installed
@@ -1103,7 +1244,7 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{kind_of, lf_block, own_state, seed_lf};
+    use super::{kind_of, lf_block, own_state, seed_lf, settle_dead};
     use ctx_storage::sys::{os_bytes, path_of};
     use std::fs;
 
@@ -1186,5 +1327,136 @@ mod tests {
         fs::create_dir_all(&dot).ok();
         fs::write(dot.join("config"), b"record.format: 1\0\n").ok();
         assert_eq!(own_state(&os_bytes(dir.as_os_str())), Some(2));
+    }
+
+    #[test]
+    fn a_landing_note_settles_a_dead_run() {
+        let dir = dir_at("settle");
+        let dot = dir.join(".contexture");
+        let stage = dot.join("tmp/init.4000000000.0");
+        fs::create_dir_all(stage.join("pre")).ok();
+        fs::write(stage.join("pre/AGENTS.md"), b"# mine\n").ok();
+        fs::write(stage.join("pre/.gitattributes"), b"*.txt text\n").ok();
+        fs::create_dir_all(dot.join("laws")).ok();
+        fs::write(dot.join("laws/core.md"), b"half landed\n").ok();
+        fs::write(dot.join("config"), b"record.format: 1\n").ok();
+        fs::write(dot.join("extra"), b"x\n").ok();
+        fs::write(
+            dir.join("AGENTS.md"),
+            b"# contexture v0.0.1: the base loader; old\n",
+        )
+        .ok();
+        fs::write(
+            dir.join(".gitattributes"),
+            b"# contexture: begin LF line endings\n",
+        )
+        .ok();
+        fs::write(
+            dot.join("tmp/init.4000000000.landed"),
+            b"stage: init.4000000000.0\nmoved: laws\nmoved: config\nmoved: extra\ntouched: AGENTS.md\ntouched: AGENTS.generated.md\ntouched: .gitattributes\n",
+        )
+        .ok();
+        let target = os_bytes(dir.as_os_str());
+        settle_dead(&target);
+        assert_eq!(
+            fs::read(dir.join("AGENTS.md")).ok(),
+            Some(b"# mine\n".to_vec()),
+            "the pre-state target file comes back"
+        );
+        assert_eq!(
+            fs::read(dir.join(".gitattributes")).ok(),
+            Some(b"*.txt text\n".to_vec()),
+            "a pre-existing attribute file is restored byte for byte"
+        );
+        assert!(!dot.join("laws/core.md").exists(), "a moved entry goes");
+        assert!(!dot.join("config").exists(), "a moved entry goes");
+        assert!(
+            !dot.join("extra").exists(),
+            "a moved entry the payload never writes is removed"
+        );
+        assert!(!stage.exists(), "the dead stage is removed");
+        assert!(
+            !dot.join("tmp/init.4000000000.landed").exists(),
+            "the landing note is removed"
+        );
+        assert_eq!(
+            own_state(&target),
+            None,
+            "the drawer reads fresh after the settle"
+        );
+    }
+
+    /// A commit over an empty or unreadable stage listing must refuse before any move, so a loader
+    /// never lands on a target whose drawer entries are missing.
+    #[test]
+    fn a_commit_refuses_an_empty_stage_listing() {
+        let dir = dir_at("empty-stage");
+        let stage_root = dir.join("stage");
+        let stage_drawer = stage_root.join(".contexture");
+        fs::create_dir_all(&stage_drawer).ok();
+        fs::write(stage_root.join("AGENTS.generated.md"), b"layer\n").ok();
+        fs::write(stage_root.join("AGENTS.md"), b"loader\n").ok();
+        let stage = super::Stage {
+            root: os_bytes(stage_root.as_os_str()),
+            drawer: os_bytes(stage_drawer.as_os_str()),
+        };
+        let target = os_bytes(dir.as_os_str());
+        assert_eq!(
+            super::commit(&stage, &target, super::Disp::Install, &None),
+            Err(2)
+        );
+        assert!(
+            !dir.join("AGENTS.md").exists(),
+            "no loader lands over an empty drawer"
+        );
+        assert!(
+            stage_root.join("AGENTS.generated.md").exists(),
+            "the stage is untouched"
+        );
+    }
+
+    /// A pid another process took after the note was written must read dead: the liveness check
+    /// reads the note's own time, so the dead landing is settled even while the reused pid runs.
+    #[cfg(windows)]
+    #[test]
+    fn a_reused_pid_does_not_shelter_a_dead_landing() {
+        use std::time::{Duration, SystemTime};
+
+        let dir = dir_at("reused");
+        let dot = dir.join(".contexture");
+        let mut child = std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("the liveness child starts");
+        let pid = child.id();
+        let stage = dot.join(format!("tmp/init.{pid}.0"));
+        fs::create_dir_all(stage.join("pre")).ok();
+        fs::write(stage.join("pre/AGENTS.md"), b"# mine\n").ok();
+        fs::create_dir_all(dot.join("laws")).ok();
+        fs::write(dot.join("laws/core.md"), b"half landed\n").ok();
+        let note = dot.join(format!("tmp/init.{pid}.landed"));
+        fs::write(
+            &note,
+            format!("stage: init.{pid}.0\nmoved: laws\ntouched: AGENTS.md\n"),
+        )
+        .ok();
+        let old = SystemTime::now() - Duration::from_secs(10);
+        let note_file = fs::File::options()
+            .write(true)
+            .open(&note)
+            .expect("the note opens");
+        note_file
+            .set_times(fs::FileTimes::new().set_modified(old))
+            .expect("the note time is set");
+        let target = os_bytes(dir.as_os_str());
+        settle_dead(&target);
+        let settled = !stage.exists() && !note.exists() && !dot.join("laws").exists();
+        let restored = fs::read(dir.join("AGENTS.md")).ok() == Some(b"# mine\n".to_vec());
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(restored, "the pre-state target file comes back");
+        assert!(settled, "the reused pid reads dead by the note's time");
     }
 }

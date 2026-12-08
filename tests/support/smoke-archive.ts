@@ -3,10 +3,11 @@
 // runs install.sh --from into a scratch bin, runs ctx init, then boots the loader, a unit's
 // bootstrap, record and audit, a store container with a put and a get, a batch through the
 // placed driver, two concurrent writers of 25 records each into one unit, an extension install,
-// and ctx run of a shebang script; every exit code is read. On Windows the workspace half is
-// the Windows workspace follow-up after v0.91.0, so the smoke proves the installer and --version
-// there and names the rest. --plant=<step> breaks that step's input and expects the
-// smoke to read red there, so the checker itself is proven to discriminate.
+// and ctx run of a shebang script; every exit code is read. On Windows this smoke proves the
+// installer and --version; the workspace half runs in the hosted Windows vitest rows, where the
+// base and engine projects carry the init, migrate and lookup cases. --plant=<step> breaks that
+// step's input and expects the smoke to read red there, so the checker itself is proven to
+// discriminate.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -294,7 +295,7 @@ async function main(): Promise<void> {
     }
   }
   if (WINDOWS && !failed) {
-    console.log('smoke: the installer and --version are green; ctx init and the workspace half are the Windows workspace follow-up after v0.91.0, so they are not run here');
+    console.log('smoke: the installer and --version are green; the workspace half runs in the hosted Windows vitest rows, so it is not run here');
   }
   if (plant) {
     if (!failed) {

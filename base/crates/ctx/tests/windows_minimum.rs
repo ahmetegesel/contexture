@@ -147,8 +147,130 @@ fn root_grammar_over_drive_and_unc_roots() {
     let b = sys::os_bytes(w.as_os_str());
     fs::create_dir_all(w.join("sub")).unwrap();
     assert_eq!(sys::enter(&b), Some(b.clone()));
-    assert_eq!(sys::enter(&sys::q(&[&b, b"/sub/.."])), Some(b));
+    assert_eq!(sys::enter(&sys::q(&[&b, b"/sub/.."])), Some(b.clone()));
     assert_eq!(sys::enter(b"C:/"), Some(b"C:/".to_vec()));
+    // the drive grammar: a drive-relative and a device shape never enter, a configuration path
+    // decodes to the one spelling, and the writable test reads the folder's right, not existence
+    assert_eq!(sys::bad_path(b"C:work"), Some(sys::BadPath::DriveRelative));
+    assert_eq!(sys::enter(b"C:work"), None);
+    assert_eq!(sys::enter(b"//./C:/x"), None);
+    assert_eq!(sys::enter(b"GlobalRoot/Device/HarddiskVolume1"), None);
+    assert_eq!(sys::enter(b"//??/C:/x"), None);
+    assert_eq!(sys::decode_path(b"C:\\ws\\x"), b"C:/ws/x".to_vec());
+    assert!(sys::writable(&b));
+    assert!(!sys::writable(&sys::q(&[&b, b"/absent"])));
+}
+
+#[test]
+fn a_junction_reads_as_a_reparse_point() {
+    let w = workspace("junction");
+    let target = w.join("target");
+    fs::create_dir_all(&target).unwrap();
+    let link = w.join("junction");
+    let o = Command::new("cmd")
+        .args([
+            "/C",
+            "mklink",
+            "/J",
+            link.to_str().unwrap(),
+            target.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let b = sys::os_bytes(link.as_os_str());
+    // std reads a junction as a symlink too; the reparse attribute is the one test that names
+    // every link shape the init guards must refuse
+    assert!(sys::is_reparse(&b), "the reparse attribute names it");
+    assert!(!sys::is_reparse(&sys::os_bytes(target.as_os_str())));
+}
+
+// The probe asks a folder for FILE_ADD_FILE, which a token holding an enabled restore privilege is
+// granted past an explicit deny. The hosted runner runs as an administrator, so the case can show
+// the deny is set and not that the probe reads it there; the storage audit (F18) and phase D's
+// hosted proof own the probe. The ACL and the probe answer are printed on a failure.
+#[ignore = "the hosted runner's administrator token is granted FILE_ADD_FILE past an explicit Everyone deny through its restore privilege; the storage audit (F18) owns the probe"]
+#[test]
+fn a_folder_denied_write_reads_unwritable() {
+    let w = workspace("writable");
+    let b = sys::os_bytes(w.as_os_str());
+    assert!(sys::writable(&b));
+    // the inherited allow from the parent temp folder would answer the access check before the
+    // deny on some hosts, so the case leaves one deny for every token as the folder's only ACE
+    let o = Command::new("icacls")
+        .args([
+            w.to_str().unwrap(),
+            "/inheritance:r",
+            "/deny",
+            "*S-1-1-0:(W)",
+        ])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&o.stdout);
+    assert!(o.status.success(), "{said}");
+    assert!(said.contains("Successfully processed 1 file"), "{said}");
+    let acl = Command::new("icacls")
+        .arg(w.to_str().unwrap())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    assert!(
+        !sys::writable(&b),
+        "a denied write is not writable\n{said}\n{acl}"
+    );
+}
+
+#[test]
+fn a_drive_relative_ctx_dir_is_refused_naming_its_absolute_form() {
+    let w = workspace("ctxdir-shape");
+    place(&w);
+    let o = Command::new(env!("CARGO_BIN_EXE_ctx"))
+        .args(["unit", "list"])
+        .current_dir(&w)
+        .env("CTX_DIR", "C:work")
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let e = String::from_utf8_lossy(&o.stderr);
+    assert!(e.contains("CTX_DIR"), "{e}");
+    assert!(e.contains("C:/work"), "{e}");
+    assert!(e.contains("ERR_INVALID_ARGUMENT"), "{e}");
+}
+
+#[test]
+fn migrate_refuses_a_runtime_anchor_past_the_child_start_limit() {
+    let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("windows-minimum");
+    let b = sys::os_bytes(base.as_os_str());
+    assert!(
+        b.len() < 240,
+        "the case needs headroom under the limit, the base is {} characters",
+        b.len()
+    );
+    let name_len = 245 - b.len() - 1;
+    let root = base.join("f".repeat(name_len));
+    fs::create_dir_all(root.join(".contexture")).unwrap();
+    fs::write(root.join(".contexture/config"), "record.format: 1\n").unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_ctx"))
+        .args(["migrate", "--dry-run"])
+        .current_dir(&root)
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_ROOT")
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let e = String::from_utf8_lossy(&o.stderr);
+    assert!(e.contains("the runtime anchor"), "{e}");
+    assert!(e.contains("child-start limit of 259"), "{e}");
 }
 
 #[test]

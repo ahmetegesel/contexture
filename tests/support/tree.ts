@@ -8,6 +8,13 @@ export function put(path: string, text: string | Buffer, mode = 0o644): string {
   return path;
 }
 
+// a fixture script the engine starts through its interpreter: the executable bit is the unix
+// fixture's own detail (Windows ignores it and runs the shebang), so the mode lives here with
+// the other host-specific fixture setup rather than in each case that writes one
+export function putExec(path: string, text: string): string {
+  return put(path, text, 0o755);
+}
+
 export function treeState(dir: string): string {
   if (!existsSync(dir)) return '';
   const lines: string[] = [];

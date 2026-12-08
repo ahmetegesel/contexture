@@ -50,16 +50,23 @@ options:
   -From <folder>         Install offline from a local assets folder holding
                          contexture-<triple>.exe and SHA256SUMS
   -NonInteractive        Forwarded to ctx init: never prompt
-  -Extensions <list>     Forwarded to ctx init: catalog extension names, or none
+  -Extensions <list>     Forwarded to ctx init: comma-separated local catalog extension
+                         names, or none. The Windows menu lists the local
+                         .contexture\catalog folder only, and the shipped shell
+                         extensions are out of scope on Windows
   --plugins <list>       The old name for -Extensions, forwarded to ctx init
   -Dir <path>            Forwarded to ctx init: target workspace directory (default .)
   -DryRun                Forwarded to ctx init: print the workspace plan and write no
                          workspace file; the machine placement still lands
   -Help, -h, -?          Print this usage message and exit
 
-When one of the workspace flags above is present, ctx init runs after placement with
-that flag set, so the published one line prompts still end in an initialized workspace.
-Without one, only ctx.exe is placed; run ctx init in a workspace after.
+ctx init runs on Windows. When one of the workspace flags above is present, ctx init
+runs after placement with that flag set, so the published one line prompts still end
+in an initialized workspace: the loader, the drawer and its configuration, the LF
+block, and the runtime anchor as one runtime.exe copy with the seven storage and data
+entries as hard links (plain copies on a volume without hard links). A shell-era
+drawer is pointed at ctx migrate instead. Without one of the flags, only ctx.exe is
+placed; run ctx init in a workspace after.
 
 shipped Windows platforms: x86_64-pc-windows-msvc, aarch64-pc-windows-msvc. A machine
 of another architecture, or a host that is not Windows, refuses before any write. Set

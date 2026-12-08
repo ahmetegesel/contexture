@@ -1,5 +1,15 @@
 # The native census table: one row per flagged line of the Rust sources (native-census.test.ts).
 # census<TAB>class<TAB>file<TAB>why<TAB>the line, trimmed; a row allows one line.
+write	scratch	base/crates/engine/src/anchor.rs	the anchor itself under unix, the one absolute symbolic link to the machine binary	std::os::unix::fs::symlink(path_of(bin), path_of(at)).is_ok()
+write	scratch	base/crates/engine/src/anchor.rs	the anchor itself under Windows, one copy of the machine binary	fs::copy(path_of(bin), path_of(at)).is_ok()
+write	scratch	base/crates/engine/src/anchor.rs	one entry under unix, its relative symbolic link to the anchor	std::os::unix::fs::symlink(path_of(target), path_of(at)).is_ok()
+write	scratch	base/crates/engine/src/anchor.rs	one entry under Windows, a hard link to the anchor	if links && fs::hard_link(path_of(anchor), path_of(at)).is_ok() {
+write	scratch	base/crates/engine/src/anchor.rs	one entry under Windows on a volume refusing hard links, a plain copy of the anchor	fs::copy(path_of(anchor), path_of(at)).is_ok()
+write	overlay	base/crates/engine/src/anchor.rs	the drawer's old runtime anchor removed before the new one replaces it	let _ = remove_tree(&anchor);
+write	scratch	base/crates/engine/src/anchor.rs	the folder of an anchor entry made before the entry	if !mkdir_p(&parent) && !is_dir(&parent) {
+write	overlay	base/crates/engine/src/anchor.rs	a shell era copy or an old entry at one of the seven paths removed before the new entry replaces it	let _ = remove_tree(&at);
+write	overlay	base/crates/engine/src/anchor.rs	the anchor and the seven entries written through the one writer to the running binary	write(drawer, &bin, true)
+write	scratch	base/crates/engine/src/console.rs	the init stage removed within the console close budget by the control handler on Ctrl+C, break, or a console close	let _ = ctx_storage::sys::remove_tree(&stage);
 write	scratch	base/crates/engine/src/children.rs	a bounded or held child's group note (held: its group id and its leader's start time) in the run's scratch folder	let _ = std::fs::write(
 write	scratch	base/crates/engine/src/children.rs	a dead run's folder in the drawer's tmp (verb.<pid>.*, pkg-install.<pid>.*, pkg-uninstall.<pid>.*) removed by the dead root sweep once its noted group is stopped	remove_tree(&f);
 write	scratch	base/crates/engine/src/children.rs	the drawer's scratch folder, made before the per verb scratch root is named	if !mkdir_p(tmp) {
@@ -602,10 +612,6 @@ write	scratch	base/crates/engine/src/init.rs	the init stage's scratch folder und
 write	scratch	base/crates/engine/src/init.rs	the init stage's own root folder	if std::fs::create_dir(path_of(&root)).is_ok() {
 write	scratch	base/crates/engine/src/init.rs	the init stage's drawer and its scratch folder	if mkdir_p(&drawer) && mkdir_p(&q(&[&drawer, b"/tmp"])) {
 write	scratch	base/crates/engine/src/init.rs	the init stage removed when its drawer cannot be made	let _ = remove_tree(&root);
-write	scratch	base/crates/engine/src/init.rs	the anchor's and the seven storage and data links' target, the machine binary or an entry's relative path	std::os::unix::fs::symlink(path_of(target), path_of(at)).is_ok()
-write	scratch	base/crates/engine/src/init.rs	the folder of an anchor or a stage link made before the link	if !mkdir_p(&parent) && !is_dir(&parent) {
-write	overlay	base/crates/engine/src/init.rs	the drawer's old runtime anchor removed before the new absolute link replaces it	let _ = remove_tree(&anchor);
-write	overlay	base/crates/engine/src/init.rs	a shell era copy or an old absolute link at one of the seven storage and data paths removed before the relative link replaces it	let _ = remove_tree(&at);
 write	scratch	base/crates/engine/src/init.rs	the workspace's planted catalog copied into the stage so a catalog name resolves	if !copy_tree(&target_catalog, &stage_catalog) {
 write	overlay	base/crates/engine/src/init.rs	a saved root file put back on rollback	if std::fs::write(path_of(path), body).is_ok() {
 write	overlay	base/crates/engine/src/init.rs	a saved root file's mode put back on rollback	let _ = std::fs::set_permissions(path_of(path), perms.clone());
@@ -622,5 +628,20 @@ write	overlay	base/crates/engine/src/init.rs	the preserved loader removed when t
 write	scratch	base/crates/engine/src/init.rs	the init stage removed when the build, compose, or an extension fails	let _ = remove_tree(&stage.root);
 write	overlay	base/crates/engine/src/init.rs	the drawer removed when init created it and the run failed	let _ = remove_tree(&q(&[&target, b"/.contexture"]));
 write	scratch	base/crates/engine/src/init.rs	the landed init stage removed once the workspace stands	let _ = remove_tree(&stage.root); // the landed stage
+write	scratch	base/crates/engine/src/init.rs	the landing note written and synced before the commit's first rename	let Ok(mut f) = std::fs::File::create(path_of(&note_at(target, std::process::id()))) else {
+write	scratch	base/crates/engine/src/init.rs	a landing note whose stage is gone removed as stale	let _ = std::fs::remove_file(path_of(note));
+write	scratch	base/crates/engine/src/init.rs	a landing note whose stage folder is gone removed as stale	let _ = std::fs::remove_file(path_of(note));
+write	overlay	base/crates/engine/src/init.rs	a drawer entry a dead landing moved removed by the settle	let _ = remove_tree(&at);
+write	overlay	base/crates/engine/src/init.rs	a moved drawer file a dead landing left removed by the settle	let _ = std::fs::remove_file(path_of(&at));
+write	overlay	base/crates/engine/src/init.rs	a touched root file restored from the stage's pre-state on a settle	if std::fs::copy(path_of(&from), path_of(&to)).is_err() {
+write	overlay	base/crates/engine/src/init.rs	a touched root file that did not exist removed on a settle	let _ = std::fs::remove_file(path_of(&to));
+write	scratch	base/crates/engine/src/init.rs	the dead landing's stage removed on a settle	let _ = remove_tree(&stage_root);
+write	scratch	base/crates/engine/src/init.rs	the settled landing note removed	let _ = std::fs::remove_file(path_of(note));
+write	scratch	base/crates/engine/src/init.rs	a dead init stage swept under the target's scratch	let _ = remove_tree(&stage);
+write	scratch	base/crates/engine/src/init.rs	the landing note removed when a commit rolls back	let _ = std::fs::remove_file(path_of(&note));
+write	scratch	base/crates/engine/src/init.rs	the stage's pre-state folder made before the commit's first move	if !mkdir_p(&pre) {
+write	scratch	base/crates/engine/src/init.rs	a target root file copied into the stage's pre-state on a commit	if present(&from) && std::fs::copy(path_of(&from), path_of(&q(&[&pre, b"/", n]))).is_err() {
+write	scratch	base/crates/engine/src/init.rs	the landing note removed when it cannot be written	let _ = std::fs::remove_file(path_of(&note));
+write	scratch	base/crates/engine/src/init.rs	the landing note removed when the commit completes	let _ = std::fs::remove_file(path_of(&note));
 launch	resolver	base/crates/engine/src/migrate.rs	the migration's storage freeze: move-state read, move-freeze taken with the configured driver as its target, and move-release, through the placed resolver in the caller entry signal state	let mut c = Command::new(path_of(resolver));
 launch	resolver	base/crates/engine/src/migrate.rs	the resolver's answer read for the migration freeze state, take, and release	c.output()

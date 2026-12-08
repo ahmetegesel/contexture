@@ -21,7 +21,15 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
 /// changes.
 #[cfg(windows)]
 pub fn os_bytes(s: &OsStr) -> Vec<u8> {
-    let b = s.as_encoded_bytes();
+    spell(s.as_encoded_bytes())
+}
+
+/// One path in the runtime's spelling, read from bytes: a verbatim prefix stripped, every
+/// backslash a slash, and the drive letter of a drive root uppercased. It never builds an
+/// [`OsStr`], so a configuration-sourced path can be decoded through it without first being
+/// trusted as encoded bytes; [`path_of`] keeps that trust for the runtime's own paths.
+#[cfg(windows)]
+fn spell(b: &[u8]) -> Vec<u8> {
     let b = if let Some(rest) = b.strip_prefix(b"\\\\?\\UNC\\") {
         [&b"//"[..], rest].concat()
     } else {
@@ -37,6 +45,114 @@ pub fn os_bytes(s: &OsStr) -> Vec<u8> {
     v
 }
 
+/// A path read from data (the workspace configuration, a stored source) as the one spelling
+/// reads it: unix keeps its bytes; Windows applies the one spelling with a malformed byte
+/// replaced, so a backslash spelling of a drive path compares and installs as the same folder the
+/// CLI would enter and the decoded text is always valid.
+pub fn decode_path(p: &[u8]) -> Vec<u8> {
+    #[cfg(windows)]
+    {
+        // A configuration file is text, but a malformed byte must never reach the unchecked
+        // conversion in path_of; the lossy form is valid UTF-8 and so valid encoded bytes.
+        match std::str::from_utf8(p) {
+            Ok(_) => spell(p),
+            Err(_) => spell(String::from_utf8_lossy(p).as_bytes()),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        p.to_vec()
+    }
+}
+
+/// A path shape the one spelling refuses before any filesystem call: a drive-relative path, which
+/// is read against the drive's current folder rather than the one written, and a device path,
+/// which names no drive or share at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BadPath {
+    /// the drive letter and colon are followed by a name, never a separator (`C:work`)
+    DriveRelative,
+    /// the path names a device (the dot-device, the ?? device prefix, and GLOBALROOT forms)
+    Device,
+}
+
+impl BadPath {
+    /// The refusal message naming the shape and, for a drive-relative path, its absolute form.
+    pub fn refusal(self, p: &[u8]) -> Vec<u8> {
+        match self {
+            BadPath::DriveRelative => q(&[
+                b"the path ",
+                p,
+                b" is drive-relative; write its absolute form ",
+                &absolute_form(p),
+                b" (a drive letter, a colon, and a separator)",
+            ]),
+            BadPath::Device => q(&[
+                b"the path ",
+                p,
+                b" names a device; a workspace path names a drive or a UNC share, never the dot-device, the ?? device prefix, or GLOBALROOT form",
+            ]),
+        }
+    }
+}
+
+/// The absolute form of a drive-relative path: the separator inserted after the colon and the
+/// drive letter uppercased as the one spelling writes it.
+fn absolute_form(p: &[u8]) -> Vec<u8> {
+    let mut v = p.to_vec();
+    if v.len() >= 2 && v[1] == b':' {
+        if v[0].is_ascii_lowercase() {
+            v[0] = v[0].to_ascii_uppercase();
+        }
+        v.insert(2, b'/');
+    }
+    v
+}
+
+/// The path's refused shape, if it carries one. The classifier reads bytes, so a unit case can
+/// prove it on any host; the callers that enter a path apply it on Windows.
+pub fn bad_path(p: &[u8]) -> Option<BadPath> {
+    if p.len() >= 2 && p[0].is_ascii_alphabetic() && p[1] == b':' && (p.len() == 2 || p[2] != b'/')
+    {
+        return Some(BadPath::DriveRelative);
+    }
+    let device = p.starts_with(b"//./")
+        || p == b"//."
+        || p.starts_with(b"//?/")
+        || p.starts_with(b"//??/")
+        || p.starts_with(b"/??/")
+        || p.eq_ignore_ascii_case(b"GLOBALROOT")
+        || starts_ci(p, b"GLOBALROOT/");
+    device.then_some(BadPath::Device)
+}
+
+/// Whether the bytes open with the prefix, ignoring ASCII case.
+fn starts_ci(p: &[u8], prefix: &[u8]) -> bool {
+    p.len() >= prefix.len() && p[..prefix.len()].eq_ignore_ascii_case(prefix)
+}
+
+/// The longest workspace path a child can start in on Windows: MAX_PATH holds 260 characters with
+/// the terminating NUL, so 259 remain for the folder.
+pub const MAX_WORKSPACE: usize = 259;
+
+/// The refusal for a workspace path or its runtime anchor past the child-start limit, none when
+/// it fits. The limit is Windows's (CreateProcessW's current folder is a MAX_PATH field even with
+/// long paths enabled); every host applies it, so a workspace shared through git reads the same
+/// everywhere.
+pub fn long_path_refusal(what: &[u8], p: &[u8]) -> Option<Vec<u8>> {
+    if p.len() <= MAX_WORKSPACE {
+        return None;
+    }
+    Some(q(&[
+        what,
+        b" ",
+        p,
+        b" is ",
+        p.len().to_string().as_bytes(),
+        b" characters, past the child-start limit of 259: a child started in a folder past 259 cannot start, since its current folder is a MAX_PATH field; move the workspace up, or enable long paths for the tools that honor them",
+    ]))
+}
+
 /// A path's bytes as a host path, unix's own encoding.
 #[cfg(unix)]
 pub fn path_of(b: &[u8]) -> PathBuf {
@@ -48,8 +164,9 @@ pub fn path_of(b: &[u8]) -> PathBuf {
 /// conversion std documents as sound for them.
 #[cfg(windows)]
 pub fn path_of(b: &[u8]) -> PathBuf {
-    // SAFETY: the bytes are os_bytes output or ASCII, the documented sound input of
-    // from_encoded_bytes_unchecked; std accepts the slashes and adds the long path prefix itself
+    // SAFETY: the bytes are os_bytes output, decode_path output (valid UTF-8), or ASCII, the
+    // documented sound input of from_encoded_bytes_unchecked; std accepts the slashes and adds
+    // the long path prefix itself
     PathBuf::from(unsafe { OsStr::from_encoded_bytes_unchecked(b) })
 }
 
@@ -120,7 +237,116 @@ fn access(p: &[u8], mode: i32) -> bool {
     unsafe { access(c.as_ptr(), mode) == 0 }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+const FILE_ADD_FILE: u32 = 0x0000_0002;
+#[cfg(windows)]
+const GENERIC_WRITE: u32 = 0x4000_0000;
+#[cfg(windows)]
+const FILE_SHARE_ALL: u32 = 0x0000_0007;
+#[cfg(windows)]
+const OPEN_EXISTING: u32 = 3;
+#[cfg(windows)]
+const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+#[cfg(windows)]
+const INVALID_HANDLE_VALUE: *mut std::ffi::c_void = -1isize as *mut std::ffi::c_void;
+
+#[cfg(windows)]
+extern "system" {
+    fn CreateFileW(
+        file_name: *const u16,
+        desired_access: u32,
+        share_mode: u32,
+        security_attributes: *mut std::ffi::c_void,
+        creation_disposition: u32,
+        flags_and_attributes: u32,
+        template_file: *mut std::ffi::c_void,
+    ) -> *mut std::ffi::c_void;
+    fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+}
+
+/// Whether a folder grants a write without writing one: the folder is opened asking the add-file
+/// right, which only a writable folder grants, and the handle is closed at once.
+#[cfg(windows)]
+fn writable_dir(p: &[u8]) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = path_of(p)
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: wide is a NUL terminated path that outlives the call; a null or invalid handle is
+    // checked before CloseHandle runs
+    let h = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            FILE_ADD_FILE,
+            FILE_SHARE_ALL,
+            std::ptr::null_mut(),
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS,
+            std::ptr::null_mut(),
+        )
+    };
+    if h.is_null() || h == INVALID_HANDLE_VALUE {
+        return false;
+    }
+    // SAFETY: h is the valid handle just opened and is closed once here
+    unsafe {
+        CloseHandle(h);
+    }
+    true
+}
+
+/// Whether a file grants a write without writing it: opened asking for write access, then closed.
+#[cfg(windows)]
+fn writable_file(p: &[u8]) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = path_of(p)
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: wide is a NUL terminated path that outlives the call; a null or invalid handle is
+    // checked before CloseHandle runs
+    let h = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            GENERIC_WRITE,
+            FILE_SHARE_ALL,
+            std::ptr::null_mut(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        )
+    };
+    if h.is_null() || h == INVALID_HANDLE_VALUE {
+        return false;
+    }
+    // SAFETY: h is the valid handle just opened and is closed once here
+    unsafe {
+        CloseHandle(h);
+    }
+    true
+}
+
+/// test -w off unix: a folder asked for the add-file right, a file opened for write and closed,
+/// so a read-only folder reads unwritable instead of merely existing.
+#[cfg(windows)]
+fn access(p: &[u8], mode: i32) -> bool {
+    if mode != 2 {
+        return exists(p);
+    }
+    if is_dir(p) {
+        return writable_dir(p);
+    }
+    if is_file(p) {
+        return writable_file(p);
+    }
+    false
+}
+
+/// test -w on a host with neither unix permissions nor Windows ACLs: the entry exists.
+#[cfg(not(any(unix, windows)))]
 fn access(p: &[u8], _mode: i32) -> bool {
     exists(p)
 }
@@ -150,6 +376,24 @@ pub fn is_link(p: &[u8]) -> bool {
     lstat(p)
         .map(|m| m.file_type().is_symlink())
         .unwrap_or(false)
+}
+
+/// Whether the entry is a reparse point: a symbolic link on either host, and off unix any
+/// junction or other reparse point a write would follow. The init guards read this, not
+/// [`is_link`], so a Windows junction cannot pass as a plain folder.
+pub fn is_reparse(p: &[u8]) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        lstat(p)
+            .map(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    {
+        is_link(p)
+    }
 }
 
 /// mkdir -p: the folder and its parents made, an existing folder (or a link to one) kept.
@@ -391,7 +635,14 @@ pub fn same_dir(a: &[u8], b: &[u8]) -> bool {
 /// a folder that does not exist still has one spelling.
 #[cfg(not(unix))]
 fn same_path_spelling(a: &[u8], b: &[u8]) -> bool {
-    normalized_path(a) == normalized_path(b)
+    #[cfg(windows)]
+    {
+        eq_ci(&normalized_path(a), &normalized_path(b))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        normalized_path(a) == normalized_path(b)
+    }
 }
 
 #[cfg(not(unix))]
@@ -1328,6 +1579,10 @@ pub fn enter(p: &[u8]) -> Option<Vec<u8>> {
     if p.is_empty() {
         return None;
     }
+    #[cfg(windows)]
+    if bad_path(p).is_some() {
+        return None;
+    }
     let base = if root_len(p) > 0 {
         p.to_vec()
     } else {
@@ -1829,6 +2084,89 @@ mod tests {
     }
 
     #[test]
+    fn a_drive_relative_path_and_a_device_path_are_refused() {
+        use super::BadPath;
+        assert_eq!(super::bad_path(b"C:work"), Some(BadPath::DriveRelative));
+        assert_eq!(super::bad_path(b"c:"), Some(BadPath::DriveRelative));
+        assert_eq!(super::bad_path(b"C:/work"), None);
+        assert_eq!(super::bad_path(b"C:/"), None);
+        assert_eq!(super::bad_path(b"//server/share/x"), None);
+        assert_eq!(super::bad_path(b"//./C:/x"), Some(BadPath::Device));
+        assert_eq!(
+            super::bad_path(b"GLOBALROOT/Device/HarddiskVolume1"),
+            Some(BadPath::Device)
+        );
+        assert_eq!(
+            super::bad_path(b"GlobalRoot/Device/HarddiskVolume1"),
+            Some(BadPath::Device)
+        );
+        assert_eq!(
+            super::bad_path(b"//?/GLOBALROOT/Device/HarddiskVolume1"),
+            Some(BadPath::Device)
+        );
+        assert_eq!(super::bad_path(b"//??/C:/x"), Some(BadPath::Device));
+        assert_eq!(
+            super::bad_path(b"/??/GLOBALROOT/Device/HarddiskVolume1"),
+            Some(BadPath::Device)
+        );
+        assert_eq!(super::bad_path(b"GLOBALROOTX"), None);
+        let line = String::from_utf8_lossy(&BadPath::DriveRelative.refusal(b"c:work")).into_owned();
+        assert!(line.contains("c:work"), "{line}");
+        assert!(line.contains("C:/work"), "{line}");
+        assert!(line.contains("absolute form"), "{line}");
+        let device = String::from_utf8_lossy(&BadPath::Device.refusal(b"//./C:/x")).into_owned();
+        assert!(device.contains("device"), "{device}");
+        assert!(device.contains("GLOBALROOT"), "{device}");
+    }
+
+    #[test]
+    fn a_workspace_past_the_child_start_limit_is_refused() {
+        let at_limit = vec![b'a'; super::MAX_WORKSPACE];
+        assert_eq!(super::long_path_refusal(b"the target", &at_limit), None);
+        let over = vec![b'a'; super::MAX_WORKSPACE + 1];
+        let line = String::from_utf8_lossy(
+            &super::long_path_refusal(b"the target", &over).unwrap_or_default(),
+        )
+        .into_owned();
+        assert!(line.contains("the target"), "{line}");
+        assert!(line.contains("260"), "{line}");
+        assert!(line.contains("259"), "{line}");
+        assert!(line.contains("child-start"), "{line}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symbolic_link_reads_as_a_reparse_point_and_a_file_does_not() {
+        let dir = std::env::temp_dir().join(format!("ctx-reparse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("the scratch folder is creatable");
+        let file = dir.join("file");
+        std::fs::write(&file, b"x").expect("the file is writable");
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(&file, &link).expect("the link is writable");
+        assert!(!super::is_reparse(&super::os_bytes(file.as_os_str())));
+        assert!(super::is_reparse(&super::os_bytes(link.as_os_str())));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_configuration_path_decodes_by_the_hosts_spelling() {
+        #[cfg(unix)]
+        {
+            assert_eq!(super::decode_path(b"./a\\b"), b"./a\\b".to_vec());
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(super::decode_path(b"C:\\ws\\ext"), b"C:/ws/ext".to_vec());
+            assert_eq!(super::decode_path(b"c:/ws"), b"C:/ws".to_vec());
+            // a malformed byte is replaced, so the result is valid encoded text
+            let decoded = super::decode_path(b"\xff\\x");
+            assert_eq!(decoded, vec![0xef, 0xbf, 0xbd, b'/', b'x']);
+            assert!(std::str::from_utf8(&decoded).is_ok());
+        }
+    }
+
+    #[test]
     fn the_windows_reuse_slack_is_five_seconds() {
         assert_eq!(super::REUSE_SLACK_100NS, 5 * 10_000_000);
     }
@@ -1922,6 +2260,10 @@ mod tests {
         assert!(!super::same_dir(
             b"C:\\ctx-drawer-no-such-folder\\a",
             b"c:/ctx-drawer-no-such-folder/b"
+        ));
+        assert!(super::same_dir(
+            b"C:\\ctx-drawer-no-such-folder\\A",
+            b"c:/ctx-drawer-no-such-folder/a"
         ));
     }
 
