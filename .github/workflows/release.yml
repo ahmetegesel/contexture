@@ -200,9 +200,7 @@ jobs:
           for ext in docs-discipline ast-doc-graph toolchain-filters; do
             mkdir -p "pkg/$ext/rust/dist"
             cp "extensions/$ext/manifest" "extensions/$ext/README.md" "pkg/$ext/"
-            awk '/^# part: / { print $4 }' "extensions/$ext/manifest" | while read -r folder; do
-              cp -R "extensions/$ext/$folder" "pkg/$ext/$folder"
-            done
+            cp -R "extensions/$ext/.contexture" "pkg/$ext/.contexture"
             for triple in aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
               cp -R "extdist/extension-dist-$triple/$ext/rust/dist/$triple" "pkg/$ext/rust/dist/"
             done

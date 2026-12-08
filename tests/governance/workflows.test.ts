@@ -236,7 +236,7 @@ function extensionArchives(w: Workflow): string[] {
   const ar = runs(assemble).join('\n');
   for (const ext of ['docs-discipline', 'ast-doc-graph', 'toolchain-filters']) if (!ar.includes(ext)) out.push(`the assemble job packs no ${ext}`);
   if (!ar.includes('tar -czf')) out.push('the assemble job tars no extension archive');
-  if (!ar.includes('/^# part: /')) out.push('the assemble job copies no declared part');
+  if (!ar.includes('cp -R "extensions/$ext/.contexture"')) out.push('the assemble job copies no payload tree');
   if (!ar.includes('SHA256SUMS.extensions')) out.push('the assemble job writes no extension sums');
   if (!steps(assemble).some((s) => s.uses?.startsWith('actions/download-artifact@') && s.with?.pattern === 'extension-dist-*')) out.push('the assemble job reads no per-triple dists');
   const publish = runs(w.jobs?.publish).join('\n');
@@ -621,7 +621,7 @@ describe.concurrent('the release workflow', () => {
     expect(extensionArchives(plant(w, (c) => delete c.jobs!['extensions-archive']))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.needs = [])))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('tar -czf')))))).not.toEqual([]);
-    expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('/^# part: /')))))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('.contexture"')))))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('SHA256SUMS.extensions')))))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('SHA256SUMS.extensions')))))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('extensions/catalog')))))).not.toEqual([]);
