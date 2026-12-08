@@ -1,4 +1,4 @@
-import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
@@ -13,6 +13,8 @@ import { kids, walk } from './walk';
 // its class (durable-writes.awk holds the rules, durable-writes.txt the names and the list).
 // The census runs the system awk, which the hosted Windows leg carries through Git for Windows;
 // no POSIX-only facility is named here, so the file is unmarked and runs on every host.
+// A prebuilt extension's installed binary is a payload, not a script: the manifest's
+// '# binary:' lines name the installed paths the census never reads as text.
 const CENSUS = join(ROOT, 'tests/governance/durable-writes.awk');
 const TABLE = join(ROOT, 'tests/governance/durable-writes.txt');
 const CLASSES = ['store', 'config', 'laws', 'overlay', 'backups', 'graph', 'payload', 'tmp-fallback'];
@@ -28,8 +30,8 @@ const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], flo
   // the base drawer's shell files all retired (the storage library and its four tools are gone,
   // the native binary serves the rest), and the new no-shell census proves it; the shipped shell
   // writes left live in the plugin drawer trees, the hooks, the installer, and the worked package
-  ['the plugin drawer trees', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, '.contexture'))), 40],
-  ['the plugin hooks', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, 'hooks'))), 2],
+  ['the plugin drawer trees', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, '.contexture'))), 20],
+  ['the plugin hooks', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, 'hooks'))), 1],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
   ['the worked package', (root) => walk(join(root, 'tests/fixtures/worked-package'), (p) => fileKey(p).endsWith('/tests')), 5],
 ];
@@ -57,11 +59,32 @@ async function census(root: string, files: readonly string[], table = TABLE): Pr
   };
 }
 
+// the installed paths a package's '# binary:' lines declare, keyed under the extension drawer;
+// the Windows placed name carries its .exe suffix even where the line names the bare path
+function binaries(root: string): Set<string> {
+  const out = new Set<string>();
+  const dir = join(root, 'extensions');
+  if (!existsSync(dir)) return out;
+  for (const pkg of readdirSync(dir)) {
+    const manifest = join(dir, pkg, 'manifest');
+    if (!existsSync(manifest) || !statSync(manifest).isFile()) continue;
+    for (const line of readFileSync(manifest, 'utf8').split('\n')) {
+      const m = /^# binary: (\S+) \S+ \S+/.exec(line);
+      if (!m) continue;
+      const path = join(dir, pkg, '.contexture/extensions', m[1]!);
+      out.add(fileKey(path));
+      out.add(fileKey(`${path}.exe`));
+    }
+  }
+  return out;
+}
+
 function scope(root: string) {
   const counts: Record<string, number> = {};
   const files: string[] = [];
+  const payload = binaries(root);
   for (const [name, list] of SCAN_ROOTS) {
-    const scanned = list(root).filter(shipped);
+    const scanned = list(root).filter((p) => !payload.has(fileKey(p))).filter(shipped);
     counts[name] = scanned.length;
     files.push(...scanned);
   }
@@ -105,19 +128,46 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
     // the floor drops with the storage library's five files (their scratch writes, the fields
-    // engine's and the codec's among them), the record's native layers before them, and the
-    // machine installer's staging scratch, which left when the old drawer install retired
-    expect(scratch).toBeGreaterThan(120);
+    // engine's and the codec's among them), the record's native layers before them, the machine
+    // installer's staging scratch, which left when the old drawer install retired, and the docs
+    // shell's twenty scratch names, retired with the native docs binary; the live scratch writes
+    // are the graph's loader and bins, the one plugin hook, the installer, and the worked package
+    expect(scratch).toBeGreaterThan(5);
     // the store class (a driver's own writes into its namespace roots), the config class (the
     // configuration's locked writer), the laws class (the generated law layer), the overlay class
-    // (the package overlay), and the backups class (the sweep, the move, and a driver hook's
-    // backup folder) list no shipped line: the posix driver, the configuration owner, the
-    // composer, the move engine, and the package installer and uninstaller are the native
-    // binary, outside this shell census (native-census.txt holds their writes), and the classes
-    // stay for a shell writer that ships again and for the table's vocabulary
-    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => !['store', 'config', 'laws', 'overlay', 'backups'].includes(c)).sort());
+    // (the package overlay), the backups class (the sweep, the move, and a driver hook's backup
+    // folder), and the tmp-fallback class (the docs shell's one system temp fallback) list no
+    // shipped line: the posix driver, the configuration owner, the composer, the move engine, the
+    // package installer and uninstaller, and the docs binary are native, outside this shell
+    // census (native-census.txt holds their writes), and the classes stay for a shell writer
+    // that ships again and for the table's vocabulary
+    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => !['store', 'config', 'laws', 'overlay', 'backups', 'tmp-fallback'].includes(c)).sort());
     expect(Object.values(r.classes).reduce((a, b) => a + b, 0)).toBe(listed);
     expect(r.code).toBe(0);
+  });
+
+  it('[the-record-r10, plugins-r2] a prebuilt extension binary is a payload, never read as script text: its installed path stands out of the census', async () => {
+    const root = sandbox('durable-binary');
+    mkdirSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/bin'), { recursive: true });
+    mkdirSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/scripts'), { recursive: true });
+    writeFileSync(
+      join(root, 'extensions/demo/manifest'),
+      '# summary: demo\n# version: 1.0.0\n# kind: feature\n# part: module modules/m\n# binary: modules/m/bin/tool aarch64-apple-darwin rust/dist/aarch64-apple-darwin/tool\n',
+    );
+    writeFileSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/module'), '# summary: m\n');
+    writeFileSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/scripts/x'), 'mkdir -p "$CTX_SCRATCH_ROOT/x"\n');
+    writeFileSync(join(root, 'extensions/demo/.contexture/extensions/modules/m/bin/tool'), 'rm -rf "$CTX_ROOT/x"\n');
+    const s = scope(root);
+    expect(fileKey(s.files.find((p) => p.endsWith('/bin/tool')) ?? '')).toBe('');
+    expect(s.files.some((p) => p.endsWith('/scripts/x'))).toBe(true);
+    // the plant holds one scratch write and no listed line, so an empty table keeps the
+    // census's dead entries out of this case
+    const table = join(root, 'empty-table.txt');
+    writeFileSync(table, '');
+    const r = await census(root, s.files, table);
+    expect(r.remainder).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.summary[1]).toBe(1);
   });
 
   it('[the-record-r10] a dead allow list line, a dead scratch name, and a dead bound name each read red', async () => {

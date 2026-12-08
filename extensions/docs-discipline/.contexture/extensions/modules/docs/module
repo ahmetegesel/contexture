@@ -1,27 +1,27 @@
 # summary: the corpus-first documentation discipline: read (query, get, read, search, audit, check, gate, nudge) and schema-checked write verbs over a typed-block corpus
-# version: 1.13.1
-# command: audit scripts/audit
-# command: check scripts/check
-# command: entry scripts/entry
-# command: gate scripts/gate
-# command: get scripts/get
-# command: header scripts/header
-# command: ids scripts/ids
-# command: new scripts/new
-# command: nudge scripts/nudge
-# command: pitfall scripts/pitfall
-# command: query scripts/query
-# command: read scripts/read
-# command: remove scripts/remove
-# command: replace scripts/replace
-# command: rule scripts/rule
-# command: search scripts/search
-# command: section scripts/section
-# command: write scripts/write
-# hook: task-landing hooks/task-landing
-# hook: load-end hooks/load-end
-# hook: install sh {module}/install
-# hook: uninstall sh {module}/uninstall
+# version: 1.14.0
+# command: audit bin/docs audit
+# command: check bin/docs check
+# command: entry bin/docs entry
+# command: gate bin/docs gate
+# command: get bin/docs get
+# command: header bin/docs header
+# command: ids bin/docs ids
+# command: new bin/docs new
+# command: nudge bin/docs nudge
+# command: pitfall bin/docs pitfall
+# command: query bin/docs query
+# command: read bin/docs read
+# command: remove bin/docs remove
+# command: replace bin/docs replace
+# command: rule bin/docs rule
+# command: search bin/docs search
+# command: section bin/docs section
+# command: write bin/docs write
+# hook: task-landing bin/docs lifecycle task-landing
+# hook: load-end bin/docs lifecycle load-end
+# hook: install bin/docs lifecycle install
+# hook: uninstall bin/docs lifecycle uninstall
 # description:
 # The docs module owns the corpus discipline: the typed-block grammar, the read and
 # write verbs, the audit, and the close gate; the corpus data lives in the storage layer

@@ -1,5 +1,0 @@
-#!/bin/sh
-dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-. "$dir/docs-io.sh"
-docs_io_init "$dir" read
-docs_read "$@"

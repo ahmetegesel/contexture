@@ -1,4 +1,4 @@
-import { appendFileSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
@@ -53,21 +53,23 @@ function plantedTree(line: string): string {
   return tree;
 }
 
-// a plant under the extensions folder, so the census's extension walk is the one that reads it
-const EXTENSION_PLANT = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
+// a plant under the extensions folder, so the census's extension walk is the one that reads it;
+// the module script is written fresh, since the docs shell scripts retired with the binary
+const EXTENSION_PLANT = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/scripts/probe-bypass';
 
 function plantedExtension(line: string): string {
   const tree = sandbox('bypass-extension-plant');
   mkdirSync(dirname(join(tree, EXTENSION_PLANT)), { recursive: true });
-  cpSync(join(ROOT, EXTENSION_PLANT), join(tree, EXTENSION_PLANT));
-  appendFileSync(join(tree, EXTENSION_PLANT), `${line}\n`);
+  writeFileSync(join(tree, EXTENSION_PLANT), `#!/bin/sh\n${line}\n`);
   return tree;
 }
 
 describe.concurrent('the static store-bypass check: module code reaches the store only through the storage core', () => {
   it('[the-record-r10] every module line naming the store, a driver, the resolver answer, sqlite3, or the lock area is allow-listed by its exact text', () => {
     const r = scan(ROOT);
-    expect(r.files).toBeGreaterThan(68);
+    // the docs module's shell scripts retired with its binary; the graph's loader and bins and
+    // the base modules' scripts stand at 46
+    expect(r.files).toBeGreaterThan(40);
     expect(r.flagged).toBeGreaterThan(0);
     expect(r.remainder.join('\n')).toBe('');
     expect(r.flagged).toBe(ALLOW.length);

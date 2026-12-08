@@ -4,14 +4,16 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
 import { stage } from '@support/stage';
 import { unit } from '@support/unit';
-import { CONVENTIONS_LINE, CORPUS, docs, MODULE, PLUGIN, SAMPLE, stageSeed } from '../support/corpus';
+import { CONVENTIONS_LINE, CORPUS, docs, MODULE, placeDist, PLUGIN, SAMPLE, stageSeed } from '../support/corpus';
 import { CTX } from '@support/ctx';
 
 let ws: string;
+let binary: string;
 const ctx = (args: readonly string[]): Promise<Run> => exec(CTX, args, { cwd: ws, env: { GIT_CEILING_DIRECTORIES: dirname(ws) } });
 const stored = (): string => readFileSync(join(ws, CORPUS, 'workspace/conventions.md'), 'utf8');
 
 beforeAll(() => {
+  binary = placeDist();
   ws = stage('posix', 'hooks');
 });
 
@@ -19,8 +21,7 @@ describe('the docs module part hooks, in order on one workspace', { concurrent: 
   it('RS3a [plugins-r1, plugins-r2, modules-r13] an extension install runs the root move guard alone, silent over an empty corpus, and writes no conventions doc', async () => {
     const r = await ctx(['extension', 'install', PLUGIN]);
     expect(r.code, r.stderr).toBe(0);
-    expect(existsSync(join(ws, '.contexture/extensions/modules/docs/uninstall'))).toBe(true);
-    expect(existsSync(join(ws, '.contexture/extensions/modules/docs/install'))).toBe(true);
+    expect(existsSync(join(ws, '.contexture/extensions/modules/docs/bin/docs'))).toBe(true);
     expect(r.stdout + r.stderr).not.toContain('docs install');
     expect((await docs(ws, ['query', 'workspace', 'conventions'])).code).toBe(1);
   });
@@ -52,13 +53,13 @@ describe('the docs module part hooks, in order on one workspace', { concurrent: 
   });
 
   it('RS3e install refuses rc 2 without the workspace root context', async () => {
-    const r = await exec(join(MODULE, 'install'), [], { cwd: ws, env: {} });
+    const r = await exec(binary, ['lifecycle', 'install'], { cwd: ws, env: {} });
     expect(r.code).toBe(2);
     expect(r.stdout + r.stderr).toContain('CTX_ROOT is not set');
   });
 
   it('RS3f uninstall refuses rc 2 without the workspace root context', async () => {
-    const r = await exec(join(MODULE, 'uninstall'), [], { cwd: ws, env: {} });
+    const r = await exec(binary, ['lifecycle', 'uninstall'], { cwd: ws, env: {} });
     expect(r.code).toBe(2);
     expect(r.stdout + r.stderr).toContain('CTX_ROOT is not set');
   });
@@ -130,14 +131,15 @@ describe('the docs module handler files on the unit points, in order on one work
   });
 
   it('RS4f [docs-module-r26, modules-r5] a failing nudge warns at its point and the task write lands', async () => {
-    const nudge = join(handlers, '.contexture/extensions/modules/docs/scripts/nudge');
+    // the nudge is the native program now, so the hook fails when that program is gone
+    const nudge = join(handlers, '.contexture/extensions/modules/docs/bin/docs');
     renameSync(nudge, `${nudge}.off`);
     try {
       const add = await unit(handlers, 'task', 'add', 'handlers-demo', 'warn-nudge', '--objective=Install the local toolchain');
       expect(add.code, add.stderr).toBe(0);
       const start = await unit(handlers, 'task', 'start', 'handlers-demo', 'warn-nudge');
       expect(start.code, start.stderr).toBe(0);
-      expect(start.stderr).toContain('hook failed at task-landing: docs: hooks/task-landing');
+      expect(start.stderr).toContain('hook failed at task-landing: docs: bin/docs');
       expect(start.stderr).toContain('continuing');
     } finally {
       renameSync(`${nudge}.off`, nudge);

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '@support/exec';
@@ -74,6 +74,16 @@ describe('the read verbs through ctx on posix', { concurrent: true }, () => {
     const r = await docs(fresh(corpus), ['audit', ...args]);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain(message);
+  });
+
+  it('[docs-module-r7] a damaged grammar is named after a bad argument, as the shell wrapper read it', async () => {
+    const sb = fresh(corpus);
+    rmSync(join(sb, '.contexture/extensions/modules/docs/scripts/doc.grammar'));
+    const bad = await docs(sb, ['audit', 'nosuchrepo']);
+    expect([bad.code, bad.stderr]).toEqual([1, 'ctx docs audit: no such repo: nosuchrepo\n']);
+    const clean = await docs(sb, ['audit']);
+    expect(clean.code).toBe(2);
+    expect(clean.stderr).toContain('the corpus grammar asset scripts/doc.grammar is missing');
   });
 
   it.each([
@@ -167,6 +177,21 @@ describe('the check verb reads a path git quotes in a plain git delta', { concur
   });
 });
 
+describe('the check refuses at its selection as the shell wrapper did', { concurrent: true }, () => {
+  it.each([
+    ['a doc the corpus lacks', ['docs/nosuch/missing.md'], 'ctx docs check: no such doc: nosuch/missing\n'],
+    ['a repo the corpus lacks', ['nosuchrepo'], 'ctx docs check: no such repo: nosuchrepo\n'],
+    [
+      'an invalid repo in a pattern',
+      ['docs/bad name/*.md'],
+      'ctx docs check: not a corpus doc: docs/bad name/*.md (name a repo, docs/<repo>/<slug>.md, or docs/*/*.md)\n',
+    ],
+  ])('[docs-module-r7] check refuses %s rc 1', async (_, args, message) => {
+    const r = await docs(fresh(staged), ['check', ...args]);
+    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', message]);
+  });
+});
+
 describe('the nudge through its unit', { concurrent: true }, () => {
   it('RS5b [docs-module-r26] the task entered through the unit verbs reads through get as the sample block byte for byte', async () => {
     const r = await unit(fresh(corpus), 'get', 'nudge-demo/task/install-and-run-local');
@@ -181,6 +206,13 @@ describe('the nudge through its unit', { concurrent: true }, () => {
     expect([byUnit.code, byFile.code]).toEqual([0, 0]);
     expect(byUnit.stdout).toMatch(/^Pitfalls: order-flow-p1/m);
     expect(byUnit.stdout).toBe(`${CONVENTIONS_LINE}\n${byFile.stdout}`);
+  });
+
+  it('[docs-module-r26] an empty corpus refuses the unit form rc 1, as the shell docs_args read it', async () => {
+    const sb = fresh(corpus);
+    rmSync(join(sb, '.contexture/docs'), { recursive: true });
+    const r = await docs(sb, ['nudge', 'nudge-demo']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', 'ctx docs nudge: the corpus is empty\n']);
   });
 
   it('RS5b [docs-module-r26] the nudge help states the backlog-file form rule, a first argument holding a / or ending in .md, and a bare name names a unit, refusing rc 1 when the store holds none', async () => {

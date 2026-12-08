@@ -1,14 +1,17 @@
 # summary: the corpus-first documentation discipline: the docs module, its private grammar, and its rhythms
-# version: 1.13.1
+# version: 1.14.0
 # kind: feature
 # part: module modules/docs
 # part: rhythms rhythms
 # category: documentation
 # pitch: keep architecture docs synced with code changes via typed blocks and a close gate
 # when: agents should consult living architecture docs before reading code
-# needs: sh
-# needs: awk
-# probe: hooks/probe
 # tags: docs corpus gate audit
+# binary: modules/docs/bin/docs aarch64-apple-darwin rust/dist/aarch64-apple-darwin/docs
+# binary: modules/docs/bin/docs x86_64-apple-darwin rust/dist/x86_64-apple-darwin/docs
+# binary: modules/docs/bin/docs x86_64-unknown-linux-musl rust/dist/x86_64-unknown-linux-musl/docs
+# binary: modules/docs/bin/docs aarch64-unknown-linux-musl rust/dist/aarch64-unknown-linux-musl/docs
+# binary: modules/docs/bin/docs x86_64-pc-windows-msvc rust/dist/x86_64-pc-windows-msvc/docs.exe
+# binary: modules/docs/bin/docs aarch64-pc-windows-msvc rust/dist/aarch64-pc-windows-msvc/docs.exe
 # description:
-# Typed-block documentation corpus with read verbs (query, get, read, search, audit, check, gate, nudge), schema-checked write verbs, unit task-landing and load-end nudges, and authoring/drift rhythms over any configured storage driver.
+# Typed-block documentation corpus with read verbs (query, get, read, search, audit, check, gate, nudge), schema-checked write verbs, unit task-landing and load-end nudges, and authoring/drift rhythms over any configured storage driver. The verbs, the four lifecycle hooks and the readiness check run as one prebuilt Rust binary.

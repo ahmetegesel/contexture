@@ -110,6 +110,22 @@ describe.concurrent('the ctx search builtin', () => {
     expect([r.code, r.stderr]).toEqual([0, 'emod: a warning\n']);
   });
 
+  it('[the-engine-r-ha7uc] a module\'s declared search program runs with its fixed arguments, and an undeclared scripts/search is never spawned', async () => {
+    const sb = fresh(base);
+    writeModule(sb, 'modules', 'dmod', {
+      manifest: `${MANIFEST('dmod')}# command: search bin/find --fixed\n`,
+      files: {
+        'bin/find': scriptText(`printf '%s\\n' "$@" > "$CTX_ROOT/dmod.args"; printf '%s\\n' '${answer('dmod', 1, ['x'])}'`),
+        'scripts/search': scriptText(`printf 'undeclared\\n' > "$CTX_ROOT/undeclared.ran"; printf '%s\\n' '{"query":"needle","mode":"exact","total":0,"rows":[]}'`),
+      },
+    });
+    const r = await run(sb, ['search', 'needle', '--module=dmod', '--json']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(JSON.parse(r.stdout).groups).toEqual([{ module: 'dmod', status: 'ok', mode: 'exact', total: 1, rows: [JSON.parse(row('dmod', 'x'))] }]);
+    expect(readFileSync(join(sb, 'dmod.args'), 'utf8')).toBe('--fixed\nneedle\n--mode=exact\n--limit=20\n--json\n');
+    expect(existsSync(join(sb, 'undeclared.ran'))).toBe(false);
+  });
+
   it('[the-engine-r-ha7uc] a module past search.timeout is stopped with its grandchild, reads failed, and no process survives', async () => {
     const sb = fresh(base);
     const bound = 5;

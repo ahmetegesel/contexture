@@ -45,9 +45,10 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
     const files = censusFiles();
     const withSub = files.filter((f) => text(f).includes('sub('));
     expect(files.length).toBeGreaterThan(97);
-    // the floor drops with the machine installer's tag parsing: it reads the release's sums
-    // directly and keeps no substitution-heavy resolver
-    expect(withSub.length).toBeGreaterThanOrEqual(12);
+    // the floor drops with the machine installer's tag parsing (it reads the release's sums
+    // directly and keeps no substitution-heavy resolver) and the docs module's eight awk engines
+    // and shell helper, retired with the binary; the real awk and sh set stands at 5
+    expect(withSub.length).toBeGreaterThanOrEqual(5);
     const r = await census(withSub);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');
@@ -97,11 +98,10 @@ describe.concurrent('the awk split census: no split separator is a one character
     const files = censusFiles();
     const withSplit = files.filter((f) => text(f).includes('split('));
     expect(files.length).toBeGreaterThan(97);
-    // the floor follows the seven record awk files, the three verb scripts, and the three run
-    // filters the native layer deleted; the census's own table held one formatted source line with
-    // a .split( call before the Rust formatting, so the real awk and sh set stands at 12 after the
-    // storage library's five files left git
-    expect(withSplit.length).toBeGreaterThanOrEqual(12);
+    // the floor follows the seven record awk files, the three verb scripts, the three run
+    // filters, and the docs module's eight awk engines and its shell helper, all deleted with
+    // their native replacements; the real awk and sh set stands at 5
+    expect(withSplit.length).toBeGreaterThanOrEqual(5);
     const r = await splitCensus(withSplit);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('');

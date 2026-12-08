@@ -1,0 +1,13 @@
+[package]
+name = "docs-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The docs module's engines: the corpus grammar, the model, the doorway wire, and the audit"
+
+[dependencies]
+
+[lints]
+workspace = true

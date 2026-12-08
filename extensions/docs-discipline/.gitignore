@@ -1,0 +1,9 @@
+# the host-built docs program (the release build of rust/, placed for the module); never
+# committed, each host builds its own
+/.contexture/extensions/modules/docs/bin/docs
+/.contexture/extensions/modules/docs/bin/docs.exe
+# the crate's cargo output
+/rust/target/
+
+# the six release payloads, built by the release workflow and never tracked
+/rust/dist/

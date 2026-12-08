@@ -1,7 +1,16 @@
-import { accessSync, constants, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MODULE, PLUGIN } from '../support/corpus';
+
+const TRIPLES = [
+  'aarch64-apple-darwin',
+  'x86_64-apple-darwin',
+  'x86_64-unknown-linux-musl',
+  'aarch64-unknown-linux-musl',
+  'x86_64-pc-windows-msvc',
+  'aarch64-pc-windows-msvc',
+];
 
 describe('the docs-discipline package shape', () => {
   it('[plugins-r1] mirrors the extension root: the module and its rhythms, no shared templates part, and no corpus seed at the package root', () => {
@@ -14,26 +23,43 @@ describe('the docs-discipline package shape', () => {
     expect(existsSync(join(MODULE, 'scripts/doc.grammar'))).toBe(true);
   });
 
-  it('[plugins-r2, modules-r13] ships the uninstall part hook and the install part hook, the root move guard, executable', () => {
-    for (const hook of ['uninstall', 'install']) expect(() => accessSync(join(MODULE, hook), constants.X_OK)).not.toThrow();
+  it('[modules-r11, plugins-r2] declares the six binary lines for the one docs program, the installed path inside the module and the file outside the extension tree', () => {
+    const manifest = readFileSync(join(PLUGIN, 'manifest'), 'utf8');
+    const binaries = [...manifest.matchAll(/^# binary: (\S+) (\S+) (\S+)$/gm)].map((m) => [m[1], m[2], m[3]]);
+    expect(binaries).toEqual(
+      TRIPLES.map((triple) => [
+        'modules/docs/bin/docs',
+        triple,
+        `rust/dist/${triple}/docs${triple.endsWith('pc-windows-msvc') ? '.exe' : ''}`,
+      ]),
+    );
+    expect(manifest).not.toMatch(/^# needs: (sh|awk)\b/m);
+    expect(manifest).not.toMatch(/^# probe:/m);
   });
 
-  it.each(['task-landing', 'load-end'])('[plugins-r2, modules-r5] ships the %s handler executable', (hook) => {
-    expect(() => accessSync(join(MODULE, 'hooks', hook), constants.X_OK)).not.toThrow();
-  });
-
-  it('[modules-r11, modules-r13] declares every verb, both point hooks, and both lifecycle lines in the manifest', () => {
+  it('[modules-r11, modules-r13] declares the eighteen verbs, the two point hooks, and both lifecycle lines, every one at bin/docs', () => {
     const manifest = readFileSync(join(MODULE, 'module'), 'utf8');
-    const commands = [...manifest.matchAll(/^# command: (\S+) /gm)].map((m) => m[1]);
-    expect(commands).toEqual(['audit', 'check', 'entry', 'gate', 'get', 'header', 'ids', 'new', 'nudge', 'pitfall', 'query', 'read', 'remove', 'replace', 'rule', 'search', 'section', 'write']);
-    for (const v of commands) expect(existsSync(join(MODULE, 'help', v))).toBe(true);
-    const hooks = [...manifest.matchAll(/^# hook: (\S+) /gm)].map((m) => m[1]);
-    expect(hooks).toEqual(['task-landing', 'load-end', 'install', 'uninstall']);
-    for (const f of readdirSync(join(MODULE, 'scripts'))) {
-      expect(readFileSync(join(MODULE, 'scripts', f), 'utf8')).not.toMatch(/^# (summary|usage|help|help-from|subcommand):/m);
+    const commands = [...manifest.matchAll(/^# command: (\S+) (\S+)(?: (.*))?$/gm)];
+    expect(commands.map((m) => m[1])).toEqual(['audit', 'check', 'entry', 'gate', 'get', 'header', 'ids', 'new', 'nudge', 'pitfall', 'query', 'read', 'remove', 'replace', 'rule', 'search', 'section', 'write']);
+    for (const [, verb, program, arg] of commands) {
+      expect(program).toBe('bin/docs');
+      expect(arg).toBe(verb);
+      expect(existsSync(join(MODULE, 'help', verb!))).toBe(true);
     }
-    for (const hook of ['task-landing', 'load-end']) {
-      expect(readFileSync(join(MODULE, 'hooks', hook), 'utf8')).not.toMatch(/^# ctx-hook:/m);
-    }
+    const hooks = [...manifest.matchAll(/^# hook: (\S+) (\S+) (.+)$/gm)].map((m) => [m[1], m[2], m[3]]);
+    expect(hooks).toEqual([
+      ['task-landing', 'bin/docs', 'lifecycle task-landing'],
+      ['load-end', 'bin/docs', 'lifecycle load-end'],
+      ['install', 'bin/docs', 'lifecycle install'],
+      ['uninstall', 'bin/docs', 'lifecycle uninstall'],
+    ]);
+  });
+
+  it('[plugins-r2, modules-r13] ships no shell or awk program: the scripts folder is the grammar asset alone and the hook and lifecycle files are gone', () => {
+    expect(readdirSync(join(MODULE, 'scripts'))).toEqual(['doc.grammar']);
+    expect(existsSync(join(MODULE, 'hooks'))).toBe(false);
+    expect(existsSync(join(MODULE, 'install'))).toBe(false);
+    expect(existsSync(join(MODULE, 'uninstall'))).toBe(false);
+    expect(existsSync(join(PLUGIN, 'hooks/probe'))).toBe(false);
   });
 });

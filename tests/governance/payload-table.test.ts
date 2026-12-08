@@ -322,7 +322,7 @@ describe.concurrent('the LF line endings setting', () => {
 });
 
 describe.concurrent("the corpus root move's adoption steps against the docs install hook", () => {
-  const hook = (): string => text(join(ROOT, 'extensions/docs-discipline/.contexture/extensions/modules/docs/install'));
+  const hook = (): string => text(join(ROOT, 'extensions/docs-discipline/rust/crates/docs/src/lifecycle.rs'));
   const paragraph = (lead: string): string => guide().split('\n').find((l) => l.startsWith(lead)) ?? '';
 
   it("[plugins-r2] the docs-discipline update step quotes only what the guard prints: each quoted phrase is the hook's own text", () => {

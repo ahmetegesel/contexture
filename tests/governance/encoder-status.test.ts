@@ -15,12 +15,11 @@ import { text } from './walk';
 const POSITION = String.raw`(?:^|;|&&|\|\||\||\$\(|${TICK}|(?<!\$)\((?!\()|(?<!\$)\{(?=\s)|!(?=\s)|\b(?:then|do|else|exec|if|while|until)\b)\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;|&()"'${TICK}])*|command|env|sh|dash|bash)\s+)*`;
 const ASSIGNED = /(?:^|;|&&|\|\||(?<!\$)\(|(?<!\$)\{\s|!\s|\b(?:then|do|else|if|while|until)\s)\s*[A-Za-z_][A-Za-z0-9_]*=$/;
 
-const DOCS_IO = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh';
-const PLANT = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
+const PLANT = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
 
-const ALLOW: readonly [file: string, line: string, why: string][] = [
-  [DOCS_IO, "  di_seed=$(od -An -N4 -tu4 /dev/urandom 2> /dev/null | tr -dc '0-9')", 'random bytes for a seed, never a stored value'],
-];
+// the docs extension's one shell encoder (the seed draw) retired with the shell port; the
+// remaining shipped encoders are the fixture driver's, whose calls all read their status
+const ALLOW: readonly [file: string, line: string, why: string][] = [];
 
 const allowed = new Set(ALLOW.map(([file, line]) => `${file}\n${line}`));
 
@@ -102,16 +101,16 @@ function plantedTree(lines: readonly string[]): string {
 describe.concurrent('the encoder census: every value encoder call in the shipped code reads its status', () => {
   it('[the-record-r10, store-r4] every call reads its status or stands on the allow list, the flagged count equal to read plus listed, no listed entry dead', () => {
     const r = census(ROOT);
-    // the floor follows the nine write verb scripts, then the run filters deleted with their
-    // native stream functions
-    expect(r.files).toBeGreaterThan(71);
+    // the floor follows the nine write verb scripts, the run filters deleted with their native
+    // stream functions, and the docs module's shell programs retired with its binary; the shipped
+    // shell set stands at 61
+    expect(r.files).toBeGreaterThan(55);
     const read = r.calls.filter((c) => c.verdict === 'read');
     const listed = r.calls.filter((c) => c.verdict === 'listed');
     expect(remainder(r.calls).join('\n')).toBe('');
-    // the record's seven shell files and the storage library's encoders retired with the native
-    // layer and the doorway; the census still proves every remaining call is judged, and the
-    // plant cases below prove an unread call reads red
-    expect(r.calls.length).toBeGreaterThan(0);
+    // the record's seven shell files, the storage library's encoders, and the docs shell retired
+    // with the native layer and the doorway; no shipped shell caller is left, so the census reads
+    // an empty call set and the plant cases below prove an unread call reads red
     expect(read.length + listed.length).toBe(r.calls.length);
     expect(listed.map((c) => `${c.file}\n${c.line}`).sort()).toEqual([...allowed].sort());
   });

@@ -36,28 +36,7 @@
 scratch	install.sh	df_out	assigned $2
 scratch	extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	RUN_DIR	assigned $(mktemp -d $SCRATCH_BASE/ast-doc-index.XXXXXX 2>/dev/null)
 scratch	extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index	SCRATCH_BASE	assigned ${CTX_SCRATCH_ROOT:-$DRAWER/.contexture/tmp}
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_MOUNT	assigned $DOCS_SCRATCH/corpus
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_PATHS	assigned $DOCS_SCRATCH/paths
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_PAYLOAD	assigned $DOCS_SCRATCH/payload
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_PLAN	assigned $DOCS_SCRATCH/plan
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_SCRATCH	assigned $(mktemp -d $ds_base/docs-io.XXXXXX 2>/dev/null)
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_SHEBANG_LIST	assigned $DOCS_SCRATCH/shebangs
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_UNIVERSE_LIST	assigned $DOCS_SCRATCH/universe
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_UNREAD	assigned $DOCS_SCRATCH/unread
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_WFPS	assigned $DOCS_SCRATCH/fps
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_WIRE	assigned $DOCS_SCRATCH/wire
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	DOCS_WTREE	assigned $DOCS_SCRATCH/write
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	UNREAD	assigned ${DOCS_UNREAD}
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	da_new	assigned $DOCS_SCRATCH/new
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	da_old	assigned $DOCS_WTREE/docs/$da_key.md
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	dm_new	assigned $DOCS_SCRATCH/m$dm_idx.new
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	ds_base	assigned ${TMPDIR:-/tmp}
-scratch	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	FIXTURE_DIR	assigned $DOCS_SCRATCH/matrix
-from	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/gate	DOCS_SCRATCH	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh
 operand	install.sh	download_file:2	download_file writes the download into the file its caller names, the machine installer's staged asset and SHA256SUMS in the bin folder
-operand	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_delta_decode:2	docs_delta_decode writes the left-out spellings into the docs scratch list its caller names, the docs scratch unread list by default
-operand	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_engine:5	docs_engine writes the edit engine's answer into the docs scratch file its caller names
-operand	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	docs_read_doc:3	docs_read_doc writes the document into the docs scratch file its caller names
 # backups
 # config
 # graph
@@ -139,6 +118,3 @@ payload	install.sh	the machine installer places ctx in the caller's bin folder, 
 payload	install.sh	the machine installer places ctx in the caller's bin folder, its staged asset and sums in the same folder, and the final rename	mv -f "$tmp_asset" "$dest" || die 2 "cannot place ctx at $dest (check the bin folder's permissions, then retry)"
 # store
 # tmp-fallback
-tmp-fallback	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-io.sh	the docs module's scratch falls back to the system temp when the drawer cannot hold it	  ds_base="${TMPDIR:-/tmp}"
-payload	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-codec.awk	the decoded doc lands in the module scratch file its caller names	    if (length(chunk) >= 240) { printf "%s", chunk > path; chunk = "" }
-payload	extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/docs-codec.awk	the decoded doc lands in the module scratch file its caller names	  if (chunk != "") printf "%s", chunk > path

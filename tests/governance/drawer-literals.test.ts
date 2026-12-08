@@ -143,7 +143,7 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
   });
 
   it('[the-record-r10] a drawer literal planted in an extension module reads red through the extensions/ walk', () => {
-    const rel = 'extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/read';
+    const rel = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
     const line = `ls "$PWD/${RECORD_ROOT}"`;
     const r = scan(plantedTree(rel, line));
     expect(r.remainder).toHaveLength(1);
@@ -159,7 +159,7 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
 
   it.each([
     ['a record path in a core test', 'tests/drivers/store-posix.test.ts', "const planted = join(sb, '.contexture/sessions/u/state.md');"],
-    ['a join split record root in a plugin test', 'extensions/docs-discipline/tests/unit/io-helpers.test.ts', "const planted = join(sb, '.contexture', 'sessions', 'u');"],
+    ['a join split record root in a plugin test', 'extensions/docs-discipline/tests/integration/read-verbs.test.ts', "const planted = join(sb, '.contexture', 'sessions', 'u');"],
     ['a lock folder split by join in a support helper', 'tests/support/record.ts', "const held = join(sb, '.contexture', 'tmp', 'locks', 'store-unit.lock');"],
     ['a lock folder in a template literal', 'extensions/docs-discipline/tests/store/store-roundtrip.test.ts', 'const held = `${sb}/.contexture/tmp/locks/store-docs.lock`;'],
     ['a join split new record root in a core test', 'tests/drivers/store-posix.test.ts', "const planted = join(sb, '.contexture', 'units', 'u');"],

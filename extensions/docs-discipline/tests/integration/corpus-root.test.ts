@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
 import { sandbox } from '@support/sandbox';
 import { fresh, seed } from '@support/snapshot';
-import { CORPUS, PLUGIN } from '../support/corpus';
+import { CORPUS, placeDist, PLUGIN } from '../support/corpus';
 import { git, gitCommit, gitInit } from '../support/git';
 import { CTX } from '@support/ctx';
 
@@ -13,6 +13,9 @@ import { CTX } from '@support/ctx';
 // compare or build for the corpus translates between that folder and the logical address
 // docs/<repo>/<slug>.md, split by source: the gate's git halves count a doc at its path under
 // the folder alone, a caller's list at its logical address too
+beforeAll(() => {
+  placeDist();
+});
 
 interface Install {
   name: string;

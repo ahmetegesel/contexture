@@ -2,9 +2,12 @@
 //! discovery order, run as a bounded child with the dispatch exports, its own scratch root, no
 //! stdin, and CTX_SEARCH_FANOUT=1, the query and the shared flags alone; each answer checked
 //! before it is trusted (the flattener, then its total, rows, and every row's shared fields)
-//! and grouped by module, no ranking across them; ctx search --modes through the storage core's
-//! resolver; ctx search config through the configuration owner. Exit codes: 0 every searched
-//! module answered, 1 a bad argument, 2 a module failed.
+//! and grouped by module, no ranking across them; the module's declared search command, as
+//! dispatch reads it, runs a builtin's own verb through the binary and any other module's
+//! declared program, a module with no such declaration falling back to the shell's
+//! scripts/search launch; ctx search --modes through the storage core's resolver; ctx search
+//! config through the configuration owner. Exit codes: 0 every searched module answered, 1 a
+//! bad argument, 2 a module failed.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -795,9 +798,22 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
     }
 }
 
+/// The module's declared search command, its manifest's command line named search; none when
+/// the manifest declares none or cannot be read.
+fn declared_search(md: &[u8]) -> Option<crate::discovery::Command> {
+    crate::discovery::manifest(&q(&[md, b"/module"]))
+        .ok()?
+        .commands
+        .into_iter()
+        .find(|c| c.name == b"search")
+}
+
 /// One module's search as a bounded child: the dispatch exports, its own scratch root, the
 /// fan out marker, no stdin, stdout and stderr into files of its io folder; its exit code (none
-/// past the bound) and both streams.
+/// past the bound) and both streams. A builtin module runs its own search verb through the
+/// binary; any other module runs its declared search command, a program, its fixed arguments
+/// and then the caller's; a module without a declared search keeps the shell's launch of
+/// scripts/search.
 fn child(
     d: &Drawer,
     m: &[u8],
@@ -813,7 +829,6 @@ fn child(
     if !mkdir_p(io) || !mkdir_p(scratch) || !is_dir(io) {
         return fail;
     }
-    let file = q(&[md, b"/scripts/search"]);
     let (o, e) = (q(&[io, b"/out"]), q(&[io, b"/err"]));
     let (Ok(of), Ok(ef)) = (
         std::fs::File::create(path_of(&o)),
@@ -822,11 +837,27 @@ fn child(
         return fail;
     };
     let native_verb = builtin_at(d, md).and_then(|b| b.verb(b"search")).is_some();
+    // The program the spawn-error line names: the ctx binary, the declared program, or the
+    // shell's fallback path.
+    let what: Vec<u8>;
     let mut c = if native_verb {
+        what = d.ctx_bin();
         let mut c = Command::new(path_of(&d.ctx_bin()));
         c.arg(path_of(m)).arg("search");
         c
+    } else if let Some(cmd) = declared_search(md) {
+        what = if cmd.program.contains(&b'/') {
+            q(&[md, b"/", &cmd.program])
+        } else {
+            cmd.program.clone()
+        };
+        match crate::program::command(md, &cmd.program, &cmd.args) {
+            Ok(c) => c,
+            Err(line) => return (Some(127), Vec::new(), q(&[&line, b"\n"])),
+        }
     } else {
+        what = q(&[md, b"/scripts/search"]);
+        let file = q(&[md, b"/scripts/search"]);
         #[cfg(unix)]
         {
             if searchable(&file) {
@@ -877,7 +908,7 @@ fn child(
             let _ = std::fs::write(
                 path_of(&e),
                 q(&[
-                    &file,
+                    &what,
                     b": ",
                     x.to_string()
                         .split(" (os error")

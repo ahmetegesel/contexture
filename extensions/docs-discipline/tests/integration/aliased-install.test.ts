@@ -1,9 +1,9 @@
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
 import { stage } from '@support/stage';
-import { CORPUS, MODULE, PLUGIN, SAMPLE } from '../support/corpus';
+import { CORPUS, HOST_TRIPLE, MODULE, placeDist, PLUGIN, SAMPLE } from '../support/corpus';
 import { CTX } from '@support/ctx';
 
 // the docs module installed under the alias corpus: its writes, its unit hooks, and its
@@ -14,6 +14,7 @@ const conventions = (): string => readFileSync(join(SAMPLE, 'docs/workspace/conv
 
 let installed: Run;
 beforeAll(async () => {
+  placeDist();
   ws = stage('posix', 'docs-alias');
   installed = await ctx(['extension', 'install', '--as=docs=corpus', PLUGIN]);
 });
@@ -29,12 +30,19 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
     expect((await ctx(['corpus', 'query', 'workspace', 'conventions'])).stdout).toContain('Universal workspace conventions');
   });
 
-  it('[docs-module-r-yyfxd, the-engine-r-ha7uc] the search rows name the alias as their module, address owner, and read, so the alias group answers ok under ctx search', async () => {
-    const r = await ctx(['search', 'Conventional Commits', '--module=corpus', '--json']);
+  it('[docs-module-r15] the audit through the alias reads the corpus and names the alias in its refusals', async () => {
+    const ok = await ctx(['corpus', 'audit']);
+    expect([ok.code, ok.stdout, ok.stderr]).toEqual([0, '', '']);
+    const miss = await ctx(['corpus', 'audit', 'nosuchrepo']);
+    expect([miss.code, miss.stderr]).toEqual([1, 'ctx corpus audit: no such repo: nosuchrepo\n']);
+  });
+
+  it('[docs-module-r-yyfxd] the search rows name the alias as their module, address owner, and read, so the alias answers its own search', async () => {
+    const r = await ctx(['corpus', 'search', 'Conventional Commits', '--json']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    const group = JSON.parse(r.stdout).groups[0] as { module: string; alias?: string; status: string; rows: { module: string; address: string; read: string }[] };
-    expect([group.module, group.alias, group.status]).toEqual(['corpus', 'docs', 'ok']);
-    const row = group.rows[0];
+    const out = JSON.parse(r.stdout) as { query: string; mode: string; total: number; rows: { module: string; address: string; read: string }[] };
+    expect([out.query, out.mode, out.total]).toEqual(['Conventional Commits', 'exact', 1]);
+    const row = out.rows[0];
     expect(row?.module).toBe('corpus');
     expect(row?.address).toMatch(/^corpus#workspace\/conventions\//);
     expect(row?.read).toBe(`ctx corpus get ${row?.address.slice('corpus#'.length)}`);
@@ -45,6 +53,33 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
     expect(text.stdout).toMatch(/^ {2}\S+ corpus#workspace\/conventions\//m);
     expect(text.stdout).toContain('read one: ctx corpus get <repo>/<slug>/<key> (the address after corpus#)');
     expect(text.stdout).not.toMatch(/docs#/);
+  });
+
+  it('[the-engine-r-ha7uc] the ctx search fan-out reaches the module\'s declared binary search verb', async () => {
+    // The docs module declares '# command: search bin/docs search', so the engine's fan-out
+    // (base/crates/engine/src/search.rs) must run that declared program under CTX_SEARCH_FANOUT;
+    // the deleted scripts/search must never be spawned. This is the canary the base fix flips:
+    // it read rc 2 naming modules/corpus/scripts/search before, and reads the group's own rows now.
+    // The doc it searches is seeded here, so the case stands alone under a name filter.
+    if ((await ctx(['corpus', 'query', 'workspace', 'conventions'])).code !== 0) {
+      const w = await ctx(['corpus', 'write', 'workspace', 'conventions'], conventions());
+      expect([w.code, w.stderr]).toEqual([0, '']);
+    }
+    const r = await ctx(['search', 'Conventional Commits', '--module=corpus', '--json']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    const out = JSON.parse(r.stdout) as { groups: { module: string; alias?: string; status: string; total: number; rows: { module: string; address: string; read: string }[] }[] };
+    expect(out.groups).toHaveLength(1);
+    const g = out.groups[0];
+    expect([g?.module, g?.alias, g?.status, g?.total]).toEqual(['corpus', 'docs', 'ok', 1]);
+    const found = g?.rows[0];
+    expect(found?.module).toBe('corpus');
+    expect(found?.address).toMatch(/^corpus#workspace\/conventions\//);
+    expect(found?.read).toMatch(/^ctx corpus get /);
+    const text = await ctx(['search', 'Conventional Commits', '--module=corpus']);
+    expect(text.code).toBe(0);
+    expect(text.stdout.split('\n')[0]).toBe('corpus (alias of docs): 1 of 1');
+    expect(text.stdout).toMatch(/^ {2}\S+ corpus#workspace\/conventions\//m);
+    expect(text.stdout).toContain('searched 1, failed 0, not searched 0');
   });
 
   it('[modules-r5, modules-r13] the unit hooks nudge through the alias: a task start and the load\'s last page nudge the task, no hook failing', async () => {
@@ -65,7 +100,9 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
   it('[modules-r10, modules-r15] a plain docs installed beside the alias keeps its own store: a doc written through it lands in its own store, and a removal through it never reaches the alias', async () => {
     const copy = join(ws, 'catalog/docs-copy');
     cpSync(MODULE, join(copy, '.contexture/extensions/modules/docs'), { recursive: true, filter: (src) => src !== join(MODULE, 'laws') });
-    writeFileSync(join(copy, 'manifest'), '# summary: a module only copy of the docs module\n# version: 1.0.0\n# kind: feature\n# needs: sh\n# part: module modules/docs\n');
+    mkdirSync(join(copy, 'rust/dist', HOST_TRIPLE), { recursive: true });
+    copyFileSync(placeDist(), join(copy, 'rust/dist', HOST_TRIPLE, 'docs'));
+    writeFileSync(join(copy, 'manifest'), `# summary: a module copy of the docs module\n# version: 1.0.0\n# kind: feature\n# part: module modules/docs\n# binary: modules/docs/bin/docs ${HOST_TRIPLE} rust/dist/${HOST_TRIPLE}/docs\n`);
     const plain = await ctx(['extension', 'install', copy]);
     expect(plain.code, plain.stderr).toBe(0);
     expect((await ctx(['docs', 'query', 'workspace', 'conventions'])).code).toBe(1);
