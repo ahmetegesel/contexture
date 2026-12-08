@@ -11,8 +11,11 @@ const { describe, it } = posixOnly('sh', 'modes');
 
 
 const sandbox = (label: string) => stage('posix', `authoring-${label}`);
+// the packages project runs the heavy driver-lifecycle cases beside this file, and the suite's
+// 90 s POSIX child bound killed a trivial extension new at rc 137 in the integrated gate; these
+// verbs get a named 180 s budget, inside the suite's 240 s case bound
 const verb = (sb: string, cwd: string, args: string[]): Promise<Run> =>
-  exec(CTX, ['extension', ...args], { cwd });
+  exec(CTX, ['extension', ...args], { cwd, timeout: 180_000 });
 
 const created = (lang: string): string =>
   `extension new: created ./notes (${lang}), ${lang === 'none' ? 4 : 6} files\nextension new: next: ctx extension check ./notes\n`;
