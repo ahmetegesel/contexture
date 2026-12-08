@@ -1,0 +1,15 @@
+package toolchain-filters
+version 1.1.2
+kind feature
+module toolchain-filters toolchain-filters
+file rw-r--r-- 3236126998:69 .contexture/extensions/modules/toolchain-filters/filter-rules/cargo-test
+file rw-r--r-- 925761072:211 .contexture/extensions/modules/toolchain-filters/filter-rules/compiler-errors
+file rw-r--r-- 2029799142:42 .contexture/extensions/modules/toolchain-filters/filter-rules/go-test
+file rw-r--r-- 2101811502:95 .contexture/extensions/modules/toolchain-filters/filter-rules/pytest
+file rw-r--r-- 3353375446:120 .contexture/extensions/modules/toolchain-filters/filter-rules/vitest
+file rwxr-xr-x 4067683729:1021 .contexture/extensions/modules/toolchain-filters/filters/cargo-test.awk
+file rwxr-xr-x 1994862664:2164 .contexture/extensions/modules/toolchain-filters/filters/compiler-errors.awk
+file rwxr-xr-x 2544042195:1034 .contexture/extensions/modules/toolchain-filters/filters/go-test.awk
+file rwxr-xr-x 1155426392:1880 .contexture/extensions/modules/toolchain-filters/filters/pytest.awk
+file rwxr-xr-x 383231821:2212 .contexture/extensions/modules/toolchain-filters/filters/vitest.awk
+file rw-r--r-- 2500924851:288 .contexture/extensions/modules/toolchain-filters/module

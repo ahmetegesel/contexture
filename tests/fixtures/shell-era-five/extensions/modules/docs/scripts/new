@@ -1,0 +1,15 @@
+#!/bin/sh
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$dir/docs-io.sh"
+docs_io_init "$dir" new
+DOCS_FLAGS="--kind= --description= --sources= --keywords= --role= --upstream= --parent= --children= --dry-run"
+docs_parse "kind dry-run" 1 "$@" || exit $?
+if [ "$DOCS_NP" -ne 2 ]; then
+  echo "Usage: ctx docs new <repo> <slug> --kind=<kind> --description=\"...\" [header fields]" >&2
+  exit 1
+fi
+if [ -z "$DOCS_KIND" ]; then
+  echo "ctx docs new: --kind is required (ERR_INVALID_ARGUMENT)" >&2
+  exit 1
+fi
+docs_edit new "$DOCS_P1" "$DOCS_P2"

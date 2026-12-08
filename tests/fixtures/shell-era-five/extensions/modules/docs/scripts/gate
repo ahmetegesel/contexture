@@ -1,0 +1,382 @@
+#!/bin/sh
+set -e
+
+case "$0" in
+    */*) dir="$(cd "${0%/*}" && pwd)" ;;
+    *) dir="$(pwd)" ;;
+esac
+AWK_AUDIT="$dir/docs-audit.awk"
+AWK_GLOB="$dir/docs-glob.awk"
+AWK_CHECK="$dir/docs-check.awk"
+# the workspace root and the corpus (through the configured storage driver) come from the
+# module's IO helper
+. "$dir/docs-io.sh"
+docs_io_init "$dir" gate
+WORKSPACE_ROOT="$DOCS_ROOT"
+
+# GATE_DRIFT marks the --drift form, whose check skips the dead glob test
+GATE_DRIFT=""
+
+# --since=<rev>: the default form's committed range; DOCS_SINCE_REV names its base commit
+GATE_SINCE=""
+for gate_a
+do
+    case "$gate_a" in
+        --since=*)
+            if [ "$#" -ne 1 ]; then
+                echo "ctx docs gate: --since=<rev> takes no other argument (not --stdin, --drift, or --test-matrix)" >&2
+                exit 1
+            fi
+            GATE_SINCE=${gate_a#--since=}
+            if [ -z "$GATE_SINCE" ]; then
+                echo "ctx docs gate: --since needs a revision (--since=<rev>)" >&2
+                exit 1
+            fi
+            docs_since_rev "$GATE_SINCE" || exit 1
+            set --
+            ;;
+    esac
+done
+
+# Function to aggregate git changes across workspace and product repos; under --since the
+# workspace root's half runs from DOCS_SINCE_REV to the working tree and a notice names the
+# child repositories, which keep their working delta. Every git call runs with
+# core.quotePath=false, so a non-ASCII path arrives as its bytes; a path git still quotes
+# (a quote, a backslash, a control character) is decoded or named by docs_delta_decode
+aggregate_git_changes() {
+    # 1. Parent workspace root changes; its untracked files carry no corpus doc
+    (
+        cd "$WORKSPACE_ROOT"
+        if [ -n "$DOCS_SINCE_REV" ]; then
+            git -c core.quotePath=false diff --name-status "$DOCS_SINCE_REV" 2>/dev/null || true
+        else
+            git -c core.quotePath=false diff --name-status 2>/dev/null || true
+            git -c core.quotePath=false diff --name-status --cached 2>/dev/null || true
+        fi
+        git -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null | docs_untracked_half
+    ) | docs_delta_decode
+
+    # 2. The child repositories docs_children lists, each under its prefix
+    children=""
+    gate_children=$(docs_children)
+    while IFS= read -r pfx; do
+        [ -n "$pfx" ] || continue
+        children="${children:+$children, }$pfx"
+        (
+            cd "$WORKSPACE_ROOT/$pfx"
+            {
+                git -c core.quotePath=false diff --name-status 2>/dev/null || true
+                git -c core.quotePath=false diff --name-status --cached 2>/dev/null || true
+                git -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null | while IFS= read -r f; do
+                    [ -n "$f" ] && printf "A\t%s\n" "$f"
+                done
+            } | docs_delta_decode "$pfx/" | while IFS= read -r line; do
+                [ -z "$line" ] && continue
+                case "$line" in
+                    R[0-9]*[[:space:]]*)
+                        stat="${line%%[[:space:]]*}"
+                        rest="${line#*[[:space:]]}"
+                        rest="${rest#"${rest%%[! ]*}"}"
+                        old_f="${rest%%[[:space:]]*}"
+                        new_f="${rest#*[[:space:]]}"
+                        new_f="${new_f#"${new_f%%[! ]*}"}"
+                        printf "%s\t%s/%s\t%s/%s\n" "$stat" "$pfx" "$old_f" "$pfx" "$new_f"
+                        ;;
+                    [A-Z\?]*[[:space:]]*)
+                        stat="${line%%[[:space:]]*}"
+                        f="${line#*[[:space:]]}"
+                        f="${f#"${f%%[! ]*}"}"
+                        printf "%s\t%s/%s\n" "$stat" "$pfx" "$f"
+                        ;;
+                    *)
+                        printf "M\t%s/%s\n" "$pfx" "$line"
+                        ;;
+                esac
+            done
+        )
+    done <<EOF
+$gate_children
+EOF
+    if [ -n "$DOCS_SINCE_REV" ] && [ -n "$children" ]; then
+        printf "[GATE NOTICE] --since=%s reaches the workspace root's repository only; the child repositories (%s) keep their working delta\n" "$GATE_SINCE" "$children" >&2
+    fi
+}
+
+# The notices that name the delta's limits, on stderr after the staged delta: an empty
+# delta proves nothing (a clean tree, or an empty range), a --since range over a corpus git
+# does not track (ignored or not, every corpus a store driver holds) carries no corpus line,
+# and a path the decode left out is named
+gate_notices() {
+    if docs_delta_empty; then
+        if [ -n "$GATE_SINCE" ]; then
+            printf "[GATE NOTICE] the delta since %s is empty: the check has nothing to prove\n" "$GATE_SINCE" >&2
+        else
+            printf "[GATE NOTICE] the delta is empty (a clean tree): the check proves nothing about coverage or freshness; prove a committed range with ctx docs gate --since=<rev>\n" >&2
+        fi
+    fi
+    if [ -n "$GATE_SINCE" ]; then
+        docs_corpus_untracked
+        if [ "$DOCS_UNTRACKED" -gt 0 ]; then
+            printf "[GATE NOTICE] the corpus is untracked here (%s of %s docs not tracked by git): no corpus line rides the delta, so a changed file whose claimants are all untracked reads UNTRACKED CLAIMANT, its freshness process-owned through the docs-drift flow\n" "$DOCS_UNTRACKED" "$DOCS_NDOCS" >&2
+        fi
+    fi
+    docs_delta_unread "[GATE NOTICE]"
+    return 0
+}
+
+# Function to aggregate remote drift changes (HEAD...origin/main, the
+# merge-base incoming delta) across product repos; the flat topologies (single
+# repository, standalone, monorepo) carry the product repository at the
+# workspace root itself, which docs_children root lists as .
+aggregate_remote_drift_changes() {
+    gate_children=$(docs_children root)
+    while IFS= read -r pfx; do
+        [ -n "$pfx" ] || continue
+        pdir="$WORKSPACE_ROOT/$pfx"
+        if [ "$pfx" = . ]; then
+            pdir="$WORKSPACE_ROOT"
+            pfx=""
+        fi
+        (
+            cd "$pdir"
+            remote_ref="origin/main"
+            if ! git rev-parse --verify "$remote_ref" >/dev/null 2>&1; then
+                remote_ref="origin/master"
+            fi
+            if git rev-parse --verify "$remote_ref" >/dev/null 2>&1; then
+                git -c core.quotePath=false diff --name-status "HEAD...$remote_ref" 2>/dev/null || true
+            fi
+        ) | docs_delta_decode "${pfx:+$pfx/}" | while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            case "$line" in
+                R[0-9]*[[:space:]]*)
+                    stat="${line%%[[:space:]]*}"
+                    rest="${line#*[[:space:]]}"
+                    rest="${rest#"${rest%%[! ]*}"}"
+                    old_f="${rest%%[[:space:]]*}"
+                    new_f="${rest#*[[:space:]]}"
+                    new_f="${new_f#"${new_f%%[! ]*}"}"
+                    printf "%s\t%s\t%s\n" "$stat" "${pfx:+$pfx/}$old_f" "${pfx:+$pfx/}$new_f"
+                    ;;
+                [A-Z\?]*[[:space:]]*)
+                    stat="${line%%[[:space:]]*}"
+                    f="${line#*[[:space:]]}"
+                    f="${f#"${f%%[! ]*}"}"
+                    printf "%s\t%s\n" "$stat" "${pfx:+$pfx/}$f"
+                    ;;
+                *)
+                    printf "M\t%s\n" "${pfx:+$pfx/}$line"
+                    ;;
+            esac
+        done
+    done <<EOF
+$gate_children
+EOF
+}
+
+# Function to check and print branch and remote drift warnings to stderr; the flat
+# topologies carry the product repository at the workspace root itself, which
+# docs_children root lists as ., so it is warned about too
+check_drift_warnings() {
+    drift_found=0
+    gate_children=$(docs_children root)
+    while IFS= read -r pfx; do
+        [ -n "$pfx" ] || continue
+        pdir="$WORKSPACE_ROOT/$pfx"
+        if [ "$pfx" = . ]; then
+            pdir="$WORKSPACE_ROOT"
+        fi
+        repo_name="${pdir##*/}"
+        branch=$(git -C "$pdir" branch --show-current 2>/dev/null || echo "")
+        if [ -n "$branch" ] && [ "$branch" != "main" ] && [ "$branch" != "master" ]; then
+            printf "[DRIFT WARNING] %s is on branch '%s' (not main)\n" "$repo_name" "$branch" >&2
+            drift_found=1
+        fi
+        remote_ref="origin/main"
+        if ! git -C "$pdir" rev-parse --verify "$remote_ref" >/dev/null 2>&1; then
+            remote_ref="origin/master"
+        fi
+        if git -C "$pdir" rev-parse --verify "$remote_ref" >/dev/null 2>&1; then
+            behind=$(git -C "$pdir" rev-list --count "HEAD..$remote_ref" 2>/dev/null || echo 0)
+            if [ "$behind" -gt 0 ]; then
+                printf "[DRIFT WARNING] %s is %s commit(s) behind %s\n" "$repo_name" "$behind" "$remote_ref" >&2
+                drift_found=1
+            fi
+        fi
+    done <<EOF
+$gate_children
+EOF
+    if [ "$drift_found" -eq 1 ]; then
+        printf "[DRIFT NOTICE] Run 'ctx docs gate --drift' to evaluate remote incoming changes against docs.\n\n" >&2
+    fi
+}
+
+# The corpus the audit and the check read: the whole corpus read once from the storage
+# layer through the configured driver into the module's scratch before any pipeline (so the
+# scratch and its cleanup stay with this shell), and the corpus's declared folder
+# (docs_corpus_root); an empty corpus, a driver without the store, or roots the storage core
+# cannot list refuses
+prepare_corpus() {
+    if docs_corpus; then
+        docs_corpus_root || exit $?
+        return 0
+    else
+        pc_rc=$?
+    fi
+    [ "$DOCS_ERR" = empty ] && echo "ctx docs gate: the corpus is empty" >&2
+    exit "$pc_rc"
+}
+
+# run_engine_over_corpus <awk programs and options>: the engine over every materialized doc,
+# whose paths are the logical addresses docs/<repo>/<slug>.md
+run_engine_over_corpus() {
+    while IFS= read -r doc_path; do
+        set -- "$@" "$doc_path"
+    done < "$DOCS_PATHS"
+    docs_engine_run awk "$@"
+}
+
+# Run syntax/integrity audit across all typed documentation
+run_audit() {
+    docs_template || exit $?
+    run_engine_over_corpus -f "$AWK_AUDIT"
+}
+
+# Run coverage, freshness, and dead sources check on the staged delta (docs_delta_stage),
+# read by name with the shebang list and the dead glob universe drawn from it (--drift,
+# whose incoming tree is not listed, skips the universe with a notice); GATE_LOGICAL 1 lets
+# a doc ride at its logical address (the caller's --stdin list), 0 only at its path under
+# the declared folder (the deltas the gate builds from git)
+GATE_LOGICAL=0
+run_gate_check() {
+    docs_delta_shebangs
+    docs_delta_universe "[GATE NOTICE]" ${GATE_DRIFT:+skip}
+    run_engine_over_corpus -f "$AWK_GLOB" -f "$AWK_CHECK" -v "$DOCS_DELTA_ARG" -v "corpus_root=$DOCS_CORPUS_ROOT" -v "logical_rides=$GATE_LOGICAL"
+}
+
+# Self-planted test matrix: builds its own fixture corpus in the verb's scratch
+# (docs_scratch: inside the per-verb root when dispatched, removed on exit),
+# plants a local repository inside it for the claimant trackedness probe, then
+# exercises the check over the eight scenarios with the shebang and universe
+# lists cleared, so an inherited one never reaches the engine. No external
+# paths, no writes outside the fixture directory.
+run_test_matrix() {
+    docs_scratch || return 1
+    DOCS_SHEBANG_LIST=""
+    DOCS_UNIVERSE_LIST=""
+    export DOCS_SHEBANG_LIST DOCS_UNIVERSE_LIST
+    FIXTURE_DIR="$DOCS_SCRATCH/matrix"
+    mkdir -p "$FIXTURE_DIR/docs/demo"
+
+    cat > "$FIXTURE_DIR/docs/demo/widgets.md" <<'FIXTURE'
+@doc capability widgets
+  repo: demo
+  description: "Widget catalog and rendering."
+  sources: [src/widgets/*.cs]
+FIXTURE
+
+    cat > "$FIXTURE_DIR/docs/demo/platform.md" <<'FIXTURE'
+@doc structural platform
+  repo: demo
+  description: "Shared platform services."
+  sources: [src/widgets/Widget.cs]
+FIXTURE
+
+    command -v git >/dev/null 2>&1 || {
+        echo "ctx docs gate: the matrix needs git for the claimant trackedness probe" >&2
+        return 1
+    }
+    git -C "$FIXTURE_DIR" init -q
+    git -C "$FIXTURE_DIR" add docs/demo/widgets.md docs/demo/platform.md
+
+    echo "================================================================="
+    echo "  CLOSE GATE TEST MATRIX: 8 SCENARIOS (self-planted fixtures)"
+    echo "================================================================="
+    ALL_PASSED=1
+
+    run_case() {
+        name="$1"
+        expected="$2"
+        input="$3"
+        code=0
+        out="$(printf '%s' "$input" | (cd "$FIXTURE_DIR" && awk -f "$AWK_GLOB" -f "$AWK_CHECK" docs/demo/*.md) 2>&1)" || code=$?
+        echo ""
+        echo "[$name]"
+        echo "$out"
+        if [ "$code" -eq "$expected" ]; then
+            echo "--> RESULT: PASS (exit code $code, matches expected $expected)"
+        else
+            echo "--> RESULT: FAIL (exit code $code, expected $expected)"
+            ALL_PASSED=0
+        fi
+    }
+
+    run_case "SCENARIO 1: Clean tree / no changes" 0 ""
+
+    run_case "SCENARIO 2: Valid edit (code changed and its doc updated)" 0 "M	projects/demo/src/widgets/Widget.cs
+docs/demo/widgets.md"
+
+    run_case "SCENARIO 3: Completeness violation (uncovered code file created)" 1 "A	projects/demo/src/loose/Unknown.cs"
+
+    run_case "SCENARIO 4: Freshness violation (code modified without doc update)" 1 "M	projects/demo/src/widgets/Widget.cs"
+
+    run_case "SCENARIO 5: Multi-claimant doc update (claimed by 2 docs, one updated)" 0 "M	projects/demo/src/widgets/Widget.cs
+docs/demo/platform.md"
+
+    run_case "SCENARIO 6: Deleted code file with doc update (cleaned sources)" 0 "D	projects/demo/src/widgets/OldWidget.cs
+docs/demo/widgets.md"
+
+    run_case "SCENARIO 7: Deleted code file without doc update" 1 "D	projects/demo/src/widgets/Widget.cs"
+
+    run_case "SCENARIO 8: Newly counted extension (an uncovered Python file)" 1 "A	projects/demo/src/tools/report.py"
+
+    echo ""
+    echo "================================================================="
+    if [ "$ALL_PASSED" -eq 1 ]; then
+        echo "  TEST MATRIX VERDICT: ALL 8 SCENARIOS PASSED"
+        echo "================================================================="
+        return 0
+    else
+        echo "  TEST MATRIX VERDICT: SOME SCENARIOS FAILED"
+        echo "================================================================="
+        return 1
+    fi
+}
+
+# Main dispatch
+if [ "$1" = "--test-matrix" ] || [ "$1" = "--test-all" ]; then
+    run_test_matrix
+    exit $?
+fi
+
+if [ "$1" = "-" ] || [ "$1" = "--stdin" ]; then
+    if [ -t 0 ]; then
+        echo "ctx docs gate: --stdin specified but standard input is a terminal (no piped input)." >&2
+        exit 1
+    fi
+    prepare_corpus
+    run_audit
+    docs_delta_decode | docs_delta_stage
+    docs_delta_unread "[GATE NOTICE]"
+    GATE_LOGICAL=1
+    run_gate_check
+elif [ "$1" = "--drift" ]; then
+    GATE_DRIFT=1
+    prepare_corpus
+    run_audit
+    aggregate_remote_drift_changes | sort -u | docs_delta_stage
+    docs_delta_unread "[GATE NOTICE]"
+    run_gate_check
+elif [ -z "$1" ]; then
+    prepare_corpus
+    run_audit
+    check_drift_warnings
+    aggregate_git_changes | sort -u | docs_delta_stage
+    gate_notices
+    run_gate_check
+else
+    echo "ctx docs gate: unknown argument: $1" >&2
+    echo "Usage: ctx docs gate [--since=<rev> | --drift | --stdin | --test-matrix]" >&2
+    echo "help: ctx docs help gate" >&2
+    exit 1
+fi

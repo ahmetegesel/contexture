@@ -1,0 +1,5 @@
+package starter-rhythms
+version 1.1.2
+kind feature
+file rw-r--r-- 2628549297:767 .contexture/extensions/rhythms/debug.md
+file rw-r--r-- 2213312898:1411 .contexture/extensions/rhythms/work.md

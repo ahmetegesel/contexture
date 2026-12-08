@@ -1,0 +1,5 @@
+extension.docs-discipline: docs-discipline
+extension.ast-doc-graph: ast-doc-graph
+extension.git: git
+extension.starter-rhythms: starter-rhythms
+extension.toolchain-filters: toolchain-filters

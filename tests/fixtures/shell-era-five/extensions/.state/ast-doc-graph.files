@@ -1,0 +1,20 @@
+package ast-doc-graph
+version 1.6.4
+kind feature
+module ast-doc-graph ast-doc-graph
+file rw-r--r-- 2328425134:14074 .contexture/extensions/modules/ast-doc-graph/README.md
+file rwxr-xr-x 108145976:21802 .contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index
+file rwxr-xr-x 3193393757:34356 .contexture/extensions/modules/ast-doc-graph/bin/graph-query
+file rwxr-xr-x 125801142:1822 .contexture/extensions/modules/ast-doc-graph/extractors/docs/extract-docs.sh
+file rw-r--r-- 438063413:27428 .contexture/extensions/modules/ast-doc-graph/extractors/docs/extract-docs.ts
+file rwxr-xr-x 230058146:1814 .contexture/extensions/modules/ast-doc-graph/extractors/ts/extract-ts.sh
+file rw-r--r-- 1619427598:21924 .contexture/extensions/modules/ast-doc-graph/extractors/ts/extract-ts.ts
+file rw-r--r-- 1081294352:2075 .contexture/extensions/modules/ast-doc-graph/help/index
+file rw-r--r-- 3536630589:1928 .contexture/extensions/modules/ast-doc-graph/help/query
+file rwxr-xr-x 2155956686:1306 .contexture/extensions/modules/ast-doc-graph/loader/index-graph.sh
+file rw-r--r-- 2561136402:55037 .contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts
+file rw-r--r-- 1197257578:552 .contexture/extensions/modules/ast-doc-graph/module
+file rw-r--r-- 2254160268:6623 .contexture/extensions/modules/ast-doc-graph/schema.sql
+file rwxr-xr-x 801023462:97 .contexture/extensions/modules/ast-doc-graph/scripts/index
+file rwxr-xr-x 1595513831:95 .contexture/extensions/modules/ast-doc-graph/scripts/query
+file rw-r--r-- 1260227722:37985 .contexture/extensions/modules/ast-doc-graph/spec.md

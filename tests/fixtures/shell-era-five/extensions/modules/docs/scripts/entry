@@ -1,0 +1,14 @@
+#!/bin/sh
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$dir/docs-io.sh"
+docs_io_init "$dir" entry
+DOCS_FLAGS="--<field>= --add-<field>= --remove-<field>= --unset= --stdin= --id= --after= --first --remove --dry-run"
+docs_parse "after first remove id stdin dry-run" 1 "$@" || exit $?
+if [ "$DOCS_NP" -lt 3 ] || [ "$DOCS_NP" -gt 4 ]; then
+  echo "Usage: ctx docs entry <repo> <slug> <block> [<key>] [--<field>=<value>]... [--after=<key> | --first] [--remove]" >&2
+  exit 1
+fi
+docs_stdin_value || exit $?
+EDIT_BLOCK=$DOCS_P3
+EDIT_KEY=${DOCS_P4:-}
+docs_edit entry "$DOCS_P1" "$DOCS_P2"

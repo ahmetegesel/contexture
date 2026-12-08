@@ -1,0 +1,7 @@
+#!/bin/sh
+[ -n "${CTX_UNIT:-}" ] || exit 0
+[ -x "${CTX_BIN:-}" ] || exit 0
+m=${0%/*}
+m=${m%/*}
+m=${m##*/}
+exec "$CTX_BIN" "$m" nudge "$CTX_UNIT"

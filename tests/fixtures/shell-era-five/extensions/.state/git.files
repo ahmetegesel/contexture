@@ -1,0 +1,7 @@
+package git
+version 1.1.2
+kind feature
+module git git
+file rw-r--r-- 2679420480:923 .contexture/extensions/modules/git/laws
+file rw-r--r-- 2336708613:410 .contexture/extensions/modules/git/module
+law .contexture/extensions/modules/git/laws

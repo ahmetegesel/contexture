@@ -31,6 +31,8 @@ export const SHIPPED: readonly string[] = [
 // twin for CI, which carries the tags but no 16 MB platform archive.
 const ARCHIVED: readonly string[] = ['base/AGENTS.md', 'base/.contexture', 'extensions'];
 
+const WINDOWS = process.platform === 'win32';
+
 const TRIPLES: Record<string, string> = {
   'darwin-arm64': 'aarch64-apple-darwin',
   'darwin-x64': 'x86_64-apple-darwin',
@@ -139,9 +141,23 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
   rmSync(join(sb, 'extensions'), { recursive: true, force: true });
   writeFileSync(join(sb, '.contexture/config'), '');
   plantShellTools(sb);
-  for (const name of SHIPPED) {
-    const r = await exec(CTX, ['extension', 'install', name], { cwd: sb });
-    if (r.code !== 0) throw new Error(`shell-era install ${name}: ${r.stderr}`);
+  if (WINDOWS) {
+    // the five installed shape is staged from the committed fixture, never installed: their
+    // declared needs (sh, awk, bash, sqlite3) are absent or out of scope on the Windows runner,
+    // and the format 0 step's Windows branch removes them with their data kept and named, which
+    // is the branch under test
+    cpSync(join(ROOT, 'tests/fixtures/shell-era-five/extensions'), join(sb, '.contexture/extensions'), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(sb, '.contexture/config'),
+      readFileSync(join(ROOT, 'tests/fixtures/shell-era-five/config'), 'utf8'),
+    );
+  } else {
+    for (const name of SHIPPED) {
+      const r = await exec(CTX, ['extension', 'install', name], { cwd: sb });
+      if (r.code !== 0) throw new Error(`shell-era install ${name}: ${r.stderr}`);
+    }
   }
   return sb;
 }
