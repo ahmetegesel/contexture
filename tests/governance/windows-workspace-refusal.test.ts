@@ -3,36 +3,42 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 
-// The Windows workspace half ships in two phases: ctx migrate leaves this refusal with the
-// migrate phase, ctx init with the init phase. A remaining shipped refusal may not promise the
-// release: the promise class is what the plants below forbid, not only the bytes one earlier
-// text happened to use.
+// The Windows workspace phase runs ctx init and ctx migrate on Windows, and the guides name the
+// act. A shipped refusal may not promise a future release: the promise class is what the check
+// below forbids, not only the bytes one earlier text happened to use.
 const source = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
 
 // a forward promise of a release: either shape the shipped text used, at any version
 const PROMISE = /lands in v\d|wait(?:s|ing)? for v\d|in-drawer ctx/;
 
-const REFUSALS = [
-  ['base/crates/engine/src/init.rs', 'ctx init on Windows is the Windows workspace follow-up after v0.91.0'],
+// the shipped sites a refusal once carried: no promise class survives in them
+const PROMISE_FREE = [
+  'base/crates/engine/src/init.rs',
+  'base/crates/engine/src/migrate.rs',
+  'base/crates/engine/src/lib.rs',
+  'base/crates/record/src/lib.rs',
 ] as const;
 
-// the record crate is not a shipped site of this refusal, but an earlier brief placed the third
-// site there by mistake, so the negative reads it too
-const PROMISE_FREE = ['base/crates/record/src/lib.rs'] as const;
+// the guides that must name the now-supported act, each by the sentence it carries
+const GUIDES: readonly [string, string][] = [
+  ['docs/adoption.md', '`ctx init` and `ctx migrate` run on Windows'],
+  ['docs/the-engine.md', 'On Windows `ctx init` and `ctx migrate` run the same steps'],
+  ['base/.contexture/ONBOARDING.md', 'This release runs ctx init and ctx migrate on Windows'],
+];
 
 describe('the Windows workspace refusals', () => {
-  it('name the follow-up after v0.91.0, never a promise of it', () => {
-    for (const [path, phrase] of REFUSALS) {
+  it('name no promise of a release, and the guides name ctx init and ctx migrate running on Windows', () => {
+    for (const path of PROMISE_FREE) expect(source(path), path).not.toMatch(PROMISE);
+    for (const [path, phrase] of GUIDES) {
       const body = source(path);
       expect(body, path).toContain(phrase);
       expect(body, path).not.toMatch(PROMISE);
     }
-    for (const path of PROMISE_FREE) expect(source(path), path).not.toMatch(PROMISE);
   });
 
-  it('the release smoke names the same follow-up instead of waiting for v0.91.0', () => {
+  it('the release smoke names the hosted vitest rows instead of waiting for a release', () => {
     const smoke = source('tests/support/smoke-archive.ts');
-    expect(smoke).toContain('the Windows workspace follow-up after v0.91.0');
+    expect(smoke).toContain('the workspace half runs in the hosted Windows vitest rows');
     expect(smoke).not.toMatch(PROMISE);
   });
 });
