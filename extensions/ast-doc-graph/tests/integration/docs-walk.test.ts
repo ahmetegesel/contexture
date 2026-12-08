@@ -27,6 +27,17 @@ describe('the docs walk', { concurrent: true }, () => {
     expect(rules(readStore(repo)).filter((rule) => rule.doc_id === 'doc:orders:order-flow').length).toBe(2);
   });
 
+  it('[ast-doc-graph-r1] a walked markdown with no doc is not stamped, a named departure: inside a covered folder a later delta re-reads it', async () => {
+    const repo = miniRepo('walk-plain-doc');
+    writeFileSync(join(repo, 'docs/orders/plain.md'), '# just notes\n');
+    const full = await index(repo, ['--clean']);
+    expect(full.code, full.stderr).toBe(0);
+    expect(indexed(readStore(repo))['docs/orders/plain.md']).toBeUndefined();
+    const delta = await index(repo, ['--delta']);
+    expect(delta.code, delta.stderr).toBe(0);
+    expect(delta.stdout.split('\n')).toContain('    docs/orders/plain.md');
+  });
+
   it('[ast-doc-graph-r2] a repository with no docs folder walks its root outside the exclusion folders, so no node_modules or tests markdown is read or recorded', async () => {
     const repo = sandbox('walk-root');
     writeConfiguration(repo);

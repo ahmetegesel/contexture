@@ -56,6 +56,9 @@ fn the_store_round_trips_every_field() {
     assert_eq!(loaded, graph);
     assert_eq!(loaded.format, graph::FORMAT);
     assert!(!dir
+        .join(format!("graph.json.tmp.{}", std::process::id()))
+        .exists());
+    assert!(!dir
         .join(format!("graph.tmp.{}", std::process::id()))
         .exists());
 }
@@ -262,23 +265,33 @@ fn the_loader_fields_round_trip_and_an_older_store_reads_empty() {
 }
 
 /// A killed write leaves its sibling temporary; the next write sweeps the old
-/// one and never touches a fresh one.
+/// one and never touches a fresh one. The writer's current shape and the pre-fix
+/// `graph.tmp.<pid>` shape both go, while a lookalike that does not end in a pid
+/// stays.
 #[test]
 fn a_stale_temporary_is_swept_and_a_fresh_one_kept() {
     let dir = scratch("stale-temp");
     let path = dir.join("graph.json");
     let stale = dir.join("graph.json.tmp.999999");
     let fresh = dir.join("graph.json.tmp.999998");
+    let legacy = dir.join("graph.tmp.999997");
+    let lookalike = dir.join("graph.json.tmp.notes");
     std::fs::write(&stale, "old").expect("plant the stale temp");
     std::fs::write(&fresh, "new").expect("plant the fresh temp");
+    std::fs::write(&legacy, "old").expect("plant the legacy temp");
+    std::fs::write(&lookalike, "keep").expect("plant the lookalike");
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
-    std::fs::File::options()
-        .write(true)
-        .open(&stale)
-        .expect("open the stale temp")
-        .set_modified(old)
-        .expect("age the stale temp");
+    for file in [&stale, &legacy, &lookalike] {
+        std::fs::File::options()
+            .write(true)
+            .open(file)
+            .expect("open the aged file")
+            .set_modified(old)
+            .expect("age the file");
+    }
     write(&sample_graph("addOne"), &path).expect("write the store");
-    assert!(!stale.exists(), "a stale temporary is swept");
+    assert!(!stale.exists(), "a stale current-shape temporary is swept");
+    assert!(!legacy.exists(), "a stale pre-fix temporary is swept");
     assert!(fresh.exists(), "a fresh temporary is kept");
+    assert!(lookalike.exists(), "a lookalike without a pid is kept");
 }

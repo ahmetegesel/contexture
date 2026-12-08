@@ -4,12 +4,13 @@
 //! the repository root; `--db` and `GRAPH_DB` override it. The store is derived
 //! from the sources and is always rebuildable.
 //!
-//! A write goes to a sibling temporary file, is synced, and is moved into place
-//! with the platform's replace: a rename on Unix, `MoveFileExW` with
-//! `MOVEFILE_REPLACE_EXISTING` on Windows. A failed write leaves the previous
-//! store intact and a reader never sees a partial file. The parent folder is
-//! synced after the replace on Unix, so a completed write survives a crash; the
-//! store is derived, so even a lost rename costs only a rebuild.
+//! A write goes to a sibling temporary file named `<store>.tmp.<pid>`, is
+//! synced, and is moved into place with the platform's replace: a rename on
+//! Unix, `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING` on Windows. A failed
+//! write leaves the previous store intact and a reader never sees a partial
+//! file. The parent folder is synced after the replace on Unix, so a completed
+//! write survives a crash; the store is derived, so even a lost rename costs
+//! only a rebuild.
 
 use std::fmt;
 use std::fs;
@@ -77,7 +78,7 @@ pub fn write(graph: &Graph, path: &Path) -> Result<(), StoreError> {
         path: path.to_path_buf(),
         error,
     })?;
-    let temporary = path.with_extension(format!("tmp.{}", std::process::id()));
+    let temporary = temporary_path(path);
     {
         let mut file = fs::File::create(&temporary).map_err(|error| StoreError::Io {
             path: temporary.clone(),
@@ -109,21 +110,52 @@ pub fn write(graph: &Graph, path: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// The sibling temporary a write stages: `<store>.tmp.<pid>`, the name the
+/// stale sweep and the crash story name. `with_extension` would replace the
+/// store's own extension instead, leaving a `graph.tmp.<pid>` the sweep never
+/// matched.
+fn temporary_path(path: &Path) -> PathBuf {
+    match path.file_name() {
+        Some(name) => path.with_file_name(format!(
+            "{}.tmp.{}",
+            name.to_string_lossy(),
+            std::process::id()
+        )),
+        None => path.with_extension(format!("tmp.{}", std::process::id())),
+    }
+}
+
 /// A killed write leaves its sibling temporary behind; the next write removes
 /// the ones older than an hour, so a crash leaves one stray file at most and
 /// never a permanent one. A concurrent writer's fresh temp is never touched.
+/// Both the current `<store>.tmp.<pid>` shape and the pre-fix `graph.tmp.<pid>`
+/// shape a killed old writer left are swept; an unrelated name that merely
+/// starts with the prefix and does not end in a pid is kept.
 const STALE_TEMP_AGE: std::time::Duration = std::time::Duration::from_secs(3600);
 
 fn sweep_stale_temps(path: &Path) {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return;
     };
-    let prefix = format!("{}.tmp.", name.to_string_lossy());
+    let name = name.to_string_lossy();
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let prefixes = [format!("{name}.tmp."), format!("{stem}.tmp.")];
     let Ok(entries) = fs::read_dir(parent) else {
         return;
     };
     for entry in entries.flatten() {
-        if !entry.file_name().to_string_lossy().starts_with(&prefix) {
+        let file_name = entry.file_name();
+        let file_name = file_name.to_string_lossy();
+        let Some(pid) = prefixes
+            .iter()
+            .find_map(|prefix| file_name.strip_prefix(prefix))
+        else {
+            continue;
+        };
+        if pid.is_empty() || !pid.chars().all(|character| character.is_ascii_digit()) {
             continue;
         }
         let Ok(modified) = entry.metadata().and_then(|metadata| metadata.modified()) else {
@@ -225,4 +257,21 @@ pub fn read(path: &Path) -> Result<Graph, StoreError> {
         error,
     })?;
     Ok(graph)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::temporary_path;
+    use std::path::Path;
+
+    #[test]
+    fn the_write_temporary_keeps_the_store_name_and_ends_in_the_pid() {
+        let path = Path::new("store/graph.json");
+        let temporary = temporary_path(path);
+        assert_eq!(temporary.parent(), Some(Path::new("store")));
+        assert_eq!(
+            temporary.file_name().unwrap().to_string_lossy(),
+            format!("graph.json.tmp.{}", std::process::id())
+        );
+    }
 }

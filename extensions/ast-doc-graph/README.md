@@ -118,9 +118,11 @@ with mode `read`. A delta compares the hash form, so a corpus edit counts as
 dirty even under a store driver, and a doc the read verb no longer returns
 leaves the graph. With no docs module installed, the repository's `docs/` folder,
 else the repository root outside the exclusion folders, is walked as files and
-each file's own mtime and hash are recorded, mode `walk`. A child repository of
-a drawer indexes the drawer's corpus at the logical addresses, its own code
-beside it.
+each doc file's own mtime and hash are recorded, mode `walk`; a walked markdown
+that parses to no doc is not stamped, and one inside a covered folder reads as
+added on each delta, a named departure for the release sweep. A child
+repository of a drawer indexes the drawer's corpus at the logical addresses, its
+own code beside it.
 
 ## query
 

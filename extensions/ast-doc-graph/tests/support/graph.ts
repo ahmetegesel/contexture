@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync, utimesSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { CTX } from '@support/ctx';
 import { exec, type Run } from '@support/exec';
@@ -17,14 +17,42 @@ export const STORE = (repo: string): string => join(repo, '.contexture/cache/ast
 let built: string | null = null;
 
 const sleep = (milliseconds: number): void => {
-  spawnSync(process.execPath, ['-e', `setTimeout(() => {}, ${milliseconds})`], { stdio: 'ignore' });
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 };
 
 /**
+ * Whether the build lock's owner is gone: a pid no longer alive, or a pid-less lock aged past
+ * ten minutes. A live pid and EPERM read as a live holder, and so does a fresh pid-less folder
+ * whose owner has not written its pid yet.
+ */
+function lockIsStale(lock: string): boolean {
+  try {
+    const pid = Number(readFileSync(join(lock, 'pid'), 'utf8').trim());
+    if (Number.isInteger(pid) && pid > 0) {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === 'ESRCH';
+      }
+    }
+  } catch {
+    // The holder may not have written its pid yet.
+  }
+  try {
+    return Date.now() - statSync(lock).mtimeMs > 10 * 60_000;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The crate's debug binary. The shipped extension carries a release binary per triple; the
- * tests exercise the same program. The vitest project runs one fork per file, so the build is
- * serialized by an atomic folder lock and each process runs its own copy: a concurrent cargo
- * build can replace the shared path under a running test otherwise.
+ * tests exercise the same program. The vitest project runs one fork per file, so the build and
+ * the copy are serialized by a folder lock: every process runs cargo's freshness check and
+ * copies the shared binary while it holds the lock, so a waiter never copies a binary another
+ * process is replacing, and a source change always rebuilds before a test runs. A lock left by
+ * a killed run is cleared by its dead pid, or by age when it has no pid.
  */
 export function binary(): string {
   if (built) return built;
@@ -33,32 +61,40 @@ export function binary(): string {
   mkdirSync(target, { recursive: true });
   const lock = join(CRATE, 'target', '.ast-doc-graph-build-lock');
   let owns = false;
-  for (let attempt = 0; attempt < 600; attempt += 1) {
+  for (let attempt = 0; attempt < 3600; attempt += 1) {
     try {
       mkdirSync(lock);
+      writeFileSync(join(lock, 'pid'), String(process.pid));
       owns = true;
       break;
     } catch {
-      if (existsSync(shared) && attempt >= 2) break;
+      if (lockIsStale(lock)) {
+        try {
+          rmSync(lock, { recursive: true, force: true });
+        } catch {
+          // another waiter cleared it first
+        }
+        continue;
+      }
       sleep(50);
     }
   }
+  if (!owns) throw new Error('the ast-doc-graph build lock was not released within 180 s');
+  let privateCopy = '';
   try {
-    if (owns || !existsSync(shared)) {
-      const r = spawnSync('cargo', ['build', '--quiet', '--locked', '--manifest-path', join(CRATE, 'Cargo.toml')], {
-        cwd: ROOT,
-        encoding: 'utf8',
-      });
-      if (r.error || r.status !== 0) throw new Error(`the ast-doc-graph crate did not build: ${r.error ?? r.stderr}`);
-    }
+    const r = spawnSync('cargo', ['build', '--quiet', '--locked', '--manifest-path', join(CRATE, 'Cargo.toml')], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    if (r.error || r.status !== 0) throw new Error(`the ast-doc-graph crate did not build: ${r.error ?? r.stderr}`);
+    privateCopy = join(target, `ast-doc-graph.${process.pid}${EXE}`);
+    copyFileSync(shared, privateCopy);
+    chmodSync(privateCopy, 0o755);
+    built = privateCopy;
   } finally {
-    if (owns) rmSync(lock, { recursive: true, force: true });
+    rmSync(lock, { recursive: true, force: true });
   }
-  const privateCopy = join(target, `ast-doc-graph.${process.pid}${EXE}`);
-  copyFileSync(shared, privateCopy);
-  chmodSync(privateCopy, 0o755);
-  built = privateCopy;
-  return built;
+  return privateCopy;
 }
 
 /** The host's release triple, the key the manifest's binary lines use. */

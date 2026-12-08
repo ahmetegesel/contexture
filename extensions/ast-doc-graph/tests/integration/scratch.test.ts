@@ -82,6 +82,17 @@ describe('the drawer rule and the store folder', { concurrent: true }, () => {
     expect(existsSync(join(cache, 'docs-mount/docs/orders/order-flow.md'))).toBe(true);
   });
 
+  it('[ast-doc-graph-r4] a delta with --cache-dir keeps the read mode corpus under <cache>/docs-mount/docs', async () => {
+    const repo = stage('posix', 'scratch-delta-cache');
+    await installDocs(repo);
+    expect((await index(repo, ['--clean'])).code).toBe(0);
+    const cache = join(repo, 'delta-cache');
+    const r = await index(repo, ['--delta', '--cache-dir', cache, 'docs/orders/order-flow.md']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(existsSync(join(cache, 'docs-mount/docs/orders/order-flow.md'))).toBe(true);
+    expect(listing(join(repo, '.contexture/cache/ast-doc-graph'))).toEqual(['graph.json']);
+  });
+
   it('[ast-doc-graph-r4] a read mode run without --cache-dir removes its mount and leaves only the store', async () => {
     const repo = stage('posix', 'scratch-mount');
     await installDocs(repo);

@@ -2,6 +2,8 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec } from '@support/exec';
+import { sandbox } from '@support/sandbox';
+import { stage } from '@support/stage';
 import { binary, index, miniRepo, readStore, STORE } from '../support/graph';
 
 describe('the shipped index grammar', { concurrent: true }, () => {
@@ -24,6 +26,24 @@ describe('the shipped index grammar', { concurrent: true }, () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toBe('Error: --clean and --delta cannot be used together.\n');
     expect(readFileSync(STORE(repo)).equals(before)).toBe(true);
+  });
+
+  it('[ast-doc-graph-r6, ast-doc-graph-r3, ast-doc-graph-r5] --clean keeps a store outside the refused repository or source root, so the refusal writes nothing', async () => {
+    const cwd = stage('posix', 'surface-clean-refuse-cwd');
+    const bare = sandbox('surface-clean-refuse-bare');
+    const outsideStore = join(sandbox('surface-clean-refuse-store'), 'graph.json');
+    writeFileSync(outsideStore, 'old store\n');
+    const outside = await index(bare, ['--clean', '--db', outsideStore], { cwd });
+    expect(outside.code).toBe(1);
+    expect(outside.stderr).toContain('runs inside a contexture drawer');
+    expect(readFileSync(outsideStore, 'utf8')).toBe('old store\n');
+    const repo = miniRepo('surface-clean-refuse-src');
+    const srcStore = join(sandbox('surface-clean-refuse-src-store'), 'graph.json');
+    writeFileSync(srcStore, 'old store\n');
+    const badSrc = await index(repo, ['--clean', '--db', srcStore, '--src-dir', 'missing']);
+    expect(badSrc.code).toBe(1);
+    expect(badSrc.stderr).toContain('source directory');
+    expect(readFileSync(srcStore, 'utf8')).toBe('old store\n');
   });
 
   it('[ast-doc-graph-r14] help, --help, and -h print the shipped usage rc 0, naming index and query', async () => {

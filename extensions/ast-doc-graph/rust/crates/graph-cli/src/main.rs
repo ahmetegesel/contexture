@@ -116,12 +116,13 @@ fn load_command(args: &[String]) -> ExitCode {
         Ok(options) => options,
         Err(message) => return usage_error(&message),
     };
-    full_command(&options)
+    full_command(&options, false)
 }
 
 /// The shipped `index`: the shell grammar over the one pipeline. A clean full
-/// run removes the store before the load, so a failed load leaves none; a clean
-/// delta is the shell's refusal.
+/// run removes the store after the repository, drawer, source and output checks
+/// and before the load, so a pre-load refusal touches no store and a failed
+/// load leaves none; a clean delta is the shell's refusal.
 fn index(args: &[String]) -> ExitCode {
     if args.len() == 1 && args[0] == "help" {
         println!("{USAGE}");
@@ -135,27 +136,10 @@ fn index(args: &[String]) -> ExitCode {
         eprintln!("Error: --clean and --delta cannot be used together.");
         return ExitCode::from(1);
     }
-    if options.clean {
-        let root = match root(&options) {
-            Ok(root) => root,
-            Err(message) => return usage_error(&message),
-        };
-        let db = options
-            .db
-            .clone()
-            .or_else(environ_db)
-            .unwrap_or_else(|| default_path(&root));
-        if let Err(error) = std::fs::remove_file(&db) {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                eprintln!("ast-doc-graph: {}: {error}", db.display());
-                return ExitCode::from(2);
-            }
-        }
-    }
-    full_command(&options)
+    full_command(&options, options.clean)
 }
 
-fn full_command(options: &Options) -> ExitCode {
+fn full_command(options: &Options, clean: bool) -> ExitCode {
     if options.delta {
         return delta_command(options);
     }
@@ -212,6 +196,14 @@ fn full_command(options: &Options) -> ExitCode {
         Ok(files) => files,
         Err(message) => return usage_error(&message),
     };
+    if clean {
+        if let Err(error) = std::fs::remove_file(&db) {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                eprintln!("ast-doc-graph: {}: {error}", db.display());
+                return ExitCode::from(2);
+            }
+        }
+    }
     let keep_mount = options.mount.is_some() || options.cache_dir.is_some();
     if !keep_mount {
         sweep_stale_mounts(db.parent().unwrap_or_else(|| Path::new(".")));
@@ -357,12 +349,15 @@ fn delta_command(options: &Options) -> ExitCode {
             Err(error) => return usage_error(&format!("{}: {error}", list.display())),
         }
     }
-    let keep_mount = options.mount.is_some();
-    let mount = options.mount.clone().unwrap_or_else(|| {
-        db.parent()
+    let keep_mount = options.mount.is_some() || options.cache_dir.is_some();
+    let mount = match (&options.mount, &options.cache_dir) {
+        (Some(mount), _) => mount.clone(),
+        (None, Some(cache)) => cache.join("docs-mount"),
+        (None, None) => db
+            .parent()
             .unwrap_or_else(|| Path::new("."))
-            .join(format!("mount.{}", std::process::id()))
-    });
+            .join(format!("mount.{}", std::process::id())),
+    };
     let request = DeltaRequest {
         graph,
         root: &root,
@@ -823,7 +818,12 @@ fn sweep_stale_mounts(folder: &Path) {
         return;
     };
     for entry in entries.flatten() {
-        if !entry.file_name().to_string_lossy().starts_with("mount.") {
+        let file_name = entry.file_name();
+        let name = file_name.to_string_lossy();
+        let Some(pid) = name.strip_prefix("mount.") else {
+            continue;
+        };
+        if pid.is_empty() || !pid.chars().all(|character| character.is_ascii_digit()) {
             continue;
         }
         let Ok(modified) = entry.metadata().and_then(|metadata| metadata.modified()) else {
