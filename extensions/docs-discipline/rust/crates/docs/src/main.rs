@@ -7,6 +7,7 @@
 mod audit;
 mod env;
 mod get;
+mod lifecycle;
 mod query;
 mod read;
 mod search;
@@ -19,6 +20,7 @@ fn main() {
     let code = match args.first().map(|a| a.to_string_lossy().into_owned()) {
         Some(verb) if verb == "audit" => audit::run(&args[1..]),
         Some(verb) if verb == "get" => get::run(&args[1..]),
+        Some(verb) if verb == "lifecycle" => lifecycle::run(&args[1..]),
         Some(verb) if verb == "query" => query::run(&args[1..]),
         Some(verb) if verb == "read" => read::run(&args[1..]),
         Some(verb) if verb == "search" => search::run(&args[1..]),

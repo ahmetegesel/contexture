@@ -4,9 +4,12 @@ The docs-discipline extension packages a typed-block documentation corpus that
 agents read before code, a `docs` module whose read verbs index, project,
 read, check, nudge, and gate it and whose write verbs change it block by block, each write schema-checked and audited
 before it is stored, and a close gate that fails when a code change lands
-without its doc update. Everything runs on POSIX awk/sh and the ctx verbs,
-over plain files under posix or inside the store a storage driver
-keeps: no runtime, no network, no vendor glue. Adopt it when agents working in your
+without its doc update. The eight engines and the eighteen verbs run as one
+std-only Rust binary, installed prebuilt for the six release triples and
+declared through the extension's six `# binary:` lines; the only host tool it
+spawns is git, for the change-aware check and gate. The corpus lives over
+plain files under posix or inside the store a storage driver keeps: no
+runtime, no network, no vendor glue. Adopt it when agents working in your
 repositories should consult a corpus instead of rediscovering the codebase by
 grep.
 
@@ -33,24 +36,24 @@ conventions, their summary, and the read command that serves it.
 
 | verb | what it is | engine (private) |
 |---|---|---|
-| `ctx docs query` | the retrieval CLI: index, projection, section, owner (the most specific claimant by the check's own glob rule), rules, pitfalls, edges; `--entry <block>/<key>` prints one entry's raw lines, the key as written or in the encoded form a search row prints; the retired `--search` form refuses naming `ctx docs search` | `docs-query.awk` behind `docs-glob.awk` (`--entry`: `docs-edit.awk`) |
-| `ctx docs search` | the entity search: `"<term>"` by the shared exact rule (a case-insensitive substring of one line), one row per matching entity, every keyed entry its own entity under its encoded key and every other line on the doc's header entity (module, container, type, id, address, snippet, read; the module, the address owner, and the read name the module's installed name, `docs` unless it is installed under an alias, as its install hook and its unit hooks reach its verbs by that name), `--repo=`, `--type=`, `--mode=exact`, `--limit=` (default 20), `--json` answering `{query, mode, total, rows}`; zero hits is rc 0; the word `help` is a query like any other, alone or with arguments after it, as `ctx search` hands it; a query cannot begin with a dash, which reads as a flag and refuses (no end of options marker, a stated limit) | `docs-entity.awk` (the block shapes and keys from the grammar) |
-| `ctx docs get` | one corpus entity whole by its path `<repo>/<slug>/<key>` (an entry's id, `rule/<category>/<rule-slug>`, `<block>/<key>` for another keyed entry, or `header`, every line the header entity owns in file order), its stored lines quotes kept; the read a search row names. The key rides encoded: every ASCII byte outside letters, digits, and `- _ . / : , + @` is written `%XX` in uppercase hex, every other byte kept, so an address is one token and its read runs pasted into a shell unquoted (`ctx docs get workspace/system-map/components/store%20module`); a key spelled as one token with no percent sign also answers that spelling, the address written before the encoding | `docs-entity.awk` (the block shapes and keys from the grammar) |
-| `ctx docs read` | the stored bytes at the logical address: `<repo> <slug>` or `docs/<repo>/<slug>.md` prints exactly the stored doc and nothing else; `--hash` prints one line per selected doc, `docs/<repo>/<slug>.md<TAB><sha256 of the stored bytes>`, selecting the whole corpus, a repo, or one doc; the hash is the storage layer's own fingerprint, so a caller compares freshness without reading the corpus | none (the IO helper) |
-| `ctx docs audit` | the grammar and integrity audit: header, blocks, indentation, rule fields, the pitfall required fields and class/severity enums, symbol-only evidence, duplicate ids | `docs-audit.awk` |
-| `ctx docs check` | the change check: coverage, freshness, and dead sources (a deleted file a header source lists exactly, or a glob that claimed a deleted path and matches no file of the working tree after the delta) over a status-prefixed delta | `docs-check.awk` behind `docs-glob.awk` |
+| `ctx docs query` | the retrieval CLI: index, projection, section, owner (the most specific claimant by the check's own glob rule), rules, pitfalls, edges; `--entry <block>/<key>` prints one entry's raw lines, the key as written or in the encoded form a search row prints; the retired `--search` form refuses naming `ctx docs search` | the binary (the `query` module over `glob` and `edit`) |
+| `ctx docs search` | the entity search: `"<term>"` by the shared exact rule (a case-insensitive substring of one line), one row per matching entity, every keyed entry its own entity under its encoded key and every other line on the doc's header entity (module, container, type, id, address, snippet, read; the module, the address owner, and the read name the module's installed name, `docs` unless it is installed under an alias, as its install hook and its unit hooks reach its verbs by that name), `--repo=`, `--type=`, `--mode=exact`, `--limit=` (default 20), `--json` answering `{query, mode, total, rows}`; zero hits is rc 0; the word `help` is a query like any other, alone or with arguments after it, as `ctx search` hands it; a query cannot begin with a dash, which reads as a flag and refuses (no end of options marker, a stated limit) | the binary (the `entity` module over the grammar) |
+| `ctx docs get` | one corpus entity whole by its path `<repo>/<slug>/<key>` (an entry's id, `rule/<category>/<rule-slug>`, `<block>/<key>` for another keyed entry, or `header`, every line the header entity owns in file order), its stored lines quotes kept; the read a search row names. The key rides encoded: every ASCII byte outside letters, digits, and `- _ . / : , + @` is written `%XX` in uppercase hex, every other byte kept, so an address is one token and its read runs pasted into a shell unquoted (`ctx docs get workspace/system-map/components/store%20module`); a key spelled as one token with no percent sign also answers that spelling, the address written before the encoding | the binary (the `entity` module over the grammar) |
+| `ctx docs read` | the stored bytes at the logical address: `<repo> <slug>` or `docs/<repo>/<slug>.md` prints exactly the stored doc and nothing else; `--hash` prints one line per selected doc, `docs/<repo>/<slug>.md<TAB><sha256 of the stored bytes>`, selecting the whole corpus, a repo, or one doc; the hash is the storage layer's own fingerprint, so a caller compares freshness without reading the corpus | the binary (no engine) |
+| `ctx docs audit` | the grammar and integrity audit: header, blocks, indentation, rule fields, the pitfall required fields and class/severity enums, symbol-only evidence, duplicate ids | the binary (the `audit` module) |
+| `ctx docs check` | the change check: coverage, freshness, and dead sources (a deleted file a header source lists exactly, or a glob that claimed a deleted path and matches no file of the working tree after the delta) over a status-prefixed delta | the binary (the `check` module over `glob` and `delta`) |
 | `ctx docs gate` | the close gate: audit then check over the aggregated working-tree delta (a committed range with `--since=<rev>`, or the incoming remote delta with `--drift`), plus a self-planted eight-scenario matrix | self-contained |
-| `ctx docs nudge` | the task nudge: matched docs, top pitfalls, forced setup targets, and (in the unit form, when the corpus holds `workspace/conventions`) one leading conventions line | `docs-nudge.awk` |
-| `ctx docs new` | a doc holding only its header (first extraction, block by block) | `docs-edit.awk` |
-| `ctx docs write` | a whole doc from stdin (first extraction, or `--replace` for a deliberate rewrite) | `docs-edit.awk` (the checks) |
-| `ctx docs header` | header fields without a read: `--add-source`, `--remove-source` (the UNCOVERED and DEAD SOURCE fixes: a dead exact path or a dead glob removed, or the glob replaced by one that claims the renamed code), keywords, children, description, role, upstream, parent | `docs-edit.awk` |
-| `ctx docs rule` | a `@rule` block by `<category>/<rule-slug>`: add, change fields, remove | `docs-edit.awk` |
-| `ctx docs pitfall` | a `@pitfalls` entry by its repo-unique id: add (id assigned), change, retire | `docs-edit.awk` |
-| `ctx docs entry` | one entry of any list block by its key (an id, a first field's value, `<from>><to>`, `<direction>:<key>`, or `#<N>`, a key also in the encoded form a search row prints): add with `--after` or `--first`, change fields (a component's kind through `--kind`), remove | `docs-edit.awk` |
-| `ctx docs section` | a whole block from stdin: replace, create, or remove (rare) | `docs-edit.awk` |
-| `ctx docs replace` | counted exact replacement over a doc, a repo, or the corpus (sync sweeps; the total must equal `--count`) | `docs-edit.awk` |
-| `ctx docs remove` | a whole doc out of the corpus (`--dry-run` prints the doc it would delete and writes nothing) | none (the IO helper) |
-| `ctx docs ids` | the one-time migration: keyless contract rules and responsibilities gain `<slug>-r-<token>` and `<slug>-o-<token>` ids | `docs-edit.awk` |
+| `ctx docs nudge` | the task nudge: matched docs, top pitfalls, forced setup targets, and (in the unit form, when the corpus holds `workspace/conventions`) one leading conventions line | the binary (the `nudge` module) |
+| `ctx docs new` | a doc holding only its header (first extraction, block by block) | the binary (the `edit` module) |
+| `ctx docs write` | a whole doc from stdin (first extraction, or `--replace` for a deliberate rewrite) | the binary (the `edit` pipeline and `audit`) |
+| `ctx docs header` | header fields without a read: `--add-source`, `--remove-source` (the UNCOVERED and DEAD SOURCE fixes: a dead exact path or a dead glob removed, or the glob replaced by one that claims the renamed code), keywords, children, description, role, upstream, parent | the binary (the `edit` module) |
+| `ctx docs rule` | a `@rule` block by `<category>/<rule-slug>`: add, change fields, remove | the binary (the `edit` module) |
+| `ctx docs pitfall` | a `@pitfalls` entry by its repo-unique id: add (id assigned), change, retire | the binary (the `edit` module) |
+| `ctx docs entry` | one entry of any list block by its key (an id, a first field's value, `<from>><to>`, `<direction>:<key>`, or `#<N>`, a key also in the encoded form a search row prints): add with `--after` or `--first`, change fields (a component's kind through `--kind`), remove | the binary (the `edit` module) |
+| `ctx docs section` | a whole block from stdin: replace, create, or remove (rare) | the binary (the `edit` module) |
+| `ctx docs replace` | counted exact replacement over a doc, a repo, or the corpus (sync sweeps; the total must equal `--count`) | the binary (the `edit` module) |
+| `ctx docs remove` | a whole doc out of the corpus (`--dry-run` prints the doc it would delete and writes nothing) | the binary (no engine) |
+| `ctx docs ids` | the one-time migration: keyless contract rules and responsibilities gain `<slug>-r-<token>` and `<slug>-o-<token>` ids | the binary (the `edit` module) |
 
 The help surface is engine-owned: `ctx docs help` lists the eighteen verbs and
 `ctx docs help <verb>` prints that verb's usage and detail lines; a sole `--help` or
@@ -60,26 +63,21 @@ What lands where:
 
 | piece | what it is | lands as |
 |---|---|---|
-| `.contexture/extensions/modules/docs/` | the standard module folder: the manifest with the eighteen `# command:` lines, the two `# hook:` point lines, and the install and uninstall lifecycle lines; the laws; the data declaration; the install program (the temporary root move guard) and the uninstall program; the two handler programs on the unit module's points; the eighteen verb programs, their private engines, and one `help/<command>` file per verb; and the corpus grammar as the private asset `scripts/doc.grammar` (eight kinds, the block shapes, the block scalar rules, and at its foot the machine-readable schema, section 6, the `#%` lines) | install (module part) |
+| `.contexture/extensions/modules/docs/` | the standard module folder: the manifest with the eighteen `# command:` lines and the four `# hook:` lines (task-landing, load-end, install, uninstall) all naming `bin/docs`; the laws; the data declaration; one `help/<command>` file per verb; the corpus grammar as the private asset `scripts/doc.grammar` (eight kinds, the block shapes, the block scalar rules, and at its foot the machine-readable schema, section 6, the `#%` lines); and `bin/docs`, the installed Rust binary (the installer copies it from the extension's `rust/dist/<triple>/docs`; never tracked) | install (module part) |
 | `AGENTS.workspace.md` | retired: no root overlay fragment ships; the laws, layout, boot, and close live in the module's laws file | retired |
 | `.contexture/extensions/rhythms/docs-authoring.md`, `.contexture/extensions/rhythms/docs-drift.md` | the two procedure rhythms | install (rhythms part) |
 | `docs/work.md` | the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW | reference (copy it into the workspace's own `.contexture/rhythms/` to own it; the starter-rhythms extension owns the installed generic `work`) |
 | `tests/sample/` | the fictional two-repo demo corpus (a workspace conventions doc among it) plus a demo backlog | reference (never copied) |
-| `tests/` | the extension's vitest project `docs-discipline`: the engines and helpers alone (`unit/`), the census, the grammar agreement, the flag collision check, the glob rule's one home, and the package shape (`static/`), the verbs end to end on posix (`integration/`), the read refusal on a driver without a store (`fault/`), and the git path cases under a store driver, the test suite's fixture driver package (`store/`) | reference (never copied) |
+| `tests/` | the extension's vitest project `docs-discipline`: the verbs end to end on posix (`integration/`), the read refusal on a driver without a store (`fault/`), the git path cases under a store driver (`store/`), and the package shape (`static/`); the engines' behavior cases and byte goldens live in the crate's Rust tests | reference (never copied) |
 | `tests/write/` | the edit engine's seeds, payloads, and goldens: every write verb's result byte for byte | reference (never copied) |
-| `tests/census.awk`, `tests/census-allow.txt` | the single-door census of the module and its classified allow-list | reference (never copied) |
-| `tests/grammar-agreement.awk` | the grammar agreement check the static tests run: the `#%` schema, the prose shapes, and the audit's kind and block lists agree | reference (never copied) |
-| `tests/flag-collision.awk` | the flag collision check the static tests run: every grammar field named like a value control stays settable through each field verb that does not take that control | reference (never copied) |
+| `rust/` | the crate: `docs-core` (the engines) and `docs` (the binary); its `dist/<triple>/docs` files are the six release payloads, built by the release workflow, never tracked | reference (never copied) |
 | `README.md` | this onboarding document | reference |
 
-The write verbs' edit engine is portable across BWK awk, mawk, gawk, and busybox awk: a splice
-point with no text already emits no separating blank line (mawk keeps a split leading empty
-field where BWK drops it), so a header, rule, entry, section, or ids write stores the same
-bytes on every awk; the edit engine's tests run on the host's awk (no container matrix
-runs; the governance awk census guards the known trap statically). The
+The edit engine is one Rust implementation, so a header, rule, entry, section, or ids
+write stores the same bytes on every host; the Rust tests hold the goldens. The
 audit's block scalar body is the opening field's indent plus two, so a sibling field or an id
-line after a block scalar is still audited under every awk; a blanket four-space body test
-would swallow it after a nested block scalar.
+line after a block scalar is still audited; a blanket four-space body test would swallow it
+after a nested block scalar.
 
 ## Common shapes (reference rows)
 
@@ -125,13 +123,12 @@ The agent reads the workspace and answers, without writing anything:
 - Which repositories exist, and which one needs docs first?
 - Which code extensions does the tree use? The coverage filter counts a
   broad default set of code, markup, style, shell, awk, SQL, and IDL
-  extensions (the list lives in `CODE_EXT_RE` in the check's engine,
-  `.contexture/extensions/modules/docs/scripts/docs-check.awk`) and every
-  extensionless script whose first line is a shebang (`#!`), skipping test
-  files and generated markers (`*.min.*`, `*.generated.*`); a stack outside
-  the set extends the list before the coverage claim holds. The test and
-  generated exclusions are reference defaults: compare them with the repo's
-  test conventions and calibrate on the spot.
+  extensions (the list lives in the crate's `check` module, `CODE_EXT_RE`)
+  and every extensionless script whose first line is a shebang (`#!`),
+  skipping test files and generated markers (`*.min.*`, `*.generated.*`); a
+  stack outside the set extends the list before the coverage claim holds. The
+  test and generated exclusions are reference defaults: compare them with the
+  repo's test conventions and calibrate on the spot.
 - How does the repo's structure differ from the reference mechanics? The
   mapping (the `projects/<repo>/` prefix), the exclusions, and the matrix
   fixtures are reference defaults; where the repo differs (a single repo
@@ -324,25 +321,18 @@ it walk below runs every one of these.
 
 ## Limits and status
 
-- Harness-free by design: the ctx engine runs the module's two handler files on
-  the unit module's points, `task-landing` (a started task) and `load-end` (the
-  unit's in-progress tasks); a workspace without the docs module fires the
-  points silently. The close gate stays the close step's, and the extension'ships
-  no harness trigger.
-- The engine read verbs ride the private engines under
-  `.contexture/extensions/modules/docs/scripts/`: audit, check, and nudge hand their
-  engine the logical paths the IO helper materialized from the doorway, query
-  drives its engine with parsed options over the helper's paths, get runs the
-  entity engine over the one doc it reads and search over the materialized
-  corpus, both behind the grammar asset, and gate is
-  self-contained over the audit and check engines. `read` is the one read verb
-  with no engine: it answers the stored bytes, or the address and stored-byte
-  sha256 with `--hash`, through the same doorway. The engines' shebang names
-  `/usr/bin/awk` (the same launcher form the base scripts use). A system whose
-  awk lives elsewhere invokes the engines via `awk -f <path>` instead. The
-  check and query engines share the header-source glob rule in
-  `docs-glob.awk`, so their verbs run them as `awk -f docs-glob.awk -f
-  <engine>` on the awk the PATH names, and neither runs alone.
+- Harness-free by design: the ctx engine runs the module's two lifecycle
+  commands on the unit module's points, `task-landing` (a started task) and
+  `load-end` (the unit's in-progress tasks); a workspace without the docs
+  module fires the points silently. The close gate stays the close step's, and
+  the extension ships no harness trigger.
+- The read verbs run in the binary: audit, check, and nudge read the corpus
+  through the doorway and call their `docs-core` module, query calls `query`
+  over `glob` and `edit`, get runs `entity` over the one doc it reads, search
+  over the materialized corpus, and gate is self-contained over `audit` and
+  `check`. `read` is the one read verb with no engine: it answers the stored
+  bytes, or the address and stored-byte sha256 with `--hash`, through the same
+  doorway. The check and query share the header-source glob rule in `glob`.
 - The owner lookup (`ctx docs query [<repo>] --file <path>`) claims by the
   check's own rule: a doc claims the path (for a child repository's doc a
   `projects/<repo>/` or `<repo>/` prefix stripped when present, the path kept
@@ -358,12 +348,12 @@ it walk below runs every one of these.
   `projects/demo/src/x.ts` belongs to demo's exact `src/x.ts` over a
   workspace `projects/**`; one repo's docs strip the same prefix, so the
   one-repo form answers as before.
-- The write verbs share one pipeline in the IO helper: the repo's docs and
+- The write verbs share one pipeline in the binary: the repo's docs and
   their fingerprints read through the doorway (`ctx _data list`, then one
   `ctx _data get --raw` per key, bytes and fingerprint in one call), one
-  structural edit by `docs-edit.awk` against the schema at the
-  foot of the module's private grammar asset `scripts/doc.grammar` (the engine
-  resolves it beside the module), the result audited over its whole repo in
+  structural edit by `edit` against the schema at the
+  foot of the module's private grammar asset `scripts/doc.grammar` (resolved
+  beside the module), the result audited over its whole repo in
   that read tree, the repo's key set re-listed, then one conditioned
   `ctx _data batch` putting every doc read. Each put carries the fingerprint it
   was read at, the edited doc its new bytes, and a new doc
@@ -382,8 +372,8 @@ it walk below runs every one of these.
   address, a stale replace count, an audit failure, a newline in a one-line
   field (a text field with a newline renders as a block scalar), a carriage
   return. Untouched lines stay byte for byte; a result equal to the stored doc
-  writes nothing. Free text reaches the engines through the environment, never
-  `awk -v`, so quotes and backslashes keep their bytes (a `ctx docs search` term too).
+  writes nothing. Free text reaches the edit engine as its bytes, never through
+  a shell, so quotes and backslashes keep their bytes (a `ctx docs search` term too).
 - Ids: contract rules and responsibilities carry theirs on the entry's second
   line, pitfalls and caveats at the entry head. A new entry's id is
   `<slug>-<letter>-<token>`: the letter `r` for a contract rule, `o` a
@@ -397,12 +387,12 @@ it walk below runs every one of these.
   `--id` names an id in either form. Each verb call draws its own seed from
   `/dev/urandom` (the process id and the clock where it cannot be read);
   `DOCS_ID_SEED=<whole number>` fixes it, so a test gets the same ids on every
-  run and every awk (any other value draws as 0). `ctx docs ids` keys a
+  run (any other value draws as 0). `ctx docs ids` keys a
   legacy corpus once; a keyless legacy entry stays legitimate and is
   addressed by `#<N>`. The audit keeps one id namespace per repo across every
   id field.
 - The corpus reaches the verbs only through the private data doorway, by one
-  door (`scripts/docs-io.sh`): a bare `ctx docs audit` reads the whole corpus, a
+  door (`wire`): a bare `ctx docs audit` reads the whole corpus, a
   repo name reads that repo's docs, and a doc path names a doc by its
   logical address `docs/<repo>/<slug>.md`; the verb reads the stored doc,
   never a file at the caller's spelling, so a draft path cannot stand in for
@@ -423,11 +413,11 @@ it walk below runs every one of these.
   stored doc, never a rendering of it; the hash form of a doc that vanished
   since the list is left out.
 - The glob forms (`docs/*/*.md`, `docs/<repo>/*.md`) are address patterns that
-  never name a corpus file: sh and bash hand the verb a pattern no file matches,
-  which it expands through the storage layer's list, while a match in the
+  never name a corpus file: quote them, since an unquoted pattern is expanded
+  by the caller's shell before the verb runs, and a match in the
   repository's own `docs/` folder hands the verb those pages, which are no
-  corpus docs (no such doc), and zsh refuses an unmatched glob before the verb
-  runs; name repos, or quote the pattern. Every doc path a verb prints is the
+  corpus docs (no such doc); a quoted pattern resolves through the storage
+  layer's list. Every doc path a verb prints is the
   logical address `docs/<repo>/<slug>.md`, whatever the caller's spelling.
 - A driver that does not serve the store contract (without the capability `store`)
   makes every read verb refuse rc 2 with the storage layer's refusal, which
@@ -453,8 +443,7 @@ it walk below runs every one of these.
   engine exports at dispatch (`CTX_SCRATCH_ROOT`) and removes it on exit, so a
   verb killed by SIGKILL leaves nothing the next dispatch's sweep does not
   remove; run undispatched (no root exported) it stages under the workspace
-  drawer's `.contexture/tmp`, the system temp only when that drawer cannot be
-  written.
+  drawer's `.contexture/tmp`, never the system temp.
 - The gate's matrix is self-planted: it builds its fixtures in the verb's own
   scratch, plants a local repository inside them for the claimant
   trackedness probe, and writes nothing outside the fixture directory; the
@@ -565,8 +554,8 @@ it walk below runs every one of these.
   that is no work tree.
 - A script without an extension is governed by its first line: an
   extensionless file (a non-empty basename with no dot after its first
-  character) counts when its first line starts with `#!`, read by the verb on
-  the shell side under the workspace root (a readable regular file, never a
+  character) counts when its first line starts with `#!`, read by the verb
+  under the workspace root (a readable regular file, never a
   symbolic link, its path free of a `..` segment), never by the engine, so a
   folder in the delta (a submodule, an embedded repository's `<dir>/` line)
   never fails the check. An extensionless file without a shebang stays out; a
@@ -606,7 +595,7 @@ it walk below runs every one of these.
 
 ## Needs
 
-POSIX awk/sh, the base `ctx` runtime and its unit module (the extension'ships
+The `ctx` runtime and its unit module (the extension ships
 the module, not the engine; the verbs reach the corpus through `ctx _data`,
 the private doorway to a module's own data, and the configured storage driver
 must serve the store contract: the capability `store`, which the base posix driver declares
@@ -614,39 +603,35 @@ from the release that carries the generic storage layer; an older base makes eve
 read verb refuse rc 2), and git for the close gate's delta, the check's claimant trackedness
 probe, and the matrix's planted fixture repository (a non-repository run of
 the check reads claimants untracked and reports the process-owned verdict;
-the audit needs no repository). A store driver package brings its own needs.
-Nothing is installed: no runtime, no network.
-The optional ast-doc-graph extension pairs with this one: its docs extractor
-reads the corpus grammar.
+the audit needs no repository). The verbs, hooks and readiness check are the
+extension's own prebuilt Rust binary, installed from the six `# binary:` lines,
+so no Rust toolchain, shell or awk is needed on the adopter's machine. A store
+driver package brings its own needs. Nothing is installed: no runtime, no
+network. The optional ast-doc-graph extension pairs with this one: its docs
+extractor reads the corpus grammar.
 
 ## Contributing
 
 Changes land upstream with the walk re-run: every command in Try it below is
 the extension's test, and the extension's vitest project (`bun run
-test:docs-discipline` from the repository's `tests/` folder) drives the
-engines, the verbs, and the gate matrix, staged from the repository's shipped
-core (`base/`) and this extension's own copies, never an adopted drawer; the
-logic runs once on posix, and the git path cases run under a store driver (the
-test suite's fixture driver package configured, a renamed copy of the posix driver
-keeping the store below its own folder of the drawer). The
-project also runs the single-door census (`tests/census.awk` over
-`tests/census-allow.txt`): a new corpus read or path print outside
-`scripts/docs-io.sh` fails it until the allow-list names it on purpose. The
-edit engine's tests hold every write against the expected docs under
-`tests/write/` (a changed rendering updates its golden on purpose), and the
-query and nudge engines' tests hold their answers against the committed
-expected output under `tests/unit/expected/`; the handler files on the unit's
-points have their integration cases (a started task's nudge, the load's
-in-progress nudge, the conventions line that leads both moments, its absence in
-a corpus without the doc, and the warn-don't-block runner). Keep the module's grammar (`scripts/doc.grammar`), its
-machine-readable schema (section 6), and the audit in step: the project's
-grammar agreement check (`tests/grammar-agreement.awk`) fails on any
-difference among the three, and the flag collision check
-(`tests/flag-collision.awk`) fails when a grammar field named like a value
-control (`--kind`, `--id`, `--after`, and the rest) can no longer be set
-through a field verb; the `tests/sample/` corpus is reference data. Packaging,
-naming, and the test convention are in `docs/extensions.md`; the module shape is
-`docs/modules.md`.
+test:docs-discipline` from the repository's `tests/` folder) drives the verbs,
+the lifecycle and the gate matrix against the installed binary, staged from the
+repository's shipped core (`base/`) and this extension's own copies, never an
+adopted drawer; the logic runs once on posix, and the git path cases run under
+a store driver (the test suite's fixture driver package configured, a renamed
+copy of the posix driver keeping the store below its own folder of the drawer).
+The crate's own Rust tests hold the engines' behavior cases and the byte
+goldens under `tests/write/` (a changed rendering updates its golden on
+purpose); the module boundaries make the single-door rule structural (`wire`
+is the only module that spawns the doorway, `delta` the only one that spawns
+git), and the governance censuses hold the payload. The lifecycle commands on
+the unit's points have their integration cases (a started task's nudge, the
+load's in-progress nudge, the conventions line that leads both moments, its
+absence in a corpus without the doc, and the warn-don't-block runner). Keep the
+module's grammar (`scripts/doc.grammar`), its machine-readable schema (section
+6), and the audit in step; the `tests/sample/` corpus is reference data.
+Packaging, naming, and the test convention are in `docs/extensions.md`; the
+module shape is `docs/modules.md`.
 
 ## Try it
 
@@ -656,20 +641,22 @@ from that run (long ones abbreviated with `...` where the full output repeats
 the shown shape; a nonzero exit shows as `(exit N)`). The staging first builds
 the native ctx and places it in the repository's `base/` (`bun run
 build:native` from the repository's `tests/` folder, which needs cargo and
-bun), then builds a scratch workspace from the shipped copies: the native ctx
-(the engine, carrying the package installer and the composer the second part
+bun) and builds this extension's binary for the host (`cargo build --release`
+in `rust/`), then builds a scratch workspace from the shipped copies: the native
+ctx (the engine, carrying the package installer and the composer the second part
 uses when it installs a package), the law sources, the storage core with its
 placed binaries, its unit module (the record and storage driver the verbs
-reach the corpus through), and this extension's module (its grammar rides
-inside), the corpus at the docs namespace's root in the drawer; it commits the
-corpus in a repository of its own, since the check reads a claimant outside
-git as untracked (the process-owned verdict) and never as stale. The commands
-then run through the staged `ctx` (in an adopted workspace the same commands
-run as `ctx docs ...`). The first part runs on posix, the second under a store
-driver.
+reach the corpus through), and this extension's module with the release binary
+at its `bin/docs`, the corpus at the docs namespace's root in the drawer; it
+commits the corpus in a repository of its own, since the check reads a claimant
+outside git as untracked (the process-owned verdict) and never as stale. The
+commands then run through the staged `ctx` (in an adopted workspace the same
+commands run as `ctx docs ...`). The first part runs on posix, the second under
+a store driver.
 
 ```sh
 (cd ../../tests && bun run build:native)
+(cd rust && cargo build --release)
 scratch="../../.contexture/tmp/docs-walk"
 rm -rf "$scratch"
 mkdir -p "$scratch/.contexture/modules" "$scratch/.contexture/extensions/modules" "$scratch/.contexture/docs"
@@ -678,6 +665,8 @@ cp ../../target/release/ctx "$scratch/ctx"
 cp -R ../../base/.contexture/storage ../../base/.contexture/laws "$scratch/.contexture/"
 cp -R ../../base/.contexture/modules/unit "$scratch/.contexture/modules/"
 cp -R .contexture/extensions/modules/docs "$scratch/.contexture/extensions/modules/"
+mkdir -p "$scratch/.contexture/extensions/modules/docs/bin"
+cp rust/target/release/docs "$scratch/.contexture/extensions/modules/docs/bin/docs"
 cp -R tests/sample/docs/. "$scratch/.contexture/docs/"
 cp tests/sample/backlog.md "$scratch/backlog.md"
 cd "$scratch"
@@ -1003,7 +992,7 @@ help:
   in the deltas the gate builds from git (the default form, --since, --drift) a doc rides only at its path under the corpus's declared folder, so a tracked file at a doc's logical address elsewhere is an ordinary file; --stdin takes the caller's delta as given, where a doc rides at its logical address docs/<repo>/<slug>.md or at that path
   the check's dead glob test (ctx docs help check) judges a glob source that claimed a deleted path against the working tree in every form, a --stdin delta's too: the workspace root's and each child repository's non-ignored files, the child repositories the default form scans; it runs only when the staged delta holds a D or R line, a repository git lists nothing for (no work tree of its own, even inside an enclosing repository) has its globs named in a [GATE NOTICE] and left unjudged, and --drift, whose incoming tree is not listed, skips it with a [GATE NOTICE]
   the notices and warnings go to stderr with a bracketed prefix; stdout and the exit code stay the check's
-  exit codes: 0 the audit and the check are clean; 1 a violation or a bad argument; 2 unreadable input (an awk engine's own failure) or a storage failure in the corpus read, its one line passed through
+  exit codes: 0 the audit and the check are clean; 1 a violation or a bad argument; 2 unreadable input (the engine's own failure) or a storage failure in the corpus read, its one line passed through
   example: ctx docs gate --test-matrix (ends: TEST MATRIX VERDICT: ALL 8 SCENARIOS PASSED)
 ```
 
@@ -1176,6 +1165,11 @@ docs-check: CLEAN: all touched code files are covered and fresh.
 ```
 
 ## Files in this extension (provenance)
+
+This table records the pre-port provenance, v1.13 and earlier: the shell
+programs, `docs-io.sh` and the eight awk engines it names retired in 1.14.0
+with the Rust port, and the current mechanism is the binary described above
+(`rust/`, the six `# binary:` lines, and the four lifecycle hooks).
 
 | file | provenance |
 |---|---|
