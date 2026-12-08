@@ -53,8 +53,8 @@ struct Options {
     target: Option<String>,
     db: Option<PathBuf>,
     depth: usize,
-    no_sync: bool,
     depth_label: String,
+    no_sync: bool,
 }
 
 /// Run the `query` verb with the words after it.
@@ -211,8 +211,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
         target: None,
         db: None,
         depth: DEFAULT_DEPTH,
-        no_sync: false,
         depth_label: DEFAULT_DEPTH.to_string(),
+        no_sync: false,
     };
     let mut index = 0;
     while index < args.len() {

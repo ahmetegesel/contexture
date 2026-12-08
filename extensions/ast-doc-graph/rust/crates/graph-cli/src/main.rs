@@ -292,6 +292,7 @@ fn delta_command(options: &Options) -> ExitCode {
         .clone()
         .or_else(environ_db)
         .unwrap_or_else(|| default_path(&root));
+    let db = canonical_store(&db);
     if !db.is_file() {
         eprintln!(
             "Error: database file does not exist at {} for delta indexing.",
@@ -815,6 +816,25 @@ fn load_files(root: &Path, src_root: &Path, options: &Options) -> Result<Vec<Pat
 
 fn environ_db() -> Option<PathBuf> {
     env::var_os("GRAPH_DB").map(PathBuf::from)
+}
+
+/// The shell driver's store path: the parent's real path joined to the file
+/// name, so a relative `--db` still prints as the absolute path the shell's
+/// summary names and its missing-store refusal quotes.
+fn canonical_store(path: &Path) -> PathBuf {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let parent = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    let Ok(folder) = std::fs::canonicalize(parent) else {
+        return path.to_path_buf();
+    };
+    match path.file_name() {
+        Some(name) => folder.join(name),
+        None => path.to_path_buf(),
+    }
 }
 
 fn edge_kinds(graph: &Graph) -> BTreeMap<String, usize> {
