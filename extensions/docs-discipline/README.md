@@ -176,8 +176,11 @@ into an existing file; `seed` means it is starting content to adapt; and
    module serves is empty and a corpus doc still sits at the old place, the
    install hook refuses naming those repos, the installer stops rc 2 with the
    overlay and its record in place, and the same install after the move passes
-   (a temporary guard, retired in a later release). The docs-shaped work rhythm
-   stays reference material at `docs/work.md`.
+   (a temporary guard, retired in a later release). The same hook reports the
+   readiness answer first: with no git, or outside a git repository, it prints
+   `warning: the extension's readiness probe answers partial: <line>
+   (installing)` and the install continues, as the retired manifest probe line
+   did. The docs-shaped work rhythm stays reference material at `docs/work.md`.
    The verbs run through `ctx` on the PATH (or `CTX_BIN` when the running binary is elsewhere).
    The module resolves the workspace root from the engine's `CTX_ROOT`
    (override with `DOCS_WORKSPACE_ROOT`), so an adopted copy always reads the

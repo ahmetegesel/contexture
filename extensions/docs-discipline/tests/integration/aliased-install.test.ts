@@ -55,7 +55,7 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
     expect(text.stdout).not.toMatch(/docs#/);
   });
 
-  it('the ctx search fan-out reaches the module\'s declared binary search verb', async () => {
+  it('[the-engine-r-ha7uc] the ctx search fan-out reaches the module\'s declared binary search verb', async () => {
     // The docs module declares '# command: search bin/docs search', so the engine's fan-out
     // (base/crates/engine/src/search.rs) must run that declared program under CTX_SEARCH_FANOUT;
     // the deleted scripts/search must never be spawned. This is the canary the base fix flips:

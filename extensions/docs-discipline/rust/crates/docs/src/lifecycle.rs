@@ -124,6 +124,18 @@ fn install() -> i32 {
         write_err(INSTALL_CTX_ROOT);
         return 2;
     };
+    // The retired manifest probe line ran at install and printed its partial answer as a
+    // warning; the part hook carries that answer now, since a probe line takes one program with
+    // no arguments and cannot name the installed bin/docs.
+    let (ready, line) = readiness(&root);
+    if ready == 3 {
+        write_err(
+            format!(
+                "warning: the extension's readiness probe answers partial: {line} (installing)\n"
+            )
+            .as_bytes(),
+        );
+    }
     if driver(&root) != "posix" {
         return 0;
     }

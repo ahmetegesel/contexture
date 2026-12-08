@@ -88,20 +88,27 @@ The four hook lines name `bin/docs lifecycle <kind>`:
   an alias install nudges unchanged; the other task acts exit 0.
 - `load-end`: calls `nudge <unit>` for the unit's in-progress tasks; no block
   mode, a failing nudge warns and never blocks.
-- `install`: the one-time corpus root move guard. Under posix only, when the
-  corpus index is empty and a doc whose first line is `@doc <kind> <slug>`
-  still sits at `docs/<repo>/<slug>.md`, it names those repos and
-  `docs/adoption.md` (Updating) and exits rc 1, so the installer stops with the
-  overlay and its record in place; it seeds nothing; the same install after the
-  move passes; under a store driver it exits 0.
+- `install`: the readiness answer and the one-time corpus root move guard.
+  It first reports the readiness answer the retired manifest probe line used
+  to print: a partial answer (no git, or outside a repository) prints
+  `warning: the extension's readiness probe answers partial: <line>
+  (installing)` and the install continues; a ready answer prints nothing.
+  Under posix only, when the corpus index is empty and a doc whose first line
+  is `@doc <kind> <slug>` still sits at `docs/<repo>/<slug>.md`, it names
+  those repos and `docs/adoption.md` (Updating) and exits rc 1, so the
+  installer stops with the overlay and its record in place; it seeds nothing;
+  the same install after the move passes; under a store driver the readiness
+  answer still prints and the root move guard exits 0.
 - `uninstall`: requires `CTX_ROOT` and claims nothing about the corpus, which
   the core uninstaller keeps or deletes on the human's answer.
 
 The readiness check is the binary's own `lifecycle probe` mode, never a
 manifest `# probe:` line: a probe line takes one program with no arguments and
 resolves it against the extension source root before the overlay, so a
-prebuilt binary cannot answer it. The binary is always runnable; git is the
-optional tool the check and gate spawn, and their refusal names it.
+prebuilt binary cannot answer it. The install hook carries the answer to the
+user; the probe mode prints the same three answers for a direct read. The
+binary is always runnable; git is the optional tool the check and gate spawn,
+and their refusal names it.
 
 ## The check and the gate
 
