@@ -12,7 +12,6 @@ import { CTX } from '@support/ctx';
 
 export const PLUGIN = join(ROOT, 'extensions/docs-discipline');
 export const MODULE = join(PLUGIN, '.contexture/extensions/modules/docs');
-export const SCRIPTS = join(MODULE, 'scripts');
 export const TESTS = join(PLUGIN, 'tests');
 export const WRITE = join(TESTS, 'write');
 export const SAMPLE = join(TESTS, 'sample');

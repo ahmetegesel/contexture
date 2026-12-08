@@ -1,48 +1,19 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { exec, type Run } from '@support/exec';
 import { sandbox } from '@support/sandbox';
 import { fresh } from '@support/snapshot';
 import { unit } from '@support/unit';
 import { docs, stageSeed } from '../support/corpus';
 import { git, gitCommit, gitInit } from '../support/git';
-import { CTX } from '@support/ctx';
 
-// The change-aware verbs against the shell wrappers that serve them until phase F: the same
-// arguments on two copies of one workspace must answer the same bytes, the same exit code, and
-// leave the same corpus.
-const MODULE_REL = '.contexture/extensions/modules/docs';
+// The change-aware verbs run native: the shell differential that proved the port retired with
+// the shell in phase F. The byte parity lives in the crate's goldens (check_cases, the twelve
+// capture deltas and the eight matrix verdicts); these cases prove the verb wiring, the gate
+// forms, the notices and the nudge forms end to end.
 const ALL = ['demo-orders', 'demo-web', 'workspace'];
-
-const MATRIX: string[] = [
-  '',
-  'M\tprojects/demo/src/widgets/Widget.cs\ndocs/demo/widgets.md\n',
-  'A\tprojects/demo/src/loose/Unknown.cs\n',
-  'M\tprojects/demo/src/widgets/Widget.cs\n',
-  'M\tprojects/demo/src/widgets/Widget.cs\ndocs/demo/platform.md\n',
-  'D\tprojects/demo/src/widgets/OldWidget.cs\ndocs/demo/widgets.md\n',
-  'D\tprojects/demo/src/widgets/Widget.cs\n',
-  'A\tprojects/demo/src/tools/report.py\n',
-];
-
-const CAPTURES: string[] = [
-  'M\tprojects/demo/src/widgets/Widget.cs\ndocs/demo/widgets.md\n',
-  'A\tprojects/demo/src/loose/Unknown.cs\n',
-  'M\tprojects/demo/src/widgets/Widget.cs\n',
-  'M\tprojects/demo/src/widgets/Widget.cs\ndocs/demo/platform.md\n',
-  'D\tprojects/demo/src/widgets/OldWidget.cs\ndocs/demo/widgets.md\n',
-  'D\tprojects/demo/src/widgets/Widget.cs\n',
-  'A\tprojects/demo/src/tools/report.py\n',
-  'M\tprojects/demo-orders/src/order/validate.ts\ndocs/demo-orders/order-flow.md\n',
-  'M\tprojects/demo-orders/src/order/validate.ts\n',
-  'A\tprojects/demo-orders/src/tools/report.ts\n',
-  'M\tprojects/demo-orders/src/order/validate.ts\ndocs/workspace/system-map.md\n',
-  'M\ttests/run.sh\n',
-  // the glob rule's POSIX class family: the letters doc claims an alpha-named file only
-  'M\tprojects/demo-orders/src/letters/alpha.ts\n',
-  'A\tprojects/demo-orders/src/letters/9.ts\n',
-];
+const MODULE_REL = '.contexture/extensions/modules/docs';
+const CLEAN_LINE = 'docs-check: CLEAN: all touched code files are covered and fresh.';
 
 let base: string;
 beforeAll(async () => {
@@ -68,34 +39,68 @@ beforeAll(async () => {
   }
 });
 
-function shell(sb: string, args: string[], input = '', env: Record<string, string> = {}): Promise<Run> {
-  return exec(join(sb, MODULE_REL, 'scripts', args[0] ?? ''), args.slice(1), {
-    cwd: sb,
-    input,
-    env: {
-      CTX_MODULE: 'docs',
-      CTX_MODULE_DIR: join(sb, MODULE_REL),
-      CTX_BIN: CTX,
-      CTX_ROOT: sb,
-      GIT_CEILING_DIRECTORIES: dirname(sb),
-      ...env,
-    },
-  });
-}
+const CASES: readonly { name: string; delta: string; code: number; lines: readonly string[] }[] = [
+  {
+    name: 'an empty delta reads the check whole with nothing to prove',
+    delta: '',
+    code: 0,
+    lines: ['docs-check: 0 modified files provided on stdin.'],
+  },
+  {
+    name: 'code and its riding doc read fresh',
+    delta: 'M\tprojects/demo-orders/src/order/validate.ts\ndocs/demo-orders/order-flow.md\n',
+    code: 0,
+    lines: ['FRESH: demo-orders > order-flow (doc updated in change delta)', CLEAN_LINE],
+  },
+  {
+    name: 'the code alone reads its doc stale',
+    delta: 'M\tprojects/demo-orders/src/order/validate.ts\n',
+    code: 1,
+    lines: ['STALE DOC: demo-orders/order-flow (code modified without doc update)'],
+  },
+  {
+    name: 'a new file no doc claims reads uncovered',
+    delta: 'A\tprojects/demo-orders/src/tools/report.ts\n',
+    code: 1,
+    lines: ['UNCOVERED: projects/demo-orders/src/tools/report.ts'],
+  },
+  {
+    name: 'a deletion whose doc rides reads clean',
+    delta: 'D\tprojects/demo/src/widgets/OldWidget.cs\ndocs/demo/widgets.md\n',
+    code: 0,
+    lines: [CLEAN_LINE],
+  },
+  {
+    name: 'the POSIX class glob claims the alpha file (stale, never uncovered)',
+    delta: 'M\tprojects/demo-orders/src/letters/alpha.ts\n',
+    code: 1,
+    lines: ['AFFECTED: letters [demo-orders] -> docs/demo-orders/letters.md', 'STALE DOC: demo-orders/letters'],
+  },
+  {
+    name: 'a digit-led file the class does not claim reads uncovered',
+    delta: 'A\tprojects/demo-orders/src/letters/9.ts\n',
+    code: 1,
+    lines: ['UNCOVERED: projects/demo-orders/src/letters/9.ts'],
+  },
+  {
+    name: 'an extensionless shebang script is governed',
+    delta: 'M\ttests/run.sh\n',
+    code: 1,
+    lines: ['UNCOVERED: tests/run.sh'],
+  },
+];
 
-const norm = (r: Run): { code: number; stdout: string; stderr: string } => ({ code: r.code, stdout: r.stdout, stderr: r.stderr });
-
-describe('the check answers what the shell check answers over the sample and the matrix deltas', { concurrent: true }, () => {
-  it.each([...MATRIX, ...CAPTURES])('delta %#', async (delta) => {
-    const oracle = fresh(base);
-    const native = fresh(base);
-    const want = await shell(oracle, ['check', ...ALL], delta);
-    const got = await docs(native, ['check', ...ALL], { input: delta });
-    expect(norm(got)).toEqual(norm(want));
+describe('the check reads the sample and the matrix deltas', { concurrent: true }, () => {
+  it.each(CASES)('$name', async ({ delta, code, lines }) => {
+    const sb = fresh(base);
+    const got = await docs(sb, ['check', ...ALL], { input: delta });
+    expect(got.code, got.stdout + got.stderr).toBe(code);
+    for (const line of lines) expect(got.stdout).toContain(line);
+    if (code === 0 && delta !== '') expect(got.stderr).toBe('');
   });
 });
 
-describe('the gate answers what the shell gate answers in every form', { concurrent: true }, () => {
+describe('the gate runs every form', { concurrent: true }, () => {
   const writeCode = (sb: string, body: string): void => {
     mkdirSync(join(sb, 'projects/demo-orders/src/order'), { recursive: true });
     writeFileSync(join(sb, 'projects/demo-orders/src/order/validate.ts'), body);
@@ -114,139 +119,140 @@ describe('the gate answers what the shell gate answers in every form', { concurr
   });
 
   it('the default form over a clean tree names the empty delta', async () => {
-    const [oracle] = await committed(base);
-    const native = fresh(oracle);
-    expect(norm(await docs(native, ['gate']))).toEqual(norm(await shell(oracle, ['gate'])));
+    const [sb] = await committed(base);
+    const got = await docs(sb, ['gate']);
+    expect(got.code, got.stdout + got.stderr).toBe(0);
+    expect(got.stdout).toBe('docs-check: 0 modified files provided on stdin.\n');
+    expect(got.stderr).toContain('[GATE NOTICE] the delta is empty (a clean tree)');
   });
 
   it('the default form reads a code change STALE', async () => {
-    const [oracle] = await committed(base);
-    const native = fresh(oracle);
-    changed(oracle);
-    changed(native);
-    expect(norm(await docs(native, ['gate']))).toEqual(norm(await shell(oracle, ['gate'])));
+    const [sb] = await committed(base);
+    changed(sb);
+    const got = await docs(sb, ['gate']);
+    expect(got.code, got.stdout + got.stderr).toBe(1);
+    expect(got.stdout).toContain('STALE DOC: demo-orders/order-flow (code modified without doc update)');
+    expect(got.stderr).toContain('docs-check: FAILED: 1 file(s) are stale');
   });
 
   it('the default form reads a riding doc FRESH', async () => {
-    const [oracle] = await committed(base);
-    const native = fresh(oracle);
-    changed(oracle);
-    changed(native);
-    const a = await docs(oracle, ['header', 'demo-orders', 'order-flow', '--add-keyword=fresh']);
-    const b = await docs(native, ['header', 'demo-orders', 'order-flow', '--add-keyword=fresh']);
-    expect([a.code, b.code]).toEqual([0, 0]);
-    expect(norm(await docs(native, ['gate']))).toEqual(norm(await shell(oracle, ['gate'])));
+    const [sb] = await committed(base);
+    changed(sb);
+    const wrote = await docs(sb, ['header', 'demo-orders', 'order-flow', '--add-keyword=fresh']);
+    expect(wrote.code, wrote.stderr).toBe(0);
+    const got = await docs(sb, ['gate']);
+    expect(got.code, got.stdout + got.stderr).toBe(0);
+    expect(got.stdout).toContain('FRESH: demo-orders > order-flow (doc updated in change delta)');
+    expect(got.stdout).toContain(CLEAN_LINE);
   });
 
   it('--stdin takes the caller delta at the logical address', async () => {
-    const [oracle] = await committed(base);
-    const native = fresh(oracle);
+    const [sb] = await committed(base);
     const input = 'M\tprojects/demo-orders/src/order/validate.ts\nM\tdocs/demo-orders/order-flow.md\n';
-    expect(norm(await docs(native, ['gate', '--stdin'], { input }))).toEqual(norm(await shell(oracle, ['gate', '--stdin'], input)));
+    const got = await docs(sb, ['gate', '--stdin'], { input });
+    expect(got.code, got.stdout + got.stderr).toBe(0);
+    expect(got.stdout).toContain('FRESH: demo-orders > order-flow (doc updated in change delta)');
+    expect(got.stdout).toContain(CLEAN_LINE);
   });
 
   it('--since reads a committed range', async () => {
-    const [oracle, h1] = await committed(base);
-    const native = fresh(oracle);
-    changed(oracle);
-    changed(native);
-    expect((await gitCommit(oracle, 'h2', '-a')).length).toBeGreaterThan(0);
-    expect((await gitCommit(native, 'h2', '-a')).length).toBeGreaterThan(0);
-    expect(norm(await docs(native, ['gate', `--since=${h1}`]))).toEqual(norm(await shell(oracle, ['gate', `--since=${h1}`])));
+    const [sb, h1] = await committed(base);
+    changed(sb);
+    expect((await gitCommit(sb, 'h2', '-a')).length).toBeGreaterThan(0);
+    const got = await docs(sb, ['gate', `--since=${h1}`]);
+    expect(got.code, got.stdout + got.stderr).toBe(1);
+    expect(got.stdout).toContain('STALE DOC: demo-orders/order-flow (code modified without doc update)');
   });
 
   it('--since names the caller revision, never the resolved commit, in its notice', async () => {
-    const [oracle] = await committed(base);
-    const native = fresh(oracle);
-    const want = await shell(oracle, ['gate', '--since=HEAD']);
-    const got = await docs(native, ['gate', '--since=HEAD']);
-    expect(norm(got)).toEqual(norm(want));
-    expect(got.stderr).toContain('[GATE NOTICE] the delta since HEAD is empty');
+    const [sb] = await committed(base);
+    const got = await docs(sb, ['gate', '--since=HEAD']);
+    expect(got.code, got.stdout + got.stderr).toBe(0);
+    expect(got.stderr).toContain('[GATE NOTICE] the delta since HEAD is empty: the check has nothing to prove');
   });
 
   it('--drift reads an incoming remote change in a child repository', async () => {
-    // the workspace holds a projects folder, so docs_children root lists the child repositories
-    // and not the flat root: the incoming change must sit in a child to be read at all
-    const [oracle] = await committed(base);
-    const native = fresh(oracle);
-    for (const [sb, label] of [[oracle, 'oracle'], [native, 'native']] as const) {
-      const child = join(sb, 'projects/demo-orders');
-      await gitInit(child);
-      await git(child, 'add', '-A');
-      await gitCommit(child, 'child h0');
-      const remote = sandbox(`change-diff-child-remote-${label}`);
-      await git(remote, 'init', '-q', '--bare', '-b', 'main');
-      await git(child, 'remote', 'add', 'origin', remote);
-      await git(child, 'push', '-q', 'origin', 'main');
-      const clone = join(sandbox(`change-diff-child-clone-${label}`), 'clone');
-      await git(dirname(clone), 'clone', '-q', remote, 'clone');
-      writeFileSync(join(clone, 'src/order/validate.ts'), 'export const validate = 3;\n');
-      await gitCommit(clone, 'incoming', '-a');
-      await git(clone, 'push', '-q', 'origin', 'main');
-      await git(child, 'fetch', '-q', 'origin');
-    }
-    const want = await shell(oracle, ['gate', '--drift']);
-    const got = await docs(native, ['gate', '--drift']);
-    expect(norm(got)).toEqual(norm(want));
+    const [sb] = await committed(base);
+    const child = join(sb, 'projects/demo-orders');
+    await gitInit(child);
+    await git(child, 'add', '-A');
+    await gitCommit(child, 'child h0');
+    const remote = sandbox('change-diff-child-remote');
+    await git(remote, 'init', '-q', '--bare', '-b', 'main');
+    await git(child, 'remote', 'add', 'origin', remote);
+    await git(child, 'push', '-q', 'origin', 'main');
+    const parent = sandbox('change-diff-child-clone');
+    const clone = join(parent, 'clone');
+    await git(parent, 'clone', '-q', remote, 'clone');
+    writeFileSync(join(clone, 'src/order/validate.ts'), 'export const validate = 3;\n');
+    await gitCommit(clone, 'incoming', '-a');
+    await git(clone, 'push', '-q', 'origin', 'main');
+    await git(child, 'fetch', '-q', 'origin');
+    const got = await docs(sb, ['gate', '--drift']);
     expect(got.code, got.stdout + got.stderr).toBe(1);
     expect(got.stdout).toContain('STALE DOC: demo-orders/order-flow');
   });
 
-  it('an untracked path git quotes reads once, as the shell reads it', async () => {
-    const [oracle] = await committed(base);
-    const native = fresh(oracle);
-    // a name that starts and ends with a quote: git spells it quoted, and a second decode
-    // would strip the inner quotes the first one kept
-    const quoted = '"x.ts"';
-    for (const sb of [oracle, native]) writeFileSync(join(sb, quoted), 'export const x = 1;\n');
-    const want = await shell(oracle, ['gate']);
-    const got = await docs(native, ['gate']);
-    expect(norm(got)).toEqual(norm(want));
-    // the second decode would strip the quotes and read the name as a governed .ts file
+  it('an untracked path git quotes reads once', async () => {
+    const [sb] = await committed(base);
+    writeFileSync(join(sb, '"x.ts"'), 'export const x = 1;\n');
+    const got = await docs(sb, ['gate']);
+    expect(got.code, got.stdout + got.stderr).toBe(0);
     expect(got.stdout).not.toContain('UNCOVERED: x.ts');
+    expect(got.stdout).toContain(CLEAN_LINE);
   });
 
-  it('--test-matrix passes all eight scenarios in both', async () => {
-    const oracle = fresh(base);
-    const native = fresh(base);
-    const want = await shell(oracle, ['gate', '--test-matrix']);
-    const got = await docs(native, ['gate', '--test-matrix']);
-    // the named departure: the shell's awk buffers stdout behind the case's stderr, so its
-    // per-case block interleaves differently; the eight verdicts and the final line match
-    expect(got.code).toBe(want.code);
-    expect(want.stdout.match(/^--> RESULT: PASS .*$/gm)).toHaveLength(8);
+  it('--test-matrix passes all eight scenarios', async () => {
+    const sb = fresh(base);
+    const got = await docs(sb, ['gate', '--test-matrix']);
+    expect(got.code, got.stdout + got.stderr).toBe(0);
     expect(got.stdout.match(/^--> RESULT: PASS .*$/gm)).toHaveLength(8);
-    expect(want.stdout).toContain('TEST MATRIX VERDICT: ALL 8 SCENARIOS PASSED');
     expect(got.stdout).toContain('TEST MATRIX VERDICT: ALL 8 SCENARIOS PASSED');
   });
 });
 
-describe('the nudge answers what the shell nudge answers in both forms', { concurrent: true }, () => {
+describe('the nudge runs both forms', { concurrent: true }, () => {
+  const NUDGE = [
+    'The workspace conventions bind: read them with ctx docs query workspace conventions; the summary of the rules is there.',
+    "[CONTEXT NUDGE: Task 'alpha']",
+    'Matched Docs: demo-orders/operational, demo-orders/order-flow',
+    'Setup (demo-orders/operational):',
+    '  run: Install dependencies; Start the dev server',
+    '  build: Compile the service; Package the container',
+    '  test: Run the unit suite; Run the checkout integration test',
+    '  toolchain: Run `npm install` at the repository root. `.nvmrc` pins Node 20, so switch to it before installing.',
+    'Pitfalls: order-flow-p1: A retried checkout can persist the same cart twice; order-flow-p2: A price edited between validation and persistence is applied inconsistently',
+    '',
+  ].join('\n');
+
   it('the unit form nudges the in-progress task behind the conventions line', async () => {
-    const oracle = fresh(base);
-    const native = fresh(base);
-    expect(norm(await docs(native, ['nudge', 'diff-demo']))).toEqual(norm(await shell(oracle, ['nudge', 'diff-demo'])));
+    const sb = fresh(base);
+    const got = await docs(sb, ['nudge', 'diff-demo']);
+    expect(got.code, got.stdout + got.stderr).toBe(0);
+    expect(got.stdout).toBe(NUDGE);
+    expect(got.stderr).toBe('');
   });
 
   it('a named task nudges whatever its status', async () => {
-    const oracle = fresh(base);
-    const native = fresh(base);
-    expect(norm(await docs(native, ['nudge', 'diff-demo', '--task=alpha']))).toEqual(
-      norm(await shell(oracle, ['nudge', 'diff-demo', '--task=alpha'])),
-    );
+    const sb = fresh(base);
+    const got = await docs(sb, ['nudge', 'diff-demo', '--task=alpha']);
+    expect(got.code, got.stdout + got.stderr).toBe(0);
+    expect(got.stdout).toBe(NUDGE);
   });
 
   it('the backlog-file form reads a backlog outside the record', async () => {
-    const oracle = fresh(base);
-    const native = fresh(base);
-    const args = ['nudge', 'backlog.md', ...ALL];
-    expect(norm(await docs(native, args))).toEqual(norm(await shell(oracle, args)));
+    const sb = fresh(base);
+    const got = await docs(sb, ['nudge', 'backlog.md', ...ALL]);
+    expect(got.code, got.stdout + got.stderr).toBe(0);
+    expect(got.stdout).toContain("[CONTEXT NUDGE: Task 'install-and-run-local']");
+    expect(got.stdout).toContain('Matched Docs: demo-orders/operational, demo-orders/order-flow, demo-web/cart-ui');
+    expect(got.stdout).not.toContain('The workspace conventions bind');
   });
 
-  it('the unit form refuses an absent named task as the shell does', async () => {
-    const oracle = fresh(base);
-    const native = fresh(base);
-    const args = ['nudge', 'diff-demo', '--task=nosuch-task'];
-    expect(norm(await docs(native, args))).toEqual(norm(await shell(oracle, args)));
+  it('the unit form refuses an absent named task through the record', async () => {
+    const sb = fresh(base);
+    const got = await docs(sb, ['nudge', 'diff-demo', '--task=nosuch-task']);
+    expect(got.code, got.stdout + got.stderr).toBe(1);
+    expect(got.stderr).toContain("get: error: 'diff-demo/task/nosuch-task' not found (ERR_ENTITY_NOT_FOUND)");
   });
 });

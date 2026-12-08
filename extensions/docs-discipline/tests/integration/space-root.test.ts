@@ -13,7 +13,7 @@ const TASK = 'space-task';
 let ws: string;
 
 const handler = (name: string, env: Record<string, string>): Promise<Run> =>
-  exec(join(ws, '.contexture/extensions/modules/docs/hooks', name), [], { cwd: ws, env: { CTX_ROOT: ws, CTX_BIN: CTX, ...env } });
+  exec(join(ws, '.contexture/extensions/modules/docs/bin/docs'), ['lifecycle', name], { cwd: ws, env: { CTX_ROOT: ws, CTX_BIN: CTX, ...env } });
 
 beforeAll(async () => {
   const staged = await stageSeed('posix', 'space-root', async (sb) => {
@@ -40,7 +40,7 @@ describe('the nudge and its handlers under a workspace root holding a space', { 
     expect(named.stdout).toContain(`[CONTEXT NUDGE: Task '${TASK}']`);
   });
 
-  it('RS4g [docs-module-r26, modules-r5] both handler files nudge through the space-bearing root', async () => {
+  it('RS4g [docs-module-r26, modules-r5] both lifecycle modes nudge through the space-bearing root', async () => {
     const landing = await handler('task-landing', { CTX_ACT: 'start', CTX_UNIT: UNIT, CTX_SLUGS: TASK });
     expect([landing.code, landing.stderr]).toEqual([0, '']);
     expect(landing.stdout).toContain(`[CONTEXT NUDGE: Task '${TASK}']`);

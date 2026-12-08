@@ -1167,9 +1167,10 @@ docs-check: CLEAN: all touched code files are covered and fresh.
 ## Files in this extension (provenance)
 
 This table records the pre-port provenance, v1.13 and earlier: the shell
-programs, `docs-io.sh` and the eight awk engines it names retired in 1.14.0
-with the Rust port, and the current mechanism is the binary described above
-(`rust/`, the six `# binary:` lines, and the four lifecycle hooks).
+programs, `docs-io.sh`, the eight awk engines and the four shell-text test
+instruments it names retired in 1.14.0 with the Rust port, and the current
+mechanism is the binary described above (`rust/`, the six `# binary:` lines,
+and the four lifecycle hooks).
 
 | file | provenance |
 |---|---|
