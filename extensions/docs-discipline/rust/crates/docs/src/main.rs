@@ -1,6 +1,6 @@
-//! The docs module's one program: `bin/docs <verb>`, dispatching the read verbs and the private
-//! engine path the suite drives. The write verbs and the change-aware verbs stay on their shell
-//! programs until their phases.
+//! The docs module's one program: `bin/docs <verb>`, dispatching the read verbs, the seven
+//! single-doc write verbs, and the private engine path the suite drives. The multi-doc write
+//! verbs and the change-aware verbs stay on their shell programs until their phases.
 
 #![forbid(unsafe_code)]
 
@@ -10,6 +10,7 @@ mod get;
 mod query;
 mod read;
 mod search;
+mod writes;
 
 use std::ffi::OsString;
 
@@ -21,11 +22,19 @@ fn main() {
         Some(verb) if verb == "query" => query::run(&args[1..]),
         Some(verb) if verb == "read" => read::run(&args[1..]),
         Some(verb) if verb == "search" => search::run(&args[1..]),
+        Some(verb)
+            if matches!(
+                verb.as_str(),
+                "new" | "write" | "header" | "rule" | "pitfall" | "entry" | "section"
+            ) =>
+        {
+            writes::run(&verb, &args[1..])
+        }
         Some(verb) if verb == "_engine" => audit::engine(&args[1..]),
         _ => {
             let _ = std::io::Write::write_all(
                 &mut std::io::stderr(),
-                b"usage: docs audit|query|get|read|search ... | docs _engine audit <grammar> <file>...\n",
+                b"usage: docs audit|query|get|read|search|new|write|header|rule|pitfall|entry|section ... | docs _engine audit <grammar> <file>...\n",
             );
             1
         }

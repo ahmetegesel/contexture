@@ -69,8 +69,14 @@ pub struct Block {
 /// edit engine reads it.
 #[must_use]
 pub fn blocks(doc: &Doc) -> Vec<Block> {
+    blocks_lines(&doc.lines)
+}
+
+/// Every block of a bare line slice, in order; a line starting with `@` at column 0 opens one.
+#[must_use]
+pub fn blocks_lines(lines: &[Vec<u8>]) -> Vec<Block> {
     let mut out = Vec::new();
-    for (i, line) in doc.lines.iter().enumerate() {
+    for (i, line) in lines.iter().enumerate() {
         if line.first() != Some(&b'@') {
             continue;
         }
@@ -84,12 +90,12 @@ pub fn blocks(doc: &Doc) -> Vec<Block> {
         });
     }
     for i in 0..out.len() {
-        let next = out.get(i + 1).map_or(doc.lines.len(), |b| b.start);
+        let next = out.get(i + 1).map_or(lines.len(), |b| b.start);
         let mut end = next.saturating_sub(1);
         if next == 0 {
             end = 0;
         }
-        while end > out[i].start && doc.line(end).is_none_or(is_blank) {
+        while end > out[i].start && lines.get(end).is_none_or(|l| is_structural_blank(l)) {
             end -= 1;
         }
         out[i].end = end;
@@ -109,9 +115,15 @@ pub struct Entry {
 /// A list block's entries: each line at indent 2 opening with `- `.
 #[must_use]
 pub fn entries(doc: &Doc, block: &Block) -> Vec<Entry> {
+    entries_lines(&doc.lines, block)
+}
+
+/// A list block's entries over a bare line slice.
+#[must_use]
+pub fn entries_lines(lines: &[Vec<u8>], block: &Block) -> Vec<Entry> {
     let mut starts = Vec::new();
-    for i in block.start + 1..=block.end.min(doc.lines.len().saturating_sub(1)) {
-        if doc.line(i).is_some_and(|l| l.starts_with(b"  - ")) {
+    for i in block.start + 1..=block.end.min(lines.len().saturating_sub(1)) {
+        if lines.get(i).is_some_and(|l| l.starts_with(b"  - ")) {
             starts.push(i);
         }
     }
@@ -119,7 +131,7 @@ pub fn entries(doc: &Doc, block: &Block) -> Vec<Entry> {
     for (k, &start) in starts.iter().enumerate() {
         let next = starts.get(k + 1).copied().unwrap_or(block.end + 1);
         let mut end = next.saturating_sub(1);
-        while end > start && doc.line(end).is_none_or(is_blank) {
+        while end > start && lines.get(end).is_none_or(|l| is_structural_blank(l)) {
             end -= 1;
         }
         out.push(Entry { start, end });
@@ -142,6 +154,8 @@ pub struct Field {
 pub struct Unit {
     /// Whether the first line is an entry head.
     pub head: bool,
+    /// Whether the head line is a bare item (the schema's `bare` first field).
+    pub bare: bool,
     /// The field indent (2 for a map, 4 for an entry).
     pub indent: usize,
     /// The fields, in document order.
@@ -161,32 +175,55 @@ impl Unit {
         head: bool,
         bare: Option<&[u8]>,
     ) -> Self {
+        Self::load_lines(&doc.lines, start, end, indent, head, bare)
+    }
+
+    /// Load the lines `start..=end` of a bare line slice as a unit.
+    #[must_use]
+    pub fn load_lines(
+        lines: &[Vec<u8>],
+        start: usize,
+        end: usize,
+        indent: usize,
+        head: bool,
+        bare: Option<&[u8]>,
+    ) -> Self {
         let mut unit = Self {
             head,
+            bare: false,
             indent,
             fields: Vec::new(),
             pre: Vec::new(),
         };
-        for i in start..=end.min(doc.lines.len().saturating_sub(1)) {
-            let line = doc.line(i).unwrap_or_default();
-            let name = if head && i == start {
-                bare.map(<[u8]>::to_vec)
-                    .or_else(|| field_name(&line[4.min(line.len())..], 0))
+        if lines.is_empty() {
+            return unit;
+        }
+        for i in start..=end.min(lines.len().saturating_sub(1)) {
+            let line = lines.get(i).map_or(&b""[..], Vec::as_slice);
+            let parsed = if head && i == start {
+                field_name(&line[4.min(line.len())..], 0)
             } else {
                 field_name(line, indent)
             };
-            match name {
-                Some(name) if !name.is_empty() => unit.fields.push(Field {
+            let head_start = head && i == start;
+            let is_bare = head_start && parsed.is_none() && bare.is_some();
+            let name = match (parsed, head_start) {
+                (Some(name), _) => Some(name),
+                (None, true) => bare.map(<[u8]>::to_vec),
+                (None, false) => None,
+            };
+            if let Some(name) = name.filter(|n| !n.is_empty()) {
+                if is_bare {
+                    unit.bare = true;
+                }
+                unit.fields.push(Field {
                     name,
                     lines: vec![line.to_vec()],
-                }),
-                _ => {
-                    if let Some(last) = unit.fields.last_mut() {
-                        last.lines.push(line.to_vec());
-                    } else {
-                        unit.pre.push(line.to_vec());
-                    }
-                }
+                });
+            } else if let Some(last) = unit.fields.last_mut() {
+                last.lines.push(line.to_vec());
+            } else {
+                unit.pre.push(line.to_vec());
             }
         }
         unit
@@ -208,6 +245,11 @@ impl Unit {
         let first = field.lines.first().map_or(&b""[..], Vec::as_slice);
         let prefix = if self.head && at == 0 { 4 } else { self.indent };
         let rest = first.get(prefix.min(first.len())..).unwrap_or_default();
+        // a bare head is the value whole, never a field line, even when its statement holds a
+        // colon (the edit engine's unit_value reads it so)
+        if self.head && at == 0 && self.bare {
+            return unquote(rest).to_vec();
+        }
         let Some(colon) = rest.iter().position(|&b| b == b':') else {
             return unquote(rest).to_vec();
         };
@@ -224,7 +266,12 @@ impl Unit {
             }
             return out;
         }
-        unquote(value.strip_prefix(b" ").unwrap_or(value)).to_vec()
+        let value = value
+            .iter()
+            .skip_while(|&&b| b == b' ')
+            .copied()
+            .collect::<Vec<u8>>();
+        unquote(&value).to_vec()
     }
 
     /// The unit's text as read, its fields' lines joined by newlines.
@@ -259,6 +306,13 @@ pub fn fields(line: &[u8]) -> Vec<&[u8]> {
 pub fn is_blank(line: &[u8]) -> bool {
     line.iter()
         .all(|&b| matches!(b, b' ' | b'\t' | 0x0b | 0x0c | b'\r'))
+}
+
+/// A structural blank line as the edit engine's `blank()` reads it: spaces and tabs only, so
+/// a block's or entry's tail trims the same lines the shell engine trimmed.
+#[must_use]
+pub fn is_structural_blank(line: &[u8]) -> bool {
+    line.iter().all(|&b| matches!(b, b' ' | b'\t'))
 }
 
 /// The leading spaces of a line.

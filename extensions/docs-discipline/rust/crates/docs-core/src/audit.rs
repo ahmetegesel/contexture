@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::grammar::Grammar;
 use crate::model::{self, Doc};
@@ -87,8 +87,34 @@ pub fn audit_files(paths: &[&Path], grammar: &Grammar) -> Report {
         if doc.lines.is_empty() {
             continue;
         }
-        run.file(path, &doc);
+        let label = path.display().to_string();
+        run.file(&label, &doc);
     }
+    finish(run)
+}
+
+/// Audit every file under the label the caller prints, in the given order: the write pipeline
+/// stages a repo in its scratch and names each doc by its logical address.
+#[must_use]
+pub fn audit_named(files: &[(PathBuf, String)], grammar: &Grammar) -> Report {
+    let mut run = Run::new(grammar);
+    for (path, label) in files {
+        let Ok(bytes) = fs::read(path) else {
+            return Report {
+                stderr: format!("docs-audit: cannot read {label}\n").into_bytes(),
+                rc: 2,
+            };
+        };
+        let doc = Doc::open(&bytes);
+        if doc.lines.is_empty() {
+            continue;
+        }
+        run.file(label, &doc);
+    }
+    finish(run)
+}
+
+fn finish(mut run: Run<'_>) -> Report {
     if run.errors > 0 {
         run.out.extend_from_slice(
             format!("docs-audit: FAILED with {} error(s)\n", run.errors).as_bytes(),
@@ -161,9 +187,8 @@ impl<'a> Run<'a> {
         self.errors += 1;
     }
 
-    fn file(&mut self, path: &Path, doc: &Doc) {
-        let file = path.display().to_string();
-        self.prev_file = file.clone();
+    fn file(&mut self, file: &str, doc: &Doc) {
+        self.prev_file = file.to_string();
         self.in_block_scalar = false;
         self.block_indent = 0;
         self.current_block.clear();
@@ -178,10 +203,10 @@ impl<'a> Run<'a> {
         for (i, line) in doc.lines.iter().enumerate() {
             let at = i + 1;
             if i == 0 {
-                self.first_line(&file, line);
+                self.first_line(file, line);
                 continue;
             }
-            self.line(&file, at, line);
+            self.line(file, at, line);
         }
         self.end_file();
     }

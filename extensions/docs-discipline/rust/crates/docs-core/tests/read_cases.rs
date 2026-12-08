@@ -8,11 +8,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use docs_core::corpus::Item;
+use docs_core::edit;
 use docs_core::entity::{self, Answer, Entities};
 use docs_core::glob;
 use docs_core::grammar::Grammar;
 use docs_core::query::{self, Spec};
-use docs_core::show;
 
 const TESTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests");
 const SCRIPTS: &str = concat!(
@@ -522,7 +522,7 @@ fn the_entry_reader_agrees_with_the_edit_engine() {
             ],
         );
         let bytes = fs::read(&path).expect("doc");
-        let actual = match show::show(
+        let actual = match edit::show(
             repo,
             slug,
             &bytes,

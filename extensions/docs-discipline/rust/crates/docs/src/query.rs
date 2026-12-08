@@ -4,9 +4,9 @@
 use std::ffi::OsString;
 
 use docs_core::corpus;
+use docs_core::edit;
 use docs_core::model::key_valid;
 use docs_core::query::{self, Spec};
-use docs_core::show;
 
 use crate::env;
 
@@ -183,7 +183,7 @@ fn entry(verb_name: &str, args: &Args) -> i32 {
         }
         Err(refusal) => return env::refuse(verb_name, &refusal),
     };
-    match show::show(
+    match edit::show(
         &args.repo,
         &args.slug,
         &bytes,
