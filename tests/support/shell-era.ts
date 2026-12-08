@@ -125,12 +125,12 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
     maxBuffer: 64 * 1024 * 1024,
   });
   if (tree.status !== 0) throw new Error(`git archive v0.89.1: ${tree.error ?? tree.stderr}`);
-  // the archive lands in the sandbox first: a Windows tar reads a file reliably where the stdin
-  // pipe to spawnSync can end as an EOF error before the child reads its input
-  const archive = join(sb, 'v0.89.1.tar');
-  writeFileSync(archive, tree.stdout);
-  const extract = spawnSync('tar', ['-x', '-p', '-f', archive, '-C', sb]);
-  rmSync(archive, { force: true });
+  // the archive and tar run inside the sandbox with a relative name: a Windows tar reads a
+  // drive-lettered -f argument as a remote host:path, and the stdin pipe once ended as an EOF
+  const archive = 'v0.89.1.tar';
+  writeFileSync(join(sb, archive), tree.stdout);
+  const extract = spawnSync('tar', ['-x', '-p', '-f', archive], { cwd: sb });
+  rmSync(join(sb, archive), { force: true });
   if (extract.status !== 0) throw new Error(`tar: ${extract.error ?? extract.stderr}`);
   cpSync(join(sb, 'base/.contexture'), join(sb, '.contexture'), { recursive: true });
   cpSync(join(sb, 'base/AGENTS.md'), join(sb, 'AGENTS.md'));
