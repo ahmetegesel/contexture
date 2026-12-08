@@ -637,7 +637,7 @@ write	overlay	base/crates/engine/src/init.rs	a touched root file restored from t
 write	overlay	base/crates/engine/src/init.rs	a touched root file that did not exist removed on a settle	let _ = std::fs::remove_file(path_of(&to));
 write	scratch	base/crates/engine/src/init.rs	the dead landing's stage removed on a settle	let _ = remove_tree(&stage_root);
 write	scratch	base/crates/engine/src/init.rs	the settled landing note removed	let _ = std::fs::remove_file(path_of(note));
-write	scratch	base/crates/engine/src/init.rs	a dead init stage swept under the target's scratch	let _ = remove_tree(&q(&[&tmp, b"/", n]));
+write	scratch	base/crates/engine/src/init.rs	a dead init stage swept under the target's scratch	let _ = remove_tree(&stage);
 write	scratch	base/crates/engine/src/init.rs	the landing note removed when a commit rolls back	let _ = std::fs::remove_file(path_of(&note));
 write	scratch	base/crates/engine/src/init.rs	the stage's pre-state folder made before the commit's first move	if !mkdir_p(&pre) {
 write	scratch	base/crates/engine/src/init.rs	a target root file copied into the stage's pre-state on a commit	if present(&from) && std::fs::copy(path_of(&from), path_of(&q(&[&pre, b"/", n]))).is_err() {
