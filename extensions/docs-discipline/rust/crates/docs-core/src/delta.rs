@@ -11,7 +11,7 @@
 
 use std::collections::HashSet;
 use std::env;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -326,6 +326,7 @@ pub fn since(root: &Path, rev: &[u8]) -> Result<Vec<u8>, SinceError> {
 fn os_arg(arg: &[u8]) -> OsString {
     #[cfg(unix)]
     {
+        use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
         OsStr::from_bytes(arg).to_os_string()
     }

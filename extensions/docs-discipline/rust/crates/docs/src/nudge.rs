@@ -3,7 +3,7 @@
 //! task, behind one conventions line when the corpus holds `workspace/conventions`; the
 //! backlog-file form reads a backlog outside the record and refuses the task flag.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -188,6 +188,7 @@ fn unit_output(state: &env::Env, args: &[&[u8]]) -> Result<Vec<u8>, i32> {
 fn os_arg(arg: &[u8]) -> OsString {
     #[cfg(unix)]
     {
+        use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
         OsStr::from_bytes(arg).to_os_string()
     }
