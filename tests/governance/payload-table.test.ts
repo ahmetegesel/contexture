@@ -268,8 +268,8 @@ describe.concurrent('the LF line endings setting', () => {
   // --no-index reads the ignore rules alone: by default git check-ignore skips a tracked path, so a removed whitelist line would read as not ignored
   const ignored = (cwd: string): number | null => git(cwd, 'check-ignore', '-q', '--no-index', '.gitattributes').status;
 
-  it('the repository keeps its text LF through one root .gitattributes line', () => {
-    expect(text(join(ROOT, '.gitattributes'))).toBe('* text=auto eol=lf\n');
+  it('the repository keeps its text LF through the root .gitattributes line and the marked LF block', () => {
+    expect(text(join(ROOT, '.gitattributes'))).toBe(`* text=auto eol=lf\n${LF_BLOCK.join('\n')}\n`);
   });
 
   it.skipIf(!rooted)('the deny-by-default ignore file whitelists .gitattributes by its rules alone, and the instrument reads a tracked planted file without the line as ignored', () => {
