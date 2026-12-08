@@ -8,10 +8,18 @@ import type { Run } from '../support/exec';
 import { DATE } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
-import { must, unit } from '../support/unit';
+import { must, run, unit } from '../support/unit';
 
 
 const U = 'vs';
+
+// the x64 Windows row starved a core verb past the suite's 180 s child bound (run 48057757247,
+// a bootstrap on a file this lane never touched, green on aarch64 in the same run): this call
+// gets a named 300 s budget there and its hook and case a 360 s bound, for the runner's spawn and
+// scan stall, while every other host keeps the 90 s POSIX bound
+const WIN = process.platform === 'win32';
+const VERB_TIMEOUT = WIN ? 300_000 : undefined;
+const TEST_TIMEOUT = WIN ? 360_000 : undefined;
 
 type Read = () => Promise<Run>;
 
@@ -32,18 +40,18 @@ async function landsEveryLayer(sb: string, key: string, needle: string, write: R
 let seeded: string;
 beforeAll(async () => {
   seeded = await seed(async (sb) => {
-    await must(unit(sb, 'bootstrap', U, 'the chain objective'));
+    await must(run(sb, ['unit', 'bootstrap', U, 'the chain objective'], { timeout: VERB_TIMEOUT }));
   }, 'posix', 'chain');
-});
+}, TEST_TIMEOUT);
 
 describe.concurrent('a unit verb reaches the store through the data script, the library, the resolver, and the driver (C5, knowledge#LOGIC_ONCE_DRIVERS_BY_CONTRACT)', () => {
   it('[the-engine-r16, the-record-r10] state: a bootstrap lands in the verb, the data script, the driver, and the posix file', async () => {
     const sb = stage('posix', 'chain-state');
     await landsEveryLayer(sb, `${U}/state`, 'the chain objective',
-      () => unit(sb, 'bootstrap', U, 'the chain objective'),
+      () => run(sb, ['unit', 'bootstrap', U, 'the chain objective'], { timeout: VERB_TIMEOUT }),
       () => unit(sb, 'list'),
       () => data(sb, 'session.load', [U]));
-  });
+  }, TEST_TIMEOUT);
 
   it('[the-engine-r16, the-record-r10] backlog: a task add lands every way', async () => {
     const sb = fresh(seeded);

@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync 
 import { basename, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
+import { run } from '../support/unit';
 import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
@@ -9,6 +10,13 @@ import { stage } from '../support/stage';
 import { kids, walk } from './walk';
 
 const FLOOR = 5;
+// the x64 Windows row starved ctx unit record past the suite's 180 s child bound (run 48057757247,
+// the docs-authoring stamp on a file this lane never touched, green on aarch64 in the same run):
+// the two core-verb calls get a named 300 s budget there and the case a 360 s bound, while every
+// other host keeps the 90 s POSIX bound
+const WIN = process.platform === 'win32';
+const VERB_TIMEOUT = WIN ? 300_000 : undefined;
+const TEST_TIMEOUT = WIN ? 360_000 : undefined;
 const DOCS_WORK = 'extensions/docs-discipline/docs/work.md';
 
 function shipped(root: string): string[] {
@@ -71,9 +79,9 @@ describe.concurrent('the rhythm grammar census over every shipped rhythm, by the
     const authoring = readFileSync(join(ROOT, 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-authoring.md'), 'utf8');
     expect(authoring.split('\n').filter((l) => l.startsWith('  10. '))).toEqual([expect.stringMatching(/^ {2}10\. TRACE\+ACCUMULATE: /)]);
     const sb = staged('rhythm-grammar-stamp', 'docs-authoring.md', authoring);
-    expect((await ctx(sb, 'unit', 'bootstrap', 'da-unit', 'the docs authoring stamp')).code).toBe(0);
-    const r = await ctx(sb, 'unit', 'record', 'da-unit', '--what=probe', '--rhythm=docs-authoring 10 TRACE+ACCUMULATE');
+    expect((await run(sb, ['unit', 'bootstrap', 'da-unit', 'the docs authoring stamp'], { timeout: VERB_TIMEOUT })).code).toBe(0);
+    const r = await run(sb, ['unit', 'record', 'da-unit', '--what=probe', '--rhythm=docs-authoring 10 TRACE+ACCUMULATE'], { timeout: VERB_TIMEOUT });
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).toContain('rhythm: docs-authoring at 10 TRACE+ACCUMULATE; next gate: 11 REFRESH: run @refresh');
-  });
+  }, TEST_TIMEOUT);
 });
