@@ -32,14 +32,27 @@ fn main() {
     std::process::exit(code);
 }
 
-/// The module's installed name: its folder's, so an install under an alias names itself.
+/// The module's installed name: its folder's, so an install under an alias names itself. The
+/// folder is the engine's CTX_MODULE_DIR; a direct run of the program (no engine) reads it from
+/// the program's own place, <module>/bin/docs, as the shell engine read its script's folder.
 fn module_dir() -> Option<PathBuf> {
     let dir = env::var_os("CTX_MODULE_DIR").filter(|v| !v.is_empty())?;
     Some(PathBuf::from(dir))
 }
 
-fn module_name() -> String {
+/// The module's folder whether or not the engine named it: the dispatch's folder, else the
+/// program's own, so the workspace walk finds the drawer a direct run sits in.
+fn module_path() -> Option<PathBuf> {
     if let Some(dir) = module_dir() {
+        return Some(dir);
+    }
+    let exe = env::current_exe().ok()?;
+    let bin = exe.parent()?;
+    bin.parent().map(Path::to_path_buf)
+}
+
+fn module_name() -> String {
+    if let Some(dir) = module_path() {
         if let Some(name) = dir.file_name() {
             return name.to_string_lossy().into_owned();
         }
@@ -60,13 +73,13 @@ fn root() -> Option<PathBuf> {
             return Some(PathBuf::from(value));
         }
     }
-    let module = module_dir()?;
+    let module = module_path()?;
     for ancestor in module.ancestors() {
         if ancestor.file_name().is_some_and(|n| n == ".contexture") {
             return ancestor.parent().map(Path::to_path_buf);
         }
     }
-    // the shell's fallback when no drawer is above the module: three folders up
+    // the shell's fallback when no drawer is above the module: three folders up the program
     module.ancestors().nth(3).map(Path::to_path_buf)
 }
 
@@ -140,27 +153,6 @@ fn audit_verb(argv: &[OsString]) -> i32 {
             "ctx did not start this program for a module (need: CTX_MODULE and CTX_MODULE_DIR) (ERR_INVALID_ARGUMENT)",
         );
     };
-    let grammar_path = dir.join("scripts").join("doc.grammar");
-    let grammar_text = match fs::read_to_string(&grammar_path) {
-        Ok(text) => text,
-        Err(_) => {
-            return refuse_line(
-                &verb,
-                2,
-                "the corpus grammar asset scripts/doc.grammar is missing; reinstall the docs module (ERR_DRIVER_NOT_FOUND)",
-            )
-        }
-    };
-    let grammar = match Grammar::parse(&grammar_text) {
-        Ok(grammar) => grammar,
-        Err(e) => {
-            return refuse_line(
-                &verb,
-                2,
-                &format!("the grammar asset cannot be read: {e} (ERR_DRIVER_NOT_FOUND)"),
-            )
-        }
-    };
     let scratch = match Scratch::create(&root) {
         Ok(scratch) => scratch,
         Err(_) => {
@@ -221,6 +213,29 @@ fn audit_verb(argv: &[OsString]) -> i32 {
     ) {
         Ok(selected) => selected,
         Err(e) => return refuse_line(&verb, e.rc, &e.message),
+    };
+    // the grammar is read after the corpus selection, as the shell's wrapper read it after
+    // docs_args: a bad argument is refused before a damaged grammar names itself
+    let grammar_path = dir.join("scripts").join("doc.grammar");
+    let grammar_text = match fs::read_to_string(&grammar_path) {
+        Ok(text) => text,
+        Err(_) => {
+            return refuse_line(
+                &verb,
+                2,
+                "the corpus grammar asset scripts/doc.grammar is missing; reinstall the docs module (ERR_DRIVER_NOT_FOUND)",
+            )
+        }
+    };
+    let grammar = match Grammar::parse(&grammar_text) {
+        Ok(grammar) => grammar,
+        Err(e) => {
+            return refuse_line(
+                &verb,
+                2,
+                &format!("the grammar asset cannot be read: {e} (ERR_DRIVER_NOT_FOUND)"),
+            )
+        }
     };
     let here = env::current_dir().ok();
     if env::set_current_dir(&corpus).is_err() {

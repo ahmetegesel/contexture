@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '@support/exec';
@@ -74,6 +74,16 @@ describe('the read verbs through ctx on posix', { concurrent: true }, () => {
     const r = await docs(fresh(corpus), ['audit', ...args]);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain(message);
+  });
+
+  it('[docs-module-r7] a damaged grammar is named after a bad argument, as the shell wrapper read it', async () => {
+    const sb = fresh(corpus);
+    rmSync(join(sb, '.contexture/extensions/modules/docs/scripts/doc.grammar'));
+    const bad = await docs(sb, ['audit', 'nosuchrepo']);
+    expect([bad.code, bad.stderr]).toEqual([1, 'ctx docs audit: no such repo: nosuchrepo\n']);
+    const clean = await docs(sb, ['audit']);
+    expect(clean.code).toBe(2);
+    expect(clean.stderr).toContain('the corpus grammar asset scripts/doc.grammar is missing');
   });
 
   it.each([

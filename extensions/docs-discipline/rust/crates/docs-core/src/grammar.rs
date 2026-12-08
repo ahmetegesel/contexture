@@ -320,8 +320,23 @@ fn is_prose_enum(value: &str) -> bool {
     parts >= 2
 }
 
+/// The schema's field types the prose and the verbs read.
+const TYPES: &[&str] = &["word", "text", "list", "enum", "int", "id", "bare"];
+
+/// The schema's presence words.
+const PRESENCES: &[&str] = &["required", "optional", "new"];
+
+fn known_type(ty: &[u8]) -> bool {
+    TYPES.iter().any(|t| t.as_bytes() == ty)
+}
+
+fn known_presence(presence: &[u8]) -> bool {
+    PRESENCES.iter().any(|p| p.as_bytes() == presence)
+}
+
 /// The agreement between the grammar's schema, its prose shapes, and the audit's own kind and
-/// block lists; the messages are the shell instrument's, so a planted break reads the same.
+/// block lists; the checks mirror the shell instrument's, and the messages are this crate's
+/// own (the shell instrument retires with the shell).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Agreement {
     /// One line per difference; empty when the three sides agree.
@@ -384,6 +399,71 @@ pub fn agreement(
     }
     if audit_kinds.is_empty() || audit_blocks.is_empty() {
         bad.push("the audit engine carries no valid_kinds or valid_blocks lists".to_string());
+    }
+
+    // the schema's own vocabulary and order: a token outside the vocabulary, or one order on
+    // two blocks, is a schema defect the prose cannot show
+    for h in &schema.header {
+        if !known_type(&h.ty) {
+            bad.push(format!(
+                "schema type '{}' unknown: header field {}",
+                String::from_utf8_lossy(&h.ty),
+                String::from_utf8_lossy(&h.name)
+            ));
+        }
+        if !known_presence(&h.presence) {
+            bad.push(format!(
+                "schema presence '{}' unknown: header field {}",
+                String::from_utf8_lossy(&h.presence),
+                String::from_utf8_lossy(&h.name)
+            ));
+        }
+    }
+    for b in &schema.blocks {
+        if b.shape != b"map" && b.shape != b"list" {
+            bad.push(format!(
+                "schema block shape '{}' unknown: {}",
+                String::from_utf8_lossy(&b.shape),
+                String::from_utf8_lossy(&b.name)
+            ));
+        }
+    }
+    for f in &schema.fields {
+        if !known_type(&f.ty) {
+            bad.push(format!(
+                "schema type '{}' unknown: field {}.{}",
+                String::from_utf8_lossy(&f.ty),
+                String::from_utf8_lossy(&f.block),
+                String::from_utf8_lossy(&f.name)
+            ));
+        }
+        if !known_presence(&f.presence) {
+            bad.push(format!(
+                "schema presence '{}' unknown: field {}.{}",
+                String::from_utf8_lossy(&f.presence),
+                String::from_utf8_lossy(&f.block),
+                String::from_utf8_lossy(&f.name)
+            ));
+        }
+        if f.ty == b"enum" && f.values.is_empty() {
+            bad.push(format!(
+                "schema enum {}.{} lists no values",
+                String::from_utf8_lossy(&f.block),
+                String::from_utf8_lossy(&f.name)
+            ));
+        }
+    }
+    let mut orders: BTreeMap<u32, Vec<u8>> = BTreeMap::new();
+    for b in &schema.blocks {
+        if let Some(order) = b.order {
+            if let Some(prev) = orders.insert(order, b.name.clone()) {
+                bad.push(format!(
+                    "schema order {order} given to both {} and {}",
+                    String::from_utf8_lossy(&prev),
+                    String::from_utf8_lossy(&b.name)
+                ));
+            }
+        }
     }
 
     // kinds: the schema, the prose @doc lines, the audit
@@ -652,9 +732,70 @@ mod tests {
         )
         .expect("agreement");
         assert!(a.disagreements.is_empty(), "{:?}", a.disagreements);
-        assert!(a
-            .line()
-            .starts_with("AGREE: 8 kinds, 8 header fields, 23 blocks, "));
+        assert_eq!(
+            a.line(),
+            "AGREE: 8 kinds, 8 header fields, 23 blocks, 95 block fields, 11 enums; the prose and the audit lists agree"
+        );
+    }
+
+    fn planted(edit: (String, &str)) -> Agreement {
+        let text = GRAMMAR.replace(edit.0.as_str(), edit.1);
+        agreement(&text, crate::audit::VALID_KINDS, crate::audit::VALID_BLOCKS).expect("agreement")
+    }
+
+    #[test]
+    fn a_planted_bad_type_or_presence_reads_as_a_disagreement() {
+        let ty = planted((
+            "#% field dependencies nature enum required internal external".to_string(),
+            "#% field dependencies nature enumm required internal external",
+        ));
+        assert!(
+            ty.disagreements
+                .iter()
+                .any(|d| d == "schema type 'enumm' unknown: field dependencies.nature"),
+            "{:?}",
+            ty.disagreements
+        );
+        let presence = planted((
+            "#% field pitfalls trigger text required".to_string(),
+            "#% field pitfalls trigger text requird",
+        ));
+        assert!(
+            presence
+                .disagreements
+                .iter()
+                .any(|d| d == "schema presence 'requird' unknown: field pitfalls.trigger"),
+            "{:?}",
+            presence.disagreements
+        );
+    }
+
+    #[test]
+    fn a_planted_block_shape_or_shared_order_reads_as_a_disagreement() {
+        let shape = planted((
+            "#% block contract list first=rule key=id order=2".to_string(),
+            "#% block contract lst first=rule key=id order=2",
+        ));
+        assert!(
+            shape
+                .disagreements
+                .iter()
+                .any(|d| d == "schema block shape 'lst' unknown: contract"),
+            "{:?}",
+            shape.disagreements
+        );
+        let order = planted((
+            "#% block caveats list first=id key=id order=23".to_string(),
+            "#% block caveats list first=id key=id order=1",
+        ));
+        assert!(
+            order
+                .disagreements
+                .iter()
+                .any(|d| d == "schema order 1 given to both responsibilities and caveats"),
+            "{:?}",
+            order.disagreements
+        );
     }
 
     #[test]

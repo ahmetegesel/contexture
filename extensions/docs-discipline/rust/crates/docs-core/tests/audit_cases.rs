@@ -1,6 +1,7 @@
 //! The audit engine's behavior cases from the shell suite, re-bound to the Rust engine and
 //! checked against `docs-audit.awk` byte for byte: the same rc, the same stderr, the same
 //! silence. The awk engine stays the oracle here only; the product path never starts it.
+#![cfg(test)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -231,6 +232,22 @@ fn w42_an_id_another_doc_of_the_repo_holds() {
         String::from_utf8_lossy(&report.stderr).contains("duplicate id 'unit-p5'"),
         "{}",
         String::from_utf8_lossy(&report.stderr)
+    );
+}
+
+#[test]
+fn a_line_number_evidence_with_the_l_form_reads_in_both_engines() {
+    let dir = scratch("evidence-L");
+    let unit = fs::read_to_string(fixture("write/unit.md")).expect("read");
+    let to = dir.join("docs/workspace/unit.md");
+    fs::create_dir_all(to.parent().expect("parent")).expect("dirs");
+    fs::write(&to, unit.replace("\"firstSym\"", "\"file:L9x\"")).expect("write");
+    let report = same(&dir, &[to]);
+    let text = String::from_utf8_lossy(&report.stderr);
+    assert_eq!(report.rc, 1);
+    assert!(
+        text.contains("evidence must be greppable code symbols, never line numbers"),
+        "{text}"
     );
 }
 

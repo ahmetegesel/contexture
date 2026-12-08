@@ -327,7 +327,10 @@ pub fn list_keys(answer: &[u8]) -> Result<Vec<Vec<u8>>, WireError> {
             what: "the list answer carries no keys array".to_string(),
         });
     };
-    let mut rest = &answer[at + marker.len()..];
+    // the array alone: a field after it names no key (the key rule refuses a bracket anyway)
+    let rest = &answer[at + marker.len()..];
+    let end = rest.iter().position(|&b| b == b']').unwrap_or(rest.len());
+    let mut rest = &rest[..end];
     let mut keys = Vec::new();
     loop {
         let Some(open) = rest.iter().position(|&b| b == b'"') else {
@@ -475,6 +478,10 @@ mod tests {
             vec![b"r/a".to_vec(), b"r/b".to_vec()]
         );
         assert!(list_keys(b"{}").is_err());
+        assert_eq!(
+            list_keys(br#"{"keys":["r/a"],"namespace":"docs"}"#).expect("shape"),
+            vec![b"r/a".to_vec()]
+        );
     }
 
     #[test]

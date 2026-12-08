@@ -7,6 +7,45 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.93"
 license = "MIT"
+publish = false
+
+# the workspace's adopted lint set (base/Cargo.toml carries the reasons and the measured
+# zeros): the extension's new Rust code answers to the same bar as the core, so a panic, an
+# unwrap, or a bare print cannot land here unremarked
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_imports = "deny"
+dead_code = "deny"
+unused_mut = "deny"
+unused_lifetimes = "deny"
+trivial_numeric_casts = "deny"
+elided_lifetimes_in_paths = "deny"
+unused_qualifications = "deny"
+trivial_casts = "deny"
+
+[workspace.lints.clippy]
+all = "deny"
+correctness = "deny"
+cargo = "deny"
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+panic_in_result_fn = "deny"
+print_stdout = "deny"
+mem_forget = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+multiple_unsafe_ops_per_block = "deny"
+suspicious = "deny"
+style = "deny"
+complexity = "deny"
+perf = "deny"
 
 [profile.release]
 lto = true

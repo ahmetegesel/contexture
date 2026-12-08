@@ -420,6 +420,9 @@ impl<'a> Run<'a> {
         let id = self.pf_id.clone();
         let line = self.pf_line;
         let file = self.prev_file.clone();
+        // The frozen shell engine iterated awk's associative arrays here, so the order of
+        // these lines varied by awk; this engine keeps the grammar's field order, a named
+        // departure from the shell's bytes with the verdict and the corpus bytes unchanged.
         for field in self.grammar.pitfall_required() {
             if !self.pf_seen.contains(&field) {
                 let mut msg = b"pitfall '".to_vec();
@@ -588,41 +591,41 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         .position(|window| window == needle)
 }
 
+/// The line-number shapes the shell engine refused: `:123`, `:123"`, `:123 `, `line 12`,
+/// `lines 12`, and `:L12` or `#L12` (the :L form with no terminator, as the shell's regex
+/// read it); a line-number after `evidence:` is a defect outside its symbol form.
 fn line_number_evidence(line: &[u8]) -> bool {
-    // :123, :123", line 123, lines 10, :L123, #L123
+    // :<digits> then a quote, a space, or the end
     let mut i = 0;
     while i < line.len() {
-        match line[i] {
-            b':' => {
-                let mut at = i + 1;
-                if line.get(at) == Some(&b'L') {
-                    at += 1;
-                }
-                let start = at;
-                while line.get(at).is_some_and(u8::is_ascii_digit) {
-                    at += 1;
-                }
-                if at > start && (line.get(at).is_none() || matches!(line[at], b'"' | b' ')) {
-                    return true;
-                }
+        if line[i] == b':' {
+            let mut at = i + 1;
+            let start = at;
+            while line.get(at).is_some_and(u8::is_ascii_digit) {
+                at += 1;
             }
-            b'#' => {
-                let mut at = i + 1;
-                if line.get(at) == Some(&b'L') {
-                    at += 1;
-                    let start = at;
-                    while line.get(at).is_some_and(u8::is_ascii_digit) {
-                        at += 1;
-                    }
-                    if at > start {
-                        return true;
-                    }
-                }
+            if at > start && (line.get(at).is_none() || matches!(line[at], b'"' | b' ')) {
+                return true;
             }
-            _ => {}
         }
         i += 1;
     }
+    // (: or #)L<digits>, with no terminator (the shell engine's own second shape)
+    let mut i = 0;
+    while i + 2 <= line.len() {
+        if (line[i] == b':' || line[i] == b'#') && line[i + 1] == b'L' {
+            let mut at = i + 2;
+            let start = at;
+            while line.get(at).is_some_and(u8::is_ascii_digit) {
+                at += 1;
+            }
+            if at > start {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    // line[s]?<spaces><digits>
     let mut i = 0;
     while i + 4 <= line.len() {
         if line[i..].starts_with(b"line") {
@@ -702,6 +705,62 @@ mod tests {
         assert!(
             text.ends_with("docs-audit: FAILED with 2 error(s)\n"),
             "{text}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_line_number_shapes_read_as_the_shell_engine_read_them() {
+        for line in [
+            r#"    evidence: "a:12""#,
+            r#"    evidence: "a:12 "#,
+            r#"    evidence: "a:12"#,
+            r#"    evidence: "a:L12x""#,
+            r#"    evidence: "a:L12""#,
+            r#"    evidence: "a#L9""#,
+            r#"    evidence: "a#L9x""#,
+            r#"    evidence: "line 3""#,
+            r#"    evidence: "lines 10""#,
+            r#"    evidence: "guideline 5""#,
+        ] {
+            assert!(line_number_evidence(line.as_bytes()), "{line}");
+        }
+        for line in [
+            r#"    evidence: "a:12,""#,
+            r#"    evidence: "a:12x""#,
+            r#"    evidence: "a#12""#,
+            "    evidence: \"line\t3\"",
+            r#"    evidence: "a:L""#,
+            r#"    evidence: "firstSym""#,
+        ] {
+            assert!(!line_number_evidence(line.as_bytes()), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_pitfall_with_several_defects_reads_in_the_grammars_field_order() {
+        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/test-scratch");
+        let dir = base.join(format!("audit-order-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("order.md");
+        fs::write(
+            &path,
+            b"@doc structural order\n  repo: order\n  description: \"x\"\n\n@pitfalls\n  - id: order-p1\n    class: urgent\n    severity: loud\n",
+        )
+        .expect("write");
+        let report = audit_files(&[&path], &grammar());
+        let p = path.display();
+        assert_eq!(
+            String::from_utf8_lossy(&report.stderr),
+            format!(
+                "{p}:6: error: pitfall 'order-p1' missing 'summary:'\n\
+                 {p}:6: error: pitfall 'order-p1' missing 'trigger:'\n\
+                 {p}:6: error: pitfall 'order-p1' missing 'consequence:'\n\
+                 {p}:6: error: pitfall 'order-p1' missing 'evidence:'\n\
+                 {p}:7: error: pitfall 'order-p1' class must be one of: bug tech-debt gotcha drift-risk (got 'urgent')\n\
+                 {p}:8: error: pitfall 'order-p1' severity must be one of: low medium high critical (got 'loud')\n\
+                 docs-audit: FAILED with 6 error(s)\n"
+            )
         );
         let _ = fs::remove_dir_all(&dir);
     }
