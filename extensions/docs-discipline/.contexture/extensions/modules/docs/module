@@ -6,14 +6,14 @@
 # command: gate scripts/gate
 # command: get bin/docs get
 # command: header bin/docs header
-# command: ids scripts/ids
+# command: ids bin/docs ids
 # command: new bin/docs new
 # command: nudge scripts/nudge
 # command: pitfall bin/docs pitfall
 # command: query bin/docs query
 # command: read bin/docs read
-# command: remove scripts/remove
-# command: replace scripts/replace
+# command: remove bin/docs remove
+# command: replace bin/docs replace
 # command: rule bin/docs rule
 # command: search bin/docs search
 # command: section bin/docs section

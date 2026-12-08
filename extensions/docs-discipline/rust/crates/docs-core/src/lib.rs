@@ -15,6 +15,7 @@ pub mod entity;
 pub mod glob;
 pub mod grammar;
 pub mod model;
+pub mod multi;
 pub mod query;
 pub mod scratch;
 pub mod wire;

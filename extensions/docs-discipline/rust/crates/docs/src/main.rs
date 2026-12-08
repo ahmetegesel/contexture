@@ -1,6 +1,6 @@
-//! The docs module's one program: `bin/docs <verb>`, dispatching the read verbs, the seven
-//! single-doc write verbs, and the private engine path the suite drives. The multi-doc write
-//! verbs and the change-aware verbs stay on their shell programs until their phases.
+//! The docs module's one program: `bin/docs <verb>`, dispatching the read verbs, the ten write
+//! verbs, and the private engine path the suite drives. The change-aware verbs stay on their
+//! shell programs until their phase.
 
 #![forbid(unsafe_code)]
 
@@ -25,7 +25,16 @@ fn main() {
         Some(verb)
             if matches!(
                 verb.as_str(),
-                "new" | "write" | "header" | "rule" | "pitfall" | "entry" | "section"
+                "new"
+                    | "write"
+                    | "header"
+                    | "rule"
+                    | "pitfall"
+                    | "entry"
+                    | "section"
+                    | "replace"
+                    | "ids"
+                    | "remove"
             ) =>
         {
             writes::run(&verb, &args[1..])
@@ -34,7 +43,7 @@ fn main() {
         _ => {
             let _ = std::io::Write::write_all(
                 &mut std::io::stderr(),
-                b"usage: docs audit|query|get|read|search|new|write|header|rule|pitfall|entry|section ... | docs _engine audit <grammar> <file>...\n",
+                b"usage: docs audit|query|get|read|search|new|write|header|rule|pitfall|entry|section|replace|ids|remove ... | docs _engine audit <grammar> <file>...\n",
             );
             1
         }

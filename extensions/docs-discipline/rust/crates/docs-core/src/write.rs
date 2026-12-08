@@ -31,7 +31,7 @@ pub struct Failure {
     pub line: Option<String>,
 }
 
-fn fail(rc: i32, line: impl Into<String>) -> Failure {
+pub(crate) fn fail(rc: i32, line: impl Into<String>) -> Failure {
     Failure {
         rc,
         raw: Vec::new(),
@@ -39,10 +39,10 @@ fn fail(rc: i32, line: impl Into<String>) -> Failure {
     }
 }
 
-struct RepoRead {
-    keys: Vec<Vec<u8>>,
-    fingerprints: Vec<(Vec<u8>, Vec<u8>)>,
-    tree: PathBuf,
+pub(crate) struct RepoRead {
+    pub(crate) keys: Vec<Vec<u8>>,
+    pub(crate) fingerprints: Vec<(Vec<u8>, Vec<u8>)>,
+    pub(crate) tree: PathBuf,
 }
 
 /// The pipelines's one answer: the bytes to print on stdout on success.
@@ -242,7 +242,11 @@ fn once(
     }
 }
 
-fn read_repo(doorway: &Doorway, scratch: &Scratch, repo: &[u8]) -> Result<RepoRead, Failure> {
+pub(crate) fn read_repo(
+    doorway: &Doorway,
+    scratch: &Scratch,
+    repo: &[u8],
+) -> Result<RepoRead, Failure> {
     let tree = scratch.path().join("write");
     let _ = fs::remove_dir_all(&tree);
     let dir = tree
@@ -307,7 +311,7 @@ fn read_repo(doorway: &Doorway, scratch: &Scratch, repo: &[u8]) -> Result<RepoRe
     })
 }
 
-fn list_repo(doorway: &Doorway, repo: &str) -> Result<Vec<Vec<u8>>, Failure> {
+pub(crate) fn list_repo(doorway: &Doorway, repo: &str) -> Result<Vec<Vec<u8>>, Failure> {
     let mut prefix = repo.as_bytes().to_vec();
     prefix.push(b'/');
     let answer = doorway
@@ -317,7 +321,7 @@ fn list_repo(doorway: &Doorway, repo: &str) -> Result<Vec<Vec<u8>>, Failure> {
         .map_err(|_| fail(2, "cannot read the corpus answer (ERR_STORAGE_READ)"))
 }
 
-fn fingerprint(read: &RepoRead, key: &[u8]) -> Result<Vec<u8>, Failure> {
+pub(crate) fn fingerprint(read: &RepoRead, key: &[u8]) -> Result<Vec<u8>, Failure> {
     read.fingerprints
         .iter()
         .find(|(k, _)| k == key)
@@ -333,7 +337,7 @@ fn fingerprint(read: &RepoRead, key: &[u8]) -> Result<Vec<u8>, Failure> {
         })
 }
 
-fn refusal_failure(refusal: &wire::Refusal) -> Failure {
+pub(crate) fn refusal_failure(refusal: &wire::Refusal) -> Failure {
     if let Some(line) = wire::refusal_line(&refusal.stderr) {
         Failure {
             rc: refusal.rc,
@@ -349,7 +353,7 @@ fn refusal_failure(refusal: &wire::Refusal) -> Failure {
     }
 }
 
-fn audit_paths(tree: &Path, keys: &[Vec<u8>], repo: &[u8]) -> Vec<(PathBuf, String)> {
+pub(crate) fn audit_paths(tree: &Path, keys: &[Vec<u8>], repo: &[u8]) -> Vec<(PathBuf, String)> {
     let mut selected: Vec<&Vec<u8>> = keys
         .iter()
         .filter(|key| corpus::in_repo(key, repo))
@@ -366,8 +370,12 @@ fn audit_paths(tree: &Path, keys: &[Vec<u8>], repo: &[u8]) -> Vec<(PathBuf, Stri
         .collect()
 }
 
-fn say(label: &str, repo: &str, slug: &str, outcome: &Outcome) -> Vec<u8> {
+pub(crate) fn say(label: &str, repo: &str, slug: &str, outcome: &Outcome) -> Vec<u8> {
     let mut note = outcome.note.clone();
+    if let Some(listing) = &outcome.listing {
+        note.push(b'\n');
+        note.extend_from_slice(listing);
+    }
     if let Some(show) = &outcome.show {
         note.push(b'\n');
         note.extend_from_slice(show);
@@ -383,7 +391,7 @@ fn say(label: &str, repo: &str, slug: &str, outcome: &Outcome) -> Vec<u8> {
     out
 }
 
-fn id_seed() -> String {
+pub(crate) fn id_seed() -> String {
     if let Ok(seed) = std::env::var("DOCS_ID_SEED") {
         if !seed.is_empty() {
             return seed;

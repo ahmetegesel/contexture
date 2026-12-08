@@ -1,7 +1,8 @@
-//! The seven single-doc write verbs: `new`, `write`, `header`, `rule`, `pitfall`, `entry`, and
-//! `section`. Each reads its shell wrapper's argument grammar, builds one edit request, and
-//! hands it to the one-doc pipeline; `replace`, `ids`, and `remove` stay on their shell
-//! programs in this phase.
+//! The ten write verbs: `new`, `write`, `header`, `rule`, `pitfall`, `entry`, and `section`
+//! over the one-doc pipeline, then `replace` and `ids` over the multi-doc pipeline, and
+//! `remove` over its one conditioned delete. Each reads its shell wrapper's argument grammar,
+//! builds one request, and hands it to its pipeline; the change-aware verbs stay on their shell
+//! programs until their phase.
 
 use std::ffi::OsString;
 use std::io::{IsTerminal, Read};
@@ -9,6 +10,7 @@ use std::io::{IsTerminal, Read};
 use docs_core::edit::{Act, Action, Request};
 use docs_core::editargs::{self, Parsed, Spec};
 use docs_core::model::key_valid;
+use docs_core::multi::{self, Removal, Sweep};
 use docs_core::write::{self, Failure};
 
 use crate::env;
@@ -114,6 +116,42 @@ const SECTION: Verb = Verb {
     usage: "Usage: ctx docs section <repo> <slug> <block> [--after=<block> | --first] [--remove] < block",
 };
 
+const REPLACE: Verb = Verb {
+    name: "replace",
+    op: "replace",
+    flags: "--old= --new= --count= --dry-run",
+    controls: &["old", "new", "count", "dry-run"],
+    fields: false,
+    aliases: &[],
+    min: 0,
+    max: 2,
+    usage: "Usage: ctx docs replace [<repo> [<slug>]] --old=\"text\" --new=\"text\" --count=<N> [--dry-run]",
+};
+
+const IDS: Verb = Verb {
+    name: "ids",
+    op: "ids",
+    flags: "--dry-run",
+    controls: &["dry-run"],
+    fields: false,
+    aliases: &[],
+    min: 0,
+    max: 1,
+    usage: "Usage: ctx docs ids [<repo>] [--dry-run]",
+};
+
+const REMOVE: Verb = Verb {
+    name: "remove",
+    op: "remove",
+    flags: "--dry-run",
+    controls: &["dry-run"],
+    fields: false,
+    aliases: &[],
+    min: 2,
+    max: 2,
+    usage: "Usage: ctx docs remove <repo> <slug> [--dry-run]",
+};
+
 /// Dispatch one write verb.
 pub fn run(name: &str, argv: &[OsString]) -> i32 {
     let args = argv
@@ -128,6 +166,9 @@ pub fn run(name: &str, argv: &[OsString]) -> i32 {
         "pitfall" => pitfall(&args),
         "entry" => entry(&args),
         "section" => section(&args),
+        "replace" => replace(&args),
+        "ids" => ids(&args),
+        "remove" => remove(&args),
         _ => 1,
     }
 }
@@ -298,7 +339,130 @@ fn section(args: &[String]) -> i32 {
     finish(opened, request)
 }
 
-fn prepare(verb: &'static Verb, args: &[String]) -> Result<(Parsed, Request), i32> {
+fn replace(args: &[String]) -> i32 {
+    let verb_name = env::verb(REPLACE.name);
+    let parsed = match parse_args(&REPLACE, args) {
+        Ok(parsed) => parsed,
+        Err(rc) => return rc,
+    };
+    let controls = &parsed.controls;
+    if !controls.has_old || !controls.has_new || controls.count.is_empty() {
+        return usage(&REPLACE);
+    }
+    if !controls.count.bytes().all(|b| b.is_ascii_digit()) {
+        return env::refuse_line(
+            &verb_name,
+            1,
+            &format!(
+                "--count takes a whole number (got {}) (ERR_INVALID_ARGUMENT)",
+                controls.count
+            ),
+        );
+    }
+    if controls.old.is_empty() {
+        return env::refuse_line(&verb_name, 1, "--old is empty (ERR_INVALID_ARGUMENT)");
+    }
+    if controls.old == controls.new {
+        return env::refuse_line(
+            &verb_name,
+            1,
+            "--old and --new are the same text (ERR_INVALID_ARGUMENT)",
+        );
+    }
+    let repo = parsed.positionals.first().cloned().unwrap_or_default();
+    let slug = parsed.positionals.get(1).cloned().unwrap_or_default();
+    let opened = match open(&REPLACE) {
+        Ok(opened) => opened,
+        Err(rc) => return rc,
+    };
+    let sweep = Sweep {
+        op: "replace",
+        repo: &repo,
+        slug: &slug,
+        old: &controls.old,
+        new: &controls.new,
+        count: multi::count_value(&controls.count),
+        count_text: &controls.count,
+        dry: controls.dry,
+    };
+    let result = multi::run_sweep(
+        &opened.grammar,
+        &opened.state.doorway,
+        &opened.state.scratch,
+        &opened.verb_name,
+        &opened.label,
+        &sweep,
+    );
+    finish_result(&opened.verb_name, result)
+}
+
+fn ids(args: &[String]) -> i32 {
+    let parsed = match parse_args(&IDS, args) {
+        Ok(parsed) => parsed,
+        Err(rc) => return rc,
+    };
+    let repo = parsed.positionals.first().cloned().unwrap_or_default();
+    let opened = match open(&IDS) {
+        Ok(opened) => opened,
+        Err(rc) => return rc,
+    };
+    let sweep = Sweep {
+        op: "ids",
+        repo: &repo,
+        slug: "",
+        old: &[],
+        new: &[],
+        count: 0,
+        count_text: "",
+        dry: parsed.controls.dry,
+    };
+    let result = multi::run_sweep(
+        &opened.grammar,
+        &opened.state.doorway,
+        &opened.state.scratch,
+        &opened.verb_name,
+        &opened.label,
+        &sweep,
+    );
+    finish_result(&opened.verb_name, result)
+}
+
+fn remove(args: &[String]) -> i32 {
+    let verb_name = env::verb(REMOVE.name);
+    let parsed = match parse_args(&REMOVE, args) {
+        Ok(parsed) => parsed,
+        Err(rc) => return rc,
+    };
+    let repo = parsed.positionals[0].clone();
+    let slug = parsed.positionals[1].clone();
+    if !key_valid(repo.as_bytes()) {
+        return env::refuse_line(
+            &verb_name,
+            1,
+            &format!("malformed repo: {repo} (ERR_INVALID_ARGUMENT)"),
+        );
+    }
+    if !key_valid(slug.as_bytes()) {
+        return env::refuse_line(
+            &verb_name,
+            1,
+            &format!("malformed slug: {slug} (ERR_INVALID_ARGUMENT)"),
+        );
+    }
+    let (verb_name, _label, state) = match open_env(&REMOVE) {
+        Ok(opened) => opened,
+        Err(rc) => return rc,
+    };
+    let removal = Removal {
+        repo: &repo,
+        slug: &slug,
+        dry: parsed.controls.dry,
+    };
+    let result = multi::run_remove(&state.doorway, &state.scratch, &verb_name, &removal);
+    finish_result(&verb_name, result)
+}
+
+fn parse_args(verb: &'static Verb, args: &[String]) -> Result<Parsed, i32> {
     let verb_name = env::verb(verb.name);
     let parsed = match editargs::parse(args, &spec(verb)) {
         Ok(parsed) => parsed,
@@ -307,12 +471,21 @@ fn prepare(verb: &'static Verb, args: &[String]) -> Result<(Parsed, Request), i3
         }
     };
     if parsed.positionals.len() < verb.min || parsed.positionals.len() > verb.max {
-        let _ = std::io::Write::write_all(
-            &mut std::io::stderr(),
-            format!("{}\n", verb.usage).as_bytes(),
-        );
-        return Err(1);
+        return Err(usage(verb));
     }
+    Ok(parsed)
+}
+
+fn usage(verb: &'static Verb) -> i32 {
+    let _ = std::io::Write::write_all(
+        &mut std::io::stderr(),
+        format!("{}\n", verb.usage).as_bytes(),
+    );
+    1
+}
+
+fn prepare(verb: &'static Verb, args: &[String]) -> Result<(Parsed, Request), i32> {
+    let parsed = parse_args(verb, args)?;
     let controls = &parsed.controls;
     let request = Request {
         op: verb.op.to_string(),
@@ -366,7 +539,7 @@ struct Opened {
     grammar: docs_core::grammar::Grammar,
 }
 
-fn open(verb: &'static Verb) -> Result<Opened, i32> {
+fn open_env(verb: &'static Verb) -> Result<(String, String, env::Env), i32> {
     let verb_name = env::verb(verb.name);
     let label = verb_name
         .strip_prefix("ctx ")
@@ -374,6 +547,11 @@ fn open(verb: &'static Verb) -> Result<Opened, i32> {
         .to_string();
     let required = env::require(verb.name)?;
     let state = required.open()?;
+    Ok((verb_name, label, state))
+}
+
+fn open(verb: &'static Verb) -> Result<Opened, i32> {
+    let (verb_name, label, state) = open_env(verb)?;
     let grammar = env::grammar(&verb_name, &state.module)?;
     Ok(Opened {
         verb_name,
@@ -384,14 +562,19 @@ fn open(verb: &'static Verb) -> Result<Opened, i32> {
 }
 
 fn finish(opened: Opened, request: Request) -> i32 {
-    match write::run(
+    let result = write::run(
         &opened.grammar,
         &opened.state.doorway,
         &opened.state.scratch,
         &opened.verb_name,
         &opened.label,
         &request,
-    ) {
+    );
+    finish_result(&opened.verb_name, result)
+}
+
+fn finish_result(verb_name: &str, result: Result<Vec<u8>, Failure>) -> i32 {
+    match result {
         Ok(answer) => {
             env::out(&answer);
             0
@@ -401,7 +584,7 @@ fn finish(opened: Opened, request: Request) -> i32 {
                 let _ = std::io::Write::write_all(&mut std::io::stderr(), &raw);
             }
             if let Some(line) = line {
-                let _ = writeln_line(&opened.verb_name, &line);
+                let _ = writeln_line(verb_name, &line);
             }
             rc
         }
