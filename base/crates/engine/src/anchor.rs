@@ -415,13 +415,16 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(unix)]
     #[test]
-    fn a_directory_at_the_anchor_is_refused() {
+    fn a_symlink_to_a_folder_at_the_anchor_is_refused() {
         let (root, drawer, bin) = planted("dir-anchor");
         write(&drawer, &bin, false).expect("the anchor writes");
         let anchor = anchor_at(&drawer);
         fs::remove_file(path_of(&anchor)).expect("the link is removable");
-        fs::create_dir(path_of(&anchor)).expect("the folder is creatable");
+        let folder = root.join("folder");
+        fs::create_dir(&folder).expect("the folder is creatable");
+        std::os::unix::fs::symlink(&folder, path_of(&anchor)).expect("the folder link is writable");
         assert!(!anchored(&drawer));
         assert!(repair_line(&drawer).is_some());
         let _ = fs::remove_dir_all(&root);
