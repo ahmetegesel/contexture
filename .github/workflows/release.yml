@@ -152,12 +152,16 @@ jobs:
           fi
           rustup toolchain install 1.93 --profile minimal --target ${{ matrix.triple }}
           rustup default 1.93
-      - name: build each extension for this triple
-        run: |
-          set -euo pipefail
-          for crate in docs-discipline ast-doc-graph toolchain-filters; do
-            cargo build --release --locked --manifest-path "extensions/$crate/rust/Cargo.toml" --target "${{ matrix.triple }}"
-          done
+      - name: build the docs extension for this triple
+        run: cargo build --release --locked --manifest-path extensions/docs-discipline/rust/Cargo.toml --target ${{ matrix.triple }}
+        env:
+          CARGO_TARGET_DIR: target
+      - name: build the graph extension for this triple
+        run: cargo build --release --locked --manifest-path extensions/ast-doc-graph/rust/Cargo.toml --target ${{ matrix.triple }}
+        env:
+          CARGO_TARGET_DIR: target
+      - name: build the filters extension for this triple
+        run: cargo build --release --locked --manifest-path extensions/toolchain-filters/rust/Cargo.toml --target ${{ matrix.triple }}
         env:
           CARGO_TARGET_DIR: target
       - name: stage each binary at the path its manifest names

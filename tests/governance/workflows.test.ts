@@ -9,7 +9,7 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { atTop, git, text } from './walk';
 
-type Step = { uses?: string; run?: string; if?: string; 'timeout-minutes'?: number; env?: Record<string, string> };
+type Step = { uses?: string; run?: string; if?: string; 'timeout-minutes'?: number; env?: Record<string, string>; with?: Record<string, unknown> };
 type Job = {
   'runs-on'?: string;
   'timeout-minutes'?: number;
@@ -67,13 +67,15 @@ function platforms(w: Workflow): string[] {
   const out = [...named].sort().join(' ') === [...UNIX_TRIPLES].sort().join(' ') ? [] : [`the build legs ${named.join(' ')} are not the unix triples`];
   for (const l of legs) if (!RUNNER[String(l.triple ?? '')]?.test(String(l.runner ?? ''))) out.push(`${l.triple} builds on ${l.runner}`);
   if (w.jobs?.build?.['runs-on'] !== '${{ matrix.runner }}') out.push('the build job runs on another runner than its leg names');
+  if (!(w.jobs?.build?.if ?? '').includes("!contains(github.ref_name, '-windows')")) out.push('the build job runs on a -windows tag');
   return out;
 }
 
-// the Windows job: both Windows triples on their runners, cargo test and the archive smoke
-// before the upload, publish needing it beside the unix build and its success, and the notes
-// naming each Windows asset present or its absence and run
-function windowsGate(w: Workflow): string[] {
+// the Windows archives line: the two Windows triples on their runners, cargo test, the archive,
+// the bare .exe and the machine smoke before the upload, on a -windows tag or a dispatch alone;
+// the main tag never runs the job, and the tag check strips the -windows suffix so the tag names
+// the base version; a guard reads the base tag's tree and refuses an extensions/ difference
+function windowsArchive(w: Workflow): string[] {
   const out: string[] = [];
   const job = w.jobs?.windows;
   if (!job) return ['no windows job builds the Windows archives'];
@@ -83,6 +85,9 @@ function windowsGate(w: Workflow): string[] {
   const named = rows.map((l) => String(l.triple ?? ''));
   if ([...named].sort().join(' ') !== [...WINDOWS_TRIPLES].sort().join(' ')) out.push(`the windows legs ${named.join(' ')} are not the Windows triples`);
   for (const l of rows) if (!RUNNER[String(l.triple ?? '')]?.test(String(l.runner ?? ''))) out.push(`${l.triple} builds on ${l.runner}`);
+  const cond = job.if ?? '';
+  if (!cond.includes("contains(github.ref_name, '-windows')")) out.push('the windows job runs on no -windows tag');
+  if (!cond.includes("github.event_name == 'workflow_dispatch'")) out.push('the windows job is left out of a dispatch');
   const r = runs(job);
   const test = r.findIndex((s) => s.startsWith('cargo test --locked'));
   const build = r.findIndex((s) => s.startsWith('cargo build --release --locked'));
@@ -95,17 +100,67 @@ function windowsGate(w: Workflow): string[] {
   if (smoke < 0) out.push('the windows job runs no archive smoke');
   if (upload < 0) out.push('the windows job uploads no archive');
   if (upload >= 0 && ![test, build, archive, smoke].every((i) => i >= 0 && i < upload)) out.push('the windows upload does not follow its tests and smoke');
-  const publish = w.jobs?.publish;
-  const needs = [publish?.needs ?? []].flat();
-  for (const n of ['build', 'windows']) if (!needs.includes(n)) out.push(`the publish job waits for no ${n}`);
-  const gate = publish?.if ?? '';
-  if (!gate.includes('needs.build.result == \'success\'')) out.push('the publish job ignores the unix build result');
-  if (!gate.includes("startsWith(github.ref, 'refs/tags/v')") || !gate.includes('!inputs.build_only')) out.push('the publish condition drops the tag or the build_only input');
-  const notes = runs(publish).join('\n') + '\n' + (publish?.env?.NOTES ?? '');
-  for (const t of WINDOWS_TRIPLES) if (!notes.includes(t)) out.push(`the Release notes name no ${t}`);
-  if (!notes.includes('hosted tested')) out.push('the Release notes call no Windows asset hosted tested');
-  if (!notes.includes('unverified on a real Windows machine')) out.push('the Release notes call no Windows asset unverified on a real machine');
-  if (!notes.includes('$GITHUB_RUN_ID')) out.push('the Release notes name no failed run for an absent Windows asset');
+  const body = r.join('\n');
+  if (!body.includes('tag=${tag%-windows}') && !body.includes('%-windows')) out.push('the windows tag check does not strip the -windows suffix');
+  if (!body.includes('refs/tags/v$version')) out.push('the windows guard names no base tag');
+  if (!body.includes('git diff --quiet')) out.push('the windows guard diffs no extensions tree');
+  if (!steps(job).some((s) => String(s.with?.['fetch-depth']) === '0')) out.push('the windows job fetches no history for the base tag');
+  return out;
+}
+
+// the Windows Release: its own publish job, gated on both Windows rows and the smoke, created
+// with --latest=false so releases/latest stays the unix Release, its own SHA256SUMS over its five
+// files, and the notes naming the base Release and the tagged install
+function windowsRelease(w: Workflow): string[] {
+  const out: string[] = [];
+  const job = w.jobs?.['publish-windows'];
+  if (!job) return ['no publish-windows job makes the Windows Release'];
+  const needs = [job.needs ?? []].flat();
+  if (!needs.includes('windows')) out.push('the Windows Release waits for no windows job');
+  if (needs.includes('build')) out.push('the Windows Release waits on the unix build');
+  const gate = job.if ?? '';
+  if (!gate.includes("contains(github.ref_name, '-windows')")) out.push('the Windows Release runs off a -windows tag');
+  if (!gate.includes("needs.windows.result == 'success'")) out.push('the Windows Release ignores the windows rows');
+  if (!gate.includes("!inputs.build_only")) out.push('the Windows Release ignores the build_only input');
+  const r = runs(job);
+  const create = r.findIndex((s) => /gh release create \S+ --draft\b/.test(s));
+  const edit = r.findIndex((s) => /gh release edit \S+ --draft=false/.test(s));
+  if (create < 0) out.push('no step makes the Windows draft Release');
+  if (edit < 0) out.push('no step publishes the Windows draft');
+  if (create >= 0 && edit >= 0 && edit < create) out.push('the Windows Release is published before its draft holds the assets');
+  if (create >= 0 && !/\s--latest=false\b/.test(r[create]!)) out.push('the Windows Release is made latest');
+  if (r.filter((s) => s.includes('gh release create')).length !== 1) out.push('a Windows Release is made other than once as a draft');
+  if (!r.some((s) => s.includes('sha256sum -c'))) out.push('the Windows Release checks no sums');
+  if (!r.some((s) => s.includes('dist/*/contexture-*.tar.gz') && s.includes('bare/*') && /\bSHA256SUMS$/.test(s.trim()))) out.push('the Windows Release attaches no archives, bare .exe assets and SHA256SUMS');
+  const notes = r.join('\n');
+  for (const t of WINDOWS_TRIPLES) if (!notes.includes(t)) out.push(`the Windows Release notes name no ${t}`);
+  if (!notes.includes('hosted tested')) out.push('the Windows Release notes call no asset hosted tested');
+  if (!notes.includes('unverified on a real Windows machine')) out.push('the Windows Release notes call no asset unverified on a real machine');
+  if (!notes.includes('-Tag')) out.push('the Windows Release notes name no -Tag install');
+  if (!notes.includes('--tag')) out.push('the Windows Release notes name no --tag install');
+  return out;
+}
+
+// the main Release: the unix build and the extension archives, never the windows job; its notes
+// name the paired Windows Release, and it is the latest Release (no --latest=false)
+function mainRelease(w: Workflow): string[] {
+  const out: string[] = [];
+  const job = w.jobs?.publish;
+  if (!job) return ['no publish job makes the main Release'];
+  const needs = [job.needs ?? []].flat();
+  if (!needs.includes('build')) out.push('the main Release waits for no build');
+  if (needs.includes('windows')) out.push('the main Release waits on Windows');
+  if (!needs.includes('extensions-archive')) out.push('the main Release waits for no extension archives');
+  const gate = job.if ?? '';
+  if (!gate.includes("!contains(github.ref_name, '-windows')")) out.push('the main Release can run on a -windows tag');
+  if (!gate.includes("needs.build.result == 'success'")) out.push('the main Release ignores the unix build');
+  if (!gate.includes("needs.extensions-archive.result == 'success'")) out.push('the main Release ignores the extension archives');
+  const r = runs(job);
+  const create = r.findIndex((s) => /gh release create \S+ --draft\b/.test(s));
+  if (create >= 0 && /\s--latest=false\b/.test(r[create]!)) out.push('the main Release is made not latest');
+  if (!r.some((s) => s.includes('extension-dist/*.tar.gz'))) out.push('the main Release attaches no extension archive');
+  const notes = r.join('\n') + '\n' + (job.env?.NOTES ?? '');
+  if (!notes.includes('-windows')) out.push('the main Release notes name no paired Windows Release');
   return out;
 }
 
@@ -125,23 +180,68 @@ function buildOnly(w: Workflow): string[] {
 function permissions(w: Workflow): string[] {
   const out: string[] = [];
   if (JSON.stringify(w.permissions) !== JSON.stringify({ contents: 'read' })) out.push('the workflow token is not read only');
-  if (JSON.stringify(w.jobs?.publish?.permissions) !== JSON.stringify({ contents: 'write' })) out.push('the publish job cannot write the Release');
-  for (const [name, job] of Object.entries(w.jobs ?? {})) if (name !== 'publish' && job.permissions) out.push(`the job ${name} raises its token`);
+  for (const name of ['publish', 'publish-windows']) {
+    if (JSON.stringify(w.jobs?.[name]?.permissions) !== JSON.stringify({ contents: 'write' })) out.push(`the ${name} job cannot write the Release`);
+  }
+  for (const [name, job] of Object.entries(w.jobs ?? {})) if (!['publish', 'publish-windows'].includes(name) && job.permissions) out.push(`the job ${name} raises its token`);
   return out;
 }
 
+// each Release is made once as a draft with every asset and its SHA256SUMS attached, then
+// published; the main tag's Release and the Windows tag's Release keep the same order
 function draftThenPublish(w: Workflow): string[] {
   const out: string[] = [];
-  const publish = w.jobs?.publish;
-  const needs = [publish?.needs ?? []].flat();
-  if (!needs.includes('build')) out.push('the publish job waits for no build');
-  const r = runs(publish);
-  const create = r.findIndex((s) => /gh release create \S+ --draft\b/.test(s) && s.includes('dist/*/contexture-*.tar.gz') && /\bSHA256SUMS$/.test(s.trim()));
-  const edit = r.findIndex((s) => /gh release edit \S+ --draft=false/.test(s));
-  if (create < 0) out.push('no step makes a draft Release with every archive and SHA256SUMS attached');
-  if (edit < 0) out.push('no step publishes the draft');
-  if (create >= 0 && edit >= 0 && edit < create) out.push('the Release is published before its draft holds the assets');
-  if (r.filter((s) => s.includes('gh release create')).length !== 1) out.push('a Release is made other than once as a draft');
+  const check = (name: string): void => {
+    const job = w.jobs?.[name];
+    if (!job) {
+      out.push(`no ${name} job makes its Release`);
+      return;
+    }
+    const r = runs(job);
+    const create = r.findIndex((s) => /gh release create \S+ --draft\b/.test(s) && /\bSHA256SUMS$/.test(s.trim()));
+    const edit = r.findIndex((s) => /gh release edit \S+ --draft=false/.test(s));
+    if (create < 0) out.push(`no step makes the ${name} draft Release with every asset and SHA256SUMS attached`);
+    if (edit < 0) out.push(`no step publishes the ${name} draft`);
+    if (create >= 0 && edit >= 0 && edit < create) out.push(`the ${name} Release is published before its draft holds the assets`);
+    if (r.filter((s) => s.includes('gh release create')).length !== 1) out.push(`the ${name} job makes a Release other than once as a draft`);
+  };
+  check('publish');
+  check('publish-windows');
+  return out;
+}
+
+// the extension archives: one six-triple job builds the three crates per runner, the assemble job
+// tars each extension folder with its declared parts and its six staged triples, and the main
+// Release attaches the three and its sums cover them (EXTENSION_BINARY_SHAPE, option 1)
+function extensionArchives(w: Workflow): string[] {
+  const out: string[] = [];
+  const job = w.jobs?.extensions;
+  if (!job) return ['no extensions job builds the extension binaries'];
+  const rows = job.strategy?.matrix?.include ?? [];
+  const named = [...new Set(rows.map((l) => String(l.triple ?? '')))];
+  if ([...named].sort().join(' ') !== [...TRIPLES].sort().join(' ')) out.push(`the extensions legs ${named.join(' ')} are not the six triples`);
+  for (const l of rows) if (!RUNNER[String(l.triple ?? '')]?.test(String(l.runner ?? ''))) out.push(`the extensions ${l.triple} builds on ${l.runner}`);
+  const r = runs(job).join('\n');
+  for (const crate of ['docs-discipline', 'ast-doc-graph', 'toolchain-filters']) {
+    if (!r.includes(`extensions/${crate}/rust/Cargo.toml`)) out.push(`the extensions job builds no ${crate}`);
+  }
+  if (!steps(job).some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'extension-dist-${{ matrix.triple }}')) out.push('the extensions job uploads no per-triple dist');
+  if (!r.includes('rust/dist/')) out.push('the extensions job stages no manifest dist path');
+  const assemble = w.jobs?.['extensions-archive'];
+  if (!assemble) {
+    out.push('no assemble job packs the extension archives');
+    return out;
+  }
+  if (![assemble.needs ?? []].flat().includes('extensions')) out.push('the assemble job waits for no extensions job');
+  const ar = runs(assemble).join('\n');
+  for (const ext of ['docs-discipline', 'ast-doc-graph', 'toolchain-filters']) if (!ar.includes(ext)) out.push(`the assemble job packs no ${ext}`);
+  if (!ar.includes('tar -czf')) out.push('the assemble job tars no extension archive');
+  if (!ar.includes('/^# part: /')) out.push('the assemble job copies no declared part');
+  if (!ar.includes('SHA256SUMS.extensions')) out.push('the assemble job writes no extension sums');
+  if (!steps(assemble).some((s) => s.uses?.startsWith('actions/download-artifact@') && s.with?.pattern === 'extension-dist-*')) out.push('the assemble job reads no per-triple dists');
+  const publish = runs(w.jobs?.publish).join('\n');
+  if (!publish.includes('SHA256SUMS.extensions')) out.push('the main Release sums cover no extension archive');
+  if (!publish.includes('extensions/catalog')) out.push('the main Release checks no catalog line at the tag');
   return out;
 }
 
@@ -384,7 +484,7 @@ function toolchainChannels(w: Workflow): string[] {
 }
 
 function releaseToolchainTargets(w: Workflow): string[] {
-  return ['build', 'windows'].flatMap((name) => {
+  return ['build', 'windows', 'extensions'].flatMap((name) => {
     const body = runs(w.jobs?.[name]).filter((s) => s.includes('rustup')).join('\n');
     return body.includes('rustup toolchain install 1.93 --profile minimal --target ${{ matrix.triple }}')
       ? []
@@ -445,22 +545,28 @@ describe.concurrent('the release workflow', () => {
 
   const w = read(RELEASE);
 
-  it('builds the four unix triples in the archive job, each on its runner, and the two Windows triples in the windows job', () => {
+  it('builds the four unix triples, the six extension triples, and the two Windows triples on their own runners, each line gated to its tag', () => {
     expect(platforms(w)).toEqual([]);
-    expect(windowsGate(w)).toEqual([]);
+    expect(windowsArchive(w)).toEqual([]);
+    expect(extensionArchives(w)).toEqual([]);
   });
 
-  it('null check: a dropped unix triple, a Linux arm64 leg on an x86_64 runner, and a Windows triple in the archive job read red', () => {
+  it('null check: a dropped unix triple, a Linux arm64 leg on an x86_64 runner, a Windows triple in the archive job, and a build running on a -windows tag read red', () => {
     expect(platforms(plant(w, (c) => c.jobs!.build!.strategy!.matrix!.include!.pop()))).not.toEqual([]);
     expect(platforms(plant(w, (c) => (c.jobs!.build!.strategy!.matrix!.include!.find((l) => l.triple === 'aarch64-unknown-linux-musl')!.runner = 'ubuntu-latest')))).not.toEqual([]);
     expect(platforms(plant(w, (c) => c.jobs!.build!.strategy!.matrix!.include!.push({ triple: 'x86_64-pc-windows-msvc', runner: 'windows-latest' })))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => delete c.jobs!.build!.if))).not.toEqual([]);
   });
 
-  it('null check: no windows job, a row on another runner, an upload before the smoke, a publish not needing it, and notes without an asset or its run read red', () => {
-    expect(windowsGate(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
-    expect(windowsGate(plant(w, (c) => (c.jobs!.windows!.strategy!.matrix!.include![0]!.runner = 'macos-latest')))).not.toEqual([]);
+  it('makes the Windows archives on a -windows tag or a dispatch alone, with the strip, the base tag guard, and the upload behind its tests and smoke', () => {
+    expect(windowsArchive(w)).toEqual([]);
+  });
+
+  it('null check: no windows job, a row on another runner, an upload before the smoke, a main tag running it, and a dropped strip, guard or fetch read red', () => {
+    expect(windowsArchive(plant(w, (c) => delete c.jobs!.windows))).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.strategy!.matrix!.include![0]!.runner = 'macos-latest')))).not.toEqual([]);
     expect(
-      windowsGate(
+      windowsArchive(
         plant(w, (c) => {
           const s = c.jobs!.windows!.steps!;
           const at = s.findIndex((x) => x.run?.includes('smoke:archive'));
@@ -469,10 +575,56 @@ describe.concurrent('the release workflow', () => {
         }),
       ),
     ).not.toEqual([]);
-    expect(windowsGate(plant(w, (c) => (c.jobs!.publish!.needs = 'build')))).not.toEqual([]);
-    expect(windowsGate(plant(w, (c) => (c.jobs!.publish!.if = "startsWith(github.ref, 'refs/tags/v') && !inputs.build_only")))).not.toEqual([]);
-    expect(windowsGate(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('GITHUB_RUN_ID')))))).not.toEqual([]);
-    expect(windowsGate(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('unverified on a real Windows machine')))))).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => delete c.jobs!.windows!.if))).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('%-windows')))))).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('git diff --quiet')))))).not.toEqual([]);
+    expect(windowsArchive(plant(w, (c) => (c.jobs!.windows!.steps!.find((s) => s.uses?.startsWith('actions/checkout@'))!.with = {})))).not.toEqual([]);
+  });
+
+  it('makes the Windows assets their own Release, only on both green rows, with --latest=false and its own SHA256SUMS', () => {
+    expect(windowsRelease(w)).toEqual([]);
+  });
+
+  it('null check: a Windows Release waiting on the build, off its tag, without both rows, latest, without sums or a tagged install line reads red', () => {
+    expect(windowsRelease(plant(w, (c) => delete c.jobs!['publish-windows']))).not.toEqual([]);
+    expect(windowsRelease(plant(w, (c) => (c.jobs!['publish-windows']!.needs = 'build')))).not.toEqual([]);
+    expect(windowsRelease(plant(w, (c) => (c.jobs!['publish-windows']!.if = "startsWith(github.ref, 'refs/tags/v') && !inputs.build_only")))).not.toEqual([]);
+    expect(windowsRelease(plant(w, (c) => (c.jobs!['publish-windows']!.if = "always() && contains(github.ref_name, '-windows') && (github.event_name == 'push' || !inputs.build_only)")))).not.toEqual([]);
+    expect(windowsRelease(plant(w, (c) => (c.jobs!['publish-windows']!.steps!.forEach((s) => (s.run = s.run?.replace(' --latest=false', ''))))))).not.toEqual([]);
+    expect(windowsRelease(plant(w, (c) => (c.jobs!['publish-windows']!.steps = steps(c.jobs!['publish-windows']).filter((s) => !s.run?.includes('sha256sum -c')))))).not.toEqual([]);
+    expect(windowsRelease(plant(w, (c) => (c.jobs!['publish-windows']!.steps = steps(c.jobs!['publish-windows']).filter((s) => !s.run?.includes('-Tag')))))).not.toEqual([]);
+  });
+
+  it('makes the main Release the unix one, never waiting on Windows, latest, its notes naming the paired Windows Release', () => {
+    expect(mainRelease(w)).toEqual([]);
+  });
+
+  it('null check: a main Release needing Windows, off a -windows tag, ignoring the archives, made not latest, or missing the paired line reads red', () => {
+    expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build', 'windows'])))).not.toEqual([]);
+    expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build'])))).not.toEqual([]);
+    expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.if = "always() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success'")))).not.toEqual([]);
+    expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.if = "always() && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-windows') && (github.event_name == 'push' || !inputs.build_only) && needs.build.result == 'success'")))).not.toEqual([]);
+    expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps!.forEach((s) => (s.run = s.run?.replace(' --draft ', ' --draft --latest=false '))))))).not.toEqual([]);
+    expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('extension-dist/*.tar.gz')))))).not.toEqual([]);
+    expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('%s-windows')))))).not.toEqual([]);
+  });
+
+  it('builds, packs and attaches the three extension archives with their six triples, and the catalog at the tag points at them', () => {
+    expect(extensionArchives(w)).toEqual([]);
+  });
+
+  it('null check: a dropped extensions job or triple, a missing crate, tar, part or sums, and a publish without the sums or the catalog check read red', () => {
+    expect(extensionArchives(plant(w, (c) => delete c.jobs!.extensions))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => c.jobs!.extensions!.strategy!.matrix!.include!.pop()))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!.extensions!.strategy!.matrix!.include![0]!.runner = 'ubuntu-latest')))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!.extensions!.steps = steps(c.jobs!.extensions).filter((s) => !s.run?.includes('extensions/docs-discipline/rust/Cargo.toml')))))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => delete c.jobs!['extensions-archive']))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.needs = [])))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('tar -czf')))))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('/^# part: /')))))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('SHA256SUMS.extensions')))))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('SHA256SUMS.extensions')))))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('extensions/catalog')))))).not.toEqual([]);
   });
 
   it('runs on a v* tag, and dispatched builds only by default: the archives as run artifacts, no Release', () => {
@@ -485,31 +637,41 @@ describe.concurrent('the release workflow', () => {
     expect(buildOnly(plant(w, (c) => (c.jobs!.build!.steps = steps(c.jobs!.build).filter((s) => !s.uses?.startsWith('actions/upload-artifact@')))))).not.toEqual([]);
   });
 
-  it('holds a read only token, raised to contents: write in the publish job alone', () => {
+  it('holds a read only token, raised to contents: write in the two publish jobs alone', () => {
     expect(permissions(w)).toEqual([]);
   });
 
-  it('null check: a publish job left read only, and a build job raising its token, read red', () => {
+  it('null check: a publish job left read only, the Windows publish read only, and a build job raising its token read red', () => {
     expect(permissions(plant(w, (c) => (c.jobs!.publish!.permissions = { contents: 'read' })))).not.toEqual([]);
+    expect(permissions(plant(w, (c) => (c.jobs!['publish-windows']!.permissions = { contents: 'read' })))).not.toEqual([]);
     expect(permissions(plant(w, (c) => (c.jobs!.build!.permissions = { contents: 'write' })))).not.toEqual([]);
   });
 
-  it('after every build, makes the Release a draft with every archive and SHA256SUMS attached, then publishes it', () => {
+  it('makes each Release a draft with every archive and SHA256SUMS attached, then publishes it', () => {
     expect(draftThenPublish(w)).toEqual([]);
   });
 
-  it('null check: the publish before the draft, a Release made public at once, and a publish job needing no build read red', () => {
-    const swapped = plant(w, (c) => {
-      const s = c.jobs!.publish!.steps!;
-      const at = s.findIndex((x) => x.run?.includes('gh release create'));
-      [s[at], s[at + 1]] = [s[at + 1]!, s[at]!];
-    });
-    expect(draftThenPublish(swapped)).not.toEqual([]);
-    expect(draftThenPublish(plant(w, (c) => c.jobs!.publish!.steps!.forEach((s) => (s.run = s.run?.replace(' --draft ', ' ')))))).not.toEqual([]);
-    expect(draftThenPublish(plant(w, (c) => delete c.jobs!.publish!.needs))).not.toEqual([]);
+  it('null check: a publish before its draft, a Release made public at once, and a Release made twice read red in either job', () => {
+    for (const name of ['publish', 'publish-windows'] as const) {
+      const swapped = plant(w, (c) => {
+        const s = c.jobs![name]!.steps!;
+        const at = s.findIndex((x) => x.run?.includes('gh release create'));
+        [s[at], s[at + 1]] = [s[at + 1]!, s[at]!];
+      });
+      expect(draftThenPublish(swapped), name).not.toEqual([]);
+      expect(draftThenPublish(plant(w, (c) => c.jobs![name]!.steps!.forEach((s) => (s.run = s.run?.replace(' --draft ', ' '))))), name).not.toEqual([]);
+      expect(
+        draftThenPublish(
+          plant(w, (c) => {
+            c.jobs![name]!.steps!.push({ run: 'gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title x --notes-file NOTES.md y SHA256SUMS', if: 'false' });
+          }),
+        ),
+        name,
+      ).not.toEqual([]);
+    }
   });
 
-  it('names macOS arm64 verified and the other three unverified in the Release notes', () => {
+  it('names macOS arm64 verified and the other three unverified in the main Release notes', () => {
     expect(notes(w)).toEqual([]);
   });
 
