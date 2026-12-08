@@ -48,7 +48,7 @@ describe('the delta index and the just-in-time freshness', { concurrent: true },
     edit(sb, 'src/orders/validate.ts', '\nexport const three = 3;\n');
     const r = await query(sb, ['stats']);
     expect(r.code).toBe(0);
-    expect(r.stderr).toContain('[ast-doc-graph: 3 files modified since last index. Run ast-doc-index --delta to refresh]');
+    expect(r.stderr).toContain('[ast-doc-graph: 3 files modified since last index. Run ctx ast-doc-graph index --delta to refresh]');
     expect(hasSymbol(sb, 'one')).toBe(false);
   });
 

@@ -53,30 +53,6 @@ const MINI_CASES: &[(&str, &[&str])] = &[
     ("search-operator-add", &["search", "validation AND pricing"]),
 ];
 
-const CORPUS_CASES: &[(&str, &[&str])] = &[
-    ("stats", &["stats"]),
-    ("symbol-main", &["symbol", "main"]),
-    ("symbol-load", &["symbol", "load"]),
-    ("symbol-missing", &["symbol", "no-such-symbol"]),
-    (
-        "callers-parseDocMarkdown-d5",
-        &["callers", "parseDocMarkdown"],
-    ),
-    (
-        "callers-parseDocMarkdown-d1",
-        &["callers", "parseDocMarkdown", "--depth", "1"],
-    ),
-    ("callees-main-d1", &["callees", "main", "--depth", "1"]),
-    ("callees-main-d2", &["callees", "main", "--depth", "2"]),
-    ("rules-main", &["rules", "main"]),
-    ("pitfalls-main", &["pitfalls", "main"]),
-    ("search-graph", &["search", "graph"]),
-    ("search-load", &["search", "load"]),
-    ("search-parser", &["search", "parser"]),
-    ("search-index", &["search", "index"]),
-    ("search-query", &["search", "query"]),
-];
-
 fn repository_root() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     std::fs::canonicalize(manifest.join("../../../../..")).expect("the repository root")
@@ -147,46 +123,6 @@ fn mini_store(dir: &Path) -> PathBuf {
     store
 }
 
-/// Build the 61-file corpus store from the frozen reference's file list.
-fn corpus_store(dir: &Path) -> PathBuf {
-    let reference = repository_root()
-        .join("extensions/ast-doc-graph/rust/crates/graph/tests/fixtures/reference");
-    let corpus = dir.join("corpus");
-    fs::create_dir_all(&corpus).expect("create the corpus root");
-    let list = fs::read_to_string(reference.join("files.txt")).expect("read the file list");
-    for file in list.lines().filter(|line| !line.is_empty()) {
-        let from = reference.join("files").join(file);
-        let to = corpus.join(file);
-        if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent).expect("create the corpus folder");
-        }
-        fs::copy(&from, &to).expect("copy the corpus file");
-    }
-    let drawer = dir.join("drawer");
-    fs::create_dir_all(drawer.join(".contexture")).expect("create the drawer");
-    let store = dir.join("corpus.json");
-    let loaded = run(
-        dir,
-        &[
-            "load",
-            "--root",
-            corpus.to_str().expect("a utf8 path"),
-            "--drawer",
-            drawer.to_str().expect("a utf8 path"),
-            "--db",
-            store.to_str().expect("a utf8 path"),
-            "--files",
-            reference.join("files.txt").to_str().expect("a utf8 path"),
-        ],
-    );
-    assert!(
-        loaded.status.success(),
-        "load the reference corpus: {}",
-        String::from_utf8_lossy(&loaded.stderr)
-    );
-    store
-}
-
 fn check(directory: &str, store: &Path, cases: &[(&str, &[&str])]) {
     let store_text = store.to_str().expect("a utf8 store path");
     for (label, args) in cases {
@@ -224,13 +160,6 @@ fn the_mini_repository_answers_match_the_shell() {
     let dir = scratch("mini-parity");
     let store = mini_store(&dir);
     check("mini", &store, MINI_CASES);
-}
-
-#[test]
-fn the_corpus_answers_match_the_shell() {
-    let dir = scratch("corpus-parity");
-    let store = corpus_store(&dir);
-    check("corpus", &store, CORPUS_CASES);
 }
 
 #[test]
@@ -368,9 +297,30 @@ fn an_absent_store_refuses_with_its_path() {
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
         format!(
-            "Error: database file does not exist at: {}\n",
+            "Error: graph store not found at: {}. Specify --db <path> or set GRAPH_DB.\n",
             store.display()
         )
+    );
+}
+
+#[test]
+fn an_empty_db_falls_back_to_the_default_store() {
+    let dir = scratch("empty-db");
+    let built = mini_store(&dir);
+    let store = dir.join(".contexture/cache/ast-doc-graph/graph.json");
+    fs::create_dir_all(store.parent().expect("the store folder")).expect("create the store folder");
+    fs::copy(&built, &store).expect("place the default store");
+    let output = run(&dir, &["query", "stats", "--db=", "--no-sync"]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("SYMBOLS: 6"),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
     );
 }
 

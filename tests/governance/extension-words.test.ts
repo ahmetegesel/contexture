@@ -58,7 +58,6 @@ const MEANINGS: readonly { name: string; file: string; re: RegExp }[] = [
   { name: 'the CHANGELOG history', file: 'CHANGELOG.md', re: /\bplugin\b/ },
   { name: 'the pre-v0.60 path', file: 'docs/adoption.md', re: /plugins\/\*\/\.contexture/ },
   { name: 'the TypeScript package meaning', file: 'base/.contexture/ONBOARDING.md', re: /package\.json/ },
-  { name: 'the TypeScript API name', file: 'extensions/ast-doc-graph/README.md', re: /createSourceFile/ },
   { name: 'the plugin-versions check name', file: 'docs/extensions.md', re: /plugin-versions/ },
   { name: 'the corpus doc slug', file: 'extensions/docs-discipline/.contexture/extensions/modules/docs/help/header', re: /workspace plugins/ },
   { name: 'the earlier catalog home', file: 'docs/adoption.md', re: /\.contexture\/plugins\/` in earlier workspaces/ },

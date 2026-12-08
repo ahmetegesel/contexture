@@ -11,17 +11,10 @@ const STORE_REACH = /\.contexture\/(sessions|units)|storage\/drivers\/|drivers\/
 const COMMENT = /^[ \t]*(#|\/\/)/;
 
 const UNIT = 'base/.contexture/modules/unit';
-const GRAPH = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph';
 
 const ALLOW: readonly [file: string, line: string, why: string][] = [
   [`${UNIT}/data`, 'root: .contexture/units', 'the unit namespace declaration the storage core reads'],
   [`${UNIT}/data`, 'fallback_root: .contexture/sessions', 'the unit namespace declaration the storage core reads'],
-  [`${GRAPH}/bin/graph-query`, 'SQLITE_BIN="/usr/bin/sqlite3"', 'the graph module queries its own graph database'],
-  [`${GRAPH}/bin/graph-query`, '  SQLITE_BIN="$(command -v sqlite3 || true)"', 'the graph module queries its own graph database'],
-  [`${GRAPH}/bin/graph-query`, '  echo "Error: sqlite3 binary not found." >&2', 'the graph module queries its own graph database'],
-  [`${GRAPH}/loader/index-graph.ts`, "    const sqliteBin = fs.existsSync('/usr/bin/sqlite3') ? '/usr/bin/sqlite3' : 'sqlite3';", 'the graph loader writes its own graph database'],
-  [`${GRAPH}/bin/ast-doc-index`, '    SQLITE_BIN="${SQLITE_BIN:-$(command -v sqlite3 || true)}"', 'the graph module reads its docs index from its own graph database'],
-  [`${GRAPH}/bin/ast-doc-index`, `      echo "Error: sqlite3 is not on the PATH, so the graph's docs index cannot be read" >&2`, 'the graph module reads its docs index from its own graph database'],
 ];
 
 const allowed = new Set(ALLOW.map(([file, line]) => `${file}\n${line}`));
@@ -67,7 +60,7 @@ function plantedExtension(line: string): string {
 describe.concurrent('the static store-bypass check: module code reaches the store only through the storage core', () => {
   it('[the-record-r10] every module line naming the store, a driver, the resolver answer, sqlite3, or the lock area is allow-listed by its exact text', () => {
     const r = scan(ROOT);
-    expect(r.files).toBeGreaterThan(68);
+    expect(r.files).toBeGreaterThan(60);
     expect(r.flagged).toBeGreaterThan(0);
     expect(r.remainder.join('\n')).toBe('');
     expect(r.flagged).toBe(ALLOW.length);

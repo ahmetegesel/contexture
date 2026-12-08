@@ -1,11 +1,10 @@
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { CARGO_FILES } from './native';
-import { PRERELEASE, probeFts5 } from './probe';
+import { PRERELEASE } from './probe';
 import { ROOT } from './root';
 import { sandbox } from './sandbox';
 
-export { probeFts5 };
 
 // the second driver, the fixture package's renamed posix copy, runs every contract case on an
 // external driver through the resolver

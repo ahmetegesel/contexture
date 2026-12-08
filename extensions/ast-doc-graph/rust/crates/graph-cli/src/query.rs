@@ -89,7 +89,7 @@ pub fn run(args: &[String]) -> ExitCode {
         .unwrap_or_else(|| default_path(&working_folder()));
     if !db.is_file() {
         return refuse(&format!(
-            "database file does not exist at: {}",
+            "graph store not found at: {}. Specify --db <path> or set GRAPH_DB.",
             db.display()
         ));
     }
@@ -218,7 +218,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
     while index < args.len() {
         let arg = &args[index];
         if let Some(value) = arg.strip_prefix("--db=") {
-            options.db = Some(PathBuf::from(value));
+            // an empty value falls back to $GRAPH_DB or the default, as the shell did
+            options.db = (!value.is_empty()).then(|| PathBuf::from(value));
             index += 1;
             continue;
         }
@@ -226,7 +227,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             let Some(value) = args.get(index + 1) else {
                 return Err("--db requires a path argument".to_string());
             };
-            options.db = Some(PathBuf::from(value));
+            options.db = (!value.is_empty()).then(|| PathBuf::from(value));
             index += 2;
             continue;
         }

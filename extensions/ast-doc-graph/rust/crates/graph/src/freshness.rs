@@ -72,7 +72,7 @@ pub fn check_and_sync(request: &JitRequest<'_>) -> JitOutcome {
         None => {
             let guess = guess_root(request.db, request.cwd);
             outcome.notices.push(format!(
-                    "[ast-doc-graph: the graph records no repository root, so its refresh takes {} as a guess and removes no file. Run a full ast-doc-index of the repository to record its root]",
+                    "[ast-doc-graph: the graph records no repository root, so its refresh takes {} as a guess and removes no file. Run a full ctx ast-doc-graph index of the repository to record its root]",
                     guess.display()
                 ));
             (
@@ -86,7 +86,7 @@ pub fn check_and_sync(request: &JitRequest<'_>) -> JitOutcome {
     };
     if request.graph.graph_meta.is_some() && !repo_root.is_dir() {
         outcome.notices.push(format!(
-            "[ast-doc-graph: the repository root the graph records, {}, is absent; answering from the graph as it stands. Run a full ast-doc-index of the repository to rebuild it]",
+            "[ast-doc-graph: the repository root the graph records, {}, is absent; answering from the graph as it stands. Run a full ctx ast-doc-graph index of the repository to rebuild it]",
             repo_root.display()
         ));
         return outcome;
@@ -130,14 +130,14 @@ pub fn check_and_sync(request: &JitRequest<'_>) -> JitOutcome {
     if read_mode {
         match request.ctx_root {
             None => outcome.notices.push(
-                "[ast-doc-graph: the graph's docs side was read through the docs module; its freshness check runs only under ctx dispatch (ctx ast-doc-graph query). Run ast-doc-index --delta to refresh]"
+                "[ast-doc-graph: the graph's docs side was read through the docs module; its freshness check runs only under ctx dispatch (ctx ast-doc-graph query). Run ctx ast-doc-graph index --delta to refresh]"
                     .to_string(),
             ),
             Some(drawer) => {
                 let module = delta::docs_module(request.ctx, drawer, request.module);
                 match module {
                     None => outcome.notices.push(
-                        "[ast-doc-graph: the graph's docs side was read through the docs module, which is not installed now; the docs freshness is skipped. Run a full ast-doc-index to rebuild the graph]"
+                        "[ast-doc-graph: the graph's docs side was read through the docs module, which is not installed now; the docs freshness is skipped. Run a full ctx ast-doc-graph index to rebuild the graph]"
                             .to_string(),
                     ),
                     Some(module) => {
@@ -199,7 +199,7 @@ pub fn check_and_sync(request: &JitRequest<'_>) -> JitOutcome {
     }
     if count > 2 {
         outcome.notices.push(format!(
-            "[ast-doc-graph: {count} files modified since last index. Run ast-doc-index --delta to refresh]"
+            "[ast-doc-graph: {count} files modified since last index. Run ctx ast-doc-graph index --delta to refresh]"
         ));
         return outcome;
     }
@@ -247,7 +247,7 @@ pub fn check_and_sync(request: &JitRequest<'_>) -> JitOutcome {
 fn inline_failure(code: i32, reason: &str) -> String {
     let reason = reason.lines().next().unwrap_or("").trim();
     format!(
-        "[ast-doc-graph: the inline delta index failed (rc {code}: Error: {reason}); answering from the graph as it stands. Run ast-doc-index --delta to refresh]"
+        "[ast-doc-graph: the inline delta index failed (rc {code}: Error: {reason}); answering from the graph as it stands. Run ctx ast-doc-graph index --delta to refresh]"
     )
 }
 

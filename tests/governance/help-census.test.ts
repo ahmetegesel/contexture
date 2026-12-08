@@ -14,8 +14,9 @@ import { kids } from './walk';
 
 const AWKHELP = join(ROOT, 'tests/governance/awkhelp.awk');
 const IDEAS = join(ROOT, '.contexture/modules/ideas');
-// the floor follows the nine write verb scripts deleted with the native write verbs alone: 58 fewer nine
-const FILE_FLOOR = 29;
+// the floor follows the nine write verb scripts deleted with the native write verbs alone, and
+// the code graph's two shell wrappers deleted with its 1.8.0 cutover: 58 fewer eleven
+const FILE_FLOOR = 27;
 const VERB_FLOOR = 23;
 const SUB_COUNT = 29;
 

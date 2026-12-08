@@ -49,7 +49,7 @@ query answers the seven clean-dialect queries over the JSON store.
 The store defaults to <repo-root>/.contexture/cache/ast-doc-graph/graph.json; --db or
 GRAPH_DB overrides it.
 A file with a syntax error is never refused: it contributes the parser's recovered rows
-(none on a fatal error), with no diagnostic, as the compiler API extractor behaves.";
+(none on a fatal error), with no diagnostic, and the rest of the index proceeds.";
 
 #[derive(Default)]
 struct Options {
@@ -296,7 +296,7 @@ fn delta_command(options: &Options) -> ExitCode {
     let db = canonical_store(&db);
     if !db.is_file() {
         eprintln!(
-            "Error: database file does not exist at {} for delta indexing.",
+            "Error: graph store not found at {} for delta indexing.",
             db.display()
         );
         return ExitCode::from(1);
@@ -747,7 +747,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
 fn set_option(options: &mut Options, name: &str, value: &str) -> Result<(), String> {
     match name {
         "--root" | "--repo-root" => options.root = Some(PathBuf::from(value)),
-        "--db" => options.db = Some(PathBuf::from(value)),
+        "--db" => options.db = (!value.is_empty()).then(|| PathBuf::from(value)),
         "--file" => options.files.push(PathBuf::from(value)),
         "--files" | "--file-list" => options.files_list = Some(PathBuf::from(value)),
         "--cache-dir" => options.cache_dir = Some(PathBuf::from(value)),

@@ -161,17 +161,14 @@ checks.
   property access calls; dynamic calls, indirect callbacks, and reflection are
   not statically resolvable.
 - Parser: the binary parses with oxc 0.120.0 and needs no TypeScript package.
-  The retired shell extractor read TypeScript through the compiler API's
-  `createSourceFile`; that path stays in the frozen parity corpus and no longer
-  runs.
 - Syntax errors: a file with a syntax error contributes the parser's recovered
-  rows (none on a fatal error) with no diagnostic, as the compiler API
-  extractor behaves; the rest of the index proceeds.
+  rows (none on a fatal error) with no diagnostic; the rest of the index
+  proceeds.
 - Search order: the port's tie order is the store order, while the shell's was
   the SQLite doclist order; the result set and the clean dialect are the
-  contract, and no parity case exercises a tie. A match field longer than the
-  12 token snippet window yields a different excerpt placement than SQLite's
-  FTS5; the result set, order, and scores match.
+  contract, and no parity case exercises a tie. The excerpt window follows
+  FTS5's placement: the first window stands when it holds the most matches,
+  else the best window is centered on its matches' mean.
 - Docs corpus grammar: a rule or pitfall block met before any `@doc` line is
   skipped with one warning naming its file and its count; the rest of the
   corpus indexes. A doc with no parseable unit leaves no row.
@@ -182,10 +179,6 @@ checks.
   because this extension's runtime is the binary.
 - The live workspace's drawer is not installed to by this extension's tests;
   a scratch workspace proves the install.
-- The module still carries the retired shell engine as private, undeclared
-  files until the cutover: no declared command reaches it, and the shipped
-  verbs always run the binary. The next release removes it with the parity
-  corpus's snapshot.
 - No em dashes and no spaced hyphens in any shipped text.
 
 ## Building and tests
@@ -215,6 +208,6 @@ addresses. The tests live with the extension, never in a workspace.
 | `.contexture/extensions/modules/ast-doc-graph/README.md` | authored: the maintainer map |
 | `rust/crates/graph` | authored: the ported extractors, loader, store, queries, freshness, and docs reader |
 | `rust/crates/graph-cli` | authored: the shipped CLI and the engine verbs |
-| `rust/crates/graph/tests` | authored: the crate's suite and the frozen reference corpora |
+| `rust/crates/graph/tests` | authored: the crate's suite and its fixtures |
 | `tests/` | authored: the extension's vitest project |
 | `README.md` | authored: this guide |

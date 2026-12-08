@@ -2,11 +2,11 @@
 //! only the dirty sources and docs, remove the rows of the modified and missing
 //! files, re-derive the governance edges, and restamp `indexed_files`.
 //!
-//! The oracle is the shell pipeline (`bin/ast-doc-index --delta` and the shell
-//! loader's delta branch): the same reconciliation, the same removals and
-//! cascades, the same derived-edge relink, the same indexed-file stamps, and
-//! the same summary block. The JSON store replaces SQLite, so the rows are the
-//! contract, not the SQL.
+//! The parity oracle was the shell pipeline (its delta branch): the same
+//! reconciliation, the same removals and cascades, the same derived-edge
+//! relink, the same indexed-file stamps, and the same summary block. The
+//! shell retired with the 1.8.0 cutover; the rows are the contract, not the
+//! SQL, and the JSON store replaced SQLite.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
@@ -64,13 +64,13 @@ impl fmt::Display for DeltaError {
                 if *explicit {
                     write!(
                         f,
-                        "ast-doc-index runs inside a contexture drawer: CTX_ROOT names {}, which holds no .contexture folder",
+                        "ast-doc-graph index runs inside a contexture drawer: CTX_ROOT names {}, which holds no .contexture folder",
                         root.display()
                     )
                 } else {
                     write!(
                         f,
-                        "ast-doc-index runs inside a contexture drawer: run it through ctx (ctx ast-doc-graph index), or from a repository root that holds its .contexture folder; {} holds none",
+                        "ast-doc-graph index runs inside a contexture drawer: run it through ctx (ctx ast-doc-graph index), or from a repository root that holds its .contexture folder; {} holds none",
                         root.display()
                     )
                 }

@@ -1,7 +1,0 @@
-@search_results (query: "parser")
-
-@doc_matches
-  none
-
-@symbol_matches
-  ParseResult (interface, extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/extractors/docs/extract-docs.ts:46)

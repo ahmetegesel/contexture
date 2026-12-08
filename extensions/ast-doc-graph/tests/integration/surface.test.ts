@@ -46,7 +46,7 @@ describe('the shipped index grammar', { concurrent: true }, () => {
     expect(readStore(repo).graph_meta?.src_root).toBe(`${repo}/src`);
   });
 
-  it('[ast-doc-graph-r15] the index summary prints the database, format, mode, sources, symbols, edges, docs, rules, pitfalls, and indexed files', async () => {
+  it('[ast-doc-graph-r15] the index summary prints the store, format, mode, sources, symbols, edges, docs, rules, pitfalls, and indexed files', async () => {
     const repo = miniRepo('surface-summary');
     const r = await index(repo, ['--clean']);
     expect(r.code, r.stderr).toBe(0);

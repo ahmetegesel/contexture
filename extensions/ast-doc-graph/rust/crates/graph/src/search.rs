@@ -319,13 +319,16 @@ struct BestColumn {
 }
 
 /// The shell's `snippet(fts_docs, -1, '<<', '>>', '...', 12)`: the column with
-/// the most phrase instances in its best window, a window of at most twelve
-/// tokens, and each matched phrase instance marked as one span, as FTS5 marked
-/// the bytes from its first token's start to its last token's end.
+/// the most phrase instances in its window, a window of at most twelve tokens,
+/// and each matched phrase instance marked as one span, as FTS5 marked the
+/// bytes from its first token's start to its last token's end.
 ///
-/// The window itself is the earliest best window; FTS5's placement heuristic
-/// differs for a column longer than the window, which the phase 4 review named
-/// (see the report's FINDINGS).
+/// The window placement is FTS5's: the first window stands when it already
+/// holds the most instances; otherwise the best window, anchored at the
+/// earliest instance that raises the count, is placed so the instances' mean
+/// position sits at `window / 2 - 1`, clamped to a start that keeps them and
+/// to the column's bounds. A column longer than the window therefore reads
+/// the same excerpt as the shell did.
 fn snippet(row: &DocRow, phrases: &[Phrase]) -> String {
     const WINDOW: usize = 12;
     let columns = row.columns();
@@ -437,23 +440,49 @@ fn span_instances(tokens: &[Token], phrases: &[Phrase]) -> Vec<(usize, usize)> {
 
 /// The twelve-token window with the most instance starts; the earliest window
 /// wins a tie, and a shorter text is taken whole.
+/// FTS5's window placement over one column. The first window stands when it
+/// holds the most instances; otherwise the earliest instance whose window
+/// raises the count anchors the best window, which is placed so the instances'
+/// mean position sits at `window / 2 - 1`, inside the range that keeps them and
+/// inside the column.
 fn best_window(len: usize, starts: &[usize], window: usize) -> (usize, usize) {
     if len <= window {
         return (0, len);
     }
-    let mut best_start = 0;
-    let mut best_hits = 0;
-    for start in 0..=len - window {
-        let hits = starts
+    let count = |start: usize| {
+        starts
             .iter()
             .filter(|position| **position >= start && **position < start + window)
-            .count();
+            .count()
+    };
+    let mut best_start = 0;
+    let mut best_hits = count(0);
+    for start in starts {
+        let hits = count(*start);
         if hits > best_hits {
             best_hits = hits;
-            best_start = start;
+            best_start = *start;
         }
     }
-    (best_start, best_start + window)
+    if best_start == 0 {
+        return (0, window);
+    }
+    let inside = starts
+        .iter()
+        .filter(|position| **position >= best_start && **position < best_start + window)
+        .collect::<Vec<_>>();
+    let mean = inside.iter().map(|position| **position).sum::<usize>() / inside.len().max(1);
+    let offset = window / 2 - 1;
+    let centered = mean.saturating_sub(offset);
+    let first = **inside
+        .first()
+        .expect("the anchor window holds its instance");
+    let last = **inside.last().expect("the anchor window holds its instance");
+    let keep_from = (last + 1).saturating_sub(window);
+    let start = centered
+        .clamp(keep_from.min(first), first)
+        .min(len - window);
+    (start, start + window)
 }
 
 fn linked_symbols(graph: &Graph, entity_id: &str) -> Vec<String> {
@@ -730,15 +759,37 @@ mod tests {
     }
 
     #[test]
-    fn a_long_summary_takes_the_earliest_best_twelve_token_window() {
+    fn a_long_summary_places_the_window_as_fts5_does() {
         let mut graph = doc_graph();
         graph.rules.clear();
-        graph.docs[0].summary = "alpha b c d e f g h i j k l m n alpha p q r s t".to_string();
+        let summary = |hits: &[usize]| {
+            let mut tokens = (0..30).map(|i| format!("w{i}")).collect::<Vec<_>>();
+            for hit in hits {
+                tokens[*hit] = "alpha".to_string();
+            }
+            tokens.join(" ")
+        };
+        // one match at index 12: the window starts at 7, the hit five tokens in
+        graph.docs[0].summary = summary(&[12]);
         let hits = search(&graph, "alpha");
         assert_eq!(hits.docs.len(), 1);
         assert_eq!(
             hits.docs[0].snippet,
-            "<<alpha>> b c d e f g h i j k l...".to_string()
+            "...w7 w8 w9 w10 w11 <<alpha>> w13 w14 w15 w16 w17 w18..."
+        );
+        // a match inside the first window keeps the window at the column's start
+        graph.docs[0].summary = summary(&[11]);
+        let hits = search(&graph, "alpha");
+        assert_eq!(
+            hits.docs[0].snippet,
+            "w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 <<alpha>>..."
+        );
+        // two matches center the window on their mean: 13 -> start 8
+        graph.docs[0].summary = summary(&[12, 15]);
+        let hits = search(&graph, "alpha");
+        assert_eq!(
+            hits.docs[0].snippet,
+            "...w8 w9 w10 w11 <<alpha>> w13 w14 <<alpha>> w16 w17 w18 w19..."
         );
     }
 }

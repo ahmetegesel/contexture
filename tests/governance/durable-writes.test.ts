@@ -29,7 +29,7 @@ const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], flo
   // the native binary serves the rest), and the new no-shell census proves it; the shipped shell
   // writes left live in the plugin drawer trees, the hooks, the installer, and the worked package
   ['the plugin drawer trees', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, '.contexture'))), 40],
-  ['the plugin hooks', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, 'hooks'))), 2],
+  ['the plugin hooks', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, 'hooks'))), 1],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
   ['the worked package', (root) => walk(join(root, 'tests/fixtures/worked-package'), (p) => fileKey(p).endsWith('/tests')), 5],
 ];
@@ -81,8 +81,8 @@ function planted(rel: string, lines: readonly string[]): { root: string; file: s
 const LIB = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/library';
 const JSON = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/store-fields.awk';
 const FIXTURE_TABLE = join(ROOT, 'tests/governance/durable-writes-fixture.txt');
-const GRAPH_TS = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts';
-const GRAPH_INDEX = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
+const GRAPH_TS = 'tests/governance/durable-writes-plant.ts';
+const GRAPH_INDEX = 'install.sh';
 const INSTALL = 'install.sh';
 
 async function plantedRemainder(rel: string, lines: readonly string[]): Promise<string[]> {
@@ -105,17 +105,19 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
     // the floor drops with the storage library's five files (their scratch writes, the fields
-    // engine's and the codec's among them), the record's native layers before them, and the
-    // machine installer's staging scratch, which left when the old drawer install retired
+    // engine's and the codec's among them), the record's native layers before them, the
+    // machine installer's staging scratch, which left when the old drawer install retired, and
+    // the code graph's shell engine, which left with the 1.8.0 cutover
     expect(scratch).toBeGreaterThan(120);
     // the store class (a driver's own writes into its namespace roots), the config class (the
     // configuration's locked writer), the laws class (the generated law layer), the overlay class
-    // (the package overlay), and the backups class (the sweep, the move, and a driver hook's
-    // backup folder) list no shipped line: the posix driver, the configuration owner, the
-    // composer, the move engine, and the package installer and uninstaller are the native
-    // binary, outside this shell census (native-census.txt holds their writes), and the classes
-    // stay for a shell writer that ships again and for the table's vocabulary
-    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => !['store', 'config', 'laws', 'overlay', 'backups'].includes(c)).sort());
+    // (the package overlay), the backups class (the sweep, the move, and a driver hook's
+    // backup folder), and the graph class (the code graph's store and cache, now the native
+    // binary's writes, held in native-census.txt) list no shell line: the posix driver, the
+    // configuration owner, the composer, the move engine, and the package installer and
+    // uninstaller are the native binary, and the classes stay for a shell writer that ships
+    // again and for the table's vocabulary
+    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => !['store', 'config', 'laws', 'overlay', 'backups', 'graph'].includes(c)).sort());
     expect(Object.values(r.classes).reduce((a, b) => a + b, 0)).toBe(listed);
     expect(r.code).toBe(0);
   });
@@ -251,7 +253,7 @@ describe.concurrent('the durable write census: every write outside the store lan
     ['a write after a here-document whose delimiter is backslash quoted', LIB, ['cat <<\\EOF > /dev/null', "don't", 'EOF', 'rm -f "$CTX_ROOT/notes"']],
     ['a write after a shift in a bash arithmetic command, which opens no here-document', GRAPH_INDEX, ['(( n = 1 << 2 ))', 'printf x > "$REPO_ROOT/notes"']],
     ['a bash >& redirect into a file', GRAPH_INDEX, ['echo x >& "$REPO_ROOT/notes"']],
-    ['a scratch variable reassigned by declare', GRAPH_INDEX, ['declare SCRATCH_BASE="$REPO_ROOT/keep"']],
+    ['a scratch variable reassigned by declare', GRAPH_INDEX, ['declare df_out="$REPO_ROOT/keep"']],
     ['an fs write through a namespace import of another name', GRAPH_TS, ["import * as nodeFs from 'node:fs';", "nodeFs.writeFileSync(path.join(repoRoot, 'notes.json'), '');"]],
     ['an fs write through a default import of another name', GRAPH_TS, ["import fsx from 'fs';", "fsx.rmSync(path.join(repoRoot, 'notes'), { recursive: true });"]],
     ['an fs write through a renamed named import of fs/promises', GRAPH_TS, ["import { writeFile as save } from 'node:fs/promises';", "await save(path.join(repoRoot, 'notes'), '');"]],

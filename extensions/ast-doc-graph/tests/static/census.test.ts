@@ -35,9 +35,9 @@ const RULES: [name: string, pattern: RegExp, plants: string[], miss: string][] =
 ];
 
 describe('the static census of the module tree', { concurrent: true }, () => {
-  it('[ast-doc-graph-r4, ast-doc-graph-r12] the module tree holds the manifest, the two helps, the maintainer map, and the retired shell engine, whose files no command line declares', () => {
+  it('[ast-doc-graph-r4, ast-doc-graph-r12] the module tree holds the manifest, the two helps, the maintainer map, and no undeclared engine', () => {
     const rel = tree.map((f) => relative(MODULE, f));
-    for (const file of ['README.md', 'help/index', 'help/query', 'module', 'bin/ast-doc-index', 'bin/graph-query', 'extractors/ts/extract-ts.ts', 'loader/index-graph.ts', 'schema.sql', 'spec.md']) expect(rel).toContain(file);
+    expect(rel.sort()).toEqual(['README.md', 'help/index', 'help/query', 'module']);
     const module = readFileSync(join(MODULE, 'module'), 'utf8');
     const commands = module.split('\n').filter((line) => line.startsWith('# command:'));
     expect(commands).toEqual(['# command: index bin/ast-doc-graph index', '# command: query bin/ast-doc-graph query']);

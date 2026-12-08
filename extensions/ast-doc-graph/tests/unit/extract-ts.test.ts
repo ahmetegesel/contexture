@@ -6,21 +6,12 @@ import { sandbox } from '@support/sandbox';
 import { binary, CRATE, index, readStore, writeConfiguration } from '../support/graph';
 
 const FIXTURES = join(CRATE, 'crates/graph/tests/fixtures');
-const REFERENCE = join(FIXTURES, 'reference');
 const EDGE_CASES = join(FIXTURES, 'edge-cases');
 
 const compare = (root: string, filesDir: string, referenceDir: string) =>
   exec(binary(), ['compare', '--root', root, '--files', join(filesDir, 'files.txt'), '--symbols', join(referenceDir, 'symbols.jsonl'), '--edges', join(referenceDir, 'edges.jsonl')], { cwd: root });
 
 describe('the TypeScript extractor through the binary', { concurrent: true }, () => {
-  it('[ast-doc-graph-r1] the frozen 61-file corpus reads EXACT: 380 symbols on every field and 1,309 edges', async () => {
-    const r = await compare(join(REFERENCE, 'files'), REFERENCE, REFERENCE);
-    expect(r.code, r.stderr).toBe(0);
-    expect(r.stdout).toContain('SYMBOLS: reference=380 candidate=380 exact=380');
-    expect(r.stdout).toContain('EDGES: reference=1309 candidate=1309');
-    expect(r.stdout).toContain('RESULT: EXACT');
-  });
-
   it('[ast-doc-graph-r1] the edge-case corpus reads EXACT: signatures, objects, classes, computed keys, exports, types, and line maps', async () => {
     const r = await compare(EDGE_CASES, EDGE_CASES, join(EDGE_CASES, 'reference'));
     expect(r.code, r.stderr).toBe(0);

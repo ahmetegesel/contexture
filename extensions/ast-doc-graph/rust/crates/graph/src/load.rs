@@ -2,8 +2,8 @@
 //! module or the repository walk, assemble the derived governance edges, and
 //! record the graph roots and the indexed files.
 //!
-//! The oracle is the shell loader and the pipeline's mode choice
-//! (`loader/index-graph.ts` and `bin/ast-doc-index`): the last incoming row per
+//! The parity oracle was the shell loader and the pipeline's mode choice
+//! (the shell retired with the 1.8.0 cutover): the last incoming row per
 //! id wins, the doc DEFINES edges are pushed for every incoming doc row, and
 //! GOVERNS, WARNS, COVERS, and the doc DEFINES follow the oracle's rules with
 //! the derived edges deduped by `(source, target, kind)` against the raw rows.
@@ -87,7 +87,7 @@ impl fmt::Display for LoadError {
         match self {
             LoadError::NoDrawer { root } => write!(
                 f,
-                "ast-doc-index runs inside a contexture drawer: {} holds no .contexture folder; run it through ctx (ctx ast-doc-graph index), or from a repository root that holds its .contexture folder",
+                "ast-doc-graph index runs inside a contexture drawer: {} holds no .contexture folder; run it through ctx (ctx ast-doc-graph index), or from a repository root that holds its .contexture folder",
                 root.display()
             ),
             LoadError::Docs(error) => write!(f, "{error}"),

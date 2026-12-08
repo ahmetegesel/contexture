@@ -8,7 +8,7 @@ import { exitedPid } from '../support/locks';
 import { CARGO_FILES, isCargoFile, NATIVE_BINARY, PLACED, placeNative, placedName } from '../support/native';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { DRIVERS, probeFts5, stage } from '../support/stage';
+import { DRIVERS, stage } from '../support/stage';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
@@ -78,8 +78,4 @@ describe('stage', () => {
       });
     });
   }
-
-  it('[plugins-r3] the FTS5 probe reads absent where sqlite3 is not on PATH, so the code graph cases skip', () => {
-    expect(probeFts5('/nonexistent')).toBe(false);
-  });
 });

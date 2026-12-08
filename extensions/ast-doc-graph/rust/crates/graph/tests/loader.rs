@@ -651,27 +651,3 @@ fn the_mini_repository_matches_the_shell_loader() {
         assert!(file.mtime > 0.0);
     }
 }
-
-/// The 61-file corpus artifacts through the loader keep the reference's 380
-/// symbols and 1,309 edges exactly; no docs side means no derived edge.
-#[test]
-fn the_corpus_artifacts_keep_the_reference_rows() {
-    let reference_fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reference");
-    let reference = load_reference(
-        &reference_fixture.join("symbols.jsonl"),
-        &reference_fixture.join("edges.jsonl"),
-    )
-    .expect("the corpus reference");
-    let graph = build_graph(
-        Vec::new(),
-        reference.symbols.clone(),
-        reference.edges.clone(),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-    );
-    assert_eq!(graph.symbols.len(), 380);
-    assert_eq!(graph.edges.len(), 1_309);
-    assert_eq!(graph.symbols, reference.symbols);
-    assert_eq!(graph.edges, reference.edges);
-}

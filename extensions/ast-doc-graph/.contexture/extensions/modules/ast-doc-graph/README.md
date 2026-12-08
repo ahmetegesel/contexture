@@ -20,11 +20,10 @@ matching the host triple at install. In a source checkout it is built with
 gitignored and never tracked. The installer refuses a host with no matching
 binary line, naming every platform the extension ships.
 
-The module folder also carries the retired shell engine (bin/ast-doc-index,
-bin/graph-query, scripts/, extractors/, loader/, schema.sql, spec.md, and
-hooks/probe) until the cutover: no command line declares it, both shipped verbs
-run the binary, and the frozen parity corpus keeps its snapshot. The cutover
-removes it. Everything live is the crate:
+The module folder holds only the binary, the two helps, the module file, and
+this map; the retired shell engine (the index driver, the query engine, the
+TypeScript extractors, the loader, the schema and the probe) left with the
+1.8.0 cutover. Everything live is the crate:
 
 - `rust/crates/graph` the library: `model`, `parse` and `extract_ts` the
   TypeScript side over oxc 0.120.0, `extract_docs` the markdown grammar,
@@ -35,9 +34,10 @@ removes it. Everything live is the crate:
   `query` grammars, the engine verbs the crate's own tests drive (`load`,
   `stats`, `compare`, `docs-walk`, `docs-read`, `docs-compare`), and the query
   renderer;
-- `rust/crates/graph/tests` the crate's own tests and the frozen reference
-  corpora: the 61 file symbol and edge reference, the mini loader reference,
-  the docs references, the parse error fixtures, and the query goldens.
+- `rust/crates/graph/tests` the crate's own tests and their fixtures: the mini
+  loader reference, the docs references, the parse error fixtures, the edge
+  cases, and the query goldens. The 61-file symbol and edge reference retired
+  with the shell engine, whose own TypeScript sources its snapshot carried.
 
 ## Pipeline
 
@@ -95,9 +95,9 @@ outside it the docs check is skipped with one notice.
 ## Tests
 
 The crate's own suite is the extractor and store contract:
-`cargo test --locked` in `rust/` runs the reference parity, the docs parity, the
-CRLF reads, the Windows path fold, the parse policy, the store round trip, the
-query goldens, the delta and freshness CLI cases, and the loader cases. The
+`cargo test --locked` in `rust/` runs the docs parity, the CRLF reads, the
+Windows path fold, the parse policy, the store round trip, the query goldens,
+the delta and freshness CLI cases, and the loader and edge cases. The
 extension's vitest project `ast-doc-graph` in `extensions/ast-doc-graph/tests/`
 drives the built binary from outside: it builds the crate once per test process,
 stages the module with its binary, and asserts the store and the clean dialect.

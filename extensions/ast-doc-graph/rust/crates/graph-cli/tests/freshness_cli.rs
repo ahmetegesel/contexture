@@ -173,7 +173,7 @@ fn three_dirty_files_print_the_advisory_and_sync_nothing() {
     assert!(output.status.success());
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "[ast-doc-graph: 3 files modified since last index. Run ast-doc-index --delta to refresh]\n"
+        "[ast-doc-graph: 3 files modified since last index. Run ctx ast-doc-graph index --delta to refresh]\n"
     );
     let graph = read(&store(&dir)).expect("the unsynced store");
     assert!(!graph.symbols.iter().any(|symbol| symbol.name == "aWorkx"));
@@ -227,7 +227,7 @@ fn an_absent_recorded_root_prints_the_rebuild_notice_and_answers() {
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
         format!(
-            "[ast-doc-graph: the repository root the graph records, {}, is absent; answering from the graph as it stands. Run a full ast-doc-index of the repository to rebuild it]\n",
+            "[ast-doc-graph: the repository root the graph records, {}, is absent; answering from the graph as it stands. Run a full ctx ast-doc-graph index of the repository to rebuild it]\n",
             dir.display()
         )
     );
@@ -247,7 +247,7 @@ fn a_store_without_the_record_guesses_the_drawer_and_prints_the_notice() {
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
         format!(
-            "[ast-doc-graph: the graph records no repository root, so its refresh takes {} as a guess and removes no file. Run a full ast-doc-index of the repository to record its root]\n",
+            "[ast-doc-graph: the graph records no repository root, so its refresh takes {} as a guess and removes no file. Run a full ctx ast-doc-graph index of the repository to record its root]\n",
             dir.display()
         )
     );
@@ -271,12 +271,12 @@ fn a_failed_inline_delta_prints_one_notice_and_the_query_still_answers() {
     assert!(output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("[ast-doc-graph: the inline delta index failed (rc 1: Error: ast-doc-index runs inside a contexture drawer: CTX_ROOT names"),
+        stderr.contains("[ast-doc-graph: the inline delta index failed (rc 1: Error: ast-doc-graph index runs inside a contexture drawer: CTX_ROOT names"),
         "{stderr}"
     );
     assert!(
         stderr.contains(
-            "answering from the graph as it stands. Run ast-doc-index --delta to refresh]"
+            "answering from the graph as it stands. Run ctx ast-doc-graph index --delta to refresh]"
         ),
         "{stderr}"
     );
@@ -407,6 +407,6 @@ fn a_read_mode_docs_check_outside_dispatch_prints_the_notice() {
     assert!(output.status.success());
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "[ast-doc-graph: the graph's docs side was read through the docs module; its freshness check runs only under ctx dispatch (ctx ast-doc-graph query). Run ast-doc-index --delta to refresh]\n"
+        "[ast-doc-graph: the graph's docs side was read through the docs module; its freshness check runs only under ctx dispatch (ctx ast-doc-graph query). Run ctx ast-doc-graph index --delta to refresh]\n"
     );
 }

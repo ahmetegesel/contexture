@@ -123,13 +123,13 @@ function plantedTree(lines: readonly string[]): string {
 describe.concurrent('the special builtin guard census: no guard reads the redirect of a special builtin', () => {
   it('[the-record-r10, store-r4] every guarded scratch truncation and redirect in the shipped shell runs on a non special builtin, the flagged count equal to unguarded plus listed, no listed entry dead', () => {
     const r = census(ROOT);
-    // the floor follows the nine write verb scripts, then the run filters deleted with their
-    // native stream functions
-    expect(r.files).toBeGreaterThan(71);
+    // the floor follows the nine write verb scripts, the run filters deleted with their native
+    // stream functions, and the code graph's shell engine deleted at its 1.8.0 cutover
+    expect(r.files).toBeGreaterThan(65);
     expect(remainder(r.redirects).join('\n')).toBe('');
     const unguarded = r.redirects.filter((x) => x.verdict === 'unguarded');
     const listed = r.redirects.filter((x) => x.verdict === 'listed');
-    expect(unguarded.length).toBeGreaterThan(20);
+    expect(unguarded.length).toBeGreaterThan(14);
     expect(unguarded.length + listed.length).toBe(r.redirects.length);
     expect([...new Set(listed.map((x) => `${x.file}\n${x.line}`))].sort()).toEqual([...allowed].sort());
   });

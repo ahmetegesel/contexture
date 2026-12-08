@@ -37,7 +37,7 @@ function later(repo: string, store: string, rel: string, text = ''): void {
 }
 
 const noRecord = (guess: string) =>
-  `[ast-doc-graph: the graph records no repository root, so its refresh takes ${guess} as a guess and removes no file. Run a full ast-doc-index of the repository to record its root]\n`;
+  `[ast-doc-graph: the graph records no repository root, so its refresh takes ${guess} as a guess and removes no file. Run a full ctx ast-doc-graph index of the repository to record its root]\n`;
 
 const symbolsIn = (repo: string, prefix: string): number => readStore(repo).symbols.filter((s) => s.file.startsWith(prefix)).length;
 
@@ -110,7 +110,7 @@ describe('the recorded repository root', { concurrent: true }, () => {
     later(after, store, 'docs/workspace/beta.md', '\n');
     const q = await query(after, ['stats']);
     expect(q.code).toBe(0);
-    expect(q.stderr).toBe(`[ast-doc-graph: the repository root the graph records, ${before}, is absent; answering from the graph as it stands. Run a full ast-doc-index of the repository to rebuild it]\n`);
+    expect(q.stderr).toBe(`[ast-doc-graph: the repository root the graph records, ${before}, is absent; answering from the graph as it stands. Run a full ctx ast-doc-graph index of the repository to rebuild it]\n`);
     expect(q.stdout.split('\n')).toContain('  DOCS: 2');
     const d = await index(after, ['--delta']);
     expect(d.code).toBe(1);

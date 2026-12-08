@@ -202,7 +202,7 @@ describe('the docs side through the read verb', { concurrent: true }, () => {
     writeFileSync(STORE(repo), JSON.stringify(raw));
     const r = await query(repo, ['stats']);
     expect(r.code).toBe(0);
-    expect(r.stderr).toBe(`[ast-doc-graph: the graph records no repository root, so its refresh takes ${repo} as a guess and removes no file. Run a full ast-doc-index of the repository to record its root]\n`);
+    expect(r.stderr).toBe(`[ast-doc-graph: the graph records no repository root, so its refresh takes ${repo} as a guess and removes no file. Run a full ctx ast-doc-graph index of the repository to record its root]\n`);
     expect(r.stdout.split('\n')).toContain('  DOCS: 1');
   });
 });
