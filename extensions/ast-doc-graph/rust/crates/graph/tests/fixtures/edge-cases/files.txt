@@ -7,6 +7,7 @@ ignored.ts
 jsdoc.ts
 lines.ts
 objects.ts
+separators.ts
 signatures.ts
 this-params.ts
 tsx.tsx

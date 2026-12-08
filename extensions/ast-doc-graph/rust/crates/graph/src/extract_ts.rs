@@ -670,11 +670,25 @@ impl<'a> Extract<'a> {
     }
 
     fn line_of(&self, offset: u32) -> u32 {
+        // The compiler API's line map counts CRLF, a lone CR, LF, and the
+        // Unicode line and paragraph separators as one line break each. A
+        // source may carry any of them, so count the same set here.
         let end = (offset as usize).min(self.src.len());
-        1 + self.src.as_bytes()[..end]
-            .iter()
-            .filter(|byte| **byte == b'\n')
-            .count() as u32
+        let mut lines = 1;
+        let mut characters = self.src[..end].chars().peekable();
+        while let Some(character) = characters.next() {
+            match character {
+                '\r' => {
+                    if characters.peek() == Some(&'\n') {
+                        characters.next();
+                    }
+                    lines += 1;
+                }
+                '\n' | '\u{2028}' | '\u{2029}' => lines += 1,
+                _ => {}
+            }
+        }
+        lines
     }
 }
 

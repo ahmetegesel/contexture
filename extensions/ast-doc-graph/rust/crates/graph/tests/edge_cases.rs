@@ -15,6 +15,17 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/edge-cases")
 }
 
+fn scratch(label: &str) -> PathBuf {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest.join("../../../../..");
+    let dir = root
+        .join(".contexture/tmp/graph-phase-1/rust-tests")
+        .join(format!("{label}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create the lane scratch folder");
+    dir
+}
+
 fn reference() -> Reference {
     let dir = root().join("reference");
     load_reference(&dir.join("symbols.jsonl"), &dir.join("edges.jsonl"))
@@ -122,6 +133,47 @@ fn an_empty_file_emits_nothing() {
     let comparison = compare_one("empty.ts");
     assert_eq!(comparison.reference_symbols, 0);
     assert_eq!(comparison.reference_edges, 0);
+}
+
+#[test]
+fn the_line_map_counts_unicode_separators_and_carriage_returns() {
+    let lines = extract("separators.ts");
+    let separated = symbol(&lines, "sym:separators.ts:separated");
+    assert_eq!(
+        (separated.line_start, separated.line_end),
+        (1, 2),
+        "a raw U+2028 inside the string ends its line"
+    );
+    let after = symbol(&lines, "sym:separators.ts:afterSeparator");
+    assert_eq!((after.line_start, after.line_end), (3, 3));
+
+    let dir = scratch("line-map");
+    std::fs::write(
+        dir.join("lone-cr.ts"),
+        "export const a = 1;\rexport function afterCr(): void {}\r",
+    )
+    .expect("write the lone CR source");
+    let lone =
+        graph::extract_file(&dir.join("lone-cr.ts"), &dir).expect("extract the lone CR source");
+    let after_cr = lone
+        .symbols
+        .iter()
+        .find(|symbol| symbol.id == "sym:lone-cr.ts:afterCr")
+        .expect("afterCr is extracted");
+    assert_eq!(after_cr.line_start, 2);
+
+    std::fs::write(
+        dir.join("crlf.ts"),
+        "export const a = 1;\r\nexport function afterCrlf(): void {}\r\n",
+    )
+    .expect("write the CRLF source");
+    let crlf = graph::extract_file(&dir.join("crlf.ts"), &dir).expect("extract the CRLF source");
+    let after_crlf = crlf
+        .symbols
+        .iter()
+        .find(|symbol| symbol.id == "sym:crlf.ts:afterCrlf")
+        .expect("afterCrlf is extracted");
+    assert_eq!(after_crlf.line_start, 2, "CRLF is one line break");
 }
 
 fn symbol<'a>(graph: &'a Graph, id: &str) -> &'a graph::Symbol {

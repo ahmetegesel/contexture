@@ -155,6 +155,8 @@
 {"source":"objects.ts","target":"sym:objects.ts:oldService.method","kind":"DEFINES"}
 {"source":"objects.ts","target":"sym:objects.ts:frozen","kind":"DEFINES"}
 {"source":"objects.ts","target":"sym:objects.ts:anonymous","kind":"DEFINES"}
+{"source":"separators.ts","target":"sym:separators.ts:separated","kind":"DEFINES"}
+{"source":"separators.ts","target":"sym:separators.ts:afterSeparator","kind":"DEFINES"}
 {"source":"signatures.ts","target":"sym:signatures.ts:noParams","kind":"DEFINES"}
 {"source":"signatures.ts","target":"sym:signatures.ts:oneParam","kind":"DEFINES"}
 {"source":"signatures.ts","target":"sym:signatures.ts:defaults","kind":"DEFINES"}

@@ -119,6 +119,8 @@
 {"id":"sym:objects.ts:oldService.method","name":"method","qname":"oldService.method","kind":"method","file":"objects.ts","line_start":34,"line_end":36,"signature":"()","docstring":null}
 {"id":"sym:objects.ts:frozen","name":"frozen","qname":"frozen","kind":"constant","file":"objects.ts","line_start":39,"line_end":39,"signature":null,"docstring":null}
 {"id":"sym:objects.ts:anonymous","name":"anonymous","qname":"anonymous","kind":"constant","file":"objects.ts","line_start":41,"line_end":44,"signature":null,"docstring":null}
+{"id":"sym:separators.ts:separated","name":"separated","qname":"separated","kind":"constant","file":"separators.ts","line_start":1,"line_end":2,"signature":null,"docstring":null}
+{"id":"sym:separators.ts:afterSeparator","name":"afterSeparator","qname":"afterSeparator","kind":"function","file":"separators.ts","line_start":3,"line_end":3,"signature":"() => void","docstring":null}
 {"id":"sym:signatures.ts:noParams","name":"noParams","qname":"noParams","kind":"function","file":"signatures.ts","line_start":1,"line_end":1,"signature":"() => void","docstring":null}
 {"id":"sym:signatures.ts:oneParam","name":"oneParam","qname":"oneParam","kind":"function","file":"signatures.ts","line_start":3,"line_end":5,"signature":"(a: string) => string","docstring":null}
 {"id":"sym:signatures.ts:defaults","name":"defaults","qname":"defaults","kind":"function","file":"signatures.ts","line_start":7,"line_end":7,"signature":"(a: string = 'x', b = 2) => void","docstring":null}
