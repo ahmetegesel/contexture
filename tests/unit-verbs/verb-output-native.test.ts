@@ -34,8 +34,18 @@ function staged(label: string): string {
   return sb;
 }
 
+const WINDOWS = process.platform === 'win32';
+
+// the docs extension's runtime is out of scope on Windows (WINDOWS_EXTENSIONS_OUT): its module
+// commands and hooks name modules/docs/bin/docs, a bare name Windows cannot start, and the binary
+// there is unproven; the census keeps every other extension's tree and skips this one by name on
+// Windows alone (run 48039190048 read the bare path as the red)
 function readPlugins(): string[] {
-  return readdirSync(join(ROOT, 'extensions')).sort().map((n) => join(ROOT, 'extensions', n)).filter((p) => existsSync(join(p, '.contexture')));
+  return readdirSync(join(ROOT, 'extensions'))
+    .sort()
+    .filter((n) => !(WINDOWS && n === 'docs-discipline'))
+    .map((n) => join(ROOT, 'extensions', n))
+    .filter((p) => existsSync(join(p, '.contexture')));
 }
 
 function toFallback(sb: string, slug: string): void {
