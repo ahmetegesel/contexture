@@ -62,7 +62,7 @@ fn parse_array_splits_on_commas_without_respecting_quotes() {
 
 #[test]
 fn evidence_keeps_identifiers_and_qnames_in_the_oracles_order() {
-    let cases: [(&str, &[&str]); 23] = [
+    let cases: [(&str, &[&str]); 25] = [
         (
             "alpha, beta; gamma (a, b)",
             &["a", "b", "alpha", "beta", "gamma"],
@@ -89,6 +89,10 @@ fn evidence_keeps_identifiers_and_qnames_in_the_oracles_order() {
         ("alpha\u{a0}in\u{a0}src/x.ts", &["alpha"]),
         ("one,\u{a0}two", &["one", "two"]),
         ("alpha\u{2003}at\u{2003}src/x.ts", &["alpha"]),
+        // JS \s omits U+0085, so the token stays one and names no symbol.
+        ("alpha\u{85}beta", &[]),
+        // JS \s includes U+FEFF, so the token splits into two symbols.
+        ("alpha\u{feff}beta", &["alpha", "beta"]),
     ];
     for (raw, want) in cases {
         assert_eq!(
@@ -334,6 +338,24 @@ fn pitfall_ids_strip_the_doc_slug_once_and_default_severity_and_type() {
         ]
     );
     assert_eq!(result.pitfalls[4].evidence_symbols, vec!["ev".to_string()]);
+}
+
+#[test]
+fn the_oracles_whitespace_set_trims_feff_but_keeps_nel() {
+    let feff = parse(
+        "@doc overview feff\n  repo: r\n  description: \u{feff}flat\n",
+        "/root",
+        "docs/repo/feff.md",
+        "docs",
+    );
+    assert_eq!(feff.doc.expect("a doc").summary, "flat");
+    let nel = parse(
+        "@doc overview nel\n  repo: r\n  description: \u{85}flat\n",
+        "/root",
+        "docs/repo/nel.md",
+        "docs",
+    );
+    assert_eq!(nel.doc.expect("a doc").summary, "\u{85}flat");
 }
 
 #[test]

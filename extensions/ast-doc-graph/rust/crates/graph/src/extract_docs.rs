@@ -82,9 +82,56 @@ pub fn extract_docs(
     Ok(extraction)
 }
 
+/// The ECMAScript `\s` set the oracle reads. Rust's `is_whitespace` adds
+/// U+0085 and omits U+FEFF, so the two disagree on exactly those two
+/// characters; the extractor uses this set everywhere the oracle does.
+fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0009}'..='\u{000D}'
+            | '\u{0020}'
+            | '\u{00A0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200A}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202F}'
+            | '\u{205F}'
+            | '\u{3000}'
+            | '\u{FEFF}'
+    )
+}
+
+fn js_trim(s: &str) -> &str {
+    s.trim_matches(is_js_space)
+}
+
+fn js_trim_start(s: &str) -> &str {
+    s.trim_start_matches(is_js_space)
+}
+
+/// `str.split(/\s+/)` over the ECMAScript whitespace set, empty parts dropped.
+fn js_words(s: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    let mut start: Option<usize> = None;
+    for (index, c) in s.char_indices() {
+        if is_js_space(c) {
+            if let Some(from) = start.take() {
+                words.push(&s[from..index]);
+            }
+        } else if start.is_none() {
+            start = Some(index);
+        }
+    }
+    if let Some(from) = start {
+        words.push(&s[from..]);
+    }
+    words
+}
+
 /// One stripped quote pair around a scalar, with the oracle's three escapes.
 pub fn unquote(s: &str) -> String {
-    let trimmed = s.trim();
+    let trimmed = js_trim(s);
     if trimmed.is_empty() {
         return String::new();
     }
@@ -122,7 +169,7 @@ pub fn slugify(text: &str, max_len: usize) -> String {
     if text.is_empty() {
         return "item".to_string();
     }
-    let first = text.split([':', ';', '.']).next().unwrap_or("").trim();
+    let first = js_trim(text.split([':', ';', '.']).next().unwrap_or(""));
     let base = if first.is_empty() { text } else { first };
     let mut cleaned = String::new();
     let mut dash = false;
@@ -151,12 +198,12 @@ pub fn parse_array(val: &str) -> Vec<String> {
     if val.is_empty() {
         return Vec::new();
     }
-    let mut s = val.trim();
+    let mut s = js_trim(val);
     if s.starts_with('[') && s.ends_with(']') {
         s = &s[1..s.len() - 1];
     }
     s.split(',')
-        .map(|part| unquote(part.trim()))
+        .map(|part| unquote(js_trim(part)))
         .filter(|part| !part.is_empty())
         .collect()
 }
@@ -277,18 +324,18 @@ pub fn extract_evidence_symbols(raw: Option<&str>) -> Vec<String> {
     };
 
     // 1. A parenthetical group whose every part is an identifier is a symbol list.
-    let text = raw.trim();
+    let text = js_trim(raw);
     let mut index = 0;
     while let Some(open_rel) = text[index..].find('(') {
         let open = index + open_rel;
         if let Some(close_rel) = text[open + 1..].find(')') {
             let close = open + 1 + close_rel;
             if close > open + 1 {
-                let inside = text[open + 1..close].trim();
+                let inside = js_trim(&text[open + 1..close]);
                 let parts = split_on_comma_ws(inside);
                 let cleaned: Vec<String> = parts
                     .iter()
-                    .map(|part| strip_one_quote(part.trim()))
+                    .map(|part| strip_one_quote(js_trim(part)))
                     .collect();
                 if !cleaned.is_empty() && cleaned.iter().all(|part| is_identifier(part)) {
                     for part in cleaned {
@@ -305,12 +352,12 @@ pub fn extract_evidence_symbols(raw: Option<&str>) -> Vec<String> {
     // 2. Parenthetical content never reaches the token level.
     let stripped = strip_parentheticals(text);
     for chunk in split_on_semicolon_ws(&stripped) {
-        let trimmed = chunk.trim();
+        let trimmed = js_trim(chunk);
         if trimmed.is_empty() {
             continue;
         }
         let expr = strip_in_at_tail(trimmed);
-        for token in expr.split_whitespace() {
+        for token in js_words(expr) {
             if is_file_path(token) {
                 if token.contains('#') {
                     let symbol = symbol_from_token(token);
@@ -341,7 +388,7 @@ fn strip_one_quote(s: &str) -> String {
 }
 
 fn symbol_from_token(token: &str) -> Option<String> {
-    let mut sym = token.trim().to_string();
+    let mut sym = js_trim(token).to_string();
     while sym.ends_with(['.', ',', ';', ':', '!', '?']) {
         sym.pop();
     }
@@ -381,7 +428,7 @@ fn split_on_ws_separator(s: &str, separator: char) -> Vec<&str> {
             parts.push(&s[start..index]);
             let mut next_start = index + c.len_utf8();
             while let Some(&(after, whitespace)) = chars.peek() {
-                if whitespace.is_whitespace() {
+                if is_js_space(whitespace) {
                     next_start = after + whitespace.len_utf8();
                     chars.next();
                 } else {
@@ -417,12 +464,12 @@ fn strip_parentheticals(s: &str) -> String {
 fn strip_in_at_tail(expr: &str) -> &str {
     let mut chars = expr.char_indices().peekable();
     while let Some((index, c)) = chars.next() {
-        if !c.is_whitespace() || index == 0 {
+        if !is_js_space(c) || index == 0 {
             continue;
         }
         let mut after = index + c.len_utf8();
         while let Some(&(next, whitespace)) = chars.peek() {
-            if whitespace.is_whitespace() {
+            if is_js_space(whitespace) {
                 after = next + whitespace.len_utf8();
                 chars.next();
             } else {
@@ -432,7 +479,7 @@ fn strip_in_at_tail(expr: &str) -> &str {
         let rest = &expr[after..];
         let mut rest_chars = rest.chars();
         let word = rest_chars.by_ref().take(2).collect::<String>();
-        if (word == "in" || word == "at") && rest_chars.next().is_some_and(|c| c.is_whitespace()) {
+        if (word == "in" || word == "at") && rest_chars.next().is_some_and(is_js_space) {
             return &expr[..index];
         }
     }
@@ -580,7 +627,7 @@ impl<'a> Parser<'a> {
                 ScalarStep::None => {}
             }
 
-            let trimmed = raw.trim();
+            let trimmed = js_trim(raw);
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 line_index += 1;
                 continue;
@@ -664,7 +711,7 @@ impl<'a> Parser<'a> {
         let Some(indent) = self.multiline.as_ref().map(|scalar| scalar.indent) else {
             return ScalarStep::None;
         };
-        let trimmed = raw.trim();
+        let trimmed = js_trim(raw);
         if trimmed.is_empty() {
             if let Some(scalar) = self.multiline.as_mut() {
                 scalar.lines.push(String::new());
@@ -865,7 +912,7 @@ impl<'a> Parser<'a> {
         let Some(scalar) = self.multiline.take() else {
             return;
         };
-        let joined = scalar.lines.join("\n").trim().to_string();
+        let joined = js_trim(&scalar.lines.join("\n")).to_string();
         match scalar.target {
             ScalarTarget::DocDescription => {
                 if let Some(header) = self.doc_header.as_mut() {
@@ -938,11 +985,9 @@ impl<'a> Parser<'a> {
         };
         let doc_id = self.compute_doc_id(header);
         let doc_slug = header.slug.clone();
-        let raw_id = pitfall
-            .id
-            .trim()
+        let raw_id = js_trim(&pitfall.id)
             .strip_prefix("pitfall:")
-            .unwrap_or(pitfall.id.trim())
+            .unwrap_or(js_trim(&pitfall.id))
             .to_string();
         let mut pit_slug = raw_id.clone();
         if let Some(rest) = strip_doc_slug_prefix(&doc_slug, &raw_id) {
@@ -1048,7 +1093,7 @@ fn split_lines(content: &str) -> Vec<&str> {
 }
 
 fn leading_indent(line: &str) -> usize {
-    line.chars().take_while(|c| c.is_whitespace()).count()
+    line.chars().take_while(|c| is_js_space(*c)).count()
 }
 
 /// The oracle's doc id strips a `.md` suffix in any case, then the docs root.
@@ -1071,20 +1116,20 @@ fn docs_prefix(docs_root: &str) -> String {
 }
 
 fn split_first_token(s: &str) -> Option<(&str, &str)> {
-    let s = s.trim_start();
+    let s = js_trim_start(s);
     if s.is_empty() {
         return None;
     }
     let end = s
         .char_indices()
-        .find(|(_, c)| c.is_whitespace())
+        .find(|(_, c)| is_js_space(*c))
         .map_or(s.len(), |(index, _)| index);
     Some((&s[..end], &s[end..]))
 }
 
 fn doc_header_line(raw: &str) -> Option<(String, String)> {
     let rest = raw.strip_prefix("@doc")?;
-    if !rest.starts_with(|c: char| c.is_whitespace()) {
+    if !rest.chars().next().is_some_and(is_js_space) {
         return None;
     }
     let (kind, tail) = split_first_token(rest)?;
@@ -1094,7 +1139,7 @@ fn doc_header_line(raw: &str) -> Option<(String, String)> {
 
 fn rule_header_line(raw: &str) -> Option<String> {
     let rest = raw.strip_prefix("@rule")?;
-    if !rest.starts_with(|c: char| c.is_whitespace()) {
+    if !rest.chars().next().is_some_and(is_js_space) {
         return None;
     }
     let (slug, _) = split_first_token(rest)?;
@@ -1115,7 +1160,7 @@ fn block_header_line(raw: &str, name: &str) -> bool {
 fn field_value<'a>(trimmed: &'a str, key: &str) -> Option<&'a str> {
     let rest = trimmed.strip_prefix(key)?;
     let rest = rest.strip_prefix(':')?;
-    let value = rest.trim_start();
+    let value = js_trim_start(rest);
     if value.is_empty() {
         None
     } else {
@@ -1126,7 +1171,7 @@ fn field_value<'a>(trimmed: &'a str, key: &str) -> Option<&'a str> {
 /// `- key: value` on a trimmed line, the contract rule and pitfall item form.
 fn item_field<'a>(trimmed: &'a str, key: &str) -> Option<&'a str> {
     let rest = trimmed.strip_prefix('-')?;
-    let rest = rest.trim_start();
+    let rest = js_trim_start(rest);
     field_value(rest, key)
 }
 
@@ -1135,7 +1180,7 @@ fn scalar_key(trimmed: &str, key: &str) -> bool {
     let Some(rest) = trimmed.strip_prefix(key) else {
         return false;
     };
-    rest.trim_start().starts_with("::")
+    js_trim_start(rest).starts_with("::")
 }
 
 /// A `[`-opened list continued across lines until its first `]`.
@@ -1145,7 +1190,7 @@ fn continue_bracket(value: &str, lines: &[&str], line_index: &mut usize) -> Stri
         while *line_index + 1 < lines.len() && !value.contains(']') {
             *line_index += 1;
             value.push(' ');
-            value.push_str(lines[*line_index].trim());
+            value.push_str(js_trim(lines[*line_index]));
         }
     }
     value
@@ -1166,26 +1211,26 @@ fn bracket_pitfall(line: &str, require_bang: bool) -> Option<BracketPitfall> {
         None if require_bang => return None,
         None => {}
     }
-    let rest = rest.trim_start();
+    let rest = js_trim_start(rest);
     let rest = rest.strip_prefix('[')?;
     let slash = rest.find('/')?;
     if slash == 0 {
         return None;
     }
-    let severity = rest[..slash].trim().to_string();
+    let severity = js_trim(&rest[..slash]).to_string();
     let rest = &rest[slash + 1..];
     let close = rest.find(']')?;
     if close == 0 {
         return None;
     }
-    let pitfall_type = rest[..close].trim().to_string();
-    let rest = rest[close + 1..].trim_start();
+    let pitfall_type = js_trim(&rest[..close]).to_string();
+    let rest = js_trim_start(&rest[close + 1..]);
     let colon = rest.find(':')?;
     if colon == 0 {
         return None;
     }
-    let id = rest[..colon].trim().to_string();
-    let statement = unquote(rest[colon + 1..].trim());
+    let id = js_trim(&rest[..colon]).to_string();
+    let statement = unquote(js_trim(&rest[colon + 1..]));
     Some(BracketPitfall {
         severity,
         pitfall_type,
