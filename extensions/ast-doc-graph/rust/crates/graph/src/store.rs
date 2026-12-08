@@ -2,8 +2,15 @@
 //!
 //! The default location is `.contexture/cache/ast-doc-graph/graph.json` under
 //! the repository root; `--db` and `GRAPH_DB` override it. The store is derived
-//! from the sources and is always rebuildable, so a failed write leaves the
-//! previous store intact and a reader never sees a partial file.
+//! from the sources and is always rebuildable.
+//!
+//! A write goes to a sibling temporary file, is synced, and is renamed into
+//! place: where a rename replaces, a failed write leaves the previous store
+//! intact and a reader never sees a partial file. On Windows a rename over an
+//! existing file is refused, so that one case falls back to removing the old
+//! file and renaming the temporary one; the fallback has a window with no store
+//! and a failed second rename leaves none, which only costs a rebuild. Phase 6
+//! replaces the fallback with the platform's atomic replace.
 
 use std::fmt;
 use std::fs;
@@ -50,10 +57,12 @@ impl fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
-/// Write the store to `path` atomically: a sibling temporary file, synced,
-/// then renamed into place. On Windows a rename over an existing file is
-/// refused by the platform, so that one case falls back to a remove and a
-/// rename; phase 6 replaces it with the platform's atomic replace.
+/// Write the store to `path`: a sibling temporary file, synced, then renamed
+/// into place. Where a rename replaces, a failed write leaves the previous
+/// store intact. On Windows a rename over an existing file is refused by the
+/// platform, so that one case falls back to a remove and a rename with a window
+/// and no restore; the store is derived, so the cost is a rebuild. Phase 6
+/// replaces the fallback with the platform's atomic replace.
 pub fn write(graph: &Graph, path: &Path) -> Result<(), StoreError> {
     let io_error = |error| StoreError::Io {
         path: path.to_path_buf(),
@@ -98,21 +107,33 @@ pub fn write(graph: &Graph, path: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// The one field read before the shape is trusted: the format policy lets a
+/// shape break keep the fields it still shares, so the number must refuse the
+/// store before serde reports a field the newer shape no longer carries.
+#[derive(serde::Deserialize)]
+struct FormatProbe {
+    format: String,
+}
+
 /// Read and check one store file whole.
 pub fn read(path: &Path) -> Result<Graph, StoreError> {
     let bytes = fs::read(path).map_err(|error| StoreError::Io {
         path: path.to_path_buf(),
         error,
     })?;
+    let probe: FormatProbe = serde_json::from_slice(&bytes).map_err(|error| StoreError::Json {
+        path: path.to_path_buf(),
+        error,
+    })?;
+    if probe.format != FORMAT {
+        return Err(StoreError::Format {
+            path: path.to_path_buf(),
+            found: probe.format,
+        });
+    }
     let graph: Graph = serde_json::from_slice(&bytes).map_err(|error| StoreError::Json {
         path: path.to_path_buf(),
         error,
     })?;
-    if graph.format != FORMAT {
-        return Err(StoreError::Format {
-            path: path.to_path_buf(),
-            found: graph.format,
-        });
-    }
     Ok(graph)
 }

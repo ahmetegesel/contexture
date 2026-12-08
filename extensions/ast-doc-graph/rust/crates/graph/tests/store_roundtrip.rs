@@ -72,6 +72,27 @@ fn a_second_write_replaces_the_store_completely() {
     assert_eq!(loaded.edges.len(), 2);
 }
 
+/// The format policy lets a shape break increment the number, so the store a
+/// newer writer leaves is exactly the one whose shape this crate cannot parse:
+/// the refusal must name the format, never a missing field.
+#[test]
+fn a_newer_shape_refuses_by_format_name() {
+    let dir = scratch("format-shape");
+    let path = dir.join("graph.json");
+    std::fs::write(
+        &path,
+        "{\"format\":\"graph/2\",\"symbols\":[{\"id\":\"s\",\"name\":\"n\"}],\"edges\":[]}",
+    )
+    .expect("plant a newer shape");
+    let error = read(&path).expect_err("a newer shape refuses");
+    assert!(
+        matches!(error, graph::StoreError::Format { .. }),
+        "the refusal is a format refusal: {error}"
+    );
+    assert!(error.to_string().contains("graph/2"));
+    assert!(error.to_string().contains(graph::FORMAT));
+}
+
 #[test]
 fn a_failed_format_read_refuses_by_name() {
     let dir = scratch("format");

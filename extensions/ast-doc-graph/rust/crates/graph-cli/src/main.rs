@@ -11,11 +11,12 @@ use graph::{compare, default_path, extract_graph, read, read_file_list, write, G
 
 const USAGE: &str = "usage:
   ast-doc-graph index --root <root> [--db <path>] [--files <list>] [<file>...]
-  ast-doc-graph stats [--db <path>]
+  ast-doc-graph stats [--root <root>] [--db <path>]
   ast-doc-graph compare --root <root> --symbols <reference-symbols.jsonl> --edges <reference-edges.jsonl> [--files <list>] [<file>...]
 
 index extracts the named files and writes the derived JSON store.
-stats reads a store whole and prints its counts.
+stats reads a store whole and prints its counts; with no --db or GRAPH_DB it reads
+the default store under --root, else the working folder.
 compare extracts the same files and checks every symbol field and edge exactly.";
 
 #[derive(Default)]
@@ -101,10 +102,15 @@ fn stats(args: &[String]) -> ExitCode {
         Ok(options) => options,
         Err(message) => return usage_error(&message),
     };
-    let db = match options.db.clone().or_else(environ_db) {
-        Some(db) => db,
-        None => return usage_error("stats needs --db <path> or GRAPH_DB"),
+    let root = match root(&options) {
+        Ok(root) => root,
+        Err(message) => return usage_error(&message),
     };
+    let db = options
+        .db
+        .clone()
+        .or_else(environ_db)
+        .unwrap_or_else(|| default_path(&root));
     let graph = match read(&db) {
         Ok(graph) => graph,
         Err(error) => {
