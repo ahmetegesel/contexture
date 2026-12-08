@@ -224,7 +224,10 @@ suite('ctx init: the guards', () => {
 
   it('refuses a stage past the child-start limit when the target and the anchor fit', async () => {
     const sb = sandbox('init-stage-long');
-    const target = join(sb, 'a'.repeat(Math.max(1, 239 - sb.length - 1)));
+    // the anchor suffix is /.contexture/runtime plus .exe on Windows; the target leaves it at 259
+    // exactly so the stage, about twenty-nine characters longer, is the path the guard refuses
+    const anchorSuffix = WINDOWS ? 24 : 20;
+    const target = join(sb, 'a'.repeat(Math.max(1, 259 - anchorSuffix - sb.length - 1)));
     mkdirSync(target, { recursive: true });
     const r = await init(sb, [`--dir=${target}`, '--extensions=none']);
     expect(r.code).toBe(1);
