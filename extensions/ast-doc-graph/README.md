@@ -116,9 +116,11 @@ with mode `read`. A delta compares the hash form, so a corpus edit counts as
 dirty even under a store driver, and a doc the read verb no longer returns
 leaves the graph. With no docs module installed, the repository's `docs/` folder,
 else the repository root outside the exclusion folders, is walked as files and
-each file's own mtime and hash are recorded, mode `walk`. A child repository of
-a drawer indexes the drawer's corpus at the logical addresses, its own code
-beside it.
+each doc file's own mtime and hash are recorded, mode `walk`; a walked markdown
+that parses to no doc is not stamped, and one inside a covered folder reads as
+added on each delta, a named departure the phase 7 cutover closes. A child
+repository of a drawer indexes the drawer's corpus at the logical addresses, its
+own code beside it.
 
 ## query
 
@@ -177,15 +179,20 @@ checks.
   corpus indexes. A doc with no parseable unit leaves no row.
 - Windows: the six triples include x86_64 and aarch64 msvc. The binary folds
   path separators to `/` in the store, reads LF and CRLF alike, and replaces
-  the store with `MoveFileExW`; the extension's own Windows rows are proven on
-  the hosted runners, and the shell extensions' Windows scope does not apply
+  the store with `MoveFileExW`; both msvc target checks compile and lint the
+  binary here, while the extension's Windows runtime rows and the six archives
+  are the release's proof; the shell extensions' Windows scope does not apply
   because this extension's runtime is the binary.
 - The live workspace's drawer is not installed to by this extension's tests;
   a scratch workspace proves the install.
 - The module still carries the retired shell engine as private, undeclared
-  files until the cutover: no declared command reaches it, and the shipped
-  verbs always run the binary. The next release removes it with the parity
-  corpus's snapshot.
+  files until the cutover, and the extension root keeps the retired
+  `hooks/probe` the same way: no declared command, hook or probe reaches them,
+  and the shipped verbs always run the binary. The next release removes them
+  with the parity corpus's snapshot.
+- The loader and freshness notices and the query usage still name the retired
+  `ast-doc-index` and `graph-query`; the phase 7 cutover renames them with the
+  store wording.
 - No em dashes and no spaced hyphens in any shipped text.
 
 ## Building and tests
