@@ -1,0 +1,10 @@
+{"id":"doc:demo:operational","repo":"demo","kind":"operational","summary":"How to run, build, and test the demo storefront","sources":[],"keywords":[],"file":"docs/demo/operational.md"}
+{"id":"doc:demo:order-flow","repo":"shop","kind":"capability","summary":"Cart validation and order persistence for the demo storefront","sources":["src/orders/**","src/cart/**"],"keywords":["orders","checkout","pricing"],"file":"docs/demo/order-flow.md"}
+{"id":"doc:edge:evidence","repo":"demo","kind":"structural","summary":"The evidence heuristics in one page","sources":["src/evidence/**"],"keywords":[],"file":"docs/edge/evidence.md"}
+{"id":"doc:edge:pitfalls","repo":"workspace","kind":"structural","summary":"Pitfall id and severity edge shapes","sources":["src/edge/**"],"keywords":[],"file":"docs/edge/pitfalls.md"}
+{"id":"doc:edge:scalars","repo":"workspace","kind":"cross-cutting","summary":"A multiline description.\n\nIt keeps a blank line inside and trims the edges.","sources":["src/a.ts","src/b.ts","src/c.ts"],"keywords":["one","two"],"file":"docs/edge/scalars.md"}
+{"id":"doc:edge:shapes-extra","repo":"demo","kind":"structural","summary":"A summary alias names the description","sources":["src/shapes/**"],"keywords":["shapes"],"file":"docs/edge/shapes-extra.md"}
+{"id":"doc:edge:shapes","repo":"workspace","kind":"structural","summary":"Header, block, and drop shapes","sources":["src/shapes/a.ts","src/shapes/b.ts"],"keywords":[],"file":"docs/edge/shapes.md"}
+{"id":"doc:demo:guide","repo":"demo","kind":"architecture","summary":"A flat guide page","sources":[],"keywords":["guide"],"file":"docs/guide.md"}
+{"id":"doc:prose:leftover","repo":"demo","kind":"overview","summary":"A page whose first blocks carry no doc","sources":["src/prose/**"],"keywords":[],"file":"docs/prose/leftover.md"}
+{"id":"doc:workspace:conventions","repo":"workspace","kind":"conventions","summary":"The workspace's normative rules for the demo corpus","sources":["AGENTS.md",".contexture/laws/core.md"],"keywords":[],"file":"docs/workspace/conventions.md"}

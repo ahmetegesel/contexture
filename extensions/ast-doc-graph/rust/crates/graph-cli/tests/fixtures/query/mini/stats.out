@@ -1,0 +1,12 @@
+@graph_stats
+  DATABASE: <store>
+  SYMBOLS: 6
+  EDGES: 21
+    CALLS: 5
+    COVERS: 6
+    DEFINES: 7
+    GOVERNS: 2
+    WARNS: 1
+  DOCS: 1
+  RULES: 2
+  PITFALLS: 1

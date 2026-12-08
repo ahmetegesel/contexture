@@ -1,0 +1,1 @@
+{"id":"doc:orders:order-flow","repo":"orders","kind":"capability","summary":"Cart validation and pricing for the mini repository","sources":["src/orders/**"],"keywords":["orders","pricing"],"file":"docs/orders/order-flow.md"}

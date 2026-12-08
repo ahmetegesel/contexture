@@ -1,29 +1,43 @@
-import { realpathSync } from 'node:fs';
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { resolveTypeScript } from '../../.contexture/extensions/modules/ast-doc-graph/extractors/ts/extract-ts';
-import { compilerApi, miniRepo, noCompilerApiAround, TYPESCRIPT, TYPESCRIPT_7_STUB } from '../support/graph';
+import { exec } from '@support/exec';
+import { sandbox } from '@support/sandbox';
+import { binary, CRATE, index, readStore, writeConfiguration } from '../support/graph';
 
-const STUB_ENTRY = join(realpathSync(TYPESCRIPT_7_STUB), 'lib/index.js');
+const FIXTURES = join(CRATE, 'crates/graph/tests/fixtures');
+const EDGE_CASES = join(FIXTURES, 'edge-cases');
 
-describe('the compiler API resolution in process', { concurrent: true }, () => {
-  it('[ast-doc-graph-r11] an override at the typescript 7 stub refuses naming the variable, the version, and the path', () => {
-    expect(() => resolveTypeScript([], TYPESCRIPT_7_STUB)).toThrow(`AST_DOC_GRAPH_TYPESCRIPT names typescript 7.0.2 at ${STUB_ENTRY}, which has no compiler API (createSourceFile)`);
+const compare = (root: string, filesDir: string, referenceDir: string) =>
+  exec(binary(), ['compare', '--root', root, '--files', join(filesDir, 'files.txt'), '--symbols', join(referenceDir, 'symbols.jsonl'), '--edges', join(referenceDir, 'edges.jsonl')], { cwd: root });
+
+describe('the TypeScript extractor through the binary', { concurrent: true }, () => {
+  it('[ast-doc-graph-r1] the edge-case corpus reads EXACT: signatures, objects, classes, computed keys, exports, types, and line maps', async () => {
+    const r = await compare(EDGE_CASES, EDGE_CASES, join(EDGE_CASES, 'reference'));
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('RESULT: EXACT');
   });
 
-  it.skipIf(!compilerApi())('[ast-doc-graph-r10] an override at the tests typescript 6.0.3 is the compiler API, whatever the search paths hold', () => {
-    const ts = resolveTypeScript([miniRepo('resolve-beside-stub', TYPESCRIPT_7_STUB)], TYPESCRIPT);
-    expect([ts.version, typeof ts.createSourceFile]).toEqual(['6.0.3', 'function']);
+  it('[ast-doc-graph-r1] a .tsx source extracts its symbols and calls beside the .ts sources', async () => {
+    const repo = sandbox('extract-tsx');
+    writeConfiguration(repo);
+    cpSync(join(EDGE_CASES, 'tsx.tsx'), join(repo, 'App.tsx'));
+    const r = await index(repo, ['--clean']);
+    expect(r.code, r.stderr).toBe(0);
+    const store = readStore(repo);
+    expect(store.sources).toContain('App.tsx');
+    expect(store.symbols.length).toBeGreaterThan(0);
   });
 
-  it.skipIf(!compilerApi())('[ast-doc-graph-r10] unset, a search path holding typescript 6.0.3 resolves it', () => {
-    const ts = resolveTypeScript([miniRepo('resolve-six')], '');
-    expect([ts.version, typeof ts.createSourceFile]).toEqual(['6.0.3', 'function']);
-  });
-
-  it.skipIf(!noCompilerApiAround())('[ast-doc-graph-r10, ast-doc-graph-r11] unset, a search path holding only the typescript 7 stub refuses naming each typescript found and the variable (needs no TypeScript 5 or 6 reachable from the module or the sandbox ancestors)', () => {
-    const run = () => resolveTypeScript([miniRepo('resolve-stub', TYPESCRIPT_7_STUB)], '');
-    expect(run).toThrow(`typescript 7.0.2 at ${STUB_ENTRY}`);
-    expect(run).toThrow('AST_DOC_GRAPH_TYPESCRIPT');
+  it('[ast-doc-graph-r1] a source with a syntax error contributes its recovered rows and the index answers rc 0', async () => {
+    const repo = sandbox('extract-parse-error');
+    writeConfiguration(repo);
+    mkdirSync(join(repo, 'src'));
+    cpSync(join(FIXTURES, 'parse-errors/good.ts'), join(repo, 'src/good.ts'));
+    cpSync(join(FIXTURES, 'parse-errors/bad-open.ts'), join(repo, 'src/bad-open.ts'));
+    writeFileSync(join(repo, 'src/mixed.ts'), 'export function beforeError(): number {\n  return 1;\n}\n\nexport function broken( {\n');
+    const r = await index(repo, ['--clean']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(readStore(repo).symbols.length).toBeGreaterThan(0);
   });
 });

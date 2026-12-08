@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ctx, ctxIn } from '../support/ctx';
@@ -14,6 +14,8 @@ const sandbox = () => stage('posix', 'pkg-catalog');
 const WINDOWS = process.platform === 'win32';
 const extCase = caseSkip(CASE_SKIP_REASONS.extensions);
 const PLUGINS = ['docs-discipline', 'ast-doc-graph', 'toolchain-filters', 'starter-rhythms', 'git'] as const;
+// the host's release triple, the key the manifest's six binary lines use
+const TRIPLE = process.platform === 'darwin' ? (process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin') : process.arch === 'arm64' ? 'aarch64-unknown-linux-musl' : 'x86_64-unknown-linux-musl';
 const manifest = (p: string): string => join(ROOT, 'extensions', p, 'manifest');
 const AUTHORING = 'authoring | builtin | use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships | activation: propose';
 const SELECT = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
@@ -80,6 +82,11 @@ describe.concurrent('the real catalog installs by catalog name through ctx exten
   extCase.it('[plugins-r6] ast-doc-graph installs and uninstalls by its catalog name, leaving nothing of its own', async () => {
     const sb = sandbox();
     const p = catalogCopy(sb, 'ast-doc-graph');
+    // the shipped extension carries a prebuilt binary per triple; this case proves the install
+    // and uninstall of the catalog entry, so a placeholder stands where the release puts it
+    const dist = join(sb, 'extensions/ast-doc-graph/rust/dist', TRIPLE);
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, 'ast-doc-graph'), '#!/bin/sh\nexit 0\n');
     expect((await install(sb, p)).code).toBe(0);
     expect((await uninstall(sb, p)).code).toBe(0);
     expect(existsSync(extPath(sb, 'modules/ast-doc-graph/module'))).toBe(false);
@@ -143,7 +150,7 @@ describe.concurrent('the real package manifests', () => {
 
   const NEEDS: Record<string, string[]> = {
     'docs-discipline': ['sh', 'awk'],
-    'ast-doc-graph': ['bash', 'sqlite3 >=3.34 (--version)'],
+    'ast-doc-graph': [],
     git: ['git'],
     'toolchain-filters': [],
     'starter-rhythms': [],
@@ -172,11 +179,9 @@ describe.concurrent('the real package manifests', () => {
     expect([catNoProbe.code, catNoProbe.stderr]).toEqual([0, '']);
     const parsedCat = JSON.parse(catNoProbe.stdout);
     expect(parsedCat.extensions.map((p: any) => p.name)).toEqual([...PLUGINS].sort());
-    expect(
-      parsedCat.extensions
-        .filter((p: any) => ['docs-discipline', 'ast-doc-graph'].includes(p.name))
-        .every((p: any) => p.probe.status === 'not run'),
-    ).toBe(true);
+    expect(parsedCat.extensions.find((p: any) => p.name === 'docs-discipline').probe.status).toBe('not run');
+    // a package with no declared probe reads ready; the code graph ships no probe now
+    expect(parsedCat.extensions.find((p: any) => p.name === 'ast-doc-graph').probe.status).toBe('ready');
     expect(
       parsedCat.extensions
         .filter((p: any) => ['git', 'toolchain-filters', 'starter-rhythms'].includes(p.name))
@@ -191,10 +196,7 @@ describe.concurrent('the real package manifests', () => {
     expect(starter.probe).toEqual({ status: 'ready', code: 0, detail: '' });
     expect(starter.needs).toEqual([]);
     const ast = parsedLive.extensions.find((p: any) => p.name === 'ast-doc-graph');
-    expect(ast.needs.map((n: any) => [n.program, n.range, n.met])).toEqual([
-      ['bash', null, true],
-      ['sqlite3', '>=3.34', true],
-    ]);
+    expect(ast.needs).toEqual([]);
 
     for (const p of PLUGINS) {
       const info = await ctx(sb, 'extension', 'info', p, '--json');
@@ -204,7 +206,7 @@ describe.concurrent('the real package manifests', () => {
       expect(obj.category).toBeTruthy();
       expect(obj.tags.length).toBeGreaterThan(0);
       expect(obj.description).toBeTruthy();
-      expect(obj.lifecycle).toEqual(['docs-discipline', 'ast-doc-graph'].includes(p) ? ['probe'] : []);
+      expect(obj.lifecycle).toEqual(p === 'docs-discipline' ? ['probe'] : []);
     }
   });
 

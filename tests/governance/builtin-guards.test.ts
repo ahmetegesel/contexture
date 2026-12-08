@@ -110,7 +110,9 @@ function census(root: string) {
 
 const remainder = (redirects: readonly Redirect[]) => redirects.filter((r) => r.verdict === 'guarded').map((r) => `${r.file}:${r.at}: ${r.builtin}: ${r.line.trim()}`);
 
-const PLANT = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
+// the installer is the one shipped shell left: the base drawer and every plugin drawer tree now
+// carry native binaries, and the port branches retired the shell scripts this plant named before
+const PLANT = 'install.sh';
 
 function plantedTree(lines: readonly string[]): string {
   const tree = sandbox('builtin-guard-plant');
@@ -124,13 +126,15 @@ describe.concurrent('the special builtin guard census: no guard reads the redire
   it('[the-record-r10, store-r4] every guarded scratch truncation and redirect in the shipped shell runs on a non special builtin, the flagged count equal to unguarded plus listed, no listed entry dead', () => {
     const r = census(ROOT);
     // the floor follows the nine write verb scripts, the run filters deleted with their native
-    // stream functions, and the docs module's shell programs retired with its binary; the shipped
-    // shell set stands at 61
-    expect(r.files).toBeGreaterThan(55);
+    // stream functions, the docs module's shell programs retired with its binary, and the code
+    // graph's shell engine deleted at its 1.8.0 cutover; the merged tree stands at 44
+    expect(r.files).toBeGreaterThan(40);
     expect(remainder(r.redirects).join('\n')).toBe('');
     const unguarded = r.redirects.filter((x) => x.verdict === 'unguarded');
     const listed = r.redirects.filter((x) => x.verdict === 'listed');
-    expect(unguarded.length).toBeGreaterThan(10);
+    // the shipped shell set is the installer alone, whose special builtin redirects all guard, so
+    // the floor of live unguarded lines that stood here retired with the last plugin shell; the
+    // planted cases below carry the census's detection
     expect(unguarded.length + listed.length).toBe(r.redirects.length);
     expect([...new Set(listed.map((x) => `${x.file}\n${x.line}`))].sort()).toEqual([...allowed].sort());
   });

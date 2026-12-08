@@ -1,30 +1,40 @@
-import { writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { exec } from '@support/exec';
-import { sqlite } from '@support/sqlite';
-import { astDocIndex, docsRepo, fallbackReachable, MODULE, NO_NODE_SQLITE, SCHEMA, sqliteFts5 } from '../support/graph';
+import { index, miniRepo, readStore, STORE } from '../support/graph';
 
-const snapshot = (db: string): string =>
-  sqlite(db, "SELECT 'docs', count(*) FROM docs UNION ALL SELECT 'rules', count(*) FROM rules UNION ALL SELECT 'pitfalls', count(*) FROM pitfalls UNION ALL SELECT 'edges', count(*) FROM edges UNION ALL SELECT 'files', count(*) FROM indexed_files UNION ALL SELECT 'search', count(*) FROM fts_docs;");
+type RawStore = { symbols: { id: string }[]; format: string; sources: string[]; edges: unknown[] };
 
-async function failedLoadLeavesTheGraph(env: Record<string, string>): Promise<void> {
-  const repo = docsRepo('rebuild-atomic');
-  const full = await astDocIndex(repo, ['--clean']);
-  expect(full.code, full.stderr).toBe(0);
-  const db = join(repo, 'graph.db');
-  const before = snapshot(db);
-  const rules = join(repo, 'rules.jsonl');
-  writeFileSync(rules, `${JSON.stringify({ id: 'rule:none:x', doc_id: 'doc:none', statement: 'A rule of no unit', evidence_symbols: [], evidence_raw: null, detail: null, anti: null, good: null })}\n`);
-  const r = await exec(join(MODULE, 'loader/index-graph.sh'), ['--db', db, '--rules', rules, '--project-root', repo, '--schema', SCHEMA], { cwd: repo, env });
-  expect(r.code).toBe(1);
-  expect(r.stderr).toContain('FOREIGN KEY constraint failed');
-  expect(snapshot(db)).toBe(before);
-}
+describe('a full load rebuilds the store whole', { concurrent: true }, () => {
+  it('[ast-doc-graph-r6] a full run replaces every row: a stray symbol written into the store leaves on the next run', async () => {
+    const repo = miniRepo('rebuild-whole');
+    expect((await index(repo, ['--clean'])).code).toBe(0);
+    const good = readStore(repo);
+    const raw = JSON.parse(readFileSync(STORE(repo), 'utf8')) as RawStore;
+    raw.symbols.push({ id: 'sym:stray.ts:stray' });
+    writeFileSync(STORE(repo), JSON.stringify(raw));
+    const r = await index(repo);
+    expect(r.code, r.stderr).toBe(0);
+    const after = readStore(repo);
+    expect(after.symbols.map((s) => s.id)).toEqual(good.symbols.map((s) => s.id));
+    expect(after.edges.length).toBe(good.edges.length);
+  });
 
-describe.skipIf(!sqliteFts5)('a full load rebuilds the graph in one transaction', { concurrent: true }, () => {
-  it('[ast-doc-graph-r6] a load that fails leaves the graph as it was', () => failedLoadLeavesTheGraph({}));
-
-  it.skipIf(!fallbackReachable)('[ast-doc-graph-r6] on the sqlite3 command fallback a load that fails leaves the graph as it was (needs a node that NODE_OPTIONS=--no-experimental-sqlite keeps from loading node:sqlite)', () =>
-    failedLoadLeavesTheGraph(NO_NODE_SQLITE));
+  it('[ast-doc-graph-r6] a load whose store write fails leaves the previous store byte equal', async () => {
+    const repo = miniRepo('rebuild-atomic');
+    const folder = join(repo, 'store-folder');
+    const db = join(folder, 'graph.json');
+    const first = await index(repo, ['--clean', '--db', db]);
+    expect(first.code, first.stderr).toBe(0);
+    const before = readFileSync(db);
+    chmodSync(folder, 0o500);
+    try {
+      const r = await index(repo, ['--db', db]);
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain('Permission denied');
+      expect(readFileSync(db).equals(before)).toBe(true);
+    } finally {
+      chmodSync(folder, 0o755);
+    }
+  });
 });

@@ -1,0 +1,26 @@
+@symbol priceCart
+  ID: sym:src/orders/price.ts:priceCart
+  KIND: function
+  LOCATION: src/orders/price.ts:3-5
+  SIGNATURE: (cart: Cart) => number
+
+@callers (depth: 5)
+  [1] roundTotal (src/orders/price.ts:7)
+  [1] validateCart (src/orders/validate.ts:7)
+
+@callees (depth: 5)
+  [1] cart.items.reduce
+  [1] roundTotal (src/orders/price.ts:7)
+  [2] Math.round
+
+@governing_docs
+  doc: doc:orders:order-flow (capability, repo: orders)
+    SUMMARY: Cart validation and pricing for the mini repository
+
+@governing_rules
+  none
+
+@associated_pitfalls
+  pitfall: pitfall:order-flow:p1 [severity: medium, type: gotcha] (doc: doc:orders:order-flow)
+    STATEMENT: A huge total re-enters the pricing loop
+    TRIGGER: A total above the rounding bound

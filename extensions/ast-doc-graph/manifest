@@ -1,13 +1,16 @@
 # summary: the AST symbol graph linked with centralized documentation
-# version: 1.6.5
+# version: 1.8.0
 # kind: feature
 # part: module modules/ast-doc-graph
 # category: analysis
-# pitch: link TypeScript AST call graphs with docs rules and pitfalls in a queryable SQLite graph
+# pitch: link TypeScript AST call graphs with docs rules and pitfalls in a queryable graph
 # when: your workspace holds TypeScript sources or a docs corpus you want to navigate by symbol and caller
-# needs: bash
-# needs: sqlite3 >=3.34 (--version)
-# probe: hooks/probe
-# tags: typescript ast graph sqlite code-intel
+# tags: typescript ast graph code-intel
+# binary: modules/ast-doc-graph/bin/ast-doc-graph aarch64-apple-darwin rust/dist/aarch64-apple-darwin/ast-doc-graph
+# binary: modules/ast-doc-graph/bin/ast-doc-graph x86_64-apple-darwin rust/dist/x86_64-apple-darwin/ast-doc-graph
+# binary: modules/ast-doc-graph/bin/ast-doc-graph x86_64-unknown-linux-musl rust/dist/x86_64-unknown-linux-musl/ast-doc-graph
+# binary: modules/ast-doc-graph/bin/ast-doc-graph aarch64-unknown-linux-musl rust/dist/aarch64-unknown-linux-musl/ast-doc-graph
+# binary: modules/ast-doc-graph/bin/ast-doc-graph x86_64-pc-windows-msvc rust/dist/x86_64-pc-windows-msvc/ast-doc-graph.exe
+# binary: modules/ast-doc-graph/bin/ast-doc-graph aarch64-pc-windows-msvc rust/dist/aarch64-pc-windows-msvc/ast-doc-graph.exe
 # description:
-# Compiles TypeScript AST symbols and call graphs alongside docs-discipline rules and pitfalls into a local SQLite FTS5 graph with zero-daemon JIT micro-sync and sub-millisecond symbol, caller, callee, and governance queries.
+# Compiles TypeScript AST symbols and call graphs alongside docs-discipline rules and pitfalls into one derived, versioned JSON graph, with symbol, caller, callee, search, rule, and pitfall queries over it. The extractors, the loader and the seven queries run as one prebuilt Rust binary (oxc pinned exactly), so a host needs no bash, no sqlite3 and no TypeScript toolchain; the six release triples ship through the release archive.

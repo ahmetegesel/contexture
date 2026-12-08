@@ -1,0 +1,10 @@
+@search_results (query: "rounded total")
+
+@doc_matches
+  [rule] rule:order-flow:totals-are-rounded-once-at-the-end (doc: doc:orders:order-flow, score: -0.968)
+    TITLE: Totals are rounded once, at the end
+    SNIPPET: <<Totals>> are <<rounded>> once, at the end
+    LINKED_SYMBOLS: roundTotal
+
+@symbol_matches
+  none

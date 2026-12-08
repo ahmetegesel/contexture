@@ -1,0 +1,3 @@
+# the crate's cargo build output: each host builds its own, and the release binary is
+# placed by the extension's install proof in phase 6, never committed
+/target/

@@ -1,0 +1,1 @@
+{"id":"pitfall:order-flow:p1","doc_id":"doc:orders:order-flow","severity":"medium","type":"gotcha","statement":"A huge total re-enters the pricing loop","trigger":"A total above the rounding bound","evidence_symbols":["priceCart"],"evidence_raw":"priceCart","detail":"The pricing recursion runs once more with an empty cart"}

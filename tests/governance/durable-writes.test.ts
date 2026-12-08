@@ -28,10 +28,14 @@ const shipped = (path: string): boolean =>
 
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   // the base drawer's shell files all retired (the storage library and its four tools are gone,
-  // the native binary serves the rest), and the new no-shell census proves it; the shipped shell
-  // writes left live in the plugin drawer trees, the hooks, the installer, and the worked package
-  ['the plugin drawer trees', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, '.contexture'))), 20],
-  ['the plugin hooks', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, 'hooks'))), 1],
+  // the native binary serves the rest), the three port branches retired every plugin shell, and
+  // the new no-shell census proves it; the plugin drawer trees stand at the five toolchain filter
+  // rule files the binary reads, and the shipped shell writes left live in the hooks, the
+  // installer, and the worked package
+  ['the plugin drawer trees', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, '.contexture'))), 5],
+  // the two plugin probes, the docs module's and the code graph's, retired with their binaries;
+  // the row stays so a hook that ships again is scanned
+  ['the plugin hooks', (root) => kids(join(root, 'extensions')).flatMap((p) => walk(join(p, 'hooks'))), 0],
   ['the installer', (root) => one(join(root, 'install.sh')), 1],
   ['the worked package', (root) => walk(join(root, 'tests/fixtures/worked-package'), (p) => fileKey(p).endsWith('/tests')), 5],
 ];
@@ -104,8 +108,8 @@ function planted(rel: string, lines: readonly string[]): { root: string; file: s
 const LIB = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/library';
 const JSON = 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture/scripts/store-fields.awk';
 const FIXTURE_TABLE = join(ROOT, 'tests/governance/durable-writes-fixture.txt');
-const GRAPH_TS = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts';
-const GRAPH_INDEX = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
+const GRAPH_TS = 'tests/governance/durable-writes-plant.ts';
+const GRAPH_INDEX = 'install.sh';
 const INSTALL = 'install.sh';
 
 async function plantedRemainder(rel: string, lines: readonly string[]): Promise<string[]> {
@@ -128,20 +132,22 @@ describe.concurrent('the durable write census: every write outside the store lan
     expect(remainder).toBe(0);
     expect(flagged).toBe(scratch! + listed! + remainder!);
     // the floor drops with the storage library's five files (their scratch writes, the fields
-    // engine's and the codec's among them), the record's native layers before them, the machine
-    // installer's staging scratch, which left when the old drawer install retired, and the docs
-    // shell's twenty scratch names, retired with the native docs binary; the live scratch writes
-    // are the graph's loader and bins, the one plugin hook, the installer, and the worked package
-    expect(scratch).toBeGreaterThan(5);
+    // engine's and the codec's among them), the record's native layers before them, the
+    // machine installer's staging scratch, which left when the old drawer install retired, the
+    // docs shell's twenty scratch names retired with the native docs binary, and the code
+    // graph's shell engine, which left with the 1.8.0 cutover; the live scratch writes are the
+    // installer and the worked package, and they stand at 3
+    expect(scratch).toBeGreaterThan(2);
     // the store class (a driver's own writes into its namespace roots), the config class (the
-    // configuration's locked writer), the laws class (the generated law layer), the overlay class
-    // (the package overlay), the backups class (the sweep, the move, and a driver hook's backup
-    // folder), and the tmp-fallback class (the docs shell's one system temp fallback) list no
-    // shipped line: the posix driver, the configuration owner, the composer, the move engine, the
-    // package installer and uninstaller, and the docs binary are native, outside this shell
-    // census (native-census.txt holds their writes), and the classes stay for a shell writer
-    // that ships again and for the table's vocabulary
-    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => !['store', 'config', 'laws', 'overlay', 'backups', 'tmp-fallback'].includes(c)).sort());
+    // configuration's locked writer), the laws class (the generated law layer), the overlay
+    // class (the package overlay), the backups class (the sweep, the move, and a driver hook's
+    // backup folder), the graph class (the code graph's store and cache, now the native
+    // binary's writes, held in native-census.txt), and the tmp-fallback class (the docs shell's
+    // one system temp fallback) list no shell line: the posix driver, the configuration owner,
+    // the composer, the move engine, the package installer and uninstaller, and the docs binary
+    // are native, outside this shell census (native-census.txt holds their writes), and the
+    // classes stay for a shell writer that ships again and for the table's vocabulary
+    expect(Object.keys(r.classes).sort()).toEqual(CLASSES.filter((c) => !['store', 'config', 'laws', 'overlay', 'backups', 'graph', 'tmp-fallback'].includes(c)).sort());
     expect(Object.values(r.classes).reduce((a, b) => a + b, 0)).toBe(listed);
     expect(r.code).toBe(0);
   });
@@ -301,7 +307,7 @@ describe.concurrent('the durable write census: every write outside the store lan
     ['a write after a here-document whose delimiter is backslash quoted', LIB, ['cat <<\\EOF > /dev/null', "don't", 'EOF', 'rm -f "$CTX_ROOT/notes"']],
     ['a write after a shift in a bash arithmetic command, which opens no here-document', GRAPH_INDEX, ['(( n = 1 << 2 ))', 'printf x > "$REPO_ROOT/notes"']],
     ['a bash >& redirect into a file', GRAPH_INDEX, ['echo x >& "$REPO_ROOT/notes"']],
-    ['a scratch variable reassigned by declare', GRAPH_INDEX, ['declare SCRATCH_BASE="$REPO_ROOT/keep"']],
+    ['a scratch variable reassigned by declare', GRAPH_INDEX, ['declare df_out="$REPO_ROOT/keep"']],
     ['an fs write through a namespace import of another name', GRAPH_TS, ["import * as nodeFs from 'node:fs';", "nodeFs.writeFileSync(path.join(repoRoot, 'notes.json'), '');"]],
     ['an fs write through a default import of another name', GRAPH_TS, ["import fsx from 'fs';", "fsx.rmSync(path.join(repoRoot, 'notes'), { recursive: true });"]],
     ['an fs write through a renamed named import of fs/promises', GRAPH_TS, ["import { writeFile as save } from 'node:fs/promises';", "await save(path.join(repoRoot, 'notes'), '');"]],

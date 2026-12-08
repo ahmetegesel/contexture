@@ -1,0 +1,19 @@
+@search_results (query: "price")
+
+@doc_matches
+  [rule] rule:order-flow:a-cart-is-validated-before-it-is-priced (doc: doc:orders:order-flow, score: 0.0)
+    TITLE: A cart is validated before it is priced
+    SNIPPET: A cart is validated before it is <<priced>>
+    LINKED_SYMBOLS: validateCart
+  [pitfall] pitfall:order-flow:p1 (doc: doc:orders:order-flow, score: 0.0)
+    TITLE: A huge total re-enters the pricing loop
+    SNIPPET: <<priceCart>>
+    LINKED_SYMBOLS: priceCart
+
+@symbol_matches
+  priceCart (function, src/orders/price.ts:3)
+    SIGNATURE: (cart: Cart) => number
+    GOVERNED_BY: pitfall:order-flow:p1
+  roundTotal (function, src/orders/price.ts:7)
+    SIGNATURE: (total: number) => number
+    GOVERNED_BY: rule:order-flow:totals-are-rounded-once-at-the-end

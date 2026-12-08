@@ -1,0 +1,22 @@
+@search_results (query: "cart")
+
+@doc_matches
+  [doc] doc:orders:order-flow (doc: doc:orders:order-flow, score: 0.0)
+    TITLE: doc:orders:order-flow
+    SNIPPET: <<Cart>> validation and pricing for the mini repository
+  [rule] rule:order-flow:a-cart-is-validated-before-it-is-priced (doc: doc:orders:order-flow, score: 0.0)
+    TITLE: A cart is validated before it is priced
+    SNIPPET: A <<cart>> is validated before it is priced
+    LINKED_SYMBOLS: validateCart
+
+@symbol_matches
+  CartStore (class, src/cart/store.ts:1)
+  Cart (interface, src/orders/validate.ts:3)
+  CartStore.save (method, src/cart/store.ts:4)
+    SIGNATURE: () => number
+  priceCart (function, src/orders/price.ts:3)
+    SIGNATURE: (cart: Cart) => number
+    GOVERNED_BY: pitfall:order-flow:p1
+  validateCart (function, src/orders/validate.ts:7)
+    SIGNATURE: (cart: Cart) => boolean
+    GOVERNED_BY: rule:order-flow:a-cart-is-validated-before-it-is-priced

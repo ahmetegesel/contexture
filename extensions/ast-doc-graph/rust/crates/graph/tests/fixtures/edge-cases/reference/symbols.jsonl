@@ -1,0 +1,182 @@
+{"id":"sym:calls.ts:inner","name":"inner","qname":"inner","kind":"function","file":"calls.ts","line_start":1,"line_end":3,"signature":"() => number","docstring":null}
+{"id":"sym:calls.ts:compute","name":"compute","qname":"compute","kind":"function","file":"calls.ts","line_start":5,"line_end":7,"signature":"() => number","docstring":null}
+{"id":"sym:calls.ts:computeDefault","name":"computeDefault","qname":"computeDefault","kind":"function","file":"calls.ts","line_start":9,"line_end":11,"signature":"() => number","docstring":null}
+{"id":"sym:calls.ts:bodyCall","name":"bodyCall","qname":"bodyCall","kind":"function","file":"calls.ts","line_start":13,"line_end":13,"signature":"() => void","docstring":null}
+{"id":"sym:calls.ts:obj","name":"obj","qname":"obj","kind":"constant","file":"calls.ts","line_start":15,"line_end":15,"signature":null,"docstring":null}
+{"id":"sym:calls.ts:optional","name":"optional","qname":"optional","kind":"constant","file":"calls.ts","line_start":16,"line_end":16,"signature":null,"docstring":null}
+{"id":"sym:calls.ts:Caller","name":"Caller","qname":"Caller","kind":"class","file":"calls.ts","line_start":18,"line_end":28,"signature":null,"docstring":null}
+{"id":"sym:calls.ts:Caller.run","name":"run","qname":"Caller.run","kind":"method","file":"calls.ts","line_start":19,"line_end":23,"signature":"() => void","docstring":null}
+{"id":"sym:calls.ts:Caller.#private","name":"#private","qname":"Caller.#private","kind":"method","file":"calls.ts","line_start":25,"line_end":27,"signature":"() => void","docstring":null}
+{"id":"sym:calls.ts:Constructed","name":"Constructed","qname":"Constructed","kind":"class","file":"calls.ts","line_start":30,"line_end":37,"signature":null,"docstring":null}
+{"id":"sym:calls.ts:Constructed.init","name":"init","qname":"Constructed.init","kind":"method","file":"calls.ts","line_start":36,"line_end":36,"signature":"() => void","docstring":null}
+{"id":"sym:calls.ts:outer","name":"outer","qname":"outer","kind":"function","file":"calls.ts","line_start":39,"line_end":63,"signature":"(a: number) => number","docstring":null}
+{"id":"sym:calls.ts:arrowCall","name":"arrowCall","qname":"arrowCall","kind":"function","file":"calls.ts","line_start":65,"line_end":65,"signature":"() => number","docstring":null}
+{"id":"sym:calls.ts:nestedHost","name":"nestedHost","qname":"nestedHost","kind":"function","file":"calls.ts","line_start":67,"line_end":72,"signature":"() => void","docstring":null}
+{"id":"sym:calls.ts:defaultsCall","name":"defaultsCall","qname":"defaultsCall","kind":"function","file":"calls.ts","line_start":74,"line_end":76,"signature":"(a: number = computeDefault()) => void","docstring":null}
+{"id":"sym:classes.ts:decorate","name":"decorate","qname":"decorate","kind":"function","file":"classes.ts","line_start":1,"line_end":3,"signature":"(...args: unknown[]) => unknown","docstring":null}
+{"id":"sym:classes.ts:Base","name":"Base","qname":"Base","kind":"class","file":"classes.ts","line_start":5,"line_end":11,"signature":null,"docstring":null}
+{"id":"sym:classes.ts:Base.helper","name":"helper","qname":"Base.helper","kind":"method","file":"classes.ts","line_start":6,"line_end":8,"signature":"(value: number) => number","docstring":null}
+{"id":"sym:classes.ts:Base.run","name":"run","qname":"Base.run","kind":"method","file":"classes.ts","line_start":10,"line_end":10,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box","name":"Box","qname":"Box","kind":"class","file":"classes.ts","line_start":14,"line_end":86,"signature":null,"docstring":"Box class doc."}
+{"id":"sym:classes.ts:Box.arrow","name":"arrow","qname":"Box.arrow","kind":"method","file":"classes.ts","line_start":18,"line_end":18,"signature":"(x: number) => number","docstring":null}
+{"id":"sym:classes.ts:Box.fn","name":"fn","qname":"Box.fn","kind":"method","file":"classes.ts","line_start":20,"line_end":22,"signature":"(y: number) => number","docstring":null}
+{"id":"sym:classes.ts:Box.method","name":"method","qname":"Box.method","kind":"method","file":"classes.ts","line_start":25,"line_end":28,"signature":"(a: string = 'x', ...rest: number[]) => void","docstring":"method doc"}
+{"id":"sym:classes.ts:Box.staticMethod","name":"staticMethod","qname":"Box.staticMethod","kind":"method","file":"classes.ts","line_start":30,"line_end":32,"signature":"() => number","docstring":null}
+{"id":"sym:classes.ts:Box.asyncMethod","name":"asyncMethod","qname":"Box.asyncMethod","kind":"method","file":"classes.ts","line_start":34,"line_end":36,"signature":"() => Promise<void>","docstring":null}
+{"id":"sym:classes.ts:Box.gen","name":"gen","qname":"Box.gen","kind":"method","file":"classes.ts","line_start":38,"line_end":40,"signature":"() => Iterable<number>","docstring":null}
+{"id":"sym:classes.ts:Box.#privateMethod","name":"#privateMethod","qname":"Box.#privateMethod","kind":"method","file":"classes.ts","line_start":48,"line_end":50,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.[computed]","name":"[computed]","qname":"Box.[computed]","kind":"method","file":"classes.ts","line_start":52,"line_end":52,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.'string-key'","name":"'string-key'","qname":"Box.'string-key'","kind":"method","file":"classes.ts","line_start":54,"line_end":54,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.42","name":"42","qname":"Box.42","kind":"method","file":"classes.ts","line_start":56,"line_end":56,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.param","name":"param","qname":"Box.param","kind":"method","file":"classes.ts","line_start":58,"line_end":58,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.['computed-field']","name":"['computed-field']","qname":"Box.['computed-field']","kind":"method","file":"classes.ts","line_start":60,"line_end":60,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.#privateField","name":"#privateField","qname":"Box.#privateField","kind":"method","file":"classes.ts","line_start":62,"line_end":62,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.'quoted-field'","name":"'quoted-field'","qname":"Box.'quoted-field'","kind":"method","file":"classes.ts","line_start":64,"line_end":64,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.auto","name":"auto","qname":"Box.auto","kind":"method","file":"classes.ts","line_start":66,"line_end":66,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.[getKey()]","name":"[getKey()]","qname":"Box.[getKey()]","kind":"method","file":"classes.ts","line_start":74,"line_end":74,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Box.overload","name":"overload","qname":"Box.overload","kind":"method","file":"classes.ts","line_start":81,"line_end":81,"signature":"(a: string) => string","docstring":null}
+{"id":"sym:classes.ts:Box.overload","name":"overload","qname":"Box.overload","kind":"method","file":"classes.ts","line_start":82,"line_end":82,"signature":"(a: number) => number","docstring":null}
+{"id":"sym:classes.ts:Box.overload","name":"overload","qname":"Box.overload","kind":"method","file":"classes.ts","line_start":83,"line_end":85,"signature":"(a: string | number) => string | number","docstring":null}
+{"id":"sym:classes.ts:AbstractBox","name":"AbstractBox","qname":"AbstractBox","kind":"class","file":"classes.ts","line_start":88,"line_end":92,"signature":null,"docstring":null}
+{"id":"sym:classes.ts:AbstractBox.run","name":"run","qname":"AbstractBox.run","kind":"method","file":"classes.ts","line_start":89,"line_end":89,"signature":"(a: string) => void","docstring":null}
+{"id":"sym:classes.ts:AbstractBox.concrete","name":"concrete","qname":"AbstractBox.concrete","kind":"method","file":"classes.ts","line_start":91,"line_end":91,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Decorated","name":"Decorated","qname":"Decorated","kind":"class","file":"classes.ts","line_start":94,"line_end":101,"signature":null,"docstring":null}
+{"id":"sym:classes.ts:Decorated.method","name":"method","qname":"Decorated.method","kind":"method","file":"classes.ts","line_start":96,"line_end":97,"signature":"() => void","docstring":null}
+{"id":"sym:classes.ts:Decorated.prop","name":"prop","qname":"Decorated.prop","kind":"method","file":"classes.ts","line_start":99,"line_end":100,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:key","name":"key","qname":"key","kind":"constant","file":"computed-keys.ts","line_start":1,"line_end":1,"signature":null,"docstring":null}
+{"id":"sym:computed-keys.ts:service","name":"service","qname":"service","kind":"constant","file":"computed-keys.ts","line_start":3,"line_end":7,"signature":null,"docstring":null}
+{"id":"sym:computed-keys.ts:service.[ key ]","name":"[ key ]","qname":"service.[ key ]","kind":"method","file":"computed-keys.ts","line_start":4,"line_end":4,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:service.[ key /* inner */ ]","name":"[ key /* inner */ ]","qname":"service.[ key /* inner */ ]","kind":"method","file":"computed-keys.ts","line_start":5,"line_end":5,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:service.[ 'quoted' ]","name":"[ 'quoted' ]","qname":"service.[ 'quoted' ]","kind":"method","file":"computed-keys.ts","line_start":6,"line_end":6,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:Keys","name":"Keys","qname":"Keys","kind":"class","file":"computed-keys.ts","line_start":9,"line_end":15,"signature":null,"docstring":null}
+{"id":"sym:computed-keys.ts:Keys.[ key ]","name":"[ key ]","qname":"Keys.[ key ]","kind":"method","file":"computed-keys.ts","line_start":10,"line_end":10,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:Keys.[ key /* inner */ ]","name":"[ key /* inner */ ]","qname":"Keys.[ key /* inner */ ]","kind":"method","file":"computed-keys.ts","line_start":12,"line_end":12,"signature":"() => void","docstring":null}
+{"id":"sym:computed-keys.ts:Keys.[ 'string-key' ]","name":"[ 'string-key' ]","qname":"Keys.[ 'string-key' ]","kind":"method","file":"computed-keys.ts","line_start":14,"line_end":14,"signature":"() => void","docstring":null}
+{"id":"sym:exports.ts:exported","name":"exported","qname":"exported","kind":"function","file":"exports.ts","line_start":2,"line_end":4,"signature":"(a: string, b: number) => string","docstring":"Exported function doc."}
+{"id":"sym:exports.ts:defaultNamed","name":"defaultNamed","qname":"defaultNamed","kind":"function","file":"exports.ts","line_start":7,"line_end":9,"signature":"(x: number) => number","docstring":"Default named function doc."}
+{"id":"sym:exports.ts:DefaultClass","name":"DefaultClass","qname":"DefaultClass","kind":"class","file":"exports.ts","line_start":15,"line_end":17,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:DefaultClass.run","name":"run","qname":"DefaultClass.run","kind":"method","file":"exports.ts","line_start":16,"line_end":16,"signature":"() => void","docstring":null}
+{"id":"sym:exports.ts:defaultGenerator","name":"defaultGenerator","qname":"defaultGenerator","kind":"function","file":"exports.ts","line_start":23,"line_end":25,"signature":"() => Iterable<number>","docstring":null}
+{"id":"sym:exports.ts:defaultAsync","name":"defaultAsync","qname":"defaultAsync","kind":"function","file":"exports.ts","line_start":27,"line_end":27,"signature":"() => Promise<void>","docstring":null}
+{"id":"sym:exports.ts:DefaultAbstract","name":"DefaultAbstract","qname":"DefaultAbstract","kind":"class","file":"exports.ts","line_start":29,"line_end":31,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:DefaultAbstract.run","name":"run","qname":"DefaultAbstract.run","kind":"method","file":"exports.ts","line_start":30,"line_end":30,"signature":"() => void","docstring":null}
+{"id":"sym:exports.ts:DefaultInterface","name":"DefaultInterface","qname":"DefaultInterface","kind":"interface","file":"exports.ts","line_start":33,"line_end":35,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:asyncExported","name":"asyncExported","qname":"asyncExported","kind":"function","file":"exports.ts","line_start":37,"line_end":37,"signature":"() => Promise<void>","docstring":null}
+{"id":"sym:exports.ts:exportedGenerator","name":"exportedGenerator","qname":"exportedGenerator","kind":"function","file":"exports.ts","line_start":39,"line_end":41,"signature":"() => Iterable<number>","docstring":null}
+{"id":"sym:exports.ts:NamedClass","name":"NamedClass","qname":"NamedClass","kind":"class","file":"exports.ts","line_start":43,"line_end":45,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:NamedClass.run","name":"run","qname":"NamedClass.run","kind":"method","file":"exports.ts","line_start":44,"line_end":44,"signature":"() => void","docstring":null}
+{"id":"sym:exports.ts:ExportedInterface","name":"ExportedInterface","qname":"ExportedInterface","kind":"interface","file":"exports.ts","line_start":47,"line_end":49,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:ExportedAlias","name":"ExportedAlias","qname":"ExportedAlias","kind":"type_alias","file":"exports.ts","line_start":51,"line_end":51,"signature":"{ a: string }","docstring":null}
+{"id":"sym:exports.ts:ExportedEnum","name":"ExportedEnum","qname":"ExportedEnum","kind":"constant","file":"exports.ts","line_start":53,"line_end":56,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:exportedConst","name":"exportedConst","qname":"exportedConst","kind":"constant","file":"exports.ts","line_start":58,"line_end":58,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:exportedLet","name":"exportedLet","qname":"exportedLet","kind":"variable","file":"exports.ts","line_start":59,"line_end":59,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:exportedVar","name":"exportedVar","qname":"exportedVar","kind":"variable","file":"exports.ts","line_start":60,"line_end":60,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:exportedArrow","name":"exportedArrow","qname":"exportedArrow","kind":"function","file":"exports.ts","line_start":62,"line_end":62,"signature":"(a: number) => number","docstring":null}
+{"id":"sym:exports.ts:exportedFunction","name":"exportedFunction","qname":"exportedFunction","kind":"function","file":"exports.ts","line_start":64,"line_end":66,"signature":"(b: string) => string","docstring":null}
+{"id":"sym:exports.ts:declaredFunction","name":"declaredFunction","qname":"declaredFunction","kind":"function","file":"exports.ts","line_start":70,"line_end":70,"signature":"(a: string) => void","docstring":null}
+{"id":"sym:exports.ts:declaredConst","name":"declaredConst","qname":"declaredConst","kind":"constant","file":"exports.ts","line_start":71,"line_end":71,"signature":"number","docstring":null}
+{"id":"sym:exports.ts:DeclaredClass","name":"DeclaredClass","qname":"DeclaredClass","kind":"class","file":"exports.ts","line_start":72,"line_end":74,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:DeclaredClass.run","name":"run","qname":"DeclaredClass.run","kind":"method","file":"exports.ts","line_start":73,"line_end":73,"signature":"() => void","docstring":null}
+{"id":"sym:exports.ts:DeclaredInterface","name":"DeclaredInterface","qname":"DeclaredInterface","kind":"interface","file":"exports.ts","line_start":75,"line_end":77,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:DeclaredAlias","name":"DeclaredAlias","qname":"DeclaredAlias","kind":"type_alias","file":"exports.ts","line_start":78,"line_end":78,"signature":"string","docstring":null}
+{"id":"sym:exports.ts:DeclaredEnum","name":"DeclaredEnum","qname":"DeclaredEnum","kind":"constant","file":"exports.ts","line_start":79,"line_end":81,"signature":null,"docstring":null}
+{"id":"sym:exports.ts:exportedDeclared","name":"exportedDeclared","qname":"exportedDeclared","kind":"function","file":"exports.ts","line_start":83,"line_end":83,"signature":"(a: string) => void","docstring":null}
+{"id":"sym:exports.ts:decorateAfterExport","name":"decorateAfterExport","qname":"decorateAfterExport","kind":"function","file":"exports.ts","line_start":85,"line_end":87,"signature":"(...args: unknown[]) => unknown","docstring":null}
+{"id":"sym:exports.ts:AfterExportDecorator","name":"AfterExportDecorator","qname":"AfterExportDecorator","kind":"class","file":"exports.ts","line_start":90,"line_end":94,"signature":null,"docstring":"after export doc"}
+{"id":"sym:exports.ts:AfterExportDecorator.method","name":"method","qname":"AfterExportDecorator.method","kind":"method","file":"exports.ts","line_start":93,"line_end":93,"signature":"() => void","docstring":null}
+{"id":"sym:jsdoc.ts:twoDocs","name":"twoDocs","qname":"twoDocs","kind":"function","file":"jsdoc.ts","line_start":3,"line_end":3,"signature":"() => void","docstring":"second"}
+{"id":"sym:jsdoc.ts:multi","name":"multi","qname":"multi","kind":"function","file":"jsdoc.ts","line_start":11,"line_end":11,"signature":"(a: number) => void","docstring":"Multi line doc. Second line. @param a ignored tag line"}
+{"id":"sym:jsdoc.ts:plain","name":"plain","qname":"plain","kind":"function","file":"jsdoc.ts","line_start":14,"line_end":14,"signature":"() => void","docstring":null}
+{"id":"sym:jsdoc.ts:line","name":"line","qname":"line","kind":"function","file":"jsdoc.ts","line_start":17,"line_end":17,"signature":"() => void","docstring":null}
+{"id":"sym:jsdoc.ts:empty","name":"empty","qname":"empty","kind":"function","file":"jsdoc.ts","line_start":20,"line_end":20,"signature":"() => void","docstring":"empty"}
+{"id":"sym:jsdoc.ts:blank","name":"blank","qname":"blank","kind":"function","file":"jsdoc.ts","line_start":25,"line_end":25,"signature":"() => void","docstring":null}
+{"id":"sym:jsdoc.ts:noDoc","name":"noDoc","qname":"noDoc","kind":"function","file":"jsdoc.ts","line_start":27,"line_end":27,"signature":"() => void","docstring":null}
+{"id":"sym:jsdoc.ts:exportedDoc","name":"exportedDoc","qname":"exportedDoc","kind":"function","file":"jsdoc.ts","line_start":30,"line_end":30,"signature":"() => void","docstring":"exported doc"}
+{"id":"sym:jsdoc.ts:afterPlain","name":"afterPlain","qname":"afterPlain","kind":"constant","file":"jsdoc.ts","line_start":34,"line_end":34,"signature":null,"docstring":"jsdoc after plain"}
+{"id":"sym:jsdoc.ts:docBeforePlain","name":"docBeforePlain","qname":"docBeforePlain","kind":"function","file":"jsdoc.ts","line_start":38,"line_end":38,"signature":"() => void","docstring":"jsdoc before plain"}
+{"id":"sym:jsdoc.ts:spaced","name":"spaced","qname":"spaced","kind":"function","file":"jsdoc.ts","line_start":42,"line_end":42,"signature":"() => void","docstring":"spaced"}
+{"id":"sym:lines.ts:multiLineExported","name":"multiLineExported","qname":"multiLineExported","kind":"function","file":"lines.ts","line_start":2,"line_end":5,"signature":"(a: string) => void","docstring":"exported doc"}
+{"id":"sym:lines.ts:multiArrow","name":"multiArrow","qname":"multiArrow","kind":"function","file":"lines.ts","line_start":7,"line_end":9,"signature":"(a: number) => number","docstring":null}
+{"id":"sym:lines.ts:Lines","name":"Lines","qname":"Lines","kind":"class","file":"lines.ts","line_start":11,"line_end":23,"signature":null,"docstring":null}
+{"id":"sym:lines.ts:Lines.method","name":"method","qname":"Lines.method","kind":"method","file":"lines.ts","line_start":12,"line_end":14,"signature":"(a: string) => void","docstring":null}
+{"id":"sym:lines.ts:Lines.prop","name":"prop","qname":"Lines.prop","kind":"method","file":"lines.ts","line_start":16,"line_end":18,"signature":"(a: number) => number","docstring":null}
+{"id":"sym:lines.ts:DecoratedLines","name":"DecoratedLines","qname":"DecoratedLines","kind":"class","file":"lines.ts","line_start":26,"line_end":31,"signature":null,"docstring":"decorated doc"}
+{"id":"sym:lines.ts:DecoratedLines.method","name":"method","qname":"DecoratedLines.method","kind":"method","file":"lines.ts","line_start":29,"line_end":30,"signature":"() => void","docstring":"method doc"}
+{"id":"sym:lines.ts:sameLine","name":"sameLine","qname":"sameLine","kind":"function","file":"lines.ts","line_start":33,"line_end":33,"signature":"() => void","docstring":null}
+{"id":"sym:lines.ts:twoLines","name":"twoLines","qname":"twoLines","kind":"function","file":"lines.ts","line_start":34,"line_end":36,"signature":"() => number","docstring":null}
+{"id":"sym:objects.ts:spreadSource","name":"spreadSource","qname":"spreadSource","kind":"constant","file":"objects.ts","line_start":1,"line_end":3,"signature":null,"docstring":null}
+{"id":"sym:objects.ts:spreadSource.other","name":"other","qname":"spreadSource.other","kind":"method","file":"objects.ts","line_start":2,"line_end":2,"signature":"() => number","docstring":null}
+{"id":"sym:objects.ts:key","name":"key","qname":"key","kind":"constant","file":"objects.ts","line_start":5,"line_end":5,"signature":null,"docstring":null}
+{"id":"sym:objects.ts:service","name":"service","qname":"service","kind":"constant","file":"objects.ts","line_start":8,"line_end":27,"signature":null,"docstring":"service doc"}
+{"id":"sym:objects.ts:service.load","name":"load","qname":"service.load","kind":"method","file":"objects.ts","line_start":10,"line_end":12,"signature":"(a: string) => number","docstring":"load doc"}
+{"id":"sym:objects.ts:service.parse","name":"parse","qname":"service.parse","kind":"method","file":"objects.ts","line_start":13,"line_end":13,"signature":"(b: string) => number","docstring":null}
+{"id":"sym:objects.ts:service.run","name":"run","qname":"service.run","kind":"method","file":"objects.ts","line_start":14,"line_end":16,"signature":"(c: number) => number","docstring":null}
+{"id":"sym:objects.ts:service.[key]","name":"[key]","qname":"service.[key]","kind":"method","file":"objects.ts","line_start":24,"line_end":24,"signature":"(d: number) => number","docstring":null}
+{"id":"sym:objects.ts:service.'quoted-key'","name":"'quoted-key'","qname":"service.'quoted-key'","kind":"method","file":"objects.ts","line_start":25,"line_end":25,"signature":"() => void","docstring":null}
+{"id":"sym:objects.ts:mutableService","name":"mutableService","qname":"mutableService","kind":"variable","file":"objects.ts","line_start":29,"line_end":31,"signature":null,"docstring":null}
+{"id":"sym:objects.ts:mutableService.arrow","name":"arrow","qname":"mutableService.arrow","kind":"method","file":"objects.ts","line_start":30,"line_end":30,"signature":"()","docstring":null}
+{"id":"sym:objects.ts:oldService","name":"oldService","qname":"oldService","kind":"variable","file":"objects.ts","line_start":33,"line_end":37,"signature":null,"docstring":null}
+{"id":"sym:objects.ts:oldService.method","name":"method","qname":"oldService.method","kind":"method","file":"objects.ts","line_start":34,"line_end":36,"signature":"()","docstring":null}
+{"id":"sym:objects.ts:frozen","name":"frozen","qname":"frozen","kind":"constant","file":"objects.ts","line_start":39,"line_end":39,"signature":null,"docstring":null}
+{"id":"sym:objects.ts:anonymous","name":"anonymous","qname":"anonymous","kind":"constant","file":"objects.ts","line_start":41,"line_end":44,"signature":null,"docstring":null}
+{"id":"sym:separators.ts:separated","name":"separated","qname":"separated","kind":"constant","file":"separators.ts","line_start":1,"line_end":2,"signature":null,"docstring":null}
+{"id":"sym:separators.ts:afterSeparator","name":"afterSeparator","qname":"afterSeparator","kind":"function","file":"separators.ts","line_start":3,"line_end":3,"signature":"() => void","docstring":null}
+{"id":"sym:signatures.ts:noParams","name":"noParams","qname":"noParams","kind":"function","file":"signatures.ts","line_start":1,"line_end":1,"signature":"() => void","docstring":null}
+{"id":"sym:signatures.ts:oneParam","name":"oneParam","qname":"oneParam","kind":"function","file":"signatures.ts","line_start":3,"line_end":5,"signature":"(a: string) => string","docstring":null}
+{"id":"sym:signatures.ts:defaults","name":"defaults","qname":"defaults","kind":"function","file":"signatures.ts","line_start":7,"line_end":7,"signature":"(a: string = 'x', b = 2) => void","docstring":null}
+{"id":"sym:signatures.ts:rest","name":"rest","qname":"rest","kind":"function","file":"signatures.ts","line_start":9,"line_end":11,"signature":"(...items: number[]) => number","docstring":null}
+{"id":"sym:signatures.ts:optional","name":"optional","qname":"optional","kind":"function","file":"signatures.ts","line_start":13,"line_end":13,"signature":"(a?: string) => void","docstring":null}
+{"id":"sym:signatures.ts:destructured","name":"destructured","qname":"destructured","kind":"function","file":"signatures.ts","line_start":15,"line_end":15,"signature":"({ a, b }: { a: string; b: number }) => void","docstring":null}
+{"id":"sym:signatures.ts:union","name":"union","qname":"union","kind":"function","file":"signatures.ts","line_start":17,"line_end":22,"signature":"(a: string | number, b: Array<{ x: number }>) => Map<string, number>","docstring":null}
+{"id":"sym:signatures.ts:generic","name":"generic","qname":"generic","kind":"function","file":"signatures.ts","line_start":24,"line_end":26,"signature":"(a: T) => T","docstring":null}
+{"id":"sym:signatures.ts:short","name":"short","qname":"short","kind":"function","file":"signatures.ts","line_start":28,"line_end":28,"signature":"(a: number)","docstring":null}
+{"id":"sym:signatures.ts:typedVar","name":"typedVar","qname":"typedVar","kind":"function","file":"signatures.ts","line_start":30,"line_end":30,"signature":"(a)","docstring":null}
+{"id":"sym:signatures.ts:comments","name":"comments","qname":"comments","kind":"function","file":"signatures.ts","line_start":32,"line_end":32,"signature":"(a: string, b: number) => void","docstring":null}
+{"id":"sym:signatures.ts:newlines","name":"newlines","qname":"newlines","kind":"function","file":"signatures.ts","line_start":34,"line_end":37,"signature":"(a: string, b: number) => void","docstring":null}
+{"id":"sym:signatures.ts:trailingComma","name":"trailingComma","qname":"trailingComma","kind":"function","file":"signatures.ts","line_start":39,"line_end":42,"signature":"(a: string, b: number) => void","docstring":null}
+{"id":"sym:signatures.ts:noReturnType","name":"noReturnType","qname":"noReturnType","kind":"function","file":"signatures.ts","line_start":44,"line_end":44,"signature":"(a: string)","docstring":null}
+{"id":"sym:signatures.ts:overloaded","name":"overloaded","qname":"overloaded","kind":"function","file":"signatures.ts","line_start":46,"line_end":46,"signature":"(a: string) => string","docstring":null}
+{"id":"sym:signatures.ts:overloaded","name":"overloaded","qname":"overloaded","kind":"function","file":"signatures.ts","line_start":47,"line_end":47,"signature":"(a: number) => number","docstring":null}
+{"id":"sym:signatures.ts:overloaded","name":"overloaded","qname":"overloaded","kind":"function","file":"signatures.ts","line_start":48,"line_end":50,"signature":"(a: string | number) => string | number","docstring":null}
+{"id":"sym:signatures.ts:commentedReturn","name":"commentedReturn","qname":"commentedReturn","kind":"function","file":"signatures.ts","line_start":52,"line_end":54,"signature":"() => number","docstring":null}
+{"id":"sym:signatures.ts:commentedType","name":"commentedType","qname":"commentedType","kind":"constant","file":"signatures.ts","line_start":56,"line_end":56,"signature":"string","docstring":null}
+{"id":"sym:signatures.ts:CommentedAlias","name":"CommentedAlias","qname":"CommentedAlias","kind":"type_alias","file":"signatures.ts","line_start":58,"line_end":58,"signature":"string","docstring":null}
+{"id":"sym:signatures.ts:asyncSignature","name":"asyncSignature","qname":"asyncSignature","kind":"function","file":"signatures.ts","line_start":60,"line_end":62,"signature":"(a: Promise<string>) => Promise<number>","docstring":null}
+{"id":"sym:signatures.ts:generatorSignature","name":"generatorSignature","qname":"generatorSignature","kind":"function","file":"signatures.ts","line_start":64,"line_end":66,"signature":"() => Iterable<number>","docstring":null}
+{"id":"sym:signatures.ts:blockBody","name":"blockBody","qname":"blockBody","kind":"function","file":"signatures.ts","line_start":68,"line_end":70,"signature":"(a: string) => string","docstring":null}
+{"id":"sym:this-params.ts:withThis","name":"withThis","qname":"withThis","kind":"function","file":"this-params.ts","line_start":1,"line_end":1,"signature":"(this: Window, a: string) => void","docstring":null}
+{"id":"sym:this-params.ts:thisOnly","name":"thisOnly","qname":"thisOnly","kind":"function","file":"this-params.ts","line_start":3,"line_end":3,"signature":"(this: Window) => void","docstring":null}
+{"id":"sym:this-params.ts:WithThis","name":"WithThis","qname":"WithThis","kind":"class","file":"this-params.ts","line_start":5,"line_end":11,"signature":null,"docstring":null}
+{"id":"sym:this-params.ts:WithThis.method","name":"method","qname":"WithThis.method","kind":"method","file":"this-params.ts","line_start":6,"line_end":6,"signature":"(this: WithThis, a: string) => void","docstring":null}
+{"id":"sym:this-params.ts:WithThis.fnProp","name":"fnProp","qname":"WithThis.fnProp","kind":"method","file":"this-params.ts","line_start":8,"line_end":10,"signature":"(this: WithThis, b: number) => number","docstring":null}
+{"id":"sym:this-params.ts:objectWithThis","name":"objectWithThis","qname":"objectWithThis","kind":"constant","file":"this-params.ts","line_start":13,"line_end":16,"signature":null,"docstring":null}
+{"id":"sym:this-params.ts:objectWithThis.method","name":"method","qname":"objectWithThis.method","kind":"method","file":"this-params.ts","line_start":14,"line_end":14,"signature":"(this: { x: number }, a: string) => void","docstring":null}
+{"id":"sym:this-params.ts:objectWithThis.fn","name":"fn","qname":"objectWithThis.fn","kind":"method","file":"this-params.ts","line_start":15,"line_end":15,"signature":"(this: void, b: string) => void","docstring":null}
+{"id":"sym:this-params.ts:fnExpression","name":"fnExpression","qname":"fnExpression","kind":"function","file":"this-params.ts","line_start":18,"line_end":18,"signature":"(this: void, c: string) => void","docstring":null}
+{"id":"sym:tsx.tsx:Component","name":"Component","qname":"Component","kind":"function","file":"tsx.tsx","line_start":1,"line_end":3,"signature":"({ label }: { label: string }) => JSX.Element","docstring":null}
+{"id":"sym:tsx.tsx:Wrapped","name":"Wrapped","qname":"Wrapped","kind":"function","file":"tsx.tsx","line_start":5,"line_end":5,"signature":"() => JSX.Element","docstring":null}
+{"id":"sym:types.ts:Shape","name":"Shape","qname":"Shape","kind":"interface","file":"types.ts","line_start":2,"line_end":4,"signature":null,"docstring":"interface doc"}
+{"id":"sym:types.ts:Generic","name":"Generic","qname":"Generic","kind":"interface","file":"types.ts","line_start":6,"line_end":8,"signature":null,"docstring":null}
+{"id":"sym:types.ts:Local","name":"Local","qname":"Local","kind":"interface","file":"types.ts","line_start":10,"line_end":12,"signature":null,"docstring":null}
+{"id":"sym:types.ts:Id","name":"Id","qname":"Id","kind":"type_alias","file":"types.ts","line_start":15,"line_end":15,"signature":"string | number","docstring":"alias doc"}
+{"id":"sym:types.ts:Mapper","name":"Mapper","qname":"Mapper","kind":"type_alias","file":"types.ts","line_start":17,"line_end":17,"signature":"(value: T) => T","docstring":null}
+{"id":"sym:types.ts:ObjectAlias","name":"ObjectAlias","qname":"ObjectAlias","kind":"type_alias","file":"types.ts","line_start":19,"line_end":22,"signature":"{ a: string; b: number; }","docstring":null}
+{"id":"sym:types.ts:Color","name":"Color","qname":"Color","kind":"constant","file":"types.ts","line_start":25,"line_end":28,"signature":null,"docstring":"enum doc"}
+{"id":"sym:types.ts:Direction","name":"Direction","qname":"Direction","kind":"constant","file":"types.ts","line_start":30,"line_end":33,"signature":null,"docstring":null}
+{"id":"sym:types.ts:LocalEnum","name":"LocalEnum","qname":"LocalEnum","kind":"constant","file":"types.ts","line_start":35,"line_end":37,"signature":null,"docstring":null}
+{"id":"sym:variables.ts:source","name":"source","qname":"source","kind":"constant","file":"variables.ts","line_start":1,"line_end":1,"signature":null,"docstring":null}
+{"id":"sym:variables.ts:list","name":"list","qname":"list","kind":"constant","file":"variables.ts","line_start":2,"line_end":2,"signature":null,"docstring":null}
+{"id":"sym:variables.ts:answer","name":"answer","qname":"answer","kind":"constant","file":"variables.ts","line_start":5,"line_end":5,"signature":null,"docstring":"answer doc"}
+{"id":"sym:variables.ts:mutable","name":"mutable","qname":"mutable","kind":"variable","file":"variables.ts","line_start":6,"line_end":6,"signature":"string","docstring":null}
+{"id":"sym:variables.ts:legacy","name":"legacy","qname":"legacy","kind":"variable","file":"variables.ts","line_start":7,"line_end":7,"signature":"number","docstring":null}
+{"id":"sym:variables.ts:typed","name":"typed","qname":"typed","kind":"constant","file":"variables.ts","line_start":8,"line_end":8,"signature":null,"docstring":null}
+{"id":"sym:variables.ts:arrow","name":"arrow","qname":"arrow","kind":"function","file":"variables.ts","line_start":9,"line_end":9,"signature":"(a: number, b = 2) => number","docstring":null}
+{"id":"sym:variables.ts:fn","name":"fn","qname":"fn","kind":"function","file":"variables.ts","line_start":11,"line_end":13,"signature":"(a: string) => string","docstring":null}
+{"id":"sym:variables.ts:a1","name":"a1","qname":"a1","kind":"constant","file":"variables.ts","line_start":18,"line_end":18,"signature":null,"docstring":null}
+{"id":"sym:variables.ts:a2","name":"a2","qname":"a2","kind":"function","file":"variables.ts","line_start":19,"line_end":19,"signature":"()","docstring":null}
+{"id":"sym:variables.ts:a3","name":"a3","qname":"a3","kind":"function","file":"variables.ts","line_start":21,"line_end":21,"signature":"() => void","docstring":null}
+{"id":"sym:variables.ts:a4","name":"a4","qname":"a4","kind":"variable","file":"variables.ts","line_start":22,"line_end":22,"signature":null,"docstring":null}
+{"id":"sym:variables.ts:uninitializedArrow","name":"uninitializedArrow","qname":"uninitializedArrow","kind":"variable","file":"variables.ts","line_start":24,"line_end":24,"signature":"() => void","docstring":null}
+{"id":"sym:variables.ts:classExpression","name":"classExpression","qname":"classExpression","kind":"constant","file":"variables.ts","line_start":26,"line_end":28,"signature":null,"docstring":null}
+{"id":"sym:variables.ts:parenthesizedArrow","name":"parenthesizedArrow","qname":"parenthesizedArrow","kind":"constant","file":"variables.ts","line_start":30,"line_end":30,"signature":null,"docstring":null}
+{"id":"sym:variables.ts:satisfied","name":"satisfied","qname":"satisfied","kind":"constant","file":"variables.ts","line_start":32,"line_end":32,"signature":null,"docstring":null}

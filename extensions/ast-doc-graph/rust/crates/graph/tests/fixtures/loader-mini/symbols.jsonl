@@ -1,0 +1,6 @@
+{"id":"sym:src/cart/store.ts:CartStore","name":"CartStore","qname":"CartStore","kind":"class","file":"src/cart/store.ts","line_start":1,"line_end":8,"signature":null,"docstring":null}
+{"id":"sym:src/cart/store.ts:CartStore.save","name":"save","qname":"CartStore.save","kind":"method","file":"src/cart/store.ts","line_start":4,"line_end":7,"signature":"() => number","docstring":null}
+{"id":"sym:src/orders/price.ts:priceCart","name":"priceCart","qname":"priceCart","kind":"function","file":"src/orders/price.ts","line_start":3,"line_end":5,"signature":"(cart: Cart) => number","docstring":null}
+{"id":"sym:src/orders/price.ts:roundTotal","name":"roundTotal","qname":"roundTotal","kind":"function","file":"src/orders/price.ts","line_start":7,"line_end":9,"signature":"(total: number) => number","docstring":null}
+{"id":"sym:src/orders/validate.ts:Cart","name":"Cart","qname":"Cart","kind":"interface","file":"src/orders/validate.ts","line_start":3,"line_end":5,"signature":null,"docstring":null}
+{"id":"sym:src/orders/validate.ts:validateCart","name":"validateCart","qname":"validateCart","kind":"function","file":"src/orders/validate.ts","line_start":7,"line_end":9,"signature":"(cart: Cart) => boolean","docstring":null}
