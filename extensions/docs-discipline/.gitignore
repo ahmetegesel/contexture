@@ -4,3 +4,6 @@
 /.contexture/extensions/modules/docs/bin/docs.exe
 # the crate's cargo output
 /rust/target/
+
+# the six release payloads, built by the release workflow and never tracked
+/rust/dist/
