@@ -13,7 +13,7 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { CTX } from './ctx';
 import { exec } from './exec';
-import { PLACED } from './native';
+import { PLACED, placedName } from './native';
 import { ROOT } from './root';
 import { sandbox } from './sandbox';
 
@@ -125,7 +125,12 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
     maxBuffer: 64 * 1024 * 1024,
   });
   if (tree.status !== 0) throw new Error(`git archive v0.89.1: ${tree.error ?? tree.stderr}`);
-  const extract = spawnSync('tar', ['-x', '-p', '-f', '-', '-C', sb], { input: tree.stdout });
+  // the archive lands in the sandbox first: a Windows tar reads a file reliably where the stdin
+  // pipe to spawnSync can end as an EOF error before the child reads its input
+  const archive = join(sb, 'v0.89.1.tar');
+  writeFileSync(archive, tree.stdout);
+  const extract = spawnSync('tar', ['-x', '-p', '-f', archive, '-C', sb]);
+  rmSync(archive, { force: true });
   if (extract.status !== 0) throw new Error(`tar: ${extract.error ?? extract.stderr}`);
   cpSync(join(sb, 'base/.contexture'), join(sb, '.contexture'), { recursive: true });
   cpSync(join(sb, 'base/AGENTS.md'), join(sb, 'AGENTS.md'));
@@ -145,7 +150,7 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
 // fixture, this build in the tag fixture. Setup verbs run through it; the migration is the first
 // act of the new build.
 export function shellCtx(sb: string): string {
-  const entry = join(sb, '.contexture/ctx');
+  const entry = join(sb, placedName('.contexture/ctx'));
   return existsSync(entry) ? entry : CTX;
 }
 
@@ -159,7 +164,9 @@ export function shellRelease(sb: string): string | undefined {
 const ENGINE = 'base/.contexture/ctx';
 
 function place(sb: string, rel: string): void {
-  const target = join(sb, rel.replace(/^base\//, ''));
+  // every entry carries the host's suffix: a Windows v0.89 drawer lays ctx.exe and the seven
+  // placed names with .exe, the shape the migration's runtime copy list reads
+  const target = join(sb, placedName(rel.replace(/^base\//, '')));
   mkdirSync(dirname(target), { recursive: true });
   rmSync(target, { force: true });
   copyFileSync(CTX, target);
@@ -176,9 +183,10 @@ function plantShellTools(sb: string): void {
 // reads format 0 and every verb but ctx migrate refuses, so all setup writes happen before it.
 // The real fixture already carries the release's own entry and copies; nothing is replaced.
 export function plantShellRuntime(sb: string): void {
-  if (existsSync(join(sb, '.contexture/ctx'))) return;
+  if (existsSync(join(sb, placedName('.contexture/ctx')))) return;
   // a shell era drawer carries no runtime anchor: the format 0 step reseeds the machine shape
   rmSync(join(sb, '.contexture/runtime'), { force: true });
+  rmSync(join(sb, '.contexture/runtime.exe'), { force: true });
   plantShellTools(sb);
   place(sb, ENGINE);
 }
