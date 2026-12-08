@@ -323,12 +323,13 @@ struct BestColumn {
 /// and each matched phrase instance marked as one span, as FTS5 marked the
 /// bytes from its first token's start to its last token's end.
 ///
-/// The window placement is FTS5's: the first window stands when it already
-/// holds the most instances; otherwise the best window, anchored at the
-/// earliest instance that raises the count, is placed so the instances' mean
-/// position sits at `window / 2 - 1`, clamped to a start that keeps them and
-/// to the column's bounds. A column longer than the window therefore reads
-/// the same excerpt as the shell did.
+/// The window placement is FTS5's: the first window stands whenever it already
+/// holds an instance; only when the first twelve tokens hold none does the
+/// best window move, anchored at the instance whose window holds the most
+/// (the earliest on a tie), and its span centered so half the window's spare
+/// tokens sit before the first instance, clamped to keep them and to the
+/// column's bounds. A column longer than the window therefore reads the same
+/// excerpt as the shell did.
 fn snippet(row: &DocRow, phrases: &[Phrase]) -> String {
     const WINDOW: usize = 12;
     let columns = row.columns();
@@ -438,13 +439,13 @@ fn span_instances(tokens: &[Token], phrases: &[Phrase]) -> Vec<(usize, usize)> {
     merged
 }
 
-/// The twelve-token window with the most instance starts; the earliest window
-/// wins a tie, and a shorter text is taken whole.
-/// FTS5's window placement over one column. The first window stands when it
-/// holds the most instances; otherwise the earliest instance whose window
-/// raises the count anchors the best window, which is placed so the instances'
-/// mean position sits at `window / 2 - 1`, inside the range that keeps them and
-/// inside the column.
+/// The twelve-token window FTS5's `snippet(-1, ...)` displays over one column.
+/// A shorter text is taken whole. Otherwise the first window stands whenever
+/// it holds an instance (FTS5 moves the window only when the first twelve
+/// tokens hold no phrase); when it holds none, the window with the most
+/// instances is chosen (the earliest instance on a tie), and its span is
+/// centered: the start is the first instance minus half the window's spare
+/// tokens, clamped to the column's bounds.
 fn best_window(len: usize, starts: &[usize], window: usize) -> (usize, usize) {
     if len <= window {
         return (0, len);
@@ -455,32 +456,29 @@ fn best_window(len: usize, starts: &[usize], window: usize) -> (usize, usize) {
             .filter(|position| **position >= start && **position < start + window)
             .count()
     };
-    let mut best_start = 0;
-    let mut best_hits = count(0);
-    for start in starts {
-        let hits = count(*start);
+    if count(0) > 0 {
+        return (0, window);
+    }
+    let mut best_start = starts.first().copied().unwrap_or(0);
+    let mut best_hits = count(best_start);
+    for start in starts.iter().copied().skip(1) {
+        let hits = count(start);
         if hits > best_hits {
             best_hits = hits;
-            best_start = *start;
+            best_start = start;
         }
-    }
-    if best_start == 0 {
-        return (0, window);
     }
     let inside = starts
         .iter()
-        .filter(|position| **position >= best_start && **position < best_start + window)
+        .copied()
+        .filter(|position| *position >= best_start && *position < best_start + window)
         .collect::<Vec<_>>();
-    let mean = inside.iter().map(|position| **position).sum::<usize>() / inside.len().max(1);
-    let offset = window / 2 - 1;
-    let centered = mean.saturating_sub(offset);
-    let first = **inside
-        .first()
-        .expect("the anchor window holds its instance");
-    let last = **inside.last().expect("the anchor window holds its instance");
-    let keep_from = (last + 1).saturating_sub(window);
-    let start = centered
-        .clamp(keep_from.min(first), first)
+    let (Some(first), Some(last)) = (inside.first().copied(), inside.last().copied()) else {
+        return (0, window);
+    };
+    let span = last - first + 1;
+    let start = first
+        .saturating_sub((window.saturating_sub(span)) / 2)
         .min(len - window);
     (start, start + window)
 }
@@ -784,12 +782,28 @@ mod tests {
             hits.docs[0].snippet,
             "w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 <<alpha>>..."
         );
-        // two matches center the window on their mean: 13 -> start 8
+        // two matches center the window on their span: 12 to 15 -> start 8
         graph.docs[0].summary = summary(&[12, 15]);
         let hits = search(&graph, "alpha");
         assert_eq!(
             hits.docs[0].snippet,
             "...w8 w9 w10 w11 <<alpha>> w13 w14 <<alpha>> w16 w17 w18 w19..."
+        );
+        // a first window holding one match stands even when a later window
+        // holds three: FTS5 moves the window only when the first holds none
+        graph.docs[0].summary = summary(&[2, 20, 21, 22]);
+        let hits = search(&graph, "alpha");
+        assert_eq!(
+            hits.docs[0].snippet,
+            "w0 w1 <<alpha>> w3 w4 w5 w6 w7 w8 w9 w10 w11..."
+        );
+        // the window centers the span, not the mean: 14 to 23 is ten tokens,
+        // so one spare token sits before the first match and the start is 13
+        graph.docs[0].summary = summary(&[14, 19, 20, 23]);
+        let hits = search(&graph, "alpha");
+        assert_eq!(
+            hits.docs[0].snippet,
+            "...w13 <<alpha>> w15 w16 w17 w18 <<alpha>> <<alpha>> w21 w22 <<alpha>> w24..."
         );
     }
 }

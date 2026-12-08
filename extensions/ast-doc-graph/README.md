@@ -118,11 +118,10 @@ with mode `read`. A delta compares the hash form, so a corpus edit counts as
 dirty even under a store driver, and a doc the read verb no longer returns
 leaves the graph. With no docs module installed, the repository's `docs/` folder,
 else the repository root outside the exclusion folders, is walked as files and
-each doc file's own mtime and hash are recorded, mode `walk`; a walked markdown
-that parses to no doc is not stamped, and one inside a covered folder reads as
-added on each delta, a named departure for the release sweep. A child
-repository of a drawer indexes the drawer's corpus at the logical addresses, its
-own code beside it.
+every walked markdown, a file that parses to no doc included, is recorded with
+its own mtime and hash, mode `walk`, as the shell's walk stamped its whole file
+list. A child repository of a drawer indexes the drawer's corpus at the logical
+addresses, its own code beside it.
 
 ## query
 
@@ -171,8 +170,8 @@ checks.
 - Search order: the port's tie order is the store order, while the shell's was
   the SQLite doclist order; the result set and the clean dialect are the
   contract, and no parity case exercises a tie. The excerpt window follows
-  FTS5's placement: the first window stands when it holds the most matches,
-  else the best window is centered on its matches' mean.
+  FTS5's placement: the first window stands when it holds any match, else the
+  window over the best group of matches is centered on the group's span.
 - Docs corpus grammar: a rule or pitfall block met before any `@doc` line is
   skipped with one warning naming its file and its count; the rest of the
   corpus indexes. A doc with no parseable unit leaves no row.

@@ -345,7 +345,7 @@ fn indexed_files_stamp_the_disk_and_the_read_verb() {
         Vec::new(),
     );
     let hashes = BTreeMap::from([("docs/r/one.md".to_string(), "h1".to_string())]);
-    let read = stamp_indexed_files(&dir, &[], &graph, &hashes, DocsMode::Read);
+    let read = stamp_indexed_files(&dir, &[], &graph, &hashes, DocsMode::Read, &[]);
     assert_eq!(
         read["docs/r/one.md"],
         IndexedFile {
@@ -358,12 +358,12 @@ fn indexed_files_stamp_the_disk_and_the_read_verb() {
     assert_eq!(read["src/one.ts"].mode, "walk");
     assert!(read["src/one.ts"].mtime > 0.0);
 
-    let walk = stamp_indexed_files(&dir, &[], &graph, &BTreeMap::new(), DocsMode::Walk);
+    let walk = stamp_indexed_files(&dir, &[], &graph, &BTreeMap::new(), DocsMode::Walk, &[]);
     assert_eq!(walk["docs/r/one.md"].hash, sha256_hex(b"doc"));
     assert_eq!(walk["docs/r/one.md"].mode, "walk");
 
     let read_without_hash =
-        stamp_indexed_files(&dir, &[], &graph, &BTreeMap::new(), DocsMode::Read);
+        stamp_indexed_files(&dir, &[], &graph, &BTreeMap::new(), DocsMode::Read, &[]);
     assert_eq!(
         read_without_hash["docs/r/one.md"],
         IndexedFile {
@@ -379,6 +379,7 @@ fn indexed_files_stamp_the_disk_and_the_read_verb() {
         &graph,
         &BTreeMap::new(),
         DocsMode::Walk,
+        &[],
     );
     assert_eq!(
         missing["src/gone.ts"],
@@ -620,7 +621,7 @@ fn the_mini_repository_matches_the_shell_loader() {
     assert_eq!(graph.pitfalls, docs_reference.pitfalls);
 
     let meta = graph::graph_meta(&root, &root, "docs", DocsMode::Walk);
-    let indexed = stamp_indexed_files(&root, &sources, &graph, &loaded.hashes, DocsMode::Walk);
+    let indexed = stamp_indexed_files(&root, &sources, &graph, &loaded.hashes, DocsMode::Walk, &[]);
     graph = graph.with_meta(meta).with_indexed_files(indexed);
     assert_eq!(
         graph.graph_meta.as_ref().expect("the meta").docs_mode,

@@ -46,10 +46,10 @@ TypeScript extractors, the loader, the schema and the probe) left with the
 `GOVERNS`, `WARNS`, `COVERS`, and the doc `DEFINES` edges, and writes one JSON
 store. `graph_meta` records the last full load's absolute repository and source
 roots, the docs folder, and the docs mode (`read` or `walk`); `indexed_files`
-records every discovered source file and every doc file (its logical address in
-read mode) with its mtime, sha256 and mode; a walked markdown that parses to no
-doc is not stamped, a phase 3 departure named for the release sweep. The store format is
-`graph/1`; added optional fields keep the number.
+records every discovered source file and every walked markdown (a file that
+parses to no doc included) with its mtime, sha256 and mode, and in the read mode
+every doc at its logical address with the read verb's sha256. The store format
+is `graph/1`; added optional fields keep the number.
 
 The store defaults to `<repo-root>/.contexture/cache/ast-doc-graph/graph.json`,
 or `$GRAPH_DB` or `--db`. A write stages a sibling `<store>.tmp.<pid>`,
@@ -74,11 +74,9 @@ disk lacks is removed with its rows, and a file the store lacks inside a folder
 it already covers for its kind is added, whatever its mtime. A delta against
 another repository root, or one given another `--src-dir`, refuses rc 1 naming
 both and leaves the store. `--no-reconcile` keeps the named or newer files
-alone, removing and adding nothing else. A full run stamps every source and doc
-file it discovered, so a later delta with nothing dirty prints nothing and
-leaves the store byte equal, except that a walked markdown with no doc is not
-stamped, and one inside a folder the graph already covers reads as added on
-each delta until the stamp set widens (a named open).
+alone, removing and adding nothing else. A full run stamps every source and
+every walked markdown it discovered, so a later delta with nothing dirty prints
+nothing and leaves the store byte equal.
 
 The repository must sit inside a contexture drawer: `CTX_ROOT` under ctx, else
 the repository root holding a `.contexture` folder; outside one the verb

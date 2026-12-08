@@ -32,6 +32,15 @@ fn run(dir: &Path, args: &[&str]) -> std::process::Output {
         .expect("run the ast-doc-graph binary")
 }
 
+fn run_env(dir: &Path, args: &[&str], key: &str, value: &str) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_ast-doc-graph"))
+        .args(args)
+        .current_dir(dir)
+        .env(key, value)
+        .output()
+        .expect("run the ast-doc-graph binary")
+}
+
 #[test]
 fn stats_reads_the_default_store_a_default_index_wrote() {
     let dir = scratch("cli-default");
@@ -80,6 +89,50 @@ fn stats_reads_the_default_store_a_default_index_wrote() {
         String::from_utf8_lossy(&elsewhere.stderr)
     );
     assert!(String::from_utf8_lossy(&elsewhere.stdout).contains("SYMBOLS: 1"));
+}
+
+/// An empty `GRAPH_DB` reads as unset, as the shell's `${GRAPH_DB:-}` and the
+/// empty `--db` do: a full index lands the default store and a delta reads it,
+/// never an empty path.
+#[test]
+fn an_empty_graph_db_reads_as_unset() {
+    let dir = scratch("cli-empty-graph-db");
+    std::fs::write(
+        dir.join("src/one.ts"),
+        "export function one(): number {\n  return 1;\n}\n",
+    )
+    .expect("write the source");
+    std::fs::write(dir.join("files.txt"), "src/one.ts\n").expect("write the file list");
+
+    let index = run_env(
+        &dir,
+        &["index", "--root", ".", "--files", "files.txt"],
+        "GRAPH_DB",
+        "",
+    );
+    assert!(
+        index.status.success(),
+        "index under an empty GRAPH_DB: {}",
+        String::from_utf8_lossy(&index.stderr)
+    );
+    assert!(dir
+        .join(".contexture/cache/ast-doc-graph/graph.json")
+        .exists());
+
+    let stats = run_env(&dir, &["stats"], "GRAPH_DB", "");
+    assert!(
+        stats.status.success(),
+        "stats under an empty GRAPH_DB: {}",
+        String::from_utf8_lossy(&stats.stderr)
+    );
+    assert!(String::from_utf8_lossy(&stats.stdout).contains("SYMBOLS: 1"));
+
+    let delta = run_env(&dir, &["index", "--root", ".", "--delta"], "GRAPH_DB", "");
+    assert!(
+        delta.status.success(),
+        "delta under an empty GRAPH_DB: {}",
+        String::from_utf8_lossy(&delta.stderr)
+    );
 }
 
 /// The compiler API extractor silently recovers a malformed file; the index

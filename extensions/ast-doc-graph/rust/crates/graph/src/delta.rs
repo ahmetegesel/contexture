@@ -1004,6 +1004,11 @@ fn apply_delta(
         }
         symbols.push(symbol);
     }
+    let incoming_doc_defines = incoming_docs
+        .iter()
+        .filter(|doc| !doc.file.is_empty())
+        .map(|doc| (doc.file.clone(), doc.id.clone()))
+        .collect::<Vec<_>>();
     for doc in incoming_docs {
         if let Some(at) = docs.iter().position(|old| old.id == doc.id) {
             let old = docs.remove(at);
@@ -1027,14 +1032,16 @@ fn apply_delta(
     }
 
     let mut raw_edges = incoming_edges;
-    for doc in &docs {
-        if modified.contains(&doc.file) {
-            raw_edges.push(Edge {
-                source: doc.file.clone(),
-                target: doc.id.clone(),
-                kind: "DEFINES".to_string(),
-            });
-        }
+    // A DEFINES edge belongs to the doc row the run just re-extracted. A unit
+    // that survives a removed file is held by another file's edge, which the
+    // edge retain above keeps; re-adding the removed file's edge here would
+    // keep the unit alive after its last holder left.
+    for (file, id) in incoming_doc_defines {
+        raw_edges.push(Edge {
+            source: file,
+            target: id,
+            kind: "DEFINES".to_string(),
+        });
     }
     edges.extend(raw_edges);
     let derived = derive_edges(&symbols, &docs, &rules, &pitfalls, &edges);

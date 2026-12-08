@@ -840,7 +840,11 @@ fn sweep_stale_mounts(folder: &Path) {
 }
 
 fn environ_db() -> Option<PathBuf> {
-    env::var_os("GRAPH_DB").map(PathBuf::from)
+    // an empty GRAPH_DB reads as unset, as the shell's `${GRAPH_DB:-}` did and
+    // as an empty --db does
+    env::var_os("GRAPH_DB")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 /// The shell driver's store path: the parent's real path joined to the file

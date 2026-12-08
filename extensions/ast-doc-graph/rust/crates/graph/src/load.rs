@@ -67,6 +67,9 @@ pub struct LoadedDocs {
     pub pitfalls: Vec<DocPitfall>,
     /// The read verb's logical address -> sha256; empty in walk mode.
     pub hashes: BTreeMap<String, String>,
+    /// The walk mode's discovered markdown, repository relative, a doc file or
+    /// not; empty in read mode.
+    pub walked: Vec<String>,
     /// Per file, the rules and pitfalls met before the first `@doc` line.
     pub unitless: Vec<(String, usize)>,
 }
@@ -204,11 +207,16 @@ pub fn load_docs(
                 rules: extraction.rules,
                 pitfalls: extraction.pitfalls,
                 hashes: by_address,
+                walked: Vec::new(),
                 unitless: extraction.unitless,
             })
         }
         DocsMode::Walk => {
             let files = walk_corpus(root);
+            let walked = files
+                .iter()
+                .map(|file| project_relative(root, file))
+                .collect::<Vec<_>>();
             let extraction = extract_docs(root, &files, docs_root)?;
             Ok(LoadedDocs {
                 mode: Some(DocsMode::Walk),
@@ -217,6 +225,7 @@ pub fn load_docs(
                 rules: extraction.rules,
                 pitfalls: extraction.pitfalls,
                 hashes: BTreeMap::new(),
+                walked,
                 unitless: extraction.unitless,
             })
         }
@@ -560,15 +569,18 @@ fn glob_go(
     answer
 }
 
-/// The store's indexed files: every explicit file, symbol file, and doc file,
-/// stamped with the read verb's hash for a logical docs address or the file's
-/// own mtime, sha256, and mode.
+/// The store's indexed files: every explicit file, symbol file, walked markdown
+/// and doc file, stamped with the read verb's hash for a logical docs address or
+/// the file's own mtime, sha256, and mode. The walked list holds every markdown
+/// the run discovered, a file that parses to no doc included, as the shell's
+/// index stamped its whole markdown walk.
 pub fn stamp_indexed_files(
     root: &Path,
     explicit: &[String],
     graph: &Graph,
     hashes: &BTreeMap<String, String>,
     mode: DocsMode,
+    walked: &[String],
 ) -> BTreeMap<String, IndexedFile> {
     let mut files = BTreeSet::new();
     for file in explicit {
@@ -579,6 +591,9 @@ pub fn stamp_indexed_files(
     }
     for doc in &graph.docs {
         files.insert(doc.file.clone());
+    }
+    for file in walked {
+        files.insert(file.clone());
     }
     let mut indexed = BTreeMap::new();
     for file in files {
@@ -692,7 +707,14 @@ pub fn load(request: &LoadRequest<'_>) -> Result<LoadedGraph, LoadError> {
     );
     let meta = graph_meta(request.root, request.src_root, request.docs_root, plan.mode);
     let mode = docs.mode.unwrap_or(plan.mode);
-    let indexed = stamp_indexed_files(request.root, &sources, &graph, &docs.hashes, mode);
+    let indexed = stamp_indexed_files(
+        request.root,
+        &sources,
+        &graph,
+        &docs.hashes,
+        mode,
+        &docs.walked,
+    );
     graph = graph.with_meta(meta).with_indexed_files(indexed);
     Ok(LoadedGraph {
         graph,
