@@ -14,8 +14,8 @@ mod payload;
 use std::ffi::OsString;
 
 use ctx_storage::sys::{
-    alive, copy_tree, dirname, enter, is_dir, is_file, is_reparse, long_path_refusal, mkdir_p,
-    names, os_bytes, path_of, q, remove_tree, searchable, writable,
+    alive_since, copy_tree, dirname, enter, is_dir, is_file, is_reparse, long_path_refusal,
+    mkdir_p, names, os_bytes, path_of, q, remove_tree, searchable, writable,
 };
 
 use crate::anchor;
@@ -236,8 +236,8 @@ fn already(target: &[u8], format: &[u8]) -> i32 {
     )
 }
 
-/// A drawer with a configuration but no record.format and no runtime copy: the lookup reads it as
-/// format 1, and the AMEND verdict calls it current, so init says so instead of sending it to
+/// A drawer with a configuration, no record.format and no shell-era engine entry: the lookup reads
+/// it as format 1, and the AMEND verdict calls it current, so init says so instead of sending it to
 /// ctx migrate.
 fn current(target: &[u8]) -> i32 {
     line(
@@ -267,15 +267,31 @@ fn malformed(target: &[u8], value: &[u8]) -> i32 {
     )
 }
 
-/// Whether the drawer carries a runtime copy or a shell-era core folder, which makes a configuration
-/// without record.format the shell era rather than a current drawer.
-fn runtime_copies(dot: &[u8]) -> bool {
+/// A record.format value beside a shell-era engine entry: the lookup's format gate reads the entry
+/// as format 0 whatever the format says, so every verb but ctx migrate refuses the drawer. The guard
+/// names the stray entry rather than claiming there is nothing to set up.
+fn stray_entry(target: &[u8], format: &[u8]) -> i32 {
+    line(
+        1,
+        b"ERR_INVALID_TRANSITION",
+        &q(&[
+            b"this workspace holds record format ",
+            format,
+            b" beside a shell-era engine entry at ",
+            target,
+            b", so the format gate reads it as format 0 and refuses every verb but ctx migrate; remove the engine entry, or move the workspace through ctx migrate, then retry",
+        ]),
+    )
+}
+
+/// Whether the drawer carries the shell-era engine entry, the one marker the lookup's format gate
+/// reads as format 0. The machine payload's laws, storage and extensions folders are not markers:
+/// every current drawer carries them, so counting them would call a machine drawer whose
+/// record.format line went missing the shell era while the lookup reads it as format 1.
+fn engine_entry(dot: &[u8]) -> bool {
     [&b"ctx"[..], &b"ctx.exe"[..]]
         .iter()
         .any(|n| present(&q(&[dot, b"/", n])))
-        || [&b"laws"[..], &b"storage"[..], &b"extensions"[..]]
-            .iter()
-            .any(|n| present(&q(&[dot, b"/", n])))
 }
 
 /// The nearest ancestor (never the target) holding the drawer's configuration file, below the
@@ -320,16 +336,18 @@ fn own_state(target: &[u8]) -> Option<i32> {
             }
         };
         return Some(match format {
+            Some(v) if engine_entry(&dot) && integer(&v) != Some(0) => stray_entry(target, &v),
+            Some(_) if engine_entry(&dot) => shell_era(target),
             Some(v) => match integer(&v) {
                 Some(0) => shell_era(target),
                 Some(_) => already(target, &v),
                 None => malformed(target, &v),
             },
-            None if runtime_copies(&dot) => shell_era(target),
+            None if engine_entry(&dot) => shell_era(target),
             None => current(target),
         });
     }
-    if runtime_copies(&dot) {
+    if engine_entry(&dot) {
         return Some(shell_era(target));
     }
     let tmp = q(&[&dot, b"/tmp"]);
@@ -876,7 +894,9 @@ fn settle_one(target: &[u8], note: &[u8]) -> bool {
 }
 
 /// Settles every dead init landing and sweeps every dead init stage under the target's scratch
-/// before the fresh-workspace guard reads it. A live run's stage is left alone.
+/// before the fresh-workspace guard reads it. A live run's stage is left alone. The liveness reads
+/// the note's or the stage's own time, not only the pid, so a retired pid another process took
+/// cannot shelter a dead run.
 fn settle_dead(target: &[u8]) {
     let dot = q(&[target, b"/.contexture"]);
     if is_reparse(&dot) || !is_dir(&dot) {
@@ -891,15 +911,17 @@ fn settle_dead(target: &[u8]) {
     };
     for n in &entries {
         if let Some(pid) = note_pid(n) {
-            if !alive(pid.to_string().as_bytes()) {
-                let _ = settle_one(target, &q(&[&tmp, b"/", n]));
+            let note = q(&[&tmp, b"/", n]);
+            if !alive_since(pid.to_string().as_bytes(), &note) {
+                let _ = settle_one(target, &note);
             }
         }
     }
     for n in &entries {
         if let Some(pid) = stage_pid(n) {
-            if !alive(pid.to_string().as_bytes()) {
-                let _ = remove_tree(&q(&[&tmp, b"/", n]));
+            let stage = q(&[&tmp, b"/", n]);
+            if !alive_since(pid.to_string().as_bytes(), &stage) {
+                let _ = remove_tree(&stage);
             }
         }
     }
@@ -1362,5 +1384,79 @@ mod tests {
             None,
             "the drawer reads fresh after the settle"
         );
+    }
+
+    /// A commit over an empty or unreadable stage listing must refuse before any move, so a loader
+    /// never lands on a target whose drawer entries are missing.
+    #[test]
+    fn a_commit_refuses_an_empty_stage_listing() {
+        let dir = dir_at("empty-stage");
+        let stage_root = dir.join("stage");
+        let stage_drawer = stage_root.join(".contexture");
+        fs::create_dir_all(&stage_drawer).ok();
+        fs::write(stage_root.join("AGENTS.generated.md"), b"layer\n").ok();
+        fs::write(stage_root.join("AGENTS.md"), b"loader\n").ok();
+        let stage = super::Stage {
+            root: os_bytes(stage_root.as_os_str()),
+            drawer: os_bytes(stage_drawer.as_os_str()),
+        };
+        let target = os_bytes(dir.as_os_str());
+        assert_eq!(
+            super::commit(&stage, &target, super::Disp::Install, &None),
+            Err(2)
+        );
+        assert!(
+            !dir.join("AGENTS.md").exists(),
+            "no loader lands over an empty drawer"
+        );
+        assert!(
+            stage_root.join("AGENTS.generated.md").exists(),
+            "the stage is untouched"
+        );
+    }
+
+    /// A pid another process took after the note was written must read dead: the liveness check
+    /// reads the note's own time, so the dead landing is settled even while the reused pid runs.
+    #[cfg(windows)]
+    #[test]
+    fn a_reused_pid_does_not_shelter_a_dead_landing() {
+        use std::time::{Duration, SystemTime};
+
+        let dir = dir_at("reused");
+        let dot = dir.join(".contexture");
+        let mut child = std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("the liveness child starts");
+        let pid = child.id();
+        let stage = dot.join(format!("tmp/init.{pid}.0"));
+        fs::create_dir_all(stage.join("pre")).ok();
+        fs::write(stage.join("pre/AGENTS.md"), b"# mine\n").ok();
+        fs::create_dir_all(dot.join("laws")).ok();
+        fs::write(dot.join("laws/core.md"), b"half landed\n").ok();
+        let note = dot.join(format!("tmp/init.{pid}.landed"));
+        fs::write(
+            &note,
+            format!("stage: init.{pid}.0\nmoved: laws\ntouched: AGENTS.md\n"),
+        )
+        .ok();
+        let old = SystemTime::now() - Duration::from_secs(10);
+        let note_file = fs::File::options()
+            .write(true)
+            .open(&note)
+            .expect("the note opens");
+        note_file
+            .set_times(fs::FileTimes::new().set_modified(old))
+            .expect("the note time is set");
+        let target = os_bytes(dir.as_os_str());
+        settle_dead(&target);
+        let settled = !stage.exists() && !note.exists() && !dot.join("laws").exists();
+        let restored = fs::read(dir.join("AGENTS.md")).ok() == Some(b"# mine\n".to_vec());
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(restored, "the pre-state target file comes back");
+        assert!(settled, "the reused pid reads dead by the note's time");
     }
 }

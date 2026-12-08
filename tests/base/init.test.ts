@@ -133,6 +133,23 @@ suite('ctx init: the fresh workspace', () => {
         expect(lstatSync(at).isFile(), rel).toBe(true);
         expect(statSync(at).size, rel).toBe(statSync(CTX).size);
       }
+      // the design's shape is one copy plus seven hard links, with plain copies as the fallback on
+      // a volume that refuses them; the file index tells the two apart, and a mix is never right
+      const inos = [anchor, ...ANCHOR_LINKS.map(([rel]) => join(sb, `${rel}${EXE}`))].map((p) => statSync(p).ino);
+      const probe = join(sb, 'hardlink-probe');
+      const probeLink = join(sb, 'hardlink-probe-link');
+      put(probe, 'x\n');
+      let linked = true;
+      try {
+        linkSync(probe, probeLink);
+      } catch {
+        linked = false;
+      }
+      if (linked) {
+        expect(new Set(inos).size, 'the anchor and its seven entries are one file index').toBe(1);
+      } else {
+        expect(new Set(inos).size, 'the copy fallback stands as eight distinct files').toBe(8);
+      }
       expect(existsSync(join(sb, '.contexture/ctx.exe')), 'the drawer carries no ctx entry').toBe(false);
     } else {
       expect(lstatSync(anchor).isSymbolicLink()).toBe(true);
@@ -269,15 +286,36 @@ suite('ctx init: the guards', () => {
     expect(existsSync(join(sb, 'AGENTS.md'))).toBe(false);
   });
 
-  it('refuses a second init on an initialized workspace naming its record format', async () => {
+  it('reads a machine drawer whose record.format line went missing as current, not shell-era', async () => {
+    const sb = sandbox('init-nofmt');
+    expect((await init(sb, ['--extensions=none'])).code).toBe(0);
+    const conf = join(sb, '.contexture/config');
+    put(
+      conf,
+      readFileSync(conf, 'utf8')
+        .split('\n')
+        .filter((line) => !line.startsWith('record.format:'))
+        .join('\n'),
+    );
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('already holds a current contexture drawer');
+    expect(r.stderr).not.toContain('shell-era');
+    expect(r.stderr).not.toContain('ctx migrate');
+  });
+
+  it('refuses a second init and names the engine entry beside the record format', async () => {
     const sb = sandbox('init-second');
     expect((await init(sb, ['--extensions=none'])).code).toBe(0);
-    // a boot's convenience entry must not read the machine drawer as shell-era
+    // a dev-tree convenience entry beside the machine drawer does not make init claim it has
+    // nothing to set up: the format gate reads the entry as format 0, so the guard names it
     put(join(sb, '.contexture/ctx'), '#!/bin/sh\n');
     const r = await init(sb, ['--extensions=none']);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('already');
     expect(r.stderr).toContain('record format 1');
+    expect(r.stderr).toContain('shell-era engine entry');
+    expect(r.stderr).toContain('ctx migrate');
+    expect(r.stderr).not.toContain('nothing for ctx init to set up');
   });
 
   it('points a shell-era drawer marked only by its executable ctx at ctx migrate', async () => {
@@ -287,6 +325,16 @@ suite('ctx init: the guards', () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('ctx migrate');
     expect(r.stderr).toContain('shell-era');
+  });
+
+  it('treats a configuration-less .contexture holding only payload folders as not fresh, not shell-era', async () => {
+    const sb = sandbox('init-half-copy');
+    put(join(sb, '.contexture/laws/core.md'), 'law\n');
+    const r = await init(sb, ['--extensions=none']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('not a fresh workspace');
+    expect(r.stderr).toContain("'laws'");
+    expect(r.stderr).not.toContain('shell-era');
   });
 
   it('preserves a non-contexture AGENTS.md and stages the loader beside it', async () => {
