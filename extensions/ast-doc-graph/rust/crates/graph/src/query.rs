@@ -2,7 +2,7 @@
 //! `callers`, `callees`, `rules`, `pitfalls` and `stats`.
 //!
 //! The lookups, the CALLS traversal, the slash-path cycle guard and the
-//! governing-row joins are the shell `graph-query`'s, over the derived JSON
+//! governing-row joins are the shell `graph-query`'s, kept over the derived JSON
 //! store instead of SQLite. The search scans live in `search`.
 
 use std::collections::BTreeMap;

@@ -3,7 +3,7 @@
 //! hash list with `indexed_files`, and either run an inline delta for one or two
 //! dirty files or print the advisory for three or more.
 //!
-//! The oracle is the shell `graph-query`'s `check_and_sync_freshness`: the same
+//! The parity oracle was the shell `graph-query`'s `check_and_sync_freshness`: the same
 //! bands, the same notices, the same guessed root for a store that records none,
 //! and the same rule that a failed inline delta answers from the store as it
 //! stands.

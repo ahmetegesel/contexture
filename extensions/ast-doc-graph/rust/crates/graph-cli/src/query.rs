@@ -1,10 +1,10 @@
 //! The `query` verb: the seven clean-dialect answers over the derived JSON
-//! store, ported from the shell's `graph-query`.
+//! store, ported from the shell's `graph-query` before the 1.8.0 cutover.
 //!
 //! The grammar is the shell's: seven subcommands, `--db` and `--depth` in both
 //! the space and `=` forms, `--no-sync`, the target as the first positional
 //! word after the subcommand, and the same refusals. Every query first runs the
-//! zero-daemon freshness check, exactly as the shell's `graph-query` did.
+//! zero-daemon freshness check, exactly as the shell's `graph-query` did before the cutover.
 
 use std::env;
 use std::fmt::Write as _;
@@ -16,17 +16,17 @@ use graph::{
     symbol, JitRequest, Stats, DEFAULT_DEPTH,
 };
 
-const USAGE: &str = "ast-doc-graph: graph-query retrieval CLI
+const USAGE: &str = "ast-doc-graph query: the graph retrieval CLI
 The seven graph queries over the derived JSON store
 
 Usage:
-  graph-query symbol <name> [--depth N] [--db <path>] [--no-sync]
-  graph-query search \"<query>\" [--db <path>] [--no-sync]
-  graph-query callers <name> [--depth N] [--db <path>] [--no-sync]
-  graph-query callees <name> [--depth N] [--db <path>] [--no-sync]
-  graph-query rules <name> [--db <path>] [--no-sync]
-  graph-query pitfalls <name> [--db <path>] [--no-sync]
-  graph-query stats [--db <path>] [--no-sync]
+  ast-doc-graph query symbol <name> [--depth N] [--db <path>] [--no-sync]
+  ast-doc-graph query search \"<query>\" [--db <path>] [--no-sync]
+  ast-doc-graph query callers <name> [--depth N] [--db <path>] [--no-sync]
+  ast-doc-graph query callees <name> [--depth N] [--db <path>] [--no-sync]
+  ast-doc-graph query rules <name> [--db <path>] [--no-sync]
+  ast-doc-graph query pitfalls <name> [--db <path>] [--no-sync]
+  ast-doc-graph query stats [--db <path>] [--no-sync]
 
 Subcommands:
   symbol    Display symbol definition, callers, callees, docs, rules, and pitfalls
