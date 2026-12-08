@@ -853,10 +853,7 @@ fn child(
         };
         match crate::program::command(md, &cmd.program, &cmd.args) {
             Ok(c) => c,
-            Err(line) => {
-                let _ = std::fs::write(path_of(&e), q(&[&line, b"\n"]));
-                return (Some(127), Vec::new(), q(&[&line, b"\n"]));
-            }
+            Err(line) => return (Some(127), Vec::new(), q(&[&line, b"\n"])),
         }
     } else {
         what = q(&[md, b"/scripts/search"]);
