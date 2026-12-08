@@ -1,14 +1,14 @@
 # summary: the corpus-first documentation discipline: read (query, get, read, search, audit, check, gate, nudge) and schema-checked write verbs over a typed-block corpus
 # version: 1.13.1
 # command: audit bin/docs audit
-# command: check scripts/check
+# command: check bin/docs check
 # command: entry bin/docs entry
-# command: gate scripts/gate
+# command: gate bin/docs gate
 # command: get bin/docs get
 # command: header bin/docs header
 # command: ids bin/docs ids
 # command: new bin/docs new
-# command: nudge scripts/nudge
+# command: nudge bin/docs nudge
 # command: pitfall bin/docs pitfall
 # command: query bin/docs query
 # command: read bin/docs read

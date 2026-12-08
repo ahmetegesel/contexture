@@ -8,7 +8,9 @@
 
 pub mod args;
 pub mod audit;
+pub mod check;
 pub mod corpus;
+pub mod delta;
 pub mod edit;
 pub mod editargs;
 pub mod entity;
@@ -16,6 +18,7 @@ pub mod glob;
 pub mod grammar;
 pub mod model;
 pub mod multi;
+pub mod nudge;
 pub mod query;
 pub mod scratch;
 pub mod wire;

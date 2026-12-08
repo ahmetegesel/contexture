@@ -12,6 +12,77 @@ enum ClassItem {
     Byte(u8),
     /// A range's endpoints, inclusive.
     Range(u8, u8),
+    /// A POSIX character class (`[:alpha:]`), the shell's ERE reads it in the C locale.
+    Posix(PosixClass),
+}
+
+/// The POSIX character classes the shell's ERE accepts inside a bracket expression; the names
+/// and the C locale's byte sets, so a class matches exactly what the awk engine matched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PosixClass {
+    /// Letters and digits.
+    Alnum,
+    /// Letters.
+    Alpha,
+    /// Space and tab.
+    Blank,
+    /// Control bytes.
+    Cntrl,
+    /// Decimal digits.
+    Digit,
+    /// Visible bytes.
+    Graph,
+    /// Lower-case letters.
+    Lower,
+    /// Visible bytes and space.
+    Print,
+    /// Punctuation.
+    Punct,
+    /// Whitespace.
+    Space,
+    /// Upper-case letters.
+    Upper,
+    /// Hexadecimal digits.
+    Xdigit,
+}
+
+impl PosixClass {
+    /// The class a name spells, or `None` when the shell's ERE refused it.
+    fn parse(name: &[u8]) -> Option<Self> {
+        Some(match name {
+            b"alnum" => Self::Alnum,
+            b"alpha" => Self::Alpha,
+            b"blank" => Self::Blank,
+            b"cntrl" => Self::Cntrl,
+            b"digit" => Self::Digit,
+            b"graph" => Self::Graph,
+            b"lower" => Self::Lower,
+            b"print" => Self::Print,
+            b"punct" => Self::Punct,
+            b"space" => Self::Space,
+            b"upper" => Self::Upper,
+            b"xdigit" => Self::Xdigit,
+            _ => return None,
+        })
+    }
+
+    /// Whether the class holds one byte, as POSIX defines it in the C locale.
+    fn holds(self, b: u8) -> bool {
+        match self {
+            Self::Alnum => b.is_ascii_alphanumeric(),
+            Self::Alpha => b.is_ascii_alphabetic(),
+            Self::Blank => matches!(b, b' ' | b'\t'),
+            Self::Cntrl => b < 0x20 || b == 0x7f,
+            Self::Digit => b.is_ascii_digit(),
+            Self::Graph => (0x21..=0x7e).contains(&b),
+            Self::Lower => b.is_ascii_lowercase(),
+            Self::Print => (0x20..=0x7e).contains(&b),
+            Self::Punct => b.is_ascii_punctuation(),
+            Self::Space => matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'),
+            Self::Upper => b.is_ascii_uppercase(),
+            Self::Xdigit => b.is_ascii_hexdigit(),
+        }
+    }
 }
 
 /// A parsed regular expression: the shell's ERE over bytes, the subset a source glob reaches.
@@ -286,6 +357,7 @@ fn match_at(node: &Node, text: &[u8], at: usize, k: &mut dyn FnMut(usize) -> boo
             let hit = items.iter().any(|item| match item {
                 ClassItem::Byte(c) => *c == b,
                 ClassItem::Range(a, z) => *a <= b && b <= *z,
+                ClassItem::Posix(class) => class.holds(b),
             });
             (hit != *negated) && k(at + 1)
         }
@@ -440,6 +512,30 @@ impl Parser<'_> {
                 break;
             }
             first = false;
+            // a POSIX character class: `[:name:]` inside the expression; an unknown name is a
+            // pattern the shell's ERE refused, so it matches nothing here
+            if b == b'[' && self.text.get(self.at + 1) == Some(&b':') {
+                let start = self.at + 2;
+                let mut end = start;
+                while end + 1 < self.text.len()
+                    && !(self.text[end] == b':' && self.text[end + 1] == b']')
+                {
+                    end += 1;
+                }
+                if end + 1 >= self.text.len() {
+                    return Err(GlobError {
+                        what: "an unterminated character class".to_string(),
+                    });
+                }
+                let Some(class) = PosixClass::parse(&self.text[start..end]) else {
+                    return Err(GlobError {
+                        what: "an unknown character class".to_string(),
+                    });
+                };
+                self.at = end + 2;
+                items.push(ClassItem::Posix(class));
+                continue;
+            }
             let low = self.class_byte()?;
             if self.peek() == Some(b'-') && self.text.get(self.at + 1) != Some(&b']') {
                 self.at += 1;
@@ -554,5 +650,55 @@ mod tests {
         assert!(!source_matches(b"a", b"[a"));
         assert!(parse(b"[a").is_err());
         assert!(parse(b"(a").is_err());
+    }
+
+    #[test]
+    fn the_bracket_family_reads_negation_ranges_and_a_literal_close() {
+        assert!(source_matches(b"bin/a", b"bin/[a-c]"));
+        assert!(!source_matches(b"bin/z", b"bin/[a-c]"));
+        assert!(source_matches(b"bin/z", b"bin/[^a-c]"));
+        assert!(source_matches(b"bin/-", b"bin/[a-]"));
+        assert_eq!(to_regex(b"bin[]]"), b"^bin[]]$".to_vec());
+        assert_eq!(
+            parse(b"[]]"),
+            Ok(Node::Class {
+                negated: false,
+                items: vec![ClassItem::Byte(b']')]
+            })
+        );
+        assert!(matches_node(&parse(b"bin[]]").expect("tree"), b"bin]"));
+        assert!(source_matches(b"bin]", b"bin[]]"));
+        assert!(source_matches(b"bin/^", b"bin/[\\^]"));
+    }
+
+    #[test]
+    fn the_posix_classes_match_the_c_locale_bytes_the_shell_matched() {
+        assert!(source_matches(b"x/a", b"x/[[:alpha:]]"));
+        assert!(!source_matches(b"x/1", b"x/[[:alpha:]]"));
+        assert!(source_matches(b"x/1", b"x/[[:digit:]]"));
+        assert!(source_matches(b"x/A1", b"x/[[:alnum:]][[:xdigit:]]"));
+        assert!(source_matches(b"x/ ", b"x/[[:space:]]"));
+        assert!(source_matches(b"x/ ", b"x/[[:blank:]]"));
+        assert!(source_matches(b"x/!", b"x/[[:punct:]]"));
+        assert!(!source_matches(b"x/a", b"x/[[:punct:]]"));
+        assert!(source_matches(b"x/ab", b"x/[[:lower:]][[:lower:]]"));
+        assert!(source_matches(b"x/\x07", b"x/[[:cntrl:]]"));
+        assert!(source_matches(b"x/~", b"x/[[:graph:]]"));
+        assert!(source_matches(b"x/ ", b"x/[[:print:]]"));
+        assert!(source_matches(b"x/Z", b"x/[[:upper:]]"));
+        assert!(source_matches(b"x/9", b"x/[^[:alpha:]]"));
+        // the C locale's set is byte sized: a UTF-8 continuation byte is no alpha
+        assert!(!source_matches(
+            "x/é".as_bytes(),
+            b"x/[[:alpha:]][[:alpha:]]"
+        ));
+    }
+
+    #[test]
+    fn an_unknown_or_unterminated_class_matches_nothing_as_the_shell_died() {
+        assert!(!source_matches(b"a", b"[[:bogus:]]"));
+        assert!(parse(b"[[:bogus:]]").is_err());
+        assert!(!source_matches(b"a", b"[[:alpha:]"));
+        assert!(parse(b"[[:alpha:]").is_err());
     }
 }

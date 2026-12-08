@@ -130,7 +130,8 @@ describe('the docs module handler files on the unit points, in order on one work
   });
 
   it('RS4f [docs-module-r26, modules-r5] a failing nudge warns at its point and the task write lands', async () => {
-    const nudge = join(handlers, '.contexture/extensions/modules/docs/scripts/nudge');
+    // the nudge is the native program now, so the hook fails when that program is gone
+    const nudge = join(handlers, '.contexture/extensions/modules/docs/bin/docs');
     renameSync(nudge, `${nudge}.off`);
     try {
       const add = await unit(handlers, 'task', 'add', 'handlers-demo', 'warn-nudge', '--objective=Install the local toolchain');
