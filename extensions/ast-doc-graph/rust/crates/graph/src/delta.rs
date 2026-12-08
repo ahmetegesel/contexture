@@ -697,7 +697,20 @@ pub fn run_delta(request: DeltaRequest<'_>) -> Result<Option<DeltaOutcome>, Delt
     }
     let modified_count = dirty_ts.len() + dirty_docs.len() + removed.len();
     if modified_count == 0 {
-        return Ok(None);
+        let graph = request.graph;
+        return Ok(Some(DeltaOutcome {
+            total_edges: graph.edges.len(),
+            graph,
+            modified_files: Vec::new(),
+            updated_symbols: 0,
+            updated_docs: 0,
+            updated_rules: 0,
+            updated_pitfalls: 0,
+            new_edges: 0,
+            edge_kinds: BTreeMap::new(),
+            unitless: Vec::new(),
+            warnings,
+        }));
     }
 
     // Extract the dirty TypeScript files.

@@ -224,6 +224,7 @@ pub fn check_and_sync(request: &JitRequest<'_>) -> JitOutcome {
     let result = delta::run_delta(request_delta);
     let _ = fs::remove_dir_all(&mount);
     match result {
+        Ok(Some(answer)) if answer.modified_files.is_empty() => {}
         Ok(Some(answer)) => {
             if let Err(error) = store::write(&answer.graph, request.db) {
                 outcome.notices.push(inline_failure(2, &error.to_string()));

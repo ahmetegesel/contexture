@@ -343,6 +343,9 @@ fn delta_command(options: &Options) -> ExitCode {
     for warning in &delta.warnings {
         eprintln!("{warning}");
     }
+    if delta.modified_files.is_empty() {
+        return ExitCode::SUCCESS;
+    }
     if let Err(error) = write(&delta.graph, &db) {
         eprintln!("ast-doc-graph: {error}");
         return ExitCode::from(2);

@@ -290,6 +290,85 @@ fn a_bare_delta_removes_a_removed_doc_with_its_rules() {
     assert!(!after.indexed_files.contains_key("docs/workspace/alpha.md"));
 }
 
+#[test]
+fn a_named_file_the_graph_never_held_warns_and_changes_nothing() {
+    let dir = scratch("delta-named-unknown");
+    drawer(&dir);
+    write_source(&dir, "src/one.ts", "oneWork");
+    full(&dir, &[]);
+    let output = run(
+        &dir,
+        &["load", "--delta", "--root", ".", "docs/workspace/nope.md"],
+    );
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "Warning: target file not found, skipping: docs/workspace/nope.md\n"
+    );
+    let after = read(&store(&dir)).expect("the store");
+    assert_eq!(after.symbols.len(), 1);
+}
+
+#[test]
+fn no_reconcile_keeps_a_gone_file_and_an_old_unindexed_one_out() {
+    let dir = scratch("delta-no-reconcile");
+    drawer(&dir);
+    write_source(&dir, "src/one.ts", "oneWork");
+    fs::create_dir_all(dir.join("docs/workspace")).expect("create the docs folder");
+    fs::write(
+        dir.join("docs/workspace/alpha.md"),
+        "@doc structural alpha\n  repo: workspace\n  description: \"alpha probe\"\n  sources: [src/**]\n\n@contract\n  - rule: \"alpha holds\"\n    id: alpha-r1\n    evidence: \"oneWork\"\n",
+    )
+    .expect("write the alpha doc");
+    fs::write(
+        dir.join("docs/workspace/beta.md"),
+        "@doc structural beta\n  repo: workspace\n  description: \"beta probe\"\n  sources: [src/**]\n",
+    )
+    .expect("write the beta doc");
+    full(&dir, &[]);
+    fs::remove_file(dir.join("docs/workspace/beta.md")).expect("remove the beta doc");
+    let gamma = dir.join("docs/workspace/gamma.md");
+    fs::write(
+        &gamma,
+        "@doc structural gamma\n  repo: workspace\n  description: \"gamma probe\"\n  sources: [src/**]\n",
+    )
+    .expect("write the gamma doc");
+    fs::File::open(&gamma)
+        .expect("the gamma doc")
+        .set_modified(std::time::SystemTime::now() - Duration::from_secs(86_400))
+        .expect("set an old time");
+    let alpha = dir.join("docs/workspace/alpha.md");
+    fs::write(
+        &alpha,
+        "@doc structural alpha\n  repo: workspace\n  description: \"alpha probe\"\n  sources: [src/**]\n\n@contract\n  - rule: \"alpha holds\"\n    id: alpha-r1\n    evidence: \"oneWork\"\n  - rule: \"alpha also holds\"\n    id: alpha-r2\n    evidence: \"oneWork\"\n",
+    )
+    .expect("edit the alpha doc");
+    past_store(&alpha, &dir);
+    let output = run(&dir, &["load", "--delta", "--root", ".", "--no-reconcile"]);
+    assert!(
+        output.status.success(),
+        "delta: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let after = read(&store(&dir)).expect("the delta store");
+    let mut ids = after
+        .docs
+        .iter()
+        .map(|doc| doc.id.as_str())
+        .collect::<Vec<_>>();
+    ids.sort();
+    assert_eq!(ids, vec!["doc:workspace:alpha", "doc:workspace:beta"]);
+    assert_eq!(
+        after
+            .rules
+            .iter()
+            .filter(|rule| rule.doc_id == "doc:workspace:alpha")
+            .count(),
+        2
+    );
+    assert!(!after.indexed_files.contains_key("docs/workspace/gamma.md"));
+}
+
 #[cfg(unix)]
 fn stub_ctx(dir: &Path, doc_text: &str) -> (PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;
