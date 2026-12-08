@@ -369,9 +369,10 @@ fn constructor_calls_belong_to_the_class_and_call_targets_follow_the_oracle() {
     );
 }
 
-/// The fixture list and the reference must name the same files, so a fixture
-/// added without a golden (or the reverse) reads red instead of passing by
-/// omission.
+/// The fixture list, the fixture folder, and the reference must name the same
+/// files, so a fixture added without a golden (or the reverse) reads red
+/// instead of passing by omission. A fixture that emits no rows still has to
+/// be listed, since the reference check alone cannot see it.
 #[test]
 fn every_fixture_and_reference_row_names_a_listed_file() {
     let files = graph::read_file_list(&root().join("files.txt")).expect("the fixture list");
@@ -379,6 +380,14 @@ fn every_fixture_and_reference_row_names_a_listed_file() {
         .iter()
         .cloned()
         .collect::<std::collections::BTreeSet<_>>();
+    for entry in std::fs::read_dir(root()).expect("the fixture folder") {
+        let entry = entry.expect("a fixture entry");
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if path.is_file() && (name.ends_with(".ts") || name.ends_with(".tsx")) {
+            assert!(listed.contains(&name), "{name} is not in files.txt");
+        }
+    }
     let reference = reference();
     for symbol in &reference.symbols {
         assert!(
