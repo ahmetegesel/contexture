@@ -17,6 +17,11 @@ const B: f64 = 0.75;
 /// instead of zero, so the term still contributes its frequency.
 const IDF_FLOOR: f64 = 1e-6;
 
+/// The FTS5 query keywords. Only the uppercase spellings are operators: a
+/// cleaned term that is exactly one of these makes the shell's prefix query a
+/// syntax error, so the shell answers from the whole-query phrase fallback.
+const OPERATOR_TERMS: [&str; 3] = ["AND", "OR", "NOT"];
+
 /// One documentation-side search hit, the shell's fts_docs row.
 #[derive(Debug)]
 pub struct SearchDocHit {
@@ -149,8 +154,11 @@ fn doc_rows(graph: &Graph) -> Vec<DocRow> {
 
 /// The docs-side query phrases: each whitespace-separated term is cleaned to
 /// letters, digits and underscores, tokenized, and its last token is a prefix.
-fn doc_phrases(query: &str) -> Vec<Phrase> {
+/// The second value is true when a cleaned term is exactly an FTS5 query
+/// keyword, which makes the shell's prefix query a syntax error.
+fn doc_phrases(query: &str) -> (Vec<Phrase>, bool) {
     let mut phrases = Vec::new();
+    let mut operator = false;
     for term in query.split_whitespace() {
         let clean = term
             .chars()
@@ -158,6 +166,9 @@ fn doc_phrases(query: &str) -> Vec<Phrase> {
             .collect::<String>();
         if clean.is_empty() {
             continue;
+        }
+        if OPERATOR_TERMS.contains(&clean.as_str()) {
+            operator = true;
         }
         let terms = text::tokenize(&clean)
             .into_iter()
@@ -171,7 +182,7 @@ fn doc_phrases(query: &str) -> Vec<Phrase> {
             prefix_last: true,
         });
     }
-    phrases
+    (phrases, operator)
 }
 
 /// The phrase fallback: the whole query, tokenized, as one exact phrase.
@@ -235,11 +246,21 @@ fn search_docs(graph: &Graph, query: &str) -> Vec<SearchDocHit> {
     if rows.is_empty() {
         return Vec::new();
     }
-    let mut phrases = doc_phrases(query);
+    let (mut phrases, operator) = doc_phrases(query);
     if phrases.is_empty() {
         return Vec::new();
     }
-    let mut matched = rows_match(&rows, &phrases);
+    // A term that is exactly AND, OR or NOT makes the shell's prefix query a
+    // syntax error, so its docs scan yields nothing and the phrase fallback
+    // answers; skip the prefix scan. An operator token inside a longer term
+    // (`x_AND_y`) is a valid FTS5 operator query the shell runs, and the port
+    // treats it as a phrase; no case exercises it and the search takes terms,
+    // not query syntax.
+    let mut matched = if operator {
+        Vec::new()
+    } else {
+        rows_match(&rows, &phrases)
+    };
     if matched.is_empty() {
         let Some(phrase) = doc_fallback_phrase(query) else {
             return Vec::new();
@@ -288,81 +309,142 @@ fn clean_text(value: &str) -> String {
     value.replace(['\n', '\t'], " ")
 }
 
+/// One column's best window: its index, the instance count in the window, the
+/// column's tokens and the phrase instance spans.
+struct BestColumn {
+    index: usize,
+    hits: usize,
+    tokens: Vec<Token>,
+    spans: Vec<(usize, usize)>,
+}
+
 /// The shell's `snippet(fts_docs, -1, '<<', '>>', '...', 12)`: the column with
-/// the most phrase hits in its best window, a window of at most twelve tokens,
-/// and the matched tokens marked.
+/// the most phrase instances in its best window, a window of at most twelve
+/// tokens, and each matched phrase instance marked as one span, as FTS5 marked
+/// the bytes from its first token's start to its last token's end.
+///
+/// The window itself is the earliest best window; FTS5's placement heuristic
+/// differs for a column longer than the window, which the phase 4 review named
+/// (see the report's FINDINGS).
 fn snippet(row: &DocRow, phrases: &[Phrase]) -> String {
     const WINDOW: usize = 12;
     let columns = row.columns();
-    let mut best: Option<(usize, usize, Vec<Token>, Vec<usize>)> = None;
+    let mut best: Option<BestColumn> = None;
     for (index, column) in columns.iter().enumerate() {
         let tokens = text::tokenize(column);
-        let mut marked = std::collections::BTreeSet::new();
-        for phrase in phrases {
-            for start in text::phrase_starts(&tokens, phrase) {
-                for offset in 0..phrase.terms.len() {
-                    marked.insert(start + offset);
-                }
-            }
-        }
-        if marked.is_empty() {
+        let spans = span_instances(&tokens, phrases);
+        if spans.is_empty() {
             continue;
         }
-        let marked = marked.into_iter().collect::<Vec<_>>();
-        let (start, end) = best_window(tokens.len(), &marked, WINDOW);
-        let hits = marked
+        let starts = spans.iter().map(|(start, _)| *start).collect::<Vec<_>>();
+        let (start, end) = best_window(tokens.len(), &starts, WINDOW);
+        let hits = starts
             .iter()
             .filter(|position| **position >= start && **position < end)
             .count();
-        let better = match &best {
-            None => true,
-            Some((_, best_hits, _, _)) => hits > *best_hits,
-        };
-        if better {
-            best = Some((index, hits, tokens, marked));
+        if best.as_ref().is_none_or(|current| hits > current.hits) {
+            best = Some(BestColumn {
+                index,
+                hits,
+                tokens,
+                spans,
+            });
         }
     }
-    let Some((index, _, tokens, marked)) = best else {
+    let Some(BestColumn {
+        index,
+        tokens,
+        spans,
+        ..
+    }) = best
+    else {
         return String::new();
     };
     let text = columns[index];
-    let (start, end) = best_window(tokens.len(), &marked, WINDOW);
+    let starts = spans.iter().map(|(start, _)| *start).collect::<Vec<_>>();
+    let (start, end) = best_window(tokens.len(), &starts, WINDOW);
+    let mut parts = Vec::new();
+    for (span_start, span_end) in spans {
+        if span_end < start || span_start >= end {
+            continue;
+        }
+        parts.push((span_start.max(start), span_end.min(end - 1)));
+    }
+    parts.sort_by_key(|(from, to)| (*from, *to));
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (from, to) in parts {
+        match merged.last_mut() {
+            Some((_, last_to)) if from <= *last_to => *last_to = (*last_to).max(to),
+            _ => merged.push((from, to)),
+        }
+    }
+    let mut owner: Vec<Option<usize>> = vec![None; end - start];
+    for (id, (from, to)) in merged.iter().enumerate() {
+        for position in *from..=*to {
+            owner[position - start] = Some(id);
+        }
+    }
     let mut out = String::new();
     if start > 0 {
         out.push_str("...");
     }
-    for position in start..end {
-        let token = &tokens[position];
+    let mut position = start;
+    while position < end {
         if position > start {
-            out.push_str(&text[tokens[position - 1].end..token.start]);
+            out.push_str(&text[tokens[position - 1].end..tokens[position].start]);
         }
-        if marked.binary_search(&position).is_ok() {
-            out.push_str("<<");
-            out.push_str(&text[token.start..token.end]);
-            out.push_str(">>");
-        } else {
-            out.push_str(&text[token.start..token.end]);
-        }
-        if position + 1 == end && end == tokens.len() {
-            out.push_str(&text[token.end..]);
+        match owner[position - start] {
+            Some(id) => {
+                let (_, to) = merged[id];
+                out.push_str("<<");
+                out.push_str(&text[tokens[position].start..tokens[to].end]);
+                out.push_str(">>");
+                position = to + 1;
+            }
+            None => {
+                out.push_str(&text[tokens[position].start..tokens[position].end]);
+                position += 1;
+            }
         }
     }
-    if end < tokens.len() {
+    if end == tokens.len() {
+        out.push_str(&text[tokens[end - 1].end..]);
+    } else {
         out.push_str("...");
     }
     out
 }
 
-/// The twelve-token window with the most marked tokens; the earliest window
+/// Every phrase instance as a token range, overlapping instances merged so a
+/// token is marked once; separate instances stay separate.
+fn span_instances(tokens: &[Token], phrases: &[Phrase]) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    for phrase in phrases {
+        for start in text::phrase_starts(tokens, phrase) {
+            spans.push((start, start + phrase.terms.len() - 1));
+        }
+    }
+    spans.sort_by_key(|(start, end)| (*start, *end));
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in spans {
+        match merged.last_mut() {
+            Some((_, last_end)) if start <= *last_end => *last_end = (*last_end).max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    merged
+}
+
+/// The twelve-token window with the most instance starts; the earliest window
 /// wins a tie, and a shorter text is taken whole.
-fn best_window(len: usize, marked: &[usize], window: usize) -> (usize, usize) {
+fn best_window(len: usize, starts: &[usize], window: usize) -> (usize, usize) {
     if len <= window {
         return (0, len);
     }
     let mut best_start = 0;
     let mut best_hits = 0;
     for start in 0..=len - window {
-        let hits = marked
+        let hits = starts
             .iter()
             .filter(|position| **position >= start && **position < start + window)
             .count();
@@ -623,5 +705,40 @@ mod tests {
         assert_eq!(hits.docs.len(), 2);
         assert_eq!(hits.docs[0].entity_type, "doc");
         assert_eq!(hits.docs[1].entity_type, "rule");
+    }
+
+    #[test]
+    fn an_operator_term_answers_from_the_whole_query_phrase() {
+        let mut graph = doc_graph();
+        graph.rules.clear();
+        graph.docs[0].summary = "Validation and pricing happen once".to_string();
+        // The shell's prefix query `validation* AND* pricing*` is an FTS5
+        // syntax error, so it answers from `"validation AND pricing"`; the
+        // whole phrase is one highlighted span, as FTS5 marked it.
+        let hits = search(&graph, "validation AND pricing");
+        assert_eq!(hits.docs.len(), 1);
+        assert_eq!(hits.docs[0].entity_id, "doc:demo");
+        assert_eq!(
+            hits.docs[0].snippet,
+            "<<Validation and pricing>> happen once".to_string()
+        );
+        // Without the operator rule the prefix scan would match and mark the
+        // three tokens apart.
+        let plain = search(&graph, "validation and pricing");
+        assert_eq!(plain.docs.len(), 1);
+        assert_ne!(plain.docs[0].snippet, hits.docs[0].snippet);
+    }
+
+    #[test]
+    fn a_long_summary_takes_the_earliest_best_twelve_token_window() {
+        let mut graph = doc_graph();
+        graph.rules.clear();
+        graph.docs[0].summary = "alpha b c d e f g h i j k l m n alpha p q r s t".to_string();
+        let hits = search(&graph, "alpha");
+        assert_eq!(hits.docs.len(), 1);
+        assert_eq!(
+            hits.docs[0].snippet,
+            "<<alpha>> b c d e f g h i j k l...".to_string()
+        );
     }
 }

@@ -1,0 +1,25 @@
+@search_results (query: "query")
+
+@doc_matches
+  none
+
+@symbol_matches
+  Query (interface, extensions/docs-discipline/tests/support/engines.ts:23)
+  query (function, extensions/docs-discipline/tests/support/engines.ts:34)
+    SIGNATURE: (dir: string, q: Query, files: readonly string[] = docFiles(dir, q.repo || undefined)) => Promise<Run>
+  graphQuery (function, extensions/ast-doc-graph/tests/support/graph.ts:35)
+    SIGNATURE: (cwd: string, db: string, ...args: string[]) => Promise<Run>
+  query (function, extensions/ast-doc-graph/tests/integration/recorded-root.test.ts:47)
+    SIGNATURE: (cwd: string, db: string, ...args: string[])
+  queryCtx (function, extensions/ast-doc-graph/tests/integration/docs-root.test.ts:55)
+    SIGNATURE: (repo: string, ...args: string[]) => Promise<Run>
+  ranks (function, extensions/ast-doc-graph/tests/unit/query-cli.test.ts:9)
+    SIGNATURE: (out: string) => string[]
+  CASES (constant, extensions/docs-discipline/tests/unit/query-engine.test.ts:19)
+    SIGNATURE: [string, Query][]
+  corpus (variable, extensions/docs-discipline/tests/unit/query-engine.test.ts:10)
+    SIGNATURE: string
+  engine (variable, extensions/docs-discipline/tests/unit/query-engine.test.ts:11)
+    SIGNATURE: string
+  owners (variable, extensions/docs-discipline/tests/unit/query-engine.test.ts:12)
+    SIGNATURE: string

@@ -1,0 +1,23 @@
+@search_results (query: "index")
+
+@doc_matches
+  none
+
+@symbol_matches
+  astDocIndex (function, extensions/ast-doc-graph/tests/support/graph.ts:75)
+    SIGNATURE: (repo: string, args: readonly string[] = [], { cwd = repo, env = {}, module = MODULE }: IndexOptions = {}) => Promise<Run>
+  IndexOptions (interface, extensions/ast-doc-graph/tests/support/graph.ts:69)
+  indexed (function, extensions/ast-doc-graph/tests/integration/docs-root.test.ts:48)
+    SIGNATURE: (repo: string, ...args: string[]) => Promise<string>
+  IndexedFileRecord (interface, extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts:65)
+  indexed (function, extensions/ast-doc-graph/tests/integration/recorded-root.test.ts:53)
+    SIGNATURE: (repo: string, args: string[]) => Promise<void>
+  indexed (function, extensions/ast-doc-graph/tests/integration/removed-files.test.ts:52)
+    SIGNATURE: (repo: string, args: string[] = ['--clean']) => Promise<void>
+  main (function, extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts:446)
+    SIGNATURE: () => Promise<void>
+  docsRoot (variable, extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts:127)
+  fileKind (function, extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts:182)
+    SIGNATURE: (file: string) => string | null
+  lastById (function, extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/loader/index-graph.ts:255)
+    SIGNATURE: (rows: T[]) => T[]

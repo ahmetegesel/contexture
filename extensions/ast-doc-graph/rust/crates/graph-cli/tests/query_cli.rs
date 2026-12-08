@@ -13,17 +13,28 @@ use std::process::Command;
 
 const MINI_CASES: &[(&str, &[&str])] = &[
     ("symbol-priceCart", &["symbol", "priceCart"]),
+    ("symbol-roundTotal", &["symbol", "roundTotal"]),
     ("symbol-missing", &["symbol", "no-such-symbol"]),
     ("callers-priceCart-d5", &["callers", "priceCart"]),
     (
         "callers-priceCart-d1",
         &["callers", "priceCart", "--depth", "1"],
     ),
+    (
+        "callers-priceCart-d2",
+        &["callers", "priceCart", "--depth", "2"],
+    ),
+    ("callers-missing", &["callers", "no-such-symbol"]),
     ("callees-priceCart-d5", &["callees", "priceCart"]),
+    (
+        "callees-priceCart-d1",
+        &["callees", "priceCart", "--depth", "1"],
+    ),
     (
         "callees-priceCart-d2",
         &["callees", "priceCart", "--depth=2"],
     ),
+    ("callees-roundTotal", &["callees", "roundTotal"]),
     ("rules-priceCart", &["rules", "priceCart"]),
     ("rules-save", &["rules", "save"]),
     ("pitfalls-priceCart", &["pitfalls", "priceCart"]),
@@ -31,8 +42,15 @@ const MINI_CASES: &[(&str, &[&str])] = &[
     ("stats", &["stats"]),
     ("search-cart", &["search", "cart"]),
     ("search-rounded-total", &["search", "rounded total"]),
-    ("search-price", &["search", "price"]),
+    ("search-validated", &["search", "validated"]),
+    ("search-pricing", &["search", "pricing"]),
+    ("search-rounding-bound", &["search", "rounding bound"]),
     ("search-cart-items", &["search", "cart items"]),
+    ("search-checkout", &["search", "checkout"]),
+    ("search-price", &["search", "price"]),
+    // The review's case: an uppercase operator term, the shell's syntax-error
+    // path into the whole-query phrase and its one-span snippet.
+    ("search-operator-add", &["search", "validation AND pricing"]),
 ];
 
 const CORPUS_CASES: &[(&str, &[&str])] = &[
@@ -44,11 +62,19 @@ const CORPUS_CASES: &[(&str, &[&str])] = &[
         "callers-parseDocMarkdown-d5",
         &["callers", "parseDocMarkdown"],
     ),
+    (
+        "callers-parseDocMarkdown-d1",
+        &["callers", "parseDocMarkdown", "--depth", "1"],
+    ),
     ("callees-main-d1", &["callees", "main", "--depth", "1"]),
+    ("callees-main-d2", &["callees", "main", "--depth", "2"]),
     ("rules-main", &["rules", "main"]),
     ("pitfalls-main", &["pitfalls", "main"]),
     ("search-graph", &["search", "graph"]),
+    ("search-load", &["search", "load"]),
     ("search-parser", &["search", "parser"]),
+    ("search-index", &["search", "index"]),
+    ("search-query", &["search", "query"]),
 ];
 
 fn repository_root() -> PathBuf {
@@ -293,6 +319,36 @@ fn a_bad_depth_refuses_before_any_store_is_read() {
         String::from_utf8_lossy(&db.stderr),
         "Error: --db requires a path argument\n"
     );
+}
+
+#[test]
+fn a_depth_past_usize_is_a_positive_integer_and_echoes_its_text() {
+    let dir = scratch("huge-depth");
+    let store = mini_store(&dir);
+    let depth = "99999999999999999999";
+    let output = run(
+        &dir,
+        &[
+            "query",
+            "callers",
+            "priceCart",
+            "--depth",
+            depth,
+            "--db",
+            store.to_str().expect("a utf8 store path"),
+            "--no-sync",
+        ],
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let golden = fs::read_to_string(fixtures().join("mini/callers-priceCart-d5.out"))
+        .expect("read the depth-five golden")
+        .replace("(depth: 5)", &format!("(depth: {depth})"));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), golden);
 }
 
 #[test]

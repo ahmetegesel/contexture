@@ -53,6 +53,7 @@ struct Options {
     target: Option<String>,
     db: Option<PathBuf>,
     depth: usize,
+    depth_label: String,
 }
 
 /// Run the `query` verb with the words after it.
@@ -106,7 +107,7 @@ pub fn run(args: &[String]) -> ExitCode {
             }
             match symbol(&graph, target, options.depth) {
                 Some(answer) => {
-                    print!("{}", render_symbol(&answer, options.depth));
+                    print!("{}", render_symbol(&answer, &options.depth_label));
                     ExitCode::SUCCESS
                 }
                 None => {
@@ -123,7 +124,7 @@ pub fn run(args: &[String]) -> ExitCode {
             let answer = callers(&graph, target, options.depth);
             print!(
                 "{}",
-                render_traversal(&answer.target, &answer.calls, options.depth, true)
+                render_traversal(&answer.target, &answer.calls, &options.depth_label, true)
             );
             ExitCode::SUCCESS
         }
@@ -134,7 +135,7 @@ pub fn run(args: &[String]) -> ExitCode {
             let answer = callees(&graph, target, options.depth);
             print!(
                 "{}",
-                render_traversal(&answer.target, &answer.calls, options.depth, false)
+                render_traversal(&answer.target, &answer.calls, &options.depth_label, false)
             );
             ExitCode::SUCCESS
         }
@@ -188,6 +189,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         target: None,
         db: None,
         depth: DEFAULT_DEPTH,
+        depth_label: DEFAULT_DEPTH.to_string(),
     };
     let mut index = 0;
     while index < args.len() {
@@ -207,6 +209,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         }
         if let Some(value) = arg.strip_prefix("--depth=") {
             options.depth = parse_depth(value)?;
+            options.depth_label = value.to_string();
             index += 1;
             continue;
         }
@@ -215,6 +218,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 return Err("--depth requires an integer argument".to_string());
             };
             options.depth = parse_depth(value)?;
+            options.depth_label = value.clone();
             index += 2;
             continue;
         }
@@ -234,6 +238,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
+/// Parse the shell's depth grammar: a positive integer with no leading zero.
+/// The shell accepts any number of digits; a value past `usize` bounds the walk
+/// at the largest depth and keeps its text for the heading.
 fn parse_depth(value: &str) -> Result<usize, String> {
     let valid = !value.is_empty()
         && value
@@ -244,16 +251,14 @@ fn parse_depth(value: &str) -> Result<usize, String> {
     if !valid {
         return Err("--depth must be a positive integer.".to_string());
     }
-    value
-        .parse::<usize>()
-        .map_err(|_| "--depth must be a positive integer.".to_string())
+    Ok(value.parse::<usize>().unwrap_or(usize::MAX))
 }
 
 fn clean(value: &str) -> String {
     value.replace(['\n', '\t'], " ")
 }
 
-fn render_symbol(answer: &graph::SymbolAnswer<'_>, depth: usize) -> String {
+fn render_symbol(answer: &graph::SymbolAnswer<'_>, depth: &str) -> String {
     let symbol = answer.symbol;
     let mut out = String::new();
     let _ = writeln!(out, "@symbol {}", symbol.qname);
@@ -350,7 +355,7 @@ fn render_calls(out: &mut String, calls: &[graph::Call]) {
     }
 }
 
-fn render_traversal(target: &str, calls: &[graph::Call], depth: usize, upstream: bool) -> String {
+fn render_traversal(target: &str, calls: &[graph::Call], depth: &str, upstream: bool) -> String {
     let mut out = String::new();
     let heading = if upstream { "@callers" } else { "@callees" };
     let _ = writeln!(out, "{heading} {target} (depth: {depth})");
