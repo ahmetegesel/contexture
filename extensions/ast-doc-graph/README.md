@@ -57,11 +57,13 @@ keep or delete answer covers only the installed files' record.
 
 The graph is one derived, versioned JSON file at
 `<repo-root>/.contexture/cache/ast-doc-graph/graph.json`, overridden by `$GRAPH_DB`
-or `--db`. The format is `graph/1`; added optional fields keep the number, and
-a store whose format is not `graph/1` refuses, naming the store and the number.
-The old sqlite `graph.db` is ignored and rebuilt, never converted: run one full
-index after updating. The store is always rebuildable from the sources and the
-docs corpus; adding it to `.gitignore` is the recommended posture.
+or `--db` (an empty value falls back). The format is `graph/1`; added optional
+fields keep the number, and a store whose format is not `graph/1` refuses,
+naming the store and the number. The old sqlite `graph.db` is ignored, never
+converted or removed: one full index builds the new store beside it, and you
+delete the old file when the new store is proven. The store is always
+rebuildable from the sources and the docs corpus, and adding it to `.gitignore`
+is the recommended posture.
 
 ## index
 
@@ -174,8 +176,9 @@ checks.
   corpus indexes. A doc with no parseable unit leaves no row.
 - Windows: the six triples include x86_64 and aarch64 msvc. The binary folds
   path separators to `/` in the store, reads LF and CRLF alike, and replaces
-  the store with `MoveFileExW`; the extension's own Windows rows are proven on
-  the hosted runners, and the shell extensions' Windows scope does not apply
+  the store with `MoveFileExW`; both msvc target checks compile and lint the
+  binary here, while the extension's Windows runtime rows and the six archives
+  are the release's proof; the shell extensions' Windows scope does not apply
   because this extension's runtime is the binary.
 - The live workspace's drawer is not installed to by this extension's tests;
   a scratch workspace proves the install.
