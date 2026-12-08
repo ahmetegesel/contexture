@@ -112,11 +112,9 @@ async function helpForms(sb: string): Promise<{ checked: string[][]; own: string
       }
     }
   }
-  // ctx init on Windows is the Windows workspace follow-up after v0.91.0: its help refuses there, so the scan
-  // leaves its forms to the POSIX rows instead of reading that known gap as a leak.
-  const visible = (forms: string[][]): string[][] =>
-    process.platform === 'win32' ? forms.filter((f) => f[0] !== 'init') : forms;
-  return { checked: visible(checked), own: visible(own) };
+  // ctx init answers its help on every host now, so its forms join the scan; ctx migrate's
+  // format 0 arm is the remaining Windows follow-up after v0.91.0.
+  return { checked, own };
 }
 
 interface HelpScan {

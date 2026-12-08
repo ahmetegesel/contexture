@@ -192,19 +192,40 @@ pub(crate) fn disarm() {
     {}
 }
 
-/// The console control handler: a close, interrupt or break removes the stage and exits 130.
+/// The console control handler: a close, interrupt or break removes the stage within the console's
+/// close budget and exits 130. A stage too large to remove inside the budget is cut short and leaves
+/// what it did not reach, which the next init's dead-stage sweep clears.
 #[cfg(windows)]
 unsafe extern "system" fn handler(ctrl: u32) -> i32 {
     use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_C_EVENT};
     if ctrl == CTRL_C_EVENT || ctrl == CTRL_BREAK_EVENT || ctrl == CTRL_CLOSE_EVENT {
         if let Ok(held) = STAGE.lock() {
             if let Some(p) = held.as_ref() {
-                let _ = ctx_storage::sys::remove_tree(p);
+                // the system gives a close handler about five seconds; four leaves room to exit 130
+                remove_within(p, std::time::Duration::from_secs(4));
             }
         }
         ctx_storage::sys::exit_now(130);
     }
     0
+}
+
+/// Removes a stage within a budget, so the handler exits 130 before the system ends it: the removal
+/// runs on its own thread and the handler waits at most the budget for it. A thread the system
+/// refuses leaves the stage for the next init's sweep and still exits at the budget.
+#[cfg(windows)]
+fn remove_within(p: &[u8], budget: std::time::Duration) {
+    let stage = p.to_vec();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("ctx-init-cleanup".to_string())
+        .spawn(move || {
+            let _ = ctx_storage::sys::remove_tree(&stage);
+            let _ = tx.send(());
+        });
+    if spawned.is_ok() {
+        let _ = rx.recv_timeout(budget);
+    }
 }
 
 #[cfg(test)]
@@ -235,5 +256,17 @@ mod tests {
     fn the_handler_arms_and_clears() {
         install(b"/ctx-stage-with-no-workspace");
         disarm();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_bounded_cleanup_removes_a_stage() {
+        let at = std::env::temp_dir().join(format!("ctx-console-{}-stage", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(at.join("drawer/laws")).expect("the stage is creatable");
+        std::fs::write(at.join("drawer/laws/core.md"), b"x\n").expect("the file is writable");
+        let bytes = ctx_storage::sys::os_bytes(at.as_os_str());
+        super::remove_within(&bytes, std::time::Duration::from_secs(4));
+        assert!(!at.exists(), "the bounded cleanup removes the stage");
     }
 }

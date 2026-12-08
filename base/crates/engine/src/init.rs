@@ -1,20 +1,21 @@
 //! ctx init: the fresh-workspace initializer. It previews the workspace and pauses before any
 //! write, then writes the machine loader (preserving or replacing an existing AGENTS.md by its
-//! disposition), the drawer's core law source and builtin modules, the one absolute runtime link
-//! to the machine binary and the seven storage and unit data entries that follow it through
-//! relative links, the configuration with the record format and the official catalog, the
-//! onboarding text, and the LF block; it composes the law layer and installs the chosen
-//! extensions from the catalogs. A failed run leaves no half workspace: the whole workspace is
-//! built in a stage under the drawer's scratch and lands only after compose and every selected
-//! extension finish.
+//! disposition), the drawer's core law source and builtin modules, the runtime anchor to the
+//! machine binary (one absolute link under unix, one copied runtime.exe with hard links under
+//! Windows) and the seven storage and unit data entries that follow it, the configuration with the
+//! record format and the official catalog, the onboarding text, and the LF block; it composes the
+//! law layer and installs the chosen extensions from the catalogs. A failed run leaves no half
+//! workspace: the whole workspace is built in a stage under the drawer's scratch and lands only
+//! after compose and every selected extension finish; a kill mid-landing is settled by the next
+//! init from the landing note the commit writes first.
 
 mod payload;
 
 use std::ffi::OsString;
 
 use ctx_storage::sys::{
-    copy_tree, dirname, enter, is_dir, is_file, is_reparse, long_path_refusal, mkdir_p, names,
-    os_bytes, path_of, q, remove_tree, searchable, writable,
+    alive, copy_tree, dirname, enter, is_dir, is_file, is_reparse, long_path_refusal, mkdir_p,
+    names, os_bytes, path_of, q, remove_tree, searchable, writable,
 };
 
 use crate::anchor;
@@ -235,6 +236,48 @@ fn already(target: &[u8], format: &[u8]) -> i32 {
     )
 }
 
+/// A drawer with a configuration but no record.format and no runtime copy: the lookup reads it as
+/// format 1, and the AMEND verdict calls it current, so init says so instead of sending it to
+/// ctx migrate.
+fn current(target: &[u8]) -> i32 {
+    line(
+        1,
+        b"ERR_ENTITY_EXISTS",
+        &q(&[
+            b"this workspace already holds a current contexture drawer at ",
+            target,
+            b" (no record.format; a current drawer needs none); nothing for ctx init to set up",
+        ]),
+    )
+}
+
+/// A record.format value that is not a number: ctx migrate refuses it as malformed, so the fresh
+/// workspace guard does too, rather than reading it as the shell era.
+fn malformed(target: &[u8], value: &[u8]) -> i32 {
+    line(
+        1,
+        b"ERR_INVALID_ARGUMENT",
+        &q(&[
+            b"this workspace holds a malformed record.format '",
+            value,
+            b"' at ",
+            target,
+            b" (a record format is a number); set it in .contexture/config or initialize a fresh workspace, then retry",
+        ]),
+    )
+}
+
+/// Whether the drawer carries a runtime copy or a shell-era core folder, which makes a configuration
+/// without record.format the shell era rather than a current drawer.
+fn runtime_copies(dot: &[u8]) -> bool {
+    [&b"ctx"[..], &b"ctx.exe"[..]]
+        .iter()
+        .any(|n| present(&q(&[dot, b"/", n])))
+        || [&b"laws"[..], &b"storage"[..], &b"extensions"[..]]
+            .iter()
+            .any(|n| present(&q(&[dot, b"/", n])))
+}
+
 /// The nearest ancestor (never the target) holding the drawer's configuration file, below the
 /// ceiling, through the shared drawer walk.
 fn enclosing(target: &[u8]) -> Option<Vec<u8>> {
@@ -278,21 +321,16 @@ fn own_state(target: &[u8]) -> Option<i32> {
         };
         return Some(match format {
             Some(v) => match integer(&v) {
-                Some(0) | None => shell_era(target),
+                Some(0) => shell_era(target),
                 Some(_) => already(target, &v),
+                None => malformed(target, &v),
             },
-            None => shell_era(target),
+            None if runtime_copies(&dot) => shell_era(target),
+            None => current(target),
         });
     }
-    for placed in [&b"/ctx"[..], &b"/ctx.exe"[..]] {
-        if present(&q(&[&dot, placed])) {
-            return Some(shell_era(target));
-        }
-    }
-    for entry in [&b"laws"[..], &b"storage"[..], &b"extensions"[..]] {
-        if present(&q(&[&dot, b"/", entry])) {
-            return Some(shell_era(target));
-        }
+    if runtime_copies(&dot) {
+        return Some(shell_era(target));
     }
     let tmp = q(&[&dot, b"/tmp"]);
     if present(&tmp) && (is_reparse(&tmp) || !is_dir(&tmp)) {
@@ -393,7 +431,10 @@ fn ext_line(opts: &Opts) -> Vec<u8> {
             l
         }
         None if opts.non_interactive => b"extensions: none (--non-interactive)\n".to_vec(),
-        None => b"extensions: interactive prompt (core only without a terminal)\n".to_vec(),
+        None => {
+            b"extensions: interactive prompt (local catalog only; core only without a terminal)\n"
+                .to_vec()
+        }
     }
 }
 
@@ -482,6 +523,9 @@ fn menu(tty: &mut console::Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
     let names = catalog_names(drawer);
     if names.is_empty() {
         put(To::Out, b"\nNo local catalog extensions are staged; after init, ctx extension search lists the catalogs and ctx extension install installs a name.\n");
+        if cfg!(windows) {
+            put(To::Out, b"On Windows the menu reads the local .contexture/catalog folder only, so a fresh workspace installs core; the shipped shell extensions are out of scope on Windows, and a native or no-code extension is added after init on the human's go.\n");
+        }
         return Vec::new();
     }
     put(To::Out, b"\nCore is ready now: unit memory, subagent lanes, workflow rhythms, the store, and command compaction need no install.\nOptional extensions add project capabilities; pick below or press Enter for core only.\n\n");
@@ -705,7 +749,165 @@ fn restore(path: &[u8], saved: &Option<(Vec<u8>, std::fs::Permissions)>) {
     }
 }
 
-/// Lands the stage on the target. Every moved entry is tracked so a failure puts the target back.
+/// The landing note a commit writes before its first rename: the stage that holds the pre-state,
+/// the drawer entries the commit moves, and the target files it overwrites. A run killed mid
+/// landing leaves the note and the stage; the next init settles the landing from them and sweeps a
+/// dead stage.
+fn note_at(target: &[u8], pid: u32) -> Vec<u8> {
+    q(&[
+        target,
+        b"/.contexture/tmp/init.",
+        pid.to_string().as_bytes(),
+        b".landed",
+    ])
+}
+
+/// The stage's base name, the note's pointer back to it.
+fn stage_base(stage: &Stage) -> Vec<u8> {
+    match stage.root.iter().rposition(|&c| c == b'/') {
+        Some(i) => stage.root[i + 1..].to_vec(),
+        None => stage.root.clone(),
+    }
+}
+
+/// Writes and syncs the landing note, the commit's marker before any move.
+fn write_note(stage: &Stage, target: &[u8], moved: &[Vec<u8>], touched: &[&[u8]]) -> bool {
+    use std::io::Write;
+    let mut b = q(&[b"stage: ", &stage_base(stage), b"\n"]);
+    for n in moved {
+        b.extend_from_slice(&q(&[b"moved: ", n.as_slice(), b"\n"]));
+    }
+    for n in touched {
+        b.extend_from_slice(&q(&[b"touched: ", n, b"\n"]));
+    }
+    let Ok(mut f) = std::fs::File::create(path_of(&note_at(target, std::process::id()))) else {
+        return false;
+    };
+    f.write_all(&b).is_ok() && f.sync_all().is_ok()
+}
+
+fn digits(v: &[u8]) -> Option<u32> {
+    std::str::from_utf8(v).ok().and_then(|s| s.parse().ok())
+}
+
+/// The dead run a landing note names, `init.<pid>.landed`.
+fn note_pid(name: &[u8]) -> Option<u32> {
+    digits(name.strip_prefix(b"init.")?.strip_suffix(b".landed")?)
+}
+
+/// The dead run a stage folder names, `init.<pid>.<n>`.
+fn stage_pid(name: &[u8]) -> Option<u32> {
+    let rest = name.strip_prefix(b"init.")?;
+    let cut = rest.iter().position(|&c| c == b'.')?;
+    let (pid, tail) = rest.split_at(cut);
+    digits(tail.strip_prefix(b".")?)?;
+    digits(pid)
+}
+
+/// One top-level name a note may name: no separator and no dot segment, so a note cannot reach
+/// outside the drawer.
+fn segment_ok(name: &[u8]) -> bool {
+    !name.is_empty()
+        && name != b"."
+        && name != b".."
+        && !name.contains(&b'/')
+        && !name.contains(&b'\\')
+}
+
+/// Settles one dead landing: removes the drawer entries the commit moved, restores the touched
+/// target files from the stage's pre-state (or removes one that did not exist), then removes the
+/// stage and the note.
+fn settle_one(target: &[u8], note: &[u8]) -> bool {
+    let body = std::fs::read(path_of(note)).unwrap_or_default();
+    let mut stage: Option<Vec<u8>> = None;
+    let mut moved: Vec<Vec<u8>> = Vec::new();
+    let mut touched: Vec<Vec<u8>> = Vec::new();
+    for raw in body.split(|&c| c == b'\n') {
+        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if let Some(v) = raw.strip_prefix(b"stage: ") {
+            if stage_pid(v).is_some() {
+                stage = Some(v.to_vec());
+            }
+        } else if let Some(v) = raw.strip_prefix(b"moved: ") {
+            if segment_ok(v) {
+                moved.push(v.to_vec());
+            }
+        } else if let Some(v) = raw.strip_prefix(b"touched: ") {
+            if v == b"AGENTS.md" || v == b"AGENTS.generated.md" || v == b".gitattributes" {
+                touched.push(v.to_vec());
+            }
+        }
+    }
+    let Some(stage) = stage else {
+        let _ = std::fs::remove_file(path_of(note));
+        return false;
+    };
+    let stage_root = q(&[target, b"/.contexture/tmp/", &stage]);
+    if !is_dir(&stage_root) {
+        let _ = std::fs::remove_file(path_of(note));
+        return false;
+    }
+    let dot = q(&[target, b"/.contexture"]);
+    for n in &moved {
+        let at = q(&[&dot, b"/", n]);
+        if present(&at) {
+            if is_dir(&at) {
+                let _ = remove_tree(&at);
+            } else {
+                let _ = std::fs::remove_file(path_of(&at));
+            }
+        }
+    }
+    let pre = q(&[&stage_root, b"/pre"]);
+    for n in &touched {
+        let from = q(&[&pre, b"/", n]);
+        let to = q(&[target, b"/", n]);
+        if is_file(&from) {
+            if std::fs::copy(path_of(&from), path_of(&to)).is_err() {
+                return false;
+            }
+        } else if present(&to) {
+            let _ = std::fs::remove_file(path_of(&to));
+        }
+    }
+    let _ = remove_tree(&stage_root);
+    let _ = std::fs::remove_file(path_of(note));
+    true
+}
+
+/// Settles every dead init landing and sweeps every dead init stage under the target's scratch
+/// before the fresh-workspace guard reads it. A live run's stage is left alone.
+fn settle_dead(target: &[u8]) {
+    let dot = q(&[target, b"/.contexture"]);
+    if is_reparse(&dot) || !is_dir(&dot) {
+        return;
+    }
+    let tmp = q(&[&dot, b"/tmp"]);
+    if is_reparse(&tmp) || !is_dir(&tmp) {
+        return;
+    }
+    let Some(entries) = names(&tmp) else {
+        return;
+    };
+    for n in &entries {
+        if let Some(pid) = note_pid(n) {
+            if !alive(pid.to_string().as_bytes()) {
+                let _ = settle_one(target, &q(&[&tmp, b"/", n]));
+            }
+        }
+    }
+    for n in &entries {
+        if let Some(pid) = stage_pid(n) {
+            if !alive(pid.to_string().as_bytes()) {
+                let _ = remove_tree(&q(&[&tmp, b"/", n]));
+            }
+        }
+    }
+}
+
+/// Lands the stage on the target. Every moved entry is tracked so a failure puts the target back,
+/// and a landing note is written and synced before the first move so a kill mid-landing is settled
+/// by the next init.
 fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Result<(), i32> {
     let agents = q(&[target, b"/AGENTS.md"]);
     let generated = q(&[target, b"/AGENTS.generated.md"]);
@@ -714,6 +916,7 @@ fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Res
     let saved_generated = save(&generated);
     let saved_attrs = save(&attrs);
     let dot = q(&[target, b"/.contexture"]);
+    let note = note_at(target, std::process::id());
     let mut moved: Vec<Vec<u8>> = Vec::new();
 
     let roll = |moved: &Vec<Vec<u8>>| {
@@ -728,9 +931,15 @@ fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Res
         restore(&agents, &saved_agents);
         restore(&generated, &saved_generated);
         restore(&attrs, &saved_attrs);
+        let _ = std::fs::remove_file(path_of(&note));
     };
 
-    for n in names(&stage.drawer).unwrap_or_default() {
+    // the stage listing is the landing's whole content: an unreadable or empty one refuses before
+    // any move, so a commit never lands a target drawer with no entries and reports success
+    let Some(entries) = names(&stage.drawer) else {
+        return Err(2);
+    };
+    for n in entries {
         if n.first() == Some(&b'.')
             || n == b"tmp"
             || n == b"ctx"
@@ -739,13 +948,43 @@ fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Res
         {
             continue;
         }
-        let from = q(&[&stage.drawer, b"/", &n]);
-        let to = q(&[&dot, b"/", &n]);
+        moved.push(n);
+    }
+    if moved.is_empty() {
+        return Err(2);
+    }
+
+    // the target files the commit overwrites; the stage's pre folder keeps the ones that stood,
+    // so a settle restores the pre-state and removes what did not exist
+    let mut touched: Vec<&[u8]> = vec![b"AGENTS.generated.md"];
+    if disp != Disp::Preserve {
+        touched.push(b"AGENTS.md");
+    }
+    if lf.is_some() {
+        touched.push(b".gitattributes");
+    }
+    let pre = q(&[&stage.root, b"/pre"]);
+    if !mkdir_p(&pre) {
+        return Err(2);
+    }
+    for n in &touched {
+        let from = q(&[target, b"/", n]);
+        if present(&from) && std::fs::copy(path_of(&from), path_of(&q(&[&pre, b"/", n]))).is_err() {
+            return Err(2);
+        }
+    }
+    if !write_note(stage, target, &moved, &touched) {
+        let _ = std::fs::remove_file(path_of(&note));
+        return Err(2);
+    }
+
+    for n in &moved {
+        let from = q(&[&stage.drawer, b"/", n]);
+        let to = q(&[&dot, b"/", n]);
         if present(&to) || std::fs::rename(path_of(&from), path_of(&to)).is_err() {
             roll(&moved);
             return Err(2);
         }
-        moved.push(n);
     }
     if std::fs::rename(
         path_of(&q(&[&stage.root, b"/AGENTS.generated.md"])),
@@ -786,6 +1025,9 @@ fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Res
             return Err(2);
         }
     }
+    // the landing is complete: the note goes before the stage, so a kill between leaves a stage
+    // the next init sweeps and no note claiming a landing
+    let _ = std::fs::remove_file(path_of(&note));
     Ok(())
 }
 
@@ -832,15 +1074,6 @@ fn summary(target: &[u8], disp: Disp, installed: &[Vec<u8>], driver: &[u8]) {
 }
 
 pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
-    // The module compiles on both targets so the foundations are type-checked for Windows; this
-    // arm is the refusal until the initializer itself runs there, so it never promises the act.
-    if cfg!(windows) {
-        return line(
-            1,
-            b"ERR_CAPABILITY_UNSUPPORTED",
-            b"ctx init on Windows is the Windows workspace follow-up after v0.91.0; v0.91.0 ships the machine installer and the hosted suite",
-        );
-    }
     {
         let opts = match parse(args) {
             Ok(o) => o,
@@ -860,11 +1093,17 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
         if let Some(out) = long_path_refusal(b"the runtime anchor", &anchor::anchor_at(&drawer)) {
             return invalid(&out);
         }
+        let stage_probe = q(&[
+            &target,
+            b"/.contexture/tmp/init.",
+            std::process::id().to_string().as_bytes(),
+            b".0",
+        ]);
+        if let Some(out) = long_path_refusal(b"the init stage", &stage_probe) {
+            return invalid(&out);
+        }
         if !writable(&target) {
             return write_fail(&q(&[b"target directory is not writable: ", &target]));
-        }
-        if let Some(rc) = own_state(&target) {
-            return rc;
         }
         if let Some(root) = enclosing(&target) {
             return invalid(&q(&[
@@ -874,6 +1113,13 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
                 &root,
                 b"; initialize a workspace outside it, or the drawer's own root",
             ]));
+        }
+        // a dry run writes nothing, so a dead landing waits for the real run that settles it
+        if !opts.dry_run {
+            settle_dead(&target);
+        }
+        if let Some(rc) = own_state(&target) {
+            return rc;
         }
         let disp = match disposition(&target) {
             Ok(d) => d,
@@ -976,7 +1222,7 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{kind_of, lf_block, own_state, seed_lf};
+    use super::{kind_of, lf_block, own_state, seed_lf, settle_dead};
     use ctx_storage::sys::{os_bytes, path_of};
     use std::fs;
 
@@ -1059,5 +1305,62 @@ mod tests {
         fs::create_dir_all(&dot).ok();
         fs::write(dot.join("config"), b"record.format: 1\0\n").ok();
         assert_eq!(own_state(&os_bytes(dir.as_os_str())), Some(2));
+    }
+
+    #[test]
+    fn a_landing_note_settles_a_dead_run() {
+        let dir = dir_at("settle");
+        let dot = dir.join(".contexture");
+        let stage = dot.join("tmp/init.4000000000.0");
+        fs::create_dir_all(stage.join("pre")).ok();
+        fs::write(stage.join("pre/AGENTS.md"), b"# mine\n").ok();
+        fs::write(stage.join("pre/.gitattributes"), b"*.txt text\n").ok();
+        fs::create_dir_all(dot.join("laws")).ok();
+        fs::write(dot.join("laws/core.md"), b"half landed\n").ok();
+        fs::write(dot.join("config"), b"record.format: 1\n").ok();
+        fs::write(dot.join("extra"), b"x\n").ok();
+        fs::write(
+            dir.join("AGENTS.md"),
+            b"# contexture v0.0.1: the base loader; old\n",
+        )
+        .ok();
+        fs::write(
+            dir.join(".gitattributes"),
+            b"# contexture: begin LF line endings\n",
+        )
+        .ok();
+        fs::write(
+            dot.join("tmp/init.4000000000.landed"),
+            b"stage: init.4000000000.0\nmoved: laws\nmoved: config\nmoved: extra\ntouched: AGENTS.md\ntouched: AGENTS.generated.md\ntouched: .gitattributes\n",
+        )
+        .ok();
+        let target = os_bytes(dir.as_os_str());
+        settle_dead(&target);
+        assert_eq!(
+            fs::read(dir.join("AGENTS.md")).ok(),
+            Some(b"# mine\n".to_vec()),
+            "the pre-state target file comes back"
+        );
+        assert_eq!(
+            fs::read(dir.join(".gitattributes")).ok(),
+            Some(b"*.txt text\n".to_vec()),
+            "a pre-existing attribute file is restored byte for byte"
+        );
+        assert!(!dot.join("laws/core.md").exists(), "a moved entry goes");
+        assert!(!dot.join("config").exists(), "a moved entry goes");
+        assert!(
+            !dot.join("extra").exists(),
+            "a moved entry the payload never writes is removed"
+        );
+        assert!(!stage.exists(), "the dead stage is removed");
+        assert!(
+            !dot.join("tmp/init.4000000000.landed").exists(),
+            "the landing note is removed"
+        );
+        assert_eq!(
+            own_state(&target),
+            None,
+            "the drawer reads fresh after the settle"
+        );
     }
 }
