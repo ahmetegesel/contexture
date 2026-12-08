@@ -148,8 +148,9 @@ describe.concurrent('the real package manifests', () => {
     for (const p of PLUGINS) expect(await pkgv(p, 'format')).toBe('');
   });
 
+  // the docs port retired the shell and awk engines, so the extension declares no needs
   const NEEDS: Record<string, string[]> = {
-    'docs-discipline': ['sh', 'awk'],
+    'docs-discipline': [],
     'ast-doc-graph': [],
     git: ['git'],
     'toolchain-filters': [],
@@ -179,8 +180,9 @@ describe.concurrent('the real package manifests', () => {
     expect([catNoProbe.code, catNoProbe.stderr]).toEqual([0, '']);
     const parsedCat = JSON.parse(catNoProbe.stdout);
     expect(parsedCat.extensions.map((p: any) => p.name)).toEqual([...PLUGINS].sort());
-    expect(parsedCat.extensions.find((p: any) => p.name === 'docs-discipline').probe.status).toBe('not run');
-    // a package with no declared probe reads ready; the code graph ships no probe now
+    // the docs and graph ports retired the manifest probe lines, so no shipped extension declares
+    // one and each reads ready without a run
+    expect(parsedCat.extensions.find((p: any) => p.name === 'docs-discipline').probe.status).toBe('ready');
     expect(parsedCat.extensions.find((p: any) => p.name === 'ast-doc-graph').probe.status).toBe('ready');
     expect(
       parsedCat.extensions
@@ -206,7 +208,7 @@ describe.concurrent('the real package manifests', () => {
       expect(obj.category).toBeTruthy();
       expect(obj.tags.length).toBeGreaterThan(0);
       expect(obj.description).toBeTruthy();
-      expect(obj.lifecycle).toEqual(p === 'docs-discipline' ? ['probe'] : []);
+      expect(obj.lifecycle).toEqual([]);
     }
   });
 

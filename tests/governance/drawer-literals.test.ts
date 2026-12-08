@@ -28,7 +28,8 @@ const owned = new Set(OWNERS.map(([file, line]) => `${file}\n${line}`));
 const SCAN_ROOTS: readonly [name: string, files: (root: string) => string[], floor: number][] = [
   ['the storage core', (root) => walk(join(root, 'base/.contexture/storage')), 1],
   ['the driver packages', (root) => [...kids(join(root, 'extensions')), join(root, 'tests/fixtures/storage-fixture')].flatMap((p) => walk(join(p, '.contexture/extensions/storage/drivers'))), 3],
-  ['the module roots', (root) => moduleDirs(root).flatMap((d) => walk(d)), 68],
+  // the docs and graph shells retired with their binaries, so the merged module roots stand at 53
+  ['the module roots', (root) => moduleDirs(root).flatMap((d) => walk(d)), 50],
 ];
 
 function scan(root: string) {
@@ -143,7 +144,8 @@ describe.concurrent('the drawer literal census: the record root and the lock lay
   });
 
   it('[the-record-r10] a drawer literal planted in an extension module reads red through the extensions/ walk', () => {
-    const rel = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
+    // a live extension module file; the shell bins this case named retired with the ports
+    const rel = 'extensions/toolchain-filters/.contexture/extensions/modules/toolchain-filters/filter-rules/vitest';
     const line = `ls "$PWD/${RECORD_ROOT}"`;
     const r = scan(plantedTree(rel, line));
     expect(r.remainder).toHaveLength(1);

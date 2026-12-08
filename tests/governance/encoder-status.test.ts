@@ -15,7 +15,9 @@ import { text } from './walk';
 const POSITION = String.raw`(?:^|;|&&|\|\||\||\$\(|${TICK}|(?<!\$)\((?!\()|(?<!\$)\{(?=\s)|!(?=\s)|\b(?:then|do|else|exec|if|while|until)\b)\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;|&()"'${TICK}])*|command|env|sh|dash|bash)\s+)*`;
 const ASSIGNED = /(?:^|;|&&|\|\||(?<!\$)\(|(?<!\$)\{\s|!\s|\b(?:then|do|else|if|while|until)\s)\s*[A-Za-z_][A-Za-z0-9_]*=$/;
 
-const PLANT = 'extensions/ast-doc-graph/.contexture/extensions/modules/ast-doc-graph/bin/ast-doc-index';
+// the installer is the one shipped shell left; the plugin shell bins this plant named retired
+// with the docs and graph ports
+const PLANT = 'install.sh';
 
 // the docs extension's one shell encoder (the seed draw) retired with the shell port; the
 // remaining shipped encoders are the fixture driver's, whose calls all read their status
@@ -102,9 +104,9 @@ describe.concurrent('the encoder census: every value encoder call in the shipped
   it('[the-record-r10, store-r4] every call reads its status or stands on the allow list, the flagged count equal to read plus listed, no listed entry dead', () => {
     const r = census(ROOT);
     // the floor follows the nine write verb scripts, the run filters deleted with their native
-    // stream functions, and the docs module's shell programs retired with its binary; the shipped
-    // shell set stands at 61
-    expect(r.files).toBeGreaterThan(55);
+    // stream functions, and the docs module's shell programs and the graph's shell engine retired
+    // with their binaries; the merged shell set stands at 44
+    expect(r.files).toBeGreaterThan(40);
     const read = r.calls.filter((c) => c.verdict === 'read');
     const listed = r.calls.filter((c) => c.verdict === 'listed');
     expect(remainder(r.calls).join('\n')).toBe('');
