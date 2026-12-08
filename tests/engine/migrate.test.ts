@@ -672,6 +672,12 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(dry.stdout).toContain('runtime: back up and remove');
     expect(dry.stdout).toContain('package lines: 1 rewritten as extension lines');
     expect(dry.stdout).toContain('extensions: 6 installed reinstalled from their sources');
+    if (WINDOWS) {
+      // the preview names the Windows policy before the run enacts it
+      expect(dry.stdout).toContain(
+        'the five shipped shell extensions are left uninstalled with their data kept and named',
+      );
+    }
     expect(dry.stdout).toContain('loaders: 1 rewritten to ctx compose');
     expect(dry.stdout).toContain('LF block: seed once, last');
     expect(dry.stdout).toContain('step pointer-rewrite: 1 old pointer');
@@ -802,12 +808,16 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     rmSync(join(sb, '.contexture/ctx.exe'), { force: true });
     put(join(sb, '.contexture/ctx'), '../runtime\n');
 
+    const before = treeState(join(sb, '.contexture'));
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect(dry.code).toBe(0);
     expect(dry.stderr).toContain('the transplanted shape');
     expect(dry.stdout).toContain('step format-0: accept the last in-drawer release (v0.89.1)');
     expect(dry.stdout).not.toContain('step pointer-rewrite');
     expect(readFileSync(journal(sb), 'utf8')).toContain('REF: "journal#old"');
+    // the deferred plan is still a dry run: the write-free invariant holds on this path too
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(backups(sb)).toEqual([]);
 
     const real = await run(sb, ['migrate']);
     expect(real.code, real.stderr).toBe(0);
