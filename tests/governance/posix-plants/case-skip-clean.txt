@@ -1,14 +1,14 @@
+import { spawnSync } from 'node:child_process';
 import { expect } from 'vitest';
 import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
-import { stage } from '../support/stage';
 
-describe('a mixed fixture suite', () => {
+describe('a mixed shell suite', () => {
   it('a cross-platform case', () => {
     expect(1 + 1).toBe(2);
   });
   const mixed = caseSkip(CASE_SKIP_REASONS.sh);
-  mixed.it('a staged fixture case', () => {
-    stage('fixture', 'planted');
+  mixed.it('a shell case', () => {
+    spawnSync('sh', ['-c', 'exit 0']);
     expect(1 + 1).toBe(2);
   });
 });

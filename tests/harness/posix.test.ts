@@ -12,7 +12,7 @@ const CASE_CONFIG = join(ROOT, 'tests/harness/fixtures/posix-case-skip.config.mt
 const FIXTURE_CONFIG = join(ROOT, 'tests/harness/fixtures/posix-fixture-only.config.mts');
 const REASON = '(POSIX only: a POSIX sh fixture; POSIX signals)';
 const CASE_REASON = '(a POSIX sh fixture)';
-const FIXTURE_REASON = '(the fixture driver is a POSIX shell driver)';
+const FIXTURE_REASON = '(the fixture driver is a Rust binary that needs POSIX file modes and signals)';
 
 interface Assertion {
   status: string;

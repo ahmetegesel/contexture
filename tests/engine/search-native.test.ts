@@ -4,10 +4,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
 import { scriptText, verb, writeModule } from '../support/modules';
 import { fresh, seed } from '../support/snapshot';
-import { stage } from '../support/stage';
+import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage } from '../support/stage';
 import { run } from '../support/unit';
 import { CTX } from '../support/ctx';
-import { CASE_SKIP_REASONS, caseSkip } from '../support/posix';
+import { fixtureOnly } from '../support/posix';
 import { alive } from '../support/procs';
 const MANIFEST = (name: string) => `# summary: the ${name} search fixture\n# version: 1.0.0\n`;
 const row = (m: string, id: string) =>
@@ -309,9 +309,9 @@ describe.concurrent('the ctx search builtin', () => {
 });
 describe('the ctx search builtin over a store driver\'s registry', () => {
   // the registry under test is the fixture driver's, and its staging needs POSIX file modes
-  // and signals, so the case skips on Windows by name; the search registry and its ranked-mode
-  // refusal are the case, not the fixture
-  const { it: fixtureCase } = caseSkip(CASE_SKIP_REASONS.sh);
+  // and signals, so the case skips on Windows by name as a fixture case; the search registry
+  // and its ranked-mode refusal are the case, not the fixture
+  const { it: fixtureCase } = fixtureOnly(FIXTURE_SELECTED, FIXTURE_DRIVER_REASON);
   fixtureCase('[the-engine-r-ha7uc] the fixture driver\'s registry holds exact alone, so a ranked mode refuses before any module runs', async () => {
     const sb = stage('fixture', 'search-exact-alone');
     writeModule(sb, 'modules', 'xmod', { manifest: MANIFEST('xmod'), verbs: [SEARCH(`printf '%s\\n' '${answer('xmod', 1, ['a'])}'`)] });

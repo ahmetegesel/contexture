@@ -10,7 +10,8 @@ export function driverPath(sb: string, driver: Driver): string {
     : join(sb, '.contexture/storage/drivers/posix/driver');
   // the posix driver is a placed native entry: Windows names it driver.exe, and the resolver's
   // answers spell a path with forward slashes, whatever the host. The fixture driver is the
-  // suite's shell copy, so its name carries no suffix.
+  // storage core's posix implementation built as the suite's Rust fixture binary; its part path
+  // is the fixture package's own name, not a resolver-placed engine entry.
   return driver === 'fixture' ? path : fileKey(placedName(path));
 }
 

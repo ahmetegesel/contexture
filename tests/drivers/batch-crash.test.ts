@@ -16,7 +16,7 @@ import { type Action, batchPayload, store } from '../support/store';
 import { put, treeState } from '../support/tree';
 import { answer } from '../support/wire';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('sh', 'signals');
+const { describe, it } = posixOnly('sh', 'modes', 'signals');
 
 
 // a native posix batch SIGKILLed through its commit: the next writer of the namespace rolls the

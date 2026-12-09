@@ -142,8 +142,9 @@ jobs:
         working-directory: tests
         run: bun run test:windows:unit-verbs
         env:
-          # the fixture driver is the POSIX shell driver copied into the suite: the Windows leg
-          # selects posix alone and the fixture halves skip by name with their reason
+          # the fixture driver is the storage core's posix implementation built as a Rust binary
+          # whose cases need POSIX file modes and signals: the Windows leg selects posix alone
+          # and the fixture halves skip by name with their reason
           VITEST_DRIVERS: posix
         timeout-minutes: 30
       - name: the native core's vitest projects, the rest of group A

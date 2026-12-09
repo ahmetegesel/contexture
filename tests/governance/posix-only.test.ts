@@ -7,10 +7,10 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put } from '../support/tree';
 
-// the shell fixture and the ideas worker retired two marked files: the floor holds the scan
-// to the code at this HEAD with room for the retirements' neighbours
+// the retired shell fixtures and the ideas worker retired marked files: the floor holds the
+// scan to the code at this HEAD with room for the retirements' neighbours
 const FLOOR = 85;
-const KIND_FLOOR: Record<string, number> = { sh: 20, modes: 70, signals: 20, exits: 14 };
+const KIND_FLOOR: Record<string, number> = { sh: 30, modes: 70, signals: 20, exits: 14 };
 // built from parts so the census's own source does not carry the exit marker it plants
 const EXIT = 140 + 1;
 const WINDOWS = process.platform === 'win32';
@@ -24,8 +24,8 @@ const plants = (dir: string): string => {
   return dir;
 };
 
-// the widened markers' own plants: a shell driver card, a staged fixture, a pipe signal and its
-// exit each read red with no covering reason; the clean twins cover them whole-file and per case
+// the widened markers' own plants: a shell driver card, a staged Rust fixture, a pipe signal and
+// its exit each read red with no covering reason; the clean twins cover them whole-file and per case
 const widenedPlants = (dir: string): string => {
   const fixtures = join(ROOT, 'tests/governance/posix-plants');
   for (const name of ['sh-card', 'sh-card-clean', 'fixture-stage', 'fixture-stage-clean', 'case-skip-clean', 'case-skip-wrong', 'case-skip-only', 'raw-skip', 'raw-skip-nameless', 'sigpipe', 'sigpipe-clean', `exit-${EXIT}`, `exit-${EXIT}-clean`, 'helper-mediated', 'helper-mediated-clean']) {
@@ -100,7 +100,7 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
     expect(found.problems.map((p) => `${p.file}: ${p.problem}`).sort()).toEqual([
       'tests/planted/case-skip-wrong.test.ts: POSIX-only (sh, signals) names no reason for sh',
       `tests/planted/exit-${EXIT}.test.ts: POSIX-only (exits) without a covering reason`,
-      'tests/planted/fixture-stage.test.ts: POSIX-only (sh) without a covering reason',
+      'tests/planted/fixture-stage.test.ts: POSIX-only (modes, signals) without a covering reason',
       'tests/planted/helper-mediated.test.ts: POSIX-only (modes) without a covering reason',
       'tests/planted/raw-skip-nameless.test.ts: a raw win32 skip does not name its POSIX reason: a nameless platform case',
       'tests/planted/sh-card.test.ts: POSIX-only (sh) without a covering reason',
@@ -109,7 +109,7 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
     const row = (name: string) => found.marked.find((r) => r.file === `tests/planted/${name}.test.ts`);
     for (const [name, kinds] of [
       ['sh-card-clean', ['sh']],
-      ['fixture-stage-clean', ['sh']],
+      ['fixture-stage-clean', ['modes', 'signals']],
       ['case-skip-clean', ['sh']],
       ['case-skip-only', ['sh']],
       ['raw-skip', ['sh']],
