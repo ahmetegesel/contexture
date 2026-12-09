@@ -46,6 +46,18 @@ describe("the loop", () => {
     expect(loop.state.continuationDue).toBe(false)
   })
 
+  test("a manual handoff keeps the command's text once and a switch clears it", () => {
+    const loop = new Loop(limits())
+    expect(loop.manual("baseline", "continue with X")).toBe(true)
+    expect(loop.state.manualMessage).toBe("continue with X")
+    expect(loop.takeManualMessage()).toBe("continue with X")
+    expect(loop.state.manualMessage).toBe("")
+    const second = new Loop(limits())
+    second.manual("baseline", "second")
+    second.switched()
+    expect(second.state.manualMessage).toBe("")
+  })
+
   test("orders at idle when the turn ends on the crossing step", () => {
     const loop = new Loop(limits())
     loop.observe(1200)

@@ -50,9 +50,10 @@ export function registerCommand(deps: CommandDeps): void {
   add({
     name: HANDOFF_COMMAND,
     description:
-      "Open the handoff now: the plugin serves the workspace's handoff law and compacts after the handoff tool.",
+      "Open the handoff now: the plugin serves the workspace's handoff law and compacts after the handoff tool. Text after the command becomes the fresh period's first message.",
     execute: async (input) => {
       const sessionID = input.sessionID
+      const message = typeof input.prompt?.text === "string" ? input.prompt.text : ""
       log("command", { sessionID })
       if (watchOnly) {
         await refuse(
@@ -107,22 +108,24 @@ export function registerCommand(deps: CommandDeps): void {
         await refuse(sessionID, "baseline", "The record could not be fetched, so /handoff acts on nothing.")
         return
       }
-      if (!current.manual(baseline.hash)) {
+      if (!current.manual(baseline.hash, message)) {
         await refuse(sessionID, "state", "The loop is not waiting, so /handoff acts on nothing.")
         return
       }
-      const text = await order(unit, current.state.round)
+      const orderText = await order(unit, current.state.round)
       await session.saveLoop(sessionID, current)
       try {
-        const admitted = await send(sessionID, text, "order")
-        current.orderIdentity(admitted, text)
+        const admitted = await send(sessionID, orderText, "order")
+        current.orderIdentity(admitted, orderText)
         await session.saveLoop(sessionID, current)
         log("command-opened", {
           sessionID,
           unit,
           round: current.state.round,
           recordHash: baseline.hash,
-          orderBytes: Buffer.byteLength(text),
+          orderBytes: Buffer.byteLength(orderText),
+          message: message !== "",
+          messageBytes: Buffer.byteLength(message),
         })
       } catch (error) {
         log("command-order-failed", {

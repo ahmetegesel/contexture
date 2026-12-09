@@ -412,6 +412,32 @@ describe("the continuation", () => {
     )
   })
 
+  test("the command's text is sent once as the fresh period's first message", async () => {
+    const loop = new Loop(limits)
+    loop.manual("baseline", "next step")
+    loop.handoff("entry")
+    loop.idle()
+    loop.compacted()
+    const b = bench(loop)
+    await b.runtime.continueAfterCompaction("session", loop, "compaction-ended")
+    expect(b.sent).toEqual(["next step"])
+    expect(loop.state.manualMessage).toBe("")
+    expect(b.events.some((line) => line.event === "command-message")).toBe(true)
+    await b.runtime.continueAfterCompaction("session", loop, "compaction-ended")
+    expect(b.sent).toEqual(["next step"])
+  })
+
+  test("a stopped session drops the command's text without sending it", async () => {
+    const loop = new Loop(limits)
+    loop.manual("baseline", "next step")
+    loop.userStopped()
+    const b = bench(loop)
+    await b.runtime.continueAfterCompaction("session", loop, "compaction-ended")
+    expect(b.sent).toEqual([])
+    expect(loop.state.manualMessage).toBe("")
+    expect(b.events.some((line) => line.event === "command-message-dropped")).toBe(true)
+  })
+
   test("a stopped session sends no continuation", async () => {
     const loop = midTurn()
     loop.userStopped()

@@ -75,6 +75,16 @@ describe("the /handoff command", () => {
     expect(b.events.some((line) => line.event === "command-opened")).toBe(true)
   })
 
+  test("the text after the command is kept for the fresh period's first message", async () => {
+    const b = bench()
+    await b.spec.execute({ sessionID: "session", prompt: { text: "continue with the fix" } })
+    expect(b.loop.state.manualMessage).toBe("continue with the fix")
+    expect(b.sent[0].step).toBe("order")
+    const opened = b.events.find((line) => line.event === "command-opened")
+    expect(opened?.data.message).toBe(true)
+    expect(opened?.data.messageBytes).toBe(Buffer.byteLength("continue with the fix"))
+  })
+
   test("watch only acts on nothing and says why in one line", async () => {
     const b = bench({ watchOnly: true })
     await b.spec.execute({ sessionID: "session" })

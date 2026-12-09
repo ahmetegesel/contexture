@@ -218,10 +218,14 @@ configuration leaves it empty, so this workspace receives its own law.
 
 `/handoff` starts the same handoff by hand (`src/command.ts`): it takes a
 resting loop to an open handoff with the record's hash kept and serves the same
-order bytes, then the tool and the idle compaction act as after a crossing. It
-acts on nothing, with one plain line, in watch-only mode, in a lane, in a held
-session, and while a handoff is already open. The word in a message works as
-with no plugin; the command is the one start by hand that compacts.
+order bytes, then the tool and the idle compaction act as after a crossing. Text
+after the command is kept on the loop and sent once as the fresh period's first
+user message when the compaction ends, before any continuation, so a manual
+handoff can carry the next instruction in advance; no text leaves the fresh
+period waiting, and a stopped session drops the text unsent. It acts on nothing,
+with one plain line, in watch-only mode, in a lane, in a held session, and while
+a handoff is already open. The word in a message works as with no plugin; the
+command is the one start by hand that compacts.
 
 The tool takes no entry. It re-fetches the record and accepts whether or not the
 hash changed: a changed hash shows the handoff's writes landed; an unchanged one
@@ -428,7 +432,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 211 pass, 0 fail, 1211 expect calls, 27 files. It
+At this head the suite reads 216 pass, 0 fail, 1232 expect calls, 27 files. It
 includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart

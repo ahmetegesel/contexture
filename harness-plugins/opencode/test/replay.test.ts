@@ -393,6 +393,21 @@ describe("the replay builder", () => {
     expect(placed?.at).toBe(0)
   })
 
+  test("a queued command message follows the placed period as the next user message", async () => {
+    const b = bench()
+    const record = await b.replay.buildNext("session", "portable-runtime")
+    expect(record).not.toBeNull()
+    const placed = await b.replay.place({
+      sessionID: "session",
+      messages: [{ id: "msg_next", role: "user", content: [{ type: "text", text: "continue with X" }] }],
+    })
+    expect(placed).not.toBeNull()
+    const messages = placed?.messages as Array<{ role: string; content: Array<{ text?: string }> }>
+    expect(messages[0]?.content[0]?.text).toBe(OPENING_LINE)
+    expect(messages.at(-1)?.role).toBe("user")
+    expect(messages.at(-1)?.content[0]?.text).toBe("continue with X")
+  })
+
   test("a brand new session places nothing before the agent's own load and answers its completed load after it", async () => {
     const b = bench()
     const first = await b.replay.place({ sessionID: "session", messages: storedMessages().slice(0, 1) })

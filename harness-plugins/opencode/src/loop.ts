@@ -128,8 +128,30 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
 
   const continueAfterCompaction = async (sessionID: string, loop: Loop, via: string) => {
     if (loop.state.stopped) {
+      if (loop.state.manualMessage !== "") {
+        loop.takeManualMessage()
+        await session.saveLoop(sessionID, loop)
+        log("command-message-dropped", { sessionID, via, round: loop.state.round, reason: "stopped" })
+      }
       log("continuation-skipped", { sessionID, via, round: loop.state.round, reason: "stopped" })
       return
+    }
+    // The text after /handoff is the human's next message, given in advance:
+    // it goes as the fresh period's first message, once, before any continuation.
+    const message = loop.state.manualMessage
+    if (message !== "") {
+      loop.takeManualMessage()
+      await session.saveLoop(sessionID, loop)
+      try {
+        await ctx.session.synthetic({
+          sessionID,
+          text: message,
+          metadata: { source: "contexture-plugin", step: "command-message", round: loop.state.round },
+        })
+        log("command-message", { sessionID, via, round: loop.state.round, bytes: Buffer.byteLength(message) })
+      } catch (error) {
+        log("command-message-failed", { sessionID, via, round: loop.state.round, error: String(error) })
+      }
     }
     if (!loop.state.continuationDue) {
       log("continuation-skipped", { sessionID, via, round: loop.state.round, reason: "idle-stop" })

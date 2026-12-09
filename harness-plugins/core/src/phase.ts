@@ -49,6 +49,8 @@ export interface LoopState {
   orderText: string
   /** True only when the crossing happened while the agent was still calling tools. */
   continuationDue: boolean
+  /** The text after /handoff, sent as the fresh period's first message once. */
+  manualMessage: string
   compactions: number
   stamps: number
   orderServed: "none" | "next-step" | "idle"
@@ -104,6 +106,7 @@ const initial = (): LoopState => ({
   orderID: "",
   orderText: "",
   continuationDue: false,
+  manualMessage: "",
   compactions: 0,
   stamps: 0,
   orderServed: "none",
@@ -214,9 +217,11 @@ export class Loop {
   /**
    * The human's /handoff starts a crossing from a resting loop: a new round,
    * the record baseline kept, the handoff phase, and no continuation after the
-   * compaction, so the fresh period waits for the human's next message.
+   * compaction, so the fresh period waits for the human's next message, unless
+   * the command carried a text: that text is sent as the fresh period's first
+   * message and the wait ends there.
    */
-  manual(hash: string): boolean {
+  manual(hash: string, text = ""): boolean {
     const s = this.state
     if (s.phase !== "waiting" && s.phase !== "continued") return false
     s.round += 1
@@ -229,10 +234,18 @@ export class Loop {
     s.orderID = ""
     s.orderText = ""
     s.continuationDue = false
+    s.manualMessage = text
     s.orderServed = "idle"
     s.bound = true
     s.stopped = false
     return true
+  }
+
+  /** The command's queued text, taken once. */
+  takeManualMessage(): string {
+    const text = this.state.manualMessage
+    this.state.manualMessage = ""
+    return text
   }
 
   idle(): IdleResult {
@@ -351,6 +364,7 @@ export class Loop {
     s.orderID = ""
     s.orderText = ""
     s.continuationDue = false
+    s.manualMessage = ""
     s.orderServed = "none"
     s.anchor = ""
     s.bound = false
