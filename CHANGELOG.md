@@ -4,6 +4,22 @@ All notable changes to contexture are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a major bump breaks existing artifacts, a minor bump adds sections or features, and a patch bump fixes wording.
 
+## [0.93.1] - 2026-12-09
+
+PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. The `/handoff` trial found the idle compaction retry waiting for a continuation that a command-started handoff never sends, so a successful compaction was compacted again and the loop failed; the retry now ends on the compaction's end, and a failed loop whose stored period was built for its round and whose sealed hash equals a fresh record hash recovers to the state after the compaction without a new build or stamp, while a record that moved rebuilds the next period once. The plugin's bun suite reads 184 pass, 0 fail, 1,060 expect calls, 24 files. The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.
+
+The limits: the fix was proven by the plugin's no-model tests (red before, green after) and the human's trial, where the first `/handoff`'s false failure recovered and the second compacted once and the fresh period booted; no sandbox or model run was made for it. The plugin is installed here by the link into this workspace's OpenCode plugins folder and takes the fix on the human's restart. The Windows assets follow the paired `v0.93.1-windows` tag after both hosted Windows rows read green at the tagged commit; if they have not finished, the tag is left to the human.
+
+The upgrade path from v0.93.0: the base payload changes only its version stamp, so a v0.93.0 drawer needs no migration. Install the new machine ctx and apply the tag's `base/AGENTS.md` and `base/.contexture/` payload by the normal path, then run `ctx compose`; move the official catalog pin to `ahmetegesel/contexture/extensions@v0.93.1` and reinstall only if a version moved (none did). The plugin is linked into a workspace's OpenCode plugins folder as `harness-plugins/opencode/README.md` says; nothing of OpenCode's own configuration is touched, and the restart is the human's.
+
+### Fixed
+
+- The idle compaction retry ends when the compaction ends, so a `/handoff` handoff compacts once with no continuation; the false failure that stopped the session's plugin acts is gone.
+- A failed loop whose stored period was built for its round and whose sealed hash equals a fresh record hash recovers without a new build or stamp, and a record that moved rebuilds the next period once.
+- The plugin's README carries the suite's 184 reading and the recovery, and the carried corpus doc and the live corpus doc's r7, r10, and r13 state the recovery.
+
+Commits in the range: 3e7f05bd (fix(plugin): end the compaction wait on the compaction and recover a proven period); and the release commit.
+
 ## [0.93.0] - 2026-12-09
 
 MINOR: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. The plugin's handoff is now the workspace's own law: the order is the one word `handoff`, then the composed layer's `@handoff`, `@close` and `@refresh` sections and the overlay blocks addressed to them, cut at the period's block, with only the load step swapped for the plugin's own; the `/handoff` command starts the same handoff by hand, with the record's hash kept, the same order bytes and no continuation; the wait for the tool defaults to 24 model steps; the line is a share of the model's window (57.5 percent in this workspace, 575,000 at a 1,000,000 window) with the lower of it and `lineTokens` winning, and OpenCode's native line is derived from its default 15 percent, at least 16,000 tokens free (850,000 at 1,000,000) unless `nativeLineTokens` declares it. The plugin's bun suite is wired into `bun run test`, the release gate, `test:changed` and the hosted suite job. The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions, so this section carries no Breaking item.

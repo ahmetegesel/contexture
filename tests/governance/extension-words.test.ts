@@ -46,6 +46,7 @@ const ALLOW: readonly Allow[] = [
   { key: /^tests\/README\.md$/, line: /harness-plugins/, reason: 'the OpenCode plugin suite, outside the contexture extension vocabulary' },
   { key: /^docs\/testing\.md$/, line: /the `harness-plugins` bun suite/, reason: 'the OpenCode plugin suite, outside the contexture extension vocabulary' },
   { key: /^docs\/adoption\.md$/, line: /v0\.93\.0 is a minor release of the OpenCode plugin/, reason: 'the OpenCode plugin release note, outside the contexture extension vocabulary' },
+  { key: /^docs\/adoption\.md$/, line: /v0\.93\.1 is a patch release of the OpenCode plugin/, reason: 'the OpenCode plugin patch release note, outside the contexture extension vocabulary' },
 ];
 
 // The other meanings the allow list names, each proved present in the file that owns it.

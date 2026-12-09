@@ -232,7 +232,10 @@ unit, the start kind, the round, and the period match and a fresh record hash
 equals the period's `sealedHash`, the hash taken by `replay.ts#buildFull` after
 the period's own stamp. A record that moved since the kill, or a hash that
 cannot be fetched, rebuilds the period (`loop.ts#sealRound`, `seal-rebuilt`). A
-row without `sealedHash` is never adopted.
+failed loop whose stored period was built for its round and whose sealed hash
+equals a fresh record hash recovers without a new build or stamp; a record that
+moved rebuilds the next period once. A row without `sealedHash` is never
+adopted.
 
 The compaction hook answers the plugin's own compaction with one fixed short
 summary from `lines.ts#summary` and no model call. It sets `metadata.keepID` to
@@ -242,7 +245,9 @@ compaction that comes with no order before it starts no round, supplies no
 result, sends no continuation, and seals a period at the round it found. The
 next request opens with the opening line, the new replay, the kept stretch, and,
 only for a mid-turn crossing, the one constant 52 byte continuation. An idle
-crossing gets no continuation. The handoff turn is bounded at 8192 output tokens
+crossing gets no continuation, and the idle retry ends when the compaction ends,
+so a command-started handoff compacts once with no continuation to wait for. The
+handoff turn is bounded at 8192 output tokens
 and 24 model steps, and the order repeats once before the native fallback.
 
 There is no limit on handoffs in a session: every crossing is ordered for as
@@ -277,6 +282,10 @@ storage stop.
   150,000.
 - **A kill or a restart**: the seal adopts a prepared stored period only on the
   hash check above, with no command and no second stamp.
+- **A failed compaction**: a failed loop whose stored period and record hash
+  prove the compaction landed recovers to the state after the compaction
+  without a new build or stamp, and a record that moved rebuilds the next
+  period once; a failed seal still fails the loop.
 - **The user's stop**: no order, retry, compaction, or continuation follows
   until a new user prompt clears it.
 - **Lanes**: a lane gets the block and the replay and runs no loop of its own.
@@ -380,7 +389,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 181 pass, 0 fail, 1036 expect calls, 24 files. It
+At this head the suite reads 184 pass, 0 fail, 1060 expect calls, 24 files. It
 includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart
