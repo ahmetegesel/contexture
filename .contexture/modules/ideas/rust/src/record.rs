@@ -74,6 +74,11 @@ pub fn decl(lines: &[Vec<u8>]) -> Vec<Decl> {
 /// The record read leniently, line by line, as idea.awk reads it: a block header opens a block,
 /// a two-space line continues it, a `name: "value"` line adds a value, and any other line is
 /// ignored.
+///
+/// The named limits against idea.awk: a stored field line's name is read as whatever stands
+/// before the colon, so a malformed name is kept rather than refused, and a quoted value with no
+/// closing quote is read to the line's end. Both are unreachable through the verbs, which
+/// validate before writing; a hand-edited file reads leniently instead of refusing.
 pub fn parse(text: &[u8]) -> Record {
     let mut rec = Record::default();
     let mut cur: Option<usize> = None;

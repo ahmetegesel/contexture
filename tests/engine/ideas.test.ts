@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { declaredRoot, lockPath, namespaceLock, placed } from '../support/drawer';
@@ -11,7 +11,22 @@ import { must, run, unit, waitFor } from '../support/unit';
 
 
 const LIVE = join(ROOT, '.contexture/modules/ideas');
+// the suite setup built the crate; the manifest names the binary at bin/ideas on every host,
+// the extensionless path the engine resolves exactly
+const CRATE_BIN = join(LIVE, `rust/target/release/ideas${process.platform === 'win32' ? '.exe' : ''}`);
 const VERBS = ['add', 'drop', 'get', 'list', 'pick', 'search', 'set'];
+
+// copy the live module into a sandbox without its crate or build tree (the 11 MB target), then
+// place the built binary at the manifest's name: the module's code is not the fixture under test
+function copyModule(sb: string): void {
+  cpSync(LIVE, join(sb, '.contexture/modules/ideas'), {
+    recursive: true,
+    filter: (src) => !/[\\/](rust|bin)([\\/]|$)/.test(src),
+  });
+  const dir = join(sb, '.contexture/modules/ideas/bin');
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(CRATE_BIN, join(dir, 'ideas'));
+}
 const FIELD_LINES = [
   'field: what: required block',
   'field: why: optional block',
@@ -70,7 +85,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
   beforeAll(async () => {
     const snap = await seed(
       async (sb) => {
-        cpSync(LIVE, join(sb, '.contexture/modules/ideas'), { recursive: true });
+        copyModule(sb);
         await must(unit(sb, 'bootstrap', 'demo', 'the demo objective'));
         await must(unit(sb, 'task', 'add', 'demo', 't1', '--objective=a task to point at'));
       },
@@ -78,6 +93,17 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
       'ideas',
     );
     sandbox = () => fresh(snap);
+  });
+
+  it('the binary sits at the manifest\'s installed name on every host, so an .exe-only placement resolves nothing', async () => {
+    // the suite setup places the Windows build under the extensionless installed name too: a
+    // module-relative program is resolved by its exact path, never by a host suffix
+    expect(existsSync(join(LIVE, 'bin/ideas')), 'the suite setup placed bin/ideas').toBe(true);
+    const sb = sandbox();
+    expect((await ideas(sb, ['list'])).code).toBe(0);
+    renameSync(join(sb, '.contexture/modules/ideas/bin/ideas'), join(sb, '.contexture/modules/ideas/bin/ideas.exe'));
+    const r = await ideas(sb, ['list']);
+    expect(r.code, r.stderr).not.toBe(0);
   });
 
   it('[modules-r3] the verb table is add, drop, get, list, pick, search, and set, no verb deletes, and the one program carries them all', async () => {
@@ -322,6 +348,8 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
       ['pick', ['open-one'], INV, "pick needs --by=<unit>: field 'picked_by' pairs with status PICKED"],
       ['drop', ['open-one'], INV, "drop needs --reason=<text>: field 'reason' pairs with status DROPPED"],
       ['pick', ['open-one', '--by='], INV, "field 'picked_by': an empty value"],
+      ['pick', ['open-one', '--by= '], INV, "field 'picked_by': ' ' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)"],
+      ['pick', ['open-one', '--by=\t'], INV, "field 'picked_by': '\\t' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)"],
       ['drop', ['open-one', '--reason='], INV, "field 'reason': an empty value"],
       ['pick', ['open-one', '--by=not a unit'], INV, "field 'picked_by': 'not a unit' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)"],
       ['drop', ['open-one', '--reason=two\nlines'], INV, "field 'reason': a line value holds a newline or a carriage return"],
@@ -583,6 +611,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
       ],
     });
     expect(JSON.parse((await ideas(sb, ['search', 'rust', '--json', '--limit=1', '--type=idea'])).stdout)).toMatchObject({ total: 2, rows: [{ id: 'alpha' }] });
+    expect(JSON.parse((await ideas(sb, ['search', 'rust', '--type=', '--json'])).stdout)).toEqual({ query: 'rust', mode: 'exact', total: 2, rows: expect.any(Array) });
     expect((await ideas(sb, ['search', 'rust', '--limit=1'])).stdout).toBe('search "rust": 2 matches, 1 shown\n  idea ideas#alpha: a rust driver for the store\nread one: ctx ideas get <id> (the address after ideas#)\n');
     const none = await ideas(sb, ['search', 'no-such-text', '--json']);
     expect([none.code, JSON.parse(none.stdout)]).toEqual([0, { query: 'no-such-text', mode: 'exact', total: 0, rows: [] }]);
@@ -592,6 +621,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     refused(await ideas(sb, ['search', 'a', 'b']), 'search', INV, 'search takes one query');
     const fan = { CTX_SEARCH_FANOUT: '1' };
     expect(JSON.parse((await ideas(sb, ['search', 'rust', '--type=task', '--json'], '', fan)).stdout)).toEqual({ query: 'rust', mode: 'exact', total: 0, rows: [] });
+    expect(JSON.parse((await ideas(sb, ['search', 'rust', '--type=', '--json'], '', fan)).stdout)).toMatchObject({ mode: 'exact', total: 2 });
     expect(JSON.parse((await ideas(sb, ['search', 'rust', '--mode=hybrid', '--json'], '', fan)).stdout)).toMatchObject({ mode: 'exact', total: 2 });
     const all = await run(sb, ['search', 'rust', '--json']);
     expect(all.code).toBe(0);
@@ -650,7 +680,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas module under the fixture driver', 
   let sandbox: () => string;
   beforeAll(async () => {
     const snap = await seed(async (sb) => {
-      cpSync(LIVE, join(sb, '.contexture/modules/ideas'), { recursive: true });
+      copyModule(sb);
       await must(unit(sb, 'bootstrap', 'demo', 'the demo objective'));
       await must(unit(sb, 'task', 'add', 'demo', 't1', '--objective=a task to point at'));
     }, 'fixture', 'ideas-fixture');

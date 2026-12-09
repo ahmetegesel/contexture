@@ -667,22 +667,32 @@ impl Ctx {
                 ]),
             ));
         };
-        if blank(val) {
+        // the shell's order: an exactly empty value is the empty refusal on both moves, while a
+        // blanks-only pick is no unit slug (its word check runs before the drop's blank check)
+        if val.is_empty() {
             return Err(f(
                 1,
                 b"ERR_INVALID_ARGUMENT",
                 q(&[b"field '", field, b"': an empty value"]),
             ));
         }
-        if pick && !word_ok(val) {
+        if pick {
+            if !word_ok(val) {
+                return Err(f(
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    q(&[
+                        b"field 'picked_by': '",
+                        &esc(val),
+                        b"' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)",
+                    ]),
+                ));
+            }
+        } else if blank(val) {
             return Err(f(
                 1,
                 b"ERR_INVALID_ARGUMENT",
-                q(&[
-                    b"field 'picked_by': '",
-                    &esc(val),
-                    b"' is no unit slug (letters, digits, underscore, and dash, starting with a letter or digit)",
-                ]),
+                q(&[b"field '", field, b"': an empty value"]),
             ));
         }
         self.move_to(id, to, field, val)
@@ -1043,7 +1053,8 @@ impl Ctx {
         let mut json = false;
         for a in args {
             if let Some(v) = a.strip_prefix(b"--type=") {
-                ty = Some(v);
+                // an empty --type= is no filter, as the shell read it; a non-empty one is checked
+                ty = if v.is_empty() { None } else { Some(v) };
             } else if let Some(v) = a.strip_prefix(b"--mode=") {
                 mode = v;
             } else if let Some(v) = a.strip_prefix(b"--limit=") {

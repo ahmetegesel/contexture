@@ -33,9 +33,12 @@ function buildIdeas(): void {
   const exe = process.platform === 'win32' ? '.exe' : '';
   const dir = join(ROOT, '.contexture/modules/ideas/bin');
   mkdirSync(dir, { recursive: true });
-  const tmp = join(dir, `ideas${exe}.placing-${process.pid}`);
+  // the manifest names bin/ideas on every host, and the engine resolves a module-relative
+  // program by that exact path: the Windows build lands under the installed name too, no .exe
+  // suffix, since a path handed to CreateProcess is not given one
+  const tmp = join(dir, `ideas.placing-${process.pid}`);
   copyFileSync(join(crate, 'target', 'release', `ideas${exe}`), tmp);
-  renameSync(tmp, join(dir, `ideas${exe}`));
+  renameSync(tmp, join(dir, 'ideas'));
 }
 
 
