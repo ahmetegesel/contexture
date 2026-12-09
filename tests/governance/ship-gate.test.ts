@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
-import { text } from './walk';
+import { text, walk } from './walk';
 
 const read = (rel: string): string => text(join(ROOT, rel));
 const RELEASE = 'bun run test:prerelease';
@@ -17,6 +17,22 @@ const guides = (): string[] => [
 ];
 
 const naming = (files: readonly string[], body: (f: string) => string): string[] => files.filter((f) => RETIRED.test(body(f)));
+
+// the three extension crates are their own Cargo workspaces, outside the base workspace the release
+// gate's first cargo test builds: test:extensions is their one routine invocation and
+// test:prerelease chains it, so a silent drop of a crate or of the chain reads red here
+const EXTENSION_CRATES = ['ast-doc-graph', 'docs-discipline', 'toolchain-filters'] as const;
+const scripts = (): Record<string, string> => JSON.parse(read('tests/package.json')).scripts;
+const extensionScript = (): string => scripts()['test:extensions'] ?? '';
+const namedCrates = (script: string): string[] =>
+  EXTENSION_CRATES.filter((n) => script.includes(`extensions/${n}/rust/Cargo.toml`));
+const unaccountedCrates = (script: string): string[] =>
+  EXTENSION_CRATES.filter((n) => !script.includes(`extensions/${n}/rust/Cargo.toml`));
+const testSites = (body: string): number => (body.match(/#\[test\]/g) ?? []).length;
+const crateTestSites = (name: string): number =>
+  walk(join(ROOT, `extensions/${name}/rust`))
+    .filter((p) => p.endsWith('.rs'))
+    .reduce((n, p) => n + testSites(text(p)), 0);
 
 describe.concurrent('the ship-gate lines live on their declared surfaces', () => {
   it('tests/README.md carries the release command as the ship gate', () => {
@@ -46,6 +62,24 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(breath).toContain('the tag starts the release workflow (.github/workflows/release.yml)');
     expect(breath).toContain('once every archive and SHA256SUMS are attached to its draft');
     expect(existsSync(join(ROOT, '.github/workflows/release.yml'))).toBe(true);
+  });
+
+  it('the release gate runs the three extension crates Rust tests', () => {
+    const script = extensionScript();
+    expect(namedCrates(script)).toEqual([...EXTENSION_CRATES]);
+    expect(script.match(/cargo test --locked --manifest-path/g)).toHaveLength(3);
+    expect(scripts()['test:prerelease']).toContain('bun run test:extensions');
+  });
+
+  it('the three extension crates keep their test floors, 165 and 117 and 1', () => {
+    expect(crateTestSites('ast-doc-graph')).toBeGreaterThanOrEqual(165);
+    expect(crateTestSites('docs-discipline')).toBeGreaterThanOrEqual(117);
+    expect(crateTestSites('toolchain-filters')).toBeGreaterThanOrEqual(1);
+  });
+
+  it('null check: a script missing a crate reads unaccounted and a body without the attribute reads zero', () => {
+    expect(unaccountedCrates('cargo test --manifest-path ../extensions/ast-doc-graph/rust/Cargo.toml')).toEqual(['docs-discipline', 'toolchain-filters']);
+    expect(testSites('#[cfg(test)]\nmod tests {}')).toBe(0);
   });
 
   it('the test-scope law names the hosted test legs as its one exception, informing and never a gate', () => {

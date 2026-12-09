@@ -5,7 +5,8 @@
   "packageManager": "bun@1.3.13",
   "scripts": {
     "test": "vitest run --project '!driver-smoke'",
-    "test:prerelease": "cargo test --locked --manifest-path ../base/Cargo.toml && VITEST_PRERELEASE=1 vitest run",
+    "test:prerelease": "cargo test --locked --manifest-path ../base/Cargo.toml && bun run test:extensions && VITEST_PRERELEASE=1 vitest run",
+    "test:extensions": "cargo test --locked --manifest-path ../extensions/ast-doc-graph/rust/Cargo.toml && cargo test --locked --manifest-path ../extensions/docs-discipline/rust/Cargo.toml && cargo test --locked --manifest-path ../extensions/toolchain-filters/rust/Cargo.toml",
     "test:windows": "vitest run --project harness --project drivers --project unit-record --project unit-verbs --project governance --project filters --project engine --project hooks --project laws --project packages --project base --project store-module --project integration --project driver-smoke",
     "test:windows:unit-verbs": "vitest run --project unit-verbs",
     "test:windows:a": "vitest run --project harness --project drivers --project filters --project hooks --project laws --project base",
