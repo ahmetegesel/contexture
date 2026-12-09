@@ -491,7 +491,7 @@ describe("the session hooks", () => {
     expect(invalidations).toBe(1)
   })
 
-  test("a lane places the replay and runs no loop of its own", async () => {
+  test("a lane places the block and no replay, and runs no loop of its own", async () => {
     const loop = new Loop(limits)
     const b = await bench(loop)
     ;(b.state.children as Map<string, string | null>).set("lane", "parent")

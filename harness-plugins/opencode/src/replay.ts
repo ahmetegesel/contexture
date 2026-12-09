@@ -397,10 +397,16 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
   /**
    * The agent's own first load completed. Pages 2 to the last are fabricated
    * after its real result, with the rhythm in force, the tree's status, and the
-   * stamp after them; nothing is placed before the load. The row names the
-   * load call so every later request places the same replay after that result.
+   * stamp after them; a lane's period takes no stamp. Nothing is placed before
+   * the load. The row names the load call so every later request places the
+   * same replay after that result.
    */
-  const completeNew = async (sessionID: string, unit: string, loadCall: string): Promise<PeriodRecord | null> => {
+  const completeNew = async (
+    sessionID: string,
+    unit: string,
+    loadCall: string,
+    kind: StartKind = "new",
+  ): Promise<PeriodRecord | null> => {
     const existing = await readStored(sessionID)
     if (existing && existing.complete && existing.unit === unit) {
       log("replay-already-complete", { sessionID, unit, period: existing.period })
@@ -420,7 +426,7 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       })
       return null
     }
-    const stamp = config.stamp
+    const stamp = kind !== "lane" && config.stamp
     const suffix = await runSuffix(unit, stamp)
     const stampStep = suffix.find((step) => /^ctx unit stamp( |$)/.test(step.command))
     if (stamp && stampStep && stampStep.code !== 0) {
@@ -443,7 +449,7 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       unit,
       period,
       round: 0,
-      start: "new",
+      start: kind,
       complete: true,
       prefix: 0,
       replay,
@@ -472,7 +478,7 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       sessionID,
       unit,
       period: record.period,
-      start: "new",
+      start: kind,
       hash: record.hash,
       recordHash: record.recordHash,
       bytes: Buffer.byteLength(record.replay),
@@ -527,8 +533,8 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
           log("lane-unmapped", { sessionID, parent, reason: "the parent session has no unit" })
           return null
         }
-        record = await buildFull(sessionID, unit, "lane")
-        if (!record) return null
+        log("lane-pending", { sessionID, parent, unit, reason: "the lane's own first load builds the record" })
+        return null
       } else {
         const unit = await session.unitOf(sessionID)
         if (!unit) {
@@ -689,7 +695,8 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       })
       return
     }
-    const record = await completeNew(event.sessionID, load.unit, callID)
+    const kind: StartKind = laneParent(event.sessionID) !== null ? "lane" : "new"
+    const record = await completeNew(event.sessionID, load.unit, callID, kind)
     if (!record) return
     const outcome = await session.map(event.sessionID, load.unit, "load")
     log("load-mapped", {

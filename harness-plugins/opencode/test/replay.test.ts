@@ -160,6 +160,11 @@ const loaded = (unit = "portable-runtime", id = "call_load"): ToolLike => ({
   result: { metadata: { exit: 0 } },
 })
 
+const loadedLane = (unit = "portable-runtime", id = "call_load"): ToolLike => ({
+  ...loaded(unit, id),
+  sessionID: "lane",
+})
+
 const storedMessages = () => [
   { id: "msg_user", role: "user", content: [{ type: "text", text: "the brief" }] },
   {
@@ -368,11 +373,14 @@ describe("the replay builder", () => {
     expect(b.events.filter((line) => line.event === "stamp")).toHaveLength(1)
   })
 
-  test("a lane takes the unit from its parent, takes no stamp, and the brief follows", async () => {
+  test("a lane places nothing before its own load, takes the unit from its parent, and takes no stamp", async () => {
     const b = bench()
-    const messages = storedMessages()
-    const placed = await b.replay.place({ sessionID: "lane", messages })
-    expect(placed).not.toBeNull()
+    const first = await b.replay.place({ sessionID: "lane", messages: storedMessages().slice(0, 1) })
+    expect(first).toBeNull()
+    expect(b.calls).toEqual([])
+    expect(b.rows.get(replayKey("lane"))).toBeUndefined()
+    expect(b.events.some((line) => line.event === "lane-pending")).toBe(true)
+    await b.replay.observeLoad(loadedLane())
     expect(b.calls).toEqual([
       "ctx unit load portable-runtime",
       "ctx unit load portable-runtime 2",
@@ -384,13 +392,27 @@ describe("the replay builder", () => {
     const record = JSON.parse(b.rows.get(replayKey("lane")) ?? "{}") as ReplayRecord
     expect(record.start).toBe("lane")
     expect(record.unit).toBe("portable-runtime")
-    expect(record.loadCall).toBe("")
-    const result = placed?.messages as Array<{ role: string; content: Array<{ text?: string }> }>
+    expect(record.stamped).toBe(false)
+    expect(record.loadCall).toBe("call_load")
+    const placed = await b.replay.place({ sessionID: "lane", messages: storedMessages() })
+    expect(placed).not.toBeNull()
+    const result = placed?.messages as Array<{ role: string; content: Array<Record<string, unknown>> }>
     expect(result[0]?.role).toBe("user")
-    expect(result[0]?.content[0]?.text).toBe(OPENING_LINE)
-    const brief = result.findIndex((message) => message.role === "user" && message.content[0]?.text === "the brief")
-    expect(brief).toBeGreaterThan(0)
-    expect(placed?.at).toBe(0)
+    expect(result[0]?.content[0]?.text).toBe("the brief")
+    const loadAt = result.findIndex((message) =>
+      message.content.some((part) => part.type === "tool-result" && part.id === "call_load"),
+    )
+    expect(loadAt).toBeGreaterThan(0)
+    const commands = result.slice(loadAt + 1).flatMap((message) =>
+      message.content
+        .filter((part) => part.type === "tool-call")
+        .map((part) => (part.input as { command?: string } | undefined)?.command ?? ""),
+    )
+    expect(commands).not.toContain("ctx unit load portable-runtime")
+    expect(commands).toContain("ctx unit load portable-runtime 2")
+    expect(commands).toContain("ctx rhythm current portable-runtime")
+    expect(commands).not.toContain("ctx unit stamp portable-runtime")
+    expect(commands.at(-1)).toBe("git status -sb")
   })
 
   test("a queued command message follows the placed period as the next user message", async () => {
@@ -659,8 +681,9 @@ describe("the replay builder", () => {
     b.script.set("unit load portable-runtime 2", { code: 0, stdout: "page two plus the entry", stderr: "" })
     b.script.set("unit load portable-runtime 3", { code: 0, stdout: "page three plus the entry", stderr: "" })
     b.script.set("unit load portable-runtime 4", { code: 1, stdout: "", stderr: "done" })
-    const placed = await b.replay.place({ sessionID: "lane", messages: storedMessages() })
-    expect(placed).not.toBeNull()
+    const first = await b.replay.place({ sessionID: "lane", messages: storedMessages().slice(0, 1) })
+    expect(first).toBeNull()
+    await b.replay.observeLoad(loadedLane())
     const lane = JSON.parse(b.rows.get(replayKey("lane")) ?? "{}") as ReplayRecord
     expect(lane.recordHash).not.toBe(parent?.recordHash)
     expect(lane.recordHash).toBe(

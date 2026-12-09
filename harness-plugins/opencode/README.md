@@ -194,8 +194,10 @@ The four starts, with the fallback in place:
   commit 4b9dab15 the period's boot follows the continuation line, so the record
   sits below the sentence that names it; a restart or a lane with no
   continuation keeps the boot in front.
-- A lane takes the unit from its parent, fetches the record at its start, omits
-  the stamp, and puts the block and the replay before the brief; it runs no loop.
+- A lane takes the unit from its parent and puts the block before the brief, and
+  places no replay at its start: the lane's own first load is the agent's real
+  page 1, and `replay.ts#completeNew` builds pages 2..N plus the rhythm and the
+  tree's status after it, with no stamp. The lane runs no loop.
 - A restart inside a period reads the stored row and places its bytes again,
   with no command run and no second stamp. A mapped session with no stored
   replay rebuilds the period in front.
@@ -338,7 +340,8 @@ storage stop.
   fetched, still fails the loop.
 - **The user's stop**: no order, retry, compaction, or continuation follows
   until a new user prompt clears it.
-- **Lanes**: a lane gets the block and the replay and runs no loop of its own.
+- **Lanes**: a lane gets the block, and its own first load brings pages 2..N,
+  the rhythm, and the tree's status with no stamp; it runs no loop of its own.
 - **Watch-only**: no block, placement, synthetic, compaction, or stamp; the
   plugin builds the replay read-only and logs what it would have done. The
   `/handoff` command answers one plain line and acts on nothing.
