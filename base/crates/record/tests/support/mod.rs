@@ -1,6 +1,11 @@
 //! The moved record tables' one harness: a minimal drawer under the cargo target's temp folder,
 //! the workspace's built ctx binary answering the storage resolver, and the engine called in
 //! process, so a moved case proves the crate's own data path without a vitest sandbox.
+//!
+//! The moved cases carry their contract rule ids in their own comments or doc comments (the
+//! golden table's TC60, the audit matrix's TC63 and TC77 and RA rows): the coverage reporter
+//! (`tests/support/rules.ts`) reads vitest titles only today, so a Rust case's ids stay outside
+//! its census until harden-test-instruments extends the reporter.
 
 #![cfg(test)]
 #![allow(

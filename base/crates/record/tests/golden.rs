@@ -59,6 +59,8 @@ fn goldens(unit: &str) -> Vec<(String, Vec<String>, Vec<u8>)> {
         .collect()
 }
 
+/// TC60 [the-record-r20]: the legacy fixture answers the golden JSON of every item, the board,
+/// the load and the lanes.
 #[test]
 fn the_legacy_fixture_answers_every_item_the_board_the_load_and_the_lanes() {
     let sb = support::root("golden-legacy");

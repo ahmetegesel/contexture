@@ -159,6 +159,8 @@ const PLANTS: &[Plant] = &[
     },
 ];
 
+/// TC63 [the-record-r7, the-record-p4]: each record check a verb-built unit can carry yields
+/// exactly its finding; a clean unit answers its open threads.
 #[test]
 fn tc63_each_record_check_a_verb_built_unit_can_carry_yields_exactly_its_finding() {
     let sb = support::root("audit-tc63");
@@ -238,6 +240,8 @@ fn tc63_each_record_check_a_verb_built_unit_can_carry_yields_exactly_its_finding
     );
 }
 
+/// TC77 [the-record-r8, the-record-p1]: the record checks only legacy text carries (a dangling
+/// closer, DONE without its event) yield exactly their finding.
 #[test]
 fn tc77_the_record_checks_only_legacy_text_carries_yield_exactly_their_finding() {
     let sb = support::root("audit-tc77");
@@ -290,6 +294,7 @@ macro_rules! plant_case {
     };
 }
 
+// RA-1 [the-record-p1]
 plant_case!(ra1_a_dangling_closer_names_its_finding_and_line, &PLANTS[0]);
 plant_case!(ra2_a_slugless_closer_names_its_finding_and_line, &PLANTS[1]);
 plant_case!(ra3_a_dateless_slug_names_its_finding_and_line, &PLANTS[2]);
@@ -299,20 +304,26 @@ plant_case!(
     ra6_an_unharvested_knowledge_names_its_finding_and_line,
     &PLANTS[5]
 );
+// RA-7 [the-record-r8]
 plant_case!(
     ra7_a_done_task_without_an_event_names_its_finding_and_line,
     &PLANTS[6]
 );
+// RA-9 [the-record-r7, the-record-p4]
 plant_case!(
     ra9_a_dated_entry_missing_thread_names_its_finding_and_line,
     &PLANTS[7]
 );
+// RA-10 [the-record-r-ftait, the-record-p1]
 plant_case!(
     ra10_a_closer_before_its_target_names_its_finding_and_line,
     &PLANTS[8]
 );
+// RA-11 [the-record-r-ftait, the-record-p1]
 plant_case!(ra11_a_self_closer_names_its_finding_and_line, &PLANTS[9]);
 
+/// RA-12 [the-record-r-ftait, the-record-p1]: a target counts only from the entry that holds it
+/// on, one finding per target; the closer after it passes.
 #[test]
 fn ra12_a_target_counts_only_from_the_entry_that_holds_it_on_one_finding_per_target() {
     let sb = support::root("audit-ra12");
@@ -343,6 +354,8 @@ fn ra12_a_target_counts_only_from_the_entry_that_holds_it_on_one_finding_per_tar
     );
 }
 
+/// RA-8 [the-record-r11]: an IN_PROGRESS task audits clean without a state pointer; the retired
+/// absence check never fires.
 #[test]
 fn ra8_an_in_progress_task_audits_clean_without_a_state_pointer() {
     let sb = support::root("audit-ra8");
