@@ -37,11 +37,16 @@ fn unit_data() -> PathBuf {
     workspace().join("base/.contexture/modules/unit/data")
 }
 
-/// The built ctx binary, whose `driver-resolver` entry answers the storage gates. Cargo builds
-/// it for `cargo test` over the workspace; a run of the record crate alone names the build.
+/// The built ctx binary, whose `driver-resolver` entry answers the storage gates. Only the
+/// workspace's own build is accepted: the sibling of the test profile (`cargo test --workspace`
+/// builds it), `target/release`, or the explicit `CTX_RECORD_CTX`. A ctx found on the PATH is
+/// refused, since an installed binary from another tree would answer for a storage change this
+/// harness must prove (the review's F1); a run of the record crate alone names the build instead.
 fn ctx_binary() -> PathBuf {
     if let Some(p) = std::env::var_os("CTX_RECORD_CTX") {
-        return PathBuf::from(p);
+        let p = PathBuf::from(p);
+        panic_unless_binary(&p, "CTX_RECORD_CTX names no ctx binary");
+        return p;
     }
     let exe = std::env::current_exe().expect("the test executable's path");
     let profile = exe
@@ -62,23 +67,24 @@ fn ctx_binary() -> PathBuf {
         }
         tried.push(candidate);
     }
-    if let Some(path) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path) {
-            let candidate = dir.join(name);
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
     panic!(
-        "the ctx binary is absent beside the test profile ({}); build it with \
-         `cargo build -p ctx` or name it in CTX_RECORD_CTX",
+        "the workspace's ctx binary is absent beside the test profile ({}), and CTX_RECORD_CTX \
+         is unset: build it with `cargo build -p ctx` or `cargo test --workspace`, or name the \
+         built binary in CTX_RECORD_CTX; a ctx on the PATH is never accepted, since it is not \
+         the tree under test",
         tried
             .iter()
             .map(|p| p.display().to_string())
             .collect::<Vec<_>>()
             .join(", ")
     );
+}
+
+/// A named or defaulted candidate must be a file; the panic names the source, never a fallback.
+fn panic_unless_binary(p: &Path, why: &str) {
+    if !p.is_file() {
+        panic!("{why}: {}", p.display());
+    }
 }
 
 /// One hard link named `driver-resolver`, so the record store's resolver call reaches the same
@@ -120,8 +126,15 @@ pub fn wire() {
     });
 }
 
+/// The record format the minimal drawer writes. The storage gate reads an absent or 1
+/// `record.format` as the current format and refuses anything higher
+/// (`ctx_storage::drawer::format` and `lookup`), so 1 is the only shape this binary serves. A
+/// format bump moves this constant with that gate; `root` reads the drawer back through the same
+/// gate below, so the fixture and the engine cannot drift without a red.
+const RECORD_FORMAT: u64 = 1;
+
 /// A fresh minimal drawer: the unit module's store declaration, the record root, the lock
-/// folder, and a current record format. Every case owns its root and never shares one.
+/// folder, and the current record format. Every case owns its root and never shares one.
 pub fn root(label: &str) -> PathBuf {
     wire();
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -138,7 +151,14 @@ pub fn root(label: &str) -> PathBuf {
     }
     fs::copy(unit_data(), dir.join(".contexture/modules/unit/data"))
         .expect("the unit module's data declaration");
-    fs::write(dir.join(".contexture/config"), "record.format: 1\n").expect("the drawer config");
+    let config = format!("record.format: {RECORD_FORMAT}\n");
+    fs::write(dir.join(".contexture/config"), config).expect("the drawer config");
+    let read_back =
+        ctx_storage::drawer::format(&bytes(&dir)).expect("the drawer's current record format");
+    assert_eq!(
+        read_back, RECORD_FORMAT,
+        "the fixture's record format and the storage gate read one shape"
+    );
     let driver = if cfg!(windows) {
         "driver.exe"
     } else {
