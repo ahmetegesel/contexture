@@ -522,6 +522,44 @@ describe("the replay builder", () => {
     expect(b.events.some((line) => line.event === "replay-record" && line.data.loadCall === "call_boot")).toBe(true)
   })
 
+  test("a switch replaces the old unit's stored period with the new unit's first", async () => {
+    const old = {
+      version: 1 as const,
+      unit: "old-unit",
+      period: 4,
+      round: 1,
+      start: "compaction" as const,
+      complete: true,
+      prefix: 0,
+      replay: "[]",
+      bytes: 2,
+      hash: "old-hash",
+      recordHash: "old-record",
+      sealedHash: "old-sealed",
+      pages: 1,
+      steps: 1,
+      builtAt: "2026-12-06T00:00:00.000Z",
+      stamped: true,
+      loadCall: "",
+      anchor: "A7",
+    }
+    const b = bench({}, { [replayKey("session")]: JSON.stringify(old) })
+    await b.replay.observeLoad({
+      sessionID: "session",
+      id: "call_boot",
+      tool: "unit_bootstrap",
+      status: "completed",
+      input: { unit: "portable-runtime", objective: "the new work", switch: true },
+    })
+    const record = await b.stored()
+    expect(record?.unit).toBe("portable-runtime")
+    expect(record?.period).toBe(1)
+    expect(record?.loadCall).toBe("call_boot")
+    expect(record?.recordHash).toBe(hashPages(["page one", "page two", "page three"]))
+    expect(b.mapped("session")).toBe("portable-runtime")
+    expect(b.events.some((line) => line.event === "replay-record" && line.data.loadCall === "call_boot")).toBe(true)
+  })
+
   test("later requests place the same completed replay whole after the load result", async () => {
     const b = bench()
     await b.replay.observeLoad(loaded())

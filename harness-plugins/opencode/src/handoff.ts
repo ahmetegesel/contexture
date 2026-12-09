@@ -28,7 +28,7 @@ export function registerHandoff(deps: HandoffDeps): void {
   add({
     name: "handoff",
     description:
-      "Finish the handoff: call once when the handoff's writes are done. The plugin then compacts; a crossing continues you with no user message, and a handoff started with /handoff waits for the human's next message.",
+      "Finish the handoff: call once when the handoff's writes are done; do not write a summary, the plugin compacts with its own. The plugin then compacts; a crossing continues you with no user message, and a handoff started with /handoff waits for the human's next message.",
     input: {
       type: "object",
       properties: {},

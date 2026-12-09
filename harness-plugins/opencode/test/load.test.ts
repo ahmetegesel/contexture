@@ -60,8 +60,9 @@ describe("the load tool", () => {
     expect(b.tool.name).toBe("unit_load")
     expect(b.tool.description).toContain("one call")
     expect(b.tool.description).toContain("joined")
-    expect(b.tool.description).toContain("reopening")
-    expect(b.tool.description).toContain("mid-period")
+    expect(b.tool.description).toContain("reopen")
+    expect(b.tool.description).toContain("do not run ctx unit load")
+    expect(b.tool.description).toContain("first boot")
     expect(b.tool.input.properties).toEqual({})
   })
 

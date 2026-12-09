@@ -402,16 +402,19 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
    */
   const completeNew = async (sessionID: string, unit: string, loadCall: string): Promise<PeriodRecord | null> => {
     const existing = await readStored(sessionID)
-    if (existing && existing.complete) {
+    if (existing && existing.complete && existing.unit === unit) {
       log("replay-already-complete", { sessionID, unit, period: existing.period })
       return existing
     }
+    // A stored period for another unit is a switch: the new unit starts at
+    // period 1 and its row replaces the old unit's.
+    const period = existing && existing.unit === unit ? existing.period : 1
     const loads = await runLoads(unit)
     if (!loads.ok) {
       log("replay-refused", {
         sessionID,
         unit,
-        period: existing?.period ?? 1,
+        period,
         code: loads.code,
         reason: "the first load page failed; the adapter acts on nothing for this session",
       })
@@ -424,7 +427,7 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       log("stamp-refused", {
         sessionID,
         unit,
-        period: existing?.period ?? 1,
+        period,
         code: stampStep.code,
         stdout: stampStep.stdout,
         stderr: stampStep.stderr,
@@ -433,12 +436,12 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       return null
     }
     const fabricatedSteps = [...loads.steps.slice(1), ...suffix]
-    const messages = fabricate(fabricatedSteps, tagOf(sessionID, existing?.period ?? 1) + "-b", "")
+    const messages = fabricate(fabricatedSteps, tagOf(sessionID, period) + "-b", "")
     const replay = fabricatedBytes(messages)
     const record: PeriodRecord = {
       version: 1,
       unit,
-      period: existing?.period ?? 1,
+      period,
       round: 0,
       start: "new",
       complete: true,

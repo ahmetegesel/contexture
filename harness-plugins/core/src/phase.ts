@@ -333,6 +333,39 @@ export class Loop {
     this.state.period = period
   }
 
+  /**
+   * The session starts a new unit: the loop begins again for the new unit's
+   * first period, with no round, no stamp, and no handoff from the old one.
+   */
+  switched(): void {
+    const s = this.state
+    s.phase = "waiting"
+    s.round = 0
+    s.total = 0
+    s.finish = "unknown"
+    s.handoffSteps = 0
+    s.handoffTries = 0
+    s.handoffDone = false
+    s.entry = ""
+    s.recordHash = ""
+    s.orderID = ""
+    s.orderText = ""
+    s.continuationDue = false
+    s.orderServed = "none"
+    s.anchor = ""
+    s.bound = false
+    s.sealed = 0
+    s.period = 0
+    s.noOrderCompaction = false
+    s.continuationRound = 0
+    s.awaitingStep = false
+    s.compactionRequestedRound = 0
+    s.compactionRetried = false
+    s.nativeCompaction = false
+    s.halfWarned = false
+    s.weight = emptyWeight()
+  }
+
   /** A compaction with no order before it seals a period and starts no round. */
   noOrderCompactionStarted(): void {
     this.state.noOrderCompaction = true

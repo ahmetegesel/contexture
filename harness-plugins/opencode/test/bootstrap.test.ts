@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { Loop } from "../../core/src/phase"
 import type { Session } from "../src/state"
 import type { ToolSpec } from "../src/tool"
 import { registerUnitTools } from "../src/unit"
@@ -15,6 +16,8 @@ const bench = (
   const calls: string[][] = []
   const events: Array<{ event: string; data: Record<string, unknown> }> = []
   const maps: string[] = []
+  const remaps: string[] = []
+  const loop = new Loop({ line: 1000, handoffSteps: 4, handoffTries: 1 })
   let tool: ToolSpec | null = null
   const session = {
     held: () => options.held ?? null,
@@ -23,6 +26,12 @@ const bench = (
       maps.push(unit)
       return "stored"
     },
+    remap: async (_sessionID: string, unit: string) => {
+      remaps.push(unit)
+      return "remapped"
+    },
+    loopFor: async () => loop,
+    saveLoop: async () => {},
   } as unknown as Session
   registerUnitTools({
     session,
@@ -43,7 +52,7 @@ const bench = (
       if (spec.name === "unit_bootstrap") tool = spec
     },
   })
-  return { tool: tool as ToolSpec, calls, events, maps }
+  return { tool: tool as ToolSpec, calls, events, maps, remaps, loop }
 }
 
 describe("the bootstrap tool", () => {
@@ -52,8 +61,9 @@ describe("the bootstrap tool", () => {
     expect(b.tool.name).toBe("unit_bootstrap")
     expect(b.tool.description).toContain("Create")
     expect(b.tool.description).toContain("one call")
+    expect(b.tool.description).toContain("switch")
     expect(b.tool.input.required).toEqual(["unit", "objective"])
-    expect(Object.keys(b.tool.input.properties)).toEqual(["unit", "objective", "repos"])
+    expect(Object.keys(b.tool.input.properties)).toEqual(["unit", "objective", "repos", "switch"])
     expect(b.tool.input.additionalProperties).toBe(false)
   })
 
@@ -68,6 +78,7 @@ describe("the bootstrap tool", () => {
       ["unit", "load", "new-unit"],
     ])
     expect(b.maps).toEqual(["new-unit"])
+    expect(b.remaps).toEqual([])
     expect(result.content).toBe("page one\n")
     expect(b.events.some((line) => line.event === "unit-bootstrap" && line.data.unit === "new-unit")).toBe(true)
   })
@@ -78,11 +89,42 @@ describe("the bootstrap tool", () => {
     expect(b.calls[0]).toEqual(["unit", "bootstrap", "new-unit", "Do the new thing"])
   })
 
-  test("a session that already has a unit refuses before any call", async () => {
+  test("a session that already has a unit refuses without switch", async () => {
     const b = bench({ mapped: "old-unit" })
     const result = await b.tool.execute({ unit: "new-unit", objective: "Do the new thing" }, { sessionID: "session" })
     expect(result.content).toContain("already has a unit")
     expect(result.content).toContain("old-unit")
+    expect(result.content).toContain("switch")
+    expect(b.calls).toHaveLength(0)
+    expect(b.remaps).toHaveLength(0)
+  })
+
+  test("a switch moves the mapping, starts the loop over, and loads the new unit", async () => {
+    const b = bench({ mapped: "old-unit" })
+    b.loop.stamped("A7", 4)
+    b.loop.state.round = 2
+    const result = await b.tool.execute(
+      { unit: "new-unit", objective: "Start the new work", switch: true },
+      { sessionID: "session" },
+    )
+    expect(b.calls).toEqual([
+      ["unit", "bootstrap", "new-unit", "Start the new work"],
+      ["unit", "load", "new-unit"],
+    ])
+    expect(b.maps).toEqual([])
+    expect(b.remaps).toEqual(["new-unit"])
+    expect(result.content).toBe("page one\n")
+    expect(b.loop.state.phase).toBe("waiting")
+    expect(b.loop.state.round).toBe(0)
+    expect(b.loop.state.period).toBe(0)
+    expect(b.loop.state.anchor).toBe("")
+    expect(b.events.some((line) => line.event === "unit-bootstrap" && line.data.switched === true)).toBe(true)
+  })
+
+  test("a switch to the unit the session already has refuses", async () => {
+    const b = bench({ mapped: "new-unit" })
+    const result = await b.tool.execute({ unit: "new-unit", objective: "Do it", switch: true }, { sessionID: "session" })
+    expect(result.content).toContain("already has this unit")
     expect(b.calls).toHaveLength(0)
   })
 

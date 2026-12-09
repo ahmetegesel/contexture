@@ -26,6 +26,26 @@ describe("the loop", () => {
     expect(loop.state.phase).toBe("waiting")
   })
 
+  test("a switched unit starts over with no round, stamp, or handoff from the old one", () => {
+    const loop = new Loop(limits())
+    loop.observe(1200)
+    loop.request()
+    loop.handoff("entry")
+    loop.idle()
+    loop.compacted()
+    loop.stamped("A7", 4)
+    loop.state.round = 2
+    loop.switched()
+    expect(loop.state.phase).toBe("waiting")
+    expect(loop.state.round).toBe(0)
+    expect(loop.state.sealed).toBe(0)
+    expect(loop.state.period).toBe(0)
+    expect(loop.state.anchor).toBe("")
+    expect(loop.state.handoffDone).toBe(false)
+    expect(loop.state.recordHash).toBe("")
+    expect(loop.state.continuationDue).toBe(false)
+  })
+
   test("orders at idle when the turn ends on the crossing step", () => {
     const loop = new Loop(limits())
     loop.observe(1200)

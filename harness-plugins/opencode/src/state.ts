@@ -1,6 +1,6 @@
 import type { Gauge } from "../../core/src/gauge"
 import { Loop, type LoopState } from "../../core/src/phase"
-import { recallLoop, rememberLoop, rememberUnit, type Store } from "../../core/src/session"
+import { recallLoop, rememberLoop, rememberUnit, sessionKey, type Store } from "../../core/src/session"
 import type { Config } from "./config"
 import type { Log } from "./log"
 
@@ -67,6 +67,8 @@ export interface SessionDeps {
 export interface Session {
   unitOf: (sessionID: string) => Promise<string | null>
   map: (sessionID: string, unit: string, source: string) => Promise<string>
+  /** A new unit in the same session: the mapping is overwritten, by the human's inference. */
+  remap: (sessionID: string, unit: string, source: string) => Promise<string>
   loopFor: (sessionID: string) => Promise<Loop>
   saveLoop: (sessionID: string, loop: Loop) => Promise<void>
   watchFor: (sessionID: string) => WatchState
@@ -153,7 +155,19 @@ export function makeSession(deps: SessionDeps): Session {
     return created
   }
 
+  const remap = async (sessionID: string, unit: string, source: string): Promise<string> => {
+    state.mapped.set(sessionID, unit)
+    try {
+      await storage.set(sessionKey(sessionID), unit)
+    } catch (error) {
+      log("remap-write-failed", { sessionID, unit, source, error: String(error) })
+      return "unpersisted"
+    }
+    log("remapped", { sessionID, unit, source })
+    return "remapped"
+  }
+
   const held = (sessionID: string): string | null => state.disabled.get(sessionID) ?? null
 
-  return { unitOf, map, loopFor, saveLoop, watchFor, held }
+  return { unitOf, map, remap, loopFor, saveLoop, watchFor, held }
 }

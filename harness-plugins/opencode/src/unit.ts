@@ -45,6 +45,7 @@ interface BootstrapInput {
   unit: string
   objective: string
   repos: string
+  switch: boolean
 }
 
 const bootstrapInput = (input: unknown): BootstrapInput | null => {
@@ -54,7 +55,7 @@ const bootstrapInput = (input: unknown): BootstrapInput | null => {
   const objective = typeof values.objective === "string" ? values.objective.trim() : ""
   const repos = typeof values.repos === "string" ? values.repos.trim() : ""
   if (unit === "" || objective === "") return null
-  return { unit, objective, repos }
+  return { unit, objective, repos, switch: values.switch === true }
 }
 
 export function registerUnitTools(deps: UnitToolsDeps): void {
@@ -63,7 +64,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
   add({
     name: "unit_load",
     description:
-      "Load the session's unit record whole in one call: every page, joined. Use it after reopening a closed unit, or when the record must be read again mid-period, instead of running ctx unit load page by page; the boot keeps the loader's own ctx unit load.",
+      "Load the session's unit record whole in one call: every page, joined. Use it for any re-read once the session has its unit, after a reopen, a handoff, or a restart, and do not run ctx unit load page by page yourself; the one exception is the first boot of a new session, which runs ctx unit load once so the takeover can map the session.",
     input: {
       type: "object",
       properties: {},
@@ -94,7 +95,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
   add({
     name: "unit_reopen",
     description:
-      "Reopen the session's closed unit when the human's next message continues its work: infer that from the message or ask the human, then call this before writing to the unit. After it, load the record with unit_load, do the handoff law's period-end writes for what happened while the unit was closed, and then continue. Do not call it when the message is unrelated to the unit.",
+      "Reopen the session's closed unit when the human's next message continues its work: infer that from the message or ask the human, then call this before writing to the unit, and do not run ctx unit reopen yourself. After it, load the record with unit_load, do the handoff law's period-end writes for what happened while the unit was closed, and then continue. Do not call it when the message is unrelated to the unit.",
     input: {
       type: "object",
       properties: {},
@@ -130,13 +131,17 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
   add({
     name: "unit_bootstrap",
     description:
-      "Create the session's new unit and load its record in one call: pass the slug, the objective, and the optional repos. Use it when the human's message starts a new unit here, before any record write; the record then loads as the boot does, so do not run ctx unit bootstrap or ctx unit load yourself.",
+      "Create the session's new unit and load its record in one call: pass the slug, the objective, and the optional repos; do not run ctx unit bootstrap or ctx unit load yourself. Use it when the human's message starts a new unit in a session that has none. When the session already has a unit and the message clearly starts a new one (the old one is closed and handed off), pass switch true: the mapping moves to the new unit, the loop starts over, and the old unit stays closed; otherwise a new unit means a new session.",
     input: {
       type: "object",
       properties: {
         unit: { type: "string", description: "the unit slug" },
         objective: { type: "string", description: "the unit's one-line objective" },
         repos: { type: "string", description: "optional comma-separated repository names" },
+        switch: {
+          type: "boolean",
+          description: "true only when the message starts a new unit and the current one is closed and handed off",
+        },
       },
       required: ["unit", "objective"],
       additionalProperties: false,
@@ -148,14 +153,22 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
       if (laneParent(sessionID) !== null) {
         return { content: "Refused: a lane does not create a unit; the dispatcher does." }
       }
-      const existing = await session.unitOf(sessionID)
-      if (existing) {
-        return {
-          content: "Refused: this session already has a unit (" + existing + "); start a new session for a new unit.",
-        }
-      }
       const values = bootstrapInput(input)
       if (!values) return { content: "Refused: a new unit needs a slug and an objective." }
+      const existing = await session.unitOf(sessionID)
+      if (existing !== null) {
+        if (!values.switch) {
+          return {
+            content:
+              "Refused: this session already has a unit (" +
+              existing +
+              "); pass switch true only when the message starts a new unit and the old one is closed and handed off.",
+          }
+        }
+        if (existing === values.unit) {
+          return { content: "Refused: this session already has this unit." }
+        }
+      }
       const args = ["unit", "bootstrap", values.unit, values.objective]
       if (values.repos !== "") args.push(values.repos)
       const created = await run(args)
@@ -168,10 +181,17 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
             "); it may already exist or the arguments may be malformed.",
         }
       }
-      // The map is written before the load: the takeover builds the period
-      // after the tool's own call, and a failed load still leaves the session
-      // mapped so unit_load can be used.
-      await session.map(sessionID, values.unit, "bootstrap")
+      // The mapping moves before the load: the takeover builds the new unit's
+      // period after the tool's own call, and a failed load still leaves the
+      // session on the new unit so unit_load can be used.
+      if (existing !== null) {
+        await session.remap(sessionID, values.unit, "bootstrap")
+        const loop = await session.loopFor(sessionID)
+        loop.switched()
+        await session.saveLoop(sessionID, loop)
+      } else {
+        await session.map(sessionID, values.unit, "bootstrap")
+      }
       const first = await run(["unit", "load", values.unit])
       if (first.code !== 0) {
         log("unit-bootstrap-load-refused", { sessionID, unit: values.unit, code: first.code })
@@ -182,7 +202,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
             "). Load it with unit_load and report the storage error.",
         }
       }
-      log("unit-bootstrap", { sessionID, unit: values.unit, bytes: Buffer.byteLength(first.stdout) })
+      log("unit-bootstrap", { sessionID, unit: values.unit, switched: existing !== null, bytes: Buffer.byteLength(first.stdout) })
       return { content: first.stdout }
     },
   })

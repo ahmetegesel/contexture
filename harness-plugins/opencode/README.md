@@ -86,10 +86,11 @@ the boot's order, each output whole under its label: `ctx compose`, the composed
 law layer `AGENTS.generated.md`, the workspace overlay `AGENTS.workspace.md`,
 the local overlay `AGENTS.local.md` when it exists, `ctx config load`,
 `ctx help --all`, and each `bootCommands` entry in its order. The core's ten boot
-steps are replaced in place by `core/src/lines.ts#bootLine`, and the handoff's
-one load step by `#handoffLine`, through `hold.ts#heldSwap`; every other line of
-those sections, an extension's or an overlay's amendment included, stays exactly
-as written. The same build cuts the order's body: the word, the three sections,
+steps are replaced in place by `core/src/lines.ts#bootLine`, which names the unit tools by role:
+`unit_bootstrap` for a new unit, one `ctx unit load` for an existing one, and
+`unit_load` after a reopen; the handoff's one load step by `#handoffLine`, through
+`hold.ts#heldSwap`; every other line of those sections, an extension's or an
+overlay's amendment included, stays exactly as written. The same build cuts the order's body: the word, the three sections,
 and the overlay blocks addressed to them, kept for the period. The block is one
 system part with `metadata.contexture.block`, replaced rather than duplicated on
 every request, and byte identical across the sessions and lanes of a workspace
@@ -256,15 +257,22 @@ until one exits non-zero and returns the pages joined in one call, for the
 re-read after a reopen or whenever the record is needed again mid-period; a lane
 reads its parent's unit. `unit_bootstrap` creates the session's new unit when the
 human's message starts one: it takes the slug, the objective, and the optional
-repos, refuses an existing unit, a held session, and a lane, maps the session,
-and returns the unit's first load page. The takeover recognises the tool's call
-by its name and the unit in its input and fabricates the pages after it, as after
-the agent's own shell load, so the create and the whole load are one call. The
-load is offered in every mode, the reopen and the bootstrap only when the plugin
-acts. The boot keeps the loader's own `ctx unit load` and the takeover, so no law
-changes. The reopen's description carries the instruction to infer from the
-message or ask the human whether the unit continues; the load's names the re-read
-after a reopen; the bootstrap's names the new unit.
+repos, refuses a held session and a lane, maps the session, and returns the
+unit's first load page. A session that already has a unit refuses unless `switch`
+is true, the case where the message clearly starts a new unit after the old one
+closed and handed off: the switch moves the mapping, starts the loop over, leaves
+the old unit closed, and the new period replaces the old unit's stored row. The
+takeover recognises the tool's call by its name and the unit in its input and
+fabricates the pages after it, as after the agent's own shell load, so the create
+and the whole load are one call. The load is offered in every mode, the reopen
+and the bootstrap only when the plugin acts. The boot keeps the loader's own `ctx
+unit load` and the takeover, so no law changes. Each description says to call the
+tool instead of the ctx verb: the load for any re-read once the session has its
+unit, the reopen and the bootstrap always, the load's one exception being the
+first boot of a new session. The reopen's description carries the instruction to
+infer from the message or ask the human whether the unit continues; the load's
+names the re-read after a reopen; the bootstrap's names the new unit and the
+switch.
 
 The compaction hook answers the plugin's own compaction with one fixed short
 summary from `lines.ts#summary` and no model call. It sets `metadata.keepID` to
@@ -420,7 +428,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 207 pass, 0 fail, 1181 expect calls, 27 files. It
+At this head the suite reads 211 pass, 0 fail, 1211 expect calls, 27 files. It
 includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart
