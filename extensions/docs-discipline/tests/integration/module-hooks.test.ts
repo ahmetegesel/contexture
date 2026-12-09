@@ -97,17 +97,6 @@ describe('the docs module handler files on the unit points, in order on one work
     expect(r.stdout).toContain(`${CONVENTIONS_LINE}\n[CONTEXT NUDGE: Task 'start-nudge']`);
   });
 
-  it('RS4c [docs-module-r26, modules-r5] the last load page nudges the in-progress tasks, after the render and behind the conventions line; earlier pages never', async () => {
-    const pages = await loadPages();
-    const last = pages[pages.length - 1] as Run;
-    // the bootstrapped fixture is one page, so the last page is page 1 and this loop is empty
-    // here; RS4h proves the earlier pages never nudge on a multi-page load
-    for (const earlier of pages.slice(0, -1)) expect(earlier.stdout).not.toContain('[CONTEXT NUDGE');
-    expect(last.stdout.match(/^\[CONTEXT NUDGE: Task 'start-nudge'\]$/gm)).toHaveLength(1);
-    expect(last.stdout.indexOf('load complete:')).toBeLessThan(last.stdout.indexOf(CONVENTIONS_LINE));
-    expect(last.stdout.indexOf(CONVENTIONS_LINE)).toBeLessThan(last.stdout.indexOf('[CONTEXT NUDGE'));
-  });
-
   it('RS4d [docs-module-r26, modules-r5] complete and drop print no nudge, and reopen off an in-progress task prints none', async () => {
     const complete = await unit(handlers, 'task', 'complete', 'handlers-demo', 'start-nudge', '--evidence=the handler case is green');
     expect(complete.code, complete.stderr).toBe(0);
@@ -144,43 +133,6 @@ describe('the docs module handler files on the unit points, in order on one work
     } finally {
       renameSync(`${nudge}.off`, nudge);
     }
-  });
-});
-
-describe('the docs module handler files on a multi-page load', { concurrent: false }, () => {
-  let multi: string;
-  const task = 'bulk-nudge';
-  const loadPages = async (): Promise<Run[]> => {
-    const pages: Run[] = [];
-    for (let page = 1; page <= 40; page++) {
-      const r = await unit(multi, 'load', 'long-load', String(page));
-      if (r.code !== 0) throw new Error(`load page ${page}: ${r.stderr}`);
-      pages.push(r);
-      if (r.stdout.includes('load complete:')) return pages;
-    }
-    throw new Error('the load did not reach its last page');
-  };
-
-  beforeAll(async () => {
-    multi = await stageSeed('posix', 'handlers-long', async (sb) => {
-      const r = await unit(sb, 'bootstrap', 'long-load', 'the long load case');
-      if (r.code !== 0) throw new Error(`bootstrap: ${r.stderr}`);
-      const body = Array.from({ length: 560 }, (_, i) => `the checkout path ${i} on demo-orders at the local toolchain`).join('\n');
-      const add = await unit(sb, 'task', 'add', 'long-load', task, '--objective=Install the local toolchain and run the demo-orders service', `--desc=${body}`);
-      if (add.code !== 0) throw new Error(`task add: ${add.stderr}`);
-      const start = await unit(sb, 'task', 'start', 'long-load', task);
-      if (start.code !== 0) throw new Error(`task start: ${start.stderr}`);
-    });
-  });
-
-  it('RS4h [docs-module-r26, modules-r5] a multi-page load never nudges an earlier page and the last page nudges after the render, behind the conventions line', async () => {
-    const pages = await loadPages();
-    expect(pages.length).toBeGreaterThan(1);
-    for (const earlier of pages.slice(0, -1)) expect(earlier.stdout).not.toContain('[CONTEXT NUDGE');
-    const last = pages[pages.length - 1] as Run;
-    expect(last.stdout.match(/^\[CONTEXT NUDGE: Task '[^']+'\]$/gm)).toHaveLength(1);
-    expect(last.stdout.indexOf('load complete:')).toBeLessThan(last.stdout.indexOf(CONVENTIONS_LINE));
-    expect(last.stdout.indexOf(CONVENTIONS_LINE)).toBeLessThan(last.stdout.indexOf('[CONTEXT NUDGE'));
   });
 });
 

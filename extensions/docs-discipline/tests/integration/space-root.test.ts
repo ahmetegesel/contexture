@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
 import { sandbox } from '@support/sandbox';
 import { unit } from '@support/unit';
-import { docs, stageSeed } from '../support/corpus';
+import { CONVENTIONS_LINE, docs, stageSeed } from '../support/corpus';
 import { CTX } from '@support/ctx';
 
 const UNIT = 'space-demo';
@@ -47,5 +47,6 @@ describe('the nudge and its handlers under a workspace root holding a space', { 
     const end = await handler('load-end', { CTX_UNIT: UNIT });
     expect([end.code, end.stderr]).toEqual([0, '']);
     expect(end.stdout).toContain(`[CONTEXT NUDGE: Task '${TASK}']`);
+    expect(end.stdout).toContain(`${CONVENTIONS_LINE}\n[CONTEXT NUDGE: Task '${TASK}']`);
   });
 });
