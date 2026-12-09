@@ -20,6 +20,15 @@ describe("the plugin's lines", () => {
     expect(again).toContain('<record-order round="2" retry="true">')
   })
 
+  test("the order names its origin and its standing after the body", () => {
+    const body = HANDOFF_WORD + "\n\nhand off {unit} in round {round}"
+    const first = order(body, "portable-runtime", 2)
+    expect(first).toContain("served by the plugin because a handoff started, not written by the human; it stands on its own")
+    expect(first.indexOf("hand off portable-runtime")).toBeLessThan(first.indexOf("served by the plugin because a handoff started"))
+    const again = orderRetry(body, "portable-runtime", 2)
+    expect(again).toContain("served by the plugin because a handoff started")
+  })
+
   test("the fixed summary ends with the round and names no limit", () => {
     const text = summary("portable-runtime", 4)
     expect(text.endsWith("The next move is on the record. Round 4.")).toBe(true)

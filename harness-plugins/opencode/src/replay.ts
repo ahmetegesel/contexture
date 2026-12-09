@@ -7,7 +7,7 @@ import {
   fabricate,
   hashPages,
   hashReplay,
-  OPENING_LINE,
+  openingLine,
   placeMessages,
   replayKey,
   sha256,
@@ -348,7 +348,7 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       if (sealed.ok) sealedHash = hashPages(sealed.pages)
       else log("sealed-hash-failed", { sessionID, unit, period, code: sealed.code })
     }
-    const messages = fabricate(fabricated, tagOf(sessionID, period), OPENING_LINE)
+    const messages = fabricate(fabricated, tagOf(sessionID, period), openingLine(stamped))
     const replay = fabricatedBytes(messages)
     const record: PeriodRecord = {
       version: 1,

@@ -142,6 +142,7 @@ describe("the event stream fallbacks", () => {
     expect(b.sent).toHaveLength(1)
     expect(b.sent[0]).toContain("<record-order")
     expect(b.sent[0]).toContain('retry="true"')
+    expect(b.sent[0]).toContain("served by the plugin because a handoff started")
     expect(loop.state.handoffTries).toBe(1)
     expect(loop.state.phase).toBe("handoff")
     expect(b.events.some((line) => line.event === "order-retried" && line.data.via === "next-step")).toBe(true)

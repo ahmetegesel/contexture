@@ -167,10 +167,12 @@ layer, the overlays, the configuration, the help, `ctx unit list`, `ctx rhythm
 list`, and the boot commands are not replayed: the block carries them from ctx's
 current output.
 
-Each step becomes a real-looking shell call: one assistant tool-call part named
-`shell` with `{command}`, one matching tool result carrying the command's exact
-text, `(no output)` for an empty success and `Exit code: N` for a failure. The
-model treats the call as its own; the fabricated messages are request only and
+Each step becomes a real-looking shell call: one assistant message carrying the
+replay marker as a text part and one tool-call part named `shell` with
+`{command}`, one matching tool result carrying the marker and the command's
+exact text, `(no output)` for an empty success and `Exit code: N` for a failure.
+The marker rides the call and its result, so the model reads the fabricated call
+as the plugin's replay, not its own; the fabricated messages are request only and
 never stored in the session. A non-zero step is placed with its real output and
 the replay goes on, except a failed first load page (nothing is stored and the
 adapter places no replay for that session) and a failed stamp (nothing is stored
@@ -186,9 +188,12 @@ The four starts, with the fallback in place:
   Every later request splices the same array after the load call's result.
 - A period after a compaction places the opening line, the law block in the
   system prompt, and the whole replay in front of the stored messages, then the
-  kept stretch and the continuation when due. Since commit 4b9dab15 the period's
-  boot follows the continuation line, so the record sits below the sentence that
-  names it; a restart or a lane with no continuation keeps the boot in front.
+  kept stretch and the continuation when due. The opening line names the boot as
+  the plugin's replay; a stamped period's line adds that the load pages were
+  captured before the period's stamp and the record already includes it. Since
+  commit 4b9dab15 the period's boot follows the continuation line, so the record
+  sits below the sentence that names it; a restart or a lane with no
+  continuation keeps the boot in front.
 - A lane takes the unit from its parent, fetches the record at its start, omits
   the stamp, and puts the block and the replay before the brief; it runs no loop.
 - A restart inside a period reads the stored row and places its bytes again,
@@ -212,7 +217,9 @@ block is built and kept for the period (`core/src/sections.ts`). The plugin
 holds exactly one step of the @handoff section, the load step, and swaps it for
 its own: call the handoff tool once when the handoff's writes are done; do not
 load the record again to check it; the harness stamps the period, compacts, and
-reloads the record. Every other line of the three sections stays word for word.
+reloads the record. Every other line of the three sections stays word for word. The body ends with
+one plugin line naming its origin: served by the plugin because a handoff
+started, not written by the human, and it stands on its own.
 A workspace's `handoffOrder` replaces the body whole; the committed
 configuration leaves it empty, so this workspace receives its own law.
 

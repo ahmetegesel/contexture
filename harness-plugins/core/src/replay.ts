@@ -67,8 +67,17 @@ export interface ReplayRecord {
 
 export const REPLAY_MARKER = "[plugin replay, not your own run] "
 
+export const CALL_LINE = REPLAY_MARKER + "this call is the plugin's replay, not your own."
+
 export const OPENING_LINE =
   "The harness has already run this period's boot. The tool calls and results below are the plugin's replay of that boot, not your own actions. Read them as the record's boot and continue from them."
+
+export const PRE_STAMP_LINE =
+  "The load pages in this replay were captured before this period's stamp; the record already includes it."
+
+export function openingLine(stamped: boolean): string {
+  return stamped ? OPENING_LINE + " " + PRE_STAMP_LINE : OPENING_LINE
+}
 
 export const replayKey = (sessionID: string) => "replay:" + sessionID
 
@@ -117,7 +126,10 @@ export function fabricate(steps: ReplayStep[], tag: string, opening = ""): Repla
     messages.push({
       id: "msg_replay_" + tag + "_" + pad(index) + "a",
       role: "assistant",
-      content: [{ type: "tool-call", id: call, name: "shell", input: { command: item.command } }],
+      content: [
+        { type: "text", text: CALL_LINE },
+        { type: "tool-call", id: call, name: "shell", input: { command: item.command } },
+      ],
     })
     messages.push({
       id: "msg_replay_" + tag + "_" + pad(index) + "b",

@@ -16,6 +16,14 @@ export const HANDOFF_WORD = "handoff"
 /** One constant line, naming no unit, task, round, or anchor. */
 export const CONTINUATION_LINE = "Continue the interrupted work from the record below."
 
+/**
+ * The order's one origin line, after the body: the plugin served it because a
+ * handoff started, so the agent does not read it as the human's message or
+ * puzzle over who asked for it.
+ */
+export const ORDER_ORIGIN =
+  "This order was served by the plugin because a handoff started, not written by the human; it stands on its own."
+
 const render = (template: string, unit: string, round: number) =>
   template
     .replaceAll("{unit}", unit)
@@ -25,6 +33,7 @@ export function order(template: string, unit: string, round: number, retry = fal
   return [
     `<record-order round="${round}"${retry ? ' retry="true"' : ""}>`,
     render(template, unit, round),
+    ORDER_ORIGIN,
     "</record-order>",
   ].join("\n")
 }

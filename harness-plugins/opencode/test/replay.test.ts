@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Loop } from "../../core/src/phase"
-import { fabricatedBytes, fabricate, hashPages, hashReplay, OPENING_LINE, REPLAY_MARKER, replayKey, sha256, type ReplayRecord } from "../../core/src/replay"
+import { CALL_LINE, fabricatedBytes, fabricate, hashPages, hashReplay, OPENING_LINE, openingLine, PRE_STAMP_LINE, REPLAY_MARKER, replayKey, sha256, type ReplayRecord } from "../../core/src/replay"
 import { continuation } from "../../core/src/lines"
 import type { Store } from "../../core/src/session"
 import { defaults, type Config } from "../src/config"
@@ -209,13 +209,13 @@ describe("the replay builder", () => {
     const record = await b.replay.buildNext("session", "portable-runtime")
     expect(record).not.toBeNull()
     const messages = JSON.parse(record?.replay ?? "[]") as Array<{ content: Array<Record<string, unknown>> }>
-    const failed = messages.find((message) => {
-      const part = message.content[0]
-      return (
-        part?.type === "tool-call" &&
-        (part.input as { command?: string } | undefined)?.command === "ctx rhythm current portable-runtime"
-      )
-    })
+    const failed = messages.find((message) =>
+      message.content.some(
+        (part) =>
+          part?.type === "tool-call" &&
+          (part.input as { command?: string } | undefined)?.command === "ctx rhythm current portable-runtime",
+      ),
+    )
     expect(failed).toBeDefined()
     const index = messages.indexOf(failed as { content: Array<Record<string, unknown>> })
     const result = messages[index + 1]?.content[0]?.result as { value?: string } | undefined
@@ -324,7 +324,7 @@ describe("the replay builder", () => {
       "handoff written",
       line,
     ])
-    expect(messages[stretch.length]?.content[0]?.text).toBe(OPENING_LINE)
+    expect(messages[stretch.length]?.content[0]?.text).toBe(openingLine(record?.stamped === true))
     expect(messages.length).toBe(replay.length + stretch.length)
   })
 
@@ -403,7 +403,7 @@ describe("the replay builder", () => {
     })
     expect(placed).not.toBeNull()
     const messages = placed?.messages as Array<{ role: string; content: Array<{ text?: string }> }>
-    expect(messages[0]?.content[0]?.text).toBe(OPENING_LINE)
+    expect(messages[0]?.content[0]?.text).toBe(openingLine(record?.stamped === true))
     expect(messages.at(-1)?.role).toBe("user")
     expect(messages.at(-1)?.content[0]?.text).toBe("continue with X")
   })
@@ -608,7 +608,7 @@ describe("the replay builder", () => {
     expect(record.period).toBe(1)
     expect(placed?.at).toBe(0)
     const messages = placed?.messages as Array<{ role: string; content: Array<{ text?: string }> }>
-    expect(messages[0]?.content[0]?.text).toBe(OPENING_LINE)
+    expect(messages[0]?.content[0]?.text).toBe(openingLine(record.stamped))
     expect(b.events.some((line) => line.event === "replay-restart" && line.data.unit === "portable-runtime")).toBe(true)
   })
 
@@ -641,9 +641,10 @@ describe("the replay builder", () => {
     const placed = await b.replay.place({ sessionID: "session", messages: storedMessages() })
     expect(placed).not.toBeNull()
     expect(placed?.at).toBe(1)
-    const messages = placed?.messages as Array<{ content: Array<{ text?: string; input?: { command?: string } }> }>
+    const messages = placed?.messages as Array<{ content: Array<Record<string, unknown>> }>
     expect(messages[0]?.content[0]?.text).toBe("the brief")
-    expect(messages[1]?.content[0]?.input?.command).toBe("ctx compose")
+    const compose = messages[1]?.content.find((part) => part.type === "tool-call")
+    expect((compose?.input as { command?: string } | undefined)?.command).toBe("ctx compose")
     const loadAt = messages.findIndex((message) =>
       (message.content as Array<Record<string, unknown>>).some((part) => part.type === "tool-result"),
     )
@@ -763,10 +764,24 @@ describe("the replay builder", () => {
     const withOpening = fabricate(steps, "marker", OPENING_LINE)
     expect(OPENING_LINE).toContain("not your own")
     expect(withOpening[0]?.content[0]?.text).toBe(OPENING_LINE)
+    const call = withOpening[1]?.content[0] as { type?: string; text?: string }
+    expect(call?.type).toBe("text")
+    expect(call?.text).toBe(CALL_LINE)
+    expect((withOpening[1]?.content[1] as { type?: string })?.type).toBe("tool-call")
     const marked = withOpening[2]?.content[0] as { result?: { value?: string } }
     expect(marked?.result?.value?.startsWith(REPLAY_MARKER)).toBe(true)
     const bare = fabricate(steps, "marker-bare")
+    const bareCall = bare[0]?.content[0] as { type?: string; text?: string }
+    expect(bareCall?.type).toBe("text")
+    expect(bareCall?.text?.startsWith(REPLAY_MARKER)).toBe(true)
     const bareResult = bare[1]?.content[0] as { result?: { value?: string } }
     expect(bareResult?.result?.value?.startsWith(REPLAY_MARKER)).toBe(true)
+  })
+
+  test("the stamped replay's opening says the load pages are pre-stamp and the unstamped does not", () => {
+    expect(openingLine(true)).toBe(OPENING_LINE + " " + PRE_STAMP_LINE)
+    expect(openingLine(false)).toBe(OPENING_LINE)
+    expect(PRE_STAMP_LINE).toContain("captured before this period's stamp")
+    expect(PRE_STAMP_LINE).toContain("the record already includes it")
   })
 })
