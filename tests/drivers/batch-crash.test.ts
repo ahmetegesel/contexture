@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { closeSync, cpSync, existsSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -6,15 +6,15 @@ import { beforeAll, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { driverPath } from '../support/driver';
 import { FIXTURE_PLACE, lockPath, namespaceLock } from '../support/drawer';
-import { exec, launch, type Run } from '../support/exec';
+import { exec, launch, type Launched, type Run } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
 import { ROOT_USER } from '../support/plants';
-import { killGroupIfOurs } from '../support/procs';
+import { alive, killGroupIfOurs } from '../support/procs';
 import { fresh, seed } from '../support/snapshot';
 import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { type Action, batchPayload, store } from '../support/store';
 import { put, treeState } from '../support/tree';
-import { answer } from '../support/wire';
+import { answer, b64 } from '../support/wire';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('sh', 'modes', 'signals');
 
@@ -25,8 +25,38 @@ const { describe, it } = posixOnly('sh', 'modes', 'signals');
 
 const NS = 'crash';
 const N = 3000;
+// The four kill cases read 184 to 218 s alone and 310 to 318 s under a concurrent suite, so the
+// old 300 s bound turned load into a false timeout. The bound is 600 s and these cases are named
+// heavy: they run one at a time, never in the fast set (fast-heavy-split).
+const CASE_BOUND_MS = 600_000;
+// A witness that never sees its file must still stop on its own. One batch call is bounded at
+// 90 s by the harness, so a witness past that bound has nothing left to kill; the bound sits
+// above it and far below the case bound, so a stuck witness cannot outlive its case by long.
+const WITNESS_BOUND_MS = 120_000;
 const key = (i: number): string => `f${String(i % 30).padStart(2, '0')}/k${i}`;
+const sha = (v: string | Buffer): string => createHash('sha256').update(v).digest('hex');
 const SEEDED: Action[] = Array.from({ length: N }, (_, i) => ({ action: 'put', key: key(i), value: `old ${i}\n` }));
+
+// a conditioned batch: the first half updates keys whose fingerprint the seed holds, the second
+// half creates absent keys. A kill through its commit must leave the namespace at before or at
+// after, never in between, with every condition's effect all or nothing.
+const COND_N = 300;
+const COND_SEEDED: Action[] = SEEDED.slice(0, COND_N);
+const COND_ACTIONS: Action[] = [
+  ...COND_SEEDED.slice(0, 150).map((a, i): Action => ({ action: 'put', key: a.key, value: `cond ${i}\n` })),
+  ...Array.from({ length: 150 }, (_, i): Action => ({ action: 'put', key: `c${Math.floor(i / 10)}/k${i}`, value: `created ${i}\n` })),
+];
+const COND_EXPECT: string[] = [...COND_SEEDED.slice(0, 150).map((_, i) => sha(`old ${i}\n`)), ...Array.from({ length: 150 }, () => 'absent')];
+
+function condWire(actions: readonly Action[], expects: readonly string[]): string {
+  return actions
+    .map((a, i) =>
+      a.action === 'put'
+        ? `action=put\nkey=${a.key}\nif-match=${expects[i]}\nvalue_b64=${b64(a.value)}\n`
+        : `action=delete\nkey=${a.key}\nif-match=${expects[i]}\n`,
+    )
+    .join('');
+}
 
 const CASES: Record<string, Action[]> = {
   'puts over existing keys': SEEDED.map((a, i) => ({ action: 'put', key: a.key, value: `new ${i}\n`.repeat(1 + (i % 3)) })),
@@ -90,9 +120,24 @@ type Point = { records: number } | { action: number } | { last: number };
 
 // a watcher process that kills the batch's process group once a file matching <dir>/<pattern>
 // has stood and then gone, polling with the shell's own test so the kill never waits on the
-// test's event loop; spawned before the test awaits anything, so it sees the file appear
-const killWhenGone = (dir: string, pattern: string, pgid: number | undefined): ChildProcess =>
-  spawn('/bin/sh', ['-c', `v=; until [ -n "$v" ]; do for f in "$1"/$2; do [ -e "$f" ] && v=$f; done; done; while [ -e "$v" ]; do :; done; ${killGroupIfOurs('$3')}`, 'sh', dir, pattern, String(pgid)], { stdio: 'ignore' });
+// test's event loop; launched before the test awaits anything, so it sees the file appear. The
+// launch is the harness's tracked one with its own bound: the file sweep stops it with the file,
+// and a run that is killed leaves a witness that dies at its bound instead of busy looping.
+const killWhenGone = (sb: string, dir: string, pattern: string, pgid: number | undefined, bound = WITNESS_BOUND_MS): Launched => {
+  const watcher = launch('/bin/sh', ['-c', `v=; until [ -n "$v" ]; do for f in "$1"/$2; do [ -e "$f" ] && v=$f; done; done; while [ -e "$v" ]; do :; done; ${killGroupIfOurs('$3')}`, 'sh', dir, pattern, String(pgid)], { cwd: sb, group: true, timeout: bound });
+  // a witness stopped by its bound or by the case is expected, not a failed assertion
+  void watcher.result.catch(() => undefined);
+  return watcher;
+};
+
+const stopWatcher = (watcher: Launched | undefined): void => {
+  if (!watcher) return;
+  try {
+    watcher.signal('SIGKILL');
+  } catch {
+    // its bound already stopped it
+  }
+};
 
 // action k took effect once its staged value left the stage (a put) or its key's file is gone
 // (a delete): the folder and the name pattern a watcher polls
@@ -105,9 +150,9 @@ const recordedAny = (sb: string): boolean => stages(sb).some((s) => recorded(joi
 
 // one batch launched and SIGKILLed at its kill point; the namespace right after the kill is read
 // back against the states before and after the batch
-async function killAt(sb: string, actions: readonly Action[], at: Point, before: string, after: string): Promise<Landing> {
-  const { child, result, signal } = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: batchPayload(actions), group: true });
-  const watcher = 'action' in at ? killWhenGone(...effect(sb, actions, at.action), child.pid) : undefined;
+async function killAt(sb: string, actions: readonly Action[], at: Point, before: string, after: string, wire = batchPayload(actions)): Promise<Landing> {
+  const { child, result, signal } = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: wire, group: true });
+  const watcher = 'action' in at ? killWhenGone(sb, ...effect(sb, actions, at.action), child.pid) : undefined;
   let settled = false;
   void result.then(() => (settled = true));
   try {
@@ -126,7 +171,7 @@ async function killAt(sb: string, actions: readonly Action[], at: Point, before:
     // the batch already ended: it landed whole
   }
   const r: Run = await result;
-  watcher?.kill('SIGKILL');
+  stopWatcher(watcher);
   const now = state(sb);
   const label = 'action' in at ? `right after action ${at.action}` : 'records' in at ? `${at.records} ms after the records` : `${at.last} ms after the last action`;
   return { at: label, code: r.code, mark: marker(sb), partial: now !== before && now !== after };
@@ -134,6 +179,8 @@ async function killAt(sb: string, actions: readonly Action[], at: Point, before:
 
 describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { concurrent: true }, () => {
   let seeded: string;
+  let condSeeded: string;
+  let condAfter: string;
   const afters: Record<string, string> = {};
   beforeAll(async () => {
     seeded = await seed(async (sb) => {
@@ -145,10 +192,17 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
       answer(await store(sb, 'posix').batch(NS, actions), 'store.batch');
       afters[name] = state(sb);
     }
+    condSeeded = await seed(async (sb) => {
+      dataFile(sb, 'extensions', NS, 'root: crash\nsuffix: .md\nkey: <a>/<rest...>\n');
+      answer(await store(sb, 'posix').batch(NS, COND_SEEDED), 'store.batch');
+    }, 'posix', 'batch-crash-cond');
+    const landed = fresh(condSeeded);
+    answer(await store(landed, 'posix').batch(NS, condWire(COND_ACTIONS, COND_EXPECT)), 'store.batch');
+    condAfter = state(landed);
   });
 
   for (const [name, actions] of Object.entries(CASES)) {
-    it(`[the-engine-r18] ${name}: the next put leaves the namespace byte equal to before the batch, or to after it once its commit point passed, with no stage and no lock left`, { timeout: 300_000 }, async () => {
+    it(`[the-engine-r18] ${name}: the next put leaves the namespace byte equal to before the batch, or to after it once its commit point passed, with no stage and no lock left`, { timeout: CASE_BOUND_MS }, async () => {
       const before = state(seeded);
       const after = afters[name];
       expect(after).not.toBe(before);
@@ -197,7 +251,72 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     expect(stages(sb)).toEqual([]);
   });
 
-  it('[the-engine-r-mov01] a store-move copy into posix SIGKILLed in the middle of a batch, then unwound and run again under the move\'s freeze, loses nothing', { timeout: 300_000 }, async () => {
+  it('[the-engine-r18] a conditioned batch SIGKILLed through its commit: the next put leaves the namespace byte equal to before, or to after once its conditions all landed, with no stage and no lock left', { timeout: CASE_BOUND_MS }, async () => {
+    const before = state(condSeeded);
+    expect(condAfter).not.toBe(before);
+    const wire = condWire(COND_ACTIONS, COND_EXPECT);
+    const landings: Landing[] = [];
+    const points: Point[] = [...AFTER_RECORDS.map((records) => ({ records })), ...AT_ACTION(COND_ACTIONS.length).map((action) => ({ action })), ...AFTER_LAST.map((last) => ({ last }))];
+    for (const at of points) {
+      const sb = fresh(condSeeded);
+      const l = await killAt(sb, COND_ACTIONS, at, before, condAfter, wire);
+      landings.push(l);
+      expect([0, 137], `rc ${l.code} killed ${l.at}`).toContain(l.code);
+      answer(await store(sb, 'posix').put(NS, 'z/next', 'next\n'), 'store.put');
+      const want = l.mark === 'log' ? before : condAfter;
+      expect(without(state(sb), 'z'), `killed ${l.at} with the marker ${l.mark ?? 'gone'}`).toBe(want);
+      expect(readFileSync(join(sb, NS, 'z/next.md'), 'utf8')).toBe('next\n');
+      expect(stages(sb), `a stage is left, killed ${l.at}`).toEqual([]);
+      expect(existsSync(lockPath(sb, namespaceLock(NS))), `a lock is left, killed ${l.at}`).toBe(false);
+    }
+    // the null check: the kills must have interrupted a partial conditioned batch, or a tree
+    // without recovery would pass this case while proving nothing
+    expect(landings.filter((l) => l.code === 137 && l.mark === 'log' && l.partial).length, `kills that left a partial conditioned batch: ${JSON.stringify(landings)}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it('[the-engine-r18] a conflicting condition refuses a conditioned batch whole: a valid first action does not land, no stage and no lock stay', { timeout: 60_000 }, async () => {
+    const sb = fresh(condSeeded);
+    const before = state(sb);
+    const actions: Action[] = [
+      { action: 'put', key: COND_SEEDED[0].key, value: 'one\n' },
+      { action: 'put', key: COND_SEEDED[1].key, value: 'two\n' },
+    ];
+    const stale = condWire(actions, [sha('old 0\n'), sha('not the stored value\n')]);
+    const r = await store(sb, 'posix').batch(NS, stale);
+    expect([r.code, r.stderr]).toEqual([1, "store.batch: error: action 2 (put 'f01/k1'): key 'f01/k1' changed since the read (ERR_CONFLICT)\n"]);
+    expect(state(sb), 'the refused first action left no write').toBe(before);
+    expect(stages(sb), 'the refusal left no partial stage').toEqual([]);
+    expect(existsSync(lockPath(sb, namespaceLock(NS))), 'the refusal left no lock').toBe(false);
+  });
+
+  it('[the-engine-r18] an absent condition meeting a stored key refuses the conditioned batch whole: no write and no stage', { timeout: 60_000 }, async () => {
+    const sb = fresh(condSeeded);
+    const before = state(sb);
+    const actions: Action[] = [
+      { action: 'put', key: COND_SEEDED[0].key, value: 'one\n' },
+      { action: 'put', key: COND_SEEDED[1].key, value: 'two\n' },
+    ];
+    const present = condWire(actions, ['absent', 'absent']);
+    const r = await store(sb, 'posix').batch(NS, present);
+    expect([r.code, r.stderr]).toEqual([1, "store.batch: error: action 1 (put 'f00/k0'): key 'f00/k0' already exists in namespace 'crash' (ERR_ENTITY_EXISTS)\n"]);
+    expect(state(sb), 'the refused absent condition left no write').toBe(before);
+    expect(stages(sb), 'the refusal left no partial stage').toEqual([]);
+    expect(existsSync(lockPath(sb, namespaceLock(NS))), 'the refusal left no lock').toBe(false);
+  });
+
+  it('[the-engine-r18] the kill witness is bounded: a witness whose file never appears is stopped at its own bound, not left spinning', { timeout: 30_000 }, async () => {
+    const sb = fresh(seeded);
+    const watcher = killWhenGone(sb, join(sb, 'never'), '*.md', undefined, 500);
+    const pid = watcher.child.pid;
+    expect(pid, 'the witness has no pid').toBeTypeOf('number');
+    await wait(250);
+    expect(alive(pid ?? 0), 'the witness ended before its bound').toBe(true);
+    await wait(3_000);
+    expect(alive(pid ?? 0), 'the witness outlived its bound as an orphan').toBe(false);
+    stopWatcher(watcher);
+  });
+
+  it('[the-engine-r-mov01] a store-move copy into posix SIGKILLed in the middle of a batch, then unwound and run again under the move\'s freeze, loses nothing', { timeout: CASE_BOUND_MS }, async () => {
     const sb = stage('fixture', 'batch-crash-move');
     dataFile(sb, 'extensions', NS, 'root: crash\nsuffix: .md\nkey: <a>/<rest...>\n');
     for (let i = 0; i < 1000; i++) put(join(sb, FIXTURE_PLACE, NS, `${key(i)}.md`), `kept ${i}\n`);
@@ -207,9 +326,9 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     const engine = join(sb, '.contexture/storage/scripts/store-move');
     try {
       const copy = launch(engine, ['copy', 'fixture', 'posix'], { cwd: sb, env, group: true, timeout: 120_000 });
-      const watcher = killWhenGone(tmp(sb), 'store-batch.*/val.100', copy.child.pid);
+      const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.100', copy.child.pid);
       const killed = await copy.result;
-      watcher.kill('SIGKILL');
+      stopWatcher(watcher);
       expect(killed.code, `the copy was killed in its first batch [${killed.stdout}${killed.stderr}]`).toBe(137);
       expect(stages(sb), 'the killed batch left its stage').toHaveLength(1);
       expect(existsSync(join(sb, NS)) && treeState(join(sb, NS)) !== '', 'the killed batch left some keys').toBe(true);
@@ -229,7 +348,7 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     expect(existsSync(lockPath(sb, namespaceLock(NS)))).toBe(false);
   });
 
-  it('[the-engine-r-mov01] a batch SIGKILLed in the middle of its commit, then a store-move copy out of posix under the move\'s freeze: the copy reads the namespace as it stood before the batch', { timeout: 300_000 }, async () => {
+  it('[the-engine-r-mov01] a batch SIGKILLed in the middle of its commit, then a store-move copy out of posix under the move\'s freeze: the copy reads the namespace as it stood before the batch', { timeout: CASE_BOUND_MS }, async () => {
     const sb = stage('posix', 'batch-crash-move-out');
     dataFile(sb, 'extensions', NS, 'root: crash\nsuffix: .md\nkey: <a>/<rest...>\n');
     answer(await store(sb, 'posix').batch(NS, SEEDED.slice(0, 300)), 'store.batch');
@@ -237,9 +356,9 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     const before = state(sb);
     const actions = SEEDED.slice(0, 300).map((a, i): Action => ({ action: 'put', key: a.key, value: `late ${i}\n` }));
     const batch = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: batchPayload(actions), group: true });
-    const watcher = killWhenGone(tmp(sb), 'store-batch.*/val.150', batch.child.pid);
+    const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.150', batch.child.pid);
     const killed = await batch.result;
-    watcher.kill('SIGKILL');
+    stopWatcher(watcher);
     expect(killed.code).toBe(137);
     expect(state(sb), 'the kill left the batch half done').not.toBe(before);
     const release = holdMove(sb, 'fixture', 'live', 'posix');
