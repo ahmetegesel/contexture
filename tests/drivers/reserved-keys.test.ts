@@ -20,9 +20,8 @@ const NS = 'winkeys';
 const ROOT_DIR = 'winkeys-root';
 const DATA = `root: ${ROOT_DIR}\nsuffix: .md\nkey: <p...>\n`;
 
-const NAMES = ['con', 'prn', 'aux', 'nul', ...Array.from({ length: 10 }, (_, i) => `com${i}`), ...Array.from({ length: 10 }, (_, i) => `lpt${i}`)];
-const mixed = (s: string): string => [...s].map((c, i) => (i % 2 === 0 ? c.toUpperCase() : c)).join('');
-const NEIGHBORS = ['console', 'nul2', 'comx', 'com10', 'lpt', 'lpt10', 'com', 'auxiliary', 'x.con', 'con_', 'con-1', 'prn9'];
+// the reserved name matrix (lower, upper, mixed, a suffix, a middle segment, the trailing dot
+// and the neighbors) lives in storage::keyrule's tests now; this file keeps the door's cases
 
 const why = (key: string, segment: string): string =>
   `key '${key}' holds segment '${segment}', which Windows cannot store as a file name (a reserved device name or a trailing dot)`;
@@ -50,44 +49,12 @@ for (const driver of ALL_DRIVERS) {
   const d = driver === 'fixture' ? fixtureDescribe : describe;
   const i = driver === 'fixture' ? fixtureIt : it;
   d(`keys Windows cannot store as file names on ${driver}`, { concurrent: true }, () => {
-    i.for(NAMES)(
-      '[the-engine-r-kvr01] store.put refuses a new key whose segment is %s in lower, upper, and mixed case, before a suffix, and as a middle segment, rc 1 naming the segment and writing nothing',
-      async (name) => {
-        const sb = staged(driver, `reserved-${name}`);
-        const s = store(sb, driver);
-        const keys: [string, string][] = [
-          [`n/${name}`, name],
-          [`n/${name.toUpperCase()}`, name.toUpperCase()],
-          [`n/${mixed(name)}`, mixed(name)],
-          [`n/${mixed(name)}.txt`, `${mixed(name)}.txt`],
-          [`n/${name}/x`, name],
-        ];
-        for (const [key, segment] of keys) refused(await s.put(NS, key, 'v\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', why(key, segment));
-        expect(await s.list(NS)).toMatchObject({ code: 0, stdout: listAnswer(NS, []) });
-        expect(files(sb, driver), 'nothing written').toEqual([]);
-      },
-    );
-
-    i('[the-engine-r-kvr01] store.put refuses a new segment ending in a dot, last or in the middle, and a reserved name with a suffix in the middle', async () => {
-      const sb = staged(driver, 'reserved-dot');
+    i('[the-engine-r-kvr01] store.put refuses a new reserved name at the door with its one line, and writes nothing', async () => {
+      const sb = staged(driver, 'reserved-door');
       const s = store(sb, driver);
-      for (const [key, segment] of [
-        ['t/note.', 'note.'],
-        ['t/v1.2./x', 'v1.2.'],
-        ['t/a..', 'a..'],
-        ['t/AUX.log/x', 'AUX.log'],
-      ] as const) {
-        refused(await s.put(NS, key, 'v\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', why(key, segment));
-      }
+      refused(await s.put(NS, 'n/con', 'v\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', why('n/con', 'con'));
+      expect(await s.list(NS)).toMatchObject({ code: 0, stdout: listAnswer(NS, []) });
       expect(files(sb, driver), 'nothing written').toEqual([]);
-    });
-
-    i('[the-engine-r-kvr01] the neighbors of the reserved names pass: each is written, read back, and listed', async () => {
-      const sb = staged(driver, 'reserved-neighbors');
-      const s = store(sb, driver);
-      for (const n of NEIGHBORS) answer(await s.put(NS, `n/${n}`, `${n}\n`), 'store.put');
-      for (const n of NEIGHBORS) expect((await s.get(NS, `n/${n}`)).stdout).toBe(`${n}\n`);
-      expect((await s.list(NS)).stdout).toBe(listAnswer(NS, NEIGHBORS.map((n) => `n/${n}`).sort()));
     });
 
     i('[the-engine-r-kvr01] store.batch refuses a put action holding a new reserved segment with its action line, rc 1, and writes none of its actions', async () => {

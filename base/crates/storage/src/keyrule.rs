@@ -448,34 +448,132 @@ mod tests {
     }
 
     #[test]
-    fn windows_reserved_segments() {
-        for r in [
-            &b"con"[..],
-            b"CON",
-            b"Aux",
-            b"nul.md",
-            b"com0",
-            b"LPT9",
-            b"lpt1.x.y",
-            b"a.",
-            b"x..",
-            b"con.",
-        ] {
-            assert!(reserved(r), "{:?}", String::from_utf8_lossy(r));
+    fn the_reserved_name_matrix() {
+        let names: Vec<String> = ["con", "prn", "aux", "nul"]
+            .into_iter()
+            .map(str::to_string)
+            .chain((0..10).map(|i| format!("com{i}")))
+            .chain((0..10).map(|i| format!("lpt{i}")))
+            .collect();
+        let mixed = |s: &str| -> String {
+            s.chars()
+                .enumerate()
+                .map(|(i, c)| {
+                    if i % 2 == 0 {
+                        c.to_ascii_uppercase()
+                    } else {
+                        c
+                    }
+                })
+                .collect()
+        };
+        for name in &names {
+            for case in [name.clone(), name.to_uppercase(), mixed(name)] {
+                assert!(reserved(case.as_bytes()), "{case}");
+                assert!(reserved(format!("{case}.txt").as_bytes()), "{case}.txt");
+                assert!(reserved(format!("{case}.").as_bytes()), "{case}.");
+                let at = format!("n/{case}");
+                let mid = format!("n/{case}/x");
+                assert_eq!(
+                    FoldSet::new(false).put(mid.as_bytes()),
+                    Some(PutRefusal::Reserved {
+                        seg: case.clone().into_bytes()
+                    }),
+                    "{mid}"
+                );
+                assert_eq!(
+                    FoldSet::new(false).put(at.as_bytes()),
+                    Some(PutRefusal::Reserved {
+                        seg: case.clone().into_bytes()
+                    }),
+                    "{at}"
+                );
+            }
         }
         for ok in [
-            &b"console"[..],
-            b"x.con",
-            b"com10",
-            b"lpt",
-            b"nul2",
-            b"auxiliary",
-            b"con_",
-            b"0con",
-            b"comx",
+            "console",
+            "x.con",
+            "com10",
+            "lpt",
+            "nul2",
+            "auxiliary",
+            "con_",
+            "0con",
+            "comx",
+            "con-1",
+            "prn9",
+            "lpt10",
+            "com",
         ] {
-            assert!(!reserved(ok), "{:?}", String::from_utf8_lossy(ok));
+            assert!(!reserved(ok.as_bytes()), "{ok}");
+            assert_eq!(FoldSet::new(false).put(format!("n/{ok}").as_bytes()), None);
         }
+        for dot in ["note.", "v1.2.", "a..", "AUX.log", "trail./x"] {
+            assert!(reserved(dot.split('/').next().unwrap().as_bytes()), "{dot}");
+        }
+    }
+
+    #[test]
+    fn the_malformed_key_table_and_the_caps() {
+        // the store contract's malformed table: a leading empty segment, a dot walk, a blank,
+        // a tab, a trailing slash, a backslash, a leading dot, underscore or dash, a colon, a
+        // plus, a double slash, and a segment past 200 bytes
+        for bad in [
+            "/workspace/x",
+            "workspace/../x",
+            "workspace/./x",
+            "workspace/a b",
+            "workspace/a\tb",
+            "workspace/x/",
+            "workspace/x\\y",
+            "workspace/.x",
+            "workspace/_x",
+            "workspace/-x",
+            "workspace/x:y",
+            "workspace/x+y",
+            "workspace//x",
+        ] {
+            assert!(!key_ok(bad.as_bytes(), b".md", false), "{bad}");
+        }
+        let long = format!("workspace/{}", "a".repeat(201));
+        assert!(!key_ok(long.as_bytes(), b".md", false), "{long}");
+        // the resolver gate's table: a blank, a newline, a leading dot, a leading underscore, a
+        // non-ASCII segment, a segment ending in the suffix before the last, and a 513 byte key
+        for bad in ["bad key", "a\nb", ".x", "a/_b", "c/\u{03a3}"] {
+            assert!(!key_ok(bad.as_bytes(), b"", false), "{bad}");
+        }
+        assert!(!key_ok(b"u/a.md/x", b".md", true));
+        let k513 = format!(
+            "{}/{}/{}",
+            "a".repeat(200),
+            "b".repeat(200),
+            "c".repeat(111)
+        );
+        assert_eq!(k513.len(), 513);
+        assert!(!key_ok(k513.as_bytes(), b".md", true));
+        // the caps and the allowed bytes hold
+        let seg200 = "a".repeat(200);
+        let seg201 = "a".repeat(201);
+        assert!(seg_ok(seg200.as_bytes()) && !seg_ok(seg201.as_bytes()));
+        assert!(key_ok(
+            format!("{seg200}/{seg200}").as_bytes(),
+            b".md",
+            true
+        ));
+        assert!(key_ok(b"A.Z_a-z.09/0-1_2.3", b"", false));
+        let k512 = format!(
+            "{}/{}/{}",
+            "a".repeat(200),
+            "b".repeat(200),
+            "d".repeat(110)
+        );
+        assert_eq!(k512.len(), 512);
+        assert!(key_ok(k512.as_bytes(), b".md", true));
+        // the prefix forms
+        assert!(!list_prefix_ok(b"a/.b", b"", false));
+        assert!(!list_prefix_ok(b"u/a.md/", b".md", true));
+        assert!(!whole_prefix_ok(b"a/b", b"", false));
+        assert!(!whole_prefix_ok(b"a/-b/", b"", false));
     }
 
     #[test]

@@ -64,23 +64,12 @@ async function signalStaging(label: string, sig: NodeJS.Signals, group: boolean)
 }
 
 describe('the key and value gate at the resolver\'s dispatch', { concurrent: true }, () => {
-  it.each([
-    ['store.get', ['deep', 'ok/a', 'bad key'], '', "malformed key 'bad key'"],
-    ['store.get', ['deep', 'a\nb'], '', "malformed key 'a\\nb'"],
-    ['store.put', ['deep', '.x'], 'v', "malformed key '.x'"],
-    ['store.put', ['deep', 'u/a.md/x'], 'v', "malformed key 'u/a.md/x'"],
-    ['store.put', ['deep', `a/${'s'.repeat(201)}`], 'v', `malformed key 'a/${'s'.repeat(201)}'`],
-    ['store.put', ['deep', `${'a'.repeat(200)}/${'b'.repeat(200)}/${'c'.repeat(111)}`], 'v', `malformed key '${'a'.repeat(200)}/${'b'.repeat(200)}/${'c'.repeat(111)}'`],
-    ['store.delete', ['deep', 'a/_b'], '', "malformed key 'a/_b'"],
-    ['store.delete', ['flat', 'c/Σ'], '', "malformed key 'c/Σ'"],
-    ['store.list', ['deep', 'a/.b'], '', "malformed key prefix 'a/.b'"],
-    ['store.list', ['deep', 'u/a.md/'], '', "malformed key prefix 'u/a.md/'"],
-    ['store.promote', ['deep', 'a/b'], '', "malformed key prefix 'a/b'"],
-    ['store.promote', ['deep', 'a/-b/'], '', "malformed key prefix 'a/-b/'"],
-    ['storage.sweep', ['deep', '--dry-run', '--prefix=a b/'], '', "malformed key prefix 'a b/'"],
-  ] as const)('[the-engine-r-kvr01, the-engine-r21] %s %j refuses rc 1 with its own one line, and no driver runs', async (fn, args, input, message) => {
+  // the malformed key and prefix tables live in storage::keyrule's tests now; the resolver gate
+  // keeps one refusal of each shape it answers
+  it('[the-engine-r-kvr01, the-engine-r21] refuses a malformed key and a malformed prefix rc 1 with their own one line, and no driver runs', async () => {
     const r = recorder('gate-refuse');
-    refused(await rsv(r.sb, [fn, ...args], input), fn, 1, 'ERR_INVALID_ARGUMENT', message);
+    refused(await rsv(r.sb, ['store.put', 'deep', '.x'], 'v'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', "malformed key '.x'");
+    refused(await rsv(r.sb, ['store.list', 'deep', 'a/.b'], ''), 'store.list', 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix 'a/.b'");
     expect(r.log(), 'the recording driver never ran').toEqual([]);
     expect(staged(join(r.sb, '.contexture/tmp')), 'no staged payload is left').toEqual([]);
   });
