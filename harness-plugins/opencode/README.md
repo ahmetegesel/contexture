@@ -38,6 +38,8 @@ harness-plugins/opencode/
   src/replay.ts      the period replay: build, store, restore, place
   src/hooks.ts       the context, compaction, idle, and prompt hooks
   src/handoff.ts     the handoff tool
+  src/reopen.ts      the reopen tool for a closed unit's continuation
+  src/load.ts        the load tool: every page in one call
   src/command.ts     the /handoff command
   src/loop.ts        sealRound and continueAfterCompaction
   src/events.ts      the session event stream
@@ -242,6 +244,20 @@ built for its round and whose sealed hash equals a fresh record hash recovers
 without a new build or stamp; a record that moved rebuilds the next period once.
 A row without `sealedHash` is never adopted.
 
+Beside the handoff, two unit tools serve a closed unit's continuation.
+`unit_reopen` runs `ctx unit reopen` for the session's unit when the human's next
+message continues a closed unit's work. It refuses with no unit, in a held
+session, and in a lane, and its result says to load the record with `unit_load`,
+do the handoff law's period-end writes for what happened while the unit was
+closed (the refresh and the close's steps 1 to 3), and continue without calling
+the handoff tool, so a continuation never compacts. `unit_load` runs the unit's
+load pages until one exits non-zero and returns the pages joined in one call, for
+the re-read after a reopen or whenever the record is needed again mid-period; a
+lane reads its parent's unit. The boot keeps the loader's own `ctx unit load` and
+the takeover, so no law changes. The reopen's description carries the instruction
+to infer from the message or ask the human whether the unit continues; the load's
+names the re-read after a reopen.
+
 The compaction hook answers the plugin's own compaction with one fixed short
 summary from `lines.ts#summary` and no model call. It sets `metadata.keepID` to
 the order message's `msg_` id (the synthetic call's return, else the exact order
@@ -396,7 +412,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 187 pass, 0 fail, 1086 expect calls, 24 files. It
+At this head the suite reads 197 pass, 0 fail, 1134 expect calls, 26 files. It
 includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart

@@ -132,6 +132,10 @@ export default Plugin.define({
       const body = config.handoffOrder !== "" ? config.handoffOrder : await block.order("unit")
       return lines.order(body, unit, round)
     }
+    const laneOf = (sessionID: string) => {
+      const parent = state.children.get(sessionID)
+      return typeof parent === "string" ? parent : null
+    }
     const sendCommand = async (sessionID: string, text: string, step: string): Promise<string> => {
       const admitted = await ctx.session.synthetic({
         sessionID,
@@ -150,14 +154,17 @@ export default Plugin.define({
         loop,
         log,
         watchOnly,
-        laneOf: (sessionID) => {
-          const parent = state.children.get(sessionID)
-          return typeof parent === "string" ? parent : null
-        },
+        laneOf,
         order: orderText,
         send: sendCommand,
         add: (spec) => editor.add(spec as never),
       })
+    })
+
+    // The load tool writes nothing, so it is offered in every mode, watch-only
+    // included; the reopen writes the record, so it sits beside the handoff.
+    await ctx.tool.transform((editor) => {
+      registerLoad({ session, run, log, laneParent: laneOf, add: (spec) => editor.add(spec as never) })
     })
 
     if (!watchOnly) {
@@ -168,6 +175,7 @@ export default Plugin.define({
           log,
           add: (spec) => editor.add(spec as never),
         })
+        registerReopen({ session, run, log, laneParent: laneOf, add: (spec) => editor.add(spec as never) })
       })
     }
 
