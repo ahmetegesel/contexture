@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -39,6 +39,187 @@ const LIVE_PASS = [
 const PASS = `${STATIC_PASS}${LIVE_PASS}`;
 const PASS_LINE = (n: number, name = './notes') => `extension check: ${name}: pass (${n} checks)\n`;
 
+// The python and go skeletons' exact bytes: the generator's output is the contract the check's
+// static rows read, so the test pins the files whole and never runs an interpreter. The shared
+// files carry the same bytes under either language; only the manifest, module, and program differ.
+const PY_MANIFEST = [
+  '# summary: notes: a Python extension skeleton',
+  '# version: 0.1.0',
+  '# kind: feature',
+  '# part: module modules/notes',
+  '# needs: python3',
+  '',
+].join('\n');
+const GO_MANIFEST = [
+  '# summary: notes: a Go extension skeleton',
+  '# version: 0.1.0',
+  '# kind: feature',
+  '# part: module modules/notes',
+  '# needs: go >=1.21 (version)',
+  '',
+].join('\n');
+const PY_MODULE = [
+  '# summary: notes: a Python module skeleton with one command, its help, its data, and its law',
+  '# version: 0.1.0',
+  '# command: hello scripts/hello.py',
+  '# description:',
+  "# The notes module is a skeleton: one command writes a greeting into the module's own store",
+  '# through ctx _data, the help file describes it, the data file declares its keys, and the laws',
+  "# file carries one clause. Replace the greeting with the extension's work, then run",
+  '# ctx extension check.',
+  '',
+].join('\n');
+const GO_MODULE = [
+  '# summary: notes: a Go module skeleton with one command, its help, its data, and its law',
+  '# version: 0.1.0',
+  '# command: hello go run {module}/main.go',
+  '# description:',
+  '# The notes module is a skeleton: the command runs this source through the go toolchain (the',
+  "# extension declares the go need), writes a greeting into the module's own store through",
+  "# ctx _data, and keeps its key declaration and law beside it. The author's build makes a prebuilt",
+  '# binary when the extension ships one (a # binary: line per platform); this skeleton ships source',
+  '# and its declared need.',
+  '',
+].join('\n');
+const NOTES_LAW = [
+  "# the notes module's law fragment: one clause the compose merges into @laws",
+  '@append @laws',
+  "  notes-own-data: a notes record is the module's own data: it reaches the store only through the private ctx _data doorway, and the module never names the driver",
+  '',
+].join('\n');
+const NOTES_DATA = [
+  "# the notes module's data declaration: one key per topic, no fields",
+  'key: <topic>',
+  '',
+].join('\n');
+const NOTES_HELP = [
+  "summary: greet a topic and record the greeting in the module's own store",
+  'usage: ctx notes hello [<topic>]',
+  "help: prints a greeting for <topic> (world by default) and keeps it as the module's own data through ctx _data",
+  'help: the module installs as notes unless that name is taken, when the extension installs it as <extension>-notes; ctx extension list names the installed name',
+  '',
+].join('\n');
+const PY_PROGRAM = `#!/usr/bin/env python3
+"""The notes skeleton command: greet a topic and record the greeting in the module's own
+store through ctx _data, the private doorway. The script names no driver and no storage path."""
+
+import os
+import subprocess
+import sys
+
+
+def refuse(text):
+    print("hello: " + text, file=sys.stderr)
+    sys.exit(2)
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) > 1:
+        refuse("usage: ctx notes hello [<topic>]")
+    topic = args[0] if args else "world"
+    root = os.environ.get("CTX_ROOT")
+    if not root:
+        refuse("run this module through the engine (CTX_ROOT is not set)")
+    ctx = os.environ.get("CTX_BIN") or os.path.join(root, ".contexture", "ctx")
+    greeting = "hello, " + topic + "\\n"
+    run = subprocess.run(
+        [ctx, "_data", "put", topic],
+        input=greeting.encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    if run.returncode != 0:
+        refuse("ctx _data put " + topic + " failed: " + run.stdout.decode(errors="replace").strip())
+    print("hello, " + topic)
+
+
+if __name__ == "__main__":
+    main()
+`;
+const GO_PROGRAM = [
+  "// The notes skeleton command: greet a topic and record the greeting in the module's own",
+  '// store through ctx _data, the private doorway. The program names no driver and no storage path.',
+  'package main',
+  '',
+  'import (',
+  '\t"fmt"',
+  '\t"os"',
+  '\t"os/exec"',
+  '\t"path/filepath"',
+  '\t"strings"',
+  ')',
+  '',
+  'func refuse(text string) {',
+  '\tfmt.Fprintln(os.Stderr, "hello: "+text)',
+  '\tos.Exit(2)',
+  '}',
+  '',
+  'func main() {',
+  '\targs := os.Args[1:]',
+  '\tif len(args) > 1 {',
+  '\t\trefuse("usage: ctx notes hello [<topic>]")',
+  '\t}',
+  '\ttopic := "world"',
+  '\tif len(args) == 1 {',
+  '\t\ttopic = args[0]',
+  '\t}',
+  '\troot := os.Getenv("CTX_ROOT")',
+  '\tif root == "" {',
+  '\t\trefuse("run this module through the engine (CTX_ROOT is not set)")',
+  '\t}',
+  '\tctx := os.Getenv("CTX_BIN")',
+  '\tif ctx == "" {',
+  '\t\tctx = filepath.Join(root, ".contexture", "ctx")',
+  '\t}',
+  '\tcmd := exec.Command(ctx, "_data", "put", topic)',
+  '\tcmd.Stdin = strings.NewReader("hello, " + topic + "\\n")',
+  '\tout, err := cmd.CombinedOutput()',
+  '\tif err != nil {',
+  '\t\trefuse("ctx _data put " + topic + " failed: " + strings.TrimSpace(string(out)))',
+  '\t}',
+  '\tfmt.Println("hello, " + topic)',
+  '}',
+  '',
+].join('\n');
+
+// The exact bytes of a generated file, then the byte assertion's plant: one appended byte must
+// read red through the same read, and the restored file must read green again. writeFileSync keeps
+// the file's mode, so an executable skeleton program stays executable through its plant.
+function exact(file: string, expected: string): void {
+  expect(readFileSync(file, 'utf8'), `the exact bytes of ${file}`).toBe(expected);
+  const body = readFileSync(file);
+  writeFileSync(file, Buffer.concat([body, Buffer.from('\n')]));
+  expect(readFileSync(file, 'utf8'), `a planted byte in ${file}`).not.toBe(expected);
+  writeFileSync(file, body);
+  expect(readFileSync(file, 'utf8')).toBe(expected);
+}
+
+// The six paths a python or go skeleton writes under ./notes, sorted: the program is the only
+// file that differs by language.
+const SIX_FILES = (program: string): string[] => [
+  '.contexture/extensions/modules/notes/data',
+  '.contexture/extensions/modules/notes/help/hello',
+  '.contexture/extensions/modules/notes/laws',
+  '.contexture/extensions/modules/notes/module',
+  program,
+  'manifest',
+].sort();
+
+function files(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string, rel = ''): void => {
+    for (const name of readdirSync(d).sort()) {
+      const p = join(d, name);
+      const r = rel === '' ? name : `${rel}/${name}`;
+      if (lstatSync(p).isDirectory()) walk(p, r);
+      else out.push(r);
+    }
+  };
+  walk(dir);
+  return out;
+}
+
 // the host triple a # binary: line matches, and one it does not
 const HOST_TRIPLE = (() => {
   const arm = process.arch === 'arm64';
@@ -68,7 +249,7 @@ function rows(stdout: string): string[] {
 }
 
 describe.concurrent('ctx extension new: the four skeletons and the existing folder refusal', () => {
-  it.each(['none', 'sh', 'python', 'go'])('[the-engine-r22] new --lang=%s writes ./notes under the caller folder, not the workspace root, and the skeleton passes check unchanged', async (lang) => {
+  it.each(['none', 'sh'])('[the-engine-r22] new --lang=%s writes ./notes under the caller folder, not the workspace root, and the skeleton passes check unchanged', async (lang) => {
     const sb = sandbox(`lang-${lang}`);
     const work = join(sb, 'work');
     mkdirSync(work);
@@ -82,6 +263,24 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     expect(check.stdout).toBe(`${PASS}${PASS_LINE(12)}`);
   });
 
+  it.each(['python', 'go'])('[the-engine-r22] new --lang=%s writes ./notes under the caller folder, not the workspace root, and the declaration files are byte exact', async (lang) => {
+    const sb = sandbox(`lang-${lang}`);
+    const work = join(sb, 'work');
+    mkdirSync(work);
+    const r = await verb(sb, work, ['new', 'notes', `--lang=${lang}`]);
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe(created(lang));
+    expect(existsSync(join(sb, 'notes'))).toBe(false);
+    expect(existsSync(join(work, 'notes', 'manifest'))).toBe(true);
+    const dir = join(work, 'notes', '.contexture/extensions/modules/notes');
+    exact(join(work, 'notes', 'manifest'), lang === 'python' ? PY_MANIFEST : GO_MANIFEST);
+    exact(join(dir, 'module'), lang === 'python' ? PY_MODULE : GO_MODULE);
+    exact(join(dir, 'laws'), NOTES_LAW);
+    exact(join(dir, 'data'), NOTES_DATA);
+    exact(join(dir, 'help/hello'), NOTES_HELP);
+    expect(existsSync(join(dir, lang === 'python' ? 'scripts/hello.py' : 'main.go'))).toBe(true);
+  });
+
   it('[the-engine-r22] the none skeleton is declarations only: a standalone law fragment, a rhythm, and a generated container', async () => {
     const sb = sandbox('none-shape');
     const dir = await make(sb, 'none');
@@ -93,7 +292,7 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     expect(readFileSync(join(dir, 'containers/notes'), 'utf8')).toBe('description: "notes records"\nminting: "generated"\nfields: "title: required line"\nfields: "body: optional block"\n');
   });
 
-  it('[the-engine-r22] the sh and python skeletons carry a working command, its help, a data declaration, and a law; the script is executable', async () => {
+  it('[the-engine-r22] the sh skeleton carries a working command, its help, a data declaration, and a law; the script is executable', async () => {
     const sb = sandbox('code-shape');
     const sh = await make(sb);
     expect(readFileSync(join(sh, '.contexture/extensions/modules/notes/module'), 'utf8')).toContain('# command: hello scripts/hello');
@@ -104,17 +303,23 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     expect(help).toContain('<extension>-notes');
     expect(readFileSync(join(sh, '.contexture/extensions/modules/notes/laws'), 'utf8')).toContain('notes-own-data');
     expect(isExec(join(sh, '.contexture/extensions/modules/notes/scripts/hello'))).toBe(true);
-    const py = await make(sandbox('code-python'), 'python');
-    expect(readFileSync(join(py, '.contexture/extensions/modules/notes/module'), 'utf8')).toContain('# command: hello scripts/hello.py');
-    expect(isExec(join(py, '.contexture/extensions/modules/notes/scripts/hello.py'))).toBe(true);
   });
 
-  it('[the-engine-r22] the go skeleton ships its source and declares the go need, and its command runs the source', async () => {
-    const sb = sandbox('go-shape');
-    const dir = await make(sb, 'go');
-    expect(readFileSync(join(dir, 'manifest'), 'utf8')).toContain('# needs: go >=1.21 (version)');
-    expect(readFileSync(join(dir, '.contexture/extensions/modules/notes/module'), 'utf8')).toContain('# command: hello go run {module}/main.go');
-    expect(readFileSync(join(dir, '.contexture/extensions/modules/notes/main.go'), 'utf8')).toContain('package main');
+  it('[the-engine-r22] the python and go skeletons write exactly six files, and only the python program is executable', async () => {
+    const py = await make(sandbox('files-python'), 'python');
+    const pyFiles = SIX_FILES('.contexture/extensions/modules/notes/scripts/hello.py');
+    expect(files(py)).toEqual(pyFiles);
+    for (const rel of pyFiles) expect(isExec(join(py, rel))).toBe(rel.endsWith('hello.py'));
+    // the plant: a stray file must read the set red, and its removal green again
+    const extra = join(py, 'planted');
+    writeFileSync(extra, 'planted\n');
+    expect(files(py)).not.toEqual(pyFiles);
+    rmSync(extra);
+    expect(files(py)).toEqual(pyFiles);
+    const go = await make(sandbox('files-go'), 'go');
+    const goFiles = SIX_FILES('.contexture/extensions/modules/notes/main.go');
+    expect(files(go)).toEqual(goFiles);
+    for (const rel of goFiles) expect(isExec(join(go, rel))).toBe(false);
   });
 
   it('[the-engine-r22] new with no --lang writes the none skeleton, and an existing folder or file refuses before any write', async () => {
@@ -188,17 +393,27 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     expect([compose.code, compose.stderr]).toEqual([0, '']);
   });
 
-  it.each(['sh', 'python', 'go'])('[the-engine-r22] the %s skeleton installs and its hello command reaches the module store through ctx _data', async (lang) => {
-    const sb = sandbox(`run-${lang}`);
+  it('[the-engine-r22] the sh skeleton installs and its hello command reaches the module store through ctx _data', async () => {
+    const sb = sandbox('run-sh');
     const work = join(sb, 'work');
     mkdirSync(work);
-    expect((await verb(sb, work, ['new', 'notes', `--lang=${lang}`])).code).toBe(0);
+    expect((await verb(sb, work, ['new', 'notes', '--lang=sh'])).code).toBe(0);
     const install = await verb(sb, sb, ['install', './work/notes']);
     expect([install.code, install.stderr]).toEqual([0, 'compose: composed AGENTS.generated.md\n']);
     const run = await exec(CTX, ['notes', 'hello', 'world'], { cwd: sb });
     expect([run.code, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toBe('hello, world\n');
     expect(readFileSync(join(sb, 'notes/world'), 'utf8')).toBe('hello, world\n');
+  });
+
+  it.each(['python', 'go'])('[the-engine-r22] the %s skeleton\'s command source is the exact store write its run would prove', async (lang) => {
+    const sb = sandbox(`run-${lang}`);
+    const dir = await make(sb, lang);
+    const module = join(dir, '.contexture/extensions/modules/notes');
+    const program = join(module, lang === 'python' ? 'scripts/hello.py' : 'main.go');
+    exact(program, lang === 'python' ? PY_PROGRAM : GO_PROGRAM);
+    // the command line names the program whose bytes are pinned, so the run's input is exact
+    expect(readFileSync(join(module, 'module'), 'utf8')).toContain(lang === 'python' ? '# command: hello scripts/hello.py\n' : '# command: hello go run {module}/main.go\n');
   });
 });
 
