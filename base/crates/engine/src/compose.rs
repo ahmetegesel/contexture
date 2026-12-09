@@ -971,7 +971,15 @@ mod tests {
     // rows kept here are the parser's own grammar edges no outside case asserts: the version
     // search's odd inputs, a core carrying an append, a fragment opening a block, a clause
     // before any block, and a tab-led clause.
-    use super::{cksum, core_version, parse_stream, Item, ParseFail};
+    use super::{cksum, core_version, lf, parse_stream, Item, ParseFail};
+
+    // The composer's own normalization invariant: only a carriage return before a newline is
+    // read away, so a doubled CR keeps one and a lone trailing CR stays. The outside laws/crlf
+    // test turns clean LF sources into CRLF and cannot see either edge.
+    #[test]
+    fn reads_away_only_a_carriage_return_before_a_newline() {
+        assert_eq!(lf(b"a\r\nb\r\r\nc\r"), b"a\nb\r\nc\r");
+    }
 
     #[test]
     fn checksums_as_posix_cksum() {

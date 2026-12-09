@@ -132,6 +132,8 @@ impl Head {
             recs.pop();
         }
         for r in recs {
+            // Defense only: trim's C space class already reads the CR, so no plant isolates
+            // this line; the CRLF test below proves the behavior, not the strip.
             let r = r.strip_suffix(b"\r").unwrap_or(r);
             let l = if hash {
                 if r.first() != Some(&b'#') && r.iter().any(|&c| !space(c)) {
@@ -568,6 +570,8 @@ mod tests {
         Head::parse(text.as_bytes(), true)
     }
 
+    // The strip beside this behavior is redundant with trim's C space class: removing the strip
+    // alone stays green. The test pins the answer, and the strip stays as defense.
     #[test]
     fn reads_lf_and_crlf_help_alike() {
         let lf = b"summary: greet someone\nusage: ctx twin greet <name>\nhelp: prints a greeting\nsubcommand: loud the greeting in capitals\nusage: ctx twin greet loud <name>\n";
