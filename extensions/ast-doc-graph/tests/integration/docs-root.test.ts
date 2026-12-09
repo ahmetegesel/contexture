@@ -84,12 +84,17 @@ describe('the docs side through the read verb', { concurrent: true }, () => {
     await installDocs(repo);
     withCode(repo);
     await runIndex(repo);
+    const before = semantic(repo);
+    expect(before.some((edge) => edge.includes(' GOVERNS '))).toBe(true);
+    expect(before.some((edge) => edge.includes(' WARNS '))).toBe(true);
+    expect(before.some((edge) => edge.includes(' COVERS '))).toBe(true);
     const removed = await docsVerb(repo, ['docs', 'remove', 'orders', 'order-flow']);
     expect(removed.code, removed.stderr).toBe(0);
     const r = await index(repo, ['--delta']);
     expect(r.code, r.stderr).toBe(0);
     expect(docs(readStore(repo))).toEqual([]);
     expect(rules(readStore(repo))).toEqual([]);
+    expect(semantic(repo)).toEqual([]);
     expect(docsFiles(repo)).toEqual([]);
   });
 
