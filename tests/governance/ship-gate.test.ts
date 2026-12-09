@@ -1,11 +1,18 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import config from '../vitest.config.mjs';
+import { FAST_PROJECTS, HEAVY } from '../sets';
+import type { SetCase } from '../sets';
 import { ROOT } from '../support/root';
 import { text, walk } from './walk';
 
 const read = (rel: string): string => text(join(ROOT, rel));
 const RELEASE = 'bun run test:prerelease';
+const FAST = 'bun run test:fast';
+const HEAVY_RUN = 'bun run test:heavy';
+const FAST_RUNNER = 'bun support/run-set.ts fast';
+const HEAVY_RUNNER = 'bun support/run-set.ts heavy';
 const RETIRED = /tests\/(run|fast)\.sh/;
 
 const guides = (): string[] => [
@@ -18,9 +25,9 @@ const guides = (): string[] => [
 
 const naming = (files: readonly string[], body: (f: string) => string): string[] => files.filter((f) => RETIRED.test(body(f)));
 
-// the three extension crates are their own Cargo workspaces, outside the base workspace the release
-// gate's first cargo test builds: test:extensions is their one routine invocation and
-// test:prerelease chains it, so a silent drop of a crate, a weakened flag or a moved chain reads red
+// the three extension crates are their own Cargo workspaces, outside the base workspace the fast
+// set's first cargo test builds: test:extensions is their one routine invocation and test:fast
+// chains it, so a silent drop of a crate, a weakened flag or a moved chain reads red
 const EXTENSION_CRATES = ['ast-doc-graph', 'docs-discipline', 'toolchain-filters'] as const;
 const BASE_COMMAND = 'cargo test --locked --manifest-path ../base/Cargo.toml';
 const VITEST_COMMAND = 'VITEST_PRERELEASE=1 vitest run';
@@ -42,17 +49,23 @@ const extensionProblems = (script: string): string[] => {
   });
   return problems;
 };
-const chainProblems = (script: string): string[] => {
+const chain = (script: string, want: readonly string[], label: string): string[] => {
   const got = commands(script);
-  const want = [BASE_COMMAND, 'bun run test:extensions', VITEST_COMMAND];
   const problems: string[] = [];
   if (script.includes('||')) problems.push('a fallback joins the chain');
-  if (got.length !== want.length) problems.push(`read ${got.length} commands, want ${want.length}`);
+  if (got.length !== want.length) problems.push(`${label}: read ${got.length} commands, want ${want.length}`);
   want.forEach((c, i) => {
-    if (got[i] !== c) problems.push(`command ${i + 1} reads: ${got[i] ?? 'missing'}`);
+    if (got[i] !== c) problems.push(`${label}: command ${i + 1} reads: ${got[i] ?? 'missing'}`);
   });
   return problems;
 };
+// the base cargo, the extension crates and the fast runner are the fast set's exact chain; the
+// release gate chains the fast set, the heavy set and the full staged run, so the old chain pin
+// moves to test:fast and test:prerelease carries the gate's own order
+const fastChainProblems = (script: string): string[] =>
+  chain(script, [BASE_COMMAND, 'bun run test:extensions', FAST_RUNNER], 'test:fast');
+const gateChainProblems = (script: string): string[] =>
+  chain(script, [FAST, HEAVY_RUN, VITEST_COMMAND], 'test:prerelease');
 const unaccountedCrates = (script: string): string[] =>
   EXTENSION_CRATES.filter((n) => !script.includes(`extensions/${n}/rust/Cargo.toml`));
 // the floor reads the crate's sources alone: a build output under target/ or dist/ never counts,
@@ -66,6 +79,24 @@ const crateTestSites = (name: string): number =>
   walk(join(ROOT, `extensions/${name}/rust`), buildOutput)
     .filter((p) => p.endsWith('.rs'))
     .reduce((n, p) => n + runTestSites(text(p)), 0);
+
+type Project = { test?: { name?: string } };
+const projects = ((config.test?.projects ?? []) as Project[]).map((p) => p.test?.name ?? '');
+// every heavy entry must name a declared project and a file that exists; a mixed file's case
+// fragments must appear in the file, so a renamed or dropped case reads red instead of skipping
+const heavyProblems = (entries: readonly SetCase[]): string[] => {
+  const problems: string[] = [];
+  for (const entry of entries) {
+    if (!projects.includes(entry.project)) problems.push(`${entry.file}: project ${entry.project} is not declared`);
+    if (!existsSync(join(ROOT, 'tests', entry.file))) {
+      problems.push(`${entry.file}: the file is absent`);
+      continue;
+    }
+    const body = read(`tests/${entry.file}`);
+    for (const c of entry.cases ?? []) if (!body.includes(c)) problems.push(`${entry.file}: no case carries ${c}`);
+  }
+  return problems;
+};
 
 describe.concurrent('the ship-gate lines live on their declared surfaces', () => {
   it('tests/README.md carries the release command as the ship gate', () => {
@@ -97,9 +128,20 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(existsSync(join(ROOT, '.github/workflows/release.yml'))).toBe(true);
   });
 
-  it('the release gate runs the three extension crates Rust tests in order with no weakened flag', () => {
+  it('the release gate runs the fast set, then the minimal heavy set, then the full staged suite', () => {
     expect(extensionProblems(extensionScript())).toEqual([]);
-    expect(chainProblems(scripts()['test:prerelease'] ?? '')).toEqual([]);
+    expect(gateChainProblems(scripts()['test:prerelease'] ?? '')).toEqual([]);
+  });
+
+  it('the fast set covers every declared project but driver-smoke, and its chain is the local cargo, the extension crates and the fast runner', () => {
+    expect([...FAST_PROJECTS].sort()).toEqual(projects.filter((p) => p !== 'driver-smoke').sort());
+    expect(fastChainProblems(scripts()['test:fast'] ?? '')).toEqual([]);
+    expect(scripts()['test:heavy']).toBe(HEAVY_RUNNER);
+  });
+
+  it('the heavy manifest names every entry, every project declared and every mixed file case present', () => {
+    expect(HEAVY.length).toBeGreaterThan(20);
+    expect(heavyProblems(HEAVY)).toEqual([]);
   });
 
   it('the three extension crates keep their run test floors, 165 and 117 and 1', () => {
@@ -117,9 +159,15 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(extensionProblems(`${want[0]} --list && ${want.slice(1).join(' && ')}`)).not.toEqual([]);
     expect(extensionProblems(`${want.join(' && ')} || true`)).not.toEqual([]);
     expect(extensionProblems([...want].reverse().join(' && '))).not.toEqual([]);
-    const chain = [BASE_COMMAND, 'bun run test:extensions', VITEST_COMMAND];
-    expect(chainProblems(chain.join(' && '))).toEqual([]);
-    expect(chainProblems([VITEST_COMMAND, 'bun run test:extensions', BASE_COMMAND].join(' && '))).not.toEqual([]);
+    const fastChain = [BASE_COMMAND, 'bun run test:extensions', FAST_RUNNER];
+    expect(fastChainProblems(fastChain.join(' && '))).toEqual([]);
+    expect(fastChainProblems([FAST_RUNNER, 'bun run test:extensions', BASE_COMMAND].join(' && '))).not.toEqual([]);
+    const gate = [FAST, HEAVY_RUN, VITEST_COMMAND];
+    expect(gateChainProblems(gate.join(' && '))).toEqual([]);
+    expect(gateChainProblems([VITEST_COMMAND, HEAVY_RUN, FAST].join(' && '))).not.toEqual([]);
+    expect(gateChainProblems(`${gate.join(' && ')} || true`)).not.toEqual([]);
+    expect(heavyProblems([{ file: 'drivers/no-such.test.ts', project: 'drivers', why: 'planted' }])).not.toEqual([]);
+    expect(heavyProblems([{ ...HEAVY[0]!, cases: ['no case carries this fragment'] }])).not.toEqual([]);
     expect(buildOutput(join(ROOT, 'extensions/toolchain-filters/rust/target/debug/planted.rs'))).toBe(true);
     expect(buildOutput(join(ROOT, 'extensions/toolchain-filters/rust/tests/pairs.rs'))).toBe(false);
     expect(runTestSites('#[test]\nfn run() {}\n#[test]\n#[ignore]\nfn ignored() {}')).toBe(1);
