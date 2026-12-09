@@ -727,10 +727,10 @@ mod tests {
         check(lines).unwrap_err().1
     }
 
-    // the raw declaration grammar's message rows are asserted through the data file reader
-    // (storage::datafile's field_lines_name_their_data_file_line), the layer that ships them;
-    // the outside store-module/declaration owns the door. The bytes the outside cannot carry
-    // stay here.
+    // the raw declaration grammar's wrapper rows are asserted through the data file reader
+    // (storage::datafile's field_lines_name_their_data_file_line), the layer that ships them,
+    // and the outside store-module/declaration owns the door's six rows. The clause refusals
+    // the outside does not assert and the bytes it cannot carry stay here.
     #[test]
     fn the_bytes_the_outside_cannot_carry_refuse() {
         assert_eq!(
@@ -743,6 +743,70 @@ mod tests {
         );
         let bad = decl_check(&[&b"a: required \xff"[..]]).unwrap_err();
         assert_eq!(bad.message, b"declaration line 1 is not valid UTF-8");
+    }
+
+    // the fourteen field-grammar refusal branches no outside layer asserts, each its own row:
+    // the store-module door keeps six, datafile asserts the wrapper's line numbering, so the
+    // crate owns these clause refusals and their messages.
+    #[test]
+    fn refuses_clauses() {
+        for (line, message) in [
+            (
+                "a:optional line",
+                "field 'a': a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]",
+            ),
+            (
+                "1a: required line",
+                "field '1a': a field name is lowercase letters, digits, underscore, and dash, starting with a letter",
+            ),
+            (
+                "a: required",
+                "field 'a': the shape clause is line or block, not ''",
+            ),
+            (
+                "a: optional line one-of",
+                "field 'a': the one-of clause names no value",
+            ),
+            (
+                "a: optional line one-of A||B",
+                "field 'a': the one-of set 'A||B' holds an empty value",
+            ),
+            (
+                "a: optional line default",
+                "field 'a': the default clause takes a value",
+            ),
+            (
+                "a: optional block list",
+                "field 'a': a block field cannot be a list (no write form adds a block item)",
+            ),
+            (
+                "a: optional block one-of X|Y",
+                "field 'a': a block field takes no one-of set",
+            ),
+            (
+                "a: optional block default X",
+                "field 'a': a block field takes no default",
+            ),
+            (
+                "a: optional line list default X",
+                "field 'a': a list field takes no default",
+            ),
+            (
+                "a: required line default X",
+                "field 'a': a required field takes no default (a default fills an absent optional field)",
+            ),
+            (
+                "a: optional line one-of X|Y default today",
+                "field 'a': a today default cannot satisfy a one-of set",
+            ),
+            (
+                "a: optional line one-of X|Y default Z",
+                "field 'a': the default 'Z' is not one of X|Y",
+            ),
+            ("", "declaration line 1 is empty"),
+        ] {
+            assert_eq!(refused(&[line]), message, "{line}");
+        }
     }
 
     #[test]
