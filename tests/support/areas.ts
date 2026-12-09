@@ -8,6 +8,7 @@ const NATIVE = ['drivers', 'unit-record', 'unit-verbs', 'engine', 'filters', 'ho
 
 export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['tests/support/**', [EVERY]],
+  ['tests/sets.ts', [EVERY]],
   ['tests/vitest.config.mts', [EVERY]],
   ['tests/package.json', [EVERY]],
   ['tests/bun.lock', [EVERY]],
@@ -39,6 +40,10 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['extensions/catalog', ['governance']],
   ['extensions/*/.contexture/**', ['governance']],
   ['extensions/*/hooks/**', ['packages', 'governance']],
+  // every extension crate's Rust sources: the fast set runs the three crates through
+  // test:extensions, and the governance ship-gate census holds that invocation and its floors;
+  // the owning extension's line above selects its own project
+  ['extensions/*/rust/**', ['governance']],
   ['extensions/*/README.md', ['governance']],
   ['extensions/docs-discipline/**', ['docs-discipline', 'packages', 'governance']],
   ['extensions/ast-doc-graph/**', ['ast-doc-graph', 'governance']],
