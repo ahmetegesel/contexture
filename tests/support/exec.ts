@@ -149,6 +149,9 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
       signalGroup(pid, 'SIGTERM');
       setTimeout(() => signalGroup(pid, 'SIGKILL'), KILL_GRACE_MS);
     }, timeout);
+    // a pending bound is not a reason to keep the worker alive after its file: the child's own
+    // stdio holds the process while it runs, and the sweep stops any child a test left behind
+    timer.unref();
     child.stdout.on('data', (b: Buffer) => out.push(b));
     child.stderr.on('data', (b: Buffer) => err.push(b));
     child.on('error', (e) => {

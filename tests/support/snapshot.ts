@@ -34,6 +34,25 @@ async function published(path: string): Promise<string> {
   }
 }
 
+// Windows can refuse a rename into a just-written tree with EPERM, EACCES, or EBUSY while a
+// scanner or an indexer still holds a handle on it; the x64 runner met five of them in one
+// publish. A transient refusal is retried a bounded number of times, then thrown as before.
+const RENAME_WAITS_MS = [10, 25, 50, 100, 200, 400, 800, 1200, 1600, 1600, 1600, 1600];
+const TRANSIENT_RENAME = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+export async function publishRename(from: string, to: string, rename: (from: string, to: string) => void = renameSync): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rename(from, to);
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (attempt >= RENAME_WAITS_MS.length || code === undefined || !TRANSIENT_RENAME.has(code)) throw e;
+      await new Promise((done) => setTimeout(done, RENAME_WAITS_MS[attempt]));
+    }
+  }
+}
+
 async function publish(path: string, build: () => Promise<string>): Promise<string> {
   if (existsSync(path)) return path;
   try {
@@ -42,7 +61,7 @@ async function publish(path: string, build: () => Promise<string>): Promise<stri
     return published(path);
   }
   try {
-    renameSync(await build(), path);
+    await publishRename(await build(), path);
     return path;
   } catch (e) {
     writeFileSync(`${path}.failed`, String(e));

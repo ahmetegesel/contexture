@@ -423,7 +423,10 @@ that names it reads dead; unix keeps `kill(pid, 0)`.
 
 A posix batch stays all or none when its writer dies mid commit (a SIGKILL, a crash, a power
 loss): the next call of its namespace that writes, or reads its data, rolls the dead writer's
-batch back before it goes on. The batch's stage, `.contexture/tmp/store-batch.XXXXXX` (a
+batch back before it goes on. A conditioned batch carries the same guarantee: every `if-match`
+is checked under the namespace lock before the first act, so a killed conditioned batch
+recovers to its state before the batch or to its state after every condition landed, never in
+between, with each condition's effect all or nothing. The batch's stage, `.contexture/tmp/store-batch.XXXXXX` (a
 folder only its user reaches, in the per-user system temp folder when the drawer's scratch
 folder cannot be written), keeps an undo log in its `log` file. Its first line, written before
 the first value is staged (or with the records when the batch stages none), names the batch:
