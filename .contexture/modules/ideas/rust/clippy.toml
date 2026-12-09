@@ -1,0 +1,8 @@
+# the workspace's declared minimum toolchain: clippy reads it so every suggestion
+# names an API that 1.93, the rust-version in Cargo.toml, actually has
+msrv = "1.93"
+
+# test code may panic; production code may not, since Cargo.toml denies the seven panic lints
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

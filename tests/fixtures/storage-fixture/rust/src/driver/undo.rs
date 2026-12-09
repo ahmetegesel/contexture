@@ -430,7 +430,7 @@ mod tests {
     fn no_native_header_reads_as_no_log() {
         for t in [
             "",
-            "posix-batch 1 12 ns /w",
+            "fixture-batch 1 12 ns /w",
             "posix-batch 2 12 ns /w\n",
             "posix-batch 1 x ns /w\n",
             "posix-batch 1 12  /w\n",
@@ -439,6 +439,6 @@ mod tests {
         ] {
             assert!(read_log(t.as_bytes()).is_none(), "{t:?}");
         }
-        assert!(read_log(b"posix-batch 1 12 ns /w\n").is_some_and(|(_, r)| r.is_empty()));
+        assert!(read_log(b"fixture-batch 1 12 ns /w\n").is_some_and(|(_, r)| r.is_empty()));
     }
 }
