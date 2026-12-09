@@ -546,6 +546,11 @@ mod tests {
         String::from_utf8(parse(src.as_bytes(), b"data", b"notes", false).unwrap_err()).unwrap()
     }
 
+    fn refused_ns(src: &str, ns: &str) -> String {
+        String::from_utf8(parse(src.as_bytes(), b"data", ns.as_bytes(), false).unwrap_err())
+            .unwrap()
+    }
+
     #[test]
     fn defaults_fill_the_ten_lines() {
         let d = ok("key: <id>\n");
@@ -597,6 +602,15 @@ mod tests {
             "unknown field 'bogus' in the data file"
         );
         assert_eq!(refused(": x\n"), "unknown field '' in the data file");
+        assert_eq!(
+            refused("key: <a>\nformat: text\nformat: json\n"),
+            "duplicate field 'format' in the data file"
+        );
+        assert_eq!(
+            refused("key: <a>\nsearch: documents\nformat: text\ndocument: <a> b c -\n"),
+            "the document-set search form takes no format or fields"
+        );
+        assert_eq!(refused("key: <a...>/<b>\n"), "malformed key pattern '<a...>/<b>' (a <name> placeholder per slash-separated segment, the last optionally <name...>)");
         assert_eq!(refused("key: <a>\ndocument: a b c\n"), "line 2: a document rule takes the key pattern, the section, the entity type, and the head marker (or -)");
         assert_eq!(
             refused("document: a/ b c -\n"),
@@ -644,12 +658,24 @@ mod tests {
             "malformed root 'a b' (a workspace-relative folder inside the workspace)"
         );
         assert_eq!(
+            refused("key: <a>\nroot: ../outside\n"),
+            "malformed root '../outside' (a workspace-relative folder inside the workspace)"
+        );
+        assert_eq!(
             refused("key: <a>\nroot: a\nfallback_root: a\n"),
             "the fallback root 'a' equals the root"
         );
         assert_eq!(
             refused("key: <a>\nroot: a\nfallback_root: a/b\n"),
             "the fallback root 'a/b' and the root 'a' are nested"
+        );
+        assert_eq!(
+            refused("key: <a>\nroot: old/new\nfallback_root: old\n"),
+            "the fallback root 'old' and the root 'old/new' are nested"
+        );
+        assert_eq!(
+            refused_ns("fallback_root: legacy\nkey: <u>\n", "legacy"),
+            "the fallback root 'legacy' equals the root"
         );
         assert_eq!(refused("key: <a>\nsuffix: x/y\n"), "malformed suffix 'x/y'");
         assert_eq!(refused("key: a\n"), "malformed key pattern 'a' (a <name> placeholder per slash-separated segment, the last optionally <name...>)");
@@ -741,6 +767,51 @@ mod tests {
             String::from_utf8(check_field_lines(&d).unwrap_err()).unwrap(),
             "line 5: field 'a': declared twice"
         );
+        for (src, message) in [
+            (
+                "key: <a>\nfield: status: mandatory line\n",
+                "line 2: field 'status': the presence clause is required or optional, not 'mandatory'",
+            ),
+            (
+                "key: <a>\nfield: status: optional line wide\n",
+                "line 2: field 'status': unknown clause 'wide' (a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>])",
+            ),
+            (
+                "key: <a>\nfield: json: optional line\n",
+                "line 2: field 'json': the name is reserved (json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-)",
+            ),
+            (
+                "key: <a>\nfield: add-tag: optional line\n",
+                "line 2: field 'add-tag': the name is reserved (json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-)",
+            ),
+            (
+                "key: <a>\nfield: status: optional line \n",
+                "line 2: field 'status': the line ends with a blank",
+            ),
+            (
+                "key: <a>\nfield: status: optional  line\n",
+                "line 2: field 'status': the line holds a doubled blank",
+            ),
+            (
+                "key: <a>\nfield: status: optional line one-of A|B list\n",
+                "line 2: field 'status': a clause after one-of ('list'): only a default may follow the one-of set",
+            ),
+            (
+                "key: <a>\nfield: Status: optional line\n",
+                "line 2: field 'Status': a field name is lowercase letters, digits, underscore, and dash, starting with a letter",
+            ),
+            (
+                "key: <a>\nfield: status optional line\n",
+                "line 2: a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]",
+            ),
+        ] {
+            let d = ok(src);
+            assert_eq!(
+                String::from_utf8(check_field_lines(&d).unwrap_err()).unwrap(),
+                message,
+                "{src}"
+            );
+        }
         let d = ok("key: <a>\nfield: :x\n");
         assert_eq!(
             String::from_utf8(check_field_lines(&d).unwrap_err()).unwrap(),

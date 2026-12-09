@@ -234,6 +234,67 @@ fn driver_caps(card: &[u8]) -> Vec<Vec<u8>> {
     out
 }
 
+/// The contract 4 card check without a driver process: `Ok` when the card is contract 4's, else
+/// the refusal line's tail, `driver '<name>' <why> (ERR_DRIVER_PROTOCOL)`, which the caller
+/// frames with its `driver-resolver: ERROR: ` prefix.
+fn verify_card(card: &[u8], name: &[u8]) -> Result<(), Vec<u8>> {
+    let says = |tail: &[u8]| {
+        Err(q(&[
+            b"driver '",
+            name,
+            b"' ",
+            tail,
+            b" (ERR_DRIVER_PROTOCOL)",
+        ]))
+    };
+    let contract = strip_nl(desc_field(card, b"contract"));
+    if contract != b"4" {
+        return says(&q(&[b"declares contract '", &contract, b"', not 4"]));
+    }
+    if find(card, b"\"functions\"").is_some() {
+        return says(b"declares a record function family, which contract 4 does not carry");
+    }
+    let store = tr_nl(&desc_field(card, b"store"));
+    if store.is_empty() {
+        return says(b"declares no store family; contract 4 serves the store family alone");
+    }
+    if store != q(&[STORE_FUNCTIONS, b" "]) {
+        return says(&q(&[
+            b"declares the store family '",
+            &store,
+            b"', not the six data names in the fixed order (",
+            STORE_FUNCTIONS,
+            b")",
+        ]));
+    }
+    let Some(pairs) = desc_modes(card) else {
+        return says(b"declares search_modes that are not a list of name and description objects");
+    };
+    let names = mode_names(&strip_nl(pairs));
+    let joined = names.join(&b' ');
+    let modes = &joined[..joined
+        .iter()
+        .rposition(|c| !b" \t\n\x0b\x0c\r".contains(c))
+        .map_or(0, |i| i + 1)];
+    if modes != b"exact" {
+        return says(&q(&[
+            b"declares the search modes [",
+            modes,
+            b"], not the exact mode alone",
+        ]));
+    }
+    for o in words(&tr_nl(&desc_field(card, b"optional"))) {
+        if o != b"store" && o != b"store.promote" && o != b"store.cond" {
+            return says(&q(&[
+                b"declares optional capability '",
+                &o,
+                b"' outside store, store.promote, store.cond",
+            ]));
+        }
+    }
+    Ok(())
+}
+
 /// A path as one verdict file name: every slash an underscore.
 fn verdict_key(path: &[u8]) -> Vec<u8> {
     path.iter()
@@ -353,68 +414,13 @@ impl Res {
             return Err(());
         }
         let card = self.card(path, name)?;
-        let says = |tail: &[u8]| {
-            err_line(&q(&[
-                b"driver-resolver: ERROR: driver '",
-                name,
-                b"' ",
-                tail,
-                b" (ERR_DRIVER_PROTOCOL)",
-            ]))
-        };
-        let contract = strip_nl(desc_field(&card, b"contract"));
-        if contract != b"4" {
-            says(&q(&[b"declares contract '", &contract, b"', not 4"]));
-            return Err(());
-        }
-        if find(&card, b"\"functions\"").is_some() {
-            says(b"declares a record function family, which contract 4 does not carry");
-            return Err(());
-        }
-        let store = tr_nl(&desc_field(&card, b"store"));
-        if store.is_empty() {
-            says(b"declares no store family; contract 4 serves the store family alone");
-            return Err(());
-        }
-        if store != q(&[STORE_FUNCTIONS, b" "]) {
-            says(&q(&[
-                b"declares the store family '",
-                &store,
-                b"', not the six data names in the fixed order (",
-                STORE_FUNCTIONS,
-                b")",
-            ]));
-            return Err(());
-        }
-        let Some(pairs) = desc_modes(&card) else {
-            says(b"declares search_modes that are not a list of name and description objects");
-            return Err(());
-        };
-        let names = mode_names(&strip_nl(pairs));
-        let joined = names.join(&b' ');
-        let modes = &joined[..joined
-            .iter()
-            .rposition(|c| !b" \t\n\x0b\x0c\r".contains(c))
-            .map_or(0, |i| i + 1)];
-        if modes != b"exact" {
-            says(&q(&[
-                b"declares the search modes [",
-                modes,
-                b"], not the exact mode alone",
-            ]));
-            return Err(());
-        }
-        for o in words(&tr_nl(&desc_field(&card, b"optional"))) {
-            if o != b"store" && o != b"store.promote" && o != b"store.cond" {
-                says(&q(&[
-                    b"declares optional capability '",
-                    &o,
-                    b"' outside store, store.promote, store.cond",
-                ]));
-                return Err(());
+        match verify_card(&card, name) {
+            Ok(()) => Ok(card),
+            Err(tail) => {
+                err_line(&q(&[b"driver-resolver: ERROR: ", &tail]));
+                Err(())
             }
         }
-        Ok(card)
     }
 
     /// handshake_at_dispatch: every driver but the core posix path proves its card before it
@@ -569,5 +575,102 @@ mod tests {
             ]
         );
         assert_eq!(verdict_key(b"/a/b/driver"), b"_a_b_driver");
+    }
+
+    #[test]
+    fn the_card_contract_refusals() {
+        const SIX: &str = r#""list","get","put","delete","batch","scan""#;
+        const EXACT: &str = r#""search_modes":[{"name":"exact","description":"d"}]"#;
+        let refused_card = |card: &str| -> String {
+            let tail = verify_card(card.as_bytes(), b"w").unwrap_err();
+            format!(
+                "driver-resolver: ERROR: {}\n",
+                String::from_utf8(tail).unwrap()
+            )
+        };
+        let line =
+            |why: &str| format!("driver-resolver: ERROR: driver 'w' {why} (ERR_DRIVER_PROTOCOL)\n");
+        for (card, why) in [
+            (
+                format!(r#"{{"contract":"4","store":[],{EXACT}}}"#),
+                "declares no store family; contract 4 serves the store family alone",
+            ),
+            (
+                format!(r#"{{"contract":"2","store":[{SIX}],{EXACT}}}"#),
+                "declares contract '2', not 4",
+            ),
+            (
+                format!(r#"{{"contract":"3","store":[{SIX}],{EXACT}}}"#),
+                "declares contract '3', not 4",
+            ),
+            (
+                format!(
+                    r#"{{"contract":"4","store":[{SIX}],"functions":["session.list"],{EXACT}}}"#
+                ),
+                "declares a record function family, which contract 4 does not carry",
+            ),
+            (
+                format!(r#"{{"contract":"4","store":[],"optional":["store"],{EXACT}}}"#),
+                "declares no store family; contract 4 serves the store family alone",
+            ),
+            (
+                r#"{"contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"hybrid","description":"x"}]}"#.to_string(),
+                "declares the search modes [hybrid], not the exact mode alone",
+            ),
+            (
+                r#"{"contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"x"},{"name":"hybrid","description":"y"}]}"#.to_string(),
+                "declares the search modes [exact hybrid], not the exact mode alone",
+            ),
+            (
+                r#"{"contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[]}"#.to_string(),
+                "declares the search modes [], not the exact mode alone",
+            ),
+            (
+                r#"{"contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":["exact"]}"#.to_string(),
+                "declares search_modes that are not a list of name and description objects",
+            ),
+            (
+                r#"{"contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact"}]}"#.to_string(),
+                "declares search_modes that are not a list of name and description objects",
+            ),
+            (
+                r#"{"contract":"4","store":["list","get","put","delete","scan"],"search_modes":[{"name":"exact","description":"d"}]}"#.to_string(),
+                "declares the store family 'list get put delete scan ', not the six data names in the fixed order (list get put delete batch scan)",
+            ),
+            (
+                r#"{"contract":"4","store":["list","get","put","delete","batch","scan","store.search"],"search_modes":[{"name":"exact","description":"d"}]}"#.to_string(),
+                "declares the store family 'list get put delete batch scan store.search ', not the six data names in the fixed order (list get put delete batch scan)",
+            ),
+            (
+                r#"{"contract":"4","store":["list","get","put","delete","changes","batch","scan"],"search_modes":[{"name":"exact","description":"d"}]}"#.to_string(),
+                "declares the store family 'list get put delete changes batch scan ', not the six data names in the fixed order (list get put delete batch scan)",
+            ),
+            (
+                format!(
+                    r#"{{"contract":"4","store":[{SIX}],"optional":["store","retired.token"],{EXACT}}}"#
+                ),
+                "declares optional capability 'retired.token' outside store, store.promote, store.cond",
+            ),
+            (
+                format!(
+                    r#"{{"contract":"4","store":[{SIX}],"optional":["store","store.changelog"],{EXACT}}}"#
+                ),
+                "declares optional capability 'store.changelog' outside store, store.promote, store.cond",
+            ),
+            (
+                format!(
+                    r#"{{"contract":"4","store":[{SIX}],"optional":["search.schema"],{EXACT}}}"#
+                ),
+                "declares optional capability 'search.schema' outside store, store.promote, store.cond",
+            ),
+        ] {
+            assert_eq!(refused_card(&card), line(why), "{card}");
+        }
+        // a complete card passes
+        assert!(verify_card(
+            format!(r#"{{"contract":"4","store":[{SIX}],{EXACT}}}"#).as_bytes(),
+            b"w"
+        )
+        .is_ok());
     }
 }

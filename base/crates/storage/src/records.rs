@@ -418,17 +418,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_record_of_crlf_lines_reads_as_its_lf_twin_and_writes_lf() {
-        let lf = b"what ::\n  a\n  b\nstatus: \"OPEN\"\nf: \"x\"\n";
-        let crlf = b"what ::\r\n  a\r\n  b\r\nstatus: \"OPEN\"\r\nf: \"x\"\r\n";
-        let a = parse(lf).unwrap();
-        let b = parse(crlf).unwrap();
-        assert_eq!(a.emit(&[b"what".to_vec(), b"status".to_vec()]), lf.to_vec());
-        assert_eq!(b.emit(&[b"what".to_vec(), b"status".to_vec()]), lf.to_vec());
-        assert_eq!(b.value(b"what"), b"a\nb".to_vec());
-        assert_eq!(b.value(b"f"), b"x".to_vec());
-    }
+    // the CRLF record rule is asserted through the shipped door by
+    // tests/unit-verbs/messages' B5-F2 (a CRLF entry reads with LF-only fields and writes LF);
+    // this crate keeps the parse and emit edges below.
 
     #[test]
     fn a_block_body_keeps_a_leading_blank_line_and_an_empty_one_writes_none() {

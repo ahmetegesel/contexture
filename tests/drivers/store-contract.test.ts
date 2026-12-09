@@ -160,11 +160,10 @@ for (const driver of DRIVERS) {
     });
 
     describe('the key rule and the wire refusals', () => {
-      it.each(['/workspace/x', 'workspace/../x', 'workspace/./x', 'workspace/a b', 'workspace/a\tb', 'workspace/x/', 'workspace/x\\y',
-        'workspace/.x', 'workspace/_x', 'workspace/-x', 'workspace/x:y', 'workspace/x+y', 'workspace//x', `workspace/${'a'.repeat(201)}`])(
-        '[the-engine-r21, the-engine-r-kvr01] refuses the malformed key %j', async (key) => {
-          refused(await store(fresh(empty), driver).put('docs', key, 'x\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', `malformed key '${key}'`);
-        });
+      // the malformed key table lives in storage::keyrule's tests now; the door keeps one refusal
+      it('[the-engine-r21, the-engine-r-kvr01] refuses a malformed key at the door with its one line', async () => {
+        refused(await store(fresh(empty), driver).put('docs', 'workspace/.x', 'x\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', "malformed key 'workspace/.x'");
+      });
 
       it('[the-engine-r-kvr01] holds every allowed byte, a segment opening with a digit, and a 200 byte segment, each listed and read back', async () => {
         const s = store(fresh(empty), driver);

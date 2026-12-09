@@ -16,7 +16,6 @@ import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('sh', 'modes');
 
 
-const SIX = ['list', 'get', 'put', 'delete', 'batch', 'scan'];
 const SEVEN = ['list', 'get', 'put', 'delete', 'changes', 'batch', 'scan'];
 const PAST = new Date('2020-01-01T00:00:00Z');
 const FUTURE = new Date('2030-01-01T00:00:00Z');
@@ -436,30 +435,15 @@ for (const driver of DRIVERS) {
       expect((await rsv(sb, [`--driver=${w}`, 'store.list', 'unit'])).stdout).toBe('{"namespace":"unit","keys":["unit/probe/x"]}\n');
     });
 
-    it.each([
-      ['a record-only card', { store: [] }, ['no store family', 'contract 4 serves the store family alone']],
-      ['contract 2', { contract: '2' }, ["declares contract '2', not 4"]],
-      ['contract 3', { contract: '3' }, ["declares contract '3', not 4"]],
-      ['a functions field', { extra: ',"functions":["session.list"]' }, ['record function family']],
-      ['the store token without the family', { optional: ['store'], store: [] }, ['no store family']],
-      ['no exact mode', { mode: 'hybrid' }, ['declares the search modes [hybrid], not the exact mode alone']],
-      ['a ranked mode beside exact', { modes: '[{"name":"exact","description":"x"},{"name":"hybrid","description":"y"}]' }, ['declares the search modes [exact hybrid], not the exact mode alone']],
-      ['no mode at all', { modes: '[]' }, ['declares the search modes [], not the exact mode alone']],
-      ['a bare name mode list', { modes: '["exact"]' }, ['not a list of name and description objects']],
-      ['a mode without a description', { modes: '[{"name":"exact"}]' }, ['not a list of name and description objects']],
-      ['a partial family', { optional: ['store'], store: SIX.filter((s) => s !== 'batch') }, ['six data names in the fixed order (list get put delete batch scan)']],
-      ['a name outside the six', { optional: ['store'], store: [...SIX, 'store.search'] }, ['six data names']],
-      ['the contract 3 family, changes among the names', { optional: ['store'], store: SEVEN }, ['six data names']],
-      ['an optional token outside the card', { optional: ['store', 'retired.token'] }, ['optional capability']],
-      ['the retired change log token', { optional: ['store', 'store.changelog'] }, ["optional capability 'store.changelog' outside store, store.promote, store.cond"]],
-      ['the retired search schema token', { optional: ['search.schema'] }, ["optional capability 'search.schema' outside store, store.promote, store.cond"]],
-    ] as const)('[the-engine-r8] halts %s rc 2 ERR_DRIVER_PROTOCOL, naming what is wrong', async (_, card, words) => {
+    // the 16 card-shape refusals live in storage::resolver::card's tests; the shipped resolver
+    // keeps one bad card through its handshake
+    it('[the-engine-r8] halts a card declaring contract 3 rc 2 ERR_DRIVER_PROTOCOL, naming what is wrong', async () => {
       const sb = fresh(snap);
-      const w = plant(sb, 'bad', driverPath(sb, driver), card as Card);
+      const w = plant(sb, 'bad', driverPath(sb, driver), { contract: '3' });
       const r = await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']);
       expect([r.code, r.stdout]).toEqual([2, '']);
       expect(r.stderr).toMatch(/\(ERR_DRIVER_PROTOCOL\)\n$/);
-      for (const word of words) expect(r.stderr).toContain(word);
+      expect(r.stderr).toContain("declares contract '3', not 4");
     });
   });
 }
