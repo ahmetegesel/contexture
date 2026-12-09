@@ -243,6 +243,33 @@ describe.concurrent('ctx unit load: paging, the refs form, and the warnings', ()
     expect(await loadPages(sb, 'golden-unit')).toEqual(PAGED_GOLDEN);
   });
 
+  it('W6b: the recorded page agrees with the fixture text independently, not only with itself', () => {
+    const out = PAGED_GOLDEN[0]!;
+    const sections = mapSections(out);
+    expect(sections.map((s) => s.name)).toEqual(['state', 'backlog', 'knowledge', 'journal']);
+    // the first three sections are the artifact texts' own line counts, so a truncated or
+    // shifted oracle reads red against the fixture rather than replaying its own mistake
+    let first = 1;
+    for (const name of ['state', 'backlog', 'knowledge'] as const) {
+      const lines = GOLDEN[name]!.split('\n').length - 1;
+      const section = sections.find((s) => s.name === name)!;
+      expect([section.first, section.last], name).toEqual([first, first + lines - 1]);
+      first += lines;
+    }
+    expect(sections.reduce((n, s) => n + s.last - s.first + 1, 0)).toBe(21);
+    expect(out).toContain('21 lines');
+    const body = pageBody(out);
+    // the three artifact sections print their source texts in order; the journal section is the
+    // derived board and the open-task list, with the bare anchor dropped, so it checks its place
+    // and the board line instead of a source text it never carries
+    const at = ['state', 'backlog', 'knowledge'].map((name) => body.indexOf(GOLDEN[name]!));
+    for (const [i, found] of at.entries()) expect(found, `section ${i}`).toBeGreaterThanOrEqual(0);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    const journal = sections.find((s) => s.name === 'journal')!;
+    expect(journal.first).toBe(first);
+    expect(body).toContain('board golden-unit: 0 live entries, 1 open task');
+  });
+
   it('T1: a DONE task with no head text and a one-line objective loads as its one line, and the canonical separator follows it', async () => {
     const sb = fresh(finished);
     const out = await loadAll(sb, 'done-unit');

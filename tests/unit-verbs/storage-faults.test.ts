@@ -117,12 +117,23 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
   });
 
+  it('the scratch filter sees a planted file and reads it as added', async () => {
+    const sb = fresh(sb0);
+    const before = scratch(sb);
+    writeFileSync(join(sb, '.contexture/tmp/planted-scratch'), 'x\n');
+    expect(scratch(sb)).toContain('planted-scratch');
+    expect(added(sb, before)).toEqual(['planted-scratch']);
+  });
+
   it('KR-a [the-engine-r18]: a SIGKILLed holder leaves its pid in the lock; the next writer removes the stale lock and lands', async () => {
     const sb = fresh(sb0);
     const lock = lockPath(sb, unitLock('w-unit'));
     const holder = launch('sh', ['-c', 'mkdir -p "$(dirname "$1")" && mkdir "$1" && printf "%s\\n" "$$" > "$1/pid" && sleep 30', 'kr-holder', lock], { cwd: sb, group: true });
     expect(await waitFor(() => existsSync(join(lock, 'pid')) && readFileSync(join(lock, 'pid'), 'utf8').trim() !== '', CEILING_MS)).toBe(true);
     expect(readFileSync(join(lock, 'pid'), 'utf8').trim()).toBe(String(holder.child.pid));
+    // the positive control: the group is seen alive before the kill, so the after-stop absence
+    // below discriminates
+    expect(groupGone(holder.child.pid!), 'the live group reads alive').toBe(false);
     holder.signal('SIGKILL');
     expect(await waitFor(() => groupGone(holder.child.pid!), CEILING_MS)).toBe(true);
     await holder.result;

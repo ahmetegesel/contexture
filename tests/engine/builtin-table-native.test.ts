@@ -14,7 +14,8 @@ import { stage } from '../support/stage';
 // packages/package-verb.test.ts (the five rows) and governance/surface-leaks.test.ts (every
 // form), so the two top-level help cases are left out of this byte comparison
 type Case = { args: string[]; rc: number; out: string; err: string };
-const CASES: Case[] = JSON.parse(readFileSync(join(ROOT, 'tests/engine/fixtures/builtin-help-v0.86.0.json'), 'utf8')).filter(
+const ALL: Case[] = JSON.parse(readFileSync(join(ROOT, 'tests/engine/fixtures/builtin-help-v0.86.0.json'), 'utf8'));
+const CASES: Case[] = ALL.filter(
   (c: Case) => c.args.join(' ') !== 'help' && c.args.join(' ') !== 'help --all',
 );
 
@@ -29,6 +30,16 @@ async function replay(sb: string): Promise<string[]> {
   return bad;
 }
 describe('the builtin table the binary carries', () => {
+  // the fixture's own floor: a deleted, truncated or emptied baseline would otherwise replay an
+  // empty bad list and read green. 64 rows are recorded, the two top-level help rows are left
+  // out of the byte comparison, and 58 rows name a required verb after "help".
+  it('the recorded table holds its count and required-args floor', () => {
+    expect(ALL.length).toBe(64);
+    expect(CASES.length).toBe(62);
+    expect(CASES.filter((c) => c.args.length >= 3).length).toBe(58);
+    for (const m of BUILTINS) expect(CASES.filter((c) => c.args[0] === m).length, m).toBeGreaterThan(0);
+  });
+
   it('answers every module table byte equal to the v0.86.0 baseline', async () => {
     const sb = stage('posix', 'builtin-baseline');
     expect(await replay(sb)).toEqual([]);

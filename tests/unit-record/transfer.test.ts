@@ -69,6 +69,13 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
     sb0 = await seed(build, 'posix', 'transfer');
   });
 
+  it('the both() picture changes when a unit takes a write, so the equal-after assertions discriminate', async () => {
+    const sb = fresh(sb0);
+    const was = await both(sb);
+    await ok(sb, 'task.add', [S, 't-both'], payload().kv('objective', 'the both control'));
+    expect(await both(sb)).not.toBe(was);
+  });
+
   it('[the-record-r-xfer1] the move is one store batch over both units: a batch the resolver refuses leaves both units byte equal', async () => {
     const sb = fresh(sb0);
     const was = await both(sb);

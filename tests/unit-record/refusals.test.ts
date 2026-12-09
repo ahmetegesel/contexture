@@ -54,6 +54,10 @@ describe.concurrent('the refusals through the unit data script', () => {
       (await data(sb, 'lane.get', [u, 'l52', 'journal'])).stdout,
     ];
     const before = await snapshot();
+    // the snapshot's own control: the five reads are non-empty and name the unit, so a blind
+    // snapshot that read nothing could not pass the byte-equal matrix below
+    expect(before.every((answer) => answer !== '')).toBe(true);
+    expect(before.join('\n')).toContain('tc52-u');
     const writes: [string, string[], string][] = [
       ['session.stamp', [u], payload().kv('date', DATE).toString()],
       ['session.objective', [u], dated('objective', 'reworded after the close')],
