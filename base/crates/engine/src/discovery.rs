@@ -461,6 +461,86 @@ mod tests {
     }
 
     #[test]
+    fn reads_lf_and_crlf_manifests_alike() {
+        let lf = b"# summary: the twin module\n# version: 1.2.3\n# command: greet scripts/greet\n# hook: load-pre hooks/10-note\n# hook: load-pre block hooks/20-stop\n# filter: twin awk -f {module}/filters/twin.awk\n# description:\n# A module read alike in LF and CRLF.\n#\n# Its second paragraph.\n";
+        let mut crlf = Vec::with_capacity(lf.len() + 12);
+        for &c in lf {
+            if c == b'\n' {
+                crlf.push(b'\r');
+            }
+            crlf.push(c);
+        }
+        let a = parse_manifest(lf).unwrap();
+        let b = parse_manifest(&crlf).unwrap();
+        assert_eq!(a.summary, b.summary);
+        assert_eq!(a.version, b.version);
+        assert_eq!(a.description, b.description);
+        assert_eq!(a.commands.len(), b.commands.len());
+        for (x, y) in a.commands.iter().zip(&b.commands) {
+            assert_eq!(x.name, y.name);
+            assert_eq!(x.program, y.program);
+            assert_eq!(x.args, y.args);
+            assert_eq!(x.line, y.line);
+        }
+        assert_eq!(a.hooks.len(), b.hooks.len());
+        for (x, y) in a.hooks.iter().zip(&b.hooks) {
+            assert_eq!(x.point, y.point);
+            assert_eq!(x.block, y.block);
+            assert_eq!(x.program, y.program);
+            assert_eq!(x.args, y.args);
+            assert_eq!(x.line, y.line);
+        }
+        assert_eq!(a.filters.len(), b.filters.len());
+        for (x, y) in a.filters.iter().zip(&b.filters) {
+            assert_eq!(x.name, y.name);
+            assert_eq!(x.program, y.program);
+            assert_eq!(x.args, y.args);
+            assert_eq!(x.line, y.line);
+        }
+        let bad = b"# summary: a\n# version: 1 2\n";
+        let mut bad_crlf = Vec::new();
+        for &c in bad {
+            if c == b'\n' {
+                bad_crlf.push(b'\r');
+            }
+            bad_crlf.push(c);
+        }
+        assert_eq!(
+            refusal(bad),
+            "line 2: malformed version '1 2' (one token of letters, digits, dot, underscore, plus, or hyphen)"
+        );
+        assert_eq!(refusal(&bad_crlf), refusal(bad));
+    }
+
+    #[test]
+    fn reads_the_module_fields_and_blank_lines() {
+        let m = parse_manifest(
+            b"# summary: a full manifest\n# version: 1.2.3\n# description:\n# The corpus preamble.\n#\n# A second paragraph.\n",
+        )
+        .unwrap();
+        assert_eq!(m.summary, b"a full manifest");
+        assert_eq!(m.version, b"1.2.3");
+        assert_eq!(
+            m.description,
+            b"The corpus preamble.\n\nA second paragraph.\n"
+        );
+        let s = parse_manifest(b"# summary: a summary-only manifest\n").unwrap();
+        assert_eq!(s.summary, b"a summary-only manifest");
+        assert_eq!(s.version, b"");
+        assert_eq!(s.description, b"");
+        let blank = parse_manifest(b"\n  \n# summary: blank lines around\n\t\n").unwrap();
+        assert_eq!(blank.summary, b"blank lines around");
+        assert_eq!(
+            refusal(b"  an indented note\n# summary: a blank led text line\n"),
+            "line 1: not a # header line"
+        );
+        assert_eq!(
+            refusal(b"# summary: the first\n# summary: the second\n"),
+            "line 2: duplicate # summary:"
+        );
+    }
+
+    #[test]
     fn reads_the_fields_and_refuses_as_the_shell_reader() {
         let m = parse_manifest(
             b"# summary:  the s \r\n# version: 1.2.3\r\n#\n# description:\n# One.\n#\n# Two.\n",

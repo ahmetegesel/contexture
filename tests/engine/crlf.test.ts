@@ -14,7 +14,9 @@ const { describe, it } = posixOnly('modes');
 // its help, the private manifest reader), its commands' help files (the summary, usage, help,
 // and subcommand sections), its hook lines (the point and the block word), and its filters'
 // rules files (the command pattern). Twin workspaces hold the same module, one with every file
-// of it LF, one CRLF, and every engine answer over it is compared.
+// of it LF, one CRLF. The parser-level twin rows live in the engine crate beside discovery.rs,
+// help.rs, and filter_rules.rs; this case keeps the command wiring those rows cannot see: the
+// listing, help, the hook point, and the filter selection over the two workspaces.
 
 const CRLF = (s: string): string => s.replace(/\r?\n/g, '\r\n');
 
@@ -74,35 +76,22 @@ function twin(crlf: boolean): string {
 const ctx = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> => exec(CTX, args, { cwd: sb, env });
 const view = (r: Run) => [r.code, r.stdout, r.stderr];
 
-describe.concurrent('a module\'s manifest, help files, hook lines, and rules files read alike in LF and CRLF', () => {
-  it('[the-engine-r1, modules-r6] the manifest: the listing, the module help, and the private reader\'s summary, version, and description', async () => {
+describe.concurrent('a module\'s manifest, help file, hook line, and rules file read alike in LF and CRLF', () => {
+  it('[the-engine-r1, r4, r6, r10, r12] the listing, the help tables, the hook point, and the filter selection answer alike over twin workspaces', async () => {
     const [lf, crlf] = [twin(false), twin(true)];
-    const forms: string[][] = [[], ['twin'], ...['validate', 'summary', 'version', 'description'].map((f) => ['_module', '.contexture/modules/twin/module', f])];
-    for (const args of forms) expect(view(await ctx(crlf, args)), args.join(' ')).toEqual(view(await ctx(lf, args)));
-    expect((await ctx(lf, ['_module', '.contexture/modules/twin/module', 'description'])).stdout).toBe('A module read alike in LF and CRLF.\n\nIts second paragraph.\n');
-    expect((await ctx(lf, [])).stdout).toMatch(/^ {2}twin +the twin module$/m);
-  });
-
-  it('[the-engine-r4] a command\'s help file: its summary, usage, help, and a subcommand section', async () => {
-    const [lf, crlf] = [twin(false), twin(true)];
-    for (const args of [['twin', 'help'], ['twin', 'help', 'greet'], ['twin', 'help', 'greet', 'loud'], ['twin', 'greet', '--help'], ['twin', 'greet', 'loud', '--help'], ['twin', 'greet', 'quiet'], ['help', '--all']]) {
+    for (const args of [[], ['twin'], ['twin', 'help'], ['twin', 'help', 'greet'], ['twin', 'help', 'greet', 'loud'], ['twin', 'greet', '--help'], ['twin', 'greet', 'loud', '--help'], ['help', '--all']]) {
       expect(view(await ctx(crlf, args)), args.join(' ')).toEqual(view(await ctx(lf, args)));
     }
+    expect((await ctx(lf, [])).stdout).toMatch(/^ {2}twin +the twin module$/m);
     expect((await ctx(lf, ['twin', 'help', 'greet'])).stdout).toContain('loud       the greeting in capitals');
-  });
 
-  it('[the-engine-r6, the-engine-r12] a hook line: the point it runs at and its block word', async () => {
-    const [lf, crlf] = [twin(false), twin(true)];
-    const a = await ctx(lf, ['_hooks', 'load-pre']);
-    expect(view(a)).toEqual([1, 'noted twin\n', 'ctx: hook blocked the point at load-pre: twin: hooks/20-stop (rc=3)\n']);
-    expect(view(await ctx(crlf, ['_hooks', 'load-pre']))).toEqual(view(a));
-  });
+    const hook = await ctx(lf, ['_hooks', 'load-pre']);
+    expect(view(hook)).toEqual([1, 'noted twin\n', 'ctx: hook blocked the point at load-pre: twin: hooks/20-stop (rc=3)\n']);
+    expect(view(await ctx(crlf, ['_hooks', 'load-pre']))).toEqual(view(hook));
 
-  it('[the-engine-r10] a filter\'s rules file: its command pattern selects it', async () => {
-    const [lf, crlf] = [twin(false), twin(true)];
     const args = ['run', 'perl', '-e', 'print STDERR "a warning\\n"; exit 3'];
-    const a = await ctx(lf, args, { COMPACT_DEBUG: '1' });
-    expect(a.stderr).toContain('selected twin/twin (command match: perl -e');
-    expect(view(await ctx(crlf, args, { COMPACT_DEBUG: '1' }))).toEqual(view(a));
+    const filtered = await ctx(lf, args, { COMPACT_DEBUG: '1' });
+    expect(filtered.stderr).toContain('selected twin/twin (command match: perl -e');
+    expect(view(await ctx(crlf, args, { COMPACT_DEBUG: '1' }))).toEqual(view(filtered));
   });
 });

@@ -79,6 +79,34 @@ mod tests {
     }
 
     #[test]
+    fn reads_lf_and_crlf_rules_alike() {
+        let lf = b"command: ^perl( |$)\nmatch: ^perl -e\nstream: merged\nformat-only: layout\ndefault: true\n";
+        let mut crlf = Vec::with_capacity(lf.len() + 5);
+        for &c in lf {
+            if c == b'\n' {
+                crlf.push(b'\r');
+            }
+            crlf.push(c);
+        }
+        let a = parse(lf).unwrap();
+        let b = parse(&crlf).unwrap();
+        assert_eq!(a.command, b.command);
+        assert_eq!(a.signature, b.signature);
+        assert_eq!(a.merged, b.merged);
+        assert_eq!(a.format_only, b.format_only);
+        assert_eq!(a.default, b.default);
+        let bad = b"command: a\ncommand: b\n";
+        let mut bad_crlf = Vec::new();
+        for &c in bad {
+            if c == b'\n' {
+                bad_crlf.push(b'\r');
+            }
+            bad_crlf.push(c);
+        }
+        assert_eq!(parse(bad).err(), parse(&bad_crlf).err());
+    }
+
+    #[test]
     fn reads_the_rules_and_refuses_bad_lines() {
         let r = parse(b"command: ^git diff$\r\nmatch: ^diff --git\nstream: merged\nformat-only: layout\ndefault: true\n").unwrap();
         assert_eq!(r.command, b"^git diff$");

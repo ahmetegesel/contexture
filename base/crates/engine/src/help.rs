@@ -569,6 +569,30 @@ mod tests {
     }
 
     #[test]
+    fn reads_lf_and_crlf_help_alike() {
+        let lf = b"summary: greet someone\nusage: ctx twin greet <name>\nhelp: prints a greeting\nsubcommand: loud the greeting in capitals\nusage: ctx twin greet loud <name>\n";
+        let mut crlf = Vec::with_capacity(lf.len() + 6);
+        for &c in lf {
+            if c == b'\n' {
+                crlf.push(b'\r');
+            }
+            crlf.push(c);
+        }
+        let a = Head::parse(lf, false);
+        let b = Head::parse(&crlf, false);
+        assert_eq!(a.summary, b.summary);
+        assert_eq!(a.subs, b.subs);
+        assert_eq!(a.lines, b.lines);
+        assert_eq!(a.from, b.from);
+        assert_eq!(a.warns, b.warns);
+        assert_eq!(a.table(b"twin", b"greet"), b.table(b"twin", b"greet"));
+        assert_eq!(
+            a.section(b"twin", b"greet", b"loud").unwrap_or_default(),
+            b.section(b"twin", b"greet", b"loud").unwrap_or_default()
+        );
+    }
+
+    #[test]
     fn reads_the_leading_block_and_its_sections() {
         let h = head("#!/bin/sh\n# summary: s\n# usage: ctx m v a\n# help: h1\n# help-from: code\n# subcommand: one first\n# usage: ctx m v one\n# subcommand: help\n# usage: dropped\n# subcommand: one again\n# subcommand: two\n# help-from: x\nbody\n# usage: late\n");
         assert_eq!(h.summary, b"s");
