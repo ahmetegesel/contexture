@@ -841,6 +841,10 @@ pub fn reader(args: &[std::ffi::OsString]) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    // The refusal and field-read rows packages/manifest-grammar asserts byte for byte at the
+    // shipped _package door live there; these tests keep the parser's field model and the exact
+    // messages the outside asserts only by exit code. The trim retires the duplicated leading
+    // zero, zero, feature format, absolute binary path, and folded container name rows.
     use super::parse_bytes;
 
     fn refusal(text: &str) -> String {
@@ -857,24 +861,6 @@ mod tests {
         let ok = parse_bytes(format!("{HEAD}# kind: feature\n# part: module modules/x\n# tags: a  b-c\n# description:\n# one\n#\n# two\n").as_bytes()).ok().unwrap_or_default();
         assert_eq!(ok.tags, b"a b-c");
         assert_eq!(ok.description, b"one\n\ntwo\n");
-        assert_eq!(
-            refusal(&format!(
-                "{HEAD}# kind: feature\n# part: module modules/x\n# format: 01\n"
-            )),
-            "line 5: malformed format '01' (a positive whole number)"
-        );
-        assert_eq!(
-            refusal(&format!(
-                "{HEAD}# kind: feature\n# part: module modules/x\n# format: 00\n"
-            )),
-            "line 5: the format is zero (a positive whole number)"
-        );
-        assert_eq!(
-            refusal(&format!(
-                "{HEAD}# kind: feature\n# part: module modules/x\n# format: 1\n"
-            )),
-            "line 5: a feature extension carries no # format: line"
-        );
         assert_eq!(
             refusal(&format!(
                 "{HEAD}# kind: feature\n# part: module modules/x/y\n"
@@ -997,10 +983,6 @@ mod tests {
             "line 5: the binary line takes <installed path> <platform> <file>"
         );
         assert_eq!(
-            two("/modules/x/bin/tool aarch64-apple-darwin dist/tool"),
-            "line 5: the binary installed path is relative to .contexture/extensions"
-        );
-        assert_eq!(
             two("modules/x/../bin/tool aarch64-apple-darwin dist/tool"),
             "line 5: the binary installed path holds no . or .. segment"
         );
@@ -1085,12 +1067,6 @@ mod tests {
         assert_eq!(
             one("containers containers/notes"),
             "line 5: the container name 'containers' is the store's reserved name"
-        );
-        assert_eq!(
-            refusal(&format!(
-                "{HEAD}# kind: feature\n# part: module modules/x\n# container: notes containers/notes\n# container: Notes containers/other\n"
-            )),
-            "line 6: duplicate # container: line for 'Notes' (container names fold ASCII case)"
         );
         assert_eq!(
             one("notes /containers/notes"),

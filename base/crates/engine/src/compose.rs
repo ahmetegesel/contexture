@@ -966,7 +966,12 @@ fn cksum(b: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cksum, core_version, lf, parse_stream, Item, ParseFail};
+    // The composed layer's version header and its CRLF reading are proven at the command by
+    // laws/compose-base and laws/crlf; the @replace refusal by laws/compose-refusals-native. The
+    // rows kept here are the parser's own grammar edges no outside case asserts: the version
+    // search's odd inputs, a core carrying an append, a fragment opening a block, a clause
+    // before any block, and a tab-led clause.
+    use super::{cksum, core_version, parse_stream, Item, ParseFail};
 
     #[test]
     fn checksums_as_posix_cksum() {
@@ -976,13 +981,12 @@ mod tests {
     }
 
     #[test]
-    fn finds_the_version_and_reads_crlf_alike() {
+    fn finds_the_version_in_its_odd_inputs() {
         assert_eq!(
             core_version(b"# contexture vv1.22.3.4: x\r\nv9.9.9"),
             Some(&b"v1.22.3"[..])
         );
         assert_eq!(core_version(b"# v1.2 only\nv1.2.3\n"), None);
-        assert_eq!(lf(b"a\r\nb\r\r\nc\r"), b"a\nb\r\nc\r");
     }
 
     #[test]
@@ -999,10 +1003,6 @@ mod tests {
         assert!(matches!(
             parse_stream(b"@laws\n", false),
             Err(ParseFail::Unexpected(_))
-        ));
-        assert!(matches!(
-            parse_stream(b"@replace @laws\n", false),
-            Err(ParseFail::Replace)
         ));
         assert!(matches!(
             parse_stream(b"  x: before any block\n", false),
