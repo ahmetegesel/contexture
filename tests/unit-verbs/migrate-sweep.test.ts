@@ -10,7 +10,7 @@ import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit, waitFor } from '../support/unit';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes', 'signals', 'exits');
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
 
 
 // ctx unit migrate --sweep over a sandbox record: two active units and a CLOSED one, every
