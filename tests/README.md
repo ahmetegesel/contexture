@@ -61,7 +61,7 @@ The native crates carry the standard's gates beside the suite: the adopted lint 
 | --- | --- | --- |
 | G1 format | `cd base && cargo fmt --all --check` | green |
 | G2 lint | `cd base && cargo clippy --all-targets --all-features --locked -- -D warnings` | green at the adopted set |
-| G3 tests | `cd base && cargo test --locked` | green, 239 |
+| G3 tests | `cd base && cargo test --locked` | green, 302 (the run's `test result` lines) |
 | G3b extension crates | `cd tests && bun run test:extensions` (the three extension Cargo workspaces, each `cargo test --locked`) | green, 283 (165 + 117 + 1); the release gate runs it beside G3 |
 | G4 docs | `cd base && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked` | green since phase three (P3) and a gate: a broken link or an unclosed tag fails it |
 | G6 toolchain | `cd base && cargo check --locked` | green on rust 1.93 |
