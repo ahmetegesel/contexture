@@ -212,12 +212,7 @@ pub fn backup_name(part: &[u8], place: &std::path::Path) -> Option<Vec<u8>> {
         .ok()
         .map(|b| first_line(&b))
         .filter(|v| !v.is_empty());
-    declared.or_else(|| {
-        place
-            .file_name()
-            .map(os_bytes)
-            .filter(|v| !v.is_empty())
-    })
+    declared.or_else(|| place.file_name().map(os_bytes).filter(|v| !v.is_empty()))
 }
 
 /// The scan flip the part declares: the namespace whose every scan changes a value.
