@@ -1,0 +1,7 @@
+import { describe, expect, it } from 'vitest';
+
+describe('a raw platform suite', () => {
+  it.skipIf(process.platform === 'win32')('a raw platform case (POSIX only: a POSIX sh fixture)', () => {
+    expect(1 + 1).toBe(2);
+  });
+});

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileKey } from '../support/keys';
 import { POSIX_REASONS, type PosixKind } from '../support/posix';
@@ -7,6 +7,12 @@ import { POSIX_REASONS, type PosixKind } from '../support/posix';
 // census can refuse a marker-bearing case whose skip is missing and the skip helper can state
 // its four reasons. It lives beside the census test, not in it, so the scanner's own source is
 // never a subject of its scan.
+//
+// Named limits: a MARKER hidden behind a shared helper or inside a data string is invisible
+// unless the test source carries one of the call shapes above (the helper-mediated reach is
+// covered for the known helpers, not for every abstraction); a raw skip whose title is a
+// variable cannot be read and is reported nameless; the walk skips node_modules and never
+// follows a symbolic link, so a linked test source outside the tracked tree is not counted.
 export const KINDS = Object.keys(POSIX_REASONS) as PosixKind[];
 
 export const MARKERS: Record<PosixKind, readonly RegExp[]> = {
@@ -48,12 +54,39 @@ const named = (source: string): string[] => [...stripComments(source).matchAll(C
 
 // a mixed file names its POSIX cases one by one: caseSkip carries the reason constant, and the
 // fixture driver's cases name FIXTURE_DRIVER_REASON through fixtureOnly. Both are per-case skips,
-// so the cross-platform cases in the same file still run on Windows.
+// so the cross-platform cases in the same file still run on Windows. A file whose only POSIX
+// evidence is a caseSkip call is still a marked file: the skip itself names the reason, and the
+// case's facility may sit in a helper the source does not spell.
 const caseSkipped = (source: string): PosixKind[] => {
   const kinds: PosixKind[] = [];
   for (const call of stripComments(source).matchAll(/\bcaseSkip\(\s*CASE_SKIP_REASONS\.(sh|signals|modes|exits)\s*\)/g)) kinds.push(call[1] as PosixKind);
   if (/\bfixtureOnly\([\s\S]*?\bFIXTURE_DRIVER_REASON\b/.test(stripComments(source))) kinds.push('sh');
   return kinds;
+};
+
+// a raw platform skip: it.skipIf(process.platform === 'win32')(...) and its describe twin. The
+// census cannot read a reason out of a condition, so the title must carry one, the form the
+// helper's own suffix prints: "(POSIX only: <reason>)". A literal title is the only readable
+// form; a title in a variable is reported as nameless, the safe side of the check.
+const RAW_SKIP = /\b(?:it|describe)\.skipIf\(\s*([^)]*)\)\s*\(\s*(['"])((?:\\.|(?!\2)[\s\S])*?)\2/g;
+const RAW_REASON = /\(POSIX only: ([^)]+)\)/;
+const rawSkipped = (source: string): { kinds: PosixKind[]; named: PosixKind[]; nameless: string[] } => {
+  const found = { kinds: [] as PosixKind[], named: [] as PosixKind[], nameless: [] as string[] };
+  const code = stripComments(source);
+  // a whole-file posixOnly file's describe and it are the helper's, whose skipIf already appends
+  // the reason to every title; only a file that did not take the helper carries a raw skip
+  if (/\bposixOnly\s*\(/.test(code)) return found;
+  for (const call of code.matchAll(RAW_SKIP)) {
+    const condition = call[1] ?? '';
+    if (!/\bwin32\b|\bWINDOWS\b/.test(condition)) continue;
+    // the raw skip can carry any POSIX facility; the census's coarsest kind, sh, marks the file
+    // as a POSIX-bearing mixed file, while the title's reason is the human answer
+    found.kinds.push('sh');
+    const title = call[3] ?? '';
+    if (RAW_REASON.test(title)) found.named.push('sh');
+    else found.nameless.push(title.trim() === '' ? 'its title is not a literal' : title.trim());
+  }
+  return found;
 };
 
 interface VitestImport {
@@ -97,11 +130,19 @@ export interface Problem {
 // census keeps one name and one implementation
 export { fileKey };
 
+// the walk reads the tracked tree, never what an install left beside it: node_modules is skipped
+// by name, and a symbolic link is never followed, so a self-link (the main checkout's
+// tests/node_modules/node_modules) or a planted cycle is a non-entry instead of an ELOOP that
+// fails the collection. A test source behind a symlink is not scanned; the tracked tree holds
+// the real files.
 function walk(dir: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
+    if (name === 'node_modules') continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) out.push(...walk(p));
+    const st = lstatSync(p);
+    if (st.isSymbolicLink()) continue;
+    if (st.isDirectory()) out.push(...walk(p));
     else if (name.endsWith('.test.ts')) out.push(p);
   }
   return out;
@@ -115,16 +156,23 @@ export function scan(root: string): { marked: Row[]; problems: Problem[] } {
   for (const file of walk(join(root, 'tests'))) {
     const rel = fileKey(relative(root, file));
     const source = readFileSync(file, 'utf8');
-    const kinds = classify(source);
     const whole = named(source);
-    const per = caseSkipped(source).filter((k) => kinds.includes(k));
-    const reasons = [...new Set([...whole, ...per])];
+    const per = caseSkipped(source);
+    const raw = rawSkipped(source);
+    // a caseSkip-only or raw-skip-only file is marked by its own per-case evidence, not only by
+    // a source marker: the facility usually lives in the helper the case calls
+    const kinds = [...new Set([...classify(source), ...per, ...raw.kinds])];
+    const reasons = [...new Set([...whole, ...per, ...raw.named])];
     const unknown = whole.filter((r) => !KINDS.some((k) => k === r));
     if (kinds.length === 0) {
       if (whole.length > 0) problems.push({ file: rel, problem: `names a POSIX reason (${whole.join(', ')}) its source does not carry` });
       continue;
     }
     marked.push({ file: rel, kinds, reasons });
+    if (raw.nameless.length > 0) {
+      problems.push({ file: rel, problem: `a raw win32 skip does not name its POSIX reason: ${raw.nameless.join('; ')}` });
+      continue;
+    }
     if (reasons.length === 0) {
       problems.push({ file: rel, problem: `POSIX-only (${kinds.join(', ')}) without a covering reason` });
       continue;

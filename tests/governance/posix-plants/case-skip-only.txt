@@ -1,0 +1,14 @@
+import { expect } from 'vitest';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
+
+describe('a mixed fixture suite', () => {
+  const mixed = caseSkip(CASE_SKIP_REASONS.sh);
+
+  it('a cross-platform case', () => {
+    expect(1 + 1).toBe(2);
+  });
+
+  mixed.it('a fixture case whose facility the helper hides', () => {
+    expect(1 + 1).toBe(2);
+  });
+});
