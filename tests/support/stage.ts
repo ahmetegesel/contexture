@@ -6,8 +6,8 @@ import { ROOT } from './root';
 import { sandbox } from './sandbox';
 
 
-// the second driver, the fixture package's renamed posix copy, runs every contract case on an
-// external driver through the resolver
+// the second driver, the fixture package's Rust copy of the posix driver, runs every contract
+// case on an external driver through the resolver
 export type Driver = 'posix' | 'fixture';
 const ALL: readonly Driver[] = ['posix', 'fixture'];
 // a Windows host selects posix alone even without the leg's env: the suite's driver helpers
@@ -16,11 +16,12 @@ const ALL: readonly Driver[] = ['posix', 'fixture'];
 const DEFAULT = process.platform === 'win32' ? 'posix' : ALL.join(',');
 const SELECTED = PRERELEASE ? ALL.join(',') : (process.env.VITEST_DRIVERS ?? DEFAULT);
 export const DRIVERS: readonly Driver[] = ALL.filter((d) => SELECTED.split(',').includes(d));
-// the fixture driver is the POSIX shell driver copied into the suite, so the Windows leg selects
-// posix alone (its step sets VITEST_DRIVERS=posix). The matrix keeps both drivers in its walk and
-// the fixture half declares its skip by name through fixtureOnly.
+// the fixture driver is the storage core's posix implementation carried as a Rust binary, and
+// its cases need POSIX file modes and signals, so the Windows leg selects posix alone. The matrix
+// keeps both drivers in its walk and the fixture half declares its skip by name through
+// fixtureOnly.
 export const ALL_DRIVERS: readonly Driver[] = ALL;
-export const FIXTURE_DRIVER_REASON = 'the fixture driver is selected by VITEST_DRIVERS (posix alone on Windows)';
+export const FIXTURE_DRIVER_REASON = 'the fixture driver\'s cases need POSIX file modes and signals';
 export const FIXTURE_SELECTED = DRIVERS.includes('fixture');
 
 const BASE = join(ROOT, 'base');

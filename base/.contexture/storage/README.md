@@ -335,8 +335,8 @@ key alphabet already). The line is `<function>: error: key '<key>' holds segment
 '<segment>', which Windows cannot store as a file name (a reserved device name or a trailing
 dot) (ERR_INVALID_ARGUMENT)`, a batch action `store.batch: error: action <n> (put '<key>'):
 ` and the same message, nothing written. The test is a function of its own that the segment
-and key rules never call (`reserved` in the native key rule; the fixture
-driver runs its own copy of the retired `store-key.awk`, its `kr_reserved`): the twin pass asks it after the
+and key rules never call (`reserved` in the native key rule; the fixture driver's copy of that
+rule, `kr_reserved`, in its Rust crate): the twin pass asks it after the
 twin check, for each put action of a batch and for the single put, for each leading run of
 the key ending in a reserved segment, and refuses only a run no live key held when the call
 began (those runs held as the live list is read; the single put holds them only when its
@@ -459,8 +459,7 @@ workspace is the folder its root names, whatever the spelling (a link, or anothe
 case insensitive volume, reaches the same namespace lock, so a call under any spelling settles
 the stage before it writes); a live
 writer's stage, another namespace's or workspace's, the call's own, and a folder holding no
-`log`, `done`, or `gone` (the shell fixture driver's stage holds its `undo` and `man` files)
-are never touched. Every writer settles each dead writer's stage right after it wins the
+`log`, `done`, or `gone` are never touched. Every writer settles each dead writer's stage right after it wins the
 namespace lock and before its own checks: `store.put`, `store.delete`, `store.batch`,
 `store.promote` (when it locks), and `storage.sweep` (at each hold): a `log` stage rolled back,
 a `done` stage's prune finished with its values kept, a `gone` stage removed. A stage that
@@ -487,9 +486,9 @@ dead writer left half done, since its preflight lists every namespace first. The
 promise no write (`storage.health`, `storage.leftovers`, and the sweep's dry run) leave a dead
 writer's stage as it stands. A read concurrent with a live batch's commit can still see part of
 it, as before: the store promises no read isolation. Past the commit point the values are as
-durable as a put's, which syncs none. The shell fixture driver keeps the shell driver's undo
-file and manifest and recovers no dead writer's batch, a named departure: the behavior test
-never crashes a call.
+durable as a put's, which syncs none. The test suite's fixture driver is the storage core's
+posix implementation carried as its own crate, so its batch and its dead writer's recovery are
+the posix driver's, a copy that must follow this file.
 
 A storage move stops every writer at once through the resolver's own marker,
 `.contexture/tmp/locks/storage-moving`, a folder beside the lock families named to meet

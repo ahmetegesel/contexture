@@ -308,8 +308,9 @@ describe.concurrent('the ctx search builtin', () => {
   });
 });
 describe('the ctx search builtin over a store driver\'s registry', () => {
-  // the registry under test is the POSIX shell fixture driver's, so the case skips on Windows
-  // by name; the search registry and its ranked-mode refusal are the case, not the fixture
+  // the registry under test is the fixture driver's, and its staging needs POSIX file modes
+  // and signals, so the case skips on Windows by name; the search registry and its ranked-mode
+  // refusal are the case, not the fixture
   const { it: fixtureCase } = caseSkip(CASE_SKIP_REASONS.sh);
   fixtureCase('[the-engine-r-ha7uc] the fixture driver\'s registry holds exact alone, so a ranked mode refuses before any module runs', async () => {
     const sb = stage('fixture', 'search-exact-alone');
