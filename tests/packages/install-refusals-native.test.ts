@@ -62,6 +62,17 @@ describe.concurrent('extension-install: the manifest refusals at install', () =>
     expect(r.stderr).toContain('is not declared as a module part');
   });
 
+  // the message is owned by the manifest-grammar table; this row keeps the install wrapper
+  // around it (the retired driver-lifecycle-native file's one unique assertion)
+  it('[the-engine-r23, modules-r16] a driver extension carrying a module part refuses rc1 through the install wrapper', async () => {
+    const sb = sandbox();
+    const p = newPkg(sb, 'pkg-driver-module');
+    put(join(p, '.contexture/extensions/storage/drivers/fakedrv/driver'), 'a driver fixture\n');
+    addModule(p, 'extra');
+    const r = await installPkg(sb, p);
+    expect([r.code, r.stderr]).toEqual([1, 'extension-install: malformed extension manifest: package-file: error: a driver extension carries no module part (its install and uninstall move the record)\n']);
+  });
+
 
 
 
