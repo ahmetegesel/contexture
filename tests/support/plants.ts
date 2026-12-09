@@ -2,6 +2,9 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, readdirSync, r
 import { join } from 'node:path';
 import { sandbox } from './sandbox';
 
+// a root run cannot take a mode that denies, so the mode and write plants skip as root. Every
+// skipIf(ROOT_USER) names the root in its title: a skipped case is a named skip, never a green,
+// and a plant that runs as root has proven nothing about the refusal it guards.
 export const ROOT_USER = process.getuid?.() === 0;
 
 // the mode a planted program carries; a named constant so a test source that only sets it
