@@ -14,7 +14,9 @@
  * compacts and continues, or leaves a native compaction to write its own
  * summary. A compaction with no order before it seals a new period from
  * waiting without starting a round; the next request places that period. A
- * failed compaction stops the loop instead of continuing on a broken record.
+ * failed compaction stops the loop instead of continuing on a broken record;
+ * a failure whose stored period and record hash prove the compaction landed
+ * recovers to the state after it.
  *
  * At idle the loop waits, or holds on the user's stop; it never reads the
  * record's text to decide whether to carry the agent on.
@@ -382,5 +384,29 @@ export class Loop {
   failed(reason: string): void {
     this.state.phase = "failed"
     this.state.finish = reason
+  }
+
+  /**
+   * A failed compaction whose stored period and record hash prove it landed
+   * returns the loop to the state after a compaction, with no new round and no
+   * second stamp. The caller has already adopted or rebuilt the period.
+   */
+  recovered(): boolean {
+    const s = this.state
+    if (s.phase !== "failed") return false
+    s.phase = "continued"
+    s.finish = "recovered"
+    s.total = 0
+    s.handoffSteps = 0
+    s.handoffTries = 0
+    s.orderServed = "none"
+    s.bound = false
+    s.continuationDue = false
+    s.compactionRequestedRound = 0
+    s.compactionRetried = false
+    s.nativeCompaction = false
+    s.noOrderCompaction = false
+    s.awaitingStep = true
+    return true
   }
 }

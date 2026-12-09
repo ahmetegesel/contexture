@@ -20,6 +20,7 @@ interface Bench {
   state: Record<string, unknown>
   places: () => number
   seals: () => number
+  compacts: () => number
 }
 
 const placedBlock: BlockOutcome = {
@@ -43,8 +44,10 @@ const bench = async (
     invalidate: () => {},
     bytes: () => 0,
   },
+  runtimeOver: Partial<LoopRuntime> = {},
 ): Promise<Bench> => {
   const sent: string[] = []
+  let compacts = 0
   const events: Array<{ event: string; data: Record<string, unknown> }> = []
   const handlers = new Map<string, (event: Record<string, unknown>) => Promise<void>>()
   const config = { ...defaults, unit: "portable-runtime", nativeLineTokens: 5000, ...over }
@@ -80,7 +83,9 @@ const bench = async (
         return { id: "msg_sent_" + sent.length }
       },
       context: async () => [],
-      compact: async () => {},
+      compact: async () => {
+        compacts += 1
+      },
     },
     model: { list: async () => ({ data: [] }) },
   } as unknown as PluginContext
@@ -107,6 +112,7 @@ const bench = async (
     sealedRound: () => true,
     refreshTotal: refresh ?? (async () => 1200),
     recordHash: async () => null,
+    ...runtimeOver,
   } as unknown as LoopRuntime
   const meter = {
     resolveLine: async () => {},
@@ -139,6 +145,7 @@ const bench = async (
     state: state as unknown as Record<string, unknown>,
     places: () => places,
     seals: () => seals,
+    compacts: () => compacts,
   }
 }
 
@@ -244,6 +251,26 @@ describe("the session hooks", () => {
     expect(b.sent).toEqual([])
     expect(loop.state.round).toBe(2)
     expect(b.events.some((line) => line.event === "idle-compaction-moved")).toBe(true)
+  })
+
+  test("a manual handoff's compaction ends with no continuation and is not retried", async () => {
+    const loop = new Loop(limits)
+    loop.manual("baseline")
+    loop.handoff("entry")
+    const b = await bench(loop, undefined, {}, undefined, undefined, {
+      waitFor: async () => {
+        loop.compacted()
+      },
+    })
+    const idle = b.handlers.get("experimental.idle")
+    await idle?.({ sessionID: "session" })
+    expect(b.compacts()).toBe(1)
+    expect(loop.state.phase).toBe("compacting")
+    await idle?.({ sessionID: "session" })
+    expect(b.compacts()).toBe(1)
+    expect(loop.state.phase).toBe("continued")
+    expect(b.events.some((line) => line.event === "compaction-retry")).toBe(false)
+    expect(loop.state.phase).not.toBe("failed")
   })
 
   test("OpenCode's default line is derived and holds nothing", async () => {

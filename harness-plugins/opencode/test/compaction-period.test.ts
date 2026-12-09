@@ -407,3 +407,48 @@ describe("the sessions the waiting seal leaves alone", () => {
     b.stop()
   })
 })
+
+describe("the recovery of a failed loop", () => {
+  const context = () => ({
+    sessionID: "session",
+    model: { providerID: "deepseek", id: "deepseek-flash" },
+    system: [],
+    messages: prompt(),
+    options: {},
+  })
+
+  test("a failed loop whose stored period and sealed hash prove the compaction landed recovers without a new build or stamp", async () => {
+    const b = await bench()
+    await waitingAfterHandoff(b)
+    const period = (await b.stored())?.period ?? 0
+    const builds = b.count("replay-built")
+    const stamps = b.count("stamp")
+    b.loop.state.phase = "failed"
+    b.loop.state.finish = "compaction-failed"
+    await b.handlers.get("context")?.(context())
+    expect(b.loop.state.phase).toBe("continued")
+    expect(b.events.some((line) => line.event === "loop-recovered" && line.data.mode === "adopted")).toBe(true)
+    expect(b.count("replay-built")).toBe(builds)
+    expect(b.count("stamp")).toBe(stamps)
+    expect((await b.stored())?.period).toBe(period)
+    b.stop()
+  })
+
+  test("a failed loop whose record moved rebuilds the next period once", async () => {
+    const b = await bench()
+    await waitingAfterHandoff(b)
+    const period = (await b.stored())?.period ?? 0
+    const builds = b.count("replay-built")
+    const stamps = b.count("stamp")
+    b.loop.state.phase = "failed"
+    b.loop.state.finish = "compaction-failed"
+    b.script.set("unit load portable-runtime", { code: 0, stdout: "page one moved", stderr: "" })
+    await b.handlers.get("context")?.(context())
+    expect(b.loop.state.phase).toBe("continued")
+    expect(b.events.some((line) => line.event === "loop-recovered" && line.data.mode === "rebuilt")).toBe(true)
+    expect(b.count("replay-built")).toBe(builds + 1)
+    expect(b.count("stamp")).toBe(stamps + 1)
+    expect((await b.stored())?.period).toBe(period + 1)
+    b.stop()
+  })
+})

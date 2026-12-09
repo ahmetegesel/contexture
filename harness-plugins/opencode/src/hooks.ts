@@ -178,6 +178,78 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
       log("guard-held", { sessionID: event.sessionID, reason: session.held(event.sessionID) })
       return
     }
+    // A failed compaction whose stored period and record hash prove it landed
+    // clears the stop: the loop adopts the stored period, or rebuilds the next
+    // one once when the record moved, without a second round or stamp.
+    if (parent === null) {
+      const failed = await session.loopFor(event.sessionID)
+      if (failed.state.phase === "failed" && unit) {
+        const stored = await replay.stored(event.sessionID)
+        if (
+          stored === null ||
+          !stored.complete ||
+          stored.start !== "compaction" ||
+          stored.sealedHash === "" ||
+          (stored.round ?? 0) !== failed.state.round ||
+          failed.state.sealed !== failed.state.round
+        ) {
+          log("loop-recovery-refused", {
+            sessionID: event.sessionID,
+            unit,
+            round: failed.state.round,
+            reason: "the stored period does not prove the compaction",
+          })
+        } else {
+          const fresh = await loop.recordHash(unit)
+          if (fresh !== null && fresh.hash === stored.sealedHash) {
+            failed.recovered()
+            await session.saveLoop(event.sessionID, failed)
+            log("loop-recovered", {
+              sessionID: event.sessionID,
+              unit,
+              round: failed.state.round,
+              mode: "adopted",
+              period: stored.period,
+              sealedHash: stored.sealedHash,
+              hash: fresh.hash,
+            })
+          } else {
+            try {
+              const record = await replay.buildNext(event.sessionID, unit, failed.state.round)
+              if (record) {
+                failed.stamped(record.anchor, record.period)
+                failed.recovered()
+                await session.saveLoop(event.sessionID, failed)
+                log("loop-recovered", {
+                  sessionID: event.sessionID,
+                  unit,
+                  round: failed.state.round,
+                  mode: "rebuilt",
+                  period: record.period,
+                  sealedHash: stored.sealedHash,
+                  hash: fresh?.hash ?? null,
+                  bytes: record.bytes,
+                })
+              } else {
+                log("loop-recovery-refused", {
+                  sessionID: event.sessionID,
+                  unit,
+                  round: failed.state.round,
+                  reason: "the next period could not be built",
+                })
+              }
+            } catch (error) {
+              log("loop-recovery-failed", {
+                sessionID: event.sessionID,
+                unit,
+                round: failed.state.round,
+                error: String(error),
+              })
+            }
+          }
+        }
+      }
+    }
     // The law block goes into the system prompt and the loader leaves every
     // carrier before the replay is placed. A lane's first request rebuilds the
     // block first, so the lane never carries an earlier period's bytes. A
@@ -643,7 +715,15 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
         })
         return
       }
-      await loop.waitFor(() => current.state.continuationRound === current.state.round, 4000)
+      const compactionEnded = () => current.state.phase !== "compacting"
+      await loop.waitFor(
+        () => current.state.continuationRound === current.state.round || compactionEnded(),
+        4000,
+      )
+      if (compactionEnded()) {
+        await session.saveLoop(event.sessionID, current)
+        return
+      }
       if (current.state.continuationRound !== current.state.round) {
         if (!loop.sealedRound(current)) {
           log("compaction-unsealed", { sessionID: event.sessionID, round: current.state.round })
@@ -670,7 +750,14 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
             await loop.stopOnStorageError(event.sessionID, current, "compaction-request-failed", error)
             return
           }
-          await loop.waitFor(() => current.state.continuationRound === current.state.round, 4000)
+          await loop.waitFor(
+            () => current.state.continuationRound === current.state.round || compactionEnded(),
+            4000,
+          )
+          if (compactionEnded()) {
+            await session.saveLoop(event.sessionID, current)
+            return
+          }
         }
         if (current.state.continuationRound !== current.state.round) {
           log("compaction-ended-missing", { sessionID: event.sessionID, round: current.state.round })
