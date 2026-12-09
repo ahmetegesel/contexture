@@ -107,16 +107,18 @@ fn resolver() -> PathBuf {
             "driver-resolver"
         };
         let dest = dir.join(name);
-        if !dest.is_file() {
-            if fs::hard_link(&src, &dest).is_err() {
-                fs::copy(&src, &dest).expect("the resolver copy");
-            }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))
-                    .expect("the resolver mode");
-            }
+        // The mode set below covers both the hard link and the copy, so the fresh check is
+        // evaluated once and both steps key off it (the Windows target drops the mode block,
+        // so a nested form would read as a collapsible_if there).
+        let fresh = !dest.is_file();
+        if fresh && fs::hard_link(&src, &dest).is_err() {
+            fs::copy(&src, &dest).expect("the resolver copy");
+        }
+        #[cfg(unix)]
+        if fresh {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))
+                .expect("the resolver mode");
         }
         dest
     })
