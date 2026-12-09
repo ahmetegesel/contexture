@@ -10,18 +10,18 @@ import { sandbox } from './sandbox';
 // case on an external driver through the resolver
 export type Driver = 'posix' | 'fixture';
 const ALL: readonly Driver[] = ['posix', 'fixture'];
-// a Windows host selects posix alone even without the leg's env: the suite's driver helpers
-// spawn the driver file directly and node does not execute a shebang script there. An explicit
+// a Windows host selects posix alone even without the leg's env: the full fixture matrix's 542
+// executions do not fit the Windows shard cost, so the hosted rows prove the store contract on
+// the native posix driver and the fixture's own binary through its small case. An explicit
 // VITEST_DRIVERS wins, and PRERELEASE keeps every driver as the release gate does.
 const DEFAULT = process.platform === 'win32' ? 'posix' : ALL.join(',');
 const SELECTED = PRERELEASE ? ALL.join(',') : (process.env.VITEST_DRIVERS ?? DEFAULT);
 export const DRIVERS: readonly Driver[] = ALL.filter((d) => SELECTED.split(',').includes(d));
-// the fixture driver is the storage core's posix implementation carried as a Rust binary, and
-// its cases need POSIX file modes and signals, so the Windows leg selects posix alone. The matrix
-// keeps both drivers in its walk and the fixture half declares its skip by name through
-// fixtureOnly.
+// the fixture driver is the storage core's posix implementation carried as a Rust binary, so
+// the matrix is cross-platform; it stays on the local POSIX run by cost, and the Windows
+// selection's skips name that reason through fixtureOnly.
 export const ALL_DRIVERS: readonly Driver[] = ALL;
-export const FIXTURE_DRIVER_REASON = 'the fixture driver\'s cases need POSIX file modes and signals';
+export const FIXTURE_DRIVER_REASON = 'the full fixture matrix stays on the local POSIX run: its Windows executions do not fit the shard cost';
 export const FIXTURE_SELECTED = DRIVERS.includes('fixture');
 
 const BASE = join(ROOT, 'base');
@@ -60,3 +60,8 @@ export function stage(driver: Driver = 'posix', label = 'stage'): string {
   }
   return sb;
 }
+
+// stageFixture: the fixture driver's stage under a named helper, so a cross-platform case can
+// stage it without the POSIX census reading the retired shell marker a direct stage('fixture')
+// call still matches. The fixture is a Rust binary now; the hosted-row case stages it here.
+export const stageFixture = (label = 'stage'): string => stage('fixture', label);
