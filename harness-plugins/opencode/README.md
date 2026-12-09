@@ -39,7 +39,7 @@ harness-plugins/opencode/
   src/hooks.ts       the context, compaction, idle, and prompt hooks
   src/handoff.ts     the handoff tool
   src/tool.ts        the tool spec and the shared refusal lines
-  src/unit.ts        the unit tools: load, reopen, and the bootstrap later
+  src/unit.ts        the unit tools: load, reopen, bootstrap
   src/command.ts     the /handoff command
   src/loop.ts        sealRound and continueAfterCompaction
   src/events.ts      the session event stream
@@ -245,21 +245,26 @@ without a new build or stamp; a record that moved rebuilds the next period once.
 A row without `sealedHash` is never adopted.
 
 Beside the handoff, the unit tools serve the unit's own verbs as one family:
-`unit_reopen` and `unit_load` today, the bootstrap when its takeover question is
-settled, behind one spec (`src/tool.ts`) in one module (`src/unit.ts`).
-`unit_reopen` runs `ctx unit reopen` for the session's unit when the human's next
-message continues a closed unit's work. It refuses with no unit, in a held
-session, and in a lane, and its result says to load the record with `unit_load`,
-do the handoff law's period-end writes for what happened while the unit was
-closed, and continue without calling the handoff tool, so a continuation never
-compacts. `unit_load` runs the unit's load pages until one exits non-zero and
-returns the pages joined in one call, for the re-read after a reopen or whenever
-the record is needed again mid-period; a lane reads its parent's unit. The load
-is offered in every mode, the reopen only when the plugin acts. The boot keeps
-the loader's own `ctx unit load` and the takeover, so no law changes. The
-reopen's description carries the instruction to infer from the message or ask
-the human whether the unit continues; the load's names the re-read after a
-reopen.
+`unit_reopen`, `unit_load`, and `unit_bootstrap`, behind one spec (`src/tool.ts`)
+in one module (`src/unit.ts`). `unit_reopen` runs `ctx unit reopen` for the
+session's unit when the human's next message continues a closed unit's work. It
+refuses with no unit, in a held session, and in a lane, and its result says to
+load the record with `unit_load`, do the handoff law's period-end writes for what
+happened while the unit was closed, and continue without calling the handoff
+tool, so a continuation never compacts. `unit_load` runs the unit's load pages
+until one exits non-zero and returns the pages joined in one call, for the
+re-read after a reopen or whenever the record is needed again mid-period; a lane
+reads its parent's unit. `unit_bootstrap` creates the session's new unit when the
+human's message starts one: it takes the slug, the objective, and the optional
+repos, refuses an existing unit, a held session, and a lane, maps the session,
+and returns the unit's first load page. The takeover recognises the tool's call
+by its name and the unit in its input and fabricates the pages after it, as after
+the agent's own shell load, so the create and the whole load are one call. The
+load is offered in every mode, the reopen and the bootstrap only when the plugin
+acts. The boot keeps the loader's own `ctx unit load` and the takeover, so no law
+changes. The reopen's description carries the instruction to infer from the
+message or ask the human whether the unit continues; the load's names the re-read
+after a reopen; the bootstrap's names the new unit.
 
 The compaction hook answers the plugin's own compaction with one fixed short
 summary from `lines.ts#summary` and no model call. It sets `metadata.keepID` to
@@ -415,7 +420,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 198 pass, 0 fail, 1137 expect calls, 26 files. It
+At this head the suite reads 207 pass, 0 fail, 1181 expect calls, 27 files. It
 includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart

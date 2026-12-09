@@ -6,11 +6,12 @@ import { heldRefusal, laneRefusal, noUnitRefusal, type ToolSpec } from "./tool"
 /**
  * The unit tools: the plugin's door to the unit's own verbs, one family.
  *
- * unit_load returns the record whole in one call, every page joined; unit_reopen
- * opens a closed unit and hands the agent the continuation's order. Both resolve
- * the session's unit (a load may read a lane's parent unit), refuse without one,
- * and speak through the verb's exit code and the pages or the line it returns.
- * The bootstrap joins them as a third spec when its takeover question is settled.
+ * unit_load returns the record whole in one call; unit_reopen opens a closed
+ * unit and hands the agent the continuation's order; unit_bootstrap creates a
+ * unit and returns its first load page, so the takeover fabricates the rest as
+ * it does after the agent's own boot. Each resolves the session's unit (a load
+ * may read a lane's parent unit), refuses without one where one is needed, and
+ * speaks through the verb's exit code and the pages or the line it returns.
  */
 
 export interface UnitToolsDeps {
@@ -40,6 +41,22 @@ const loadPages = async (run: CtxRun, unit: string) => {
   return { pages, loaded, code }
 }
 
+interface BootstrapInput {
+  unit: string
+  objective: string
+  repos: string
+}
+
+const bootstrapInput = (input: unknown): BootstrapInput | null => {
+  if (!input || typeof input !== "object") return null
+  const values = input as Record<string, unknown>
+  const unit = typeof values.unit === "string" ? values.unit.trim() : ""
+  const objective = typeof values.objective === "string" ? values.objective.trim() : ""
+  const repos = typeof values.repos === "string" ? values.repos.trim() : ""
+  if (unit === "" || objective === "") return null
+  return { unit, objective, repos }
+}
+
 export function registerUnitTools(deps: UnitToolsDeps): void {
   const { session, run, log, laneParent, watchOnly, add } = deps
 
@@ -52,7 +69,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
       properties: {},
       additionalProperties: false,
     },
-    execute: async (_input: Record<string, never>, toolContext: { sessionID: string }) => {
+    execute: async (_input: unknown, toolContext: { sessionID: string }) => {
       const sessionID = toolContext.sessionID
       const parent = laneParent(sessionID)
       const unit = (await session.unitOf(sessionID)) ?? (parent !== null ? await session.unitOf(parent) : null)
@@ -69,8 +86,9 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
     },
   })
 
-  // The load writes nothing, so it is offered in every mode; the reopen writes
-  // the record, so it sits beside the handoff and acts only when the plugin does.
+  // The load writes nothing, so it is offered in every mode; the reopen and the
+  // bootstrap write the record, so they sit beside the handoff and act only when
+  // the plugin does.
   if (watchOnly) return
 
   add({
@@ -82,7 +100,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
       properties: {},
       additionalProperties: false,
     },
-    execute: async (_input: Record<string, never>, toolContext: { sessionID: string }) => {
+    execute: async (_input: unknown, toolContext: { sessionID: string }) => {
       const sessionID = toolContext.sessionID
       const held = session.held(sessionID)
       if (held !== null) return { content: heldRefusal(held) }
@@ -106,6 +124,66 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
           unit +
           " is open. Load the record whole with unit_load, do the handoff law's period-end writes for what happened while it was closed, then continue with the work. Do not call the handoff tool; a continuation does not compact.",
       }
+    },
+  })
+
+  add({
+    name: "unit_bootstrap",
+    description:
+      "Create the session's new unit and load its record in one call: pass the slug, the objective, and the optional repos. Use it when the human's message starts a new unit here, before any record write; the record then loads as the boot does, so do not run ctx unit bootstrap or ctx unit load yourself.",
+    input: {
+      type: "object",
+      properties: {
+        unit: { type: "string", description: "the unit slug" },
+        objective: { type: "string", description: "the unit's one-line objective" },
+        repos: { type: "string", description: "optional comma-separated repository names" },
+      },
+      required: ["unit", "objective"],
+      additionalProperties: false,
+    },
+    execute: async (input: unknown, toolContext: { sessionID: string }) => {
+      const sessionID = toolContext.sessionID
+      const held = session.held(sessionID)
+      if (held !== null) return { content: heldRefusal(held) }
+      if (laneParent(sessionID) !== null) {
+        return { content: "Refused: a lane does not create a unit; the dispatcher does." }
+      }
+      const existing = await session.unitOf(sessionID)
+      if (existing) {
+        return {
+          content: "Refused: this session already has a unit (" + existing + "); start a new session for a new unit.",
+        }
+      }
+      const values = bootstrapInput(input)
+      if (!values) return { content: "Refused: a new unit needs a slug and an objective." }
+      const args = ["unit", "bootstrap", values.unit, values.objective]
+      if (values.repos !== "") args.push(values.repos)
+      const created = await run(args)
+      if (created.code !== 0) {
+        log("unit-bootstrap-refused", { sessionID, unit: values.unit, code: created.code })
+        return {
+          content:
+            "Refused: the unit could not be created (exit code " +
+            created.code +
+            "); it may already exist or the arguments may be malformed.",
+        }
+      }
+      // The map is written before the load: the takeover builds the period
+      // after the tool's own call, and a failed load still leaves the session
+      // mapped so unit_load can be used.
+      await session.map(sessionID, values.unit, "bootstrap")
+      const first = await run(["unit", "load", values.unit])
+      if (first.code !== 0) {
+        log("unit-bootstrap-load-refused", { sessionID, unit: values.unit, code: first.code })
+        return {
+          content:
+            "Refused: the unit was created but its record could not be loaded (exit code " +
+            first.code +
+            "). Load it with unit_load and report the storage error.",
+        }
+      }
+      log("unit-bootstrap", { sessionID, unit: values.unit, bytes: Buffer.byteLength(first.stdout) })
+      return { content: first.stdout }
     },
   })
 }

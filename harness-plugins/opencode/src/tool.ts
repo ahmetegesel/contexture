@@ -2,16 +2,17 @@
  * The plugin's tool spec: the one shape every tool is registered with.
  *
  * It is the editor's input and the tool context, shared so the tools do not
- * carry a copy of the same interface each. The refusal lines the tools share
- * live here too, worded once.
+ * carry a copy of the same interface each. The input is unknown until a tool
+ * validates it. The refusal lines the tools share live here too, worded once.
  */
 
-export interface ToolSpec<I = Record<string, never>> {
+export interface ToolSpec<I = unknown> {
   name: string
   description: string
   input: {
     type: "object"
     properties: Record<string, unknown>
+    required?: string[]
     additionalProperties: false
   }
   execute: (input: I, toolContext: { sessionID: string }) => Promise<{ content: string }>

@@ -34,7 +34,7 @@ export function registerHandoff(deps: HandoffDeps): void {
       properties: {},
       additionalProperties: false,
     },
-    execute: async (_input: Record<string, never>, toolContext: { sessionID: string }) => {
+    execute: async (_input: unknown, toolContext: { sessionID: string }) => {
       const sessionID = toolContext.sessionID
       const held = session.held(sessionID)
       if (held !== null) return { content: heldRefusal(held) }

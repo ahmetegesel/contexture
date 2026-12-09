@@ -26,6 +26,7 @@ interface Bench {
   watch: () => { unit: string; anchor: string; bytes: number; steps: number } | undefined
   script: Map<string, { code: number; stdout: string; stderr: string }>
   refused: Array<Record<string, unknown>>
+  mapped: (sessionID: string) => string | undefined
 }
 
 const config = (over: Partial<Config> = {}): Config => ({
@@ -146,6 +147,7 @@ const bench = (
     watch: () => watches.get("session"),
     script,
     refused,
+    mapped: (sessionID) => mapped.get(sessionID),
   }
 }
 
@@ -439,6 +441,85 @@ describe("the replay builder", () => {
       commands.indexOf("ctx unit load portable-runtime 3"),
     )
     expect(commands.at(-1)).toBe("ctx unit stamp portable-runtime")
+  })
+
+  test("a unit_bootstrap call is the agent's own page 1 load: the takeover fabricates the rest after it and maps", async () => {
+    const b = bench()
+    const boot = {
+      id: "msg_boot",
+      role: "assistant",
+      content: [
+        {
+          type: "tool-call",
+          id: "call_boot",
+          name: "unit_bootstrap",
+          input: { unit: "portable-runtime", objective: "the new work" },
+        },
+      ],
+    }
+    const result = {
+      id: "msg_boot_result",
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          id: "call_boot",
+          name: "unit_bootstrap",
+          result: { type: "text", value: "LOAD INCOMPLETE (page 1 of 3)" },
+        },
+      ],
+    }
+    await b.replay.observeLoad({
+      sessionID: "session",
+      id: "call_boot",
+      tool: "unit_bootstrap",
+      status: "completed",
+      input: { unit: "portable-runtime", objective: "the new work" },
+    })
+    const record = JSON.parse(b.rows.get(replayKey("session")) ?? "{}") as ReplayRecord
+    expect(record.start).toBe("new")
+    expect(record.complete).toBe(true)
+    expect(record.loadCall).toBe("call_boot")
+    expect(record.stamped).toBe(true)
+    expect(record.pages).toBe(3)
+    expect(record.recordHash).toBe(hashPages(["page one", "page two", "page three"]))
+    expect(b.mapped("session")).toBe("portable-runtime")
+    const fabricated = JSON.parse(record.replay) as Array<{ content: Array<Record<string, unknown>> }>
+    const commands = fabricated.flatMap((message) =>
+      message.content
+        .filter((part) => part.type === "tool-call")
+        .map((part) => (part.input as { command?: string } | undefined)?.command ?? ""),
+    )
+    expect(commands).toEqual([
+      "ctx unit load portable-runtime 2",
+      "ctx unit load portable-runtime 3",
+      "ctx rhythm current portable-runtime",
+      "git status -sb",
+      "ctx unit stamp portable-runtime",
+    ])
+    const placed = await b.replay.place({
+      sessionID: "session",
+      messages: [
+        { id: "msg_user", role: "user", content: [{ type: "text", text: "build the new thing" }] },
+        boot,
+        result,
+      ],
+    })
+    expect(placed).not.toBeNull()
+    const messages = placed?.messages as Array<{ content: Array<Record<string, unknown>> }>
+    const resultAt = messages.findIndex((message) =>
+      message.content.some((part) => part.type === "tool-result" && part.id === "call_boot"),
+    )
+    expect(resultAt).toBeGreaterThan(0)
+    expect(messages[resultAt]?.content[0]?.result).toEqual(result.content[0]?.result)
+    const after = messages.slice(resultAt + 1).flatMap((message) =>
+      message.content
+        .filter((part) => part.type === "tool-call")
+        .map((part) => (part.input as { command?: string } | undefined)?.command ?? ""),
+    )
+    expect(after[0]).toBe("ctx unit load portable-runtime 2")
+    expect(b.events.some((line) => line.event === "load-mapped" && line.data.via === "bootstrap")).toBe(true)
+    expect(b.events.some((line) => line.event === "replay-record" && line.data.loadCall === "call_boot")).toBe(true)
   })
 
   test("later requests place the same completed replay whole after the load result", async () => {

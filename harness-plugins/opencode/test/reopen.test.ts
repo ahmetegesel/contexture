@@ -39,7 +39,7 @@ const bench = (
 
 describe("the reopen tool", () => {
   test("is offered only when the plugin acts; the load is offered in every mode", () => {
-    expect(bench().names).toEqual(["unit_load", "unit_reopen"])
+    expect(bench().names).toEqual(["unit_load", "unit_reopen", "unit_bootstrap"])
     expect(bench({ watchOnly: true }).names).toEqual(["unit_load"])
   })
 

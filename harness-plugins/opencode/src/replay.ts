@@ -96,6 +96,14 @@ const commandOfInput = (input: unknown): string => {
   return [record.command, record.cmd, record.code].filter((value) => typeof value === "string").join("\n")
 }
 
+/** The unit the agent asked to bootstrap, or null for any other call. */
+const bootstrapOf = (event: ToolLike): string | null => {
+  if (event.tool !== "unit_bootstrap") return null
+  if (!event.input || typeof event.input !== "object") return null
+  const unit = (event.input as { unit?: unknown }).unit
+  return typeof unit === "string" && unit !== "" ? unit : null
+}
+
 const exitOf = (result: unknown): number | null => {
   if (!result || typeof result !== "object") return null
   const metadata = (result as { metadata?: unknown }).metadata
@@ -591,6 +599,42 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
   }
 
   const observeLoad = async (event: ToolLike): Promise<void> => {
+    const bootstrapUnit = bootstrapOf(event)
+    if (bootstrapUnit !== null) {
+      // The bootstrap tool is the agent's own page 1 load: it ran the create
+      // and returned the first page, so the takeover fabricates pages 2 to the
+      // last and the suffix after that call, as after a shell load, and maps
+      // the session here.
+      if (config.watchOnly) return
+      if (event.status !== "completed") {
+        log("bootstrap-incomplete", { sessionID: event.sessionID, unit: bootstrapUnit, status: event.status })
+        return
+      }
+      const callID = typeof event.id === "string" ? event.id : ""
+      const mapped = await session.unitOf(event.sessionID)
+      if (mapped && mapped !== bootstrapUnit) {
+        log("load-ignored", {
+          sessionID: event.sessionID,
+          mapped,
+          loaded: bootstrapUnit,
+        })
+        return
+      }
+      const record = await completeNew(event.sessionID, bootstrapUnit, callID)
+      if (!record) return
+      const outcome = await session.map(event.sessionID, bootstrapUnit, "bootstrap")
+      log("load-mapped", {
+        sessionID: event.sessionID,
+        unit: bootstrapUnit,
+        callID,
+        outcome,
+        period: record.period,
+        hash: record.hash,
+        recordHash: record.recordHash,
+        via: "bootstrap",
+      })
+      return
+    }
     const command = commandOfInput(event.input)
     if (command === "") return
     const load = parseLoadCommand(command)
