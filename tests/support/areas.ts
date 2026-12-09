@@ -8,6 +8,7 @@ const NATIVE = ['drivers', 'unit-record', 'unit-verbs', 'engine', 'filters', 'ho
 
 export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['tests/support/**', [EVERY]],
+  ['tests/sets.ts', [EVERY]],
   ['tests/vitest.config.mts', [EVERY]],
   ['tests/package.json', [EVERY]],
   ['tests/bun.lock', [EVERY]],
