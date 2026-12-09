@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import type { Reporter, TestModule, TestRunEndReason, Vitest } from 'vitest/node';
+import { fileKey } from './keys';
 import { ROOT } from './root';
 
 export const CORPUS_ROOT_ENV = 'VITEST_CORPUS_ROOT';
@@ -50,9 +51,9 @@ export interface Reasons {
 }
 
 const TOKEN = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*-[orpc](?:[0-9]+|-[0-9a-z]{5})';
-// a bracket holding a grammar class is not a citation: the old inventory census read a-z and
-// a-z0-9 as ids, and the reporter's own reader refuses them by name
-const GRAMMAR = /^(?:a-z|a-z0-9)$/;
+// a bracket holding a grammar class is not a citation: the token grammar refuses `a-z` and
+// `a-z0-9` already, and the regression case beside the reader pins that. The inventory census
+// that read them as ids was an ad-hoc reader outside this file, not this one.
 const ONE = new RegExp(`^${TOKEN}$`);
 const ANY = new RegExp(`(?<![A-Za-z0-9-])${TOKEN}(?![A-Za-z0-9-])`, 'g');
 const GROUP = /\[([^[\]]*)\]/g;
@@ -75,7 +76,7 @@ export function citations(name: string): { ids: string[]; offForm: string[] } {
   const ids: string[] = [];
   const rest = name.replace(GROUP, (whole, body: string) => {
     const parts = body.split(', ');
-    if (!parts.every((p) => ONE.test(p) && !GRAMMAR.test(p))) return whole;
+    if (!parts.every((p) => ONE.test(p))) return whole;
     ids.push(...parts);
     return ' ';
   });
@@ -122,9 +123,14 @@ export function reasonsTable(text: string): Reasons {
 }
 
 // the crate layer's citations: every Rust source under base/crates, its comment lines read with
-// the same bracket grammar the vitest titles use. The record crate's moved cases carry their ids
-// in doc comments, so the reporter can see them; they stay crate-owned and are never counted as
-// a passed vitest test.
+// the same bracket grammar the vitest titles use. A comment is read only when it carries its case
+// id (the `TC60 [id]` form), so a production comment without a case cannot hide an unproven rule
+// from the uncovered list. The record crate's moved cases carry their ids in doc comments, so the
+// reporter can see them; they stay crate-owned and are never counted as a passed vitest test.
+// Named limits: the extension crates under extensions/*/rust are outside this read, their 283
+// tests run by the extension crate gate.
+export const citationWhere = (rel: string, caseId: string): string => `${fileKey(rel)} ${caseId}`;
+
 export function rustCitations(root: string): RustCitation[] {
   const base = join(root, 'base/crates');
   if (!existsSync(base)) return [];
@@ -140,11 +146,12 @@ export function rustCitations(root: string): RustCitation[] {
   walk(base);
   const found: RustCitation[] = [];
   for (const file of files) {
-    const rel = relative(root, file);
+    const rel = fileKey(relative(root, file));
     for (const line of readFileSync(file, 'utf8').split('\n')) {
       if (!/^\s*\/\//.test(line)) continue;
       const caseId = /^\s*\/\/+\s*([A-Za-z0-9-]+)\s+\[/.exec(line)?.[1];
-      for (const id of citations(line).ids) found.push({ id, where: caseId === undefined ? rel : `${rel} ${caseId}` });
+      if (caseId === undefined) continue;
+      for (const id of citations(line).ids) found.push({ id, where: citationWhere(rel, caseId) });
     }
   }
   return found.sort((a, b) => (a.id === b.id ? (a.where < b.where ? -1 : a.where > b.where ? 1 : 0) : a.id < b.id ? -1 : 1));
