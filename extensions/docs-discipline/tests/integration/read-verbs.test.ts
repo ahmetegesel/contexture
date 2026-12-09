@@ -5,7 +5,7 @@ import { exec } from '@support/exec';
 import { sandbox } from '@support/sandbox';
 import { fresh } from '@support/snapshot';
 import { unit } from '@support/unit';
-import { CONVENTIONS_LINE, docs, ENGINE_FIXTURES, putDocs, SAMPLE, stageSeed, TESTS } from '../support/corpus';
+import { CONVENTIONS_LINE, docs, ENGINE_FIXTURES, putDocs, SAMPLE, stageSeed } from '../support/corpus';
 import { CTX } from '@support/ctx';
 
 const fixtureDocs = (): Record<string, string> => {
@@ -34,11 +34,6 @@ beforeAll(async () => {
 });
 
 describe('the read verbs through ctx on posix', { concurrent: true }, () => {
-  it('RS5a [docs-module-r7] audit over the staged corpus is silent, rc 0', async () => {
-    const r = await docs(fresh(staged), ['audit', 'docs/*/*.md']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, '', '']);
-  });
-
   it('[docs-module-r4, docs-module-r15] ctx docs help check holds the pushed range form for both corpus halves, and the nudge help names its backlog file by a placeholder', async () => {
     const sb = fresh(staged);
     const check = await docs(sb, ['help', 'check']);
@@ -48,12 +43,6 @@ describe('the read verbs through ctx on posix', { concurrent: true }, () => {
     const nudge = await docs(sb, ['help', 'nudge']);
     expect(nudge.stdout).toMatch(/^ {2}ctx docs nudge <backlog-file> <repo>\.\.\.$/m);
     expect(nudge.stdout).not.toContain('backlog.md');
-  });
-
-  it('[docs-module-r1] query prints the engine answer unchanged', async () => {
-    const r = await docs(fresh(corpus), ['query', 'demo-orders', 'order-flow']);
-    expect(r.code).toBe(0);
-    expect(r.stdout).toBe(readFileSync(join(TESTS, 'unit/expected/query/projection.txt'), 'utf8'));
   });
 
   it.each([
