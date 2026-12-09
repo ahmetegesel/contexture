@@ -5,7 +5,7 @@ import { scriptText, verb, writeModule } from '../support/modules';
 import type { Run } from '../support/exec';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
-import { engineSandbox, listed, verbs, writeManifests } from './fixture';
+import { engineSandbox, listed, MANIFESTS, verbs, writeManifests } from './fixture';
 
 describe.concurrent('discovery over both module roots', () => {
   let help: Run;
@@ -103,6 +103,12 @@ describe.concurrent('discovery validates every manifest', () => {
     const sb = engineSandbox('discovery-mf');
     writeManifests(sb);
     help = await run(sb, ['help']);
+  });
+
+  // the table's floor: each row is asserted below by name, but a deleted row would only shorten
+  // the write loop; the exact rows and count keep the eight cases in the check
+  it('the manifest table holds its eight rows', () => {
+    expect(Object.keys(MANIFESTS)).toEqual(['cmdmod', 'fullmod', 'sumonly', 'reqmod', 'dupmod', 'unkmod', 'badvermod', 'baddescmod']);
   });
 
   it('CT-MF2 [modules-r11, the-engine-r1]: a manifest declaring a command lists; a commandless manifest stays unlisted; every refused manifest stays unlisted', () => {

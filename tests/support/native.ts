@@ -51,6 +51,9 @@ export function hostCommand(command: string, platform: NodeJS.Platform = process
 // copy leave them out
 export const CARGO_FILES: readonly string[] = ['base/Cargo.toml', 'base/Cargo.lock', 'base/crates', 'base/target'];
 export const BUILD_COMMAND = 'CARGO_TARGET_DIR=target cargo build --release --manifest-path base/Cargo.toml';
+// a plant that edits production source and runs cargo must name its own CARGO_TARGET_DIR: a
+// shared target once served a planted test binary to the real tree (the move-record review's
+// lesson), so a plant's target is scratch and the suite's target is this one.
 
 export const isPlaced = (rel: string): boolean => {
   const bare = rel.replace(/\.exe$/i, '');

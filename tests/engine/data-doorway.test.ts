@@ -10,7 +10,7 @@ import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run, unit, waitFor } from '../support/unit';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('sh', 'modes');
+const { describe, it } = posixOnly('sh', 'modes', 'signals');
 
 
 // ctx _data, the private doorway a module's own programs reach their drawer through: answered

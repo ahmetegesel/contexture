@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
@@ -217,11 +216,6 @@ describe.concurrent('ctx unit migrate --sweep', () => {
 // naming what was swept before it, and a signal stopping the sweep
 
 const STAMP = '([0-9]{8}-[0-9]{6}-[0-9]+)';
-
-// the processes still running a script of the sandbox
-function survivors(sb: string): string[] {
-  return spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'command='], { encoding: 'utf8' }).stdout.split('\n').filter((l) => l.includes(sb));
-}
 
 describe.concurrent('ctx unit migrate --sweep: the guards', () => {
   let snap: string;

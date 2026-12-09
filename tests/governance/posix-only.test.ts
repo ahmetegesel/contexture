@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fileKey, KINDS, scan } from './posix-scan';
@@ -7,12 +7,13 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put } from '../support/tree';
 
-// the shell fixture and the ideas worker retired two marked files: the floor holds the scan
-// to the code at this HEAD with room for the retirements' neighbours
+// the retired shell fixtures and the ideas worker retired marked files: the floor holds the
+// scan to the code at this HEAD with room for the retirements' neighbours
 const FLOOR = 85;
-const KIND_FLOOR: Record<string, number> = { sh: 20, modes: 70, signals: 20, exits: 14 };
+const KIND_FLOOR: Record<string, number> = { sh: 30, modes: 70, signals: 20, exits: 14 };
 // built from parts so the census's own source does not carry the exit marker it plants
 const EXIT = 140 + 1;
+const WINDOWS = process.platform === 'win32';
 
 const plants = (dir: string): string => {
   const fixtures = join(ROOT, 'tests/governance/posix-plants');
@@ -23,11 +24,11 @@ const plants = (dir: string): string => {
   return dir;
 };
 
-// the widened markers' own plants: a shell driver card, a staged fixture, a pipe signal and its
-// exit each read red with no covering reason; the clean twins cover them whole-file and per case
+// the widened markers' own plants: a shell driver card, a staged Rust fixture, a pipe signal and
+// its exit each read red with no covering reason; the clean twins cover them whole-file and per case
 const widenedPlants = (dir: string): string => {
   const fixtures = join(ROOT, 'tests/governance/posix-plants');
-  for (const name of ['sh-card', 'sh-card-clean', 'fixture-stage', 'fixture-stage-clean', 'case-skip-clean', 'case-skip-wrong', 'sigpipe', 'sigpipe-clean', `exit-${EXIT}`, `exit-${EXIT}-clean`, 'helper-mediated', 'helper-mediated-clean']) {
+  for (const name of ['sh-card', 'sh-card-clean', 'fixture-stage', 'fixture-stage-clean', 'case-skip-clean', 'case-skip-wrong', 'case-skip-only', 'raw-skip', 'raw-skip-nameless', 'sigpipe', 'sigpipe-clean', `exit-${EXIT}`, `exit-${EXIT}-clean`, 'helper-mediated', 'helper-mediated-clean']) {
     put(join(dir, `tests/planted/${name}.test.ts`), readFileSync(join(fixtures, `${name}.txt`)));
   }
   return dir;
@@ -56,6 +57,13 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
     expect(byFile.get('tests/drivers/key-gate.test.ts')?.reasons).toEqual(['sh', 'modes', 'signals', 'exits']);
     expect(byFile.get('tests/harness/exec-tree.test.ts')?.reasons).toEqual(['sh', 'signals']);
     expect(byFile.has('tests/harness/exec.test.ts')).toBe(false);
+    // the two formerly invisible forms: the caseSkip-only file and the raw win32 skip now read
+    // as marked files with their reasons, so a deleted caseSkip call or a lost skip reason reads
+    // red in the census rather than vanishing
+    expect(byFile.get('tests/base/init.test.ts')?.kinds).toEqual(['sh']);
+    expect(byFile.get('tests/base/init.test.ts')?.reasons).toEqual(['sh']);
+    expect(byFile.get('tests/engine/migrate.test.ts')?.kinds).toContain('sh');
+    expect(byFile.get('tests/engine/migrate.test.ts')?.reasons).toContain('sh');
   });
 
   it('a marker-bearing file with no helper, a missing kind, an unknown kind, a bare reason, and a vitest import each read red, and their clean twin reads green', () => {
@@ -90,18 +98,21 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
     const dir = widenedPlants(sandbox('posix-widened-plant'));
     const found = scan(dir);
     expect(found.problems.map((p) => `${p.file}: ${p.problem}`).sort()).toEqual([
-      'tests/planted/case-skip-wrong.test.ts: POSIX-only (sh) without a covering reason',
+      'tests/planted/case-skip-wrong.test.ts: POSIX-only (sh, signals) names no reason for sh',
       `tests/planted/exit-${EXIT}.test.ts: POSIX-only (exits) without a covering reason`,
-      'tests/planted/fixture-stage.test.ts: POSIX-only (sh) without a covering reason',
+      'tests/planted/fixture-stage.test.ts: POSIX-only (modes, signals) without a covering reason',
       'tests/planted/helper-mediated.test.ts: POSIX-only (modes) without a covering reason',
+      'tests/planted/raw-skip-nameless.test.ts: a raw win32 skip does not name its POSIX reason: a nameless platform case',
       'tests/planted/sh-card.test.ts: POSIX-only (sh) without a covering reason',
       'tests/planted/sigpipe.test.ts: POSIX-only (signals) without a covering reason',
     ].sort());
     const row = (name: string) => found.marked.find((r) => r.file === `tests/planted/${name}.test.ts`);
     for (const [name, kinds] of [
       ['sh-card-clean', ['sh']],
-      ['fixture-stage-clean', ['sh']],
+      ['fixture-stage-clean', ['modes', 'signals']],
       ['case-skip-clean', ['sh']],
+      ['case-skip-only', ['sh']],
+      ['raw-skip', ['sh']],
       ['sigpipe-clean', ['signals']],
       [`exit-${EXIT}-clean`, ['exits']],
       ['helper-mediated-clean', ['modes']],
@@ -110,6 +121,21 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
       expect(row(name)?.reasons, name).toEqual(kinds);
       expect(found.problems.filter((p) => p.file === `tests/planted/${name}.test.ts`), name).toEqual([]);
     }
+  });
+
+  it('the walk skips node_modules and a symbolic link cycle instead of failing collection', () => {
+    const dir = sandbox('posix-census-walk');
+    const tests = join(dir, 'tests');
+    mkdirSync(join(tests, 'planted'), { recursive: true });
+    put(join(tests, 'planted/clean.test.ts'), readFileSync(join(ROOT, 'tests/governance/posix-plants/clean.txt')));
+    // an installed artifact under the scan root: a marker-bearing file with no reason, which
+    // would read red if the walk followed it
+    put(join(tests, 'node_modules/pkg/no-helper.test.ts'), readFileSync(join(ROOT, 'tests/governance/posix-plants/no-helper.txt')));
+    // a planted cycle: one level up and back through itself
+    symlinkSync(WINDOWS ? tests : '..', join(tests, 'planted/loop'), WINDOWS ? 'junction' : 'dir');
+    const found = scan(dir);
+    expect(found.problems).toEqual([]);
+    expect(found.marked.map((r) => r.file)).toEqual(['tests/planted/clean.test.ts']);
   });
 
   it('a path from relative() reads with forward slashes on a Windows host too', () => {

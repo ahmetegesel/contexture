@@ -87,6 +87,12 @@ const POINTER = [
 ].join('\n');
 
 describe.concurrent('ctx unit transfer through the data function unit.transfer', () => {
+  it('the both() picture changes when a unit takes a write, so the equal-after assertions discriminate', async () => {
+    const sb = fresh(sb0);
+    const was = await both(sb);
+    await ok(sb, 'task.add', [S, 't-both'], payload().kv('objective', 'the both control'));
+    expect(await both(sb)).not.toBe(was);
+  });
   let sb0: string;
   let moved: string;
   let reply: any;

@@ -1,5 +1,3 @@
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { unitLock } from '../support/drawer';
 import { holdLock, holdMove, sleepShim } from '../support/locks';
@@ -8,9 +6,6 @@ import { createLane, lane, must, run, seedUnit, unit, unitChecksum } from '../su
 import { refused } from '../support/wire';
 
 
-const scratch = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp')).filter((f) => f !== 'locks').sort();
-const added = (sb: string, before: readonly string[]): string[] => scratch(sb).filter((f) => !before.includes(f));
-const RESIDUE = /^(backlog|knowledge|state|journal|payload|rec)\./;
 const CEILING_MS = 60_000;
 // A held lock is refused after about 60 s: the record's wait is a 60 s wall clock, and a host
 // that stretches a 100 ms sleep reaches it later, so the bound leaves room for the wait, never

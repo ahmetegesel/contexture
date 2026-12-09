@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import type { Reporter, TestModule, TestRunEndReason, Vitest } from 'vitest/node';
+import { fileKey } from './keys';
 import { ROOT } from './root';
 
 export const CORPUS_ROOT_ENV = 'VITEST_CORPUS_ROOT';
@@ -36,12 +37,23 @@ export interface Tested {
   suite?: boolean;
 }
 
+// a rule id a Rust test carries in its doc comment: the cargo layer's citation, read from the
+// source. It is deliberately not a "passed" test for this vitest run: the reporter names it as
+// crate-owned, so the id is visible without claiming this run proved it.
+export interface RustCitation {
+  id: string;
+  where: string;
+}
+
 export interface Reasons {
   reasons: Map<string, string>;
   malformed: string[];
 }
 
 const TOKEN = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*-[orpc](?:[0-9]+|-[0-9a-z]{5})';
+// a bracket holding a grammar class is not a citation: the token grammar refuses `a-z` and
+// `a-z0-9` already, and the regression case beside the reader pins that. The inventory census
+// that read them as ids was an ad-hoc reader outside this file, not this one.
 const ONE = new RegExp(`^${TOKEN}$`);
 const ANY = new RegExp(`(?<![A-Za-z0-9-])${TOKEN}(?![A-Za-z0-9-])`, 'g');
 const GROUP = /\[([^[\]]*)\]/g;
@@ -110,6 +122,41 @@ export function reasonsTable(text: string): Reasons {
   return { reasons, malformed };
 }
 
+// the crate layer's citations: every Rust source under base/crates, its comment lines read with
+// the same bracket grammar the vitest titles use. A comment is read only when it carries its case
+// id (the `TC60 [id]` form), so a production comment without a case cannot hide an unproven rule
+// from the uncovered list. The record crate's moved cases carry their ids in doc comments, so the
+// reporter can see them; they stay crate-owned and are never counted as a passed vitest test.
+// Named limits: the extension crates under extensions/*/rust are outside this read, their 283
+// tests run by the extension crate gate.
+export const citationWhere = (rel: string, caseId: string): string => `${fileKey(rel)} ${caseId}`;
+
+export function rustCitations(root: string): RustCitation[] {
+  const base = join(root, 'base/crates');
+  if (!existsSync(base)) return [];
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'target' || entry.name === 'node_modules') continue;
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else if (entry.name.endsWith('.rs')) files.push(p);
+    }
+  };
+  walk(base);
+  const found: RustCitation[] = [];
+  for (const file of files) {
+    const rel = fileKey(relative(root, file));
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (!/^\s*\/\//.test(line)) continue;
+      const caseId = /^\s*\/\/+\s*([A-Za-z0-9-]+)\s+\[/.exec(line)?.[1];
+      if (caseId === undefined) continue;
+      for (const id of citations(line).ids) found.push({ id, where: citationWhere(rel, caseId) });
+    }
+  }
+  return found.sort((a, b) => (a.id === b.id ? (a.where < b.where ? -1 : a.where > b.where ? 1 : 0) : a.id < b.id ? -1 : 1));
+}
+
 function ctx(bin: string, root: string, args: readonly string[]): Promise<{ code: number; stdout: string }> {
   // the ceiling keeps a corpus read inside the root it names: a machine ctx on the PATH must not
   // climb from a fixture to the live drawer, and a root with no drawer must read as no drawer
@@ -174,7 +221,7 @@ function add(map: Map<string, string[]>, id: string, where: string): void {
   map.set(id, [...(map.get(id) ?? []), where]);
 }
 
-export function coverage(tests: readonly Tested[], corpus: Corpus, table: Reasons, partial: readonly string[]) {
+export function coverage(tests: readonly Tested[], corpus: Corpus, table: Reasons, partial: readonly string[], rust: readonly RustCitation[] = []) {
   const passed = new Map<string, string[]>();
   const cited = new Map<string, string[]>();
   const offForm: string[] = [];
@@ -193,6 +240,8 @@ export function coverage(tests: readonly Tested[], corpus: Corpus, table: Reason
   }
   const contract = new Set(corpus.docs.flatMap((d) => d.contract));
   const known = new Set(corpus.docs.flatMap((d) => [...d.contract, ...d.responsibilities, ...d.pitfalls]));
+  const crate = new Map<string, string[]>();
+  for (const c of rust) add(crate, c.id, c.where);
   const docs = corpus.docs
     .filter((d) => d.contract.length > 0)
     .map((d) => ({
@@ -201,7 +250,9 @@ export function coverage(tests: readonly Tested[], corpus: Corpus, table: Reason
       contract: d.contract.length,
       covered: d.contract.filter((id) => passed.has(id)),
       reasoned: d.contract.filter((id) => !passed.has(id) && table.reasons.has(id)),
-      uncovered: d.contract.filter((id) => !passed.has(id) && !table.reasons.has(id)),
+      // a crate-owned id is visible, never silently absent, and never a vitest pass
+      crate: d.contract.filter((id) => crate.has(id)),
+      uncovered: d.contract.filter((id) => !passed.has(id) && !table.reasons.has(id) && !crate.has(id)),
     }));
   const apart = (pick: (d: DocIds) => string[]) => {
     const ids = corpus.docs.flatMap(pick);
@@ -216,6 +267,8 @@ export function coverage(tests: readonly Tested[], corpus: Corpus, table: Reason
     docs,
     responsibilities: apart((d) => d.responsibilities),
     pitfalls: apart((d) => d.pitfalls),
+    crate: Object.fromEntries([...crate]),
+    crateUnknown: Object.fromEntries([...crate].filter(([id]) => !known.has(id))),
     unknown: Object.fromEntries([...cited].filter(([id]) => !known.has(id))),
     offForm,
     onDescribe,
@@ -235,9 +288,11 @@ export function render(c: Coverage): string[] {
   return [
     `rules: ${c.total} contract rule ids in ${c.docs.length} of the ${c.read} docs of the corpus at ${c.root}: ${sum((d) => d.covered)} covered, ${sum((d) => d.reasoned)} reasoned, ${sum((d) => d.uncovered)} uncovered`,
     ...(c.partial.length > 0 ? [`rules: partial run, so the counts read low: ${c.partial.join('; ')}`] : []),
-    ...c.docs.map((d) => `rules:   ${d.slug} ${d.covered.length} of ${d.contract} covered, ${d.reasoned.length} reasoned; uncovered: ${list(d.uncovered)}`),
+    ...(Object.keys(c.crate).length > 0 ? [`rules: crate-owned ids, visible but not counted by this run: ${list(Object.keys(c.crate))}`] : []),
+    ...c.docs.map((d) => `rules:   ${d.slug} ${d.covered.length} of ${d.contract} covered, ${d.reasoned.length} reasoned${d.crate.length > 0 ? `, ${d.crate.length} crate` : ''}; uncovered: ${list(d.uncovered)}`),
     `rules: cited apart: responsibilities ${c.responsibilities.cited.length} of ${c.responsibilities.total}, pitfalls ${c.pitfalls.cited.length} of ${c.pitfalls.total}`,
     ...Object.entries(c.unknown).map(([id, where]) => `rules: cited but absent from the corpus: ${id} in ${where.join('; ')}`),
+    ...Object.entries(c.crateUnknown).map(([id, where]) => `rules: crate-side cited but absent from the corpus: ${id} in ${where.join('; ')}`),
     ...c.offForm.map((o) => `rules: outside the canonical form [<id>] or [<id>, <id>]: ${o}`),
     ...c.onDescribe.map((o) => `rules: on a describe, which proves nothing: ${o}`),
     ...(c.stale.length > 0 ? [`rules: stale reasons, the id is covered now: ${list(c.stale)}`] : []),
@@ -294,7 +349,9 @@ export default class Rules implements Reporter {
       ...[...m.children.allTests()].map((t) => ({ where: `${m.project.name} ${m.relativeModuleId} > ${t.fullName}`, name: t.name, state: t.result().state })),
     ]);
     const table = reasonsTable(readFileSync(this.options.reasons, 'utf8'));
-    const result = coverage(tests, corpus, table, await this.partial(modules, reason));
+    // the crate side is read beside the corpus, never from the live drawer's record: the ids are
+    // the Rust sources' own doc comments, and they stay named as crate-owned, not as passes
+    const result = coverage(tests, corpus, table, await this.partial(modules, reason), rustCitations(corpus.root));
     writeFileSync(this.options.outputFile, `${JSON.stringify(result, null, 1)}\n`);
     return [...render(result), written];
   }

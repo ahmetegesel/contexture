@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
 import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks, namespaceLock } from '../support/drawer';
@@ -10,7 +10,7 @@ import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit, waitFor } from '../support/unit';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes', 'signals', 'exits');
+const { describe, it } = posixOnly('sh', 'modes', 'signals', 'exits');
 
 
 // ctx unit migrate --sweep over a sandbox record: two active units and a CLOSED one, every
@@ -431,6 +431,13 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
   });
 
   it('[the-record-r-swp02] a termination, an interrupt, or a hangup stops the sweep: the verb sends its children a termination, waits for them, names the stop with the backup stamp, and exits 143, 130, or 129; no child survives, the locks are free, and a second run sweeps the rest', { timeout: 480_000 }, async () => {
+    // the ps filter's positive control: a live process naming the sandbox is seen, then gone
+    const canary = launch('sh', ['-c', `sleep 30 # ${snap}`], { cwd: snap, group: true });
+    await new Promise((done) => setTimeout(done, 200));
+    expect(survivors(snap).length, 'the filter sees a live process').toBeGreaterThan(0);
+    canary.signal('SIGKILL');
+    await canary.result;
+    expect(await waitFor(() => survivors(snap).length === 0, 5_000), 'the filter sees the killed one gone').toBe(true);
     for (const [sig, rc] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]] as const) {
       const sb = fresh(snap);
       const total = 4500;
@@ -438,6 +445,11 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
       const left = () => readdirSync(join(sb, RECORD_ROOT, 'g-a')).filter((n) => /^k[0-9]+\.md$/.test(n)).length;
       const workFolders = () => readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('rec.')).sort();
       const workBefore = workFolders();
+      // the work-folder filter's own plant: a rec. folder appears, then the filter is back
+      mkdirSync(join(sb, '.contexture/tmp/rec.planted'));
+      expect(workFolders()).toContain('rec.planted');
+      rmSync(join(sb, '.contexture/tmp/rec.planted'), { recursive: true, force: true });
+      expect(workFolders()).toEqual(workBefore);
       // the test takes the namespace lock once the first batch moved, so the sweep waits for it
       // before its next batch and the signal finds it running with work left however long the
       // test takes to send it

@@ -611,7 +611,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
 
 describe('ctx migrate: the format 0 shell-era step', () => {
   it.skipIf(process.platform === 'win32')(
-    'refuses a CTX_RELEASE_ASSETS folder that lacks the host archive instead of using the tag twin',
+    'refuses a CTX_RELEASE_ASSETS folder that lacks the host archive instead of using the tag twin (POSIX only: a POSIX sh fixture)',
     async () => {
       const empty = stage('posix', 'migrate-assets-missing');
       const saved = process.env.CTX_RELEASE_ASSETS;

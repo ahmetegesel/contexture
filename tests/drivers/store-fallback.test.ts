@@ -10,7 +10,7 @@ import type { Run } from '../support/exec';
 import { batchPayload, listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('sh', 'modes');
+const { describe, it } = posixOnly('modes', 'signals');
 
 
 const LEGACY = 'root: new-root\nfallback_root: old-root\nsuffix: .md\nkey: <u>/<path...>\n';

@@ -16,6 +16,13 @@ function pathFree(text: string): void {
 const crCount = (sb: string, u: string): number => readFileSync(artifactPath(sb, u, 'journal'), 'utf8').split('\n').filter((l) => l.endsWith('\r')).length;
 
 describe.concurrent('the verb messages name the artifact and its unit, never a storage path', () => {
+  // the negative check's own plant: a path-bearing line reads red, a unit line reads green, so
+  // the absence assertions below are not the same answer on any input
+  it('pathFree reads red on a storage path and green on a unit line', () => {
+    expect(() => pathFree('sessions/u1/journal.md')).toThrow();
+    expect(() => pathFree('ERROR: missing state: unit nosuch')).not.toThrow();
+  });
+
   let sb0: string;
   beforeAll(async () => {
     sb0 = await seed((sb) => seedUnit(sb, 'u-unit', 'quote rule unit'), 'posix', 'messages');

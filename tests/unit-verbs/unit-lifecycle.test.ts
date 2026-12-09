@@ -118,8 +118,12 @@ describe.concurrent('the objective verb', () => {
 
   it('OB-a [the-record-r1, the-record-r-objv1]: objective rewords an ACTIVE unit, prints the new wording, and lands its receipt of the old and new wording with no thread', async () => {
     const sb = fresh(sb0);
+    const before = await picture(sb);
     const r = await unit(sb, 'objective', 'ob-unit', 'the second wording');
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'objective: "the second wording"\n', '']);
+    // the picture instrument's own control: the reword changes it, so the refusals' equal-after
+    // assertions below are not the same answer on every input
+    expect(await picture(sb)).not.toBe(before);
     expect((await unit(sb, 'load', 'ob-unit', '1')).stdout.split('\n')).toContain('objective: "the second wording"');
     const board = (await unit(sb, 'board', 'ob-unit')).stdout;
     expect(board).toMatch(/^@entry \d{4}-\d{2}-\d{2}-objective\n {2}ANCHOR: A1\n {2}WHAT: "objective reworded from "the first wording" to "the second wording""\n {2}THREAD: none$/m);
