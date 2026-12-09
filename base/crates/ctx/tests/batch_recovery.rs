@@ -816,3 +816,134 @@ fn a_stage_naming_a_process_created_after_its_file_by_the_slack_is_settled() {
     assert!(!s.exists());
     end(live);
 }
+
+/// A put through the driver under test, asserting it landed.
+fn put_key(w: &Path, key: &str, value: &str) {
+    let o = driver(w, &["store.put", "m", key], value);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{key}: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
+/// A delete through the driver under test, asserting it landed.
+fn delete_key(w: &Path, key: &str) {
+    let o = driver(w, &["store.delete", "m", key], "");
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{key}: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
+#[test]
+fn a_delete_prunes_the_folders_it_empties_and_never_the_root() {
+    let w = workspace("prune-single");
+    for (key, value) in [("c/a", "a\n"), ("c/b", "b\n"), ("d/x", "x\n")] {
+        put_key(&w, key, value);
+    }
+    delete_key(&w, "c/a");
+    assert_eq!(
+        tree(&w, "data"),
+        vec![
+            ("data/c".into(), None),
+            ("data/c/b.md".into(), Some("b\n".into())),
+            ("data/d".into(), None),
+            ("data/d/x.md".into(), Some("x\n".into())),
+        ]
+    );
+    delete_key(&w, "c/b");
+    assert_eq!(
+        tree(&w, "data"),
+        vec![
+            ("data/d".into(), None),
+            ("data/d/x.md".into(), Some("x\n".into())),
+        ]
+    );
+    delete_key(&w, "d/x");
+    assert!(w.join("data").is_dir(), "the root itself is never removed");
+    assert_eq!(tree(&w, "data"), Vec::<(String, Option<String>)>::new());
+}
+
+#[test]
+fn a_deep_delete_stops_at_the_first_folder_that_still_holds_a_key_a_leftover_or_a_folder() {
+    let w = workspace("prune-deep");
+    for key in [
+        "u1/state",
+        "u1/lanes/l1/report",
+        "u1/lanes/l2/report",
+        "u2/lanes/l3/report",
+    ] {
+        put_key(&w, key, &format!("{key}\n"));
+    }
+    put(&w, "data/u1/lanes/l2/scratch.txt", "kept\n");
+    delete_key(&w, "u1/lanes/l1/report");
+    delete_key(&w, "u1/lanes/l2/report");
+    delete_key(&w, "u2/lanes/l3/report");
+    assert_eq!(
+        tree(&w, "data"),
+        vec![
+            ("data/u1".into(), None),
+            ("data/u1/lanes".into(), None),
+            ("data/u1/lanes/l2".into(), None),
+            (
+                "data/u1/lanes/l2/scratch.txt".into(),
+                Some("kept\n".into())
+            ),
+            ("data/u1/state.md".into(), Some("u1/state\n".into())),
+        ]
+    );
+}
+
+#[test]
+fn a_delete_of_a_key_the_fallback_root_alone_held_drops_the_emptied_fallback_root() {
+    let w = workspace("prune-fallback");
+    put(&w, "old/f/lanes/l1/report.md", "old\n");
+    put_key(&w, "kept/state", "kept\n");
+    delete_key(&w, "f/lanes/l1/report");
+    assert_eq!(
+        tree(&w, "data"),
+        vec![
+            ("data/kept".into(), None),
+            ("data/kept/state.md".into(), Some("kept\n".into())),
+        ]
+    );
+    assert!(!w.join("old").exists(), "the emptied fallback root is gone");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_batch_after_its_delete_restores_the_key_into_its_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let w = workspace("prune-rollback");
+    put_key(&w, "c/a", "c/a\n");
+    put_key(&w, "d/x", "x\n");
+    fs::set_permissions(w.join("data/d"), fs::Permissions::from_mode(0o555)).unwrap();
+    let o = driver(
+        &w,
+        &["store.batch", "m"],
+        "action=delete\nkey=c/a\naction=put\nkey=d/y\nvalue_b64=cmVmdXNlZAo=\n",
+    );
+    fs::set_permissions(w.join("data/d"), fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&o.stderr);
+    assert!(stderr.contains("action 2 (put 'd/y')"), "{stderr}");
+    assert!(stderr.contains("(ERR_STORAGE_WRITE)"), "{stderr}");
+    assert_eq!(
+        fs::read_to_string(w.join("data/c/a.md")).unwrap(),
+        "c/a\n",
+        "the rolled back delete restores the key into its folder"
+    );
+    assert!(
+        w.join("data/c").is_dir(),
+        "the folder goes only once the whole commit landed"
+    );
+}
