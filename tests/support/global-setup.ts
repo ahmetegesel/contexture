@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestProject } from 'vitest/node';
+import { placeFixture } from './fixture';
 import { buildNative } from './native';
 import { ROOT } from './root';
 
@@ -53,12 +54,7 @@ function buildFixture(): void {
   const exe = process.platform === 'win32' ? '.exe' : '';
   const part = join(ROOT, 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture');
   const file = join(crate, 'target', 'release', `storage-fixture${exe}`);
-  for (const name of ['driver', 'hooks/prepare', 'hooks/finish', 'hooks/cleanup']) {
-    const dest = join(part, name);
-    const tmp = `${dest}.placing-${process.pid}`;
-    copyFileSync(file, tmp);
-    renameSync(tmp, dest);
-  }
+  placeFixture(part, file);
 }
 
 // the docs and toolchain projects' cases run the extensions' built binaries, which their support
