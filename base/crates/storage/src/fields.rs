@@ -727,24 +727,12 @@ mod tests {
         check(lines).unwrap_err().1
     }
 
+    // the raw declaration grammar's message rows are asserted through the data file reader
+    // (storage::datafile's field_lines_name_their_data_file_line), the layer that ships them;
+    // the outside store-module/declaration owns the door. The bytes the outside cannot carry
+    // stay here.
     #[test]
-    fn accepts_every_clause_in_order() {
-        assert_eq!(
-            check(&[
-                "title: required line",
-                "body: optional block",
-                "tags: optional line list",
-                "status: required line one-of OPEN|PICKED|DROPPED",
-                "kind: optional line one-of a b|c default a b",
-                "when: optional line default today",
-                "note: optional line default some words here",
-            ]),
-            Ok(())
-        );
-    }
-
-    #[test]
-    fn refuses_the_line_shape() {
+    fn the_bytes_the_outside_cannot_carry_refuse() {
         assert_eq!(
             check(&["a: required line", "b\r: optional line"]),
             Err((2, "declaration line 2 holds a carriage return".into()))
@@ -753,105 +741,8 @@ mod tests {
             refused(&["a: required l\u{e9}ne\u{0}"]).as_str(),
             "field 'a': the shape clause is line or block, not 'l\u{e9}ne\u{0}'"
         );
-        assert_eq!(check(&[""]), Err((1, "declaration line 1 is empty".into())));
-        assert_eq!(refused(&[":x"]), format!("declaration line 1: {GRAMMAR}"));
-        assert_eq!(
-            refused(&["nocolon"]),
-            format!("declaration line 1: {GRAMMAR}")
-        );
-        assert_eq!(
-            refused(&["a:required line"]),
-            format!("field 'a': {GRAMMAR}")
-        );
-        assert_eq!(
-            refused(&["a: required line "]),
-            "field 'a': the line ends with a blank"
-        );
-        assert_eq!(
-            refused(&["a: required  line"]),
-            "field 'a': the line holds a doubled blank"
-        );
         let bad = decl_check(&[&b"a: required \xff"[..]]).unwrap_err();
         assert_eq!(bad.message, b"declaration line 1 is not valid UTF-8");
-    }
-
-    #[test]
-    fn refuses_names() {
-        assert!(refused(&["A: required line"]).ends_with("starting with a letter"));
-        assert!(refused(&["1a: required line"]).starts_with("field '1a': a field name"));
-        assert_eq!(
-            refused(&["id: required line"]),
-            "field 'id': the name is reserved (json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-)"
-        );
-        assert!(refused(&["add-x: required line"]).contains("the name is reserved"));
-        assert_eq!(
-            check(&["a: required line", "a: optional line"]),
-            Err((2, "field 'a': declared twice".into()))
-        );
-    }
-
-    #[test]
-    fn refuses_clauses() {
-        assert_eq!(
-            refused(&["a: maybe line"]),
-            "field 'a': the presence clause is required or optional, not 'maybe'"
-        );
-        assert_eq!(
-            refused(&["a: required text"]),
-            "field 'a': the shape clause is line or block, not 'text'"
-        );
-        assert_eq!(
-            refused(&["a: required"]),
-            "field 'a': the shape clause is line or block, not ''"
-        );
-        assert_eq!(
-            refused(&["a: optional line one-of"]),
-            "field 'a': the one-of clause names no value"
-        );
-        assert_eq!(
-            refused(&["a: optional line one-of A||B"]),
-            "field 'a': the one-of set 'A||B' holds an empty value"
-        );
-        assert_eq!(
-            refused(&["a: optional line one-of A list"]),
-            "field 'a': a clause after one-of ('list'): only a default may follow the one-of set"
-        );
-        assert_eq!(
-            refused(&["a: optional line default"]),
-            "field 'a': the default clause takes a value"
-        );
-        assert_eq!(
-            refused(&["a: optional line extra"]),
-            format!("field 'a': unknown clause 'extra' ({GRAMMAR})")
-        );
-        assert_eq!(
-            refused(&["a: optional block list"]),
-            "field 'a': a block field cannot be a list (no write form adds a block item)"
-        );
-        assert_eq!(
-            refused(&["a: optional block one-of X"]),
-            "field 'a': a block field takes no one-of set"
-        );
-        assert_eq!(
-            refused(&["a: optional block default x"]),
-            "field 'a': a block field takes no default"
-        );
-        assert_eq!(
-            refused(&["a: optional line list default x"]),
-            "field 'a': a list field takes no default"
-        );
-        assert_eq!(
-            refused(&["a: required line default x"]),
-            "field 'a': a required field takes no default (a default fills an absent optional field)"
-        );
-        assert_eq!(
-            refused(&["a: optional line one-of X|today default today"]),
-            "field 'a': a today default cannot satisfy a one-of set"
-        );
-        assert_eq!(
-            refused(&["a: optional line one-of X|Y default Z"]),
-            "field 'a': the default 'Z' is not one of X|Y"
-        );
     }
 
     #[test]

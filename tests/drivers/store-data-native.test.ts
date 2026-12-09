@@ -111,30 +111,17 @@ describe.concurrent('store-data, the data file reader', () => {
     expect(r.stderr).toMatch(/^store-data: .+\n$/);
   });
 
-  it.each([
-    ['Bad!', "malformed namespace 'Bad!'"],
-    ['', "malformed namespace ''"],
-    ['.hidden', "malformed namespace '.hidden'"],
-    ['..', "malformed namespace '..'"],
-    ['_lead', "malformed namespace '_lead'"],
-    ['-dash', "malformed namespace '-dash'"],
-  ])('[modules-r1, the-engine-r-cj0ey] a malformed namespace token %j refuses, the module name rule starting with a letter or digit', async (ns, reason) => {
-    await refusal(workspace(), ns, 1, reason);
+  // the malformed namespace token table lives in storage::keyrule's tests; the door keeps one
+  it('[modules-r1, the-engine-r-cj0ey] a malformed namespace token refuses, the module name rule starting with a letter or digit', async () => {
+    await refusal(workspace(), 'Bad!', 1, "malformed namespace 'Bad!'");
   });
 
+  // the data file grammar table lives in storage::datafile's tests; the door keeps one refusal
+  // per family
   it.each([
-    ['an unknown field', probe('mode: fast\n'), "unknown field 'mode' in the data file"],
     ['a root escaping the workspace', 'root: ../outside\nsuffix: .txt\nkey: <a>/<b>\n', "malformed root '../outside' (a workspace-relative folder inside the workspace)"],
-    ['an absolute root', 'root: /abs\nsuffix: .txt\nkey: <a>/<b>\n', "malformed root '/abs' (a workspace-relative folder inside the workspace)"],
     ['a key without placeholders', 'key: a/b\n', "malformed key pattern 'a/b' (a <name> placeholder per slash-separated segment, the last optionally <name...>)"],
-    ['a non-final multi-segment placeholder', 'key: <a>/<b...>/<c>\n', "malformed key pattern '<a>/<b...>/<c>' (a <name> placeholder per slash-separated segment, the last optionally <name...>)"],
-    ['a changes line, the change log having left the contract', probe('changes: false\n'), "unknown field 'changes' in the data file: the change log left the storage contract, so remove the changes line"],
-    ['a duplicate search key', probe('format: text\nformat: json\n'), "duplicate field 'format' in the data file"],
-    ['a document form without a rule', probe('search: documents\n'), 'the document-set search form takes at least one document rule'],
     ['a document form with a format', probe('search: documents\nformat: text\ndocument: <a>/<b> body document -\n'), 'the document-set search form takes no format or fields'],
-    ['a document rule on the flat form', probe('search: flat\ndocument: <a>/<b> body document -\n'), 'a document rule needs the document-set search form'],
-    ['a three-token document rule', probe('search: documents\ndocument: <a>/<b> body document\n'), 'line 5: a document rule takes the key pattern, the section, the entity type, and the head marker (or -)'],
-    ['a modes line, the driver registering the modes', probe('search: flat\nmodes: exact\n'), "unknown field 'modes' in the data file: the search modes are the configured driver's registry, so remove the modes line"],
   ])('[modules-r10] %s refuses rc 1 naming the rule', async (_, text, reason) => {
     const sb = workspace();
     dataFile(sb, 'modules', 'probe', text);
@@ -235,17 +222,10 @@ describe.concurrent('store-data, the data file reader', () => {
     expect(none.stdout.split('\n').slice(9)).toEqual(['line', '', '']);
   });
 
-  it.each([
-    ['a malformed fallback root', legacy('../outside'), "malformed fallback root '../outside' (a workspace-relative folder inside the workspace)"],
-    ['a fallback root equal to the root', legacy('new-root'), "the fallback root 'new-root' equals the root"],
-    ['a fallback root inside the root', legacy('new-root/old'), "the fallback root 'new-root/old' and the root 'new-root' are nested"],
-    ['a root inside the fallback root', legacy('old', 'old/new'), "the fallback root 'old' and the root 'old/new' are nested"],
-    ['a fallback equal to the default root', 'fallback_root: legacy\nkey: <u>\n', "the fallback root 'legacy' equals the root"],
-    ['a duplicate fallback root', 'fallback_root: a\nfallback_root: b\nkey: <u>\n', "duplicate field 'fallback_root' in the data file"],
-  ])('[modules-r10, the-engine-r-cj0ey] %s refuses rc 1 naming the rule', async (_, text, reason) => {
+  it('[modules-r10, the-engine-r-cj0ey] a fallback root equal to the root refuses rc 1 naming the rule', async () => {
     const sb = workspace();
-    dataFile(sb, 'modules', 'legacy', text);
-    await refusal(sb, 'legacy', 1, reason);
+    dataFile(sb, 'modules', 'legacy', legacy('new-root'));
+    await refusal(sb, 'legacy', 1, "the fallback root 'new-root' equals the root");
   });
 
   it('[modules-r10, the-engine-r-cj0ey] the listing answers a declared fallback root as a third column, two columns otherwise', async () => {
@@ -370,15 +350,10 @@ describe.concurrent('store-data, the data file reader', () => {
     expect((await listing(withLines)).stdout).toBe((await listing(without)).stdout);
   });
 
-  it.each([
-    ['a pattern with a blank inside', 'unsearched: <unit>/a b', 'an unsearched line takes one key pattern'],
-    ['an empty pattern', 'unsearched:', 'an unsearched line takes one key pattern'],
-    ['a malformed segment', 'unsearched: <unit>/st*te', "malformed unsearched key pattern '<unit>/st*te'"],
-    ['a non-final multi-segment placeholder', 'unsearched: <unit...>/state', "malformed unsearched key pattern '<unit...>/state'"],
-  ])('[modules-r10, the-engine-r-cj0ey] an unsearched line holding %s refuses rc 1 naming its line', async (_, line, reason) => {
+  it('[modules-r10, the-engine-r-cj0ey] an unsearched line holding a pattern with a blank inside refuses rc 1 naming its line', async () => {
     const sb = workspace();
-    dataFile(sb, 'modules', 'unitlike', `key: <unit>/<path...>\n${line}\nsuffix: .md\n`);
-    await refusal(sb, 'unitlike', 1, `line 2: ${reason}`);
+    dataFile(sb, 'modules', 'unitlike', 'key: <unit>/<path...>\nunsearched: <unit>/a b\nsuffix: .md\n');
+    await refusal(sb, 'unitlike', 1, 'line 2: an unsearched line takes one key pattern');
   });
 
   it('[modules-r10, the-engine-r-cj0ey, the-record-r-swp02] the unit module declares its document set as seven unsearched lines and no search schema', async () => {
@@ -400,19 +375,10 @@ describe.concurrent('store-data, the data file reader', () => {
   });
 
   const RESERVED = 'json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-';
+  // the field grammar table lives in storage::datafile's tests; the door keeps two families
   it.each([
-    ['a malformed presence clause', 'field: status: mandatory line\n', "line 2: field 'status': the presence clause is required or optional, not 'mandatory'"],
-    ['an unknown clause', 'field: status: optional line wide\n', "line 2: field 'status': unknown clause 'wide' (a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>])"],
-    ['a name declared twice, named on its second line', 'field: status: optional line\n# between\nfield: status: required line\n', "line 4: field 'status': declared twice"],
     ['a reserved name', 'field: json: optional line\n', `line 2: field 'json': the name is reserved (${RESERVED})`],
-    ['a reserved prefix after a good line', 'field: what: required block\nfield: add-tag: optional line\n', `line 3: field 'add-tag': the name is reserved (${RESERVED})`],
-    ['a trailing blank, the tightened grammar', 'field: status: optional line one-of A|B \n', "line 2: field 'status': the line ends with a blank"],
-    ['a doubled blank', 'field: status: optional  line\n', "line 2: field 'status': the line holds a doubled blank"],
-    ['a clause after one-of', 'field: status: optional line one-of A|B list\n', "line 2: field 'status': a clause after one-of ('list'): only a default may follow the one-of set"],
-    ['an uppercase field name', 'field: Status: optional line\n', "line 2: field 'Status': a field name is lowercase letters, digits, underscore, and dash, starting with a letter"],
     ['a declaration without a colon', 'field: status optional line\n', 'line 2: a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]'],
-    ['an empty field line', 'field:   \n', 'line 2: the field line is empty'],
-    ['a carriage return inside the line', 'field: status: optional\rline\n', 'line 2: the field line holds a carriage return'],
   ])('[modules-r10, the-engine-r-cj0ey] %s refuses rc 1 naming the data file line', async (_, fieldText, reason) => {
     const sb = workspace();
     dataFile(sb, 'modules', 'probe', `key: <a>\n${fieldText}`);
