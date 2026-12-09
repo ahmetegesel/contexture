@@ -602,8 +602,14 @@ mod tests {
             "unknown field 'bogus' in the data file"
         );
         assert_eq!(refused(": x\n"), "unknown field '' in the data file");
-        assert_eq!(refused("key: <a>\nformat: text\nformat: json\n"), "duplicate field 'format' in the data file");
-        assert_eq!(refused("key: <a>\nsearch: documents\nformat: text\ndocument: <a> b c -\n"), "the document-set search form takes no format or fields");
+        assert_eq!(
+            refused("key: <a>\nformat: text\nformat: json\n"),
+            "duplicate field 'format' in the data file"
+        );
+        assert_eq!(
+            refused("key: <a>\nsearch: documents\nformat: text\ndocument: <a> b c -\n"),
+            "the document-set search form takes no format or fields"
+        );
         assert_eq!(refused("key: <a...>/<b>\n"), "malformed key pattern '<a...>/<b>' (a <name> placeholder per slash-separated segment, the last optionally <name...>)");
         assert_eq!(refused("key: <a>\ndocument: a b c\n"), "line 2: a document rule takes the key pattern, the section, the entity type, and the head marker (or -)");
         assert_eq!(

@@ -588,7 +588,8 @@ mod tests {
                 String::from_utf8(tail).unwrap()
             )
         };
-        let line = |why: &str| format!("driver-resolver: ERROR: driver 'w' {why} (ERR_DRIVER_PROTOCOL)\n");
+        let line =
+            |why: &str| format!("driver-resolver: ERROR: driver 'w' {why} (ERR_DRIVER_PROTOCOL)\n");
         for (card, why) in [
             (
                 format!(r#"{{"contract":"4","store":[],{EXACT}}}"#),
@@ -666,6 +667,10 @@ mod tests {
             assert_eq!(refused_card(&card), line(why), "{card}");
         }
         // a complete card passes
-        assert!(verify_card(format!(r#"{{"contract":"4","store":[{SIX}],{EXACT}}}"#).as_bytes(), b"w").is_ok());
+        assert!(verify_card(
+            format!(r#"{{"contract":"4","store":[{SIX}],{EXACT}}}"#).as_bytes(),
+            b"w"
+        )
+        .is_ok());
     }
 }
