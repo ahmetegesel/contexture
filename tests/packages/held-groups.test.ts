@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
@@ -70,10 +69,12 @@ describe.concurrent('held children in a process group of their own', () => {
     const p = newPkg(sb, 'pkg-pipe');
     addModule(p, 'pipe');
     writeManifest(p);
-    const child = spawn(CTX, ['extension', 'install', p], { cwd: sb, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' }, stdio: ['ignore', 'pipe', 'ignore'] });
-    child.stdout.destroy();
-    const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((done) => child.on('exit', (c, s) => done([c, s])));
-    expect([code, signal]).toEqual([null, 'SIGPIPE']);
+    // the harness's tracked launch, never a raw spawn: the child joins the sweep, carries the
+    // execution bound, and leaves no group behind on a timeout; rc 141 is 128 + SIGPIPE
+    const run = launch(CTX, ['extension', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
+    run.child.stdout?.destroy();
+    const r = await run.result;
+    expect(r.code).toBe(141);
     expect(existsSync(recordPath(sb, 'pkg-pipe'))).toBe(false);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.'))).toEqual([]);
   });

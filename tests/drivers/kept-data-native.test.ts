@@ -7,7 +7,7 @@ import { fileKey } from '../support/keys';
 import { holdMove } from '../support/locks';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { DRIVERS, stage } from '../support/stage';
+import { stage } from '../support/stage';
 import { type Action, batchPayload, listAnswer } from '../support/store';
 import { put } from '../support/tree';
 import { answer, refused } from '../support/wire';
@@ -82,6 +82,3 @@ describe.concurrent('store-data: the kept data tier', () => {
   });
 
 });
-
-for (const driver of DRIVERS) {
-}

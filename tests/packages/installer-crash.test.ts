@@ -5,7 +5,7 @@ import { beforeAll, expect } from 'vitest';
 import { exec, launch, type Launched, type Run } from '../support/exec';
 import { addFile, extPath, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { ROOT_USER } from '../support/plants';
-import { killGroupIfOurs } from '../support/procs';
+import { killGroupIfOurs, ours } from '../support/procs';
 import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
@@ -161,9 +161,13 @@ const points = (kind: 'install' | 'upgrade' | 'uninstall'): Point[] => [
 ];
 
 // a watcher process that kills the run's process group at its point, polling with the shell's
-// own test so the kill never waits on the test's event loop; spawned before the test awaits
+// own test so the kill never waits on the test's event loop; spawned before the test awaits.
+// The group is stopped first: the condition (a stage or plan file) proves the run is inside its
+// stage, and the stop keeps it there, so the kill cannot land after the stage was removed. The
+// floor below then counts only the points whose stage existed at the kill by construction.
 const watcher = (script: string, args: string[]): ChildProcess => spawn('/bin/sh', ['-c', script, 'sh', ...args], { stdio: 'ignore' });
-const KILL = killGroupIfOurs('$2');
+const FREEZE = `${ours('$2')} && kill -s STOP -- "-$2"`;
+const KILL = `${FREEZE}; ${killGroupIfOurs('$2')}`;
 // the point's delay, in hundredths of a second (the matrix names milliseconds 0, 2, 6, and 8)
 const pause = (delay: number | undefined): string => (delay === undefined || delay === 0 ? '' : `sleep "0.0${String(delay).padStart(2, '0')}"; `);
 const whenPlan = (stageDir: string, delay: number, pgid: number): ChildProcess =>
@@ -309,6 +313,13 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
       expect(after, 'the completed run moved nothing').not.toBe(world(before));
       const landings: Landing[] = [];
       let settled = 0;
+      let inside = 0;
+      // the construction: the no-delay stage and plan points wait on a file inside the stage and
+      // stop the group before the kill, so the stage existed at the kill; every one must leave a
+      // note for the next run to settle. A delayed point can land after the run finished (code
+      // 0) and is not part of the floor; the loop still checks its next run when a stage remains.
+      const constructedAt = (at: Point): boolean => ('stage' in at && at.stage === 0) || ('plan' in at && at.plan === 0);
+      const constructed = points(scenario.kind).filter(constructedAt).length;
       for (const at of points(scenario.kind)) {
         const sb = fresh(before);
         const l = await killAt(sb, scenario.kill(sb), at);
@@ -320,6 +331,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
         if (l.stage !== undefined) {
           expect(`${next.stdout}${next.stderr}`, `the settle named nothing after a kill at ${l.at}`).toMatch(/settled the dead run|swept the stage a dead run/);
           settled += 1;
+          if (constructedAt(at)) inside += 1;
         }
         expect(stages(sb), `a stage is left after ${l.at}`).toEqual([]);
         expect(scratch(sb), `a scratch is left after ${l.at}`).toEqual([]);
@@ -329,7 +341,8 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
         if (scenario.keys.length === 0) expect(keys, `the module data at ${l.at}`).toBe('');
         else expect(keys, `the module data at ${l.at}`).not.toBe('');
       }
-          expect(settled, `kills that left a note to settle: ${JSON.stringify(landings)}`).toBeGreaterThanOrEqual(5);
+      expect(inside, `the constructed stage and plan points: ${JSON.stringify(landings)}`).toBe(constructed);
+      expect(settled).toBeGreaterThanOrEqual(constructed);
     });
   }
 

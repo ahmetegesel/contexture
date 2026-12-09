@@ -7,6 +7,7 @@ import { exec } from '../support/exec';
 import { fileKey } from '../support/keys';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 
 
 const STORE_DATA = join(ROOT, 'base/.contexture/storage/scripts/store-data');
@@ -403,5 +404,31 @@ describe.concurrent('store-data, the data file reader', () => {
     dataFile(sb, 'modules', 'good', `key: <a>\nfield: ${STATUS}\n`);
     const r = await listing(sb);
     expect([r.code, r.stdout, r.stderr]).toEqual([1, 'docs\tdocs\ngood\tgood\n', "store-data: namespace 'probe': line 2: field 'status': the presence clause is required or optional, not 'bogus'\n"]);
+  });
+
+  // folded from the one-case store-data file: it is the only case that reads the install
+  // record's modes, so it keeps its title and rule ids and takes a per-case skip on Windows
+  const modes = caseSkip(CASE_SKIP_REASONS.modes);
+  modes.it('[modules-r10, the-engine-r-cj0ey] an install record area or record that exists but cannot be read refuses an extension module rc 2 naming no path, the listing leaving it out with one line and exiting 1, while a workspace module still answers', async () => {
+    const sb = workspace();
+    dataFile(sb, 'modules', 'wsmod', 'key: <a>\n');
+    record(sb, 'docs-pro', 'module docs docs\n');
+    const state = join(sb, '.contexture/extensions/.state');
+    const line = "store-data: the install record area cannot be read, so the storage root of namespace 'docs' is unknown\n";
+    chmodSync(state, 0o000);
+    try {
+      expect(await storeData(sb, 'docs')).toMatchObject({ code: 2, stdout: '', stderr: line });
+      expect((await answerLines(sb, 'wsmod')).slice(0, 2)).toEqual(['wsmod', 'wsmod']);
+      const list = await listing(sb);
+      expect([list.code, list.stdout, list.stderr]).toEqual([1, 'wsmod\twsmod\n', `store-data: namespace 'docs': ${line.slice('store-data: '.length)}`]);
+    } finally {
+      chmodSync(state, 0o755);
+    }
+    chmodSync(join(state, 'docs-pro.files'), 0o000);
+    try {
+      expect(await storeData(sb, 'docs')).toMatchObject({ code: 2, stdout: '', stderr: line });
+    } finally {
+      chmodSync(join(state, 'docs-pro.files'), 0o644);
+    }
   });
 });
