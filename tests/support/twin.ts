@@ -46,7 +46,10 @@ export function twinPkg(sb: string, o: TwinOptions = {}): string {
   put(join(part, 'place'), `.contexture/${root}\n`);
   put(join(part, 'backup-name'), 'store\n');
   if (o.scanFlip) put(join(part, 'scan-flip'), `${o.scanFlip}\n`);
+  // the fixture's own config schema is not inherited: a twin declares one only when o.config
+  // gives it, as the retired shell twin did, so a config-less twin stays expressible
   if (o.config) put(join(part, 'config'), o.config);
+  else rmSync(join(part, 'config'), { force: true });
   if (o.probe) put(join(p, 'hooks/probe'), `#!/bin/sh\n${o.probe}\n`, 0o755);
   const parts = [`# part: driver storage/drivers/${driver}`];
   if (o.probe) parts.push('# probe: hooks/probe');

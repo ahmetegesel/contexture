@@ -357,7 +357,9 @@ pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
         }
     }
     let o = q(&[
-        b"{\"driver\":\"fixture\",\"health\":\"",
+        b"{\"driver\":\"",
+        &esc(&d.name),
+        b"\",\"health\":\"",
         health,
         b"\",\"detail\":\"",
         &detail,

@@ -24,8 +24,9 @@ export const MARKERS: Record<PosixKind, readonly RegExp[]> = {
     /\bstage\s*\(\s*['"]fixture['"]/,
     /['"]driver['"][\s\S]{0,200}?#!\s*\/bin\/sh\b/,
   ],
-  // a mode written or changed: an executable fixture, a read-only plant, a preserved mode
-  modes: [/\b0o[0-7]{3}\b/, /\bchmodSync\s*\(/, /\bchmod\s/],
+  // a mode written or changed, or asserted through the shared helper: an executable fixture, a
+  // read-only plant, a preserved mode, and isExec's stat mode read (the helper-mediated reach)
+  modes: [/\b0o[0-7]{3}\b/, /\bchmodSync\s*\(/, /\bchmod\s/, /\bisExec\s*\(/],
   // a signal to a process or a group, and the tests that name one, SIGPIPE included
   signals: [/\bprocess\.kill\s*\(/, /\bSIG(TERM|KILL|INT|HUP|QUIT|PIPE)\b/, /\bgroup:\s*true\b/, /\.signal\s*\(/],
   // the shell and engine signal exit tiers, 141 (SIGPIPE) among them

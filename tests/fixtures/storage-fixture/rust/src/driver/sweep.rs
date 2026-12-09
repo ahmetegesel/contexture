@@ -644,7 +644,9 @@ pub(crate) fn leftovers(d: &mut Drv, ns: &[u8]) -> i32 {
             .json;
     }
     let o = q(&[
-        b"{\"driver\":\"fixture\",\"namespace\":\"",
+        b"{\"driver\":\"",
+        &esc(&d.name),
+        b"\",\"namespace\":\"",
         &esc(&d.sd.ns),
         b"\",\"root\":",
         &r.json,
@@ -1105,7 +1107,9 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         q(&[b"\"", &stamp, b"\""])
     };
     let o = q(&[
-        b"{\"driver\":\"fixture\",\"namespace\":\"",
+        b"{\"driver\":\"",
+        &esc(&d.name),
+        b"\",\"namespace\":\"",
         &esc(&d.sd.ns),
         b"\",\"mode\":\"",
         mode,

@@ -1,12 +1,18 @@
-import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { CTX, ctx } from '../support/ctx';
 import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { extPath, fixtureCopy, isExec, out, recordText, writeManifest } from '../support/packages';
+import { posixOnly } from '../support/posix';
 import { FIXTURE_PACKAGE, stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
+import { twinPkg } from '../support/twin';
+
+// the fixture's cases assert the mode bits an installed program carries and run the installed
+// part by its extensionless path, so the file is POSIX-only on the hosted Windows rows
+const { describe, it } = posixOnly('modes');
 
 
 const SLOW = { timeout: 1_200_000 };
@@ -124,5 +130,24 @@ describe('the fixture driver extension moves the record through the driver exten
     expect(cap).toContain('"driver":"fixture"');
     expect(cap).toContain('"version":"4.0.0"');
     expect(cap).toContain('"contract":"4"');
+  });
+
+  it('[the-engine-r17] a part copied under another name answers that name in health, leftovers, and sweep, never the fixture name', async () => {
+    const sb = stage('posix', 'fixture-name');
+    const part = join(sb, '.contexture/extensions/storage/drivers/candidate');
+    cpSync(PART, part, { recursive: true });
+    const answer = async (args: readonly string[]): Promise<{ driver: string }> =>
+      JSON.parse((await exec(join(part, 'driver'), args, { cwd: sb, env: { CTX_ROOT: sb } })).stdout);
+    expect((await answer(['storage.health', 'unit'])).driver).toBe('candidate');
+    expect((await answer(['storage.leftovers', 'unit'])).driver).toBe('candidate');
+    expect((await answer(['storage.sweep', 'unit', '--dry-run'])).driver).toBe('candidate');
+  });
+
+  it('[the-engine-r22] the twin helper inherits no config schema: a twin declares one only when the case gives it', () => {
+    const sb = stage('posix', 'twin-config');
+    const bare = twinPkg(sb, { name: 'bare-drv', driver: 'baredrv' });
+    const configured = twinPkg(sb, { name: 'cfg-drv', driver: 'cfgdrv', config: 'limit: optional integer min 1 default 5\n' });
+    expect(existsSync(join(bare, '.contexture/extensions/storage/drivers/baredrv/config'))).toBe(false);
+    expect(existsSync(join(configured, '.contexture/extensions/storage/drivers/cfgdrv/config'))).toBe(true);
   });
 });

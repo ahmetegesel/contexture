@@ -27,7 +27,7 @@ const plants = (dir: string): string => {
 // exit each read red with no covering reason; the clean twins cover them whole-file and per case
 const widenedPlants = (dir: string): string => {
   const fixtures = join(ROOT, 'tests/governance/posix-plants');
-  for (const name of ['sh-card', 'sh-card-clean', 'fixture-stage', 'fixture-stage-clean', 'case-skip-clean', 'case-skip-wrong', 'sigpipe', 'sigpipe-clean', `exit-${EXIT}`, `exit-${EXIT}-clean`]) {
+  for (const name of ['sh-card', 'sh-card-clean', 'fixture-stage', 'fixture-stage-clean', 'case-skip-clean', 'case-skip-wrong', 'sigpipe', 'sigpipe-clean', `exit-${EXIT}`, `exit-${EXIT}-clean`, 'helper-mediated', 'helper-mediated-clean']) {
     put(join(dir, `tests/planted/${name}.test.ts`), readFileSync(join(fixtures, `${name}.txt`)));
   }
   return dir;
@@ -93,6 +93,7 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
       'tests/planted/case-skip-wrong.test.ts: POSIX-only (sh) without a covering reason',
       `tests/planted/exit-${EXIT}.test.ts: POSIX-only (exits) without a covering reason`,
       'tests/planted/fixture-stage.test.ts: POSIX-only (sh) without a covering reason',
+      'tests/planted/helper-mediated.test.ts: POSIX-only (modes) without a covering reason',
       'tests/planted/sh-card.test.ts: POSIX-only (sh) without a covering reason',
       'tests/planted/sigpipe.test.ts: POSIX-only (signals) without a covering reason',
     ].sort());
@@ -103,6 +104,7 @@ describe.concurrent('the POSIX-only census: every POSIX-only test source names i
       ['case-skip-clean', ['sh']],
       ['sigpipe-clean', ['signals']],
       [`exit-${EXIT}-clean`, ['exits']],
+      ['helper-mediated-clean', ['modes']],
     ] as const) {
       expect(row(name)?.kinds, name).toEqual(kinds);
       expect(row(name)?.reasons, name).toEqual(kinds);

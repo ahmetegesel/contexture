@@ -1,0 +1,10 @@
+import { expect } from 'vitest';
+import { isExec } from '../support/packages';
+import { posixOnly } from '../support/posix';
+const { describe, it } = posixOnly('modes');
+
+describe('an installed mode', () => {
+  it('reads it through the helper', () => {
+    expect(isExec('driver')).toBe(true);
+  });
+});

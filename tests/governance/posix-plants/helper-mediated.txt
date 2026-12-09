@@ -1,0 +1,8 @@
+import { describe, expect, it } from 'vitest';
+import { isExec } from '../support/packages';
+
+describe('an installed mode', () => {
+  it('reads it through the helper', () => {
+    expect(isExec('driver')).toBe(true);
+  });
+});
