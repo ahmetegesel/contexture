@@ -25,7 +25,7 @@ const HEALTH_ABSENT = {
 
 async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise<{ driver: string; health: string; detail: string; store: string }> {
   const a = answer(await s.op('storage.health', [namespace]), 'storage.health');
-  expect(a.detail, 'a health detail names no folder').not.toContain('/');
+  expect(a.detail, 'a health detail names no folder').not.toMatch(/[\\/]/);
   return a;
 }
 

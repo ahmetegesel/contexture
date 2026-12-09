@@ -10,10 +10,14 @@ import { sandbox } from './sandbox';
 // case on an external driver through the resolver
 export type Driver = 'posix' | 'fixture';
 const ALL: readonly Driver[] = ['posix', 'fixture'];
-// a Windows host selects posix alone even without the leg's env: the full fixture matrix's 542
-// executions do not fit the Windows shard cost, so the hosted rows prove the store contract on
-// the native posix driver and the fixture's own binary through its small case. An explicit
-// VITEST_DRIVERS wins, and PRERELEASE keeps every driver as the release gate does.
+// a Windows host selects posix alone even without the leg's env: the full fixture matrix's 553
+// executions across projects (542 in the drivers project, 383 skips plus 159 parameter rows, and
+// 11 helper skips outside it; an audit estimate, not a measured Windows run) do not fit the
+// Windows shard cost, so the hosted rows prove the store contract on the native posix driver and
+// the fixture's own binary through its small case. An explicit VITEST_DRIVERS wins, and
+// PRERELEASE keeps every driver as the release gate does. The fixture crate's own 12 cargo tests
+// are a manual run, not a routine gate: the local two-driver matrix and the hosted case are the
+// suite's proof.
 const DEFAULT = process.platform === 'win32' ? 'posix' : ALL.join(',');
 const SELECTED = PRERELEASE ? ALL.join(',') : (process.env.VITEST_DRIVERS ?? DEFAULT);
 export const DRIVERS: readonly Driver[] = ALL.filter((d) => SELECTED.split(',').includes(d));
@@ -61,7 +65,8 @@ export function stage(driver: Driver = 'posix', label = 'stage'): string {
   return sb;
 }
 
-// stageFixture: the fixture driver's stage under a named helper, so a cross-platform case can
-// stage it without the POSIX census reading the retired shell marker a direct stage('fixture')
-// call still matches. The fixture is a Rust binary now; the hosted-row case stages it here.
+// stageFixture: the fixture driver's stage under a named helper, so the unmarked hosted-row
+// case does not read as the fixture matrix's modes and signals marker (the census maps a direct
+// stage('fixture') call and fixtureOnly to those kinds). The fixture is a Rust binary now; the
+// hosted-row case stages it here.
 export const stageFixture = (label = 'stage'): string => stage('fixture', label);

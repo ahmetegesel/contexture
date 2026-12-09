@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { placeFixture } from '../support/fixture';
+import { FIXTURE_NAMES, placeFixture } from '../support/fixture';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put } from '../support/tree';
@@ -20,9 +20,9 @@ describe('the fixture part places into a fresh tree', () => {
     mkdirSync(part, { recursive: true });
     expect(() => copyFileSync(file, join(part, 'hooks/prepare.placing'))).toThrow();
     placeFixture(part, file);
-    expect(existsSync(join(part, 'driver'))).toBe(true);
-    for (const name of ['prepare', 'finish', 'cleanup']) {
-      expect(existsSync(join(part, 'hooks', name)), name).toBe(true);
+    expect(existsSync(join(part, FIXTURE_NAMES[0]!))).toBe(true);
+    for (const name of FIXTURE_NAMES.slice(1)) {
+      expect(existsSync(join(part, name)), name).toBe(true);
     }
   });
 

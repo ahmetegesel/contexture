@@ -163,8 +163,9 @@ describe('the storage path starts no sh or awk', { concurrent: true }, () => {
 describe('declarations and configuration read LF and CRLF alike, and the native code writes LF', { concurrent: true }, () => {
   const NOTES = '# notes\nkey: <a>/<b>\nsuffix: .md\nroot: .contexture/notes\ndocument: <a>/<b> body body -\nfield: title: required line\n';
 
-  // returned from the storage-matrix split: the workspace configuration names the fixture shell
-  // driver, a POSIX sh driver Windows cannot start, so the cases run where that driver does
+  // returned from the storage-matrix split: the workspace configuration names the fixture
+  // driver, the suite's Rust copy of the posix driver; the file stays POSIX-marked for its mode
+  // and signal plants
   it.each([
     ['config', 'storage.driver: fixture\n'],
     ['config', '# the store\nsession.storage.driver: fixture\n'],

@@ -81,11 +81,12 @@ function skipped<T extends object>(target: T, skippedTarget: T, kinds: readonly 
 }
 
 // fixtureOnly: the driver matrix's second driver is the storage core's posix implementation
-// carried as the suite's Rust fixture, and its cases need POSIX file modes and signals, so the
-// Windows leg selects posix alone (VITEST_DRIVERS=posix). The census reads this marker as those
-// two kinds, never as a shell: the fixture driver is a Rust binary. A selected fixture is the
-// real describe and it with titles unchanged; an unselected one skips every declaration and
-// every generated title, naming the reason.
+// carried as the suite's Rust fixture. Its four unmarked cases run on the hosted row; the full
+// matrix stays on the local POSIX run by shard cost, so the Windows leg selects posix alone
+// (VITEST_DRIVERS=posix). The census counts this marker under the modes and signals classes
+// (the matrix it skips), never as a shell: the fixture driver is a Rust binary. A selected
+// fixture is the real describe and it with titles unchanged; an unselected one skips every
+// declaration and every generated title, naming the reason.
 export function fixtureOnly(selected: boolean, reason: string): { describe: typeof describe; it: typeof it } {
   if (reason.trim() === '') throw new Error('fixtureOnly names the fixture driver reason');
   if (selected) return { describe, it };

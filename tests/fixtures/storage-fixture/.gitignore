@@ -1,5 +1,7 @@
-# the driver part's built binaries: the suite setup builds and places them
+# the driver part's built binaries: the suite setup builds and places them. The driver carries
+# the host suffix the resolver's placed() appends; the hooks keep the engine's exact names.
 .contexture/extensions/storage/drivers/fixture/driver
+.contexture/extensions/storage/drivers/fixture/driver.exe
 .contexture/extensions/storage/drivers/fixture/hooks/prepare
 .contexture/extensions/storage/drivers/fixture/hooks/finish
 .contexture/extensions/storage/drivers/fixture/hooks/cleanup

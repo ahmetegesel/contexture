@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { FIXTURE_PLACE, RECORD_ROOT } from '../support/drawer';
 import { driverOp } from '../support/driver';
+import { FIXTURE_NAMES, fixtureNames } from '../support/fixture';
 import { stageFixture } from '../support/stage';
 import { listAnswer, store } from '../support/store';
 import { seam } from '../support/twin';
@@ -17,9 +18,14 @@ import { answer, refused } from '../support/wire';
 const PART = '.contexture/extensions/storage/drivers/fixture';
 
 describe('the Rust fixture driver on the hosted rows', () => {
+  it('[plugins-r9] names the driver with the host suffix the resolver appends and the hooks exactly', () => {
+    expect(fixtureNames('win32')).toEqual(['driver.exe', 'hooks/prepare', 'hooks/finish', 'hooks/cleanup']);
+    expect(fixtureNames('darwin')).toEqual(['driver', 'hooks/prepare', 'hooks/finish', 'hooks/cleanup']);
+  });
+
   it('[plugins-r9, the-engine-r23] the staged part holds the built binary and its three hooks, and the binary answers its card', async () => {
     const sb = stageFixture('fixture-hosted');
-    const files = ['driver', 'hooks/prepare', 'hooks/finish', 'hooks/cleanup'].map((f) => join(sb, PART, f));
+    const files = FIXTURE_NAMES.map((f) => join(sb, PART, f));
     for (const f of files) expect(existsSync(f), f).toBe(true);
     const binary = readFileSync(files[0]!);
     for (const f of files.slice(1)) expect(readFileSync(f).equals(binary), f).toBe(true);

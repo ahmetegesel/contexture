@@ -141,8 +141,9 @@ describe('the storage moving freeze at the dispatch, over a recording driver', {
   });
 });
 
-// returned from the storage-matrix split: every block seeds and moves through the fixture shell
-// driver, a POSIX sh driver Windows cannot start, so it runs where that driver does
+// returned from the storage-matrix split: every block seeds and moves through the fixture
+// driver, the suite's Rust copy of the posix driver; the file stays POSIX-marked for its signal
+// and mode plants
 describe('the move\'s own writes between two drivers', { concurrent: true }, () => {
   for (const [source, target] of [['posix', 'fixture'], ['fixture', 'posix']] as const) {
     describe(`${source} to ${target}`, { concurrent: true }, () => {

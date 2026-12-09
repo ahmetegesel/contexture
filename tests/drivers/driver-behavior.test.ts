@@ -80,8 +80,8 @@ describe('the driver behavior test: a candidate the same as posix', () => {
     expect(treeState(scratch(sb))).toBe(before);
   });
 
-  // the fixture is a shell driver, so its 100 steps take what the load gives its shells; the
-  // run's own timeout bounds a hang
+  // the fixture is the suite's Rust driver, so its 100 steps cost one spawn each; the run's own
+  // timeout bounds a hang
   it('[the-engine-r-bhv01] the fixture driver part, carrying its own storage core helpers, reads same', async () => {
     const sb = stage('posix', 'behavior-fixture');
     const before = treeState(scratch(sb));
