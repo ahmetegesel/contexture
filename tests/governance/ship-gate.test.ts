@@ -20,19 +20,52 @@ const naming = (files: readonly string[], body: (f: string) => string): string[]
 
 // the three extension crates are their own Cargo workspaces, outside the base workspace the release
 // gate's first cargo test builds: test:extensions is their one routine invocation and
-// test:prerelease chains it, so a silent drop of a crate or of the chain reads red here
+// test:prerelease chains it, so a silent drop of a crate, a weakened flag or a moved chain reads red
 const EXTENSION_CRATES = ['ast-doc-graph', 'docs-discipline', 'toolchain-filters'] as const;
+const BASE_COMMAND = 'cargo test --locked --manifest-path ../base/Cargo.toml';
+const VITEST_COMMAND = 'VITEST_PRERELEASE=1 vitest run';
+const extensionCommand = (name: string): string =>
+  `cargo test --locked --manifest-path ../extensions/${name}/rust/Cargo.toml`;
 const scripts = (): Record<string, string> => JSON.parse(read('tests/package.json')).scripts;
 const extensionScript = (): string => scripts()['test:extensions'] ?? '';
-const namedCrates = (script: string): string[] =>
-  EXTENSION_CRATES.filter((n) => script.includes(`extensions/${n}/rust/Cargo.toml`));
+const commands = (script: string): string[] => script.split('&&').map((c) => c.trim());
+// the exact commands in exact order: a --no-run, a --list, an added flag, a fallback or a missing
+// crate changes a segment and reads a problem, so the pin accepts no form but the one measured
+const extensionProblems = (script: string): string[] => {
+  const got = commands(script);
+  const want = EXTENSION_CRATES.map(extensionCommand);
+  const problems: string[] = [];
+  if (script.includes('||')) problems.push('a fallback joins the chain');
+  if (got.length !== want.length) problems.push(`read ${got.length} commands, want ${want.length}`);
+  want.forEach((c, i) => {
+    if (got[i] !== c) problems.push(`command ${i + 1} reads: ${got[i] ?? 'missing'}`);
+  });
+  return problems;
+};
+const chainProblems = (script: string): string[] => {
+  const got = commands(script);
+  const want = [BASE_COMMAND, 'bun run test:extensions', VITEST_COMMAND];
+  const problems: string[] = [];
+  if (script.includes('||')) problems.push('a fallback joins the chain');
+  if (got.length !== want.length) problems.push(`read ${got.length} commands, want ${want.length}`);
+  want.forEach((c, i) => {
+    if (got[i] !== c) problems.push(`command ${i + 1} reads: ${got[i] ?? 'missing'}`);
+  });
+  return problems;
+};
 const unaccountedCrates = (script: string): string[] =>
   EXTENSION_CRATES.filter((n) => !script.includes(`extensions/${n}/rust/Cargo.toml`));
+// the floor reads the crate's sources alone: a build output under target/ or dist/ never counts,
+// and an #[ignore] site never counts as a run test
+const BUILD = /(^|[\\/])(target|dist)([\\/]|$)/;
+const buildOutput = (p: string): boolean => BUILD.test(p);
 const testSites = (body: string): number => (body.match(/#\[test\]/g) ?? []).length;
+const ignoredSites = (body: string): number => (body.match(/#\[ignore\b/g) ?? []).length;
+const runTestSites = (body: string): number => Math.max(0, testSites(body) - ignoredSites(body));
 const crateTestSites = (name: string): number =>
-  walk(join(ROOT, `extensions/${name}/rust`))
+  walk(join(ROOT, `extensions/${name}/rust`), buildOutput)
     .filter((p) => p.endsWith('.rs'))
-    .reduce((n, p) => n + testSites(text(p)), 0);
+    .reduce((n, p) => n + runTestSites(text(p)), 0);
 
 describe.concurrent('the ship-gate lines live on their declared surfaces', () => {
   it('tests/README.md carries the release command as the ship gate', () => {
@@ -64,22 +97,32 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(existsSync(join(ROOT, '.github/workflows/release.yml'))).toBe(true);
   });
 
-  it('the release gate runs the three extension crates Rust tests', () => {
-    const script = extensionScript();
-    expect(namedCrates(script)).toEqual([...EXTENSION_CRATES]);
-    expect(script.match(/cargo test --locked --manifest-path/g)).toHaveLength(3);
-    expect(scripts()['test:prerelease']).toContain('bun run test:extensions');
+  it('the release gate runs the three extension crates Rust tests in order with no weakened flag', () => {
+    expect(extensionProblems(extensionScript())).toEqual([]);
+    expect(chainProblems(scripts()['test:prerelease'] ?? '')).toEqual([]);
   });
 
-  it('the three extension crates keep their test floors, 165 and 117 and 1', () => {
+  it('the three extension crates keep their run test floors, 165 and 117 and 1', () => {
     expect(crateTestSites('ast-doc-graph')).toBeGreaterThanOrEqual(165);
     expect(crateTestSites('docs-discipline')).toBeGreaterThanOrEqual(117);
     expect(crateTestSites('toolchain-filters')).toBeGreaterThanOrEqual(1);
   });
 
-  it('null check: a script missing a crate reads unaccounted and a body without the attribute reads zero', () => {
+  it('null check: a missing crate, a weakened command, a build output or an ignored test never lifts the floor', () => {
     expect(unaccountedCrates('cargo test --manifest-path ../extensions/ast-doc-graph/rust/Cargo.toml')).toEqual(['docs-discipline', 'toolchain-filters']);
     expect(testSites('#[cfg(test)]\nmod tests {}')).toBe(0);
+    const want = EXTENSION_CRATES.map(extensionCommand);
+    expect(extensionProblems(want.join(' && '))).toEqual([]);
+    expect(extensionProblems(`${want[0]} --no-run && ${want.slice(1).join(' && ')}`)).not.toEqual([]);
+    expect(extensionProblems(`${want[0]} --list && ${want.slice(1).join(' && ')}`)).not.toEqual([]);
+    expect(extensionProblems(`${want.join(' && ')} || true`)).not.toEqual([]);
+    expect(extensionProblems([...want].reverse().join(' && '))).not.toEqual([]);
+    const chain = [BASE_COMMAND, 'bun run test:extensions', VITEST_COMMAND];
+    expect(chainProblems(chain.join(' && '))).toEqual([]);
+    expect(chainProblems([VITEST_COMMAND, 'bun run test:extensions', BASE_COMMAND].join(' && '))).not.toEqual([]);
+    expect(buildOutput(join(ROOT, 'extensions/toolchain-filters/rust/target/debug/planted.rs'))).toBe(true);
+    expect(buildOutput(join(ROOT, 'extensions/toolchain-filters/rust/tests/pairs.rs'))).toBe(false);
+    expect(runTestSites('#[test]\nfn run() {}\n#[test]\n#[ignore]\nfn ignored() {}')).toBe(1);
   });
 
   it('the test-scope law names the hosted test legs as its one exception, informing and never a gate', () => {
