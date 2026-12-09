@@ -510,23 +510,8 @@ mod tests {
         assert_eq!(under(b"/a/b", b"config"), b"/a/b/config".to_vec());
     }
 
-    #[test]
-    fn the_walk_finds_the_nearest_drawer_and_stops_after_the_ceiling() {
-        let _env = Env::take();
-        let s = scratch("walk");
-        let dir = drawer(&s.0, b"", Some(b"record.format: 1\n"));
-        let deep = sub(&s.0, b"a/b/c");
-        assert_eq!(locate(&deep), Some(dir.clone()));
-
-        std::env::set_var("CTX_CEILING_DIRECTORIES", path_of(&q(&[&s.0, b"/a"])));
-        assert_eq!(locate(&deep), None);
-        assert_eq!(locate(&q(&[&s.0, b"/a"])), None);
-
-        let nested = drawer(&s.0, b"a", Some(b"record.format: 1\n"));
-        assert_eq!(locate(&deep), Some(nested.clone()));
-        assert_eq!(locate(&q(&[&s.0, b"/a"])), Some(nested));
-        assert_eq!(locate(&s.0), Some(dir));
-    }
+    // the nearest and ceiling walk is asserted through the shipped lookup by
+    // tests/engine/lookup-native; this crate keeps the drive-prefix and separator edges below.
 
     #[test]
     fn a_dot_contexture_without_the_configuration_is_no_drawer() {
