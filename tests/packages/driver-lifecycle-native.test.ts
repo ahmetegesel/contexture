@@ -58,21 +58,6 @@ async function waitFor(path: string, ms = 240_000): Promise<number> {
   throw new Error(`waitFor: ${path} never appeared`);
 }
 
-// behaviorSeams: the twin's driver read from the copy the behavior test makes under the
-// sandbox's scratch, where the fail-behavior seam refuses every call and slow-behavior holds one
-function behaviorSeams(p: string): string {
-  const drv = join(p, '.contexture/extensions/storage/drivers/twin/driver');
-  const seams = [
-    'case "$0" in */.contexture/tmp/*)',
-    '  w=${0%/.contexture/tmp/*}/.contexture',
-    '  [ ! -f "$w/twin-seams/fail-behavior" ] || exit 2',
-    '  if [ -f "$w/twin-seams/slow-behavior" ]; then echo $$ > "$w/tmp/twin-behavior.pid"; exec sleep 60; fi ;;',
-    'esac',
-  ].join('\n');
-  writeFileSync(drv, readFileSync(drv, 'utf8').replace('#!/bin/sh\n', () => `#!/bin/sh\n${seams}\n`));
-  return p;
-}
-
 // unchanged: the run that failed left the workspace as it found it: the fingerprint, no
 // freeze, no run folder
 async function unchanged(sb: string, before: string): Promise<void> {

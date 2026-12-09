@@ -1,10 +1,14 @@
 //! The fixture driver's install and uninstall hooks: prepare refuses a place a move cannot
 //! fill, finish backs up or deletes the old copy, and cleanup removes what a failed move made.
-//! The binary is invoked by the hook's file name, so each hook is a copy of it.
+//! The binary is invoked by the hook's file name, so each hook is a copy of it. The suite's
+//! twin helper adds the test seams, the notes of the CTX_ environment and the held steps.
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 use crate::driver::fixture_place;
-use ctx_storage::sys::q;
-use std::path::{Path, PathBuf};
+use crate::seam;
+use ctx_storage::sys::{os_bytes, q};
 
 /// The hook's one stderr line.
 fn say(msg: &[u8]) {
@@ -13,32 +17,16 @@ fn say(msg: &[u8]) {
 }
 
 fn workspace() -> PathBuf {
-    let root = std::env::var_os("CTX_ROOT");
-    if let Some(r) = root {
-        if !r.is_empty() {
-            return PathBuf::from(r);
-        }
-    }
-    let mut curr = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    loop {
-        if curr.join(".contexture").is_dir() {
-            return curr;
-        }
-        match curr.parent() {
-            Some(p) => curr = p.to_path_buf(),
-            None => return std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
-        }
-    }
+    PathBuf::from(String::from_utf8_lossy(&seam::workspace()).into_owned())
 }
 
-/// The place as a path under the workspace, its refusal line printed.
-fn place(ws: &Path, wrap: &[u8]) -> Option<PathBuf> {
-    let ws_b = ctx_storage::sys::os_bytes(ws.as_os_str());
-    match fixture_place(&ws_b) {
+/// The part's place as a path under the workspace, its refusal line printed.
+fn place(ws: &Path, part: &[u8], name: &[u8], wrap: &[u8]) -> Option<PathBuf> {
+    let ws_b = os_bytes(ws.as_os_str());
+    match fixture_place(&ws_b, part, name) {
         Ok(p) => Some(ws.join(Path::new(&String::from_utf8_lossy(&p).into_owned()))),
-        Err((_rc, _code, msg)) => {
+        Err((_rc, _code, _msg)) => {
             say(wrap);
-            let _ = msg;
             None
         }
     }
@@ -62,9 +50,29 @@ fn writable_dir(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_dir() && !m.permissions().readonly())
 }
 
-pub fn prepare() -> i32 {
+pub fn prepare(argv0: &OsStr) -> i32 {
     let ws = workspace();
-    let Some(p) = place(&ws, b"the configured place leaves the workspace: name a folder inside it with --driver-config=root=<folder>") else {
+    let part = seam::part_dir(argv0);
+    let name = seam::part_name(argv0);
+    seam::note_env(&seam::workspace(), "twin-prepare.env");
+    if seam::on(argv0, "prepare-refuse") {
+        say(b"the twin refuses to prepare");
+        return 1;
+    }
+    if seam::on(argv0, "slow-prepare") {
+        seam::hold(argv0, "twin-prepare.pid");
+        return 1;
+    }
+    if seam::on(argv0, "slow-prepare-child") {
+        seam::hold_child(&seam::workspace(), "twin-prepare-child.pid");
+        return 1;
+    }
+    let Some(p) = place(
+        &ws,
+        &part,
+        &name,
+        b"the configured place leaves the workspace: name a folder inside it with --driver-config=root=<folder>",
+    ) else {
         return 1;
     };
     if is_link(&p)
@@ -88,9 +96,11 @@ pub fn prepare() -> i32 {
     0
 }
 
-pub fn finish() -> i32 {
+pub fn finish(argv0: &OsStr) -> i32 {
     let direction = std::env::var_os("CTX_DRIVER_DIRECTION").unwrap_or_default();
-    match direction.to_string_lossy().as_ref() {
+    let direction = direction.to_string_lossy();
+    seam::note_env(&seam::workspace(), &format!("twin-finish.env.{direction}"));
+    match direction.as_ref() {
         "in" => return 0,
         "out" => {}
         _ => {
@@ -98,8 +108,19 @@ pub fn finish() -> i32 {
             return 2;
         }
     }
+    if seam::on(argv0, "finish-fail") {
+        say(b"the twin cannot finish");
+        return 2;
+    }
     let ws = workspace();
-    let Some(p) = place(&ws, b"the configured place leaves the workspace") else {
+    let part = seam::part_dir(argv0);
+    let name = seam::part_name(argv0);
+    let Some(p) = place(
+        &ws,
+        &part,
+        &name,
+        b"the configured place leaves the workspace",
+    ) else {
         return 2;
     };
     let ans = std::env::var_os("CTX_DRIVER_OLD_COPY").unwrap_or_default();
@@ -112,11 +133,16 @@ pub fn finish() -> i32 {
                 return 2;
             }
             if p.exists() || is_link(&p) {
-                let Some(name) = p.file_name() else {
+                let Some(name) = seam::backup_name(&part, &p) else {
                     say(b"the place cannot be moved into the backup");
                     return 2;
                 };
-                if std::fs::rename(&p, backup.join(name)).is_err() {
+                if std::fs::rename(
+                    &p,
+                    backup.join(Path::new(&String::from_utf8_lossy(&name).into_owned())),
+                )
+                .is_err()
+                {
                     say(b"the place cannot be moved into the backup");
                     return 2;
                 }
@@ -137,10 +163,17 @@ pub fn finish() -> i32 {
     0
 }
 
-pub fn cleanup() -> i32 {
+pub fn cleanup(argv0: &OsStr) -> i32 {
+    seam::note_env(&seam::workspace(), "twin-cleanup.env");
+    if seam::on(argv0, "slow-cleanup") {
+        seam::hold(argv0, "twin-cleanup.pid");
+        return 1;
+    }
     let ws = workspace();
-    let ws_b = ctx_storage::sys::os_bytes(ws.as_os_str());
-    let Ok(p) = fixture_place(&ws_b) else {
+    let part = seam::part_dir(argv0);
+    let name = seam::part_name(argv0);
+    let ws_b = os_bytes(ws.as_os_str());
+    let Ok(p) = fixture_place(&ws_b, &part, &name) else {
         return 0;
     };
     let p = ws.join(Path::new(&String::from_utf8_lossy(&p).into_owned()));

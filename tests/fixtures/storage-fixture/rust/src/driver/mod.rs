@@ -150,13 +150,17 @@ pub(crate) fn finish(code: i32) -> ! {
     std::process::exit(code)
 }
 
-/// The fixture's place: the configuration's storage.root, else .contexture/fixture, a
-/// relative folder inside the workspace with no dot or parent segment.
-pub(crate) fn fixture_place(ws: &[u8]) -> Result<Vec<u8>, (i32, &'static str, Vec<u8>)> {
+/// The fixture's place: the configuration's storage.root, else the part's `place` file, else
+/// .contexture/<name>, a relative folder inside the workspace with no dot or parent segment.
+pub(crate) fn fixture_place(
+    ws: &[u8],
+    part: &[u8],
+    name: &[u8],
+) -> Result<Vec<u8>, (i32, &'static str, Vec<u8>)> {
     let file = q(&[ws, b"/.contexture/config"]);
     let mut place = match ctx_storage::conf::get_file(&file, b"storage.root") {
         Ok(Some(v)) => v,
-        Ok(None) => b".contexture/fixture".to_vec(),
+        Ok(None) => crate::seam::part_place(part, name),
         Err(_) => return Err((2, READ, b"cannot read the workspace configuration".to_vec())),
     };
     while place.last() == Some(&b'/') {
@@ -202,8 +206,14 @@ type FolderCache = HashMap<Vec<u8>, Option<HashSet<Vec<u8>>>>;
 pub(crate) struct Drv {
     pub fname: Vec<u8>,
     pub ws: Vec<u8>,
+    /// the driver name the part answers, the name of its folder
+    pub name: Vec<u8>,
+    /// the part folder, for its declared seams
+    pub part: Vec<u8>,
     /// the fixture's relative place, every declared root prefixed with it
     pub place: Vec<u8>,
+    /// whether the live flip-scan seam is on
+    pub flip_live: bool,
     pub sd: Sd,
     /// a key served from the fallback root: one notice line after an rc 0 read
     pub fb_served: bool,
@@ -213,11 +223,14 @@ pub(crate) struct Drv {
 }
 
 impl Drv {
-    fn new(fname: &[u8]) -> Self {
+    fn new(fname: &[u8], name: &[u8], part: &[u8]) -> Self {
         Drv {
             fname: fname.to_vec(),
             ws: Vec::new(),
+            name: name.to_vec(),
+            part: part.to_vec(),
             place: Vec::new(),
+            flip_live: false,
             sd: Sd::default(),
             fb_served: false,
             out: None,
@@ -344,7 +357,7 @@ impl Drv {
             fallback: std::mem::take(&mut f[10]),
             docs,
         };
-        let place = match fixture_place(&ws) {
+        let place = match fixture_place(&ws, &self.part, &self.name) {
             Ok(p) => p,
             Err((rc, code, msg)) => self.refuse(rc, code, &msg),
         };
@@ -409,7 +422,7 @@ impl Drv {
         };
         let pid = first(b"pid");
         pid == token
-            && first(b"target") == b"fixture"
+            && first(b"target") == self.name
             && ctx_storage::sys::alive_since(&pid, &q(&[&mark, b"/pid"]))
     }
 }
@@ -443,14 +456,47 @@ pub(crate) use ctx_storage::text::unescape;
 
 /// The posix driver's entry: the six store functions, store.search, and the capability,
 /// health, leftovers, sweep, promote, and cond commands, over the namespace the arguments name.
-pub fn main(args: &[OsString]) -> i32 {
+/// The part's name and place and the suite's seams answer before any store call.
+pub fn main(argv0: &std::ffi::OsStr, args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();
     let rest: Vec<Vec<u8>> = a.iter().skip(1).cloned().collect();
-    let mut d = Drv::new(&cmd);
+    let name = crate::seam::part_name(argv0);
+    let part = crate::seam::part_dir(argv0);
+    if crate::seam::on(argv0, "fail-behavior") {
+        return 2;
+    }
+    if crate::seam::on(argv0, "slow-behavior") {
+        crate::seam::hold(argv0, "twin-behavior.pid");
+        return 2;
+    }
+    if cmd == b"store.batch" {
+        if crate::seam::on(argv0, "fail-batch") {
+            let line = b"store.batch: error: the twin refuses this batch (ERR_STORAGE_WRITE)\n";
+            let _ = std::io::stderr().write_all(line);
+            return 2;
+        }
+        if crate::seam::on(argv0, "slow-batch") {
+            crate::seam::hold(argv0, "twin-batch.pid");
+            return 2;
+        }
+    }
+    if cmd == b"store.scan"
+        && crate::seam::on(argv0, "slow-check")
+        && crate::seam::configured(&crate::seam::workspace(), &name)
+    {
+        crate::seam::hold(argv0, "twin-scan.pid");
+        return 2;
+    }
+    let mut d = Drv::new(&cmd, &name, &part);
+    d.flip_live = crate::seam::on(argv0, "flip-scan");
     match cmd.as_slice() {
         b"capability" => {
-            d.answer(br#"{"driver":"fixture","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote","store.cond"]}"#);
+            d.answer(&q(&[
+                b"{\"driver\":\"",
+                &esc(&name),
+                b"\",\"version\":\"4.0.0\",\"contract\":\"4\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}",
+            ]));
             d.answer(b"\n");
             0
         }

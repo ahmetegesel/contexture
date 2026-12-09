@@ -257,13 +257,18 @@ pub(crate) fn scan(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             })
         }
     };
-    d.answer(&q(&[
+    let mut answer = q(&[
         b"{\"namespace\":\"",
         &esc(ns),
         b"\",\"items\":[",
         &items,
         b"]}\n",
-    ]));
+    ]);
+    if crate::seam::declared_flip(&d.part, ns) || (d.flip_live && crate::seam::live_flip(&d.ws, ns))
+    {
+        answer = crate::seam::flip_values(&answer);
+    }
+    d.answer(&answer);
     d.notice();
     done()
 }
