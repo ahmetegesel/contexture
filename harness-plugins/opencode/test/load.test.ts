@@ -1,16 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { registerLoad } from "../src/load"
 import type { Session } from "../src/state"
-
-interface Tool {
-  name: string
-  description: string
-  input: { type: "object"; properties: Record<string, unknown>; additionalProperties: false }
-  execute: (
-    input: Record<string, never>,
-    toolContext: { sessionID: string },
-  ) => Promise<{ content: string }>
-}
+import type { ToolSpec } from "../src/tool"
+import { registerUnitTools } from "../src/unit"
 
 const page = (text: string) => ({ code: 0, stdout: text + "\n", stderr: "" })
 
@@ -27,12 +18,12 @@ const bench = (
 ) => {
   const calls: string[][] = []
   const events: Array<{ event: string; data: Record<string, unknown> }> = []
-  let tool: Tool | null = null
+  let tool: ToolSpec | null = null
   const session = {
     unitOf: async (sessionID: string) =>
       sessionID === "session" ? (options.unit === undefined ? "portable-runtime" : options.unit) : (options.parentUnit ?? null),
   } as unknown as Session
-  registerLoad({
+  registerUnitTools({
     session,
     run: async (args) => {
       calls.push(args)
@@ -41,11 +32,12 @@ const bench = (
     },
     log: (event, data) => events.push({ event, data: data ?? {} }),
     laneParent: (sessionID) => (sessionID === "session" ? (options.parent ?? null) : null),
+    watchOnly: false,
     add: (spec) => {
-      tool = spec as unknown as Tool
+      if (spec.name === "unit_load") tool = spec as unknown as ToolSpec
     },
   })
-  return { tool: tool as Tool, calls, events }
+  return { tool: tool as ToolSpec, calls, events }
 }
 
 describe("the load tool", () => {
@@ -58,7 +50,7 @@ describe("the load tool", () => {
       ["unit", "load", "portable-runtime", "2"],
       ["unit", "load", "portable-runtime", "3"],
     ])
-    const logged = b.events.find((line) => line.event === "load")
+    const logged = b.events.find((line) => line.event === "unit-load")
     expect(logged?.data.pages).toBe(2)
     expect(logged?.data.code).toBe(1)
   })
@@ -81,7 +73,7 @@ describe("the load tool", () => {
     expect(result.content).toContain("could not be loaded")
     expect(result.content).toContain("exit code 1")
     expect(b.calls).toHaveLength(1)
-    expect(b.events.some((line) => line.event === "load-refused")).toBe(true)
+    expect(b.events.some((line) => line.event === "unit-load-refused")).toBe(true)
   })
 
   test("no unit refuses before any call", async () => {

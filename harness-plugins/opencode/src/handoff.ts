@@ -1,6 +1,7 @@
 import type { LoopRuntime } from "./loop"
 import type { Log } from "./log"
 import type { Session } from "./state"
+import { heldRefusal, type ToolSpec } from "./tool"
 
 /**
  * The handoff tool: the agent's way to say the handoff is written.
@@ -14,22 +15,11 @@ import type { Session } from "./state"
  * take one. Nothing here reads ctx's output beyond hashing the pages whole.
  */
 
-interface HandoffSpec {
-  name: string
-  description: string
-  input: {
-    type: "object"
-    properties: Record<string, unknown>
-    additionalProperties: false
-  }
-  execute: (input: Record<string, never>, toolContext: { sessionID: string }) => Promise<{ content: string }>
-}
-
 export interface HandoffDeps {
   session: Session
   loop: LoopRuntime
   log: Log
-  add: (spec: HandoffSpec) => void
+  add: (spec: ToolSpec) => void
 }
 
 export function registerHandoff(deps: HandoffDeps): void {
@@ -47,9 +37,7 @@ export function registerHandoff(deps: HandoffDeps): void {
     execute: async (_input: Record<string, never>, toolContext: { sessionID: string }) => {
       const sessionID = toolContext.sessionID
       const held = session.held(sessionID)
-      if (held !== null) {
-        return { content: "Refused: the contexture plugin is not running in this session (" + held + ")." }
-      }
+      if (held !== null) return { content: heldRefusal(held) }
       const current = await session.loopFor(sessionID)
       if (!current) return { content: "Refused: this session has no loop state." }
       if (current.state.phase === "handed" || current.state.phase === "compacting") {

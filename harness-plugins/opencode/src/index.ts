@@ -18,6 +18,7 @@ import { makeMetering } from "./metering"
 import { makeReplay } from "./replay"
 import { createState, makeSession } from "./state"
 import { makeTextGate } from "./texts"
+import { registerUnitTools } from "./unit"
 
 /**
  * The OpenCode plugin's registration: config, log, session state, the replay,
@@ -161,23 +162,26 @@ export default Plugin.define({
       })
     })
 
-    // The load tool writes nothing, so it is offered in every mode, watch-only
-    // included; the reopen writes the record, so it sits beside the handoff.
+    // The unit tools and the handoff share one transform: the load is offered
+    // in every mode, the reopen and the handoff only when the plugin acts.
     await ctx.tool.transform((editor) => {
-      registerLoad({ session, run, log, laneParent: laneOf, add: (spec) => editor.add(spec as never) })
-    })
-
-    if (!watchOnly) {
-      await ctx.tool.transform((editor) => {
+      registerUnitTools({
+        session,
+        run,
+        log,
+        laneParent: laneOf,
+        watchOnly,
+        add: (spec) => editor.add(spec as never),
+      })
+      if (!watchOnly) {
         registerHandoff({
           session,
           loop,
           log,
           add: (spec) => editor.add(spec as never),
         })
-        registerReopen({ session, run, log, laneParent: laneOf, add: (spec) => editor.add(spec as never) })
-      })
-    }
+      }
+    })
 
     await registerHooks({
       ctx: ctx as unknown as PluginContext,

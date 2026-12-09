@@ -1,28 +1,26 @@
 import { describe, expect, test } from "bun:test"
-import { registerReopen } from "../src/reopen"
 import type { Session } from "../src/state"
-
-interface Tool {
-  name: string
-  description: string
-  input: { type: "object"; properties: Record<string, unknown>; additionalProperties: false }
-  execute: (
-    input: Record<string, never>,
-    toolContext: { sessionID: string },
-  ) => Promise<{ content: string }>
-}
+import type { ToolSpec } from "../src/tool"
+import { registerUnitTools } from "../src/unit"
 
 const bench = (
-  options: { held?: string | null; lane?: string | null; unit?: string | null; code?: number } = {},
+  options: {
+    held?: string | null
+    lane?: string | null
+    unit?: string | null
+    code?: number
+    watchOnly?: boolean
+  } = {},
 ) => {
   const calls: string[][] = []
   const events: Array<{ event: string; data: Record<string, unknown> }> = []
-  let tool: Tool | null = null
+  const names: string[] = []
+  let tool: ToolSpec | null = null
   const session = {
     held: () => options.held ?? null,
     unitOf: async () => (options.unit === undefined ? "portable-runtime" : options.unit),
   } as unknown as Session
-  registerReopen({
+  registerUnitTools({
     session,
     run: async (args) => {
       calls.push(args)
@@ -30,14 +28,21 @@ const bench = (
     },
     log: (event, data) => events.push({ event, data: data ?? {} }),
     laneParent: () => options.lane ?? null,
+    watchOnly: options.watchOnly ?? false,
     add: (spec) => {
-      tool = spec as unknown as Tool
+      names.push(spec.name)
+      if (spec.name === "unit_reopen") tool = spec as unknown as ToolSpec
     },
   })
-  return { tool: tool as Tool, calls, events }
+  return { tool: tool as ToolSpec, names, calls, events }
 }
 
 describe("the reopen tool", () => {
+  test("is offered only when the plugin acts; the load is offered in every mode", () => {
+    expect(bench().names).toEqual(["unit_load", "unit_reopen"])
+    expect(bench({ watchOnly: true }).names).toEqual(["unit_load"])
+  })
+
   test("names the continuation and dictates no handoff", () => {
     const b = bench()
     expect(b.tool.name).toBe("unit_reopen")
@@ -57,7 +62,8 @@ describe("the reopen tool", () => {
     expect(result.content).toContain("period-end")
     expect(result.content).toContain("Do not call the handoff tool")
     expect(result.content).toContain("does not compact")
-    expect(b.events.some((line) => line.event === "reopen")).toBe(true)
+    expect(result.content).not.toContain("steps 1 to 3")
+    expect(b.events.some((line) => line.event === "unit-reopen")).toBe(true)
   })
 
   test("a refused reopen names the exit code and writes nothing", async () => {
@@ -67,7 +73,7 @@ describe("the reopen tool", () => {
     expect(result.content).toContain("exit code 1")
     expect(result.content).not.toContain("is open")
     expect(b.calls).toHaveLength(1)
-    expect(b.events.some((line) => line.event === "reopen-refused" && line.data.code === 1)).toBe(true)
+    expect(b.events.some((line) => line.event === "unit-reopen-refused" && line.data.code === 1)).toBe(true)
   })
 
   test("no unit refuses before any call", async () => {
