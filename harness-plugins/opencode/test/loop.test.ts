@@ -3,7 +3,7 @@ import { CONTINUATION_LINE } from "../../core/src/lines"
 import { Loop } from "../../core/src/phase"
 import { defaults } from "../src/config"
 import type { PluginContext } from "../src/deps"
-import { makeLoop } from "../src/loop"
+import { COMMAND_TEXT_PREFIX, makeLoop } from "../src/loop"
 import type { ReplayRuntime } from "../src/replay"
 import type { Session } from "../src/state"
 
@@ -420,11 +420,14 @@ describe("the continuation", () => {
     loop.compacted()
     const b = bench(loop)
     await b.runtime.continueAfterCompaction("session", loop, "compaction-ended")
-    expect(b.sent).toEqual(["next step"])
+    expect(b.sent).toEqual([COMMAND_TEXT_PREFIX + "\n\nnext step"])
     expect(loop.state.manualMessage).toBe("")
     expect(b.events.some((line) => line.event === "command-message")).toBe(true)
+    const sentEvent = b.events.find((line) => line.event === "command-message")
+    expect(sentEvent?.data.bytes).toBe("next step".length)
+    expect(sentEvent?.data.sentBytes).toBe(COMMAND_TEXT_PREFIX.length + 2 + "next step".length)
     await b.runtime.continueAfterCompaction("session", loop, "compaction-ended")
-    expect(b.sent).toEqual(["next step"])
+    expect(b.sent).toEqual([COMMAND_TEXT_PREFIX + "\n\nnext step"])
   })
 
   test("a stopped session drops the command's text without sending it", async () => {

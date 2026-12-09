@@ -65,8 +65,10 @@ export interface ReplayRecord {
   anchor: string
 }
 
+export const REPLAY_MARKER = "[plugin replay, not your own run] "
+
 export const OPENING_LINE =
-  "The harness has already run this period's boot and its steps are here. Continue from them."
+  "The harness has already run this period's boot. The tool calls and results below are the plugin's replay of that boot, not your own actions. Read them as the record's boot and continue from them."
 
 export const replayKey = (sessionID: string) => "replay:" + sessionID
 
@@ -97,7 +99,9 @@ const pad = (n: number) => String(n).padStart(3, "0")
  * the shell tool the session really has, one call per assistant message, its
  * result in the next tool message, with the same id on both. The opening line,
  * when the start has one, is a user message in front of the array and is part of
- * the hashed bytes.
+ * the hashed bytes. The opening line and every tool result carry the replay
+ * marker, so the model reads the fabricated call as the plugin's replay and not
+ * as its own.
  */
 export function fabricate(steps: ReplayStep[], tag: string, opening = ""): ReplayMessage[] {
   const messages: ReplayMessage[] = []
@@ -123,7 +127,7 @@ export function fabricate(steps: ReplayStep[], tag: string, opening = ""): Repla
           type: "tool-result",
           id: call,
           name: "shell",
-          result: { type: "text", value: item.text },
+          result: { type: "text", value: REPLAY_MARKER + item.text },
         },
       ],
     })

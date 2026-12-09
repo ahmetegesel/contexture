@@ -15,6 +15,9 @@ import type { Session } from "./state"
  * model and reads no ctx output.
  */
 
+export const COMMAND_TEXT_PREFIX =
+  "[the /handoff command's text from the human, sent by the plugin at the fresh period's start]"
+
 export interface LoopDeps {
   ctx: PluginContext
   config: Config
@@ -137,18 +140,26 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
       return
     }
     // The text after /handoff is the human's next message, given in advance:
-    // it goes as the fresh period's first message, once, before any continuation.
+    // it goes as the fresh period's first message, once, before any continuation,
+    // prefixed with the marker that names its origin.
     const message = loop.state.manualMessage
     if (message !== "") {
       loop.takeManualMessage()
       await session.saveLoop(sessionID, loop)
+      const sent = COMMAND_TEXT_PREFIX + "\n\n" + message
       try {
         await ctx.session.synthetic({
           sessionID,
-          text: message,
+          text: sent,
           metadata: { source: "contexture-plugin", step: "command-message", round: loop.state.round },
         })
-        log("command-message", { sessionID, via, round: loop.state.round, bytes: Buffer.byteLength(message) })
+        log("command-message", {
+          sessionID,
+          via,
+          round: loop.state.round,
+          bytes: Buffer.byteLength(message),
+          sentBytes: Buffer.byteLength(sent),
+        })
       } catch (error) {
         log("command-message-failed", { sessionID, via, round: loop.state.round, error: String(error) })
       }

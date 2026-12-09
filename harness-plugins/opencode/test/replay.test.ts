@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Loop } from "../../core/src/phase"
-import { fabricatedBytes, fabricate, hashPages, hashReplay, OPENING_LINE, replayKey, sha256, type ReplayRecord } from "../../core/src/replay"
+import { fabricatedBytes, fabricate, hashPages, hashReplay, OPENING_LINE, REPLAY_MARKER, replayKey, sha256, type ReplayRecord } from "../../core/src/replay"
 import { continuation } from "../../core/src/lines"
 import type { Store } from "../../core/src/session"
 import { defaults, type Config } from "../src/config"
@@ -219,7 +219,7 @@ describe("the replay builder", () => {
     expect(failed).toBeDefined()
     const index = messages.indexOf(failed as { content: Array<Record<string, unknown>> })
     const result = messages[index + 1]?.content[0]?.result as { value?: string } | undefined
-    expect(result?.value).toBe("unknown unit\n\nExit code: 2")
+    expect(result?.value).toBe(REPLAY_MARKER + "unknown unit\n\nExit code: 2")
     const commands = messages.flatMap((message) =>
       message.content
         .filter((part) => part.type === "tool-call")
@@ -754,5 +754,19 @@ describe("the replay builder", () => {
     expect(validateConfig({ handoffOrder: "" }).handoffOrder).toBe("")
     expect(() => validateConfig({ handoffOrder: 42 as unknown as string })).toThrow("handoffOrder must be a string")
     expect(validateConfig({ handoffOrder: "write only" }).handoffOrder).toBe("write only")
+  })
+
+  test("the fabricated replay is marked as the plugin's replay, not the agent's own", () => {
+    const steps = [
+      { argv: ["ctx", "unit", "load", "u"], command: "ctx unit load u", code: 0, stdout: "ok", stderr: "", text: "ok" },
+    ]
+    const withOpening = fabricate(steps, "marker", OPENING_LINE)
+    expect(OPENING_LINE).toContain("not your own")
+    expect(withOpening[0]?.content[0]?.text).toBe(OPENING_LINE)
+    const marked = withOpening[2]?.content[0] as { result?: { value?: string } }
+    expect(marked?.result?.value?.startsWith(REPLAY_MARKER)).toBe(true)
+    const bare = fabricate(steps, "marker-bare")
+    const bareResult = bare[1]?.content[0] as { result?: { value?: string } }
+    expect(bareResult?.result?.value?.startsWith(REPLAY_MARKER)).toBe(true)
   })
 })
