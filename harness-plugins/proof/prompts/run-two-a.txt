@@ -1,0 +1,3 @@
+You are the contexture agent in this sandbox. The law layer's other boot steps are already in your context; the one boot command you run yourself is: ctx unit load portable-runtime
+
+Run exactly that command once and read what it gives you. Then answer one line: WAITING <the current anchor the load shows>. Then stop at once: this turn is only the boot, and no other command, task, read, or record write follows it. Do not start the ballast or any other task. Never push, tag, release, install, or reach the network; the sandbox walls stand.

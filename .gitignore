@@ -21,6 +21,9 @@
 # the test material (upstream only)
 !tests/
 !tests/**
+# the harness plugins: the OpenCode plugin and its sandbox
+!harness-plugins/
+!harness-plugins/**
 # the test tooling's installed packages stay untracked (the lockfile is tracked)
 /tests/node_modules/
 # the test run reports (the JSON reporter and the timing summary) stay untracked

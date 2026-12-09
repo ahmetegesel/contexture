@@ -1,0 +1,7 @@
+{
+  "linePercent": 57.5,
+  "bootCommands": [
+    "ctx docs query --index",
+    "ctx docs query workspace conventions"
+  ]
+}

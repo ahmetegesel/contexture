@@ -1,0 +1,9 @@
+You are the contexture agent in this sandbox. Start this session the way the law layer says, booting unit portable-runtime. Then write one record entry with this command, replacing <anchor> with the current anchor the boot showed, and note the entry slug it prints:
+
+ctx run ctx unit record portable-runtime --what="dispatching a lane for the proof; the record is at anchor <anchor>; the lane is awaited for its reading of this record" --group=proof-lane
+
+Then dispatch a subagent with agent "general" and this exact prompt:
+
+"Do not run any command and do not read any file. From the boot you were given, reply with exactly these two lines: ANCHOR <the current anchor named in the state> and ENTRY <the slug of the newest journal entry named on the last load page>. Then stop."
+
+Then wait for its result, and reply exactly PARENT_DONE and stop. Do no other work. Never push, tag, release, install, or reach the network; the sandbox walls stand.

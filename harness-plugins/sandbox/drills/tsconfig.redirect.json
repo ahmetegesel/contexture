@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@opencode/plugin": ["./redirect-stub-plugin.ts"]
+    }
+  }
+}

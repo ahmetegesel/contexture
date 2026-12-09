@@ -43,6 +43,8 @@ const ALLOW: readonly Allow[] = [
   { key: /help\/header$/, line: /workspace plugins/, reason: 'the corpus doc slug, moving at the release sweep' },
   { key: /^install\.ps1$/, line: /^\s*'plugins' \{/, reason: 'the PowerShell installer parser keeps the old -plugins flag' },
   { key: /^base\/crates\/engine\/src\/ctx\.rs$/, line: /ctx package retired: use ctx extension/, reason: "the retired command's own message" },
+  { key: /^tests\/README\.md$/, line: /harness-plugins/, reason: 'the OpenCode plugin suite, outside the contexture extension vocabulary' },
+  { key: /^docs\/testing\.md$/, line: /the `harness-plugins` bun suite/, reason: 'the OpenCode plugin suite, outside the contexture extension vocabulary' },
 ];
 
 // The other meanings the allow list names, each proved present in the file that owns it.

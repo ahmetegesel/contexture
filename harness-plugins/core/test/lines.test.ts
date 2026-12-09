@@ -1,0 +1,37 @@
+import { describe, expect, test } from "bun:test"
+import { CONTINUATION_LINE, HANDOFF_WORD, continuation, order, orderRetry, summary } from "../src/lines"
+
+describe("the plugin's lines", () => {
+  test("the order opens with the one word and dictates no entry, group, or command", () => {
+    expect(HANDOFF_WORD).toBe("handoff")
+    expect(HANDOFF_WORD).not.toContain("ctx ")
+    expect(HANDOFF_WORD).not.toContain("--group")
+  })
+
+  test("the order renders the body and carries the round and the retry flag", () => {
+    const body = HANDOFF_WORD + "\n\nhand off {unit} in round {round}"
+    const first = order(body, "portable-runtime", 2)
+    expect(first).toContain('<record-order round="2">')
+    expect(first).toContain("hand off portable-runtime in round 2")
+    expect(first).not.toContain("{unit}")
+    expect(first).not.toContain(" of=")
+    expect(first).not.toContain("retry")
+    const again = orderRetry(body, "portable-runtime", 2)
+    expect(again).toContain('<record-order round="2" retry="true">')
+  })
+
+  test("the fixed summary ends with the round and names no limit", () => {
+    const text = summary("portable-runtime", 4)
+    expect(text.endsWith("The next move is on the record. Round 4.")).toBe(true)
+    expect(text).not.toContain("Round 4 of")
+    expect(text).not.toContain("maxRounds")
+  })
+
+  test("the continuation is one constant line that names nothing", () => {
+    expect(continuation()).toBe(CONTINUATION_LINE)
+    expect(CONTINUATION_LINE).not.toContain("portable-runtime")
+    expect(CONTINUATION_LINE).not.toContain("round")
+    expect(CONTINUATION_LINE).not.toContain("anchor")
+    expect(CONTINUATION_LINE).not.toContain("sandbox-ballast")
+  })
+})

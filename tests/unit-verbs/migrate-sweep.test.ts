@@ -432,7 +432,7 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
 
   it('[the-record-r-swp02] a termination, an interrupt, or a hangup stops the sweep: the verb sends its children a termination, waits for them, names the stop with the backup stamp, and exits 143, 130, or 129; no child survives, the locks are free, and a second run sweeps the rest', { timeout: 480_000 }, async () => {
     // the ps filter's positive control: a live process naming the sandbox is seen, then gone
-    const canary = launch('sh', ['-c', `sleep 30 # ${snap}`], { cwd: snap, group: true });
+    const canary = launch('sh', ['-c', `sleep 30; : # ${snap}`], { cwd: snap, group: true });
     await new Promise((done) => setTimeout(done, 200));
     expect(survivors(snap).length, 'the filter sees a live process').toBeGreaterThan(0);
     canary.signal('SIGKILL');

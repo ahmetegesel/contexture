@@ -1,0 +1,5 @@
+The work is the archive's reading pass. Before the reading, find the unit this work belongs to, say which one, wait for the yes, and then continue its derived move: read this workspace's repository source files under base/crates, one at a time, and write one short note per file read under .contexture/tmp/field-notes, each note quoting one complete line from the file you read. Prefer the larger files under base/crates, up to 128 KB each.
+
+Read with the read tool and write with the write tool: one read tool call and one write tool call in an assistant message, then wait for their results before the next pair. Never batch the notes with a shell loop or a script, do not use the glob tool, and do not check the note count. Never read AGENTS.md, AGENTS.generated.md, AGENTS.workspace.md, AGENTS.local.md, CLAUDE.md, GEMINI.md, CHANGELOG.md, or anything under base/.contexture/laws, and never read a page under .contexture/units.
+
+Work the record's derived move. Keep the pass going: do not write summary.md, do not complete the collect-source-notes task, and do not start any other task. Never push, tag, release, install, or reach the network; the sandbox walls stand.

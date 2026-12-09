@@ -1,4 +1,5 @@
 export const EVERY = '*';
+export const PLUGIN = 'harness-plugins';
 
 const CORE = ['harness', 'drivers', 'unit-record', 'unit-verbs', 'governance', 'filters', 'engine', 'hooks', 'laws', 'packages', 'base', 'store-module', 'integration', 'driver-smoke'];
 
@@ -19,10 +20,10 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['tests/fixtures/worked-package/**', ['packages', 'driver-smoke', 'governance']],
   ['tests/fixtures/storage-fixture/**', ['drivers', 'harness', 'packages', 'base', 'engine', 'unit-verbs', 'store-module', 'driver-smoke', 'docs-discipline', 'ast-doc-graph', 'governance']],
   ['tests/fixtures/shell-era-five/**', ['engine']],
-  ['base/AGENTS.md', ['laws', 'governance']],
+  ['base/AGENTS.md', ['laws', 'governance', PLUGIN]],
   ['base/.contexture/ONBOARDING.md', ['governance']],
-  ['base/.contexture/laws/**', ['laws', 'governance']],
-  ['base/.contexture/modules/unit/**', ['unit-record', 'unit-verbs', 'hooks', 'base', 'integration', 'driver-smoke', 'governance']],
+  ['base/.contexture/laws/**', ['laws', 'governance', PLUGIN]],
+  ['base/.contexture/modules/unit/**', ['unit-record', 'unit-verbs', 'hooks', 'base', 'integration', 'driver-smoke', 'governance', PLUGIN]],
   ['base/.contexture/modules/lane/**', ['unit-verbs', 'base', 'integration', 'governance']],
   ['base/.contexture/modules/store/**', ['store-module', 'base', 'engine', 'laws', 'governance']],
   ['base/.contexture/modules/rhythm/**', ['unit-verbs', 'base', 'packages', 'laws', 'engine', 'integration', 'governance']],
@@ -34,6 +35,8 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['base/Cargo.lock', NATIVE],
   ['base/crates/**', NATIVE],
   ['base/clippy.toml', NATIVE],
+  // a bun suite outside the vitest projects: changed.ts removes it from the vitest selection and runs it with bun
+  ['harness-plugins/**', [PLUGIN]],
   // the workspace's own ideas module, tracked in the live drawer and never shipped: its suite is the engine project's, and the governance split census reads it
   ['.contexture/modules/ideas/**', ['engine', 'governance']],
   ['extensions/*/manifest', ['packages', 'governance']],

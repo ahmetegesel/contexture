@@ -1,0 +1,16 @@
+{
+  "unit": "field-archive",
+  "watchOnly": false,
+  "lineTokens": 150000,
+  "nativeLineTokens": 210000,
+  "charsPerToken": 3.74,
+  "handoffSteps": 4,
+  "handoffTries": 1,
+  "handoffOutputTokens": 8192,
+  "stamp": true,
+  "childProbe": false,
+  "bootCommands": [],
+  "evidenceDir": "/out/replay",
+  "logPath": "/out/plugin.log",
+  "meterPath": "/out/weight.json"
+}

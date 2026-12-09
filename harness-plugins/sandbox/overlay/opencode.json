@@ -1,0 +1,221 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "share": "disabled",
+  "update": "disable",
+  "compaction": {
+    "auto": true,
+    "background": false,
+    "buffer": 790000,
+    "keep": {
+      "tokens": 0
+    }
+  },
+  "permissions": [
+    {
+      "action": "*",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "/out/*",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "/out/*",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "/out/*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git push*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git send-pack*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git remote add*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git remote set-url*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git tag*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git clone*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git fetch*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git pull*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git ls-remote*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "gh *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "hub *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "curl*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "wget*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "ssh *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "scp *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "sftp *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rsync *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "nc *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "npm install*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "npm i *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "bun install*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "bun add*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "pnpm *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "yarn *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "pip *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "pip3 *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "brew *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "apt*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "cargo install*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "ctx extension install*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "ctx extension update*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "ctx extension uninstall*",
+      "effect": "deny"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "generate_image",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "question",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ]
+}

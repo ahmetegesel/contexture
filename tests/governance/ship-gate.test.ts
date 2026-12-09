@@ -11,6 +11,7 @@ const read = (rel: string): string => text(join(ROOT, rel));
 const RELEASE = 'bun run test:prerelease';
 const FAST = 'bun run test:fast';
 const HEAVY_RUN = 'bun run test:heavy';
+const PLUGIN_RUN = 'bun run test:harness-plugins';
 const FAST_RUNNER = 'bun support/run-set.ts fast';
 const HEAVY_RUNNER = 'bun support/run-set.ts heavy';
 const RETIRED = /tests\/(run|fast)\.sh/;
@@ -60,12 +61,12 @@ const chain = (script: string, want: readonly string[], label: string): string[]
   return problems;
 };
 // the base cargo, the extension crates and the fast runner are the fast set's exact chain; the
-// release gate chains the fast set, the heavy set and the full staged run, so the old chain pin
-// moves to test:fast and test:prerelease carries the gate's own order
+// release gate chains the plugin suite, the fast set, the heavy set and the full staged run, so
+// the old chain pin moves to test:fast and test:prerelease carries the gate's own order
 const fastChainProblems = (script: string): string[] =>
   chain(script, [BASE_COMMAND, 'bun run test:extensions', FAST_RUNNER], 'test:fast');
 const gateChainProblems = (script: string): string[] =>
-  chain(script, [FAST, HEAVY_RUN, VITEST_COMMAND], 'test:prerelease');
+  chain(script, [PLUGIN_RUN, FAST, HEAVY_RUN, VITEST_COMMAND], 'test:prerelease');
 const unaccountedCrates = (script: string): string[] =>
   EXTENSION_CRATES.filter((n) => !script.includes(`extensions/${n}/rust/Cargo.toml`));
 // the floor reads the crate's sources alone: a build output under target/ or dist/ never counts,
@@ -128,7 +129,7 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     expect(existsSync(join(ROOT, '.github/workflows/release.yml'))).toBe(true);
   });
 
-  it('the release gate runs the fast set, then the minimal heavy set, then the full staged suite', () => {
+  it('the release gate runs the plugin suite, the fast set, the minimal heavy set, then the full staged suite', () => {
     expect(extensionProblems(extensionScript())).toEqual([]);
     expect(gateChainProblems(scripts()['test:prerelease'] ?? '')).toEqual([]);
   });
@@ -162,9 +163,9 @@ describe.concurrent('the ship-gate lines live on their declared surfaces', () =>
     const fastChain = [BASE_COMMAND, 'bun run test:extensions', FAST_RUNNER];
     expect(fastChainProblems(fastChain.join(' && '))).toEqual([]);
     expect(fastChainProblems([FAST_RUNNER, 'bun run test:extensions', BASE_COMMAND].join(' && '))).not.toEqual([]);
-    const gate = [FAST, HEAVY_RUN, VITEST_COMMAND];
+    const gate = [PLUGIN_RUN, FAST, HEAVY_RUN, VITEST_COMMAND];
     expect(gateChainProblems(gate.join(' && '))).toEqual([]);
-    expect(gateChainProblems([VITEST_COMMAND, HEAVY_RUN, FAST].join(' && '))).not.toEqual([]);
+    expect(gateChainProblems([...gate].reverse().join(' && '))).not.toEqual([]);
     expect(gateChainProblems(`${gate.join(' && ')} || true`)).not.toEqual([]);
     expect(heavyProblems([{ file: 'drivers/no-such.test.ts', project: 'drivers', why: 'planted' }])).not.toEqual([]);
     expect(heavyProblems([{ ...HEAVY[0]!, cases: ['no case carries this fragment'] }])).not.toEqual([]);

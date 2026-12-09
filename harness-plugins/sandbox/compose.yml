@@ -1,0 +1,95 @@
+name: ocp-sandbox
+
+services:
+  proxy:
+    image: alpine/socat:1.8.0.0
+    command: TCP-LISTEN:443,fork,reuseaddr TCP:api.deepseek.com:443
+    networks:
+      edge:
+      internal:
+        ipv4_address: 172.29.0.10
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  proxy-go:
+    image: alpine/socat:1.8.0.0
+    command: TCP-LISTEN:443,fork,reuseaddr TCP:opencode.ai:443
+    networks:
+      edge:
+      internal:
+        ipv4_address: 172.29.0.11
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  agent:
+    image: contexture-sandbox/opencode:2.4.1
+    depends_on:
+      - proxy
+      - proxy-go
+    environment:
+      HOME: /home/agent
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:?the sandbox needs the opencode-go key}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      CTX_CEILING_DIRECTORIES: /sandbox/ws
+      TERM: dumb
+      TZ: UTC
+    volumes:
+      - ws:/sandbox/ws
+      - home:/home/agent
+      - ${OCP_SANDBOX_OUT_STORE:?the output store is not mounted; use run.sh}:/out
+      - ./source.bundle:/seed/source.bundle:ro
+      - ./record:/seed/record:ro
+      - ./record.digest:/seed/record.digest:ro
+    extra_hosts:
+      - "api.deepseek.com:172.29.0.10"
+      - "opencode.ai:172.29.0.11"
+    dns:
+      - 127.0.0.1
+    networks:
+      - internal
+    read_only: true
+    shm_size: 256m
+    tmpfs:
+      - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    init: true
+    command: ["sleep", "infinity"]
+
+volumes:
+  ws:
+    name: ocp-sandbox-ws
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=${OCP_SANDBOX_WS_CAP:-1g},uid=1000,gid=1000,mode=0777
+  home:
+    name: ocp-sandbox-home
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=${OCP_SANDBOX_HOME_CAP:-1g},uid=1000,gid=1000,mode=0777
+
+networks:
+  internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.29.0.0/24
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1

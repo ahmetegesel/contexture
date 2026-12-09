@@ -11,7 +11,7 @@ The suite is the regression net for a product whose failures are quiet: an edite
 - how a red is treated when it is not the product's fault,
 - and how a test is built, isolated, and proved.
 
-The human's distrust (2026-12-05) is the reason: the suite's efficiency and reliability are not governed. The pieces exist in `tests/README.md`, the corpus rules `rust/tests` and `rust/fix-with-test`, the overlay's test scope law, and the findings `TEST_SPLIT`, `LANE_GUARD_SCOPE` and `SEARCH_FANOUT_COST`. This standard folds them into one place, adds the budgets, the flake policy, the platform rule and the review checklist, and leaves the harness mechanics where they live: `tests/README.md`.
+The human's distrust (2026-12-05) is the reason: the suite's efficiency and reliability are not governed. The pieces exist in `tests/README.md`, the corpus rules `rust/tests` and `rust/fix-with-test`, the overlay's test scope law, and the findings `TEST_SPLIT`, `LANE_GUARD_SCOPE` and `SEARCH_FANOUT_COST`. This standard folds them into one place, adds the budgets, the flake policy, the platform rule and the review checklist, and leaves the harness mechanics where they live: `tests/README.md`. The suite's first layer is the `harness-plugins` bun suite: `bun run test:harness-plugins` runs first in `bun run test` and `bun run test:prerelease`, `test:changed` selects it through the `harness-plugins` sentinel, and the hosted macOS and Linux leg runs it before building ctx; it is not a vitest project, and the Windows leg does not run it.
 
 The rules are proposed. Each names its enforcement and the moment it binds. The corpus copy is `workspace/testing`, one contract rule per id, and it is proposed with this guide.
 

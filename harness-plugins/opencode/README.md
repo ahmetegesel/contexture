@@ -1,0 +1,423 @@
+# The OpenCode plugin
+
+The contexture plugin for OpenCode v2.4.1, ours and experimental: nothing is
+promised to others. It puts the workspace's law layer, both overlays, the
+configuration, the help, and the workspace's boot commands in the system prompt
+as one block; holds the three texts it intercepts and acts only on an identical
+match; takes over at the agent's own first load in a new session; replays the
+unit's load pages, the rhythm in force, the tree's status, and the stamp as
+calls the agent did not make; orders the handoff from the workspace's own law,
+the word followed by the @handoff, @close, and @refresh sections and the overlay
+blocks addressed to them; offers /handoff as the same handoff by hand; hands off
+at a hash of the record pages; compacts with no model call; and keeps the
+stretch from the order. A watch-only mode does none of that: it places neither
+the block nor the replay, sends no synthetic, requests no compaction, and
+stamps nothing; it builds the period's replay read-only and logs what it would
+have done. The one exception is the /handoff command's single refusal line: a
+person asked, and it says why it acts on nothing. The activation instructions
+below start in watch-only mode, which is the default the guide gives others;
+this workspace's committed configuration is the one acting configuration.
+
+The plugin is built and proven inside the units opencode-replay-plugin,
+replay-plugin-fixes, opencode-plugin-rework, and opencode-plugin-handoff. The
+full contract is carried at `harness-plugins/corpus-doc/harness-plugins.md`; the
+live corpus holds no `workspace/harness-plugins` doc until the release writes
+it. The model proof is from the rework's order and is partial: the agent still
+ran boot steps after a compaction in both arm-two runs, and the no-boot claim is
+not proven (Tests and the model proof). This unit made no model run; the human's
+trial after the release is the proof of the new handoff.
+
+```
+harness-plugins/opencode/
+  config.json        the product's configuration (watch only and the boot commands)
+  hold/              the three held texts, byte for byte from this tree's sources
+  src/index.ts       the plugin entry and wiring
+  src/block.ts       the law block in the system prompt: build, place, invalidate; and the order body cut with it
+  src/hold.ts        the held copies and heldSwap, the one literal read into a text
+  src/texts.ts       the workspace text gate for the three held texts
+  src/replay.ts      the period replay: build, store, restore, place
+  src/hooks.ts       the context, compaction, idle, and prompt hooks
+  src/handoff.ts     the handoff tool
+  src/command.ts     the /handoff command
+  src/loop.ts        sealRound and continueAfterCompaction
+  src/events.ts      the session event stream
+  src/metering.ts    the gauge, line, and weight
+  src/meter.ts       the reading file and the TUI slot claim
+  src/tui.tsx        the TUI half: the footer meter
+  src/state.ts       the per-session state
+  src/config.ts      the config file and its defaults
+  src/ctx.ts         the bounded ctx, cat, and git spawn
+  src/boot.ts        execute.after, handing a completed call to observeLoad
+  src/ids.ts         the synthetic and order ids
+  src/log.ts         the JSONL log
+  src/deps.ts        the OpenCode context types
+  test/              the no-model tests
+  drill/             the kill/restart and no-act drills
+harness-plugins/core/
+  src/replay.ts      the fabricated step, the order, the placement, the hashes
+  src/boot.ts        parseLoadCommand: the agent's own load, never its output
+  src/phase.ts       the loop state machine
+  src/gauge.ts       usable, reserve, line
+  src/guard.ts       nativeCheck and replayWeight
+  src/weight.ts      replay tokens, room, advice, meter text
+  src/watch.ts       the watch-only step line
+  src/lines.ts       the word, the continuation, the plugin's boot, load, held, and guard lines
+  src/sections.ts    the one heading read: a section or block by its heading
+  src/session.ts     the session and loop rows
+  src/retry.ts       the storage retry ladder
+  test/              the no-model tests
+  drill/             the watch checks
+harness-plugins/sandbox/  the neutral record, the seven walls, and the wall drills
+harness-plugins/proof/    the two model-proof arms and the verifier
+```
+
+## What a request carries
+
+Every context request goes through `hooks.ts` in one order: the workspace text
+gate once per session, the native-line guard once per primary session, the law
+block (`block.ts#place`), and the replay (`replay.ts#place`). A lane skips the
+native-line check but takes the block and the replay in front of its brief. A
+held session returns before the block is placed, so nothing follows.
+
+`block.ts#makeBlock` builds one `<contexture-block>` from ctx's real output, in
+the boot's order, each output whole under its label: `ctx compose`, the composed
+law layer `AGENTS.generated.md`, the workspace overlay `AGENTS.workspace.md`,
+the local overlay `AGENTS.local.md` when it exists, `ctx config load`,
+`ctx help --all`, and each `bootCommands` entry in its order. The core's ten boot
+steps are replaced in place by `core/src/lines.ts#bootLine`, and the handoff's
+one load step by `#handoffLine`, through `hold.ts#heldSwap`; every other line of
+those sections, an extension's or an overlay's amendment included, stays exactly
+as written. The same build cuts the order's body: the word, the three sections,
+and the overlay blocks addressed to them, kept for the period. The block is one
+system part with `metadata.contexture.block`, replaced rather than duplicated on
+every request, and byte identical across the sessions and lanes of a workspace
+for as long as ctx's output is.
+
+The loader leaves every carrier. `block.ts#stripLoader` removes the held loader
+from every string text in the system list on every request, since OpenCode
+rebuilds the instructions part. An instruction message whose
+`metadata.instruction.paths` names an `AGENTS.md` or `CLAUDE.md` is dropped whole
+when it carries the held loader; a loader path whose text is not the held loader
+holds the session with one plain line before anything changes. The combined
+instructions part carries rendered sources without per-source paths, so a
+differing loader there is not identified without parsing; the workspace file gate
+in `texts.ts` covers the file itself.
+
+The block is rebuilt at a period's start (`index.ts` `onBuilt` calls
+`block.ts#invalidate` on every `buildNext`), at a session's mapping (the same
+hook runs in `replay.ts#completeNew`), at a restart with the stored row gone
+(`hooks.ts`, `block-rebuilt` point `restart`), and on a lane's first request
+(point `lane`). A rebuild from unchanged ctx output is byte identical. The
+block's bytes are part of the non-replay prefix: `metering.ts` computes the room
+as `recordRoom(g, config.prefixBytes + blockBytes())`. The rework's proof
+workspace measured 53,046 bytes in the no-unit form and 52,969 in the unit form;
+the sandbox, which carries neither a local overlay nor a boot command, measured
+49,007 and 48,930. This head's order carries the handoff law whole; the meter
+still reads the placed block's bytes at run time.
+
+## The three held texts
+
+The texts the plugin intercepts are plain files beside the adapter, byte for
+byte from this tree's sources:
+
+| file | bytes | source |
+| --- | --- | --- |
+| `hold/loader.txt` | 1,603 | `base/AGENTS.md` lines 2-6, the loader after its version line |
+| `hold/boot.txt` | 2,824 | `base/.contexture/laws/core.md` lines 30-39, the ten boot steps |
+| `hold/handoff.txt` | 686 | `base/.contexture/modules/unit/laws` line 88, the handoff's load step |
+
+The held handoff is one step, the load step that reads the record again, from
+the unit module's law fragment because the core law source's `@handoff` is
+empty. The plugin swaps that one step for its own and leaves every other line of
+the @handoff, @close, and @refresh sections to the agent. `hold.ts#heldSwap` is
+the one literal read into a text: a literal replace whose search is the held
+copy, with a function replacement so no dollar pattern is interpreted. An empty
+held copy never matches; a text without the held bytes comes back unchanged and
+reads null. The one structural read is the heading cut in
+`core/src/sections.ts`: a line at the first column starting with the at sign, up
+to the next such line. No handler splits, matches, searches, counts, slices, or
+trims a command's text.
+
+`texts.ts#makeTextGate` runs once per session, before the first change to any
+request, and compares the workspace's `AGENTS.md` for the loader and
+`AGENTS.generated.md` for the boot steps and the handoff load step. A missing or differing
+text disables the session with `state.disabled` reason `text-<name>`, sends one
+line from `lines.ts#heldLine`, and places nothing; the loader stays, no order or
+stamp follows, and the agent boots by itself. An instruction message for a
+loader path is held before it is dropped; the system part's held bytes are
+removed on a match, and a differing loader in that part is not identified
+without parsing, as above.
+
+`test/held-texts.test.ts` pins each copy to its source and its named line range
+and reads red on a one-byte plant in any of the three; the structural comparison
+catches a block that grows past its range. The guard reads the source files, not
+the composed layer.
+
+## The replay
+
+A period's replay is built once, from the steps the agent itself would run, and
+stored as one exact JSON string with one sha256 in OpenCode's plugin storage
+under `replay:<sessionID>`. The steps are the unit's load page by page until ctx
+refuses the next page, `ctx rhythm current <unit>`, `git status -sb`, and
+`ctx unit stamp <unit>` last; a lane leaves out the stamp. Compose, the law
+layer, the overlays, the configuration, the help, `ctx unit list`, `ctx rhythm
+list`, and the boot commands are not replayed: the block carries them from ctx's
+current output.
+
+Each step becomes a real-looking shell call: one assistant tool-call part named
+`shell` with `{command}`, one matching tool result carrying the command's exact
+text, `(no output)` for an empty success and `Exit code: N` for a failure. The
+model treats the call as its own; the fabricated messages are request only and
+never stored in the session. A non-zero step is placed with its real output and
+the replay goes on, except a failed first load page (nothing is stored and the
+adapter places no replay for that session) and a failed stamp (nothing is stored
+and the handoff stops).
+
+The four starts, with the fallback in place:
+
+- A brand new session places no fabricated message before the agent's own first
+  load. Its page 1 call and result are the agent's real ones;
+  `replay.ts#observeLoad` recognises the load from the command text and
+  `metadata.exit`, maps the session, and `replay.ts#completeNew` builds pages
+  2..N plus the rhythm, the tree's status, and the stamp after that result.
+  Every later request splices the same array after the load call's result.
+- A period after a compaction places the opening line, the law block in the
+  system prompt, and the whole replay in front of the stored messages, then the
+  kept stretch and the continuation when due. Since commit 4b9dab15 the period's
+  boot follows the continuation line, so the record sits below the sentence that
+  names it; a restart or a lane with no continuation keeps the boot in front.
+- A lane takes the unit from its parent, fetches the record at its start, omits
+  the stamp, and puts the block and the replay before the brief; it runs no loop.
+- A restart inside a period reads the stored row and places its bytes again,
+  with no command run and no second stamp. A mapped session with no stored
+  replay rebuilds the period in front.
+
+A row written by the second version carries a positive `prefix` and keeps its
+split placement as stored; `core/src/replay.ts#placeMessages` reads it without
+changing it. New rows store `prefix: 0`.
+
+## The handoff and the compaction
+
+At the line the plugin fetches the record and keeps the sha256 of the load pages
+joined in page order, then serves the order as a synthetic user message, a steer
+at the next step or a message at idle. The order's first line is the one word
+`handoff`; under it come, whole under their headings and in this order, the
+@handoff, @close, and @refresh sections of the composed law layer and then every
+block of the workspace overlay and the local overlay whose heading addresses one
+of those three, unmerged. The sections are cut from the layer when the period's
+block is built and kept for the period (`core/src/sections.ts`). The plugin
+holds exactly one step of the @handoff section, the load step, and swaps it for
+its own: call the handoff tool once when the handoff's writes are done; do not
+load the record again to check it; the harness stamps the period, compacts, and
+reloads the record. Every other line of the three sections stays word for word.
+A workspace's `handoffOrder` replaces the body whole; the committed
+configuration leaves it empty, so this workspace receives its own law.
+
+`/handoff` starts the same handoff by hand (`src/command.ts`): it takes a
+resting loop to an open handoff with the record's hash kept and serves the same
+order bytes, then the tool and the idle compaction act as after a crossing. It
+acts on nothing, with one plain line, in watch-only mode, in a lane, in a held
+session, and while a handoff is already open. The word in a message works as
+with no plugin; the command is the one start by hand that compacts.
+
+The tool takes no entry. It re-fetches the record and accepts only when the hash
+has changed; an unchanged hash refuses with "nothing was written; write the
+handoff the law asks for, then call this tool again", and a call with no handoff
+open names `/handoff`.
+
+An accepted handoff seals the round: the next period's replay is built with its
+stamp last and stored before the compaction is requested, because the run
+process exits at idle. The seal adopts a prepared stored period only when the
+unit, the start kind, the round, and the period match and a fresh record hash
+equals the period's `sealedHash`, the hash taken by `replay.ts#buildFull` after
+the period's own stamp. A record that moved since the kill, or a hash that
+cannot be fetched, rebuilds the period (`loop.ts#sealRound`, `seal-rebuilt`). A
+row without `sealedHash` is never adopted.
+
+The compaction hook answers the plugin's own compaction with one fixed short
+summary from `lines.ts#summary` and no model call. It sets `metadata.keepID` to
+the order message's `msg_` id (the synthetic call's return, else the exact order
+text, else the last user message), so the kept stretch starts at the order. A
+compaction that comes with no order before it starts no round, supplies no
+result, sends no continuation, and seals a period at the round it found. The
+next request opens with the opening line, the new replay, the kept stretch, and,
+only for a mid-turn crossing, the one constant 52 byte continuation. An idle
+crossing gets no continuation. The handoff turn is bounded at 8192 output tokens
+and 24 model steps, and the order repeats once before the native fallback.
+
+There is no limit on handoffs in a session: every crossing is ordered for as
+long as the session lives, and only the stops the design names end the ordering:
+the user's stop, the agent ending its turn, the guards, a failed compaction, a
+storage stop.
+
+## The fallbacks
+
+- **The native line**: the plugin cannot read OpenCode's compaction settings at
+  v2.4.1, so without a declared `nativeLineTokens` it derives OpenCode's default:
+  15 percent of the window, at least 16,000 tokens, kept free (the rule in
+  `packages/core/src/session/compaction.ts` at v2.4.1), which at a 1,000,000
+  window is 850,000. A declared value replaces the derived one. The line must be
+  at least the plugin's effective line plus the reserve; otherwise the plugin
+  holds the session with one plain line and acts on nothing. OpenCode's
+  compaction stays on with its line above the plugin's by at least the reserve,
+  so a handoff that is never made falls to OpenCode's summarising compaction
+  rather than to an overflow. This workspace's 57.5 percent line is 575,000, its
+  reserve 47,500, so the required 622,500 is below the derived 850,000. If the
+  human changes OpenCode's `compaction.auto` or `compaction.buffer`, declare
+  `nativeLineTokens` to match; the install sets neither.
+- **A handoff not made**: after the 24 step bound the order repeats once; 24
+  more steps set the phase native and no more order is served for that crossing.
+  The compaction hook supplies no result, so OpenCode writes its own model
+  summary, and the next request opens with the fresh replay.
+- **A replay too heavy**: if the replay's tokens plus the reserve reach the
+  line, the plugin holds the session with one line and places nothing. The
+  first model-proof line of 115,000 was too low: at period 22 the replay reached
+  68,350 tokens, and 68,350 plus the 47,500 reserve is 115,850, so the guard held
+  the session and no further compaction could happen. The proof's line is now
+  150,000.
+- **A kill or a restart**: the seal adopts a prepared stored period only on the
+  hash check above, with no command and no second stamp.
+- **The user's stop**: no order, retry, compaction, or continuation follows
+  until a new user prompt clears it.
+- **Lanes**: a lane gets the block and the replay and runs no loop of its own.
+- **Watch-only**: no block, placement, synthetic, compaction, or stamp; the
+  plugin builds the replay read-only and logs what it would have done. The
+  `/handoff` command answers one plain line and acts on nothing.
+
+## The weight and the meter
+
+The gauge's own line is the usable window less the reserve; `lineTokens` or
+`linePercent` lowers it and never raises it, and the lower of the two wins. This
+workspace sets 57.5 percent, so the line at a 1,000,000 window is 575,000. The
+replay is measured in bytes at build and restore and converted at
+`charsPerToken` (3.74 for this record). The room is the usable window less the
+non-replay prefix at 4 characters per token and less the reserve; the prefix is
+`prefixBytes` (56,649 by default) plus the last placed block's bytes. A reading
+above a quarter of the room gets one advice at the next idle, re-armed below the
+quarter; a replay at half the room gets one plain warning and a double mark in
+the meter. The footer meter appends `rec <tokens>/<room>` with a ten cell bar and
+the percent; the server writes `meterPath` after every weigh and the TUI re-reads
+it.
+
+## Configuration
+
+`config.json` sits beside the plugin source and is read at setup.
+
+The committed file is this workspace's product configuration: `linePercent: 57.5`
+and the two `bootCommands` (`ctx docs query --index` and `ctx docs query
+workspace conventions`), every other key at its default, so watch only is off
+and no native line is declared. At the 1,000,000 token window the gauge's own
+line is 902,500 (usable 950,000 less the 47,500 reserve), the percentage line is
+575,000, and the derived native line is 850,000, so the guards need 622,500 and
+hold no session. The log and the meter stay under
+`.contexture/tmp/opencode-plugin/`, no evidence folder is written, and no
+fallback unit is named. A proof writes its own configuration into the sandbox
+copy (`harness-plugins/sandbox/overlay/harness-plugins-config.json`), so no proof
+reads this file for a setting.
+
+| key | meaning |
+|---|---|
+| `unit` | the fallback unit a native summary may name |
+| `watchOnly` | observe and log only: no block, placement, synthetic, compaction, or stamp (default false) |
+| `lineTokens` | lowers the handoff line in tokens (0 = the gauge's own line) |
+| `linePercent` | lowers the handoff line to a share of the model's window, never above the gauge's own (0 = none) |
+| `handoffOrder` | replaces the order body whole; empty uses the word and the workspace's own law, cut at the period's block |
+| `weightWindowTokens` | a named test room for the weight (0 = the model's own window) |
+| `charsPerToken` | the replay's measured density (default 3.74) |
+| `nativeLineTokens` | OpenCode's own compaction line; 0 derives OpenCode's default, 15 percent of the window and at least 16,000 tokens free |
+| `prefixBytes` | the non-replay prefix the room subtracts (default 56,649), before the block's bytes |
+| `handoffSteps` | model steps allowed between the order and the handoff tool (default 24) |
+| `handoffTries` | idle retries of the order before the native fallback |
+| `handoffOutputTokens` | the handoff request's output bound |
+| `stamp` | run `ctx unit stamp` last in a period's replay (a lane's replay is never stamped) |
+| `bootCommands` | command lines beginning with `ctx`, placed in the block after the help |
+| `evidenceDir` | copies each period's replay row for a proof; empty in the product |
+| `logPath` | the JSONL event log |
+| `meterPath` | the weight reading file the TUI meter reads |
+
+`childProbe` is accepted in the config type, and no surface uses it in this
+version. The plugin's own ctx, cat, and git calls run directly, never through
+`ctx run`, because the replay needs the record's exact bytes.
+
+## Switch it on
+
+Activating the plugin for real is the human's act. The configuration comes
+first, then the link, then the restart. The guide starts in watch-only mode; the
+acting loop is the human's later act.
+
+1. Put `harness-plugins/` at the workspace root: copy both `core/` and
+   `opencode/`; the adapter imports `../../core/src`.
+2. Write `harness-plugins/opencode/config.json` with `watchOnly: true` and the
+   workspace's `bootCommands`. Every other key takes its default: the line is
+   the gauge's own, the log and the meter stay under
+   `.contexture/tmp/opencode-plugin/`, and no evidence folder is written. This
+   workspace's committed file sets `linePercent: 57.5` instead.
+3. Create `.opencode/plugins/contexture.ts` holding
+   `export { default } from "../../harness-plugins/opencode/src/index"`.
+4. Restart OpenCode.
+5. Read the watch log. When the human is ready for the acting loop, set
+   `watchOnly: false` and make the guard open: set `linePercent` to a share that
+   leaves the line below OpenCode's derived default less the reserve (57.5 at a
+   1,000,000 window is 575,000, reserve 47,500, required 622,500, below the
+   derived 850,000), or declare `nativeLineTokens` at OpenCode's own ceiling and
+   set `compaction.buffer` so OpenCode compacts there. With neither, the gauge's
+   own line at 1,000,000 is 902,500 and the required 950,000 is above the
+   derived 850,000, so the plugin holds the session and acts on nothing. If
+   OpenCode's `compaction.auto` is off or `compaction.buffer` is changed, declare
+   `nativeLineTokens` to match. The human sets OpenCode's configuration; the
+   install sets neither. Restart.
+6. Disable it by removing the link and restarting.
+
+`harness-plugins/sandbox/overlay/opencode.json` shows the compaction shape the
+sandbox uses; `harness-plugins/sandbox/overlay/harness-plugins-config.json` is
+the proof's plugin configuration, which the sandbox writes into its copy.
+
+## Tests and the model proof
+
+The no-model tests run from the worktree root:
+
+```sh
+bun test harness-plugins
+```
+
+At this head the suite reads 181 pass, 0 fail, 1036 expect calls, 24 files. It
+includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
+rule test, which allows exactly the literal `heldSwap` replace and the heading
+cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart
+and no-act drills and the watch checks need no model. The landing wiring is
+applied: `bun run test` and `bun run test:prerelease` run the plugin suite
+first, `test:changed` selects it through the `harness-plugins` sentinel,
+`tests/governance/areas.test.ts` pins the held-text rows, and the hosted suite
+runs `bun test harness-plugins` before it builds ctx.
+
+The model proof is the rework's, on the neutral record `field-archive` (seed digest
+`4c41f1b2`, three load pages, 24,742 tokens) at `lineTokens` 150,000 and
+`nativeLineTokens` 210,000, both arms on the same seed and the same prompt
+bytes (sha256 `a0ab6de9`):
+
+- Arm one at the second version, 610a7b94, session `ses_dac57c62`: 30 plugin
+  compactions, 5 boot commands after a compaction, 0 law reads; the recompute
+  reads 16 checks, 0 failed.
+- Arm two first run at f7b7f1b8, session `ses_dab1002e`: 32 plugin compactions,
+  8 boot commands after a compaction, 0 law reads; 19 checks, 0 failed.
+- The fallback, commit 4b9dab15 (the period boot placed after the continuation
+  line), session `ses_daa2fabd`: 30 plugin compactions plus 10 of OpenCode's
+  own, 3 boot commands after a compaction, and 2 law or overlay reads; 14
+  checks, 1 failed (a silent boot call with no reasoning in the export).
+- `verify-model-proof.ts` reads 40 checks, 3 failed, all three arm two's.
+
+The verdict is partial: the fallback reduced the sampled boot count from 8 to 3
+but did not remove it, and the no-boot claim is not proven. This unit made no
+model run; its proof of the new handoff order and the command is the human's
+trial after the release. A new session,
+`ses_da9812d6`, whose first message carried the work and the takeover cue (find
+the unit this work belongs to, say which one, wait for the yes), named no unit,
+and carried an anti-reading exclusion list (the loader, the overlays, the law
+sources, and the unit pages), ran `ctx unit list`, said `field-archive`, took the
+yes, ran `ctx unit load` once, and was answered by the plugin with the
+three-page record; every new-session check passes. The cue is load-bearing: two
+probes without it left the model working without loading, so this is a takeover
+proof, not a clean work-only probe. The kill/restart drill adopts a prepared
+period with 0 builds, 0 stamps, and 1 adoption; the no-act drill reads 0
+placements, 0 synthetics, 0 compactions, and 0 stamps. Nothing is pushed,
+merged, or installed here; the release task does those.

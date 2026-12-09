@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import config from '../vitest.config.mjs';
-import { AREAS, EVERY, projectsOf } from '../support/areas';
+import { AREAS, EVERY, PLUGIN, projectsOf } from '../support/areas';
 import { ROOT } from '../support/root';
 
 type Project = { test?: { name?: string } };
@@ -55,8 +55,19 @@ describe.concurrent('the changed-files map selects a project for every tracked p
 
   it('the map names only declared projects, and every declared project is reachable from it', () => {
     const named = new Set(AREAS.flatMap(([, ps]) => ps));
-    expect([...named].filter((p) => p !== EVERY && !projects.includes(p))).toEqual([]);
+    expect([...named].filter((p) => p !== EVERY && p !== PLUGIN && !projects.includes(p))).toEqual([]);
     expect(projects.filter((p) => !named.has(p))).toEqual([]);
+  });
+
+  it('the held-text sources and harness-plugins select the plugin suite', () => {
+    for (const p of [
+      'base/AGENTS.md',
+      'base/.contexture/laws/core.md',
+      'base/.contexture/modules/unit/laws',
+      'harness-plugins/opencode/test/held-texts.test.ts',
+    ]) {
+      expect(projectsOf(p), p).toContain(PLUGIN);
+    }
   });
 
   it('the root installer maps to base and governance', () => {
