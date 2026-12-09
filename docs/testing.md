@@ -64,15 +64,54 @@ The instrument is `tests/support/timing.ts`. It prints the run's wall, each proj
 
 ### The baseline
 
+Measured on 2026-12-09 by task `baseline-and-budgets` at HEAD `99b92da6` in the `unit/test-baseline` worktree, one run of `bun run test:prerelease` (cargo base, the three extension crates, then `VITEST_PRERELEASE=1 vitest run`). Load at start 4.10 / 5.83 / 7.98 (1 / 5 / 15 minutes); at end 12.20 / 18.30 / 14.91, because the `fast-heavy-split` lane's test run was live in the last minutes. No other full suite and no cargo test ran beside this one.
+
 | source | projects | files | tests | wall |
 | --- | --- | --- | --- | --- |
-| The last recorded full timing (2026-11-27, `.reports/timing.json`) | 18 | not recorded | 4,035 passed | 536 s |
-| The phase B final review's full run (2026-12-05, HEAD 06524212) | 17 | 261 | 3,965 passed, 6 skipped | not preserved |
-| The current base project (this checkout) | 1 | 5 | 59 passed | 3.7 s |
-| The unit-verbs project alone (2026-12-04, HEAD 3fc2e97) | 1 | 36 | 803 passed | 140.9 s |
-| The filters project, warm (2026-12-04) | 1 | 3 | 20 passed | 0.84 s |
+| The measured full run (2026-12-09, HEAD 99b92da6) | 17 | 304 | 3,587 passed, 2 failed | timing 450.3 s (vitest 480.2 s, command 524 s including cargo) |
 
-The 2026-11-27 artifact predates the removal of the sqlite smoke project and counts a project shape the suite no longer has, so it is a reference for the order of magnitude, not a current baseline. The final review's run is the current shape, but its timing artifact was overwritten by later partial runs. Release six's staged gate re-records the first current baseline under this standard, and the guide's table is replaced with those numbers.
+The cargo half and the three extension crates read green. The two failures were the concurrent class: `packages/authoring.test.ts`'s `new --lang=sh` case (check rc 1, empty stderr; 1 of 1 passed alone in 1.0 s) and `packages/held-groups.test.ts`'s SIGPIPE case (expected 141, got 0; the file read 3 of 3 alone in 11.3 s). The run measures the wall; its two reds name a flake class, never a product verdict (r9).
+
+Per-project walls (the timing reporter's project window in the run):
+
+| project | wall | files | tests |
+| --- | --- | --- | --- |
+| unit-verbs | 188.4 s | 41 | 703 |
+| engine | 181.1 s | 37 | 351 |
+| drivers | 136.3 s | 37 | 591 |
+| packages | 128.1 s | 47 | 490 |
+| unit-record | 71.3 s | 16 | 132 |
+| docs-discipline | 11.1 s | 21 | 285 |
+| governance | 10.2 s | 33 | 480 |
+| store-module | 10.0 s | 13 | 156 |
+| harness | 6.7 s | 11 | 41 |
+| base | 2.8 s | 6 | 68 |
+| ast-doc-graph | 2.5 s | 15 | 125 |
+| hooks | 2.4 s | 5 | 39 |
+| driver-smoke | 1.8 s | 2 | 10 |
+| toolchain-filters | 1.7 s | 2 | 20 |
+| filters | 1.5 s | 3 | 20 |
+| laws | 1.4 s | 13 | 71 |
+| integration | 0.9 s | 2 | 7 |
+
+The ten slowest cases (all over the 30 s ceiling; the cause is the class, named below):
+
+| s | project | case |
+| --- | --- | --- |
+| 128.1 | packages | `driver-lifecycle.test.ts`, a driver extension install: the freeze refusing unwinds the prepare through the cleanup hook |
+| 113.0 | drivers | `batch-crash.test.ts`, a native batch SIGKILLed through its commit: puts over existing keys |
+| 107.0 | engine | `config.test.ts`, the locked writer integration: install/uninstall waits cleanly on `config.lock` |
+| 97.8 | drivers | `batch-crash.test.ts`, a native batch SIGKILLed through its commit: mixed |
+| 95.3 | engine | `config-owner.test.ts`, the lock: a stale lock that cannot be removed refuses after the wait |
+| 92.3 | drivers | `storage-freeze.test.ts`, the moving freeze on posix: the take refuses past the shared 600 polls |
+| 90.9 | engine | `config-owner-native.test.ts`, the lock: a live holder refuses the writer after its 60 s wait |
+| 90.0 | drivers | `lock-wait.test.ts`, the namespace lock wait (fixture): a live holder refuses the put after its 60 s wait |
+| 89.4 | drivers | `storage-freeze-native.test.ts`, the drain: a live lock on a namespace only this workspace declares holds the take to the bound |
+| 89.2 | drivers | `lock-wait.test.ts`, the namespace lock wait (posix): a live holder refuses the put after its 60 s wait |
+
+The ten are the lock-wait, kill and move classes: the engine configuration lock waits, the drivers storage freeze and lock waits (the product's 60 s bound is what these wait out), the two batch-crash kill cases in this run, and the packages driver-lifecycle cleanup. The four batch-crash cases read 78.9 to 113.0 s. The verb output census `beforeAll` read 179.1 s loaded (24 s alone), and the search fan-out's file read 23.7 s in this run (about 30 s under load by design). The measured case distribution is 129 cases over 10 s (3.6 percent, so the 95th percentile is under 10 s), 28 over 30 s, 19 over 60 s and 1 over 120 s.
+
+Historical reference: the 2026-11-27 artifact read 536 s for 4,035 tests; the 2026-12-05 shape read 3,965 tests and 6 skips; the release gate at `3184f47f` read 553.92 s at load 3.39 for 3,843 tests. The suite has since retired the moved and trimmed cases (3,843 to 3,589), so those rows are order-of-magnitude references, not the current baseline.
 
 ### The proposed budgets
 
@@ -82,15 +121,20 @@ These are signals, not gates (finding `SIZE_IS_A_SIGNAL`). A breach is a questio
 | --- | --- | --- |
 | a case | 10 s at the 95th percentile, 30 s unnamed ceiling | the timing reporter's slowest list; a case over 10 s names its reason in its title or a comment beside it |
 | a named slow case | 300 s | the product's own bound, not a test budget; the batch crash cases and their kill witnesses are the current class |
-| a project | 120 s default, 240 s for the four heavy projects (drivers, packages, unit-verbs, docs-discipline) | each project's wall in the summary and `timing.json` |
+| a project | 120 s default, 240 s for the heavy projects (drivers, packages, unit-verbs, docs-discipline, with engine proposed to join from the 2026-12-09 baseline) | each project's wall in the summary and `timing.json` |
 | the full suite | 600 s on this host | the release gate's wall, against the 536 s historical reference and the 2026-12-05 shape |
 
-The current suite carries four named slow classes:
+Against the 2026-12-09 baseline the suite holds 600 s (450.3 s timing, 524 s command) and the case distribution holds the 10 s 95th percentile (129 of 3,589 cases over 10 s, 3.6 percent). The 30 s unnamed ceiling and the project budgets carry the breaches this baseline names: 28 cases over 30 s, all in the lock-wait, batch-crash and move classes below, and engine at 181.1 s against the 120 s default. The proposed reading is to name engine as a fifth heavy project (240 s), since its wall is the configuration lock waits at the product's 60 s bound, not a fast-project failure; unit-verbs 188.4 s, drivers 136.3 s and packages 128.1 s hold 240 s. The human's word sets the final numbers and the heavy list.
 
-- the four batch crash cases, each 132 to 156 s under a 300 s product bound, over the case ceiling and named; the known concurrent-load timeouts are the class (owner: the drivers project; the witness orphan is task batch-crash-witness-orphan);
-- the search fan-out case, about 30 s at the unnamed ceiling, from about 1,300 process starts by design (finding `SEARCH_FANOUT_COST`);
-- the verb output census's `beforeAll`, about 24 s alone on an idle host under its own 300 s bound;
-- the load-sensitive installer take back and data doorway cases, whose lock waits took up to 105 s under a load of 128.
+The current suite carries these named slow classes:
+
+- the engine configuration lock waits (`config.test.ts`, `config-owner.test.ts`, `config-owner-native.test.ts`), 90.9 to 107.0 s in the measured run, waiting out the product's 60 s lock bound (owner: the engine project);
+- the drivers storage freeze and namespace lock waits (`storage-freeze.test.ts`, `storage-freeze-native.test.ts`, `lock-wait.test.ts`), 89.2 to 92.3 s, the same 60 s bound (owner: the drivers project);
+- the four batch crash cases, 78.9 to 113.0 s in the measured run under a 300 s product bound, over the case ceiling and named; the known concurrent-load timeouts are the class (owner: the drivers project; the witness orphan is task batch-crash-witness-orphan);
+- the packages driver-lifecycle move and cleanup cases, the top case 128.1 s in the measured run, waiting out the move's lock and cleanup bounds (owner: the packages project);
+- the search fan-out file, 23.7 s in the measured run (about 30 s under load), from about 1,300 process starts by design (finding `SEARCH_FANOUT_COST`);
+- the verb output census's `beforeAll`, 179.1 s loaded and about 24 s alone, under its own 300 s bound (owner: the unit-verbs project);
+- the load-sensitive installer take back and data doorway cases, whose lock waits took up to 105 s under a load of 128 in the earlier run (owners: the packages and engine projects).
 
 A case that exceeds the budget either names its reason and stays in its project, or moves to the release project (`driver-smoke` is the existing example). The default inner loop stays fast; the release gate runs everything.
 
@@ -169,7 +213,7 @@ The harness mechanics, the helpers, the projects, the commands, the roots, the t
 ## Open at the review
 
 - The human's word on the budgets, the flake quarantine owner, and the point-of-write delivery (the lane recipe or nudge hook that carries this guide into a test-writing task).
-- The first current timing baseline at release six's staged gate, which replaces the historical numbers in the table.
+- The measured baseline is the 2026-12-09 run in the table above (HEAD `99b92da6`, 450.3 s timing at load 4.10 at start); the fast and heavy walls wait on the `fast-heavy-split` manifest, and the human's word on the budgets and the heavy list is the remaining gate.
 - The `posix-suite-audit` phase 0 application: this standard is written before the splits, so the audit applies it at its phase C final HEAD.
 - The quarantine of the known load-sensitive class, if the release gate meets it again, with its owner and its exit task.
 - The speed task that consumes the budgets, which owns the case that exceeds them and the reason it carries.
