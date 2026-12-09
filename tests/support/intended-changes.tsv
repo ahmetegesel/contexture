@@ -1,0 +1,16 @@
+# The intended changes of unit core-separation, read by tests/support/compare-calls.ts beside it.
+#
+# One row is one difference two runs of the suite are expected to show, with its reason and the
+# task that intends it. A difference a row claims passes; a difference no row claims is a break;
+# a row no difference matches is stale, and the comparer fails on it.
+#
+# Cells are tab separated, five of them:
+#   1 pattern   a glob over the call's identity: <file> :: <fixture> :: <cmd> <masked args>, where
+#               * matches any run of characters
+#   2 channel   code, signal, stdout, stderr, stdin, tree, or call (a call that only one side made)
+#   3 expected  for code the exact exit code and signal:signal-name; for the other channels a text
+#               the after side must contain, or * for any difference at all
+#   4 reason    what changed and why it is intended
+#   5 task      the task slug of unit core-separation that intends it
+#
+# The list starts empty: at the instrument's own commit nothing is intended to differ.

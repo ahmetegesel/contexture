@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, type Stats, writeFileSync } from 'node:fs';
 import { constants } from 'node:os';
-import { join } from 'node:path';
-import { inject } from 'vitest';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { expect, inject } from 'vitest';
 import { hostCommand } from './native';
+import { ROOT } from './root';
 
 export interface Run {
   code: number;
@@ -57,6 +59,259 @@ function sandboxRoot(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+// the call log. launch is the suite's one doorway to the product, so one record here replays
+// every call the suite makes. When the environment names a folder, each call appends one JSONL
+// line to one file per worker; with no folder named nothing is written and the child is exactly
+// the child a run without the log starts. A line carries what the comparer needs to pair the call
+// with its twin in another run and to compare the bytes: the case's file and provable place, the
+// fixture it ran in, the command as the test named it, the arguments with the fixture tokenized,
+// standard input as bytes or held open, the call's own extra environment, the folder relative to
+// the sandbox, the exit code or signal, both streams, and the sandbox's tree before and after.
+// The tree holds treeState's lines with the drawer's scratch left out; the bytes of the files it
+// names travel once per run in a content addressed folder beside the lines, so a mask can reach
+// inside a stored file instead of only its hash.
+const LOG_VAR = 'CTX_TEST_CALL_LOG';
+// a blob is written for a file up to this size: the placed payload's binary is far larger and is
+// the same on both sides of a comparison, so its hash alone is the right record of it
+const BLOB_LIMIT = 262_144;
+// a file is read again only when its stat changed, so a walk costs one lstat per entry, which is
+// what makes a tree affordable on every call
+const CONTENTS = new Map<string, { ino: number; size: number; mtimeMs: number; ctimeMs: number; sha1: string }>();
+const TEXTS = new Map<string, string>();
+// a sandbox's generation: every call that starts or ends in it moves it, so a call whose window a
+// sibling call moved is known to have overlapped one, and its stored bytes belong to neither alone
+const GENERATION = new Map<string, number>();
+
+interface CallLog {
+  lines: string;
+  blobs: string;
+  root: string;
+  today: string;
+}
+
+let callLog: CallLog | null | undefined;
+
+const digest = (bytes: string | Buffer): string => createHash('sha1').update(bytes).digest('hex');
+
+// the product stamps the local date through its own libc call under the child's TZ, and the
+// worker shares that TZ, so the worker's own local date is the value the comparison masks
+function localDate(): string {
+  const d = new Date();
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function logOf(): CallLog | null {
+  if (callLog !== undefined) return callLog;
+  const dir = process.env[LOG_VAR];
+  if (dir === undefined || dir === '') {
+    callLog = null;
+    return null;
+  }
+  mkdirSync(dir, { recursive: true });
+  const root = sandboxRoot() ?? '';
+  const blobs = join(dir, 'blobs');
+  mkdirSync(blobs, { recursive: true });
+  const log: CallLog = { lines: join(dir, `worker-${process.pid}.jsonl`), blobs, root, today: localDate() };
+  appendFileSync(log.lines, `${JSON.stringify({ kind: 'run', root, worktree: ROOT, today: log.today, tz: process.env.TZ ?? '', pid: process.pid })}\n`);
+  callLog = log;
+  return log;
+}
+
+function tokens(text: string, sandbox: string | undefined, log: CallLog): string {
+  let out = sandbox === undefined ? text : text.split(sandbox).join('<sandbox>');
+  if (log.root !== '') out = out.split(log.root).join('<run>');
+  return out;
+}
+
+// the sandbox a folder belongs to: the direct child of the run root that contains it, which names
+// a case's fixture without the random suffix mkdtemp appends
+function sandboxOf(cwd: string, log: CallLog): string | undefined {
+  if (log.root === '') return undefined;
+  let at = resolve(cwd);
+  for (;;) {
+    if (dirname(at) === log.root) return at;
+    const up = dirname(at);
+    if (up === at || up.length < log.root.length) return undefined;
+    at = up;
+  }
+}
+
+function contentSha1(path: string, st: Stats, log: CallLog): string {
+  const known = CONTENTS.get(path);
+  if (known && known.ino === st.ino && known.size === st.size && known.mtimeMs === st.mtimeMs && known.ctimeMs === st.ctimeMs) return known.sha1;
+  const bytes = readFileSync(path);
+  const sha1 = digest(bytes);
+  CONTENTS.set(path, { ino: st.ino, size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, sha1 });
+  if (bytes.length <= BLOB_LIMIT) {
+    const blob = join(log.blobs, sha1);
+    if (!existsSync(blob)) writeFileSync(blob, bytes);
+  }
+  return sha1;
+}
+
+// treeState's lines, the drawer's scratch skipped, and the two entry kinds treeState cannot
+// record: a link by the hash of its target (following it can leave the sandbox) and a pipe or a
+// socket by its type (reading one never returns). An entry that vanishes mid walk is left out
+// rather than failing a call another test's concurrent write removed
+function treeLines(dir: string, log: CallLog): string[] {
+  if (!existsSync(dir)) return [];
+  const lines: string[] = [];
+  const walk = (d: string): void => {
+    for (const name of readdirSync(d).sort()) {
+      const p = join(d, name);
+      const rel = relative(dir, p);
+      if (rel === join('.contexture', 'tmp')) continue;
+      let st: Stats;
+      try {
+        st = lstatSync(p);
+      } catch {
+        continue;
+      }
+      const mode = WINDOWS ? (st.isDirectory() ? 'd' : 'f') : (st.mode & 0o777).toString(8);
+      if (st.isDirectory()) {
+        lines.push(`${rel}/ ${mode}`);
+        walk(p);
+      } else if (st.isFile()) {
+        let sha1: string;
+        try {
+          sha1 = contentSha1(p, st, log);
+        } catch {
+          sha1 = 'unreadable';
+        }
+        lines.push(`${rel} ${mode} ${sha1}`);
+      } else if (st.isSymbolicLink()) {
+        let target: string;
+        try {
+          target = digest(readlinkSync(p));
+        } catch {
+          target = 'unreadable';
+        }
+        lines.push(`${rel} ${mode} link:${target}`);
+      } else {
+        lines.push(`${rel} ${mode} special`);
+      }
+    }
+  };
+  walk(dir);
+  return lines;
+}
+
+function treeField(lines: string[]): { id: string; text?: string } {
+  const text = lines.join('\n');
+  const id = digest(text);
+  if (TEXTS.has(id)) return { id };
+  TEXTS.set(id, text);
+  return { id, text };
+}
+
+// the fixture a sandbox stands for: mkdtemp appends six random characters to every folder it
+// makes, and a snapshot's copy carries the seed's own suffix before its -copy marker, so the last
+// level's random suffix is stripped first and then, walking out through every copy level, a
+// random suffix with its -copy marker; a label's own six letter word is never stripped
+function fixtureOf(sandbox: string): string {
+  let label = basename(sandbox);
+  const last = label.replace(/-[A-Za-z0-9]{6}$/, '');
+  if (last !== label) label = last;
+  for (;;) {
+    const pair = label.replace(/-[A-Za-z0-9]{6}-copy$/, '');
+    if (pair !== label) {
+      label = pair;
+      continue;
+    }
+    if (label.endsWith('-copy')) {
+      label = label.slice(0, -'-copy'.length);
+      continue;
+    }
+    return label;
+  }
+}
+
+// the place a call is made from. vitest 5.1.0 exposes no reliable test identity under in-file
+// concurrency: every case's expect state is set before any body runs, and the worker's current
+// task falls back to the suite as soon as a sibling case completes, which a body's own awaits
+// allow. So a body is provable only while the current task is a test, a hook only before any test
+// has started, and the rest reads unknown; the pairing never uses this field
+interface Place {
+  file: string;
+  place: 'hook' | 'body' | 'unknown';
+  task: string;
+  suite: string | null;
+  sandbox: string | undefined;
+  folder: string;
+  generation: number | undefined;
+  before: { id: string; text?: string } | undefined;
+}
+
+function currentPlace(log: CallLog, cwd: string): Place {
+  const state = expect.getState() as { testPath?: string; currentTestName?: string };
+  const worker = (globalThis as { __vitest_worker__?: { current?: { type?: string; fullTestName?: string } } }).__vitest_worker__;
+  const current = worker?.current;
+  const started = (state.currentTestName ?? '') !== '';
+  const place = current === undefined ? 'unknown' : current.type === 'test' ? 'body' : started ? 'unknown' : 'hook';
+  const sandbox = sandboxOf(cwd, log);
+  const generation = sandbox === undefined ? undefined : GENERATION.get(sandbox) ?? 0;
+  if (sandbox !== undefined) GENERATION.set(sandbox, (generation ?? 0) + 1);
+  return {
+    file: state.testPath === undefined || state.testPath === '' ? '' : relative(ROOT, state.testPath).split(sep).join('/'),
+    place,
+    task: current?.type ?? 'none',
+    suite: place === 'hook' ? (current?.fullTestName ?? null) : null,
+    sandbox,
+    folder: sandbox === undefined ? '.' : relative(sandbox, resolve(cwd)).split(sep).join('/') || '.',
+    generation,
+    before: sandbox === undefined ? undefined : treeField(treeLines(sandbox, log)),
+  };
+}
+
+interface CallRecord {
+  cmd: string;
+  args: readonly string[];
+  input: string | Buffer | null;
+  env: Record<string, string>;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  stdout: Buffer;
+  stderr: Buffer;
+  pid: number | undefined;
+  timedOut: boolean;
+}
+
+function logCall(log: CallLog, at: Place, call: CallRecord): void {
+  // the window moved more than this call's own start when a sibling call started or ended in the
+  // same sandbox: its writes are then in this call's delta, which no run can reproduce, so the
+  // line says so and the comparer leaves the stored bytes out of it
+  const sandbox = at.sandbox;
+  const overlap = sandbox !== undefined && at.generation !== undefined && (GENERATION.get(sandbox) ?? 0) !== at.generation + 1;
+  const after = sandbox === undefined || overlap ? undefined : treeField(treeLines(sandbox, log));
+  if (sandbox !== undefined && at.generation !== undefined) GENERATION.set(sandbox, (GENERATION.get(sandbox) ?? 0) + 1);
+  const line: Record<string, unknown> = {
+    kind: 'call',
+    file: at.file,
+    place: at.place,
+    task: at.task,
+    case: at.suite,
+    fixture: sandbox === undefined ? null : fixtureOf(sandbox),
+    folder: at.folder,
+    overlap,
+    cmd: tokens(call.cmd, sandbox, log),
+    args: call.args.map((a) => tokens(a, sandbox, log)),
+    env: Object.fromEntries(Object.entries(call.env).map(([k, v]) => [k, tokens(v, sandbox, log)])),
+    stdin: call.input === null ? null : (Buffer.isBuffer(call.input) ? call.input : Buffer.from(call.input, 'utf8')).toString('base64'),
+    code: call.code,
+    signal: call.signal,
+    pid: call.pid ?? null,
+    timedOut: call.timedOut,
+    stdout: call.stdout.toString('base64'),
+    stderr: call.stderr.toString('base64'),
+    tb: overlap ? null : (at.before?.id ?? null),
+    ta: after?.id ?? null,
+  };
+  if (!overlap && at.before?.text !== undefined) line.tbt = at.before.text;
+  if (after?.text !== undefined) line.tat = after.text;
+  appendFileSync(log.lines, `${JSON.stringify(line)}\n`);
 }
 
 const groups = new Set<number>();
@@ -130,6 +385,11 @@ export interface Launched {
 }
 
 export function launch(cmd: string, args: readonly string[], { cwd, input = '', env = {}, group = false, timeout = EXEC_TIMEOUT_MS }: ExecOptions): Launched {
+  // the log's target and the call's place are read before the child starts: a concurrent case may
+  // have moved vitest's state by the time the child closes, and the before tree must be the one
+  // the call starts on
+  const log = logOf();
+  const at = log === null ? null : currentPlace(log, cwd);
   // detached gives a unix call its own group, the unit the timeout kills; on Windows the tree
   // kill follows the live tree from the leader, so the call still starts detached and tracked
   const child = spawn(hostCommand(cmd), args, { cwd, env: cleanEnv(cwd, env), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
@@ -164,16 +424,20 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
       // while taskkill /T follows only a live tree, so a dead Windows leader has nothing left to
       // reach; the file's sweep kills whatever a live call left
       if (pid && !signalGroup(pid, 0)) groups.delete(pid);
+      const bytes = Buffer.concat(out);
+      const errBytes = Buffer.concat(err);
+      if (log !== null && at !== null) {
+        logCall(log, at, { cmd, args, input, env, code: code ?? null, signal, stdout: bytes, stderr: errBytes, pid, timedOut });
+      }
       if (timedOut) {
         const killed = WINDOWS ? 'process tree' : 'process group';
         fail(new Error(`exec: ${[cmd, ...args].join(' ')} timed out after ${timeout} ms; its ${killed} was killed`));
         return;
       }
-      const bytes = Buffer.concat(out);
       done({
         code: code ?? 128 + (signal ? constants.signals[signal] : 0),
         stdout: bytes.toString('utf8'),
-        stderr: Buffer.concat(err).toString('utf8'),
+        stderr: errBytes.toString('utf8'),
         bytes,
       });
     });
