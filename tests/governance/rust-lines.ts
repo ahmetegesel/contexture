@@ -44,6 +44,13 @@ export function rustFiles(root: string): string[] {
     .filter((f) => f.endsWith('.rs'));
 }
 
+// the suite's fixture driver is the posix driver carried as a test crate, and its lock layout
+// is the same drawer knowledge; the literal census reads it beside the shipped crates, while
+// the write and launch censuses stay on what the binary ships
+export function fixtureRustFiles(root: string): string[] {
+  return walk(join(root, 'tests/fixtures/storage-fixture/rust/src')).filter((f) => f.endsWith('.rs'));
+}
+
 // the file key every census row and every line reads: the repository-relative path with forward
 // slashes on a Windows host too, so the table's keys and the walk's paths meet
 export const sourceKey = (root: string, file: string): string => relative(root, file).replaceAll('\\', '/');

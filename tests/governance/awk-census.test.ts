@@ -47,7 +47,8 @@ describe.concurrent('the awk replacement census: no sub or gsub replacement carr
     expect(files.length).toBeGreaterThan(97);
     // the floor drops with the machine installer's tag parsing (it reads the release's sums
     // directly and keeps no substitution-heavy resolver) and the docs module's eight awk engines
-    // and shell helper, and the fixture driver\x27s library, retired with the binary; the real awk\n    // and sh set stands at 4
+    // and shell helper, and the fixture driver's library, retired with the binary; the real awk
+    // and sh set stands at 4
     expect(withSub.length).toBeGreaterThanOrEqual(4);
     const r = await census(withSub);
     expect(r.code).toBe(0);

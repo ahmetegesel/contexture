@@ -599,6 +599,11 @@ literal	owner	base/crates/engine/src/package/authoring/check.rs	the record roots
 literal	owner	base/crates/engine/src/package/authoring/check.rs	the record roots a module command may write without the doorway: the session tree beside its declared data roots	b".contexture/sessions/",
 literal	owner	base/crates/engine/src/migrate.rs	the unit record's current root, read by the migration's both-roots plan	const UNITS_ROOT: &[u8] = b".contexture/units";
 literal	owner	base/crates/engine/src/migrate.rs	the unit record's deprecated fallback root, read by the migration's both-roots plan	const FALLBACK_ROOT: &[u8] = b".contexture/sessions";
+literal	owner	tests/fixtures/storage-fixture/rust/src/driver/mod.rs	the fixture driver's copy of the namespace lock folder beside the drawer scratch (lock_dir)	let d = q(&[&tmp_dir(ws), b"/locks"]);
+literal	owner	tests/fixtures/storage-fixture/rust/src/driver/mod.rs	the fixture driver's copy of the storage moving marker it reads on a move's own call (move_own)	let mark = q(&[&lock_dir(&self.ws), b"/storage-moving"]);
+literal	owner	tests/fixtures/storage-fixture/rust/src/driver/read.rs	the fixture driver's copy of the namespace lock probe for storage.health (lock_held)	let lock = q(&[&t, b"/locks/store-", &d.sd.ns, b".lock"]);
+literal	owner	tests/fixtures/storage-fixture/rust/src/driver/sweep.rs	the fixture driver's copy of a namespace lock's name, which the leftovers walk never counts (lockname)	nm.ends_with(b".lock")
+literal	owner	tests/fixtures/storage-fixture/rust/src/driver/write.rs	the fixture driver's copy of the namespace lock store-<ns>.lock (Drv::lock_path)	q(&[&lock_dir(&self.ws), b"/store-", &self.sd.ns, b".lock"])
 launch	tool	base/crates/engine/src/package/authoring/check.rs	the check's live run starts the scratch workspace's ctx (a command) or the shipped driver behavior script (a tool)	let mut c = Command::new(path_of(tool));
 write	cache	base/crates/engine/src/package/git.rs	the picked folder's short scratch folder, made before the private index and the checkout	if !mkdir_p(&out) {
 write	cache	base/crates/engine/src/package/git.rs	the picked tree's commit folder under the extension source	if !mkdir_p(version) {

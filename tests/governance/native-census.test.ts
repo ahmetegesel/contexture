@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { type Census, childReach, codeLines, HELPERS, readTable, rustFiles, scan, sourceKey, TABLE } from './rust-lines';
+import { type Census, childReach, codeLines, fixtureRustFiles, HELPERS, readTable, rustFiles, scan, sourceKey, TABLE } from './rust-lines';
 
 
 // The native censuses, the Rust counterparts of the shell censuses that read the storage core's
@@ -129,11 +129,19 @@ describe.concurrent('the native write census: every write of the native code is 
 
 describe.concurrent('the native drawer literal census: the lock layout and the record roots live on owner lines', () => {
   it('[the-record-r10] every literal naming a lock folder, a lock, the storage moving marker, or a record root stands on an owner row', () => {
-    const r = scan(ROOT, 'literal', rows);
+    // the shipped crates and the suite's fixture driver, whose part carries the same layout
+    const files = [...rustFiles(ROOT), ...fixtureRustFiles(ROOT)];
+    const r = scan(ROOT, 'literal', rows, files);
     expect(r.remainder.join('\n')).toBe('');
     expect(r.dead.join('\n')).toBe('');
     expect(r.flagged.length).toBe(rows.filter((x) => x.census === 'literal').length);
-    expect(r.flagged.length).toBeGreaterThanOrEqual(5);
+    expect(r.flagged.length).toBeGreaterThanOrEqual(10);
+    expect([...new Set(r.flagged.filter((l) => l.file.startsWith('tests/fixtures/')).map((l) => l.file))].sort()).toEqual([
+      'tests/fixtures/storage-fixture/rust/src/driver/mod.rs',
+      'tests/fixtures/storage-fixture/rust/src/driver/read.rs',
+      'tests/fixtures/storage-fixture/rust/src/driver/sweep.rs',
+      'tests/fixtures/storage-fixture/rust/src/driver/write.rs',
+    ]);
   });
 
   it.each([

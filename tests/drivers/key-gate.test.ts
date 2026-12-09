@@ -231,8 +231,10 @@ for (const driver of DRIVERS) {
   });
 }
 
-for (const driver of DRIVERS) {
-  describe(`the twin check in one pass per batch on ${driver}`, () => {
+// the native batch's no-process claim is the posix driver's alone; the fixture driver has no arm
+// here, so the loop keeps no empty describe that would report one unreasoned skip
+for (const driver of DRIVERS.filter((d) => d === 'posix')) {
+  describe('the twin check in one pass per batch on posix', () => {
     let shims: string;
     beforeAll(() => {
       shims = shimPath();
@@ -249,10 +251,9 @@ for (const driver of DRIVERS) {
       return existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).sort() : [];
     }
 
-    it.runIf(driver === 'posix')('[the-engine-r-kvr01] the native batch starts no process, whatever the namespace\'s key count or the batch\'s action count', async () => {
+    it('[the-engine-r-kvr01] the native batch starts no process, whatever the namespace\'s key count or the batch\'s action count', async () => {
       expect(await Promise.all([batchCalls('pass-small', 5, 3), batchCalls('pass-large', 80, 3), batchCalls('pass-many', 20, 12)])).toEqual([[], [], []]);
     });
-
   });
 }
 

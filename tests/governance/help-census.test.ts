@@ -15,7 +15,7 @@ import { kids } from './walk';
 const AWKHELP = join(ROOT, 'tests/governance/awkhelp.awk');
 const IDEAS = join(ROOT, '.contexture/modules/ideas');
 // the shell verb scripts retired with their binaries: the unit data program is the one file
-// left, and the AKWHELP instrument's plants prove it still reads a help arm red
+// left, and the AWKHELP instrument's plants prove it still reads a help arm red
 const FILE_FLOOR = 1;
 const VERB_FLOOR = 23;
 const SUB_COUNT = 29;

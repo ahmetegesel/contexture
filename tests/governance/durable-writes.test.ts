@@ -262,6 +262,15 @@ describe.concurrent('the durable write census: every write outside the store lan
     ['a curl -o with its path attached', 'curl -o"$CTX_ROOT/notes" https://example.invalid/x'],
     ['a sort -o', 'sort -o "$CTX_ROOT/notes" "$df_out/a"'],
     ['a sort -o closing an option cluster', 'sort -uo "$CTX_ROOT/notes" "$df_out/a"'],
+    // the six generic reaches re-homed from the retired fixture shell files: an awk print
+    // through ENVIRON, the cd and pwd climb, a scratch variable above its root, command -p,
+    // env -u, and a sqlite binary held in a variable
+    ['an awk print into a path built from ENVIRON', 'awk \'BEGIN { print "x" > (ENVIRON["CTX_ROOT"] "/notes") }\''],
+    ['a cd and pwd form climbing out of scratch', 'printf x > "$(cd "$df_out/../.." && pwd)/notes"'],
+    ['a scratch variable reassigned above its root', 'df_out="$CTX_SCRATCH_ROOT/.."'],
+    ['an rm after command -p', 'command -p rm -f "$CTX_ROOT/notes"'],
+    ['an rm after env -u', 'env -u LANG rm -f "$CTX_ROOT/notes"'],
+    ['a sqlite binary variable on a database file', '"$SQLITE_BIN" "$CTX_ROOT/notes.db" "SELECT 1;"'],
   ])('[the-record-r10] the census flags %s planted in the installer', async (_name, line) => {
     const rest = await plantedRemainder(INSTALL, [line]);
     expect(rest).toHaveLength(1);

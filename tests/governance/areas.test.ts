@@ -44,7 +44,7 @@ describe.concurrent('the changed-files map selects a project for every tracked p
   });
 
   it('a change to the workspace\'s own ideas module, tracked in the live drawer, selects the engine project, which holds its suite, and governance, whose split census reads it', () => {
-    expect(projectsOf('.contexture/modules/ideas/scripts/ideas')).toEqual(['engine', 'governance']);
+    expect(projectsOf('.contexture/modules/ideas/rust/src/cli.rs')).toEqual(['engine', 'governance']);
     expect(projectsOf('.contexture/modules/ideas/data')).toEqual(['engine', 'governance']);
     expect(projectsOf('.contexture/modules/unit/scripts/data')).toEqual([]);
   });
