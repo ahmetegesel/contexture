@@ -64,7 +64,6 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
     if (
       prepared &&
       prepared.unit === unit &&
-      prepared.stamped &&
       prepared.start === "compaction" &&
       typeof prepared.sealedHash === "string" &&
       prepared.sealedHash !== "" &&

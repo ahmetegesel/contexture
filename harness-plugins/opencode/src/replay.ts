@@ -294,7 +294,35 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
     const suffix = await runSuffix(unit, stamp)
     const steps = [...loads.steps, ...suffix]
     const stampStep = steps.find((step) => /^ctx unit stamp( |$)/.test(step.command))
+    // A refused stamp is the record that cannot move: a closed unit refuses
+    // every write, an idle one may take the stamp, and a storage failure
+    // refuses both. When the record hashes the same as before the stamp, the
+    // period is built without it; a record that moved while the stamp was
+    // refused cannot be adopted on an unchanged hash, so the handoff stops.
+    let stamped = stamp
+    let fabricated = steps
+    let sealedHash = ""
     if (stamp && stampStep && stampStep.code !== 0) {
+      const before = hashPages(loads.pages)
+      const after = await runLoads(unit, "baseline")
+      if (!after.ok || hashPages(after.pages) !== before) {
+        log("stamp-refused", {
+          sessionID,
+          unit,
+          period,
+          code: stampStep.code,
+          stdout: stampStep.stdout,
+          stderr: stampStep.stderr,
+          reason:
+            after.ok
+              ? "the period was not stamped and the record moved; the replay is not stored and the handoff stops"
+              : "the period was not stamped and the record could not be fetched to check it; the replay is not stored and the handoff stops",
+        })
+        return null
+      }
+      stamped = false
+      fabricated = steps.filter((step) => !/^ctx unit stamp( |$)/.test(step.command))
+      sealedHash = before
       log("stamp-refused", {
         sessionID,
         unit,
@@ -302,14 +330,9 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
         code: stampStep.code,
         stdout: stampStep.stdout,
         stderr: stampStep.stderr,
-        reason: "the period was not stamped; the replay is not stored and the handoff stops",
+        reason: "the record could not move; the period is stored without a stamp",
       })
-      return null
-    }
-    const messages = fabricate(steps, tagOf(sessionID, period), OPENING_LINE)
-    const replay = fabricatedBytes(messages)
-    let sealedHash = ""
-    if (stamp) {
+    } else if (stamp) {
       // The stamp moved the record; hash it again after the stamp so a later
       // adoption compares the record the period left behind, not the one the
       // replay was read from. A failed fetch leaves the period unadoptable.
@@ -317,6 +340,8 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       if (sealed.ok) sealedHash = hashPages(sealed.pages)
       else log("sealed-hash-failed", { sessionID, unit, period, code: sealed.code })
     }
+    const messages = fabricate(fabricated, tagOf(sessionID, period), OPENING_LINE)
+    const replay = fabricatedBytes(messages)
     const record: PeriodRecord = {
       version: 1,
       unit,
@@ -331,9 +356,9 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       recordHash: hashPages(loads.pages),
       sealedHash,
       pages: loads.pages.length,
-      steps: steps.length,
+      steps: fabricated.length,
       builtAt: now().toISOString(),
-      stamped: stamp,
+      stamped,
       loadCall: "",
       anchor: "",
     }

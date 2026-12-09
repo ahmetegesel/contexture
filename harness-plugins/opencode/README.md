@@ -9,8 +9,8 @@ unit's load pages, the rhythm in force, the tree's status, and the stamp as
 calls the agent did not make; orders the handoff from the workspace's own law,
 the word followed by the @handoff, @close, and @refresh sections and the overlay
 blocks addressed to them; offers /handoff as the same handoff by hand; hands off
-at a hash of the record pages; compacts with no model call; and keeps the
-stretch from the order. A watch-only mode does none of that: it places neither
+at a hash of the record pages or an unchanged record that cannot move; compacts
+with no model call; and keeps the stretch from the order. A watch-only mode does none of that: it places neither
 the block nor the replay, sends no synthetic, requests no compaction, and
 stamps nothing; it builds the period's replay read-only and logs what it would
 have done. The one exception is the /handoff command's single refusal line: a
@@ -220,22 +220,27 @@ acts on nothing, with one plain line, in watch-only mode, in a lane, in a held
 session, and while a handoff is already open. The word in a message works as
 with no plugin; the command is the one start by hand that compacts.
 
-The tool takes no entry. It re-fetches the record and accepts only when the hash
-has changed; an unchanged hash refuses with "nothing was written; write the
-handoff the law asks for, then call this tool again", and a call with no handoff
-open names `/handoff`.
+The tool takes no entry. It re-fetches the record and accepts whether or not the
+hash changed: a changed hash shows the handoff's writes landed; an unchanged one
+is a closed unit, which refuses every write, or an idle unit whose sweep had
+nothing to write, and the next period boots from the record as it stands. A call
+with no handoff open names `/handoff`.
 
 An accepted handoff seals the round: the next period's replay is built with its
 stamp last and stored before the compaction is requested, because the run
-process exits at idle. The seal adopts a prepared stored period only when the
-unit, the start kind, the round, and the period match and a fresh record hash
-equals the period's `sealedHash`, the hash taken by `replay.ts#buildFull` after
-the period's own stamp. A record that moved since the kill, or a hash that
-cannot be fetched, rebuilds the period (`loop.ts#sealRound`, `seal-rebuilt`). A
-failed loop whose stored period was built for its round and whose sealed hash
-equals a fresh record hash recovers without a new build or stamp; a record that
-moved rebuilds the next period once. A row without `sealedHash` is never
-adopted.
+process exits at idle. A refused stamp whose record hashes the same as before
+the attempt is the record that cannot move: the period is fabricated without the
+stamp step, stored with `stamped` false and its `sealedHash` set to the record
+hash. The seal adopts a prepared stored period only when the unit, the start
+kind, the round, and the period match and a fresh record hash equals the
+period's `sealedHash`, the hash taken by `replay.ts#buildFull` after the period's
+own stamp or, for an unstamped period, the record hash before the refused one. A
+record that moved while the stamp was refused, or a hash that cannot be fetched,
+fails the build; a record that moved since a prepared period's kill rebuilds it
+(`loop.ts#sealRound`, `seal-rebuilt`). A failed loop whose stored period was
+built for its round and whose sealed hash equals a fresh record hash recovers
+without a new build or stamp; a record that moved rebuilds the next period once.
+A row without `sealedHash` is never adopted.
 
 The compaction hook answers the plugin's own compaction with one fixed short
 summary from `lines.ts#summary` and no model call. It sets `metadata.keepID` to
@@ -281,11 +286,13 @@ storage stop.
   the session and no further compaction could happen. The proof's line is now
   150,000.
 - **A kill or a restart**: the seal adopts a prepared stored period only on the
-  hash check above, with no command and no second stamp.
+  hash check above, with no command and no second stamp; a period stored without
+  a stamp is adopted on its recorded hash.
 - **A failed compaction**: a failed loop whose stored period and record hash
   prove the compaction landed recovers to the state after the compaction
   without a new build or stamp, and a record that moved rebuilds the next
-  period once; a failed seal still fails the loop.
+  period once; a refused stamp whose record moved, or whose record cannot be
+  fetched, still fails the loop.
 - **The user's stop**: no order, retry, compaction, or continuation follows
   until a new user prompt clears it.
 - **Lanes**: a lane gets the block and the replay and runs no loop of its own.
@@ -389,7 +396,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 184 pass, 0 fail, 1060 expect calls, 24 files. It
+At this head the suite reads 187 pass, 0 fail, 1086 expect calls, 24 files. It
 includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart

@@ -121,6 +121,63 @@ describe("the seal after a kill", () => {
     expect(loop.state.sealed).toBe(1)
   })
 
+  test("an unstamped prepared period is adopted on its sealed hash, with no build and no stamp", async () => {
+    const prepared = {
+      version: 1 as const,
+      unit: "portable-runtime",
+      period: 2,
+      round: 1,
+      start: "compaction" as const,
+      complete: true,
+      prefix: 0,
+      replay: "[]",
+      bytes: 2,
+      hash: "prepared-hash",
+      recordHash: "prepared-record",
+      sealedHash: "prepared-record",
+      pages: 1,
+      steps: 1,
+      builtAt: "2026-12-06T00:00:00.000Z",
+      stamped: false,
+      loadCall: "",
+      anchor: "A7",
+    }
+    const next = { ...prepared, period: 3, hash: "next-hash", anchor: "A9" }
+    let builds = 0
+    let saves = 0
+    const loop = new Loop(limits)
+    loop.state.phase = "handed"
+    loop.state.round = 1
+    loop.state.sealed = 0
+    loop.state.period = 1
+    const runtime = makeLoop({
+      ctx: {} as PluginContext,
+      config: { ...defaults, unit: "portable-runtime" },
+      run: async () => ({ code: 0, stdout: "", stderr: "" }),
+      replay: {
+        stored: async () => prepared,
+        recordHash: async () => ({ hash: "prepared-record", pages: 1 }),
+        buildNext: async () => {
+          builds += 1
+          return next
+        },
+      } as unknown as ReplayRuntime,
+      log: () => {},
+      session: {
+        unitOf: async () => "portable-runtime",
+        saveLoop: async () => {
+          saves += 1
+        },
+      } as unknown as Session,
+    })
+    const result = await runtime.sealRound("session", loop, "handoff-tool")
+    expect(result.anchor).toBe("A7")
+    expect(builds).toBe(0)
+    expect(saves).toBe(1)
+    expect(loop.state.sealed).toBe(1)
+    expect(loop.state.period).toBe(2)
+  })
+
   test("a stale prepared period is rebuilt when the record moved since the kill", async () => {
     const prepared = {
       version: 1 as const,

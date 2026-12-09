@@ -74,25 +74,22 @@ describe("the handoff tool", () => {
     expect(result.content).toContain("/handoff")
   })
 
-  test("a failed record command leaves the hash equal and the tool refuses with what to write", async () => {
+  test("an unchanged hash accepts too, since a closed unit can never move it and an idle sweep may write nothing", async () => {
     const b = bench("baseline-hash")
-    // The agent's record command exits non zero and writes nothing, so the
-    // fresh fetch returns the same pages and the baseline hash is unchanged.
-    const failedRecord = async () => ({ code: 1, stdout: "", stderr: "record refused" })
-    const record = await failedRecord()
-    expect(record.code).not.toBe(0)
+    // The record did not move: a closed unit refuses every write, and an idle
+    // unit's handoff sweep may have nothing to write. The handoff still ends
+    // here and the plugin compacts; the next period boots from the record.
     const result = await b.tool.execute({}, { sessionID: "session" })
-    expect(result.content).toContain("Refused")
-    expect(result.content).toContain("nothing was written")
-    expect(result.content).toContain("Write the handoff the law asks for")
-    expect(result.content).not.toContain("ctx run ctx unit record")
-    expect(b.seals()).toBe(0)
+    expect(result.content).toContain("Handoff recorded")
+    expect(b.seals()).toBe(1)
     expect(b.fetched()).toBe(1)
-    expect(b.loop.state.phase).toBe("handoff")
+    expect(b.loop.state.phase).toBe("handed")
     const check = b.events.find((line) => line.event === "handoff-check")
     expect(check?.data.changed).toBe(false)
     expect(check?.data.fresh).toBe(check?.data.baseline)
-    expect(b.events.some((line) => line.event === "handoff-refused" && line.data.reason === "unchanged-hash")).toBe(true)
+    expect(b.events.some((line) => line.event === "handoff-refused")).toBe(false)
+    const accepted = b.events.find((line) => line.event === "handoff-accepted")
+    expect(accepted?.data.changed).toBe(false)
   })
 
   test("a changed hash accepts, checks the pages whole, and seals the round", async () => {

@@ -78,7 +78,11 @@ const config = (over: Partial<Config> = {}): Config => ({
   ...over,
 })
 
-const bench = async (over: Partial<Config> = {}, watchOnly = false): Promise<Bench> => {
+const bench = async (
+  over: Partial<Config> = {},
+  watchOnly = false,
+  onCall?: (args: string[]) => void,
+): Promise<Bench> => {
   mkdirSync(directory, { recursive: true })
   writeFileSync(join(directory, "AGENTS.local.md"), "# local\n")
   const events: Array<{ event: string; data: Record<string, unknown> }> = []
@@ -145,6 +149,7 @@ const bench = async (over: Partial<Config> = {}, watchOnly = false): Promise<Ben
     limits: () => ({ line: state.line, reserve: state.reserve }),
     run: async (args) => {
       const key = args.join(" ")
+      onCall?.(args)
       return script.get(key) ?? { code: 0, stdout: key + "\n", stderr: "" }
     },
     cat: async (args) => {
@@ -324,14 +329,26 @@ describe("a compaction while the loop is waiting", () => {
   })
 
   test("a failed seal at such a compaction follows the failure path and stores nothing", async () => {
-    for (const mode of ["first-page", "stamp"] as const) {
-      const b = await bench()
+    for (const mode of ["first-page", "stamp-moved"] as const) {
+      let armed = false
+      let stampedAfterArm = false
+      let b: Bench
+      b = await bench({}, false, (args) => {
+        if (!armed) return
+        const key = args.join(" ")
+        if (key === "unit stamp portable-runtime") stampedAfterArm = true
+        if (mode === "stamp-moved" && stampedAfterArm && key === "unit load portable-runtime") {
+          // The record moved while the refused stamp was checked.
+          b.script.set("unit load portable-runtime", { code: 0, stdout: "page one moved", stderr: "" })
+        }
+      })
       await waitingAfterHandoff(b)
       const before = await b.stored()
       if (mode === "first-page") {
         b.script.set("unit load portable-runtime", { code: 1, stdout: "", stderr: "no record\n" })
       } else {
-        b.script.set("unit stamp portable-runtime", { code: 3, stdout: "", stderr: "locked\n" })
+        b.script.set("unit stamp portable-runtime", { code: 1, stdout: "", stderr: "the unit is closed\n" })
+        armed = true
       }
       const event: Record<string, unknown> = { sessionID: "session", system: [], messages: prompt() }
       await b.handlers.get("compaction")?.(event)
@@ -345,6 +362,27 @@ describe("a compaction while the loop is waiting", () => {
       expect(hook?.data.sealed).toBe(false)
       b.stop()
     }
+  })
+
+  test("a refused stamp with the record unchanged seals the no-order period without a stamp", async () => {
+    const b = await bench()
+    await waitingAfterHandoff(b)
+    const before = await b.stored()
+    b.script.set("unit stamp portable-runtime", { code: 1, stdout: "", stderr: "the unit is closed\n" })
+    const event: Record<string, unknown> = { sessionID: "session", system: [], messages: prompt() }
+    await b.handlers.get("compaction")?.(event)
+    expect(b.loop.state.phase).not.toBe("failed")
+    const after = await b.stored()
+    expect(after?.period).toBe((before?.period ?? 0) + 1)
+    expect(after?.stamped).toBe(false)
+    expect(after?.sealedHash).toBe(after?.recordHash)
+    expect(after?.sealedHash).not.toBe("")
+    expect(event.result).toBeUndefined()
+    expect(b.events.some((line) => line.event === "no-order-seal-failed")).toBe(false)
+    const hook = b.events.find((line) => line.event === "compaction-hook")
+    expect(hook?.data.kind).toBe("no-order")
+    expect(hook?.data.sealed).toBe(true)
+    b.stop()
   })
 })
 

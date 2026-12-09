@@ -38,6 +38,7 @@ const bench = (
   over: Partial<Config> = {},
   seed: Record<string, string> = {},
   limits?: () => { line: number; reserve: number },
+  onCall?: (args: string[]) => void,
 ): Bench => {
   mkdirSync(directory, { recursive: true })
   writeFileSync(join(directory, "AGENTS.local.md"), "# local\n")
@@ -118,6 +119,7 @@ const bench = (
     run: async (args) => {
       const key = args.join(" ")
       calls.push("ctx " + key)
+      onCall?.(args)
       return script.get(key) ?? { code: 0, stdout: key + "\n", stderr: "" }
     },
     cat: async (args) => {
@@ -241,13 +243,46 @@ describe("the replay builder", () => {
     expect(failed.events.some((line) => line.event === "replay-refused" && line.data.code === 1)).toBe(true)
   })
 
-  test("a refused stamp stores nothing and the handoff stops", async () => {
+  test("a refused stamp with the record unchanged stores the period without a stamp", async () => {
     const b = bench()
-    b.script.set("unit stamp portable-runtime", { code: 3, stdout: "", stderr: "locked\n" })
+    b.script.set("unit stamp portable-runtime", { code: 1, stdout: "", stderr: "the unit is closed\n" })
+    const record = await b.replay.buildNext("session", "portable-runtime")
+    expect(record).not.toBeNull()
+    expect(record?.stamped).toBe(false)
+    expect(record?.recordHash).toBe(hashPages(["page one", "page two", "page three"]))
+    expect(record?.sealedHash).toBe(record?.recordHash ?? "")
+    expect(b.rows.get(replayKey("session"))).toBe(JSON.stringify(record))
+    expect(b.events.some((line) => line.event === "stamp-refused")).toBe(true)
+    expect(b.events.some((line) => line.event === "replay-built" && line.data.stamped === false)).toBe(true)
+    const messages = JSON.parse(record?.replay ?? "[]") as Array<{ content: Array<Record<string, unknown>> }>
+    const commands = messages.flatMap((message) =>
+      message.content
+        .filter((part) => part.type === "tool-call")
+        .map((part) => (part.input as { command?: string } | undefined)?.command ?? ""),
+    )
+    expect(commands).not.toContain("ctx unit stamp portable-runtime")
+    expect(commands).toContain("ctx unit load portable-runtime")
+    expect(commands).toContain("git status -sb")
+  })
+
+  test("a refused stamp with the record moved stores nothing and the handoff stops", async () => {
+    let stamped = false
+    let b: Bench
+    b = bench({}, {}, undefined, (args) => {
+      const key = args.join(" ")
+      if (key === "unit stamp portable-runtime") stamped = true
+      if (stamped && key === "unit load portable-runtime") {
+        // The record moved between the pre-stamp fetch and the check after the
+        // refused stamp: the period cannot be adopted on an unchanged hash.
+        b.script.set("unit load portable-runtime", { code: 0, stdout: "page one moved", stderr: "" })
+      }
+    })
+    b.script.set("unit stamp portable-runtime", { code: 1, stdout: "", stderr: "the unit is closed\n" })
     const none = await b.replay.buildNext("session", "portable-runtime")
     expect(none).toBeNull()
     expect(b.rows.get(replayKey("session"))).toBeUndefined()
-    expect(b.events.some((line) => line.event === "stamp-refused" && line.data.code === 3)).toBe(true)
+    expect(b.calls.filter((call) => call === "ctx unit load portable-runtime").length).toBe(2)
+    expect(b.events.some((line) => line.event === "stamp-refused")).toBe(true)
     expect(b.events.some((line) => line.event === "replay-built")).toBe(false)
   })
 

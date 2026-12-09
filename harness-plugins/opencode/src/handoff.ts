@@ -5,11 +5,13 @@ import type { Session } from "./state"
 /**
  * The handoff tool: the agent's way to say the handoff is written.
  *
- * It accepts only while a handoff is open and a fresh fetch of the record hashes
- * differently from the baseline kept before the order. An unchanged hash is the
- * failed or missing write and refuses with what to write; then it seals the
- * round by building the next period's replay, whose stamp is the last step.
- * Nothing here reads ctx's output beyond hashing the pages whole.
+ * It accepts while a handoff is open and a fresh fetch of the record has been
+ * read. A changed hash proves the writes landed; an unchanged hash is accepted
+ * too, since a closed unit can never move it and an idle unit's sweep may have
+ * nothing to write, and the next period then boots from the record as it
+ * stands. Then it seals the round by building the next period's replay, whose
+ * stamp is the last step, or which is left unstamped when the record cannot
+ * take one. Nothing here reads ctx's output beyond hashing the pages whole.
  */
 
 interface HandoffSpec {
@@ -89,11 +91,11 @@ export function registerHandoff(deps: HandoffDeps): void {
         pages: fresh.pages,
       })
       if (fresh.hash === baseline) {
-        log("handoff-refused", { sessionID, unit, round: current.state.round, reason: "unchanged-hash" })
-        return {
-          content:
-            "Refused: nothing was written. The record hash is unchanged. Write the handoff the law asks for, then call this tool again.",
-        }
+        // A closed unit refuses every write, so its record can never move; an
+        // idle unit's handoff sweep may have nothing to write. The hash is
+        // logged, not required: the handoff still ends here and the plugin
+        // compacts, the next period booting from the record as it stands.
+        log("handoff-unchanged", { sessionID, unit, round: current.state.round, reason: "the record did not move" })
       }
       const accepted = current.handoff("")
       if (accepted.kind === "refused") return { content: "Refused: " + accepted.reason }
@@ -103,12 +105,13 @@ export function registerHandoff(deps: HandoffDeps): void {
         unit,
         round: current.state.round,
         via: "tool",
+        changed: fresh.hash !== baseline,
       })
       try {
         await loop.sealRound(sessionID, current, "handoff-tool")
         return {
           content:
-            "Handoff recorded and the next period's replay is built, its stamp last. Stop now: the plugin compacts; a crossing continues you with no user message, and a handoff started with /handoff waits for the human's next message.",
+            "Handoff recorded and the next period's replay is built. Stop now: the plugin compacts; a crossing continues you with no user message, and a handoff started with /handoff waits for the human's next message.",
         }
       } catch (error) {
         log("seal-failed", { sessionID, unit, round: current.state.round, error: String(error) })
