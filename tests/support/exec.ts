@@ -247,12 +247,20 @@ function treeLines(dir: string, log: CallLog): string[] {
   return lines;
 }
 
-function treeField(lines: string[]): { id: string; text?: string } {
+function treeField(lines: string[]): { id: string; text: string } {
   const text = lines.join('\n');
-  const id = digest(text);
-  if (TEXTS.has(id)) return { id };
-  TEXTS.set(id, text);
-  return { id, text };
+  return { id: digest(text), text };
+}
+
+// the text a line carries for one tree, or undefined when an earlier line already carried it: a
+// tree's text is registered only when a line emits it, never when it is computed. Registering at
+// computation lost the text for a call whose before tree an earlier overlapping call had seen
+// (an overlapping call writes no tree), so the comparer read that call's before as empty and its
+// delta as the whole tree added, a window a test's own concurrent write then moved between runs
+function carryTree(tree: { id: string; text: string }): { id: string; text?: string } {
+  if (TEXTS.has(tree.id)) return { id: tree.id };
+  TEXTS.set(tree.id, tree.text);
+  return tree;
 }
 
 // the fixture a sandbox stands for: mkdtemp appends six random characters to every folder it
@@ -297,7 +305,7 @@ interface Place {
   sandbox: string | undefined;
   folder: string;
   generation: number | undefined;
-  before: { id: string; text?: string } | undefined;
+  before: { id: string; text: string } | undefined;
 }
 
 function currentPlace(log: CallLog, cwd: string): Place {
@@ -340,7 +348,8 @@ function logCall(log: CallLog, at: Place, call: CallRecord): void {
   // line says so and the comparer leaves the stored bytes out of it
   const sandbox = at.sandbox;
   const overlap = sandbox !== undefined && at.generation !== undefined && (GENERATION.get(sandbox) ?? 0) !== at.generation + 1;
-  const after = sandbox === undefined || overlap ? undefined : treeField(treeLines(sandbox, log));
+  const after = sandbox === undefined || overlap ? undefined : carryTree(treeField(treeLines(sandbox, log)));
+  const before = overlap ? undefined : at.before === undefined ? undefined : carryTree(at.before);
   if (sandbox !== undefined && at.generation !== undefined) GENERATION.set(sandbox, (GENERATION.get(sandbox) ?? 0) + 1);
   const line: Record<string, unknown> = {
     kind: 'call',
@@ -364,7 +373,7 @@ function logCall(log: CallLog, at: Place, call: CallRecord): void {
     tb: overlap ? null : (at.before?.id ?? null),
     ta: after?.id ?? null,
   };
-  if (!overlap && at.before?.text !== undefined) line.tbt = at.before.text;
+  if (before?.text !== undefined) line.tbt = before.text;
   if (after?.text !== undefined) line.tat = after.text;
   appendFileSync(log.lines, `${JSON.stringify(line)}\n`);
 }
