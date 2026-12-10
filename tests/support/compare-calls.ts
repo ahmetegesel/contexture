@@ -1,7 +1,11 @@
 // The comparison of finding THE_PROOF: pairs the call log of two runs of the suite and reports
 // every difference their bytes show, after the named masks. A log is the folder launch writes
 // when CTX_TEST_CALL_LOG names it (one JSONL line per call, one file per worker, and a content
-// addressed blob folder beside them).
+// addressed blob folder beside them). Each worker's run header names the binary the suite ran,
+// its sha256, and the commit the suite stands at; the tool prints both sides' products and
+// refuses a pair that names two commits and shows one binary hash, since that pair tests one
+// build against itself. One suite runs two products, so a twin of one commit with a second build
+// on one side reads clean while both headers still name their binaries.
 //
 //   bun tests/support/compare-calls.ts <before-dir> <after-dir> [--list=<file>]
 //
@@ -47,6 +51,9 @@ interface Side {
   roots: readonly string[];
   today: string;
   tz: string;
+  binary: string;
+  binarySha256: string;
+  commit: string;
   blobs: string;
   pids: readonly string[];
   pidSet: Set<string>;
@@ -362,6 +369,9 @@ interface Header {
   today: string;
   tz: string;
   pid?: number;
+  binary?: string;
+  binarySha256?: string;
+  commit?: string;
 }
 
 // the fields a call line must carry for the comparison to read it; a line that parses but lacks
@@ -436,7 +446,19 @@ function readRun(dir: string): Run {
           unreadable.push(`${name}:${i + 1} run header names no time zone`);
           continue;
         }
-        header = { root: parsed.root, today: parsed.today, tz: parsed.tz, pid: typeof parsed.pid === 'number' ? parsed.pid : undefined };
+        if (typeof parsed.binary !== 'string' || parsed.binary === '') {
+          unreadable.push(`${name}:${i + 1} run header names no binary`);
+          continue;
+        }
+        if (typeof parsed.binarySha256 !== 'string' || !/^[0-9a-f]{64}$/.test(parsed.binarySha256)) {
+          unreadable.push(`${name}:${i + 1} run header names no binary sha256`);
+          continue;
+        }
+        if (typeof parsed.commit !== 'string' || !/^[0-9a-f]{7,40}$/.test(parsed.commit)) {
+          unreadable.push(`${name}:${i + 1} run header names no commit`);
+          continue;
+        }
+        header = { root: parsed.root, today: parsed.today, tz: parsed.tz, pid: typeof parsed.pid === 'number' ? parsed.pid : undefined, binary: parsed.binary, binarySha256: parsed.binarySha256, commit: parsed.commit };
         headers.push(header);
         continue;
       }
@@ -486,12 +508,30 @@ function readRun(dir: string): Run {
   const roots = [...new Set(headers.map((h) => h.root))];
   const todays = [...new Set(headers.map((h) => h.today))];
   const zones = [...new Set(headers.map((h) => h.tz))];
+  const binaries = [...new Set(headers.map((h) => h.binary as string))];
+  const hashes = [...new Set(headers.map((h) => h.binarySha256 as string))];
+  const commits = [...new Set(headers.map((h) => h.commit as string))];
   if (todays.length !== 1) {
     process.stderr.write(`compare-calls: ${dir} holds ${todays.length} local dates (${todays.join(', ')}); one run stamps one date\n`);
     process.exit(2);
   }
   if (zones.length !== 1) {
     process.stderr.write(`compare-calls: ${dir} holds ${zones.length} time zones (${zones.join(', ')}); one run reads one TZ\n`);
+    process.exit(2);
+  }
+  // one side of a comparison is one suite's log against one product: a folder naming two
+  // binaries, two hashes, or two commits is not one run's log, and the pair's own reading would
+  // be undefined, so it refuses here rather than in the pair
+  if (binaries.length !== 1) {
+    process.stderr.write(`compare-calls: ${dir} names ${binaries.length} binaries (${binaries.join(', ')}); one side runs one product\n`);
+    process.exit(2);
+  }
+  if (hashes.length !== 1) {
+    process.stderr.write(`compare-calls: ${dir} names ${hashes.length} binary hashes (${hashes.join(', ')}); one side runs one product\n`);
+    process.exit(2);
+  }
+  if (commits.length !== 1) {
+    process.stderr.write(`compare-calls: ${dir} names ${commits.length} commits (${commits.join(', ')}); one side is one suite run\n`);
     process.exit(2);
   }
   const pids = [...new Set([...headers.map((h) => h.pid).filter((p): p is number => p !== undefined), ...calls.map((c) => c.pid).filter((p): p is number => p !== null && p !== undefined)])].map(String);
@@ -517,6 +557,9 @@ function readRun(dir: string): Run {
     roots,
     today: todays[0] as string,
     tz: zones[0] as string,
+    binary: binaries[0] as string,
+    binarySha256: hashes[0] as string,
+    commit: commits[0] as string,
     blobs,
     pids,
     pidSet: new Set(pids),
@@ -1442,8 +1485,6 @@ if (before.side.tz !== after.side.tz) {
   process.stderr.write(`compare-calls: the two runs read different time zones (${before.side.tz || '<none>'} and ${after.side.tz || '<none>'}); run both under one TZ\n`);
   process.exit(2);
 }
-const differences = compare(before, after);
-
 const describeRun = (name: string, run: Run): string => {
   const timedOut = run.calls.filter((c) => c.timedOut).length;
   const overlapped = run.calls.filter((c) => c.overlap === true).length;
@@ -1453,6 +1494,22 @@ const describeRun = (name: string, run: Run): string => {
 process.stdout.write(`compare-calls: ${before.dir} -> ${after.dir}\n`);
 process.stdout.write(`${describeRun('before', before)}\n`);
 process.stdout.write(`${describeRun('after', after)}\n`);
+// the pair's two products, printed before anything is read: each side's binary, its hash, and
+// the commit the suite stood at. One suite runs two products, so a normal pair reads one commit
+// and two builds; a pair naming two commits while showing one binary hash ran one build against
+// itself, which is the substitution the amended proof's header exists to stop
+const product = (name: string, run: Run): string => `${name} binary: ${run.side.binary} sha256 ${run.side.binarySha256} commit ${run.side.commit}`;
+process.stdout.write(`${product('before', before)}\n`);
+process.stdout.write(`${product('after', after)}\n`);
+const pairHashes = new Set([before.side.binarySha256, after.side.binarySha256]);
+const pairCommits = new Set([before.side.commit, after.side.commit]);
+if (pairCommits.size === 2 && pairHashes.size === 1) {
+  const one = [...pairHashes][0] as string;
+  process.stderr.write(`compare-calls: the two runs name two commits (${[...pairCommits].join(', ')}) and one binary hash (${one}); that pair runs one build, and two commits need two products\n`);
+  process.exit(2);
+}
+const differences = compare(before, after);
+
 const allMasks: readonly Mask[] = [...MASKS, ...PATH_MASKS, ...RACE_MASKS];
 process.stdout.write(`masks: ${allMasks.length}, each with the spans it hid (a path mask reads tree paths only, the race mask its fixture's rewrites)\n`);
 for (const mask of allMasks) {

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import config from '../vitest.config.mjs';
 import { windowsTreeKill } from '../support/exec';
-import { hostCommand, CTX_FILE, exeName, NATIVE_BINARY, NATIVE_REL, PLACED, placedName } from '../support/native';
+import { hostCommand, CTX_FILE, DEFAULT_BINARY, exeName, NATIVE_REL, PLACED, placedName } from '../support/native';
 import { NATIVE_CORE_PROJECTS, windowsSelection } from '../support/projects';
 import { ROOT } from '../support/root';
 
@@ -30,10 +30,11 @@ describe('the Windows shapes, pinned on this host', () => {
       expect(placedName(p, true)).toBe(`${p}.exe`);
       expect(placedName(p, false)).toBe(p);
     }
-    // this host keeps the names the suite has always spawned, and the built binary follows the
-    // same rule its placed copies do
+    // this host keeps the names the suite has always spawned, and the built default binary
+    // follows the same rule its placed copies do (the suite's binary is the default unless the
+    // support code's value names another build)
     expect(CTX_FILE).toBe(exeName('ctx'));
-    expect(NATIVE_BINARY).toBe(join(ROOT, 'target', 'release', CTX_FILE));
+    expect(DEFAULT_BINARY).toBe(join(ROOT, 'target', 'release', CTX_FILE));
   });
 
   it('the one spawn doorway names a placed tool with .exe on Windows and leaves unix and other programs alone', () => {

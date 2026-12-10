@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFile
 import { constants } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { expect, inject } from 'vitest';
-import { hostCommand } from './native';
+import { hostCommand, NATIVE_BINARY } from './native';
 import { ROOT } from './root';
 
 export interface Run {
@@ -74,6 +74,12 @@ function sandboxRoot(): string | undefined {
 // The tree holds treeState's lines with the drawer's scratch left out; the bytes of the files it
 // names travel once per run in a content addressed folder beside the lines, so a mask can reach
 // inside a stored file instead of only its hash.
+//
+// The worker's run header names the product the suite ran: the binary's path, its sha256, and the
+// commit the suite stands at (the repository's HEAD). A comparison of two builds reads one suite's
+// log on each side, so the header is where the pair's two products are told apart; the binary's
+// own path is tokenized as <binary> in a call's command, arguments, and environment, since the
+// path moves with the build while the product is what the pair compares.
 const LOG_VAR = 'CTX_TEST_CALL_LOG';
 // a blob is written for a file up to this size. The placed payload's binary is about 4.7 MB and is
 // the same on both sides of a comparison, and the docs and graph fixtures sit far below it, so 8
@@ -94,11 +100,36 @@ interface CallLog {
   blobs: string;
   root: string;
   today: string;
+  binary: string;
+  binarySha256: string;
+  commit: string;
 }
 
 let callLog: CallLog | null | undefined;
 
 const digest = (bytes: string | Buffer): string => createHash('sha1').update(bytes).digest('hex');
+
+// the product's own commit: the suite's repository HEAD, read once per worker when the log opens.
+// A missing git or a repository that cannot answer refuses the logged run, never writes a header
+// with an empty commit
+function headCommit(): string {
+  const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
+  const out = (r.stdout ?? '').trim();
+  if (r.error || r.status !== 0 || out === '') {
+    throw new Error(`the launch log cannot read the commit: git rev-parse HEAD in ${ROOT} failed\n${r.error ?? r.stderr}`);
+  }
+  return out;
+}
+
+// the binary the suite runs: NATIVE_BINARY is the built default or the build the support code's
+// value named, and the header carries its bytes' sha256 so two products never read as one
+function binarySha256(): string {
+  try {
+    return createHash('sha256').update(readFileSync(NATIVE_BINARY)).digest('hex');
+  } catch (e) {
+    throw new Error(`the launch log cannot read the binary at ${NATIVE_BINARY}: ${(e as Error).message}`);
+  }
+}
 
 // the product stamps the local date through its own libc call under the child's TZ, and the
 // worker shares that TZ, so the worker's own local date is the value the comparison masks
@@ -119,8 +150,8 @@ function logOf(): CallLog | null {
   const root = sandboxRoot() ?? '';
   const blobs = join(dir, 'blobs');
   mkdirSync(blobs, { recursive: true });
-  const log: CallLog = { lines: join(dir, `worker-${process.pid}.jsonl`), blobs, root, today: localDate() };
-  appendFileSync(log.lines, `${JSON.stringify({ kind: 'run', root, worktree: ROOT, today: log.today, tz: process.env.TZ ?? '', pid: process.pid })}\n`);
+  const log: CallLog = { lines: join(dir, `worker-${process.pid}.jsonl`), blobs, root, today: localDate(), binary: NATIVE_BINARY, binarySha256: binarySha256(), commit: headCommit() };
+  appendFileSync(log.lines, `${JSON.stringify({ kind: 'run', root, worktree: ROOT, today: log.today, tz: process.env.TZ ?? '', pid: process.pid, binary: log.binary, binarySha256: log.binarySha256, commit: log.commit })}\n`);
   callLog = log;
   return log;
 }
@@ -128,6 +159,9 @@ function logOf(): CallLog | null {
 function tokens(text: string, sandbox: string | undefined, log: CallLog): string {
   let out = sandbox === undefined ? text : text.split(sandbox).join('<sandbox>');
   if (log.root !== '') out = out.split(log.root).join('<run>');
+  // the product's path is the build's own, so a second build of one commit moves it; the header
+  // names the real path, and a call's command, arguments, and environment carry the token
+  out = out.split(log.binary).join('<binary>');
   return out;
 }
 
