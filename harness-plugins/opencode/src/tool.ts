@@ -18,8 +18,25 @@ export interface ToolSpec<I = unknown> {
   execute: (input: I, toolContext: { sessionID: string }) => Promise<{ content: string }>
 }
 
-export const heldRefusal = (held: string) =>
-  "Refused: the contexture plugin is not running in this session (" + held + ")."
+export const heldRefusal = (held: string) => {
+  if (held.startsWith("text-")) {
+    const name = held.slice("text-".length)
+    return (
+      "Refused: this session is held (" +
+      held +
+      ", " +
+      name +
+      " text differs), so the contexture plugin acts on nothing. " +
+      "Update the workspace to match the held text and send another request to clear the hold, or start a fresh session."
+    )
+  }
+  return (
+    "Refused: this session is held (" +
+    held +
+    "), so the contexture plugin acts on nothing. " +
+    "Fix the cause named in the guard line, then start a fresh session."
+  )
+}
 
 export const noUnitRefusal = () => "Refused: no unit is mapped to this session."
 

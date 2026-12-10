@@ -107,9 +107,10 @@ const HELD_LINE: Record<"loader" | "boot" | "handoff", string> = {
 
 export function heldLine(name: "loader" | "boot" | "handoff"): string {
   return (
-    "The contexture plugin is not running in this session: " +
+    "This session is held by the contexture plugin: " +
     HELD_LINE[name] +
-    ", so it acts on nothing and the agent boots by itself."
+    ", so it acts on nothing and the agent boots by itself. " +
+    "Update the workspace to match the held text (or update the plugin), and the next request clears the hold automatically."
   )
 }
 

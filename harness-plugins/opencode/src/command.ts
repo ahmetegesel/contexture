@@ -72,7 +72,9 @@ export function registerCommand(deps: CommandDeps): void {
         await refuse(
           sessionID,
           "held",
-          "The contexture plugin is not running in this session (" + held + "), so /handoff acts on nothing.",
+          "This session is held (" +
+            held +
+            "), so /handoff acts on nothing. Fix the cause named in the guard line and send another request to clear a text hold, or start a fresh session.",
         )
         return
       }
