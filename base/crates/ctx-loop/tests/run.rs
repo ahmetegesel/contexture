@@ -103,13 +103,14 @@ fn the_rounds_read_the_unit_then_one_address_each_in_value_order_deduplicated() 
 #[test]
 fn a_landed_plan_gives_the_turn_back_then_tells_the_hook() {
     let (root, bin) = drawer("landed");
-    let run = Loop::new(Store::open(&root, b"unit"), 4242, bin);
+    let run = Loop::new(Store::open(&root, b"unit"), 4242, bin.clone());
     let out = run.run(&add(&[b"has#x", b"has#y"]));
     match out {
-        Outcome::Answered { landing, .. } => {
+        Outcome::Answered { landing, tells, .. } => {
             assert_eq!(landing.writes, Landed::All);
+            assert_eq!(tells.len(), 1);
             assert_eq!(
-                landing.hooks,
+                ctx_loop::hooks::tell(&bin, &root, &tells),
                 vec![HookOutcome {
                     point: HookPoint::TaskLanding,
                     told: true,

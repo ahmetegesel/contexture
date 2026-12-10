@@ -89,7 +89,7 @@ Agents mutate the backlog through typed CLI verbs, the only write inputs (no mar
 - `ctx unit task list <unit> [--status=todo|progress|done|all]`: lists tasks matching the filter.
 - `ctx unit task show <unit> <slug>`: prints the task's canonical block, its `REFS` included (a legacy task too, every value kept).
 
-The storage driver enforces the status moves: any other move refuses with the task unchanged. The eight run through the shared loop: the binary hands the job in, the pure core decides, the loop takes the turn, lands one batch, gives it back, and tells the task-landing hooks, and the binary prints; a block hook after its landing keeps the write and the answer and ends rc 1 with its ERROR line. The raw block verbs of earlier releases (`append`, `amend`, `flip`, `drop`) retired in v0.55.0; each name prints its replacement.
+The storage driver enforces the status moves: any other move refuses with the task unchanged. The eight run through the shared loop: the binary hands the job in, the pure core decides, the loop takes the turn, lands one batch, and gives it back, and the binary prints and then tells the task-landing hooks through the loop's telling; a block hook after its landing keeps the write and the answer and ends rc 1 with its ERROR line. The raw block verbs of earlier releases (`append`, `amend`, `flip`, `drop`) retired in v0.55.0; each name prints its replacement.
 
 A task marked `IN_PROGRESS` is executable as written: every needed decision lives in the task or behind an abstract reference. Placeholders (`TBD`, "similar to <task>", "as appropriate") mean the task is not ready.
 

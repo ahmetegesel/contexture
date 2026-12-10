@@ -6,8 +6,9 @@
 
 use std::io::Write;
 
-use ctx_core::contract::{Notice, Refusal};
+use ctx_core::contract::{HookTell, Notice, Refusal};
 use ctx_core::job::{Add, Complete, Drop, Job, List, Move, Show, Update};
+use ctx_loop::hooks;
 use ctx_loop::store::{Fail, Store};
 use ctx_loop::{Loop, Outcome};
 use ctx_record::views;
@@ -520,7 +521,14 @@ fn carry(
         text.unwrap_or_default().to_vec()
     };
     out(&body);
-    if ran.blocked {
+    // the answer is out; the hooks are told now, though the landing gave the turn back before it
+    // returned, so today's order holds: answer, hook output, the rule, the notice
+    let told = hooks::tell(
+        &ctx_storage::drawer::engine_bin(&inputs.drawer),
+        &inputs.root,
+        &ran.tells,
+    );
+    if told.iter().any(|h| !h.told) {
         // the record's rule: a block hook after its landing keeps the answer and the write, ends
         // the command rc 1 with this line, and the notice is not relayed
         line(b"ERROR: task-landing point failed (block hook)");
@@ -531,13 +539,14 @@ fn carry(
 }
 
 /// What one run left, before the app's text: the answer body (never empty when landed), the
-/// notice or refusal line, the exit class, whether the batch landed, and whether a hook blocked.
+/// notice or refusal line, the exit class, whether the batch landed, and the hook points the app
+/// tells after its answer.
 struct Ran {
     rc: i32,
     out: Vec<u8>,
     err: Vec<u8>,
     landed: bool,
-    blocked: bool,
+    tells: Vec<HookTell>,
 }
 
 /// The loop's run turned into the app's facts.
@@ -546,7 +555,11 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
     let outcome = Loop::new(store, inputs.who, bin).run(job);
     match outcome {
-        Outcome::Answered { answer, landing } => {
+        Outcome::Answered {
+            answer,
+            landing,
+            tells,
+        } => {
             let mut out = answer.wire();
             out.push(b'\n');
             Ran {
@@ -554,7 +567,7 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
                 out,
                 err: notice(landing.notice),
                 landed: true,
-                blocked: landing.hooks.iter().any(|h| !h.told),
+                tells,
             }
         }
         Outcome::Refused(r) => Ran {
@@ -562,14 +575,14 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
             out: Vec::new(),
             err: refusal_line(&r),
             landed: false,
-            blocked: false,
+            tells: Vec::new(),
         },
         Outcome::LandingRefused { refusal, .. } => Ran {
             rc: landing_class(&refusal),
             out: Vec::new(),
             err: landing_line(&refusal),
             landed: false,
-            blocked: false,
+            tells: Vec::new(),
         },
         Outcome::FetchFailed(f) => {
             let (rc, err) = store_fail(
@@ -583,7 +596,7 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
                 out: Vec::new(),
                 err,
                 landed: false,
-                blocked: false,
+                tells: Vec::new(),
             }
         }
         Outcome::TurnFailed(f) => {
@@ -594,7 +607,7 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
                 out: Vec::new(),
                 err: cat(&[&label, b": error: ", msg]),
                 landed: false,
-                blocked: false,
+                tells: Vec::new(),
             }
         }
         // the eight verbs ask for nothing this build refuses to carry out, and a landed plan
@@ -606,7 +619,7 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
             err: b"task: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)\n"
                 .to_vec(),
             landed: false,
-            blocked: false,
+            tells: Vec::new(),
         },
     }
 }

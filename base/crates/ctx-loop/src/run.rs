@@ -1,18 +1,20 @@
 //! The run: one job through the loop. It takes the turn for a write, starts with no data, calls
 //! the job's decision, fetches what it lacks and calls it again from the top, takes the turn the
-//! plan names, lands the plan's writes, gives the turn back, tells the hooks, and answers from
-//! the landed plan. Nothing here prints, chooses an exit code, or tells a hook it did not land.
+//! plan names, lands the plan's writes, gives the turn back, and answers from the landed plan,
+//! handing the app the points to tell after it printed the answer, so the hooks keep today's
+//! place in the output. Nothing here prints, chooses an exit code, or tells a hook before the
+//! app's answer.
 
 use ctx_core::contract::{
-    ident_valid, AddressOutcome, Answer, Ask, Data, Decision, Function, HookOutcome, Lacked,
-    Landed, Landing, Notice, Refusal,
+    ident_valid, AddressOutcome, Answer, Ask, Data, Decision, Function, HookTell, Lacked, Landed,
+    Landing, Notice, Refusal,
 };
 use ctx_core::job::{Job, Mode};
 
 use crate::fetch::{self, FetchError};
+use crate::land;
 use crate::store::{Fail, Store};
 use crate::turn::Turn;
-use crate::{hooks, land};
 
 /// How a caller treats the addresses a decision asks about. The command line owns the check
 /// (today's app walked every target); a module's own data door lands a caller-supplied address
@@ -47,9 +49,18 @@ pub enum Unsupported {
 )]
 #[derive(Debug)]
 pub enum Outcome {
-    Answered { answer: Answer, landing: Landing },
+    /// The plan landed and the core answered; the hook points the app tells after it prints
+    /// the answer, with the loop's telling, ride beside the landing.
+    Answered {
+        answer: Answer,
+        landing: Landing,
+        tells: Vec<HookTell>,
+    },
     Refused(Refusal),
-    LandingRefused { refusal: Refusal, landing: Landing },
+    LandingRefused {
+        refusal: Refusal,
+        landing: Landing,
+    },
     FetchFailed(Fail),
     TurnFailed(Fail),
     Unsupported(Unsupported),
@@ -147,15 +158,15 @@ impl Loop {
         };
         let all = matches!(landed, Landed::All);
         drop(turns);
-        let hooks: Vec<HookOutcome> = if all && self.telling == Telling::Hooks {
-            hooks::tell(&self.bin, &self.store.root, &plan.hooks)
+        let tells: Vec<HookTell> = if all && self.telling == Telling::Hooks {
+            plan.hooks.clone()
         } else {
             Vec::new()
         };
         let landing = Landing {
             writes: landed,
             upkeep: None,
-            hooks,
+            hooks: Vec::new(),
             notice: notice(&self.store),
         };
         if let Landed::NotAtAll { refusal } = &landing.writes {
@@ -165,7 +176,11 @@ impl Loop {
             };
         }
         match job.answer(&data, &plan, &landing) {
-            Some(answer) => Outcome::Answered { answer, landing },
+            Some(answer) => Outcome::Answered {
+                answer,
+                landing,
+                tells,
+            },
             None => Outcome::Unanswered(landing),
         }
     }

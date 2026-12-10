@@ -53,7 +53,9 @@ pub fn task_call(
     arm();
     let outcome = Loop::door(store, std::process::id()).run(&job);
     match outcome {
-        Outcome::Answered { answer, landing } => Ok(Answered {
+        Outcome::Answered {
+            answer, landing, ..
+        } => Ok(Answered {
             out: answer.wire(),
             warning: landing.notice.is_some(),
         }),
