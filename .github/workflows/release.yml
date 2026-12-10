@@ -424,4 +424,4 @@ jobs:
       - name: a draft Release with the two archives, their bare .exe assets, and SHA256SUMS attached
         run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --latest=false --title "$GITHUB_REF_NAME" --notes-file NOTES.md dist/*/contexture-*.tar.gz bare/* SHA256SUMS
       - name: the Windows Release published once every asset is attached
-        run: gh release edit "$GITHUB_REF_NAME" --draft=false
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest=false
