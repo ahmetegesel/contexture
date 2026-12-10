@@ -13,6 +13,12 @@ pub enum Mode {
     Write,
 }
 
+/// Who is calling the job: a module's own name where the edge was told it, empty where the edge
+/// cannot know, the command line and the unit module's data program. An opaque value no verb
+/// decides on, and a generated id never draws from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Caller(Bytes);
+
 /// The references a job carries: the command line's shaped values, already walked by the app; or a
 /// module's own data door's raw payload list, read where today's record read it, after the unit
 /// and field checks.
@@ -51,6 +57,7 @@ pub enum Attention {
 /// unit bootstrap: the first state, the empty backlog and knowledge, and the journal's A1 anchor.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bootstrap {
+    pub caller: Caller,
     pub unit: Bytes,
     pub objective: Option<Bytes>,
     pub attention: Attention,
@@ -60,6 +67,7 @@ pub struct Bootstrap {
 /// task add.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Add {
+    pub caller: Caller,
     pub unit: Bytes,
     pub slug: Bytes,
     pub objective: Option<Bytes>,
@@ -72,6 +80,7 @@ pub struct Add {
 /// task update: every field optional, since an absent one keeps its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Update {
+    pub caller: Caller,
     pub unit: Bytes,
     pub slug: Bytes,
     pub objective: Option<Bytes>,
@@ -84,6 +93,7 @@ pub struct Update {
 /// task start and task reopen: one status move.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Move {
+    pub caller: Caller,
     pub unit: Bytes,
     pub slug: Bytes,
 }
@@ -91,6 +101,7 @@ pub struct Move {
 /// task complete: the evidence and the date handed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Complete {
+    pub caller: Caller,
     pub unit: Bytes,
     pub slug: Bytes,
     pub evidence: Option<Bytes>,
@@ -100,6 +111,7 @@ pub struct Complete {
 /// task drop: the reason and the date handed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Drop {
+    pub caller: Caller,
     pub unit: Bytes,
     pub slug: Bytes,
     pub reason: Option<Bytes>,
@@ -109,6 +121,7 @@ pub struct Drop {
 /// task list: the status filter the app canonicalized.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct List {
+    pub caller: Caller,
     pub unit: Bytes,
     pub status: Bytes,
 }
@@ -116,6 +129,7 @@ pub struct List {
 /// task show: one task whole.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Show {
+    pub caller: Caller,
     pub unit: Bytes,
     pub slug: Bytes,
 }

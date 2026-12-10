@@ -361,13 +361,14 @@ impl Store {
     }
 
     /// The library lock of the namespace: the folder its holder's pid names while a read and
-    /// its write belong together, in its own family, released on drop.
+    /// its write belong together, in its own family, released on drop. The holder is the one
+    /// handed in, as the turn takes it, never a process id read here.
     ///
     /// # Errors
     ///
     /// Returns [`Fail`] when the lock folder cannot be made, its holder pid cannot be written,
     /// or the lock stays held past the timeout.
-    pub fn lock(&self) -> Result<LibLock, Fail> {
+    pub fn lock(&self, who: u32) -> Result<LibLock, Fail> {
         let dir = q(&[&self.root, b"/.contexture/tmp/locks/lib"]);
         if !mkdir_p(&dir) {
             return Err(Fail {
@@ -386,7 +387,7 @@ impl Store {
             if std::fs::create_dir(path_of(&lock)).is_ok() {
                 if std::fs::write(
                     path_of(&q(&[&lock, b"/pid"])),
-                    format!("{}\n", std::process::id()).as_bytes(),
+                    format!("{who}\n").as_bytes(),
                 )
                 .is_err()
                 {

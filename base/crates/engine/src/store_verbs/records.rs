@@ -905,7 +905,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 b"'containers' is the store's reserved container name",
             );
         }
-        let _lock = match store.lock() {
+        let _lock = match store.lock(inputs.who) {
             Ok(l) => l,
             Err(f) => return wire::frame(&lbl, &f),
         };
@@ -917,7 +917,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Err(rc) => rc,
         };
     }
-    let _lock = match store.lock() {
+    let _lock = match store.lock(inputs.who) {
         Ok(l) => l,
         Err(f) => return wire::frame(&lbl, &f),
     };
@@ -1029,7 +1029,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     }
     let store = Store::open(root, wire::NS);
     if pc == wire::CONTAINERS {
-        let _lock = match store.lock() {
+        let _lock = match store.lock(inputs.who) {
             Ok(l) => l,
             Err(f) => return wire::frame(&lbl, &f),
         };
@@ -1041,7 +1041,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Err(rc) => rc,
         };
     }
-    let _lock = match store.lock() {
+    let _lock = match store.lock(inputs.who) {
         Ok(l) => l,
         Err(f) => return wire::frame(&lbl, &f),
     };
@@ -1105,7 +1105,7 @@ pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     }
     let store = Store::open(root, wire::NS);
     if pc == wire::CONTAINERS {
-        let _lock = match store.lock() {
+        let _lock = match store.lock(inputs.who) {
             Ok(l) => l,
             Err(f) => return wire::frame(&lbl, &f),
         };
@@ -1117,7 +1117,7 @@ pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Err(rc) => rc,
         };
     }
-    let _lock = match store.lock() {
+    let _lock = match store.lock(inputs.who) {
         Ok(l) => l,
         Err(f) => return wire::frame(&lbl, &f),
     };

@@ -8,7 +8,7 @@
 use std::os::unix::fs::PermissionsExt;
 
 use ctx_core::contract::{HookOutcome, HookPoint, Landed};
-use ctx_core::job::{Add, Job, Refs};
+use ctx_core::job::{Add, Caller, Job, Refs};
 use ctx_loop::run::{Loop, Outcome};
 use ctx_loop::store::Store;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
@@ -52,6 +52,7 @@ fn drawer(name: &str) -> (Vec<u8>, Vec<u8>) {
 
 fn add(refs: &[&[u8]]) -> Job {
     Job::Add(Add {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         objective: Some(b"the objective".to_vec()),

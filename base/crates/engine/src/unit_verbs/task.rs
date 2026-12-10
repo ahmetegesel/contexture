@@ -7,7 +7,7 @@
 use std::io::Write;
 
 use ctx_core::contract::{HookTell, Notice, Refusal};
-use ctx_core::job::{Add, Complete, Drop, Job, List, Move, Refs, Show, Update};
+use ctx_core::job::{Add, Caller, Complete, Drop, Job, List, Move, Refs, Show, Update};
 use ctx_loop::hooks;
 use ctx_loop::store::{Fail, Store};
 use ctx_loop::{Loop, Outcome};
@@ -196,6 +196,7 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         }
         let text = cat(&[b"task added: ", &slug, b" (TODO)\n"]);
         let job = Job::Add(Add {
+            caller: Caller::default(),
             unit: unit.clone(),
             slug,
             objective: Some(objective),
@@ -241,6 +242,7 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
     }
     let text = cat(&[b"task updated: ", &slug, b"\n"]);
     let job = Job::Update(Update {
+        caller: Caller::default(),
         unit: unit.clone(),
         slug,
         objective: (has_objective && !objective.is_empty()).then_some(objective),
@@ -338,11 +340,13 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             }
             let job = if sub == b"start" {
                 Job::Start(Move {
+                    caller: Caller::default(),
                     unit: unit.clone(),
                     slug: slug.clone(),
                 })
             } else {
                 Job::Reopen(Move {
+                    caller: Caller::default(),
                     unit: unit.clone(),
                     slug: slug.clone(),
                 })
@@ -359,6 +363,7 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 return rc;
             }
             let job = Job::Show(Show {
+                caller: Caller::default(),
                 unit: unit.clone(),
                 slug: slug.clone(),
             });
@@ -384,6 +389,7 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 return rc;
             }
             let job = Job::Complete(Complete {
+                caller: Caller::default(),
                 unit: unit.clone(),
                 slug: slug.clone(),
                 evidence: Some(evidence),
@@ -408,6 +414,7 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 return rc;
             }
             let job = Job::Drop(Drop {
+                caller: Caller::default(),
                 unit: unit.clone(),
                 slug: slug.clone(),
                 reason: Some(reason),
@@ -474,6 +481,7 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         return rc;
     }
     let job = Job::List(List {
+        caller: Caller::default(),
         unit: unit.clone(),
         status: canon.to_vec(),
     });

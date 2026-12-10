@@ -115,6 +115,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         super::task::call(
             inputs,
             &ctx_core::job::Job::Show(ctx_core::job::Show {
+                caller: ctx_core::job::Caller::default(),
                 unit: unit.clone(),
                 slug: id.clone(),
             }),

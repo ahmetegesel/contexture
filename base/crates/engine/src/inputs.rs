@@ -1,9 +1,10 @@
 //! What a command is handed at its start: the folder it works from, the local day and the second
-//! a write stamps, the seed generated ids draw from, who is calling, whether the call is read
-//! only, the storage driver's override, and the drawer's configuration as the shared reader takes
-//! it. The value is plain data, held with no method that reads anything; [`gather`] is the one
-//! place the edge reads the process, the clock, the environment, and the configuration files, so
-//! a verb handed the value takes them from it instead of reading them again.
+//! a write stamps, the seed generated ids draw from, who is calling, the storage driver's
+//! override, and the drawer's configuration as the shared reader takes it. The value is plain
+//! data, held with no method that reads anything; [`gather`] is the one place the edge reads the
+//! process, the clock, the environment, and the configuration files, so a verb handed the value
+//! takes them from it instead of reading them again. Whether a call is read only is not handed
+//! in: no verb decides on it, and the storage child keeps inheriting its variable.
 
 use ctx_storage::conf;
 use ctx_storage::sys::{env_bytes, local_time, q};
@@ -46,8 +47,6 @@ pub struct Inputs {
     pub seed: u64,
     /// Who is calling: today the process id.
     pub who: u32,
-    /// Whether the call is read only: today the variable `CTX_HELP=1`.
-    pub read_only: bool,
     /// The variable `CTX_STORAGE_DRIVER`'s value: the driver a command reads before the
     /// configuration, empty when unset.
     pub storage_driver: Vec<u8>,
@@ -69,8 +68,8 @@ fn epoch_at(second: &[u8], who: u32) -> Vec<u8> {
 }
 
 /// The edge's one read: the root and the drawer are the caller's own; then the process, the
-/// clock's day and second and seed, the environment's read only flag and storage driver, and the
-/// drawer's configuration and legacy storage.conf, each once, in that order.
+/// clock's day and second and seed, the environment's storage driver, and the drawer's
+/// configuration and legacy storage.conf, each once, in that order.
 pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
     let who = std::process::id();
     let date = local_time("%Y-%m-%d");
@@ -79,7 +78,6 @@ pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
-    let read_only = env_bytes("CTX_HELP") == b"1";
     let storage_driver = env_bytes("CTX_STORAGE_DRIVER");
     let file = q(&[drawer, b"/config"]);
     let text = match conf::text(&file) {
@@ -99,7 +97,6 @@ pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
         epoch,
         seed,
         who,
-        read_only,
         storage_driver,
         config: Config { file, text },
         legacy,

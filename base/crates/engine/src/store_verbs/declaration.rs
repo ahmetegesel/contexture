@@ -566,7 +566,7 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                 Err(m) => return wire::fail(LABEL, 1, b"ERR_INVALID_ARGUMENT", &m),
             };
             let store = Store::open(&inputs.root, wire::NS);
-            let _lock = match store.lock() {
+            let _lock = match store.lock(inputs.who) {
                 Ok(l) => l,
                 Err(f) => return wire::frame(LABEL, &f),
             };
@@ -610,7 +610,7 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                 );
             }
             let store = Store::open(&inputs.root, wire::NS);
-            let _lock = match store.lock() {
+            let _lock = match store.lock(inputs.who) {
                 Ok(l) => l,
                 Err(f) => return wire::frame(LABEL, &f),
             };

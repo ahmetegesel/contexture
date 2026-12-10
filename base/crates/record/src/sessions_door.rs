@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use ctx_core::job::{Attention, Bootstrap, Job, Listed, Repos};
+use ctx_core::job::{Attention, Bootstrap, Caller, Job, Listed, Repos};
 use ctx_core::text::q_join;
 use ctx_loop::run::Loop;
 use ctx_loop::store::{Fail, Store};
@@ -45,6 +45,7 @@ pub fn create_call(
         ));
     }
     let job = Job::Bootstrap(Bootstrap {
+        caller: Caller::default(),
         unit: unit.to_vec(),
         objective: payload.get(b"objective".as_slice()).cloned(),
         attention: Attention::Given(payload.get(b"attention".as_slice()).cloned()),

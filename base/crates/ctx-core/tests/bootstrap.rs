@@ -8,7 +8,7 @@ use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, Key, Label, Lacked, Landed, Landing, Part, Plan,
     Refusal, Unit, Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT,
 };
-use ctx_core::job::{Attention, Bootstrap, Job, Listed, Repos};
+use ctx_core::job::{Attention, Bootstrap, Caller, Job, Listed, Repos};
 
 const BRANCH: &[u8] = b"feature/x";
 
@@ -22,6 +22,7 @@ fn bootstrap(objective: Option<&[u8]>, repos: Repos) -> Job {
 
 fn bootstrap_with(objective: Option<&[u8]>, attention: Attention, repos: Repos) -> Job {
     Job::Bootstrap(Bootstrap {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         objective: objective.map(<[u8]>::to_vec),
         attention,
@@ -285,6 +286,7 @@ fn a_payload_repos_list_is_read_after_the_attention_check() {
 #[test]
 fn a_malformed_unit_and_a_missing_unit_refuse_before_anything() {
     let malformed = Job::Bootstrap(Bootstrap {
+        caller: Caller::default(),
         unit: b"bad slug".to_vec(),
         objective: Some(b"x".to_vec()),
         attention: Attention::Derived,
@@ -296,6 +298,7 @@ fn a_malformed_unit_and_a_missing_unit_refuse_before_anything() {
         b"malformed unit 'bad slug'",
     );
     let missing = Job::Bootstrap(Bootstrap {
+        caller: Caller::default(),
         unit: Vec::new(),
         objective: Some(b"x".to_vec()),
         attention: Attention::Derived,

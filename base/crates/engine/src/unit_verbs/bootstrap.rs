@@ -7,7 +7,7 @@
 use std::io::Write;
 
 use ctx_core::contract::{Refusal, ERR_ENTITY_EXISTS};
-use ctx_core::job::{Attention, Bootstrap, Job, Repos};
+use ctx_core::job::{Attention, Bootstrap, Caller, Job, Repos};
 use ctx_loop::store::{Fail, Store};
 use ctx_loop::{Loop, Outcome};
 use ctx_record::text::trimb as trim;
@@ -46,6 +46,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         }
     }
     let job = Job::Bootstrap(Bootstrap {
+        caller: Caller::default(),
         unit: slug.clone(),
         objective: Some(objective.clone()),
         attention: Attention::Derived,

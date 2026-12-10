@@ -9,7 +9,9 @@ use ctx_core::contract::{
     Plan, Refusal, TaskShape, TaskVerb, Unit, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
     ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_UNIT_CLOSED,
 };
-use ctx_core::job::{Add, Complete, Drop, Job, List, Listed, Mode, Move, Refs, Show, Update};
+use ctx_core::job::{
+    Add, Caller, Complete, Drop, Job, List, Listed, Mode, Move, Refs, Show, Update,
+};
 use ctx_core::model::{task_json, taskitem_json, Art, BlockKind};
 use ctx_core::text::{jstr, q_join};
 
@@ -99,6 +101,7 @@ fn wants_item(backlog: &[u8], slug: &[u8]) -> Vec<u8> {
 #[test]
 fn add_decides_one_put_and_lands_the_full_task() {
     let job = Add {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t4".to_vec(),
         objective: Some(b"fourth".to_vec()),
@@ -131,6 +134,7 @@ fn add_decides_one_put_and_lands_the_full_task() {
 #[test]
 fn add_asks_the_unit_then_each_address_before_planning() {
     let job = Add {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t4".to_vec(),
         objective: Some(b"fourth".to_vec()),
@@ -165,6 +169,7 @@ fn add_asks_the_unit_then_each_address_before_planning() {
 #[test]
 fn add_refuses_todays_cases() {
     let base = Add {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t4".to_vec(),
         objective: Some(b"fourth".to_vec()),
@@ -174,6 +179,7 @@ fn add_refuses_todays_cases() {
         refs: None,
     };
     let dup = Add {
+        caller: Caller::default(),
         slug: b"t1".to_vec(),
         ..base.clone()
     };
@@ -186,6 +192,7 @@ fn add_refuses_todays_cases() {
     );
 
     let no_objective = Add {
+        caller: Caller::default(),
         objective: None,
         ..base.clone()
     };
@@ -214,6 +221,7 @@ fn add_refuses_todays_cases() {
     assert_eq!(String::from_utf8_lossy(&r.reason), "unit 'u' not found");
 
     let empty = Add {
+        caller: Caller::default(),
         unit: Vec::new(),
         ..base.clone()
     };
@@ -221,6 +229,7 @@ fn add_refuses_todays_cases() {
     assert_eq!(String::from_utf8_lossy(&r.reason), "missing the unit");
 
     let with_ref = Add {
+        caller: Caller::default(),
         refs: Some(Refs::Handed(vec![b"file#nope".to_vec()])),
         ..base
     };
@@ -246,6 +255,7 @@ fn add_refuses_todays_cases() {
 #[test]
 fn add_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
     let listed = |count: &[u8], items: Vec<Vec<u8>>| Add {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t4".to_vec(),
         objective: Some(b"fourth".to_vec()),
@@ -266,6 +276,7 @@ fn add_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
     let r = refused(Job::Add(listed(b"x", Vec::new())).decide(&absent));
     assert_eq!(String::from_utf8_lossy(&r.reason), "unit 'u' not found");
     let no_objective = Add {
+        caller: Caller::default(),
         objective: None,
         ..listed(b"x", Vec::new())
     };
@@ -297,6 +308,7 @@ fn add_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
 #[test]
 fn update_rewrites_the_named_fields_and_answers_the_full_task() {
     let job = Update {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         objective: Some(b"first, reworded".to_vec()),
@@ -322,6 +334,7 @@ fn update_rewrites_the_named_fields_and_answers_the_full_task() {
 #[test]
 fn update_refuses_a_task_it_does_not_hold() {
     let job = Update {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t9".to_vec(),
         objective: Some(b"x".to_vec()),
@@ -343,6 +356,7 @@ fn update_refuses_a_task_it_does_not_hold() {
 #[test]
 fn start_moves_todo_and_answers_the_item() {
     let job = Move {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
     };
@@ -360,6 +374,7 @@ fn start_moves_todo_and_answers_the_item() {
 #[test]
 fn start_refuses_any_other_status() {
     let job = Move {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t2".to_vec(),
     };
@@ -374,6 +389,7 @@ fn start_refuses_any_other_status() {
 #[test]
 fn reopen_moves_in_progress_or_done_and_refuses_todo() {
     let done = Move {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t3".to_vec(),
     };
@@ -385,6 +401,7 @@ fn reopen_moves_in_progress_or_done_and_refuses_todo() {
         "{\"unit\":\"u\",\"task\":{\"slug\":\"t3\",\"status\":\"TODO\",\"objective\":\"third\"}}"
     );
     let todo = Move {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
     };
@@ -400,6 +417,7 @@ fn reopen_moves_in_progress_or_done_and_refuses_todo() {
 #[test]
 fn complete_lands_the_task_and_its_receipt_in_one_batch() {
     let job = Complete {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         evidence: Some(b"ran the suite".to_vec()),
@@ -439,6 +457,7 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
         + "\n@entry 1999-12-31-t1-completed\n  ANCHOR: A2\n  WHAT: \"an earlier receipt\"\n";
     let d = data("ACTIVE", BACKLOG, &journal);
     let job = Complete {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         evidence: Some(b"again".to_vec()),
@@ -449,6 +468,7 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
         .contains("@entry 1999-12-31-t1-completed-1\n"));
 
     let bad_date = Complete {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         evidence: Some(b"again".to_vec()),
@@ -458,6 +478,7 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
     assert_eq!(String::from_utf8_lossy(&r.reason), "date takes YYYY-MM-DD");
 
     let no_evidence = Complete {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         evidence: None,
@@ -470,6 +491,7 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
     );
 
     let done = Complete {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t3".to_vec(),
         evidence: Some(b"again".to_vec()),
@@ -487,6 +509,7 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
 #[test]
 fn drop_removes_the_task_and_lands_its_receipt() {
     let job = Drop {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         reason: None,
@@ -509,6 +532,7 @@ fn drop_removes_the_task_and_lands_its_receipt() {
 #[test]
 fn drop_refuses_an_in_progress_task_with_todays_line() {
     let job = Drop {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t2".to_vec(),
         reason: Some(b"not needed".to_vec()),
@@ -527,6 +551,7 @@ fn drop_refuses_an_in_progress_task_with_todays_line() {
 #[test]
 fn list_filters_and_answers_items() {
     let job = List {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         status: b"TODO".to_vec(),
     };
@@ -540,6 +565,7 @@ fn list_filters_and_answers_items() {
         "{\"unit\":\"u\",\"tasks\":[{\"slug\":\"t1\",\"status\":\"TODO\",\"objective\":\"first\"}]}"
     );
     let bogus = List {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         status: b"in_progress".to_vec(),
     };
@@ -553,6 +579,7 @@ fn list_filters_and_answers_items() {
 #[test]
 fn show_answers_the_task_whole_and_refuses_a_bad_slug() {
     let job = Show {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
     };
@@ -560,6 +587,7 @@ fn show_answers_the_task_whole_and_refuses_a_bad_slug() {
     let ans = wire(Job::Show(job).answer(&seeded(), &p, &Landing::all()));
     assert_eq!(ans, wants(BACKLOG.as_bytes(), b"t1"));
     let bad = Show {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"bad slug".to_vec(),
     };
@@ -575,6 +603,7 @@ fn show_answers_the_task_whole_and_refuses_a_bad_slug() {
 #[test]
 fn one_answer_called_twice_reads_the_same_bytes() {
     let job = Show {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
     };
@@ -584,6 +613,7 @@ fn one_answer_called_twice_reads_the_same_bytes() {
     assert_eq!(wire(a), wire(b));
 
     let job = Add {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t4".to_vec(),
         objective: Some(b"fourth".to_vec()),
@@ -601,6 +631,7 @@ fn one_answer_called_twice_reads_the_same_bytes() {
 #[test]
 fn an_answer_that_did_not_land_whole_is_none() {
     let job = Show {
+        caller: Caller::default(),
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
     };

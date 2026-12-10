@@ -8,9 +8,9 @@ import { walk } from './walk';
 
 // The edge census over the unit, lane, rhythm, store, and configuration verb folders: the four
 // reads a verb may not make for itself, the clock, the process id (a name or a slug's source), the
-// environment (the read only flag among it), and the configuration file or a schema, stand only on
-// the exact rows below. A comment line, a trailing comment, a string or char literal, and a
-// #[cfg(test)] module carry no site; a folder that scans nothing reads red.
+// environment (a verb's own gate, never the read only flag), and the configuration file or a
+// schema, stand only on the exact rows below. A comment line, a trailing comment, a string or char
+// literal, and a #[cfg(test)] module carry no site; a folder that scans nothing reads red.
 
 const FOLDERS = [
   'base/crates/engine/src/unit_verbs',
@@ -157,8 +157,8 @@ describe('the verb edge census: the five families hand their edge reads in', () 
     expect(r.remainder.join('\n')).toBe('');
     expect(r.dead.join('\n')).toBe('');
     expect(r.hits.map(key).sort()).toEqual(ALLOW.map(key).sort());
-    // the clock has no site, and the read only flag none: the edge reads both in inputs.rs; the
-    // env rows are the verbs' own gates, never the flag
+    // the clock has no site and the read only flag none: the edge reads the clock in inputs.rs,
+    // and no verb decides on read only, so nothing reads its flag
     expect([...new Set(r.hits.map((h) => h.kind))].sort()).toEqual(['config', 'env', 'pid']);
     expect(r.hits.filter((h) => h.text.includes('CTX_HELP'))).toEqual([]);
   });
@@ -235,5 +235,76 @@ describe('the verb edge census: the five families hand their edge reads in', () 
     // an excluded row names an excluded file, so a row cannot drift into the main scan or out
     const excluded = new Set(FILES.map(([f]) => f));
     for (const r of EXCLUDED) expect(excluded.has(r.file), r.file).toBe(true);
+  });
+});
+
+// The pid's edges (finding AMENDED_AFTER_THE_GROUND_PASS, holder and caller): the holder of a
+// lock, today the process id, is read once at an edge and handed down. The command line's edge
+// is inputs::gather; a data door, an edge of its own, reads it once at the loop it starts. The
+// loop hands it on and reads it nowhere outside its tests, where the clock's wait and the
+// resolver's environment are its own reads.
+const LOOP = 'base/crates/ctx-loop/src';
+const DOORS = ['base/crates/record/src/tasks_door.rs', 'base/crates/record/src/sessions_door.rs'];
+
+const loopSources = (root: string): string[] => walk(join(root, LOOP)).filter((f) => f.endsWith('.rs'));
+
+const pidSites = (root: string, files: readonly string[]): RustLine[] =>
+  files.flatMap((file) => codeLines(root, file).filter((l) => PID.test(z(l.text).replace(/\/\/.*$/, ''))));
+
+const doorCopy = (rel: string, edit: (body: string) => string): { root: string; file: string } => {
+  const root = sandbox('pid-edge');
+  const file = join(root, rel);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, edit(readFileSync(join(ROOT, rel), 'utf8')));
+  return { root, file };
+};
+
+describe('the pid edges: the holder is read at an edge and handed down', () => {
+  it('[the-record-r10] the loop reads no process id outside its tests, and the walk sees every source', () => {
+    const files = loopSources(ROOT);
+    // a walk that reads nothing would pass the zero below by accident
+    expect(files.length).toBeGreaterThanOrEqual(10);
+    const keys = files.map((f) => sourceKey(ROOT, f));
+    for (const named of ['run.rs', 'store.rs', 'turn.rs', 'land.rs']) {
+      expect(keys.some((k) => k.endsWith(named)), named).toBe(true);
+    }
+    expect(pidSites(ROOT, files).map((l) => `${l.file}:${l.at}`)).toEqual([]);
+  });
+
+  it('[the-record-r10] each data door reads the process id once, as the holder of the loop it starts', () => {
+    for (const rel of DOORS) {
+      const sites = pidSites(ROOT, [join(ROOT, rel)]);
+      expect(sites.map((l) => l.text), rel).toEqual(['let outcome = Loop::door(store, std::process::id()).run(&job);']);
+    }
+  });
+
+  it('[the-record-r10] a pid read planted in a loop source reads one remainder at its file and line', () => {
+    const p = planted(`${LOOP}/run.rs`, ['fn plant() { let _ = std::process::id(); }']);
+    const sites = pidSites(p.root, [p.file]);
+    expect(sites.map((l) => `${l.file}:${l.at}: ${l.text}`)).toEqual([`${LOOP}/run.rs:1: fn plant() { let _ = std::process::id(); }`]);
+  });
+
+  it.each([
+    ['comment', '// let _ = std::process::id();'],
+    ['trailing comment', 'let ok = true; // let _ = std::process::id();'],
+    ['string', 'let s = "std::process::id()";'],
+  ] as const)('[the-record-r10] a pid decoy in a %s of a loop source reads silent', (_name, line) => {
+    const p = planted(`${LOOP}/run.rs`, [line]);
+    expect(pidSites(p.root, [p.file])).toEqual([]);
+  });
+
+  it('[the-record-r10] a pid decoy in a unit test module of a loop source reads silent', () => {
+    const p = planted(`${LOOP}/run.rs`, []);
+    appendFileSync(p.file, '#[cfg(test)]\nmod more {\n    fn plant() { let _ = std::process::id(); }\n}\n');
+    expect(pidSites(p.root, [p.file])).toEqual([]);
+  });
+
+  it('[the-record-r10] a door reading the id twice reads red, and a door reading it none reads red', () => {
+    for (const rel of DOORS) {
+      const twice = doorCopy(rel, (b) => b.replace('let outcome = Loop::door(store, std::process::id()).run(&job);', 'let _again = std::process::id();\n    let outcome = Loop::door(store, std::process::id()).run(&job);'));
+      expect(pidSites(twice.root, [twice.file]).length, rel).toBe(2);
+      const none = doorCopy(rel, (b) => b.replace('Loop::door(store, std::process::id())', 'Loop::door(store, 4242)'));
+      expect(pidSites(none.root, [none.file]).length, rel).toBe(0);
+    }
   });
 });
