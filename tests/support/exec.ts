@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, type Stats, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, chmodSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, type Stats, writeFileSync } from 'node:fs';
 import { constants } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { expect, inject } from 'vitest';
@@ -96,6 +96,7 @@ const TEXTS = new Map<string, string>();
 const GENERATION = new Map<string, number>();
 
 interface CallLog {
+  dir: string;
   lines: string;
   blobs: string;
   root: string;
@@ -131,6 +132,103 @@ function binarySha256(): string {
   }
 }
 
+// the storage shim: the fixed place it stands in a run and the line file a call writes. The shim
+// is a tracked POSIX program placed in front of the drawer's resolver through the resolver's own
+// variable (CTX_STORE_RESOLVER), and only when the log is on: with no log the value is never set
+// and the child is exactly the child a run without the log starts. It stands at one fixed path
+// under the run root and finds the real resolver and store-data under the workspace the call
+// names, so the environment a hook captures carries no per-run path. The call's own extra
+// environment wins: a test that names a resolver or a store root of its own is left alone, and its
+// calls read as not covered in the comparison
+const STORAGE_LOG = 'STORAGE_SHIM_LOG';
+const STORAGE_SHIM_SOURCE = join(ROOT, 'tests', 'support', 'storage-shim.sh');
+const STORAGE_DATA_SHIM_SOURCE = join(ROOT, 'tests', 'support', 'storage-data-shim.sh');
+
+interface StorageShim {
+  env: Record<string, string>;
+  file: string;
+}
+
+let shimDir: string | null | undefined;
+let storageCalls = 0;
+
+function executable(p: string): boolean {
+  try {
+    accessSync(p, fsConstants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const inside = (p: string, root: string): boolean => p === root || p.startsWith(`${root}${sep}`);
+
+// the drawer's resolver under a call's folder: the nearest ancestor up to the sandbox root that
+// holds .contexture, then its storage core or the base mirror's, the two places the product looks.
+// A call with no resolver under its folder keeps today's missing-resolver path, never the shim
+function drawerResolver(cwd: string): string | null {
+  const root = sandboxRoot();
+  if (root === undefined) return null;
+  let at = resolve(cwd);
+  if (!inside(at, root)) return null;
+  for (;;) {
+    if (existsSync(join(at, '.contexture'))) {
+      for (const candidate of [join(at, '.contexture', 'storage', 'scripts', 'driver-resolver'), join(at, 'base', '.contexture', 'storage', 'scripts', 'driver-resolver')]) {
+        if (executable(candidate)) return candidate;
+      }
+      return null;
+    }
+    if (at === root) return null;
+    at = dirname(at);
+  }
+}
+
+// one file placed from a tracked source: written beside its name and renamed, so a second worker
+// starting at the same time reads a whole file or none
+function place(dest: string, source: string): void {
+  if (existsSync(dest)) return;
+  const tmp = `${dest}.${process.pid}`;
+  copyFileSync(source, tmp);
+  chmodSync(tmp, 0o755);
+  renameSync(tmp, dest);
+}
+
+function placeShim(): string | null {
+  if (shimDir !== undefined) return shimDir;
+  const root = sandboxRoot();
+  if (root === undefined) {
+    shimDir = null;
+    return null;
+  }
+  const dir = join(root, 'storage-shim');
+  mkdirSync(dir, { recursive: true });
+  place(join(dir, 'driver-resolver'), STORAGE_SHIM_SOURCE);
+  place(join(dir, 'store-data'), STORAGE_DATA_SHIM_SOURCE);
+  shimDir = dir;
+  return dir;
+}
+
+// the value a logged call's child carries: the fixed shim as its resolver and the per-call file
+// the shim writes its lines to. The shim's folder also carries a store-data wrapper, so the
+// configuration hook and the store client that look beside the resolver answer from the
+// workspace's own program
+function storageShim(cwd: string, extra: Record<string, string>, log: CallLog): StorageShim | null {
+  if (WINDOWS) return null;
+  if (extra.CTX_STORE_RESOLVER !== undefined || extra.CTX_STORE_ROOT !== undefined) return null;
+  if (drawerResolver(cwd) === null) return null;
+  const dir = placeShim();
+  if (dir === null) return null;
+  const file = join(log.dir, 'storage', `call-${process.pid}-${++storageCalls}.log`);
+  return { env: { CTX_STORE_RESOLVER: join(dir, 'driver-resolver'), [STORAGE_LOG]: file }, file };
+}
+
+// the lines a call's shim wrote, in the order it wrote them, or an empty list when the call made
+// no storage call at all
+function readStorage(file: string): string[] {
+  if (!existsSync(file)) return [];
+  return readFileSync(file, 'utf8').split('\n').filter((line) => line !== '');
+}
+
 // the product stamps the local date through its own libc call under the child's TZ, and the
 // worker shares that TZ, so the worker's own local date is the value the comparison masks
 function localDate(): string {
@@ -150,7 +248,9 @@ function logOf(): CallLog | null {
   const root = sandboxRoot() ?? '';
   const blobs = join(dir, 'blobs');
   mkdirSync(blobs, { recursive: true });
-  const log: CallLog = { lines: join(dir, `worker-${process.pid}.jsonl`), blobs, root, today: localDate(), binary: NATIVE_BINARY, binarySha256: binarySha256(), commit: headCommit() };
+  // the shim's per-call line files stand in their own folder of the log
+  mkdirSync(join(dir, 'storage'), { recursive: true });
+  const log: CallLog = { dir, lines: join(dir, `worker-${process.pid}.jsonl`), blobs, root, today: localDate(), binary: NATIVE_BINARY, binarySha256: binarySha256(), commit: headCommit() };
   appendFileSync(log.lines, `${JSON.stringify({ kind: 'run', root, worktree: ROOT, today: log.today, tz: process.env.TZ ?? '', pid: process.pid, binary: log.binary, binarySha256: log.binarySha256, commit: log.commit })}\n`);
   callLog = log;
   return log;
@@ -340,6 +440,9 @@ interface CallRecord {
   stderr: Buffer;
   pid: number | undefined;
   timedOut: boolean;
+  // the shim's lines in order, or null when the call is not covered: the test named a resolver of
+  // its own, no drawer resolver stood under its folder, or the channel is not placed on this host
+  storage: readonly string[] | null;
 }
 
 function logCall(log: CallLog, at: Place, call: CallRecord): void {
@@ -372,6 +475,7 @@ function logCall(log: CallLog, at: Place, call: CallRecord): void {
     stderr: call.stderr.toString('base64'),
     tb: overlap ? null : (at.before?.id ?? null),
     ta: after?.id ?? null,
+    storage: call.storage,
   };
   if (before?.text !== undefined) line.tbt = before.text;
   if (after?.text !== undefined) line.tat = after.text;
@@ -454,9 +558,13 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
   // the call starts on
   const log = logOf();
   const at = log === null ? null : currentPlace(log, cwd);
+  // the storage shim is placed before the child starts, and only when the log is on: its own
+  // variables ride the child's environment, never the test's recorded extra environment
+  const storage = log === null ? null : storageShim(cwd, env, log);
+  const childEnv = storage === null ? env : { ...env, ...storage.env };
   // detached gives a unix call its own group, the unit the timeout kills; on Windows the tree
   // kill follows the live tree from the leader, so the call still starts detached and tracked
-  const child = spawn(hostCommand(cmd), args, { cwd, env: cleanEnv(cwd, env), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+  const child = spawn(hostCommand(cmd), args, { cwd, env: cleanEnv(cwd, childEnv), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
   const pid = child.pid;
   if (pid) groups.add(pid);
   const result = new Promise<Run>((done, fail) => {
@@ -491,7 +599,7 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
       const bytes = Buffer.concat(out);
       const errBytes = Buffer.concat(err);
       if (log !== null && at !== null) {
-        logCall(log, at, { cmd, args, input, env, code: code ?? null, signal, stdout: bytes, stderr: errBytes, pid, timedOut });
+        logCall(log, at, { cmd, args, input, env, code: code ?? null, signal, stdout: bytes, stderr: errBytes, pid, timedOut, storage: storage === null ? null : readStorage(storage.file) });
       }
       if (timedOut) {
         const killed = WINDOWS ? 'process tree' : 'process group';

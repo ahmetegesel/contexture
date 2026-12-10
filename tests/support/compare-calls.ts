@@ -358,6 +358,10 @@ interface Call {
   stderr: string;
   timedOut: boolean;
   overlap?: boolean;
+  // the storage calls the shim recorded for this call, in order, or null when the call is not
+  // covered (a test named its own resolver, no drawer resolver stood under its folder, or the
+  // channel is not placed on this host)
+  storage: readonly string[] | null;
   tb: string | null;
   ta: string | null;
   tbt?: string;
@@ -406,6 +410,9 @@ function callProblem(call: Record<string, unknown>): string | null {
   if (!text(call.stderr)) return 'stderr is not a string';
   if (!nullableText(call.tb)) return 'tb is not a string or null';
   if (!nullableText(call.ta)) return 'ta is not a string or null';
+  if (call.storage !== null && call.storage !== undefined) {
+    if (!Array.isArray(call.storage) || call.storage.some((s) => typeof s !== 'string')) return 'storage is not an array of strings or null';
+  }
   if (call.tbt !== undefined && !text(call.tbt)) return 'tbt is not a string';
   if (call.tat !== undefined && !text(call.tat)) return 'tat is not a string';
   return null;
@@ -497,6 +504,7 @@ function readRun(dir: string): Run {
         stderr: parsed.stderr as string,
         timedOut: parsed.timedOut as boolean,
         overlap: parsed.overlap as boolean,
+        storage: (parsed.storage as string[] | null | undefined) ?? null,
         tb: (parsed.tb as string | null | undefined) ?? null,
         ta: (parsed.ta as string | null | undefined) ?? null,
         tbt: parsed.tbt as string | undefined,
@@ -719,7 +727,7 @@ interface Entry {
   wrapped: boolean;
   term: TermCall | null;
   pid: number | null;
-  channels: { stdin: string; code: string; signal: string; stdout: string; stderr: string; tree: string };
+  channels: { stdin: string; code: string; signal: string; stdout: string; stderr: string; storage: string; tree: string };
 }
 
 const latin1 = (b64: string | null): string => (b64 === null ? '<held open>' : Buffer.from(b64, 'base64').toString('latin1'));
@@ -846,6 +854,10 @@ function entryOf(run: Run, call: Call): Entry {
       signal: call.signal === 'SIGTERM' ? '' : call.signal ?? '',
       stdout: nested ? runnerTimings(streams(latin1(call.stdout))) : streams(latin1(call.stdout)),
       stderr: nested ? runnerTimings(streams(latin1(call.stderr))) : streams(latin1(call.stderr)),
+      // the storage calls the shim recorded: the operation names in order and a batch's write
+      // count, so a write landing in two parts or a read done twice reads as a difference. A
+      // call outside the channel's reach is a constant no real line sequence can be
+      storage: call.storage === null ? '<not covered>' : call.storage.join('\n'),
       // a call whose window a sibling call in the same sandbox moved has no stored-byte record of
       // its own, so its tree stays out of the comparison and is counted apart
       tree: call.overlap === true ? '' : delta(run, call),
@@ -853,13 +865,13 @@ function entryOf(run: Run, call: Call): Entry {
   };
 }
 
-const channelNames = ['code', 'signal', 'stdout', 'stderr', 'stdin', 'tree'] as const;
+const channelNames = ['code', 'signal', 'stdout', 'stderr', 'stdin', 'storage', 'tree'] as const;
 type ChannelName = (typeof channelNames)[number];
 
 // the channels a call's answer is made of, apart from the stored bytes: a call pairs with its twin
 // by these, and the stored bytes are compared per fixture as a set of deltas (compare below),
 // since which concurrent call a write is credited to moves between runs
-const settledNames = ['code', 'signal', 'stdout', 'stderr', 'stdin'] as const;
+const settledNames = ['code', 'signal', 'stdout', 'stderr', 'stdin', 'storage'] as const;
 
 // the tuple is length prefixed through JSON, so a NUL inside one channel can never shift the
 // boundary into the next
@@ -932,11 +944,12 @@ function termCall(call: Call): TermCall | null {
 // one side of a TERM call inside the case's accepted set: the batch rc 0 with its answer or 143
 // with nothing, and a get answering the seeded OLD value or the big pair the first case's assert
 // names. The second case's NEW values are written but never read back by a get its assertions
-// cover (its get runs only after rc 143 and asserts OLD), so a NEW answer stays a difference
+// cover (its get runs only after rc 143 and asserts OLD), so a NEW answer stays a difference. The
+// TERM calls launch the resolver itself, so their storage list is empty; a line there is planted
 function termState(e: Entry): boolean {
   const term = e.term;
   if (term === null) return false;
-  if (e.channels.signal !== '' || e.channels.stderr !== '') return false;
+  if (e.channels.signal !== '' || e.channels.stderr !== '' || e.channels.storage !== '') return false;
   if (term.kind === 'batch') {
     if (e.channels.code === '143') return e.channels.stdout === '';
     return e.channels.code === '0' && e.channels.stdout === `{"namespace":"docs","actions":${term.actions}}\n`;
@@ -1159,6 +1172,26 @@ function ideasWinner(e: Entry): boolean {
   return e.channels.signal === '' && e.channels.code === '0' && e.channels.stderr === '';
 }
 
+// the storage calls one race call may make, as the module's own code shapes them: an add is one
+// create (one store.cond); a move is one raw read, then zero or more (store.get, store.cond)
+// rounds, then a last raw read only when the round refused with a conflict and the module read the
+// status again. The winner ends on its write (store.cond) and a loser ends on its read
+// (store.get), so a write landing in two parts, a read done twice, or an extra line planted on a
+// race call leaves this shape and the rule refuses to settle it
+function ideasStorageOk(call: IdeasCall, e: Entry): boolean {
+  const lines = e.channels.storage.split('\n').filter((line) => line !== '');
+  if (call.kind === 'adds') return lines.length === 1 && lines[0] === 'store.cond';
+  if (lines.length === 0 || lines[0] !== 'store.get') return false;
+  let i = 1;
+  while (i + 1 < lines.length && lines[i] === 'store.get' && lines[i + 1] === 'store.cond') i += 2;
+  if (i < lines.length) {
+    if (lines.length !== i + 1 || lines[i] !== 'store.get') return false;
+    i = lines.length;
+  }
+  const ends = lines[lines.length - 1] as string;
+  return ideasWinner(e) ? ends === 'store.cond' : ends === 'store.get';
+}
+
 // one side's race groups, by id and kind, validated against the case's accepted set: the adds
 // group holds writers 1 to 4 exactly once with one success printing 'same' and three EXISTS
 // refusals, and each moves group holds the three roles exactly once with one success printing the
@@ -1168,6 +1201,9 @@ function ideasRaceOk(list: Entry[]): boolean {
   for (const entry of list) {
     const call = ideasCall(entry);
     if (call === null) continue;
+    // the storage calls are part of the case's accepted set: a race call outside the shape the
+    // module's code makes refuses the whole side, so the rule settles no difference for it
+    if (!ideasStorageOk(call, entry)) return false;
     const group = groups.get(call.id) ?? new Map<string, Entry>();
     if (group.has(call.role)) return false;
     group.set(call.role, entry);
@@ -1523,7 +1559,9 @@ function compare(before: Run, after: Run): Difference[] {
   const leftArgs = byArgs(leftEntries);
   const rightArgs = byArgs(rightEntries);
   const multiset = (list: Entry[], value: (e: Entry) => string): string => JSON.stringify(list.map(value).sort());
-  const answerOf = (e: Entry): string => JSON.stringify([e.channels.code, e.channels.signal, e.channels.stdout, e.channels.stderr]);
+  // the answers the permutation pairs as one multiset: the storage calls ride in it, so a
+  // storage difference between two calls of one argument set is never settled by the pairing
+  const answerOf = (e: Entry): string => JSON.stringify([e.channels.code, e.channels.signal, e.channels.stdout, e.channels.stderr, e.channels.storage]);
   const permuted = new Set<string>();
   for (const args of new Set(pending.map((p) => p.one.args))) {
     if (args === '') continue;
@@ -1596,7 +1634,7 @@ function compare(before: Run, after: Run): Difference[] {
   const leftTrees = treesOf(leftEntries);
   const rightTrees = treesOf(rightEntries);
   const fixtures = [...new Set([...leftTrees.keys(), ...rightTrees.keys()])].sort();
-  const treeEntry = (fixture: string, label: string, tree: string): Entry => ({ key: fixture, args: '', bucket: fixture, fixture, label, place: '', overlap: false, wrapped: false, term: null, pid: null, channels: { stdin: '', code: '', signal: '', stdout: '', stderr: '', tree } });
+  const treeEntry = (fixture: string, label: string, tree: string): Entry => ({ key: fixture, args: '', bucket: fixture, fixture, label, place: '', overlap: false, wrapped: false, term: null, pid: null, channels: { stdin: '', code: '', signal: '', stdout: '', stderr: '', storage: '', tree } });
   // a stored-byte difference the two settled classes own: the TERM case's batch landing on one
   // side of a kill, and the con skeleton an aborted authoring case never made; every present side
   // must be the accepted shape, so a partial landing, a changed key set, or a changed skeleton
