@@ -8,7 +8,7 @@
 use std::os::unix::fs::PermissionsExt;
 
 use ctx_core::contract::{HookOutcome, HookPoint, Landed};
-use ctx_core::job::{Add, Job};
+use ctx_core::job::{Add, Job, Refs};
 use ctx_loop::run::{Loop, Outcome};
 use ctx_loop::store::Store;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
@@ -58,7 +58,7 @@ fn add(refs: &[&[u8]]) -> Job {
         description: None,
         criteria: None,
         details: None,
-        refs: Some(refs.iter().map(|r| r.to_vec()).collect()),
+        refs: Some(Refs::Handed(refs.iter().map(|r| r.to_vec()).collect())),
     })
 }
 
@@ -147,7 +147,12 @@ fn a_refused_landing_tells_no_hook() {
         Outcome::LandingRefused { refusal, landing } => {
             assert_eq!(refusal.code.as_bytes(), b"ERR_STORAGE_WRITE");
             assert_eq!(refusal.reason, b"the batch refused (ERR_STORAGE_WRITE)");
-            assert!(landing.hooks.is_empty());
+            assert_eq!(
+                landing.writes,
+                Landed::NotAtAll {
+                    refusal: refusal.clone()
+                }
+            );
         }
         other => panic!("expected the refused landing, got {other:?}"),
     }

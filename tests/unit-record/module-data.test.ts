@@ -77,6 +77,28 @@ describe.concurrent('the unit module\'s own data cases', () => {
     expect((await ok(sb, 'task.add', ['u1', 't-ok'], task('full address refs', ...refs))).task.refs).toEqual(refs);
   });
 
+  it('UD-11 [the-record-r18]: a malformed payload refs list refuses at today\'s point, after the unit and field checks, under the function label', async () => {
+    const sb = await at();
+    // the unit's own existence refuses first, even with a malformed list count in the payload
+    const absent = await data(sb, 'task.add', ['nope', 't1'], 'objective=x\nrefs.count=x\n');
+    expect([absent.code, absent.stdout, absent.stderr]).toEqual([1, '', "task.add: error: unit 'nope' not found (ERR_ENTITY_NOT_FOUND)\n"]);
+    // then the field checks, as today
+    const noObjective = await data(sb, 'task.add', ['u1', 't-new'], 'refs.count=x\n');
+    expect([noObjective.code, noObjective.stderr]).toEqual([1, "task.add: error: missing payload key objective (ERR_INVALID_ARGUMENT)\n"]);
+    // the list itself is read at its today's point, after both
+    const count = await data(sb, 'task.add', ['u1', 't-new'], 'objective=x\nrefs.count=x\n');
+    expect([count.code, count.stdout, count.stderr]).toEqual([1, '', 'task.add: error: malformed list count refs.count (ERR_INVALID_ARGUMENT)\n']);
+    const gap = await data(sb, 'task.add', ['u1', 't-new'], 'objective=x\nrefs.count=2\nrefs.1=unit#u1/task/t1\n');
+    expect(gap.stderr).toBe('task.add: error: the list refs lacks element 2 (ERR_INVALID_ARGUMENT)\n');
+    // update reads its list after the task is found, as today
+    const missing = await data(sb, 'task.update', ['u1', 'absent'], 'refs.count=x\n');
+    expect(missing.stderr).toBe("task.update: error: task 'absent' not found in unit 'u1' (ERR_ENTITY_NOT_FOUND)\n");
+    const update = await data(sb, 'task.update', ['u1', 't1'], 'refs.count=x\n');
+    expect(update.stderr).toBe('task.update: error: malformed list count refs.count (ERR_INVALID_ARGUMENT)\n');
+    // nothing landed and the unit is whole
+    expect(await slugs(sb)).toEqual(['t1']);
+  });
+
   it('UD-10 [the-record-r1]: session.refs sets the read-only unit, session.load reads it, and the per-unit read stays inside its unit', async () => {
     const sb = await at();
     await ok(sb, 'task.add', ['u2', 't2'], task('ref target task'));

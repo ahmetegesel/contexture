@@ -12,6 +12,8 @@ export interface Run {
   stdout: string;
   stderr: string;
   bytes: Buffer;
+  /** the signal that ended the child, or null when it ended by its own exit: two ways to read 143 */
+  signal: NodeJS.Signals | null;
 }
 
 export interface ExecOptions {
@@ -458,6 +460,7 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
         stdout: bytes.toString('utf8'),
         stderr: errBytes.toString('utf8'),
         bytes,
+        signal,
       });
     });
   });

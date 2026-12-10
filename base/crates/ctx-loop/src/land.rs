@@ -1,32 +1,12 @@
-//! The landing: a plan's writes grouped by the first key segment, one batch per module in the
-//! order the plan names them, each batch today's action lines and all or nothing. A storage
-//! refusal stops the landing and is reported as the verb's function refusal.
+//! The landing: a plan's writes as the module's one batch, in the plan's order, today's action
+//! lines, all or nothing. A storage refusal stops the landing, lands none of the batch, and is
+//! reported as the verb's function refusal.
 
 use ctx_core::contract::{Function, Label, Landed, Plan, Refusal, Write, ERR_STORAGE_WRITE};
 use ctx_core::text::{b64, escape, q_join};
 
 use crate::run::Unsupported;
 use crate::store::{Fail, Store};
-
-/// One namespace's writes, in the order the plan named them.
-type Batch<'a> = (Vec<u8>, Vec<&'a Write>);
-
-/// The writes grouped by module namespace, the namespaces in the plan's first-seen order.
-fn grouped(writes: &[Write]) -> Vec<Batch<'_>> {
-    let mut out: Vec<Batch<'_>> = Vec::new();
-    for w in writes {
-        let key = match w {
-            Write::Put { key, .. } | Write::Delete { key } | Write::Cond { key, .. } => key,
-            Write::Promote { prefix } => prefix,
-        };
-        let ns = key.namespace().to_vec();
-        match out.iter_mut().find(|(n, _)| *n == ns) {
-            Some((_, batch)) => batch.push(w),
-            None => out.push((ns, vec![w])),
-        }
-    }
-    out
-}
 
 /// One batch's bytes in today's commit grammar: `action=put`, the escaped key, the value in base
 /// 64; a delete carries no value. A conditional write and a promotion are the store contract's
@@ -80,24 +60,23 @@ fn refusal(f: Function, fail: &Fail) -> Refusal {
     Refusal::new(Label::Function(f), ERR_STORAGE_WRITE, &msg)
 }
 
-/// Land a plan's writes: one batch per module, all or nothing for each; the first refusal stops
-/// the landing and reports its batch's outcome.
+/// Land a plan's writes: the module's one batch, in the plan's order, all or nothing. The store
+/// names one namespace, so the plan's keys land together however many units they name; a refusal
+/// lands none of them and reports its one batch's outcome.
 ///
 /// # Errors
 ///
 /// Returns [`Unsupported`] for a write this build does not land.
 pub fn land(store: &Store, plan: &Plan, function: Function) -> Result<Landed, Unsupported> {
-    let batches = grouped(&plan.writes);
-    let mut encoded: Vec<Vec<u8>> = Vec::with_capacity(batches.len());
-    for (_, writes) in &batches {
-        encoded.push(encode(writes)?);
+    let writes: Vec<&Write> = plan.writes.iter().collect();
+    let batch = encode(&writes)?;
+    if batch.is_empty() {
+        return Ok(Landed::All);
     }
-    for batch in encoded {
-        if let Err(fail) = store.batch(&batch) {
-            return Ok(Landed::NotAtAll {
-                refusal: refusal(function, &fail),
-            });
-        }
+    match store.batch(&batch) {
+        Ok(()) => Ok(Landed::All),
+        Err(fail) => Ok(Landed::NotAtAll {
+            refusal: refusal(function, &fail),
+        }),
     }
-    Ok(Landed::All)
 }

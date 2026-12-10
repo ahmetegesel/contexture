@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Once;
 
-use ctx_core::job::{Add, Complete, Drop, Job, List, Move, Show, Update};
+use ctx_core::job::{Add, Complete, Drop, Job, List, Listed, Move, Refs, Show, Update};
 use ctx_core::text::q_join;
 use ctx_loop::run::{Loop, Outcome};
 use ctx_loop::store::{Fail, Store};
@@ -49,7 +49,7 @@ pub fn task_call(
     payload: &HashMap<Vec<u8>, Vec<u8>>,
 ) -> Result<Answered, Fail> {
     argument_checks(fn_name, unit, args)?;
-    let job = job(fn_name, unit, args, payload)?;
+    let job = job(fn_name, unit, args, payload);
     arm();
     let outcome = Loop::door(store, std::process::id()).run(&job);
     match outcome {
@@ -116,15 +116,12 @@ fn argument_checks(fn_name: &[u8], unit: &[u8], args: &[Vec<u8>]) -> Result<(), 
     Ok(())
 }
 
-/// The job a function's arguments and payload name.
-fn job(
-    fn_name: &[u8],
-    unit: &[u8],
-    args: &[Vec<u8>],
-    payload: &HashMap<Vec<u8>, Vec<u8>>,
-) -> Result<Job, Fail> {
+/// The job a function's arguments and payload name. The payload's refs list rides raw: the core
+/// reads it where today's record read it, after the unit and field checks, so a malformed list
+/// refuses in today's order.
+fn job(fn_name: &[u8], unit: &[u8], args: &[Vec<u8>], payload: &HashMap<Vec<u8>, Vec<u8>>) -> Job {
     let slug = args.first().cloned().unwrap_or_default();
-    Ok(match fn_name {
+    match fn_name {
         b"task.add" => Job::Add(Add {
             unit: unit.to_vec(),
             slug,
@@ -132,7 +129,7 @@ fn job(
             description: payload.get(b"desc".as_slice()).cloned(),
             criteria: payload.get(b"criteria".as_slice()).cloned(),
             details: payload.get(b"details".as_slice()).cloned(),
-            refs: door_list(payload, b"refs", fn_name)?,
+            refs: door_refs(payload),
         }),
         b"task.update" => Job::Update(Update {
             unit: unit.to_vec(),
@@ -141,7 +138,7 @@ fn job(
             description: payload.get(b"desc".as_slice()).cloned(),
             criteria: payload.get(b"criteria".as_slice()).cloned(),
             details: payload.get(b"details".as_slice()).cloned(),
-            refs: door_list(payload, b"refs", fn_name)?,
+            refs: door_refs(payload),
         }),
         b"task.start" => Job::Start(Move {
             unit: unit.to_vec(),
@@ -171,46 +168,26 @@ fn job(
             unit: unit.to_vec(),
             slug,
         }),
-    })
+    }
 }
 
-/// Today's payload list: `<key>.count` and its elements, a malformed count or a missing element
-/// refused under the function's label.
-fn door_list(
-    payload: &HashMap<Vec<u8>, Vec<u8>>,
-    key: &[u8],
-    fn_name: &[u8],
-) -> Result<Option<Vec<Vec<u8>>>, Fail> {
-    let Some(c) = payload.get(q_join(&[key, b".count"]).as_slice()) else {
-        return Ok(None);
-    };
-    if c.is_empty() || !c.iter().all(u8::is_ascii_digit) {
-        return Err(refuse(
-            fn_name,
-            b"ERR_INVALID_ARGUMENT",
-            &q_join(&[b"malformed list count ", key, b".count"]),
-        ));
-    }
-    let n: usize = String::from_utf8_lossy(c).parse().unwrap_or(0);
-    let mut v = Vec::new();
-    for i in 1..=n {
-        match payload.get(q_join(&[key, b".", i.to_string().as_bytes()]).as_slice()) {
-            Some(x) => v.push(x.clone()),
-            None => {
-                return Err(refuse(
-                    fn_name,
-                    b"ERR_INVALID_ARGUMENT",
-                    &q_join(&[
-                        b"the list ",
-                        key,
-                        b" lacks element ",
-                        i.to_string().as_bytes(),
-                    ]),
-                ))
-            }
+/// Today's payload list left for the core to read at its point: the `<key>.count` line and the
+/// elements the payload holds before the first it lacks. An absent count is no list at all, as
+/// today's `plist` answered it.
+fn door_refs(payload: &HashMap<Vec<u8>, Vec<u8>>) -> Option<Refs> {
+    let count = payload.get(b"refs.count".as_slice())?.clone();
+    let mut items = Vec::new();
+    if !count.is_empty() && count.iter().all(u8::is_ascii_digit) {
+        let n: usize = String::from_utf8_lossy(&count).parse().unwrap_or(0);
+        for i in 1..=n {
+            let key = q_join(&[b"refs.", i.to_string().as_bytes()]);
+            let Some(x) = payload.get(key.as_slice()) else {
+                break;
+            };
+            items.push(x.clone());
         }
     }
-    Ok(Some(v))
+    Some(Refs::Listed(Listed { count, items }))
 }
 
 /// The exit class a code names: the storage, driver, and capability failures are 2, the rest 1.

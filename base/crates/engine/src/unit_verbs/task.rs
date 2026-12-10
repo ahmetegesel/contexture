@@ -1,13 +1,13 @@
 //! ctx unit task: the backlog's eight verbs, each with its argument wire, its refusals, the
 //! receipt its write lands, and the task-landing point's hooks. The app parses the flags and
-//! hand in, the pure core decides, the shared loop fetches, takes the turn, lands, and tells the
-//! hooks, the core answers with data, and this file makes today's text, hook rule, notice, and
-//! exit code.
+//! hands the job in, the pure core decides, the shared loop fetches, takes the turn, lands, and
+//! gives the turn back, the core answers with data, and this file makes today's text, tells the
+//! task-landing hooks through the loop's telling after that text, and chooses the exit code.
 
 use std::io::Write;
 
 use ctx_core::contract::{HookTell, Notice, Refusal};
-use ctx_core::job::{Add, Complete, Drop, Job, List, Move, Show, Update};
+use ctx_core::job::{Add, Complete, Drop, Job, List, Move, Refs, Show, Update};
 use ctx_loop::hooks;
 use ctx_loop::store::{Fail, Store};
 use ctx_loop::{Loop, Outcome};
@@ -202,7 +202,7 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             description: (!desc.is_empty()).then_some(desc),
             criteria: (!criteria.is_empty()).then_some(criteria),
             details: (!details.is_empty()).then_some(details),
-            refs: Some(split),
+            refs: Some(Refs::Handed(split)),
         });
         return carry(inputs, &job, json, Some(&text), None);
     }
@@ -247,7 +247,7 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         description: (!desc.is_empty()).then_some(desc),
         criteria: (!criteria.is_empty()).then_some(criteria),
         details: (!details.is_empty()).then_some(details),
-        refs: has_refs.then_some(split),
+        refs: has_refs.then_some(Refs::Handed(split)),
     });
     carry(inputs, &job, json, Some(&text), None)
 }
@@ -484,6 +484,10 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
 /// (the unit get verb's task address): the answer's wire bytes with today's newline, or the
 /// refusal the app prints.
 pub(crate) fn call(inputs: &crate::inputs::Inputs, job: &Job) -> wire::Answer {
+    // today's in-process record call armed the signal cleanup for every function, reads included,
+    // so this path ends a TERM through the handler (the loop's held-turn cleanup, empty on a
+    // read) with 128 plus the signal, never by the signal itself
+    crate::signals::arm();
     let ran = run_job(inputs, job);
     wire::Answer {
         rc: ran.rc,

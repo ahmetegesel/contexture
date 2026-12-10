@@ -544,7 +544,7 @@ pub enum Upkeep {
     Sweep { args: Vec<Bytes> },
 }
 
-/// One hook point the loop tells after the landing.
+/// One hook point the app tells after its answer, through the loop's telling.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HookTell {
     pub point: HookPoint,
@@ -566,7 +566,8 @@ impl HookPoint {
 }
 
 /// The plan the loop carries out: its writes, its one upkeep call where a verb has one, the
-/// hooks to tell after the landing, and the units whose turn is taken, in the order taken.
+/// hook points it hands back for the app to tell after its answer, and the units whose turn is
+/// taken, in the order taken.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Plan {
     pub writes: Vec<Write>,
@@ -616,7 +617,7 @@ pub struct UpkeepAnswer {
     pub answer: Bytes,
 }
 
-/// One hook point's fate: told, or the hook refused the point.
+/// One hook point's fate from the loop's telling: told, or the hook refused the point.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HookOutcome {
     pub point: HookPoint,
@@ -629,12 +630,14 @@ pub enum Notice {
     DeprecatedRoot,
 }
 
-/// The loop's report of what happened to a plan.
+/// The loop's report of what happened to a plan: the writes' landing, the upkeep answer, and the
+/// storage's notice. A hook's fate is not part of the landing: the app prints its answer first and
+/// then calls the loop's telling, so the fates are [`HookOutcome`]s the telling answers with,
+/// after no landing can change.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Landing {
     pub writes: Landed,
     pub upkeep: Option<UpkeepAnswer>,
-    pub hooks: Vec<HookOutcome>,
     pub notice: Option<Notice>,
 }
 
@@ -644,7 +647,6 @@ impl Landing {
         Landing {
             writes: Landed::All,
             upkeep: None,
-            hooks: Vec::new(),
             notice: None,
         }
     }

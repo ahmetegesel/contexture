@@ -12,6 +12,23 @@ pub enum Mode {
     Write,
 }
 
+/// The references a job carries: the command line's shaped values, already walked by the app; or a
+/// module's own data door's raw payload list, read where today's record read it, after the unit
+/// and field checks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refs {
+    Handed(Vec<Bytes>),
+    Listed(Listed),
+}
+
+/// A payload list as its door read it: the count line, and the elements the payload held before
+/// the first it lacked (the read refuses at that gap).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub count: Bytes,
+    pub items: Vec<Bytes>,
+}
+
 /// task add.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Add {
@@ -21,7 +38,7 @@ pub struct Add {
     pub description: Option<Bytes>,
     pub criteria: Option<Bytes>,
     pub details: Option<Bytes>,
-    pub refs: Option<Vec<Bytes>>,
+    pub refs: Option<Refs>,
 }
 
 /// task update: every field optional, since an absent one keeps its value.
@@ -33,7 +50,7 @@ pub struct Update {
     pub description: Option<Bytes>,
     pub criteria: Option<Bytes>,
     pub details: Option<Bytes>,
-    pub refs: Option<Vec<Bytes>>,
+    pub refs: Option<Refs>,
 }
 
 /// task start and task reopen: one status move.

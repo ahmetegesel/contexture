@@ -166,7 +166,6 @@ impl Loop {
         let landing = Landing {
             writes: landed,
             upkeep: None,
-            hooks: Vec::new(),
             notice: notice(&self.store),
         };
         if let Landed::NotAtAll { refusal } = &landing.writes {

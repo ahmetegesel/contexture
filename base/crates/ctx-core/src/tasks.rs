@@ -7,10 +7,10 @@ use crate::contract::{
     ref_shape_ok, Answer, Data, Decision, Entry, Fetched, Function, HookPoint, HookTell, Label,
     Lacked, Landing, Part, Plan, Refusal, Task, TaskShape, Unit, Write, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT,
-    ERR_STORAGE_WRITE, ERR_UNIT_CLOSED,
+    ERR_UNIT_CLOSED,
 };
 use crate::contract::{AddressOutcome, Key, Ref};
-use crate::job::{Add, Complete, Drop, List, Move, Show, Update};
+use crate::job::{Add, Complete, Drop, List, Move, Refs, Show, Update};
 use crate::model::{is_date, item_text, next_kind, Art, BlockKind, Item, Kind, State};
 use crate::text::{escape, nb, q_join, split_text, Line};
 
@@ -218,6 +218,52 @@ fn askable(refs: &[Vec<u8>]) -> Vec<Ref> {
     out
 }
 
+/// The values a job's addresses are asked about before its list is read: every value the app
+/// handed, or the payload's elements as far as its door read them.
+fn refs_peek(refs: &Refs) -> Vec<Vec<u8>> {
+    match refs {
+        Refs::Handed(v) => v.clone(),
+        Refs::Listed(l) => l.items.clone(),
+    }
+}
+
+/// The references read where today's record read them, so a malformed payload list refuses at
+/// today's point of the checks, under the label's function.
+fn refs_read(label: Label, key: &[u8], refs: &Refs) -> Result<Vec<Vec<u8>>, Decision> {
+    match refs {
+        Refs::Handed(v) => Ok(v.clone()),
+        Refs::Listed(l) => {
+            if l.count.is_empty() || !l.count.iter().all(u8::is_ascii_digit) {
+                return Err(Decision::Refused(Refusal::new(
+                    label,
+                    ERR_INVALID_ARGUMENT,
+                    &q_join(&[b"malformed list count ", key, b".count"]),
+                )));
+            }
+            let n: usize = String::from_utf8_lossy(&l.count).parse().unwrap_or(0);
+            let mut v = Vec::new();
+            for i in 1..=n {
+                match l.items.get(i - 1) {
+                    Some(x) => v.push(x.clone()),
+                    None => {
+                        return Err(Decision::Refused(Refusal::new(
+                            label,
+                            ERR_INVALID_ARGUMENT,
+                            &q_join(&[
+                                b"the list ",
+                                key,
+                                b" lacks element ",
+                                i.to_string().as_bytes(),
+                            ]),
+                        )))
+                    }
+                }
+            }
+            Ok(v)
+        }
+    }
+}
+
 /// One address question unanswered by this data: a lack; the refusals are examined after every
 /// address has been answered, in value order, as the app examined them before its call.
 fn address_lack(data: &Data, refs: &[Vec<u8>]) -> Option<Decision> {
@@ -378,15 +424,7 @@ fn receipt(
         ..Default::default()
     };
     append_item(journal, BlockKind::Journal, &item_text(&it, None), false);
-    let n = journal.items.len();
-    if n == 0 {
-        return Err(Decision::Refused(Refusal::new(
-            label,
-            ERR_STORAGE_WRITE,
-            b"the journal's receipt is not present",
-        )));
-    }
-    Ok(n - 1)
+    Ok(journal.items.len() - 1)
 }
 
 fn put_backlog(unit: &Unit, backlog: &Art) -> Write {
@@ -454,16 +492,16 @@ pub fn decide_add(job: &Add, data: &Data) -> Decision {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let refs = job.refs.clone().unwrap_or_default();
     let arts = match fetch(data, &unit, &[Part::backlog()]) {
         Ok(a) => a,
         Err(d) => return d,
     };
     let verb = Label::Verb(crate::contract::TaskVerb::Add);
-    if let Some(d) = address_lack(data, &refs) {
+    let peek = job.refs.as_ref().map(refs_peek).unwrap_or_default();
+    if let Some(d) = address_lack(data, &peek) {
         return d;
     }
-    if let Err(d) = addresses_seen(data, verb, &refs) {
+    if let Err(d) = addresses_seen(data, verb, &peek) {
         return d;
     }
     if let Err(d) = known(&arts.state, &unit, label) {
@@ -505,6 +543,13 @@ pub fn decide_add(job: &Add, data: &Data) -> Decision {
             return d;
         }
     }
+    let refs = match job.refs.as_ref() {
+        None => Vec::new(),
+        Some(r) => match refs_read(label, b"refs", r) {
+            Ok(v) => v,
+            Err(d) => return d,
+        },
+    };
     for r in &refs {
         if let Err(d) = oneline(label, b"refs element", r) {
             return d;
@@ -553,9 +598,6 @@ pub fn decide_update(job: &Update, data: &Data) -> Decision {
     if let Err(d) = present_unit(&job.unit, label) {
         return d;
     }
-    if let Err(d) = present_unit(&job.unit, label) {
-        return d;
-    }
     if let Err(d) = present_slug(&job.slug, label) {
         return d;
     }
@@ -567,13 +609,13 @@ pub fn decide_update(job: &Update, data: &Data) -> Decision {
         Ok(a) => a,
         Err(d) => return d,
     };
-    let refs = job.refs.clone();
-    if let Some(rs) = &refs {
+    if job.refs.is_some() {
         let verb = Label::Verb(crate::contract::TaskVerb::Update);
-        if let Some(d) = address_lack(data, rs) {
+        let peek = job.refs.as_ref().map(refs_peek).unwrap_or_default();
+        if let Some(d) = address_lack(data, &peek) {
             return d;
         }
-        if let Err(d) = addresses_seen(data, verb, rs) {
+        if let Err(d) = addresses_seen(data, verb, &peek) {
             return d;
         }
     }
@@ -595,6 +637,13 @@ pub fn decide_update(job: &Update, data: &Data) -> Decision {
             return d;
         }
     }
+    let refs: Option<Vec<Vec<u8>>> = match job.refs.as_ref() {
+        None => None,
+        Some(r) => match refs_read(label, b"refs", r) {
+            Ok(v) => Some(v),
+            Err(d) => return d,
+        },
+    };
     if let Some(rs) = &refs {
         for r in rs {
             if let Err(d) = oneline(label, b"refs element", r) {

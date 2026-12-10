@@ -9,7 +9,7 @@ use ctx_core::contract::{
     Plan, Refusal, TaskShape, TaskVerb, Unit, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
     ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_UNIT_CLOSED,
 };
-use ctx_core::job::{Add, Complete, Drop, Job, List, Move, Show, Update};
+use ctx_core::job::{Add, Complete, Drop, Job, List, Listed, Move, Refs, Show, Update};
 use ctx_core::model::{task_json, taskitem_json, Art, BlockKind};
 use ctx_core::text::{jstr, q_join};
 
@@ -136,10 +136,10 @@ fn add_asks_the_unit_then_each_address_before_planning() {
         description: None,
         criteria: None,
         details: None,
-        refs: Some(vec![
+        refs: Some(Refs::Handed(vec![
             b"file#./README.md".to_vec(),
             b"file#./README.md".to_vec(),
-        ]),
+        ])),
     };
     match Job::Add(job.clone()).decide(&Data::new()) {
         Decision::Lacked(Lacked::Unit { unit: u, parts }) => {
@@ -220,7 +220,7 @@ fn add_refuses_todays_cases() {
     assert_eq!(String::from_utf8_lossy(&r.reason), "missing the unit");
 
     let with_ref = Add {
-        refs: Some(vec![b"file#nope".to_vec()]),
+        refs: Some(Refs::Handed(vec![b"file#nope".to_vec()])),
         ..base
     };
     let missing = Data::with(vec![
@@ -240,6 +240,55 @@ fn add_refuses_todays_cases() {
         String::from_utf8_lossy(&r.reason),
         "ref 'file#nope': target not found"
     );
+}
+
+#[test]
+fn add_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
+    let listed = |count: &[u8], items: Vec<Vec<u8>>| Add {
+        unit: b"u".to_vec(),
+        slug: b"t4".to_vec(),
+        objective: Some(b"fourth".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: Some(Refs::Listed(Listed {
+            count: count.to_vec(),
+            items,
+        })),
+    };
+    // the unit's own checks run first, so a malformed count never hides them
+    let absent = Data::with(vec![Ask::Unit {
+        unit: unit(),
+        state: None,
+        parts: vec![(Part::backlog(), None)],
+    }]);
+    let r = refused(Job::Add(listed(b"x", Vec::new())).decide(&absent));
+    assert_eq!(String::from_utf8_lossy(&r.reason), "unit 'u' not found");
+    let no_objective = Add {
+        objective: None,
+        ..listed(b"x", Vec::new())
+    };
+    let r = refused(Job::Add(no_objective).decide(&seeded()));
+    assert_eq!(
+        String::from_utf8_lossy(&r.reason),
+        "missing payload key objective"
+    );
+    // the list is read after the field checks, at today's point, under the function's label
+    let r = refused(Job::Add(listed(b"x", Vec::new())).decide(&seeded()));
+    assert_eq!(r.label, Label::Function(Function::TaskAdd));
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        String::from_utf8_lossy(&r.reason),
+        "malformed list count refs.count"
+    );
+    let r = refused(Job::Add(listed(b"2", vec![b"file#./README.md".to_vec()])).decide(&seeded()));
+    assert_eq!(
+        String::from_utf8_lossy(&r.reason),
+        "the list refs lacks element 2"
+    );
+    // a well-formed list is the task's refs, and an absent count is no list at all
+    let p = planned(Job::Add(listed(b"1", vec![b"file#./README.md".to_vec()])).decide(&seeded()));
+    assert!(String::from_utf8_lossy(&put(&p, Part::backlog())).contains("REFS: [file#./README.md]"));
 }
 
 // ---------------------------------------------------------------- update
@@ -564,7 +613,6 @@ fn an_answer_that_did_not_land_whole_is_none() {
             ),
         },
         upkeep: None,
-        hooks: Vec::new(),
         notice: None,
     };
     assert!(Job::Show(job).answer(&seeded(), &p, &not_at_all).is_none());

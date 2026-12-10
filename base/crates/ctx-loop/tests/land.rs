@@ -1,11 +1,17 @@
 //! The landing's bytes: one Put is today's commit line, the plan's order is kept, a delete
-//! carries no value, and the writes this build has no family for are told apart.
+//! carries no value, the plan's writes land as the module's one batch even across two units, a
+//! refusal lands none of them, and the writes this build has no family for are told apart.
 
 #![cfg(test)]
+#![cfg(unix)]
 
-use ctx_core::contract::{Key, Write};
-use ctx_loop::land::encode;
+use std::os::unix::fs::PermissionsExt;
+
+use ctx_core::contract::{Function, Key, Landed, Plan, Write};
+use ctx_loop::land::{encode, land};
+use ctx_loop::store::Store;
 use ctx_loop::Unsupported;
+use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
 
 fn put(key: &[u8], value: &[u8]) -> Write {
     Write::Put {
@@ -53,4 +59,90 @@ fn a_conditional_write_or_a_promotion_is_not_this_builds() {
         prefix: Key::new(b"u/".to_vec()),
     };
     assert!(matches!(encode(&[&p]), Err(Unsupported::Write)));
+}
+
+/// A resolver that records each batch it receives by its ordinal and its bytes, and refuses every
+/// batch while the marker stands: the landing's call count and its one batch are read from here.
+const RESOLVER: &[u8] = b"#!/bin/sh\nif [ \"$1\" = store.batch ]; then\n  n=$(cat \"$CTX_ROOT/batches\" 2>/dev/null || printf 0)\n  n=$(( n + 1 ))\n  printf '%s\\n' \"$n\" > \"$CTX_ROOT/batches\"\n  cat > \"$CTX_ROOT/batch-$n\"\n  if [ -f \"$CTX_ROOT/refuse-batch\" ]; then\n    printf 'store.batch: error: the batch refused (ERR_STORAGE_WRITE)\\n' >&2\n    exit 2\n  fi\n  exit 0\nfi\nexit 1\n";
+
+/// A scratch root with the recording resolver placed where the store finds it.
+fn drawer(name: &str) -> Vec<u8> {
+    let root = q(&[
+        env!("CARGO_MANIFEST_DIR").as_bytes(),
+        b"/../../../.contexture/tmp/harden-trial/land-",
+        name.as_bytes(),
+        b"-",
+        std::process::id().to_string().as_bytes(),
+    ]);
+    remove_tree(&root);
+    let at = q(&[&root, b"/.contexture/storage/scripts"]);
+    mkdir_p(&at);
+    let script = q(&[&at, b"/driver-resolver"]);
+    std::fs::write(path_of(&script), RESOLVER).expect("the resolver");
+    std::fs::set_permissions(path_of(&script), std::fs::Permissions::from_mode(0o755))
+        .expect("the mode");
+    root
+}
+
+/// The batches the resolver received, in its own order.
+fn batches(root: &[u8]) -> Vec<String> {
+    let n: usize = std::fs::read_to_string(path_of(&q(&[root, b"/batches"])))
+        .expect("the batch count")
+        .trim()
+        .parse()
+        .expect("a count");
+    (1..=n)
+        .map(|i| {
+            std::fs::read_to_string(path_of(&q(&[root, b"/batch-", i.to_string().as_bytes()])))
+                .expect("the batch bytes")
+        })
+        .collect()
+}
+
+/// A write plan over the units it names: the transfer shape's two units in one plan.
+fn two_units() -> Plan {
+    Plan {
+        writes: vec![put(b"a/backlog", b"one"), put(b"b/backlog", b"two")],
+        ..Plan::default()
+    }
+}
+
+#[test]
+fn a_plan_over_two_units_lands_the_modules_one_batch() {
+    let root = drawer("two-units");
+    let landed = land(
+        &Store::open(&root, b"unit"),
+        &two_units(),
+        Function::TaskAdd,
+    )
+    .expect("a put lands");
+    assert_eq!(landed, Landed::All);
+    let seen = batches(&root);
+    assert_eq!(seen.len(), 1, "one batch for the module: {seen:?}");
+    assert_eq!(
+        seen[0],
+        "action=put\nkey=a/backlog\nvalue_b64=b25l\naction=put\nkey=b/backlog\nvalue_b64=dHdv\n"
+    );
+    remove_tree(&root);
+}
+
+#[test]
+fn a_refused_batch_lands_none_and_reads_the_modules_one_batch() {
+    let root = drawer("refused");
+    std::fs::write(path_of(&q(&[&root, b"/refuse-batch"])), b"").expect("the marker");
+    let landed = land(
+        &Store::open(&root, b"unit"),
+        &two_units(),
+        Function::TaskAdd,
+    )
+    .expect("a put lands");
+    match landed {
+        Landed::NotAtAll { refusal } => {
+            assert_eq!(refusal.reason, b"the batch refused (ERR_STORAGE_WRITE)");
+        }
+        other => panic!("expected the refused landing, got {other:?}"),
+    }
+    // the module's one batch was attempted whole and refused whole: no second batch follows it
+    assert_eq!(batches(&root).len(), 1, "one attempt, none landed");
+    remove_tree(&root);
 }
