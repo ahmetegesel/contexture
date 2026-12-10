@@ -13,8 +13,12 @@
 // side and extra on the other in one fixture under one command with the same answer is that same
 // race, and its stored bytes belong to the case; and two calls sharing one argument set and
 // differing only by their input exchange the one success and the one refusal between those inputs,
-// which the input permutation pairs while every answer byte and the stored bytes stay compared. A
-// log folder may hold one run root per suite
+// which the input permutation pairs while every answer byte and the stored bytes stay compared.
+// Two nondeterministic classes are settled by name, each printing its count and each recognized by
+// the case that proves it, never by a fixture alone: the store faults TERM window (the kill's
+// instant, tests/drivers/store-faults.test.ts) and the authoring check's live install failing
+// under load (tests/packages/authoring.test.ts); a fixture's own marker file joins the named test
+// artifacts. A log folder may hold one run root per suite
 // invocation (the heavy set runs one vitest invocation per entry), so every run header's root and
 // pid are read, not the first one's. Each difference is checked against the tracked list of
 // intended changes beside this script: a difference a row claims passes, a difference no row
@@ -574,10 +578,12 @@ const runnerState = (p: string): boolean => p.split('/').includes('vitest') || p
 
 // a file a fixture's own harness writes to observe or steer the product (a call log, a sweep
 // marker, a captured pid, a hook's evidence): its bytes are the test's bookkeeping, never the
-// product's answer, and their order or pid moves between runs
+// product's answer, and their order or pid moves between runs. marker.log is the hook fixtures'
+// own evidence file: three concurrent cases share one sandbox in tests/engine/help-native.test.ts,
+// and a hook's write lands inside another call's tree window by timing alone
 const testArtifact = (p: string): boolean => {
   const name = p.split('/').pop() ?? '';
-  return name === 'pids' || name === 'marks-at-sweep' || name === 'resolver-calls' || name === 'hook-saw' || name === 'driver-state' || name === 'second-load-end.env'
+  return name === 'pids' || name === 'marks-at-sweep' || name === 'resolver-calls' || name === 'hook-saw' || name === 'driver-state' || name === 'second-load-end.env' || name === 'marker.log'
     || name.endsWith('.pid') || name.endsWith('.pids') || name.endsWith('.calls');
 };
 
@@ -659,6 +665,7 @@ interface Entry {
   place: string;
   overlap: boolean;
   wrapped: boolean;
+  term: TermCall | null;
   channels: { stdin: string; code: string; signal: string; stdout: string; stderr: string; tree: string };
 }
 
@@ -775,6 +782,7 @@ function entryOf(run: Run, call: Call): Entry {
     place: `${call.place}${call.case === null ? '' : ` ${call.case}`}`,
     overlap: call.overlap === true,
     wrapped: call.args[0] === 'run',
+    term: termCall(call),
     channels: {
       stdin: maskedStdin,
       // the shell's 128+15 reads the same as a SIGTERM death: a case that sends TERM while a
@@ -802,6 +810,237 @@ const settledNames = ['code', 'signal', 'stdout', 'stderr', 'stdin'] as const;
 // the tuple is length prefixed through JSON, so a NUL inside one channel can never shift the
 // boundary into the next
 const settledOf = (e: Entry): string => JSON.stringify(settledNames.map((c) => e.channels[c]));
+
+// ---------------------------------------------------------------- the settled classes
+// Two nondeterministic classes the fast pair shows are settled here by name, each printing its
+// count and each refusing anything outside the case that proves it. Neither hides a product
+// answer: the states a case accepts are validated per side, and every byte outside them stays a
+// difference.
+//
+// THE STORE FAULTS TERM WINDOW (tests/drivers/store-faults.test.ts, the two TERM cases): one
+// batch writes workspace/x and workspace/y, a TERM is sent at nine delays, and the case accepts
+// either rc 0 with the batch's answer or rc 143 with nothing, and the stored pair either the
+// seeded OLD values or the batch's own NEW ones (the 4 MiB pair, or NEW plus the 3000 many keys).
+// Which delay landed is the kill's instant, the timing finding THE_PROOF's what-bytes-cannot-show
+// leaves to the case. The calls are recognized by the case's own payloads, never by the fixture
+// alone, since docs-store-posix is shared with the native twin and store-locks; a code outside
+// {0, 143}, a changed answer, a key other than the pair, or a stored byte outside OLD, NEW, or
+// the big pair stays a difference.
+const TERM_BIG: ReadonlyMap<string, string> = new Map([
+  ['workspace/x', 'x'.repeat(4 << 20)],
+  ['workspace/y', 'y'.repeat(4 << 20)],
+]);
+const TERM_NEW: ReadonlyMap<string, string> = new Map([
+  ['workspace/x', 'new x\n'],
+  ['workspace/y', 'new y\n'],
+]);
+const TERM_OLD: ReadonlyMap<string, string> = new Map([
+  ['workspace/x', 'old x\n'],
+  ['workspace/y', 'old y\n'],
+]);
+
+type TermCall = { kind: 'batch'; actions: number } | { kind: 'get'; key: string };
+
+// the batch payload exactly as the case builds it: the 4 MiB pair, or NEW plus the 3000 many
+// keys; any other payload (the read-only and umask refusals, the native NEW pair, store-locks'
+// batches) reads as no TERM call
+function termPayload(stdin: string): number | null {
+  const lines = stdin.split('\n');
+  const keys: string[] = [];
+  const values: string[] = [];
+  for (let i = 0; i + 2 < lines.length && lines[i] === 'action=put'; i += 3) {
+    const key = lines[i + 1] as string;
+    const value = lines[i + 2] as string;
+    if (!key.startsWith('key=') || !value.startsWith('value_b64=')) return null;
+    keys.push(key.slice(4));
+    values.push(Buffer.from(value.slice(10), 'base64').toString('latin1'));
+  }
+  if (keys.length === 2 && keys[0] === 'workspace/x' && keys[1] === 'workspace/y' && values[0] === TERM_BIG.get('workspace/x') && values[1] === TERM_BIG.get('workspace/y')) return 2;
+  if (keys.length === 3002 && keys[0] === 'workspace/x' && keys[1] === 'workspace/y' && values[0] === TERM_NEW.get('workspace/x') && values[1] === TERM_NEW.get('workspace/y')) {
+    for (let i = 0; i < 3000; i++) if (keys[i + 2] !== `many/k${i}` || values[i + 2] !== `v${i}\n`) return null;
+    return 3002;
+  }
+  return null;
+}
+
+function termCall(call: Call): TermCall | null {
+  if (fixtureKey(call.fixture) !== 'docs-store-posix') return null;
+  if (call.args.length === 3 && call.args[0] === 'store.get' && call.args[1] === 'docs' && (call.args[2] === 'workspace/x' || call.args[2] === 'workspace/y')) {
+    return { kind: 'get', key: call.args[2] };
+  }
+  if (call.args.length === 2 && call.args[0] === 'store.batch' && call.args[1] === 'docs' && call.stdin !== null) {
+    const actions = termPayload(latin1(call.stdin));
+    if (actions !== null) return { kind: 'batch', actions };
+  }
+  return null;
+}
+
+// one side of a TERM call inside the case's accepted set: the batch rc 0 with its answer or 143
+// with nothing, and a get answering the seeded OLD value or the big pair the first case's assert
+// names. The second case's NEW values are written but never read back by a get its assertions
+// cover (its get runs only after rc 143 and asserts OLD), so a NEW answer stays a difference
+function termState(e: Entry): boolean {
+  const term = e.term;
+  if (term === null) return false;
+  if (e.channels.signal !== '' || e.channels.stderr !== '') return false;
+  if (term.kind === 'batch') {
+    if (e.channels.code === '143') return e.channels.stdout === '';
+    return e.channels.code === '0' && e.channels.stdout === `{"namespace":"docs","actions":${term.actions}}\n`;
+  }
+  const accepted = [TERM_OLD.get(term.key), TERM_BIG.get(term.key)];
+  return e.channels.code === '0' && accepted.includes(e.channels.stdout);
+}
+
+// a whole batch landing's stored bytes: the two rewrites to the big pair, or the two to NEW plus
+// the 3000 many keys the second case's batch writes; a subset, an extra path, or a changed value
+// refuses, so a partial landing or a changed key set reads red
+const TERM_MANY_LANDING: ReadonlySet<string> = new Set([
+  `~ docs/workspace/x.md 644 c:${sha1(TERM_NEW.get('workspace/x') as string)}`,
+  `~ docs/workspace/y.md 644 c:${sha1(TERM_NEW.get('workspace/y') as string)}`,
+  '+ docs/many/ dir 755',
+  ...Array.from({ length: 3000 }, (_, i) => `+ docs/many/k${i}.md 644 c:${sha1(`v${i}\n`)}`),
+]);
+const TERM_BIG_LANDING: ReadonlySet<string> = new Set([
+  `~ docs/workspace/x.md 644 c:${sha1(TERM_BIG.get('workspace/x') as string)}`,
+  `~ docs/workspace/y.md 644 c:${sha1(TERM_BIG.get('workspace/y') as string)}`,
+]);
+
+function termLanding(tree: string): boolean {
+  const lines = tree.split('\n').filter((line) => line !== '');
+  const want = lines.length === 2 ? TERM_BIG_LANDING : lines.length === TERM_MANY_LANDING.size ? TERM_MANY_LANDING : null;
+  if (want === null || new Set(lines).size !== lines.length) return false;
+  return lines.every((line) => want.has(line));
+}
+
+// THE AUTHORING CHECK'S LIVE RUN UNDER LOAD (tests/packages/authoring.test.ts): the check installs
+// the candidate in its own scratch workspace, and under the fast set's load one of the nested
+// installs or uninstalls can fail with nothing on stderr; the check reports that row failed and
+// the case's own expect (every row passes) aborts the rest of its flow. The file alone is 31 of
+// 31 green, twice (the report's reading). The class is recognized by the row line check.rs writes
+// for a nested run that failed with an empty answer, replaced by its pass on the other side, and
+// the summary moved by that one row; the calls the abort left missing are the case's own later
+// steps (the con skeleton and its check) and the con tree. A changed row, a child that fails with
+// a line, a changed call set, or a changed skeleton byte stays a difference; a deterministic
+// failure is the case's red in the suite run, never a pair exception.
+const LOAD_ROWS: readonly string[] = ['live install', 'command help', 'hooks at their points', 'filter sample', 'data outside ctx _data', 'uninstall leaves no file', 'kept data on reinstall'];
+const LOAD_DEFECTS: ReadonlySet<string> = new Set([
+  'the install failed',
+  "the uninstall check's install failed",
+  'the uninstall failed',
+  "the kept data check's install failed",
+  'the keep uninstall failed',
+  'the reinstall failed after the keep',
+  'the delete uninstall failed',
+]);
+const LOAD_REMAINDER: readonly (readonly string[])[] = [
+  ['extension', 'new', 'con', '--lang=sh'],
+  ['extension', 'check', './con'],
+];
+
+interface CheckSummary {
+  folder: string;
+  failed: number;
+  total: number;
+}
+
+function checkSummary(line: string): CheckSummary | null {
+  const pass = /^extension check: (.+): pass \((\d+) checks\)$/.exec(line);
+  if (pass !== null) return { folder: pass[1] as string, failed: 0, total: Number(pass[2]) };
+  const fail = /^extension check: (.+): fail \((\d+) of (\d+) checks\)$/.exec(line);
+  if (fail !== null) return { folder: fail[1] as string, failed: Number(fail[2]), total: Number(fail[3]) };
+  return null;
+}
+
+// the row line fail_row writes when the nested run failed with no stderr and no stdout
+function loadRow(line: string): string | null {
+  const m = /^fail (live install|command help|hooks at their points|filter sample|data outside ctx _data|uninstall leaves no file|kept data on reinstall): (.+): $/.exec(line);
+  return m !== null && LOAD_DEFECTS.has(m[2] as string) ? (m[1] as string) : null;
+}
+
+// the two answers of one check call differ only by that one row and by the summary it moves; the
+// code follows the summary (0 when every row passes, 1 when one fails)
+function loadAnswers(before: Entry, after: Entry): boolean {
+  if (!before.fixture.startsWith('authoring-') || before.fixture !== after.fixture) return false;
+  const one = before.channels.stdout.split('\n');
+  const two = after.channels.stdout.split('\n');
+  if (one.length !== two.length) return false;
+  let row: string | null = null;
+  let summary = false;
+  for (let i = 0; i < one.length; i++) {
+    const a = one[i] as string;
+    const b = two[i] as string;
+    if (a === b) continue;
+    const passA = a.startsWith('pass ') ? a.slice(5) : null;
+    const passB = b.startsWith('pass ') ? b.slice(5) : null;
+    const failA = loadRow(a);
+    const failB = loadRow(b);
+    if (row === null && passA !== null && LOAD_ROWS.includes(passA) && failB === passA) {
+      row = passA;
+      continue;
+    }
+    if (row === null && passB !== null && LOAD_ROWS.includes(passB) && failA === passB) {
+      row = passB;
+      continue;
+    }
+    const sumA = checkSummary(a);
+    const sumB = checkSummary(b);
+    if (!summary && sumA !== null && sumB !== null && sumA.folder === sumB.folder && sumA.total === sumB.total && Math.abs(sumA.failed - sumB.failed) === 1) {
+      const failedLines = (text: string): number => text.split('\n').filter((line) => line.startsWith('fail ')).length;
+      const codeOk = (e: Entry, s: CheckSummary, text: string): boolean => (s.failed === 0 ? e.channels.code === '0' : e.channels.code === '1') && s.failed === failedLines(text);
+      if (!codeOk(before, sumA, before.channels.stdout) || !codeOk(after, sumB, after.channels.stdout)) return false;
+      summary = true;
+      continue;
+    }
+    return false;
+  }
+  return row !== null && summary;
+}
+
+// the case's own later calls, the ones its aborted expect never reached
+function isLoadRemainder(e: Entry): boolean {
+  const argv = entryArgv(e);
+  return argv !== null && LOAD_REMAINDER.some((want) => want.length === argv.length && want.every((a, i) => a === argv[i]));
+}
+
+function entryArgv(e: Entry): string[] | null {
+  try {
+    const parts = JSON.parse(e.args) as unknown[];
+    const argv = parts[3];
+    return Array.isArray(argv) && argv.every((a) => typeof a === 'string') ? (argv as string[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+// the con skeleton the aborted case never created: the 13 lines of its make, paths and modes
+// compared, the content hashes the absent side cannot carry left to the case's own output and the
+// suite's skeleton cases
+const CON_LINES: ReadonlySet<string> = new Set([
+  'work/con/ dir 755',
+  'work/con/.contexture/ dir 755',
+  'work/con/.contexture/extensions/ dir 755',
+  'work/con/.contexture/extensions/modules/ dir 755',
+  'work/con/.contexture/extensions/modules/con/ dir 755',
+  'work/con/.contexture/extensions/modules/con/data 644',
+  'work/con/.contexture/extensions/modules/con/help/ dir 755',
+  'work/con/.contexture/extensions/modules/con/help/hello 644',
+  'work/con/.contexture/extensions/modules/con/laws 644',
+  'work/con/.contexture/extensions/modules/con/module 644',
+  'work/con/.contexture/extensions/modules/con/scripts/ dir 755',
+  'work/con/.contexture/extensions/modules/con/scripts/hello 755',
+  'work/con/manifest 644',
+]);
+
+function conDelta(tree: string): boolean {
+  const lines = tree.split('\n').filter((line) => line !== '');
+  if (lines.length !== CON_LINES.size || new Set(lines).size !== lines.length) return false;
+  return lines.every((line) => {
+    const dir = /^\+ (.+\/) dir 755$/.exec(line);
+    if (dir !== null) return CON_LINES.has(`${dir[1] as string} dir 755`);
+    const file = /^\+ (.+) ([0-7]{3}) c:[0-9a-f]{40}$/.exec(line);
+    return file !== null && CON_LINES.has(`${file[1] as string} ${file[2] as string}`);
+  });
+}
 
 // ---------------------------------------------------------------- the intended-changes list
 interface Row {
@@ -874,6 +1113,10 @@ let races = 0;
 // the input permutation's own count: differences inside an argument set whose calls differ only by
 // their input, paired as one race class apart from the bucket multiset's
 let inputRaces = 0;
+// the two settled classes' counts: the store faults TERM window and the authoring check's live
+// install under load
+let termWindow = 0;
+let loadFlake = 0;
 
 const differingSettled = (one: Entry, two: Entry): ChannelName[] => settledNames.filter((c) => one.channels[c] !== two.channels[c]);
 
@@ -888,6 +1131,10 @@ function compare(before: Run, after: Run): Difference[] {
   };
   const leftEntries = build(before);
   const rightEntries = build(after);
+  // the fixtures whose batch payloads are the store faults TERM case's own: only there can a
+  // stored-byte delta be that case's landing
+  const termFixtures = new Set<string>();
+  for (const entry of [...leftEntries, ...rightEntries]) if (entry.term !== null && entry.term.kind === 'batch') termFixtures.add(entry.fixture);
   const index = (list: Entry[]): Map<string, Entry[]> => {
     const map = new Map<string, Entry[]>();
     for (const entry of list) {
@@ -1000,14 +1247,20 @@ function compare(before: Run, after: Run): Difference[] {
   for (const bucket of differenceBuckets) {
     if (!sameMultiset(bucket)) continue;
     raced.add(bucket);
-    races += changedDiffs.filter((d) => d.bucket === bucket).length + missing.filter((e) => e.bucket === bucket).length + extra.filter((e) => e.bucket === bucket).length;
+    // the TERM calls are the term rule's to settle or refuse, so a raced bucket counts and keeps
+    // out only the other calls; a TERM call's own difference still reaches that rule
+    const notTerm = (e: Entry): boolean => e.term === null;
+    races += changedDiffs.filter((d) => d.bucket === bucket && notTerm((d.diff.before ?? d.diff.after) as Entry)).length
+      + missing.filter((e) => e.bucket === bucket && notTerm(e)).length
+      + extra.filter((e) => e.bucket === bucket && notTerm(e)).length;
   }
   // the differences a bucket race did not settle, held until the input permutation below has read
   // its own class
   const pending: { one: Entry; diff: Difference }[] = [];
   for (const { bucket, diff } of changedDiffs) {
-    if (raced.has(bucket)) continue;
-    pending.push({ one: (diff.before ?? diff.after) as Entry, diff });
+    const entry = (diff.before ?? diff.after) as Entry;
+    if (raced.has(bucket) && entry.term === null) continue;
+    pending.push({ one: entry, diff });
   }
   // a call missing on one side and an extra on the other in one fixture under one command with
   // the same answer is a race a case accepts (which concurrent writer won); the arguments and the
@@ -1021,12 +1274,15 @@ function compare(before: Run, after: Run): Difference[] {
     }
     return map;
   };
-  const extraBuckets = byBucket(extra.filter((two) => !raced.has(two.bucket)));
+  const extraBuckets = byBucket(extra.filter((two) => !raced.has(two.bucket) || two.term !== null));
   const raceLeft = missing.filter((one) => {
-    if (raced.has(one.bucket)) return false;
+    if (raced.has(one.bucket) && one.term === null) return false;
     const pool = extraBuckets.get(one.bucket);
     if (pool === undefined) return true;
-    const at = pool.findIndex((two) => settledOf(two) === settledOf(one));
+    // a TERM call never pairs across an argument set: the case's gets and its batch are one key
+    // set, so a missing get x or batch payload against an extra get z is a changed key set, not
+    // the concurrent-writer race this pairing reads
+    const at = one.term !== null ? -1 : pool.findIndex((two) => two.term === null && settledOf(two) === settledOf(one));
     if (at < 0) return true;
     pool.splice(at, 1);
     races += 1;
@@ -1067,7 +1323,30 @@ function compare(before: Run, after: Run): Difference[] {
     permuted.add(args);
     inputRaces += pending.filter((p) => p.one.args === args).length;
   }
-  for (const { one, diff } of pending) if (!permuted.has(one.args)) differences.push(diff);
+  // the two settled classes, read after the permutation's own: the authoring check's live install
+  // failing under load is recognized by the one row line it moves, and every call the aborted case
+  // never reached is that case's own remainder; the store faults TERM window is a call whose two
+  // sides are both inside the case's accepted set (the kill's instant). A missing or extra TERM
+  // call is not the kill's: the case runs its nine delays on both sides
+  const loadTriggers = new Map<string, string>();
+  for (const { diff } of pending) {
+    if (diff.kind !== 'differ' || diff.channel !== 'stdout' || diff.before === null || diff.after === null) continue;
+    if (!loadAnswers(diff.before, diff.after)) continue;
+    loadTriggers.set(diff.before.fixture, diff.before.args);
+  }
+  for (const { one, diff } of pending) {
+    if (permuted.has(one.args)) continue;
+    if (diff.kind === 'differ' && diff.before !== null && diff.after !== null && diff.before.term !== null && diff.before.term.kind === diff.after.term?.kind && termState(diff.before) && termState(diff.after)) {
+      termWindow += 1;
+      continue;
+    }
+    const trigger = loadTriggers.get(one.fixture);
+    if (trigger !== undefined && (diff.kind !== 'differ' ? one.args === trigger || isLoadRemainder(one) : one.args === trigger)) {
+      loadFlake += 1;
+      continue;
+    }
+    differences.push(diff);
+  }
   // the stored bytes compare per fixture as a set of deltas, never per call: two concurrent calls
   // of one sandbox can attribute the same write to either, a shared fixture builder can create
   // its files under whichever case first needs them, and an idempotent rewrite of the same bytes
@@ -1076,7 +1355,7 @@ function compare(before: Run, after: Run): Difference[] {
   const treesOf = (list: Entry[]): Map<string, Map<string, string>> => {
     const map = new Map<string, Map<string, string>>();
     for (const entry of list) {
-      if (entry.channels.tree === '' || raced.has(entry.bucket) || uncomparable.has(entry)) continue;
+      if (entry.channels.tree === '' || (raced.has(entry.bucket) && entry.term === null) || uncomparable.has(entry)) continue;
       let group = map.get(entry.fixture);
       if (group === undefined) {
         group = new Map();
@@ -1089,7 +1368,23 @@ function compare(before: Run, after: Run): Difference[] {
   const leftTrees = treesOf(leftEntries);
   const rightTrees = treesOf(rightEntries);
   const fixtures = [...new Set([...leftTrees.keys(), ...rightTrees.keys()])].sort();
-  const treeEntry = (fixture: string, label: string, tree: string): Entry => ({ key: fixture, args: '', bucket: fixture, fixture, label, place: '', overlap: false, wrapped: false, channels: { stdin: '', code: '', signal: '', stdout: '', stderr: '', tree } });
+  const treeEntry = (fixture: string, label: string, tree: string): Entry => ({ key: fixture, args: '', bucket: fixture, fixture, label, place: '', overlap: false, wrapped: false, term: null, channels: { stdin: '', code: '', signal: '', stdout: '', stderr: '', tree } });
+  // a stored-byte difference the two settled classes own: the TERM case's batch landing on one
+  // side of a kill, and the con skeleton an aborted authoring case never made; every present side
+  // must be the accepted shape, so a partial landing, a changed key set, or a changed skeleton
+  // stays a difference
+  const settledTree = (fixture: string, one: Entry | null, two: Entry | null): boolean => {
+    const present = [one, two].filter((e): e is Entry => e !== null);
+    if (termFixtures.has(fixture) && present.every((e) => termLanding(e.channels.tree))) {
+      termWindow += 1;
+      return true;
+    }
+    if (loadTriggers.has(fixture) && present.every((e) => conDelta(e.channels.tree))) {
+      loadFlake += 1;
+      return true;
+    }
+    return false;
+  };
   for (const fixture of fixtures) {
     const one = leftTrees.get(fixture) ?? new Map<string, string>();
     const two = rightTrees.get(fixture) ?? new Map<string, string>();
@@ -1110,13 +1405,22 @@ function compare(before: Run, after: Run): Difference[] {
         }
       }
       if (best === null) {
-        differences.push({ kind: 'missing', label, channel: 'tree', before: treeEntry(fixture, label, tree), after: null, offset: 0 });
+        const before = treeEntry(fixture, label, tree);
+        if (!settledTree(fixture, before, null)) differences.push({ kind: 'missing', label, channel: 'tree', before, after: null, offset: 0 });
         continue;
       }
       claimed.add(best);
-      differences.push({ kind: 'differ', label, channel: 'tree', before: treeEntry(fixture, label, tree), after: treeEntry(fixture, label, best), offset: firstDifference(tree, best) });
+      {
+        const before = treeEntry(fixture, label, tree);
+        const after = treeEntry(fixture, label, best);
+        if (!settledTree(fixture, before, after)) differences.push({ kind: 'differ', label, channel: 'tree', before, after, offset: firstDifference(tree, best) });
+      }
     }
-    for (const [tree, label] of onlyRight) if (!claimed.has(tree)) differences.push({ kind: 'extra', label, channel: 'tree', before: null, after: treeEntry(fixture, label, tree), offset: 0 });
+    for (const [tree, label] of onlyRight) {
+      if (claimed.has(tree)) continue;
+      const after = treeEntry(fixture, label, tree);
+      if (!settledTree(fixture, null, after)) differences.push({ kind: 'extra', label, channel: 'tree', before: null, after, offset: 0 });
+    }
   }
   return differences;
 }
@@ -1186,6 +1490,8 @@ for (const difference of differences) {
 process.stdout.write(`pairs: ${differences.length} difference${differences.length === 1 ? '' : 's'} over ${new Set(before.calls.map((c) => c.file)).size} files\n`);
 process.stdout.write(`races: ${races} call differences paired by fixture and command (their answers are a permutation or a wrapped command's line order; their arguments and stored bytes are the case's)\n`);
 if (inputRaces > 0) process.stdout.write(`input races: ${inputRaces} call differences with one argument set whose calls differ only by their input (the inputs pair one to one and the answers as one multiset: the data-cond-race-posix case's two conditioned writers, exactly one lands, so which input won is the run's order; a changed answer or input set reads red)\n`);
+if (termWindow > 0) process.stdout.write(`term window: ${termWindow} difference${termWindow === 1 ? '' : 's'} inside the store faults TERM case's accepted set (the batch rc 0 with its answer or 143 with nothing, the old keys or the batch's own: the kill's instant is the case's proof; a changed code, key, answer, or stored byte stays a difference)\n`);
+if (loadFlake > 0) process.stdout.write(`live-check load flake: ${loadFlake} difference${loadFlake === 1 ? '' : 's'} from the authoring check's nested install failing under load (the file alone 31 of 31 green twice; a changed failure line, call set, or skeleton stays a difference)\n`);
 if (onList.length > 0) {
   process.stdout.write(`on list: ${onList.length}\n`);
   for (const [row, count] of used) process.stdout.write(`  ${listPath}:${row.line} claimed ${count} (${row.task}: ${row.reason})\n`);
