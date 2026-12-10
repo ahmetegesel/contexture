@@ -909,7 +909,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Ok(l) => l,
             Err(f) => return wire::frame(&lbl, &f),
         };
-        return match declaration::declare(&store, &pi, &actions, &lbl) {
+        return match declaration::declare(&store, &pi, &actions, &inputs.date, &lbl) {
             Ok(id) => {
                 wire::out(&wire::cat(&[&id, b"\n"]));
                 0
@@ -940,7 +940,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 ]),
             );
         }
-        match wire::mint(&store, &pc, &l, &lbl) {
+        match wire::mint(&store, &pc, &l, &inputs.date, inputs.seed, inputs.who, &lbl) {
             Ok(v) => v,
             Err(rc) => return rc,
         }
@@ -968,7 +968,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         pi.clone()
     };
     let (field_actions, ref_actions) = split(actions);
-    let new = match wire::apply(&l, b"", &field_actions, &wire::today(), &lbl) {
+    let new = match wire::apply(&l, b"", &field_actions, &inputs.date, &lbl) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -1033,7 +1033,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Ok(l) => l,
             Err(f) => return wire::frame(&lbl, &f),
         };
-        return match declaration::change(&store, &pi, &actions, &lbl) {
+        return match declaration::change(&store, &pi, &actions, &inputs.date, &lbl) {
             Ok(id) => {
                 wire::out(&wire::cat(&[&id, b"\n"]));
                 0
@@ -1064,7 +1064,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         .map(|r| r.fields.into_iter().filter(|f| f.name != b"ref").collect())
         .unwrap_or_default();
     let old_core = Record { fields: core }.emit(&[]);
-    let new = match wire::apply(&l, &old_core, &field_actions, &wire::today(), &lbl) {
+    let new = match wire::apply(&l, &old_core, &field_actions, &inputs.date, &lbl) {
         Ok(v) => v,
         Err(rc) => return rc,
     };

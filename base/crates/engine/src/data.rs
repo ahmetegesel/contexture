@@ -185,13 +185,14 @@ fn spawn_rc(e: &std::io::Error) -> i32 {
 }
 
 /// The configured driver's name in the resolver's precedence: CTX_STORAGE_DRIVER, then the
-/// drawer's configuration, then the built in posix layout.
-fn driver_name(dir: &[u8]) -> Vec<u8> {
-    let env = env_bytes("CTX_STORAGE_DRIVER");
-    if !env.is_empty() {
-        return env;
+/// drawer's configuration, then its legacy storage.conf, else the built in posix layout; every
+/// text read by the door's edge.
+fn driver_name(inputs: &crate::inputs::Inputs) -> Vec<u8> {
+    if !inputs.storage_driver.is_empty() {
+        return inputs.storage_driver.clone();
     }
-    ctx_storage::conf::driver(dir).unwrap_or_else(|| b"posix".to_vec())
+    crate::config::assembly::driver_from(&inputs.config.text, &inputs.legacy)
+        .unwrap_or_else(|| b"posix".to_vec())
 }
 
 /// The caller's module and folder: neither inherited nor defaulted, and the folder must be the
@@ -276,12 +277,14 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
+    let inputs = crate::inputs::gather(&d.root, &d.dir);
+    let driver = driver_name(&inputs);
     let c = Call {
-        inputs: crate::inputs::gather(&d.root, &d.dir),
+        inputs,
         ns,
         decl,
         fields,
-        driver: driver_name(&d.dir),
+        driver,
     };
     let Some((op, rest)) = a.split_first() else {
         return usage();

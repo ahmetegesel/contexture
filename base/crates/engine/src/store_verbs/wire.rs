@@ -361,18 +361,22 @@ pub fn retired_record(l: &Loaded) -> Vec<u8> {
     Record { fields: keep }.emit(&[])
 }
 
-pub fn today() -> Vec<u8> {
-    ctx_storage::sys::local_time("%Y-%m-%d")
-}
-
-/// A generated id: the date then five random lowercase letters or digits, drawn until no
-/// record holds it and the declaration never retired it.
+/// A generated id: the day the command was handed then five random lowercase letters or digits,
+/// drawn until no record holds it and the declaration never retired it.
 ///
 /// # Errors
 ///
 /// The refusal's exit code, its line framed with the caller's label: no free id is found or the
 /// store cannot be read.
-pub fn mint(store: &Store, container: &[u8], l: &Loaded, label: &[u8]) -> Result<Vec<u8>, i32> {
+pub fn mint(
+    store: &Store,
+    container: &[u8],
+    l: &Loaded,
+    today: &[u8],
+    seed: u64,
+    who: u32,
+    label: &[u8],
+) -> Result<Vec<u8>, i32> {
     let listing = keys(store, &cat(&[container, b"/"]), label)?;
     let mut held: Vec<Vec<u8>> = Vec::new();
     for k in &listing {
@@ -383,7 +387,7 @@ pub fn mint(store: &Store, container: &[u8], l: &Loaded, label: &[u8]) -> Result
         ));
     }
     for _ in 0..50 {
-        let id = cat(&[&today(), b"-", &rand_five()]);
+        let id = cat(&[today, b"-", &rand_five(seed, who)]);
         if !held.iter().any(|h| h == &lower(&id)) && !retired_has(l, &id) {
             return Ok(id);
         }
@@ -400,23 +404,20 @@ pub fn mint(store: &Store, container: &[u8], l: &Loaded, label: &[u8]) -> Result
     ))
 }
 
-fn rand_five() -> Vec<u8> {
+/// The id's five random characters: the command's seed, who is calling, and the counter this
+/// minting keeps, mixed as the clock, the process id, and the counter were.
+fn rand_five(seed: u64, who: u32) -> Vec<u8> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     const C: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0);
-    let mut bits = now
-        ^ (std::process::id() as u64).rotate_left(17)
-        ^ N.fetch_add(1, Ordering::Relaxed).rotate_left(33);
+    let mut bits =
+        seed ^ (who as u64).rotate_left(17) ^ N.fetch_add(1, Ordering::Relaxed).rotate_left(33);
     let mut o = Vec::with_capacity(5);
     for _ in 0..5 {
         o.push(C[(bits % 36) as usize]);
         bits /= 36;
         if bits == 0 {
-            bits = now.rotate_left(7) | 1;
+            bits = seed.rotate_left(7) | 1;
         }
     }
     o

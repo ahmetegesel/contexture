@@ -144,7 +144,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         Some(b"search") => crate::search::main(&d, rest),
         Some(b"config") => {
             let inputs = crate::inputs::gather(&d.root, &d.dir);
-            crate::config::assembly::verb(&inputs.drawer, words)
+            crate::config::assembly::verb(&inputs, words)
         }
         Some(b"_hooks") => crate::hooks::main(&d, rest),
         Some(b"_data") => crate::data::main(&d, rest),
@@ -327,7 +327,7 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
             }
             let inputs = crate::inputs::gather(&d.root, &d.dir);
             return crate::config::assembly::owner_at(
-                &inputs.drawer,
+                &inputs,
                 target,
                 &q(&[b"ctx ", target, b" config"]),
                 b"",

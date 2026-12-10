@@ -7,7 +7,9 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 use ctx_record::views::{self, Inputs};
-use ctx_storage::sys::{env_bytes, is_file, path_of, placed, searchable};
+use ctx_storage::sys::{path_of, placed, searchable};
+
+use crate::inputs::ConfigText;
 
 use super::wire::{self, cat, line};
 
@@ -119,14 +121,13 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     let root = root.to_vec();
     let mut held = Vec::new();
 
-    // 1. Config status
-    let config_file = cat(&[&root, b"/.contexture/config"]);
+    // 1. Config status, over the configuration the command's edge read
     let mut config_status: &[u8] = b"absent";
     let mut config_driver = Vec::new();
-    if is_file(&config_file) {
+    if !matches!(&inputs.config.text, ConfigText::Absent) {
         config_status = b"present";
         for key in [&b"storage.driver"[..], b"session.storage.driver"] {
-            if let Ok(Some(v)) = ctx_storage::conf::get_file(&config_file, key) {
+            if let Ok(Some(v)) = crate::config::assembly::config_get(&inputs.config.text, key) {
                 config_driver = v;
                 break;
             }
@@ -134,9 +135,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     }
 
     // 2. Driver resolution
-    let env_driver = env_bytes("CTX_STORAGE_DRIVER");
+    let env_driver = &inputs.storage_driver;
     let (driver_name, driver_source): (Vec<u8>, &[u8]) = if !env_driver.is_empty() {
-        (env_driver, b"environment (CTX_STORAGE_DRIVER)")
+        (env_driver.to_vec(), b"environment (CTX_STORAGE_DRIVER)")
     } else if !config_driver.is_empty() {
         (config_driver.clone(), b"config")
     } else {

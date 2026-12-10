@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use ctx_storage::conf::{get_file, line, parse_val, records, text, Line};
+use ctx_storage::conf::{line, parse_val, records, Line};
 use ctx_storage::datafile::awk_fields;
 use ctx_storage::flags;
 use ctx_storage::sys::{glob_names, is_dir, is_file, names, path_of, q, readable};
@@ -13,6 +13,7 @@ use super::schema::{self, jq, schema_value, Key};
 use super::{ctx_dir, emit, root_dir, say, state_files, writer};
 use crate::discovery::{is_builtin, name_ok, space, Reserved};
 use crate::fail::Fail;
+use crate::inputs::{ConfigText, Inputs};
 
 /// One declared key of one namespace, with the alias the namespace's module was installed under.
 pub struct Row {
@@ -257,18 +258,69 @@ fn warn(b: &[u8]) {
     say(0, b);
 }
 
+/// One key's first non-empty value in the configuration text the edge read, the shared reader's
+/// grammar over bytes; a malformed quoted value carries the line the file reader would name.
+fn text_get(content: &[u8], key: &[u8]) -> Result<Option<Vec<u8>>, Vec<u8>> {
+    for (i, raw) in records(content).into_iter().enumerate() {
+        let Line::Entry(k, rest) = line(raw) else {
+            continue;
+        };
+        if k != key {
+            continue;
+        }
+        let Some(v) = parse_val(rest) else {
+            let n = (i + 1).to_string();
+            return Err(q(&[
+                b"config: error: malformed quoted value for key '",
+                k,
+                b"' at line ",
+                n.as_bytes(),
+                b" (ERR_INVALID_ARGUMENT)",
+            ]));
+        };
+        if !v.is_empty() {
+            return Ok(Some(v));
+        }
+    }
+    Ok(None)
+}
+
+/// [`text_get`] over the value's configuration text: an absent file answers no value, an
+/// unreadable one its refusal line.
+pub fn config_get(config: &ConfigText, key: &[u8]) -> Result<Option<Vec<u8>>, Vec<u8>> {
+    match config {
+        ConfigText::Absent => Ok(None),
+        ConfigText::Unreadable(l) => Err(l.clone()),
+        ConfigText::Text(b) => text_get(b, key),
+    }
+}
+
+/// The configured storage driver over the texts the edge read, in the reader's precedence: the
+/// drawer's configuration, then its legacy storage.conf, storage.driver before
+/// session.storage.driver in each; none when neither names one, the caller's posix default.
+pub fn driver_from(config: &ConfigText, legacy: &ConfigText) -> Option<Vec<u8>> {
+    for text in [config, legacy] {
+        for key in [&b"storage.driver"[..], b"session.storage.driver"] {
+            if let Ok(Some(v)) = config_get(text, key) {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
 /// cfg_list_file: every key's first non empty value in file order, a malformed line warned
 /// and passed over; the refusal line of a file that cannot be read.
 type Entry = (Vec<u8>, Vec<u8>);
 
-fn entries(file: &[u8]) -> Result<Vec<Entry>, Fail> {
-    let content = match text(file) {
-        None => return Ok(Vec::new()),
-        Some(Ok(c)) => c,
-        Some(Err(l)) => return Err(Fail::line(2, l.to_vec())),
+fn entries(text: &ConfigText) -> Result<Vec<Entry>, Fail> {
+    let content = match text {
+        ConfigText::Absent => return Ok(Vec::new()),
+        ConfigText::Unreadable(l) => return Err(Fail::line(2, l.clone())),
+        ConfigText::Text(c) => c,
     };
     let mut out: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-    for (i, raw) in records(&content).into_iter().enumerate() {
+    for (i, raw) in records(content).into_iter().enumerate() {
         let n = (i + 1).to_string();
         let n = n.as_bytes();
         match line(raw) {
@@ -306,12 +358,13 @@ fn full(r: &Row) -> Vec<u8> {
 
 /// cfg_assembly_load: the effective value of every declared key of the module's namespace, or of
 /// every namespace, the workspace configuration over the schema's default.
-pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i32 {
+pub fn load(lbl: &[u8], inputs: &Inputs, module: &[u8], json: bool, owner: bool) -> i32 {
+    let ctx = &inputs.drawer[..];
     let rows = match discover(ctx, module, lbl) {
         Ok(r) => r,
         Err(f) => return f.print(),
     };
-    let set = match entries(&q(&[ctx, b"/config"])) {
+    let set = match entries(&inputs.config.text) {
         Ok(e) => e,
         Err(f) => return f.print(),
     };
@@ -328,7 +381,7 @@ pub fn load(lbl: &[u8], ctx: &[u8], module: &[u8], json: bool, owner: bool) -> i
     }
     if !owner
         && (module.is_empty() || module == b"storage")
-        && is_file(&q(&[ctx, b"/storage.conf"]))
+        && !matches!(&inputs.legacy, ConfigText::Absent)
     {
         warn(&q(&[lbl, b": warning: legacy storage configuration is deprecated; move settings into the workspace configuration"]));
     }
@@ -434,7 +487,7 @@ fn local_key(k: &[u8]) -> bool {
 }
 
 /// cfg_assembly_get: one key's effective value, or the refusal line and its exit code.
-fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
+fn get(lbl: &[u8], ctx: &[u8], text: &ConfigText, key: &[u8]) -> Result<Vec<u8>, Fail> {
     if key.starts_with(b"package.") {
         return Err(Fail::line(1, q(&[lbl, b": error: 'package.' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name> (ERR_INVALID_ARGUMENT)"])));
     }
@@ -479,7 +532,7 @@ fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
             ]),
         ));
     };
-    match get_file(&q(&[ctx, b"/config"]), key) {
+    match config_get(text, key) {
         Ok(Some(v)) => Ok(v),
         Err(l) => Err(Fail::line(2, l)),
         Ok(None) => row.k.default.ok_or_else(|| {
@@ -496,13 +549,15 @@ fn get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> Result<Vec<u8>, Fail> {
     }
 }
 
-/// The effective value of a key, silently, as the store config hook reads the one in force.
+/// The effective value of a key, silently, as the store config hook reads the one in force: the
+/// hook's own start gathers what the edge hands the verbs, the read moment it had.
 pub fn get_value(ctx: &[u8], key: &[u8]) -> Option<Vec<u8>> {
-    get(b"ctx store config", ctx, key).ok()
+    let inputs = crate::inputs::gather(&root_dir(ctx), ctx);
+    get(b"ctx store config", ctx, &inputs.config.text, key).ok()
 }
 
-fn print_get(lbl: &[u8], ctx: &[u8], key: &[u8]) -> i32 {
-    match get(lbl, ctx, key) {
+fn print_get(lbl: &[u8], inputs: &Inputs, key: &[u8]) -> i32 {
+    match get(lbl, &inputs.drawer, &inputs.config.text, key) {
         Ok(v) => emit(&q(&[&v, b"\n"])),
         Err(f) => f.print(),
     }
@@ -770,13 +825,16 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
 
 /// config_owner_verb <ns> <label> <validator> [args...]: the owner config verb over local key
 /// names; the validator storage runs the store config hook before a set or an unset writes. The
-/// drawer is found from the working folder, the command lines that answer without the edge.
+/// drawer is found from the working folder, the command lines that answer without the edge: the
+/// value is gathered at this verb's start in the place the edge builds it.
 pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
-    owner_at(&ctx_dir(b""), ns, lbl, validator, args)
+    let ctx = ctx_dir(b"");
+    let inputs = crate::inputs::gather(&root_dir(&ctx), &ctx);
+    owner_at(&inputs, ns, lbl, validator, args)
 }
 
-/// The same verb over the drawer the command's edge handed in.
-pub fn owner_at(drawer: &[u8], ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
+/// The same verb over the value the command's edge handed in.
+pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
     let Some((sub, rest)) = args.split_first() else {
         return owner_help(ns, lbl, b"");
     };
@@ -799,11 +857,11 @@ pub fn owner_at(drawer: &[u8], ns: &[u8], lbl: &[u8], validator: &[u8], args: &[
             return owner_help(ns, lbl, sub);
         }
     }
-    let ctx = drawer.to_vec();
+    let ctx = inputs.drawer.clone();
     let refuse = |m: &[u8]| say(1, &q(&[lbl, b": error: ", m, b" (ERR_INVALID_ARGUMENT)"]));
     match sub.as_slice() {
         b"load" => match json_only(lbl, rest) {
-            Ok(json) => load(lbl, &ctx, ns, json, true),
+            Ok(json) => load(lbl, inputs, ns, json, true),
             Err(rc) => rc,
         },
         b"schema" => match json_only(lbl, rest) {
@@ -817,7 +875,7 @@ pub fn owner_at(drawer: &[u8], ns: &[u8], lbl: &[u8], validator: &[u8], args: &[
             if let Err(f) = local(lbl, k) {
                 return f.print();
             }
-            print_get(lbl, &ctx, &q(&[ns, b".", k]))
+            print_get(lbl, inputs, &q(&[ns, b".", k]))
         }
         b"set" | b"unset" => {
             let unset = sub == b"unset";
@@ -959,8 +1017,8 @@ fn ctx_err(m: &[u8]) -> i32 {
     say(1, &q(&[b"ctx: ", m]))
 }
 
-/// ctx config: the read only verb over the drawer.
-pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
+/// ctx config: the read only verb over the drawer the edge handed in.
+pub fn verb(inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
     let first = args.first().map(Vec::as_slice).unwrap_or_default();
     if first.is_empty() || is_help(first) {
         if args.len() > 1 {
@@ -1052,7 +1110,7 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
                     }
                 }
             }
-            load(LBL, drawer, &module, json, false)
+            load(LBL, inputs, &module, json, false)
         }
         b"get" => match rest {
             [k] if k.starts_with(b"-") => ctx_err(&q(&[
@@ -1060,10 +1118,10 @@ pub fn verb(drawer: &[u8], args: &[Vec<u8>]) -> i32 {
                 k,
                 b"' (ctx config get <namespace>.<key>)",
             ])),
-            [k] => print_get(LBL, drawer, k),
+            [k] => print_get(LBL, inputs, k),
             _ => ctx_err(b"config get: usage: ctx config get <namespace>.<key>"),
         },
-        _ => schema_args(LBL, drawer, rest),
+        _ => schema_args(LBL, &inputs.drawer, rest),
     }
 }
 

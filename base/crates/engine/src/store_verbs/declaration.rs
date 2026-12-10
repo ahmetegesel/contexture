@@ -82,6 +82,7 @@ pub fn declare(
     store: &Store,
     name: &[u8],
     actions: &[Action],
+    today: &[u8],
     label: &[u8],
 ) -> Result<Vec<u8>, i32> {
     let old = wire::decl_load(store, name, label)?;
@@ -102,7 +103,7 @@ pub fn declare(
     refuse_system(b"retired", actions, label)?;
     refuse_system(b"state", actions, label)?;
     refuse_system(b"owner", actions, label)?;
-    let new = match fields::apply(&containers_decl(), b"", actions, &wire::today()) {
+    let new = match fields::apply(&containers_decl(), b"", actions, today) {
         Ok(v) => v,
         Err(f) => return Err(wire::fail(label, 1, f.code.as_bytes(), &f.message)),
     };
@@ -126,6 +127,7 @@ pub fn change(
     store: &Store,
     name: &[u8],
     actions: &[Action],
+    today: &[u8],
     label: &[u8],
 ) -> Result<Vec<u8>, i32> {
     let old = wire::decl_load(store, name, label)?;
@@ -180,7 +182,7 @@ pub fn change(
         .cloned()
         .collect();
     let old_core = Record { fields: core }.emit(&[]);
-    let new = match fields::apply(&containers_decl(), &old_core, actions, &wire::today()) {
+    let new = match fields::apply(&containers_decl(), &old_core, actions, today) {
         Ok(v) => v,
         Err(f) => return Err(wire::fail(label, 1, f.code.as_bytes(), &f.message)),
     };
