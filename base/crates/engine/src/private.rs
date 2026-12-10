@@ -1,6 +1,7 @@
 //! The private readers the shell engine answered before discovery, each with its grammar,
 //! refusal lines, and exit codes: ctx _module `<file>` `<field>` (the module manifest reader),
-//! ctx _reserved `<name>`, and ctx _builtin `<name>`.
+//! ctx _reserved `<name>`, ctx _builtin `<name>`, and ctx _owner `<name>` (the reference owner's
+//! class the loop's address walk asks).
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -100,4 +101,21 @@ pub fn builtin(args: &[OsString]) -> i32 {
         return say(1, b"ctx: _builtin: usage: ctx _builtin <name>");
     };
     i32::from(!is_builtin(&os_bytes(name)))
+}
+
+/// ctx _owner `<name>`: the name's class as a reference's owner, `has` for a listed module with
+/// a get verb, `noget` for a listed module without one or a builtin, `none` for a name no module
+/// holds, on stdout rc 0. The loop's address walk asks this, so the one listing rule serves both
+/// the old path's reference check and the moved walk.
+pub fn owner(d: &crate::listing::Drawer, args: &[OsString]) -> i32 {
+    let [name] = args else {
+        return say(1, b"ctx: _owner: usage: ctx _owner <name>");
+    };
+    let r = d.reserved();
+    let listed = crate::listing::modules(d, &r).0;
+    out(&q(&[
+        crate::listing::ref_owner(d, &r, &listed, &os_bytes(name)),
+        b"\n",
+    ]));
+    0
 }

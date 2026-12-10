@@ -5,10 +5,9 @@
 
 use std::cell::RefCell;
 
-use ctx_core::contract::{Ask, Lacked, Part, Unit};
-use ctx_loop::fetch::{answer, answer_unit, FetchError};
+use ctx_core::contract::{Ask, Part, Unit};
+use ctx_loop::fetch::{answer_unit, FetchError};
 use ctx_loop::store::Fail;
-use ctx_loop::Unsupported;
 
 fn unit() -> Unit {
     Unit::new(b"u").expect("the unit")
@@ -83,17 +82,5 @@ fn a_fallback_read_that_refuses_carries_the_storage_failure() {
     assert!(matches!(
         answer_unit(&unit(), &[Part::backlog()], gm, one),
         Err(FetchError::Storage(f)) if f.rc == 2
-    ));
-}
-
-#[test]
-fn an_address_question_is_not_this_builds() {
-    let store = ctx_loop::store::Store::open(b"/nonexistent", b"unit");
-    let lack = Lacked::Address {
-        address: ctx_core::contract::Ref::new(b"file#./README.md").expect("the ref"),
-    };
-    assert!(matches!(
-        answer(&store, &lack),
-        Err(FetchError::Unsupported(Unsupported::Address))
     ));
 }

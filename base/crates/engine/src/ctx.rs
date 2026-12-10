@@ -151,6 +151,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         Some(b"_module") => crate::private::module(rest),
         Some(b"_reserved") => crate::private::reserved(rest),
         Some(b"_builtin") => crate::private::builtin(rest),
+        Some(b"_owner") => crate::private::owner(&d, rest),
         Some(b"_package") => crate::package::manifest::reader(rest),
         Some(b"_store") => crate::store_verbs::declaration::reader(&d, rest),
         Some(target) => dispatch(help(), target, words),
@@ -159,8 +160,8 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
 
 /// The verbs that answer without a drawer: --version and init above, then help, bare ctx,
 /// help --all, run, and the private readers that take their input as an argument. Every other
-/// public verb and the private _hooks, _data, and _store entries refuse one line naming the
-/// working folder, the ceiling, and ctx init.
+/// public verb and the private _hooks, _data, _owner, and _store entries refuse one line naming
+/// the working folder, the ceiling, and ctx init.
 fn no_drawer(args: &[OsString], a: &[Vec<u8>]) -> i32 {
     let no = ctx_storage::drawer::LookupError::NoDrawer {
         cwd: ctx_storage::sys::shell_pwd(),

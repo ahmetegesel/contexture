@@ -8,8 +8,7 @@ use std::process::{Command, Stdio};
 use ctx_record::engine::ref_shape_ok;
 use ctx_storage::sys::path_of;
 
-use crate::discovery::is_builtin;
-use crate::listing::{module_dir, modules, Drawer};
+use crate::listing::{modules, Drawer};
 
 use super::wire::{cat, line};
 
@@ -697,7 +696,7 @@ fn state(
         && !noget.iter().any(|o| o == owner)
         && !none.iter().any(|o| o == owner)
     {
-        match classify_owner(d, r, listed, owner) {
+        match crate::listing::ref_owner(d, r, listed, owner) {
             b"has" => have.push(owner.to_vec()),
             b"noget" => noget.push(owner.to_vec()),
             _ => none.push(owner.to_vec()),
@@ -716,28 +715,6 @@ fn state(
         State::Ok
     } else {
         State::Missing
-    }
-}
-
-/// vb_owner: a reserved name is classed by the engine's readers alone, else a listed module with
-/// a get verb has one, a listed module without one has none, and no module of that name is none.
-fn classify_owner(
-    d: &Drawer,
-    r: &crate::discovery::Reserved,
-    listed: &[Vec<u8>],
-    name: &[u8],
-) -> &'static [u8] {
-    if r.has(name) {
-        return if is_builtin(name) { b"noget" } else { b"none" };
-    }
-    if !listed.iter().any(|n| n == name) || module_dir(d, name).is_none() {
-        return b"none";
-    }
-    let md = module_dir(d, name).unwrap_or_default();
-    if crate::listing::verb_exists(d, r, &md, b"get") {
-        b"has"
-    } else {
-        b"noget"
     }
 }
 

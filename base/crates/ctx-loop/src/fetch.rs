@@ -1,8 +1,7 @@
-//! The fetch: one lack answered by one of today's storage reads. A unit's state and named parts
-//! come as today's one grouped get (the parts decoded the same way, with the one-get-per-key
-//! fallback when the grouped read refuses); a unit's listing and every unit's state and journal
-//! are today's listing and per-key reads. An address question and the rest of the vocabulary
-//! belong to the lanes that ask them: the fetch tells the run they are not built here.
+//! The fetch: one lack answered by one of today's reads. A unit's state and named parts come as
+//! today's one grouped get (the parts decoded the same way, with the one-get-per-key fallback
+//! when the grouped read refuses); a unit's listing and every unit's state and journal are
+//! today's listing and per-key reads; an address question is the walk through its owner.
 
 use ctx_core::contract::{Ask, Key, Lacked, Part, Unit};
 use ctx_storage::sys::q;
@@ -17,19 +16,19 @@ pub enum FetchError {
     Unsupported(Unsupported),
 }
 
-/// Answer one lack from the store.
+/// Answer one lack: the storage reads for a unit, or the address walk through its owner.
 ///
 /// # Errors
 ///
-/// Returns [`FetchError`] when the storage read refuses or the lack is not this build's.
-pub fn answer(store: &Store, lack: &Lacked) -> Result<Ask, FetchError> {
+/// Returns [`FetchError`] when a storage read refuses or the address cannot be answered.
+pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, FetchError> {
     match lack {
         Lacked::Unit { unit, parts } => {
             answer_unit(unit, parts, |k| store.get_many(k), |k| store.get(k))
         }
         Lacked::Parts { unit } => answer_parts(store, unit),
         Lacked::Units { journals } => answer_units(store, *journals),
-        Lacked::Address { .. } => Err(FetchError::Unsupported(Unsupported::Address)),
+        Lacked::Address { address } => crate::address::answer(store, bin, address),
     }
 }
 

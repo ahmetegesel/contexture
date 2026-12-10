@@ -1,0 +1,126 @@
+//! The address walk: the four outcomes, a file path inside and outside the workspace, and the
+//! child's program, arguments, folder, and environment.
+
+#![cfg(test)]
+#![cfg(unix)]
+
+use std::os::unix::fs::PermissionsExt;
+
+use ctx_core::contract::{AddressOutcome, Ask, Ref};
+use ctx_loop::address::answer;
+use ctx_loop::store::Store;
+use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
+
+fn scratch(name: &str) -> Vec<u8> {
+    let root = q(&[
+        env!("CARGO_MANIFEST_DIR").as_bytes(),
+        b"/../../../.contexture/tmp/trial-address-hooks/address-",
+        name.as_bytes(),
+        b"-",
+        std::process::id().to_string().as_bytes(),
+    ]);
+    remove_tree(&root);
+    mkdir_p(&root);
+    root
+}
+
+fn put(path: &[u8], text: &[u8], exec: bool) {
+    if let Some(slash) = path.iter().rposition(|&c| c == b'/') {
+        mkdir_p(&path[..slash]);
+    }
+    std::fs::write(path_of(path), text).expect("the file");
+    if exec {
+        std::fs::set_permissions(path_of(path), std::fs::Permissions::from_mode(0o755))
+            .expect("the mode");
+    }
+}
+
+const CTX: &[u8] = b"#!/bin/sh\nprintf '%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"$3\" \"$(pwd)\" \"$CTX_ROOT\" \"$LC_ALL\" >> \"$CTX_ROOT/calls\"\ncase \"$1\" in\n  _owner)\n    case \"$2\" in\n      has) echo has ;;\n      noget) echo noget ;;\n      *) echo none ;;\n    esac\n    exit 0 ;;\n  has)\n    [ \"$3\" = nope ] && exit 1\n    exit 0 ;;\nesac\nexit 1\n";
+
+fn ref_to(v: &[u8]) -> Ref {
+    Ref::new(v).expect("the ref")
+}
+
+fn outcome(root: &[u8], bin: &[u8], v: &[u8]) -> AddressOutcome {
+    match answer(&Store::open(root, b"unit"), bin, &ref_to(v)).expect("the answer") {
+        Ask::Address { address, outcome } => {
+            assert_eq!(address, ref_to(v));
+            outcome
+        }
+        other => panic!("expected an address answer, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_four_outcomes_and_a_file_path() {
+    let root = scratch("outcomes");
+    let bin = q(&[&root, b"/ctx"]);
+    put(&bin, CTX, true);
+    put(&q(&[&root, b"/README.md"]), b"present\n", false);
+
+    assert_eq!(outcome(&root, &bin, b"has#./x"), AddressOutcome::Seen);
+    assert_eq!(outcome(&root, &bin, b"has#nope"), AddressOutcome::Missing);
+    assert_eq!(outcome(&root, &bin, b"noget#x"), AddressOutcome::NoGetVerb);
+    assert_eq!(
+        outcome(&root, &bin, b"nothing#x"),
+        AddressOutcome::NoSuchOwner
+    );
+    assert_eq!(
+        outcome(&root, &bin, b"file#./README.md"),
+        AddressOutcome::Seen
+    );
+    assert_eq!(
+        outcome(&root, &bin, b"file#./absent.md"),
+        AddressOutcome::Missing
+    );
+    // outside the workspace the shape alone counts, as today: an absolute path above the root
+    // and a relative one climbing out are never read
+    assert_eq!(
+        outcome(&root, &bin, b"file#/no/such/file.md"),
+        AddressOutcome::Seen
+    );
+    assert_eq!(
+        outcome(&root, &bin, b"file#../above.md"),
+        AddressOutcome::Seen
+    );
+    // a symbol after a further hash never reaches the path
+    assert_eq!(
+        outcome(&root, &bin, b"file#./README.md#fn"),
+        AddressOutcome::Seen
+    );
+    remove_tree(&root);
+}
+
+#[test]
+fn the_children_take_todays_arguments_folder_and_environment() {
+    let root = scratch("children");
+    let bin = q(&[&root, b"/ctx"]);
+    put(&bin, CTX, true);
+    assert_eq!(outcome(&root, &bin, b"has#./x"), AddressOutcome::Seen);
+    let calls = std::fs::read_to_string(path_of(&q(&[&root, b"/calls"]))).expect("the calls");
+    let lines: Vec<&str> = calls.lines().collect();
+    let cwd = std::fs::canonicalize(path_of(&root)).expect("the physical root");
+    let cwd = cwd.to_string_lossy();
+    let raw = String::from_utf8_lossy(&root);
+    let want = |owner: &str, sub: &str, path: &str| format!("{owner}|{sub}|{path}|{cwd}|{raw}|C");
+    assert_eq!(
+        lines,
+        vec![want("_owner", "has", ""), want("has", "get", "./x")]
+    );
+    remove_tree(&root);
+}
+
+#[test]
+fn a_door_that_does_not_answer_falls_back_to_the_get_probe() {
+    let root = scratch("fallback");
+    let bin = q(&[&root, b"/ctx"]);
+    // the owner class refuses; the get probe itself decides, as today's failed owner get read
+    put(
+        &bin,
+        b"#!/bin/sh\ncase \"$1\" in\n  _owner) exit 2 ;;\n  has) [ \"$3\" = nope ] && exit 1; exit 0 ;;\nesac\nexit 1\n",
+        true,
+    );
+    assert_eq!(outcome(&root, &bin, b"has#./x"), AddressOutcome::Seen);
+    assert_eq!(outcome(&root, &bin, b"has#nope"), AddressOutcome::Missing);
+    remove_tree(&root);
+}

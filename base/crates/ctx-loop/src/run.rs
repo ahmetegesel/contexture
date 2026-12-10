@@ -1,24 +1,22 @@
 //! The run: one job through the loop. It takes the turn for a write, starts with no data, calls
 //! the job's decision, fetches what it lacks and calls it again from the top, takes the turn the
-//! plan names, lands the plan's writes, gives the turn back, and answers from the landed plan.
-//! Nothing here prints, chooses an exit code, or starts a hook: the app does.
+//! plan names, lands the plan's writes, gives the turn back, tells the hooks, and answers from
+//! the landed plan. Nothing here prints, chooses an exit code, or tells a hook it did not land.
 
 use ctx_core::contract::{
-    ident_valid, Answer, Data, Decision, Function, Landed, Landing, Notice, Refusal,
+    ident_valid, Answer, Data, Decision, Function, HookOutcome, Landed, Landing, Notice, Refusal,
 };
 use ctx_core::job::{Job, Mode};
 
 use crate::fetch::{self, FetchError};
-use crate::land;
 use crate::store::{Fail, Store};
 use crate::turn::Turn;
+use crate::{hooks, land};
 
-/// A shape this build does not carry out yet: the address question, the hook telling, the upkeep
-/// call, or a write the store contract names but no family here uses.
+/// A shape this build does not carry out yet: the upkeep call, or a write the store contract
+/// names but no family here uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsupported {
-    Address,
-    Hooks,
     Upkeep,
     Write,
 }
@@ -40,18 +38,21 @@ pub enum Outcome {
     Unanswered(Landing),
 }
 
-/// The loop for one caller: the store it answers through and the who handed in, the turn's holder.
+/// The loop for one caller: the store it answers through, the who handed in as the turn's
+/// holder, and the drawer's ctx the address walk and the hooks start.
 pub struct Loop {
     store: Store,
     who: u32,
+    bin: Vec<u8>,
 }
 
 impl Loop {
-    pub fn new(store: Store, who: u32) -> Loop {
-        Loop { store, who }
+    pub fn new(store: Store, who: u32, bin: Vec<u8>) -> Loop {
+        Loop { store, who, bin }
     }
 
-    /// Carry one job out: decide, fetch, take the turn, land, give it back, answer.
+    /// Carry one job out: decide, fetch, take the turn, land, give it back, tell the hooks,
+    /// answer.
     pub fn run(&self, job: &Job) -> Outcome {
         self.store.notice.borrow_mut().clear();
         let mut turns: Vec<Turn> = Vec::new();
@@ -68,7 +69,7 @@ impl Loop {
         let plan = loop {
             match job.decide(&data) {
                 Decision::Refused(r) => return Outcome::Refused(r),
-                Decision::Lacked(lack) => match fetch::answer(&self.store, &lack) {
+                Decision::Lacked(lack) => match fetch::answer(&self.store, &self.bin, &lack) {
                     Ok(ask) => data.add(ask),
                     Err(FetchError::Storage(f)) => return Outcome::FetchFailed(f),
                     Err(FetchError::Unsupported(u)) => return Outcome::Unsupported(u),
@@ -88,18 +89,21 @@ impl Loop {
         if plan.upkeep.is_some() {
             return Outcome::Unsupported(Unsupported::Upkeep);
         }
-        if !plan.hooks.is_empty() {
-            return Outcome::Unsupported(Unsupported::Hooks);
-        }
         let landed = match land::land(&self.store, &plan, job_function(job)) {
             Ok(l) => l,
             Err(u) => return Outcome::Unsupported(u),
         };
+        let all = matches!(landed, Landed::All);
         drop(turns);
+        let hooks: Vec<HookOutcome> = if all {
+            hooks::tell(&self.bin, &self.store.root, &plan.hooks)
+        } else {
+            Vec::new()
+        };
         let landing = Landing {
             writes: landed,
             upkeep: None,
-            hooks: Vec::new(),
+            hooks,
             notice: notice(&self.store),
         };
         if let Landed::NotAtAll { refusal } = &landing.writes {
