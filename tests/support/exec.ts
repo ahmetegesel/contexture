@@ -233,6 +233,13 @@ function fixtureOf(sandbox: string): string {
       label = pair;
       continue;
     }
+    // a clone a test makes beside its sandbox carries the source's random suffix inside:
+    // <fixture>-<six>-clone-<target>
+    const clone = label.replace(/-[A-Za-z0-9]{6}(?=-clone-)/, '');
+    if (clone !== label) {
+      label = clone;
+      continue;
+    }
     if (label.endsWith('-copy')) {
       label = label.slice(0, -'-copy'.length);
       continue;

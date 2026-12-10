@@ -5,16 +5,19 @@
 //
 //   bun tests/support/compare-calls.ts <before-dir> <after-dir> [--list=<file>]
 //
-// The pairing identity of a call is its file, its hook's suite name when it has one (a body
-// carries none, vitest exposing no reliable test identity under in-file concurrency), its fixture
-// sandbox, its folder inside that sandbox, its command, and its arguments. Calls sharing an
-// identity compare as a multiset, so a Promise.all race reads clean while a real byte difference
-// still reports. A log folder may hold one run root per suite invocation (the heavy set runs one
-// vitest invocation per entry), so every run header's root and pid are read, not the first one's.
-// Each difference is checked against the tracked list of intended changes beside this script: a
-// difference a row claims passes, a difference no row claims is a break, and a row no difference
-// matches is stale. Exit 0 on clean or on-list, 1 on an unexplained difference or a stale row, 2
-// on a usage or read failure (including a damaged log line and a missing list).
+// The pairing identity of a call is its fixture sandbox, its folder inside that sandbox, its
+// command, its arguments, and its input: the log's file and hook attribution is not stable under
+// in-file concurrency (a shared fixture builder is credited to whichever file started it), so they
+// stay in the label and out of the key. Calls sharing an identity compare as a multiset, so a
+// Promise.all race reads clean while a real byte difference still reports; a call missing on one
+// side and extra on the other in one fixture under one command with the same answer is that same
+// race, and its stored bytes belong to the case. A log folder may hold one run root per suite
+// invocation (the heavy set runs one vitest invocation per entry), so every run header's root and
+// pid are read, not the first one's. Each difference is checked against the tracked list of
+// intended changes beside this script: a difference a row claims passes, a difference no row
+// claims is a break, and a row no difference matches is stale. Exit 0 on clean or on-list, 1 on an
+// unexplained difference or a stale row, 2 on a usage or read failure (including a damaged log
+// line and a missing list).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -26,17 +29,21 @@ const DEFAULT_LIST = join(HERE, 'intended-changes.tsv');
 const sha1 = (b: string | Buffer): string => createHash('sha1').update(b).digest('hex');
 
 // ---------------------------------------------------------------- the masks
-// Each mask is a stated blind spot of the comparison. The first six are in the order finding
-// THE_PROOF names them; the seventh, a path-only mask for the store's killed-write temp, stands
-// on the report's row as THE_PROOF requires. A mask replaces a span on both sides and counts what
-// it hid; a mask beyond that list is a finding with the case that needed it, never a silent
-// addition here.
+// Each mask is a stated blind spot of the comparison: the six finding THE_PROOF names, the store
+// temp's path mask, and the reach and artefact rows this harden's report carries (the sandbox's
+// tokenized form, the archive pins and checksums a test builds, the loopback port a test's server
+// binds, and the generated law layer's source checksum). A mask replaces a span on both sides and
+// counts what it hid; a nested test runner's timings and a race's interchangeable call are
+// normalised in the pairing instead. A mask beyond the named list is a finding with the case that
+// needed it, never a silent addition here.
 interface Side {
   roots: readonly string[];
   today: string;
   tz: string;
   blobs: string;
   pids: readonly string[];
+  pidSet: Set<string>;
+  names: readonly string[];
   content: Map<string, string>;
   counts: Map<string, number>;
 }
@@ -54,9 +61,9 @@ const replaceAll = (text: string, from: string, to: string): { text: string; spa
 
 // a regular expression mask over the latin1 view of the bytes, so every byte that is not a span
 // round trips exactly
-const pattern = (re: RegExp, to: string): ((text: string) => { text: string; spans: number }) => (text) => {
+const pattern = (re: RegExp, to: string | ((match: string) => string)): ((text: string) => { text: string; spans: number }) => (text) => {
   const spans = text.match(re)?.length ?? 0;
-  return { text: spans === 0 ? text : text.replace(re, to), spans };
+  return { text: spans === 0 ? text : text.replace(re, to as string), spans };
 };
 
 const MASKS: readonly Mask[] = [
@@ -75,6 +82,13 @@ const MASKS: readonly Mask[] = [
         out = sandboxes.text;
         spans += sandboxes.spans;
       }
+      // an answer the log already tokenized names a sibling sandbox as <run>/<fixture>-<six
+      // random>, and the entry's own sandbox as <sandbox>; only a segment carrying the mkdtemp
+      // tail is a sandbox, so <run>/.contexture or any real segment under the run root stays
+      // compared. Without this reach two runs of one commit lose each other's cross-fixture calls
+      const token = pattern(/<run>\/[^/\s"\\]*-[A-Za-z0-9]{6}(?=$|[/\\\s"'])/g, '<sandbox>')(out);
+      out = token.text;
+      spans += token.spans;
       for (const root of roots) {
         const bare = replaceAll(out, root, '<run>');
         out = bare.text;
@@ -99,41 +113,97 @@ const MASKS: readonly Mask[] = [
     name: 'the-local-date-and-the-epoch-second',
     apply: (text, side) => {
       const date = replaceAll(text, side.today, '<date>');
-      const epoch = pattern(/\b1[6-9]\d{8}\b/g, '<epoch>')(date.text);
-      return { text: epoch.text, spans: date.spans + epoch.spans };
+      // an entry slug is <date>-event-<epoch>, and a second entry minted in the same second
+      // carries an occurrence suffix (<epoch>-1, -2, ...); the suffix is the same clock value's
+      // and is hidden with it, so two runs whose calls straddle a second boundary compare
+      const epoch = pattern(/\b1[6-9]\d{8}(?:-\d+)?\b/g, '<epoch>')(date.text);
+      // a stamp the product writes carries the local time of the same moment (a migrate
+      // resume line's <date>T HH:MM:SS), which is a clock value like the date
+      const time = pattern(/(?<![\d:])\d{2}:\d{2}:\d{2}\b/g, '<time>')(epoch.text);
+      return { text: time.text, spans: date.spans + epoch.spans + time.spans };
     },
   },
   {
     name: 'the-process-id-in-scratch-locks-undo-and-backup-stamps',
     apply: (text, side) => {
       let spans = 0;
+      // a text that is nothing but one of the run's pids is a pid slot (a lock's content, a log
+      // line): there is no other byte for a mask to compare, and the check is exact
+      if (/^\d+$/.test(text) && side.pidSet.has(text)) return { text: '<pid>', spans: 1 };
       let out = text;
-      for (const pid of side.pids) {
-        // the scratch roots names a run leaves: verb.<pid>.<epoch>, pkg-install.<pid>.*,
-        // pkg-uninstall.<pid>.*; the installer's unsettled stage .stage.<pid> and the placed
-        // copy <dest>.placing-<pid> stand beside those prefixes, since a crashed install keeps
-        // its stage and the next run's comparison would otherwise read the pid as a difference
-        const one = pattern(new RegExp(`(?<=(?:verb|pkg-install|pkg-uninstall)\\.)${pid}(?=\\.)`, 'g'), '<pid>')(out);
-        out = one.text;
-        spans += one.spans;
-        const stage = pattern(new RegExp(`(?<=\\.stage\\.)${pid}(?=[./\\\\\\s"']|$)`, 'g'), '<pid>')(out);
-        out = stage.text;
-        spans += stage.spans;
-        const placing = pattern(new RegExp(`(?<=\\.placing-)${pid}(?=[./\\\\\\s"']|$)`, 'g'), '<pid>')(out);
-        out = placing.text;
-        spans += placing.spans;
-      }
+      // the scratch names are the product's own shapes: verb.<pid>.<epoch>, pkg-install.<pid>.*,
+      // pkg-uninstall.<pid>.*. The pid after verb. can be a child the log never saw (a docs
+      // binary's own helper), so those shapes hide any digit run; the epoch after it is already
+      // the date mask's. A set check would miss the grandchild and split two runs' calls
+      const scratch = pattern(/(?<=(?:verb|pkg-install|pkg-uninstall)\.)\d+(?=\.)/g, '<pid>')(out);
+      out = scratch.text;
+      spans += scratch.spans;
+      // the installer's unsettled stage .stage.<pid> and the placed copy <dest>.placing-<pid>
+      // stand beside the scratch shapes: a crashed install keeps its stage, and a placed copy is
+      // the extension's own <name>.<pid>, a child this run logged
+      const stage = pattern(/(?<=\.stage\.)\d+(?=[./\\\s"']|$)/g, '<pid>')(out);
+      out = stage.text;
+      spans += stage.spans;
+      const placing = pattern(/(?<=\.placing-)\d+(?=[/\\\s"']|$)/g, '<pid>')(out);
+      out = placing.text;
+      spans += placing.spans;
+      const placedCopy = pattern(/(?<=[A-Za-z0-9_]\.)\d+(?=[/\\\s"']|$)/g, (match: string) => (side.pidSet.has(match) ? '<pid>' : match))(out);
+      out = placedCopy.text;
+      spans += placedCopy.spans;
+      // a child's pid a product answer names in prose, and the init stage's init.<pid>.<n>: the
+      // carriers are the product's own words, so a number elsewhere stays compared
+      const prose = pattern(/(?<=\bpid )\d+(?=[\s,).:;]|$)/g, '<pid>')(out);
+      out = prose.text;
+      spans += prose.spans;
+      const group = pattern(/(?<=\bgroup )\d+(?=[\s,).:;]|$)/g, '<pid>')(out);
+      out = group.text;
+      spans += group.spans;
+      const init = pattern(/(?<=\binit\.)\d+(?=\.)/g, '<pid>')(out);
+      out = init.text;
+      spans += init.spans;
+      const tmp = pattern(/(?<=\.tmp\.)\d+(?=[\s"':/]|$)/g, '<pid>')(out);
+      out = tmp.text;
+      spans += tmp.spans;
       const stamps = pattern(/\b(\d{8})-(\d{6})-(\d+)\b/g, '<backup-stamp>')(out);
       return { text: stamps.text, spans: spans + stamps.spans };
     },
   },
   {
     name: 'file-times-stored-by-the-code-graph',
-    apply: (text) => pattern(/"(?:mtime|mtime_ns|modified)"\s*:\s*\d+/g, '"mtime":<time>')(text),
+    // the graph stores a fractional epoch (mtime: 1796865395.6210485): the epoch mask runs
+    // first and replaces the ten digits with <epoch>, leaving the fraction, which differs every
+    // run, so the value here is the raw number or the already masked <epoch>
+    apply: (text) => pattern(/"(?:mtime|mtime_ns|modified)"\s*:\s*(?:\d+(?:\.\d+)?|<epoch>(?:\.\d+)?)/g, '"mtime":<time>')(text),
   },
   {
     name: 'git-hashes-a-tests-own-setup-makes',
     apply: (text) => pattern(/\b[0-9a-f]{40}\b/g, '<git-hash>')(text),
+  },
+  {
+    // a test's own package server binds an ephemeral loopback port (tests/packages/sources*);
+    // the product receives the URL as an opaque source, so the port is the test's per-run value
+    // and the case's success carries that the URL was right
+    name: 'the-ephemeral-loopback-port-a-tests-server-binds',
+    apply: (text) => pattern(/\b127\.0\.0\.1:\d{2,5}\b/g, '127.0.0.1:<port>')(text),
+  },
+  {
+    // an extension archive a test rebuilds embeds its files' per-run times, so its sha256 pin
+    // differs although the tree is the same; the pin stands on a state file's line, a config
+    // line's pin=, a source URL's #sha256=, and in the product's own update and mismatch lines
+    name: 'the-archive-pin-a-test-rebuilds',
+    apply: (text) => pattern(/(?<![0-9a-f])[0-9a-f]{64}\b/g, '<pin>')(text),
+  },
+  {
+    // the generated law layer's header carries a checksum over its sources, and a source's
+    // recorded time moves between runs; the core's own cksum stays compared
+    name: 'the-law-layer-source-checksum',
+    apply: (text) => pattern(/(?<=sources )\d+-\d+(?=;)/g, '<source-cksum>')(text),
+  },
+  {
+    // the same rebuilt archive's compressed length moves by a few bytes with its header's time,
+    // and the product's preview prints it; the archive's own bytes are compared by the case
+    name: 'the-archive-length-a-test-builds',
+    apply: (text) => pattern(/\barchive: \d+ bytes\b/g, 'archive: <bytes> bytes')(text),
   },
 ];
 
@@ -354,6 +424,8 @@ function readRun(dir: string): Run {
     tz: zones[0] as string,
     blobs,
     pids,
+    pidSet: new Set(pids),
+    names: [...new Set(calls.flatMap((call) => namedSandboxes(call.args)))],
     content: new Map(),
     counts: new Map(),
   };
@@ -362,17 +434,20 @@ function readRun(dir: string): Run {
 
 // the masked hash of a stored file's bytes, or the raw hash when the run kept no blob of it: a
 // file over the 8 MiB limit, or a log written before that limit was raised, reads as `r:<hash>`
-function maskedContent(side: Side, hash: string): string {
+function maskedContent(side: Side, hash: string, digitsArePids = false): string {
   const known = side.content.get(hash);
-  if (known !== undefined) return known;
+  if (known !== undefined && !digitsArePids) return known;
   const blob = join(side.blobs, hash);
   let value = `r:${hash}`;
   if (existsSync(blob)) {
     const raw = readFileSync(blob).toString('latin1');
-    // a lock's pid file holds nothing but its holder's pid: the whole content is the pid, which
-    // the shape masks of a stream cannot name, so it is matched against this run's own children
+    // a lock's pid file holds nothing but its holder's pid, and a test's capture file holds the
+    // pid of the child it started: where the whole content is digits there is no other byte to
+    // compare, so a digits-only content is a pid slot
     const bare = raw.replace(/\n+$/, '');
-    value = `c:${sha1(side.pids.includes(bare) ? '<pid>' : maskText(raw, side, CONTENT_MASKS))}`;
+    const pidSlot = digitsArePids || /^\d+$/.test(bare);
+    const text = pidSlot ? raw.replace(/\d+/g, '<pid>') : maskText(raw, side, CONTENT_MASKS);
+    value = `c:${sha1(maskNames(text, side.names).text)}`;
   }
   side.content.set(hash, value);
   return value;
@@ -397,27 +472,64 @@ function treeMap(text: string | undefined): Map<string, string> {
   return out;
 }
 
+// a tree path holding a test's own git repository: the index's stat data and the object set a
+// git command writes differ between two runs of one commit, and the git-reading behavior under
+// test is carried by the call's answers and the case's assertions, never by these bytes
+const gitState = (p: string): boolean => p.split('/').includes('.git');
+// a nested test runner's own cache and JSON report: its timings and its cache keys differ per run
+const runnerState = (p: string): boolean => p.split('/').includes('vitest') || p.split('/').pop() === 'report.json';
+
+// a file a fixture's own harness writes to observe or steer the product (a call log, a sweep
+// marker, a captured pid, a hook's evidence): its bytes are the test's bookkeeping, never the
+// product's answer, and their order or pid moves between runs
+const testArtifact = (p: string): boolean => {
+  const name = p.split('/').pop() ?? '';
+  return name === 'pids' || name === 'marks-at-sweep' || name === 'resolver-calls' || name === 'hook-saw' || name === 'driver-state' || name === 'second-load-end.env'
+    || name.endsWith('.pid') || name.endsWith('.pids') || name.endsWith('.calls');
+};
+
+// the extension installer's private stage: its backup files are numbered by the order the plan
+// walks them, and its done marker is a digest of that order, so two runs of one commit may put
+// the same files under different numbers
+const stagePath = (p: string): boolean => p.includes('/.stage.') || p.startsWith('.stage.');
+const stageBackup = (p: string): boolean => stagePath(p) && p.split('/').pop() === 'done';
+// a file whose content a test wrote from a child's pid (cap.pid, pids): digits, not product bytes
+const pidFile = (p: string): boolean => {
+  const name = p.split('/').pop() ?? '';
+  return name === 'pids' || name.endsWith('.pid') || name.endsWith('.pids');
+};
+// a test runner started inside the suite's own sandbox (tests/harness runs vitest again): it is
+// found by its executable or by the vitest module its arguments name
+const nestedRunner = (call: Call): boolean => /(^|\/)(vitest|vitest\.mjs)$/.test(call.cmd) || call.args.some((a) => /(^|\/)vitest(\.mjs)?$/.test(a));
+
 // what one call changed in its sandbox, as the thing two runs compare: a path added, removed or
 // rewritten between the trees before and after it, with the content hash masked through the
-// blobs
+// blobs. A test's own git state, a nested runner's cache, and a test's pid capture files are the
+// stated blind spots: their content is not compared
 function delta(run: Run, call: Call): string {
   const before = treeMap(call.tb === null ? undefined : run.trees.get(call.tb));
   const after = treeMap(call.ta === null ? undefined : run.trees.get(call.ta));
   const lines: string[] = [];
-  const path = (p: string): string => maskText(p, run.side, TREE_MASKS);
+  const names = run.side.names as readonly string[];
+  const skip = (p: string): boolean => gitState(p) || (nestedRunner(call) && runnerState(p)) || testArtifact(p);
+  const path = (p: string): string => {
+    const masked = maskNames(maskText(p, run.side, TREE_MASKS), names).text;
+    return stagePath(p) ? masked.replace(/(\/backup\/bak\.)\d+$/, '$1<n>') : masked;
+  };
   for (const [p, v] of after) {
+    if (skip(p)) continue;
     const was = before.get(p);
     if (was === undefined) {
-      lines.push(`+ ${path(p)} ${maskValue(run.side, v)}`);
+      lines.push(`+ ${path(p)} ${stageBackup(p) ? '<stage-done>' : maskValue(run.side, v, pidFile(p))}`);
     } else if (was !== v) {
-      lines.push(`~ ${path(p)} ${maskValue(run.side, v)}`);
+      lines.push(`~ ${path(p)} ${stageBackup(p) ? '<stage-done>' : maskValue(run.side, v, pidFile(p))}`);
     }
   }
-  for (const p of before.keys()) if (!after.has(p)) lines.push(`- ${path(p)}`);
+  for (const p of before.keys()) if (!after.has(p) && !skip(p)) lines.push(`- ${path(p)}`);
   return lines.sort().join('\n');
 }
 
-function maskValue(side: Side, value: string): string {
+function maskValue(side: Side, value: string, digitsArePids = false): string {
   // a folder's mode is part of what the tree records, so it stays compared; only the content
   // hash of a file goes through the content masks
   if (value.startsWith('d ')) return `dir ${value.slice(2)}`;
@@ -427,12 +539,14 @@ function maskValue(side: Side, value: string): string {
   const tail = value.slice(at + 1);
   // a link's hash is of its target's text, not of stored bytes: it stays compared as it is
   if (tail.startsWith('link:') || tail === 'special' || tail === 'unreadable') return `${mode} ${tail}`;
-  return `${mode} ${maskedContent(side, tail)}`;
+  return `${mode} ${maskedContent(side, tail, digitsArePids)}`;
 }
 
 // ---------------------------------------------------------------- the entries
 interface Entry {
   key: string;
+  bucket: string;
+  fixture: string;
   label: string;
   place: string;
   overlap: boolean;
@@ -441,25 +555,123 @@ interface Entry {
 
 const latin1 = (b64: string | null): string => (b64 === null ? '<held open>' : Buffer.from(b64, 'base64').toString('latin1'));
 
+// a sandbox's basename as the product prints it: a fixture that a test cloned stands as
+// <fixture>-<six>-clone-<target>, and one copied as <fixture>-<six>-copy-<six>; the fixture label
+// is the call's own, so the reach is that label's run tail in prose, never another fixture's
+function fixtureName(text: string, fixture: string | null): { text: string; spans: number } {
+  if (fixture === null || fixture === '') return { text, spans: 0 };
+  const escaped = fixture.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`\\b${escaped}-(?:[A-Za-z0-9]+-)?[A-Za-z0-9]{6}(?:(?:-copy|-clone)(?:-[A-Za-z0-9]{6})?)*\\b`, 'g');
+  const spans = text.match(re)?.length ?? 0;
+  return { text: spans === 0 ? text : text.replace(re, '<sandbox>'), spans };
+}
+
+// a nested test runner's console report carries the run's own timings, percentages and start
+// clock; the pass/fail lines and counts stay compared, the timing values do not
+function runnerTimings(text: string): string {
+  return text
+    // the colour codes a reporter writes are chosen by the run's own durations, so they go with
+    // the timings they encode
+    .replace(/\x1b\[[0-9;]*m/g, '')
+    .replace(/\b\d+(?:\.\d+)? ?ms\b/g, '<ms>')
+    .replace(/\b\d+(?:\.\d+)? ?s\b/g, '<s>')
+    .replace(/\bStart at \d{2}:\d{2}:\d{2}\b/g, 'Start at <time>')
+    .replace(/\b\d+%/g, '<pct>')
+    // the parts of a Duration line are sorted by their relative cost, so their order moves with
+    // the run's own samples
+    .replace(/\([^)]*<pct>[^)]*\)/g, '(<parts>)');
+}
+
+// a fixture label a test copied: a clone made beside its sandbox carries the source's random
+// suffix inside (<fixture>-<six>-clone-<target>) and a snapshot carries -copy markers; the
+// fixture a call ran in is the label without those run tails, the target stays compared
+function fixtureKey(fixture: string | null): string | null {
+  if (fixture === null) return null;
+  let label = fixture;
+  for (;;) {
+    const clone = label.replace(/-[A-Za-z0-9]{6}(?=-clone-)/, '');
+    if (clone !== label) {
+      label = clone;
+      continue;
+    }
+    const copy = label.replace(/-[A-Za-z0-9]{6}-copy$/, '').replace(/-copy$/, '');
+    if (copy !== label) {
+      label = copy;
+      continue;
+    }
+    return label;
+  }
+}
+
+// a sandbox the call itself names under the run root: the product prints a bare name for it (an
+// extension package named from the folder it was installed from), and the name carries the
+// run's random tail
+function namedSandboxes(args: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const arg of args) {
+    for (const match of arg.matchAll(/<run>\/([^/\s"\\]+)/g)) {
+      const name = match[1] as string;
+      if (/-[A-Za-z0-9]{6}$/.test(name)) out.push(name);
+    }
+  }
+  return [...new Set(out)];
+}
+
+function maskNames(text: string, names: readonly string[]): { text: string; spans: number } {
+  let out = text;
+  let spans = 0;
+  for (const name of names) {
+    const run = replaceAll(out, name, '<sandbox>');
+    out = run.text;
+    spans += run.spans;
+  }
+  return { text: out, spans };
+}
+
 function entryOf(run: Run, call: Call): Entry {
-  const maskedArgs = call.args.map((a) => maskText(a, run.side, MASKS));
-  const maskedStdin = maskText(latin1(call.stdin), run.side, MASKS);
-  // a hook's suite name is the one provable place the log carries, so it joins the identity when
-  // it is present: a call that moved from a hook to a body then reads as a lost call instead of
-  // a clean swap. A body's place is not used, since vitest's current task under in-file
-  // concurrency is not reliable and would break a clean compare
-  const key = JSON.stringify([call.file, call.fixture, call.folder, maskText(call.cmd, run.side, MASKS), maskedArgs, maskedStdin, call.case]);
+  // an argument that is nothing but one of the run's pids hands a child's own number to the
+  // product (the driver's move-freeze); it is the pid mask's value in an argument's position
+  const names = run.side.names;
+  const named = (a: string): string => {
+    const masked = /^\d+$/.test(a) && run.side.pidSet.has(a) ? '<pid>' : maskText(a, run.side, MASKS);
+    const namedFixture = fixtureName(masked, call.fixture);
+    run.side.counts.set('sandbox-and-run-root-paths', (run.side.counts.get('sandbox-and-run-root-paths') ?? 0) + namedFixture.spans);
+    return maskNames(namedFixture.text, names).text;
+  };
+  const maskedArgs = call.args.map(named);
+  const maskedStdin = named(latin1(call.stdin));
+  const nested = nestedRunner(call);
+  const streams = (bytes: string): string => {
+    const masked = maskText(bytes, run.side, MASKS);
+    const namedFixture = fixtureName(masked, call.fixture);
+    run.side.counts.set('sandbox-and-run-root-paths', (run.side.counts.get('sandbox-and-run-root-paths') ?? 0) + namedFixture.spans);
+    const namedSandbox = maskNames(namedFixture.text, names);
+    run.side.counts.set('sandbox-and-run-root-paths', (run.side.counts.get('sandbox-and-run-root-paths') ?? 0) + namedSandbox.spans);
+    return namedSandbox.text;
+  };
+  // the pairing identity is what two runs can agree on: vitest's place and case under in-file
+  // concurrency are not stable (a shared fixture builder's call is attributed to whichever file
+  // started it, and a hook's suite flips to unknown when a sibling test starts), so the file and
+  // the case stay in the label and out of the key; the fixture label, the folder, the command,
+  // the arguments and the input carry the identity. Every byte still compares
+  const key = JSON.stringify([fixtureKey(call.fixture), call.folder, maskText(call.cmd, run.side, MASKS), maskedArgs, maskedStdin]);
+  const fixture = fixtureKey(call.fixture) ?? '<none>';
   return {
     key,
+    bucket: JSON.stringify([fixture, call.folder, maskText(call.cmd, run.side, MASKS)]),
+    fixture,
     label: `${call.file} :: ${call.fixture ?? '<none>'} :: ${call.cmd} ${maskedArgs.join(' ')}`,
     place: `${call.place}${call.case === null ? '' : ` ${call.case}`}`,
     overlap: call.overlap === true,
     channels: {
       stdin: maskedStdin,
-      code: call.signal === null ? String(call.code) : `signal:${call.signal}`,
-      signal: call.signal ?? '',
-      stdout: maskText(latin1(call.stdout), run.side, MASKS),
-      stderr: maskText(latin1(call.stderr), run.side, MASKS),
+      // the shell's 128+15 reads the same as a SIGTERM death: a case that sends TERM while a
+      // batch runs accepts either, so the two terminations settle to one value and the signal
+      // channel stays empty for them (the call's other signals keep their distinction)
+      code: call.signal === 'SIGTERM' || (call.signal === null && call.code === 143) ? '143' : call.signal === null ? String(call.code) : `signal:${call.signal}`,
+      signal: call.signal === 'SIGTERM' ? '' : call.signal ?? '',
+      stdout: nested ? runnerTimings(streams(latin1(call.stdout))) : streams(latin1(call.stdout)),
+      stderr: nested ? runnerTimings(streams(latin1(call.stderr))) : streams(latin1(call.stderr)),
       // a call whose window a sibling call in the same sandbox moved has no stored-byte record of
       // its own, so its tree stays out of the comparison and is counted apart
       tree: call.overlap === true ? '' : delta(run, call),
@@ -471,8 +683,8 @@ const channelNames = ['code', 'signal', 'stdout', 'stderr', 'stdin', 'tree'] as 
 type ChannelName = (typeof channelNames)[number];
 
 // the channels a call's answer is made of, apart from the stored bytes: a call pairs with its twin
-// by these, and the tree is compared only between twins, since a sandbox's state means nothing
-// across two different calls
+// by these, and the stored bytes are compared per fixture as a set of deltas (compare below),
+// since which concurrent call a write is credited to moves between runs
 const settledNames = ['code', 'signal', 'stdout', 'stderr', 'stdin'] as const;
 
 // the tuple is length prefixed through JSON, so a NUL inside one channel can never shift the
@@ -542,70 +754,41 @@ interface Difference {
   offset: number;
 }
 
+let races = 0;
+
 const differingSettled = (one: Entry, two: Entry): ChannelName[] => settledNames.filter((c) => one.channels[c] !== two.channels[c]);
 
 function compare(before: Run, after: Run): Difference[] {
-  const index = (run: Run): Map<string, Entry[]> => {
-    const map = new Map<string, Entry[]>();
+  const build = (run: Run): Entry[] => {
+    const out: Entry[] = [];
     for (const call of run.calls) {
       if (call.timedOut) continue;
-      const entry = entryOf(run, call);
+      out.push(entryOf(run, call));
+    }
+    return out;
+  };
+  const leftEntries = build(before);
+  const rightEntries = build(after);
+  const index = (list: Entry[]): Map<string, Entry[]> => {
+    const map = new Map<string, Entry[]>();
+    for (const entry of list) {
       const group = map.get(entry.key);
       if (group === undefined) map.set(entry.key, [entry]);
       else group.push(entry);
     }
     return map;
   };
-  const left = index(before);
-  const right = index(after);
+  const left = index(leftEntries);
+  const right = index(rightEntries);
   const keys = [...new Set([...left.keys(), ...right.keys()])].sort();
   const differences: Difference[] = [];
-  // the stored bytes of two calls whose settled answer is the same tuple, compared as the
-  // multiset of their trees: two cases sharing a fixture may land in either order, so an order
-  // that moved reads clean while a stored byte that differs still reports. A call whose window a
-  // sibling moved recorded no tree and contributes none
-  const compareTrees = (leftTrees: Entry[], rightTrees: Entry[]): void => {
-    const group = (list: Entry[]): Map<string, Entry[]> => {
-      const map = new Map<string, Entry[]>();
-      for (const entry of list) {
-        if (entry.channels.tree === '') continue;
-        const known = map.get(entry.channels.tree);
-        if (known === undefined) map.set(entry.channels.tree, [entry]);
-        else known.push(entry);
-      }
-      return map;
-    };
-    const leftover = (mine: Map<string, Entry[]>, theirs: Map<string, Entry[]>): Entry[] => {
-      const out: Entry[] = [];
-      for (const [tree, list] of mine) {
-        const known = theirs.get(tree)?.length ?? 0;
-        if (list.length > known) out.push(...list.slice(known));
-      }
-      return out;
-    };
-    const onlyLeft = leftover(group(leftTrees), group(rightTrees));
-    const onlyRight = leftover(group(rightTrees), group(leftTrees));
-    const claimed = new Set<Entry>();
-    for (const one of onlyLeft) {
-      let best: Entry | null = null;
-      let bestScore = Number.POSITIVE_INFINITY;
-      for (const two of onlyRight) {
-        if (claimed.has(two)) continue;
-        const score = firstDifference(one.channels.tree, two.channels.tree);
-        if (score < bestScore) {
-          bestScore = score;
-          best = two;
-        }
-      }
-      if (best === null) {
-        differences.push({ kind: 'missing', label: one.label, channel: 'tree', before: one, after: null, offset: 0 });
-        continue;
-      }
-      claimed.add(best);
-      differences.push({ kind: 'differ', label: one.label, channel: 'tree', before: one, after: best, offset: firstDifference(one.channels.tree, best.channels.tree) });
-    }
-    for (const two of onlyRight) if (!claimed.has(two)) differences.push({ kind: 'extra', label: two.label, channel: 'tree', before: null, after: two, offset: 0 });
-  };
+  const missing: Entry[] = [];
+  const extra: Entry[] = [];
+  const changedDiffs: { bucket: string; diff: Difference }[] = [];
+  // a call whose twin overlapped (a sibling moved the sandbox inside its window) recorded no
+  // stored bytes on that side; the surviving side's tree has nothing to compare against and
+  // leaves the fixture's bag too
+  const uncomparable = new Set<Entry>();
   for (const key of keys) {
     const leftEntries = left.get(key) ?? [];
     const rightEntries = right.get(key) ?? [];
@@ -618,19 +801,19 @@ function compare(before: Run, after: Run): Difference[] {
       if (group === undefined) pools.set(tuple, [entry]);
       else group.push(entry);
     }
-    const exact: { one: Entry; two: Entry }[] = [];
     const unmatchedLeft: Entry[] = [];
     for (const one of leftEntries) {
       const pool = pools.get(settledOf(one));
-      if (pool !== undefined && pool.length > 0) exact.push({ one, two: pool.shift() as Entry });
-      else unmatchedLeft.push(one);
+      if (pool !== undefined && pool.length > 0) {
+        const two = pool.shift() as Entry;
+        if (one.overlap !== two.overlap) uncomparable.add(one.overlap ? two : one);
+      } else unmatchedLeft.push(one);
     }
     const unmatchedRight: Entry[] = [];
     for (const pool of pools.values()) unmatchedRight.push(...pool);
     // a call whose settled answer changed pairs with its closest counterpart on the other side,
     // and reports every channel that changed, so a second changed channel or a changed stored
     // file is never hidden behind the first
-    const changed: { one: Entry; two: Entry }[] = [];
     const claimed = new Set<Entry>();
     for (const one of unmatchedLeft) {
       let best: Entry | null = null;
@@ -644,42 +827,121 @@ function compare(before: Run, after: Run): Difference[] {
         }
       }
       if (best === null) {
-        differences.push({ kind: 'missing', label: one.label, channel: null, before: one, after: null, offset: 0 });
+        missing.push(one);
         continue;
       }
       claimed.add(best);
-      changed.push({ one, two: best });
-    }
-    for (const two of unmatchedRight) if (!claimed.has(two)) differences.push({ kind: 'extra', label: two.label, channel: null, before: null, after: two, offset: 0 });
-    for (const { one, two } of changed) {
-      for (const channel of differingSettled(one, two)) {
-        differences.push({ kind: 'differ', label: one.label, channel, before: one, after: two, offset: firstDifference(one.channels[channel], two.channels[channel]) });
+      for (const channel of differingSettled(one, best)) {
+        changedDiffs.push({ bucket: one.bucket, diff: { kind: 'differ', label: one.label, channel, before: one, after: best, offset: firstDifference(one.channels[channel], best.channels[channel]) } });
       }
     }
-    // the stored bytes of an exact pair, compared by settled tuple as a multiset
-    const tuples = new Map<string, { left: Entry[]; right: Entry[] }>();
-    for (const { one, two } of exact) {
-      const tuple = settledOf(one);
-      const group = tuples.get(tuple);
-      if (group === undefined) tuples.set(tuple, { left: [one], right: [two] });
-      else {
-        group.left.push(one);
-        group.right.push(two);
+    for (const two of unmatchedRight) if (!claimed.has(two)) extra.push(two);
+  }
+  // a bucket whose answers are the same multiset but not the same per call is a race a case
+  // accepts (four writers, one wins): the outcome of the calls is order-free, so their channel
+  // differences and their stored bytes belong to the case's assertions, not to the comparison
+  const multisetOf = (list: Entry[]): Map<string, number> => {
+    const map = new Map<string, number>();
+    for (const entry of list) {
+      const tuple = settledOf(entry);
+      map.set(tuple, (map.get(tuple) ?? 0) + 1);
+    }
+    return map;
+  };
+  const bucketOf = (list: Entry[]): Map<string, Entry[]> => {
+    const map = new Map<string, Entry[]>();
+    for (const entry of list) {
+      const group = map.get(entry.bucket);
+      if (group === undefined) map.set(entry.bucket, [entry]);
+      else group.push(entry);
+    }
+    return map;
+  };
+  const leftBuckets = bucketOf(leftEntries);
+  const rightBuckets = bucketOf(rightEntries);
+  const raced = new Set<string>();
+  for (const bucket of new Set(changedDiffs.map((d) => d.bucket))) {
+    const one = multisetOf(leftBuckets.get(bucket) ?? []);
+    const two = multisetOf(rightBuckets.get(bucket) ?? []);
+    if (JSON.stringify([...one.entries()].sort()) !== JSON.stringify([...two.entries()].sort())) continue;
+    raced.add(bucket);
+    races += changedDiffs.filter((d) => d.bucket === bucket).length;
+  }
+  for (const { bucket, diff } of changedDiffs) if (!raced.has(bucket)) differences.push(diff);
+  // a call missing on one side and an extra on the other in one fixture under one command with
+  // the same answer is a race a case accepts (which concurrent writer won); the arguments and the
+  // stored bytes belong to the case's assertions, so the pair cancels. The count prints apart
+  const byBucket = (list: Entry[]): Map<string, Entry[]> => {
+    const map = new Map<string, Entry[]>();
+    for (const entry of list) {
+      const group = map.get(entry.bucket);
+      if (group === undefined) map.set(entry.bucket, [entry]);
+      else group.push(entry);
+    }
+    return map;
+  };
+  const extraBuckets = byBucket(extra);
+  const raceLeft = missing.filter((one) => {
+    const pool = extraBuckets.get(one.bucket);
+    if (pool === undefined) return true;
+    const at = pool.findIndex((two) => settledOf(two) === settledOf(one));
+    if (at < 0) return true;
+    pool.splice(at, 1);
+    races += 1;
+    return false;
+  });
+  const raceRight = [...extraBuckets.values()].flat();
+  for (const one of raceLeft) differences.push({ kind: 'missing', label: one.label, channel: null, before: one, after: null, offset: 0 });
+  for (const two of raceRight) differences.push({ kind: 'extra', label: two.label, channel: null, before: null, after: two, offset: 0 });
+  // the stored bytes compare per fixture as a set of deltas, never per call: two concurrent calls
+  // of one sandbox can attribute the same write to either, a shared fixture builder can create
+  // its files under whichever case first needs them, and an idempotent rewrite of the same bytes
+  // is not a difference. The set still compares every stored byte; it compares neither which call
+  // wrote one nor how many times the same bytes were written, which the case's assertions carry
+  const treesOf = (list: Entry[]): Map<string, Map<string, string>> => {
+    const map = new Map<string, Map<string, string>>();
+    for (const entry of list) {
+      if (entry.channels.tree === '' || raced.has(entry.bucket) || uncomparable.has(entry)) continue;
+      let group = map.get(entry.fixture);
+      if (group === undefined) {
+        group = new Map();
+        map.set(entry.fixture, group);
       }
+      if (!group.has(entry.channels.tree)) group.set(entry.channels.tree, entry.label);
     }
-    for (const group of tuples.values()) compareTrees(group.left, group.right);
-    // the stored bytes of a changed answer are compared with its twin, so a stored change behind
-    // a changed stream is claimed separately instead of going unseen
-    for (const { one, two } of changed) {
-      if (one.overlap || two.overlap) continue;
-      const a = one.channels.tree;
-      const b = two.channels.tree;
-      if (a === b) continue;
-      const kind = a === '' ? 'extra' : b === '' ? 'missing' : 'differ';
-      const beforeEntry = kind === 'extra' ? null : one;
-      const afterEntry = kind === 'missing' ? null : two;
-      differences.push({ kind, label: one.label, channel: 'tree', before: beforeEntry, after: afterEntry, offset: kind === 'differ' ? firstDifference(a, b) : 0 });
+    return map;
+  };
+  const leftTrees = treesOf(leftEntries);
+  const rightTrees = treesOf(rightEntries);
+  const fixtures = [...new Set([...leftTrees.keys(), ...rightTrees.keys()])].sort();
+  const treeEntry = (fixture: string, label: string, tree: string): Entry => ({ key: fixture, bucket: fixture, fixture, label, place: '', overlap: false, channels: { stdin: '', code: '', signal: '', stdout: '', stderr: '', tree } });
+  for (const fixture of fixtures) {
+    const one = leftTrees.get(fixture) ?? new Map<string, string>();
+    const two = rightTrees.get(fixture) ?? new Map<string, string>();
+    const onlyLeft = [...one].filter(([tree]) => !two.has(tree));
+    const onlyRight = [...two].filter(([tree]) => !one.has(tree));
+    // a stored byte that changed is one difference: the closest leftover on the other side is
+    // its twin, so a single planted stored byte reads as one tree difference
+    const claimed = new Set<string>();
+    for (const [tree, label] of onlyLeft) {
+      let best: string | null = null;
+      let bestScore = Number.POSITIVE_INFINITY;
+      for (const [twin] of onlyRight) {
+        if (claimed.has(twin)) continue;
+        const score = firstDifference(tree, twin);
+        if (score < bestScore) {
+          bestScore = score;
+          best = twin;
+        }
+      }
+      if (best === null) {
+        differences.push({ kind: 'missing', label, channel: 'tree', before: treeEntry(fixture, label, tree), after: null, offset: 0 });
+        continue;
+      }
+      claimed.add(best);
+      differences.push({ kind: 'differ', label, channel: 'tree', before: treeEntry(fixture, label, tree), after: treeEntry(fixture, label, best), offset: firstDifference(tree, best) });
     }
+    for (const [tree, label] of onlyRight) if (!claimed.has(tree)) differences.push({ kind: 'extra', label, channel: 'tree', before: null, after: treeEntry(fixture, label, tree), offset: 0 });
   }
   return differences;
 }
@@ -745,6 +1007,7 @@ for (const difference of differences) {
 }
 
 process.stdout.write(`pairs: ${differences.length} difference${differences.length === 1 ? '' : 's'} over ${new Set(before.calls.map((c) => c.file)).size} files\n`);
+process.stdout.write(`races: ${races} missing/extra calls paired by fixture and command (their arguments and stored bytes are the case's)\n`);
 if (onList.length > 0) {
   process.stdout.write(`on list: ${onList.length}\n`);
   for (const [row, count] of used) process.stdout.write(`  ${listPath}:${row.line} claimed ${count} (${row.task}: ${row.reason})\n`);
